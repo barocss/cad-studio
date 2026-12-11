@@ -9,9 +9,12 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { DEFAULT_REPEAT_SHORTCUT, formatShortcutKbd } from '../app/repeatCommand';
 import {
   DEFAULT_KEYMAP_PREFERENCES,
+  formatKeyChordLabel,
+  getEffectiveChordsForCommand,
   getModelCommandShortcutLabel,
   getShortcutLabel,
   keymapPresetDefinitionOf,
+  matchesKeyChord,
   type KeymapPreferences,
 } from '../app/commands/keymap';
 import { Icon, Kbd } from './atoms';
@@ -52,12 +55,24 @@ export function buildShortcutHelpEntries(
   general: [string, string][];
   mouse: [string, string][];
 } {
-  const repeatKey = formatShortcutKbd(repeatShortcut);
+  const customRepeatKey = keymap.overrides['general.repeatLast']?.length
+    ? getShortcutLabel('general.repeatLast', keymap)
+    : null;
+  const repeatKey = customRepeatKey ?? formatShortcutKbd(repeatShortcut);
   const fitKey = getShortcutLabel('view.fit', keymap) ?? 'F';
   const deleteKey = getShortcutLabel('model.deleteSelection', keymap) ?? 'Del';
+  const paletteChords = getEffectiveChordsForCommand('general.openPalette', keymap).map(formatKeyChordLabel);
+  const paletteKey = paletteChords.length ? paletteChords.join(' / ') : 'Space / ⇧⌘K';
+  const duplicateKey = getShortcutLabel('model.duplicate', keymap) ?? '⌘D';
+  const printFaceKey = getShortcutLabel('model.printFace', keymap) ?? 'Ctrl+B / ⌘B';
+  const helpKey = getShortcutLabel('general.openHelp', keymap) ?? '?';
   const mappedGeneral = GENERAL.map(([k, what]): [string, string] => {
+    if (what.startsWith('Find a command')) return [paletteKey, what];
     if (what.startsWith('Fit the view')) return [fitKey, what];
     if (what === 'Delete what is picked') return [deleteKey, 'Delete what is picked (3D & Sketch)'];
+    if (what === 'Duplicate a body') return [duplicateKey, what];
+    if (what.startsWith('Set Print Face')) return [printFaceKey, what];
+    if (what === 'This list') return [helpKey, what];
     return [k, what];
   });
   const general: [string, string][] = [
@@ -65,10 +80,13 @@ export function buildShortcutHelpEntries(
     [repeatKey, 'Repeat the last modeling or sketch command'],
     ...mappedGeneral.slice(1),
   ];
+  const workspaces: [string, string][] = WORKSPACE_SHORTCUTS.map(([k, what]) =>
+    what === 'Command Palette' ? [paletteKey, what] : [k, what],
+  );
   const mouse: [string, string][] = gestureTriggerLabel
     ? MOUSE.map(([k, what]) => (k === 'Right-drag (gesture)' ? [gestureTriggerLabel, what] : [k, what]))
     : [...MOUSE];
-  return { workspaces: [...WORKSPACE_SHORTCUTS], general, mouse };
+  return { workspaces, general, mouse };
 }
 
 export function ShortcutHelp({
@@ -92,12 +110,13 @@ export function ShortcutHelp({
   const activePreset = keymapPresetDefinitionOf(keymap.preset);
   const customCount = Object.keys(keymap.overrides).length;
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if (!e.isComposing && (e.key === 'Escape' || e.key === '?')) {
+    const helpChords = getEffectiveChordsForCommand('general.openHelp', keymap);
+    const key = (e: KeyboardEvent) => { if (!e.isComposing && (e.key === 'Escape' || e.key === '?' || helpChords.some(c => matchesKeyChord(e, c)))) {
       e.preventDefault(); e.stopImmediatePropagation(); onClose();
     } };
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
-  }, [onClose]);
+  }, [onClose, keymap]);
   return (
     // (G12f: shadcn's Dialog — its overlay, focus kept inside, a click outside closing it.)
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
@@ -128,7 +147,7 @@ export function ShortcutHelp({
         {drawingTools ? <div className="help-cols"><section>
           {drawingTools.map(tool => <div key={tool.key} className="help-row" style={{ height: 'auto', minHeight: 24, alignItems: 'start', marginBlock: 6 }}><span>{tool.label}<small className="muted block">{tool.hint}</small></span><Kbd>{tool.key}</Kbd></div>)}
         </section><section><h4>Drawing</h4><div className="help-row"><span>Cancel a placement or return to Select</span><Kbd>Esc</Kbd></div>
-          <div className="help-row"><span>Remove the selected annotation</span><Kbd>Del</Kbd></div></section></div>
+          <div className="help-row"><span>Remove the selected annotation</span><Kbd>{getShortcutLabel('drawing.deleteSelection', keymap) ?? 'Del'}</Kbd></div></section></div>
         : <div className="help-cols">
           <section>{GROUPS.map(([g, name]) => {
             const list = commands

@@ -14,6 +14,14 @@ import type { ToolView, ViewportTool } from '../viewport/Viewport';
 import { diagnoseDraft, dragSolve, NO_SELECTION, nearestSnap, onAxisLine, onGrid, onPlane, removeFromDraft, segmentAt, type Diagnosis, type Selection3D, type SkeletonDraft, type Snap, type WorkPlane } from './skeletonTool';
 import { listSkeletonItems } from './skeletonBounds';
 import { SkeletonMarks } from './SkeletonMarks';
+import {
+  DEFAULT_KEYMAP_PREFERENCES,
+  getEffectiveChordsForCommand,
+  matchesKeyChord,
+  resolveKeyEventToCommand,
+  type KeymapPreferences,
+} from '../app/commands/keymap';
+import type { StudioCommandContext, StudioCommandId } from '../app/commands/commandRegistry';
 
 type SkeletonNode = Extract<ModelNode, { kind: 'skeleton' }>;
 /** The palette's command for it (the studio's own: the model's command list is the outer lane's). */
@@ -72,7 +80,7 @@ export interface SkeletonEditor {
   removeSelected(): void;
   undo(): void; redo(): void;
   apply(): void; cancel(): void;
-  onKey(e: KeyboardEvent, requestExit: (draft: () => object | null, close: () => void) => void): boolean;
+  onKey(e: KeyboardEvent, requestExit: (draft: () => object | null, close: () => void) => void, keymap?: KeymapPreferences): boolean;
   /** The last drag: whether the dragged point reached the pointer (for the flow and the panel). */
   readonly lastDrag: { index: number; reached: boolean } | null;
 }
@@ -301,33 +309,55 @@ export function useSkeletonEditor(
     };
   }, [doc, hiddenKeys, selectedIndices, session, diagnosis, inputActive, step]);
 
-  const onKey = useCallback<SkeletonEditor['onKey']>((e, requestExit) => {
+  const onKey = useCallback<SkeletonEditor['onKey']>((e, requestExit, keymap = DEFAULT_KEYMAP_PREFERENCES) => {
     const s = ref.current.session; if (!s) return false;
     const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
     if (typing && e.key !== 'Escape') return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
-    switch (e.key) {
-      case 'Escape':
-        if (chain.current !== null) chain.current = null;
-        else if (ref.current.axis) setAxis(null);
-        else if (ref.current.selection !== NO_SELECTION && (ref.current.selection.points.length || ref.current.selection.segments.length || ref.current.selection.constraints.length)) select(NO_SELECTION);
-        else {
-          requestExit(() => history.current.past.length ? ref.current.session : null, end);
-          return true;
-        }
-        hover.current = { at: null, snap: null }; redraw(t => t + 1);
+    if (e.key === 'Escape') {
+      if (chain.current !== null) chain.current = null;
+      else if (ref.current.axis) setAxis(null);
+      else if (ref.current.selection !== NO_SELECTION && (ref.current.selection.points.length || ref.current.selection.segments.length || ref.current.selection.constraints.length)) select(NO_SELECTION);
+      else {
+        requestExit(() => history.current.past.length ? ref.current.session : null, end);
         return true;
-      case 'Enter': e.preventDefault(); apply(); return true;
-      case 'Delete': case 'Backspace': removeSelected(); return true;
-      case 'x': case 'y': case 'z': { const a = e.key as Axis3; setAxis(ax => ax === a ? null : a); return true; }
-      case 'l': setMode('draw'); return true;
-      case 's': setMode('select'); chain.current = null; return true;
-      case 'Tab': e.preventDefault(); setPlane(p => p === 'xy' ? 'xz' : p === 'xz' ? 'yz' : 'xy'); return true;
+      }
+      hover.current = { at: null, snap: null }; redraw(t => t + 1);
+      return true;
+    }
+    if (e.key === 'Enter') { e.preventDefault(); apply(); return true; }
+
+    // Allow the active keymap's `view.fit` chords (e.g. `F`, `F6`, `Home`) to pass through to Studio Fit View.
+    const fitChords = getEffectiveChordsForCommand('view.fit', keymap);
+    if (fitChords.some(chord => matchesKeyChord(e, chord))) return false;
+
+    const sel = ref.current.selection;
+    const hasSelection = Boolean(sel.points.length || sel.segments.length || sel.constraints.length);
+    const skelCtx: StudioCommandContext = {
+      mode: 'skeleton',
+      hasSelection,
+      selectionKinds: hasSelection ? ['sketch-entity'] : [],
+      typing: false,
+      activeCommand: false,
+      measurementActive: false,
+      paletteOpen: false,
+      dialogBlocked: false,
+    };
+    const skelIds = new Set<StudioCommandId>([
+      'skeleton.deleteSelection', 'skeleton.tool.draw', 'skeleton.tool.select', 'skeleton.cyclePlane',
+    ]);
+    const matched = resolveKeyEventToCommand(e, skelCtx, keymap, skelIds);
+    if (matched === 'skeleton.deleteSelection') { e.preventDefault(); removeSelected(); return true; }
+    if (matched === 'skeleton.tool.draw') { e.preventDefault(); setMode('draw'); return true; }
+    if (matched === 'skeleton.tool.select') { e.preventDefault(); setMode('select'); chain.current = null; return true; }
+    if (matched === 'skeleton.cyclePlane') { e.preventDefault(); setPlane(p => p === 'xy' ? 'xz' : p === 'xz' ? 'yz' : 'xy'); return true; }
+
+    switch (e.key.toLowerCase()) {
+      case 'x': case 'y': case 'z': { const a = e.key.toLowerCase() as Axis3; setAxis(ax => ax === a ? null : a); return true; }
       case '1': setPlane('xy'); return true;
       case '2': setPlane('xz'); return true;
       case '3': setPlane('yz'); return true;
-      // (Other letters are not the App's commands while it is open; F still frames.)
-      default: return e.key.length === 1 && e.key.toLowerCase() !== 'f';
+      default: return e.key.length === 1;
     }
   }, [apply, end, removeSelected]);
 

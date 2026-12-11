@@ -69,6 +69,7 @@ export type StudioCommandId =
   | 'feature.align'
   | 'feature.mirror'
   | 'feature.linearPattern'
+  | 'feature.placeOnFace'
   | 'feature.offset'
   | 'inspect.measure'
   | 'select.edgeLoop'
@@ -250,7 +251,7 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'feature.cylinder', label: 'Cylinder', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'cylinder', rebindable: true }),
   Object.freeze({ id: 'feature.revolve', label: 'Revolve', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'revolve', rebindable: true }),
   Object.freeze({ id: 'feature.loft', label: 'Loft', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'loft', rebindable: true }),
-  Object.freeze({ id: 'feature.sweep', label: 'Sweep', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'sweep', rebindable: true }),
+  Object.freeze({ id: 'feature.sweep', label: 'Sweep', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'sweep-curve', rebindable: true }),
   Object.freeze({ id: 'feature.hole', label: 'Hole', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'hole', rebindable: true }),
   Object.freeze({ id: 'feature.fillet', label: 'Fillet', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'fillet', rebindable: true }),
   Object.freeze({ id: 'feature.chamfer', label: 'Chamfer', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'chamfer', rebindable: true }),
@@ -265,7 +266,8 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'feature.align', label: 'Align', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'align', rebindable: true }),
   Object.freeze({ id: 'feature.mirror', label: 'Mirror', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'mirror', rebindable: true }),
   Object.freeze({ id: 'feature.linearPattern', label: 'Linear Pattern', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'linear-pattern', rebindable: true }),
-  Object.freeze({ id: 'feature.offset', label: 'Offset Face', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'offset', rebindable: true }),
+  Object.freeze({ id: 'feature.placeOnFace', label: 'Place on Face', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'place-on-face', rebindable: true }),
+  Object.freeze({ id: 'feature.offset', label: 'Offset Face', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'offset-face', rebindable: true }),
   Object.freeze({ id: 'inspect.measure', label: 'Measure', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'measure', rebindable: true }),
   Object.freeze({ id: 'select.edgeLoop', label: 'Select Edge Loop', category: 'modeling', when: WHEN_MODEL_EDGE, modelCommandId: 'select-edge-loop', rebindable: true }),
   Object.freeze({ id: 'select.boundaryEdges', label: 'Select Boundary Edges', category: 'modeling', when: WHEN_MODEL_FACE_OR_BODY, modelCommandId: 'select-boundary-edges', rebindable: true }),
