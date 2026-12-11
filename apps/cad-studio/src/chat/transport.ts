@@ -9,12 +9,19 @@
 import type { UIMessage } from 'ai';
 import { runServerTurn, type TurnEvent } from './client';
 import type { TaskRunChatOutput } from './taskRunOffer';
+import type { ChatMessageAttachmentBadge } from './viewportHandoff';
 
 type Done = Extract<TurnEvent, { type: 'done' }>;
 export type TurnDone = Done;
 /** The chat's messages (O17): the AI SDK's, with the studio's data parts — a turn's states and end (transient), its
  *  notices, and a user message's row files (its name; the text travels in the transport). */
-export type StudioMessage = UIMessage<unknown, { state: Extract<TurnEvent, { type: 'state' }>; done: Done; notice: { text: string }; rowfile: { name: string } }>;
+export type StudioMessage = UIMessage<unknown, {
+  state: Extract<TurnEvent, { type: 'state' }>;
+  done: Done;
+  notice: { text: string };
+  rowfile: { name: string };
+  context: { badges: readonly ChatMessageAttachmentBadge[] };
+}>;
 /** The chunks this transport writes (the AI SDK's UIMessageChunk, those kinds). */
 export type StudioChunk =
   | { type: 'start' }

@@ -1488,6 +1488,60 @@ button.chip.snap:hover { background: #3a3c41; }
 .chat-chips { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px 8px 0; }
 .chat-chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 6px; border-radius: 10px; background: rgba(255, 255, 255, 0.08); font: 11px var(--mono); }
 .chat-chip button { border: 0; background: transparent; color: inherit; padding: 0 2px; cursor: pointer; line-height: 1; }
+.chat-attachments-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px 4px;
+  border-top: 1px solid var(--line-soft);
+  background: rgba(255, 255, 255, 0.025);
+}
+:root[data-theme='light'] .chat-attachments-bar { background: rgba(15, 23, 42, 0.03); }
+.chat-attachments-list { display: flex; flex-wrap: wrap; gap: 4px; }
+.chat-attachments-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.chat-attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 3px 2px 7px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: 500 11px/1.35 var(--mono);
+}
+.chat-attachment-measurement {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+.chat-attachment-point {
+  border-color: rgba(167, 139, 250, 0.45);
+  background: rgba(167, 139, 250, 0.12);
+}
+.chat-attachment-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.chat-attachment-remove { width: 16px; height: 16px; flex: none; }
+.chat-msg-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 5px;
+}
+.chat-msg-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.08);
+  font: 500 10.5px/1.35 var(--mono);
+}
+:root[data-theme='light'] .chat-msg-ref { background: rgba(15, 23, 42, 0.06); }
 .chat-autonomy { font-size: 11px; padding: 2px 4px; max-width: 148px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-solid); color: var(--text); }
 :root[data-theme='light'] .chat-autonomy { background: #ffffff; border-color: #c2c9d1; color: var(--text); }
 

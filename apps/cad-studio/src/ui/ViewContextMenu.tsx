@@ -18,6 +18,7 @@ interface ViewContextMenuProps {
   setMenu(value: null): void;
   viewport: RefObject<ViewportHandle | null>;
   onAskAi?(menu: ViewportMenu): void;
+  onAttachSelectionToAi?(menu: ViewportMenu): void;
   onShowHiddenUnderCursor?(): void;
   onOpenSelectOther?(at: { x: number; y: number }, candidates: SelectOtherCandidate[]): void;
   onEditInPlace?(id: string): void;
@@ -25,7 +26,7 @@ interface ViewContextMenuProps {
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
   changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: null): void };
 }
-export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onShowHiddenUnderCursor, onOpenSelectOther, onEditInPlace, onPrintFace, isolation, changes }: ViewContextMenuProps) {
+export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAttachSelectionToAi, onShowHiddenUnderCursor, onOpenSelectOther, onEditInPlace, onPrintFace, isolation, changes }: ViewContextMenuProps) {
   const { doc, bodies, ctx, placed } = model;
   const { commit, start, deleteSelection, setSelection, setMeasure, setEditNode } = changes;
   const source = menu?.measureSource;
@@ -58,6 +59,11 @@ export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onSho
             const current = menu;
             setMenu(null);
             onAskAi(current);
+          } }] : []),
+          ...(onAttachSelectionToAi ? [{ label: 'Attach to AI Chat', icon: 'chat', shortcut: '⇧⌘L', run: () => {
+            const current = menu;
+            setMenu(null);
+            onAttachSelectionToAi(current);
           } }] : []),
           ...(onOpenSelectOther && menu.selectOtherCandidates?.length ? [{ label: 'Select Other…', icon: 'layers', shortcut: 'Hold', run: () => {
             const at = menu.at;

@@ -37,6 +37,7 @@ export type StudioCommandId =
   | 'general.openPalette'
   | 'general.openHelp'
   | 'general.toggleAi'
+  | 'chat.attachSelection'
   | 'general.repeatLast'
   | 'general.cancel'
   | 'general.apply'
@@ -223,6 +224,7 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'general.openPalette', label: 'Command Palette', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true, globalInInput: true }),
   Object.freeze({ id: 'general.openHelp', label: 'Keyboard & Mouse Help', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
   Object.freeze({ id: 'general.toggleAi', label: 'Toggle AI Copilot', category: 'general', when: Object.freeze({}), rebindable: false, globalInInput: true }),
+  Object.freeze({ id: 'chat.attachSelection', label: 'Ask AI with Selection', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
   Object.freeze({ id: 'general.repeatLast', label: 'Repeat Last Command', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
   Object.freeze({ id: 'general.cancel', label: 'Cancel / Clear Selection', category: 'general', when: Object.freeze({}), rebindable: false }),
   Object.freeze({ id: 'general.apply', label: 'Apply Active Command', category: 'general', when: Object.freeze({}), rebindable: false }),

@@ -124,7 +124,7 @@ export function StudioStageOverlays({
     showQuickstart, setQuickstartDismissed, handleQuickstartPrompt, handleQuickstartCard,
     handleQuickstartDrop,
     proposals, massReady, placedPreviewEnabled, proposalReviewRecovery, editChangeDiff, compareOverlay,
-    spatialPinPrompt, workspace, activeDomainPacks, activateDomainPack,
+    spatialPinPrompt, attachSelectionToAi, workspace, activeDomainPacks, activateDomainPack,
     requestSketchWorkspace,
   } = c;
   const readGpuDrivenStats = useCallback(
@@ -374,6 +374,7 @@ export function StudioStageOverlays({
           current={fresh && !busy && !variants.showing && !instanceSel.length}
           onStart={cmd => start(cmd)}
           onStartSketch={requestSketchWorkspace}
+          onAskAi={() => attachSelectionToAi()}
           isolation={{
             canIsolate: !!(isolationSelection?.length || isolationBodySelection?.length),
             active: !!(isolatedInstances?.length || isolatedBodyKeys?.length),
@@ -558,6 +559,7 @@ export function StudioStageOverlays({
             onSelectPin={spatialPinPrompt.selectPin}
             onRemovePin={spatialPinPrompt.removePin}
             onClearPins={spatialPinPrompt.clearPins}
+            onAttachToChat={spatialPinPrompt.attachPinsToComposer}
             onSubmit={spatialPinPrompt.submit}
             onClose={spatialPinPrompt.close}
           />
@@ -705,6 +707,7 @@ export function StudioStageOverlays({
             setMenu={setMenu}
             viewport={viewport}
             onAskAi={spatialPinPrompt.openFromContextMenu}
+            onAttachSelectionToAi={current => attachSelectionToAi(current.selection)}
             onShowHiddenUnderCursor={restoreHiddenUnderCursor}
             onOpenSelectOther={(at, candidates) => openSelectOther(at, candidates, false)}
             onEditInPlace={!inPlace ? startInPlace : undefined}

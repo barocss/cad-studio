@@ -11,6 +11,7 @@
     "general.openPalette": ["Space", "Shift+Mod+K"],
     "general.openHelp": ["?"],
     "general.toggleAi": ["Mod+L"],
+    "chat.attachSelection": ["Shift+Mod+L"],
     "general.repeatLast": ["Shift+R"],
     "general.cancel": ["Escape"],
     "general.apply": ["Enter"],
