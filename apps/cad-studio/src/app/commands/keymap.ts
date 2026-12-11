@@ -19,6 +19,10 @@ import {
   type StudioCommandMode,
   type StudioSelectionKind,
 } from './commandRegistry';
+import barocssPresetJson from './keymaps/barocss.json';
+import fusion360PresetJson from './keymaps/fusion360.json';
+import solidworksPresetJson from './keymaps/solidworks.json';
+import blenderPresetJson from './keymaps/blender.json';
 
 export const KEYMAP_STORAGE_KEY = 'studio.keymap.v1';
 
@@ -115,156 +119,48 @@ const SPECIAL_KEY_LABELS: Readonly<Record<string, string>> = Object.freeze({
   ArrowRight: '→',
 });
 
-/** Canonical BaroCSS default keybindings (100% compatible with existing Studio shortcuts). */
-const BAROCSS_DEFAULT_BINDINGS: Readonly<Partial<Record<StudioCommandId, readonly string[]>>> = Object.freeze({
-  'general.undo': Object.freeze(['Mod+Z']),
-  'general.redo': Object.freeze(['Shift+Mod+Z']),
-  'general.save': Object.freeze(['Mod+S']),
-  'general.openPalette': Object.freeze(['Space', 'Shift+Mod+K']),
-  'general.openHelp': Object.freeze(['?']),
-  'general.toggleAi': Object.freeze(['Mod+L']),
-  'general.repeatLast': Object.freeze(['Shift+R']),
-  'general.cancel': Object.freeze(['Escape']),
-  'general.apply': Object.freeze(['Enter']),
+interface KeymapPresetJsonFile {
+  readonly schema: string;
+  readonly preset: string;
+  readonly label: string;
+  readonly summary: string;
+  readonly extends?: string;
+  readonly overrides: Readonly<Record<string, readonly string[]>>;
+}
 
-  'view.fit': Object.freeze(['F']),
-
-  'model.deleteSelection': Object.freeze(['Delete', 'Backspace']),
-  'model.duplicate': Object.freeze(['Mod+D']),
-  'model.copy': Object.freeze(['Mod+C']),
-  'model.paste': Object.freeze(['Mod+V']),
-  'model.printFace': Object.freeze(['Mod+B']),
-  'feature.sketch': Object.freeze(['S']),
-  'feature.extrude': Object.freeze(['E']),
-  'feature.box': Object.freeze(['B']),
-  'feature.cylinder': Object.freeze(['Y']),
-  'feature.hole': Object.freeze(['H']),
-  'feature.chamfer': Object.freeze(['C']),
-  'feature.fillet': Object.freeze(['Shift+F']),
-  'feature.move': Object.freeze(['G']),
-  'feature.rotate': Object.freeze(['R']),
-  'feature.align': Object.freeze(['A']),
-  'feature.mirror': Object.freeze(['M']),
-  'feature.linearPattern': Object.freeze(['P']),
-  'feature.placeOnFace': Object.freeze(['Shift+P']),
-  'feature.union': Object.freeze(['U']),
-  'feature.difference': Object.freeze(['D']),
-  'feature.intersect': Object.freeze(['I']),
-  'inspect.measure': Object.freeze(['Shift+M']),
-  'select.edgeLoop': Object.freeze(['L']),
-  'select.boundaryEdges': Object.freeze(['Shift+B']),
-  'select.sharpEdges': Object.freeze(['Shift+S']),
-  'select.invert': Object.freeze(['Shift+I']),
-
-  'sketch.deleteDimension': Object.freeze(['Delete', 'Backspace']),
-  'sketch.deleteConstraint': Object.freeze(['Delete', 'Backspace']),
-  'sketch.deleteSelection': Object.freeze(['Delete', 'Backspace']),
-  'sketch.toggleConstruction': Object.freeze(['X']),
-  'sketch.finish': Object.freeze(['Enter']),
-  'sketch.tool.rectangle': Object.freeze(['R']),
-  'sketch.tool.circle': Object.freeze(['C']),
-  'sketch.tool.line': Object.freeze(['L']),
-  'sketch.tool.arc': Object.freeze(['A']),
-  'sketch.tool.centreArc': Object.freeze(['Q']),
-  'sketch.tool.ellipse': Object.freeze(['I']),
-  'sketch.tool.slot': Object.freeze(['O']),
-  'sketch.tool.spline': Object.freeze(['P']),
-  'sketch.tool.bezier': Object.freeze(['B']),
-  'sketch.tool.equationCurve': Object.freeze(['U']),
-  'sketch.tool.text': Object.freeze(['G']),
-  'sketch.tool.band': Object.freeze(['M']),
-  'sketch.tool.trim': Object.freeze(['T']),
-  'sketch.tool.extend': Object.freeze(['E']),
-  'sketch.tool.split': Object.freeze(['K']),
-  'sketch.tool.select': Object.freeze(['S']),
-  'sketch.tool.dimension': Object.freeze(['D']),
-
-  'drawing.deleteSelection': Object.freeze(['Delete', 'Backspace']),
-  'drawing.cancel': Object.freeze(['Escape']),
-
-  'subd.delete': Object.freeze(['Delete', 'Backspace']),
-  'subd.extrude': Object.freeze(['E']),
-  'subd.insertLoop': Object.freeze(['L']),
-  'subd.bridge': Object.freeze(['B']),
-  'subd.fill': Object.freeze(['F']),
-  'subd.weld': Object.freeze(['W']),
-  'subd.crease': Object.freeze(['C']),
-  'subd.toggleSmooth': Object.freeze(['Tab']),
-  'subd.mode.vertex': Object.freeze(['1']),
-  'subd.mode.edge': Object.freeze(['2']),
-  'subd.mode.face': Object.freeze(['3']),
-
-  'skeleton.deleteSelection': Object.freeze(['Delete', 'Backspace']),
-  'skeleton.tool.draw': Object.freeze(['L']),
-  'skeleton.tool.select': Object.freeze(['S']),
-  'skeleton.cyclePlane': Object.freeze(['Tab']),
-});
-
-function mergeBindings(
-  overrides: Readonly<Partial<Record<StudioCommandId, readonly string[]>>>,
+function freezeBindingsTable(
+  raw: Readonly<Record<string, readonly string[]>>,
 ): Readonly<Partial<Record<StudioCommandId, readonly string[]>>> {
+  const out: Partial<Record<StudioCommandId, readonly string[]>> = {};
+  for (const [key, chords] of Object.entries(raw)) {
+    out[key as StudioCommandId] = Object.freeze([...chords]);
+  }
+  return Object.freeze(out);
+}
+
+/** Canonical BaroCSS default keybindings loaded from `keymaps/barocss.json`. */
+const BAROCSS_DEFAULT_BINDINGS = freezeBindingsTable(
+  (barocssPresetJson as KeymapPresetJsonFile).overrides,
+);
+
+function buildPresetDefinition(data: KeymapPresetJsonFile): KeymapPresetDefinition {
+  const delta = freezeBindingsTable(data.overrides);
+  const bindings = data.extends === 'barocss'
+    ? Object.freeze({ ...BAROCSS_DEFAULT_BINDINGS, ...delta })
+    : delta;
   return Object.freeze({
-    ...BAROCSS_DEFAULT_BINDINGS,
-    ...overrides,
+    id: data.preset as KeymapPresetId,
+    label: data.label,
+    summary: data.summary,
+    bindings,
   });
 }
 
 export const KEYMAP_PRESETS: readonly KeymapPresetDefinition[] = Object.freeze([
-  Object.freeze({
-    id: 'barocss',
-    label: 'BaroCSS Default',
-    summary: 'F Fit, E Extrude, Shift+F Fillet, G Move, S Sketch / Select, R/C/L Sketch Draw',
-    bindings: BAROCSS_DEFAULT_BINDINGS,
-  }),
-  Object.freeze({
-    id: 'fusion360',
-    label: 'Fusion 360',
-    summary: 'F Fillet, M Move, Q Offset, H Hole, F6 Fit, S Command Search, D Sketch Dimension',
-    bindings: mergeBindings({
-      'view.fit': Object.freeze(['F6']),
-      'feature.fillet': Object.freeze(['F']),
-      'feature.move': Object.freeze(['M']),
-      'feature.offset': Object.freeze(['Q']),
-      'feature.mirror': Object.freeze(['Shift+M']),
-      'inspect.measure': Object.freeze(['I']),
-      'feature.intersect': Object.freeze(['Shift+I']),
-      'select.invert': Object.freeze(['Shift+Alt+I']),
-      'select.sharpEdges': Object.freeze(['Shift+Alt+S']),
-      'general.openPalette': Object.freeze(['S', 'Space', 'Shift+Mod+K']),
-      'feature.sketch': Object.freeze(['Shift+S']),
-    }),
-  }),
-  Object.freeze({
-    id: 'solidworks',
-    label: 'SolidWorks',
-    summary: 'F Zoom to Fit, S Command Search, L Line, R Rectangle, C Circle, D Dimension, E Extrude',
-    bindings: mergeBindings({
-      'view.fit': Object.freeze(['F']),
-      'general.openPalette': Object.freeze(['S', 'Space', 'Shift+Mod+K']),
-      'feature.sketch': Object.freeze(['Shift+S']),
-      'select.sharpEdges': Object.freeze(['Shift+Alt+S']),
-      'feature.fillet': Object.freeze(['Shift+F']),
-      'feature.move': Object.freeze(['M']),
-      'feature.mirror': Object.freeze(['Shift+M']),
-      'inspect.measure': Object.freeze(['Alt+Shift+M']),
-    }),
-  }),
-  Object.freeze({
-    id: 'blender',
-    label: 'Blender',
-    summary: 'G Move, R Rotate, E Extrude, X/Del Delete (Model & SubD), Ctrl+B Chamfer, Home/F Fit',
-    bindings: mergeBindings({
-      'view.fit': Object.freeze(['Home', 'F']),
-      'model.deleteSelection': Object.freeze(['Delete', 'Backspace', 'X']),
-      'model.duplicate': Object.freeze(['Shift+D', 'Mod+D']),
-      'model.printFace': Object.freeze(['Shift+Mod+B']),
-      'feature.chamfer': Object.freeze(['Ctrl+B', 'C']),
-      'feature.move': Object.freeze(['G']),
-      'feature.rotate': Object.freeze(['R']),
-      'subd.delete': Object.freeze(['Delete', 'Backspace', 'X']),
-      'subd.toggleSmooth': Object.freeze(['Tab']),
-    }),
-  }),
+  buildPresetDefinition(barocssPresetJson as KeymapPresetJsonFile),
+  buildPresetDefinition(fusion360PresetJson as KeymapPresetJsonFile),
+  buildPresetDefinition(solidworksPresetJson as KeymapPresetJsonFile),
+  buildPresetDefinition(blenderPresetJson as KeymapPresetJsonFile),
 ] as const);
 
 const PRESET_BY_ID: ReadonlyMap<KeymapPresetId, KeymapPresetDefinition> = new Map(

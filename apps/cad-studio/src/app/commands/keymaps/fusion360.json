@@ -1,0 +1,21 @@
+{
+  "$schema": "./keymap.schema.json",
+  "schema": "barocss.keymap.v1",
+  "preset": "fusion360",
+  "label": "Fusion 360",
+  "summary": "F Fillet, M Move, Q Offset, H Hole, F6 Fit, S Command Search, D Sketch Dimension",
+  "extends": "barocss",
+  "overrides": {
+    "view.fit": ["F6"],
+    "feature.fillet": ["F"],
+    "feature.move": ["M"],
+    "feature.offset": ["Q"],
+    "feature.mirror": ["Shift+M"],
+    "inspect.measure": ["I"],
+    "feature.intersect": ["Shift+I"],
+    "select.invert": ["Shift+Alt+I"],
+    "select.sharpEdges": ["Shift+Alt+S"],
+    "general.openPalette": ["S", "Space", "Shift+Mod+K"],
+    "feature.sketch": ["Shift+S"]
+  }
+}

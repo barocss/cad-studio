@@ -26,6 +26,10 @@ import {
   type KeymapPreferences,
   type KeymapPresetId,
 } from './keymap';
+import blenderAliasesJson from './keymaps/aliases/blender.json';
+import freecadAliasesJson from './keymaps/aliases/freecad.json';
+import solidworksAliasesJson from './keymaps/aliases/solidworks.json';
+import vscodeAliasesJson from './keymaps/aliases/vscode.json';
 
 export const BAROCSS_KEYMAP_EXPORT_SCHEMA = 'barocss.keymap.v1' as const;
 
@@ -89,176 +93,23 @@ export const IMPORT_FORMAT_LABELS: Readonly<Record<KeymapImportFormat, string>> 
 
 const VALID_PRESET_IDS: ReadonlySet<string> = Object.freeze(new Set(KEYMAP_PRESETS.map(p => p.id)));
 
-const BLENDER_KEY_MAP: Readonly<Record<string, string>> = Object.freeze({
-  RET: 'Enter',
-  NUMPAD_ENTER: 'Enter',
-  DEL: 'Delete',
-  BACK_SPACE: 'Backspace',
-  SPACE: 'Space',
-  ESC: 'Escape',
-  TAB: 'Tab',
-  HOME: 'Home',
-  END: 'End',
-  PAGE_UP: 'PageUp',
-  PAGE_DOWN: 'PageDown',
-  UP_ARROW: 'ArrowUp',
-  DOWN_ARROW: 'ArrowDown',
-  LEFT_ARROW: 'ArrowLeft',
-  RIGHT_ARROW: 'ArrowRight',
-  ZERO: '0',
-  ONE: '1',
-  TWO: '2',
-  THREE: '3',
-  FOUR: '4',
-  FIVE: '5',
-  SIX: '6',
-  SEVEN: '7',
-  EIGHT: '8',
-  NINE: '9',
-  QUESTION_MARK: '?',
-});
+function freezeAliasMap(
+  raw: Readonly<Record<string, readonly string[]>>,
+): Readonly<Record<string, readonly StudioCommandId[]>> {
+  const out: Record<string, readonly StudioCommandId[]> = {};
+  for (const [k, ids] of Object.entries(raw)) {
+    out[k] = Object.freeze([...ids] as StudioCommandId[]);
+  }
+  return Object.freeze(out);
+}
 
-const BLENDER_COMMAND_MAP: Readonly<Record<string, readonly StudioCommandId[]>> = Object.freeze({
-  'mesh.extrude_region_move': Object.freeze(['feature.extrude', 'subd.extrude'] as const),
-  'mesh.extrude_region': Object.freeze(['feature.extrude', 'subd.extrude'] as const),
-  'mesh.extrude_context': Object.freeze(['feature.extrude', 'subd.extrude'] as const),
-  'mesh.bevel': Object.freeze(['feature.chamfer'] as const),
-  'object.delete': Object.freeze(['model.deleteSelection'] as const),
-  'mesh.delete': Object.freeze(['subd.delete'] as const),
-  'view3d.view_selected': Object.freeze(['view.fit'] as const),
-  'view3d.view_all': Object.freeze(['view.fit'] as const),
-  'transform.translate': Object.freeze(['feature.move'] as const),
-  'transform.rotate': Object.freeze(['feature.rotate'] as const),
-  'transform.mirror': Object.freeze(['feature.mirror'] as const),
-  'object.duplicate_move': Object.freeze(['model.duplicate'] as const),
-  'mesh.loopcut_slide': Object.freeze(['subd.insertLoop'] as const),
-  'mesh.edge_face_add': Object.freeze(['subd.fill'] as const),
-  'mesh.fill': Object.freeze(['subd.fill'] as const),
-  'mesh.bridge_edge_loops': Object.freeze(['subd.bridge'] as const),
-  'mesh.merge': Object.freeze(['subd.weld'] as const),
-  'transform.edge_crease': Object.freeze(['subd.crease'] as const),
-  'object.editmode_toggle': Object.freeze(['subd.toggleSmooth'] as const),
-  'mesh.loop_multi_select': Object.freeze(['select.edgeLoop'] as const),
-  'mesh.select_loop': Object.freeze(['select.edgeLoop'] as const),
-  'mesh.select_all': Object.freeze(['select.invert'] as const),
-  'wm.search_menu': Object.freeze(['general.openPalette'] as const),
-  'screen.repeat_last': Object.freeze(['general.repeatLast'] as const),
-  'ed.undo': Object.freeze(['general.undo'] as const),
-  'ed.redo': Object.freeze(['general.redo'] as const),
-  'wm.save_mainfile': Object.freeze(['general.save'] as const),
-});
-
-const FREECAD_COMMAND_MAP: Readonly<Record<string, readonly StudioCommandId[]>> = Object.freeze({
-  PartDesign_NewSketch: Object.freeze(['feature.sketch'] as const),
-  Sketcher_NewSketch: Object.freeze(['feature.sketch'] as const),
-  PartDesign_Pad: Object.freeze(['feature.extrude'] as const),
-  PartDesign_Revolution: Object.freeze(['feature.revolve'] as const),
-  PartDesign_AdditiveLoft: Object.freeze(['feature.loft'] as const),
-  PartDesign_AdditivePipe: Object.freeze(['feature.sweep'] as const),
-  PartDesign_Hole: Object.freeze(['feature.hole'] as const),
-  PartDesign_Fillet: Object.freeze(['feature.fillet'] as const),
-  PartDesign_Chamfer: Object.freeze(['feature.chamfer'] as const),
-  PartDesign_Thickness: Object.freeze(['feature.shell'] as const),
-  PartDesign_Draft: Object.freeze(['feature.draft'] as const),
-  PartDesign_Mirrored: Object.freeze(['feature.mirror'] as const),
-  PartDesign_LinearPattern: Object.freeze(['feature.linearPattern'] as const),
-  Part_Box: Object.freeze(['feature.box'] as const),
-  Part_Cylinder: Object.freeze(['feature.cylinder'] as const),
-  Part_Fuse: Object.freeze(['feature.union'] as const),
-  Part_Cut: Object.freeze(['feature.difference'] as const),
-  Part_Common: Object.freeze(['feature.intersect'] as const),
-  Part_Offset: Object.freeze(['feature.offset'] as const),
-  Part_SliceApart: Object.freeze(['feature.split'] as const),
-  Sketcher_CreateRectangle: Object.freeze(['sketch.tool.rectangle'] as const),
-  Sketcher_CreateCircle: Object.freeze(['sketch.tool.circle'] as const),
-  Sketcher_CreateLine: Object.freeze(['sketch.tool.line'] as const),
-  Sketcher_CreatePolyline: Object.freeze(['sketch.tool.line'] as const),
-  Sketcher_CreateArc: Object.freeze(['sketch.tool.arc'] as const),
-  Sketcher_CreateEllipseByCenter: Object.freeze(['sketch.tool.ellipse'] as const),
-  Sketcher_CreateSlot: Object.freeze(['sketch.tool.slot'] as const),
-  Sketcher_CreateBSpline: Object.freeze(['sketch.tool.spline'] as const),
-  Sketcher_Trimming: Object.freeze(['sketch.tool.trim'] as const),
-  Sketcher_Extend: Object.freeze(['sketch.tool.extend'] as const),
-  Sketcher_Split: Object.freeze(['sketch.tool.split'] as const),
-  Sketcher_ConstrainDistance: Object.freeze(['sketch.tool.dimension'] as const),
-  Sketcher_ToggleConstruction: Object.freeze(['sketch.toggleConstruction'] as const),
-  Std_ViewFitAll: Object.freeze(['view.fit'] as const),
-  Std_ViewFitSelection: Object.freeze(['view.fit'] as const),
-  Std_Delete: Object.freeze(['model.deleteSelection', 'sketch.deleteSelection'] as const),
-  Std_DuplicateSelection: Object.freeze(['model.duplicate'] as const),
-  Std_MeasureDistance: Object.freeze(['inspect.measure'] as const),
-  Std_Undo: Object.freeze(['general.undo'] as const),
-  Std_Redo: Object.freeze(['general.redo'] as const),
-  Std_Save: Object.freeze(['general.save'] as const),
-});
-
-const SOLIDWORKS_COMMAND_MAP: Readonly<Record<string, readonly StudioCommandId[]>> = Object.freeze({
-  sketch: Object.freeze(['feature.sketch'] as const),
-  insertsketch: Object.freeze(['feature.sketch'] as const),
-  extrude: Object.freeze(['feature.extrude'] as const),
-  bossextrude: Object.freeze(['feature.extrude'] as const),
-  extrudedboss: Object.freeze(['feature.extrude'] as const),
-  revolve: Object.freeze(['feature.revolve'] as const),
-  loft: Object.freeze(['feature.loft'] as const),
-  sweep: Object.freeze(['feature.sweep'] as const),
-  hole: Object.freeze(['feature.hole'] as const),
-  holewizard: Object.freeze(['feature.hole'] as const),
-  fillet: Object.freeze(['feature.fillet'] as const),
-  chamfer: Object.freeze(['feature.chamfer'] as const),
-  shell: Object.freeze(['feature.shell'] as const),
-  draft: Object.freeze(['feature.draft'] as const),
-  split: Object.freeze(['feature.split'] as const),
-  mirror: Object.freeze(['feature.mirror'] as const),
-  linearpattern: Object.freeze(['feature.linearPattern'] as const),
-  move: Object.freeze(['feature.move'] as const),
-  movecopybody: Object.freeze(['feature.move'] as const),
-  rotate: Object.freeze(['feature.rotate'] as const),
-  align: Object.freeze(['feature.align'] as const),
-  offsetface: Object.freeze(['feature.offset'] as const),
-  measure: Object.freeze(['inspect.measure'] as const),
-  zoomtofit: Object.freeze(['view.fit'] as const),
-  fit: Object.freeze(['view.fit'] as const),
-  line: Object.freeze(['sketch.tool.line'] as const),
-  rectangle: Object.freeze(['sketch.tool.rectangle'] as const),
-  cornerrectangle: Object.freeze(['sketch.tool.rectangle'] as const),
-  circle: Object.freeze(['sketch.tool.circle'] as const),
-  arc: Object.freeze(['sketch.tool.arc'] as const),
-  threepointarc: Object.freeze(['sketch.tool.arc'] as const),
-  centerpointarc: Object.freeze(['sketch.tool.centreArc'] as const),
-  ellipse: Object.freeze(['sketch.tool.ellipse'] as const),
-  slot: Object.freeze(['sketch.tool.slot'] as const),
-  spline: Object.freeze(['sketch.tool.spline'] as const),
-  trim: Object.freeze(['sketch.tool.trim'] as const),
-  trimentities: Object.freeze(['sketch.tool.trim'] as const),
-  extend: Object.freeze(['sketch.tool.extend'] as const),
-  extendentities: Object.freeze(['sketch.tool.extend'] as const),
-  splitentities: Object.freeze(['sketch.tool.split'] as const),
-  smartdimension: Object.freeze(['sketch.tool.dimension'] as const),
-  dimension: Object.freeze(['sketch.tool.dimension'] as const),
-  constructiongeometry: Object.freeze(['sketch.toggleConstruction'] as const),
-  select: Object.freeze(['sketch.tool.select'] as const),
-  delete: Object.freeze(['model.deleteSelection', 'sketch.deleteSelection'] as const),
-  shortcutbar: Object.freeze(['general.openPalette'] as const),
-  commandsearch: Object.freeze(['general.openPalette'] as const),
-  repeatlastcommand: Object.freeze(['general.repeatLast'] as const),
-  undo: Object.freeze(['general.undo'] as const),
-  redo: Object.freeze(['general.redo'] as const),
-  save: Object.freeze(['general.save'] as const),
-});
-
+const BLENDER_KEY_MAP: Readonly<Record<string, string>> = Object.freeze({ ...blenderAliasesJson.keys });
+const BLENDER_COMMAND_MAP = freezeAliasMap(blenderAliasesJson.commands);
+const FREECAD_COMMAND_MAP = freezeAliasMap(freecadAliasesJson.commands);
+const SOLIDWORKS_COMMAND_MAP = freezeAliasMap(solidworksAliasesJson.commands);
 const GENERIC_ALIAS_MAP: Readonly<Record<string, readonly StudioCommandId[]>> = Object.freeze({
   ...SOLIDWORKS_COMMAND_MAP,
-  box: Object.freeze(['feature.box'] as const),
-  cylinder: Object.freeze(['feature.cylinder'] as const),
-  union: Object.freeze(['feature.union'] as const),
-  subtract: Object.freeze(['feature.difference'] as const),
-  difference: Object.freeze(['feature.difference'] as const),
-  intersect: Object.freeze(['feature.intersect'] as const),
-  duplicate: Object.freeze(['model.duplicate'] as const),
-  printface: Object.freeze(['model.printFace'] as const),
-  palette: Object.freeze(['general.openPalette'] as const),
-  help: Object.freeze(['general.openHelp'] as const),
-  selectedgeloop: Object.freeze(['select.edgeLoop'] as const),
+  ...freezeAliasMap(vscodeAliasesJson.commands),
 });
 
 interface RawImportedBinding {
