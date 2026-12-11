@@ -856,6 +856,10 @@ function StudioShell() {
               runtime={aiRuntime}
               onClose={() => setChat(false)}
               context={chatAndHealth.chatContext}
+              attachments={c.chatAttachments}
+              onRemoveAttachment={c.removeChatAttachmentById}
+              onClearAttachments={c.clearAllChatAttachments}
+              composerFocusToken={c.chatComposerFocusToken}
               outbox={chatOutbox}
               onOutboxSent={id => setChatOutbox(o => (o?.id === id ? null : o))}
               proposals={doc.proposals}

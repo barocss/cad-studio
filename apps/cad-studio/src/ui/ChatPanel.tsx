@@ -43,6 +43,11 @@ import {
   removeQueuedTurn,
   type QueuedChatTurn,
 } from '../chat/chatQueue';
+import {
+  composePromptWithAttachments,
+  type ChatContextAttachment,
+  type ChatMessageAttachmentBadge,
+} from '../chat/viewportHandoff';
 import { InfoTip } from './InfoTip';
 import { LocalParametricCopilotPane } from './LocalParametricCopilotPane';
 import { cadContractAttrs } from './cadContract';
@@ -56,6 +61,7 @@ export interface ChatOutboxMessage {
   text: string;
   includeViewport?: boolean;
   chips?: readonly { kind: 'face' | 'edge' | 'body'; name: string }[];
+  attachments?: readonly ChatContextAttachment[];
 }
 
 /** A call as the transcript names it: the tool and its action (`features.command`), O105. */
@@ -87,6 +93,12 @@ export interface ChatPanelProps {
   onCommit(doc: StudioDoc, selection?: NameSelection, merged?: Merged): void;
   /** What is selected in the viewport, by name: offered as context chips for the next message (A4.3). */
   context: { kind: 'face' | 'edge' | 'body'; name: string }[];
+  /** Explicit structured viewport context chips (selection, measurement, 3D surface point). */
+  attachments?: readonly ChatContextAttachment[];
+  onRemoveAttachment?(id: string): void;
+  onClearAttachments?(): void;
+  /** Monotonic token bumped whenever an "Ask AI" / "Send to AI" handoff requests focus in the chat composer. */
+  composerFocusToken?: number;
   /** A turn that only selected (the part unchanged). */
   onSelect(selection: NameSelection): void;
   onClose(): void;
@@ -183,12 +195,30 @@ export function ChatPanel(props: ChatPanelProps) {
   const imageDraftGeneration = useRef(0);
   const [rowFiles, setRowFiles] = useState<{ name: string; text: string }[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  const [copiedContext, setCopiedContext] = useState(false);
+  const attachments = props.attachments ?? [];
   /** Context chips the user removed (by name), until the selection changes. */
   const [dropped, setDropped] = useState<string[]>([]);
   const contextKey = props.context.map(c => c.name).join(' ');
   useEffect(() => { setDropped([]); }, [contextKey]);
-  const chips = props.context.filter(c => !dropped.includes(c.name));
+  const attachedSelectionKeys = new Set(
+    attachments
+      .filter(att => att.kind === 'selection')
+      .map(att => `${att.entityKind}:${att.entityName}`),
+  );
+  const chips = props.context.filter(c => !dropped.includes(c.name) && !attachedSelectionKeys.has(`${c.kind}:${c.name}`));
+
+  // Focus composer cleanly whenever an external viewport-to-AI handoff triggers.
+  useEffect(() => {
+    if (!props.composerFocusToken) return;
+    if (copilotMode !== 'agent') setCopilotMode('agent');
+    const raf = requestAnimationFrame(() => {
+      composerRef.current?.focus();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [props.composerFocusToken]);
 
   // (The studio's message as the user's — the Specify panel's answers or Spatial Pin prompt — once the chat is free.)
   useEffect(() => {
@@ -198,7 +228,8 @@ export function ChatPanel(props: ChatPanelProps) {
     const mergedChips = o.chips?.length
       ? [...chips, ...o.chips.filter(c => !chips.some(existing => existing.kind === c.kind && existing.name === c.name))]
       : chips;
-    void chat.send(o.text, [], [], mergedChips, { includeViewport: o.includeViewport });
+    const mergedAttachments = o.attachments?.length ? o.attachments : attachments;
+    void chat.send(o.text, [], [], mergedChips, { includeViewport: o.includeViewport, attachments: mergedAttachments });
   }, [props.outbox?.id, running, status?.enabled, props.blocked]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight }); }, [messages]);
 
@@ -224,7 +255,7 @@ export function ChatPanel(props: ChatPanelProps) {
       }
     }
   };
-  const hasDraft = Boolean(text.trim() || images.length || rowFiles.length || includeViewport);
+  const hasDraft = Boolean(text.trim() || images.length || rowFiles.length || includeViewport || attachments.length);
 
   const captureDraftAsQueuedTurn = (): QueuedChatTurn | null => {
     if (!status?.enabled || props.blocked || !hasDraft) return null;
@@ -235,9 +266,11 @@ export function ChatPanel(props: ChatPanelProps) {
       images,
       rowFiles,
       chips,
+      attachments,
       includeViewport,
     });
     setText(''); setImages([]); setRowFiles([]); setIncludeViewport(false);
+    props.onClearAttachments?.();
     return item;
   };
 
@@ -245,6 +278,7 @@ export function ChatPanel(props: ChatPanelProps) {
     if (isVariantExplorerPrompt(item.text)) props.onExploreVariants?.(item.text);
     void chat.send(item.text, [...item.images], [...item.rowFiles], [...item.chips], {
       includeViewport: item.includeViewport,
+      attachments: item.attachments,
     });
   };
 
@@ -258,6 +292,7 @@ export function ChatPanel(props: ChatPanelProps) {
     if (isVariantExplorerPrompt(next.text)) props.onExploreVariants?.(next.text);
     void chat.send(next.text, [...next.images], [...next.rowFiles], [...next.chips], {
       includeViewport: next.includeViewport,
+      attachments: next.attachments,
     }).finally(() => {
       drainingQueue.current = false;
     });
@@ -274,12 +309,13 @@ export function ChatPanel(props: ChatPanelProps) {
     }
     const limit = chat.imageLimitNotice(images.length);
     if (limit) { chat.notice(limit); return; }
-    const typed = text, attached = images, rows = rowFiles, withViewport = includeViewport;
+    const typed = text, attached = images, rows = rowFiles, withViewport = includeViewport, attachedContext = [...attachments];
     if (isVariantExplorerPrompt(typed)) props.onExploreVariants?.(typed);
     const approval = props.approvalAttachment, faceDiagnosis = props.faceDiagnosis;
     setQueuePaused(false);
-    void chat.send(typed, attached, rows, chips, { taskFinding, approval, faceDiagnosis, includeViewport: withViewport, onAdmitted: () => {
+    void chat.send(typed, attached, rows, chips, { taskFinding, approval, faceDiagnosis, includeViewport: withViewport, attachments: attachedContext, onAdmitted: () => {
       setText(''); setImages([]); setRowFiles([]); setIncludeViewport(false);
+      if (attachedContext.length) props.onClearAttachments?.();
     } }).then(sent => {
       if (sent && taskFinding) setTaskFinding(current => current === taskFinding ? undefined : current);
       if (sent && approval) props.onClearApprovalAttachment?.(approval);
@@ -441,6 +477,24 @@ export function ChatPanel(props: ChatPanelProps) {
         </section>}
         {messages.map((m, mi) => m.role === 'user'
           ? <Message key={m.id} from="user">
+              {(() => {
+                const badges: ChatMessageAttachmentBadge[] = [];
+                for (const part of m.parts) {
+                  if (part.type === 'data-context' && part.data?.badges?.length) {
+                    badges.push(...part.data.badges);
+                  }
+                }
+                return badges.length > 0 ? (
+                  <div className="chat-msg-refs" data-chat-message-refs="true" aria-label="Attached viewport references">
+                    {badges.map(badge => (
+                      <span key={badge.id} className={`chat-msg-ref chat-msg-ref-${badge.kind}`} title={badge.detail}>
+                        <Icon name={badge.kind === 'measurement' ? 'straighten' : badge.kind === 'point' ? 'push_pin' : 'view_in_ar'} small />
+                        <span>{badge.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                ) : null;
+              })()}
               {m.parts.some(p => p.type === 'file') && <div className="chat-thumbs">{m.parts.map((p, k) => p.type === 'file' ? <img key={k} src={p.url} alt={p.filename ?? 'image'} title={p.filename} /> : null)}</div>}
               {compactLocalPaths(m.parts.map(p => p.type === 'text' ? p.text : '').join(''))}</Message>
           : <Fragment key={m.id}>{m.parts.map((p, k) => (
@@ -520,6 +574,75 @@ export function ChatPanel(props: ChatPanelProps) {
           <button type="button" aria-label="Remove live viewport snapshot" onClick={() => setIncludeViewport(false)}><Icon name="close" small /></button>
         </span>
       </div>}
+      {!!attachments.length && (
+        <div
+          className="chat-attachments-bar"
+          role="region"
+          aria-label="Attached viewport context"
+          data-chat-attachments="true"
+        >
+          <div className="chat-attachments-list">
+            {attachments.map(att => (
+              <span
+                key={att.id}
+                className={`chat-attachment-chip chat-attachment-${att.kind}`}
+                data-chat-attachment={att.kind}
+                data-chat-attachment-id={att.id}
+                title={att.detail}
+              >
+                <Icon
+                  name={att.kind === 'measurement' ? 'straighten' : att.kind === 'point' ? 'push_pin' : 'view_in_ar'}
+                  small
+                />
+                <span className="chat-attachment-label">{att.label}</span>
+                {props.onRemoveAttachment && (
+                  <ToolIconButton
+                    type="button"
+                    size="tiny"
+                    className="chat-attachment-remove"
+                    aria-label={`Remove ${att.label}`}
+                    onClick={() => props.onRemoveAttachment?.(att.id)}
+                  >
+                    <Icon name="close" small />
+                  </ToolIconButton>
+                )}
+              </span>
+            ))}
+          </div>
+          <div className="chat-attachments-actions">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-5 px-1.5 text-[10px]"
+              data-chat-copy-context="true"
+              title="Copy prompt with structured viewport context"
+              onClick={() => {
+                const payload = composePromptWithAttachments(text, attachments);
+                if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                  void navigator.clipboard.writeText(payload).catch(() => {});
+                }
+                setCopiedContext(true);
+                window.setTimeout(() => setCopiedContext(false), 1600);
+              }}
+            >
+              {copiedContext ? 'Copied' : 'Copy prompt'}
+            </Button>
+            {attachments.length > 1 && props.onClearAttachments && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="h-5 px-1.5 text-[10px]"
+                data-chat-attachments-clear="true"
+                onClick={props.onClearAttachments}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
       {!!chips.length && <div className="chat-chips" aria-label="Selection sent as context">{chips.map(c => <span key={c.name} className="chat-chip" title={`Selected ${c.kind} sent as context`}>{c.name}
         <button type="button" aria-label={`Leave out ${c.name}`} onClick={() => setDropped(d => [...d, c.name])}><Icon name="close" small /></button></span>)}</div>}
       {queue.length > 0 && (
@@ -560,10 +683,23 @@ export function ChatPanel(props: ChatPanelProps) {
       )}
       <form className="chat-input chat-composer-card" onSubmit={e => { e.preventDefault(); send(); }}>
         <input ref={fileInput} type="file" accept={`${ACCEPT},application/json,.json`} multiple hidden aria-label="Chat image file" onChange={e => { if (e.target.files) void attach([...e.target.files]); e.target.value = ''; }} />
-        <textarea aria-label="Chat message" rows={2} value={text} disabled={!enabled} placeholder={props.blocked ?? (enabled ? (running ? 'Type follow-up to queue (⌘↵ to Steer now)…' : (props.modeGuidance?.placeholder ?? 'Ask for a part or a change…')) : 'Chat is off')}
+        <textarea
+          ref={composerRef}
+          aria-label="Chat message"
+          data-chat-composer="true"
+          rows={2}
+          value={text}
+          placeholder={props.blocked ?? (enabled ? (running ? 'Type follow-up to queue (⌘↵ to Steer now)…' : (props.modeGuidance?.placeholder ?? 'Ask for a part or a change…')) : (attachments.length ? 'Ask about attached viewport context (connect BYOK / MCP to send)…' : 'Chat is off — connect BYOK / MCP or compose with context…'))}
           onChange={e => setText(e.target.value)}
           onPaste={e => { const files = [...e.clipboardData.files].filter(f => f.type.startsWith('image/') || /\.json$/i.test(f.name)); if (files.length) { e.preventDefault(); void attach(files); } }}
           onKeyDown={e => {
+            if (e.key === 'Escape') {
+              e.preventDefault();
+              e.stopPropagation();
+              e.currentTarget.blur();
+              document.querySelector<HTMLElement>('.vp-canvas')?.focus({ preventScroll: true });
+              return;
+            }
             e.stopPropagation();
             if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && running && hasDraft) {
               e.preventDefault();

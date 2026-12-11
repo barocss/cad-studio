@@ -76,6 +76,7 @@ export interface KeyboardBindings {
     closePrompt: () => void;
   };
   toggleAiCopilot?: () => void;
+  attachSelectionToAi?: () => void;
   keymap?: KeymapPreferences;
   model: KeyboardModel;
   drawing: boolean;
@@ -422,6 +423,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       command.start(dupCmd);
       return true;
     },
+    ...(bindings.attachSelectionToAi ? {
+      'chat.attachSelection': () => {
+        bindings.attachSelectionToAi?.();
+        return true;
+      },
+    } : {}),
     ...(bindings.printFace ? {
       'model.printFace': () => {
         bindings.printFace?.();

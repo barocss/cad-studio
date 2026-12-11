@@ -5,6 +5,7 @@ import type { Vec3 } from '@barocss/cad-model/engine/mesh';
 import type { ViewportMenu } from '../viewport/useViewportPicking';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import type { SpatialPinSubmitPayload } from '../ui/SpatialPinPrompt';
+import { buildSpatialPinAttachments, type ChatContextAttachment } from '../chat/viewportHandoff';
 import {
   addOrReuseSpatialPin,
   extractSpatialPinEntities,
@@ -25,6 +26,7 @@ export interface UseSpatialPinPromptOptions {
   projectPoint?(point: Vec3): SpatialPinAnchor | null;
   onOpenChat(): void;
   onSendOutbox(message: ChatOutboxMessage): void;
+  onAttachToComposer?(attachments: readonly ChatContextAttachment[]): void;
 }
 
 function fallbackPointForSelection(selection: Selection, bodies: readonly BodyResult[]): Vec3 | null {
@@ -69,6 +71,7 @@ export function useSpatialPinPrompt({
   projectPoint,
   onOpenChat,
   onSendOutbox,
+  onAttachToComposer,
 }: UseSpatialPinPromptOptions) {
   const [open, setOpen] = useState(false);
   const [pins, setPins] = useState<SpatialPin[]>([]);
@@ -155,13 +158,24 @@ export function useSpatialPinPrompt({
     setOpen(false);
   }, []);
 
+  const attachPinsToComposer = useCallback(() => {
+    const attachments = buildSpatialPinAttachments(pins);
+    if (!attachments.length || !onAttachToComposer) return;
+    onAttachToComposer(attachments);
+    setOpen(false);
+    setPins([]);
+    setActivePinIndex(null);
+  }, [pins, onAttachToComposer]);
+
   const submit = useCallback((payload: SpatialPinSubmitPayload) => {
+    const attachments = buildSpatialPinAttachments(payload.pins);
     onOpenChat();
     onSendOutbox({
       id: Date.now(),
       text: payload.prompt,
       includeViewport: payload.includeViewport,
       chips: payload.chips,
+      ...(attachments.length ? { attachments } : {}),
     });
     setOpen(false);
     setPins([]);
@@ -180,6 +194,7 @@ export function useSpatialPinPrompt({
     removePin,
     clearPins,
     close,
+    attachPinsToComposer,
     submit,
   };
 }

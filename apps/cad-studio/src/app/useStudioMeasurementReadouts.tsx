@@ -11,6 +11,7 @@ import { MeshCircleInspector } from '../ui/MeshCircleInspector';
 import { PinnedMassControls } from '../ui/PinnedMassControls';
 import type { MeasurePickFilter } from '../ui/measurePickHint';
 import type { MeasureTarget } from './measureTargets';
+import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
 import { useMeshCircleMeasurement, type MeshCircleHit, type MeshCircleMode } from './useMeshCircleMeasurement';
 
 export function useStudioMeasurementSession(generation: number, worker: number, project: ProjectStore | null) {
@@ -33,10 +34,11 @@ interface MeasurementReadouts {
   view: { showActive: boolean; showPin: boolean; nativeReady: boolean; meshCircleReady: boolean; pickFilter: MeasurePickFilter };
   mass: { show: boolean; idle: boolean; current: boolean; canPin: boolean; selected: readonly number[]; material: string };
   onSaveDrivenDimension?(name: string, spec: DrivenDimensionSpec): void;
+  onSendMeasurementToAi?(attachment: MeasurementChatAttachment): void;
 }
 
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
-export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension }: MeasurementReadouts) {
+export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onSendMeasurementToAi }: MeasurementReadouts) {
   const { generation, worker, project, measure, setMeasure, pinnedFaces, meshCirclePick, measureNativeReady } = session;
   const { doc, bodies, isCurrent } = model;
   const massSession = useMemo(() => ({}), [generation, worker, project]);
@@ -98,6 +100,31 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         }
       }
     : undefined;
+  const activeMeasurementAttachment = hasActiveMeasurement && measure
+    ? buildMeasurementAttachment({
+        targets: measure,
+        items: live.items ?? [],
+        measured: live.result,
+        approximateDistance: live.approximateDistance,
+      })
+    : null;
+  const pinnedNormalDistance = pinnedReadout.result?.normalDistance ?? null;
+  const sendPinnedToAi = onSendMeasurementToAi && pinnedNormalDistance !== null
+    ? () => {
+        const rounded = Math.round(pinnedNormalDistance * 1000) / 1000;
+        onSendMeasurementToAi(Object.freeze({
+          id: `measurement:pinned:${rounded}`,
+          kind: 'measurement' as const,
+          measureKind: 'distance' as const,
+          value: rounded,
+          unit: 'mm' as const,
+          normalDistance: rounded,
+          entities: Object.freeze(['Pinned faces']),
+          label: `Measure: ${rounded.toFixed(2)} mm (Pinned)`,
+          detail: `Pinned normal distance: ${rounded.toFixed(3)} mm`,
+        }));
+      }
+    : undefined;
   const panel = hasActiveMeasurement && measure ? (
     meshCircle.mode
       ? <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
@@ -106,16 +133,18 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
       : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
           pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
           approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
+          onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
           canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />
   ) : null;
   const pinnedPanel = (showPinnedMass || showPinnedFace) ? <>
     {showPinnedMass && <PinnedMassControls pinned={massPin.pinned} result={massPin.result}
       canPin={massPin.canPin} onPin={massPin.pin} onClear={massPin.clear} />}
-    {showPinnedFace && <PinnedMeasurement distance={pinnedReadout.result?.normalDistance ?? null}
-      onClear={pinnedFaces.clear} />}
+    {showPinnedFace && <PinnedMeasurement distance={pinnedNormalDistance}
+      onClear={pinnedFaces.clear} onSendToAi={sendPinnedToAi} />}
   </> : null;
   return {
     hasActiveMeasurement,
+    activeMeasurementAttachment,
     panel,
     pinnedPanel,
     measurementLine: measurementLineFor(measure ? live.result : pinnedReadout.result, measure !== null && live.approximateDistance),

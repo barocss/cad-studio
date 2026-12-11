@@ -30,6 +30,7 @@ export interface SpatialPinPromptProps {
   onSelectPin?(pin: SpatialPin): void;
   onRemovePin(index: number): void;
   onClearPins(): void;
+  onAttachToChat?(): void;
   onSubmit(payload: SpatialPinSubmitPayload): void;
   onClose(): void;
 }
@@ -62,6 +63,7 @@ export function SpatialPinPrompt({
   onSelectPin,
   onRemovePin,
   onClearPins,
+  onAttachToChat,
   onSubmit,
   onClose,
 }: SpatialPinPromptProps) {
@@ -238,6 +240,18 @@ export function SpatialPinPrompt({
               >
                 <Icon name="photo_camera" small />
               </button>
+            )}
+            {pins.length > 0 && onAttachToChat && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-spatial-pin-attach-chat="true"
+                title="Attach pin(s) as structured chips in AI Copilot composer"
+                onClick={onAttachToChat}
+              >
+                + Chat chip
+              </Button>
             )}
             <Button
               type="submit"

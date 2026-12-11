@@ -18,8 +18,8 @@ import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondar
 import { measureAxesBasis } from '../app/measureProvenance';
 import type { MeasureTarget } from '../app/measureTargets';
 import type { InterferenceReport } from '../app/checkInterference';
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string } }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onMeshCircle, canSaveDriven, onSaveDriven }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string } }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
   const secondary = useMeasureSecondaryUnit();
@@ -67,7 +67,16 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
           {measured.axes && <div className="kv" aria-label="Axes">Axes <b>{measured.axes.coaxial ? 'coaxial' : `${measureQuantityText(measured.axes.angle, 3)}° apart, ${measureQuantityText(measured.axes.offset, 3)} mm off${extra(measured.axes.offset)}`} <span className="muted">({measureAxesBasis})</span></b></div>}
           <div className="kv">ΔX ΔY ΔZ <b>{measured.b.map((v, k) => measureQuantityText(v - measured.a[k], 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${measured.b.map((v, k) => measureSecondaryText(v - measured.a[k]) ?? 'unavailable').join(', ')})`}</b></div>
         </>}
-        {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>Pin measurement</Button>}
+        {(onPin || (onSendToAi && (measured || items.some(Boolean)))) && (
+          <div className="flex flex-wrap items-center gap-1 py-1">
+            {onSendToAi && (measured || items.some(Boolean)) && (
+              <Button size="sm" variant="secondary" data-measure-send-ai="true" onClick={onSendToAi}>
+                <Icon name="chat" small />Send to AI
+              </Button>
+            )}
+            {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>Pin measurement</Button>}
+          </div>
+        )}
         {canSaveDriven && onSaveDriven && (
           <div className="flex flex-col gap-1 py-1">
             <div className="flex items-center gap-1">
@@ -88,12 +97,19 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       </aside>;
 }
 
-export function PinnedMeasurement({ distance, onClear }: { distance: number | null; onClear(): void }) {
+export function PinnedMeasurement({ distance, onClear, onSendToAi }: { distance: number | null; onClear(): void; onSendToAi?(): void }) {
   return <aside className="card props" aria-label="Pinned measurement" tabIndex={-1} aria-keyshortcuts="Alt+M">
     <div className="card-title">PINNED MEASUREMENT <ToolIconButton size="tiny" data-measure-focus aria-label="Clear pinned measurement" onClick={onClear}><Icon name="close" small /></ToolIconButton></div>
     <div className="muted small">Alt+M · focus measurement details</div>
     {distance === null ? <div className="empty" role="status">Measurement unavailable.</div>
-      : <div className="kv">Normal distance <b>{measureQuantityText(distance, 3)} mm</b></div>}
+      : <>
+          <div className="kv">Normal distance <b>{measureQuantityText(distance, 3)} mm</b></div>
+          {onSendToAi && (
+            <Button size="sm" variant="secondary" data-measure-send-ai="true" onClick={onSendToAi}>
+              <Icon name="chat" small />Send to AI
+            </Button>
+          )}
+        </>}
   </aside>;
 }
 

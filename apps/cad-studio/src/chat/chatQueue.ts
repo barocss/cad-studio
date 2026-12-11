@@ -1,4 +1,5 @@
 import type { ChatImage } from './images';
+import type { ChatContextAttachment } from './viewportHandoff';
 
 export interface QueuedChatTurn {
   readonly id: string;
@@ -6,6 +7,7 @@ export interface QueuedChatTurn {
   readonly images: readonly ChatImage[];
   readonly rowFiles: readonly { name: string; text: string }[];
   readonly chips: readonly { kind: 'face' | 'edge' | 'body'; name: string }[];
+  readonly attachments?: readonly ChatContextAttachment[];
   readonly includeViewport: boolean;
 }
 
@@ -19,6 +21,7 @@ export function createQueuedTurn(
     images: [...input.images],
     rowFiles: [...input.rowFiles],
     chips: [...input.chips],
+    ...(input.attachments?.length ? { attachments: [...input.attachments] } : {}),
     includeViewport: input.includeViewport,
   };
 }

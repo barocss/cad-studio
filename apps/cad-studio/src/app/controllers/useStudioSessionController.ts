@@ -64,6 +64,14 @@ import { patternAutoFrameBounds } from '../../viewport/patternAutoFrame';
 import { isLocalTaskRunHost, retiresTaskRunReview } from '../../chat/taskRunOffer';
 import { useAiRuntime } from '../../chat/useAiRuntime';
 import { useApprovalEvidenceAttachment } from '../../chat/useApprovalEvidenceAttachment';
+import {
+  buildPointAttachment,
+  buildSelectionAttachments,
+  clearChatAttachments,
+  removeChatAttachment,
+  upsertChatAttachments,
+  type ChatContextAttachment,
+} from '../../chat/viewportHandoff';
 import { EngineClient } from '../../engine/client';
 import { Lanes } from '../../engine/lanes';
 import { useModelExports } from '../../files/useModelExports';
@@ -1845,6 +1853,49 @@ export function useStudioSessionController() {
     skeleton: sketch3dInputActive && skel.session ? { availability: skel.historyAvailable, undo: skel.undo, redo: skel.redo } : null,
   });
 
+  const [chatAttachments, setChatAttachments] = useState<readonly ChatContextAttachment[]>(() => clearChatAttachments());
+  const [chatComposerFocusToken, setChatComposerFocusToken] = useState(0);
+  useEffect(() => {
+    setChatAttachments(clearChatAttachments());
+  }, [docGeneration]);
+
+  const attachChatAttachments = useCallback((incoming: readonly ChatContextAttachment[]) => {
+    if (!incoming.length) return;
+    setChatAttachments(prev => upsertChatAttachments(prev, incoming));
+    setChat(true);
+    setChatComposerFocusToken(n => n + 1);
+  }, [setChat]);
+
+  const removeChatAttachmentById = useCallback((id: string) => {
+    setChatAttachments(prev => removeChatAttachment(prev, id));
+  }, []);
+
+  const clearAllChatAttachments = useCallback(() => {
+    setChatAttachments(clearChatAttachments());
+  }, []);
+
+  const activeMeasurementAttachmentRef = useRef<ChatContextAttachment | null>(null);
+
+  const attachSelectionToAi = useCallback((overrideSelection?: Selection, clickedPoint?: Vec3 | null) => {
+    const targetSel = overrideSelection ?? selection;
+    const selectionAttachments = fresh ? buildSelectionAttachments(targetSel, doc, bodies) : [];
+    if (selectionAttachments.length) {
+      attachChatAttachments(selectionAttachments);
+      return;
+    }
+    const pointTarget = clickedPoint ?? pick;
+    if (pointTarget) {
+      attachChatAttachments([buildPointAttachment({ point: pointTarget })]);
+      return;
+    }
+    if (activeMeasurementAttachmentRef.current) {
+      attachChatAttachments([activeMeasurementAttachmentRef.current]);
+      return;
+    }
+    setChat(true);
+    setChatComposerFocusToken(n => n + 1);
+  }, [attachChatAttachments, bodies, doc, fresh, pick, selection, setChat]);
+
   const spatialPinPrompt = useSpatialPinPrompt({
     bodies,
     fresh,
@@ -1865,6 +1916,7 @@ export function useStudioSessionController() {
     },
     onOpenChat: () => setChat(true),
     onSendOutbox: setChatOutbox,
+    onAttachToComposer: attachChatAttachments,
   });
 
   const placeOnFaceKeyRef = useRef<((event: KeyboardEvent) => boolean) | null>(null);
@@ -2056,6 +2108,7 @@ export function useStudioSessionController() {
       onHoldChange: setSpacePanActive,
     },
     toggleAiCopilot: () => setChat(v => !v),
+    attachSelectionToAi: () => attachSelectionToAi(),
     keymap: keymapPreferences.preferences,
     model: {
       doc, evaluated, bodiesFor, bodies, marker, clipboard, chatSelection, selection, directSelection: directSel, skeletonSelection: evaluatedSkeletonSel,
@@ -2290,7 +2343,9 @@ export function useStudioSessionController() {
         setToast({ title: `Driven dimension ${name} saved`, hint: 'Use =name or the ƒ selector in feature expressions.', detail: '' });
       }
     },
+    onSendMeasurementToAi: attachment => attachChatAttachments([attachment]),
   });
+  activeMeasurementAttachmentRef.current = measurementReadouts.activeMeasurementAttachment;
   const sketchTool = sketch?.tool;
   const usesNativeCrossings = sketchTool === 'rectangle' || sketchTool === 'polygon' || sketchTool === 'arc' || sketchTool === 'circle' || sketchTool === 'carc';
   const crossingEligible = usesNativeCrossings && fresh && !busy && shownDoc === doc && marker === null && !doc.instances?.length
@@ -3527,6 +3582,12 @@ export function useStudioSessionController() {
     reopenedTaskRun, decidedTaskRun, approvalAttachments, saveAcceptanceScope, reviewView,
     browserSummaryOpen, browserSummaryReady, browserProposalIdle,
     chatAndHealth,
+    chatAttachments,
+    chatComposerFocusToken,
+    attachChatAttachments,
+    attachSelectionToAi,
+    removeChatAttachmentById,
+    clearAllChatAttachments,
     spatialPinPrompt,
     featureDiagnostic,
     aiRuntime,
