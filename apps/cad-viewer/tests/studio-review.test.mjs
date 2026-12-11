@@ -165,7 +165,7 @@ test('loadStudioReviewBundle parses .bcad documents, evaluates B-Reps, extracts 
 test('loadStudioReviewBundle supports multi-body .bcad assemblies and wrapped saved approval evidence', async t => {
   const mod = await loadModule(t, 'apps/cad-viewer/src/review/studioReview.ts');
   const panTiltRaw = await readFile(
-    resolve(repoRoot, 'packages/barocss-cad-model/samples/robots/pan-tilt.bcad'),
+    resolve(repoRoot, 'apps/cad-viewer/fixtures/pan-tilt.bcad'),
     'utf8',
   );
   const assemblyReview = await mod.loadStudioReviewBundle(panTiltRaw, 'pan-tilt.bcad');
