@@ -1,6 +1,8 @@
 // The drawing's EXPORT (O16: split from DrawingWorkspace, on shadcn's components): SVG, PDF, DXF (2000 or R12), a section's DXF alone.
 import { useEffect, useRef, useState } from 'react';
-import type { DxfVersion } from '@barocss/cad';
+import type { DxfUnits, DxfVersion } from '@barocss/cad';
+import type { DxfDrawingMode } from '@barocss/cad-projection/dxf';
+import type { SheetSizeName } from '@barocss/cad-projection/pdf';
 import { allViewsFor, scaleLabel } from '@barocss/cad-model/drawing/views';
 import { ALL_VIEW_IDS, type DrawingSettings } from '@barocss/cad-model/drawing/types';
 import type { PdfTextMode } from '@barocss/cad-model/drawing';
@@ -9,12 +11,18 @@ import { Icon } from '../atoms';
 import { AuditDisclosure } from '../AuditDisclosure';
 import { cadContractAttrs } from '../cadContract';
 import { collectDrawingExportNotes } from './exportNotes';
-import { CONTROL } from './sheetShared';
+import {
+  PROJECTION_DXF_MODES,
+  PROJECTION_DXF_UNITS,
+  PROJECTION_SHEET_SIZE_OPTIONS,
+  type ProjectionSheetExportConfig,
+} from './projectionSheetBridge';
+import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
-export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canExportInspectionCsv, exportInspectionCsv, sheets = 1, sheet, canExportPdf, layout, views, cuts, settings, dxfVersion, setDxfVersion, pdfTextMode = 'text', setPdfTextMode, dxfCut, setDxfSection, exportSvg, exportPdf, exportDxf, exportSectionDxf, confirmation }: {
+export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canExportInspectionCsv, exportInspectionCsv, sheets = 1, sheet, canExportPdf, layout, views, cuts, settings, dxfVersion, setDxfVersion, pdfTextMode = 'text', setPdfTextMode, dxfCut, setDxfSection, exportSvg, exportPdf, exportDxf, exportSectionDxf, projectionExport, confirmation }: {
   /** 11 ④: how many sheets the drawing has (the PDF has them all; the SVG and the DXF are of the sheet shown). */ sheets?: number;
   canExportDimensionCsv: boolean; exportDimensionCsv(): void;
   canExportInspectionCsv: boolean; exportInspectionCsv(): void;
@@ -22,6 +30,13 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
   dxfVersion: DxfVersion; setDxfVersion(v: DxfVersion): void; pdfTextMode?: PdfTextMode; setPdfTextMode?(m: PdfTextMode): void; dxfCut: Sheet['cuts'][number] | undefined; setDxfSection(id: string): void;
   confirmation: { format: string; messages: string[]; onCancel(): void; onConfirm(): void } | null;
   exportSvg(): void; exportPdf(): void; exportDxf(): void; exportSectionDxf(): void;
+  projectionExport?: {
+    config: ProjectionSheetExportConfig;
+    onChange(next: ProjectionSheetExportConfig): void;
+    stats: string | null;
+    exportPdf(): void;
+    exportDxf(): void;
+  };
 }) {
   const allViewDefs = allViewsFor();
   const { compatNotes, allNotes, compatIds } = collectDrawingExportNotes(sheet);
@@ -60,8 +75,127 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
           {dxfCut && <Button variant="ghost" onClick={() => { exportSectionDxf(); notifyExport(`Section ${dxfCut.id}–${dxfCut.id} DXF`); }} aria-label="Export section DXF" title={`Section ${dxfCut.id}–${dxfCut.id} DXF (1:1 mm)`}>{dxfCut.id}–{dxfCut.id} DXF</Button>}
         </div>
         {exportNotice && (
-          <div role="status" data-drawing-export-status className="mt-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] text-emerald-700 dark:text-emerald-300">
+          <div role="status" data-drawing-export-status className="mt-1 rounded-md border border-emerald-500/40 bg-emerald-500/12 px-2 py-1 text-[11px] font-medium text-[var(--ok)]">
             {exportNotice}
+          </div>
+        )}
+        {projectionExport && (
+          <div
+            className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/50 p-2"
+            data-projection-sdk-export
+            aria-label="ISO / ANSI Vector Sheet Export"
+          >
+            <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              <span>ISO / ANSI Vector Sheet</span>
+              <span className="mono shrink-0 font-normal normal-case text-[10px]">SDK</span>
+            </div>
+            <label className={FIELD}>
+              <span>Sheet</span>
+              <NativeSelect
+                className={CONTROL}
+                aria-label="ISO ANSI sheet size"
+                data-projection-sheet-size
+                value={projectionExport.config.sheetSize}
+                onChange={e => projectionExport.onChange({
+                  ...projectionExport.config,
+                  sheetSize: e.target.value as SheetSizeName,
+                })}
+              >
+                {PROJECTION_SHEET_SIZE_OPTIONS.map(opt => (
+                  <option key={opt.id} value={opt.id}>{opt.label}</option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className={FIELD}>
+              <span>DXF mode</span>
+              <NativeSelect
+                className={CONTROL}
+                aria-label="Layered DXF mode"
+                data-projection-dxf-mode
+                value={projectionExport.config.dxfMode}
+                onChange={e => projectionExport.onChange({
+                  ...projectionExport.config,
+                  dxfMode: e.target.value as DxfDrawingMode,
+                })}
+              >
+                {PROJECTION_DXF_MODES.map(opt => (
+                  <option key={opt.id} value={opt.id}>{opt.label}</option>
+                ))}
+              </NativeSelect>
+            </label>
+            <label className={FIELD}>
+              <span>DXF units</span>
+              <NativeSelect
+                className={CONTROL}
+                aria-label="Layered DXF units"
+                data-projection-dxf-units
+                value={projectionExport.config.dxfUnits}
+                onChange={e => projectionExport.onChange({
+                  ...projectionExport.config,
+                  dxfUnits: e.target.value as DxfUnits,
+                })}
+              >
+                {PROJECTION_DXF_UNITS.map(opt => (
+                  <option key={opt.id} value={opt.id}>{opt.label}</option>
+                ))}
+              </NativeSelect>
+            </label>
+            <div className="flex flex-wrap items-center gap-1 pt-0.5">
+              <Button
+                type="button"
+                size="xs"
+                variant={projectionExport.config.autoCenterlines ? 'secondary' : 'ghost'}
+                aria-pressed={projectionExport.config.autoCenterlines}
+                data-projection-auto-centerlines
+                onClick={() => projectionExport.onChange({
+                  ...projectionExport.config,
+                  autoCenterlines: !projectionExport.config.autoCenterlines,
+                })}
+              >
+                Auto-centerlines: {projectionExport.config.autoCenterlines ? 'On' : 'Off'}
+              </Button>
+            </div>
+            <div className="dw-actions pt-0.5">
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                disabled={!views}
+                data-export-projection-pdf
+                aria-label="Export ISO ANSI Vector PDF"
+                title="Pure-TS vector PDF 1.4 with ISO/ANSI border, title block & centerlines"
+                onClick={() => {
+                  projectionExport.exportPdf();
+                  notifyExport(`Vector PDF · ${projectionExport.config.sheetSize}`);
+                }}
+              >
+                <Icon name="download" small /> Vector PDF
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={!views}
+                data-export-projection-dxf
+                aria-label="Export Layered 2D DXF"
+                title="Layered DXF (VISIBLE, HIDDEN, CENTER, DIM, SECTION_HATCH, BORDER)"
+                onClick={() => {
+                  projectionExport.exportDxf();
+                  notifyExport(`Layered DXF (${projectionExport.config.dxfMode})`);
+                }}
+              >
+                <Icon name="download" small /> Layered DXF
+              </Button>
+            </div>
+            {projectionExport.stats && (
+              <div
+                role="status"
+                data-projection-export-stats
+                className="mono rounded border border-border/60 bg-background/70 px-1.5 py-1 text-[10px] leading-snug text-muted-foreground"
+              >
+                {projectionExport.stats}
+              </div>
+            )}
           </div>
         )}
         {confirmation && <div ref={confirmPanel} tabIndex={-1} className="dw-export-confirm" role="group" aria-label="Confirm drawing export">

@@ -12,6 +12,7 @@ import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD, SIDE_NAMES, TICK, withTable } from './sheetShared';
 import { DrawingMetadata } from './DrawingMetadata';
+import { totalDrawingMassGrams } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
 import { SheetScaleControl } from './SheetScaleControl';
 import { SectionKind } from './SectionKind';
@@ -22,8 +23,8 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false }: {
-  sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'>;
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false }: {
+  sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
   /** 11 ④: a sheet after the first: its tables, balloons, weld symbols and title block fields are the first sheet's. */ later?: boolean;
@@ -146,7 +147,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, views, lay
             {stale && <div className="empty" style={{ color: 'var(--warn)' }} aria-label="Revision out of date">The model changed since revision {settings.revision}: give the drawing its next revision when you issue it.</div>}
           </>; })()}
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
-        {later ? <div className="empty" aria-label="First sheet items">Tables, the revision table and the title block fields are on sheet 1.</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
+        {later ? <div className="empty" aria-label="First sheet items">Tables, the revision table and the title block fields are on sheet 1.</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>The views do not fit the sheet at {scaleLabel(layout.scale)}. Pick a smaller scale or a larger sheet.</div>}
   </>;
 }

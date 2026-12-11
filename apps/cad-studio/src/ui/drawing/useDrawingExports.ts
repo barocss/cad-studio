@@ -18,6 +18,15 @@ import type { EngineClient } from '../../engine/client';
 import { downloadBytes } from '../files';
 import { today, type useDrawingSheet } from '../useDrawingSheet';
 import { occurrenceLossText, occurrenceLosses } from './occurrenceLoss';
+import {
+  DEFAULT_PROJECTION_EXPORT_CONFIG,
+  exportProjectionLayeredDxf,
+  exportProjectionVectorPdf,
+  formatProjectionDxfSummary,
+  formatProjectionPdfSummary,
+  totalDrawingMassGrams,
+  type ProjectionSheetExportConfig,
+} from './projectionSheetBridge';
 import { SIDE_NAMES } from './sheetShared';
 
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
@@ -62,7 +71,7 @@ export function useDrawingExports({
   onToast,
 }: UseDrawingExportsParams) {
   const {
-    source, scopeRead, scope, model, currentModel, views, projectionCurrent, busy,
+    source, scopeRead, scope, model, currentModel, bodies, views, projectionCurrent, busy,
     title, cuts, layout, elements, callout, calloutsFor, fitMissOf, threads,
     wantsBom, bom, tableContentOf, weldJoints, bodyFaces, bodyMassSources, sheet,
   } = sheetPipeline;
@@ -99,6 +108,8 @@ export function useDrawingExports({
 
   const [dxfVersion, setDxfVersion] = useState<DxfVersion>('AC1015');
   const [pdfTextMode, setPdfTextMode] = useState<PdfTextMode>('text');
+  const [projectionConfig, setProjectionConfig] = useState<ProjectionSheetExportConfig>(DEFAULT_PROJECTION_EXPORT_CONFIG);
+  const [projectionExportStats, setProjectionExportStats] = useState<string | null>(null);
   const [exportLoss, setExportLoss] = useState<{ format: ExportFormat; sheet: NonNullable<typeof sheet>; name: string; settings: DrawingSettings; version?: DxfVersion; messages: string[]; write: () => void } | null>(null);
   const exportConfirmation = sheet && exportLoss?.sheet === sheet && exportLoss.name === fileName && exportLoss.settings === wholeSettings && (exportLoss.version === undefined || exportLoss.version === dxfVersion) && !busy ? exportLoss : null;
 
@@ -215,6 +226,56 @@ export function useDrawingExports({
     } catch (e) { dxfFailed(e); }
   };
 
+  const massGrams = useMemo(() => totalDrawingMassGrams(bodies), [bodies]);
+  const sheetLabelText = sheetTotal > 1 ? `${current + 1} / ${sheetTotal}` : '1 / 1';
+
+  const exportProjectionPdf = () => {
+    if (!views) return;
+    try {
+      const result = exportProjectionVectorPdf({
+        views,
+        settings,
+        config: projectionConfig,
+        title,
+        date: today(),
+        scaleLabel: layout ? scaleLabel(layout.scale) : undefined,
+        massGrams,
+        sheetLabel: sheetLabelText,
+      });
+      downloadBytes(result.bytes, `${fileName}-${projectionConfig.sheetSize.toLowerCase()}.pdf`, 'application/pdf');
+      setProjectionExportStats(formatProjectionPdfSummary(result, projectionConfig.sheetSize));
+    } catch (error) {
+      onToast({
+        title: 'Vector PDF export failed',
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+    }
+  };
+
+  const exportProjectionDxf = () => {
+    if (!views) return;
+    try {
+      const result = exportProjectionLayeredDxf({
+        views,
+        settings,
+        config: projectionConfig,
+        version: dxfVersion,
+        title,
+        date: today(),
+        scaleLabel: layout ? scaleLabel(layout.scale) : undefined,
+        massGrams,
+        sheetLabel: sheetLabelText,
+      });
+      const modeTag = projectionConfig.dxfMode === 'model' ? '1to1-model' : projectionConfig.sheetSize.toLowerCase();
+      downloadBytes(result.bytes, `${fileName}-${modeTag}.dxf`, 'image/vnd.dxf');
+      setProjectionExportStats(formatProjectionDxfSummary(result, projectionConfig.dxfMode, projectionConfig.dxfUnits));
+      notifyR12Report(result.report);
+    } catch (error) {
+      dxfFailed(error);
+    }
+  };
+
   return {
     exportableSheet,
     canExportPdf,
@@ -224,6 +285,11 @@ export function useDrawingExports({
     setDxfVersion,
     pdfTextMode,
     setPdfTextMode,
+    projectionConfig,
+    setProjectionConfig,
+    projectionExportStats,
+    exportProjectionPdf,
+    exportProjectionDxf,
     exportConfirmation,
     setExportLoss,
     exportSvg,
