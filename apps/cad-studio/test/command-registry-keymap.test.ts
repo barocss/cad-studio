@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { emptyDoc } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import {
+  commandSpecificity,
   createCommandRegistry,
   evaluateWhen,
   getStudioCommand,
@@ -10,6 +11,7 @@ import {
   studioCommandIdForSketchTool,
   type StudioCommandContext,
   type StudioCommandId,
+  type StudioSelectionKind,
 } from '../src/app/commands/commandRegistry';
 import {
   captureKeyChordFromEvent,
@@ -29,7 +31,7 @@ import {
   type KeymapPreferences,
   type KeymapStorageLike,
 } from '../src/app/commands/keymap';
-import { dispatchKey, type KeyboardBindings } from '../src/app/useStudioKeyboard';
+import { deriveSelectionKinds, dispatchKey, type KeyboardBindings } from '../src/app/useStudioKeyboard';
 
 function makeCtx(patch: Partial<StudioCommandContext> = {}): StudioCommandContext {
   return {
@@ -276,9 +278,183 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
     assert.deepEqual(started, ['fillet']);
     assert.equal(fitted.length, 1);
 
-    // Blender preset: X deletes in Modeling!
+    // Blender preset: X deletes in Modeling, and Ctrl+B triggers Chamfer cleanly!
     const blender: KeymapPreferences = { preset: 'blender', overrides: {} };
     dispatchKey(makeKeyEvent('x'), makeBindings(blender));
+    dispatchKey(makeKeyEvent('b', { ctrlKey: true, code: 'KeyB' }), makeBindings(blender));
     assert.deepEqual(deleted, ['model']);
+    assert.deepEqual(started, ['fillet', 'chamfer']);
+  });
+});
+
+describe('2nd Axis — selectionKinds specificity priority & disjoint conflict rules', () => {
+  it('ranks specificity strictly: mode+selectionKinds (3) > mode-only (2) > global+selectionKinds (1) > global (0)', () => {
+    assert.equal(commandSpecificity({ modes: ['modeling'], requireSelectionKinds: ['edge'] }), 3);
+    assert.equal(commandSpecificity({ modes: ['modeling'] }), 2);
+    assert.equal(commandSpecificity({ requireSelectionKinds: ['annotation'] }), 1);
+    assert.equal(commandSpecificity({ notTyping: true }), 0);
+
+    // evaluateWhen enforces requireSelectionKinds cleanly
+    const edgeRule = { modes: ['modeling'] as const, requireSelectionKinds: ['edge'] as const };
+    assert.equal(evaluateWhen(edgeRule, makeCtx({ mode: 'modeling', selectionKinds: [] })), false);
+    assert.equal(evaluateWhen(edgeRule, makeCtx({ mode: 'modeling', selectionKinds: ['face'] })), false);
+    assert.equal(evaluateWhen(edgeRule, makeCtx({ mode: 'modeling', selectionKinds: ['edge'] })), true);
+  });
+
+  it('prefers mode+selectionKinds over mode-only and global matches in resolveKeyEventToCommand', () => {
+    // Sketch Delete/Backspace: dimension > constraint > generic sketch selection
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('Delete'),
+        makeCtx({ mode: 'sketch', hasSelection: true, selectionKinds: ['sketch-dimension', 'sketch-entity'] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      'sketch.deleteDimension',
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('Backspace'),
+        makeCtx({ mode: 'sketch', hasSelection: true, selectionKinds: ['sketch-constraint', 'sketch-entity'] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      'sketch.deleteConstraint',
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('Delete'),
+        makeCtx({ mode: 'sketch', hasSelection: true, selectionKinds: ['sketch-entity'] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      'sketch.deleteSelection',
+    );
+
+    // Modeling: custom-binding select.edgeLoop (edge-specific, specificity 3) to `E`
+    // outranks feature.extrude (mode-only, specificity 2) ONLY when an edge is selected!
+    const prefs: KeymapPreferences = {
+      preset: 'barocss',
+      overrides: { 'select.edgeLoop': ['E'] },
+    };
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('e'),
+        makeCtx({ mode: 'modeling', hasSelection: true, selectionKinds: ['edge'] }),
+        prefs,
+      ),
+      'select.edgeLoop',
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('e'),
+        makeCtx({ mode: 'modeling', hasSelection: true, selectionKinds: ['face'] }),
+        prefs,
+      ),
+      'feature.extrude',
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('e'),
+        makeCtx({ mode: 'modeling', hasSelection: false, selectionKinds: [] }),
+        prefs,
+      ),
+      'feature.extrude',
+    );
+
+    // Default bindings gate edge/face/body selection commands cleanly
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('l'),
+        makeCtx({ mode: 'modeling', hasSelection: true, selectionKinds: ['edge'] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      'select.edgeLoop',
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('l'),
+        makeCtx({ mode: 'modeling', hasSelection: false, selectionKinds: [] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      null,
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('b', { metaKey: true, code: 'KeyB' }),
+        makeCtx({ mode: 'modeling', hasSelection: true, selectionKinds: ['face'] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      'model.printFace',
+    );
+    assert.equal(
+      resolveKeyEventToCommand(
+        makeKeyEvent('b', { metaKey: true, code: 'KeyB' }),
+        makeCtx({ mode: 'modeling', hasSelection: true, selectionKinds: ['body'] }),
+        DEFAULT_KEYMAP_PREFERENCES,
+      ),
+      null,
+    );
+  });
+
+  it('treats same-mode commands with disjoint selectionKinds as non-conflicting', () => {
+    // select.edgeLoop (['edge']) vs model.printFace (['face']) -> disjoint selectionKinds -> NO conflict!
+    const edgeVsFace = detectKeybindingConflicts('select.edgeLoop', 'Mod+B', DEFAULT_KEYMAP_PREFERENCES);
+    assert.equal(edgeVsFace.length, 0);
+
+    // select.edgeLoop (['edge']) vs model.duplicate (['body']) -> disjoint -> NO conflict!
+    const edgeVsBody = detectKeybindingConflicts('select.edgeLoop', 'Mod+D', DEFAULT_KEYMAP_PREFERENCES);
+    assert.equal(edgeVsBody.length, 0);
+
+    // select.boundaryEdges (['face', 'body']) vs model.printFace (['face']) -> overlapping 'face' -> CONFLICT!
+    const faceOverlap = detectKeybindingConflicts('select.boundaryEdges', 'Mod+B', DEFAULT_KEYMAP_PREFERENCES);
+    assert.ok(faceOverlap.some(c => c.commandId === 'model.printFace'));
+
+    // sketch.deleteDimension (['sketch-dimension']) vs sketch.deleteConstraint (['sketch-constraint']) -> disjoint!
+    const sketchDimConflicts = detectKeybindingConflicts('sketch.deleteDimension', 'Delete', DEFAULT_KEYMAP_PREFERENCES);
+    assert.equal(sketchDimConflicts.some(c => c.commandId === 'sketch.deleteConstraint'), false);
+  });
+
+  it('derives live selectionKinds accurately from 3D selection and Sketch draft state', () => {
+    const edgeKinds: readonly StudioSelectionKind[] = deriveSelectionKinds({
+      draft: null,
+      drawing: false,
+      selection: {
+        faces: [],
+        edges: [{ body: 0, edge: 2 }],
+        bodies: [],
+        sketches: [],
+      },
+    });
+    assert.ok(edgeKinds.includes('edge'));
+    assert.ok(edgeKinds.includes('body')); // selectedBodies includes body index of picked edge
+    assert.equal(edgeKinds.includes('face'), false);
+
+    const faceVertexKinds = deriveSelectionKinds({
+      draft: null,
+      drawing: false,
+      selection: {
+        faces: [{ body: 0, face: 1 }],
+        edges: [],
+        bodies: [],
+        sketches: [],
+        vertices: [{ body: 0, at: [0, 0, 0] }],
+      },
+    });
+    assert.ok(faceVertexKinds.includes('face'));
+    assert.ok(faceVertexKinds.includes('vertex'));
+
+    const sketchDimKinds = deriveSelectionKinds({
+      draft: {
+        plane: { origin: [0, 0, 0], u: [1, 0, 0], v: [0, 1, 0], n: [0, 0, 1] },
+        tool: 'select',
+        shape: null,
+        done: [],
+        picked: [{ kind: 'edge', index: 0 }],
+        editDim: 'len0',
+        construct: false,
+      } as unknown as SketchState,
+      drawing: false,
+      selection: { faces: [], edges: [], bodies: [], sketches: [] },
+      hasInspectedConstraint: true,
+    });
+    assert.deepEqual(sketchDimKinds, ['sketch-dimension', 'sketch-constraint', 'sketch-entity']);
   });
 });

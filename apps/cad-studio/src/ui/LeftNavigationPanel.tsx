@@ -75,6 +75,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
         aria-label="Workspace navigator"
         data-left-panel="open"
         data-left-tab={tab}
+        data-focus-scope={tab === 'tree' ? 'model-tree' : tab === 'versions' ? 'versions' : 'inspector'}
       >
         <div className="left-nav-head">
           <div className="left-nav-tabs" role="tablist" aria-label="Navigator tabs">

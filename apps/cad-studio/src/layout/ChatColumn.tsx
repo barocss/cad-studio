@@ -41,7 +41,7 @@ export function ChatColumn({ open, width, onOpen, onWidth, openProposals, decide
   return <aside ref={column} onClickCapture={e => {
     const toggle = (e.target as Element).closest<HTMLElement>('[data-proposal-history-toggle]');
     historyToggle.current = toggle && e.currentTarget.contains(toggle) ? toggle : null;
-  }} className={'chat-col' + (side === 'right' ? ' chat-col-right' : '') + (shown ? ' open' : '')} style={{ width: shown ? width : CHAT_STRIP }} aria-label="AI Copilot">
+  }} className={'chat-col' + (side === 'right' ? ' chat-col-right' : '') + (shown ? ' open' : '')} data-focus-scope="chat" style={{ width: shown ? width : CHAT_STRIP }} aria-label="AI Copilot">
     {shown ? <>
       {proposals}
       {chat ? <div className="chat-col-chat">{content}</div> : <div className="chat-col-closed">{openButton}</div>}

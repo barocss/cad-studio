@@ -52,12 +52,20 @@ console.log(JSON.stringify({
   discoveryPath: handle.discoveryPath,
 }));
 
+let shuttingDown = false;
 const shutdown = async () => {
+  if (shuttingDown) return;
+  shuttingDown = true;
   await handle.close();
   process.exit(0);
 };
 process.once('SIGINT', () => { void shutdown(); });
 process.once('SIGTERM', () => { void shutdown(); });
+if (process.env.BAROCSS_DESKTOP_WATCH_STDIN === '1') {
+  process.stdin.resume();
+  process.stdin.once('end', () => { void shutdown(); });
+  process.stdin.once('close', () => { void shutdown(); });
+}
 `;
 
 await build({

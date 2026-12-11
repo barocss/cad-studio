@@ -182,7 +182,7 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
     else onGo(next);
   };
 
-  return <aside className="card props assembly-steps-panel" aria-label="Assembly steps panel" onKeyDown={handlePanelKeyDown}><DockSection id="steps" title="Steps" summaryCollapsedOnly summary={n ? `${index + 1}/${n}` : '0'}
+  return <aside className="card props assembly-steps-panel" data-focus-scope="timeline" aria-label="Assembly steps panel" onKeyDown={handlePanelKeyDown}><DockSection id="steps" title="Steps" summaryCollapsedOnly summary={n ? `${index + 1}/${n}` : '0'}
     actions={<Button size="xs" variant="ghost" aria-label="Close steps" title="Close the steps: all parts are shown again" onClick={onClose}><Icon name="close" small /></Button>}>
     <div className="flex flex-col gap-1.5">
       <Button variant="default" aria-label="New step from selection" title="The selected parts become a new last step (a part is in one step only)" onClick={onNew}><Icon name="add" small />New step from selection</Button>

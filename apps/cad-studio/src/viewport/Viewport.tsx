@@ -1753,7 +1753,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
 
   const drawOverlay = () => <>{overlay()}{!renderer.current?.setOverlayLabels && !!props.annotations?.length && pmiSvg(props.annotations, props.annotationSelected ?? null)}</>;
   return (
-    <div className="viewport" data-renderer={backend ?? undefined} data-focus-picking={pickingFocus || undefined}
+    <div className="viewport" data-focus-scope="viewport" tabIndex={-1} data-renderer={backend ?? undefined} data-focus-picking={pickingFocus || undefined}
       data-drag-select-mode={props.dragSelectMode ?? 'box'}
       data-display-mode-requested={props.requestedDisplayMode ?? props.displayMode ?? 'shaded-with-edges'}
       data-display-mode-effective={displayStatus?.effective ?? props.displayMode ?? 'shaded-with-edges'}
