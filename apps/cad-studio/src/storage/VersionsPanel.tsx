@@ -87,6 +87,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
 }) {
   const { view } = project, log = view.log;
   const [browserName, setBrowserName] = useState('My project');
+  const [confirmDeleteBrowser, setConfirmDeleteBrowser] = useState<string | null>(null);
   const [cloudFormOpen, setCloudFormOpen] = useState(false);
   const [cloudBaseUrl, setCloudBaseUrl] = useState('http://127.0.0.1:52022/api/v1');
   const [cloudProjectId, setCloudProjectId] = useState('hardware-team-demo');
@@ -242,6 +243,76 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
         <Button type="button" variant="ghost" size="xs" onClick={() => setCloudFormOpen(false)}>Cancel</Button>
       </div>
     </form>}
+    {canKeepInBrowser() && (project.browserProjects?.length ?? 0) > 0 && (
+      <div className="mt-1 space-y-1 rounded-md border border-[var(--line)] bg-[var(--panel-2)]/40 p-2" aria-label="Saved browser projects">
+        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+          <span>Saved in this browser</span>
+          <span>{project.browserProjects.length}</span>
+        </div>
+        <ul className="space-y-1">
+          {project.browserProjects.map(name => {
+            const isRecent = project.lastBrowserProject === name;
+            const confirming = confirmDeleteBrowser === name;
+            return (
+              <li key={name} className="flex items-center justify-between gap-1">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  className="min-w-0 flex-1 justify-start truncate"
+                  aria-label={`Open browser project ${name}`}
+                  onClick={() => {
+                    setConfirmDeleteBrowser(null);
+                    void project.openInBrowser(name);
+                  }}
+                >
+                  <span className="truncate">{name}</span>
+                  {isRecent && <span className="ml-auto text-[9px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">Recent</span>}
+                </Button>
+                {typeof project.deleteBrowserProject === 'function' && (
+                  confirming ? (
+                    <div className="flex items-center gap-0.5">
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="xs"
+                        aria-label={`Confirm delete browser project ${name}`}
+                        onClick={() => {
+                          setConfirmDeleteBrowser(null);
+                          void project.deleteBrowserProject(name);
+                        }}
+                      >
+                        Delete
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={`Cancel delete browser project ${name}`}
+                        onClick={() => setConfirmDeleteBrowser(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="text-muted-foreground"
+                      aria-label={`Delete browser project ${name}`}
+                      onClick={() => setConfirmDeleteBrowser(name)}
+                    >
+                      ×
+                    </Button>
+                  )
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    )}
     {canKeepInBrowser() && <form className={ROW} onSubmit={e => { e.preventDefault(); if (browserName.trim()) void project.openInBrowser(browserName.trim()); }}>
       <TextInput aria-label="Browser project name" value={browserName} onChange={e => setBrowserName(e.target.value)} onKeyDown={stop} />
       <Button type="submit" variant="ghost" aria-label="Project in this browser">Keep in this browser</Button>

@@ -17,6 +17,10 @@ export interface QuickstartOverlayProps {
   probingLocal?: boolean;
   hideOnStartup?: boolean;
   onHideOnStartupChange?(hidden: boolean): void;
+  recentBrowserProjects?: readonly string[];
+  recentFolderName?: string | null;
+  onOpenBrowserProject?(name: string): void;
+  onReopenFolder?(): void;
   onUpdateRuntime(next: StoredAiRuntimeSettings): void;
   onRefreshLocal(): void;
   onSubmitPrompt(prompt: string): void;
@@ -25,12 +29,18 @@ export interface QuickstartOverlayProps {
   onDismiss(): void;
 }
 
+const MAX_RECENT_QUICKSTART_PROJECTS = 4;
+
 export function QuickstartOverlay({
   runtimeSettings,
   resolvedRuntime,
   probingLocal = false,
   hideOnStartup = false,
   onHideOnStartupChange,
+  recentBrowserProjects = [],
+  recentFolderName = null,
+  onOpenBrowserProject,
+  onReopenFolder,
   onUpdateRuntime,
   onRefreshLocal,
   onSubmitPrompt,
@@ -190,6 +200,36 @@ export function QuickstartOverlay({
             </button>
           ))}
         </div>
+        {((recentBrowserProjects.length > 0 && onOpenBrowserProject) || (recentFolderName && onReopenFolder)) && (
+          <div className="quickstart-recent-strip" aria-label="Recent projects">
+            <span className="quickstart-recent-label">Continue</span>
+            <div className="quickstart-recent-chips">
+              {recentFolderName && onReopenFolder && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  aria-label={`Reopen local folder ${recentFolderName}`}
+                  onClick={onReopenFolder}
+                >
+                  Folder: {recentFolderName}
+                </Button>
+              )}
+              {onOpenBrowserProject && recentBrowserProjects.slice(0, MAX_RECENT_QUICKSTART_PROJECTS).map(name => (
+                <Button
+                  key={name}
+                  type="button"
+                  variant="secondary"
+                  size="xs"
+                  aria-label={`Continue browser project ${name}`}
+                  onClick={() => onOpenBrowserProject(name)}
+                >
+                  {name}
+                </Button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

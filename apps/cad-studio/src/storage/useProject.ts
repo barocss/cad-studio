@@ -10,7 +10,17 @@ import { MAX_TASK_RUN_NATIVE_BYTES } from '../chat/taskRunOffer';
 import { applyBranch, makeBranch, makeVersion, makeVersions, readVersion, turnLog, withTurnLog, type VersionLog } from '@barocss/cad-model/versions/log';
 import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions/merge';
 import { BarocssError } from '@barocss/cad/api';
-import { browserProject, pickFolder, recentFolder, reopenFolder } from './access';
+import {
+  browserProject,
+  browserProjects as listBrowserProjects,
+  canKeepInBrowser,
+  deleteBrowserProject as removeBrowserProjectDir,
+  lastBrowserProject,
+  pickFolder,
+  recentFolder,
+  reopenFolder,
+  sortBrowserProjectsByRecent,
+} from './access';
 import { createCloudStore, type CloudProjectStore, type CloudStoreOptions } from './cloudStore';
 import { clearAutosave, partsOf, readAutosave, readCachedBodies, readPart, readVersions, writeAutosave, writeCachedBodies, writePart, writeVersions, rememberSavedCheckpoint } from './project';
 import { stageInstantOpenBodies } from '../files/instantOpenCache';
@@ -65,6 +75,8 @@ const say = (e: unknown) => e instanceof BarocssError ? e.message : e instanceof
 export function useProject(cb: ProjectCallbacks) {
   const [view, setView] = useState<ProjectView>(EMPTY);
   const [recent, setRecent] = useState<DirHandle | null>(null);
+  const [browserList, setBrowserList] = useState<string[]>([]);
+  const [lastBrowserName, setLastBrowserName] = useState<string | null>(() => lastBrowserProject());
   // (The tags read with — not shown, so not state — and the view as the async actions see it.)
   const tags = useRef<ProjectTags>({ part: null, partSha256: null, sourceSHA256: null, log: null, logSha256: null });
   const opening = useRef({ serial: 0 }), projectSession = useRef<object>({}), reading = useRef(0), linkedCheck = useRef(0), fileRead = useRef(0);
@@ -154,8 +166,27 @@ export function useProject(cb: ProjectCallbacks) {
         return fail('The version was not kept', new Error(say(e) + saveStatus));
       }
     };
+    const refreshBrowserList = async () => {
+      if (!canKeepInBrowser()) {
+        setBrowserList([]);
+        setLastBrowserName(null);
+        return;
+      }
+      try {
+        const recentName = lastBrowserProject();
+        const names = await listBrowserProjects();
+        setLastBrowserName(recentName && names.includes(recentName) ? recentName : null);
+        setBrowserList(sortBrowserProjectsByRecent(names, recentName));
+      } catch {
+        // Ignore OPFS enumeration errors in restricted browsing contexts.
+      }
+    };
     const actions = {
-      async loadRecent() { setRecent(await recentFolder()); },
+      async loadRecent() {
+        const [folder] = await Promise.all([recentFolder(), refreshBrowserList()]);
+        setRecent(folder);
+      },
+      refreshBrowserProjects: refreshBrowserList,
       async openFolder() { const owner = beginOpen(); try { await use(await pickFolder(), owner); } catch (e) { if (currentOpen(owner)) fail('The folder could not be opened', e); } },
       async reopen() {
         const owner = beginOpen(); if (!recent) return;
@@ -166,7 +197,25 @@ export function useProject(cb: ProjectCallbacks) {
           else call.current.onError('No access to the folder', 'The browser did not allow it. Open the folder again.');
         } catch (e) { if (currentOpen(owner)) fail('The folder could not be opened', e); }
       },
-      async openInBrowser(name: string) { const owner = beginOpen(); try { await use(await browserProject(name), owner); } catch (e) { if (currentOpen(owner)) fail('The project could not be opened', e); } },
+      async openInBrowser(name: string) {
+        const owner = beginOpen();
+        try {
+          await use(await browserProject(name), owner);
+          await refreshBrowserList();
+        } catch (e) { if (currentOpen(owner)) fail('The project could not be opened', e); }
+      },
+      async deleteBrowserProject(name: string): Promise<boolean> {
+        try {
+          if (live.current.store?.kind === 'browser' && live.current.store.name === name) {
+            actions.close();
+          }
+          await removeBrowserProjectDir(name);
+          await refreshBrowserList();
+          return true;
+        } catch (e) {
+          return fail(`Could not delete browser project ${name}`, e);
+        }
+      },
       async openCloud(target: CloudStoreOptions | CloudProjectStore) {
         const owner = beginOpen();
         try {
@@ -522,7 +571,7 @@ export function useProject(cb: ProjectCallbacks) {
   }, [recent]);
   /** Whether a project file is being opened (read) now. */
   const opening_ = () => reading.current > 0;
-  return { ...actions, view, recent: recent?.name ?? null, opening: opening_ };
+  return { ...actions, view, recent: recent?.name ?? null, browserProjects: browserList, lastBrowserProject: lastBrowserName, opening: opening_ };
 }
 
 /** The project's view and actions together, as the App and the panels take them. */
