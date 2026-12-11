@@ -58,8 +58,10 @@ export function commitStudioModel({ next, mode, source, changes }: ModelCommit):
     changes.setSelection(current => {
       const carried = carrySketchSelection(current, doc, next);
       if (hasBodies) return carried;
-      const { sketches } = carried;
-      return sketches?.length ? { ...emptySel, sketches } : emptySel;
+      const { sketches, sketchEdges } = carried;
+      return sketches?.length || sketchEdges
+        ? { ...emptySel, ...(sketches?.length ? { sketches } : {}), ...(sketchEdges ? { sketchEdges } : {}) }
+        : emptySel;
     });
   }
   if (replayed > 0) {

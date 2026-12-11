@@ -74,6 +74,8 @@ import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionRefer
 import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
 import { BreaksList } from './drawing/BreaksList';
+import { BreakViewControl } from './drawing/BreakViewControl';
+import { renderProjectionBreakViewSvg } from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isSectionRef, isViewId, nextSectionId, reservedDetailLetters, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DrawingArcCenterline, type DrawingBaselineGroup, type DrawingBisectorCenterline, type DrawingCenterMarkGroup, type DrawingCenterOfMass, type DrawingEdgeCondition, type DrawingHoleTable, type DrawingHoleTableMember, type DrawingInspectionItem, type DrawingOrdinateGroup, type DrawingRevisionMarker, type DrawingVirtualSharp, type DimView, type DrawingNote, type EdgeRef, type DrawingDimension, type DrawingSettings, type DrawingViews, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing/types';
 import { downloadBytes } from './files';
 import { ShortcutHelp } from './ShortcutHelp';
@@ -2831,6 +2833,14 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           onChange={next => a().onChange(next)}
           onRefused={why => a().onToast({ title: 'Break unchanged', hint: why, detail: '' })}
         />
+
+        <BreakViewControl
+          views={views}
+          value={projectionConfig.breakView}
+          onChange={breakView => a().setProjectionConfig({ ...projectionConfig, breakView })}
+          onExportPdf={() => a().exportProjectionPdf()}
+          onExportDxf={() => a().exportProjectionDxf()}
+        />
       </>;
     }
     if (activeTab === 'inspect') {
@@ -3060,6 +3070,11 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     dimensionCsvReady, canExportInspectionCsv, exportableSheet, canExportPdf, cuts, dxfVersion, pdfTextMode, dxfCut, exportConfirmation, projectionConfig, projectionExportStats,
   ]);
 
+  const breakViewSvgPreview = useMemo(
+    () => renderProjectionBreakViewSvg(views, settings, projectionConfig),
+    [views, settings, projectionConfig],
+  );
+
   return (
     <div className="dw" aria-label="Drawing">
       <MemoDrawingToolRail
@@ -3083,7 +3098,33 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           onAskDrawingAi={onAskDrawingAi}
         />
         <div className="dw-paper">
-          {layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label="Drawing sheet" data-scale={layout.scale}
+          {projectionConfig.breakView.enabled && breakViewSvgPreview?.svg ? (
+            <div
+              className="flex h-full w-full flex-col overflow-hidden rounded border border-border bg-white shadow-sm"
+              data-break-view-svg-preview="true"
+              data-break-view-style={projectionConfig.breakView.style}
+              data-break-view-orientation={projectionConfig.breakView.orientation}
+              aria-label="Break View Live SVG Preview"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-700">
+                <span className="font-mono font-medium">
+                  Break View ({projectionConfig.breakView.viewId.toUpperCase()}) · {projectionConfig.breakView.orientation} · ISO {projectionConfig.breakView.style} · collapsed {breakViewSvgPreview.collapsedMm} mm
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setProjectionConfig({ ...projectionConfig, breakView: { ...projectionConfig.breakView, enabled: false } })}
+                >
+                  Full Sheet
+                </Button>
+              </div>
+              <div
+                className="flex min-h-0 flex-1 items-center justify-center p-4 [&>svg]:max-h-full [&>svg]:max-w-full"
+                dangerouslySetInnerHTML={{ __html: breakViewSvgPreview.svg }}
+              />
+            </div>
+          ) : layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label="Drawing sheet" data-scale={layout.scale}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
             onPointerCancel={() => { cancelDimensionGroupDrag(); setRadiusMove(null); setJogDrag(null); setMessage(null); }} onLostPointerCapture={() => { cancelDimensionGroupDrag(); setJogDrag(null); }}
             onBlur={() => { cancelDimensionGroupDrag(); setJogDrag(null); }} onPointerLeave={() => setHover(null)} onWheel={onWheel}>

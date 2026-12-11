@@ -211,7 +211,11 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
         const prev = readBodies();
         setBodies(result.bodies); setProjectedCurves?.(result.projectedCurves ?? []); setBodiesFor(evaluated); claimBodies.current = false;
         if (handoff) evaluationEvidence.markInstalled(result, docNow.current, evaluated);
-        if (chatSelection.current) setSelection(resolveNames(result.bodies, chatSelection.current).selection); else setSelection(sel => carrySelection(sel, prev, result.bodies));
+        if (chatSelection.current) setSelection(resolveNames(result.bodies, chatSelection.current).selection);
+        else setSelection(sel => {
+          const carried = carrySelection(sel, prev, result.bodies);
+          return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
+        });
         repeatCommand();
         chatSelection.current = null;
       }
