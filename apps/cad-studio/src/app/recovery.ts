@@ -10,8 +10,10 @@ export function hasRecoverableContent(doc: StudioDoc): boolean {
   if (doc.nodes.length > 0) return true;
   if ((doc.instances?.length ?? 0) > 0) return true;
   if (Object.keys(doc.parameters ?? {}).length > 0) return true;
-  if ((doc.referenceCanvases?.length ?? 0) > 0) return true;
-  if ((doc.referenceBodies?.length ?? 0) > 0) return true;
+  if ((doc.canvases?.length ?? 0) > 0) return true;
+  if ((doc.underlays?.length ?? 0) > 0) return true;
+  if ((doc.requirements?.length ?? 0) > 0) return true;
+  if (doc.references || doc.drafts || doc.pcb) return true;
   return false;
 }
 
