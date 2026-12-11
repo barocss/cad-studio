@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  defaultSlotRadius,
   isSketchDragDrawTool,
   shouldBeginSketchDragDraw,
   SKETCH_DRAG_DRAW_THRESHOLD_PX,
@@ -10,8 +11,13 @@ import {
 test('sketchDragDraw distinguishes press-drag-release from plain click-move-click', () => {
   assert.equal(isSketchDragDrawTool('rectangle'), true);
   assert.equal(isSketchDragDrawTool('circle'), true);
+  assert.equal(isSketchDragDrawTool('slot'), true);
   assert.equal(isSketchDragDrawTool('polygon'), false);
   assert.equal(isSketchDragDrawTool('select'), false);
+
+  assert.equal(defaultSlotRadius([0, 0], [40, 0]), 10);
+  assert.equal(defaultSlotRadius([0, 0], [4, 0]), 2);
+  assert.equal(defaultSlotRadius([0, 0], [200, 0]), 20);
 
   const armed: SketchDragDrawState = { tool: 'rectangle', start: [10, 10], started: false };
   // Small jitter below threshold stays a plain click (click-move-click).

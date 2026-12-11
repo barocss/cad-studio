@@ -1,0 +1,140 @@
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+
+const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_[\]#+.|-]+)(?=$|[\s,;)→·—])/g;
+const COMPOSITE_SUFFIX_RE = /^(band[AB]|crown|patch|facet)/i;
+
+const NODE_KIND_TITLES: Readonly<Record<string, string>> = Object.freeze({
+  box: 'Box',
+  cylinder: 'Cylinder',
+  sphere: 'Sphere',
+  cone: 'Cone',
+  torus: 'Torus',
+  prism: 'Prism',
+  wedge: 'Wedge',
+  tube: 'Tube',
+  capsule: 'Capsule',
+  coil: 'Coil',
+  extrude: 'Extrude',
+  'thin-extrude': 'Thin Extrude',
+  'region-extrude': 'Extrude',
+  'face-end-extrude': 'Extrude',
+  revolve: 'Revolve',
+  loft: 'Loft',
+  'sweep-curve': 'Sweep',
+  fillet: 'Fillet',
+  chamfer: 'Chamfer',
+  'face-dome': 'Dome',
+  shell: 'Shell',
+  'shell-walls': 'Shell',
+  hole: 'Hole',
+  'blind-drill-hole': 'Hole',
+  draft: 'Draft',
+  'offset-face': 'Offset Face',
+  'transform-face': 'Transform Face',
+  union: 'Union',
+  difference: 'Subtract',
+  intersect: 'Intersect',
+  mirror: 'Mirror',
+  'sheet-base': 'Sheet Base',
+  'sheet-flange': 'Flange',
+  'base-feature': 'Base Body',
+  import: 'Imported Body',
+});
+
+function shortKindTitle(node: ModelNode): string {
+  const madeCmd = (node as { made?: { command?: string } }).made?.command;
+  if (madeCmd && NODE_KIND_TITLES[madeCmd]) return NODE_KIND_TITLES[madeCmd];
+  if (NODE_KIND_TITLES[node.kind]) return NODE_KIND_TITLES[node.kind];
+  return node.kind
+    .split('-')
+    .map(part => (part ? part[0].toUpperCase() + part.slice(1) : ''))
+    .join(' ');
+}
+
+function describeFaceSuffix(suffix: string): string {
+  const clean = suffix.replace(/#\d+$/g, '');
+  if (clean === 'top') return 'Top face';
+  if (clean === 'bottom') return 'Bottom face';
+  if (clean === 'front') return 'Front face';
+  if (clean === 'back') return 'Back face';
+  if (clean === 'left') return 'Left face';
+  if (clean === 'right') return 'Right face';
+  if (clean === 'floor') return 'Floor face';
+  if (clean === 'face') return 'Face';
+  if (clean === 'cap' || clean === 'start' || clean === 'end') {
+    return `${clean[0].toUpperCase()}${clean.slice(1)} cap`;
+  }
+  if (clean.startsWith('in.')) {
+    const inner = clean.slice(3).replace(/^n\d+\./, '');
+    const innerLabel = describeFaceSuffix(inner).replace(/ face$/i, '').toLowerCase();
+    return `Inner ${innerLabel} face`;
+  }
+  const sideNum = clean.match(/^side(\d+)$/);
+  if (sideNum) return `Side ${Number(sideNum[1]) + 1}`;
+  const sideEdge = clean.match(/^side\[e(\d+)\]$/i);
+  if (sideEdge) return `Side ${Number(sideEdge[1]) + 1}`;
+  const sideAny = clean.match(/^side\[([^\]]+)\]$/i);
+  if (sideAny) return `Side ${sideAny[1]}`;
+  if (clean.startsWith('hole') || clean.startsWith('bore')) return 'Hole wall';
+  if (COMPOSITE_SUFFIX_RE.test(clean)) return 'Curved face';
+  return 'Face';
+}
+
+function resolveFeatureName(doc: StudioDoc | undefined, nodeId: string): string | null {
+  if (!doc?.nodes?.length) return null;
+  const idx = doc.nodes.findIndex((node, i) => (node.id ?? `n${i + 1}`) === nodeId);
+  if (idx < 0) return null;
+  const target = doc.nodes[idx];
+  const explicitName = (target as { name?: string }).name?.trim();
+  if (explicitName) return explicitName;
+  const baseTitle = shortKindTitle(target);
+  let ordinal = 0;
+  for (let i = 0; i <= idx; i++) {
+    if (shortKindTitle(doc.nodes[i]) === baseTitle) ordinal++;
+  }
+  return `${baseTitle} ${ordinal}`;
+}
+
+/**
+ * Convert a raw kernel topological face identifier (e.g. `n1.side0`, `n11.side[e3]`,
+ * `n3.bandA_0_0+n3.bandB_0_0`) into a clean, human-readable CAD face label.
+ */
+export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc): string {
+  const trimmed = rawFaceName.trim();
+  if (!trimmed) return rawFaceName;
+
+  // Handle composite merged display faces (e.g., dome bands separated by '+')
+  const firstPart = trimmed.includes('+') ? trimmed.split('+')[0] : trimmed;
+  // Handle edge tokens `n1.side0|n1.top`
+  if (firstPart.includes('|')) {
+    const parts = firstPart.split('|').filter(Boolean);
+    if (parts.length === 2) {
+      const a = humanizeFaceName(parts[0], doc);
+      const b = humanizeFaceName(parts[1], doc);
+      return `Edge (${a} / ${b})`;
+    }
+  }
+
+  const dot = firstPart.indexOf('.');
+  if (dot <= 0) return trimmed;
+  const nodeId = firstPart.slice(0, dot);
+  if (!/^n\d+$/.test(nodeId)) return trimmed;
+
+  const suffix = firstPart.slice(dot + 1);
+  const feat = resolveFeatureName(doc, nodeId);
+  const faceDesc = trimmed.includes('+') && COMPOSITE_SUFFIX_RE.test(suffix)
+    ? 'Curved face'
+    : describeFaceSuffix(suffix);
+
+  return feat ? `${feat} · ${faceDesc}` : faceDesc;
+}
+
+/**
+ * Replace raw kernel entity IDs inside Command HUD step text (such as Loft
+ * `Face n1.side0 -> Face n11.side[e3] (station order)` or Offset face `n1.top`)
+ * with human-readable feature & face names.
+ */
+export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
+  if (!text || !text.includes('.')) return text;
+  return text.replace(FACE_TOKEN_RE, (_match, token: string) => humanizeFaceName(token, doc));
+}

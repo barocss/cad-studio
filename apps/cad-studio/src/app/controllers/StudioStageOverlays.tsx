@@ -125,7 +125,7 @@ export function StudioStageOverlays({
     handleQuickstartDrop,
     proposals, massReady, placedPreviewEnabled, proposalReviewRecovery, editChangeDiff, compareOverlay,
     spatialPinPrompt, attachSelectionToAi, workspace, activeDomainPacks, activateDomainPack,
-    requestSketchWorkspace, smartEdgeMode, setSmartEdgeMode, smartDirectSpecs,
+    requestSketchWorkspace, smartEdgeMode, setSmartEdgeMode, smartFaceMode, setSmartFaceMode, smartDirectSpecs,
   } = c;
   const readGpuDrivenStats = useCallback(
     () => viewport.current?.meshAssemblyGpuDrivenStats?.() ?? null,
@@ -593,12 +593,50 @@ export function StudioStageOverlays({
             ) : primary.kind === 'cylinder-resize' ? (
               <>
                 <span className="font-semibold text-[var(--fg)]">Resize Ø</span>
-                <span className="text-[var(--muted)]">Drag radial arrow to resize live · Click to type</span>
+                <span className="text-[var(--muted)]">{primary.hint}</span>
+              </>
+            ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">Smart Face</span>
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Face drag mode">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={smartFaceMode === 'extrude' ? 'secondary' : 'ghost'}
+                    className="h-5 rounded-full px-2 text-[10px]"
+                    data-smart-face-mode="extrude"
+                    aria-pressed={smartFaceMode === 'extrude'}
+                    onClick={() => setSmartFaceMode('extrude')}
+                  >
+                    Extrude
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={smartFaceMode === 'offset' ? 'secondary' : 'ghost'}
+                    className="h-5 rounded-full px-2 text-[10px]"
+                    data-smart-face-mode="offset"
+                    aria-pressed={smartFaceMode === 'offset'}
+                    onClick={() => setSmartFaceMode('offset')}
+                  >
+                    Offset
+                  </Button>
+                </span>
+                <span className="text-[var(--muted)]">
+                  {smartFaceMode === 'extrude'
+                    ? 'Drag outward: Join · inward: Cut'
+                    : 'Drag to offset face · Shift: Extrude'}
+                </span>
+              </>
+            ) : primary.kind === 'face-extrude' ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">Extrude / Cut</span>
+                <span className="text-[var(--muted)]">Drag outward to join · Drag inward to cut</span>
               </>
             ) : (
               <>
-                <span className="font-semibold text-[var(--fg)]">Push / Pull</span>
-                <span className="text-[var(--muted)]">Drag arrow to offset face · Shift+drag: Extrude</span>
+                <span className="font-semibold text-[var(--fg)]">Offset Face</span>
+                <span className="text-[var(--muted)]">Drag arrow to offset face</span>
               </>
             )}
           </div>

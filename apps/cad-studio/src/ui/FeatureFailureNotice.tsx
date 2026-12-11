@@ -1,3 +1,5 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { humanizeFaceName } from '../app/humanizeEntityIds';
 import type { FeatureFailure } from '../app/failedFeature';
 import {
   formatDiagnosticValue,
@@ -14,6 +16,8 @@ export interface FeatureFailureNoticeProps {
   id?: string;
   /** Optional pre-resolved 3D diagnostic (computed automatically from `error` if omitted). */
   diagnostic?: ResolvedFeatureDiagnostic | null;
+  /** Optional document for humanizing kernel entity IDs on diagnostic chips. */
+  doc?: StudioDoc;
   /** 1-click deterministic safe-limit repair handler (zero LLM tokens). */
   onApplySafeRepair?(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic): void;
   /** 1-click AI Chat repair handoff with structured `KernelDiagnostic` context (#908). */
@@ -26,6 +30,7 @@ export function FeatureFailureNotice({
   error,
   id,
   diagnostic,
+  doc,
   onApplySafeRepair,
   onAskAi,
   onFocusEntity,
@@ -60,10 +65,11 @@ export function FeatureFailureNotice({
               key={entity.id}
               type="button"
               className="error-diag-entity-chip mono"
+              title={entity.id}
               onClick={() => onFocusEntity?.(entity, resolved)}
               disabled={!onFocusEntity}
             >
-              {entity.id}
+              {humanizeFaceName(entity.id, doc)}
             </button>
           ))}
         </div>

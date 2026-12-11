@@ -20,7 +20,7 @@ const STATUS_BADGE_CLASS = Object.freeze({
 
 /** Expandable Sketch Diagnostics / DOF drawer with click-to-select & zoom on every under-constrained item. */
 export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: SketchDofDrawerProps) {
-  const [open, setOpen] = useState(() => report.status !== 'fully-constrained');
+  const [open, setOpen] = useState(() => report.status === 'over-constrained');
   const [activeItemId, setActiveItemId] = useState<string | null>(null);
   const picked = sketch.picked ?? [];
 
@@ -61,28 +61,29 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
 
   return (
     <section
-      className="rounded-md border border-[var(--line-soft)] bg-[var(--bg-soft)]/50 p-2 mb-2"
+      className="min-w-0 overflow-hidden rounded-md border border-[var(--line-soft)] bg-[var(--bg-soft)]/50 p-2 mb-2"
       data-sketch-dof-report
       data-sketch-dof-status={report.status}
       data-sketch-dof-count={String(report.dof)}
       aria-label="Sketch Diagnostics and Degrees of Freedom"
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-1.5">
         <Button
           type="button"
           variant="ghost"
           size="xs"
-          className="h-6 flex-1 justify-between px-1.5 text-[11px] font-semibold"
+          className="h-6 w-full min-w-0 flex-1 justify-between gap-1.5 px-1.5 text-[11px] font-semibold"
           aria-expanded={open}
+          title={report.summaryLabel}
           data-sketch-dof-toggle
           onKeyDown={event => {
             if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
           }}
           onClick={() => setOpen(v => !v)}
         >
-          <span className="inline-flex items-center gap-1 min-w-0 truncate">
+          <span className="inline-flex min-w-0 items-center gap-1 truncate">
             <Icon name={open ? 'expand_more' : 'chevron_right'} small />
-            <span className="truncate">Sketch Diagnostics / DOF</span>
+            <span className="truncate">Sketch DOF</span>
           </span>
           <span
             className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${STATUS_BADGE_CLASS[report.status]}`}
@@ -99,12 +100,7 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
 
       {open && (
         <div className="mt-1.5 space-y-1.5" data-sketch-dof-body>
-          <div className="flex items-center justify-between gap-2 px-1 text-[11px]">
-            <span className="shrink-0 text-[var(--muted)]">Status</span>
-            <span className="truncate font-mono text-[11px] font-semibold text-[var(--fg)]" data-sketch-dof-summary title={report.summaryLabel}>
-              {report.summaryLabel}
-            </span>
-          </div>
+          <span className="sr-only" data-sketch-dof-summary>{report.summaryLabel}</span>
 
           {report.status === 'fully-constrained' && report.items.length === 0 ? (
             <div className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-1.5 text-[11px] text-[var(--ok)]">

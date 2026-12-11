@@ -1,4 +1,5 @@
 import { commandFieldLabel } from '../app/commandFieldLabel';
+import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
 import { formatHudNumberValue } from './hudNumberFormat';
 import type { FilletEndpoints } from '../app/filletEndpoints';
 import { FilletEndpointNotice } from './FilletEndpointNotice';
@@ -150,7 +151,9 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
   const alignTargetBody = active.cmd.id === 'align' ? active.ctx.bodies[Number(active.values.targetBody)] : undefined;
   const alignTargetFace = active.cmd.id === 'align' ? active.values.tname : undefined;
   const alignTargetName = typeof alignTargetFace === 'string' && alignTargetFace
-    ? alignTargetBody ? `${bodyName(active.ctx.doc, alignTargetBody)} · ${alignTargetFace}` : alignTargetFace
+    ? alignTargetBody
+      ? `${bodyName(active.ctx.doc, alignTargetBody)} · ${humanizeFaceName(alignTargetFace, active.ctx.doc)}`
+      : humanizeFaceName(alignTargetFace, active.ctx.doc)
     : null;
   const cutSource = isCutPattern(active.cmd.id) ? cutPatternSourceLabel(active.ctx.doc.nodes,
     active.ctx.rectangularCutSource?.node ?? selectedCutPatternSource(active.ctx)) : null;
@@ -175,7 +178,10 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
     if (file && key) onFile?.(key, file);
   };
   const renderField = (input: Field, index: number) => {
-    const field = { ...input, label: commandFieldLabel(active.cmd.id, active.fillet, input.key, input.label) };
+    const fieldBase = { ...input, label: commandFieldLabel(active.cmd.id, active.fillet, input.key, input.label) };
+    const field = active.cmd.id === 'prism' && fieldBase.key === 'n' && fieldBase.kind === 'count'
+      ? { ...fieldBase, max: 64 }
+      : fieldBase;
     const value = active.values[field.key], ref = index === 0 ? captureFirst : undefined;
     const showCountRange = field.kind === 'count' && ((active.cmd.id === 'circular-pattern' && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
     const invalidCount = showCountRange && (!Number.isInteger(Number(value)) || Number(value) < (field.min ?? -Infinity) || Number(value) > (field.max ?? Infinity));
@@ -353,8 +359,10 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
             || (step.label === 'Axis' && replacingAxis);
           const pathError = step.label === 'Faces' ? faceSelectionFeedback?.text : step.label === 'Path' ? pathFeedback : step.label === 'Reference plane' ? planePickFeedback : undefined;
           const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
+          const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
+          const displayStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
-            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{shapedSourceScope && step.label === 'Edges' ? 'Selected source edges' : step.label}</b><span role={pathError ? 'status' : undefined}>{pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text)}</span>
+            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{shapedSourceScope && step.label === 'Edges' ? 'Selected source edges' : step.label}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : undefined}>{displayStepText}</span>
           </div>;
         })}
       </div>}
@@ -432,7 +440,7 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
           {selectionGuidance.hint}
         </div>
       ) : (
-        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} onApplySafeRepair={onApplySafeRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
+        preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
       )}
       <div className="hud-actions">
         {active.cmd.id === 'align' && active.values.target === 'face' && (

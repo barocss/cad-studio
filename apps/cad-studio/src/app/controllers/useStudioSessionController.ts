@@ -159,6 +159,7 @@ import {
   V02_DIRECT_MANIPULATION_DRIVER,
   type SmartDirectHandleSpec,
   type SmartEdgePrimaryMode,
+  type SmartFacePrimaryMode,
 } from '../../viewport/smartDirectManipulator';
 import { snapHandleValue } from '../../viewport/useCommandGizmos';
 import type { FeatureHandle } from '../../viewport/gizmo';
@@ -870,6 +871,7 @@ export function useStudioSessionController() {
   const { rememberOpener, restoreOpener, holeCloseFocus } = useStudioCommandEntry(openIntent, activeStore.get, restoreEditorFocusAfterClose);
 
   const [smartEdgeMode, setSmartEdgeMode] = useState<SmartEdgePrimaryMode>('fillet');
+  const [smartFaceMode, setSmartFaceMode] = useState<SmartFacePrimaryMode>('extrude');
   const smartAutoCommitRef = useRef<{ cmdId: string; valueKey: string; value: number } | null>(null);
 
   const cancel = useCallback(() => {
@@ -2456,11 +2458,11 @@ export function useStudioSessionController() {
     ) {
       return [];
     }
-    return V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(ctx, smartEdgeMode);
+    return V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(ctx, smartEdgeMode, smartFaceMode);
   }, [
     active, sketch, section, rendering, drawing, assembly.draft, instDrag,
     previewMode, cageEd.session, skel.session, inPlace, fresh, busy, editNode,
-    workspace, marker, variants.showing, measure, ctx, smartEdgeMode,
+    workspace, marker, variants.showing, measure, ctx, smartEdgeMode, smartFaceMode,
   ]);
 
   const smartDirectHandles: FeatureHandle[] = useMemo(() => {
@@ -2496,8 +2498,15 @@ export function useStudioSessionController() {
         format: (v: number) => {
           const rounded = Math.round(v * 100) / 100;
           if (spec.kind === 'cylinder-resize') {
-            const dia = Math.round(v * 200) / 100;
-            return `R ${rounded} mm (Ø ${dia})`;
+            const radius = spec.commandId === 'offset-face' && spec.baseRadius !== undefined
+              ? Math.max(0.25, Math.round((spec.isBore ? spec.baseRadius - v : spec.baseRadius + v) * 100) / 100)
+              : rounded;
+            const dia = Math.round(radius * 200) / 100;
+            return `R ${radius} mm (Ø ${dia})`;
+          }
+          if (spec.kind === 'face-extrude') {
+            if (Math.abs(rounded) < 1e-4) return '0 mm';
+            return rounded > 0 ? `Join +${rounded} mm` : `Cut ${Math.abs(rounded)} mm`;
           }
           if (spec.kind === 'edge-fillet') return `R ${rounded} mm`;
           if (spec.kind === 'edge-chamfer') return `C ${rounded} mm`;
@@ -2525,7 +2534,8 @@ export function useStudioSessionController() {
 
           setActive(prev => {
             if (prev && prev.cmd.id === cmd.id) {
-              if (Number(prev.values[resolved.valueKey]) === resolved.value) return prev;
+              const unchanged = Object.entries(patch).every(([k, val]) => prev.values[k] === val);
+              if (unchanged) return prev;
               return { ...prev, values: patchValues(prev.cmd, prev.ctx, prev.values, patch), preview: 'busy' };
             }
             return {
@@ -3637,7 +3647,7 @@ export function useStudioSessionController() {
     commitDrawing, commitDirect, commitFitTables, commitInstances, commitParts, commitAssembly,
     stageFeatureCandidate, applyRoundedInsetEdit,
     start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud,
-    smartEdgeMode, setSmartEdgeMode, smartDirectSpecs,
+    smartEdgeMode, setSmartEdgeMode, smartFaceMode, setSmartFaceMode, smartDirectSpecs,
     changeFillet, removeFilletEdge, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
     filletPickedEdgeHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,

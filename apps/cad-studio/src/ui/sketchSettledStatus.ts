@@ -166,7 +166,7 @@ export function sketchProfileSummary(
 
 const STATUS_EMPTY = { text: '', warn: false } as const;
 const STATUS_SLOT = { text: 'Slot', warn: false } as const;
-const STATUS_SLOT_DRAFT = { text: 'Click the second centre, then the width', warn: true } as const;
+const STATUS_SLOT_DRAFT = { text: 'Click or drag the second centre, then click width', warn: true } as const;
 const STATUS_BEZIER_INVALID = { text: 'Invalid Bézier control points', warn: true } as const;
 const STATUS_BEZIER_QUAD_ACTIVE = { text: 'Quadratic Bézier · click 4th point for cubic', warn: true } as const;
 const STATUS_BEZIER_QUAD = { text: 'Quadratic Bézier', warn: false } as const;
