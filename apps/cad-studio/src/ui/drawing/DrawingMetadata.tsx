@@ -4,6 +4,7 @@ import { TITLE_FIELDS, checkDrawingMetadata, type DrawingRevision, type DrawingT
 import { revisionLocationSummaryMap } from '@barocss/cad-model/drawing/revisionMarkers';
 import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
 import { today } from '../useDrawingSheet';
+import { formatMassGrams } from './projectionSheetBridge';
 import { CONTROL, FIELD, TICK, withTable } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -48,11 +49,12 @@ function OverrideField({ label, ariaLabel, resetAriaLabel, value, placeholder, c
 export interface DrawingMetadataProps {
   settings: DrawingSettings;
   wholeSettings?: DrawingSettings;
+  massGrams?: number;
   onChange(next: DrawingSettings): void;
   onRefused(message: string): void;
 }
 
-export const INLINE_TITLE_FIELD_KEYS = ['number', 'material', 'drawnBy'] as const;
+export const INLINE_TITLE_FIELD_KEYS = ['number', 'material', 'drawnBy', 'organization'] as const;
 
 export function applyInlineTitleBlockField(
   current: DrawingTitleBlock,
@@ -68,7 +70,8 @@ export function applyInlineTitleBlockField(
   return value ? { ...next, [key]: value } : next;
 }
 
-export function DrawingMetadata({ settings, wholeSettings = settings, onChange, onRefused }: DrawingMetadataProps) {
+export function DrawingMetadata({ settings, wholeSettings = settings, massGrams, onChange, onRefused }: DrawingMetadataProps) {
+  const massDisplay = formatMassGrams(massGrams);
   const block = settings.titleBlock ?? { template: 'basic' }, rows = settings.revisions ?? [];
   const summaries = revisionLocationSummaryMap(wholeSettings);
   const [date, setDate] = useState(today), [description, setDescription] = useState(''), [by, setBy] = useState(''), [eco, setEco] = useState('');
@@ -102,8 +105,9 @@ export function DrawingMetadata({ settings, wholeSettings = settings, onChange, 
       data-title-block-inline-fields
       className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/40 p-2"
     >
-      <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-        Title Block Fields
+      <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+        <span>Title Block Fields</span>
+        {massDisplay && <span className="mono font-medium normal-case text-foreground/80" data-title-block-mass>Mass: {massDisplay}</span>}
       </div>
       {inlineFields.map(([key, label]) => (
         <MetadataField key={key} label={label} value={block[key] ?? ''} set={value => commitField(key, value)} />

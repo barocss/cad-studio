@@ -32,6 +32,7 @@
     "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-interop-0.2.0.tgz",
     "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-model-0.2.0.tgz",
     "@barocss/cad-parts": "https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-parts-0.2.0.tgz",
+    "@barocss/cad-projection": "https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-projection-0.2.0.tgz",
     "@barocss/cad-sheet": "https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-sheet-0.2.0.tgz",
     "@barocss/cad-worker": "workspace:*",
     "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.2.0/barocss-gpu-0.2.0.tgz",

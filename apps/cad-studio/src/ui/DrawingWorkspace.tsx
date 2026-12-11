@@ -2611,7 +2611,9 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
 
   const {
     exportableSheet, canExportPdf, dimensionCsvReady, exportDimensionCsv,
-    dxfVersion, setDxfVersion, pdfTextMode, setPdfTextMode, exportConfirmation, setExportLoss,
+    dxfVersion, setDxfVersion, pdfTextMode, setPdfTextMode,
+    projectionConfig, setProjectionConfig, projectionExportStats, exportProjectionPdf, exportProjectionDxf,
+    exportConfirmation, setExportLoss,
     exportSvg, exportPdf, exportDxf, dxfCut, exportSectionDxf, autoDimension, turnTo,
   } = useDrawingExports({
     engine, sheetPipeline, wholeSettings, settings, current, sheetTotal, drawingSetWantsBom,
@@ -2739,6 +2741,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     targetDraft, pending, layout, chooseTarget, commitTargets, placeFrame, removeFrame,
     exportDimensionCsv, exportInspectionCsv, exportSvg, exportPdf, exportDxf,
     exportSectionDxf, setExportLoss, setDxfVersion, setPdfTextMode, setDxfSection,
+    setProjectionConfig, exportProjectionPdf, exportProjectionDxf,
     exportConfirmation,
   });
   latestActionsRef.current = {
@@ -2759,6 +2762,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     targetDraft, pending, layout, chooseTarget, commitTargets, placeFrame, removeFrame,
     exportDimensionCsv, exportInspectionCsv, exportSvg, exportPdf, exportDxf,
     exportSectionDxf, setExportLoss, setDxfVersion, setPdfTextMode, setDxfSection,
+    setProjectionConfig, exportProjectionPdf, exportProjectionDxf,
     exportConfirmation,
   };
 
@@ -2804,7 +2808,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     if (activeTab === 'sheet') {
       return <>
         <SheetSettings
-          sheet={{ bodyScope, scopeRead, scope, views, layout, sectionA: liveSectionA, sectionList: liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }}
+          sheet={{ bodyScope, scopeRead, scope, bodies: sheetPipeline.bodies, views, layout, sectionA: liveSectionA, sectionList: liveSectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }}
           settings={settings} wholeSettings={wholeSettings} sourceDoc={sourceDoc} fileName={fileName}
           onChange={next => a().onChange(next)}
           onToast={toast => a().onToast(toast)}
@@ -3026,6 +3030,13 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         exportPdf={() => a().exportPdf()}
         exportDxf={() => a().exportDxf()}
         exportSectionDxf={() => a().exportSectionDxf()}
+        projectionExport={{
+          config: projectionConfig,
+          onChange: next => a().setProjectionConfig(next),
+          stats: projectionExportStats,
+          exportPdf: () => a().exportProjectionPdf(),
+          exportDxf: () => a().exportProjectionDxf(),
+        }}
         confirmation={exportConfirmation && {
           format: exportConfirmation.format,
           messages: exportConfirmation.messages,
@@ -3046,7 +3057,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     // Checks tab inputs
     sheetTotal, issues, suggestions, scopeKey, sourceCurrent, projectionCurrent, targetDraft, selectedTarget, targetChoices,
     // Export tab inputs
-    dimensionCsvReady, canExportInspectionCsv, exportableSheet, canExportPdf, cuts, dxfVersion, pdfTextMode, dxfCut, exportConfirmation,
+    dimensionCsvReady, canExportInspectionCsv, exportableSheet, canExportPdf, cuts, dxfVersion, pdfTextMode, dxfCut, exportConfirmation, projectionConfig, projectionExportStats,
   ]);
 
   return (

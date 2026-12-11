@@ -75,6 +75,9 @@ importers:
       '@barocss/cad-parts':
         specifier: https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-parts-0.2.0.tgz
         version: https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-parts-0.2.0.tgz
+      '@barocss/cad-projection':
+        specifier: https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-projection-0.2.0.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-projection-0.2.0.tgz
       '@barocss/cad-sheet':
         specifier: https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-sheet-0.2.0.tgz
         version: https://github.com/barocss/cad/releases/download/v0.2.0/barocss-cad-sheet-0.2.0.tgz
