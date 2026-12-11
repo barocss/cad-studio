@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 // Bundles the unified BaroCSS CAD Desktop sidecar daemon (`apps/cad-studio/server/desktopDaemon.ts`)
-// into a self-contained ESM bundle + Tauri v2 `bundle.externalBin` launcher under `src-tauri/binaries/`.
-import { execSync } from 'node:child_process';
-import { chmodSync, mkdirSync, statSync, writeFileSync } from 'node:fs';
+// into a self-contained executable under `src-tauri/binaries/barocss-cad-daemon-<triple>` for Tauri v2 `bundle.externalBin`.
+// On POSIX targets, emits a direct `#!/usr/bin/env node` ESM executable; on Windows targets, compiles a native
+// `.exe` launcher via `rustc` with the bundled ESM embedded via `include_str!` so Tauri's externalBin check passes.
+import { execFileSync, execSync } from 'node:child_process';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
@@ -29,12 +32,10 @@ function detectTargetTriple() {
 
 const triple = detectTargetTriple();
 const isWindows = triple.includes('windows') || process.platform === 'win32';
-const bundleFileName = `barocss-cad-daemon-${triple}.mjs`;
-const bundleOutPath = join(binariesDir, bundleFileName);
+const bundleOutPath = join(binariesDir, `barocss-cad-daemon-${triple}.mjs`);
 const sidecarEntryPath = join(binariesDir, `barocss-cad-daemon-${triple}${isWindows ? '.exe' : ''}`);
 const daemonSource = join(repoRoot, 'apps/cad-studio/server/desktopDaemon.ts');
 
-const entryBanner = `#!/usr/bin/env node\n`;
 const virtualEntry = `
 import { startDesktopDaemon } from ${JSON.stringify(daemonSource)};
 
@@ -73,18 +74,54 @@ await build({
   target: 'node22',
   minify: true,
   banner: {
-    js: `${entryBanner}import { createRequire as __barocssCreateRequire } from 'node:module';\nconst require = __barocssCreateRequire(import.meta.url);`,
+    js: `${isWindows ? '' : '#!/usr/bin/env node\n'}import { createRequire as __barocssCreateRequire } from 'node:module';\nconst require = __barocssCreateRequire(import.meta.url);`,
   },
   logLevel: 'warning',
 });
 
 if (isWindows) {
+  const scratchDir = mkdtempSync(join(tmpdir(), 'barocss-win-sidecar-'));
+  const launcherRs = join(scratchDir, 'launcher.rs');
+  const escapedBundlePath = bundleOutPath.replaceAll('\\', '\\\\');
   writeFileSync(
-    `${sidecarEntryPath}.cmd`,
-    `@echo off\r\nnode "%~dp0${bundleFileName}" %*\r\n`,
+    launcherRs,
+    `use std::fs;
+use std::process::{Command, ExitCode};
+
+const DAEMON_MJS: &str = include_str!("${escapedBundlePath}");
+
+fn main() -> ExitCode {
+    let script_path = std::env::temp_dir().join(format!(
+        "barocss-cad-daemon-{}.mjs",
+        std::process::id()
+    ));
+    if let Err(err) = fs::write(&script_path, DAEMON_MJS) {
+        eprintln!("Failed to extract BaroCSS desktop daemon: {err}");
+        return ExitCode::from(1);
+    }
+    let status = Command::new("node")
+        .arg(&script_path)
+        .args(std::env::args().skip(1))
+        .status();
+    let _ = fs::remove_file(&script_path);
+    match status {
+        Ok(s) => ExitCode::from(s.code().unwrap_or(1) as u8),
+        Err(err) => {
+            eprintln!("Failed to launch Node.js for BaroCSS desktop daemon: {err}");
+            ExitCode::from(1)
+        }
+    }
+}
+`,
     'utf8',
   );
-  console.log(`Bundled Windows desktop sidecar: ${bundleOutPath} (${(statSync(bundleOutPath).size / 1024).toFixed(1)} kB)`);
+  try {
+    execFileSync('rustc', ['-O', launcherRs, '-o', sidecarEntryPath], { stdio: 'inherit' });
+  } finally {
+    rmSync(scratchDir, { recursive: true, force: true });
+    rmSync(bundleOutPath, { force: true });
+  }
+  console.log(`Compiled Windows native sidecar executable: ${sidecarEntryPath} (${(statSync(sidecarEntryPath).size / 1024).toFixed(1)} kB)`);
 } else {
   chmodSync(sidecarEntryPath, 0o755);
   console.log(`Bundled POSIX desktop sidecar: ${sidecarEntryPath} (${(statSync(sidecarEntryPath).size / 1024).toFixed(1)} kB)`);
