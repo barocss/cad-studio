@@ -35,6 +35,8 @@ import {
 import { PROJECT_TO_SKETCH } from '../app/materialFootprint';
 import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
 import { SKETCH_TOOL_GROUPS, switchTool, TOOLS } from '../app/sketchControls';
+import { getShortcutLabel, getSketchToolShortcutLabel } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { GROUP_COMMANDS, TOOL_GROUPS } from '../app/studioConstants';
 import type {
@@ -1279,6 +1281,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
 }
 
 export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher }: ModelToolsProps) {
+  const activeKeymap = useActiveKeymap();
   if (!sketch) {
     if (workspace === 'Assemble') {
       return <AssembleCommandRail command={command} panels={panels} assembleActions={assembleActions} domainPacks={domainPacks} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
@@ -1301,7 +1304,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
         className="sketch-ribbon-tile"
         state={sketch.tool === t.tool ? 'on' : 'idle'}
         data-tip={t.label}
-        data-tip-key={t.key}
+        data-tip-key={getSketchToolShortcutLabel(t.tool, t.key, activeKeymap)}
         data-tip-desc={t.hint}
         data-tip-focus
         aria-label={t.label}
@@ -1327,7 +1330,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
                   data-tip="Construction"
                   data-tip-focus
                   aria-pressed={!!sketch.construct}
-                  data-tip-key="X"
+                  data-tip-key={getShortcutLabel('sketch.toggleConstruction', activeKeymap) ?? 'X'}
                   data-tip-desc="Draw references: dashed shapes to snap to, not part of the profile"
                   aria-label="Construction"
                   onClick={() => (onToggleConstruction ? onToggleConstruction() : setSketch(s => s && { ...s, construct: !s.construct }))}

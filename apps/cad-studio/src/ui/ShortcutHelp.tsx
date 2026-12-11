@@ -4,8 +4,16 @@ import { commandIconName } from './commandIcons';
 import { useEffect } from 'react';
 import { commands } from '@barocss/cad-model/app/commands';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { DEFAULT_REPEAT_SHORTCUT, formatShortcutKbd } from '../app/repeatCommand';
+import {
+  DEFAULT_KEYMAP_PREFERENCES,
+  getModelCommandShortcutLabel,
+  getShortcutLabel,
+  keymapPresetDefinitionOf,
+  type KeymapPreferences,
+} from '../app/commands/keymap';
 import { Icon, Kbd } from './atoms';
 
 const GROUPS: [string, string][] = [['create', 'Create'], ['modify', 'Modify'], ['pattern', 'Pattern'], ['combine', 'Combine'], ['inspect', 'Inspect']];
@@ -35,16 +43,27 @@ const GENERAL: [string, string][] = [
 export const MOUSE: [string, string][] = [['Click', 'Pick a face or an edge'], ['Shift-click', 'Add to the pick'], ['Drag', 'Window select (left to right: inside; right to left: touching)'],
   ['Right-drag / Alt-drag', 'Orbit (configurable preset)'], ['Right-drag (gesture)', 'Open customizable Mouse Gesture Ring'], ['Middle-drag / Shift-right-drag', 'Pan'], ['Space-hold + Left-drag', 'Pan viewport'], ['Wheel', 'Zoom'], ['Right-click', 'What can be done here'], ['Double-click a face', 'Pick the whole body'], ['Double-click an edge', 'Pick its tangent chain'], ['Double-click a name', 'Rename a body']];
 
-export function buildShortcutHelpEntries(repeatShortcut = DEFAULT_REPEAT_SHORTCUT, gestureTriggerLabel?: string): {
+export function buildShortcutHelpEntries(
+  repeatShortcut = DEFAULT_REPEAT_SHORTCUT,
+  gestureTriggerLabel?: string,
+  keymap: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
+): {
   workspaces: [string, string][];
   general: [string, string][];
   mouse: [string, string][];
 } {
   const repeatKey = formatShortcutKbd(repeatShortcut);
+  const fitKey = getShortcutLabel('view.fit', keymap) ?? 'F';
+  const deleteKey = getShortcutLabel('model.deleteSelection', keymap) ?? 'Del';
+  const mappedGeneral = GENERAL.map(([k, what]): [string, string] => {
+    if (what.startsWith('Fit the view')) return [fitKey, what];
+    if (what === 'Delete what is picked') return [deleteKey, 'Delete what is picked (3D & Sketch)'];
+    return [k, what];
+  });
   const general: [string, string][] = [
-    GENERAL[0],
+    mappedGeneral[0],
     [repeatKey, 'Repeat the last modeling or sketch command'],
-    ...GENERAL.slice(1),
+    ...mappedGeneral.slice(1),
   ];
   const mouse: [string, string][] = gestureTriggerLabel
     ? MOUSE.map(([k, what]) => (k === 'Right-drag (gesture)' ? [gestureTriggerLabel, what] : [k, what]))
@@ -52,14 +71,26 @@ export function buildShortcutHelpEntries(repeatShortcut = DEFAULT_REPEAT_SHORTCU
   return { workspaces: [...WORKSPACE_SHORTCUTS], general, mouse };
 }
 
-export function ShortcutHelp({ onClose, drawingTools, returnFocus, repeatShortcut = DEFAULT_REPEAT_SHORTCUT, gestureTriggerLabel }: {
+export function ShortcutHelp({
+  onClose,
+  drawingTools,
+  returnFocus,
+  repeatShortcut = DEFAULT_REPEAT_SHORTCUT,
+  gestureTriggerLabel,
+  keymap = DEFAULT_KEYMAP_PREFERENCES,
+  onCustomizeKeymap,
+}: {
   onClose(): void;
   drawingTools?: readonly { label: string; key: string; hint: string }[];
   returnFocus?: HTMLElement | null;
   repeatShortcut?: string;
   gestureTriggerLabel?: string;
+  keymap?: KeymapPreferences;
+  onCustomizeKeymap?: () => void;
 }) {
-  const { workspaces: workspaceRows, general: generalRows, mouse: mouseRows } = buildShortcutHelpEntries(repeatShortcut, gestureTriggerLabel);
+  const { workspaces: workspaceRows, general: generalRows, mouse: mouseRows } = buildShortcutHelpEntries(repeatShortcut, gestureTriggerLabel, keymap);
+  const activePreset = keymapPresetDefinitionOf(keymap.preset);
+  const customCount = Object.keys(keymap.overrides).length;
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (!e.isComposing && (e.key === 'Escape' || e.key === '?')) {
       e.preventDefault(); e.stopImmediatePropagation(); onClose();
@@ -77,8 +108,22 @@ export function ShortcutHelp({ onClose, drawingTools, returnFocus, repeatShortcu
           returnFocus.focus();
         }}>
         <div className="card-title">
-          <DialogTitle>{drawingTools ? 'Drawing keyboard shortcuts' : 'Keyboard and mouse'}</DialogTitle>
-          <ToolIconButton size="tiny" aria-label="Close" onClick={onClose}><Icon name="close" small /></ToolIconButton>
+          <div className="flex items-center gap-2">
+            <DialogTitle>{drawingTools ? 'Drawing keyboard shortcuts' : 'Keyboard and mouse'}</DialogTitle>
+            {!drawingTools && (
+              <span className="rounded border border-[var(--line)] bg-[var(--panel-2)] px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground" data-help-keymap-preset={activePreset.id}>
+                {activePreset.label}{customCount > 0 ? ` · ${customCount} custom` : ''}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {!drawingTools && onCustomizeKeymap && (
+              <Button type="button" variant="outline" size="xs" aria-label="Customize keymap" onClick={onCustomizeKeymap}>
+                Customize Keymap…
+              </Button>
+            )}
+            <ToolIconButton size="tiny" aria-label="Close" onClick={onClose}><Icon name="close" small /></ToolIconButton>
+          </div>
         </div>
         {drawingTools ? <div className="help-cols"><section>
           {drawingTools.map(tool => <div key={tool.key} className="help-row" style={{ height: 'auto', minHeight: 24, alignItems: 'start', marginBlock: 6 }}><span>{tool.label}<small className="muted block">{tool.hint}</small></span><Kbd>{tool.key}</Kbd></div>)}
@@ -86,8 +131,10 @@ export function ShortcutHelp({ onClose, drawingTools, returnFocus, repeatShortcu
           <div className="help-row"><span>Remove the selected annotation</span><Kbd>Del</Kbd></div></section></div>
         : <div className="help-cols">
           <section>{GROUPS.map(([g, name]) => {
-            const list = commands.filter(c => c.group === g && c.shortcut);
-            return list.length ? <div key={g}><h4>{name}</h4>{list.map(c => <div key={c.id} className="help-row"><Icon name={commandIconName(c.id, c.icon)} small /><span>{c.label}</span><Kbd>{c.shortcut}</Kbd></div>)}</div> : null;
+            const list = commands
+              .map(c => ({ cmd: c, label: getModelCommandShortcutLabel(c.id, c.shortcut, keymap) }))
+              .filter(item => item.cmd.group === g && Boolean(item.label));
+            return list.length ? <div key={g}><h4>{name}</h4>{list.map(({ cmd: c, label }) => <div key={c.id} className="help-row"><Icon name={commandIconName(c.id, c.icon)} small /><span>{c.label}</span><Kbd>{label}</Kbd></div>)}</div> : null;
           })}</section>
           <section>
             <h4>Workspaces &amp; AI</h4>

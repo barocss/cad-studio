@@ -107,7 +107,7 @@ export function StudioStageOverlays({
     pickFilter, setPickFilter, cyclePickFilter, dragSelectMode, setDragSelectMode, sharpEdgeAngle, setSharpEdgeAngle,
     snapStep, cycleSnapStep, contactStop, robotMotion,
     palette, setPalette, ctx, start, help, setHelp,
-    navigationPreferences, mouseGesturePreferences, repeatShortcutPref,
+    navigationPreferences, mouseGesturePreferences, repeatShortcutPref, keymapPreferences,
     navPrefsOpen, setNavPrefsOpen, navPrefsTab, openPreferencesDialog, spacePanActive,
     lastRepeatableTarget, repeatLastCommand, repeatFeedback,
     historyMenu, readFeatureTransitionDraft, exportSketchDxf, explodeTextNode, cancel, skel,
@@ -578,6 +578,7 @@ export function StudioStageOverlays({
               hasGeometry: Boolean(sketch.shape || sketch.done?.length),
               hasText: sketch.shape?.kind === 'text' || Boolean(sketch.done?.some(item => item.kind === 'text')),
             } : undefined}
+            keymap={keymapPreferences.preferences}
           />
         </Suspense>
       )}
@@ -586,6 +587,11 @@ export function StudioStageOverlays({
           onClose={() => setHelp(false)}
           repeatShortcut={repeatShortcutPref.shortcut}
           gestureTriggerLabel={gestureTriggerSummary.activeLabel}
+          keymap={keymapPreferences.preferences}
+          onCustomizeKeymap={() => {
+            setHelp(false);
+            openPreferencesDialog('keymap');
+          }}
         />
       )}
       {navPrefsOpen && (
@@ -598,6 +604,7 @@ export function StudioStageOverlays({
             onReverseWheelZoomChange={modelWheelZoom ? (next => modelWheelZoom.set(next)) : undefined}
             mouseGestures={mouseGesturePreferences}
             repeatShortcut={repeatShortcutPref}
+            keymap={keymapPreferences}
             initialTab={navPrefsTab}
           />
         </Suspense>

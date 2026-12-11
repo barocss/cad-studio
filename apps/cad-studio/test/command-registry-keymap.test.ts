@@ -1,0 +1,284 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
+import {
+  createCommandRegistry,
+  evaluateWhen,
+  getStudioCommand,
+  studioCommandIdForModelCommand,
+  studioCommandIdForSketchTool,
+  type StudioCommandContext,
+  type StudioCommandId,
+} from '../src/app/commands/commandRegistry';
+import {
+  captureKeyChordFromEvent,
+  DEFAULT_KEYMAP_PREFERENCES,
+  detectKeybindingConflicts,
+  formatKeyChordLabel,
+  getModelCommandShortcutLabel,
+  getShortcutLabel,
+  getSketchToolShortcutLabel,
+  KEYMAP_PRESETS,
+  KEYMAP_STORAGE_KEY,
+  loadKeymapPreferences,
+  matchesKeyChord,
+  parseKeyChord,
+  resolveKeyEventToCommand,
+  saveKeymapPreferences,
+  type KeymapPreferences,
+  type KeymapStorageLike,
+} from '../src/app/commands/keymap';
+import { dispatchKey, type KeyboardBindings } from '../src/app/useStudioKeyboard';
+
+function makeCtx(patch: Partial<StudioCommandContext> = {}): StudioCommandContext {
+  return {
+    mode: 'modeling',
+    hasSelection: true,
+    typing: false,
+    numberBox: false,
+    activeCommand: false,
+    measurementActive: false,
+    paletteOpen: false,
+    dialogBlocked: false,
+    ...patch,
+  };
+}
+
+function makeKeyEvent(
+  key: string,
+  opts: Partial<{ code: string; shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }> = {},
+): KeyboardEvent {
+  return {
+    key,
+    code: opts.code ?? (key.length === 1 && /[a-z]/i.test(key) ? `Key${key.toUpperCase()}` : key),
+    shiftKey: Boolean(opts.shiftKey),
+    ctrlKey: Boolean(opts.ctrlKey),
+    altKey: Boolean(opts.altKey),
+    metaKey: Boolean(opts.metaKey),
+    repeat: false,
+    defaultPrevented: false,
+    isComposing: false,
+    target: null,
+    preventDefault: () => {},
+  } as unknown as KeyboardEvent;
+}
+
+function createMemoryStorage(): KeymapStorageLike {
+  const data = new Map<string, string>();
+  return {
+    getItem: key => data.get(key) ?? null,
+    setItem: (key, value) => { data.set(key, value); },
+  };
+}
+
+describe('Layer 1 — CommandRegistry & declarative when clauses', () => {
+  it('evaluates mode, typing, sketch numberBox, and modal guards accurately', () => {
+    const sketchTool = getStudioCommand('sketch.tool.rectangle');
+    assert.ok(sketchTool);
+    assert.equal(evaluateWhen(sketchTool.when, makeCtx({ mode: 'sketch' })), true);
+    assert.equal(evaluateWhen(sketchTool.when, makeCtx({ mode: 'modeling' })), false);
+    assert.equal(evaluateWhen(sketchTool.when, makeCtx({ mode: 'sketch', typing: true })), false);
+    assert.equal(evaluateWhen(sketchTool.when, makeCtx({ mode: 'sketch', typing: true, numberBox: true })), true);
+    assert.equal(evaluateWhen(sketchTool.when, makeCtx({ mode: 'sketch', paletteOpen: true })), false);
+
+    const sketchDelete = getStudioCommand('sketch.deleteSelection');
+    assert.ok(sketchDelete);
+    assert.equal(evaluateWhen(sketchDelete.when, makeCtx({ mode: 'sketch', typing: true, numberBox: true })), false);
+    assert.equal(evaluateWhen(sketchDelete.when, makeCtx({ mode: 'sketch', typing: false })), true);
+  });
+
+  it('executes registered command handlers only when context matches and maps model/sketch IDs 1:1', () => {
+    const executed: string[] = [];
+    const registry = createCommandRegistry({
+      'feature.extrude': () => { executed.push('extrude'); return true; },
+      'sketch.deleteSelection': () => { executed.push('sketch-del'); return true; },
+    });
+
+    assert.equal(registry.executeCommand('feature.extrude', makeCtx({ mode: 'sketch' })), false);
+    assert.equal(registry.executeCommand('feature.extrude', makeCtx({ mode: 'modeling' })), true);
+    assert.equal(registry.executeCommand('sketch.deleteSelection', makeCtx({ mode: 'sketch' })), true);
+    assert.deepEqual(executed, ['extrude', 'sketch-del']);
+
+    assert.equal(studioCommandIdForModelCommand('extrude'), 'feature.extrude');
+    assert.equal(studioCommandIdForModelCommand('fillet'), 'feature.fillet');
+    assert.equal(studioCommandIdForSketchTool('rectangle'), 'sketch.tool.rectangle');
+    assert.equal(studioCommandIdForSketchTool('select'), 'sketch.tool.select');
+  });
+});
+
+describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict Detection', () => {
+  it('parses, formats, matches, and captures key chords cleanly', () => {
+    assert.deepEqual(parseKeyChord('Shift+F'), {
+      key: 'F', shift: true, ctrl: false, alt: false, meta: false, mod: false,
+    });
+    assert.equal(formatKeyChordLabel('Shift+F'), '⇧F');
+    assert.equal(formatKeyChordLabel('Mod+Z'), '⌘Z');
+    assert.equal(formatKeyChordLabel('Delete'), 'Del');
+    assert.equal(formatKeyChordLabel('Backspace'), '⌫');
+    assert.equal(matchesKeyChord(makeKeyEvent('f', { shiftKey: true }), 'Shift+F'), true);
+    assert.equal(matchesKeyChord(makeKeyEvent('f', { shiftKey: false }), 'Shift+F'), false);
+    assert.equal(matchesKeyChord(makeKeyEvent('z', { metaKey: true }), 'Mod+Z'), true);
+    assert.equal(matchesKeyChord(makeKeyEvent('z', { ctrlKey: true }), 'Mod+Z'), true);
+    assert.equal(captureKeyChordFromEvent(makeKeyEvent('b', { ctrlKey: true })), 'Ctrl+B');
+    assert.equal(captureKeyChordFromEvent(makeKeyEvent('Escape')), null);
+  });
+
+  it('resolves Delete/Backspace across EVERY Studio mode cleanly', () => {
+    const expectedByMode: readonly (readonly [StudioCommandContext['mode'], StudioCommandId])[] = [
+      ['modeling', 'model.deleteSelection'],
+      ['sketch', 'sketch.deleteSelection'],
+      ['drawing', 'drawing.deleteSelection'],
+      ['subd', 'subd.delete'],
+      ['skeleton', 'skeleton.deleteSelection'],
+    ];
+
+    for (const [mode, expectedId] of expectedByMode) {
+      for (const key of ['Delete', 'Backspace']) {
+        const resolved = resolveKeyEventToCommand(makeKeyEvent(key), makeCtx({ mode }), DEFAULT_KEYMAP_PREFERENCES);
+        assert.equal(resolved, expectedId, `${key} in ${mode} must resolve to ${expectedId}`);
+      }
+    }
+  });
+
+  it('switches behavior cleanly across BaroCSS, Fusion 360, SolidWorks, and Blender presets', () => {
+    assert.equal(KEYMAP_PRESETS.length, 4);
+
+    // BaroCSS Default
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'view.fit');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f', { shiftKey: true }), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'feature.fillet');
+
+    // Fusion 360: F -> Fillet, F6 -> Fit, M -> Move, S -> Palette in Modeling, S -> Select in Sketch!
+    const fusion: KeymapPreferences = { preset: 'fusion360', overrides: {} };
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), fusion), 'feature.fillet');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('F6'), makeCtx({ mode: 'modeling' }), fusion), 'view.fit');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('m'), makeCtx({ mode: 'modeling' }), fusion), 'feature.move');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'modeling' }), fusion), 'general.openPalette');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'sketch' }), fusion), 'sketch.tool.select');
+    assert.equal(getModelCommandShortcutLabel('fillet', 'Shift F', fusion), 'F');
+    assert.equal(getShortcutLabel('view.fit', fusion), 'F6');
+
+    // SolidWorks: F -> Fit, M -> Move, S -> Palette
+    const solidworks: KeymapPreferences = { preset: 'solidworks', overrides: {} };
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), solidworks), 'view.fit');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('m'), makeCtx({ mode: 'modeling' }), solidworks), 'feature.move');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('s'), makeCtx({ mode: 'modeling' }), solidworks), 'general.openPalette');
+
+    // Blender: X -> Delete in Modeling & SubD, Ctrl+B -> Chamfer, Home -> Fit, X in Sketch -> Construction!
+    const blender: KeymapPreferences = { preset: 'blender', overrides: {} };
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'modeling' }), blender), 'model.deleteSelection');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'subd' }), blender), 'subd.delete');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('x'), makeCtx({ mode: 'sketch' }), blender), 'sketch.toggleConstruction');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('b', { ctrlKey: true }), makeCtx({ mode: 'modeling' }), blender), 'feature.chamfer');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('Home'), makeCtx({ mode: 'modeling' }), blender), 'view.fit');
+  });
+
+  it('detects same-mode keybinding conflicts and ignores disjoint-mode keys', () => {
+    // Binding E to Fillet in Modeling conflicts with Extrude (E in Modeling)
+    const conflicts = detectKeybindingConflicts('feature.fillet', 'E', DEFAULT_KEYMAP_PREFERENCES);
+    assert.equal(conflicts.length, 1);
+    assert.equal(conflicts[0].commandId, 'feature.extrude');
+    assert.deepEqual(conflicts[0].sharedModes, ['modeling']);
+
+    // Binding F7 to Fillet has zero conflicts
+    assert.equal(detectKeybindingConflicts('feature.fillet', 'F7', DEFAULT_KEYMAP_PREFERENCES).length, 0);
+
+    // Binding H to Sketch Rectangle does not conflict with Modeling Hole (H) because Sketch & Modeling are disjoint
+    assert.equal(detectKeybindingConflicts('sketch.tool.rectangle', 'H', DEFAULT_KEYMAP_PREFERENCES).length, 0);
+  });
+
+  it('persists custom rebindings safely in localStorage and reflects them in dynamic UI labels', () => {
+    const store = createMemoryStorage();
+    const prefs: KeymapPreferences = {
+      preset: 'fusion360',
+      overrides: {
+        'sketch.tool.rectangle': ['Shift+R'],
+        'feature.extrude': ['Alt+E'],
+      },
+    };
+    assert.equal(saveKeymapPreferences(prefs, store), true);
+
+    const loaded = loadKeymapPreferences(store);
+    assert.equal(loaded.preset, 'fusion360');
+    assert.equal(getSketchToolShortcutLabel('rectangle', 'R', loaded), '⇧R');
+    assert.equal(getModelCommandShortcutLabel('extrude', 'E', loaded), '⌥E');
+
+    // Malformed storage falls back to BaroCSS defaults safely
+    store.setItem(KEYMAP_STORAGE_KEY, '{broken');
+    assert.equal(loadKeymapPreferences(store).preset, 'barocss');
+  });
+
+  it('routes dispatchKey through active keymap presets end-to-end', () => {
+    const started: string[] = [];
+    const deleted: string[] = [];
+    const fitted: number[] = [];
+    const doc = emptyDoc();
+
+    const makeBindings = (keymap: KeymapPreferences, draft: SketchState | null = null): KeyboardBindings => ({
+      dialog: {
+        blocked: false,
+        paletteOpen: false,
+        openPalette: () => {},
+        closePalette: () => {},
+        openHelp: () => {},
+        dismissInspection: () => false,
+      },
+      keymap,
+      model: {
+        doc,
+        evaluated: doc,
+        bodiesFor: doc,
+        bodies: [],
+        marker: null,
+        clipboard: { current: null },
+        chatSelection: { current: null },
+        selection: { faces: [], edges: [], bodies: [], sketches: [] },
+        directSelection: [],
+        canChange: () => true,
+        commit: () => true,
+        commitDirect: () => {},
+        deleteSelection: () => { deleted.push('model'); },
+        clearSelection: () => {},
+        fit: () => { fitted.push(1); },
+        notice: () => {},
+      },
+      drawing: false,
+      save: () => {},
+      replayHistory: () => {},
+      command: {
+        active: null,
+        start: cmd => { started.push(cmd.id); },
+        apply: () => {},
+        cancel: () => {},
+        repeat: () => {},
+      },
+      sketch: {
+        current: draft,
+        update: () => {},
+        deleteSelection: () => { deleted.push('sketch'); return true; },
+        finish: () => {},
+        cancelAction: () => false,
+        applyAction: () => false,
+      },
+      measurement: { active: false, canFocus: false, focus: () => {}, clear: () => {} },
+      escape: {
+        hasDirectCandidate: () => false,
+        discardDirectCandidate: () => {},
+        invalidateProjection: () => {},
+        cancelSectionFacePick: () => false,
+      },
+    });
+
+    // Fusion 360 preset: F starts Fillet (not Fit), F6 fits view!
+    const fusion: KeymapPreferences = { preset: 'fusion360', overrides: {} };
+    dispatchKey(makeKeyEvent('f'), makeBindings(fusion));
+    dispatchKey(makeKeyEvent('F6'), makeBindings(fusion));
+    assert.deepEqual(started, ['fillet']);
+    assert.equal(fitted.length, 1);
+
+    // Blender preset: X deletes in Modeling!
+    const blender: KeymapPreferences = { preset: 'blender', overrides: {} };
+    dispatchKey(makeKeyEvent('x'), makeBindings(blender));
+    assert.deepEqual(deleted, ['model']);
+  });
+});

@@ -19,6 +19,12 @@ import { previewCageBevel, previewCageFlatten, previewCageInset, previewCageThic
 import { previewCageLoop, previewCageSlide } from './cageLoopDraft';
 import { cageBeginPolicy } from './cageBeginPolicy';
 import { useCageGizmo } from './useCageGizmo';
+import {
+  DEFAULT_KEYMAP_PREFERENCES,
+  resolveKeyEventToCommand,
+  type KeymapPreferences,
+} from '../app/commands/keymap';
+import type { StudioCommandContext, StudioCommandId } from '../app/commands/commandRegistry';
 
 /** The cage's exact build: one lane, each step's build replacing the last. */
 const CAGE_LANE = 'cage';
@@ -60,7 +66,7 @@ export interface CageEditor {
   shown(bodies: BodyResult[]): BodyResult[];
   setMode(m: CageMode): void; toggleSmooth(): void; op(o: CageOp): void; setCreaseWeight(percent: number): void; undo(): void; redo(): void; done(): void; cancel(): void;
   /** A key while editing: handled (true) or not. */
-  onKey(e: KeyboardEvent): boolean;
+  onKey(e: KeyboardEvent, keymap?: KeymapPreferences): boolean;
   /** Milliseconds the last preview took (drag frames), for the panel. */
   previewMs: number | null;
 }
@@ -252,7 +258,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     if (session.undo.length) commit(withCage(session));
   }, [session, doc, isDragging, buildReceipt, commit, withCage, fail, previewActive, cancelDrag]);
   const cancel = useCallback(() => { cancelDrag(); setLoopDraft(null); setTransformDraft(null); setInsetDraft(null); setBevelDraft(null); setThickenDraft(null); setFlattenDraft(null); setSession(null); setExact(null); setBuildReceipt(null); from.current = null; }, [cancelDrag]);
-  const onKey = useCallback((e: KeyboardEvent): boolean => {
+  const onKey = useCallback((e: KeyboardEvent, keymap: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES): boolean => {
     if (!session) return false;
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
     if (previewActive) {
@@ -270,11 +276,34 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
       else cancel();
       return true;
     }
-    if (e.key === 'Tab') { e.preventDefault(); toggleSmooth(); return true; }
     const mode = ({ '1': 'vertex', '2': 'edge', '3': 'face' } as const)[e.key as '1' | '2' | '3'];
-    if (mode) { setMode(mode); return true; }
-    const op = ({ e: 'extrude', l: 'insert-loop', b: 'bridge', f: 'fill', w: 'weld', c: 'crease', Delete: 'delete', Backspace: 'delete' } as Record<string, CageOp>)[e.key];
-    if (op && !e.metaKey && !e.ctrlKey) { e.preventDefault(); if (op === 'insert-loop') previewLoop('0.5'); else guard(s => runOp(s, op)); return true; }
+    if (mode && !e.metaKey && !e.ctrlKey && !e.altKey) { setMode(mode); return true; }
+
+    const subdCtx: StudioCommandContext = {
+      mode: 'subd',
+      hasSelection: Boolean(session.sel.vertices.length || session.sel.edges.length || session.sel.faces.length),
+      typing: false,
+      activeCommand: false,
+      measurementActive: false,
+      paletteOpen: false,
+      dialogBlocked: false,
+    };
+    const subdCommandToOp: Readonly<Partial<Record<StudioCommandId, CageOp>>> = {
+      'subd.extrude': 'extrude',
+      'subd.insertLoop': 'insert-loop',
+      'subd.bridge': 'bridge',
+      'subd.fill': 'fill',
+      'subd.weld': 'weld',
+      'subd.crease': 'crease',
+      'subd.delete': 'delete',
+    };
+    const subdIds = new Set<StudioCommandId>([
+      'subd.toggleSmooth', 'subd.extrude', 'subd.insertLoop', 'subd.bridge', 'subd.fill', 'subd.weld', 'subd.crease', 'subd.delete',
+    ]);
+    const matched = resolveKeyEventToCommand(e, subdCtx, keymap, subdIds);
+    if (matched === 'subd.toggleSmooth') { e.preventDefault(); toggleSmooth(); return true; }
+    const op = matched ? subdCommandToOp[matched] : undefined;
+    if (op) { e.preventDefault(); if (op === 'insert-loop') previewLoop('0.5'); else guard(s => runOp(s, op)); return true; }
     return false;
   }, [session, done, cancel, guard, fail, previewActive, loopDraft, transformDraft, bevelDraft, thickenDraft, flattenDraft, cancelLoop, cancelTransform, cancelBevel, cancelThicken, cancelFlatten, cancelInset, previewLoop, isDragging, cancelDrag, toggleSmooth, setMode]);
 
