@@ -1,8 +1,14 @@
 import { Profiler, useCallback, useMemo, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
+import { selectedBodies } from '@barocss/cad-model/app';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { BODY_REVEAL_SCOPE } from '../app/bodyBrowserReveal';
-import { NO_CUTS, NO_INSTANCES } from '../app/studioConstants';
+import {
+  applyBulkBodyLock,
+  applyBulkBodyVisibility,
+  summarizeMultiBodySelection,
+} from '../app/multiBodyActions';
+import { emptySel, NO_CUTS, NO_INSTANCES } from '../app/studioConstants';
 import type { useBrowserActions } from '../app/useBrowserActions';
 import { onBlockRender } from '../devRenders';
 import { renderBodyTreeRow, useBodyRowRenderers, type BodyBrowserRows } from './BodyBrowserRows';
@@ -58,8 +64,62 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
     instancesBusy,
   });
   const count = readout.count;
+  const selectedBodyIndices = selectedBodies(geometry.bodies.selection);
+  const multiBodySummary = fresh && selectedBodyIndices.length > 1
+    ? summarizeMultiBodySelection(doc, bodies, selectedBodyIndices, 'al6061')
+    : null;
   const bodyRows = (
     <>
+      {multiBodySummary && multiBodySummary.count > 1 && (
+        <div
+          className="flex items-center justify-between gap-1.5 border-b border-[var(--line-soft)] bg-[var(--bg-soft)]/70 px-2 py-1 text-[11px]"
+          data-tree-multiselect-bar
+          role="toolbar"
+          aria-label="Multi-selected body bulk actions"
+        >
+          <span className="font-semibold text-[var(--fg)] truncate">
+            {multiBodySummary.count} selected
+          </span>
+          <span className="inline-flex items-center gap-0.5 shrink-0">
+            <ToolIconButton
+              size="tiny"
+              data-tree-bulk="visibility"
+              aria-label={multiBodySummary.allHidden ? `Show ${multiBodySummary.count} selected bodies` : `Hide ${multiBodySummary.count} selected bodies`}
+              title={multiBodySummary.allHidden ? 'Show all selected' : 'Hide all selected'}
+              onClick={() => {
+                const nextHidden = !multiBodySummary.allHidden;
+                if (!geometry.bodies.changes.commitVisibility(applyBulkBodyVisibility(doc, bodies, multiBodySummary.indices, nextHidden))) return;
+                if (nextHidden) geometry.bodies.changes.setSelection(emptySel);
+              }}
+            >
+              <Icon name={multiBodySummary.allHidden ? 'visibility' : 'visibility_off'} small />
+            </ToolIconButton>
+            <ToolIconButton
+              size="tiny"
+              data-tree-bulk="lock"
+              aria-label={multiBodySummary.allLocked ? `Unlock ${multiBodySummary.count} selected bodies` : `Lock ${multiBodySummary.count} selected bodies`}
+              title={multiBodySummary.allLocked ? 'Unlock all selected' : 'Lock all selected'}
+              onClick={() => {
+                geometry.bodies.changes.commit(applyBulkBodyLock(doc, bodies, multiBodySummary.indices, !multiBodySummary.allLocked));
+              }}
+            >
+              <Icon name={multiBodySummary.allLocked ? 'lock_open' : 'lock'} small />
+            </ToolIconButton>
+            {geometry.bodies.changes.deleteSelection && (
+              <ToolIconButton
+                size="tiny"
+                data-tree-bulk="delete"
+                disabled={multiBodySummary.anyLocked}
+                aria-label={`Delete ${multiBodySummary.count} selected bodies`}
+                title={multiBodySummary.anyLocked ? 'Unlock locked bodies before deleting' : 'Delete all selected'}
+                onClick={() => geometry.bodies.changes.deleteSelection?.()}
+              >
+                <Icon name="delete" small />
+              </ToolIconButton>
+            )}
+          </span>
+        </div>
+      )}
       <ModelTreeRows key={`model-tree:${generation}`} model={model} reveal={reveal} isolationAction={isolationAction} geometry={geometry} sectionViews={sectionViews} referenceCanvases={referenceCanvases}
         label={embedded ? 'Model tree' : 'Browser'} hideBodiesHead={embedded} />
       <div className="ol-tools-footer">

@@ -547,7 +547,7 @@ export function StudioStageOverlays({
           shortcutsDisabled={help || palette || spatialPinPrompt.open || !!active || !!sketch || rendering || drawing}
         />
       )}
-      {!rendering && !drawing && (spatialPinPrompt.open || spatialPinPrompt.pins.length > 0) && (
+      {!rendering && !drawing && !active && !sketch && (spatialPinPrompt.open || spatialPinPrompt.pins.length > 0) && (
         <Suspense fallback={null}>
           <SpatialPinPrompt
             open={spatialPinPrompt.open}
@@ -717,7 +717,16 @@ export function StudioStageOverlays({
               active: !!(isolatedInstances?.length || isolatedBodyKeys?.length),
               toggle: toggleIsolateSelection,
             }}
-            changes={{ commit, start, deleteSelection, setSelection, setMeasure, setEditNode }}
+            changes={{
+              commit,
+              start,
+              deleteSelection,
+              exportSelectedStep: indices => { void modelExports.exportSelectedBodiesStep(indices); },
+              exportSelectedStl: () => modelExports.askSelectedStlExport(),
+              setSelection,
+              setMeasure,
+              setEditNode,
+            }}
           />
         </Suspense>
       )}

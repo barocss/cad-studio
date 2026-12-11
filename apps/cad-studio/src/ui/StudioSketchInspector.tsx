@@ -44,6 +44,7 @@ interface Props {
     place: Panel['onPlace'];
     band: Panel['onBand'];
     onFinishOpenPath?: Panel['onFinishOpenPath'];
+    onFocusSketchEntity?: Panel['onFocusEntity'];
     recoverDimension: NonNullable<Panel['onDrivingDimension']>;
     recoverCoordinate(intent: CoordinateIntent): boolean;
     onAddAnotherText?(current: Extract<SketchShape, { kind: 'text' }>): void;
@@ -111,7 +112,9 @@ export function StudioSketchInspector({ sketch, document, draft, constraints, to
     }}
     onDrivingDimension={(source, field, edge, value) => !ownsPanelEdit() || edit.recoverDimension(source, field, edge, value)}
     onPlace={sketch.editNode === undefined ? edit.place : undefined}
-    onUi={patch => setSketch(current => current && { ...current, ...patch })} onBand={edit.band}
+    onUi={patch => setSketch(current => current && { ...current, ...patch })}
+    onFocusEntity={edit.onFocusSketchEntity}
+    onBand={edit.band}
     textTools={edit.onExplodeText ? {
       anchorHint: tools.textAnchorHint ?? [0, 0],
       onAddAnother: current => edit.onAddAnotherText?.(current),

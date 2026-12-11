@@ -80,7 +80,7 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
     stageFeatureCandidate, publishFilletStations, replacementEndpointLocations,
     historyEndpointLocations, historyAlign, oppositeRadiusPreview, readAlignHistoryTargets,
     heldDraftFace, shellFaceEditor, shellFaceReplacement, finishEdgeEditor, edgeReplacement,
-    reportNodeEditorDraft, deleteNode, closeHistoryEditor, discardDirectCandidateRef,
+    reportNodeEditorDraft, deleteNode, deleteSelection, closeHistoryEditor, discardDirectCandidateRef,
     nodeEditorDraft, bearingEditScope, ownsEvaluatedSource,
     constraintInspection, sketchGeneration, objectSnapKinds, setObjectSnapKinds,
     usesNativeCrossings, placedSketchSnaps, setSketch, featureDiagnostic,
@@ -198,6 +198,23 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
               onAddAnotherText: sketchSession.addAnotherText,
               onUseOutline: sketchSession.sketchActions.useFaceOutline,
               onFinishOpenPath: () => sketchSession.finishSketch({ allowOpen: true }),
+              onFocusSketchEntity: item => {
+                if (!sketch) return;
+                if (item.pick) {
+                  setSketch(current => current ? {
+                    ...current,
+                    tool: 'select',
+                    picked: [item.pick!],
+                  } : current);
+                }
+                if (item.bounds) {
+                  viewport.current?.frameActiveSketch(
+                    [item.bounds[0][0], item.bounds[0][1]],
+                    [item.bounds[1][0], item.bounds[1][1]],
+                    sketch.plane,
+                  );
+                }
+              },
               band: {
                 make: sketchSession.sketchActions.makeSketchBand,
                 edit: sketchSession.sketchActions.editSketchBand,
@@ -659,6 +676,9 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
               fitBounds: bounds => viewport.current?.fit(bounds),
               vertexExtrude,
               matchBoxDimensions,
+              deleteSelection,
+              exportSelectedStep: indices => { void modelExports.exportSelectedBodiesStep(indices); },
+              exportSelectedStl: () => modelExports.askSelectedStlExport(),
             }}
           >
             {skeletonSel.length > 0 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && (() => {

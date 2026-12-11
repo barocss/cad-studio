@@ -1806,6 +1806,7 @@ export function useStudioSessionController() {
   const modelExports = useModelExports({
     model: { doc, evaluated, shown: shownDoc, bodies, fresh, busy, massReady, instanceBodies, instancesFresh: (shownDoc.instances ?? []).filter(i => !i.hidden).every(i => { const source = instanceSources.get(i.id), have = instanceBodies.get(i.id); return source?.ok && have?.sourceKey === source.key && samePlacement(have.inst, i); }) },
     engine, fileName: inPlace ? inPlace.name : fileName, current: { doc: docNow, evaluated: evaluatedRef, shown: shownDocNow, name: inPlace ? undefined : fileNameNow }, onNotice: setToast, customPrinters,
+    selectedBodyIndices: selectedBodies(selection),
     captureThumbnail: async () => {
       try {
         const blob = await viewport.current?.capture?.();
@@ -1902,7 +1903,7 @@ export function useStudioSessionController() {
     selection,
     pick,
     docGeneration,
-    disabled: drawing || rendering,
+    disabled: drawing || rendering || Boolean(active) || Boolean(sketch),
     projectPoint: point => {
       const canvas = document.querySelector<HTMLCanvasElement>('.vp-canvas');
       const stage = document.querySelector<HTMLElement>('.stage');

@@ -1,0 +1,242 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { GcsSketchDiagnostics, SketchShape, SolveResult } from '@barocss/cad-model/sketch';
+import { lookOf } from '@barocss/cad-model/app';
+import {
+  buildSketchDofReport,
+  sketchEntityZoomBounds,
+  type SketchMobilitySnapshot,
+} from '../src/sketch/sketchDofReport';
+import {
+  applyBulkBodyColor,
+  applyBulkBodyGhost,
+  applyBulkBodyLock,
+  applyBulkBodyMaterial,
+  applyBulkBodyOpacity,
+  applyBulkBodyVisibility,
+  buildSelectedBodiesStepDoc,
+  findLockedSelectedBodies,
+  isBodyLocked,
+  resolveTreeBodyClickSelection,
+  resolveTreeBodyContextSelection,
+  summarizeMultiBodySelection,
+} from '../src/app/multiBodyActions';
+
+function makeMockBody(key: string, node: number): BodyResult {
+  return {
+    key,
+    ref: { node, side: 'solid' },
+    mesh: {
+      positions: new Float32Array(),
+      normals: new Float32Array(),
+      indices: new Uint32Array(),
+      faces: [],
+      edges: [],
+      bounds: { min: [0, 0, 0], max: [10, 10, 10] },
+    },
+    volume: 1000,
+    area: 600,
+    centroid: [5, 5, 5],
+  } as unknown as BodyResult;
+}
+
+function makeMockDoc(): StudioDoc {
+  return {
+    format: 'barocss-studio',
+    schema: 2,
+    parameters: {},
+    nodes: [
+      { kind: 'library', id: 'n0' } as unknown as StudioDoc['nodes'][number],
+      { kind: 'library', id: 'n1' } as unknown as StudioDoc['nodes'][number],
+      { kind: 'library', id: 'n2' } as unknown as StudioDoc['nodes'][number],
+    ],
+    outputs: { b0: { node: 0, side: 'solid' }, b1: { node: 1, side: 'solid' }, b2: { node: 2, side: 'solid' } },
+    instances: [
+      { id: 'inst-1', name: 'Bolt', doc: { format: 'barocss-studio', schema: 2, parameters: {}, nodes: [] } as StudioDoc, pos: [0, 0, 0], rotation: [0, 0, 0] } as unknown as NonNullable<StudioDoc['instances']>[number],
+    ],
+  };
+}
+
+test('sketchEntityZoomBounds pads points, edges, and circles with a safe minimum span', () => {
+  const poly: SketchShape = {
+    kind: 'polygon',
+    closed: true,
+    points: [[0, 0], [40, 0], [40, 20], [0, 20]],
+    circles: [{ c: [20, 10], r: 3 }],
+  };
+  const ptBounds = sketchEntityZoomBounds(poly, { kind: 'point', i: 1 }, 24);
+  assert.ok(ptBounds);
+  assert.equal(ptBounds[1][0] - ptBounds[0][0], 24);
+  assert.equal(ptBounds[1][1] - ptBounds[0][1], 24);
+  assert.equal((ptBounds[0][0] + ptBounds[1][0]) / 2, 40);
+  assert.equal((ptBounds[0][1] + ptBounds[1][1]) / 2, 0);
+
+  const edgeBounds = sketchEntityZoomBounds(poly, { kind: 'edge', i: 0 }, 24);
+  assert.ok(edgeBounds);
+  assert.ok(edgeBounds[1][0] - edgeBounds[0][0] > 40);
+  assert.equal((edgeBounds[0][0] + edgeBounds[1][0]) / 2, 20);
+
+  const circleBounds = sketchEntityZoomBounds(poly, { kind: 'circle', i: 0 }, 24);
+  assert.ok(circleBounds);
+  assert.equal((circleBounds[0][0] + circleBounds[1][0]) / 2, 20);
+  assert.equal((circleBounds[0][1] + circleBounds[1][1]) / 2, 10);
+});
+
+test('buildSketchDofReport lists clickable under-constrained points, edges, and circles without duplicates', () => {
+  const poly: SketchShape = {
+    kind: 'polygon',
+    closed: true,
+    points: [[0, 0], [50, 0], [50, 30], [0, 30]],
+    circles: [{ c: [25, 15], r: 6 }],
+  };
+  const solved: SolveResult = {
+    ok: true,
+    points: [[0, 0], [50, 0], [50, 30], [0, 30]],
+    bulges: [0, 0, 0, 0],
+    rank: 6,
+    dof: 3,
+    rows: 6,
+  } as unknown as SolveResult;
+  const gcsDiagnostics: GcsSketchDiagnostics = {
+    vertexFreedoms: [
+      { pointIndex: 0, status: 'fully-constrained', freeDof: 0, freeDirections: [] },
+      { pointIndex: 1, status: 'under-constrained', freeDof: 1, freeDirections: [[1, 0]] },
+      { pointIndex: 2, status: 'under-constrained', freeDof: 2, freeDirections: [[1, 0], [0, 1]] },
+    ],
+    minimalConflictingIds: [],
+    singleRemovalFixes: [],
+  } as unknown as GcsSketchDiagnostics;
+  const mobility: SketchMobilitySnapshot = {
+    points: [1, 3],
+    edges: [1],
+    directions: [
+      { point: 1, motion: { dimension: 1, direction: [1, 0] } },
+      { point: 3, motion: { dimension: 1, direction: [0, 1] } },
+    ],
+    circleDirections: [{ circle: 0, motion: { dimension: 2 } }],
+  };
+
+  const report = buildSketchDofReport({ shape: poly, solved, gcsDiagnostics, mobility });
+  assert.ok(report);
+  assert.equal(report.status, 'under-constrained');
+  assert.equal(report.dof, 3);
+  const ids = report.items.map(i => i.id);
+  assert.deepEqual(ids, ['point:1', 'point:2', 'point:3', 'edge:1', 'circle:0']);
+  for (const item of report.items) {
+    assert.ok(item.pick, `expected pick on ${item.id}`);
+    assert.ok(item.bounds, `expected zoom bounds on ${item.id}`);
+  }
+  assert.match(report.items[0].detail, /slides along X/);
+  assert.match(report.items[1].detail, /2 DOF/);
+});
+
+test('buildSketchDofReport detects fully-constrained and over-constrained states', () => {
+  const poly: SketchShape = {
+    kind: 'polygon',
+    closed: true,
+    points: [[0, 0], [40, 0], [40, 20], [0, 20]],
+  };
+  const full = buildSketchDofReport({
+    shape: poly,
+    solved: { ok: true, points: poly.points, bulges: [0, 0, 0, 0], rank: 8, dof: 0, rows: 8 } as unknown as SolveResult,
+  });
+  assert.ok(full);
+  assert.equal(full.status, 'fully-constrained');
+  assert.equal(full.dof, 0);
+  assert.equal(full.items.length, 0);
+
+  const conflict = buildSketchDofReport({
+    shape: poly,
+    solved: { ok: false, reason: 'Over-constrained' } as unknown as SolveResult,
+    conflictIds: ['c-len-0', 'c-hv-1'],
+  });
+  assert.ok(conflict);
+  assert.equal(conflict.status, 'over-constrained');
+  assert.deepEqual(conflict.conflictIds, ['c-len-0', 'c-hv-1']);
+  assert.equal(conflict.items.length, 2);
+  assert.equal(conflict.items[0].kind, 'conflict');
+});
+
+test('resolveTreeBodyClickSelection supports plain, Cmd/Ctrl toggle, and Shift range selection', () => {
+  assert.deepEqual(
+    resolveTreeBodyClickSelection([], 1, 4, { shiftKey: false, metaKey: false, ctrlKey: false }, null),
+    [1],
+  );
+  assert.deepEqual(
+    resolveTreeBodyClickSelection([1], 3, 4, { shiftKey: false, metaKey: true, ctrlKey: false }, 1),
+    [1, 3],
+  );
+  assert.deepEqual(
+    resolveTreeBodyClickSelection([1, 3], 1, 4, { shiftKey: false, metaKey: false, ctrlKey: true }, 1),
+    [3],
+  );
+  assert.deepEqual(
+    resolveTreeBodyClickSelection([0], 3, 4, { shiftKey: true, metaKey: false, ctrlKey: false }, 0),
+    [0, 1, 2, 3],
+  );
+  assert.deepEqual(resolveTreeBodyContextSelection([0, 2], 2), [0, 2]);
+  assert.deepEqual(resolveTreeBodyContextSelection([0, 2], 1), [1]);
+});
+
+test('multi-body bulk actions apply visibility, lock, ghost, material, color, and opacity to ALL selected bodies in one commit', () => {
+  const doc0 = makeMockDoc();
+  const bodies = [makeMockBody('b0', 0), makeMockBody('b1', 1), makeMockBody('b2', 2)];
+
+  const docHidden = applyBulkBodyVisibility(doc0, bodies, [0, 2], true);
+  assert.equal(lookOf(docHidden, bodies[0]).hidden, true);
+  assert.equal(lookOf(docHidden, bodies[1]).hidden, undefined);
+  assert.equal(lookOf(docHidden, bodies[2]).hidden, true);
+
+  const docLocked = applyBulkBodyLock(doc0, bodies, [0, 1], true);
+  assert.equal(isBodyLocked(docLocked, bodies[0]), true);
+  assert.equal(isBodyLocked(docLocked, bodies[1]), true);
+  assert.equal(isBodyLocked(docLocked, bodies[2]), false);
+  assert.equal(findLockedSelectedBodies(docLocked, bodies, [0, 1, 2]).length, 2);
+
+  const docUnlocked = applyBulkBodyLock(docLocked, bodies, [0, 1], false);
+  assert.equal(isBodyLocked(docUnlocked, bodies[0]), false);
+  assert.equal(isBodyLocked(docUnlocked, bodies[1]), false);
+
+  const docMat = applyBulkBodyMaterial(doc0, bodies, [0, 1], 'steel304');
+  assert.equal(lookOf(docMat, bodies[0]).material, 'steel304');
+  assert.equal(lookOf(docMat, bodies[1]).material, 'steel304');
+  assert.equal(lookOf(docMat, bodies[2]).material, undefined);
+
+  const summaryUniform = summarizeMultiBodySelection(docMat, bodies, [0, 1], 'al6061');
+  assert.equal(summaryUniform.mixedMaterial, false);
+  assert.equal(summaryUniform.sharedMaterialId, 'steel304');
+
+  const summaryMixed = summarizeMultiBodySelection(docMat, bodies, [0, 2], 'al6061');
+  assert.equal(summaryMixed.mixedMaterial, true);
+  assert.equal(summaryMixed.sharedMaterialId, null);
+
+  const docStyled = applyBulkBodyOpacity(
+    applyBulkBodyColor(applyBulkBodyGhost(doc0, bodies, [0, 2], true), bodies, [0, 2], '#4a90d9'),
+    bodies,
+    [0, 2],
+    50,
+  );
+  assert.equal(lookOf(docStyled, bodies[0]).ghost, true);
+  assert.equal(lookOf(docStyled, bodies[0]).color, '#4a90d9');
+  assert.equal(lookOf(docStyled, bodies[0]).opacity, 0.5);
+  assert.equal(lookOf(docStyled, bodies[2]).color, '#4a90d9');
+  assert.equal(lookOf(docStyled, bodies[1]).color, undefined);
+});
+
+test('buildSelectedBodiesStepDoc isolates only selected root bodies as visible without mutating source doc', () => {
+  const doc0 = makeMockDoc();
+  const bodies = [makeMockBody('b0', 0), makeMockBody('b1', 1), makeMockBody('b2', 2)];
+  const docWithHiddenSelected = applyBulkBodyVisibility(doc0, bodies, [2], true);
+
+  const scoped = buildSelectedBodiesStepDoc(docWithHiddenSelected, docWithHiddenSelected, bodies, [0, 2]);
+  assert.equal(lookOf(scoped, bodies[0]).hidden, undefined);
+  assert.equal(lookOf(scoped, bodies[1]).hidden, true);
+  assert.equal(lookOf(scoped, bodies[2]).hidden, undefined);
+  assert.equal(scoped.instances?.[0].hidden, true);
+  // Original document stays untouched
+  assert.equal(lookOf(docWithHiddenSelected, bodies[1]).hidden, undefined);
+  assert.equal(lookOf(docWithHiddenSelected, bodies[2]).hidden, true);
+  assert.equal(docWithHiddenSelected.instances?.[0].hidden, undefined);
+});

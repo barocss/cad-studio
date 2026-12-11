@@ -1,0 +1,290 @@
+import type { Dispatch, SetStateAction } from 'react';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { BODY_COLOURS, bodyName, type Selection } from '@barocss/cad-model/app';
+import { Button } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/native-select';
+import {
+  applyBulkBodyColor,
+  applyBulkBodyGhost,
+  applyBulkBodyLock,
+  applyBulkBodyMaterial,
+  applyBulkBodyOpacity,
+  applyBulkBodyVisibility,
+  isBodyLocked,
+  summarizeMultiBodySelection,
+} from '../app/multiBodyActions';
+import { emptySel } from '../app/studioConstants';
+import { Icon } from './atoms';
+
+export interface MultiBodyInspectorProps {
+  readonly doc: StudioDoc;
+  readonly bodies: readonly BodyResult[];
+  readonly selectedIndices: readonly number[];
+  readonly defaultMaterialId: string;
+  readonly materials: readonly { readonly id: string; readonly label: string }[];
+  readonly commit: (next: StudioDoc) => boolean;
+  readonly setSelection: Dispatch<SetStateAction<Selection>>;
+  readonly onDeleteSelected?: () => void;
+  readonly onExportSelectedStep?: (indices: readonly number[]) => void;
+  readonly onExportSelectedStl?: (indices: readonly number[]) => void;
+}
+
+const OPACITY_PRESETS: readonly number[] = Object.freeze([25, 50, 75, 100]);
+const MIXED_MATERIAL_SENTINEL = '__mixed__';
+
+/** Bulk inspector rendered when 2+ bodies are selected across the Model Tree or Viewport. */
+export function MultiBodyInspector({
+  doc,
+  bodies,
+  selectedIndices,
+  defaultMaterialId,
+  materials,
+  commit,
+  setSelection,
+  onDeleteSelected,
+  onExportSelectedStep,
+  onExportSelectedStl,
+}: MultiBodyInspectorProps) {
+  const summary = summarizeMultiBodySelection(doc, bodies, selectedIndices, defaultMaterialId);
+  if (summary.count < 2) return null;
+
+  const {
+    indices,
+    count,
+    allHidden,
+    allLocked,
+    anyLocked,
+    allGhost,
+    sharedMaterialId,
+    mixedMaterial,
+    sharedColor,
+    mixedColor,
+    sharedOpacityPct,
+    mixedOpacity,
+  } = summary;
+
+  const nextHidden = !allHidden;
+  const nextLocked = !allLocked;
+  const nextGhost = !allGhost;
+
+  return (
+    <div className="insp-body space-y-2.5" data-multi-body-inspector data-selected-body-count={String(count)}>
+      {/* Bulk Visibility, Lock & Ghost Controls */}
+      <div className="insp-group">
+        <div className="insp-row-head">
+          <span className="insp-group-title">Bulk Actions</span>
+          <span className="insp-pill" data-multi-body-badge>
+            {count} bodies
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Bulk visibility and lock actions">
+          <Button
+            type="button"
+            size="xs"
+            variant={allHidden ? 'secondary' : 'outline'}
+            data-bulk-action="visibility"
+            onClick={() => {
+              if (!commit(applyBulkBodyVisibility(doc, bodies, indices, nextHidden))) return;
+              if (nextHidden) setSelection(emptySel);
+            }}
+          >
+            <Icon name={allHidden ? 'visibility' : 'visibility_off'} small />
+            {allHidden ? 'Show All' : 'Hide All'}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={allLocked ? 'secondary' : 'outline'}
+            data-bulk-action="lock"
+            aria-pressed={allLocked}
+            onClick={() => {
+              commit(applyBulkBodyLock(doc, bodies, indices, nextLocked));
+            }}
+          >
+            <Icon name={allLocked ? 'lock_open' : 'lock'} small />
+            {allLocked ? 'Unlock All' : 'Lock All'}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={allGhost ? 'secondary' : 'outline'}
+            data-bulk-action="ghost"
+            aria-pressed={allGhost}
+            onClick={() => {
+              commit(applyBulkBodyGhost(doc, bodies, indices, nextGhost));
+            }}
+          >
+            <Icon name="ghost" small />
+            {allGhost ? 'Disable Ghost' : 'Ghost All'}
+          </Button>
+        </div>
+        {anyLocked && (
+          <div className="text-[11px] text-[var(--muted)]" role="status">
+            {allLocked ? `All ${count} selected bodies are locked against deletion.` : 'Some selected bodies are locked against deletion.'}
+          </div>
+        )}
+      </div>
+
+      {/* Bulk Physical Material */}
+      <div className="insp-group">
+        <div className="insp-row-head">
+          <span className="insp-group-title">Physical Material</span>
+          <span className="insp-density-tag">
+            {mixedMaterial ? 'Mixed' : `All ${count}`}
+          </span>
+        </div>
+        <div className="insp-material-row">
+          <NativeSelect
+            aria-label="Bulk physical material"
+            data-bulk-material-select
+            value={mixedMaterial || !sharedMaterialId ? MIXED_MATERIAL_SENTINEL : sharedMaterialId}
+            onChange={event => {
+              const materialId = event.target.value;
+              if (!materialId || materialId === MIXED_MATERIAL_SENTINEL) return;
+              commit(applyBulkBodyMaterial(doc, bodies, indices, materialId));
+            }}
+          >
+            {(mixedMaterial || !sharedMaterialId) && (
+              <option value={MIXED_MATERIAL_SENTINEL} disabled>
+                Mixed materials — apply to all {count}…
+              </option>
+            )}
+            {materials.map(m => (
+              <option key={m.id} value={m.id}>{m.label}</option>
+            ))}
+          </NativeSelect>
+        </div>
+      </div>
+
+      {/* Bulk Appearance */}
+      <div className="insp-group">
+        <div className="insp-row-head">
+          <span className="insp-group-title">Appearance</span>
+          <span className="insp-density-tag">
+            {mixedColor ? 'Mixed colour' : sharedColor ?? 'Default'}
+          </span>
+        </div>
+        <div className="insp-swatch-row">
+          <span className="insp-label">Colour</span>
+          <span className="swatches" role="group" aria-label="Bulk body colour">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className={'swatch none p-0 h-4 w-4 min-w-0' + (!mixedColor && !sharedColor ? ' on' : '')}
+              aria-label="Reset colour on all selected bodies"
+              data-tip="Default grey"
+              onClick={() => commit(applyBulkBodyColor(doc, bodies, indices, undefined))}
+            />
+            {BODY_COLOURS.map(c => (
+              <Button
+                key={c}
+                type="button"
+                variant="ghost"
+                size="xs"
+                className={'swatch p-0 h-4 w-4 min-w-0' + (!mixedColor && sharedColor === c ? ' on' : '')}
+                style={{ background: c }}
+                aria-label={`Set colour ${c} on all selected bodies`}
+                onClick={() => commit(applyBulkBodyColor(doc, bodies, indices, c))}
+              />
+            ))}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <span className="insp-label">Opacity {mixedOpacity ? '(mixed)' : `${sharedOpacityPct}%`}</span>
+          <span className="inline-flex gap-1" role="group" aria-label="Bulk opacity presets">
+            {OPACITY_PRESETS.map(pct => (
+              <Button
+                key={pct}
+                type="button"
+                size="xs"
+                variant={!mixedOpacity && sharedOpacityPct === pct ? 'secondary' : 'outline'}
+                className="px-1.5"
+                onClick={() => commit(applyBulkBodyOpacity(doc, bodies, indices, pct))}
+              >
+                {pct}%
+              </Button>
+            ))}
+          </span>
+        </div>
+      </div>
+
+      {/* Bulk Export & Delete */}
+      <div className="insp-group">
+        <span className="insp-group-title">Export &amp; Manage</span>
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Bulk export and delete actions">
+          {onExportSelectedStep && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-bulk-action="export-step"
+              onClick={() => onExportSelectedStep(indices)}
+            >
+              <Icon name="download" small />
+              Export STEP ({count})
+            </Button>
+          )}
+          {onExportSelectedStl && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-bulk-action="export-stl"
+              onClick={() => onExportSelectedStl(indices)}
+            >
+              <Icon name="download" small />
+              Export STL ({count})
+            </Button>
+          )}
+          {onDeleteSelected && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              className="border-destructive/40 text-destructive hover:bg-destructive/10 hover:text-destructive"
+              data-bulk-action="delete"
+              disabled={anyLocked}
+              title={anyLocked ? 'Unlock locked bodies before deleting' : `Delete all ${count} selected bodies`}
+              onClick={onDeleteSelected}
+            >
+              <Icon name="delete" small />
+              Delete ({count})
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* Selected Bodies List */}
+      <details
+        className="insp-accordion"
+        onKeyDown={event => {
+          if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+        }}
+      >
+        <summary>Selected bodies ({count})</summary>
+        <div className="insp-accordion-body space-y-1">
+          {indices.map(idx => {
+            const body = bodies[idx];
+            if (!body) return null;
+            const locked = isBodyLocked(doc, body);
+            return (
+              <Button
+                key={body.key}
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="w-full justify-between px-1.5 text-[11px]"
+                onClick={() => setSelection({ faces: [], edges: [], bodies: [idx] })}
+              >
+                <span className="truncate">{bodyName(doc, body)}</span>
+                {locked && <Icon name="lock" small />}
+              </Button>
+            );
+          })}
+        </div>
+      </details>
+    </div>
+  );
+}

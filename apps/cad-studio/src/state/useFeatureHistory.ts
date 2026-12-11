@@ -9,6 +9,7 @@ import { featureOfPick } from '@barocss/cad-model/app/editCommand';
 import { bodyNodes, deleteFeature, deleteFeatures, featureDependents, moveFeature } from '@barocss/cad-model/chat/features';
 import { failedFeatureText } from '../app/failedFeature';
 import { emptySel } from '../app/studioConstants';
+import { findLockedSelectedBodies } from '../app/multiBodyActions';
 import type { EngineClient } from '../engine/client';
 interface FeatureHistoryOptions {
   model: { doc: StudioDoc; marker: number | null; bodies: BodyResult[]; selection: Selection };
@@ -145,11 +146,35 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     const nodes = doc.nodes, body = (k: number) => bodies[k] ? bodyNodes(nodes, refOf(bodies[k]).node) : [];
     let indices: number[] = [], what = '';
     if (selection.sketches?.length) { indices = selection.sketches; what = indices.length === 1 ? `Sketch ${indices[0] + 1}` : `${indices.length} sketches`; }
-    else if (selection.bodies.length) { indices = [...new Set(selection.bodies.flatMap(body))]; what = selection.bodies.length === 1 ? 'the body' : `${selection.bodies.length} bodies`; }
+    else if (selection.bodies.length) {
+      const lockedBodies = findLockedSelectedBodies(doc, bodies, selection.bodies);
+      if (lockedBodies.length > 0) {
+        const names = lockedBodies.map(item => item.name).join(', ');
+        setToast({
+          title: lockedBodies.length === 1 ? 'Body is locked' : `${lockedBodies.length} selected bodies are locked`,
+          hint: `Unlock ${names} before deleting.`,
+          detail: '',
+        });
+        return;
+      }
+      indices = [...new Set(selection.bodies.flatMap(body))];
+      what = selection.bodies.length === 1 ? 'the body' : `${selection.bodies.length} bodies`;
+    }
     else if (selection.faces.length || selection.edges.length) {
       const owner = featureOfPick(selection, bodies, nodes), k = (selection.faces[0] ?? selection.edges[0]).body;
       const base = owner !== null && parentsOf(nodes[owner]).every(p => nodes[p] && isSketchNode(nodes[p]));
-      if (owner === null || base) { indices = body(k); what = 'the body'; } else { indices = [owner]; what = featureLabel(nodes[owner], owner, nodes); }
+      if (owner === null || base) {
+        const lockedBodies = findLockedSelectedBodies(doc, bodies, [k]);
+        if (lockedBodies.length > 0) {
+          setToast({
+            title: 'Body is locked',
+            hint: `Unlock ${lockedBodies[0].name} before deleting.`,
+            detail: '',
+          });
+          return;
+        }
+        indices = body(k); what = 'the body';
+      } else { indices = [owner]; what = featureLabel(nodes[owner], owner, nodes); }
     }
     if (!indices.length) return;
     const r = deleteFeatures(doc, indices);
