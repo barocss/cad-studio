@@ -333,20 +333,16 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
   if (dialog.paletteOpen || (typing && !(draft && numberBox && !modifier && !event.altKey && /^[a-z]$/i.test(key)))) return;
-  if ((key === ' ' || event.code === 'Space') && !modifier && !event.altKey && !event.shiftKey) {
+  if ((key === ' ' || event.code === 'Space') && !modifier && !event.altKey && !event.shiftKey && bindings.spacePan?.enabled) {
     if (dialog.blocked) return;
     event.preventDefault();
     const sp = bindings.spacePan;
-    if (sp?.enabled) {
-      if (!event.repeat) {
-        sp.heldRef.current = true;
-        sp.downAtRef.current = Date.now();
-        sp.usedRef.current = false;
-        sp.onHoldChange?.(true);
-      }
-      return;
+    if (!event.repeat) {
+      sp.heldRef.current = true;
+      sp.downAtRef.current = Date.now();
+      sp.usedRef.current = false;
+      sp.onHoldChange?.(true);
     }
-    dialog.openPalette();
     return;
   }
   if (/^(Arrow(Left|Right|Up|Down)|PageUp|PageDown)$/.test(key) && !active && !draft && !measurement.active) {
@@ -359,9 +355,9 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     if (key === 'Home') { event.preventDefault(); bindings.assemblySteps.go(0); return; }
     if (key === 'End') { event.preventDefault(); bindings.assemblySteps.last(); return; }
   }
-  if (key === '?') { event.preventDefault(); dialog.openHelp(); return; }
   if (!draft && bindings.placeOnFaceKey?.(event)) return;
-  if (!typing && !event.repeat && bindings.repeatCommand && matchesShortcutEvent(event, bindings.repeatCommand.shortcut)) {
+  const hasCustomRepeatKeymap = Boolean(activeKeymap.overrides['general.repeatLast']?.length);
+  if (!hasCustomRepeatKeymap && !typing && !event.repeat && bindings.repeatCommand && matchesShortcutEvent(event, bindings.repeatCommand.shortcut)) {
     if (draft || !active) {
       event.preventDefault();
       bindings.repeatCommand.run();
@@ -403,6 +399,13 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   const handlers: Partial<Record<StudioCommandId, CommandHandler>> = {
     'general.openHelp': () => { dialog.openHelp(); return true; },
     'general.openPalette': () => { dialog.openPalette(); return true; },
+    ...(bindings.repeatCommand ? {
+      'general.repeatLast': () => {
+        if (event.repeat || (!draft && active)) return false;
+        bindings.repeatCommand?.run();
+        return true;
+      },
+    } : {}),
     'view.fit': runFitView,
     'model.deleteSelection': () => {
       if (model.directSelection.length && doc.direct) {

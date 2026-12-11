@@ -2027,7 +2027,7 @@ export function useStudioSessionController() {
       applyAction: () => !!(sketchSession.circleChord.input.read(sketch) || sketchSession.twoPointSnap.input.read() || sketchSession.arcExtensionSnap.input.read(sketch) || sketchSession.pathGap.input.read(sketch)),
     },
     cageKey: cageInputActive ? event => cageEd.onKey(event, keymapPreferences.preferences) : undefined,
-    skeletonKey: sketch3dInputActive ? event => skel.onKey(event, (readFeature, close) => workspaceModeExit.switchWhenReady(close, { readFeature })) : undefined,
+    skeletonKey: sketch3dInputActive ? event => skel.onKey(event, (readFeature, close) => workspaceModeExit.switchWhenReady(close, { readFeature }), keymapPreferences.preferences) : undefined,
     placeOnFaceKey: event => placeOnFaceKeyRef.current?.(event) ?? false,
     hiddenUnderCursor: {
       peek: on => viewActionsRef.current.peekFromKeyboard(on),

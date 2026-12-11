@@ -29,6 +29,10 @@ import { drawingFixControlLoss } from '@barocss/cad-model/drawing/fixProtection'
 // that shows round in the view, then where the text goes). The sheet exports as SVG, PDF or DXF (R11b, O1);
 // section A–A also alone as a 1:1 DXF.
 import { drawingCanDeleteSelection } from './drawing/drawingDeletePolicy';
+import { arbitrateStudioKeyEvent, focusViewportScope } from '../app/commands/inputArbitrator';
+import { resolveKeyEventToCommand } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
+import type { StudioCommandContext, StudioCommandId } from '../app/commands/commandRegistry';
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
@@ -2493,13 +2497,42 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     if (selected?.kind === kind && selected.id === id) setSelected(null);
     if (kind === 'note') setNoteDraft(null);
   };
+  const activeKeymap = useActiveKeymap();
   const canDeleteSelection = drawingCanDeleteSelection({ tool, pending: !!pending || !!noteAttach || !!radiusMove, drag: !!drag, reattach: !!reattach, rimChoice: !!currentRimChoice, targetChoices: targetChoices.length, reselectTarget: !!reselectTarget, hasSelection: !!(selected || selectedTarget || selectedFrame) });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (shortcutHelp || e.defaultPrevented || e.isComposing || e.target instanceof HTMLInputElement
-        || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement || e.metaKey || e.ctrlKey) return;
-      if (e.key === '?') { e.preventDefault(); openShortcutHelp(); return; }
-      if (e.key === 'Escape') {
+      if (shortcutHelp || e.defaultPrevented || e.isComposing) return;
+      const arbitration = arbitrateStudioKeyEvent(e, {
+        mode: 'drawing',
+        dialogBlocked: shortcutHelp,
+        paletteOpen: false,
+        keymap: activeKeymap,
+      });
+      if (arbitration.action === 'blur-to-viewport') {
+        e.preventDefault();
+        if (typeof arbitration.target.blur === 'function') arbitration.target.blur();
+        focusViewportScope(arbitration.target.ownerDocument);
+        return;
+      }
+      if (arbitration.action !== 'dispatch-viewport') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+
+      const hasSelection = Boolean(selected || selectedTarget || selectedFrame);
+      const drawingCtx: StudioCommandContext = {
+        mode: 'drawing',
+        hasSelection,
+        selectionKinds: hasSelection ? ['annotation'] : [],
+        typing: false,
+        activeCommand: false,
+        measurementActive: false,
+        paletteOpen: false,
+        dialogBlocked: shortcutHelp,
+      };
+      const drawingCmdIds = new Set<StudioCommandId>(['general.openHelp', 'drawing.deleteSelection', 'drawing.cancel']);
+      const matchedCmd = resolveKeyEventToCommand(e, drawingCtx, activeKeymap, drawingCmdIds);
+
+      if (matchedCmd === 'general.openHelp') { e.preventDefault(); openShortcutHelp(); return; }
+      if (matchedCmd === 'drawing.cancel' || e.key === 'Escape') {
         if (currentRimChoice) { e.preventDefault(); svg.current?.focus(); }
         setControlDeletion(null);
         setDrag(null);
@@ -2512,21 +2545,25 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         else { setSelected(null); setSelectedTarget(null); setSelectedFrame(null); setTool('select'); setMessage(null); }
         return;
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && !canDeleteSelection) { e.preventDefault(); return; }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedFrame) {
-        e.preventDefault();
-        const frames = (settings.frames ?? []).filter(frame => frame.dim === undefined && frame.id === selectedFrame);
-        if (frames.length === 1) removeFrame(frames[0]);
-        return;
+      if (matchedCmd === 'drawing.deleteSelection') {
+        if (!canDeleteSelection) { e.preventDefault(); return; }
+        if (selectedFrame) {
+          e.preventDefault();
+          const frames = (settings.frames ?? []).filter(frame => frame.dim === undefined && frame.id === selectedFrame);
+          if (frames.length === 1) removeFrame(frames[0]);
+          return;
+        }
+        if (selectedTarget) {
+          e.preventDefault();
+          if (commitTargets((settings.datumTargets ?? []).filter(t => t.id !== selectedTarget))) setSelectedTarget(null);
+          return;
+        }
+        if (selected) { e.preventDefault(); removeAnnotation(selected); return; }
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedTarget) {
-        e.preventDefault();
-        if (commitTargets((settings.datumTargets ?? []).filter(t => t.id !== selectedTarget))) setSelectedTarget(null);
-        return;
+      if (!e.shiftKey) {
+        const next = TOOLS.find(item => item.key.toLowerCase() === e.key.toLowerCase());
+        if (next) { setTool(next.tool); cancel(); }
       }
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selected) { e.preventDefault(); removeAnnotation(selected); return; }
-      const next = TOOLS.find(item => item.key.toLowerCase() === e.key.toLowerCase());
-      if (next) { setTool(next.tool); cancel(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -3023,7 +3060,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
       />
       {shortcutHelp && <ShortcutHelp drawingTools={TOOLS} returnFocus={shortcutOpener.current} onClose={() => setShortcutHelp(false)} />}
 
-      <div className="dw-canvas">
+      <div className="dw-canvas" data-focus-scope="viewport" tabIndex={-1}>
         <MemoDrawingAiCopilotBar
           context={drawingAiContext}
           canAutoDimension={canAutoDimension}
@@ -3122,7 +3159,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         </div>}
       </div>
 
-      <aside className="card dw-panel" aria-label="Drawing settings">
+      <aside className="card dw-panel" data-focus-scope="inspector" aria-label="Drawing settings">
         {referenceInspection && <div role="status" aria-label="Reference preview" style={{ marginBottom: 8 }}>{referenceInspection.message}</div>}
         <MemoDrawingInspectorTabs
           activeTab={activeTab}

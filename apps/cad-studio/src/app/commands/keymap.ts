@@ -146,6 +146,7 @@ const BAROCSS_DEFAULT_BINDINGS: Readonly<Partial<Record<StudioCommandId, readonl
   'feature.align': Object.freeze(['A']),
   'feature.mirror': Object.freeze(['M']),
   'feature.linearPattern': Object.freeze(['P']),
+  'feature.placeOnFace': Object.freeze(['Shift+P']),
   'feature.union': Object.freeze(['U']),
   'feature.difference': Object.freeze(['D']),
   'feature.intersect': Object.freeze(['I']),
@@ -245,6 +246,7 @@ export const KEYMAP_PRESETS: readonly KeymapPresetDefinition[] = Object.freeze([
       'feature.fillet': Object.freeze(['Shift+F']),
       'feature.move': Object.freeze(['M']),
       'feature.mirror': Object.freeze(['Shift+M']),
+      'inspect.measure': Object.freeze(['Alt+Shift+M']),
     }),
   }),
   Object.freeze({

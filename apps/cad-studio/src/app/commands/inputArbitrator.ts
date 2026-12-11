@@ -354,7 +354,7 @@ export function arbitrateStudioKeyEvent(
       && isElementLike(target)
       && getTagName(target) === 'INPUT'
       && ((target as HTMLInputElement).type || '').toLowerCase() !== 'file'
-      && Boolean(closestAttr(target, '.hud'))
+      && Boolean(closestAttr(target, '.hud, .handle-value'))
     ) {
       return { action: 'dispatch-viewport', scope };
     }

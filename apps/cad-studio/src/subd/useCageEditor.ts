@@ -276,12 +276,14 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
       else cancel();
       return true;
     }
-    const mode = ({ '1': 'vertex', '2': 'edge', '3': 'face' } as const)[e.key as '1' | '2' | '3'];
-    if (mode && !e.metaKey && !e.ctrlKey && !e.altKey) { setMode(mode); return true; }
-
+    const subdSelectionKinds: ('vertex' | 'edge' | 'face')[] = [];
+    if (session.sel.vertices.length) subdSelectionKinds.push('vertex');
+    if (session.sel.edges.length) subdSelectionKinds.push('edge');
+    if (session.sel.faces.length) subdSelectionKinds.push('face');
     const subdCtx: StudioCommandContext = {
       mode: 'subd',
-      hasSelection: Boolean(session.sel.vertices.length || session.sel.edges.length || session.sel.faces.length),
+      hasSelection: subdSelectionKinds.length > 0,
+      selectionKinds: subdSelectionKinds,
       typing: false,
       activeCommand: false,
       measurementActive: false,
@@ -298,9 +300,13 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
       'subd.delete': 'delete',
     };
     const subdIds = new Set<StudioCommandId>([
+      'subd.mode.vertex', 'subd.mode.edge', 'subd.mode.face',
       'subd.toggleSmooth', 'subd.extrude', 'subd.insertLoop', 'subd.bridge', 'subd.fill', 'subd.weld', 'subd.crease', 'subd.delete',
     ]);
     const matched = resolveKeyEventToCommand(e, subdCtx, keymap, subdIds);
+    if (matched === 'subd.mode.vertex') { setMode('vertex'); return true; }
+    if (matched === 'subd.mode.edge') { setMode('edge'); return true; }
+    if (matched === 'subd.mode.face') { setMode('face'); return true; }
     if (matched === 'subd.toggleSmooth') { e.preventDefault(); toggleSmooth(); return true; }
     const op = matched ? subdCommandToOp[matched] : undefined;
     if (op) { e.preventDefault(); if (op === 'insert-loop') previewLoop('0.5'); else guard(s => runOp(s, op)); return true; }
