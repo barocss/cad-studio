@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { HybridReverseEngineeringSuiteReport } from '@barocss/cad-interop/hybrid-reverse-engineering';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,6 +15,7 @@ import {
   buildHybridReconstructedDoc,
   evaluateHybridReverseEng,
   runHybridReverseEngSuite,
+  type HybridReverseEngineeringSuiteReport,
   type HybridScanPresetId,
 } from './hybridReverseEngPanelModel';
 

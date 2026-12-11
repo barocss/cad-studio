@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { InterchangeLengthUnit } from '@barocss/cad-interop/interchange-report';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +14,7 @@ import {
   STL_VARIANT_OPTIONS,
   runIgesInterchangeAudit,
   type IgesModelPresetId,
+  type InterchangeLengthUnit,
 } from './igesInterchangePanelModel';
 
 function downloadIgesText(filename: string, text: string): void {

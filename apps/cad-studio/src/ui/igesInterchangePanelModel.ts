@@ -1,16 +1,43 @@
 import {
-  createCadDocument,
+  encodeBinaryStl,
+  encodeNamedFaceAsciiStl,
+  exportIGES,
   importIGES,
   validateIGESImport,
   type IGESExportReport,
   type IGESImportReport,
 } from '@barocss/cad';
 import {
-  compareInterchangeReports,
-  exportCadDocumentInterchange,
-  type InterchangeComparisonMatrix,
-  type InterchangeLengthUnit,
-} from '@barocss/cad-interop/interchange-report';
+  baroCadSourceToGLB,
+  parseBaroCadSource,
+} from '@barocss/cad-interop/native';
+
+export type InterchangeLengthUnit = 'mm' | 'm' | 'in';
+
+export interface InterchangeComparisonRow {
+  readonly format: 'iges' | 'glb' | 'stl';
+  readonly fidelity: 'exact-nurbs-geometry' | 'approximated-mesh';
+  readonly outputLengthUnit: InterchangeLengthUnit;
+  readonly outputBytes: number;
+}
+
+export interface InterchangeComparisonMatrix {
+  readonly rows: readonly InterchangeComparisonRow[];
+}
+
+const INTERCHANGE_UNIT_SCALE: Readonly<Record<InterchangeLengthUnit, number>> = Object.freeze({
+  mm: 1,
+  m: 0.001,
+  in: 1 / 25.4,
+});
+
+const DEFAULT_NATIVE_PARSE_OPTIONS = Object.freeze({
+  sourceVersion: 0 as const,
+  countU: 8,
+  countV: 8,
+  unitsPerMillimeter: 0.001,
+  curveDisplay: Object.freeze({ chordToleranceMM: 0.1, maxSegments: 128, maxDepth: 16 }),
+});
 
 export type IgesModelPresetId =
   | 'fairing-nurbs-assembly'
@@ -123,51 +150,49 @@ export function runIgesInterchangeAudit(
 ): IgesInterchangeEvalResult {
   const preset = getIgesModelPreset(input.presetId);
   try {
-    const doc = createCadDocument({
-      schema: 'barocss-cad-document',
-      version: 1,
-      profile: 'direct-geometry',
-      documentId: preset.documentId,
-      revision: 1,
-      units: { length: 'mm', angle: 'rad' },
-      nativeFrame: 'authored-xyz-no-axis-conversion',
-      assets: [
-        {
-          id: 'asset_primary',
-          revision: 1,
-          role: 'authored-native-source',
-          sourceVersion: 0,
-          sourceFrame: 'authored-xyz-no-axis-conversion',
-          source: preset.source,
-        },
-      ],
-      bodies: preset.bodies.map((b) => ({
-        id: b.id,
-        name: b.name,
-        kind: 'direct-geometry-object' as const,
-        assetId: 'asset_primary',
-        geometryId: b.geometryId,
-      })),
-      features: [],
-      parameters: [],
-      constraints: [],
-      placements: [],
-      derivedCaches: [],
-    });
+    const parsed = parseBaroCadSource(preset.source, DEFAULT_NATIVE_PARSE_OPTIONS);
+    const { iges: igesText, report: igesReport } = exportIGES(
+      parsed.model,
+      preset.bodies.map((b) => b.geometryId),
+    );
+    const igesBytes = new TextEncoder().encode(igesText).byteLength;
 
-    const igesRes = exportCadDocumentInterchange(doc, { format: 'iges' });
-    const glbRes = exportCadDocumentInterchange(doc, { format: 'glb' });
-    const stlRes = exportCadDocumentInterchange(doc, {
-      format: 'stl',
-      outputUnit: input.stlUnit,
-      stlVariant: input.stlVariant,
+    const glbBuffer = baroCadSourceToGLB(preset.source, DEFAULT_NATIVE_PARSE_OPTIONS, {
+      includeSourceText: false,
     });
+    const glbBytes = glbBuffer.byteLength;
 
-    if (igesRes.format !== 'iges') {
-      throw new Error('Expected IGES interchange result.');
+    const unitScale = INTERCHANGE_UNIT_SCALE[input.stlUnit] * 1000;
+    let totalVerts = 0;
+    let totalIdx = 0;
+    for (const surf of parsed.surfaces) {
+      totalVerts += surf.mesh.positions.length;
+      totalIdx += surf.mesh.indices.length;
     }
+    const mergedPos = new Float64Array(totalVerts);
+    const mergedIdx = new Uint32Array(totalIdx);
+    const groups: { name: string; indices: Uint32Array }[] = [];
+    let vOff = 0;
+    let iOff = 0;
+    for (const surf of parsed.surfaces) {
+      const baseVertex = vOff / 3;
+      const srcPos = surf.mesh.positions;
+      for (let i = 0; i < srcPos.length; i++) mergedPos[vOff + i] = srcPos[i] * unitScale;
+      const groupIdx = new Uint32Array(surf.mesh.indices.length);
+      for (let k = 0; k < surf.mesh.indices.length; k++) {
+        const shifted = surf.mesh.indices[k] + baseVertex;
+        mergedIdx[iOff + k] = shifted;
+        groupIdx[k] = shifted;
+      }
+      groups.push({ name: surf.surfaceId, indices: groupIdx });
+      vOff += srcPos.length;
+      iOff += surf.mesh.indices.length;
+    }
+    const stlBytes = input.stlVariant === 'ascii-named-faces'
+      ? encodeNamedFaceAsciiStl(mergedPos, groups).byteLength
+      : encodeBinaryStl(mergedPos, mergedIdx).byteLength;
 
-    const imported = importIGES(igesRes.text, {
+    const imported = importIGES(igesText, {
       sourceId: `${preset.documentId}_rt`,
       modelName: `${preset.documentId}_reimport`,
       idPrefix: 'rt',
@@ -175,26 +200,28 @@ export function runIgesInterchangeAudit(
       maximumRecords: 8192,
     });
     const validatedReport = validateIGESImport(imported);
-    const matrix = compareInterchangeReports([
-      igesRes.report,
-      glbRes.report,
-      stlRes.report,
-    ]);
+    const matrix: InterchangeComparisonMatrix = {
+      rows: [
+        { format: 'iges', fidelity: 'exact-nurbs-geometry', outputLengthUnit: 'mm', outputBytes: igesBytes },
+        { format: 'glb', fidelity: 'approximated-mesh', outputLengthUnit: 'm', outputBytes: glbBytes },
+        { format: 'stl', fidelity: 'approximated-mesh', outputLengthUnit: input.stlUnit, outputBytes: stlBytes },
+      ],
+    };
 
     return {
       valid: true,
       error: null,
       documentId: preset.documentId,
-      igesText: igesRes.text,
-      igesExportReport: igesRes.igesReport,
+      igesText,
+      igesExportReport: igesReport,
       igesImportReport: validatedReport,
       roundTripVerified:
         validatedReport.quality.nativeGeometryValidated &&
-        validatedReport.entityCount === igesRes.igesReport.objects.length,
+        validatedReport.entityCount === igesReport.objects.length,
       matrix,
-      igesBytes: igesRes.bytes.byteLength,
-      glbBytes: glbRes.bytes.byteLength,
-      stlBytes: stlRes.bytes.byteLength,
+      igesBytes,
+      glbBytes,
+      stlBytes,
     };
   } catch (err) {
     return {

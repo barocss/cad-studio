@@ -276,11 +276,6 @@ test('Studio Capability Matrix Audit (29 multi-step geometries): Smart Direct Gi
       const chips = contextualActionChips(ctx, true);
       for (const chip of chips) {
         if (!CHIP_BUILD_TEST_IDS.has(chip.command.id)) continue;
-        // Skip known v0.2.0 kernel infinite hang on Box+Dome top shell if still unguarded
-        if (chip.command.id === 'shell' && row.id === 'bool:box+dome') {
-          bump(chipStats, chip.command.id, false, `${row.id}:${faceName} (known v0.2.0 kernel shell hang!)`);
-          continue;
-        }
         try {
           const vals = chip.command.defaults?.(ctx) ?? {};
           const next = chip.command.build(ctx, vals);
@@ -365,7 +360,7 @@ test('Studio Capability Matrix Audit (29 multi-step geometries): Smart Direct Gi
   assert.ok(totalGizmoOk >= 400, `Expected >=400 passing gizmo actions, got ${totalGizmoOk}`);
 });
 
-test('Hole chip respects live pick point on annular faces (rejects center void, qualifies solid rim)', () => {
+test('Hole chip qualifies on Tube annular top via v0.3.0-beta.1 smart wall defaults and live rim picks', () => {
   const tube = cmdById('tube');
   const emptyCtx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx;
   const doc = tube.build(emptyCtx, tube.defaults!(emptyCtx));
@@ -376,9 +371,14 @@ test('Hole chip respects live pick point on annular faces (rejects center void, 
   assert.ok(topFaceIdx >= 0);
 
   const sel: Selection = { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] };
-  const ctxVoid = { doc, bodies: ev.bodies, selection: sel, direct: [] } as unknown as Ctx;
-  const chipsVoid = contextualActionChips(ctxVoid, true);
-  assert.equal(chipsVoid.some(c => c.command.id === 'hole'), false, 'Hole chip hidden when default center misses annular wall');
+  const ctxDefault = { doc, bodies: ev.bodies, selection: sel, direct: [] } as unknown as Ctx;
+  const defaultHole = contextualActionChips(ctxDefault, true).find(c => c.command.id === 'hole');
+  assert.ok(defaultHole, 'Hole chip shown on annular top via smart solid-wall default');
+  assert.equal(
+    evaluateDoc(defaultHole!.command.build(ctxDefault, defaultHole!.command.defaults!(ctxDefault))).ok,
+    true,
+    'Default annular Hole lands inside solid wall and evaluates cleanly',
+  );
 
   const ctxRim = {
     doc,
@@ -387,11 +387,13 @@ test('Hole chip respects live pick point on annular faces (rejects center void, 
     direct: [],
     pick: [8, 16, 24] as [number, number, number],
   } as unknown as Ctx;
-  const chipsRim = contextualActionChips(ctxRim, true);
-  const holeChip = chipsRim.find(c => c.command.id === 'hole');
-  assert.ok(holeChip, 'Hole chip shown when live pick lands on solid annular rim');
-  const nextDoc = holeChip!.command.build(ctxRim, holeChip!.command.defaults!(ctxRim));
-  assert.equal(evaluateDoc(nextDoc).ok, true, 'Hole built at picked annular rim evaluates cleanly');
+  const rimHole = contextualActionChips(ctxRim, true).find(c => c.command.id === 'hole');
+  assert.ok(rimHole, 'Hole chip shown when live pick lands on solid annular rim');
+  assert.equal(
+    evaluateDoc(rimHole!.command.build(ctxRim, rimHole!.command.defaults!(ctxRim))).ok,
+    true,
+    'Hole built at picked annular rim evaluates cleanly',
+  );
 });
 
 test('Edge-first probing on a fresh Box never corrupts subsequent face Extrude/Offset Face qualification', () => {
@@ -430,4 +432,104 @@ test('Edge-first probing on a fresh Box never corrupts subsequent face Extrude/O
   }
   const topSpecs = V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(topCtx, 'fillet', 'extrude');
   assert.equal(topSpecs[0]?.kind, 'face-extrude');
+});
+
+test('v0.3.0-beta.1 unlocked Studio capabilities: Overflow auto, thin-wall Fillet clamp, 64-side Prism, Ellipse & Pipe-Tee Shell, blind-pocket 4-edge Fillet', () => {
+  const emptyCtx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } } as unknown as Ctx;
+
+  // 1. Prism supports up to 64 sides cleanly
+  const prismCmd = cmdById('prism');
+  const prismFields = typeof prismCmd.fields === 'function' ? prismCmd.fields(emptyCtx, prismCmd.defaults!(emptyCtx)) : prismCmd.fields;
+  const sidesField = prismFields.find(f => f.key === 'n' || f.key === 'sides');
+  assert.ok(sidesField && (sidesField.max ?? 0) >= 64, `Expected Prism max sides >= 64, got ${sidesField?.max}`);
+  const prism64 = prismCmd.build(emptyCtx, { ...prismCmd.defaults!(emptyCtx), [sidesField!.key]: 64 });
+  assert.equal(evaluateDoc(prism64).ok, true, '64-sided Prism evaluates cleanly');
+
+  // 2. Thin-wall shelled Box (t=2mm) auto-clamps Fillet & Chamfer defaults below t/2
+  const boxDoc = cmdById('box').build(emptyCtx, cmdById('box').defaults!(emptyCtx));
+  const boxEv = evaluateDoc(boxDoc);
+  assert.equal(boxEv.ok, true);
+  if (!boxEv.ok) return;
+  const topIdx = boxEv.bodies[0].mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const shellCtx = { doc: boxDoc, bodies: boxEv.bodies, selection: { faces: [{ body: 0, face: topIdx }], edges: [], bodies: [] } } as unknown as Ctx;
+  const shellDoc = cmdById('shell').build(shellCtx, { ...cmdById('shell').defaults!(shellCtx), t: 2 });
+  const shellEv = evaluateDoc(shellDoc);
+  assert.equal(shellEv.ok, true);
+  if (!shellEv.ok) return;
+  const shellEdgeCtx = { doc: shellDoc, bodies: shellEv.bodies, selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] } } as unknown as Ctx;
+  const filletCmd = cmdById('fillet');
+  const chamferCmd = cmdById('chamfer');
+  const shellFilletDefaults = filletCmd.defaults!(shellEdgeCtx);
+  assert.ok(Number(shellFilletDefaults.radius) > 0 && Number(shellFilletDefaults.radius) < 1, `Expected thin-wall fillet radius < 1 mm, got ${shellFilletDefaults.radius}`);
+  assert.equal(evaluateDoc(filletCmd.build(shellEdgeCtx, shellFilletDefaults)).ok, true, 'Thin-wall shelled Box Fillet evaluates cleanly on default radius');
+  const shellChamferDefaults = chamferCmd.defaults!(shellEdgeCtx);
+  assert.ok(Number(shellChamferDefaults.distance) > 0 && Number(shellChamferDefaults.distance) < 1, `Expected thin-wall chamfer distance < 1 mm, got ${shellChamferDefaults.distance}`);
+
+  // 3. Wave 9 Face Overflow ('none' | 'auto') field exposed on Fillet & Chamfer HUD
+  const boxEdgeCtx = { doc: boxDoc, bodies: boxEv.bodies, selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] } } as unknown as Ctx;
+  const fFields = typeof filletCmd.fields === 'function' ? filletCmd.fields(boxEdgeCtx, filletCmd.defaults!(boxEdgeCtx)) : filletCmd.fields;
+  const cFields = typeof chamferCmd.fields === 'function' ? chamferCmd.fields(boxEdgeCtx, chamferCmd.defaults!(boxEdgeCtx)) : chamferCmd.fields;
+  assert.ok(fFields.some(f => f.key === 'overflow'), 'Fillet exposes overflow choice field');
+  assert.ok(cFields.some(f => f.key === 'overflow'), 'Chamfer exposes overflow choice field');
+  const overflowDoc = filletCmd.build(boxEdgeCtx, { ...filletCmd.defaults!(boxEdgeCtx), overflow: 'auto', radius: 3 });
+  assert.equal(evaluateDoc(overflowDoc).ok, true, 'Fillet with overflow: auto evaluates cleanly');
+
+  // 4. Dense 96-segment Ellipse (<3000 ms) Shell on v0.3.0-beta.1
+  const ellCount = 96;
+  const ellPts: [number, number][] = [];
+  const ellBulges: number[] = [];
+  for (let i = 0; i < ellCount; i++) {
+    const a = (2 * Math.PI * i) / ellCount;
+    ellPts.push([24 * Math.cos(a), 14 * Math.sin(a)]);
+    ellBulges.push(0);
+  }
+  const ellSegs = outlineSegments(ellPts, ellBulges);
+  let ellipseDoc = emptyDoc();
+  ellipseDoc = withNode(ellipseDoc, { kind: 'sketch', profile: 'loop', segments: ellSegs, plane: XY_PLANE });
+  ellipseDoc = withNode(ellipseDoc, { kind: 'extrude', sketch: 0, height: 18 });
+  const ellipseEv = evaluateDoc(ellipseDoc);
+  assert.equal(ellipseEv.ok, true, 'Dense Ellipse extrude evaluates cleanly');
+  if (!ellipseEv.ok) return;
+  const ellTopIdx = ellipseEv.bodies[0].mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const ellShellCtx = { doc: ellipseDoc, bodies: ellipseEv.bodies, selection: { faces: [{ body: 0, face: ellTopIdx }], edges: [], bodies: [] } } as unknown as Ctx;
+  const t0 = performance.now();
+  const ellShelled = cmdById('shell').build(ellShellCtx, { ...cmdById('shell').defaults!(ellShellCtx), t: 2 });
+  const ellRes = evaluateDoc(ellShelled);
+  const ellMs = performance.now() - t0;
+  assert.equal(ellRes.ok, true, 'Dense Ellipse Shell succeeds on v0.3.0-beta.1');
+  assert.ok(ellMs < 3000, `Expected non-hanging dense Ellipse Shell (<3000ms full evaluateDoc), took ${ellMs.toFixed(1)}ms`);
+
+  // 5. Intersecting Cylinder+Cylinder Pipe Tee hollow Shell
+  let teeDoc = emptyDoc();
+  teeDoc = withNode(teeDoc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 10, plane: XY_PLANE });
+  teeDoc = withNode(teeDoc, { kind: 'extrude', sketch: 0, height: 40 });
+  teeDoc = withNode(teeDoc, { kind: 'sketch', plane: XZ_PLANE, profile: 'circle', center: [0, 20], radius: 7 });
+  teeDoc = withNode(teeDoc, { kind: 'extrude', sketch: 2, height: 26 });
+  teeDoc = runCmd(teeDoc, 'union', { faces: [], edges: [], bodies: [0, 1] });
+  const teeEv = evaluateDoc(teeDoc);
+  assert.equal(teeEv.ok, true);
+  if (!teeEv.ok) return;
+  const teeCapIdx = teeEv.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  assert.ok(teeCapIdx >= 0);
+  const teeShellCtx = { doc: teeDoc, bodies: teeEv.bodies, selection: { faces: [{ body: 0, face: teeCapIdx }], edges: [], bodies: [] } } as unknown as Ctx;
+  const teeShelled = cmdById('shell').build(teeShellCtx, { ...cmdById('shell').defaults!(teeShellCtx), t: 1.5 });
+  assert.equal(evaluateDoc(teeShelled).ok, true, 'Cyl+Cyl Pipe Tee hollow Shell succeeds cleanly');
+
+  // 6. Blind-pocket wall 4-edge face-loop Fillet
+  const top16Plane = { origin: [0, 0, 16] as [number, number, number], normal: [0, 0, 1] as [number, number, number], xAxis: [1, 0, 0] as [number, number, number] };
+  let pocketDoc = withNode(boxDoc, { kind: 'sketch', profile: 'rectangle', min: [8, 8], max: [24, 24], plane: top16Plane, on: { node: 1, side: 'solid' } });
+  pocketDoc = runCmd(pocketDoc, 'extrude', { ...EMPTY_SEL, sketches: [2] }, { h: 8, op: 'cut' });
+  const pocketEv = evaluateDoc(pocketDoc);
+  assert.equal(pocketEv.ok, true);
+  if (!pocketEv.ok) return;
+  const pocketWallFace = pocketEv.bodies[0].mesh.faces.findIndex(f => f.name.includes('side') && !f.name.startsWith('n1.'));
+  assert.ok(pocketWallFace >= 0, `Expected pocket wall face, got [${pocketEv.bodies[0].mesh.faces.map(f => f.name).join(',')}]`);
+  const loopEdges = pocketEv.bodies[0].mesh.edges
+    .map((e, i) => ({ e, i }))
+    .filter(({ e }) => e.faces.includes(pocketWallFace))
+    .map(({ i }) => ({ body: 0, edge: i }));
+  assert.equal(loopEdges.length, 4, 'Blind pocket wall has 4 boundary edges');
+  const pocketFilletCtx = { doc: pocketDoc, bodies: pocketEv.bodies, selection: { faces: [], edges: loopEdges, bodies: [] } } as unknown as Ctx;
+  const pocketFilletDoc = filletCmd.build(pocketFilletCtx, { ...filletCmd.defaults!(pocketFilletCtx), radius: 1.5 });
+  assert.equal(evaluateDoc(pocketFilletDoc).ok, true, 'Blind-pocket wall 4-edge face-loop Fillet succeeds cleanly');
 });

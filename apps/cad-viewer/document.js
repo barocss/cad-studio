@@ -1,4 +1,4 @@
-import { parseBaroCadDocument } from '@barocss/cad-interop/document';
+import { parseBaroCadDocument } from '@barocss/cad-interop/native';
 import { createCadGeometryReference, curveDomain, surfaceDomain } from '@barocss/cad';
 
 const FILE_LIMIT = 2 * 1024 * 1024;

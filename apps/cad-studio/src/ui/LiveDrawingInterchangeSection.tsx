@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type {
   DrawingProjectionStandard,
   DrawingSheetSizeId,
-} from '@barocss/cad-interop/associative-drawing';
+} from '@barocss/cad-interop';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
