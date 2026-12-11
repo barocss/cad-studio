@@ -142,6 +142,8 @@ export interface ViewCameraControls {
   quickMeasurement?: { enabled: boolean; persistent: boolean; set(enabled: boolean): void };
   navigationPreferences?: { presetLabel: string; open(): void };
   mouseGesturePreferences?: { label: string; open(): void };
+  developerLabs?: { enabled: boolean; set(enabled: boolean): void };
+  quickstartOnStartup?: { enabled: boolean; set(enabled: boolean): void };
   fitActiveSketch?(): void;
   ao: boolean;
   setAo: StateSetter<boolean>;
@@ -229,7 +231,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
       setIsolatedBodyKeys?.(() => isolationBodySelection);
     }
   };
-  const { ortho, sketching, ao, setAo, theme, setTheme, rendering, printing, viewBackend, wheelZoom, sketchReopenCamera, autoScaleSketchOnFirstDimension, sketchAlignmentGuides, quickMeasurement, navigationPreferences, mouseGesturePreferences, fitActiveSketch } = view;
+  const { ortho, sketching, ao, setAo, theme, setTheme, rendering, printing, viewBackend, wheelZoom, sketchReopenCamera, autoScaleSketchOnFirstDimension, sketchAlignmentGuides, quickMeasurement, navigationPreferences, mouseGesturePreferences, developerLabs, quickstartOnStartup, fitActiveSketch } = view;
   const aoAvailable = !lineDisplayMode(effectiveDisplayMode), aoActive = aoAvailable && ao;
   const { section, documentSession, setSection, sectionHatchOn, setSectionHatchOn, sectionBox, sectionFacePick, setSectionFacePick, sketchSection, cameraEye, sectionExclusion, vertexMove } = sectionState;
   const { analysis, setAnalysis, mapKind, setMapKind, mapLegend, mapUnavailableReason, mapNote, mapScope, mapHover = null, mapHoverStore, setMapHover, mouldResult, mouldSpread, setMouldSpread } = analysisState;
@@ -474,6 +476,41 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                       {sketchAlignmentGuides && !sketchAlignmentGuides.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch alignment guides preference">Session only <InfoTip title="Session only" desc="Browser storage unavailable; applies to this session." auditId="sketch-alignment-guides-session-only" /></span>}
                     </div>
                   </details>
+                )}
+                {(developerLabs || quickstartOnStartup) && (
+                  <div className="display-section">
+                    <div className="display-section-title">Workspace</div>
+                    <div className="display-section-grid">
+                      {quickstartOnStartup && (
+                        <Button
+                          size="sm"
+                          variant={quickstartOnStartup.enabled ? 'default' : 'ghost'}
+                          aria-label="Show Quickstart on startup"
+                          aria-pressed={quickstartOnStartup.enabled}
+                          title="Show starter templates dock on the initial empty/starter workspace"
+                          onPointerDown={event => event.preventDefault()}
+                          onKeyDown={keepViewToggleKeys}
+                          onClick={() => quickstartOnStartup.set(!quickstartOnStartup.enabled)}
+                        >
+                          Quickstart on startup
+                        </Button>
+                      )}
+                      {developerLabs && (
+                        <Button
+                          size="sm"
+                          variant={developerLabs.enabled ? 'default' : 'ghost'}
+                          aria-label="Developer Labs"
+                          aria-pressed={developerLabs.enabled}
+                          title="Show the advanced Verification & Engineering Labs inspector tab (also available via ?labs=1)"
+                          onPointerDown={event => event.preventDefault()}
+                          onKeyDown={keepViewToggleKeys}
+                          onClick={() => developerLabs.set(!developerLabs.enabled)}
+                        >
+                          Developer Labs
+                        </Button>
+                      )}
+                    </div>
+                  </div>
                 )}
               </>
             )}

@@ -483,7 +483,7 @@ function StudioShell() {
   const showDockTabs = showCompactPreview && !hasDedicatedInspectorSurface;
   const activeDockTab = !showDockTabs
     ? 'inspect'
-    : dockTab === 'labs' && workspace !== 'Design'
+    : dockTab === 'labs' && (workspace !== 'Design' || !c.showDeveloperLabs)
       ? 'inspect'
       : dockTab;
   const displayActiveCount =
@@ -738,7 +738,7 @@ function StudioShell() {
               >
                 Display
               </DockTab>
-              {workspace === 'Design' && (
+              {workspace === 'Design' && c.showDeveloperLabs && (
                 <DockTab active={activeDockTab === 'labs'} cadTabId="labs" onClick={() => setDockTab('labs')}>
                   Labs
                 </DockTab>

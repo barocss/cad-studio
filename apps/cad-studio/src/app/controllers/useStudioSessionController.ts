@@ -492,6 +492,8 @@ export function useStudioSessionController() {
     sharpEdgeAngle, setSharpEdgeAngle,
     snapStep, cycleSnapStep, browserOpen,
     setBrowserOpen, toggleBrowser, material, setMaterial,
+    showDeveloperLabs, setShowDeveloperLabs,
+    quickstartHiddenOnStartup, setQuickstartHiddenOnStartup,
     customPrinters, addCustomPrinter,
   } = useStudioPreferences(viewport);
   useEffect(() => { if (analysis || mapKind) setPreviewMode('analysis'); else setPreviewMode(m => (m === 'analysis' ? 'none' : m)); }, [analysis, mapKind, setPreviewMode]);
@@ -3020,7 +3022,7 @@ export function useStudioSessionController() {
   });
 
   const aiRuntime = useAiRuntime();
-  const [quickstartDismissed, setQuickstartDismissed] = useState(false);
+  const [quickstartDismissed, setQuickstartDismissed] = useState<boolean>(() => quickstartHiddenOnStartup);
   const [surfacedParams, setSurfacedParams] = useState<string[]>([]);
   const [chatPreviewDoc, setChatPreviewDoc] = useState<StudioDoc | null>(null);
 
@@ -3468,6 +3470,10 @@ export function useStudioSessionController() {
     spatialPinPrompt,
     featureDiagnostic,
     aiRuntime,
+    showDeveloperLabs,
+    setShowDeveloperLabs,
+    quickstartHiddenOnStartup,
+    setQuickstartHiddenOnStartup,
     showQuickstart,
     setQuickstartDismissed,
     handleQuickstartPrompt,
