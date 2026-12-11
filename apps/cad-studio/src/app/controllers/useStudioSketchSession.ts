@@ -7,6 +7,7 @@ import type { Problem as RefProblem } from '@barocss/cad-model/engine/references
 import type { SketchTextShape } from '@barocss/cad-model/sketch';
 import type { EngineClient } from '../../engine/client';
 import { clearConstraintInspection, type ConstraintInspectionStore } from '../../sketch/constraintInspection';
+import { canDeleteSketchSelection } from '../../sketch/deleteSketchSelection';
 import { useArcExtensionSnap } from '../../sketch/useArcExtensionSnap';
 import { useCircleFromChord } from '../../sketch/useCircleFromChord';
 import { useOverlaidLines } from '../../sketch/useOverlaidLines';
@@ -127,6 +128,25 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     sketchActions.finishSketch(options);
   };
 
+  const activeInspectedConstraintId = (): string | null => {
+    const inspected = constraintInspection.get();
+    return inspected && inspected.owner === sketch && inspected.target === 'row' && inspected.input === 'focus'
+      ? inspected.entry.id
+      : null;
+  };
+
+  const canDeleteSelection = (): boolean => canDeleteSketchSelection(sketch, activeInspectedConstraintId());
+
+  const deleteSketchSelection = (): boolean => {
+    if (!sketch) return false;
+    const deleted = sketchActions.deleteSketchSelection(activeInspectedConstraintId());
+    if (deleted) {
+      clearConstraintInspection(constraintInspection, sketch);
+      setSketchIssue(null);
+    }
+    return deleted;
+  };
+
   const twoPointSnap = useTwoPointSnap(doc, sketch, docNow, sketchGeneration, viewport);
   const arcExtensionSnap = useArcExtensionSnap(doc, sketch, docNow, sketchGeneration);
   const pathGap = usePathGap(doc, sketch, docNow, sketchGeneration, (before, after) => {
@@ -212,6 +232,8 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     circleChord,
     commitBodyVisibility,
     finishSketch,
+    canDeleteSelection,
+    deleteSketchSelection,
     twoPointSnap,
     arcExtensionSnap,
     pathGap,

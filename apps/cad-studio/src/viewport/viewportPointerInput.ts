@@ -33,9 +33,10 @@ import { bulgeThrough, slotSegments } from '@barocss/cad-model/sketch/profile';
 import { pickShapeAt } from '@barocss/cad-model/sketch/select';
 import { respline, splineEditError, splineOutline, type SplineDef } from '@barocss/cad-model/sketch/spline';
 import { extendPreview, splitPreview, trimPreview } from '@barocss/cad-model/sketch/trim';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import type { SketchPick, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { pickCage, type CageHit } from '@barocss/cad-model/subd/cageEdit';
 import { sketchCutInputs } from '../app/sketchControls';
+import { collectSketchBoxPicks } from '../sketch/deleteSketchSelection';
 import { showsRearEdges } from './displayPolicy';
 import { meshCrossesBox } from './boxSelectionCrossing';
 import { bodyEntirelyBehindEye } from './boxSelectionDepth';
@@ -49,7 +50,7 @@ import type { PrintDisplay } from './printDisplay';
 import type { EdgeRef, FaceRef, SectionClip, ViewRenderer, ViewState } from './renderer';
 import { renderFocusDistance } from './renderFocus';
 import type { CentreArcDraft, SketchOverlayDraft } from './sketchOverlay';
-import { orthographicSketchScale, pickSketchViewport, type SketchViewportPick } from './sketchOutlinePick';
+import { orthographicSketchScale, pickSketchViewport, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import { advanceSketchPointPress, hitCircleHandle, hitRectangleCorner, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
@@ -162,6 +163,8 @@ export interface ViewportPointerProps {
   onSketchTextPlace?(at: [number, number]): void;
   /** Select / Dimension tool clicks on the outline (null: empty space); opening and committing the dimension editor. */
   onSketchPick?(hit: SketchViewportPick | null, additive: boolean): void;
+  /** Marquee box selection in Sketch Select mode. */
+  onSketchBoxPick?(picks: readonly SketchPick[], additive: boolean): void;
   /** Band tool clicks: the index (in done, then the current shape) of the closed shape under the pointer, or null. */
   onSketchBandPick?(index: number | null): void;
   /** Trim, Extend and Split tools: a click at `at` (plane mm), `tol` mm the pick reach. */
@@ -1658,9 +1661,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       canvas.current!.style.cursor = '';
     }
     const sk = propsRef.current.sketch;
-    if (!sk && e.buttons === 1 && d.x0 !== undefined && (d.mode === 'box' || d.mode === 'lasso' || Math.hypot(x - d.x0, y - d.y0!) > 5)) {
+    const sketchMarqueeAllowed = Boolean(sk && sk.tool === 'select');
+    if ((!sk || sketchMarqueeAllowed) && e.buttons === 1 && d.x0 !== undefined && (d.mode === 'box' || d.mode === 'lasso' || Math.hypot(x - d.x0, y - d.y0!) > 5)) {
       clearHoldSelect();
-      if (d.mode === 'lasso' || propsRef.current.dragSelectMode === 'lasso') {
+      if (!sk && (d.mode === 'lasso' || propsRef.current.dragSelectMode === 'lasso')) {
         d.mode = 'lasso';
         d.lassoPoints ??= [[d.x0, d.y0!]];
         appendLassoPoint(d.lassoPoints, x, y, 4);
@@ -1862,7 +1866,30 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         canvas.current.style.cursor = spaceHeld ? 'grab' : '';
       }
     }
-    if (d.mode === 'box') { boxSelect(d.x0!, d.y0!, x, y, e.shiftKey, e.pointerType === 'mouse'); request(); return; }
+    if (d.mode === 'box') {
+      const skNow = propsRef.current.sketch;
+      if (skNow && skNow.tool === 'select') {
+        const [lx, hx, ly, hy] = [Math.min(d.x0!, x), Math.max(d.x0!, x), Math.min(d.y0!, y), Math.max(d.y0!, y)];
+        const crossing = x < d.x0!;
+        const sNow = liveShape.current;
+        const proj = sketchProject(skNow.plane);
+        const scale = orthographicSketchScale(camera.current, w, h);
+        const picks = collectSketchBoxPicks(
+          skNow,
+          sNow,
+          proj,
+          { left: lx, right: hx, top: ly, bottom: hy },
+          crossing,
+          sNow?.kind === 'polygon' ? index => projectSketchEdge(sNow, index, proj, scale) : undefined,
+        );
+        propsRef.current.onSketchBoxPick?.(picks, e.shiftKey);
+        request();
+        return;
+      }
+      boxSelect(d.x0!, d.y0!, x, y, e.shiftKey, e.pointerType === 'mouse');
+      request();
+      return;
+    }
     if (d.mode === 'lasso' && d.lassoPoints) {
       appendLassoPoint(d.lassoPoints, x, y, 1);
       const mode: LassoSelectionMode = e.altKey ? 'remove' : e.shiftKey ? 'add' : (d.lassoMode ?? 'replace');

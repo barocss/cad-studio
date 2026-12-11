@@ -2019,7 +2019,7 @@ export function useStudioSessionController() {
     command: { active, start, apply, cancel, repeat: commandApply.requestRepeat },
     repeatCommand: { shortcut: repeatShortcutPref.shortcut, run: repeatLastCommand },
     sketch: {
-      current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, finish: sketchSession.finishSketch,
+      current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, deleteSelection: sketchSession.deleteSketchSelection, finish: sketchSession.finishSketch,
       cancelAction: repeat => !!(sketchSession.circleChord.escape(repeat) || sketchSession.overlaidLines.close() || sketchSession.openEnds.hide() || sketchSession.twoPointSnap.cancel() || sketchSession.arcExtensionSnap.cancel() || sketchSession.pathGap.cancel()),
       applyAction: () => !!(sketchSession.circleChord.input.read(sketch) || sketchSession.twoPointSnap.input.read() || sketchSession.arcExtensionSnap.input.read(sketch) || sketchSession.pathGap.input.read(sketch)),
     },

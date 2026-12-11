@@ -66,6 +66,7 @@ export interface KeyboardBindings {
     update: Dispatch<SetStateAction<SketchState | null>>;
     switchTool?: (tool: SketchTool) => void;
     toggleConstruct?: () => void;
+    deleteSelection?: () => boolean;
     finish: () => void;
     cancelAction: (repeat: boolean) => boolean;
     applyAction: () => boolean;
@@ -308,6 +309,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
   }
   if (draft) {
+    if ((key === 'Delete' || key === 'Backspace') && !typing && !active && !measurement.active && !modifier && !event.altKey) {
+      if (sketch.deleteSelection?.()) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (lower === 'x' && !modifier && !event.shiftKey && !event.altKey) {
       if (typing) { event.preventDefault(); (target as HTMLElement).blur(); }
       if (sketch.toggleConstruct) sketch.toggleConstruct();

@@ -5,6 +5,7 @@ import { pickSketch, type Project } from '@barocss/cad-model/sketch/select';
 import { arcOf, sampleSegment, type P2 } from '@barocss/cad-model/sketch/profile';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import { canActivateDraftOutline } from '../app/sketchControls';
+import { pickOpenPolygon } from '../sketch/deleteSketchSelection';
 import type { OrbitCamera } from './camera';
 
 type ClosedOutline = Extract<SketchShape, { kind: 'rectangle' | 'polygon' }>;
@@ -64,7 +65,16 @@ function hitsCircleRim(circle: Circle, project: Project, x: number, y: number): 
 
 /** Prefer existing sketch picks. If they miss, check the vertices of other closed outlines. */
 export function pickSketchViewport(sketch: SketchState, shape: SketchShape | null, project: Project, x: number, y: number, scale?: number): SketchViewportPick | null {
-  const active = isSettled(shape) ? pickSketch(shape, project, x, y, sketch.done, undefined, undefined, index => projectSketchEdge(shape, index, project, scale)) : null;
+  let active: SketchPick | null = null;
+  if (shape?.kind === 'polygon') {
+    if (!shape.closed) {
+      if (sketch.tool === 'select' && shape.points.length >= 2) {
+        active = pickOpenPolygon(shape, project, x, y, undefined, undefined, index => projectSketchEdge(shape, index, project, scale));
+      }
+    } else if (isSettled(shape)) {
+      active = pickSketch(shape, project, x, y, sketch.done, undefined, undefined, index => projectSketchEdge(shape, index, project, scale));
+    }
+  }
   if (active) return active;
   if (sketch.tool === 'dimension' && shape?.kind === 'circle' && hitsCircleRim(shape, project, x, y)) {
     return { kind: 'active-circle', outline: shape };

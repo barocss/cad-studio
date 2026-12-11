@@ -10,7 +10,7 @@ import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
 import { commitDimension, commitInlineDimension, dimensionLabel, dimensionValue, drivingDimensionValue, isSettled, isVerifiedFixedTriangleEdit, type EditRefusalClassification, type Polygon } from '@barocss/cad-model/sketch/rules';
 import { sketchClick } from '@barocss/cad-model/sketch/select';
-import type { SketchPendingParam } from '@barocss/cad-model/sketch';
+import { nextPicks, samePick, type SketchPendingParam, type SketchPick } from '@barocss/cad-model/sketch';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import {
   hasActiveExpressionEditor,
@@ -329,7 +329,27 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
         offerEllipseAxes?.(next);
         return;
       }
-      setSketch(current => current && sketchClick(current, hit, additive));
+      setSketch(current => {
+        if (!current) return current;
+        if (current.tool === 'select' && current.shape?.kind === 'polygon' && !isSettled(current.shape)) {
+          return { ...current, picked: nextPicks(current.picked ?? [], hit, additive), editDim: null };
+        }
+        return sketchClick(current, hit, additive);
+      });
+    },
+    onSketchBoxPick(picks: readonly SketchPick[], additive: boolean) {
+      clearOutlinePickIssue();
+      setSketch(current => {
+        if (!current || current.tool !== 'select') return current;
+        if (picks.length === 0) {
+          return additive ? current : { ...current, picked: [], editDim: null };
+        }
+        const base = additive ? [...(current.picked ?? [])] : [];
+        for (const item of picks) {
+          if (!base.some(existing => samePick(existing, item))) base.push(item);
+        }
+        return { ...current, picked: base, editDim: null };
+      });
     },
     onSketchBandPick: index => setSketch(sketch => sketch && index !== null ? toggleBandPick(sketch, index) : sketch),
     onDimClick(key, clickedShape) {
