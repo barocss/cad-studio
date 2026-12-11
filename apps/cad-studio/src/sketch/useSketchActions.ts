@@ -72,6 +72,8 @@ function unfinishedChain(shapes: readonly SketchShape[], parameters: Readonly<Re
   }
   return unfinishedMaterialChains(shapes)[0];
 }
+import { shouldAutoAlignSketchPlane } from './sketchCameraLifecycle';
+
 interface SketchActionOptions {
   model: { doc: StudioDoc; evaluated: StudioDoc; fresh: boolean; busy: boolean; bodies: BodyResult[]; selection: Selection; marker: number | null };
   editor: { sketch: SketchState | null; setSketch: Dispatch<SetStateAction<SketchState | null>>; sketchGeneration: RefObject<number>;
@@ -79,6 +81,7 @@ interface SketchActionOptions {
   owner: { docNow: RefObject<StudioDoc>; acceptanceScope: object };
   worker: { engine: EngineClient; nextRevision(): number };
   viewport: RefObject<ViewportHandle | null>;
+  autoLookAtSketch?: boolean;
   autoFrameReopened?: boolean;
   changes: { canChangeDocument(): boolean; commit(next: StudioDoc): boolean; commitDirect(next: DirectGeometry, select?: string[]): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setEditNode(value: null): void; setActive(value: null): void; setPreviewBodies(value: null): void };
   onNotice(notice: StudioNotice): void;
@@ -93,7 +96,7 @@ function keptFields(stored: ModelNode, placed: ModelNode): Partial<ModelNode> {
   return kept as Partial<ModelNode>;
 }
 /** Sketch placement, editing and Finish retain App's dispatch and sketch generation owner. */
-export function useSketchActions({ model, editor, owner, worker, viewport, changes, onNotice: setToast, autoFrameReopened = true }: SketchActionOptions) {
+export function useSketchActions({ model, editor, owner, worker, viewport, changes, onNotice: setToast, autoLookAtSketch = true, autoFrameReopened = true }: SketchActionOptions) {
   const { doc, evaluated, fresh, busy, bodies, selection, marker } = model;
   const { sketch, setSketch, sketchGeneration, recordDraft } = editor;
   const sketchRenderGeneration = sketchGeneration.current;
@@ -257,8 +260,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const next = { ...(JSON.stringify(sketch.plane) === JSON.stringify(plane) ? sketch : detachSketchLink(sketch)),
       plane, base, anchor: { ...anchor, kind, offset, angle, ...(kind === 'construction' ? { planeRef, constructionPlane } : {}) } };
     commitDraft(sketch, next);
-    const [min, max] = sketchRegion(bodies, plane);
-    viewport.current?.frameSketch(min, max, plane);
+    if (shouldAutoAlignSketchPlane({ autoLookAtSketch, isReopen: false })) {
+      const [min, max] = sketchRegion(bodies, plane);
+      viewport.current?.frameSketch(min, max, plane);
+    }
   };
 
   /** Offsets the active/latest shape (closed or open chain) parametrically, creating 1 or multiple associative copies in one undo step. */
@@ -546,12 +551,17 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const draft = startPicking({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
     setSketch(draft);
-    if (autoFrameReopened) { const [min, max] = sketchRegion(bodies, plane); viewport.current?.frameSketch(min, max, plane); }
+    if (shouldAutoAlignSketchPlane({ autoLookAtSketch, autoFrameReopened, isReopen: true })) {
+      const [min, max] = sketchRegion(bodies, plane);
+      viewport.current?.frameSketch(min, max, plane);
+    }
   };
   const fitActiveSketch = () => {
     if (!sketch || !ownsSketch()) return;
     const [min, max] = manualSketchRegion(bodies, sketch, doc.parameters);
-    viewport.current?.frameActiveSketch(min, max, sketch.plane);
+    if (!viewport.current?.frameActiveSketch(min, max, sketch.plane)) {
+      viewport.current?.faceActiveSketch();
+    }
   };
   const linkSketchInset = (insetMM: number): string | undefined => {
     const source = sketch?.anchor?.face?.linkSource;

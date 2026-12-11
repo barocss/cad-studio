@@ -15,9 +15,11 @@ import {
   browserProjects as listBrowserProjects,
   canKeepInBrowser,
   deleteBrowserProject as removeBrowserProjectDir,
+  duplicateBrowserProject as duplicateBrowserProjectDir,
   lastBrowserProject,
   pickFolder,
   recentFolder,
+  renameBrowserProject as renameBrowserProjectDir,
   reopenFolder,
   sortBrowserProjectsByRecent,
 } from './access';
@@ -81,6 +83,7 @@ export function useProject(cb: ProjectCallbacks) {
   const tags = useRef<ProjectTags>({ part: null, partSha256: null, sourceSHA256: null, log: null, logSha256: null });
   const opening = useRef({ serial: 0 }), projectSession = useRef<object>({}), reading = useRef(0), linkedCheck = useRef(0), fileRead = useRef(0);
   const saves = useRef({ path: null as string | null, next: 0, success: 0 });
+  const inFlightSaves = useRef(0);
   const restoring = useRef(0);
   const autosaves = useRef<{ owner: OpenOwner; next: number; settled: number; warned: boolean; checkpoint?: StoreFile; boundary?: { through: number; saved: StoreFile } } | null>(null);
   const live = useRef(view); live.current = view;
@@ -216,6 +219,45 @@ export function useProject(cb: ProjectCallbacks) {
           return fail(`Could not delete browser project ${name}`, e);
         }
       },
+      async duplicateBrowserProject(
+        sourceName: string,
+        targetName: string,
+      ): Promise<{ readonly ok: true; readonly name: string } | { readonly ok: false; readonly error: string }> {
+        try {
+          const result = await duplicateBrowserProjectDir(sourceName, targetName);
+          await refreshBrowserList();
+          return { ok: true, name: result.name };
+        } catch (e) {
+          const error = say(e);
+          fail(`Could not copy browser project ${sourceName}`, e);
+          return { ok: false, error };
+        }
+      },
+      async renameBrowserProject(
+        sourceName: string,
+        targetName: string,
+      ): Promise<{ readonly ok: true; readonly name: string } | { readonly ok: false; readonly error: string }> {
+        const isOpenTarget = live.current.store?.kind === 'browser' && live.current.store.name === sourceName;
+        if (isOpenTarget && (inFlightSaves.current > 0 || reading.current > 0)) {
+          const error = 'Wait for the current save or open to finish before renaming this project.';
+          fail(`Could not rename browser project ${sourceName}`, new Error(error));
+          return { ok: false, error };
+        }
+        try {
+          const result = await renameBrowserProjectDir(sourceName, targetName);
+          if (isOpenTarget && live.current.store?.kind === 'browser' && live.current.store.name === sourceName) {
+            const nextStore = await browserProject(result.to);
+            const parts = await partsOf(nextStore);
+            set({ store: nextStore, parts });
+          }
+          await refreshBrowserList();
+          return { ok: true, name: result.to };
+        } catch (e) {
+          const error = say(e);
+          fail(`Could not rename browser project ${sourceName}`, e);
+          return { ok: false, error };
+        }
+      },
       async openCloud(target: CloudStoreOptions | CloudProjectStore) {
         const owner = beginOpen();
         try {
@@ -318,6 +360,7 @@ export function useProject(cb: ProjectCallbacks) {
         const preceding = autosave && currentVersion(autosave.owner) ? autosave : undefined;
         const through = preceding?.next ?? 0;
         const checkpoint = preceding?.checkpoint;
+        inFlightSaves.current++;
         try {
           const written = await writePart(store, path, doc, {
             expect: versionWrite ? versionWrite.expect : part ? tags.current.part : null,
@@ -356,6 +399,8 @@ export function useProject(cb: ProjectCallbacks) {
           if (!current() || order < owner.success) return false;
           if (e instanceof BarocssError && e.code === 'STORAGE_CHANGED') return fail(`${path} changed elsewhere`, new Error(part ? 'Another window or program saved it since it was opened. To keep your edits as a separate downloaded copy: in Project & versions, click Close, change File name, then click Save. Changing File name alone does not change this project path. Verify the downloaded copy before reopening the project file.' : `The project already has ${path}. Save under another name.`));
           return fail('Could not save', e);
+        } finally {
+          inFlightSaves.current = Math.max(0, inFlightSaves.current - 1);
         }
       },
       /** The work kept in the project a moment after a change (no-op until the document has a path there). */

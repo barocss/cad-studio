@@ -529,6 +529,7 @@ function StudioShell() {
             sketchButton: sketchModeButton,
             requestMode: requestWorkspace,
             requestSketch: requestSketchWorkspace,
+            lookAtSketch: c.lookAtSketchPlane,
             finishSketch: sketchSession.finishSketch,
             closedProfileReady: sketch ? sketchProfileSummary(sketch, null, doc.parameters).readyToExtrude : false,
             finishAndExtrude: () => {

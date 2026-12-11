@@ -83,6 +83,7 @@ export function sectionSketchAction({ section, model, opening, view }: {
   opening: { intent: { readonly current: OpenScope }; pending(): boolean };
   view: {
     viewport: { readonly current: Pick<ViewportHandle, 'frameSketch'> | null };
+    autoLookAtSketch?: boolean;
     setNotice(notice: StudioNotice | null): void;
     setSection(value: null): void;
     clearSelection(): void;
@@ -117,7 +118,9 @@ export function sectionSketchAction({ section, model, opening, view }: {
     view.setSection(null);
     view.clearSelection();
     view.setSketch(draft);
-    const [min, max] = sketchRegion(model.bodies, draft.plane);
-    view.viewport.current?.frameSketch(min, max, draft.plane);
+    if (view.autoLookAtSketch !== false) {
+      const [min, max] = sketchRegion(model.bodies, draft.plane);
+      view.viewport.current?.frameSketch(min, max, draft.plane);
+    }
   };
 }

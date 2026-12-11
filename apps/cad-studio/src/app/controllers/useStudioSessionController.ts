@@ -36,7 +36,7 @@ import { placeReference, readReferences } from '@barocss/cad-model/chat/referenc
 import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
 import { blobStats, evictBlobs, saveRecoveryBlobs } from '@barocss/cad-model/engine/blobs';
 import { directNow, loadDirect } from '@barocss/cad-model/engine/directModule';
-import { emptyDoc, prefixDoc, type DrivenDimensionSpec, type InspectionView, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, prefixDoc, type DrivenDimensionSpec, type InspectionView, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
 import { withSectionViews, type SectionView } from '@barocss/cad-model/doc';
 import { withInspectionViews } from '@barocss/cad-model/engine';
 import { withParameters, type ParameterReader, type ParameterUsageReport } from '@barocss/cad-model/engine';
@@ -74,6 +74,7 @@ import { CHAT_DEFAULT, LEFT_PANEL_WIDTH, LEFT_STRIP, useLayout } from '../../lay
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
 import { listSkeletonItems, skeletonBoundsOf } from '../../skeleton/skeletonBounds';
 import { clearConstraintInspection, createConstraintInspection } from '../../sketch/constraintInspection';
+import { capturePreSketchCamera, planSketchExitCamera } from '../../sketch/sketchCameraLifecycle';
 import { createInsetSourceReview } from '../../sketch/insetSourceReview';
 import { useInsetRelink } from '../../sketch/useInsetRelink';
 import { useMidpointSketch } from '../../sketch/useMidpointSketch';
@@ -265,7 +266,7 @@ import { useStudioSketchSession } from './useStudioSketchSession';
  * Replaces the 2,200-line `App.tsx` hook/ref monolith while keeping every invariant intact.
  */
 export function useStudioSessionController() {
-  const { store, docState, selState, viewState, cmdState, aiState, actions, setSketch } = useStudioDomainSlices();
+  const { store, docState, selState, viewState, cmdState, aiState, actions, setSketch: setSketchRaw } = useStudioDomainSlices();
   const tokens = store.document.tokens;
   const cmdRefs = store.command.refs;
   const viewRefs = store.viewport.refs;
@@ -334,6 +335,28 @@ export function useStudioSessionController() {
   }, [engine]);
 
   const viewport = useRef<ViewportHandle>(null);
+  const preSketchCameraRef = useRef<RenderCamera | null>(null);
+  const sketchNowRef = useRef(sketch);
+  sketchNowRef.current = sketch;
+  const autoLookAtSketchRef = useRef(true);
+  const setSketch = useCallback<typeof setSketchRaw>(update => {
+    setSketchRaw(prev => {
+      const next = typeof update === 'function' ? update(prev) : update;
+      if (!prev && next) {
+        preSketchCameraRef.current = capturePreSketchCamera(viewport.current?.getCamera());
+      } else if (prev && !next) {
+        const restore = planSketchExitCamera(preSketchCameraRef.current, autoLookAtSketchRef.current);
+        preSketchCameraRef.current = null;
+        if (restore) {
+          queueMicrotask(() => {
+            if (!sketchNowRef.current) viewport.current?.setCamera(restore);
+          });
+        }
+      }
+      sketchNowRef.current = next;
+      return next;
+    });
+  }, [setSketchRaw]);
   const localCandidateView = useRef<(occurrence?: string) => boolean>(() => false);
   const midpointSketch = useMidpointSketch();
   const insetRelink = useInsetRelink();
@@ -976,7 +999,10 @@ export function useStudioSessionController() {
           engine, canChangeDocument, notice: setToast,
           editor: {
             discardFeatureDraft, setSketch, clearPreview: () => setPreviewBodies(null),
-            clearHistoryEditor: () => setEditNode(null), frame: (min, max, plane) => viewport.current?.frameSketch(min, max, plane),
+            clearHistoryEditor: () => setEditNode(null),
+            frame: (min, max, plane) => {
+              if (autoLookAtSketchRef.current) viewport.current?.frameSketch(min, max, plane);
+            },
           },
         }),
         switchHeldCage: () => {
@@ -996,7 +1022,12 @@ export function useStudioSessionController() {
           }, { readFeature: () => cageEdRef.current.session, title: 'Discard cage draft and edit another cage?' });
           return true;
         },
-        sketch: next => { discardFeatureDraft(); setSketch(next.sketch); setPreviewBodies(null); viewport.current?.frameSketch(...next.bounds, next.sketch.plane); },
+        sketch: next => {
+          discardFeatureDraft();
+          setSketch(next.sketch);
+          setPreviewBodies(null);
+          if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...next.bounds, next.sketch.plane);
+        },
         sketch3D: () => { cancel(); skel.begin(null); setSelection(emptySel); setEditNode(null); },
         steps: () => { cancel(); interference.close(); setBomOpen(false); setRebuildOpen(false); setVariantsOpen(false); setLibraryOpen(false); setParamsOpen(false); openSteps(); },
         showHiddenUnderCursor: () => viewActionsRef.current.restoreHiddenUnderCursor(),
@@ -1106,6 +1137,7 @@ export function useStudioSessionController() {
   const wheelZoom = useWheelZoomPreference();
   const modelWheelZoom = modelWheelZoomAvailable(rendering, !!printing, printEnabled, camEnabled) ? wheelZoom : undefined;
   const navigationPreferences = useNavigationPreferences();
+  autoLookAtSketchRef.current = navigationPreferences.preferences.autoLookAtSketch;
   const mouseGesturePreferences = useMouseGesturePreferences();
   const repeatShortcutPref = useRepeatShortcutPreference();
   const keymapPreferences = useKeymapPreferences();
@@ -1131,8 +1163,13 @@ export function useStudioSessionController() {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision: () => revision.current++, viewport,
+    autoLookAtSketch: navigationPreferences.preferences.autoLookAtSketch,
     canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies, setToast,
   });
+  const lookAtSketchPlane = useCallback(() => {
+    if (!sketchNowRef.current) return;
+    sketchSession.sketchActions.fitActiveSketch();
+  }, [sketchSession.sketchActions]);
 
   const selectSketchTool = useCallback((tool: SketchTool) => {
     setSketch(s => (s ? switchTool(s, tool) : s));
@@ -1486,7 +1523,14 @@ export function useStudioSessionController() {
     section: { current: sectionRef, live: sectionLive, value: section, exact: sectionExact, exactShown: sectionExactShown, hasExclusions: !!excludedSectionInstances.length },
     model: { doc, evaluated, bodies, ready: fresh && !busy, ownsEvaluation: ownsEvaluatedSource, canChangeDocument },
     opening: { intent: openIntent, pending: () => project.opening() },
-    view: { viewport, setNotice: setToast, setSection, clearSelection: () => setSelection(emptySel), setSketch },
+    view: {
+      viewport,
+      autoLookAtSketch: navigationPreferences.preferences.autoLookAtSketch,
+      setNotice: setToast,
+      setSection,
+      clearSelection: () => setSelection(emptySel),
+      setSketch,
+    },
   });
   const replaceDoc = createDocumentReplacement({
     intent: replacement, currentScope: () => workOwnership.current.scope, documentIdentity: currentDocumentIdentity, project,
@@ -1792,6 +1836,7 @@ export function useStudioSessionController() {
         sketchSession.pathGap.cancel();
         sketchSession.circleChord.cancel();
       }, plane => {
+        if (!autoLookAtSketchRef.current) return;
         const [min, max] = sketchRegion(bodies, plane);
         viewport.current?.frameSketch(min, max, plane);
       }),
@@ -2022,7 +2067,7 @@ export function useStudioSessionController() {
     command: { active, start, apply, cancel, repeat: commandApply.requestRepeat },
     repeatCommand: { shortcut: repeatShortcutPref.shortcut, run: repeatLastCommand },
     sketch: {
-      current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, deleteSelection: sketchSession.deleteSketchSelection, hasInspectedConstraint: sketchSession.hasInspectedConstraint, finish: sketchSession.finishSketch,
+      current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, lookAtPlane: lookAtSketchPlane, deleteSelection: sketchSession.deleteSketchSelection, hasInspectedConstraint: sketchSession.hasInspectedConstraint, finish: sketchSession.finishSketch,
       cancelAction: repeat => !!(sketchSession.circleChord.escape(repeat) || sketchSession.overlaidLines.close() || sketchSession.openEnds.hide() || sketchSession.twoPointSnap.cancel() || sketchSession.arcExtensionSnap.cancel() || sketchSession.pathGap.cancel()),
       applyAction: () => !!(sketchSession.circleChord.input.read(sketch) || sketchSession.twoPointSnap.input.read() || sketchSession.arcExtensionSnap.input.read(sketch) || sketchSession.pathGap.input.read(sketch)),
     },
@@ -3467,7 +3512,7 @@ export function useStudioSessionController() {
     modelWheelZoom, quickMeasurement, navigationPreferences, mouseGesturePreferences, repeatShortcutPref, keymapPreferences,
     navPrefsOpen, setNavPrefsOpen, navPrefsTab, setNavPrefsTab, openPreferencesDialog, spacePanActive,
     spacePanProps,
-    selectSketchTool, toggleSketchConstruction, repeatLastCommand, lastRepeatableTarget, repeatFeedback,
+    selectSketchTool, toggleSketchConstruction, lookAtSketchPlane, repeatLastCommand, lastRepeatableTarget, repeatFeedback,
     invokeGestureCommand, gestureSlotAvailability,
     cursorSink, onCursor, freeSketches, innerSteps, pickProfile,
     browserPlacement, browserActions, referenceBrowser,

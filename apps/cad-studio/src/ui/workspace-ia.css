@@ -1235,6 +1235,13 @@
   flex-shrink: 0;
 }
 
+.sketch-focus-pill .sketch-look-at-btn {
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  gap: 3px;
+}
+
 .sketch-focus-pill .finish {
   height: 20px;
   padding: 0 8px;

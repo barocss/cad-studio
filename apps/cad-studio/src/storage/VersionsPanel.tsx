@@ -8,7 +8,7 @@ import type { Evaluate } from '@barocss/cad-model/chat/tools';
 import { changesOf, type DocChanges } from '@barocss/cad-model/versions/compare';
 import { headOf, isLinearSavedSequence, readVersion, snapshotKeyOf, versionsOf } from '@barocss/cad-model/versions/log';
 import type { Conflict, Resolutions, Side } from '@barocss/cad-model/versions/merge';
-import { canKeepInBrowser, canPickFolder } from './access';
+import { canKeepInBrowser, canPickFolder, suggestCopyProjectName, validateProjectName } from './access';
 import type { ProjectActions } from './useProject';
 import { currentComparisonVersion, type VersionComparison } from './useWorkingVersionComparison';
 import { linkedPath } from './linked';
@@ -89,6 +89,14 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
   const { view } = project, log = view.log;
   const [browserName, setBrowserName] = useState('My project');
   const [confirmDeleteBrowser, setConfirmDeleteBrowser] = useState<string | null>(null);
+  const [browserLifecycleAction, setBrowserLifecycleAction] = useState<{
+    readonly mode: 'copy' | 'rename';
+    readonly source: string;
+    readonly value: string;
+    readonly error: string | null;
+    readonly busy: boolean;
+  } | null>(null);
+  const [browserLifecycleNotice, setBrowserLifecycleNotice] = useState<string | null>(null);
   const [cloudFormOpen, setCloudFormOpen] = useState(false);
   const [cloudBaseUrl, setCloudBaseUrl] = useState('http://127.0.0.1:52022/api/v1');
   const [cloudProjectId, setCloudProjectId] = useState('hardware-team-demo');
@@ -204,6 +212,118 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
   };
 
   const cloudStore = isCloudStore(view.store) ? view.store : null;
+  const knownBrowserProjects = useMemo(() => {
+    const names = new Set(project.browserProjects ?? []);
+    if (view.store?.kind === 'browser') names.add(view.store.name);
+    return [...names];
+  }, [project.browserProjects, view.store]);
+
+  const startBrowserLifecycle = (mode: 'copy' | 'rename', source: string) => {
+    setConfirmDeleteBrowser(null);
+    setBrowserLifecycleNotice(null);
+    const initialValue = mode === 'copy'
+      ? suggestCopyProjectName(source, knownBrowserProjects)
+      : source;
+    setBrowserLifecycleAction({ mode, source, value: initialValue, error: null, busy: false });
+  };
+
+  const submitBrowserLifecycle = async () => {
+    if (!browserLifecycleAction || browserLifecycleAction.busy) return;
+    const { mode, source, value } = browserLifecycleAction;
+    const check = validateProjectName(
+      value,
+      knownBrowserProjects,
+      mode === 'rename' ? { allowSameAs: source } : undefined,
+    );
+    if (!check.ok) {
+      setBrowserLifecycleAction(prev => (prev ? { ...prev, error: check.error } : null));
+      return;
+    }
+    setBrowserLifecycleAction(prev => (prev ? { ...prev, busy: true, error: null } : null));
+    const res = mode === 'copy'
+      ? await project.duplicateBrowserProject?.(source, check.name)
+      : await project.renameBrowserProject?.(source, check.name);
+    if (!res) {
+      setBrowserLifecycleAction(null);
+      return;
+    }
+    if (!res.ok) {
+      setBrowserLifecycleAction(prev => (prev ? { ...prev, busy: false, error: res.error } : null));
+      return;
+    }
+    setBrowserLifecycleAction(null);
+    setBrowserLifecycleNotice(
+      mode === 'copy'
+        ? `Created copy "${res.name}" (original "${source}" kept untouched).`
+        : `Renamed "${source}" to "${res.name}".`,
+    );
+  };
+
+  const renderBrowserLifecycleForm = (source: string) => {
+    if (!browserLifecycleAction || browserLifecycleAction.source !== source) return null;
+    const isCopy = browserLifecycleAction.mode === 'copy';
+    return (
+      <form
+        className="mt-1 space-y-1.5 rounded-md border border-[var(--line)] bg-[var(--panel)] p-2 text-[11px]"
+        aria-label={isCopy ? `Make a copy of ${source}` : `Rename ${source}`}
+        data-project-lifecycle-form={browserLifecycleAction.mode}
+        onSubmit={e => {
+          e.preventDefault();
+          void submitBrowserLifecycle();
+        }}
+      >
+        <div className="flex items-center justify-between gap-1 font-medium">
+          <span>{isCopy ? `Make a copy of "${source}"` : `Rename "${source}"`}</span>
+        </div>
+        <div className="text-[10px] text-muted-foreground">
+          {isCopy
+            ? 'Creates an independent copy and leaves the original project untouched.'
+            : 'Renames this project in place. Existing project names will not be overwritten.'}
+        </div>
+        <TextInput
+          aria-label={isCopy ? 'Copy project name' : 'New project name'}
+          data-project-lifecycle-input
+          value={browserLifecycleAction.value}
+          onChange={e => {
+            const nextVal = e.target.value;
+            setBrowserLifecycleAction(prev => (prev ? { ...prev, value: nextVal, error: null } : null));
+          }}
+          onKeyDown={stop}
+          disabled={browserLifecycleAction.busy}
+          autoFocus
+        />
+        {browserLifecycleAction.error && (
+          <div
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1 text-[10.5px] text-destructive"
+            role="alert"
+            data-project-lifecycle-error
+          >
+            {browserLifecycleAction.error}
+          </div>
+        )}
+        <div className="flex flex-wrap gap-1">
+          <Button
+            type="submit"
+            variant="default"
+            size="xs"
+            data-project-lifecycle-submit
+            disabled={browserLifecycleAction.busy}
+          >
+            {isCopy ? 'Create copy' : 'Rename'}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setBrowserLifecycleAction(null)}
+            disabled={browserLifecycleAction.busy}
+          >
+            Cancel
+          </Button>
+        </div>
+      </form>
+    );
+  };
 
   const checkpoint = checkpointReview ? <CheckpointApprovalChecks review={checkpointReview} /> : null;
   const candidateSection = candidate ? <CandidateReviewSection key={candidate.review.attemptId + ':' + candidate.review.candidateDigest} {...candidate} /> : null;
@@ -250,68 +370,116 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
           <span>Saved in this browser</span>
           <span>{project.browserProjects.length}</span>
         </div>
-        <ul className="m-0 list-none space-y-1 pl-0">
+        <ul className="m-0 list-none space-y-1.5 pl-0">
           {project.browserProjects.map(name => {
             const isRecent = project.lastBrowserProject === name;
             const confirming = confirmDeleteBrowser === name;
             return (
-              <li key={name} className="flex items-center justify-between gap-1">
+              <li
+                key={name}
+                className="space-y-1 rounded-md border border-[var(--line)]/70 bg-[var(--panel)]/45 p-1.5"
+                data-browser-project-item={name}
+              >
                 <Button
                   type="button"
                   variant="secondary"
                   size="xs"
-                  className="min-w-0 flex-1 justify-start truncate"
+                  className="w-full min-w-0 justify-start truncate"
                   aria-label={`Open browser project ${name}`}
                   onClick={() => {
                     setConfirmDeleteBrowser(null);
+                    setBrowserLifecycleAction(null);
                     void project.openInBrowser(name);
                   }}
                 >
                   <span className="truncate">{name}</span>
-                  {isRecent && <span className="ml-auto text-[9px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">Recent</span>}
+                  {isRecent && <span className="ml-auto shrink-0 text-[9px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">Recent</span>}
                 </Button>
-                {typeof project.deleteBrowserProject === 'function' && (
-                  confirming ? (
-                    <div className="flex items-center gap-0.5">
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="xs"
-                        aria-label={`Confirm delete browser project ${name}`}
-                        onClick={() => {
-                          setConfirmDeleteBrowser(null);
-                          void project.deleteBrowserProject(name);
-                        }}
-                      >
-                        Delete
-                      </Button>
+                <div className="flex items-center justify-between gap-1">
+                  {!confirming && (
+                    <div className="flex items-center gap-1">
+                      {typeof project.duplicateBrowserProject === 'function' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="h-5 px-1.5 text-[10px] text-muted-foreground"
+                          aria-label={`Make a copy of browser project ${name}`}
+                          title="Make a copy (keeps original untouched)"
+                          data-project-copy={name}
+                          onClick={() => startBrowserLifecycle('copy', name)}
+                        >
+                          Make a Copy
+                        </Button>
+                      )}
+                      {typeof project.renameBrowserProject === 'function' && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          className="h-5 px-1.5 text-[10px] text-muted-foreground"
+                          aria-label={`Rename browser project ${name}`}
+                          title="Rename project"
+                          data-project-rename={name}
+                          onClick={() => startBrowserLifecycle('rename', name)}
+                        >
+                          Rename
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                  {typeof project.deleteBrowserProject === 'function' && (
+                    confirming ? (
+                      <div className="flex w-full items-center justify-end gap-1">
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="xs"
+                          aria-label={`Confirm delete browser project ${name}`}
+                          onClick={() => {
+                            setConfirmDeleteBrowser(null);
+                            void project.deleteBrowserProject(name);
+                          }}
+                        >
+                          Delete
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          aria-label={`Cancel delete browser project ${name}`}
+                          onClick={() => setConfirmDeleteBrowser(null)}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    ) : (
                       <Button
                         type="button"
                         variant="ghost"
                         size="xs"
-                        aria-label={`Cancel delete browser project ${name}`}
-                        onClick={() => setConfirmDeleteBrowser(null)}
+                        className="h-5 px-1.5 text-[10px] text-muted-foreground"
+                        aria-label={`Delete browser project ${name}`}
+                        onClick={() => {
+                          setBrowserLifecycleAction(null);
+                          setConfirmDeleteBrowser(name);
+                        }}
                       >
-                        Cancel
+                        ×
                       </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      className="text-muted-foreground"
-                      aria-label={`Delete browser project ${name}`}
-                      onClick={() => setConfirmDeleteBrowser(name)}
-                    >
-                      ×
-                    </Button>
-                  )
-                )}
+                    )
+                  )}
+                </div>
+                {renderBrowserLifecycleForm(name)}
               </li>
             );
           })}
         </ul>
+        {browserLifecycleNotice && (
+          <div className="text-[10px] text-[var(--ok,var(--accent))]" role="status" data-project-lifecycle-notice>
+            {browserLifecycleNotice}
+          </div>
+        )}
       </div>
     )}
     {canKeepInBrowser() && <form className={ROW} onSubmit={e => { e.preventDefault(); if (browserName.trim()) void project.openInBrowser(browserName.trim()); }}>
@@ -328,8 +496,38 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
     {checkpoint}
     <div className={ROW} aria-label="Project">
       <span title={view.store.name}><b>{view.store.name}</b> <span className="text-muted-foreground">· {KIND[view.store.kind]}</span></span>
-      <Button variant="ghost" size="xs" aria-label="Close project" onClick={() => { onCompare(null); setCloudShare(null); setCloudSyncStatus(null); setTeamLibs(null); project.close(); }}>Close</Button>
+      <div className="flex items-center gap-1">
+        {view.store.kind === 'browser' && typeof project.duplicateBrowserProject === 'function' && (
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={`Make a copy of ${view.store.name}`}
+            data-open-project-copy
+            onClick={() => startBrowserLifecycle('copy', view.store!.name)}
+          >
+            Make a Copy
+          </Button>
+        )}
+        {view.store.kind === 'browser' && typeof project.renameBrowserProject === 'function' && (
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-label={`Rename ${view.store.name}`}
+            data-open-project-rename
+            onClick={() => startBrowserLifecycle('rename', view.store!.name)}
+          >
+            Rename
+          </Button>
+        )}
+        <Button variant="ghost" size="xs" aria-label="Close project" onClick={() => { onCompare(null); setCloudShare(null); setCloudSyncStatus(null); setTeamLibs(null); setBrowserLifecycleAction(null); setBrowserLifecycleNotice(null); project.close(); }}>Close</Button>
+      </div>
     </div>
+    {view.store.kind === 'browser' && renderBrowserLifecycleForm(view.store.name)}
+    {view.store.kind === 'browser' && browserLifecycleNotice && (
+      <div className="mt-1 text-[10px] text-[var(--ok,var(--accent))]" role="status" data-project-lifecycle-notice>
+        {browserLifecycleNotice}
+      </div>
+    )}
     {cloudStore && <div className="mt-1 space-y-1 rounded-md border border-[var(--line)] bg-[var(--panel-2)]/40 p-1.5 text-[11px]" aria-label="Cloud collaboration">
       <div className="flex flex-wrap items-center gap-1">
         <Button variant="ghost" size="xs" aria-label="Create cloud share URL" onClick={async () => {
