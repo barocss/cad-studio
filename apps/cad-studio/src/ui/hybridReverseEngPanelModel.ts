@@ -1,19 +1,216 @@
 import {
+  DEFAULT_REPAIR,
+  booleanAnalytic,
   brepFromPrismatic,
+  convertMeshToCad,
+  decimateMesh,
+  diagnoseMesh,
+  exportStep,
+  facetBoolean,
+  facetBrepFromTriangles,
+  fitCurvesToMeshSection,
+  meshDistance,
   prismaticFromProfile,
+  repairMesh,
   tessellateBrep,
   type Brep,
+  type MeshRepairReport,
+  type MeshToCadReport,
 } from '@barocss/cad';
-import {
-  extractLoftSectionsFromMesh,
-  reverseEngineerMeshToCad,
-  runHybridReverseEngineeringSuite,
-  type HybridReverseEngineeringResult,
-  type HybridReverseEngineeringSuiteReport,
-  type MultiSliceSectionExtraction,
-} from '@barocss/cad-interop/hybrid-reverse-engineering';
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
+
+export interface HybridReverseEngineeringReport {
+  readonly inputTriangles: number;
+  readonly repairedTriangles: number;
+  readonly decimatedTriangles: number;
+  readonly repairReport: MeshRepairReport | null;
+  readonly recognition: MeshToCadReport;
+  readonly maxDeviationMM: number;
+  readonly rmsDeviationMM: number;
+  readonly hybridOpsApplied: number;
+  readonly usedFacetBooleanFallback: boolean;
+  readonly stepBytes: number;
+  readonly elapsedMs: number;
+}
+
+export interface HybridReverseEngineeringResult {
+  readonly brep: Brep;
+  readonly positions: Float64Array;
+  readonly indices: Uint32Array;
+  readonly stepText: string | null;
+  readonly report: HybridReverseEngineeringReport;
+}
+
+export interface SliceSectionEntry {
+  readonly z: number;
+  readonly ok: boolean;
+  readonly loopCount: number;
+  readonly lineCount: number;
+  readonly arcCount: number;
+  readonly circleCount: number;
+  readonly error?: string;
+}
+
+export interface MultiSliceSectionExtraction {
+  readonly zOffsets: readonly number[];
+  readonly slices: readonly SliceSectionEntry[];
+}
+
+export interface HybridReverseEngineeringSuiteReport {
+  readonly total: number;
+  readonly passedCount: number;
+}
+
+function nowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
+
+function reverseEngineerMeshToCad(
+  source: { readonly kind: 'soup'; readonly positions: Float64Array; readonly indices: Uint32Array },
+  options: {
+    readonly id?: string;
+    readonly autoRepair?: boolean;
+    readonly maxTriangles?: number;
+    readonly precisionOps?: readonly { readonly kind: 'difference'; readonly tool: Brep; readonly id: string }[];
+    readonly exportStep?: boolean;
+    readonly stepName?: string;
+  } = {},
+): HybridReverseEngineeringResult {
+  const t0 = nowMs();
+  const baseId = options.id ?? 'hybrid_re';
+  const inputTriangles = Math.floor(source.indices.length / 3);
+  diagnoseMesh(source.positions, source.indices);
+
+  let curPos = source.positions;
+  let curIdx = source.indices;
+  let repairReport: MeshRepairReport | null = null;
+  if (options.autoRepair !== false) {
+    const repaired = repairMesh(curPos, curIdx, DEFAULT_REPAIR);
+    curPos = repaired.positions;
+    curIdx = repaired.indices;
+    repairReport = repaired.report;
+  }
+  const repairedTriangles = Math.floor(curIdx.length / 3);
+
+  let decimateHausdorff = 0;
+  if (options.maxTriangles && repairedTriangles > options.maxTriangles) {
+    const dec = decimateMesh(curPos, curIdx, { targetTriangles: options.maxTriangles, feature: 35 });
+    curPos = dec.positions;
+    curIdx = dec.indices;
+    decimateHausdorff = dec.report.distance?.hausdorff ?? 0;
+  }
+  const decimatedTriangles = Math.floor(curIdx.length / 3);
+
+  const converted = convertMeshToCad(
+    { positions: curPos, indices: curIdx },
+    {
+      id: baseId,
+      ...(decimateHausdorff > 0 ? { residualToleranceMM: Math.max(0.15, decimateHausdorff * 2.0) } : {}),
+    },
+  );
+
+  let finalBrep = converted.brep;
+  let maxDeviationMM = converted.report.maxVertexErrorMM;
+  let rmsDeviationMM = 0;
+  try {
+    const reconMesh = tessellateBrep(finalBrep, { segmentsPerQuarter: 12 });
+    if (reconMesh.indices.length >= 3) {
+      const dist = meshDistance(curPos, curIdx, reconMesh.positions, reconMesh.indices);
+      if (Number.isFinite(dist.max)) {
+        maxDeviationMM = Number(dist.max.toFixed(4));
+        rmsDeviationMM = dist.samples > 0 ? Number(Math.sqrt(dist.sumSq / dist.samples).toFixed(4)) : 0;
+      }
+    }
+  } catch {
+    // Keep vertex error estimate if tessellation fails on an open sheet.
+  }
+
+  let hybridOpsApplied = 0;
+  let usedFacetBooleanFallback = false;
+  if (options.precisionOps && options.precisionOps.length > 0) {
+    const hasFacetFaces = finalBrep.faces.some(f => f.surface.kind === 'facets');
+    for (let i = 0; i < options.precisionOps.length; i++) {
+      const op = options.precisionOps[i];
+      const opId = op.id ?? `${baseId}_op${i}`;
+      if (!hasFacetFaces && !usedFacetBooleanFallback) {
+        try {
+          finalBrep = booleanAnalytic(finalBrep, op.tool, op.kind, { id: opId });
+          hybridOpsApplied++;
+          continue;
+        } catch {
+          // Fall back to hybrid facet Boolean on a clean closed facet B-rep.
+        }
+      }
+      const facetTarget = finalBrep.faces.some(f => f.surface.kind === 'facets')
+        ? finalBrep
+        : facetBrepFromTriangles(curPos, curIdx, { id: `${opId}_base` });
+      finalBrep = facetBoolean(facetTarget, op.tool, op.kind, { id: opId });
+      usedFacetBooleanFallback = true;
+      hybridOpsApplied++;
+    }
+  }
+
+  let stepText: string | null = null;
+  if (options.exportStep !== false) {
+    try {
+      stepText = exportStep(finalBrep, { name: options.stepName ?? baseId });
+    } catch {
+      stepText = null;
+    }
+  }
+
+  return {
+    brep: finalBrep,
+    positions: curPos,
+    indices: curIdx,
+    stepText,
+    report: {
+      inputTriangles,
+      repairedTriangles,
+      decimatedTriangles,
+      repairReport,
+      recognition: converted.report,
+      maxDeviationMM,
+      rmsDeviationMM,
+      hybridOpsApplied,
+      usedFacetBooleanFallback,
+      stepBytes: stepText ? new TextEncoder().encode(stepText).byteLength : 0,
+      elapsedMs: Number((nowMs() - t0).toFixed(2)),
+    },
+  };
+}
+
+function extractLoftSectionsFromMesh(
+  positions: Float64Array,
+  indices: Uint32Array,
+  zOffsets: readonly number[],
+): MultiSliceSectionExtraction {
+  const slices: SliceSectionEntry[] = zOffsets.map(z => {
+    try {
+      const result = fitCurvesToMeshSection({ positions, indices }, { plane: 'xy', offset: z });
+      return {
+        z,
+        ok: result.report.loopCount >= 1,
+        loopCount: result.report.loopCount,
+        lineCount: result.report.lineCount,
+        arcCount: result.report.arcCount,
+        circleCount: result.report.circleCount,
+      };
+    } catch (err) {
+      return {
+        z,
+        ok: false,
+        loopCount: 0,
+        lineCount: 0,
+        arcCount: 0,
+        circleCount: 0,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  });
+  return { zOffsets: [...zOffsets], slices };
+}
 
 export type HybridScanPresetId =
   | 'damaged-block'
@@ -293,5 +490,68 @@ export function buildHybridReconstructedDoc(
 }
 
 export function runHybridReverseEngSuite(): HybridReverseEngineeringSuiteReport {
-  return runHybridReverseEngineeringSuite();
+  const cases: readonly { readonly id: string; readonly run: () => boolean }[] = [
+    {
+      id: 'damaged-block',
+      run: () => {
+        const scan = buildBrokenScanBoxMesh(80, 50, 30);
+        const res = reverseEngineerMeshToCad({ kind: 'soup', ...scan }, { id: 'suite_block', stepName: 'RepairedScanBlock' });
+        return res.report.recognition.analyticFaces >= 6 && Boolean(res.stepText);
+      },
+    },
+    {
+      id: 'cylindrical-roller',
+      run: () => {
+        const cyl = buildCylinderBrep(0, 0, 0, 24, 52, 'suite_cyl');
+        const tess = tessellateBrep(cyl, { segmentsPerQuarter: 12 });
+        const res = reverseEngineerMeshToCad(
+          { kind: 'soup', positions: Float64Array.from(tess.positions), indices: Uint32Array.from(tess.indices) },
+          { id: 'suite_roller', stepName: 'ScannedRoller' },
+        );
+        return res.report.recognition.primitives.cylinder >= 1 && Boolean(res.stepText);
+      },
+    },
+    {
+      id: 'hybrid-bore-mount',
+      run: () => {
+        const scan = buildBrokenScanBoxMesh(72, 48, 22);
+        const res = reverseEngineerMeshToCad(
+          { kind: 'soup', ...scan },
+          {
+            id: 'suite_mount',
+            stepName: 'HybridScannedMount',
+            precisionOps: [{ kind: 'difference', tool: buildCylinderBrep(36, 24, -4, 10, 30, 'suite_bore'), id: 'suite_bore_cut' }],
+          },
+        );
+        return res.report.hybridOpsApplied === 1 && res.brep.faces.length >= 6;
+      },
+    },
+    {
+      id: 'multi-slice-box',
+      run: () => {
+        const scan = buildBrokenScanBoxMesh(80, 50, 30);
+        const res = reverseEngineerMeshToCad({ kind: 'soup', ...scan }, { id: 'suite_slices' });
+        const slices = extractLoftSectionsFromMesh(res.positions, res.indices, [7.5, 15, 22.5]);
+        return slices.slices.every(s => s.ok);
+      },
+    },
+    {
+      id: 'multi-slice-cylinder',
+      run: () => {
+        const cyl = buildCylinderBrep(0, 0, 0, 24, 52, 'suite_cyl_slices');
+        const tess = tessellateBrep(cyl, { segmentsPerQuarter: 12 });
+        const slices = extractLoftSectionsFromMesh(Float64Array.from(tess.positions), Uint32Array.from(tess.indices), [13, 26, 39]);
+        return slices.slices.every(s => s.ok && (s.circleCount >= 1 || s.arcCount >= 1));
+      },
+    },
+  ];
+  let passedCount = 0;
+  for (const c of cases) {
+    try {
+      if (c.run()) passedCount++;
+    } catch {
+      // Counted as failed case
+    }
+  }
+  return { total: cases.length, passedCount };
 }

@@ -90,10 +90,9 @@ function passesFastGuard(cmdId: string, ctx: Ctx): boolean {
     if (facePick) {
       const body = ctx.bodies[facePick.body];
       const face = body?.mesh.faces[facePick.face];
-      // Curved faces (cylinder/sphere/torus/capsule/ellipse) and composite `+` faces cannot be opened on v0.2.0.
-      if (!face || face.facet || face.kind !== 'plane' || face.name.includes('+')) return false;
-      // Guard known v0.2.0 kernel hang when shelling a body containing a face-dome feature.
-      if (hasLiveDoc(ctx) && ctx.doc.nodes.some(n => n.kind === 'face-dome')) return false;
+      // Composite `+` faces and faceted faces cannot be opened; v0.3.0-beta.1 supports curved
+      // cylinder/sweep side walls and fast-fails >64-face domes in <8ms via the cached probe.
+      if (!face || face.facet || face.name.includes('+')) return false;
     }
     return true;
   }

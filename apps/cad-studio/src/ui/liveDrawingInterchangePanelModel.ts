@@ -14,7 +14,7 @@ import {
   type DrawingSheetResult,
   type DrawingSheetSizeId,
   type DrawingViewKind,
-} from '@barocss/cad-interop/associative-drawing';
+} from '@barocss/cad-interop';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { snapshotOf } from '@barocss/cad-model/engine';
 
