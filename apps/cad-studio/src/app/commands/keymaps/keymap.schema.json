@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cad.barocss.com/schemas/barocss.keymap.v1.schema.json",
+  "title": "BaroCSS CAD Studio Keymap (barocss.keymap.v1)",
+  "description": "Canonical schema for built-in CAD keymap presets and exported/imported user keymaps.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "preset", "overrides"],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Optional JSON Schema reference."
+    },
+    "schema": {
+      "const": "barocss.keymap.v1",
+      "description": "Schema version tag."
+    },
+    "preset": {
+      "type": "string",
+      "enum": ["barocss", "fusion360", "solidworks", "blender"],
+      "description": "Base CAD keymap preset identifier."
+    },
+    "label": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Human-readable preset display name."
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Concise summary of key preset bindings shown in Preferences."
+    },
+    "extends": {
+      "type": "string",
+      "enum": ["barocss"],
+      "description": "Optional base preset inherited before applying overrides."
+    },
+    "exportedAt": {
+      "type": "string",
+      "description": "ISO-8601 timestamp written on user export."
+    },
+    "overrides": {
+      "type": "object",
+      "description": "Map of canonical StudioCommandId to ordered array of canonical key chords.",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "uniqueItems": true,
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

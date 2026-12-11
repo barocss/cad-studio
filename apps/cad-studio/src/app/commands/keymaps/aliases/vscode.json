@@ -1,0 +1,15 @@
+{
+  "commands": {
+    "box": ["feature.box"],
+    "cylinder": ["feature.cylinder"],
+    "union": ["feature.union"],
+    "subtract": ["feature.difference"],
+    "difference": ["feature.difference"],
+    "intersect": ["feature.intersect"],
+    "duplicate": ["model.duplicate"],
+    "printface": ["model.printFace"],
+    "palette": ["general.openPalette"],
+    "help": ["general.openHelp"],
+    "selectedgeloop": ["select.edgeLoop"]
+  }
+}

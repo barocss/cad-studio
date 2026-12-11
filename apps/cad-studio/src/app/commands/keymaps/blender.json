@@ -1,0 +1,19 @@
+{
+  "$schema": "./keymap.schema.json",
+  "schema": "barocss.keymap.v1",
+  "preset": "blender",
+  "label": "Blender",
+  "summary": "G Move, R Rotate, E Extrude, X/Del Delete (Model & SubD), Ctrl+B Chamfer, Home/F Fit",
+  "extends": "barocss",
+  "overrides": {
+    "view.fit": ["Home", "F"],
+    "model.deleteSelection": ["Delete", "Backspace", "X"],
+    "model.duplicate": ["Shift+D", "Mod+D"],
+    "model.printFace": ["Shift+Mod+B"],
+    "feature.chamfer": ["Ctrl+B", "C"],
+    "feature.move": ["G"],
+    "feature.rotate": ["R"],
+    "subd.delete": ["Delete", "Backspace", "X"],
+    "subd.toggleSmooth": ["Tab"]
+  }
+}
