@@ -1292,6 +1292,12 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 .vp-overlay .gizmo-origin { fill: #eef2f6; stroke: #202833; stroke-width: 2; }
 .vp-overlay .gizmo-handle line + line, .vp-overlay .gizmo-handle .arc { stroke: #8fb8ff; }
 .vp-overlay .gizmo-handle polygon, .vp-overlay .gizmo-handle circle { fill: #8fb8ff; stroke: #1d1e21; stroke-width: 0.8; }
+.vp-overlay .gizmo-handle.smart-direct-direct line + line { stroke: #38bdf8; }
+.vp-overlay .gizmo-handle.smart-direct-direct polygon, .vp-overlay .gizmo-handle.smart-direct-direct circle { fill: #38bdf8; }
+.vp-overlay .gizmo-handle.smart-direct-fillet line + line { stroke: #34d399; }
+.vp-overlay .gizmo-handle.smart-direct-fillet polygon, .vp-overlay .gizmo-handle.smart-direct-fillet circle { fill: #34d399; }
+.vp-overlay .gizmo-handle.smart-direct-slide line + line { stroke: #a78bfa; }
+.vp-overlay .gizmo-handle.smart-direct-slide polygon, .vp-overlay .gizmo-handle.smart-direct-slide circle { fill: #a78bfa; }
 .vp-overlay .gizmo-handle.hot line + line, .vp-overlay .gizmo-handle.hot .arc { stroke: #f5c542; }
 .vp-overlay .gizmo-handle.hot polygon, .vp-overlay .gizmo-handle.hot circle { fill: #f5c542; }
 :root[data-theme='light'] .vp-overlay .gizmo-origin { fill: #ffffff; stroke: #1e293b; stroke-width: 2; }

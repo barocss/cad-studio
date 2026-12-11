@@ -68,7 +68,15 @@ export interface FeatureHandle {
   plane?: { dir2: Vec3; value2: number; toValue2(start: number, mm: number): number };
   toValue(start: number, mm: number): number;
   format(value: number): string;
-  onDrag(value: number, done: boolean, value2?: number, draft?: ScalarHandleDraft): void;
+  onDrag(value: number, done: boolean, value2?: number, draft?: ScalarHandleDraft, shiftKey?: boolean): void;
+  /** Unified Smart Direct Manipulator handle (Face Push/Pull, Cylinder Resize, Edge Fillet/Chamfer/Slide). */
+  smartDirect?: true;
+  /** Accent color family for Smart Direct Manipulator handles. */
+  accent?: 'direct' | 'fillet' | 'slide';
+  /** Short hover tooltip describing drag & Shift-drag behavior. */
+  hint?: string;
+  /** Cancel callback invoked when Escape or pointer-cancel aborts a Smart Direct drag. */
+  onCancelDrag?(): void;
   /**
    * Roadmap 20 ④ ⑥: the value's unit ('mm', '°' or a count's own), the command it belongs to (`owner`, compared by identity),
    * and while that command runs (`editing`) a typed value for it.

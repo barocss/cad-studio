@@ -133,16 +133,19 @@ export function gizmoMarks(g: TransformGizmo | null, handles: readonly FeatureHa
     }
     const head = cone(from, to, on ? 13 : 11, on ? 5 : 4);
     const waiting = historyFilletEndOnBlocked(h,P);
-    items.push(<g key={'gh' + h.id} className={'gizmo-handle' + (on && !waiting ? ' hot' : '')} data-handle={h.id} aria-disabled={waiting||undefined}>
+    const smartClass = h.smartDirect ? ` smart-direct smart-direct-${h.accent ?? 'direct'}` : '';
+    items.push(<g key={'gh' + h.id} className={'gizmo-handle' + (on && !waiting ? ' hot' : '') + smartClass} data-handle={h.id} data-smart-handle={h.smartDirect ? 'true' : undefined} aria-disabled={waiting||undefined}>
       {waiting ? <title>{h.label}: {h.historyFilletProofPending === 'circular'
         ? 'Drag needs a verified original circular edge. You can type Radius in History.'
         : h.historyFilletProofPending === 'pair' ? 'Drag needs both original edges. You can type Radius in History.'
           : h.historyFilletProofPending === 'group' ? 'Drag needs every original edge. You can type Radius in History.'
           : 'End-on drag needs a verified original edge. Turn the view to drag, or type Radius in History.'}</title>
+        : h.hint ? <title>{h.label}: {h.hint}</title>
         : h.scalarDragSession && <title>{h.label}: when viewed end-on, drag up to increase or down to decrease. Sensitivity is fixed when the drag starts.</title>}
       <line x1={from[0]} y1={from[1]} x2={head[2][0]} y2={head[2][1]} stroke={EDGE} strokeOpacity={0.85} strokeWidth={on ? 6.5 : 5.5} strokeLinecap="round" />
       <line x1={from[0]} y1={from[1]} x2={head[2][0]} y2={head[2][1]} strokeWidth={on ? 3.5 : 2.8} strokeLinecap="round" />
-      <polygon points={pts(head)} /><circle cx={from[0]} cy={from[1]} r={3.5} /></g>);
+      <polygon points={pts(head)} />
+      <circle cx={from[0]} cy={from[1]} r={h.smartDirect ? 4 : 3.5} /></g>);
   });
   let effectiveReadout = readout;
   if (!effectiveReadout && hot) {

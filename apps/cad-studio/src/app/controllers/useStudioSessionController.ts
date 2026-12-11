@@ -155,6 +155,13 @@ import { useSectionExclusion } from '../../viewport/useSectionExclusion';
 import type { SectionPick } from '../../viewport/useSectionSelection';
 import { useSectionState } from '../../viewport/useSectionState';
 import { useStudioHistoryHandles } from '../../viewport/useStudioHistoryHandles';
+import {
+  V02_DIRECT_MANIPULATION_DRIVER,
+  type SmartDirectHandleSpec,
+  type SmartEdgePrimaryMode,
+} from '../../viewport/smartDirectManipulator';
+import { snapHandleValue } from '../../viewport/useCommandGizmos';
+import type { FeatureHandle } from '../../viewport/gizmo';
 import { useStudioSectionDisplay, useStudioSectionVertex } from '../../viewport/useStudioSectionViewport';
 import { useStudioSectionOverlayDevHooks, useStudioViewportDevHooks } from '../../viewport/useStudioViewportDevHooks';
 import { useViewportHoleRegions } from '../../viewport/useViewportHoleRegions';
@@ -862,7 +869,11 @@ export function useStudioSessionController() {
   const renderShots = useRenderShots({ docGeneration, rendering, render, viewport, fileName, setFov, onNotice: setToast });
   const { rememberOpener, restoreOpener, holeCloseFocus } = useStudioCommandEntry(openIntent, activeStore.get, restoreEditorFocusAfterClose);
 
+  const [smartEdgeMode, setSmartEdgeMode] = useState<SmartEdgePrimaryMode>('fillet');
+  const smartAutoCommitRef = useRef<{ cmdId: string; valueKey: string; value: number } | null>(null);
+
   const cancel = useCallback(() => {
+    smartAutoCommitRef.current = null;
     const running = activeStore.get();
     const command = running?.cmd;
     if (running?.independentExtrude) commandApply.clear();
@@ -2436,9 +2447,112 @@ export function useStudioSessionController() {
     baseHandles.length, previewMode, cageEd.session, skel.session, inPlace,
     doc, mateDistancePreview, setToast,
   ]);
+  const smartDirectSpecs: readonly SmartDirectHandleSpec[] = useMemo(() => {
+    if (
+      active || sketch || section || rendering || drawing || assembly.draft || instDrag
+      || previewMode !== 'none' || cageEd.session || skel.session || inPlace
+      || !fresh || busy || editNode !== null || workspace !== 'Design'
+      || marker !== null || variants.showing || measure
+    ) {
+      return [];
+    }
+    return V02_DIRECT_MANIPULATION_DRIVER.resolveHandles(ctx, smartEdgeMode);
+  }, [
+    active, sketch, section, rendering, drawing, assembly.draft, instDrag,
+    previewMode, cageEd.session, skel.session, inPlace, fresh, busy, editNode,
+    workspace, marker, variants.showing, measure, ctx, smartEdgeMode,
+  ]);
+
+  const smartDirectHandles: FeatureHandle[] = useMemo(() => {
+    if (!smartDirectSpecs.length) return [];
+    const stepBase = snapStep > 0 ? Math.min(0.5, snapStep) : 0.5;
+    return smartDirectSpecs.flatMap<FeatureHandle>(spec => {
+      const baseCmd = commands.find(item => item.id === spec.commandId);
+      if (!baseCmd) return [];
+      const baseTargetCtx: Ctx = { ...ctx, selection: spec.targetSelection };
+      if (!baseCmd.available(baseTargetCtx).ok) return [];
+      const handleStep = spec.step || stepBase;
+      const toValue = (start: number, mm: number) => snapHandleValue(
+        start,
+        mm,
+        handleStep,
+        spec.scale ?? 1,
+        spec.min ?? -Infinity,
+        spec.max ?? Infinity,
+      );
+      return [{
+        id: spec.id,
+        at: spec.at,
+        dir: spec.dir,
+        label: spec.label,
+        value: spec.initialValue,
+        unit: spec.unit,
+        owner: baseCmd,
+        editing: false,
+        smartDirect: true,
+        accent: spec.accent,
+        hint: spec.hint,
+        toValue,
+        format: (v: number) => {
+          const rounded = Math.round(v * 100) / 100;
+          if (spec.kind === 'cylinder-resize') {
+            const dia = Math.round(v * 200) / 100;
+            return `R ${rounded} mm (Ø ${dia})`;
+          }
+          if (spec.kind === 'edge-fillet') return `R ${rounded} mm`;
+          if (spec.kind === 'edge-chamfer') return `C ${rounded} mm`;
+          return `${rounded > 0 ? '+' : ''}${rounded} mm`;
+        },
+        onCancelDrag: () => {
+          smartAutoCommitRef.current = null;
+          cancel();
+        },
+        onDrag: (v: number, done: boolean, _v2?: number, _draft?: unknown, shiftKey?: boolean) => {
+          const resolved = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(spec, v, { shiftKey, done });
+          const cmd = commands.find(item => item.id === resolved.commandId);
+          if (!cmd) return;
+          const targetCtx: Ctx = { ...ctx, selection: resolved.targetSelection };
+          if (!cmd.available(targetCtx).ok) return;
+
+          if (resolved.isNoOp) {
+            smartAutoCommitRef.current = null;
+            setActive(null);
+            return;
+          }
+
+          const defaults = cmd.defaults?.(targetCtx) ?? {};
+          const patch: Values = { ...resolved.valuesPatch };
+
+          setActive(prev => {
+            if (prev && prev.cmd.id === cmd.id) {
+              if (Number(prev.values[resolved.valueKey]) === resolved.value) return prev;
+              return { ...prev, values: patchValues(prev.cmd, prev.ctx, prev.values, patch), preview: 'busy' };
+            }
+            return {
+              cmd,
+              ctx: targetCtx,
+              values: patchValues(cmd, targetCtx, defaults, patch),
+              preview: 'busy',
+            };
+          });
+
+          if (done && Math.abs(resolved.value - spec.initialValue) >= 1e-4) {
+            smartAutoCommitRef.current = { cmdId: cmd.id, valueKey: resolved.valueKey, value: resolved.value };
+          }
+        },
+      }];
+    });
+  }, [smartDirectSpecs, snapStep, ctx, cancel, setActive]);
+
   const handles = useMemo(
-    () => (baseHandles.length ? baseHandles : distanceMateHandle ? [distanceMateHandle] : baseHandles),
-    [baseHandles, distanceMateHandle],
+    () => (smartDirectHandles.length
+      ? smartDirectHandles
+      : baseHandles.length
+        ? baseHandles
+        : distanceMateHandle
+          ? [distanceMateHandle]
+          : baseHandles),
+    [smartDirectHandles, baseHandles, distanceMateHandle],
   );
   const effectiveCoupledTransforms = useMemo(() => {
     const mateTransforms = mateDistancePreview?.transforms ?? null;
@@ -3110,6 +3224,21 @@ export function useStudioSessionController() {
     pending: commandApply, onNotice: setToast,
   });
 
+  useEffect(() => {
+    const pending = smartAutoCommitRef.current;
+    if (!pending || !active) return;
+    if (active.cmd.id !== pending.cmdId) {
+      smartAutoCommitRef.current = null;
+      return;
+    }
+    if (active.preview === 'ok' && Number(active.values[pending.valueKey]) === pending.value) {
+      smartAutoCommitRef.current = null;
+      applyHud(active);
+    } else if (active.preview !== 'busy' && active.preview !== 'ok') {
+      smartAutoCommitRef.current = null;
+    }
+  }, [active, applyHud]);
+
   const loadHoleFastenerSizes = (owner: Active) => {
     const current = activeStore.get();
     if (!current || current.cmd !== owner.cmd || current.ctx !== owner.ctx || current.cmd.id !== 'hole' || !canChangeDocument()) return;
@@ -3508,6 +3637,7 @@ export function useStudioSessionController() {
     commitDrawing, commitDirect, commitFitTables, commitInstances, commitParts, commitAssembly,
     stageFeatureCandidate, applyRoundedInsetEdit,
     start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud,
+    smartEdgeMode, setSmartEdgeMode, smartDirectSpecs,
     changeFillet, removeFilletEdge, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
     filletPickedEdgeHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,

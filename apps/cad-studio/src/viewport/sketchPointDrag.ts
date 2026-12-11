@@ -6,7 +6,10 @@ import { canDragOutlinePoint, dragOutlinePoint } from '@barocss/cad-model/sketch
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import type { SketchAlignmentResult } from '../sketch/sketchAlignmentGuides';
+import { dragPolygonEdge, dragRectangleEdge, hitRectangleEdge, sketchEdgeMidpoint } from '../sketch/sketchEdgeDrag';
 import { snapTo } from './gizmo';
+
+export { hitRectangleEdge };
 
 export type SketchRectangle = Extract<SketchShape, { kind: 'rectangle' }>;
 export type SketchCircle = Extract<SketchShape, { kind: 'circle' }>;
@@ -24,6 +27,26 @@ export function pointDragOutline(sketch: SketchState | null): DraggableSketchOut
     return Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(r) && r > 1e-6 ? sketch.shape : null;
   }
   return canDragOutlinePoint(sketch.shape) ? sketch.shape : null;
+}
+
+/** Return the active sketch outline eligible for direct edge/rim dragging in Select mode. */
+export function edgeDragOutline(sketch: SketchState | null): DraggableSketchOutline | null {
+  if (sketch?.tool !== 'select' || sketch.editDim || sketch.association || sketch.band) return null;
+  const s = sketch.shape;
+  if (!s || s.construction) return null;
+  if (s.kind === 'rectangle') {
+    const [x0, y0] = s.a, [x1, y1] = s.b;
+    return Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1)
+      && Math.abs(x1 - x0) > 1e-6 && Math.abs(y1 - y0) > 1e-6 ? s : null;
+  }
+  if (s.kind === 'circle') {
+    const [cx, cy] = s.c, r = s.r;
+    return Number.isFinite(cx) && Number.isFinite(cy) && Number.isFinite(r) && r > 1e-6 ? s : null;
+  }
+  if (s.kind === 'polygon' && !s.pending && s.points.length >= 2) {
+    return s;
+  }
+  return null;
 }
 
 export function rectangleCorners(rect: SketchRectangle): [P2, P2, P2, P2] {
@@ -129,6 +152,7 @@ export interface SketchPointPress {
   owner: SketchState;
   outline: DraggableSketchOutline;
   point: number;
+  dragKind?: 'point' | 'edge';
   pointer: number;
   frame: string;
   pixel: P2;
@@ -136,7 +160,11 @@ export interface SketchPointPress {
   active: boolean;
   target?: P2;
   last?: DraggableSketchOutline;
+  readout?: string;
+  blockedReason?: string;
 }
+
+const DRAG_DEADZONE_PX = 4;
 
 export function advanceSketchPointPress(
   press: SketchPointPress,
@@ -146,9 +174,50 @@ export function advanceSketchPointPress(
   fine: boolean,
   alignment?: SketchAlignmentResult | null,
 ) {
-  if (!press.active && Math.hypot(pixel[0] - press.pixel[0], pixel[1] - press.pixel[1]) <= 5) return;
+  if (!press.active && Math.hypot(pixel[0] - press.pixel[0], pixel[1] - press.pixel[1]) <= DRAG_DEADZONE_PX) return;
   press.active = true;
   const grid = fine ? Math.max(0.001, step / 10) : Math.max(0.001, step);
+
+  if (press.dragKind === 'edge') {
+    const rawTarget: P2 = [
+      alignment?.vertical ? alignment.point[0] : press.at[0] + snapTo(at[0] - press.at[0], grid),
+      alignment?.horizontal ? alignment.point[1] : press.at[1] + snapTo(at[1] - press.at[1], grid),
+    ];
+    if (press.target?.[0] === rawTarget[0] && press.target[1] === rawTarget[1]) return;
+    press.target = rawTarget;
+
+    if (press.outline.kind === 'rectangle') {
+      const edgeIdx = press.point as 0 | 1 | 2 | 3;
+      const anchor = sketchEdgeMidpoint(press.outline, edgeIdx) ?? press.at;
+      const edgeTarget: P2 = [
+        alignment?.vertical ? alignment.point[0] : anchor[0] + snapTo(at[0] - press.at[0], grid),
+        alignment?.horizontal ? alignment.point[1] : anchor[1] + snapTo(at[1] - press.at[1], grid),
+      ];
+      const res = dragRectangleEdge(press.outline, edgeIdx, edgeTarget);
+      if (res.ok) {
+        press.last = res.shape === press.outline ? undefined : res.shape;
+        press.readout = res.readout;
+        press.blockedReason = undefined;
+      } else {
+        press.blockedReason = res.reason;
+      }
+      return;
+    }
+
+    if (press.outline.kind === 'polygon') {
+      const res = dragPolygonEdge(press.outline, press.point, press.at, rawTarget);
+      if (res.ok) {
+        press.last = res.shape === press.outline ? undefined : res.shape;
+        press.readout = res.readout;
+        press.blockedReason = undefined;
+      } else {
+        press.blockedReason = res.reason;
+      }
+      return;
+    }
+    return;
+  }
+
   if (press.outline.kind === 'circle' && press.point === 1) {
     const [cx, cy] = press.outline.c;
     const rawR = Math.hypot(at[0] - cx, at[1] - cy);
@@ -157,7 +226,13 @@ export function advanceSketchPointPress(
     if (press.target?.[0] === target[0] && press.target[1] === target[1]) return;
     press.target = target;
     const next = dragCircleHandle(press.outline, 1, target);
-    if (next) press.last = next === press.outline ? undefined : next;
+    if (next) {
+      press.last = next === press.outline ? undefined : next;
+      const rRound = Math.round(snappedR * 100) / 100;
+      const dRound = Math.round(snappedR * 200) / 100;
+      press.readout = `R ${rRound} mm (Ø ${dRound})`;
+      press.blockedReason = undefined;
+    }
     return;
   }
   const from = outlineCornerPoint(press.outline, press.point);
@@ -173,5 +248,8 @@ export function advanceSketchPointPress(
     : press.outline.kind === 'circle'
       ? dragCircleHandle(press.outline, press.point, target)
       : dragOutlinePoint(press.outline, press.point, target);
-  if (next) press.last = next === press.outline ? undefined : next;
+  if (next) {
+    press.last = next === press.outline ? undefined : next;
+    press.blockedReason = undefined;
+  }
 }

@@ -51,7 +51,7 @@ import type { EdgeRef, FaceRef, SectionClip, ViewRenderer, ViewState } from './r
 import { renderFocusDistance } from './renderFocus';
 import type { CentreArcDraft, SketchOverlayDraft } from './sketchOverlay';
 import { orthographicSketchScale, pickSketchViewport, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
-import { advanceSketchPointPress, hitCircleHandle, hitRectangleCorner, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
+import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
 import { arcExtensionPoint, uniqueArcTerminal } from '../sketch/arcExtension';
@@ -264,6 +264,12 @@ interface PointerDrag {
   handleDir?: Vec3;
   shiftPickHandle?: FeatureHandle;
   handleToValue?: FeatureHandle['toValue'];
+  handleSmart?: boolean;
+  handleDragFn?: FeatureHandle['onDrag'];
+  handleCancelFn?: FeatureHandle['onCancelDrag'];
+  handleId?: string;
+  handleOwner?: unknown;
+  handleShiftStart?: boolean;
   scalarHandleDrag?: ScalarHandleDrag | null;
   scalarDraft?: ReturnType<NonNullable<FeatureHandle['captureScalarDraft']>>;
   worldAngleDrag?: WorldAngleDrag;
@@ -730,6 +736,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (d.pointerId !== undefined && canvas.current?.hasPointerCapture(d.pointerId)) canvas.current.releasePointerCapture(d.pointerId);
     requestRef.current();
     d.scalarDraft?.cancel();
+    d.handleCancelFn?.();
     if (d.pointerId !== undefined) d.gizmo?.onCancel?.(d.pointerId, reason);
   };
   const checkWorldAngleSource = () => {
@@ -1150,15 +1157,29 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         if (done) valueBox.current = { id: hd.id, owner: hd.owner, focus: !d.moved };
         return;
       }
-      if (!hd) return;
+      if (!hd && !d.handleSmart) return;
       // An arc adds up the angle swept round its centre step by step; an arrow measures mm along it — from the handle where
       // the drag began (G14: a handle drawn where its value now is, as SceneViewport's section handles are in each frame,
       // would measure each step from a moved point, and the release from another: its value one snap off the last shown).
-      const at0 = d.handleAt ?? hd.at, dir0 = d.handleDir ?? hd.dir;
+      const at0 = d.handleAt ?? hd!.at, dir0 = d.handleDir ?? hd!.dir;
+      if (d.handleSmart && d.handleDragFn) {
+        const effectiveShift = shift || Boolean(d.handleShiftStart);
+        d.value = (d.handleToValue ?? hd?.toValue ?? ((s, mm) => s + mm))(d.start ?? 0, dragAlong(d.from!, [x, y], at0, dir0, P));
+        if (done && !d.moved) {
+          // Click without dragging: start command/HUD & open focused HandleValueBox for exact numeric input.
+          d.handleDragFn(d.start ?? 0, false, undefined, undefined, effectiveShift);
+          valueBox.current = { id: d.handleId ?? hd?.id ?? '', owner: d.handleOwner ?? hd?.owner, focus: true };
+          return;
+        }
+        d.handleDragFn(d.value, done, undefined, undefined, effectiveShift);
+        if (done) valueBox.current = null;
+        return;
+      }
+      if (!hd) return;
       if (hd.plane) { const [u, v] = dragIn(d.from!, [x, y], at0, hd.dir, hd.plane.dir2, P); d.value = hd.toValue(d.start!, u); d.value2 = hd.plane.toValue2(d.start2!, v); hd.onDrag(d.value, done, d.value2); return; }
       if (hd.arc) { d.turned = (d.turned ?? 0) + dragAbout(d.last!, [x, y], hd.arc.centre, hd.arc.axis, P); d.last = [x, y]; d.value = hd.toValue(d.start!, d.turned); }
       else d.value = (d.handleToValue ?? hd.toValue)(d.start!, dragAlong(d.from!, [x, y], at0, dir0, P));
-      hd.onDrag(d.value, done);
+      hd.onDrag(d.value, done, undefined, undefined, shift);
       // (Roadmap 20 ⑥: the handle let go or clicked offers its value in a box beside it while the command runs.)
       if (done) valueBox.current = { id: hd.id, owner: hd.owner, focus: !d.moved };
       return;
@@ -1235,6 +1256,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!press) return;
     pointPress.current = null;
     sketchDraft.current.alignment = null;
+    sketchDraft.current.dragReadout = null;
     if (cancelled) {
       drag.current = { mode: null, x: 0, y: 0, moved: true };
       if (canvas.current?.hasPointerCapture(press.pointer)) canvas.current.releasePointerCapture(press.pointer);
@@ -1254,7 +1276,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!at) { endPointPress(true); return; }
     const started = press.active;
     let alignment: SketchAlignmentResult | null = null;
-    if (p.sketchAlignmentGuides !== false && !fine && (press.active || Math.hypot(x - press.pixel[0], y - press.pixel[1]) > 5)) {
+    if (p.sketchAlignmentGuides !== false && !fine && press.dragKind !== 'edge' && (press.active || Math.hypot(x - press.pixel[0], y - press.pixel[1]) > 4)) {
       const from = outlineCornerPoint(press.outline, press.point);
       const rawTarget: [number, number] = [from[0] + (at[0] - press.at[0]), from[1] + (at[1] - press.at[1])];
       const model = modelSnapCache.current = modelSketchSnaps(
@@ -1309,8 +1331,13 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (!started) {
       p.onSketchDragChange?.(true);
       if (canvas.current) canvas.current.style.cursor = 'grabbing';
-      sketchDraft.current.hover = { kind: 'point', i: press.point };
+      sketchDraft.current.hover = { kind: press.dragKind === 'edge' ? 'edge' : 'point', i: press.point };
     }
+    sketchDraft.current.dragReadout = press.blockedReason
+      ? { at, text: press.blockedReason, blocked: true }
+      : press.readout
+        ? { at, text: press.readout }
+        : null;
     requestRef.current();
   };
   /** A tool change or the end of the sketch cancels the drag and clears the drafts. */
@@ -1446,21 +1473,47 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     const outline = e.button === 0 && !e.altKey && !e.shiftKey && !propsRef.current.sketchSnaps?.twoPoint.read()
       ? pointDragOutline(sk1) : null;
-    if (outline && sk1) {
-      const pointIndex = outline.kind === 'rectangle'
-        ? hitRectangleCorner(outline, sketchProject(sk1.plane), x, y)
-        : outline.kind === 'circle'
-          ? hitCircleHandle(outline, sketchProject(sk1.plane), x, y)
-          : (() => {
-              const hit = sketchHit(sk1, outline, x, y);
-              return hit?.kind === 'point' && !hit.done ? hit.i : null;
-            })();
-      const at = pointIndex !== null ? sketchPoint(x, y, w, h, sk1.plane) : null;
-      if (at && pointIndex !== null) {
-        pointPress.current = { owner: sk1, outline, point: pointIndex, pointer: e.pointerId,
-          frame: pointerFrame(), pixel: [x, y], at, active: false };
-        drag.current = { mode: null, x, y, moved: false };
-        return;
+    const edgeOutline = e.button === 0 && !e.altKey && !e.shiftKey && !propsRef.current.sketchSnaps?.twoPoint.read()
+      ? edgeDragOutline(sk1) : null;
+    if ((outline || edgeOutline) && sk1) {
+      const proj = sketchProject(sk1.plane);
+      const pointIndex = outline
+        ? (outline.kind === 'rectangle'
+          ? hitRectangleCorner(outline, proj, x, y)
+          : outline.kind === 'circle'
+            ? hitCircleHandle(outline, proj, x, y)
+            : (() => {
+                const hit = sketchHit(sk1, outline, x, y);
+                return hit?.kind === 'point' && !hit.done ? hit.i : null;
+              })())
+        : null;
+      if (outline && pointIndex !== null) {
+        const at = sketchPoint(x, y, w, h, sk1.plane);
+        if (at) {
+          pointPress.current = { owner: sk1, outline, point: pointIndex, dragKind: 'point', pointer: e.pointerId,
+            frame: pointerFrame(), pixel: [x, y], at, active: false };
+          drag.current = { mode: null, x, y, moved: false };
+          return;
+        }
+      }
+      if (edgeOutline) {
+        const edgeIndex = edgeOutline.kind === 'rectangle'
+          ? hitRectangleEdge(edgeOutline, proj, x, y)
+          : edgeOutline.kind === 'polygon'
+            ? (() => {
+                const hit = sketchHit(sk1, edgeOutline, x, y);
+                return hit?.kind === 'edge' && !hit.done ? hit.i : null;
+              })()
+            : null;
+        if (edgeIndex !== null) {
+          const at = sketchPoint(x, y, w, h, sk1.plane);
+          if (at) {
+            pointPress.current = { owner: sk1, outline: edgeOutline, point: edgeIndex, dragKind: 'edge', pointer: e.pointerId,
+              frame: pointerFrame(), pixel: [x, y], at, active: false };
+            drag.current = { mode: null, x, y, moved: false };
+            return;
+          }
+        }
       }
     }
     const hit = e.button === 0 && !propsRef.current.sketch ? gizmoHit(x, y) : null;
@@ -1468,7 +1521,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const hd = hit.kind === 'handle' ? propsRef.current.handles![hit.index] : undefined;
       const g = hit.kind === 'handle' ? undefined : propsRef.current.gizmo ?? undefined;
       const filter = propsRef.current.pickFilter;
-      const shiftPickHandle = e.shiftKey && e.pointerType === 'mouse' && hd?.shiftPick && (filter === 'face' || filter === 'edge') ? hd : undefined;
+      const shiftPickHandle = !hd?.smartDirect && e.shiftKey && e.pointerType === 'mouse' && hd?.shiftPick && (filter === 'face' || filter === 'edge') ? hd : undefined;
       const historyPress = hd?.historyFilletProofPending ? historyFilletPendingPress(hd,projector(),!!shiftPickHandle) : undefined;
       if (historyPress === 'consume') {
         // Consume this gesture, even if evidence arrives before pointer-up.
@@ -1497,6 +1550,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const scalarHandleDrag = historyPress === 'shift-pick-only' ? null : hd?.scalarDragSession ? captureScalarHandleDrag(hd, projector()) : undefined;
       drag.current = { mode: 'gizmo', x, y, moved: false, hit, shiftPickHandle, from: [x, y], last: [x, y], turned: 0, turnPlane, start: hd?.value, start2: hd?.plane?.value2,
         handleAt: hd ? [...hd.at] as Vec3 : undefined, handleDir: hd ? [...hd.dir] as Vec3 : undefined, handleToValue: hd?.toValue,
+        handleSmart: Boolean(hd?.smartDirect), handleDragFn: hd?.smartDirect ? hd.onDrag : undefined, handleCancelFn: hd?.onCancelDrag,
+        handleId: hd?.id, handleOwner: hd?.owner, handleShiftStart: e.shiftKey,
         scalarHandleDrag, scalarDraft: scalarHandleDrag ? hd?.captureScalarDraft?.() : undefined,
         origin: propsRef.current.gizmo ? [...propsRef.current.gizmo.origin] as Vec3 : undefined, gizmo: g, pointerId: e.pointerId, sessionKey: g?.sessionKey };
       g?.onStart?.(e.pointerId, e.shiftKey);
@@ -1640,6 +1695,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     if (d.mode === 'gizmo') {
       if (d.worldAngleDrag && !(e.buttons & 1)) { cancelGizmo('lostpointercapture', e.pointerId); return; }
+      if (d.handleSmart && !d.moved && d.from && Math.hypot(x - d.from[0], y - d.from[1]) <= 4) return;
       if (d.shiftPickHandle && !d.moved && Math.hypot(x - d.x, y - d.y) <= 5) return;
       if (d.shiftPickHandle && !d.moved) {
         const current = d.hit?.kind === 'handle' ? propsRef.current.handles?.[d.hit.index] : null;
@@ -1707,14 +1763,23 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           const spline = closedSplineOf(s);
           const handle = spline && splineHandleHit(spline, sketchProject(sk.plane), x, y);
           const dragOutline = pointDragOutline(sk);
+          const dragEdgeOutline = edgeDragOutline(sk);
+          const proj = sketchProject(sk.plane);
           const vertex = dragOutline
             ? (dragOutline.kind === 'rectangle'
-              ? hitRectangleCorner(dragOutline, sketchProject(sk.plane), x, y) !== null
+              ? hitRectangleCorner(dragOutline, proj, x, y) !== null
               : dragOutline.kind === 'circle'
-                ? hitCircleHandle(dragOutline, sketchProject(sk.plane), x, y) !== null
+                ? hitCircleHandle(dragOutline, proj, x, y) !== null
                 : hit?.kind === 'point' && !hit.done)
             : false;
-          canvas.current!.style.cursor = handle || vertex ? 'grab' : '';
+          const draggableEdge = !vertex && dragEdgeOutline
+            ? (dragEdgeOutline.kind === 'rectangle'
+              ? hitRectangleEdge(dragEdgeOutline, proj, x, y) !== null
+              : dragEdgeOutline.kind === 'polygon'
+                ? hit?.kind === 'edge' && !hit.done
+                : false)
+            : false;
+          canvas.current!.style.cursor = handle || vertex || draggableEdge ? 'grab' : '';
         }
       }
       else if (sk.tool === 'carc') {

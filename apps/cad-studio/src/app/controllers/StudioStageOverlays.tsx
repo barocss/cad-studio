@@ -125,7 +125,7 @@ export function StudioStageOverlays({
     handleQuickstartDrop,
     proposals, massReady, placedPreviewEnabled, proposalReviewRecovery, editChangeDiff, compareOverlay,
     spatialPinPrompt, attachSelectionToAi, workspace, activeDomainPacks, activateDomainPack,
-    requestSketchWorkspace,
+    requestSketchWorkspace, smartEdgeMode, setSmartEdgeMode, smartDirectSpecs,
   } = c;
   const readGpuDrivenStats = useCallback(
     () => viewport.current?.meshAssemblyGpuDrivenStats?.() ?? null,
@@ -547,6 +547,63 @@ export function StudioStageOverlays({
           shortcutsDisabled={help || palette || spatialPinPrompt.open || !!active || !!sketch || rendering || drawing}
         />
       )}
+      {!rendering && !drawing && !active && !sketch && smartDirectSpecs.length > 0 && (() => {
+        const hasEdgeBisector = smartDirectSpecs.some(s => s.kind === 'edge-fillet' || s.kind === 'edge-chamfer');
+        const hasEdgeSlide = smartDirectSpecs.some(s => s.kind === 'edge-slide-face');
+        const primary = smartDirectSpecs[0];
+        return (
+          <div
+            className="pointer-events-auto absolute top-[176px] right-[120px] z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
+            data-smart-direct-pill
+            data-smart-direct-kind={primary.kind}
+            role="toolbar"
+            aria-label="Smart Direct Manipulation"
+          >
+            {hasEdgeBisector ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">Smart Edge</span>
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Edge drag mode">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={smartEdgeMode === 'fillet' ? 'secondary' : 'ghost'}
+                    className="h-5 rounded-full px-2 text-[10px]"
+                    data-smart-edge-mode="fillet"
+                    aria-pressed={smartEdgeMode === 'fillet'}
+                    onClick={() => setSmartEdgeMode('fillet')}
+                  >
+                    Fillet
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={smartEdgeMode === 'chamfer' ? 'secondary' : 'ghost'}
+                    className="h-5 rounded-full px-2 text-[10px]"
+                    data-smart-edge-mode="chamfer"
+                    aria-pressed={smartEdgeMode === 'chamfer'}
+                    onClick={() => setSmartEdgeMode('chamfer')}
+                  >
+                    Chamfer
+                  </Button>
+                </span>
+                <span className="text-[var(--muted)]">
+                  Drag green arrow{hasEdgeSlide ? ' · Purple: slide face' : ''}
+                </span>
+              </>
+            ) : primary.kind === 'cylinder-resize' ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">Resize Ø</span>
+                <span className="text-[var(--muted)]">Drag radial arrow to resize live · Click to type</span>
+              </>
+            ) : (
+              <>
+                <span className="font-semibold text-[var(--fg)]">Push / Pull</span>
+                <span className="text-[var(--muted)]">Drag arrow to offset face · Shift+drag: Extrude</span>
+              </>
+            )}
+          </div>
+        );
+      })()}
       {!rendering && !drawing && !active && !sketch && (spatialPinPrompt.open || spatialPinPrompt.pins.length > 0) && (
         <Suspense fallback={null}>
           <SpatialPinPrompt
