@@ -31,6 +31,10 @@
       "types": "./src/button.tsx",
       "import": "./src/button.tsx"
     },
+    "./cloud-client": {
+      "types": "./src/cloud-client.ts",
+      "import": "./src/cloud-client.ts"
+    },
     "./collapsible": {
       "types": "./src/collapsible.tsx",
       "import": "./src/collapsible.tsx"

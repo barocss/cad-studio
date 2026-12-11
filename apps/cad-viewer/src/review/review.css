@@ -43,6 +43,10 @@
   background: #171c21;
 }
 
+.review-tabs.has-comments {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .inspector-mode-tabs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -648,5 +652,128 @@
   max-width: 340px;
   font-size: 12px;
   line-height: 1.5;
+  color: var(--muted);
+}
+
+/* Public Cloud Share Review & 3D Anchored Comments */
+.cloud-share-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 9px;
+  border: 1px solid #355966;
+  border-radius: 5px;
+  background: #17242b;
+}
+
+.cloud-share-card h4 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #edf4f7;
+  overflow-wrap: anywhere;
+}
+
+.cloud-share-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.cloud-share-meta code {
+  font-family: var(--viewer-mono);
+  color: var(--accent);
+}
+
+.cloud-comment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cloud-comment-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #1a2026;
+}
+
+.cloud-comment-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cloud-comment-author {
+  font-size: 11px;
+  font-weight: 600;
+  color: #edf2f5;
+}
+
+.cloud-comment-body {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #cdd8e0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cloud-comment-anchor {
+  align-self: flex-start;
+  padding: 2px 6px;
+  border-radius: 3px;
+  border: 1px solid #355966;
+  background: #192b33;
+  color: #8ad6ea;
+  font-family: var(--viewer-mono);
+  font-size: 10px;
+}
+
+.cloud-comment-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.cloud-comment-form h4 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  color: #dce6ec;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.cloud-anchor-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: #b7c8d3;
+  cursor: pointer;
+}
+
+.cloud-anchor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cloud-anchor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  font-family: var(--viewer-mono);
   color: var(--muted);
 }

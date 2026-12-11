@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CadDrawing,
   type CadDrawingEdgeHit,
@@ -7,6 +7,10 @@ import {
 } from '@barocss/cad-react/sdk';
 import { Button } from '../components/ui/button';
 import type { DrawingEntitySelection } from '../DrawingPreviewPanel';
+import {
+  CloudShareCommentsSection,
+  type CloudShareSession,
+} from './CloudShareCommentsSection';
 import {
   buildStudioHandoffPayload,
   DEFAULT_STUDIO_URL,
@@ -20,7 +24,7 @@ import {
   type StudioReviewDocument,
 } from './studioReview';
 
-export type ReviewTab = 'proposals' | 'evidence' | 'parameters';
+export type ReviewTab = 'comments' | 'proposals' | 'evidence' | 'parameters';
 
 export interface ReviewPanelProps {
   readonly review: StudioReviewDocument;
@@ -33,6 +37,7 @@ export interface ReviewPanelProps {
   readonly parameterLoading?: boolean;
   readonly studioBaseUrl?: string;
   readonly initialTab?: ReviewTab;
+  readonly cloudShare?: CloudShareSession | null;
   readonly onSelectProposal?: (proposalId: string) => void;
   readonly onPreviewModeChange?: (mode: 'before' | 'after') => void;
   readonly onParameterChange?: (name: string, value: number) => void;
@@ -72,7 +77,8 @@ export const ReviewPanel = memo(function ReviewPanel({
   parameterPreview,
   parameterLoading = false,
   studioBaseUrl = DEFAULT_STUDIO_URL,
-  initialTab = 'proposals',
+  initialTab,
+  cloudShare = null,
   onSelectProposal,
   onPreviewModeChange,
   onParameterChange,
@@ -81,9 +87,17 @@ export const ReviewPanel = memo(function ReviewPanel({
   onOpenInStudio,
   onDownloadBcad,
 }: ReviewPanelProps) {
-  const [activeTab, setActiveTab] = useState<ReviewTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<ReviewTab>(() => initialTab ?? (cloudShare ? 'comments' : 'proposals'));
   const [show2DDiff, setShow2DDiff] = useState(true);
   const [diffHit, setDiffHit] = useState<DrawingEntitySelection | null>(null);
+
+  useEffect(() => {
+    if (cloudShare && !initialTab) {
+      setActiveTab('comments');
+    } else if (!cloudShare && activeTab === 'comments') {
+      setActiveTab('proposals');
+    }
+  }, [cloudShare?.shareToken]);
 
   const selectedProposal: StudioProposalItem | null = useMemo(
     () => review.proposals.find(p => p.id === selectedProposalId) ?? review.proposals[0] ?? null,
@@ -239,7 +253,20 @@ export const ReviewPanel = memo(function ReviewPanel({
         </div>
       </section>
 
-      <div className="review-tabs" role="tablist" aria-label="Review inspection tabs">
+      <div className={`review-tabs${cloudShare ? ' has-comments' : ''}`} role="tablist" aria-label="Review inspection tabs">
+        {cloudShare && (
+          <button
+            id="review-tab-comments"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'comments'}
+            className={`review-tab${activeTab === 'comments' ? ' is-active' : ''}`}
+            onClick={() => setActiveTab('comments')}
+          >
+            <span>Comments</span>
+            <span className="review-tab-count">{cloudShare.comments.length}</span>
+          </button>
+        )}
         <button
           id="review-tab-proposals"
           type="button"
@@ -278,6 +305,13 @@ export const ReviewPanel = memo(function ReviewPanel({
           </span>
         </button>
       </div>
+
+      {activeTab === 'comments' && cloudShare && (
+        <CloudShareCommentsSection
+          session={cloudShare}
+          modelBounds={review.evaluation.bounds}
+        />
+      )}
 
       {activeTab === 'proposals' && (
         <section className="inspector-section review-tab-panel" role="tabpanel" aria-labelledby="review-tab-proposals">

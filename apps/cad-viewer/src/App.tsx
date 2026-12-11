@@ -30,7 +30,18 @@ import { DocumentInspector } from './DocumentInspector';
 import type { DocumentInspection } from './DocumentInspector';
 import type { GeometryInspection } from './GeometryMetrics';
 import { ReviewPanel } from './review/ReviewPanel';
+import type { CloudShareSession } from './review/CloudShareCommentsSection';
 import { ReviewViewport } from './review/ReviewViewport';
+import {
+  CloudApiError,
+  createCloudClient,
+  parseReviewShareParams,
+  type AnchorXYZ,
+  type PublicSharedProject,
+  type PublicSharedRevision,
+  type ReviewComment,
+  type ShareLinkMetadata,
+} from '@barocss/studio-ui/cloud-client';
 import { CadViewport } from '@barocss/cad-react/sdk';
 import { exchangeFormat, exchangePreviewScale, readExchangePreview, type ExchangePreview } from './exchangePreview';
 import { prepareWebGL2ExchangeViewport, type WebGL2ExchangeViewport } from './exchangeWebGL2';
@@ -214,6 +225,18 @@ export function App() {
   const [parameterPreview, setParameterPreview] = useState<ParameterPreviewResult | null>(null);
   const [parameterLoading, setParameterLoading] = useState(false);
   const [drawingSelection, setDrawingSelection] = useState<DrawingEntitySelection | null>(null);
+  const [cloudShareLoading, setCloudShareLoading] = useState(false);
+  const [cloudShareMeta, setCloudShareMeta] = useState<{
+    readonly shareToken: string;
+    readonly cloudBaseUrl: string;
+    readonly project: PublicSharedProject;
+    readonly revision: PublicSharedRevision;
+    readonly share: ShareLinkMetadata;
+    readonly comments: readonly ReviewComment[];
+  } | null>(null);
+  const [postingComment, setPostingComment] = useState(false);
+  const [refreshingComments, setRefreshingComments] = useState(false);
+  const [commentError, setCommentError] = useState<string | null>(null);
   const studioEpochRef = useRef(0);
   const proposalEpochRef = useRef(0);
   const paramEpochRef = useRef(0);
@@ -277,7 +300,7 @@ export function App() {
     return () => fallback.dispose();
   }, [exchangePreview]);
 
-  const clearStudioReview = () => {
+  const clearStudioReview = (preserveCloudShare = false) => {
     studioEpochRef.current++;
     proposalEpochRef.current++;
     paramEpochRef.current++;
@@ -292,6 +315,13 @@ export function App() {
     setParameterPreview(null);
     setParameterLoading(false);
     setDrawingSelection(null);
+    if (!preserveCloudShare) {
+      setCloudShareLoading(false);
+      setCloudShareMeta(null);
+      setPostingComment(false);
+      setRefreshingComments(false);
+      setCommentError(null);
+    }
   };
 
   // A file attempt owns its feedback, not the document currently on screen.
@@ -301,13 +331,18 @@ export function App() {
     return ++studioEpochRef.current;
   };
 
-  const openStudioReviewInput = async (input: Uint8Array | string, label: string, epoch: number) => {
+  const openStudioReviewInput = async (
+    input: Uint8Array | string,
+    label: string,
+    epoch: number,
+    options?: { readonly preserveCloudShare?: boolean; readonly statusText?: string },
+  ) => {
     try {
       const loaded = await loadStudioReviewBundle(input, label);
       if (epoch !== studioEpochRef.current) return;
       if (model.ready && !api()?.closeDocument()) throw new Error('The current document could not be closed.');
       api()?.cancelCandidate();
-      clearStudioReview();
+      clearStudioReview(Boolean(options?.preserveCloudShare));
       const firstOpen = loaded.proposals.find(p => p.status === 'open') ?? loaded.proposals[0] ?? null;
       setExchangePreview(null);
       setFallbackNotice(null);
@@ -322,7 +357,8 @@ export function App() {
       setDrawingSelection(null);
       setInspectorTab('review');
       setStudioStatus({
-        text: `Loaded ${loaded.label} (${loaded.proposals.length} proposal${loaded.proposals.length === 1 ? '' : 's'}, ${loaded.requirementsSummary.pass}/${loaded.requirementsSummary.total} specs passing).`,
+        text: options?.statusText
+          ?? `Loaded ${loaded.label} (${loaded.proposals.length} proposal${loaded.proposals.length === 1 ? '' : 's'}, ${loaded.requirementsSummary.pass}/${loaded.requirementsSummary.total} specs passing).`,
         error: false,
       });
     } catch (error) {
@@ -396,12 +432,131 @@ export function App() {
   const embedSampleBootedRef = useRef(false);
   useEffect(() => {
     if (embedSampleBootedRef.current || typeof window === 'undefined') return;
+    const shareParams = parseReviewShareParams(window.location.search);
+    if (shareParams) {
+      embedSampleBootedRef.current = true;
+      const epoch = ++studioEpochRef.current;
+      setFileOpenError(null);
+      setCloudShareLoading(true);
+      setStudioStatus({ text: 'Loading shared cloud model…', error: false });
+      const client = createCloudClient({ baseUrl: shareParams.cloudBaseUrl });
+      void client.getPublicShare(shareParams.shareToken)
+        .then(async res => {
+          if (epoch !== studioEpochRef.current) return;
+          setCloudShareMeta({
+            shareToken: shareParams.shareToken,
+            cloudBaseUrl: shareParams.cloudBaseUrl,
+            project: res.project,
+            revision: res.revision,
+            share: res.share,
+            comments: res.comments,
+          });
+          await openStudioReviewInput(
+            JSON.stringify(res.document),
+            `${res.project.name} · r${res.revision.revisionNumber}`,
+            epoch,
+            {
+              preserveCloudShare: true,
+              statusText: `Shared cloud review: ${res.project.name} (r${res.revision.revisionNumber}) · ${res.comments.length} comment${res.comments.length === 1 ? '' : 's'}.`,
+            },
+          );
+          if (epoch === studioEpochRef.current) setCloudShareLoading(false);
+        })
+        .catch(error => {
+          if (epoch !== studioEpochRef.current) return;
+          setCloudShareLoading(false);
+          setCloudShareMeta(null);
+          const msg = error instanceof CloudApiError
+            ? error.status === 410
+              ? 'This shared review link has expired or been revoked.'
+              : error.status === 404
+                ? 'Shared review link was not found.'
+                : error.message
+            : error instanceof Error
+              ? error.message
+              : String(error);
+          setFileOpenError(`Shared cloud review unavailable: ${msg}`);
+        });
+      return;
+    }
     const params = new URLSearchParams(window.location.search);
     if (params.get('embed') === '1' || params.get('sample') === 'proposal-diff') {
       embedSampleBootedRef.current = true;
       openReviewSample();
     }
   }, []);
+
+  const handleRefreshShareComments = useCallback(async () => {
+    if (!cloudShareMeta) return;
+    setRefreshingComments(true);
+    setCommentError(null);
+    try {
+      const client = createCloudClient({ baseUrl: cloudShareMeta.cloudBaseUrl });
+      const res = await client.listShareComments(cloudShareMeta.shareToken);
+      setCloudShareMeta(prev => (prev && prev.shareToken === cloudShareMeta.shareToken
+        ? { ...prev, comments: res.comments }
+        : prev));
+      setStudioStatus({
+        text: `Refreshed comments (${res.comments.length} total).`,
+        error: false,
+      });
+    } catch (error) {
+      setCommentError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setRefreshingComments(false);
+    }
+  }, [cloudShareMeta]);
+
+  const handlePostShareComment = useCallback(async (input: {
+    readonly author: string;
+    readonly body: string;
+    readonly anchor?: AnchorXYZ;
+  }): Promise<boolean> => {
+    if (!cloudShareMeta) return false;
+    setPostingComment(true);
+    setCommentError(null);
+    try {
+      const client = createCloudClient({ baseUrl: cloudShareMeta.cloudBaseUrl });
+      const res = await client.postShareComment(cloudShareMeta.shareToken, input);
+      setCloudShareMeta(prev => (prev && prev.shareToken === cloudShareMeta.shareToken
+        ? { ...prev, comments: [...prev.comments, res.comment] }
+        : prev));
+      setStudioStatus({
+        text: `Comment posted by ${res.comment.author}.`,
+        error: false,
+      });
+      return true;
+    } catch (error) {
+      setCommentError(error instanceof Error ? error.message : String(error));
+      return false;
+    } finally {
+      setPostingComment(false);
+    }
+  }, [cloudShareMeta]);
+
+  const cloudShareSession: CloudShareSession | null = useMemo(() => {
+    if (!cloudShareMeta) return null;
+    return {
+      shareToken: cloudShareMeta.shareToken,
+      cloudBaseUrl: cloudShareMeta.cloudBaseUrl,
+      project: cloudShareMeta.project,
+      revision: cloudShareMeta.revision,
+      share: cloudShareMeta.share,
+      comments: cloudShareMeta.comments,
+      postingComment,
+      refreshingComments,
+      commentError,
+      onPostComment: handlePostShareComment,
+      onRefreshComments: handleRefreshShareComments,
+    };
+  }, [
+    cloudShareMeta,
+    commentError,
+    handlePostShareComment,
+    handleRefreshShareComments,
+    postingComment,
+    refreshingComments,
+  ]);
 
   useEffect(() => {
     if (!studioReview || !selectedProposalId) {
@@ -883,7 +1038,7 @@ export function App() {
                   onStatus={onReviewStatus}
                   onDrawingEntitySelect={setDrawingSelection}
                 />
-                {(hasParamOverrides || (previewMode === 'after' && selectedProposalId)) && (
+                {(hasParamOverrides || (previewMode === 'after' && selectedProposalId)) ? (
                   <div className="review-viewport-banner" role="status">
                     <span>
                       {hasParamOverrides
@@ -901,7 +1056,13 @@ export function App() {
                       Reset
                     </button>
                   </div>
-                )}
+                ) : cloudShareMeta ? (
+                  <div className="review-viewport-banner" role="status" data-cloud-share-banner="active">
+                    <span>
+                      Cloud Share · {cloudShareMeta.project.name} r{cloudShareMeta.revision.revisionNumber} · {cloudShareMeta.comments.length} comment{cloudShareMeta.comments.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                ) : null}
               </div>
             )}
             {!studioReview && model.deviceStatus !== 'WebGPU device lost' && model.deviceStatus !== 'WebGPU recovery failed'
@@ -917,7 +1078,7 @@ export function App() {
             <div id="empty-state" className="empty-state" hidden={model.ready || Boolean(studioReview || exchangePreview)}>
               <div className="empty-content" role={model.startupState === 'failed' ? 'alert' : undefined}>
                 <svg className="empty-document-icon" viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M9 4h10l5 5v19H9V4Z" /><path d="M19 4v6h5M13 16h7m-7 5h7" /></svg>
-                <h2>{model.startupState === 'starting' ? 'Starting Viewer…' : model.startupState === 'failed'
+                <h2>{cloudShareLoading ? 'Loading shared cloud model…' : model.startupState === 'starting' ? 'Starting Viewer…' : model.startupState === 'failed'
                   ? model.startupFailure : 'No CAD file open'}</h2>
                 {model.startupState === 'failed' && (
                   <p className="empty-fallback-note">
@@ -992,6 +1153,7 @@ export function App() {
               parameterOverrides={parameterOverrides}
               parameterPreview={parameterPreview}
               parameterLoading={parameterLoading}
+              cloudShare={cloudShareSession}
               onSelectProposal={onSelectProposal}
               onPreviewModeChange={setPreviewMode}
               onParameterChange={handleParameterChange}
