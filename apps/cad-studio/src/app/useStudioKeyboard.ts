@@ -12,6 +12,20 @@ import type { SketchState, SketchTool } from '@barocss/cad-model/sketch/types';
 import type { Active } from './commandState';
 import { matchesShortcutEvent } from './repeatCommand';
 import { TOOLS, switchTool } from './sketchControls';
+import {
+  createCommandRegistry,
+  getStudioCommand,
+  STUDIO_COMMANDS,
+  studioCommandIdForModelCommand,
+  type CommandHandler,
+  type StudioCommandContext,
+  type StudioCommandId,
+} from './commands/commandRegistry';
+import {
+  DEFAULT_KEYMAP_PREFERENCES,
+  resolveKeyEventToCommand,
+  type KeymapPreferences,
+} from './commands/keymap';
 import type { StudioNotice } from './studioNotice';
 import type { ViewportHandle } from '../viewport/Viewport';
 import { skeletonBoundsOf } from '../skeleton/skeletonBounds';
@@ -55,6 +69,7 @@ export interface KeyboardBindings {
     closePrompt: () => void;
   };
   toggleAiCopilot?: () => void;
+  keymap?: KeymapPreferences;
   model: KeyboardModel;
   drawing: boolean;
   save: () => void;
@@ -293,13 +308,6 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     if (key === 'End') { event.preventDefault(); bindings.assemblySteps.last(); return; }
   }
   if (key === '?') { event.preventDefault(); dialog.openHelp(); return; }
-  if ((key === 'Delete' || key === 'Backspace') && !draft && !active && !measurement.active) {
-    event.preventDefault();
-    if (model.directSelection.length && doc.direct) {
-      model.commitDirect({ ...doc.direct, objects: doc.direct.objects.filter(object => !model.directSelection.includes(object.id)) }, []);
-    } else model.deleteSelection();
-    return;
-  }
   if (!draft && bindings.placeOnFaceKey?.(event)) return;
   if (!typing && !event.repeat && bindings.repeatCommand && matchesShortcutEvent(event, bindings.repeatCommand.shortcut)) {
     if (draft || !active) {
@@ -308,30 +316,28 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       return;
     }
   }
-  if (draft) {
-    if ((key === 'Delete' || key === 'Backspace') && !typing && !active && !measurement.active && !modifier && !event.altKey) {
-      if (sketch.deleteSelection?.()) {
-        event.preventDefault();
-      }
-      return;
-    }
-    if (lower === 'x' && !modifier && !event.shiftKey && !event.altKey) {
-      if (typing) { event.preventDefault(); (target as HTMLElement).blur(); }
-      if (sketch.toggleConstruct) sketch.toggleConstruct();
-      else sketch.update(s => s && { ...s, construct: !s.construct });
-      return;
-    }
-    if (!event.shiftKey && !modifier && !event.altKey) {
-      const tool = (TOOLS.find(x => x.key.toLowerCase() === lower) ?? TOOLS.find(x => x.tool === 'polygon' && lower === 'p'))?.tool;
-      if (tool) {
-        if (typing) { event.preventDefault(); (target as HTMLElement).blur(); }
-        if (sketch.switchTool) sketch.switchTool(tool);
-        else sketch.update(s => s && switchTool(s, tool));
-      }
-    }
-    return;
-  }
-  if (lower === 'f' && !event.shiftKey) {
+
+  const activeKeymap = bindings.keymap ?? DEFAULT_KEYMAP_PREFERENCES;
+  const commandContext: StudioCommandContext = {
+    mode: draft ? 'sketch' : drawing ? 'drawing' : 'modeling',
+    hasSelection: draft
+      ? Boolean(draft.picked?.length || draft.shape)
+      : Boolean(
+        selectedBodies(selection).length
+          || selection.faces?.length
+          || selection.edges?.length
+          || selection.sketches?.length
+          || model.directSelection?.length,
+      ),
+    typing,
+    numberBox,
+    activeCommand: Boolean(active),
+    measurementActive: measurement.active,
+    paletteOpen: dialog.paletteOpen,
+    dialogBlocked: dialog.blocked,
+  };
+
+  const runFitView = () => {
     const picked = selectedBodies(selection).map(i => bodies[i]).filter(body => body && !lookOf(doc, body).hidden);
     const box = picked.length ? {
       min: [0, 1, 2].map(k => Math.min(...picked.map(body => body.mesh.bounds.min[k]))) as Vec3,
@@ -340,10 +346,81 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       ? skeletonBoundsOf(evaluated, { indices: model.skeletonSelection, includeHidden: true }) ?? undefined
       : undefined;
     model.fit(box);
+    return true;
+  };
+
+  const handlers: Partial<Record<StudioCommandId, CommandHandler>> = {
+    'general.openHelp': () => { dialog.openHelp(); return true; },
+    'general.openPalette': () => { dialog.openPalette(); return true; },
+    'view.fit': runFitView,
+    'model.deleteSelection': () => {
+      if (model.directSelection.length && doc.direct) {
+        model.commitDirect({ ...doc.direct, objects: doc.direct.objects.filter(object => !model.directSelection.includes(object.id)) }, []);
+      } else {
+        model.deleteSelection();
+      }
+      return true;
+    },
+    'sketch.deleteSelection': () => Boolean(sketch.deleteSelection?.()),
+    'sketch.toggleConstruction': () => {
+      if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+      if (sketch.toggleConstruct) sketch.toggleConstruct();
+      else sketch.update(s => s && { ...s, construct: !s.construct });
+      return true;
+    },
+  };
+
+  for (const def of STUDIO_COMMANDS) {
+    if (def.sketchTool) {
+      const tool = def.sketchTool;
+      handlers[def.id] = () => {
+        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+        if (sketch.switchTool) sketch.switchTool(tool);
+        else sketch.update(s => s && switchTool(s, tool));
+        return true;
+      };
+    } else if (def.modelCommandId) {
+      const modelId = def.modelCommandId;
+      handlers[def.id] = () => {
+        const cmd = commands.find(candidate => candidate.id === modelId);
+        if (!cmd || active) return false;
+        command.start(cmd);
+        return true;
+      };
+    }
+  }
+
+  const dispatchableIds = new Set<StudioCommandId>(Object.keys(handlers) as StudioCommandId[]);
+  const matchedId = resolveKeyEventToCommand(event, commandContext, activeKeymap, dispatchableIds);
+  if (matchedId) {
+    const registry = createCommandRegistry(handlers);
+    const executed = registry.executeCommand(matchedId, commandContext);
+    const matchedDef = getStudioCommand(matchedId);
+    if (executed && (matchedId !== 'view.fit' || event.key === 'Home' || /^F\d+$/i.test(event.key))) {
+      event.preventDefault();
+    } else if (executed && matchedDef?.sketchTool && typing) {
+      event.preventDefault();
+    }
+    return;
+  }
+
+  if (draft) {
+    if (!event.shiftKey && !modifier && !event.altKey) {
+      const tool = (TOOLS.find(x => x.key.toLowerCase() === lower) ?? TOOLS.find(x => x.tool === 'polygon' && lower === 'p'))?.tool;
+      if (tool && activeKeymap.preset === 'barocss' && !Object.keys(activeKeymap.overrides).length) {
+        if (typing) { event.preventDefault(); (target as HTMLElement).blur(); }
+        if (sketch.switchTool) sketch.switchTool(tool);
+        else sketch.update(s => s && switchTool(s, tool));
+      }
+    }
     return;
   }
   if (!modifier && !event.altKey) {
-    const cmd = commands.find(candidate => candidate.shortcut && candidate.shortcut.toLowerCase() === (event.shiftKey ? 'shift ' : '') + lower);
+    const cmd = commands.find(
+      candidate => !studioCommandIdForModelCommand(candidate.id)
+        && candidate.shortcut
+        && candidate.shortcut.toLowerCase() === (event.shiftKey ? 'shift ' : '') + lower,
+    );
     if (cmd && !active) { event.preventDefault(); command.start(cmd); }
   }
 }

@@ -189,6 +189,7 @@ import {
   type RepeatableSketchAction,
   type RepeatableTarget,
 } from '../repeatCommand';
+import { useKeymapPreferences } from '../commands/useKeymapPreferences';
 import { createRoundedInsetHistoryEdit } from '../roundedInsetCommand';
 import { sectionSketchAction } from '../sectionSketch';
 import { TOOLS, sketchRegion, switchTool } from '../sketchControls';
@@ -1107,6 +1108,7 @@ export function useStudioSessionController() {
   const navigationPreferences = useNavigationPreferences();
   const mouseGesturePreferences = useMouseGesturePreferences();
   const repeatShortcutPref = useRepeatShortcutPreference();
+  const keymapPreferences = useKeymapPreferences();
   const [navPrefsOpen, setNavPrefsOpen] = useState(false);
   const [navPrefsTab, setNavPrefsTab] = useState<PreferencesDialogTab>('navigation');
   const openPreferencesDialog = useCallback((tab: PreferencesDialogTab = 'navigation') => {
@@ -2009,6 +2011,7 @@ export function useStudioSessionController() {
       onHoldChange: setSpacePanActive,
     },
     toggleAiCopilot: () => setChat(v => !v),
+    keymap: keymapPreferences.preferences,
     model: {
       doc, evaluated, bodiesFor, bodies, marker, clipboard, chatSelection, selection, directSelection: directSel, skeletonSelection: evaluatedSkeletonSel,
       canChange: canChangeDocument, commit, commitDirect, deleteSelection,
@@ -2023,7 +2026,7 @@ export function useStudioSessionController() {
       cancelAction: repeat => !!(sketchSession.circleChord.escape(repeat) || sketchSession.overlaidLines.close() || sketchSession.openEnds.hide() || sketchSession.twoPointSnap.cancel() || sketchSession.arcExtensionSnap.cancel() || sketchSession.pathGap.cancel()),
       applyAction: () => !!(sketchSession.circleChord.input.read(sketch) || sketchSession.twoPointSnap.input.read() || sketchSession.arcExtensionSnap.input.read(sketch) || sketchSession.pathGap.input.read(sketch)),
     },
-    cageKey: cageInputActive ? cageEd.onKey : undefined,
+    cageKey: cageInputActive ? event => cageEd.onKey(event, keymapPreferences.preferences) : undefined,
     skeletonKey: sketch3dInputActive ? event => skel.onKey(event, (readFeature, close) => workspaceModeExit.switchWhenReady(close, { readFeature })) : undefined,
     placeOnFaceKey: event => placeOnFaceKeyRef.current?.(event) ?? false,
     hiddenUnderCursor: {
@@ -3461,7 +3464,7 @@ export function useStudioSessionController() {
     applyPrintFace, applyPrintFaceSelection, resetBodyPrintFace, printFaceControls, printPlacement, printPrinterControls, customPrinters,
     camEnabled, camReason, camState, camDisplay, patchCam,
     pmiReason, pmiSheet, pmiItems, pmiSelected, pickAnnotation,
-    modelWheelZoom, quickMeasurement, navigationPreferences, mouseGesturePreferences, repeatShortcutPref,
+    modelWheelZoom, quickMeasurement, navigationPreferences, mouseGesturePreferences, repeatShortcutPref, keymapPreferences,
     navPrefsOpen, setNavPrefsOpen, navPrefsTab, setNavPrefsTab, openPreferencesDialog, spacePanActive,
     spacePanProps,
     selectSketchTool, toggleSketchConstruction, repeatLastCommand, lastRepeatableTarget, repeatFeedback,

@@ -7,15 +7,21 @@ import { commands, type Command as StudioCommand, type Ctx } from '@barocss/cad-
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { paletteList } from './paletteList';
+import {
+  DEFAULT_KEYMAP_PREFERENCES,
+  getModelCommandShortcutLabel,
+  type KeymapPreferences,
+} from '../app/commands/keymap';
 import { Icon, Kbd } from './atoms';
 
 /** `extra`: the studio's own commands, after the model's (G17's 3D sketch). (G12f: shadcn's Command — cmdk's keyboard
  *  selection — in its Dialog; the list ranked by paletteList, not cmdk's filter. Typing changes only the palette's state.) */
-export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch }: {
+export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch, keymap = DEFAULT_KEYMAP_PREFERENCES }: {
   ctx: Ctx; execution: PaletteExecutionContext; onRun(c: StudioCommand): void; onClose(): void; extra?: readonly StudioCommand[];
   activeDomainPacks?: ReadonlySet<DomainPackId>;
   onActivateDomainPack?(id: DomainPackId): void;
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean };
+  keymap?: KeymapPreferences;
 }) {
   const [q, setQ] = useState('');
   const input = useRef<HTMLInputElement>(null), reasonId = useId();
@@ -49,7 +55,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                 <span className="pack-pill">{packMeta.shortLabel}</span>
               )}
               {!blocked && !a.ok && <span className="pl-reason">{a.reason}</span>}
-              <span className="grow" />{c.shortcut && <Kbd>{c.shortcut}</Kbd>}
+              <span className="grow" />{(() => { const sc = getModelCommandShortcutLabel(c.id, c.shortcut, keymap); return sc ? <Kbd>{sc}</Kbd> : null; })()}
             </CommandItem>); })}
         </CommandList>
       </Command>

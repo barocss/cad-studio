@@ -9,6 +9,7 @@ import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildT
 import { filletType } from './app/filletFamily';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
+import { KeymapProvider } from './app/commands/useKeymapPreferences';
 import { StudioStageOverlays } from './app/controllers/StudioStageOverlays';
 import { useStudioSessionController } from './app/controllers/useStudioSessionController';
 import { countRender, onBlockRender } from './devRenders';
@@ -507,6 +508,7 @@ function StudioShell() {
         '--rail-w': '0px',
       } as CSSProperties}
     >
+      <KeymapProvider value={c.keymapPreferences.preferences}>
       <Profiler id="topbar" onRender={onBlockRender}>
         <StudioTopBar
           file={{
@@ -867,6 +869,7 @@ function StudioShell() {
           </Suspense>
         }
       />
+      </KeymapProvider>
     </div>
   );
 }

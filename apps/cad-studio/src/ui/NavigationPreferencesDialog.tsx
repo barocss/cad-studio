@@ -3,6 +3,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Button } from '@/components/ui/button';
 import { Icon } from './atoms';
 import { MouseGesturePreferencesPanel } from './MouseGesturePreferencesPanel';
+import { KeymapPreferencesPanel } from './KeymapPreferencesPanel';
+import type { KeymapPreferencesState } from '../app/commands/useKeymapPreferences';
 import type { RepeatShortcutPreferenceState } from '../app/repeatCommand';
 import type { MouseGesturePreferencesState } from '../viewport/mouseGestureRing';
 import {
@@ -22,7 +24,7 @@ import {
 
 import { NativeSelect } from '@/components/ui/native-select';
 
-export type PreferencesDialogTab = 'navigation' | 'gestures';
+export type PreferencesDialogTab = 'navigation' | 'gestures' | 'keymap';
 
 export interface NavigationPreferencesDialogProps {
   open: boolean;
@@ -32,6 +34,7 @@ export interface NavigationPreferencesDialogProps {
   onReverseWheelZoomChange?: (reverse: boolean) => void;
   mouseGestures?: MouseGesturePreferencesState;
   repeatShortcut?: RepeatShortcutPreferenceState;
+  keymap?: KeymapPreferencesState;
   initialTab?: PreferencesDialogTab;
 }
 
@@ -316,14 +319,19 @@ export function NavigationPreferencesDialog({
   onReverseWheelZoomChange,
   mouseGestures,
   repeatShortcut,
+  keymap,
   initialTab = 'navigation',
 }: NavigationPreferencesDialogProps) {
   const [activeTab, setActiveTab] = useState<PreferencesDialogTab>(initialTab);
   useEffect(() => {
-    if (open) setActiveTab(mouseGestures ? initialTab : 'navigation');
-  }, [open, initialTab, mouseGestures]);
+    if (!open) return;
+    if (initialTab === 'keymap' && keymap) setActiveTab('keymap');
+    else if (initialTab === 'gestures' && mouseGestures) setActiveTab('gestures');
+    else setActiveTab('navigation');
+  }, [open, initialTab, mouseGestures, keymap]);
 
   const showGestures = Boolean(mouseGestures) && activeTab === 'gestures';
+  const showKeymap = Boolean(keymap) && activeTab === 'keymap';
 
   return (
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
@@ -333,9 +341,11 @@ export function NavigationPreferencesDialog({
         overlayClassName="help-scrim bg-black/35"
       >
         <div className="card-title">
-          <DialogTitle>{showGestures ? 'Mouse Gestures & Shortcuts' : 'Navigation Preferences'}</DialogTitle>
+          <DialogTitle>
+            {showKeymap ? 'Keymap & Keyboard Shortcuts' : showGestures ? 'Mouse Gestures & Shortcuts' : 'Navigation Preferences'}
+          </DialogTitle>
           <DialogDescription className="sr-only">
-            Configure CAD mouse presets, mouse gesture ring sectors, repeat command shortcut, Space pan, Free Orbit, pivot mode, and angle locks.
+            Configure CAD mouse presets, keymap presets, custom keybindings, mouse gesture ring sectors, repeat command shortcut, Space pan, Free Orbit, pivot mode, and angle locks.
           </DialogDescription>
           <Button
             variant="ghost"
@@ -347,29 +357,50 @@ export function NavigationPreferencesDialog({
             <Icon name="close" small />
           </Button>
         </div>
-        {mouseGestures && (
+        {(mouseGestures || keymap) && (
           <div className="nav-segmented prefs-dialog-tabs" role="tablist" aria-label="Preferences sections">
-            <button
+            <Button
               type="button"
+              variant={activeTab === 'navigation' ? 'secondary' : 'ghost'}
+              size="xs"
               role="tab"
               aria-selected={activeTab === 'navigation'}
-              className={activeTab === 'navigation' ? 'chip on' : 'chip'}
+              className={activeTab === 'navigation' ? 'chip on border border-primary/50 bg-primary/15 text-foreground' : 'chip text-muted-foreground'}
               onClick={() => setActiveTab('navigation')}
             >
               Navigation
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === 'gestures'}
-              className={activeTab === 'gestures' ? 'chip on' : 'chip'}
-              onClick={() => setActiveTab('gestures')}
-            >
-              Mouse Gestures &amp; Shortcuts
-            </button>
+            </Button>
+            {mouseGestures && (
+              <Button
+                type="button"
+                variant={activeTab === 'gestures' ? 'secondary' : 'ghost'}
+                size="xs"
+                role="tab"
+                aria-selected={activeTab === 'gestures'}
+                className={activeTab === 'gestures' ? 'chip on border border-primary/50 bg-primary/15 text-foreground' : 'chip text-muted-foreground'}
+                onClick={() => setActiveTab('gestures')}
+              >
+                Mouse Gestures
+              </Button>
+            )}
+            {keymap && (
+              <Button
+                type="button"
+                variant={activeTab === 'keymap' ? 'secondary' : 'ghost'}
+                size="xs"
+                role="tab"
+                aria-selected={activeTab === 'keymap'}
+                className={activeTab === 'keymap' ? 'chip on border border-primary/50 bg-primary/15 text-foreground' : 'chip text-muted-foreground'}
+                onClick={() => setActiveTab('keymap')}
+              >
+                Keymap &amp; Shortcuts
+              </Button>
+            )}
           </div>
         )}
-        {showGestures && mouseGestures ? (
+        {showKeymap && keymap ? (
+          <KeymapPreferencesPanel keymap={keymap} />
+        ) : showGestures && mouseGestures ? (
           <MouseGesturePreferencesPanel
             mouseGestures={mouseGestures}
             navigation={navigation}
