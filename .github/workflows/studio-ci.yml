@@ -29,13 +29,19 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
+      - name: Cache TypeScript incremental declaration build (.tsbuild)
+        uses: actions/cache@v4
+        with:
+          path: .tsbuild
+          key: tsbuild-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/type-check.mjs', 'packages/*/tsconfig*.json', 'apps/*/tsconfig*.json') }}-${{ github.sha }}
+          restore-keys: |
+            tsbuild-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/type-check.mjs', 'packages/*/tsconfig*.json', 'apps/*/tsconfig*.json') }}-
+            tsbuild-${{ runner.os }}-
       - name: Check Precision Graphite & Cobalt UI guardrails
         run: pnpm check:ui
-      - name: Type-check Studio apps & packages
-        env:
-          NODE_OPTIONS: --max-old-space-size=6144
-        run: pnpm type-check
+      - name: Type-check Studio apps & packages (DAG incremental)
+        run: pnpm type-check --concurrency=2
       - name: Build CAD Studio production bundle
         run: pnpm --filter @barocss/cad-studio-app exec vite build
       - name: Build CAD Viewer & Casual Studio
