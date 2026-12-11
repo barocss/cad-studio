@@ -297,6 +297,18 @@ export function StudioStageOverlays({
               setQuickstartHiddenOnStartup(hidden);
               if (hidden) setQuickstartDismissed(true);
             }}
+            recentBrowserProjects={c.project.browserProjects}
+            recentFolderName={c.project.recent}
+            onOpenBrowserProject={name => {
+              setQuickstartDismissed(true);
+              c.showLeftTab('versions');
+              void c.project.openInBrowser(name);
+            }}
+            onReopenFolder={() => {
+              setQuickstartDismissed(true);
+              c.showLeftTab('versions');
+              void c.project.reopen();
+            }}
             onUpdateRuntime={aiRuntime.updateSettings}
             onRefreshLocal={() => { void aiRuntime.refreshLocalStatus(); }}
             onSubmitPrompt={handleQuickstartPrompt}

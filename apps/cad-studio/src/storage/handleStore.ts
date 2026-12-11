@@ -10,7 +10,7 @@ export interface DirHandle {
   readonly kind: 'directory'; readonly name: string;
   getDirectoryHandle(name: string, o?: { create?: boolean }): Promise<DirHandle>;
   getFileHandle(name: string, o?: { create?: boolean }): Promise<FileHandle>;
-  removeEntry(name: string): Promise<void>;
+  removeEntry(name: string, o?: { recursive?: boolean }): Promise<void>;
   entries(): AsyncIterable<[string, DirHandle | FileHandle]>;
   isSameEntry?(other: DirHandle): Promise<boolean>;
 }

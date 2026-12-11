@@ -26,6 +26,36 @@ export async function pickFolder(): Promise<ProjectStore | null> {
 }
 
 const PROJECTS = 'projects';
+const LAST_BROWSER_PROJECT_KEY = 'studio.lastBrowserProject';
+
+/** The most recently opened browser project name, if remembered in localStorage. */
+export function lastBrowserProject(): string | null {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(LAST_BROWSER_PROJECT_KEY) : null;
+    const trimmed = raw?.trim() ?? '';
+    return trimmed || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Remember (or clear with null) the most recently opened browser project name. */
+export function rememberBrowserProject(name: string | null): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const trimmed = name?.trim() ?? '';
+    if (trimmed) localStorage.setItem(LAST_BROWSER_PROJECT_KEY, trimmed);
+    else localStorage.removeItem(LAST_BROWSER_PROJECT_KEY);
+  } catch { /* ignore private-browsing quota/storage errors */ }
+}
+
+/** Sort browser project names with the most recently used project pinned first, then alphabetically. */
+export function sortBrowserProjectsByRecent(names: readonly string[], recent: string | null): string[] {
+  const unique = [...new Set(names)].sort((a, b) => a.localeCompare(b));
+  if (!recent || !unique.includes(recent)) return unique;
+  return [recent, ...unique.filter(name => name !== recent)];
+}
+
 async function browserRoot(): Promise<DirHandle> {
   const storage = navigator.storage as unknown as StorageWithDir;
   // (Asked once, best effort: kept data is then not dropped when the browser runs short of space.)
@@ -35,6 +65,7 @@ async function browserRoot(): Promise<DirHandle> {
 /** A project kept in this browser, by name (made when new). */
 export async function browserProject(name: string): Promise<ProjectStore> {
   const dir = await (await browserRoot()).getDirectoryHandle(name, { create: true });
+  rememberBrowserProject(name);
   return handleStore(dir, 'browser', { browserProject: name });
 }
 /** The projects kept in this browser, by name. */
@@ -42,6 +73,15 @@ export async function browserProjects(): Promise<string[]> {
   const out: string[] = [];
   for await (const [name, h] of (await browserRoot()).entries()) if (h.kind === 'directory') out.push(name);
   return out.sort();
+}
+/** Delete a browser-kept project and all of its stored files/versions. */
+export async function deleteBrowserProject(name: string): Promise<void> {
+  try {
+    await (await browserRoot()).removeEntry(name, { recursive: true });
+  } catch (e) {
+    if ((e as { name?: string })?.name !== 'NotFoundError') throw e;
+  }
+  if (lastBrowserProject() === name) rememberBrowserProject(null);
 }
 
 // ——— the last folder, for Reopen
