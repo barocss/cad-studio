@@ -52,7 +52,7 @@ import { renderFocusDistance } from './renderFocus';
 import type { CentreArcDraft, SketchOverlayDraft } from './sketchOverlay';
 import { orthographicSketchScale, pickSketchViewport, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
-import { isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
+import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
 import { arcExtensionPoint, uniqueArcTerminal } from '../sketch/arcExtension';
 import { enabledObjectSnaps, type ObjectSnapKinds } from '../sketch/objectSnapKinds';
@@ -2014,6 +2014,11 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           emit({ ...s, b: c }, false, 'rectangle-finish');
         } else if (sk.tool === 'circle' && s?.kind === 'circle') {
           emit({ ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) }, false, 'circle-finish');
+        } else if (sk.tool === 'slot' && s?.kind === 'slot') {
+          slotStage.current = 0;
+          if (c[0] !== s.a[0] || c[1] !== s.a[1]) {
+            emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-finish');
+          }
         }
       }
       request();
@@ -2171,7 +2176,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           if (s?.kind === 'slot' && (c[0] !== s.a[0] || c[1] !== s.a[1])) {
             slotStage.current = 2;
             clearSketchSnap();
-            emit({ ...s, b: c, r: 1 }, false, 'slot-preview');
+            emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-preview');
           }
         } else {
           drafting.current = false;

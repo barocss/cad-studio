@@ -506,7 +506,7 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         >
           {profileSummary.profileLabel}
         </span>
-        {profileSummary.constraintLabel && (
+        {profileSummary.constraintLabel && !dofReport && (
           <span
             data-sketch-dof-badge
             style={badgeStyle(profileSummary.constraintTone)}
@@ -621,7 +621,9 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         </label>}
       {referencePicker}
       {toolControls}
-      {s && !finishError && <div className={'sk-status' + (status.warn ? ' open' : '')} role="status"><i />{status.text}</div>}
+      {s && !finishError && !(dofReport && !status.warn && /^(?:Under-defined|Fully (?:defined|constrained)|Over-constrained)/i.test(status.text)) && (
+        <div className={'sk-status' + (status.warn ? ' open' : '')} role="status"><i />{status.text}</div>
+      )}
       {!finishError && !error && !splineError && SKETCH_MODIFY_TOOL_HINTS[sketch.tool] && (
         <div className="sk-status" role="status" data-sketch-tool-hint={sketch.tool}><i />{SKETCH_MODIFY_TOOL_HINTS[sketch.tool]}</div>
       )}
@@ -662,7 +664,7 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         reason: error,
         ...(conflictIds?.length ? { conflictIds } : {}),
       }} />}
-      {s && <SketchMobility owner={sketch} inspection={constraintInspection}
+      {s && !dofReport && <SketchMobility owner={sketch} inspection={constraintInspection}
         onDimEdit={editDim => onUi?.({ editDim })}
         onFocusEntity={entity => {
           const itemKind: SketchDofItem['kind'] = entity.kind === 'point' || entity.kind === 'edge' || entity.kind === 'circle'

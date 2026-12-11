@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Ctx } from '@barocss/cad-model/app';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import type { Polygon, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { humanizeFaceName, humanizeHudStepText } from '../src/app/humanizeEntityIds';
 import {
   dragPolygonEdge,
   dragRectangleEdge,
@@ -13,7 +14,10 @@ import {
   edgeDragOutline,
   type SketchPointPress,
 } from '../src/viewport/sketchPointDrag';
-import { resolveSmartDirectHandles } from '../src/viewport/smartDirectManipulator';
+import {
+  resolveSmartDirectHandles,
+  V02_DIRECT_MANIPULATION_DRIVER,
+} from '../src/viewport/smartDirectManipulator';
 
 function makeBoxBody(): BodyResult {
   return {
@@ -203,14 +207,26 @@ test('Stage 1: advanceSketchPointPress respects >4px deadzone for sketch edge dr
   assert.equal(press.readout, 'Width 52 mm');
 });
 
-test('Stage 2: resolveSmartDirectHandles surfaces planar Push/Pull (+Shift Extrude), cylindrical Resize, and 3D Edge Fillet/Chamfer + Face Slide', () => {
-  // 1. Planar Face -> Push/Pull (offset-face, shift: extrude)
-  const planarHandles = resolveSmartDirectHandles(makeCtx({ faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }));
-  assert.equal(planarHandles.length, 1);
-  assert.equal(planarHandles[0].id, 'smart:face-push-pull');
-  assert.equal(planarHandles[0].commandId, 'offset-face');
-  assert.equal(planarHandles[0].shiftCommandId, 'extrude');
-  assert.deepEqual(planarHandles[0].dir, [0, 0, 1]);
+test('Stage 2: resolveSmartDirectHandles surfaces planar Extrude/Cut (+Shift/toggle Offset), cylindrical Resize, and 3D Edge Fillet/Chamfer + Face Slide', () => {
+  // 1a. Planar Face default (`extrude`) -> Extrude/Cut (`h`, shift: `offset-face`)
+  const planarExtrude = resolveSmartDirectHandles(makeCtx({ faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }));
+  assert.equal(planarExtrude.length, 1);
+  assert.equal(planarExtrude[0].id, 'smart:face-extrude');
+  assert.equal(planarExtrude[0].commandId, 'extrude');
+  assert.equal(planarExtrude[0].shiftCommandId, 'offset-face');
+  assert.deepEqual(planarExtrude[0].dir, [0, 0, 1]);
+  const shiftOffset = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(planarExtrude[0], 6, { shiftKey: true, done: true });
+  assert.equal(shiftOffset.commandId, 'offset-face');
+  assert.equal(shiftOffset.valueKey, 'd');
+  assert.equal(shiftOffset.valuesPatch.d, 6);
+
+  // 1b. Planar Face (`offset` toggle) -> Offset Face (`d`, shift: `extrude`)
+  const planarOffset = resolveSmartDirectHandles(makeCtx({ faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }), 'fillet', 'offset');
+  assert.equal(planarOffset.length, 1);
+  assert.equal(planarOffset[0].id, 'smart:face-push-pull');
+  assert.equal(planarOffset[0].commandId, 'offset-face');
+  assert.equal(planarOffset[0].shiftCommandId, 'extrude');
+  assert.deepEqual(planarOffset[0].dir, [0, 0, 1]);
 
   // 2. Cylindrical Bore Face -> Resize Radius (transform-face resize-cylinder)
   const cylHandles = resolveSmartDirectHandles(makeCtx({ faces: [{ body: 0, face: 2 }], edges: [], bodies: [] }));
@@ -242,4 +258,124 @@ test('Stage 2: resolveSmartDirectHandles surfaces planar Push/Pull (+Shift Extru
   // 5. Open boundary edge produces no smart handles
   const boundaryHandles = resolveSmartDirectHandles(makeCtx({ faces: [], edges: [{ body: 0, edge: 1 }], bodies: [] }));
   assert.equal(boundaryHandles.length, 0);
+});
+
+test('Stage 2 (live kernel): pre-qualified handles prevent refusals on Dome, Fillet, Cylinder, Hole, and Shift+Extrude', () => {
+  const cmd = (id: string) => commands.find(c => c.id === id)!;
+  const emptyDoc = { version: 1 as const, units: 'mm' as const, nextId: 1, nodes: [], parameters: {} };
+  const emptyCtx = { doc: emptyDoc, bodies: [], selection: { faces: [], edges: [], bodies: [] }, direct: [] } as unknown as Ctx;
+
+  // 1. Box + Dome: side/bottom planar faces fall back to Extrude/Cut (`h`), Dome composite `+` faces emit 0 dead handles
+  const boxDoc = cmd('box').build(emptyCtx, { ...cmd('box').defaults!(emptyCtx), w: 40, d: 30, h: 20 });
+  const boxEv = evaluateDoc(boxDoc);
+  assert.equal(boxEv.ok, true);
+  if (!boxEv.ok) return;
+  const topIdx = boxEv.bodies[0].mesh.faces.findIndex(f => f.normal[2] > 0.9);
+  const domeCtx = { doc: boxDoc, bodies: boxEv.bodies, selection: { faces: [{ body: 0, face: topIdx }], edges: [], bodies: [] }, direct: [] } as unknown as Ctx;
+  const domeDoc = cmd('face-dome').build(domeCtx, { ...cmd('face-dome').defaults!(domeCtx), height: 8 });
+  const domeEv = evaluateDoc(domeDoc);
+  assert.equal(domeEv.ok, true);
+  if (!domeEv.ok) return;
+
+  // Side face of Box+Dome -> Extrude / Cut (`h`), NOT offset-face
+  const sideFaceIdx = domeEv.bodies[0].mesh.faces.findIndex(f => !f.name.includes('+') && f.kind === 'plane');
+  const domeSideHandles = resolveSmartDirectHandles({
+    doc: domeDoc,
+    bodies: domeEv.bodies,
+    selection: { faces: [{ body: 0, face: sideFaceIdx }], edges: [], bodies: [] },
+    direct: [],
+  } as unknown as Ctx);
+  assert.equal(domeSideHandles.length, 1);
+  assert.equal(domeSideHandles[0].kind, 'face-extrude');
+  assert.equal(domeSideHandles[0].commandId, 'extrude');
+  assert.equal(domeSideHandles[0].valueKey, 'h');
+
+  // Verify bidirectional Extrude Join (+5) and Cut (-2) patch uses `h` (NOT `d`) and evaluates cleanly!
+  const joinPatch = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(domeSideHandles[0], 5, { done: true });
+  assert.equal(joinPatch.valueKey, 'h');
+  assert.equal(joinPatch.valuesPatch.h, 5);
+  assert.equal(joinPatch.valuesPatch.op, 'join');
+  const cutPatch = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(domeSideHandles[0], -2, { done: true });
+  assert.equal(cutPatch.valueKey, 'h');
+  assert.equal(cutPatch.valuesPatch.h, 2);
+  assert.equal(cutPatch.valuesPatch.op, 'cut');
+
+  // Dome curved composite patch (`+`) -> 0 handles (no refused dead arrow)
+  const domePatchIdx = domeEv.bodies[0].mesh.faces.findIndex(f => f.name.includes('+'));
+  assert.ok(domePatchIdx >= 0);
+  const domePatchHandles = resolveSmartDirectHandles({
+    doc: domeDoc,
+    bodies: domeEv.bodies,
+    selection: { faces: [{ body: 0, face: domePatchIdx }], edges: [], bodies: [] },
+    direct: [],
+  } as unknown as Ctx);
+  assert.equal(domePatchHandles.length, 0);
+
+  // 2. Box + Fillet: Fillet blend face emits 0 bogus resize-cylinder handles; planar faces fall back to Extrude/Cut
+  const filCtx = { doc: boxDoc, bodies: boxEv.bodies, selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] }, direct: [] } as unknown as Ctx;
+  const filletDoc = cmd('fillet').build(filCtx, { ...cmd('fillet').defaults!(filCtx), radius: 3 });
+  const filletEv = evaluateDoc(filletDoc);
+  assert.equal(filletEv.ok, true);
+  if (!filletEv.ok) return;
+  const blendIdx = filletEv.bodies[0].mesh.faces.findIndex(f => f.exact?.kind === 'cylinder');
+  assert.ok(blendIdx >= 0);
+  const blendHandles = resolveSmartDirectHandles({
+    doc: filletDoc,
+    bodies: filletEv.bodies,
+    selection: { faces: [{ body: 0, face: blendIdx }], edges: [], bodies: [] },
+    direct: [],
+  } as unknown as Ctx);
+  assert.equal(blendHandles.length, 0);
+
+  // 3. Standalone Cylinder: outer wall uses radial `offset-face` (`d`, scale 1) which actually succeeds in kernel
+  const cylDoc = cmd('cylinder').build(emptyCtx, { ...cmd('cylinder').defaults!(emptyCtx), diameter: 30, h: 30 });
+  const cylEv = evaluateDoc(cylDoc);
+  assert.equal(cylEv.ok, true);
+  if (!cylEv.ok) return;
+  const cylWallIdx = cylEv.bodies[0].mesh.faces.findIndex(f => f.exact?.kind === 'cylinder');
+  const cylWallHandles = resolveSmartDirectHandles({
+    doc: cylDoc,
+    bodies: cylEv.bodies,
+    selection: { faces: [{ body: 0, face: cylWallIdx }], edges: [], bodies: [] },
+    direct: [],
+  } as unknown as Ctx);
+  assert.equal(cylWallHandles.length, 1);
+  assert.equal(cylWallHandles[0].commandId, 'offset-face');
+  assert.equal(cylWallHandles[0].valueKey, 'd');
+  assert.equal(cylWallHandles[0].scale, 1);
+
+  // 4. Backward edge fillet drag (< 0.25 mm) cancels as No-Op instead of committing 0.25 mm
+  const edgeHandles = resolveSmartDirectHandles({
+    doc: boxDoc,
+    bodies: boxEv.bodies,
+    selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] },
+    direct: [],
+  } as unknown as Ctx);
+  const backwardFillet = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(edgeHandles[0], 0, { done: true });
+  assert.equal(backwardFillet.isNoOp, true);
+});
+
+test('Humanize kernel entity IDs in Command HUD steps and Selection Inspector', () => {
+  const doc = {
+    version: 1 as const,
+    units: 'mm' as const,
+    nextId: 12,
+    parameters: {},
+    nodes: [
+      { id: 'n1', kind: 'extrude', sketch: 0, height: 10, made: { command: 'box', values: {} } },
+      { id: 'n11', kind: 'extrude', sketch: 1, height: 20 },
+      { id: 'n3', kind: 'face-dome', height: 6 },
+    ],
+  } as unknown as Ctx['doc'];
+
+  assert.equal(humanizeFaceName('n1.side0', doc), 'Box 1 · Side 1');
+  assert.equal(humanizeFaceName('n11.side[e3]', doc), 'Extrude 1 · Side 4');
+  assert.equal(
+    humanizeHudStepText('Face n1.side0 → Face n11.side[e3] (station order)', doc),
+    'Box 1 · Side 1 → Extrude 1 · Side 4 (station order)',
+  );
+  assert.equal(
+    humanizeFaceName('n3.bandA_0_0+n3.bandB_0_0+n3.bandA_0_1', doc),
+    'Dome 1 · Curved face',
+  );
 });

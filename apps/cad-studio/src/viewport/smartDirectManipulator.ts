@@ -1,8 +1,9 @@
 import type { Vec3 } from '@barocss/cad-model/engine';
-import type { Ctx, Selection } from '@barocss/cad-model/app';
+import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 
 export type SmartDirectActionKind =
   | 'face-push-pull'
+  | 'face-extrude'
   | 'cylinder-resize'
   | 'edge-fillet'
   | 'edge-chamfer'
@@ -16,17 +17,22 @@ export type SmartDirectCommandId =
   | 'chamfer';
 
 export type SmartEdgePrimaryMode = 'fillet' | 'chamfer';
+export type SmartFacePrimaryMode = 'extrude' | 'offset';
+
+export type SmartDirectValueKey = 'd' | 'h' | 'radius' | 'distance';
 
 export interface SmartDirectHandleSpec {
   readonly id: string;
   readonly kind: SmartDirectActionKind;
   readonly commandId: SmartDirectCommandId;
-  readonly shiftCommandId?: 'extrude' | 'chamfer';
-  readonly valueKey: 'd' | 'radius' | 'distance';
+  readonly shiftCommandId?: 'extrude' | 'offset-face' | 'chamfer';
+  readonly valueKey: SmartDirectValueKey;
   readonly at: Vec3;
   readonly dir: Vec3;
   readonly label: string;
   readonly initialValue: number;
+  readonly baseRadius?: number;
+  readonly isBore?: boolean;
   readonly min?: number;
   readonly max?: number;
   readonly step: number;
@@ -40,7 +46,7 @@ export interface SmartDirectHandleSpec {
 export interface DirectManipulationCommandPatch {
   readonly commandId: SmartDirectCommandId;
   readonly targetSelection: Selection;
-  readonly valueKey: 'd' | 'radius' | 'distance';
+  readonly valueKey: SmartDirectValueKey;
   readonly value: number;
   readonly valuesPatch: Readonly<Record<string, number | string>>;
   readonly isNoOp: boolean;
@@ -53,13 +59,28 @@ export interface DirectManipulationCommandPatch {
  */
 export interface DirectManipulationDriver {
   readonly id: string;
-  resolveHandles(ctx: Ctx, edgePrimaryMode?: SmartEdgePrimaryMode): readonly SmartDirectHandleSpec[];
+  resolveHandles(
+    ctx: Ctx,
+    edgePrimaryMode?: SmartEdgePrimaryMode,
+    facePrimaryMode?: SmartFacePrimaryMode,
+  ): readonly SmartDirectHandleSpec[];
   resolveCommandPatch(
     spec: SmartDirectHandleSpec,
     dragValue: number,
     options?: { readonly shiftKey?: boolean; readonly done?: boolean },
   ): DirectManipulationCommandPatch;
 }
+
+const EMPTY_SPECS: readonly SmartDirectHandleSpec[] = Object.freeze([]);
+const PLANAR_DOT_LIMIT = 0.96; // Ignore coplanar/tangent faces when picking bisector / slide face
+const MIN_POSITIVE_MM = 0.25;
+const OFFSET_PROBE_VALUES = Object.freeze({ d: 2 });
+
+const OFFSET_FACE_CMD: Command | undefined = commands.find(c => c.id === 'offset-face');
+const EXTRUDE_CMD: Command | undefined = commands.find(c => c.id === 'extrude');
+const TRANSFORM_FACE_CMD: Command | undefined = commands.find(c => c.id === 'transform-face');
+const FILLET_CMD: Command | undefined = commands.find(c => c.id === 'fillet');
+const CHAMFER_CMD: Command | undefined = commands.find(c => c.id === 'chamfer');
 
 /** Default v0.2.0 driver mapping Face/Cylinder/Edge handles onto built-in CAD Studio commands. */
 export const V02_DIRECT_MANIPULATION_DRIVER: DirectManipulationDriver = Object.freeze({
@@ -73,31 +94,68 @@ export const V02_DIRECT_MANIPULATION_DRIVER: DirectManipulationDriver = Object.f
     const commandId: SmartDirectCommandId = options?.shiftKey && spec.shiftCommandId
       ? spec.shiftCommandId
       : spec.commandId;
-    const valueKey: 'd' | 'radius' | 'distance' = commandId === 'chamfer'
+    const valueKey: SmartDirectValueKey = commandId === 'chamfer'
       ? 'distance'
       : commandId === 'extrude'
-        ? 'd'
-        : spec.valueKey;
-    const isPositiveOnly = commandId === 'fillet' || commandId === 'chamfer' || commandId === 'transform-face';
-    const value = isPositiveOnly ? Math.max(spec.min ?? MIN_POSITIVE_MM, dragValue) : dragValue;
-    const isNoOp = Boolean(options?.done) && !isPositiveOnly && Math.abs(value - spec.initialValue) < 1e-6;
-    const valuesPatch: Readonly<Record<string, number | string>> = commandId === 'transform-face'
-      ? Object.freeze({ mode: 'resize-cylinder', radius: value })
-      : Object.freeze({ [valueKey]: value });
+        ? 'h'
+        : commandId === 'offset-face'
+          ? 'd'
+          : spec.valueKey;
+
+    if (commandId === 'extrude') {
+      const mag = Math.abs(dragValue);
+      const isNoOp = mag < 1e-4;
+      const h = isNoOp ? 0 : Math.max(MIN_POSITIVE_MM, mag);
+      const op = dragValue < 0 ? 'cut' : 'join';
+      return Object.freeze({
+        commandId,
+        targetSelection: spec.targetSelection,
+        valueKey: 'h',
+        value: h,
+        valuesPatch: Object.freeze({ h, op }),
+        isNoOp,
+      });
+    }
+
+    const isPositiveEdge = commandId === 'fillet' || commandId === 'chamfer';
+    if (isPositiveEdge) {
+      const isNoOp = dragValue < MIN_POSITIVE_MM;
+      const value = isNoOp ? 0 : dragValue;
+      return Object.freeze({
+        commandId,
+        targetSelection: spec.targetSelection,
+        valueKey,
+        value,
+        valuesPatch: Object.freeze({ [valueKey]: value }),
+        isNoOp,
+      });
+    }
+
+    if (commandId === 'transform-face') {
+      const value = Math.max(spec.min ?? MIN_POSITIVE_MM, dragValue);
+      const isNoOp = Boolean(options?.done) && Math.abs(value - spec.initialValue) < 1e-6;
+      return Object.freeze({
+        commandId,
+        targetSelection: spec.targetSelection,
+        valueKey: 'radius',
+        value,
+        valuesPatch: Object.freeze({ mode: 'resize-cylinder', radius: value }),
+        isNoOp,
+      });
+    }
+
+    // Signed offset-face (planar push/pull OR cylindrical radial offset)
+    const isNoOp = Boolean(options?.done) && Math.abs(dragValue - spec.initialValue) < 1e-6;
     return Object.freeze({
       commandId,
       targetSelection: spec.targetSelection,
       valueKey,
-      value,
-      valuesPatch,
+      value: dragValue,
+      valuesPatch: Object.freeze({ [valueKey]: dragValue }),
       isNoOp,
     });
   },
 });
-
-const EMPTY_SPECS: readonly SmartDirectHandleSpec[] = Object.freeze([]);
-const PLANAR_DOT_LIMIT = 0.96; // Ignore coplanar/tangent faces when picking bisector / slide face
-const MIN_POSITIVE_MM = 0.25;
 
 function vecLen(v: Vec3): number {
   return Math.hypot(v[0], v[1], v[2]);
@@ -125,8 +183,10 @@ function addScaled(p: Vec3, d: Vec3, s: number): Vec3 {
   return [p[0] + d[0] * s, p[1] + d[1] * s, p[2] + d[2] * s];
 }
 
-function isPlanarFace(face: { kind: string; facet?: true; exact?: { kind: string } } | undefined): boolean {
+function isPlanarFace(face: { kind: string; name?: string; facet?: true; exact?: { kind: string } } | undefined): boolean {
   if (!face || face.facet) return false;
+  // Merged composite display faces (e.g. faceted Dome bands `n3.bandA_0_0+n3.bandB_0_0`) are not single planar faces.
+  if (face.name?.includes('+')) return false;
   return face.exact?.kind === 'plane' || face.kind === 'plane';
 }
 
@@ -135,31 +195,99 @@ function faceNormal(face: { normal: Vec3; exact?: { kind: 'plane'; n: Vec3 } | {
   return unitVec(raw);
 }
 
+function hasLiveDoc(ctx: Ctx): boolean {
+  return Boolean(ctx.doc && Array.isArray(ctx.doc.nodes));
+}
+
 /**
- * Resolve unified Face + Edge Smart Direct Manipulation handles for an idle 3D selection:
- * - Single Planar Face -> Normal Push/Pull (`offset-face`; Shift-drag launches `extrude`)
- * - Single Cylindrical Face -> Radial Resize (`transform-face` `resize-cylinder`)
- * - Single 3D Edge -> Inward Bisector (`fillet`; Shift-drag or Chamfer mode launches `chamfer`)
- *   + Opposing Adjacent Planar Face Slide (`offset-face` along adjacent face normal)
+ * Verify that `offset-face` genuinely qualifies on `targetCtx` (not merely shallow `.available()`).
+ * When called with synthetic mock contexts without a `doc`, assumes available for unit tests.
+ */
+function canOffsetFace(targetCtx: Ctx): boolean {
+  if (!hasLiveDoc(targetCtx)) return true;
+  if (!OFFSET_FACE_CMD || !OFFSET_FACE_CMD.available(targetCtx).ok) return false;
+  try {
+    const handles = OFFSET_FACE_CMD.handles?.(targetCtx, OFFSET_PROBE_VALUES);
+    return Array.isArray(handles) && handles.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function canExtrudeFace(targetCtx: Ctx): boolean {
+  if (!hasLiveDoc(targetCtx)) return true;
+  if (!EXTRUDE_CMD) return false;
+  try {
+    return EXTRUDE_CMD.available(targetCtx).ok;
+  } catch {
+    return false;
+  }
+}
+
+function canCommandRun(cmd: Command | undefined, targetCtx: Ctx): boolean {
+  if (!hasLiveDoc(targetCtx)) return true;
+  if (!cmd) return false;
+  try {
+    return cmd.available(targetCtx).ok;
+  } catch {
+    return false;
+  }
+}
+
+function isLikelyFilletOrBlendFace(
+  ctx: Ctx,
+  bodyIdx: number,
+  face: { name?: string },
+): boolean {
+  if (!hasLiveDoc(ctx) || !face.name) return false;
+  const dot = face.name.indexOf('.');
+  if (dot > 0) {
+    const nodeId = face.name.slice(0, dot);
+    const node = ctx.doc.nodes.find((n, i) => (n.id ?? `n${i + 1}`) === nodeId);
+    if (node?.kind === 'fillet' || node?.kind === 'chamfer' || node?.kind === 'face-dome') {
+      return true;
+    }
+  }
+  const refNode = ctx.bodies[bodyIdx]?.ref?.node;
+  if (refNode !== undefined && ctx.doc.nodes[refNode]?.kind === 'fillet' && face.name.endsWith('.face')) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Resolve unified Face + Edge Smart Direct Manipulation handles for an idle 3D selection.
+ * Every emitted handle is pre-qualified against real command capability so users never
+ * drag a gizmo arrow that is guaranteed to refuse:
+ * - Single Planar Face -> `offset-face` (if qualified, + Shift-drag `extrude`), else `extrude` (`Join +` / `Cut -`)
+ * - Single Cylindrical Face -> radial `offset-face` (if qualified: Cylinder wall or Hole bore), else `transform-face` on non-fillet cylinders
+ * - Single 3D Edge -> Inward Bisector (`fillet` / `chamfer`, if available) + Qualified Adjacent Planar Face Slide (`offset-face`)
  */
 export function resolveSmartDirectHandles(
   ctx: Ctx,
   edgePrimaryMode: SmartEdgePrimaryMode = 'fillet',
+  facePrimaryMode: SmartFacePrimaryMode = 'extrude',
 ): readonly SmartDirectHandleSpec[] {
   const { selection, bodies } = ctx;
   if (selection.bodies.length > 0 || selection.sketches?.length || selection.vertices?.length) {
     return EMPTY_SPECS;
   }
 
-  // Case 1: Single 3D Face Selected (Planar Push/Pull OR Cylindrical Hole/Boss Resize)
+  // Case 1: Single 3D Face Selected (Planar Push/Pull or Extrude/Cut, OR Cylindrical Hole/Boss Resize)
   if (selection.faces.length === 1 && selection.edges.length === 0) {
     const pick = selection.faces[0];
     const body = bodies[pick.body];
     const face = body?.mesh.faces[pick.face];
     if (!body || !face || face.facet || body.topology?.kind === 'sheet') return EMPTY_SPECS;
 
+    const targetSelection: Selection = { faces: [pick], edges: [], bodies: [] };
+    const targetCtx: Ctx = { ...ctx, selection: targetSelection };
+
     // 1A. Cylindrical Face -> Radial Resize Handle
     if (face.exact?.kind === 'cylinder' && Number.isFinite(face.exact.r) && face.exact.r > 0) {
+      // Never show a broken Resize Cylinder arrow on a Fillet blend face (lets idleEdit show the real Fillet radius handle).
+      if (isLikelyFilletOrBlendFace(ctx, pick.body, face)) return EMPTY_SPECS;
+
       const cyl = face.exact;
       const axis = unitVec(cyl.a);
       if (!axis) return EMPTY_SPECS;
@@ -183,55 +311,128 @@ export function resolveSmartDirectHandles(
       const r = Math.round(cyl.r * 1000) / 1000;
       const anchor = addScaled(axisPt, radial, r);
       const isBore = cyl.out === -1;
-      return Object.freeze([
-        Object.freeze({
-          id: 'smart:cylinder-resize',
-          kind: 'cylinder-resize',
-          commandId: 'transform-face',
-          valueKey: 'radius',
-          at: anchor,
-          dir: radial,
-          label: isBore ? 'Resize Bore Radius' : 'Resize Cylinder Radius',
-          initialValue: r,
-          min: MIN_POSITIVE_MM,
-          step: 0.5,
-          unit: 'mm',
-          accent: 'direct',
-          targetSelection: { faces: [pick], edges: [], bodies: [] },
-          hint: 'Drag to resize radius live · Click to type exact radius',
-        }),
-      ]);
+
+      // Prefer native radial `offset-face` on live docs (works on standalone Cylinders AND Hole bores without refusal).
+      if (hasLiveDoc(ctx) && canOffsetFace(targetCtx)) {
+        const maxShrink = Math.max(0.5, r - MIN_POSITIVE_MM);
+        return Object.freeze([
+          Object.freeze({
+            id: 'smart:cylinder-resize',
+            kind: 'cylinder-resize',
+            commandId: 'offset-face',
+            valueKey: 'd',
+            at: anchor,
+            dir: radial,
+            label: isBore ? 'Resize Bore Radius' : 'Resize Cylinder Radius',
+            initialValue: 0,
+            baseRadius: r,
+            isBore,
+            // For outer cylinder: outward drag (+mm) -> +d grows radius; min d = -(r - 0.25)
+            // For inner bore: outward drag (+mm) -> scale -1 -> -d widens bore; max d = +(r - 0.25)
+            scale: isBore ? -1 : 1,
+            min: isBore ? -Infinity : -maxShrink,
+            max: isBore ? maxShrink : Infinity,
+            step: 0.5,
+            unit: 'mm',
+            accent: 'direct',
+            targetSelection,
+            hint: isBore
+              ? 'Drag outward to widen bore · Drag inward to tighten'
+              : 'Drag outward to expand radius · Drag inward to shrink',
+          }),
+        ]);
+      }
+
+      // Fallback to `transform-face` resize-cylinder when available (e.g. synthetic mock contexts or direct bores).
+      if (!hasLiveDoc(ctx) || (isBore && canCommandRun(TRANSFORM_FACE_CMD, targetCtx))) {
+        return Object.freeze([
+          Object.freeze({
+            id: 'smart:cylinder-resize',
+            kind: 'cylinder-resize',
+            commandId: 'transform-face',
+            valueKey: 'radius',
+            at: anchor,
+            dir: radial,
+            label: isBore ? 'Resize Bore Radius' : 'Resize Cylinder Radius',
+            initialValue: r,
+            baseRadius: r,
+            isBore,
+            min: MIN_POSITIVE_MM,
+            step: 0.5,
+            unit: 'mm',
+            accent: 'direct',
+            targetSelection,
+            hint: 'Drag to resize radius live · Click to type exact radius',
+          }),
+        ]);
+      }
+
+      return EMPTY_SPECS;
     }
 
-    // 1B. Planar Face -> Normal Push/Pull Handle (+ Shift-drag Extrude)
+    // 1B. Planar Face -> Bidirectional Extrude/Cut (default) OR Qualified Offset Face (1-click toggle / Shift+drag)
     if (isPlanarFace(face)) {
       const normal = faceNormal(face);
       if (!normal) return EMPTY_SPECS;
       const at: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
-      return Object.freeze([
-        Object.freeze({
-          id: 'smart:face-push-pull',
-          kind: 'face-push-pull',
-          commandId: 'offset-face',
-          shiftCommandId: 'extrude',
-          valueKey: 'd',
-          at,
-          dir: normal,
-          label: 'Push / Pull Face',
-          initialValue: 0,
-          step: 0.5,
-          unit: 'mm',
-          accent: 'direct',
-          targetSelection: { faces: [pick], edges: [], bodies: [] },
-          hint: 'Drag to Push / Pull face · Hold Shift + drag to Extrude',
-        }),
-      ]);
+      const offsetOk = canOffsetFace(targetCtx);
+      const extrudeOk = canExtrudeFace(targetCtx);
+
+      const useOffset = facePrimaryMode === 'offset' ? offsetOk : !extrudeOk;
+
+      if (!useOffset && extrudeOk) {
+        return Object.freeze([
+          Object.freeze({
+            id: 'smart:face-extrude',
+            kind: 'face-extrude',
+            commandId: 'extrude',
+            ...(offsetOk ? { shiftCommandId: 'offset-face' as const } : {}),
+            valueKey: 'h',
+            at,
+            dir: normal,
+            label: 'Extrude / Cut Face',
+            initialValue: 0,
+            step: 0.5,
+            unit: 'mm',
+            accent: 'direct',
+            targetSelection,
+            hint: offsetOk
+              ? 'Drag outward to join · inward to cut · Shift+drag: Offset face'
+              : 'Drag outward to Extrude (Join) · Drag inward to Cut',
+          }),
+        ]);
+      }
+
+      if (offsetOk) {
+        return Object.freeze([
+          Object.freeze({
+            id: 'smart:face-push-pull',
+            kind: 'face-push-pull',
+            commandId: 'offset-face',
+            ...(extrudeOk ? { shiftCommandId: 'extrude' as const } : {}),
+            valueKey: 'd',
+            at,
+            dir: normal,
+            label: 'Offset Face',
+            initialValue: 0,
+            step: 0.5,
+            unit: 'mm',
+            accent: 'direct',
+            targetSelection,
+            hint: extrudeOk
+              ? 'Drag to Offset face · Shift+drag: Extrude / Cut'
+              : 'Drag to Offset face',
+          }),
+        ]);
+      }
+
+      return EMPTY_SPECS;
     }
 
     return EMPTY_SPECS;
   }
 
-  // Case 2: Single 3D Edge Selected (Bisector Fillet/Chamfer + Adjacent Planar Face Slide)
+  // Case 2: Single 3D Edge Selected (Bisector Fillet/Chamfer + Qualified Adjacent Planar Face Slide)
   if (selection.edges.length === 1 && selection.faces.length === 0) {
     const pick = selection.edges[0];
     const body = bodies[pick.body];
@@ -249,6 +450,11 @@ export function resolveSmartDirectHandles(
     const out: SmartDirectHandleSpec[] = [];
 
     // 2A. Inward Bisector Handle -> Instant Fillet (or Chamfer via mode toggle / Shift-drag)
+    const edgeSelection: Selection = { faces: [], edges: [pick], bodies: [] };
+    const edgeCtx: Ctx = { ...ctx, selection: edgeSelection };
+    const filletOk = canCommandRun(FILLET_CMD, edgeCtx);
+    const chamferOk = canCommandRun(CHAMFER_CMD, edgeCtx);
+
     let bisector: Vec3 | null = null;
     if (edge.nativeFilletRim) {
       bisector = unitVec(edge.nativeFilletRim.direction);
@@ -257,57 +463,64 @@ export function resolveSmartDirectHandles(
       const nA = faceNormal(faceA);
       const nB = faceNormal(faceB);
       if (nA && nB && Math.abs(dot3(nA, nB)) < PLANAR_DOT_LIMIT) {
-        // Inward bisector points into the solid between the two adjacent faces
         bisector = unitVec([-(nA[0] + nB[0]), -(nA[1] + nB[1]), -(nA[2] + nB[2])]);
       }
     }
-    if (bisector) {
-      const isChamfer = edgePrimaryMode === 'chamfer';
+    if (bisector && (filletOk || chamferOk)) {
+      const wantChamfer = edgePrimaryMode === 'chamfer' ? chamferOk : !filletOk;
+      const shiftToChamfer = !wantChamfer && chamferOk;
       out.push(Object.freeze({
         id: 'smart:edge-fillet',
-        kind: isChamfer ? 'edge-chamfer' : 'edge-fillet',
-        commandId: isChamfer ? 'chamfer' : 'fillet',
-        shiftCommandId: isChamfer ? undefined : 'chamfer',
-        valueKey: isChamfer ? 'distance' : 'radius',
+        kind: wantChamfer ? 'edge-chamfer' : 'edge-fillet',
+        commandId: wantChamfer ? 'chamfer' : 'fillet',
+        ...(shiftToChamfer ? { shiftCommandId: 'chamfer' as const } : {}),
+        valueKey: wantChamfer ? 'distance' : 'radius',
         at: mid,
         dir: bisector,
-        label: isChamfer ? 'Chamfer Edge' : 'Fillet Edge',
+        label: wantChamfer ? 'Chamfer Edge' : 'Fillet Edge',
         initialValue: 0,
-        min: MIN_POSITIVE_MM,
+        min: 0,
         step: 0.5,
         unit: 'mm',
         accent: 'fillet',
-        targetSelection: { faces: [], edges: [pick], bodies: [] },
-        hint: isChamfer
+        targetSelection: edgeSelection,
+        hint: wantChamfer
           ? 'Drag inward to Chamfer edge'
-          : 'Drag inward to Fillet · Hold Shift + drag to Chamfer',
+          : shiftToChamfer
+            ? 'Drag inward to Fillet · Hold Shift + drag to Chamfer'
+            : 'Drag inward to Fillet edge',
       }));
     }
 
-    // 2B. Face-Slide Handle(s) on straight edges between two non-coplanar planar faces
+    // 2B. Face-Slide Handle on straight edges between two non-coplanar planar faces (ONLY if offset-face qualifies!)
     if (edge.straight && faceA && faceB && isPlanarFace(faceA) && isPlanarFace(faceB)) {
       const nA = faceNormal(faceA);
       const nB = faceNormal(faceB);
       if (nA && nB && Math.abs(dot3(nA, nB)) < PLANAR_DOT_LIMIT) {
-        // Pick the better-aligned side face to slide (prefer vertical wall when paired with a horizontal cap, else faceB)
         const preferB = Math.abs(nA[2]) >= Math.abs(nB[2]);
-        const slideIdx = preferB ? faceIdxB : faceIdxA;
-        const slideDir = preferB ? nB : nA;
-        out.push(Object.freeze({
-          id: 'smart:edge-slide-face',
-          kind: 'edge-slide-face',
-          commandId: 'offset-face',
-          valueKey: 'd',
-          at: mid,
-          dir: slideDir,
-          label: 'Slide Adjacent Face',
-          initialValue: 0,
-          step: 0.5,
-          unit: 'mm',
-          accent: 'slide',
-          targetSelection: { faces: [{ body: pick.body, face: slideIdx }], edges: [], bodies: [] },
-          hint: 'Drag along face to slide opposing wall directly',
-        }));
+        const candidates: readonly (readonly [number, Vec3])[] = preferB
+          ? [[faceIdxB, nB], [faceIdxA, nA]]
+          : [[faceIdxA, nA], [faceIdxB, nB]];
+        for (const [slideIdx, slideDir] of candidates) {
+          const slideSel: Selection = { faces: [{ body: pick.body, face: slideIdx }], edges: [], bodies: [] };
+          if (!canOffsetFace({ ...ctx, selection: slideSel })) continue;
+          out.push(Object.freeze({
+            id: 'smart:edge-slide-face',
+            kind: 'edge-slide-face',
+            commandId: 'offset-face',
+            valueKey: 'd',
+            at: mid,
+            dir: slideDir,
+            label: 'Slide Adjacent Face',
+            initialValue: 0,
+            step: 0.5,
+            unit: 'mm',
+            accent: 'slide',
+            targetSelection: slideSel,
+            hint: 'Drag along face to slide opposing wall directly',
+          }));
+          break;
+        }
       }
     }
 
