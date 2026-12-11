@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, statSync, watch, write
 import { connect } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { createWriteCoalescer, fileStampOf, isWatchedFileEvent, LIVE_WATCH_DEFAULTS, shouldEmitStamp, type WriteCoalescer } from './src/storage/liveFileWatch.ts';
 
 const repo = resolve(import.meta.dirname, '../..');
 // The chat server (`pnpm chat`, scripts/chat-server.mjs) runs the claude CLI for the chat panel.
@@ -40,7 +41,9 @@ let mcpLatestSelection: Record<string, unknown> | null = (() => {
 const mcpSseClients = new Set<ServerResponse>();
 let mcpWatcher: FSWatcher | null = null;
 let mcpLastBroadcastStamp: string | null = null;
-let mcpWatchDebounce: ReturnType<typeof setTimeout> | null = null;
+let mcpWatchCoalescer: WriteCoalescer | null = null;
+let mcpRearmTimer: ReturnType<typeof setTimeout> | null = null;
+const MCP_WATCH_REARM_MS = 250;
 
 function readMcpStatus() {
   if (!mcpDocPath) {
@@ -77,23 +80,38 @@ function broadcastMcpSse(event: string, payload: unknown): void {
   }
 }
 
+function statMcpDocStamp(): string | null {
+  if (!mcpDocPath) return null;
+  try { return fileStampOf(statSync(mcpDocPath)); } catch { return null; }
+}
+
+// Parent-directory watch (survives atomic save-via-rename, which replaces the file inode) filtered to the
+// exact document name, with bursts coalesced into one SSE `doc-updated` (trailing quiet window capped by a
+// max wait) and de-duplicated by `mtime:size` stamp so metadata churn and Studio write-backs never echo.
 function ensureMcpWatcher(): void {
   if (!mcpDocPath || mcpWatcher) return;
   const watchDir = dirname(mcpDocPath);
+  const targetBase = basename(mcpDocPath);
   try {
     mkdirSync(watchDir, { recursive: true });
-    const targetBase = basename(mcpDocPath);
-    mcpLastBroadcastStamp = readMcpStatus().stamp;
-    mcpWatcher = watch(watchDir, (_eventType, filename) => {
-      if (filename && filename !== targetBase && !String(filename).endsWith('.bcad')) return;
-      if (mcpWatchDebounce) clearTimeout(mcpWatchDebounce);
-      mcpWatchDebounce = setTimeout(() => {
-        const next = readMcpStatus();
-        if (next.stamp && next.stamp !== mcpLastBroadcastStamp) {
-          mcpLastBroadcastStamp = next.stamp;
-          broadcastMcpSse('doc-updated', next);
-        }
-      }, 20);
+    if (mcpLastBroadcastStamp === null) mcpLastBroadcastStamp = readMcpStatus().stamp;
+    mcpWatchCoalescer ??= createWriteCoalescer(() => {
+      if (!shouldEmitStamp(statMcpDocStamp(), mcpLastBroadcastStamp)) return;
+      const next = readMcpStatus();
+      mcpLastBroadcastStamp = next.stamp;
+      broadcastMcpSse('doc-updated', next);
+    }, LIVE_WATCH_DEFAULTS);
+    mcpWatcher = watch(watchDir, { persistent: false }, (_eventType, filename) => {
+      if (!isWatchedFileEvent(targetBase, filename === null ? null : String(filename))) return;
+      mcpWatchCoalescer?.notify();
+    });
+    // The folder itself can vanish or be replaced (git checkout, agent recreating the workspace): drop the
+    // dead handle and re-arm instead of letting an unhandled 'error' event crash the dev server.
+    mcpWatcher.on('error', () => {
+      mcpWatcher?.close();
+      mcpWatcher = null;
+      if (mcpRearmTimer) clearTimeout(mcpRearmTimer);
+      mcpRearmTimer = setTimeout(() => { mcpRearmTimer = null; ensureMcpWatcher(); mcpWatchCoalescer?.notify(); }, MCP_WATCH_REARM_MS);
     });
   } catch {
     mcpWatcher = null;

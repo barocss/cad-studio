@@ -78,9 +78,11 @@ const PeekHiddenBanner = memo(function PeekHiddenBanner({
 export function StudioStageOverlays({
   c,
   variantExplorerOpen = false,
+  onOpenAgentMcpSetup,
 }: {
   c: StudioSessionController;
   variantExplorerOpen?: boolean;
+  onOpenAgentMcpSetup?: () => void;
 }) {
   const {
     doc, evaluated, bodies, shownBodies, fresh, busy, slow, modelUnavailable, workerFailure,
@@ -689,6 +691,10 @@ export function StudioStageOverlays({
             setHelp(false);
             openPreferencesDialog('keymap');
           }}
+          onOpenAgentMcpSetup={onOpenAgentMcpSetup ? () => {
+            setHelp(false);
+            onOpenAgentMcpSetup();
+          } : undefined}
         />
       )}
       {navPrefsOpen && (

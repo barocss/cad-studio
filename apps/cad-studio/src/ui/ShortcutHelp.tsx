@@ -97,6 +97,7 @@ export function ShortcutHelp({
   gestureTriggerLabel,
   keymap = DEFAULT_KEYMAP_PREFERENCES,
   onCustomizeKeymap,
+  onOpenAgentMcpSetup,
 }: {
   onClose(): void;
   drawingTools?: readonly { label: string; key: string; hint: string }[];
@@ -105,6 +106,7 @@ export function ShortcutHelp({
   gestureTriggerLabel?: string;
   keymap?: KeymapPreferences;
   onCustomizeKeymap?: () => void;
+  onOpenAgentMcpSetup?: () => void;
 }) {
   const { workspaces: workspaceRows, general: generalRows, mouse: mouseRows } = buildShortcutHelpEntries(repeatShortcut, gestureTriggerLabel, keymap);
   const activePreset = keymapPresetDefinitionOf(keymap.preset);
@@ -136,6 +138,18 @@ export function ShortcutHelp({
             )}
           </div>
           <div className="flex items-center gap-1.5">
+            {!drawingTools && onOpenAgentMcpSetup && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-label="Connect External AI Agent (MCP)"
+                data-open-agent-mcp-setup="help-dialog"
+                onClick={onOpenAgentMcpSetup}
+              >
+                External AI Agent (MCP)…
+              </Button>
+            )}
             {!drawingTools && onCustomizeKeymap && (
               <Button type="button" variant="outline" size="xs" aria-label="Customize keymap" onClick={onCustomizeKeymap}>
                 Customize Keymap…

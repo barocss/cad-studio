@@ -44,7 +44,26 @@ interface TauriDialogApi {
 export interface TauriGlobalApi {
   core?: TauriCoreApi;
   dialog?: TauriDialogApi;
+  event?: TauriEventApi;
 }
+
+interface TauriEventApi {
+  listen<T>(event: string, handler: (event: { payload: T }) => void): Promise<() => void>;
+}
+
+/** Payload of the Rust `cad-file-changed` event (one per coalesced external change burst). */
+export interface CadFileChangedPayload {
+  watchId: string;
+  path: string;
+  fileName: string;
+  exists: boolean;
+  stamp: string | null;
+  sizeBytes: number;
+  mtimeMs: number;
+  coalescedEvents: number;
+}
+
+export const CAD_FILE_CHANGED_EVENT = 'cad-file-changed';
 
 function tauriGlobal(): TauriGlobalApi | null {
   if (typeof window === 'undefined') return null;
@@ -125,4 +144,51 @@ export async function loadProviderSecretViaTauri(provider: string): Promise<stri
   const api = tauriGlobal();
   if (!api?.core) return null;
   return api.core.invoke<string | null>('load_provider_secret', { provider });
+}
+
+/**
+ * Watch a local CAD file natively (Rust `notify`, parent-directory watch so atomic save-via-rename never
+ * drops the handle; bursts coalesced and own saves suppressed in Rust). Resolves to an async `stop()`,
+ * or `null` on the web / when the event API is unavailable.
+ */
+export async function watchLocalCadFileViaTauri(
+  path: string,
+  onChange: (change: CadFileChangedPayload) => void,
+): Promise<(() => Promise<void>) | null> {
+  const api = tauriGlobal();
+  if (!api?.core || typeof api.event?.listen !== 'function') return null;
+  // Subscribe before starting the watch so the first coalesced change cannot be missed.
+  let watchId: string | null = null;
+  const early: CadFileChangedPayload[] = [];
+  const unlisten = await api.event.listen<CadFileChangedPayload>(CAD_FILE_CHANGED_EVENT, ev => {
+    if (watchId === null) { early.push(ev.payload); return; }
+    if (ev.payload.watchId === watchId) onChange(ev.payload);
+  });
+  try {
+    watchId = await api.core.invoke<string>('watch_local_cad_file', { path });
+  } catch (error) {
+    unlisten();
+    throw error;
+  }
+  for (const payload of early) if (payload.watchId === watchId) onChange(payload);
+  let stopped = false;
+  return async () => {
+    if (stopped) return;
+    stopped = true;
+    unlisten();
+    await api.core!.invoke<boolean>('unwatch_local_cad_file', { watchId });
+  };
+}
+
+/** Pick a local `.bcad` path with the native Open dialog (desktop only). */
+export async function pickLocalCadPathViaTauri(): Promise<string | null> {
+  const api = tauriGlobal();
+  if (!api?.core || typeof api.dialog?.open !== 'function') return null;
+  const picked = await api.dialog.open({
+    title: 'Live-link a .bcad document',
+    multiple: false,
+    directory: false,
+    filters: DEFAULT_SAVE_FILTERS.bcad,
+  });
+  return typeof picked === 'string' ? picked : null;
 }

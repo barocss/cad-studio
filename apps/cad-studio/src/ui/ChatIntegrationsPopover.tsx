@@ -28,12 +28,14 @@ export interface BrowserProposalControl {
 export interface ChatIntegrationsPopoverProps {
   browserSummary?: BrowserSummaryControl;
   browserProposal?: BrowserProposalControl;
+  onOpenAgentMcpSetup?: () => void;
   defaultOpen?: boolean;
 }
 
 export function ChatIntegrationsPopover({
   browserSummary,
   browserProposal,
+  onOpenAgentMcpSetup,
   defaultOpen = false,
 }: ChatIntegrationsPopoverProps) {
   const [open, setOpen] = useState(defaultOpen);
@@ -44,7 +46,7 @@ export function ChatIntegrationsPopover({
   const hasActiveGrant = Boolean(
     browserSummary?.enabled || proposalOptions.some(option => option.enabled),
   );
-  const hasAnyIntegration = Boolean(browserSummary || proposalOptions.length);
+  const hasAnyIntegration = Boolean(browserSummary || proposalOptions.length || onOpenAgentMcpSetup);
 
   useEffect(() => {
     if (!open) return;
@@ -126,6 +128,30 @@ export function ChatIntegrationsPopover({
                       onClick={browserSummary.toggle}
                     >
                       WebMCP
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {onOpenAgentMcpSetup && (
+                <div className="chat-integrations-section">
+                  <div className="chat-integrations-row">
+                    <div className="chat-integrations-copy">
+                      <span className="chat-integrations-label">External AI Agent (MCP)</span>
+                      <span className="muted chat-integrations-desc">
+                        Connect Claude Code, OpenAI Codex, Cursor, or stdio MCP
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      data-open-agent-mcp-setup="integrations-popover"
+                      onClick={() => {
+                        setOpen(false);
+                        onOpenAgentMcpSetup();
+                      }}
+                    >
+                      Setup…
                     </Button>
                   </div>
                 </div>
