@@ -12,12 +12,12 @@
     "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
-    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.1/barocss-cad-0.3.0-beta.1.tgz",
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.1/barocss-cad-model-0.3.0-beta.1.tgz",
-    "@barocss/cad-react": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.1/barocss-cad-react-0.3.0-beta.1.tgz",
-    "@barocss/viewer": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.1/barocss-viewer-0.3.0-beta.1.tgz",
-    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.1/barocss-cad-interop-0.3.0-beta.1.tgz",
-    "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.1/barocss-gpu-0.3.0-beta.1.tgz",
+    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-cad-0.3.0-beta.2.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-cad-model-0.3.0-beta.2.tgz",
+    "@barocss/cad-react": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-cad-react-0.3.0-beta.2.tgz",
+    "@barocss/viewer": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-viewer-0.3.0-beta.2.tgz",
+    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-cad-interop-0.3.0-beta.2.tgz",
+    "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-gpu-0.3.0-beta.2.tgz",
     "@barocss/studio-ui": "workspace:*",
     "@radix-ui/react-dialog": "1.2.0",
     "@radix-ui/react-slot": "1.4.0",

@@ -9,14 +9,18 @@
 import type { DxfUnits, DxfVersion } from '@barocss/cad';
 import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { renderSvg } from '@barocss/cad-projection';
+import { renderDrawingSheetSvg, renderSvg } from '@barocss/cad-projection';
 import {
   applyBreakViewToDocument,
   type BreakLineStyle,
   type BreakOrientation,
 } from '@barocss/cad-projection/break-view';
 import {
+  DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
+  MAX_DIMENSION_TEXT_HEIGHT_MM,
+  MIN_DIMENSION_TEXT_HEIGHT_MM,
   renderPdf,
+  resolveDimensionTextHeightMm,
   SHEET_SIZES_MM,
   type DrawingProjectionAngle,
   type DrawingSheetInput,
@@ -83,6 +87,12 @@ export const DEFAULT_PROJECTION_BREAK_VIEW: ProjectionBreakViewConfig = Object.f
   style: 'zigzag',
 });
 
+export const DIMENSION_TEXT_HEIGHT_BOUNDS = Object.freeze({
+  min: MIN_DIMENSION_TEXT_HEIGHT_MM,
+  max: MAX_DIMENSION_TEXT_HEIGHT_MM,
+  default: DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
+});
+
 export interface ProjectionSheetExportConfig {
   readonly sheetSize: SheetSizeName;
   readonly orientation: SheetOrientation;
@@ -90,6 +100,7 @@ export interface ProjectionSheetExportConfig {
   readonly dxfUnits: DxfUnits;
   readonly autoCenterlines: boolean;
   readonly fills: boolean;
+  readonly dimensionTextHeightMm: number;
   readonly breakView: ProjectionBreakViewConfig;
 }
 
@@ -100,8 +111,28 @@ export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Obj
   dxfUnits: 'mm',
   autoCenterlines: true,
   fills: false,
+  dimensionTextHeightMm: DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
   breakView: DEFAULT_PROJECTION_BREAK_VIEW,
 });
+
+/** Clamp user-entered dimension text height cleanly to ISO/ASME bounds `[1, 50]` mm. */
+export function clampDimensionTextHeightMm(value: number): number {
+  return resolveDimensionTextHeightMm(value);
+}
+
+/**
+ * Scales dimension `<text font-size="...">` inside `data-dim="..."` `<g>` groups in live sheet SVG
+ * markup so changing `Dim text (mm)` updates the live Drawing Viewport immediately 1:1 with PDF/DXF.
+ */
+export function applyDimensionTextHeightToSheetMarkup(markup: string, heightMm: number): string {
+  const clamped = clampDimensionTextHeightMm(heightMm);
+  if (Math.abs(clamped - DEFAULT_DIMENSION_TEXT_HEIGHT_MM) < 1e-4 || !markup) return markup;
+  return markup.replace(
+    /(<g\b[^>]*\bdata-dim="[^"]*"[^>]*>)([\s\S]*?)(<\/g>)/g,
+    (_full, open: string, inner: string, close: string) =>
+      `${open}${inner.replace(/font-size="([0-9.]+)"/g, `font-size="${clamped}"`)}${close}`,
+  );
+}
 
 /** Validates that an enabled Break View config has strictly ordered `[start, end]` and `0 <= gap < end - start`. */
 export function validateBreakViewConfig(bv: ProjectionBreakViewConfig | undefined): string | null {
@@ -291,6 +322,32 @@ export interface ProjectionExportContext {
   readonly sheetLabel?: string;
 }
 
+/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) applying both Break View & `dimensionTextHeightMm`. */
+export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
+  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
+  const titleBlock = buildProjectionTitleBlock(ctx.settings, {
+    title: ctx.title,
+    date: ctx.date,
+    scaleLabel: ctx.scaleLabel,
+    massGrams: ctx.massGrams,
+    sheetLabel: ctx.sheetLabel,
+  });
+  const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
+  return renderDrawingSheetSvg(
+    { projection, titleBlock },
+    {
+      sheet: ctx.config.sheetSize,
+      orientation: ctx.config.orientation,
+      scale: ctx.settings.scale ?? 'auto',
+      projectionAngle,
+      hiddenLines: ctx.settings.hidden,
+      autoCenterlines: ctx.config.autoCenterlines,
+      dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      titleBlock,
+    },
+  );
+}
+
 /** Exports an ISO/ANSI pure-TS Vector PDF 1.4 engineering sheet via `@barocss/cad-projection/pdf`. */
 export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRenderResult {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
@@ -312,6 +369,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
       fills: ctx.config.fills,
+      dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
       titleBlock,
     },
   );
@@ -352,6 +410,7 @@ export function exportProjectionLayeredDxf(
       units: ctx.config.dxfUnits,
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
+      dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
       titleBlock: ctx.config.dxfMode === 'sheet' ? titleBlock : false,
     },
   );

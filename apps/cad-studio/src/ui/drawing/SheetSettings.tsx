@@ -12,7 +12,10 @@ import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD, SIDE_NAMES, TICK, withTable } from './sheetShared';
 import { DrawingMetadata } from './DrawingMetadata';
-import { totalDrawingMassGrams } from './projectionSheetBridge';
+import {
+  DIMENSION_TEXT_HEIGHT_BOUNDS,
+  totalDrawingMassGrams,
+} from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
 import { SheetScaleControl } from './SheetScaleControl';
 import { SectionKind } from './SectionKind';
@@ -23,11 +26,14 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
-export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false }: {
+export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange }: {
   sheet: Pick<Sheet, 'bodyScope' | 'scopeRead' | 'scope' | 'views' | 'layout' | 'sectionA' | 'sectionList' | 'cutA' | 'cutsMade' | 'hasSheet' | 'hasFrame' | 'kinds' | 'hasBought' | 'doc' | 'title' | 'busy'> & { bodies?: Sheet['bodies'] };
   settings: DrawingSettings; wholeSettings?: DrawingSettings; sourceDoc: StudioDoc; fileName: string; onChange(next: DrawingSettings): boolean; onToast(e: FriendlyError): void;
   /** The scope changed: what was picked or dragged on the sheet is let go. */ onScopeChanged(): void; turnTo(o: Orientation): Promise<void>;
   /** 11 ④: a sheet after the first: its tables, balloons, weld symbols and title block fields are the first sheet's. */ later?: boolean;
+  /** ISO/ASME dimension text height in sheet mm (`1–50`, default `3.5`). */
+  dimensionTextHeightMm?: number;
+  onDimensionTextHeightChange?(heightMm: number): void;
 }) {
   const [sectionY, setSectionY] = useState<string | null>(null);
   const [sectionAt, setSectionAt] = useState<{ id: string; text: string } | null>(null);
@@ -56,6 +62,30 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           const { scale: _old, ...rest } = settings; void _old;
           return onChange(scale === undefined ? rest : { ...rest, scale });
         }} />
+        {onDimensionTextHeightChange && (
+          <label className={FIELD}>
+            <span>Dim text</span>
+            <span className="num flex items-center gap-1">
+              <Input
+                type="number"
+                className="w-20 text-right font-mono text-[11px]"
+                min={DIMENSION_TEXT_HEIGHT_BOUNDS.min}
+                max={DIMENSION_TEXT_HEIGHT_BOUNDS.max}
+                step={0.5}
+                aria-label="Dimension text height mm"
+                data-dim-text-height-mm
+                value={dimensionTextHeightMm}
+                onChange={e => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v >= DIMENSION_TEXT_HEIGHT_BOUNDS.min && v <= DIMENSION_TEXT_HEIGHT_BOUNDS.max) {
+                    onDimensionTextHeightChange(v);
+                  }
+                }}
+              />
+              <em>mm</em>
+            </span>
+          </label>
+        )}
         <label className={FIELD}><span>Front from</span><NativeSelect className={CONTROL} aria-label="Front view side" value={settings.orientation ?? 'y-'} onChange={e => void turnTo(e.target.value as Orientation)}>
           {ORIENTATIONS.map(o => <option key={o} value={o}>{SIDE_NAMES[o]}</option>)}</NativeSelect></label>
         <label className={FIELD}><span>Projection</span><NativeSelect className={CONTROL} aria-label="Projection" value={settings.projection} onChange={e => onChange({ ...settings, projection: e.target.value as 'third' })}>
