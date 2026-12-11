@@ -14,6 +14,7 @@
     "build:casual": "pnpm --filter @barocss/casual-studio-app build",
     "build:viewer": "pnpm --filter @barocss/cad-viewer-app check:build",
     "build:viewer:static": "pnpm --filter @barocss/cad-viewer-app build",
+    "build:site": "node scripts/build-studio-site.mjs",
     "type-check": "node scripts/type-check.mjs",
     "type-check:model-tests-bench": "node scripts/type-check.mjs --model-tests-bench",
     "type-check:direct": "pnpm -r --no-sort --workspace-concurrency=2 run type-check",
