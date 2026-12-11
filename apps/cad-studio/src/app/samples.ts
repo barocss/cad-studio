@@ -4,8 +4,8 @@
 
 export interface RobotSample { id: string; title: string; about: string; file: string }
 
-const index = import.meta.glob('../../../../packages/barocss-cad-model/samples/robots/index.json', { eager: true, import: 'default' }) as Record<string, RobotSample[]>;
-const files = import.meta.glob('../../../../packages/barocss-cad-model/samples/robots/*.bcad', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
+const index = import.meta.glob('../samples/robots/index.json', { eager: true, import: 'default' }) as Record<string, RobotSample[]>;
+const files = import.meta.glob('../samples/robots/*.bcad', { query: '?raw', import: 'default' }) as Record<string, () => Promise<string>>;
 
 /** The samples, in the index's order. */
 export const ROBOT_SAMPLES: readonly RobotSample[] = Object.values(index)[0] ?? [];

@@ -1,7 +1,7 @@
 import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import globals from 'globals'
-import { createEslintPlugin as createCadModelImportsGuard } from './packages/barocss-cad-model/scripts/cad-model-imports-guard.mjs'
+import { createEslintPlugin as createCadModelImportsGuard } from './scripts/cad-model-imports-guard/cad-model-imports-guard.mjs'
 
 export default tseslint.config(
   js.configs.recommended,
@@ -90,7 +90,7 @@ export default tseslint.config(
     },
   },
   // barocss/cad#906: enforce curated `@barocss/cad-model` domain entrypoints for all new imports in `apps/*`
-  // while grandfathering legacy deep imports tracked in `packages/barocss-cad-model/scripts/deep-imports-ratchet.json`.
+  // while grandfathering legacy deep imports tracked in `scripts/cad-model-imports-guard/deep-imports-ratchet.json`.
   {
     files: ['apps/**/*.{ts,tsx,js,mjs,cjs}'],
     plugins: {
