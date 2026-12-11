@@ -2,7 +2,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use tauri::{Manager, RunEvent};
 
 const DEFAULT_DAEMON_PORT: u16 = 52023;
 const ALLOWED_CAD_EXTENSIONS: &[&str] = &[
@@ -35,6 +37,80 @@ struct SecretVaultState {
     entries: Mutex<HashMap<String, String>>,
 }
 
+#[derive(Default)]
+struct SidecarState {
+    child: Mutex<Option<Child>>,
+}
+
+impl SidecarState {
+    fn stop(&self) {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
+fn daemon_port() -> u16 {
+    std::env::var("BAROCSS_DESKTOP_DAEMON_PORT")
+        .ok()
+        .and_then(|v| v.parse::<u16>().ok())
+        .unwrap_or(DEFAULT_DAEMON_PORT)
+}
+
+/// Augment PATH on Unix so GUI-launched apps (Finder / Dock / AppImage) still find Node.js
+/// installed via Homebrew, Volta, fnm, asdf, or /usr/local/bin.
+fn augmented_node_path() -> String {
+    let existing = std::env::var("PATH").unwrap_or_default();
+    if cfg!(windows) {
+        return existing;
+    }
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut parts: Vec<String> = Vec::new();
+    if !home.is_empty() {
+        parts.push(format!("{home}/.volta/bin"));
+        parts.push(format!("{home}/.fnm/current/bin"));
+        parts.push(format!("{home}/.asdf/shims"));
+        parts.push(format!("{home}/.local/bin"));
+    }
+    parts.push("/opt/homebrew/bin".to_string());
+    parts.push("/usr/local/bin".to_string());
+    parts.push("/opt/local/bin".to_string());
+    if !existing.is_empty() {
+        parts.push(existing);
+    }
+    parts.join(":")
+}
+
+fn resolve_sidecar_executable() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?;
+    let name = if cfg!(windows) {
+        "barocss-cad-daemon.exe"
+    } else {
+        "barocss-cad-daemon"
+    };
+    let candidate = dir.join(name);
+    if candidate.is_file() {
+        Some(candidate)
+    } else {
+        None
+    }
+}
+
+fn spawn_bundled_sidecar() -> Option<Child> {
+    let sidecar_path = resolve_sidecar_executable()?;
+    let mut cmd = Command::new(&sidecar_path);
+    cmd.env("BAROCSS_DESKTOP_DAEMON_PORT", daemon_port().to_string())
+        .env("PATH", augmented_node_path())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    cmd.spawn().ok()
+}
+
 fn is_allowed_cad_path(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
@@ -54,10 +130,7 @@ fn discovery_file_path() -> PathBuf {
 
 #[tauri::command]
 fn get_desktop_runtime_info() -> DesktopRuntimeInfo {
-    let port = std::env::var("BAROCSS_DESKTOP_DAEMON_PORT")
-        .ok()
-        .and_then(|v| v.parse::<u16>().ok())
-        .unwrap_or(DEFAULT_DAEMON_PORT);
+    let port = daemon_port();
     DesktopRuntimeInfo {
         app_name: "BaroCSS CAD".to_string(),
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -147,11 +220,20 @@ fn load_provider_secret(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(SecretVaultState::default())
+        .manage(SidecarState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
+        .setup(|app| {
+            if let Some(child) = spawn_bundled_sidecar() {
+                if let Ok(mut guard) = app.state::<SidecarState>().child.lock() {
+                    *guard = Some(child);
+                }
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
             read_local_cad_file,
@@ -159,8 +241,14 @@ pub fn run() {
             store_provider_secret,
             load_provider_secret,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running BaroCSS CAD desktop application");
+        .build(tauri::generate_context!())
+        .expect("error while building BaroCSS CAD desktop application");
+
+    app.run(|app_handle, event| {
+        if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
+            app_handle.state::<SidecarState>().stop();
+        }
+    });
 }
 
 #[cfg(test)]
@@ -206,5 +294,14 @@ mod tests {
         assert!(info.supported_extensions.iter().any(|ext| ext == "bcad"));
         assert!(info.supported_extensions.iter().any(|ext| ext == "iges"));
         assert!(info.supported_extensions.iter().any(|ext| ext == "pdf"));
+    }
+
+    #[test]
+    fn augmented_path_preserves_homebrew_and_existing_entries() {
+        let path = augmented_node_path();
+        if !cfg!(windows) {
+            assert!(path.contains("/opt/homebrew/bin"));
+            assert!(path.contains("/usr/local/bin"));
+        }
     }
 }
