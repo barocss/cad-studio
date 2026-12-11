@@ -38,7 +38,7 @@ export function StudioLeftPanel({ c }: { c: StudioSessionController }) {
     parameterActions, drivenState, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven, editChangeDiff,
     versionsVisible, project, makeVersion, compareBase, setCompareBase,
     evaluateVersion, checkpointReview, versionActions, cancelLocalCandidateReview, hideCandidatePreview,
-    candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports,
+    candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteSelection,
   } = c;
 
   const instances = doc.instances;
@@ -141,7 +141,8 @@ export function StudioLeftPanel({ c }: { c: StudioSessionController }) {
                 rememberFocus: workspaceModeExit.rememberFocus,
                 editRepair,
                 editFeature: browserActions.editFeature,
-                openBodyMenu: (event, bodyIndex, title) => setMenu({ at: { x: event.clientX, y: event.clientY }, selection: { faces: [], edges: [], bodies: [bodyIndex] }, title }),
+                deleteSelection,
+                openBodyMenu: (event, bodyIndices, title) => setMenu({ at: { x: event.clientX, y: event.clientY }, selection: { faces: [], edges: [], bodies: [...bodyIndices] }, title }),
               },
             },
             sketches: { indices: freeSketches, selected: selection.sketches, highlightedIndices: highlightedReaders?.nodeIndices, onPick: pickProfile },

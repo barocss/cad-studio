@@ -46,6 +46,7 @@ import {
 } from './slicerHandoff';
 import { writeDocumentFile } from './documentFile';
 import { formatByteSize, formatStepExportToast } from './exportToastFormat';
+import { buildSelectedBodiesStepDoc } from '../app/multiBodyActions';
 
 export interface ModelExportContext {
   doc: StudioDoc;
@@ -72,6 +73,8 @@ export interface ModelExportOptions {
   slicerUriLauncher?: (uri: string) => void;
   /** Optional user-defined printers for bed centering in 3MF exports. */
   customPrinters?: readonly PrinterProfile[];
+  /** Currently selected root body indices (for multi-select STL/STEP export). */
+  selectedBodyIndices?: readonly number[];
 }
 
 function currentStepOwner(s: { model: ModelExportContext; fileName: string; current: ModelExportOptions['current'] }) {
@@ -113,7 +116,7 @@ const THREE_MF_NOT_WRITTEN_ERROR: {
 };
 const THREE_MF_CANCELLED = { kind: 'cancelled' as const };
 
-export function useModelExports({ model, engine, fileName, current, onNotice, captureThumbnail, slicerUriLauncher, customPrinters }: ModelExportOptions) {
+export function useModelExports({ model, engine, fileName, current, onNotice, captureThumbnail, slicerUriLauncher, customPrinters, selectedBodyIndices = [] }: ModelExportOptions) {
   const { doc, evaluated, bodies, fresh, busy, massReady, instanceBodies } = model;
   const customPrintersRef = useRef(customPrinters);
   customPrintersRef.current = customPrinters;
@@ -185,8 +188,17 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       return next;
     });
   };
-  const effectiveStlTarget: StlExportTargetScope = stlTarget.startsWith('body:') && !bodies.some(b => `body:${b.key}` === stlTarget) ? 'all' : stlTarget;
+  const validSelectedIndices = selectedBodyIndices.filter(i => Number.isInteger(i) && i >= 0 && i < bodies.length);
+  const selectedBodiesList = validSelectedIndices.map(i => bodies[i]);
+  const effectiveStlTarget: StlExportTargetScope = stlTarget === 'selected' && selectedBodiesList.length === 0
+    ? 'all'
+    : stlTarget.startsWith('body:') && !bodies.some(b => `body:${b.key}` === stlTarget)
+      ? 'all'
+      : stlTarget;
   const stlTargetOptions: readonly { readonly value: StlExportTargetScope; readonly label: string }[] = [
+    ...(selectedBodiesList.length > 0
+      ? [{ value: 'selected' as const, label: `Selected bodies (${selectedBodiesList.length})` }]
+      : []),
     { value: 'all', label: `All root bodies (${bodies.length})` },
     { value: 'visible', label: `Visible root bodies (${bodies.filter(body => !lookOf(doc, body).hidden).length})` },
     ...(bodies.length > 1
@@ -196,13 +208,17 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         }))
       : []),
   ];
-  const stlSelectedBodies = effectiveStlTarget === 'visible'
-    ? bodies.filter(body => !lookOf(doc, body).hidden)
-    : effectiveStlTarget.startsWith('body:')
-      ? bodies.filter(body => `body:${body.key}` === effectiveStlTarget)
-      : bodies;
+  const stlSelectedBodies = effectiveStlTarget === 'selected'
+    ? selectedBodiesList
+    : effectiveStlTarget === 'visible'
+      ? bodies.filter(body => !lookOf(doc, body).hidden)
+      : effectiveStlTarget.startsWith('body:')
+        ? bodies.filter(body => `body:${body.key}` === effectiveStlTarget)
+        : bodies;
   const stlOmittedHiddenCount = effectiveStlTarget === 'visible' ? bodies.filter(body => !!lookOf(doc, body).hidden).length : 0;
-  const stlOmittedUnselectedCount = effectiveStlTarget.startsWith('body:') ? Math.max(0, bodies.length - stlSelectedBodies.length) : 0;
+  const stlOmittedUnselectedCount = (effectiveStlTarget === 'selected' || effectiveStlTarget.startsWith('body:'))
+    ? Math.max(0, bodies.length - stlSelectedBodies.length)
+    : 0;
   const stlTargetLabel = stlTargetOptions.find(opt => opt.value === effectiveStlTarget)?.label ?? 'All root bodies';
   const stlHasPlacedParts = model.shown.instances?.some(i => !i.hidden) ?? false;
   const stlPlacedHint = stlQuality === 'automatic' ? stlPlacedLoss : 'Draft, Standard and Fine require no visible placed parts.';
@@ -220,16 +236,45 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   });
   const stlGeneration = useRef(0), stlPending = useRef(false), stlCancelButton = useRef<HTMLButtonElement>(null);
   const cancelStlExport = () => { stlGeneration.current++; stlPending.current = false; setStlBusy(false); setStlAsk(false); };
-  const askStlExport = () => {
+  const openStlExport = (initialTarget: StlExportTargetScope = 'all') => {
     stlGeneration.current++;
     stlPending.current = false;
     setStlBusy(false);
     setStlQuality('automatic');
     setStlFormat('binary');
-    setStlTarget('all');
+    setStlTarget(initialTarget);
     setStlUnit('mm');
     setStlOrientToBed(Boolean(doc.print || bodies.some(b => !!lookOf(doc, b).printFace)));
     setStlAsk(true);
+  };
+  const askStlExport = () => openStlExport('all');
+  const askSelectedStlExport = () => openStlExport('selected');
+  const exportSelectedBodiesStep = async (indices: readonly number[]) => {
+    const valid = indices.filter(i => Number.isInteger(i) && i >= 0 && i < bodies.length);
+    if (!valid.length) return;
+    if (!fresh || busy) {
+      onNotice({ title: 'STEP not prepared', hint: 'Wait for the current design to finish evaluating.', detail: '' });
+      return;
+    }
+    try {
+      const scopedDoc = buildSelectedBodiesStepDoc(model.shown, evaluated, bodies, valid);
+      const exportName = `${fileName}-selected`;
+      const result = await engine.step(scopedDoc, exportName, lastStepMeshes(), 'visible');
+      if ('error' in result) {
+        onNotice({ title: 'Could not write STEP', hint: result.error, detail: '' });
+        return;
+      }
+      const bytes = new TextEncoder().encode(result.text);
+      downloadBytes(bytes, `${exportName}.step`, 'model/step');
+      onNotice(formatStepExportToast({
+        fileName: `${exportName}.step`,
+        bytes: bytes.byteLength,
+        solidCount: valid.length,
+        draftWarning: draftWarning(scopedDoc),
+      }));
+    } catch (error) {
+      onNotice({ title: 'Could not write STEP', hint: error instanceof Error ? error.message : String(error), detail: '' });
+    }
   };
   const exportStepFile = async (choice?: StepMeshes, rootScope: StudioStepRootScope = 'all') => {
     copyControl.current?.cancel();
@@ -676,13 +721,13 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     setStlOrientToBed(orient);
   };
   const changeStlTarget = (value: string) => {
-    if (value === 'all' || value === 'visible' || value.startsWith('body:')) { stlGeneration.current++; setStlTarget(value as StlExportTargetScope); }
+    if (value === 'all' || value === 'visible' || value === 'selected' || value.startsWith('body:')) { stlGeneration.current++; setStlTarget(value as StlExportTargetScope); }
   };
   const changeStlUnit = (value: string) => {
     if (value === 'mm' || value === 'm' || value === 'in') { stlGeneration.current++; setStlUnit(value); }
   };
   return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
-    askStlExport, cancelStlExport, exportStepFile, exportStl, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy,
+    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
     editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || editableStepSourceShape(doc)
       ? { run: reviewEditableCopy, disabled: busy || !fresh || editablePreview?.stage === 'checking' } : undefined };

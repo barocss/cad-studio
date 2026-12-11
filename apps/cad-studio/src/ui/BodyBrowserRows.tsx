@@ -1,9 +1,18 @@
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction, type MouseEvent, type PointerEventHandler } from 'react';
+import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type PointerEventHandler } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { featureLabel } from '@barocss/cad-model/engine/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { selectedBodies, refOf, type Selection } from '@barocss/cad-model/app/commands';
 import { bodyName, bodySteps, lastFeature, lookOf, withLook } from '@barocss/cad-model/app/bodies';
+import { ToolIconButton } from '@/components/ui/tool-button';
+import {
+  applyBulkBodyLock,
+  applyBulkBodyVisibility,
+  isBodyLocked,
+  resolveTreeBodyClickSelection,
+  resolveTreeBodyContextSelection,
+  withBodyLocked,
+} from '../app/multiBodyActions';
 import { emptySel } from '../app/studioConstants';
 import { useOptionalSelectionSelector } from '../state/store';
 import { iconFor } from './featureIcon';
@@ -17,7 +26,8 @@ export interface BodyBrowserRowsProps {
   rows: { expanded: string[]; setExpanded: Dispatch<SetStateAction<string[]>>; renaming: string | null; setRenaming: Dispatch<SetStateAction<string | null>>; editNode: number | null; setRowHover: Dispatch<SetStateAction<number | null>>; highlightedNodes?: readonly number[] };
   changes: { commit(next: StudioDoc): boolean; commitVisibility(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setDirectSel: Dispatch<SetStateAction<string[]>>; setInstanceSel: Dispatch<SetStateAction<string[]>>;
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>): void;
-    openBodyMenu?(event: MouseEvent<HTMLButtonElement>, bodyIndex: number, title: string): void;
+    openBodyMenu?(event: MouseEvent<HTMLButtonElement>, bodyIndices: readonly number[], title: string): void;
+    deleteSelection?(): void;
     rememberFocus: PointerEventHandler<HTMLButtonElement>; editRepair(index: number): Promise<void> };
 }
 /**
@@ -46,7 +56,9 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     </span>;
   };
   const expandedSet = useMemo(() => new Set(expanded), [expanded]);
-  const selectedSet = useMemo(() => new Set(selectedBodies(selection)), [selection]);
+  const selectedList = useMemo(() => selectedBodies(selection), [selection]);
+  const selectedSet = useMemo(() => new Set(selectedList), [selectedList]);
+  const anchorIndexRef = useRef<number | null>(null);
   const highlightedNodeSet = useMemo(() => new Set(highlightedNodes ?? []), [highlightedNodes]);
   const stepsOf = useCallback((i: number) => bodySteps(evaluated.nodes, refOf(bodies[i]).node), [evaluated.nodes, bodies]);
   const setOpen = useCallback((key: string, open: boolean) => setExpanded(x => open ? (x.includes(key) ? x : [...x, key]) : x.filter(k => k !== key)), [setExpanded]);
@@ -72,21 +84,58 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? `${staleName} — Evaluating the part: this is the body before the change` : `${staleName} — The part did not evaluate: this is the last good body`}>
         <span className="ol-eye" /><span className="ol-swatch" /><span className="ol"><span className="ol-label">{staleName}</span></span></div>;
     }
-    const sel = selectedSet.has(i), look = lookOf(doc, b);
-    const pick = (e: React.MouseEvent) => { setDirectSel([]); setInstanceSel([]); setSelection(prev => {
-      const list = selectedBodies(prev); return e.shiftKey ? { faces: [], edges: [], bodies: list.includes(i) ? list.filter(x => x !== i) : [...list, i] } : { faces: [], edges: [], bodies: [i] };
-    }); };
+    const sel = selectedSet.has(i), look = lookOf(doc, b), locked = isBodyLocked(doc, b);
+    const pick = (e: React.MouseEvent) => {
+      setDirectSel([]);
+      setInstanceSel([]);
+      const nextBodies = resolveTreeBodyClickSelection(
+        selectedBodies(selection),
+        i,
+        bodies.length,
+        { shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey },
+        anchorIndexRef.current,
+      );
+      if (!e.shiftKey) anchorIndexRef.current = i;
+      setSelection({ faces: [], edges: [], bodies: [...nextBodies] });
+    };
     const steps = bodySteps(evaluated.nodes, refOf(b).node), open = expandedSet.has(b.key);
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
     const name = bodyName(doc, b), last = lastFeature(doc, b);
     const fullLabel = last ? `${name} · ${last}` : name;
     const opacityPct = look.opacity !== undefined && look.opacity < 1 ? Math.round(look.opacity * 100) : null;
-    return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '')} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
+    const toggleVisibility = () => {
+      const nextHidden = !look.hidden;
+      const targets = sel && selectedList.length > 1 ? selectedList : [i];
+      const nextDoc = targets.length > 1
+        ? applyBulkBodyVisibility(doc, bodies, targets, nextHidden)
+        : withLook(doc, b, { hidden: nextHidden });
+      if (!commitVisibility(nextDoc)) return;
+      if (nextHidden) setSelection(emptySel);
+    };
+    const toggleLock = () => {
+      const nextLocked = !locked;
+      const targets = sel && selectedList.length > 1 ? selectedList : [i];
+      const nextDoc = targets.length > 1
+        ? applyBulkBodyLock(doc, bodies, targets, nextLocked)
+        : withBodyLocked(doc, b, nextLocked);
+      commit(nextDoc);
+    };
+    return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
       <button className="ol-caret" aria-label={open ? 'Hide its features' : 'Show its features'} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
       <button className="ol-eye" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? 'Show' : 'Hide'}
-        onClick={() => { if (!commitVisibility(withLook(doc, b, { hidden: !look.hidden }))) return; if (!look.hidden) setSelection(emptySel); }}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
+        onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
       <button className={'ol-eye' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? 'Disable ghost' : 'Ghost pass-through'}
         onClick={() => commitVisibility(withLook(doc, b, { ghost: !look.ghost }))}><Icon name="ghost" small /></button>
+      <ToolIconButton
+        size="tiny"
+        className={'ol-eye' + (locked ? ' on' : '')}
+        aria-label={locked ? `Unlock ${name}` : `Lock ${name}`}
+        aria-pressed={locked}
+        data-tip={locked ? 'Unlock body' : 'Lock body'}
+        onClick={toggleLock}
+      >
+        <Icon name={locked ? 'lock' : 'lock_open'} small />
+      </ToolIconButton>
       <span className="ol-swatch" style={look.color ? { background: look.color } : undefined} />
       {renaming === b.key
         ? <input className="ol-name-edit" autoFocus defaultValue={name} aria-label="Body name"
@@ -97,9 +146,11 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             e.stopPropagation();
             setDirectSel([]);
             setInstanceSel([]);
-            setSelection({ faces: [], edges: [], bodies: [i] });
-            openBodyMenu(e, i, name.toUpperCase());
-          } : undefined} title={`${fullLabel} — Double-click to rename`}>
+            const targetBodies = resolveTreeBodyContextSelection(selectedBodies(selection), i);
+            setSelection({ faces: [], edges: [], bodies: [...targetBodies] });
+            const menuTitle = targetBodies.length > 1 ? `${targetBodies.length} BODIES` : name.toUpperCase();
+            openBodyMenu(e, targetBodies, menuTitle);
+          } : undefined} title={`${fullLabel}${locked ? ' [locked]' : ''} — Click to select, Shift/Cmd-click for multi-select, double-click to rename`}>
           <span className="ol-label">{name}{last ? <span className="muted"> · {last}</span> : null}</span></button>}
       {opacityPct !== null && <span className="ol-opacity" title="Body opacity">{opacityPct}%</span>}
       {meshBadges(i, b, steps)}

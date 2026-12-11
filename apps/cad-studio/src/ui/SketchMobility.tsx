@@ -1,14 +1,25 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
 import { outlineMobility } from '@barocss/cad-model/sketch/mobility';
 import { isSettled, samePick, type SketchPick } from '@barocss/cad-model/sketch/rules';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import { pointMotionLabel } from '../sketch/pointMotionLabel';
 import { inspectConstraint, keepsDimensionDraft, type ConstraintInspection, type ConstraintInspectionStore } from '../sketch/constraintInspection';
+import type { SketchMobilitySnapshot } from '../sketch/sketchDofReport';
 
-export function SketchMobility({ owner, inspection, onDimEdit }: {
+/** Compute first-order mobility snapshot for a settled non-construction sketch outline. */
+export function computeSketchMobility(
+  shape: SketchShape | null,
+  associated: boolean,
+): SketchMobilitySnapshot | null {
+  if (!isSettled(shape) || shape.construction || associated) return null;
+  return outlineMobility(shape);
+}
+
+export function SketchMobility({ owner, inspection, onDimEdit, onFocusEntity }: {
   owner: SketchState;
   inspection: ConstraintInspectionStore;
   onDimEdit(key: string | null): void;
+  onFocusEntity?(entity: SketchPick): void;
 }) {
   const [open, setOpen] = useState(false);
   const shape = owner.shape;
@@ -35,12 +46,14 @@ export function SketchMobility({ owner, inspection, onDimEdit }: {
     const direction = kind === 'point' ? pointMotionLabel(result?.directions.find(item => item.point === i)?.motion ?? null)
       : kind === 'circle' ? pointMotionLabel(result?.circleDirections?.find(item => item.circle === i)?.motion ?? null) : undefined;
     return <li key={kind + i} tabIndex={0} aria-label={`Locally movable ${kind === 'circle' ? 'circle centre' : kind} ${i + 1}`} aria-description={direction}
+      onClick={() => onFocusEntity?.(entity)}
       onPointerMove={() => enter(entity, 'pointer')} onPointerLeave={() => leave(entity, 'pointer')}
       onFocus={() => enter(entity, 'focus')} onBlur={() => leave(entity, 'focus')}
       onKeyDown={event => {
         if (event.key !== 'Enter' && event.key !== ' ') return;
         event.preventDefault();
         event.stopPropagation();
+        onFocusEntity?.(entity);
       }}>{kind === 'point' ? 'Point' : kind === 'circle' ? 'Circle centre' : 'Edge'} {i + 1}{kind !== 'edge' && <span className="sk-mobility-direction">{direction}</span>}</li>;
   };
 

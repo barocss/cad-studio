@@ -46,7 +46,9 @@ import { SketchOutlineTranslation } from './SketchOutlineTranslation';
 import { SketchOutlineMirror } from './SketchOutlineMirror';
 import { SketchOutlineRotation } from './SketchOutlineRotation';
 import { SketchTextSection } from './SketchTextSection';
-import { SketchMobility } from './SketchMobility';
+import { computeSketchMobility, SketchMobility } from './SketchMobility';
+import { SketchDofDrawer } from './SketchDofDrawer';
+import { buildSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
 import type { ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls';
 import { CONTROL, FIELD, NUM } from './panelStyles';
@@ -64,13 +66,15 @@ const NONE: SketchPick[] = [];
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export function SketchPanel({ sketch, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onDrivingDimension, onPlace, onUi, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export function SketchPanel({ sketch, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
   onDrivingDimension?(source: Polygon, field: 'lengths' | 'radii', edge: number, value: number): boolean;
   /** Sets the picked outline entities, active region selection, or the dimension being edited in the viewport. */
   onUi?(patch: Pick<SketchState, 'picked' | 'editDim' | 'selectedRegionIds'>): void;
+  /** Selects a diagnostic sketch entity and smoothly zooms/frames it in the sketch viewport. */
+  onFocusEntity?(item: SketchDofItem): void;
   /** Independently owned outline/offset tools, composed without forwarding their actions. */
   outlineTools?: ReactNode;
   /** B1: Make band from the picked shapes (offset, width mm; no width: filled), edit the band's offset / width (`width: null`: filled), remove it (the sources stay construction). */
@@ -398,6 +402,20 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
       return null;
     }
   }, [s]);
+  const mobilitySnapshot = useMemo(
+    () => computeSketchMobility(s, Boolean(sketch.association)),
+    [s, sketch.association],
+  );
+  const dofReport = useMemo(
+    () => buildSketchDofReport({
+      shape: s,
+      solved,
+      gcsDiagnostics,
+      mobility: mobilitySnapshot,
+      conflictIds,
+    }),
+    [s, solved, gcsDiagnostics, mobilitySnapshot, conflictIds],
+  );
   const status = sketchStatus(s, solved, sketch.tool, constraintDocument.parameters);
   const profileSummary = useMemo(
     () => sketchProfileSummary(sketch, solved, constraintDocument.parameters),
@@ -497,6 +515,20 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
           </span>
         )}
       </div>
+      {dofReport && (
+        <SketchDofDrawer
+          sketch={sketch}
+          report={dofReport}
+          inspection={constraintInspection}
+          onFocusItem={item => {
+            if (onFocusEntity) {
+              onFocusEntity(item);
+            } else if (item.pick) {
+              onUi?.({ picked: [item.pick] });
+            }
+          }}
+        />
+      )}
       {sketch.associationDetached && <p role="status">Link detached by a geometry or plane edit. This profile is now a snapshot.</p>}
       {onPlace && (() => {
         const anchor = sketch.anchor ?? { kind: 'xy' as const, offset: 0 };
@@ -631,7 +663,22 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         ...(conflictIds?.length ? { conflictIds } : {}),
       }} />}
       {s && <SketchMobility owner={sketch} inspection={constraintInspection}
-        onDimEdit={editDim => onUi?.({ editDim })} />}
+        onDimEdit={editDim => onUi?.({ editDim })}
+        onFocusEntity={entity => {
+          const itemKind: SketchDofItem['kind'] = entity.kind === 'point' || entity.kind === 'edge' || entity.kind === 'circle'
+            ? entity.kind
+            : 'circle';
+          const item: SketchDofItem = {
+            id: `${itemKind}:${entity.i}`,
+            kind: itemKind,
+            label: `${itemKind === 'point' ? 'Point P' : itemKind === 'circle' ? 'Circle ' : 'Edge '}${entity.i + 1}`,
+            detail: 'movable',
+            pick: entity,
+            bounds: sketchEntityZoomBounds(s, entity) ?? undefined,
+          };
+          if (onFocusEntity) onFocusEntity(item);
+          else onUi?.({ picked: [entity] });
+        }} />}
       {s?.kind === 'rectangle' && (() => {
         const x0 = Math.min(s.a[0], s.b[0]), y0 = Math.min(s.a[1], s.b[1]), w = Math.abs(s.b[0] - s.a[0]), h = Math.abs(s.b[1] - s.a[1]);
         const put = (nx: number, ny: number, nw: number, nh: number) => onShape({ ...s, a: [nx, ny], b: [nx + nw, ny + nh] });

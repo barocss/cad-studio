@@ -17,10 +17,11 @@ import { inertiaAbout, sig3 } from '@barocss/cad-model/app/mass';
 import { measureItem } from '@barocss/cad-model/app/measure';
 import { bodyBounds, nativeBoundsOf } from '@barocss/cad-model/engine/bounds';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
-import { briefMaterial } from '@barocss/cad-model/chat/brief';
 import { fastenerName, fastenerThread } from '@barocss/cad-model/app/fasteners';
 import { fastenerSizesOf } from '@barocss/cad-model/engine/fastenerSizeRows';
 import { emptySel } from '../app/studioConstants';
+import { isBodyLocked, withBodyLocked } from '../app/multiBodyActions';
+import { MultiBodyInspector } from './MultiBodyInspector';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
@@ -38,7 +39,7 @@ interface SelectionInspectorProps {
   selection: Selection;
   materialSettings: { material: string; setMaterial: Dispatch<SetStateAction<string>> };
   display: { showBox: boolean; setShowBox: Dispatch<SetStateAction<boolean>>; inertiaAt: 'centre' | 'origin'; setInertiaAt: Dispatch<SetStateAction<'centre' | 'origin'>> };
-  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void } };
+  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void };
   /** 3MF / print placement grouping mode; defaults to component group when omitted. */
   printObjectsMode?: 'body' | 'component';
   children: ReactNode;
@@ -140,7 +141,8 @@ export function SelectionInspector({ model, selection, materialSettings, display
   const faceGeometry = sel1?.kind === 'face' && sel1.face ? selectedFaceGeometry(sel1.face, fresh) : null;
   const { length: faces } = selection.faces;
   const { length: edges } = selection.edges;
-  const selBodies = selectedBodies(selection).map(i => bodies[i]).filter(Boolean);
+  const selBodyIndices = selectedBodies(selection).filter(i => Boolean(bodies[i]));
+  const selBodies = selBodyIndices.map(i => bodies[i]);
   const vertexBody = selection.vertices?.[0] ? bodies[selection.vertices[0].body] : undefined;
   const scanCloudBody = vertexBody?.family === 'point-cloud' ? vertexBody : undefined;
   const singlePointCloud = bodies.length === 1 && bodies[0].family === 'point-cloud' ? bodies[0] : undefined;
@@ -266,8 +268,21 @@ export function SelectionInspector({ model, selection, materialSettings, display
               {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>Bounds <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ' (mesh)' : ''}</b></div>}
             </div>;
           })()}
-          {selBodies.slice(0, 1).map(b => {
-            const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), area = b.area ?? b.mesh.faces.reduce((t, f) => t + f.area, 0);
+          {selBodies.length > 1 ? (
+            <MultiBodyInspector
+              doc={doc}
+              bodies={bodies}
+              selectedIndices={selBodyIndices}
+              defaultMaterialId={material}
+              materials={MATERIALS}
+              commit={commit}
+              setSelection={setSelection}
+              onDeleteSelected={changes.deleteSelection}
+              onExportSelectedStep={changes.exportSelectedStep}
+              onExportSelectedStl={changes.exportSelectedStl}
+            />
+          ) : selBodies.slice(0, 1).map(b => {
+            const bb = bodyBounds(b), { min, max } = bb, look = lookOf(doc, b), locked = isBodyLocked(doc, b), area = b.area ?? b.mesh.faces.reduce((t, f) => t + f.area, 0);
             if (b.family === 'point-cloud') {
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
               const pcUnits = bodyUnitProvenance(doc, b), pcRef = b.ref ? `n${b.ref.node}.${b.ref.side}` : b.key;
@@ -350,6 +365,19 @@ export function SelectionInspector({ model, selection, materialSettings, display
                       />
                       <span>Ghost</span>
                     </label>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant={locked ? 'secondary' : 'outline'}
+                      className="h-6 px-2 text-[11px]"
+                      aria-label={locked ? 'Unlock body' : 'Lock body'}
+                      aria-pressed={locked}
+                      data-body-lock-toggle
+                      onClick={() => commit(withBodyLocked(doc, b, !locked))}
+                    >
+                      <Icon name={locked ? 'lock' : 'lock_open'} small />
+                      {locked ? 'Locked' : 'Lock'}
+                    </Button>
                     <label className={'insp-toggle-pill' + (showBox ? ' on' : '')} title="Show enclosing bounding box">
                       <input
                         type="checkbox"

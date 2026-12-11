@@ -5,7 +5,7 @@ import { MM_PER_INCH } from '@barocss/cad-model/doc';
 export type StlQualityPreset = 'automatic' | '8' | '16' | '32';
 export type StlExportFormat = 'binary' | 'ascii-named-faces';
 export type StlExportUnit = 'mm' | 'm' | 'in';
-export type StlExportTargetScope = 'all' | 'visible' | `body:${string}`;
+export type StlExportTargetScope = 'all' | 'visible' | 'selected' | `body:${string}`;
 
 export const STL_EXPORT_UNITS: readonly { readonly value: StlExportUnit; readonly label: string; readonly scale: number }[] = [
   { value: 'mm', label: 'Millimetres (mm)', scale: 1 },

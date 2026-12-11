@@ -1,0 +1,439 @@
+import type {
+  GcsSketchDiagnostics,
+  GcsVertexFreedom,
+  SketchPick,
+  SketchShape,
+  SolveResult,
+} from '@barocss/cad-model/sketch';
+
+export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
+
+export interface SketchMobilitySnapshot {
+  readonly points: readonly number[];
+  readonly edges: readonly number[];
+  readonly directions: readonly { readonly point: number; readonly motion: SketchPointMotionLike | null }[];
+  readonly circleDirections?: readonly { readonly circle: number; readonly motion: SketchPointMotionLike | null }[];
+}
+
+export type SketchPointMotionLike =
+  | { readonly dimension: 0 }
+  | { readonly dimension: 1; readonly direction: readonly [number, number] }
+  | { readonly dimension: 2 };
+
+export type SketchZoomBounds2D = readonly [readonly [number, number], readonly [number, number]];
+
+export interface SketchDofItem {
+  readonly id: string;
+  readonly kind: 'point' | 'edge' | 'circle' | 'conflict';
+  readonly label: string;
+  readonly detail: string;
+  readonly pick?: SketchPick;
+  readonly constraintId?: string;
+  readonly bounds?: SketchZoomBounds2D;
+}
+
+export interface SketchDofReport {
+  readonly status: SketchDofStatus;
+  readonly dof: number;
+  readonly redundantCount: number;
+  readonly summaryLabel: string;
+  readonly items: readonly SketchDofItem[];
+  readonly conflictIds: readonly string[];
+}
+
+export interface BuildSketchDofReportInput {
+  readonly shape: SketchShape | null;
+  readonly solved: SolveResult | null;
+  readonly gcsDiagnostics?: GcsSketchDiagnostics | null;
+  readonly mobility?: SketchMobilitySnapshot | null;
+  readonly conflictIds?: readonly string[];
+}
+
+const DEFAULT_MIN_ZOOM_SPAN_MM = 24;
+const EDGE_ZOOM_PADDING_FACTOR = 1.8;
+const CIRCLE_ZOOM_PADDING_FACTOR = 1.6;
+const AXIS_ALIGNMENT_TOL = 0.15;
+
+const EMPTY_ITEMS: readonly SketchDofItem[] = Object.freeze([]);
+const EMPTY_STRINGS: readonly string[] = Object.freeze([]);
+
+function formatDirectionVec(dx: number, dy: number): string {
+  if (Math.abs(dy) < AXIS_ALIGNMENT_TOL) return 'slides along X';
+  if (Math.abs(dx) < AXIS_ALIGNMENT_TOL) return 'slides along Y';
+  const deg = Math.round((Math.atan2(dy, dx) * 180) / Math.PI);
+  return `slides along ${deg}°`;
+}
+
+export function formatVertexFreedomDetail(vertex: GcsVertexFreedom): string {
+  if (vertex.freeDof >= 2) return '2 DOF (free X/Y)';
+  if (vertex.freeDof === 1 && vertex.freeDirections.length > 0) {
+    const [dx, dy] = vertex.freeDirections[0];
+    return `1 DOF (${formatDirectionVec(dx, dy)})`;
+  }
+  return '1 DOF';
+}
+
+function formatMotionDetail(motion: SketchPointMotionLike | null | undefined): string {
+  if (!motion || motion.dimension === 0) return 'movable';
+  if (motion.dimension === 2) return '2 DOF (free X/Y)';
+  const [dx, dy] = motion.direction;
+  return `1 DOF (${formatDirectionVec(dx, dy)})`;
+}
+
+function expandZoomBox(
+  minX: number,
+  minY: number,
+  maxX: number,
+  maxY: number,
+  minSpanMm: number,
+  paddingFactor: number,
+): SketchZoomBounds2D | null {
+  if (![minX, minY, maxX, maxY].every(Number.isFinite)) return null;
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const rawW = Math.max(0, maxX - minX);
+  const rawH = Math.max(0, maxY - minY);
+  const halfW = Math.max(minSpanMm / 2, (rawW * paddingFactor) / 2);
+  const halfH = Math.max(minSpanMm / 2, (rawH * paddingFactor) / 2);
+  return Object.freeze([
+    Object.freeze([cx - halfW, cy - halfH] as const),
+    Object.freeze([cx + halfW, cy + halfH] as const),
+  ] as const);
+}
+
+/** Compute a padded 2D sketch-plane zoom box around a sketch pick (point, edge, or circle). */
+export function sketchEntityZoomBounds(
+  shape: SketchShape | null,
+  pick: SketchPick,
+  minSpanMm = DEFAULT_MIN_ZOOM_SPAN_MM,
+): SketchZoomBounds2D | null {
+  if (!shape) return null;
+  if (shape.kind === 'polygon') {
+    const pts = shape.points;
+    if (pick.kind === 'point') {
+      const p = pts[pick.i];
+      if (!p) return null;
+      return expandZoomBox(p[0], p[1], p[0], p[1], minSpanMm, 1);
+    }
+    if (pick.kind === 'edge') {
+      const a = pts[pick.i];
+      const b = pts[(pick.i + 1) % pts.length];
+      if (!a || !b) return null;
+      return expandZoomBox(
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        Math.max(a[0], b[0]),
+        Math.max(a[1], b[1]),
+        minSpanMm,
+        EDGE_ZOOM_PADDING_FACTOR,
+      );
+    }
+    if (pick.kind === 'circle') {
+      const circle = shape.circles?.[pick.i];
+      if (!circle) return null;
+      return expandZoomBox(
+        circle.c[0] - circle.r,
+        circle.c[1] - circle.r,
+        circle.c[0] + circle.r,
+        circle.c[1] + circle.r,
+        minSpanMm,
+        CIRCLE_ZOOM_PADDING_FACTOR,
+      );
+    }
+    return null;
+  }
+  if (shape.kind === 'rectangle') {
+    const x0 = Math.min(shape.a[0], shape.b[0]);
+    const x1 = Math.max(shape.a[0], shape.b[0]);
+    const y0 = Math.min(shape.a[1], shape.b[1]);
+    const y1 = Math.max(shape.a[1], shape.b[1]);
+    const corners: readonly (readonly [number, number])[] = [
+      [x0, y0],
+      [x1, y0],
+      [x1, y1],
+      [x0, y1],
+    ];
+    if (pick.kind === 'point') {
+      const p = corners[pick.i];
+      if (!p) return expandZoomBox(x0, y0, x1, y1, minSpanMm, CIRCLE_ZOOM_PADDING_FACTOR);
+      return expandZoomBox(p[0], p[1], p[0], p[1], minSpanMm, 1);
+    }
+    if (pick.kind === 'edge') {
+      const a = corners[pick.i % 4];
+      const b = corners[(pick.i + 1) % 4];
+      return expandZoomBox(
+        Math.min(a[0], b[0]),
+        Math.min(a[1], b[1]),
+        Math.max(a[0], b[0]),
+        Math.max(a[1], b[1]),
+        minSpanMm,
+        EDGE_ZOOM_PADDING_FACTOR,
+      );
+    }
+    return expandZoomBox(x0, y0, x1, y1, minSpanMm, CIRCLE_ZOOM_PADDING_FACTOR);
+  }
+  if (shape.kind === 'circle') {
+    return expandZoomBox(
+      shape.c[0] - shape.r,
+      shape.c[1] - shape.r,
+      shape.c[0] + shape.r,
+      shape.c[1] + shape.r,
+      minSpanMm,
+      CIRCLE_ZOOM_PADDING_FACTOR,
+    );
+  }
+  if (shape.kind === 'slot') {
+    return expandZoomBox(
+      Math.min(shape.a[0], shape.b[0]) - shape.r,
+      Math.min(shape.a[1], shape.b[1]) - shape.r,
+      Math.max(shape.a[0], shape.b[0]) + shape.r,
+      Math.max(shape.a[1], shape.b[1]) + shape.r,
+      minSpanMm,
+      CIRCLE_ZOOM_PADDING_FACTOR,
+    );
+  }
+  return null;
+}
+
+/** Build a clickable Sketch Constraint / DOF diagnostic report for the active sketch shape. */
+export function buildSketchDofReport({
+  shape,
+  solved,
+  gcsDiagnostics,
+  mobility,
+  conflictIds,
+}: BuildSketchDofReportInput): SketchDofReport | null {
+  if (!shape) return null;
+
+  const mergedConflictIds = Array.from(new Set([
+    ...(conflictIds ?? EMPTY_STRINGS),
+    ...(gcsDiagnostics?.minimalConflictingIds ?? EMPTY_STRINGS),
+  ]));
+
+  if (!solved) {
+    // Non-settled primitive shapes (rectangle / circle / slot) still expose clickable geometry bounds for framing.
+    if (shape.kind === 'rectangle') {
+      const items: SketchDofItem[] = [
+        Object.freeze({
+          id: 'point:0',
+          kind: 'point',
+          label: 'Corner 1',
+          detail: 'free position (X/Y)',
+          pick: { kind: 'point', i: 0 } as SketchPick,
+          bounds: sketchEntityZoomBounds(shape, { kind: 'point', i: 0 }) ?? undefined,
+        }),
+        Object.freeze({
+          id: 'edge:0',
+          kind: 'edge',
+          label: 'Width edge',
+          detail: 'set Width dimension',
+          pick: { kind: 'edge', i: 0 } as SketchPick,
+          bounds: sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined,
+        }),
+        Object.freeze({
+          id: 'edge:1',
+          kind: 'edge',
+          label: 'Height edge',
+          detail: 'set Height dimension',
+          pick: { kind: 'edge', i: 1 } as SketchPick,
+          bounds: sketchEntityZoomBounds(shape, { kind: 'edge', i: 1 }) ?? undefined,
+        }),
+      ];
+      return Object.freeze({
+        status: 'under-constrained',
+        dof: 4,
+        redundantCount: 0,
+        summaryLabel: 'Under-constrained · 4 DOF',
+        items: Object.freeze(items),
+        conflictIds: EMPTY_STRINGS,
+      });
+    }
+    if (shape.kind === 'circle') {
+      const bounds = sketchEntityZoomBounds(shape, { kind: 'circle', i: 0 }) ?? undefined;
+      return Object.freeze({
+        status: 'under-constrained',
+        dof: 3,
+        redundantCount: 0,
+        summaryLabel: 'Under-constrained · 3 DOF',
+        items: Object.freeze([
+          Object.freeze({
+            id: 'circle:0',
+            kind: 'circle',
+            label: 'Circle 1',
+            detail: 'free centre (X/Y) & diameter',
+            pick: { kind: 'circle', i: 0 } as SketchPick,
+            bounds,
+          }),
+        ]),
+        conflictIds: EMPTY_STRINGS,
+      });
+    }
+    if (shape.kind === 'slot') {
+      const bounds = sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined;
+      return Object.freeze({
+        status: 'under-constrained',
+        dof: 4,
+        redundantCount: 0,
+        summaryLabel: 'Under-constrained · 4 DOF',
+        items: Object.freeze([
+          Object.freeze({
+            id: 'edge:0',
+            kind: 'edge',
+            label: 'Slot profile',
+            detail: 'free centre, length, angle & width',
+            pick: { kind: 'edge', i: 0 } as SketchPick,
+            bounds,
+          }),
+        ]),
+        conflictIds: EMPTY_STRINGS,
+      });
+    }
+    return null;
+  }
+
+  if (!solved.ok) {
+    const items: SketchDofItem[] = mergedConflictIds.map(cid => Object.freeze({
+      id: `conflict:${cid}`,
+      kind: 'conflict' as const,
+      label: `Conflict ${cid}`,
+      detail: 'Over-constrained / conflicting constraint',
+      constraintId: cid,
+    }));
+    return Object.freeze({
+      status: 'over-constrained',
+      dof: 0,
+      redundantCount: Math.max(1, mergedConflictIds.length),
+      summaryLabel: mergedConflictIds.length > 0
+        ? `Over-constrained · ${mergedConflictIds.length} conflict${mergedConflictIds.length === 1 ? '' : 's'}`
+        : 'Over-constrained',
+      items: Object.freeze(items),
+      conflictIds: Object.freeze(mergedConflictIds),
+    });
+  }
+
+  const redundantCount = solved.diagnostics?.redundantRows
+    ?? (solved.rows !== undefined ? Math.max(0, solved.rows - solved.rank) : 0);
+  const dof = Math.max(0, solved.dof);
+
+  const items: SketchDofItem[] = [];
+  const seen = new Set<string>();
+
+  for (const cid of mergedConflictIds) {
+    const id = `conflict:${cid}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    items.push(Object.freeze({
+      id,
+      kind: 'conflict',
+      label: `Conflict ${cid}`,
+      detail: 'Redundant or conflicting constraint',
+      constraintId: cid,
+    }));
+  }
+
+  // 1. Nullspace vertex freedoms from GCS solver diagnostics (most precise per-point DOF)
+  if (gcsDiagnostics) {
+    for (const v of gcsDiagnostics.vertexFreedoms) {
+      if (v.status !== 'under-constrained') continue;
+      const id = `point:${v.pointIndex}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const pick: SketchPick = { kind: 'point', i: v.pointIndex };
+      items.push(Object.freeze({
+        id,
+        kind: 'point',
+        label: `Point P${v.pointIndex + 1}`,
+        detail: formatVertexFreedomDetail(v),
+        pick,
+        bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
+      }));
+    }
+  }
+
+  // 2. First-order mobility points, edges, and inner circles (adds movable curves/edges + fallback points)
+  if (mobility) {
+    for (const pointIdx of mobility.points) {
+      const id = `point:${pointIdx}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const pick: SketchPick = { kind: 'point', i: pointIdx };
+      const motion = mobility.directions.find(d => d.point === pointIdx)?.motion;
+      items.push(Object.freeze({
+        id,
+        kind: 'point',
+        label: `Point P${pointIdx + 1}`,
+        detail: formatMotionDetail(motion),
+        pick,
+        bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
+      }));
+    }
+    for (const edgeIdx of mobility.edges) {
+      const id = `edge:${edgeIdx}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const pick: SketchPick = { kind: 'edge', i: edgeIdx };
+      const isArc = shape.kind === 'polygon' && Boolean(shape.bulges?.[edgeIdx]);
+      items.push(Object.freeze({
+        id,
+        kind: 'edge',
+        label: isArc ? `Arc ${edgeIdx + 1}` : `Edge ${edgeIdx + 1}`,
+        detail: isArc ? 'under-constrained arc' : 'under-constrained segment',
+        pick,
+        bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
+      }));
+    }
+    for (const circleEntry of mobility.circleDirections ?? []) {
+      const id = `circle:${circleEntry.circle}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const pick: SketchPick = { kind: 'circle', i: circleEntry.circle };
+      items.push(Object.freeze({
+        id,
+        kind: 'circle',
+        label: `Circle ${circleEntry.circle + 1}`,
+        detail: formatMotionDetail(circleEntry.motion),
+        pick,
+        bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
+      }));
+    }
+  }
+
+  // Fallback: if DOF > 0 on a polygon but GCS & mobility produced no items, expose polygon edges so user can still click-zoom.
+  if (dof > 0 && items.length === 0 && shape.kind === 'polygon') {
+    const edgeCount = shape.closed ? shape.points.length : Math.max(0, shape.points.length - 1);
+    for (let i = 0; i < edgeCount; i++) {
+      const hasDim = shape.bulges?.[i] ? shape.radii?.[i] !== undefined : shape.lengths?.[i] !== undefined;
+      if (hasDim) continue;
+      const pick: SketchPick = { kind: 'edge', i };
+      items.push(Object.freeze({
+        id: `edge:${i}`,
+        kind: 'edge',
+        label: shape.bulges?.[i] ? `Arc ${i + 1}` : `Edge ${i + 1}`,
+        detail: 'unconstrained curve',
+        pick,
+        bounds: sketchEntityZoomBounds(shape, pick) ?? undefined,
+      }));
+    }
+  }
+
+  const status: SketchDofStatus = redundantCount > 0 || mergedConflictIds.length > 0
+    ? 'over-constrained'
+    : dof === 0
+      ? 'fully-constrained'
+      : 'under-constrained';
+
+  const summaryLabel = status === 'over-constrained'
+    ? `Over-constrained · +${Math.max(redundantCount, mergedConflictIds.length)} redundant`
+    : status === 'fully-constrained'
+      ? 'Fully constrained · 0 DOF'
+      : `Under-constrained · ${dof} DOF`;
+
+  return Object.freeze({
+    status,
+    dof,
+    redundantCount,
+    summaryLabel,
+    items: items.length > 0 ? Object.freeze(items) : EMPTY_ITEMS,
+    conflictIds: mergedConflictIds.length > 0 ? Object.freeze(mergedConflictIds) : EMPTY_STRINGS,
+  });
+}
