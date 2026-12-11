@@ -5,7 +5,7 @@ import { commands as all, type Command, type Ctx } from '@barocss/cad-model/app/
 import { studioCommandAvailability } from '../app/starterCatalogs';
 import { paletteOrder } from './paletteRank';
 
-const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve', 'pipe']);
+const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'surface-extrude', 'revolve', 'loft', 'sweep-curve', 'pipe']);
 const PALETTE_OK = { ok: true as const };
 const PALETTE_NO_SKETCH_TEXT = { ok: false as const, reason: 'Add sketch text first.' };
 

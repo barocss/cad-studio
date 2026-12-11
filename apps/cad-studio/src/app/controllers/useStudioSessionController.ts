@@ -210,6 +210,7 @@ import { useKeymapPreferences } from '../commands/useKeymapPreferences';
 import { createRoundedInsetHistoryEdit } from '../roundedInsetCommand';
 import { sectionSketchAction } from '../sectionSketch';
 import { TOOLS, sketchRegion, switchTool } from '../sketchControls';
+import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../../sketch/sketchEdgeExtrude';
 import { createStudioAssemblyCommits, createStudioAssemblyFeatureActions } from '../studioAssemblyChanges';
 import { launchStudioCommand } from '../studioCommandLaunch';
 import { loadStarterCatalogKind, STARTER_CATALOG_LABELS, studioCommandAvailability } from '../starterCatalogs';
@@ -3164,7 +3165,7 @@ export function useStudioSessionController() {
     }
     setPalette(false);
     sketchSession.finishSketch({
-      ...(cmd.id === 'thin-extrude' ? { allowOpen: true } : {}),
+      ...(cmd.id === 'thin-extrude' || cmd.id === 'surface-extrude' ? { allowOpen: true } : {}),
       onFinished: outcome => {
         setPendingSketchLaunch({
           cmd,
@@ -3177,6 +3178,21 @@ export function useStudioSessionController() {
     });
     return true;
   };
+
+  const selectedSketchEdgeCount = countPickedSketchEdges(sketch);
+  const extrudePickedSketchEdges = useCallback((kind: SketchEdgeExtrudeKind) => {
+    const cmd = commands.find(item => item.id === kind);
+    if (!cmd) return;
+    setPalette(false);
+    sketchSession.sketchActions.extrudeSelectedEdges(kind, outcome => {
+      setPendingSketchLaunch({
+        cmd,
+        empty: false,
+        expectedDoc: outcome.nextDoc,
+        sketchIndex: outcome.sketchIndex,
+      });
+    });
+  }, [sketchSession.sketchActions, setPalette]);
 
   useEffect(() => {
     if (!pendingSketchLaunch || sketch || doc !== pendingSketchLaunch.expectedDoc || doc !== docNow.current) return;
@@ -3648,6 +3664,7 @@ export function useStudioSessionController() {
     stageFeatureCandidate, applyRoundedInsetEdit,
     start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud,
     smartEdgeMode, setSmartEdgeMode, smartFaceMode, setSmartFaceMode, smartDirectSpecs,
+    selectedSketchEdgeCount, extrudePickedSketchEdges,
     changeFillet, removeFilletEdge, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
     filletPickedEdgeHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,

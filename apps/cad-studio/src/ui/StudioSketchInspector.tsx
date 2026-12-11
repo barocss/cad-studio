@@ -44,6 +44,7 @@ interface Props {
     place: Panel['onPlace'];
     band: Panel['onBand'];
     onFinishOpenPath?: Panel['onFinishOpenPath'];
+    onExtrudeEdges?: Panel['onExtrudeEdges'];
     onFocusSketchEntity?: Panel['onFocusEntity'];
     recoverDimension: NonNullable<Panel['onDrivingDimension']>;
     recoverCoordinate(intent: CoordinateIntent): boolean;
@@ -87,6 +88,7 @@ export function StudioSketchInspector({ sketch, document, draft, constraints, to
     onEditEllipseAxes={canEditAxes ? () => ownsEllipseAxesRecovery(ellipse, document.live.current, renderedSketch.current.draft) &&
       renderedSketch.current.generation === generation.current : undefined}
     onFinishOpenPath={edit.onFinishOpenPath}
+    onExtrudeEdges={edit.onExtrudeEdges}
     conflictIds={!finishError && conflict?.doc === doc && conflict.source === sketch.shape ? conflict.ids : undefined}
     coordinateFeedback={currentCoordinateFeedback(coordinateFeedback, doc, sketch.shape, generation.current)}
     toolControls={<>

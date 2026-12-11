@@ -198,6 +198,7 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
               onAddAnotherText: sketchSession.addAnotherText,
               onUseOutline: sketchSession.sketchActions.useFaceOutline,
               onFinishOpenPath: () => sketchSession.finishSketch({ allowOpen: true }),
+              onExtrudeEdges: c.extrudePickedSketchEdges,
               onFocusSketchEntity: item => {
                 if (!sketch) return;
                 if (item.pick) {

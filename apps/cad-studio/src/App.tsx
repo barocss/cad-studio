@@ -535,6 +535,8 @@ function StudioShell() {
             lookAtSketch: c.lookAtSketchPlane,
             finishSketch: sketchSession.finishSketch,
             closedProfileReady: sketch ? sketchProfileSummary(sketch, null, doc.parameters).readyToExtrude : false,
+            selectedEdgeCount: c.selectedSketchEdgeCount,
+            extrudeSelectedEdges: c.extrudePickedSketchEdges,
             finishAndExtrude: () => {
               const extrude = commands.find(item => item.id === 'extrude');
               if (extrude) startTool(extrude);

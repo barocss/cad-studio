@@ -10,6 +10,7 @@ const loft = findCmd('loft');
 const hole = findCmd('hole');
 const fillet = findCmd('fillet');
 const chamfer = findCmd('chamfer');
+const ruledSurface = findCmd('ruled-surface');
 const offsetFace = findCmd('offset-face');
 const shell = findCmd('shell');
 const mirror = findCmd('mirror');
@@ -172,13 +173,14 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     return chips;
   }
 
-  // Edge(s) selected -> Fillet, Chamfer, Measure (+ Plane along path on single edge)
+  // Edge(s) selected -> Fillet, Chamfer, Extrude Surface (ruled-surface), Measure (+ Plane along path on single edge)
   if (!faces.length && !bodies.length && edges.length > 0) {
     const body = ctx.bodies[edges[0].body];
     if (!body || body.family === 'faceted' || body.band || body.role === 'infill') return EMPTY_CHIPS;
     if (!edges.every(edge => edge.body === edges[0].body && body.mesh.edges[edge.edge])) return EMPTY_CHIPS;
     pushIfAvailable(fillet, 'Fillet');
     pushIfAvailable(chamfer, 'Chamfer');
+    pushIfAvailable(ruledSurface, 'Extrude Surface');
     pushIfAvailable(measure, 'Measure');
     if (edges.length === 1) pushIfAvailable(planeAlongPath, 'Plane along path');
     return chips;
@@ -222,7 +224,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
 
 const SKETCH_PRIORITY_IDS: readonly string[] = ['extrude', 'revolve', 'loft', 'sweep-curve'];
 const FACE_PRIORITY_IDS: readonly string[] = ['sketch', 'extrude', 'hole', 'shell', 'offset-face', 'offset-plane', 'draft', 'tangent-plane'];
-const EDGE_PRIORITY_IDS: readonly string[] = ['fillet', 'chamfer', 'plane-along-path'];
+const EDGE_PRIORITY_IDS: readonly string[] = ['fillet', 'chamfer', 'ruled-surface', 'plane-along-path'];
 const TWO_BODY_PRIORITY_IDS: readonly string[] = ['union', 'difference', 'intersect', 'align', 'interference'];
 const ONE_BODY_PRIORITY_IDS: readonly string[] = ['move', 'mirror', 'linear-pattern', 'circular-pattern', 'shell', 'rotate', 'scale'];
 const EMPTY_PRIORITY_IDS: readonly string[] = [];
