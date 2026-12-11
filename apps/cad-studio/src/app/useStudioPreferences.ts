@@ -23,6 +23,26 @@ function write(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* storage unavailable */ }
 }
 
+function readUrlFlag(name: string): boolean {
+  try {
+    const search = globalThis.location?.search;
+    if (!search) return false;
+    const val = new URLSearchParams(search).get(name);
+    return val === '1' || val === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function resolveInitialDeveloperLabsPreference(stored: string | null, search: string): boolean {
+  try {
+    const val = new URLSearchParams(search).get('labs');
+    if (val === '1' || val === 'true') return true;
+    if (val === '0' || val === 'false') return false;
+  } catch { /* ignore invalid query */ }
+  return stored === 'true';
+}
+
 /** Browser preferences are independent of the open part and its history. */
 export function useStudioPreferences(viewport: RefObject<ViewportHandle | null>) {
   const [theme, setTheme] = useState<ThemeName>(() => (read('cad-studio-theme') as ThemeName) || 'dark');
@@ -45,6 +65,12 @@ export function useStudioPreferences(viewport: RefObject<ViewportHandle | null>)
     return snapSteps.includes(stored) ? stored : 1;
   });
   const [browserOpen, setBrowserOpen] = useState(() => read('cad-studio.browser') !== 'closed');
+  const [showDeveloperLabs, setShowDeveloperLabsState] = useState<boolean>(() => (
+    resolveInitialDeveloperLabsPreference(read('studio.developerLabs'), globalThis.location?.search ?? '')
+  ));
+  const [quickstartHiddenOnStartup, setQuickstartHiddenOnStartupState] = useState<boolean>(() => (
+    !readUrlFlag('quickstart') && read('studio.quickstartHidden') === 'true'
+  ));
   const [material, setMaterial] = useState(() => read('studio.material') ?? 'al6061');
   const [customPrinters, setCustomPrinters] = useState<PrinterProfile[]>(() => {
     const raw = read('studio.customPrinters');
@@ -109,6 +135,16 @@ export function useStudioPreferences(viewport: RefObject<ViewportHandle | null>)
     return created;
   }, []);
 
+  const setShowDeveloperLabs = useCallback((next: boolean) => {
+    setShowDeveloperLabsState(next);
+    write('studio.developerLabs', next ? 'true' : 'false');
+  }, []);
+
+  const setQuickstartHiddenOnStartup = useCallback((next: boolean) => {
+    setQuickstartHiddenOnStartupState(next);
+    write('studio.quickstartHidden', next ? 'true' : 'false');
+  }, []);
+
   const removeCustomPrinter = useCallback((id: string) => {
     const next = customPrintersRef.current.filter(p => p.id !== id);
     customPrintersRef.current = next;
@@ -123,6 +159,8 @@ export function useStudioPreferences(viewport: RefObject<ViewportHandle | null>)
     sharpEdgeAngle, setSharpEdgeAngle,
     snapStep, cycleSnapStep,
     browserOpen, setBrowserOpen, toggleBrowser, material, setMaterial,
+    showDeveloperLabs, setShowDeveloperLabs,
+    quickstartHiddenOnStartup, setQuickstartHiddenOnStartup,
     customPrinters, addCustomPrinter, removeCustomPrinter,
   };
 }

@@ -119,6 +119,8 @@ export function StudioStageOverlays({
     recovery, recoveryActions, toast, cascade, setCascade, deleteCascade, meshAsk, repairAsk, dxfAsk, setDxfAsk, confirmDxfImport,
     stepAsk, stlAsk,
     active, chatRunning, previewBodies, chatAndHealth, aiRuntime,
+    showDeveloperLabs, setShowDeveloperLabs,
+    quickstartHiddenOnStartup, setQuickstartHiddenOnStartup,
     showQuickstart, setQuickstartDismissed, handleQuickstartPrompt, handleQuickstartCard,
     handleQuickstartDrop,
     proposals, massReady, placedPreviewEnabled, proposalReviewRecovery, editChangeDiff, compareOverlay,
@@ -290,6 +292,11 @@ export function StudioStageOverlays({
             runtimeSettings={aiRuntime.settings}
             resolvedRuntime={aiRuntime.resolved}
             probingLocal={aiRuntime.probingLocal}
+            hideOnStartup={quickstartHiddenOnStartup}
+            onHideOnStartupChange={hidden => {
+              setQuickstartHiddenOnStartup(hidden);
+              if (hidden) setQuickstartDismissed(true);
+            }}
             onUpdateRuntime={aiRuntime.updateSettings}
             onRefreshLocal={() => { void aiRuntime.refreshLocalStatus(); }}
             onSubmitPrompt={handleQuickstartPrompt}
@@ -459,6 +466,17 @@ export function StudioStageOverlays({
           mouseGesturePreferences: {
             label: mouseGesturePreferences.preferences.enabled ? `${mouseGesturePreferences.preferences.sectorCount}-slot` : 'Off',
             open: () => openPreferencesDialog('gestures'),
+          },
+          developerLabs: {
+            enabled: showDeveloperLabs,
+            set: setShowDeveloperLabs,
+          },
+          quickstartOnStartup: {
+            enabled: !quickstartHiddenOnStartup,
+            set: enabled => {
+              setQuickstartHiddenOnStartup(!enabled);
+              if (enabled) setQuickstartDismissed(false);
+            },
           },
           fitActiveSketch: sketchSession.sketchActions.fitActiveSketch,
           ao,

@@ -1,18 +1,22 @@
-// First-60s Canvas Quickstart Overlay (#929):
-// Floating prompt bar + 4 one-click starter cards anchored cleanly over the lower viewport on initial load,
-// keeping the live 3D WebGPU solid visible above and allowing instant zero-CLI modeling or file drop.
+// First-60s Canvas Quickstart Dock (#929 / Web Phase 1 FTUE):
+// Compact bottom-anchored starter dock keeping the live 3D WebGPU solid unobstructed above.
+// Surfaces the 4 instant CAD starting paths first, and only expands the inline AI prompt bar
+// when an AI runtime is connected (keeping AI setup as a quiet pill in the header when offline).
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { QUICKSTART_CARDS, type QuickstartCardId } from '../app/quickstartTemplates';
 import type { ResolvedAiRuntime, StoredAiRuntimeSettings } from '../chat/aiRuntime';
+import { Button } from '@/components/ui/button';
+import { ToolIconButton } from '@/components/ui/tool-button';
 import { AiRuntimePopover } from './AiRuntimePopover';
 import { Icon } from './atoms';
 import './quickstart.css';
 
-import { ToolIconButton } from '@/components/ui/tool-button';
 export interface QuickstartOverlayProps {
   runtimeSettings: StoredAiRuntimeSettings;
   resolvedRuntime: ResolvedAiRuntime;
   probingLocal?: boolean;
+  hideOnStartup?: boolean;
+  onHideOnStartupChange?(hidden: boolean): void;
   onUpdateRuntime(next: StoredAiRuntimeSettings): void;
   onRefreshLocal(): void;
   onSubmitPrompt(prompt: string): void;
@@ -25,6 +29,8 @@ export function QuickstartOverlay({
   runtimeSettings,
   resolvedRuntime,
   probingLocal = false,
+  hideOnStartup = false,
+  onHideOnStartupChange,
   onUpdateRuntime,
   onRefreshLocal,
   onSubmitPrompt,
@@ -80,10 +86,22 @@ export function QuickstartOverlay({
       <div className={'card quickstart-card' + (dragging ? ' dragging' : '')}>
         <div className="quickstart-header">
           <div className="quickstart-title-row">
-            <span className="quickstart-eyebrow">Quickstart</span>
-            <span className="muted small">Generate a parametric B-Rep solid or pick a starter below</span>
+            <span className="quickstart-eyebrow">Start a Part</span>
+            <span className="muted small">Pick a parametric starter, import STEP / DXF / IGES, or sketch on XY</span>
           </div>
           <div className="quickstart-header-actions">
+            {onHideOnStartupChange && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-muted-foreground"
+                aria-label="Don't show Quickstart on startup"
+                onClick={() => onHideOnStartupChange(!hideOnStartup)}
+              >
+                Don&apos;t show again
+              </Button>
+            )}
             <AiRuntimePopover
               settings={runtimeSettings}
               resolved={resolvedRuntime}
@@ -106,33 +124,35 @@ export function QuickstartOverlay({
           </div>
         </div>
 
-        <form
-          className="quickstart-prompt-bar"
-          onSubmit={e => {
-            e.preventDefault();
-            handleSubmit();
-          }}
-        >
-          <Icon name="chat" small className="quickstart-prompt-icon" />
-          <input
-            type="text"
-            className="quickstart-prompt-input"
-            aria-label="Quickstart AI prompt"
-            placeholder={resolvedRuntime.enabled
-              ? 'Describe a part or edit (e.g. “60×40×6 mounting plate with four M4 corner holes”)…'
-              : 'Describe a part — click Connect AI or the runtime pill to add a BYOK key or Cloud Trial…'}
-            value={prompt}
-            onChange={e => setPrompt(e.currentTarget.value)}
-            onKeyDown={e => e.stopPropagation()}
-          />
-          <button
-            type="submit"
-            className="primary quickstart-submit"
-            disabled={resolvedRuntime.enabled && !prompt.trim()}
+        {resolvedRuntime.enabled && (
+          <form
+            className="quickstart-prompt-bar"
+            onSubmit={e => {
+              e.preventDefault();
+              handleSubmit();
+            }}
           >
-            {resolvedRuntime.enabled ? 'Generate' : 'Connect AI'}
-          </button>
-        </form>
+            <Icon name="chat" small className="quickstart-prompt-icon" />
+            <input
+              type="text"
+              className="quickstart-prompt-input"
+              aria-label="Quickstart AI prompt"
+              placeholder="Describe a part or edit (e.g. “60×40×6 mounting plate with four M4 corner holes”)…"
+              value={prompt}
+              onChange={e => setPrompt(e.currentTarget.value)}
+              onKeyDown={e => e.stopPropagation()}
+            />
+            <Button
+              type="submit"
+              variant="default"
+              size="sm"
+              className="quickstart-submit"
+              disabled={!prompt.trim()}
+            >
+              Generate
+            </Button>
+          </form>
+        )}
 
         <input
           ref={importInputRef}

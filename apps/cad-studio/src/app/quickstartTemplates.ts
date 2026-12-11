@@ -33,8 +33,8 @@ export const QUICKSTART_CARDS: readonly QuickstartCard[] = [
   },
   {
     id: 'import',
-    title: 'Import .step / .bcad / Photo',
-    subtitle: 'Open or drop a CAD model, mesh, or reference image',
+    title: 'Import STEP / DXF / IGES',
+    subtitle: 'Open or drop a 3D model, 2D DXF profile, or photo',
     badge: 'Drop file',
     icon: 'file_open',
   },
