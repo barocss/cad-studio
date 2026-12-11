@@ -5,6 +5,7 @@ import {
   getShortcutLabel,
   KEYMAP_STORAGE_KEY,
   loadKeymapPreferences,
+  sanitizeKeymapPreferences,
   saveKeymapPreferences,
   type KeymapPreferences,
   type KeymapPresetId,
@@ -18,6 +19,7 @@ export interface KeymapPreferencesState {
   readonly setCommandBinding: (commandId: StudioCommandId, chord: string) => void;
   readonly resetCommandBinding: (commandId: StudioCommandId) => void;
   readonly resetAll: () => void;
+  readonly applyPreferences: (next: KeymapPreferences) => void;
   readonly getShortcut: (commandId: StudioCommandId) => string | null;
 }
 
@@ -67,6 +69,11 @@ export function useKeymapPreferences(): KeymapPreferencesState {
     }));
   }, [commit]);
 
+  const applyPreferences = useCallback((next: KeymapPreferences) => {
+    const clean = sanitizeKeymapPreferences(next);
+    commit(() => clean);
+  }, [commit]);
+
   const getShortcut = useCallback(
     (commandId: StudioCommandId) => getShortcutLabel(commandId, preferences),
     [preferences],
@@ -89,6 +96,7 @@ export function useKeymapPreferences(): KeymapPreferencesState {
     setCommandBinding,
     resetCommandBinding,
     resetAll,
+    applyPreferences,
     getShortcut,
   };
 }
