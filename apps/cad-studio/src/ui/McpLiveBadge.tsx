@@ -20,6 +20,7 @@ export type McpLiveBadgeProps = Pick<
   | 'syncNow'
 > & {
   defaultOpen?: boolean;
+  onOpenSetup?: () => void;
 };
 
 export function McpLiveBadge({
@@ -33,6 +34,7 @@ export function McpLiveBadge({
   sse,
   togglePause,
   syncNow,
+  onOpenSetup,
   defaultOpen = false,
 }: McpLiveBadgeProps) {
   const [open, setOpen] = useState(defaultOpen);
@@ -161,6 +163,20 @@ export function McpLiveBadge({
               <Icon name="refresh" small />
               <span>{syncing ? 'Syncing…' : 'Sync now'}</span>
             </Button>
+            {onOpenSetup && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                data-open-agent-mcp-setup="mcp-live-popover"
+                onClick={() => {
+                  setOpen(false);
+                  onOpenSetup();
+                }}
+              >
+                <span>Setup</span>
+              </Button>
+            )}
           </div>
         </div>
       )}

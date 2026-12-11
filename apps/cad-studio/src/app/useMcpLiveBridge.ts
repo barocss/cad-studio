@@ -6,6 +6,7 @@
 //    back to `/api/mcp-live-selection` so external Claude Code / Codex MCP agents can read what
 //    the user clicked via the `studio_selection` tool.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createSingleFlight, type SingleFlight } from '../storage/liveFileWatch';
 
 export interface McpLiveNotice {
   readonly title: string;
@@ -175,7 +176,9 @@ export function useMcpLiveBridge(
       if (docRes.ok && !cancelledRef.current) {
         const bytes = await docRes.arrayBuffer();
         const fileName = status.fileName || 'mcp-live.bcad';
-        lastStampRef.current = status.stamp ?? null;
+        // Stamp of the bytes actually served (may be newer than the status that triggered this load), so a
+        // trailing coalesced update for the same bytes is recognised as already loaded.
+        lastStampRef.current = docRes.headers.get('x-mcp-stamp') ?? status.stamp ?? null;
         setPendingUpdate(false);
         const opened = await openRef.current(new File([bytes], fileName, { type: 'application/octet-stream' }));
         if (opened !== false && !cancelledRef.current) {
@@ -239,6 +242,14 @@ export function useMcpLiveBridge(
     setPaused(!pausedRef.current);
   }, [setPaused]);
 
+  // Auto reloads run through a single-flight queue: an agent update that lands while a slow rebuild is
+  // still loading is never dropped, and any burst costs at most one in-flight + one trailing reload.
+  const reloadFlightRef = useRef<SingleFlight<McpLiveDocStatus> | null>(null);
+  reloadFlightRef.current ??= createSingleFlight<McpLiveDocStatus>(async status => {
+    if (cancelledRef.current || !shouldReloadMcpLiveDoc(lastStampRef.current, status, pausedRef.current)) return;
+    await fetchAndLoadDoc(status, false);
+  });
+
   useEffect(() => {
     cancelledRef.current = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -255,7 +266,7 @@ export function useMcpLiveBridge(
         return;
       }
       if (!shouldReloadMcpLiveDoc(lastStampRef.current, status, false)) return;
-      await fetchAndLoadDoc(status, false);
+      await reloadFlightRef.current?.run(status);
     };
 
     const startPolling = () => {

@@ -29,6 +29,7 @@ import type { WorkingApprovalChecks } from '../files/workingApprovalChecks';
 import type { CheckpointReview } from '../files/taskCheckpoint';
 import { Message } from '@/components/ai/message';
 import { Button } from '@/components/ui/button';
+import { Terminal } from 'lucide-react';
 import { Tool } from '@/components/ai/tool';
 import { ProposalLink } from '@/components/ai/proposal';
 import { Reasoning } from '@/components/ai/reasoning';
@@ -141,6 +142,8 @@ export interface ChatPanelProps {
   proposalBusy?: boolean;
   onAcceptProposal?(p: Proposal): void;
   onRejectProposal?(p: Proposal): void;
+  /** Open the 1-click External AI Agent (MCP) setup modal (Claude Code / Codex / Cursor / stdio). */
+  onOpenAgentMcpSetup?(): void;
   /** Whether the document has an undoable step (for 1-click Undo turn after direct AI apply). */
   canUndo?: boolean;
   /** Revert the most recent committed step (one AI turn). */
@@ -373,7 +376,34 @@ export function ChatPanel(props: ChatPanelProps) {
     <aside className="card chat" aria-label="Chat"
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (enabled) void attach(e.dataTransfer.files); }}>
-      <div className="card-title">CHAT
+      <div className="card-title">
+        <span>CHAT</span>
+        <span className="grow" />
+        <ChatIntegrationsPopover
+          browserSummary={browserSummary}
+          browserProposal={browserProposal}
+          onOpenAgentMcpSetup={props.onOpenAgentMcpSetup}
+        />
+        <NativeSelect className="chat-autonomy" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
+          onChange={e => {
+            browserProposal?.revoke();
+            chat.setAutonomy(Number(e.currentTarget.value));
+          }}>
+          {AUTONOMY_MODES.map(mode => <option key={mode.level} value={mode.level} title={mode.tooltip}>{mode.label}</option>)}</NativeSelect>
+        {props.onExploreVariants && (
+          <button
+            className="tool small"
+            aria-label="Explore design variants"
+            title="Compare parametric design variants in parallel"
+            onClick={() => props.onExploreVariants?.(text.trim() || undefined)}
+          >
+            <Icon name="widgets" small />
+          </button>
+        )}
+        <button className="tool small" aria-label="New conversation" title="New conversation" disabled={running || !messages.length} onClick={newConversation}><Icon name="restart_alt" small /></button>
+        <button className="tool small" aria-label="Close chat" title="Close" onClick={props.onClose}><Icon name="close" small /></button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line-soft)] px-2.5 py-1.5">
         <Button
           type="button"
           size="xs"
@@ -393,26 +423,21 @@ export function ChatPanel(props: ChatPanelProps) {
           onUpdateSettings={runtime.updateSettings}
           onRefreshLocal={() => { void runtime.refreshLocalStatus(); }}
         />
-        <span className="grow" />
-        <ChatIntegrationsPopover browserSummary={browserSummary} browserProposal={browserProposal} />
-        <NativeSelect className="chat-autonomy" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
-          onChange={e => {
-            browserProposal?.revoke();
-            chat.setAutonomy(Number(e.currentTarget.value));
-          }}>
-          {AUTONOMY_MODES.map(mode => <option key={mode.level} value={mode.level} title={mode.tooltip}>{mode.label}</option>)}</NativeSelect>
-        {props.onExploreVariants && (
-          <button
-            className="tool small"
-            aria-label="Explore design variants"
-            title="Compare parametric design variants in parallel"
-            onClick={() => props.onExploreVariants?.(text.trim() || undefined)}
+        {props.onOpenAgentMcpSetup && (
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="ml-auto"
+            data-open-agent-mcp-setup="chat-header"
+            aria-label="Connect External AI Agent (MCP)"
+            title="Connect Claude Code, OpenAI Codex, Cursor, or any stdio MCP agent"
+            onClick={props.onOpenAgentMcpSetup}
           >
-            <Icon name="widgets" small />
-          </button>
+            <Terminal className="size-3" aria-hidden="true" />
+            MCP
+          </Button>
         )}
-        <button className="tool small" aria-label="New conversation" title="New conversation" disabled={running || !messages.length} onClick={newConversation}><Icon name="restart_alt" small /></button>
-        <button className="tool small" aria-label="Close chat" title="Close" onClick={props.onClose}><Icon name="close" small /></button>
       </div>
       {activeMode === 'instant' ? (
         <LocalParametricCopilotPane

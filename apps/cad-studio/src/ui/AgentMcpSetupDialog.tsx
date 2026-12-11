@@ -1,0 +1,446 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BookOpen, Check, Copy, ExternalLink, Sparkles, Terminal, X } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { ToolIconButton } from '@/components/ui/tool-button';
+import {
+  AGENT_MCP_CLIENTS,
+  AGENT_MCP_DEFAULT_OPTIONS,
+  AGENT_MCP_DOCS_URL,
+  AGENT_SKILL_MAIN_URL,
+  AGENT_SKILL_TOPICS,
+  buildAgentMcpSnippets,
+  buildInitCommand,
+  skillTopicUrl,
+  suggestDocFileName,
+  validateAgentMcpOptions,
+  type AgentMcpClient,
+  type AgentMcpLauncher,
+  type AgentMcpOptions,
+  type AgentMcpScope,
+} from './agentMcpSetupModel';
+
+export interface AgentMcpSetupDialogProps {
+  readonly open: boolean;
+  readonly onClose: () => void;
+  /** Current Studio project or file name, used to pre-populate `--doc ./<name>.bcad`. */
+  readonly projectName?: string | null;
+  /** Optional live MCP bridge file name when a session is already active. */
+  readonly liveBridgeFileName?: string | null;
+  /** Optional default client tab to open on. */
+  readonly initialClient?: AgentMcpClient;
+}
+
+type CopySlot = 'command' | 'config' | 'init';
+
+const LAUNCHER_OPTIONS: readonly { readonly value: AgentMcpLauncher; readonly label: string }[] = Object.freeze([
+  Object.freeze({ value: 'npx', label: 'npx (zero-install)' }),
+  Object.freeze({ value: 'global', label: 'barocss-cad' }),
+  Object.freeze({ value: 'node', label: 'Local repo' }),
+]);
+
+const SCOPE_OPTIONS: readonly { readonly value: AgentMcpScope; readonly label: string }[] = Object.freeze([
+  Object.freeze({ value: 'user', label: 'User' }),
+  Object.freeze({ value: 'project', label: 'Project' }),
+]);
+
+async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to textarea fallback when permissions or insecure origin block Clipboard API.
+    }
+  }
+  if (typeof document === 'undefined') return false;
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', 'true');
+  area.className = 'fixed -top-96 left-0 opacity-0';
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch {
+    ok = false;
+  } finally {
+    document.body.removeChild(area);
+  }
+  return ok;
+}
+
+export function AgentMcpSetupDialog({
+  open,
+  onClose,
+  projectName,
+  liveBridgeFileName,
+  initialClient = 'claude',
+}: AgentMcpSetupDialogProps) {
+  const defaultDocPath = useMemo(() => {
+    const file = liveBridgeFileName?.trim() || suggestDocFileName(projectName);
+    return file.startsWith('./') || file.startsWith('/') ? file : `./${file}`;
+  }, [liveBridgeFileName, projectName]);
+
+  const [client, setClient] = useState<AgentMcpClient>(initialClient);
+  const [options, setOptions] = useState<AgentMcpOptions>(() => ({
+    ...AGENT_MCP_DEFAULT_OPTIONS,
+    docPath: defaultDocPath,
+    bridge: Boolean(liveBridgeFileName),
+  }));
+  const [copiedSlot, setCopiedSlot] = useState<CopySlot | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setOptions(prev => ({
+      ...prev,
+      docPath: prev.docPath === AGENT_MCP_DEFAULT_OPTIONS.docPath || !prev.docPath?.trim()
+        ? defaultDocPath
+        : prev.docPath,
+    }));
+  }, [open, defaultDocPath]);
+
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
+
+  const update = useCallback(<K extends keyof AgentMcpOptions>(key: K, value: AgentMcpOptions[K]) => {
+    setOptions(prev => ({ ...prev, [key]: value }));
+  }, []);
+
+  const validation = useMemo(() => validateAgentMcpOptions(options), [options]);
+  const snippets = useMemo(() => buildAgentMcpSnippets(client, options), [client, options]);
+  const initCommand = useMemo(
+    () => buildInitCommand(options, client === 'codex' ? ['codex'] : ['claude', 'codex']),
+    [client, options],
+  );
+  const hasBlockingIssue = Object.keys(validation.issues).length > 0;
+
+  const handleCopy = useCallback(async (slot: CopySlot, text: string) => {
+    await copyTextToClipboard(text);
+    setCopiedSlot(slot);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setCopiedSlot(null), 1800);
+  }, []);
+
+  return (
+    <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
+      <DialogContent
+        className="flex max-h-[calc(100vh-40px)] w-[min(780px,calc(100vw-32px))] flex-col overflow-hidden p-0"
+        data-agent-mcp-setup-dialog="true"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-border px-5 py-3.5">
+          <div className="flex min-w-0 items-start gap-2.5">
+            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-[var(--studio-field)] text-primary">
+              <Terminal className="size-4" aria-hidden="true" />
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <DialogTitle className="text-[14px] font-semibold tracking-tight text-foreground">
+                  Connect External AI Agent (MCP)
+                </DialogTitle>
+                <Badge variant="secondary">stdio · JSON-RPC 2.0</Badge>
+              </div>
+              <DialogDescription className="mt-0.5 text-[12px] text-muted-foreground">
+                Drive parametric B-rep modeling, strict checks, and STEP/STL/PDF export from Claude Code, OpenAI Codex, Cursor, or any MCP client.
+              </DialogDescription>
+            </div>
+          </div>
+          <ToolIconButton
+            size="tiny"
+            aria-label="Close External AI Agent MCP setup"
+            onClick={onClose}
+            data-agent-mcp-close="true"
+          >
+            <X className="size-4" />
+          </ToolIconButton>
+        </div>
+
+        <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="External AI agent clients">
+              {AGENT_MCP_CLIENTS.map(item => {
+                const active = client === item.id;
+                return (
+                  <Button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    size="sm"
+                    variant={active ? 'default' : 'outline'}
+                    aria-selected={active}
+                    data-mcp-tab={item.id}
+                    onClick={() => setClient(item.id)}
+                  >
+                    {item.label}
+                  </Button>
+                );
+              })}
+            </div>
+            <div className="flex items-center gap-2">
+              <ToggleGroup
+                type="single"
+                value={options.launcher}
+                onValueChange={v => { if (v) update('launcher', v as AgentMcpLauncher); }}
+                aria-label="CLI launcher"
+              >
+                {LAUNCHER_OPTIONS.map(item => (
+                  <ToggleGroupItem key={item.value} value={item.value} data-mcp-launcher={item.value}>
+                    {item.label}
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+              {(client === 'claude' || client === 'codex' || client === 'cursor') && (
+                <ToggleGroup
+                  type="single"
+                  value={options.scope}
+                  onValueChange={v => { if (v) update('scope', v as AgentMcpScope); }}
+                  aria-label="Config scope"
+                >
+                  {SCOPE_OPTIONS.map(item => (
+                    <ToggleGroupItem key={item.value} value={item.value} data-mcp-scope={item.value}>
+                      {item.label}
+                    </ToggleGroupItem>
+                  ))}
+                </ToggleGroup>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-border bg-[var(--studio-surface)]/70 p-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                size="xs"
+                variant={options.bindDoc ? 'secondary' : 'outline'}
+                aria-pressed={options.bindDoc}
+                data-mcp-toggle="doc"
+                onClick={() => update('bindDoc', !options.bindDoc)}
+              >
+                {options.bindDoc && <Check className="size-3" />}
+                --doc
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={options.stepLog ? 'secondary' : 'outline'}
+                aria-pressed={options.stepLog}
+                data-mcp-toggle="step-log"
+                onClick={() => update('stepLog', !options.stepLog)}
+              >
+                {options.stepLog && <Check className="size-3" />}
+                --step-log
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={options.structured ? 'secondary' : 'outline'}
+                aria-pressed={options.structured}
+                data-mcp-toggle="structured"
+                onClick={() => update('structured', !options.structured)}
+              >
+                {options.structured && <Check className="size-3" />}
+                --structured
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={options.bridge ? 'secondary' : 'outline'}
+                aria-pressed={options.bridge}
+                data-mcp-toggle="bridge"
+                onClick={() => update('bridge', !options.bridge)}
+              >
+                {options.bridge && <Check className="size-3" />}
+                Live bridge URL
+              </Button>
+              <span className="ml-auto text-[11px] text-muted-foreground">
+                Atomic saves stream live to Studio
+              </span>
+            </div>
+
+            {(options.bindDoc || options.bridge || options.launcher === 'node') && (
+              <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {options.bindDoc && (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="agent-mcp-doc-path" className="text-[11px] font-medium text-muted-foreground">
+                      Bound document (--doc)
+                    </label>
+                    <Input
+                      id="agent-mcp-doc-path"
+                      value={options.docPath ?? ''}
+                      onChange={e => update('docPath', e.currentTarget.value)}
+                      placeholder={defaultDocPath}
+                      data-mcp-input="doc"
+                    />
+                    {validation.issues.docPath && (
+                      <span className="text-[11px] text-destructive">{validation.issues.docPath}</span>
+                    )}
+                  </div>
+                )}
+                {options.bridge && (
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="agent-mcp-bridge-url" className="text-[11px] font-medium text-muted-foreground">
+                      Studio bridge URL (--bridge-url)
+                    </label>
+                    <Input
+                      id="agent-mcp-bridge-url"
+                      value={options.bridgeUrl ?? ''}
+                      onChange={e => update('bridgeUrl', e.currentTarget.value)}
+                      placeholder="http://127.0.0.1:52024"
+                      data-mcp-input="bridge"
+                    />
+                    {validation.issues.bridgeUrl && (
+                      <span className="text-[11px] text-destructive">{validation.issues.bridgeUrl}</span>
+                    )}
+                  </div>
+                )}
+                {options.launcher === 'node' && (
+                  <div className="flex flex-col gap-1 sm:col-span-2">
+                    <label htmlFor="agent-mcp-cli-path" className="text-[11px] font-medium text-muted-foreground">
+                      Path to packages/barocss-cad-cli/bin/barocss-cad.mjs
+                    </label>
+                    <Input
+                      id="agent-mcp-cli-path"
+                      value={options.cliPath ?? ''}
+                      onChange={e => update('cliPath', e.currentTarget.value)}
+                      placeholder="/path/to/barocss/cad/packages/barocss-cad-cli/bin/barocss-cad.mjs"
+                      data-mcp-input="cli"
+                    />
+                    {validation.issues.cliPath && (
+                      <span className="text-[11px] text-destructive">{validation.issues.cliPath}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {snippets.command && (
+            <div className="overflow-hidden rounded-lg border border-border bg-[var(--studio-field)]">
+              <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-[var(--studio-surface)]/80 px-3 py-1.5">
+                <span className="text-[11px] font-medium text-muted-foreground">
+                  1-Click CLI Command
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={copiedSlot === 'command' ? 'default' : 'outline'}
+                  disabled={hasBlockingIssue}
+                  data-mcp-copy="command"
+                  onClick={() => { void handleCopy('command', snippets.command!); }}
+                >
+                  {copiedSlot === 'command' ? <Check className="size-3" /> : <Copy className="size-3" />}
+                  {copiedSlot === 'command' ? 'Copied' : 'Copy Command'}
+                </Button>
+              </div>
+              <pre
+                className="overflow-x-auto px-3 py-2.5 font-mono text-[11.5px] leading-relaxed text-foreground"
+                data-mcp-output="command"
+              >
+                <code>{snippets.command}</code>
+              </pre>
+            </div>
+          )}
+
+          <div className="overflow-hidden rounded-lg border border-border bg-[var(--studio-field)]">
+            <div className="flex items-center justify-between gap-2 border-b border-border/80 bg-[var(--studio-surface)]/80 px-3 py-1.5">
+              <span className="truncate font-mono text-[11px] text-muted-foreground">
+                {snippets.configTarget}
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant={copiedSlot === 'config' ? 'default' : 'outline'}
+                disabled={hasBlockingIssue}
+                data-mcp-copy="config"
+                onClick={() => { void handleCopy('config', snippets.config); }}
+              >
+                {copiedSlot === 'config' ? <Check className="size-3" /> : <Copy className="size-3" />}
+                {copiedSlot === 'config'
+                  ? 'Copied'
+                  : snippets.configLanguage === 'toml' ? 'Copy TOML' : 'Copy JSON'}
+              </Button>
+            </div>
+            <pre
+              className="max-h-60 overflow-auto px-3 py-2 font-mono text-[11px] leading-snug text-foreground"
+              data-mcp-output="config"
+            >
+              <code>{snippets.config}</code>
+            </pre>
+          </div>
+
+          <div className="rounded-lg border border-border bg-[var(--studio-surface)]/60 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+                <span className="text-[12px] font-medium text-foreground">
+                  10 Modular Agent Skills (skill_reference)
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant={copiedSlot === 'init' ? 'default' : 'ghost'}
+                  disabled={hasBlockingIssue}
+                  data-mcp-copy="init"
+                  onClick={() => { void handleCopy('init', initCommand); }}
+                >
+                  {copiedSlot === 'init' ? <Check className="size-3" /> : <Copy className="size-3" />}
+                  {copiedSlot === 'init' ? 'Copied init' : 'Copy skill init'}
+                </Button>
+                <a
+                  href={AGENT_SKILL_MAIN_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-[11px] font-medium text-primary hover:underline"
+                >
+                  SKILL.md
+                  <ExternalLink className="size-3" aria-hidden="true" />
+                </a>
+              </div>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-1.5" data-mcp-skills-list="true">
+              {AGENT_SKILL_TOPICS.map(item => (
+                <a
+                  key={item.topic}
+                  href={skillTopicUrl(item.topic)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 rounded-md border border-border bg-[var(--studio-field)] px-2 py-0.5 text-[11px] font-medium text-foreground no-underline transition-colors hover:border-primary/60 hover:text-primary"
+                  data-mcp-skill-topic={item.topic}
+                  title={`skill_reference({ topic: "${item.topic}" })`}
+                >
+                  <span>{item.label}</span>
+                  <span className="font-mono text-[10px] text-muted-foreground">{item.topic}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border bg-[var(--studio-surface)]/80 px-5 py-2.5">
+          <a
+            href={AGENT_MCP_DOCS_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 text-[12px] font-medium text-primary hover:underline"
+            data-mcp-docs-link="true"
+          >
+            <BookOpen className="size-3.5" aria-hidden="true" />
+            Claude Code &amp; Codex MCP Guide
+            <ExternalLink className="size-3" aria-hidden="true" />
+          </a>
+          <Button type="button" size="sm" variant="secondary" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}

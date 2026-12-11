@@ -20,6 +20,7 @@ import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
+import { AgentMcpSetupDialog } from './ui/AgentMcpSetupDialog';
 import { Hud } from './ui/Hud';
 import { ModelTools } from './ui/ModelTools';
 import { NamedSectionViews } from './ui/NamedSectionViews';
@@ -454,6 +455,8 @@ function StudioShell() {
   });
 
   const [dockTab, setDockTab] = useState<'inspect' | 'display' | 'labs'>('inspect');
+  const [agentMcpSetupOpen, setAgentMcpSetupOpen] = useState(false);
+  const openAgentMcpSetup = useCallback(() => setAgentMcpSetupOpen(true), []);
   const prevPreviewMode = useRef(previewMode);
   useEffect(() => {
     if (prevPreviewMode.current === 'none' && previewMode !== 'none') {
@@ -597,7 +600,7 @@ function StudioShell() {
             onApplyQuickFix: chatAndHealth.applyHealthQuickFix,
             onFixWithAi: chatAndHealth.fixHealthWithAi,
           }}
-          mcpLive={mcpLive}
+          mcpLive={{ ...mcpLive, onOpenSetup: openAgentMcpSetup }}
         />
       </Profiler>
 
@@ -706,7 +709,11 @@ function StudioShell() {
             />
           </nav>
         </Profiler>
-        <StudioStageOverlays c={stageController} variantExplorerOpen={variantExplorer.open} />
+        <StudioStageOverlays
+          c={stageController}
+          variantExplorerOpen={variantExplorer.open}
+          onOpenAgentMcpSetup={openAgentMcpSetup}
+        />
         {(variantExplorer.open || variantExplorer.scrubberOpen) && (
           <Suspense fallback={null}>
             <VariantExplorerOverlay
@@ -870,9 +877,16 @@ function StudioShell() {
               canUndo={!historyControls.undo.disabled}
               onUndo={() => historyControls.replay(false)}
               onExploreVariants={prompt => variantExplorer.openExplorer(prompt)}
+              onOpenAgentMcpSetup={openAgentMcpSetup}
             />
           </Suspense>
         }
+      />
+      <AgentMcpSetupDialog
+        open={agentMcpSetupOpen}
+        onClose={() => setAgentMcpSetupOpen(false)}
+        projectName={fileName}
+        liveBridgeFileName={mcpLive.fileName}
       />
       </KeymapProvider>
     </div>

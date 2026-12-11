@@ -1,10 +1,17 @@
+mod cad_watch;
+
+use cad_watch::{CadFileChange, CadFileWatch, SelfWriteLedger};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{Manager, RunEvent};
+use tauri::{Emitter, Manager, RunEvent};
+
+/// Tauri event emitted once per coalesced external change of a watched `.bcad` file.
+pub const CAD_FILE_CHANGED_EVENT: &str = "cad-file-changed";
 
 const DEFAULT_DAEMON_PORT: u16 = 52023;
 const ALLOWED_CAD_EXTENSIONS: &[&str] = &[
@@ -35,6 +42,21 @@ pub struct LocalCadFilePayload {
 struct SecretVaultState {
     /// Process-scoped fallback vault; production macOS/Windows builds bind to OS Keychain.
     entries: Mutex<HashMap<String, String>>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CadFileChangedEvent {
+    pub watch_id: String,
+    #[serde(flatten)]
+    pub change: CadFileChange,
+}
+
+#[derive(Default)]
+struct CadWatchState {
+    next_id: AtomicU64,
+    watches: Mutex<HashMap<String, CadFileWatch>>,
+    ledger: SelfWriteLedger,
 }
 
 #[derive(Default)]
@@ -172,8 +194,66 @@ fn read_local_cad_file(path: String) -> Result<LocalCadFilePayload, String> {
 }
 
 #[tauri::command]
-fn write_local_cad_file(path: String, bytes: Vec<u8>) -> Result<usize, String> {
+fn write_local_cad_file(
+    state: tauri::State<'_, CadWatchState>,
+    path: String,
+    bytes: Vec<u8>,
+) -> Result<usize, String> {
+    let written = write_cad_file_atomic(&path, &bytes)?;
+    // Remember our own save so the live watcher does not echo it back as an external edit.
+    if let Some(stamp) = cad_watch::file_stamp(Path::new(&path)).1 {
+        state.ledger.record(Path::new(&path), stamp);
+    }
+    Ok(written)
+}
+
+/// Starts a coalesced parent-directory watch on a local CAD file and returns its watch id.
+/// Changes arrive as `cad-file-changed` events carrying `{ watchId, path, stamp, exists, ... }`.
+#[tauri::command]
+fn watch_local_cad_file(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, CadWatchState>,
+    path: String,
+) -> Result<String, String> {
     let pb = PathBuf::from(&path);
+    if !is_allowed_cad_path(&pb) {
+        return Err(format!("Refusing to watch unsupported file extension for '{}'.", path));
+    }
+    let watch_id = format!("bcad-watch-{}", state.next_id.fetch_add(1, Ordering::Relaxed) + 1);
+    let emit_id = watch_id.clone();
+    let watch = cad_watch::spawn_cad_file_watch(
+        pb,
+        cad_watch::DEFAULT_QUIET,
+        cad_watch::DEFAULT_MAX_WAIT,
+        state.ledger.clone(),
+        move |change| {
+            let _ = app.emit(
+                CAD_FILE_CHANGED_EVENT,
+                CadFileChangedEvent { watch_id: emit_id.clone(), change },
+            );
+        },
+    )?;
+    state
+        .watches
+        .lock()
+        .map_err(|_| "Watch registry lock poisoned".to_string())?
+        .insert(watch_id.clone(), watch);
+    Ok(watch_id)
+}
+
+/// Stops a watch started by `watch_local_cad_file`. Returns `false` for an unknown id.
+#[tauri::command]
+fn unwatch_local_cad_file(state: tauri::State<'_, CadWatchState>, watch_id: String) -> Result<bool, String> {
+    let removed = state
+        .watches
+        .lock()
+        .map_err(|_| "Watch registry lock poisoned".to_string())?
+        .remove(&watch_id);
+    Ok(removed.is_some())
+}
+
+fn write_cad_file_atomic(path: &str, bytes: &[u8]) -> Result<usize, String> {
+    let pb = PathBuf::from(path);
     if !is_allowed_cad_path(&pb) {
         return Err(format!(
             "Refusing to write unsupported file extension for '{}'.",
@@ -188,7 +268,7 @@ fn write_local_cad_file(path: String, bytes: Vec<u8>) -> Result<usize, String> {
         pb.extension().and_then(|e| e.to_str()).unwrap_or("bcad"),
         std::process::id()
     ));
-    fs::write(&tmp, &bytes).map_err(|e| format!("Failed to write temp file: {}", e))?;
+    fs::write(&tmp, bytes).map_err(|e| format!("Failed to write temp file: {}", e))?;
     fs::rename(&tmp, &pb).map_err(|e| format!("Failed to commit atomic save: {}", e))?;
     Ok(bytes.len())
 }
@@ -226,6 +306,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .manage(SecretVaultState::default())
         .manage(SidecarState::default())
+        .manage(CadWatchState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
@@ -241,6 +322,8 @@ pub fn run() {
             get_desktop_runtime_info,
             read_local_cad_file,
             write_local_cad_file,
+            watch_local_cad_file,
+            unwatch_local_cad_file,
             store_provider_secret,
             load_provider_secret,
         ])
@@ -276,14 +359,14 @@ mod tests {
         let path_str = file.to_string_lossy().to_string();
         let payload = br#"{"format":"barocss-cad-model","schema":4}"#.to_vec();
 
-        let written = write_local_cad_file(path_str.clone(), payload.clone()).expect("write");
+        let written = write_cad_file_atomic(&path_str, &payload).expect("write");
         assert_eq!(written, payload.len());
 
         let read = read_local_cad_file(path_str).expect("read");
         assert_eq!(read.file_name, "mount.bcad");
         assert_eq!(read.bytes, payload);
 
-        let rejected = write_local_cad_file(dir.join("bad.exe").to_string_lossy().to_string(), vec![1, 2]);
+        let rejected = write_cad_file_atomic(&dir.join("bad.exe").to_string_lossy(), &[1, 2]);
         assert!(rejected.is_err());
 
         let _ = fs::remove_dir_all(&dir);
