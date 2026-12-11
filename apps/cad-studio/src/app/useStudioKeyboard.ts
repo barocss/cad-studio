@@ -20,12 +20,19 @@ import {
   type CommandHandler,
   type StudioCommandContext,
   type StudioCommandId,
+  type StudioSelectionKind,
 } from './commands/commandRegistry';
 import {
   DEFAULT_KEYMAP_PREFERENCES,
   resolveKeyEventToCommand,
   type KeymapPreferences,
 } from './commands/keymap';
+import {
+  arbitrateStudioKeyEvent,
+  classifyFocusedWidget,
+  focusViewportScope,
+  isSketchNumberBoxTarget,
+} from './commands/inputArbitrator';
 import type { StudioNotice } from './studioNotice';
 import type { ViewportHandle } from '../viewport/Viewport';
 import { skeletonBoundsOf } from '../skeleton/skeletonBounds';
@@ -82,6 +89,7 @@ export interface KeyboardBindings {
     switchTool?: (tool: SketchTool) => void;
     toggleConstruct?: () => void;
     deleteSelection?: () => boolean;
+    hasInspectedConstraint?: () => boolean;
     finish: () => void;
     cancelAction: (repeat: boolean) => boolean;
     applyAction: () => boolean;
@@ -149,6 +157,32 @@ function nudge(model: KeyboardModel, index: number, key: string, step: number): 
   commit(next);
 }
 
+export function deriveSelectionKinds(params: {
+  readonly draft: SketchState | null;
+  readonly drawing: boolean;
+  readonly selection: Selection;
+  readonly directSelection?: readonly string[];
+  readonly hasInspectedConstraint?: boolean;
+}): readonly StudioSelectionKind[] {
+  const { draft, drawing, selection, directSelection, hasInspectedConstraint } = params;
+  const kinds: StudioSelectionKind[] = [];
+  if (draft) {
+    if (draft.editDim) kinds.push('sketch-dimension');
+    if (hasInspectedConstraint) kinds.push('sketch-constraint');
+    if (draft.picked?.length || draft.shape) kinds.push('sketch-entity');
+    return kinds;
+  }
+  if (drawing) {
+    return kinds;
+  }
+  if (selection.faces?.length) kinds.push('face');
+  if (selection.edges?.length) kinds.push('edge');
+  if (selection.vertices?.length) kinds.push('vertex');
+  if (selectedBodies(selection).length || directSelection?.length) kinds.push('body');
+  if (selection.sketches?.length) kinds.push('sketch-entity');
+  return kinds;
+}
+
 export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): void {
   const { dialog, model, drawing, command, sketch, measurement, escape } = bindings;
   if (event.defaultPrevented || event.isComposing || dialog.blocked) return;
@@ -157,14 +191,63 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   const { doc, evaluated, bodies, selection, clipboard, chatSelection } = model;
   const { target, key } = event;
   const lower = key.toLowerCase(), modifier = event.metaKey || event.ctrlKey;
-  const typing = (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement)
-    || (typeof HTMLSelectElement !== 'undefined' && target instanceof HTMLSelectElement)
-    || (typeof HTMLTextAreaElement !== 'undefined' && target instanceof HTMLTextAreaElement)
-    || (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement && target.isContentEditable);
+  const activeKeymap = bindings.keymap ?? DEFAULT_KEYMAP_PREFERENCES;
+  const currentMode = draft ? 'sketch' : drawing ? 'drawing' : 'modeling';
+  const widgetKind = classifyFocusedWidget(target);
+  const typing = widgetKind === 'text-input';
+  const numberBox = isSketchNumberBoxTarget(target);
+
+  // 5-Layer StudioInputArbitrator (Layer 0 Control/Input Gate → Layer 1 Modal Trap →
+  // Layer 2 Panel Focus Scopes → Layer 3 Viewport Mode×Selection → Layer 4 Global Whitelist).
+  const arbitration = arbitrateStudioKeyEvent(event, {
+    mode: currentMode,
+    activeCommand: Boolean(active),
+    dialogBlocked: dialog.blocked,
+    paletteOpen: dialog.paletteOpen,
+    keymap: activeKeymap,
+  });
+
+  if (arbitration.action === 'allow-global') {
+    if (arbitration.commandId === 'general.save') {
+      event.preventDefault();
+      bindings.save();
+      return;
+    }
+    if (arbitration.commandId === 'general.toggleAi' && bindings.toggleAiCopilot) {
+      event.preventDefault();
+      bindings.toggleAiCopilot();
+      return;
+    }
+    if (arbitration.commandId === 'general.openPalette' && !drawing) {
+      event.preventDefault();
+      if (event.shiftKey) {
+        bindings.spatialPin?.closePrompt();
+        dialog.openPalette();
+      } else if (bindings.spatialPin) {
+        if (dialog.paletteOpen) dialog.closePalette();
+        bindings.spatialPin.openPrompt();
+      } else {
+        dialog.openPalette();
+      }
+      return;
+    }
+    return;
+  }
+
+  if (arbitration.action === 'blur-to-viewport') {
+    event.preventDefault();
+    if (typeof arbitration.target.blur === 'function') {
+      arbitration.target.blur();
+    }
+    focusViewportScope(arbitration.target.ownerDocument);
+    return;
+  }
+
+  if (arbitration.action === 'block-native') {
+    return;
+  }
+
   const undoKey = modifier && lower === 'z';
-  // The Model tree owns its navigation keys (ui/modelTree/ModelTree.tsx): no body nudge or assembly step from a tree row.
-  if (/^(Arrow(Left|Right|Up|Down)|Home|End)$/.test(key) && typeof Element !== 'undefined' && target instanceof Element && target.closest('[data-virtual-list="model-tree"]')) return;
-  // Leave text history and focused control activation to the browser.
   if (undoKey && typing) return;
   if (!typing && event.altKey && !modifier && !event.shiftKey && (event.code === 'KeyM' || lower === 'm') && measurement.canFocus) {
     event.preventDefault(); measurement.focus(); return;
@@ -181,11 +264,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     return;
   }
-  const control = typeof Element !== 'undefined' && target instanceof Element
-    ? target.closest('button, summary, select, [role="button"], [role="menuitem"]')
-    : null;
-  if ((key === 'Enter' || key === ' ') && control) return;
-  if (key === 'Tab' && (control || typing || (target instanceof HTMLElement && target.tabIndex >= 0))) return;
+  if (key === 'Tab' && (widgetKind !== 'none' || (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement && target.tabIndex >= 0))) return;
   if (key === 'Escape') {
     const dismiss = dialog.heldDraftFace ?? dialog.heldShellFace ?? dialog.finishEdge ?? dialog.stepExport;
     if (dismiss) { event.preventDefault(); dismiss(); return; }
@@ -193,18 +272,6 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   if (bindings.cageKey?.(event)) return;
   if (bindings.skeletonKey?.(event)) return;
   if (undoKey) { event.preventDefault(); bindings.replayHistory(event.shiftKey); return; }
-  if (modifier && lower === 's') { event.preventDefault(); bindings.save(); return; }
-  if (modifier && !event.altKey && !event.shiftKey && lower === 'l' && bindings.toggleAiCopilot) {
-    event.preventDefault();
-    bindings.toggleAiCopilot();
-    return;
-  }
-  if (modifier && lower === 'd' && !active && !draft) { event.preventDefault(); command.start(commands.find(cmd => cmd.id === 'duplicate')!); return; }
-  if (modifier && !event.altKey && !event.shiftKey && lower === 'b' && !active && !draft && !typing && bindings.printFace) {
-    event.preventDefault();
-    bindings.printFace();
-    return;
-  }
   if (modifier && lower === 'c' && !active && !draft && !typing) {
     const picked = selectedBodies(selection);
     const body = picked.length === 1 ? bodies[picked[0]] : undefined;
@@ -229,19 +296,6 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
   if (drawing) return; // Drawing handles its own workspace shortcuts.
-  if (modifier && !event.altKey && lower === 'k' && !typing) {
-    event.preventDefault();
-    if (event.shiftKey) {
-      bindings.spatialPin?.closePrompt();
-      dialog.openPalette();
-    } else if (bindings.spatialPin) {
-      if (dialog.paletteOpen) dialog.closePalette();
-      bindings.spatialPin.openPrompt();
-    } else {
-      dialog.openPalette();
-    }
-    return;
-  }
   if (key === 'Escape') {
     if (bindings.spatialPin?.open) { event.preventDefault(); bindings.spatialPin.closePrompt(); return; }
     if (sketch.cancelAction(event.repeat)) { event.preventDefault(); return; }
@@ -278,8 +332,6 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     return;
   }
-  // A sketch tool letter can leave a number box. Other text input stays with the focused field.
-  const numberBox = typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'number' && !target.classList.contains('dim-edit');
   if (dialog.paletteOpen || (typing && !(draft && numberBox && !modifier && !event.altKey && /^[a-z]$/i.test(key)))) return;
   if ((key === ' ' || event.code === 'Space') && !modifier && !event.altKey && !event.shiftKey) {
     if (dialog.blocked) return;
@@ -317,18 +369,17 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
   }
 
-  const activeKeymap = bindings.keymap ?? DEFAULT_KEYMAP_PREFERENCES;
+  const selectionKinds = deriveSelectionKinds({
+    draft,
+    drawing,
+    selection,
+    directSelection: model.directSelection,
+    hasInspectedConstraint: sketch.hasInspectedConstraint?.(),
+  });
   const commandContext: StudioCommandContext = {
-    mode: draft ? 'sketch' : drawing ? 'drawing' : 'modeling',
-    hasSelection: draft
-      ? Boolean(draft.picked?.length || draft.shape)
-      : Boolean(
-        selectedBodies(selection).length
-          || selection.faces?.length
-          || selection.edges?.length
-          || selection.sketches?.length
-          || model.directSelection?.length,
-      ),
+    mode: currentMode,
+    hasSelection: selectionKinds.length > 0,
+    selectionKinds,
     typing,
     numberBox,
     activeCommand: Boolean(active),
@@ -361,6 +412,20 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       }
       return true;
     },
+    'model.duplicate': () => {
+      const dupCmd = commands.find(cmd => cmd.id === 'duplicate');
+      if (!dupCmd || active) return false;
+      command.start(dupCmd);
+      return true;
+    },
+    ...(bindings.printFace ? {
+      'model.printFace': () => {
+        bindings.printFace?.();
+        return true;
+      },
+    } : {}),
+    'sketch.deleteDimension': () => Boolean(sketch.deleteSelection?.()),
+    'sketch.deleteConstraint': () => Boolean(sketch.deleteSelection?.()),
     'sketch.deleteSelection': () => Boolean(sketch.deleteSelection?.()),
     'sketch.toggleConstruction': () => {
       if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();

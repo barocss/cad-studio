@@ -10,6 +10,16 @@ import type { SketchTool } from '@barocss/cad-model/sketch';
 
 export type StudioCommandMode = 'modeling' | 'sketch' | 'drawing' | 'subd' | 'skeleton';
 
+export type StudioSelectionKind =
+  | 'body'
+  | 'face'
+  | 'edge'
+  | 'vertex'
+  | 'sketch-entity'
+  | 'sketch-dimension'
+  | 'sketch-constraint'
+  | 'annotation';
+
 export type StudioCommandCategory =
   | 'general'
   | 'modeling'
@@ -61,8 +71,14 @@ export type StudioCommandId =
   | 'feature.linearPattern'
   | 'feature.offset'
   | 'inspect.measure'
+  | 'select.edgeLoop'
+  | 'select.boundaryEdges'
+  | 'select.sharpEdges'
+  | 'select.invert'
   // Sketch
   | 'sketch.deleteSelection'
+  | 'sketch.deleteDimension'
+  | 'sketch.deleteConstraint'
   | 'sketch.toggleConstruction'
   | 'sketch.finish'
   | 'sketch.tool.rectangle'
@@ -106,6 +122,7 @@ export type StudioCommandId =
 export interface StudioCommandContext {
   readonly mode: StudioCommandMode;
   readonly hasSelection: boolean;
+  readonly selectionKinds?: readonly StudioSelectionKind[];
   readonly typing: boolean;
   readonly numberBox?: boolean;
   readonly activeCommand: boolean;
@@ -121,6 +138,7 @@ export interface CommandWhenCondition {
   readonly requireNoActiveCommand?: boolean;
   readonly requireNoMeasurement?: boolean;
   readonly requireSelection?: boolean;
+  readonly requireSelectionKinds?: readonly StudioSelectionKind[];
 }
 
 export interface StudioCommandDefinition {
@@ -131,6 +149,8 @@ export interface StudioCommandDefinition {
   readonly modelCommandId?: string;
   readonly sketchTool?: SketchTool;
   readonly rebindable: boolean;
+  /** Layer 4 explicit global whitelist: may bypass text-input / panel focus scopes when a command modifier is held. */
+  readonly globalInInput?: boolean;
 }
 
 const WHEN_GLOBAL_NOT_TYPING: CommandWhenCondition = Object.freeze({ notTyping: true });
@@ -140,11 +160,39 @@ const WHEN_MODEL_IDLE: CommandWhenCondition = Object.freeze({
   requireNoActiveCommand: true,
   requireNoMeasurement: true,
 });
+const WHEN_MODEL_BODY: CommandWhenCondition = Object.freeze({
+  ...WHEN_MODEL_IDLE,
+  requireSelectionKinds: Object.freeze(['body'] as const),
+});
+const WHEN_MODEL_FACE: CommandWhenCondition = Object.freeze({
+  ...WHEN_MODEL_IDLE,
+  requireSelectionKinds: Object.freeze(['face'] as const),
+});
+const WHEN_MODEL_EDGE: CommandWhenCondition = Object.freeze({
+  ...WHEN_MODEL_IDLE,
+  requireSelectionKinds: Object.freeze(['edge'] as const),
+});
+const WHEN_MODEL_FACE_OR_BODY: CommandWhenCondition = Object.freeze({
+  ...WHEN_MODEL_IDLE,
+  requireSelectionKinds: Object.freeze(['face', 'body'] as const),
+});
+const WHEN_MODEL_ANY_SELECTION: CommandWhenCondition = Object.freeze({
+  ...WHEN_MODEL_IDLE,
+  requireSelectionKinds: Object.freeze(['body', 'face', 'edge', 'vertex'] as const),
+});
 const WHEN_SKETCH_EDIT: CommandWhenCondition = Object.freeze({
   modes: Object.freeze(['sketch'] as const),
   notTyping: true,
   requireNoActiveCommand: true,
   requireNoMeasurement: true,
+});
+const WHEN_SKETCH_DIMENSION: CommandWhenCondition = Object.freeze({
+  ...WHEN_SKETCH_EDIT,
+  requireSelectionKinds: Object.freeze(['sketch-dimension'] as const),
+});
+const WHEN_SKETCH_CONSTRAINT: CommandWhenCondition = Object.freeze({
+  ...WHEN_SKETCH_EDIT,
+  requireSelectionKinds: Object.freeze(['sketch-constraint'] as const),
 });
 const WHEN_SKETCH_TOOL: CommandWhenCondition = Object.freeze({
   modes: Object.freeze(['sketch'] as const),
@@ -169,10 +217,10 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   // General
   Object.freeze({ id: 'general.undo', label: 'Undo', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: false }),
   Object.freeze({ id: 'general.redo', label: 'Redo', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: false }),
-  Object.freeze({ id: 'general.save', label: 'Save (.bcad)', category: 'general', when: Object.freeze({}), rebindable: false }),
-  Object.freeze({ id: 'general.openPalette', label: 'Command Palette', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
+  Object.freeze({ id: 'general.save', label: 'Save (.bcad)', category: 'general', when: Object.freeze({}), rebindable: false, globalInInput: true }),
+  Object.freeze({ id: 'general.openPalette', label: 'Command Palette', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true, globalInInput: true }),
   Object.freeze({ id: 'general.openHelp', label: 'Keyboard & Mouse Help', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
-  Object.freeze({ id: 'general.toggleAi', label: 'Toggle AI Copilot', category: 'general', when: Object.freeze({}), rebindable: false }),
+  Object.freeze({ id: 'general.toggleAi', label: 'Toggle AI Copilot', category: 'general', when: Object.freeze({}), rebindable: false, globalInInput: true }),
   Object.freeze({ id: 'general.repeatLast', label: 'Repeat Last Command', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
   Object.freeze({ id: 'general.cancel', label: 'Cancel / Clear Selection', category: 'general', when: Object.freeze({}), rebindable: false }),
   Object.freeze({ id: 'general.apply', label: 'Apply Active Command', category: 'general', when: Object.freeze({}), rebindable: false }),
@@ -192,10 +240,10 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
 
   // Modeling
   Object.freeze({ id: 'model.deleteSelection', label: 'Delete Selected Feature / Body', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: true }),
-  Object.freeze({ id: 'model.duplicate', label: 'Duplicate Body', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: true }),
-  Object.freeze({ id: 'model.copy', label: 'Copy Body', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: false }),
+  Object.freeze({ id: 'model.duplicate', label: 'Duplicate Body', category: 'modeling', when: WHEN_MODEL_BODY, rebindable: true }),
+  Object.freeze({ id: 'model.copy', label: 'Copy Body', category: 'modeling', when: WHEN_MODEL_BODY, rebindable: false }),
   Object.freeze({ id: 'model.paste', label: 'Paste Body', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: false }),
-  Object.freeze({ id: 'model.printFace', label: 'Set Print Face', category: 'modeling', when: WHEN_MODEL_IDLE, rebindable: true }),
+  Object.freeze({ id: 'model.printFace', label: 'Set Print Face', category: 'modeling', when: WHEN_MODEL_FACE, rebindable: true }),
   Object.freeze({ id: 'feature.sketch', label: 'New Sketch', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'sketch', rebindable: true }),
   Object.freeze({ id: 'feature.extrude', label: 'Extrude', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'extrude', rebindable: true }),
   Object.freeze({ id: 'feature.box', label: 'Box', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'box', rebindable: true }),
@@ -219,8 +267,14 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'feature.linearPattern', label: 'Linear Pattern', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'linear-pattern', rebindable: true }),
   Object.freeze({ id: 'feature.offset', label: 'Offset Face', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'offset', rebindable: true }),
   Object.freeze({ id: 'inspect.measure', label: 'Measure', category: 'modeling', when: WHEN_MODEL_IDLE, modelCommandId: 'measure', rebindable: true }),
+  Object.freeze({ id: 'select.edgeLoop', label: 'Select Edge Loop', category: 'modeling', when: WHEN_MODEL_EDGE, modelCommandId: 'select-edge-loop', rebindable: true }),
+  Object.freeze({ id: 'select.boundaryEdges', label: 'Select Boundary Edges', category: 'modeling', when: WHEN_MODEL_FACE_OR_BODY, modelCommandId: 'select-boundary-edges', rebindable: true }),
+  Object.freeze({ id: 'select.sharpEdges', label: 'Select Sharp Edges', category: 'modeling', when: WHEN_MODEL_FACE_OR_BODY, modelCommandId: 'select-sharp-edges', rebindable: true }),
+  Object.freeze({ id: 'select.invert', label: 'Invert Selection', category: 'modeling', when: WHEN_MODEL_ANY_SELECTION, modelCommandId: 'invert-selection', rebindable: true }),
 
   // Sketch
+  Object.freeze({ id: 'sketch.deleteDimension', label: 'Delete Selected Sketch Dimension', category: 'sketch', when: WHEN_SKETCH_DIMENSION, rebindable: false }),
+  Object.freeze({ id: 'sketch.deleteConstraint', label: 'Delete Selected Sketch Constraint', category: 'sketch', when: WHEN_SKETCH_CONSTRAINT, rebindable: false }),
   Object.freeze({ id: 'sketch.deleteSelection', label: 'Delete Selected Sketch Entity / Constraint', category: 'sketch', when: WHEN_SKETCH_EDIT, rebindable: true }),
   Object.freeze({ id: 'sketch.toggleConstruction', label: 'Toggle Construction Geometry', category: 'sketch', when: WHEN_SKETCH_TOOL, rebindable: true }),
   Object.freeze({ id: 'sketch.finish', label: 'Finish Sketch', category: 'sketch', when: WHEN_SKETCH_EDIT, rebindable: false }),
@@ -294,6 +348,22 @@ export function studioCommandIdForSketchTool(tool: SketchTool): StudioCommandId 
   return COMMAND_BY_SKETCH_TOOL.get(tool);
 }
 
+/**
+ * Specificity rank for keymap resolution:
+ * - 3: `mode + selectionKinds`
+ * - 2: `mode`-only
+ * - 1: global + `selectionKinds`
+ * - 0: global
+ */
+export function commandSpecificity(when: CommandWhenCondition): number {
+  const hasMode = Boolean(when.modes && when.modes.length > 0);
+  const hasSelectionKinds = Boolean(when.requireSelectionKinds && when.requireSelectionKinds.length > 0);
+  if (hasMode && hasSelectionKinds) return 3;
+  if (hasMode) return 2;
+  if (hasSelectionKinds) return 1;
+  return 0;
+}
+
 export function evaluateWhen(when: CommandWhenCondition, ctx: StudioCommandContext): boolean {
   if (ctx.dialogBlocked || ctx.paletteOpen) return false;
   if (when.modes && !when.modes.includes(ctx.mode)) return false;
@@ -305,6 +375,11 @@ export function evaluateWhen(when: CommandWhenCondition, ctx: StudioCommandConte
   if (when.requireNoActiveCommand && ctx.activeCommand) return false;
   if (when.requireNoMeasurement && ctx.measurementActive) return false;
   if (when.requireSelection && !ctx.hasSelection) return false;
+  if (when.requireSelectionKinds && when.requireSelectionKinds.length > 0) {
+    const activeKinds = ctx.selectionKinds;
+    if (!activeKinds || activeKinds.length === 0) return false;
+    if (!when.requireSelectionKinds.some(kind => activeKinds.includes(kind))) return false;
+  }
   return true;
 }
 

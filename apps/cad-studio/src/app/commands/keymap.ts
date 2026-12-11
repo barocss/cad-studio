@@ -8,6 +8,7 @@
  */
 import type { SketchTool } from '@barocss/cad-model/sketch';
 import {
+  commandSpecificity,
   evaluateWhen,
   getStudioCommand,
   STUDIO_COMMANDS,
@@ -16,6 +17,7 @@ import {
   type StudioCommandContext,
   type StudioCommandId,
   type StudioCommandMode,
+  type StudioSelectionKind,
 } from './commandRegistry';
 
 export const KEYMAP_STORAGE_KEY = 'studio.keymap.v1';
@@ -148,7 +150,13 @@ const BAROCSS_DEFAULT_BINDINGS: Readonly<Partial<Record<StudioCommandId, readonl
   'feature.difference': Object.freeze(['D']),
   'feature.intersect': Object.freeze(['I']),
   'inspect.measure': Object.freeze(['Shift+M']),
+  'select.edgeLoop': Object.freeze(['L']),
+  'select.boundaryEdges': Object.freeze(['Shift+B']),
+  'select.sharpEdges': Object.freeze(['Shift+S']),
+  'select.invert': Object.freeze(['Shift+I']),
 
+  'sketch.deleteDimension': Object.freeze(['Delete', 'Backspace']),
+  'sketch.deleteConstraint': Object.freeze(['Delete', 'Backspace']),
   'sketch.deleteSelection': Object.freeze(['Delete', 'Backspace']),
   'sketch.toggleConstruction': Object.freeze(['X']),
   'sketch.finish': Object.freeze(['Enter']),
@@ -219,6 +227,8 @@ export const KEYMAP_PRESETS: readonly KeymapPresetDefinition[] = Object.freeze([
       'feature.mirror': Object.freeze(['Shift+M']),
       'inspect.measure': Object.freeze(['I']),
       'feature.intersect': Object.freeze(['Shift+I']),
+      'select.invert': Object.freeze(['Shift+Alt+I']),
+      'select.sharpEdges': Object.freeze(['Shift+Alt+S']),
       'general.openPalette': Object.freeze(['S', 'Space', 'Shift+Mod+K']),
       'feature.sketch': Object.freeze(['Shift+S']),
     }),
@@ -231,6 +241,7 @@ export const KEYMAP_PRESETS: readonly KeymapPresetDefinition[] = Object.freeze([
       'view.fit': Object.freeze(['F']),
       'general.openPalette': Object.freeze(['S', 'Space', 'Shift+Mod+K']),
       'feature.sketch': Object.freeze(['Shift+S']),
+      'select.sharpEdges': Object.freeze(['Shift+Alt+S']),
       'feature.fillet': Object.freeze(['Shift+F']),
       'feature.move': Object.freeze(['M']),
       'feature.mirror': Object.freeze(['Shift+M']),
@@ -484,9 +495,10 @@ export function resolveEffectiveKeymap(
 }
 
 /**
- * Resolves a live KeyboardEvent + StudioCommandContext to the highest-priority
- * matching StudioCommandId under `prefs`. Mode-specific commands take priority
- * over global commands so e.g. `S` in Sketch selects while `S` in Fusion360 Modeling opens Palette.
+ * Resolves a live KeyboardEvent + StudioCommandContext to the highest-specificity
+ * matching StudioCommandId under `prefs`:
+ *   `mode + selectionKinds` (3) > `mode`-only (2) > `global + selectionKinds` (1) > `global` (0).
+ * Ties preserve canonical `STUDIO_COMMANDS` order.
  */
 export function resolveKeyEventToCommand(
   event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
@@ -494,22 +506,21 @@ export function resolveKeyEventToCommand(
   prefs: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
   allowedCommandIds?: ReadonlySet<StudioCommandId>,
 ): StudioCommandId | null {
-  let globalMatch: StudioCommandId | null = null;
+  let bestMatch: StudioCommandId | null = null;
+  let bestSpecificity = -1;
   for (const cmd of STUDIO_COMMANDS) {
     if (allowedCommandIds && !allowedCommandIds.has(cmd.id)) continue;
     if (!evaluateWhen(cmd.when, ctx)) continue;
     const chords = getEffectiveChordsForCommand(cmd.id, prefs);
     if (chords.length === 0) continue;
-    if (chords.some(chord => matchesKeyChord(event, chord))) {
-      if (cmd.when.modes && cmd.when.modes.includes(ctx.mode)) {
-        return cmd.id;
-      }
-      if (!globalMatch) {
-        globalMatch = cmd.id;
-      }
+    if (!chords.some(chord => matchesKeyChord(event, chord))) continue;
+    const specificity = commandSpecificity(cmd.when);
+    if (specificity > bestSpecificity) {
+      bestSpecificity = specificity;
+      bestMatch = cmd.id;
     }
   }
-  return globalMatch;
+  return bestMatch;
 }
 
 /** Returns the formatted primary shortcut label for a canonical StudioCommandId (e.g. `⇧F`, `Del`, `R`). */
@@ -550,7 +561,19 @@ function modesOfCommand(commandId: StudioCommandId): readonly StudioCommandMode[
   return def?.when.modes ?? ALL_MODES;
 }
 
-/** Detects whether binding `chord` to `commandId` conflicts with another command active in any overlapping mode. */
+function selectionKindsDisjoint(
+  a: readonly StudioSelectionKind[] | undefined,
+  b: readonly StudioSelectionKind[] | undefined,
+): boolean {
+  if (!a || a.length === 0 || !b || b.length === 0) return false;
+  return !a.some(kind => b.includes(kind));
+}
+
+/**
+ * Detects whether binding `chord` to `commandId` conflicts with another command active
+ * in any overlapping mode. Same-mode commands with disjoint `requireSelectionKinds`
+ * (e.g. `edge` vs `face`, or `sketch-dimension` vs `sketch-constraint`) are non-conflicting.
+ */
 export function detectKeybindingConflicts(
   commandId: StudioCommandId,
   chord: string,
@@ -558,7 +581,9 @@ export function detectKeybindingConflicts(
 ): readonly KeybindingConflict[] {
   const normalized = formatCanonicalKeyChord(chord);
   if (!normalized) return [];
+  const targetDef = getStudioCommand(commandId);
   const targetModes = new Set(modesOfCommand(commandId));
+  const targetSelectionKinds = targetDef?.when.requireSelectionKinds;
   const conflicts: KeybindingConflict[] = [];
 
   for (const cmd of STUDIO_COMMANDS) {
@@ -566,6 +591,7 @@ export function detectKeybindingConflicts(
     const otherModes = modesOfCommand(cmd.id);
     const sharedModes = otherModes.filter(m => targetModes.has(m));
     if (sharedModes.length === 0) continue;
+    if (selectionKindsDisjoint(targetSelectionKinds, cmd.when.requireSelectionKinds)) continue;
     const otherChords = getEffectiveChordsForCommand(cmd.id, prefs);
     if (otherChords.some(existing => formatCanonicalKeyChord(existing) === normalized)) {
       conflicts.push(Object.freeze({

@@ -135,6 +135,8 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
       : null;
   };
 
+  const hasInspectedConstraint = (): boolean => Boolean(activeInspectedConstraintId());
+
   const canDeleteSelection = (): boolean => canDeleteSketchSelection(sketch, activeInspectedConstraintId());
 
   const deleteSketchSelection = (): boolean => {
@@ -232,6 +234,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     circleChord,
     commitBodyVisibility,
     finishSketch,
+    hasInspectedConstraint,
     canDeleteSelection,
     deleteSketchSelection,
     twoPointSnap,

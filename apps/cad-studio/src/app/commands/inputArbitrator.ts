@@ -1,0 +1,401 @@
+/**
+ * 5-Layer Studio Input Arbitrator (`StudioInputArbitrator`).
+ *
+ * Industry-grade focus-scoped keyboard arbitration modeled after VS Code
+ * `ContextKeyService`, Blender Area/Region scoping, Figma Focus Scopes, and
+ * Fusion 360 Escape-to-Canvas:
+ *
+ * - Layer 0: Native & ARIA Control Gate (`text-input` / `control`) + Escape-in-input
+ *            blurs and returns focus to `[data-focus-scope="viewport"]` without
+ *            cancelling active 3D commands or clearing selection.
+ * - Layer 1: Modal / Dialog / Popover / Palette / Context Menu trap.
+ * - Layer 2: DOM Panel Focus Scopes (`data-focus-scope="inspector|model-tree|chat|timeline|versions"`).
+ * - Layer 3: Viewport Mode × Selection-Kind specificity dispatch (`viewport`).
+ * - Layer 4: Explicit Global Whitelist (`globalInInput: true` + command modifier).
+ */
+import {
+  getStudioCommand,
+  STUDIO_COMMANDS,
+  type StudioCommandId,
+  type StudioCommandMode,
+} from './commandRegistry';
+import {
+  DEFAULT_KEYMAP_PREFERENCES,
+  getEffectiveChordsForCommand,
+  matchesKeyChord,
+  parseKeyChord,
+  type KeymapPreferences,
+} from './keymap';
+
+export type StudioFocusScope =
+  | 'viewport'
+  | 'inspector'
+  | 'model-tree'
+  | 'chat'
+  | 'timeline'
+  | 'versions'
+  | 'dialog';
+
+export type FocusedWidgetKind = 'none' | 'text-input' | 'control';
+
+export type ArbitrationDecision =
+  | { readonly action: 'allow-global'; readonly commandId: StudioCommandId }
+  | { readonly action: 'blur-to-viewport'; readonly target: HTMLElement }
+  | {
+      readonly action: 'block-native';
+      readonly reason: 'text-input' | 'control' | 'dialog' | 'panel-scope';
+      readonly scope: StudioFocusScope;
+    }
+  | { readonly action: 'dispatch-viewport'; readonly scope: StudioFocusScope };
+
+export interface InputArbitrationContext {
+  readonly mode: StudioCommandMode;
+  readonly activeCommand?: boolean;
+  readonly dialogBlocked: boolean;
+  readonly paletteOpen: boolean;
+  readonly keymap?: KeymapPreferences;
+}
+
+const VALID_FOCUS_SCOPES: ReadonlySet<StudioFocusScope> = Object.freeze(
+  new Set<StudioFocusScope>([
+    'viewport',
+    'inspector',
+    'model-tree',
+    'chat',
+    'timeline',
+    'versions',
+    'dialog',
+  ]),
+);
+
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = Object.freeze(
+  new Set(['button', 'submit', 'reset', 'checkbox', 'radio', 'range', 'color', 'file']),
+);
+
+const TEXT_ARIA_ROLES: ReadonlySet<string> = Object.freeze(
+  new Set(['textbox', 'searchbox', 'spinbutton', 'combobox']),
+);
+
+const CONTROL_ARIA_ROLES: ReadonlySet<string> = Object.freeze(
+  new Set([
+    'button',
+    'slider',
+    'switch',
+    'checkbox',
+    'radio',
+    'tab',
+    'menuitem',
+    'treeitem',
+    'listbox',
+    'option',
+  ]),
+);
+
+const MODAL_TRAP_SELECTOR = '[aria-modal="true"], [role="alertdialog"], [role="menu"], [data-focus-scope="dialog"], [role="dialog"]:not(.hud)';
+
+const PANEL_ISOLATED_SCOPES: ReadonlySet<StudioFocusScope> = Object.freeze(
+  new Set<StudioFocusScope>(['inspector', 'model-tree', 'chat', 'timeline', 'versions']),
+);
+
+const GLOBAL_WHITELIST_COMMANDS: readonly StudioCommandId[] = Object.freeze(
+  STUDIO_COMMANDS.filter(cmd => cmd.globalInInput).map(cmd => cmd.id),
+);
+
+function isElementLike(target: EventTarget | null | undefined): target is Element {
+  return Boolean(
+    target
+      && typeof target === 'object'
+      && 'tagName' in target
+      && typeof (target as { tagName?: unknown }).tagName === 'string',
+  );
+}
+
+function closestAttr(el: Element, selector: string): Element | null {
+  if (typeof el.closest === 'function') {
+    return el.closest(selector);
+  }
+  return null;
+}
+
+function getRole(el: Element): string {
+  return (el.getAttribute?.('role') ?? '').trim().toLowerCase();
+}
+
+function getTagName(el: Element): string {
+  return (el.tagName ?? '').toUpperCase();
+}
+
+function isContentEditableElement(el: Element): boolean {
+  if ('isContentEditable' in el && Boolean((el as HTMLElement).isContentEditable)) {
+    return true;
+  }
+  const attr = el.getAttribute?.('contenteditable');
+  return attr === '' || attr === 'true' || attr === 'plaintext-only';
+}
+
+/** Classifies the focused DOM node into `'text-input'`, `'control'`, or `'none'`. */
+export function classifyFocusedWidget(target: EventTarget | null | undefined): FocusedWidgetKind {
+  if (!target || typeof target !== 'object') return 'none';
+  if (typeof HTMLTextAreaElement !== 'undefined' && target instanceof HTMLTextAreaElement) {
+    return 'text-input';
+  }
+  if (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement) {
+    const inputType = (target.type || target.getAttribute?.('type') || 'text').toLowerCase();
+    return NON_TEXT_INPUT_TYPES.has(inputType) ? 'control' : 'text-input';
+  }
+  if (typeof HTMLSelectElement !== 'undefined' && target instanceof HTMLSelectElement) {
+    return 'control';
+  }
+  if (typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement) {
+    return 'control';
+  }
+  if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement && target.isContentEditable) {
+    return 'text-input';
+  }
+  if (!isElementLike(target)) return 'none';
+  const tag = getTagName(target);
+  const role = getRole(target);
+
+  if (tag === 'TEXTAREA' || isContentEditableElement(target) || TEXT_ARIA_ROLES.has(role)) {
+    return 'text-input';
+  }
+  if (tag === 'INPUT') {
+    const inputType = ((target as HTMLInputElement).type || target.getAttribute?.('type') || 'text').toLowerCase();
+    return NON_TEXT_INPUT_TYPES.has(inputType) ? 'control' : 'text-input';
+  }
+  if (tag === 'SELECT' || tag === 'BUTTON' || tag === 'SUMMARY' || CONTROL_ARIA_ROLES.has(role)) {
+    return 'control';
+  }
+  // Check ancestor ARIA control wrapper (e.g. icon/span inside a button, treeitem, or slider).
+  const ancestorControl = closestAttr(
+    target,
+    'button, summary, select, [role="button"], [role="slider"], [role="switch"], [role="checkbox"], [role="radio"], [role="tab"], [role="menuitem"], [role="treeitem"], [role="listbox"]',
+  );
+  if (ancestorControl) return 'control';
+  const ancestorText = closestAttr(
+    target,
+    '[contenteditable="true"], [contenteditable=""], [role="textbox"], [role="searchbox"], [role="spinbutton"], [role="combobox"]',
+  );
+  if (ancestorText) return 'text-input';
+  return 'none';
+}
+
+/** True when `target` is a standard Studio `<input type="number">` (excluding inline `.dim-edit`). */
+export function isSketchNumberBoxTarget(target: EventTarget | null | undefined): boolean {
+  if (!target || typeof target !== 'object') return false;
+  const isInput = (typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement)
+    || (isElementLike(target) && getTagName(target) === 'INPUT');
+  if (!isInput) return false;
+  const el = target as HTMLInputElement;
+  const inputType = (el.type || el.getAttribute?.('type') || '').toLowerCase();
+  if (inputType !== 'number') return false;
+  if (el.classList?.contains?.('dim-edit')) return false;
+  return true;
+}
+
+/** True when `target` lives inside an inline viewport dimension editor (which owns its own Escape). */
+export function isInlineDimensionEditorTarget(target: EventTarget | null | undefined): boolean {
+  if (!isElementLike(target)) return false;
+  if (target.classList?.contains?.('dim-edit')) return true;
+  return Boolean(closestAttr(target, '.model-dim-editor, .dim-edit'));
+}
+
+/** Resolves the enclosing `data-focus-scope` region, defaulting to `'viewport'` for body/canvas. */
+export function resolveFocusScope(target: EventTarget | null | undefined): StudioFocusScope {
+  if (!isElementLike(target)) return 'viewport';
+  if (closestAttr(target, MODAL_TRAP_SELECTOR)) {
+    return 'dialog';
+  }
+  const scoped = closestAttr(target, '[data-focus-scope]');
+  if (scoped) {
+    const raw = (scoped.getAttribute?.('data-focus-scope') ?? '').trim() as StudioFocusScope;
+    if (VALID_FOCUS_SCOPES.has(raw)) return raw;
+  }
+  // Legacy fallback: virtualized model tree container before/without wrapper attribute.
+  if (closestAttr(target, '[data-virtual-list="model-tree"]')) {
+    return 'model-tree';
+  }
+  return 'viewport';
+}
+
+/** Moves focus cleanly back to `[data-focus-scope="viewport"]` without scrolling. */
+export function focusViewportScope(doc?: Document | null): boolean {
+  const targetDoc = doc ?? (typeof document !== 'undefined' ? document : null);
+  if (!targetDoc || typeof targetDoc.querySelector !== 'function') return false;
+  const viewport = targetDoc.querySelector<HTMLElement>('[data-focus-scope="viewport"]');
+  if (!viewport || typeof viewport.focus !== 'function') return false;
+  viewport.focus({ preventScroll: true });
+  return true;
+}
+
+/**
+ * Layer 4 — Checks whether `event` matches an explicitly whitelisted `globalInInput: true`
+ * command with a primary command modifier (`Mod`/`Ctrl`/`Meta`) held.
+ */
+export function matchGlobalWhitelistCommand(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+  prefs: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
+): StudioCommandId | null {
+  if (!(event.metaKey || event.ctrlKey)) return null;
+  // Also allow plain Cmd/Ctrl+K (without Shift) as explicit global palette/inline-AI shortcut.
+  const lower = event.key.toLowerCase();
+  if (!event.altKey && lower === 'k') {
+    return 'general.openPalette';
+  }
+  for (const id of GLOBAL_WHITELIST_COMMANDS) {
+    const def = getStudioCommand(id);
+    if (!def?.globalInInput) continue;
+    const chords = getEffectiveChordsForCommand(id, prefs);
+    for (const chord of chords) {
+      const parsed = parseKeyChord(chord);
+      if (!parsed || !(parsed.mod || parsed.ctrl || parsed.meta)) continue;
+      if (matchesKeyChord(event, chord)) {
+        return id;
+      }
+    }
+  }
+  return null;
+}
+
+function isControlOwnedKey(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+): boolean {
+  const { key } = event;
+  const lower = key.toLowerCase();
+  const modifier = Boolean(event.metaKey || event.ctrlKey);
+  if (
+    key === 'Delete'
+    || key === 'Backspace'
+    || key === 'Enter'
+    || key === ' '
+    || event.code === 'Space'
+    || key === 'Tab'
+    || key === 'Home'
+    || key === 'End'
+    || key === 'PageUp'
+    || key === 'PageDown'
+    || /^Arrow(Left|Right|Up|Down)$/.test(key)
+  ) {
+    return true;
+  }
+  if (modifier && (lower === 'd' || lower === 'a' || lower === 'c' || lower === 'v' || lower === 'x')) {
+    return true;
+  }
+  return false;
+}
+
+function isPlainToolbarButton(target: EventTarget | null | undefined): boolean {
+  if (!isElementLike(target)) return false;
+  const tag = getTagName(target);
+  const role = getRole(target);
+  return tag === 'BUTTON' || tag === 'SUMMARY' || role === 'button';
+}
+
+/**
+ * Runs the 5-Layer Studio Input Arbitrator for a live `KeyboardEvent`.
+ */
+export function arbitrateStudioKeyEvent(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey' | 'target'>,
+  ctx: InputArbitrationContext,
+): ArbitrationDecision {
+  const target = event.target;
+  const prefs = ctx.keymap ?? DEFAULT_KEYMAP_PREFERENCES;
+  const widget = classifyFocusedWidget(target);
+  const scope = resolveFocusScope(target);
+  const modifier = Boolean(event.metaKey || event.ctrlKey);
+  const lower = event.key.toLowerCase();
+
+  // Layer 4: Explicit Global Whitelist (Cmd/Ctrl+S, Cmd/Ctrl+K / Shift+Cmd+K, Cmd/Ctrl+L).
+  // Allowed to bypass Layers 0-2 unless a blocking modal dialog is active.
+  if (!ctx.dialogBlocked && scope !== 'dialog') {
+    const globalCmd = matchGlobalWhitelistCommand(event, prefs);
+    if (globalCmd) {
+      return { action: 'allow-global', commandId: globalCmd };
+    }
+  }
+
+  // Layer 1: Modal / Dialog / Popover / Palette / Context Menu trap.
+  if (ctx.dialogBlocked || ctx.paletteOpen || scope === 'dialog') {
+    // Let Escape propagate to the topmost dismiss handler; block all viewport shortcuts.
+    if (event.key === 'Escape') {
+      return { action: 'dispatch-viewport', scope: 'dialog' };
+    }
+    return { action: 'block-native', reason: 'dialog', scope: 'dialog' };
+  }
+
+  // Layer 0: Native & ARIA Control Gate.
+  if (widget === 'text-input') {
+    // Fusion/Figma Escape-to-Canvas: first Escape inside a text/number input blurs
+    // and returns focus to viewport WITHOUT cancelling active command or clearing selection.
+    if (event.key === 'Escape' && !isInlineDimensionEditorTarget(target)) {
+      return { action: 'blur-to-viewport', target: target as HTMLElement };
+    }
+    // Preserve Sketch single-letter tool switch out of a plain sketch number box
+    // (only for unmodified [a-z] letters; Delete/Backspace/Arrows/Cmd+* stay 100% native).
+    if (
+      ctx.mode === 'sketch'
+      && isSketchNumberBoxTarget(target)
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && /^[a-z]$/i.test(event.key)
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Sketch Enter inside a non-dim-edit number box blurs the box (existing UX).
+    if (ctx.mode === 'sketch' && event.key === 'Enter' && isSketchNumberBoxTarget(target)) {
+      return { action: 'blur-to-viewport', target: target as HTMLElement };
+    }
+    // Active 3D command HUD: Enter inside a command HUD <input> submits/applies the active command
+    // (buttons/textarea/special HUD fields stopPropagation before window).
+    if (
+      ctx.activeCommand
+      && event.key === 'Enter'
+      && isElementLike(target)
+      && getTagName(target) === 'INPUT'
+      && ((target as HTMLInputElement).type || '').toLowerCase() !== 'file'
+      && Boolean(closestAttr(target, '.hud'))
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    return { action: 'block-native', reason: 'text-input', scope };
+  }
+
+  // Layer 2: DOM Panel Focus Scopes (`inspector`, `model-tree`, `chat`, `timeline`, `versions`).
+  if (PANEL_ISOLATED_SCOPES.has(scope)) {
+    // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z) from non-text panel elements
+    // (e.g. clicking a tree row or inspector button then pressing Cmd+Z).
+    if (modifier && !event.altKey && lower === 'z') {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Escape on a focused non-text control in an isolated panel returns focus to viewport
+    // without cancelling active commands or clearing 3D selection.
+    if (event.key === 'Escape' && widget === 'control' && isElementLike(target)) {
+      return { action: 'blur-to-viewport', target: target as HTMLElement };
+    }
+    return {
+      action: 'block-native',
+      reason: widget === 'control' ? 'control' : 'panel-scope',
+      scope,
+    };
+  }
+
+  // Layer 0 (outside panel scopes, e.g. topbar/ribbon controls):
+  // Controls own Delete/Backspace/Space/Enter/Arrow*/Home/End/Tab/Mod+A/C/V/X/D.
+  if (widget === 'control') {
+    if (event.key === 'Escape') {
+      return { action: 'dispatch-viewport', scope };
+    }
+    if (isControlOwnedKey(event)) {
+      return { action: 'block-native', reason: 'control', scope };
+    }
+    // Non-button ARIA/form controls (select, slider, listbox, switch, checkbox, radio, tab, treeitem)
+    // own printable characters too (type-ahead, toggle, value step).
+    if (!isPlainToolbarButton(target)) {
+      return { action: 'block-native', reason: 'control', scope };
+    }
+  }
+
+  // Layer 3: Viewport Mode × Selection-Kind Specificity Dispatch.
+  return { action: 'dispatch-viewport', scope };
+}

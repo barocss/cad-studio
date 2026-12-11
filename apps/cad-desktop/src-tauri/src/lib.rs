@@ -46,6 +46,8 @@ impl SidecarState {
     fn stop(&self) {
         if let Ok(mut guard) = self.child.lock() {
             if let Some(mut child) = guard.take() {
+                // Close piped stdin first so shim-launched Node processes (e.g. Volta/fnm) receive EOF immediately.
+                drop(child.stdin.take());
                 let _ = child.kill();
                 let _ = child.wait();
             }
@@ -104,8 +106,9 @@ fn spawn_bundled_sidecar() -> Option<Child> {
     let sidecar_path = resolve_sidecar_executable()?;
     let mut cmd = Command::new(&sidecar_path);
     cmd.env("BAROCSS_DESKTOP_DAEMON_PORT", daemon_port().to_string())
+        .env("BAROCSS_DESKTOP_WATCH_STDIN", "1")
         .env("PATH", augmented_node_path())
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     cmd.spawn().ok()
