@@ -46,3 +46,5 @@ jobs:
         run: pnpm --filter @barocss/cad-studio-app exec vite build
       - name: Build CAD Viewer & Casual Studio
         run: pnpm build:viewer && pnpm build:casual
+      - name: Validate Desktop (Tauri v2) manifest, icons & sidecar bundler
+        run: pnpm --filter @barocss/cad-desktop validate && pnpm --filter @barocss/cad-desktop build:sidecar
