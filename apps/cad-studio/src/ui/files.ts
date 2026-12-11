@@ -1,3 +1,5 @@
+import { saveBytesViaTauri } from '../desktop/tauriBridge';
+
 export type SaveFileOutcome = 'saved' | 'cancelled' | 'unconfirmed';
 
 export interface SaveFilePickerAcceptType {
@@ -48,6 +50,10 @@ export async function saveBytes(
   type: string,
   pickerOptions?: SaveFilePickerOptions,
 ): Promise<SaveFileOutcome> {
+  const suggestedName = pickerOptions?.suggestedName ?? sanitizeSuggestedName(name);
+  const tauriOutcome = await saveBytesViaTauri(bytes, suggestedName);
+  if (tauriOutcome !== null) return tauriOutcome;
+
   const picker = typeof window !== 'undefined'
     ? (window as unknown as SavePickerWindow).showSaveFilePicker
     : undefined;

@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const DEFAULT_DAEMON_PORT: u16 = 52023;
-const ALLOWED_CAD_EXTENSIONS: &[&str] = &["bcad", "step", "stp", "stl", "3mf", "glb", "dxf", "svg"];
+const ALLOWED_CAD_EXTENSIONS: &[&str] = &[
+    "bcad", "step", "stp", "igs", "iges", "stl", "3mf", "obj", "glb", "dxf", "svg", "pdf",
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -159,4 +161,50 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running BaroCSS CAD desktop application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allowed_extensions_accept_cad_and_reject_executables() {
+        assert!(is_allowed_cad_path(Path::new("/tmp/part.bcad")));
+        assert!(is_allowed_cad_path(Path::new("/tmp/bracket.STEP")));
+        assert!(is_allowed_cad_path(Path::new("/tmp/surface.iges")));
+        assert!(is_allowed_cad_path(Path::new("/tmp/profile.dxf")));
+        assert!(is_allowed_cad_path(Path::new("/tmp/drawing.pdf")));
+        assert!(!is_allowed_cad_path(Path::new("/tmp/evil.sh")));
+        assert!(!is_allowed_cad_path(Path::new("/tmp/no_extension")));
+    }
+
+    #[test]
+    fn atomic_write_and_read_local_cad_file_roundtrip() {
+        let dir = std::env::temp_dir().join(format!("barocss-desktop-test-{}", std::process::id()));
+        let file = dir.join("mount.bcad");
+        let path_str = file.to_string_lossy().to_string();
+        let payload = br#"{"format":"barocss-cad-model","schema":4}"#.to_vec();
+
+        let written = write_local_cad_file(path_str.clone(), payload.clone()).expect("write");
+        assert_eq!(written, payload.len());
+
+        let read = read_local_cad_file(path_str).expect("read");
+        assert_eq!(read.file_name, "mount.bcad");
+        assert_eq!(read.bytes, payload);
+
+        let rejected = write_local_cad_file(dir.join("bad.exe").to_string_lossy().to_string(), vec![1, 2]);
+        assert!(rejected.is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn runtime_info_reports_default_daemon_and_extensions() {
+        let info = get_desktop_runtime_info();
+        assert_eq!(info.app_name, "BaroCSS CAD");
+        assert!(info.daemon_url.starts_with("http://127.0.0.1:"));
+        assert!(info.supported_extensions.iter().any(|ext| ext == "bcad"));
+        assert!(info.supported_extensions.iter().any(|ext| ext == "iges"));
+        assert!(info.supported_extensions.iter().any(|ext| ext == "pdf"));
+    }
 }
