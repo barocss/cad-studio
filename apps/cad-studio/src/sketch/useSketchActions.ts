@@ -1,4 +1,5 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
+import { deleteSketchSelection as applyDeleteSketchSelection } from './deleteSketchSelection';
 import { manualSketchRegion } from './manualSketchRegion';
 import { resolveReopenedFaceOutline } from './sketchLaunch';
 import { readOwnedNativeEdges, ownsNativeEdgeCopy } from '../app/ownedNativeEdgeCopy';
@@ -414,6 +415,13 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !ownsSketch() || (!sketch.shape && !sketch.done?.length)) return;
     commitDraft(sketch, clearProfileIdentity(detachSketchLink(sketch)));
   };
+  const deleteSketchSelection = (inspectedConstraintId?: string | null): boolean => {
+    if (!sketch || !ownsSketch()) return false;
+    const result = applyDeleteSketchSelection(sketch, { inspectedConstraintId });
+    if (!result.changed) return false;
+    commitDraft(sketch, result.next);
+    return true;
+  };
   const dragTrim = (source: DragTrimOwner, plan: DragTrimPlan) => {
     if (source.sketch !== sketch || source.doc !== doc || source.scope !== acceptanceScope || !ownsSketch()) return;
     if ('error' in plan) { setToast({ title: 'Could not trim the stroke', hint: plan.error, detail: '' }); return; }
@@ -767,5 +775,5 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
 
   const finishError = sketch && finishRefusal?.generation === sketchGeneration.current ? finishRefusal.message : null;
   const finishOpenChainToken = sketch && finishRefusal?.generation === sketchGeneration.current ? (finishRefusal.openChainToken ?? null) : null;
-  return { fitActiveSketch, currentSketchSource, makeSketchBand, editSketchBand, removeSketchBand, placeSketch, sketchToCurves, explodeSketchText, edgesToCurves, offsetSketch, editSketchOffset, removeSketchOffsetRelation, useFaceOutline, clearSketchProfile, trimSketch, trimSelectedEdge, dragTrim, editSketch, linkSketchInset, finishSketch, finishError, finishOpenChainToken };
+  return { fitActiveSketch, currentSketchSource, makeSketchBand, editSketchBand, removeSketchBand, placeSketch, sketchToCurves, explodeSketchText, edgesToCurves, offsetSketch, editSketchOffset, removeSketchOffsetRelation, useFaceOutline, clearSketchProfile, deleteSketchSelection, trimSketch, trimSelectedEdge, dragTrim, editSketch, linkSketchInset, finishSketch, finishError, finishOpenChainToken };
 }

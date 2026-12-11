@@ -652,6 +652,15 @@ export function StudioStageOverlays({
                 sketchSession.placeTextAt(pt);
               },
             }] : []),
+            ...(sketchSession.canDeleteSelection() ? [{
+              label: 'Delete selected',
+              icon: 'delete',
+              shortcut: 'Del',
+              run: () => {
+                sketchSession.setSketchMenu(null);
+                sketchSession.deleteSketchSelection();
+              },
+            }] : []),
             {
               label: 'Select',
               icon: 'cad-sk-select',

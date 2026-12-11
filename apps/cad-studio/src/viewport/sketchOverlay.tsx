@@ -387,6 +387,17 @@ export function drawSketchOverlay({
       items.splice(underIndex, 0, ...marks.under);
       items.push(...marks.svg);
       editor = marks.html;
+    } else if (picking && sk.picked?.length) {
+      const openPickedUnder: typeof items = [];
+      sk.picked.forEach((p, idx) => {
+        if (p.kind === 'point') {
+          const q = pts[p.i];
+          if (q) openPickedUnder.push(<circle key={`op-pt-${idx}`} data-sketch-entity={`point:${p.i}`} cx={q[0]} cy={q[1]} r={7} className="sk-pick-point" />);
+        } else if (p.kind === 'edge' && paths[p.i]) {
+          openPickedUnder.push(<polyline key={`op-ed-${idx}`} data-sketch-entity={`edge:${p.i}`} points={paths[p.i].map(q => q.join(',')).join(' ')} className="sk-pick-edge" />);
+        }
+      });
+      if (openPickedUnder.length) items.splice(underIndex, 0, ...openPickedUnder);
     }
   }
   const hover = draft.hover;
