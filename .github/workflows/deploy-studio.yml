@@ -1,0 +1,73 @@
+name: Deploy BaroCSS CAD Studio
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'apps/cad-studio/src/**'
+      - 'apps/cad-studio/index.html'
+      - 'apps/cad-studio/package.json'
+      - 'apps/cad-studio/vite.config.*'
+      - 'apps/cad-viewer/src/**'
+      - 'apps/cad-viewer/index.html'
+      - 'apps/cad-viewer/package.json'
+      - 'apps/cad-viewer/server.mjs'
+      - 'apps/casual-studio/src/**'
+      - 'apps/casual-studio/index.html'
+      - 'apps/casual-studio/package.json'
+      - 'packages/barocss-studio-ui/src/**'
+      - 'packages/barocss-cad-model/src/**'
+      - 'packages/barocss-cad-worker/src/**'
+      - 'scripts/build-studio-site.mjs'
+      - '.github/workflows/deploy-studio.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  repository_dispatch:
+    types: [sdk-released]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/configure-pages@v5
+        id: pages
+      - run: pnpm install --frozen-lockfile
+      - name: Build unified Studio static site (/ Studio + /review/ Viewer + /casual/ Casual)
+        env:
+          SITE_BASE: ${{ vars.STUDIO_CNAME && '/' || format('{0}/', steps.pages.outputs.base_path) }}
+          SITE_CNAME: ${{ vars.STUDIO_CNAME || '' }}
+        run: pnpm build:site
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
