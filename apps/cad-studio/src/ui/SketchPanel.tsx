@@ -5,7 +5,9 @@ import { canEditOpenPolylineTerminalDraft, openPolylineTerminalLength } from '..
 import { canEditOpenLineLength, openLineLength } from '../sketch/openLineLength';
 import { slotWidth } from '../sketch/slotWidth';
 import { slotCentre } from '../sketch/slotCentre';
+import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../sketch/sketchEdgeExtrude';
 import { VertexPlaneSummary } from './VertexPlaneSummary';
+import { Icon } from './atoms';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import { formatSketchRefusalMessage, isDenseSketchOutline, SKETCH_MODIFY_TOOL_HINTS, SketchRefusalDiagnostic, SketchSolverDiagnostics } from './sketchPresentation';
 import { sketchProfileSummary, sketchStatus, type SketchBadgeTone } from './sketchSettledStatus';
@@ -66,10 +68,11 @@ const NONE: SketchPick[] = [];
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export function SketchPanel({ sketch, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export function SketchPanel({ sketch, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
+  onExtrudeEdges?(kind: SketchEdgeExtrudeKind): void;
   onDrivingDimension?(source: Polygon, field: 'lengths' | 'radii', edge: number, value: number): boolean;
   /** Sets the picked outline entities, active region selection, or the dimension being edited in the viewport. */
   onUi?(patch: Pick<SketchState, 'picked' | 'editDim' | 'selectedRegionIds'>): void;
@@ -515,6 +518,48 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
           </span>
         )}
       </div>
+      {(() => {
+        const edgeCount = countPickedSketchEdges(sketch);
+        if (!edgeCount || !onExtrudeEdges) return null;
+        return (
+          <div
+            className="mb-2 flex flex-col gap-1.5 rounded-md border border-primary/35 bg-primary/10 px-2.5 py-2"
+            data-sketch-edge-extrude-bar
+            data-selected-edge-count={String(edgeCount)}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold text-foreground">
+                Extrude Edge{edgeCount > 1 ? 's' : ''} ({edgeCount})
+              </span>
+              <span className="text-[10px] text-muted-foreground">Open path</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                className="flex-1"
+                data-sketch-panel-extrude-edge="surface"
+                onClick={() => onExtrudeEdges('surface-extrude')}
+              >
+                <Icon name="cad-surface-extrude" small />
+                Surface
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="flex-1"
+                data-sketch-panel-extrude-edge="thin"
+                onClick={() => onExtrudeEdges('thin-extrude')}
+              >
+                <Icon name="cad-thin-extrude" small />
+                Thin Wall
+              </Button>
+            </div>
+          </div>
+        );
+      })()}
       {dofReport && (
         <SketchDofDrawer
           sketch={sketch}

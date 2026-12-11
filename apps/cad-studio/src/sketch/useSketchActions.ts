@@ -1,4 +1,9 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
+import {
+  buildExtractedEdgeSketchNode,
+  extractSelectedSketchEdges,
+  type SketchEdgeExtrudeKind,
+} from './sketchEdgeExtrude';
 import { deleteSketchSelection as applyDeleteSketchSelection } from './deleteSketchSelection';
 import { manualSketchRegion } from './manualSketchRegion';
 import { resolveReopenedFaceOutline } from './sketchLaunch';
@@ -783,7 +788,59 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     options?.onFinished?.({ empty: false, nextDoc: committed, sketchIndex, nextSelection });
   }, [sketch, doc, marker, commit, engine, setSketch, acceptanceScope]);
 
+  const extrudeSelectedEdges = useCallback((
+    kind: SketchEdgeExtrudeKind,
+    onExtracted?: (outcome: { nextDoc: StudioDoc; sketchIndex: number; nextSelection: Selection }) => void,
+  ): boolean => {
+    if (!sketch || !canChangeDocument()) return false;
+    const extracted = extractSelectedSketchEdges(sketch.shape, sketch.picked);
+    if (!extracted.ok) {
+      setToast({ title: 'Select sketch edge(s)', hint: extracted.reason, detail: '' });
+      return false;
+    }
+    if (extracted.chains.length > 1) {
+      setToast({
+        title: 'Disconnected edges selected',
+        hint: 'Select 1 edge or a connected chain of adjacent edges to extrude as a surface or thin wall.',
+        detail: '',
+      });
+      return false;
+    }
+    const built = buildExtractedEdgeSketchNode(sketch.plane, sketch.base, extracted.chains[0], doc.parameters);
+    if (!built.ok) {
+      setToast({
+        title: kind === 'surface-extrude' ? 'Cannot extrude edge surface' : 'Cannot thin-extrude edge',
+        hint: built.reason,
+        detail: '',
+      });
+      return false;
+    }
+    // Preserve the full closed sketch alongside the extracted open-edge sketch when creating from a new closed profile.
+    let baseDoc = doc;
+    if (sketch.editNode === undefined && !extracted.allEdges) {
+      const { joined } = sketchFinishInputs(sketch);
+      const closedParent = profileOf(withIds(joined), doc.parameters);
+      if (!('error' in closedParent)) {
+        const parentNode = {
+          ...closedParent.node,
+          ...(isDefaultPlane(sketch.plane) ? {} : { plane: sketch.plane }),
+          ...(sketch.base ? { on: sketch.base } : {}),
+        } as SketchNode;
+        baseDoc = withNode(baseDoc, parentNode);
+      }
+    }
+    const next = withNode(baseDoc, built.node);
+    const sketchIndex = next.nodes.length - 1;
+    const nextSelection: Selection = { ...emptySel, sketches: [sketchIndex] };
+    if (!commit(next)) return false;
+    const committed = docNow.current;
+    setSketch(null);
+    setSelection(nextSelection);
+    onExtracted?.({ nextDoc: committed, sketchIndex, nextSelection });
+    return true;
+  }, [sketch, doc, canChangeDocument, commit, docNow, setSketch, setSelection, setToast]);
+
   const finishError = sketch && finishRefusal?.generation === sketchGeneration.current ? finishRefusal.message : null;
   const finishOpenChainToken = sketch && finishRefusal?.generation === sketchGeneration.current ? (finishRefusal.openChainToken ?? null) : null;
-  return { fitActiveSketch, currentSketchSource, makeSketchBand, editSketchBand, removeSketchBand, placeSketch, sketchToCurves, explodeSketchText, edgesToCurves, offsetSketch, editSketchOffset, removeSketchOffsetRelation, useFaceOutline, clearSketchProfile, deleteSketchSelection, trimSketch, trimSelectedEdge, dragTrim, editSketch, linkSketchInset, finishSketch, finishError, finishOpenChainToken };
+  return { fitActiveSketch, currentSketchSource, makeSketchBand, editSketchBand, removeSketchBand, placeSketch, sketchToCurves, explodeSketchText, edgesToCurves, offsetSketch, editSketchOffset, removeSketchOffsetRelation, useFaceOutline, clearSketchProfile, deleteSketchSelection, trimSketch, trimSelectedEdge, dragTrim, editSketch, linkSketchInset, finishSketch, extrudeSelectedEdges, finishError, finishOpenChainToken };
 }

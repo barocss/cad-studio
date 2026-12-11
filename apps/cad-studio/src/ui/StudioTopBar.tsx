@@ -39,6 +39,8 @@ export interface StudioTopBarProps {
     finishSketch(): void;
     finishAndExtrude?(): void;
     closedProfileReady?: boolean;
+    selectedEdgeCount?: number;
+    extrudeSelectedEdges?(kind: 'surface-extrude' | 'thin-extrude'): void;
     cancelSketch?(): void;
     finishBlocked: boolean;
     focus: {
@@ -139,6 +141,32 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         >
           <Icon name="check" small />Finish <Kbd className="bg-white/20! border-white/35! text-white!">⏎</Kbd>
         </Button>
+        {(workspace.selectedEdgeCount ?? 0) > 0 && workspace.extrudeSelectedEdges && (
+          <>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="sketch-quick-extrude"
+              data-sketch-extrude-edge="surface"
+              disabled={workspace.finishBlocked}
+              title="Extract selected edge(s) and extrude a zero-thickness sheet surface"
+              onClick={() => workspace.extrudeSelectedEdges?.('surface-extrude')}
+            >
+              <Icon name="cad-surface-extrude" small />Edge Surface
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="sketch-quick-extrude"
+              data-sketch-extrude-edge="thin"
+              disabled={workspace.finishBlocked}
+              title="Extract selected edge(s) and extrude a thin solid wall"
+              onClick={() => workspace.extrudeSelectedEdges?.('thin-extrude')}
+            >
+              <Icon name="cad-thin-extrude" small />Edge Thin
+            </Button>
+          </>
+        )}
         {workspace.closedProfileReady && workspace.finishAndExtrude && (
           <Button
             variant="secondary"
