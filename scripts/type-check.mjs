@@ -41,33 +41,24 @@ const toPosix = p => (sep === '/' ? p : p.split(sep).join('/'));
 
 /**
  * Studio-internal workspace libraries that emit `.d.ts` declarations into `.tsbuild/types/<id>/`.
- * All 11 external MIT SDK packages resolve directly from `node_modules/@barocss/<sdk>/dist`.
+ * All 13 external MIT SDK packages (including `@barocss/cad-model` and `@barocss/cad-cli`)
+ * resolve directly from `node_modules/@barocss/<sdk>/dist`.
  */
 const LIBRARIES = Object.freeze([
   { id: 'barocss-studio-ui', dir: 'packages/barocss-studio-ui', tsconfig: 'tsconfig.json', deps: [] },
-  { id: 'barocss-cad-model', dir: 'packages/barocss-cad-model', tsconfig: 'tsconfig.src.json', deps: [], nodeArgs: LARGE_HEAP_ARGS },
-  { id: 'barocss-cad-worker', dir: 'packages/barocss-cad-worker', tsconfig: 'tsconfig.json', deps: ['barocss-cad-model'] },
+  { id: 'barocss-cad-worker', dir: 'packages/barocss-cad-worker', tsconfig: 'tsconfig.json', deps: [] },
 ]);
 
 /**
  * Leaf/app type-check tasks (`noEmit: true`) that consume emitted `.d.ts` from upstream Studio libraries.
  */
 const CHECKS = Object.freeze([
-  { id: 'barocss-cad-cli', dir: 'packages/barocss-cad-cli', tsconfig: 'tsconfig.json', deps: ['barocss-cad-model'] },
-  { id: 'cad-studio', dir: 'apps/cad-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-model', 'barocss-cad-worker', 'barocss-studio-ui'], nodeArgs: LARGE_HEAP_ARGS },
-  { id: 'casual-studio', dir: 'apps/casual-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-model', 'barocss-cad-worker'] },
-  { id: 'cad-viewer', dir: 'apps/cad-viewer', tsconfig: 'tsconfig.json', deps: ['barocss-cad-model', 'barocss-studio-ui'] },
+  { id: 'cad-studio', dir: 'apps/cad-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-worker', 'barocss-studio-ui'], nodeArgs: LARGE_HEAP_ARGS },
+  { id: 'casual-studio', dir: 'apps/casual-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-worker'] },
+  { id: 'cad-viewer', dir: 'apps/cad-viewer', tsconfig: 'tsconfig.json', deps: ['barocss-studio-ui'] },
 ]);
 
 const LIB_BY_ID = new Map(LIBRARIES.map(lib => [lib.id, lib]));
-
-// Optional full model project including tests and benchmarks in one program.
-const MODEL_TESTS_BENCH = Object.freeze({
-  ...LIB_BY_ID.get('barocss-cad-model'),
-  id: 'barocss-cad-model-tests',
-  tsconfig: 'tsconfig.json',
-  nodeArgs: LARGE_HEAP_ARGS,
-});
 
 function parseArgs(argv) {
   let clean = false;
@@ -439,7 +430,7 @@ function runTsc(task, configPath) {
 }
 
 async function main() {
-  const { clean, noCache, concurrency, modelTestsBench } = parseArgs(process.argv.slice(2));
+  const { clean, noCache, concurrency } = parseArgs(process.argv.slice(2));
   if (clean) {
     rmSync(TSBUILD_DIR, { recursive: true, force: true });
   }
@@ -447,10 +438,8 @@ async function main() {
   mkdirSync(TYPES_DIR, { recursive: true });
   mkdirSync(INFO_DIR, { recursive: true });
 
-  const checks = modelTestsBench ? [MODEL_TESTS_BENCH] : CHECKS;
-  const libraries = modelTestsBench
-    ? transitiveDeps(MODEL_TESTS_BENCH.deps).map(id => LIB_BY_ID.get(id))
-    : LIBRARIES;
+  const checks = CHECKS;
+  const libraries = LIBRARIES;
   const tasks = [
     ...libraries.map(lib => ({ ...lib, kind: 'emit', taskKey: `emit-${lib.id}`, depKeys: lib.deps.map(d => `emit-${d}`) })),
     ...checks.map(chk => ({ ...chk, kind: 'check', taskKey: `check-${chk.id}`, depKeys: chk.deps.map(d => `emit-${d}`) })),

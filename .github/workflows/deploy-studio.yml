@@ -16,7 +16,6 @@ on:
       - 'apps/casual-studio/index.html'
       - 'apps/casual-studio/package.json'
       - 'packages/barocss-studio-ui/src/**'
-      - 'packages/barocss-cad-model/src/**'
       - 'packages/barocss-cad-worker/src/**'
       - 'scripts/build-studio-site.mjs'
       - '.github/workflows/deploy-studio.yml'
