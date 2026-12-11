@@ -178,7 +178,7 @@ import { filletLaunchAvailability, filletType } from '../filletFamily';
 import { readFilletPickedEdgeHighlight } from '../filletPickedEdgeHighlight';
 import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
-import { keepRecovery } from '../recovery';
+import { hasRecoverableContent, keepRecovery } from '../recovery';
 import {
   REPEAT_LAST_COMMAND_ID,
   isTrackableModelCommandId,
@@ -325,6 +325,7 @@ export function useStudioSessionController() {
     expectedDoc: StudioDoc;
     sketchIndex?: number;
   } | null>(null);
+  const [pendingBlankSketchDoc, setPendingBlankSketchDoc] = useState<StudioDoc | null>(null);
   const workerFailureHandler = useRef<((error: FriendlyError) => void) | null>(null);
   useEffect(() => {
     const unsubscribe = engine.onFailure(error => workerFailureHandler.current?.(error));
@@ -471,6 +472,7 @@ export function useStudioSessionController() {
       const t = setTimeout(() => { if (current()) void project.autosave(doc, current); }, 800);
       return () => clearTimeout(t);
     }
+    if (!hasRecoverableContent(doc)) return;
     let live = true;
     const t = setTimeout(() => persistLocalRecovery(fileName, doc, () => live), 800);
     return () => { live = false; clearTimeout(t); };
@@ -2980,6 +2982,18 @@ export function useStudioSessionController() {
       });
     }
   }, [pendingSketchLaunch, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, cancel, docNow, sketchSession.sketchActions, setToast]);
+  useEffect(() => {
+    if (!pendingBlankSketchDoc) return;
+    if (sketch || doc !== pendingBlankSketchDoc) {
+      setPendingBlankSketchDoc(null);
+      return;
+    }
+    if (doc !== docNow.current || !fresh || busy) return;
+    if (workEditRefusal(workOwnership.current, acceptanceScope, workCompletion.current)) return;
+    setPendingBlankSketchDoc(null);
+    const sketchCmd = commands.find(command => command.id === 'sketch');
+    if (sketchCmd) startRef.current(sketchCmd);
+  }, [pendingBlankSketchDoc, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, docNow]);
   const versionActions = createStudioVersionActions({
     bodies, owner: { doc: docNow, open: openIntent, projectOpening: project.opening },
     review: { canPrepareFace: marker === null && shownDoc === doc && !cutDraft, attach: approvalAttachmentsEnabled ? approvalAttachments.attach : undefined, openChat: () => setChat(true), evaluate: evaluateVersion },
@@ -3169,13 +3183,11 @@ export function useStudioSessionController() {
       return;
     }
     if (cardId === 'blank-sketch') {
-      if (replaceDoc(emptyDoc(), 'new-part')) {
+      const next = emptyDoc();
+      if (replaceDoc(next, 'new-part')) {
         setSurfacedParams([]);
         setToast(null);
-        requestAnimationFrame(() => {
-          const sketchCmd = commands.find(command => command.id === 'sketch');
-          if (sketchCmd) startRef.current(sketchCmd);
-        });
+        setPendingBlankSketchDoc(next);
       }
     }
   };

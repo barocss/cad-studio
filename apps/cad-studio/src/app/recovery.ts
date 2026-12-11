@@ -5,6 +5,16 @@ import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
 const KEY = 'studio.recovery';
 export interface Recovery { fileName: string; savedAt: number; doc: StudioDoc }
 
+/** Whether a document has any user-authored content worth offering for crash recovery. */
+export function hasRecoverableContent(doc: StudioDoc): boolean {
+  if (doc.nodes.length > 0) return true;
+  if ((doc.instances?.length ?? 0) > 0) return true;
+  if (Object.keys(doc.parameters ?? {}).length > 0) return true;
+  if ((doc.referenceCanvases?.length ?? 0) > 0) return true;
+  if ((doc.referenceBodies?.length ?? 0) > 0) return true;
+  return false;
+}
+
 export function readRecovery(): Recovery | null {
   try {
     const raw = localStorage.getItem(KEY);

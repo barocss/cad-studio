@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { resolveInitialDeveloperLabsPreference } from '../src/app/useStudioPreferences';
 import { QUICKSTART_CARDS } from '../src/app/quickstartTemplates';
+import { hasRecoverableContent } from '../src/app/recovery';
+import { emptyDoc, starterDoc } from '@barocss/cad-model/doc';
 
 test('Developer Labs defaults off for end users and honors stored preference or ?labs=1 URL override', () => {
   assert.equal(resolveInitialDeveloperLabsPreference(null, ''), false);
@@ -25,4 +27,15 @@ test('Quickstart surfaces STEP/DXF/IGES import and gates offline AI prompt bar b
 
   const app = readFileSync(resolve('src/App.tsx'), 'utf8');
   assert.match(app, /workspace === 'Design' && c\.showDeveloperLabs/);
+});
+
+test('Empty untitled documents do not trigger false crash-recovery offers', () => {
+  const empty = emptyDoc();
+  assert.equal(hasRecoverableContent(empty), false);
+
+  const withParam = emptyDoc();
+  withParam.parameters = { width: 40 };
+  assert.equal(hasRecoverableContent(withParam), true);
+
+  assert.equal(hasRecoverableContent(starterDoc()), true);
 });

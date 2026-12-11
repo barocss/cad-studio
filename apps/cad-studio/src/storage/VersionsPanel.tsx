@@ -249,7 +249,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
           <span>Saved in this browser</span>
           <span>{project.browserProjects.length}</span>
         </div>
-        <ul className="space-y-1">
+        <ul className="m-0 list-none space-y-1 pl-0">
           {project.browserProjects.map(name => {
             const isRecent = project.lastBrowserProject === name;
             const confirming = confirmDeleteBrowser === name;
