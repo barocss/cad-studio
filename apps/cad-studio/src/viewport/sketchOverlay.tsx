@@ -59,6 +59,7 @@ export interface SketchOverlayDraft {
   alignment?: SketchAlignmentResult | null;
   extension?: boolean;
   trim?: { kind: 'trim' | 'extend' | 'split'; points: P2[]; owner: SketchState; gap?: PathGapDraft; ends?: [P2, P2] } | null;
+  dragReadout?: { at: P2; text: string; blocked?: boolean } | null;
 }
 
 export interface CentreArcDraft {
@@ -519,6 +520,29 @@ export function drawSketchOverlay({
   const showAlignment = !!draft.alignment && !cutting && !banding && !circleChord?.second && (!picking || pointDragging);
   if (showAlignment && draft.alignment) {
     items.push(<AlignmentGuideMarks key="alignment-guides" alignment={draft.alignment} project={P} />);
+  }
+  if (draft.dragReadout) {
+    const pos = P(draft.dragReadout.at[0], draft.dragReadout.at[1]);
+    const text = draft.dragReadout.text;
+    const width = Math.max(76, text.length * 6.8 + 18);
+    const rx = pos[0] + 14;
+    const ry = pos[1] - 28;
+    items.push(
+      <g key="sk-drag-readout" className="gizmo-readout" data-sketch-drag-readout data-blocked={draft.dragReadout.blocked ? 'true' : undefined}>
+        <rect
+          x={rx}
+          y={ry}
+          width={width}
+          height={22}
+          rx={5}
+          className="dim-chip"
+          stroke={draft.dragReadout.blocked ? '#f59e0b' : undefined}
+        />
+        <text x={rx + width / 2} y={ry + 14.5} textAnchor="middle" className="dim-text">
+          {text}
+        </text>
+      </g>,
+    );
   }
   const cur = picking || circleChord?.second ? null : draft.cursor;
   if (cur) { const p = P(cur[0], cur[1]); items.push(<g key="cur"><line x1={p[0] - 8} y1={p[1]} x2={p[0] + 8} y2={p[1]} className="sk-cursor" /><line x1={p[0]} y1={p[1] - 8} x2={p[0]} y2={p[1] + 8} className="sk-cursor" /></g>); }
