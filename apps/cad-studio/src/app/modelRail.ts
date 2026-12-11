@@ -1,5 +1,6 @@
 import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { FILLET_LAUNCHER } from './filletFamily';
+import { isStudioCommandQualified } from './studioCapabilityGate';
 
 const findCmd = (id: string) => commands.find(command => command.id === id)!;
 
@@ -92,6 +93,8 @@ export interface ContextualActionChip {
 
 const EMPTY_CHIPS: ContextualActionChip[] = [];
 
+const GATED_CHIP_IDS = new Set(['extrude', 'hole', 'shell', 'offset-face', 'fillet', 'chamfer', 'ruled-surface']);
+
 /**
  * Floating Contextual Action Chips for the center viewport (#934):
  * Expands `contextualModelCommand` for face, edge, 2-body, and 1-body selections.
@@ -103,7 +106,8 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
   const chips: ContextualActionChip[] = [];
   const pushIfAvailable = (cmd: Command | undefined, label = cmd?.label ?? '') => {
     if (!cmd) return;
-    if (cmd.available(ctx).ok) chips.push({ command: cmd, label });
+    const ok = GATED_CHIP_IDS.has(cmd.id) ? isStudioCommandQualified(ctx, cmd) : cmd.available(ctx).ok;
+    if (ok) chips.push({ command: cmd, label });
   };
 
   if (sketches?.length) {

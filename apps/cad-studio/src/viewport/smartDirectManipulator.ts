@@ -1,5 +1,6 @@
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
+import { isStudioCommandQualified } from '../app/studioCapabilityGate';
 
 export type SmartDirectActionKind =
   | 'face-push-pull'
@@ -74,7 +75,10 @@ export interface DirectManipulationDriver {
 const EMPTY_SPECS: readonly SmartDirectHandleSpec[] = Object.freeze([]);
 const PLANAR_DOT_LIMIT = 0.96; // Ignore coplanar/tangent faces when picking bisector / slide face
 const MIN_POSITIVE_MM = 0.25;
-const OFFSET_PROBE_VALUES = Object.freeze({ d: 2 });
+const OFFSET_FACE_PROBE_OVERRIDES = Object.freeze({ d: 1.5 });
+const OFFSET_BORE_PROBE_OVERRIDES = Object.freeze({ d: -1 });
+const FILLET_PROBE_OVERRIDES = Object.freeze({ radius: 1 });
+const CHAMFER_PROBE_OVERRIDES = Object.freeze({ distance: 1 });
 
 const OFFSET_FACE_CMD: Command | undefined = commands.find(c => c.id === 'offset-face');
 const EXTRUDE_CMD: Command | undefined = commands.find(c => c.id === 'extrude');
@@ -196,42 +200,49 @@ function faceNormal(face: { normal: Vec3; exact?: { kind: 'plane'; n: Vec3 } | {
 }
 
 function hasLiveDoc(ctx: Ctx): boolean {
-  return Boolean(ctx.doc && Array.isArray(ctx.doc.nodes));
+  return Boolean(ctx.doc && Array.isArray(ctx.doc.nodes) && ctx.doc.nodes.length > 0);
 }
 
 /**
  * Verify that `offset-face` genuinely qualifies on `targetCtx` (not merely shallow `.available()`).
  * When called with synthetic mock contexts without a `doc`, assumes available for unit tests.
  */
-function canOffsetFace(targetCtx: Ctx): boolean {
+function canOffsetFace(targetCtx: Ctx, isBore = false): boolean {
   if (!hasLiveDoc(targetCtx)) return true;
-  if (!OFFSET_FACE_CMD || !OFFSET_FACE_CMD.available(targetCtx).ok) return false;
-  try {
-    const handles = OFFSET_FACE_CMD.handles?.(targetCtx, OFFSET_PROBE_VALUES);
-    return Array.isArray(handles) && handles.length > 0;
-  } catch {
-    return false;
-  }
+  return isStudioCommandQualified(targetCtx, OFFSET_FACE_CMD, {
+    cacheTag: isBore ? 'gizmo-bore' : 'gizmo-offset',
+    valueOverrides: isBore ? OFFSET_BORE_PROBE_OVERRIDES : OFFSET_FACE_PROBE_OVERRIDES,
+  });
 }
 
-function canExtrudeFace(targetCtx: Ctx): boolean {
-  if (!hasLiveDoc(targetCtx)) return true;
-  if (!EXTRUDE_CMD) return false;
-  try {
-    return EXTRUDE_CMD.available(targetCtx).ok;
-  } catch {
-    return false;
-  }
+const GIZMO_EXTRUDE_OBLIQUE_PROBE = Object.freeze({ h: 3, op: 'join' });
+
+function isCardinalAxisNormal(n: Vec3 | null): boolean {
+  if (!n) return false;
+  return Math.max(Math.abs(n[0]), Math.abs(n[1]), Math.abs(n[2])) > 0.995;
 }
 
-function canCommandRun(cmd: Command | undefined, targetCtx: Ctx): boolean {
+function canExtrudeFace(targetCtx: Ctx, normal: Vec3 | null = null): boolean {
   if (!hasLiveDoc(targetCtx)) return true;
-  if (!cmd) return false;
-  try {
-    return cmd.available(targetCtx).ok;
-  } catch {
-    return false;
+  // Share the `'default'` probe cache entry with ContextualActionChips for zero duplicate eval.
+  if (!isStudioCommandQualified(targetCtx, EXTRUDE_CMD)) return false;
+  // Oblique narrow faces (e.g. 24-sided prism walls) can also hit small-step Boolean slivers on v0.2.0.
+  if (!isCardinalAxisNormal(normal)) {
+    return isStudioCommandQualified(targetCtx, EXTRUDE_CMD, {
+      cacheTag: 'gizmo-extrude-small',
+      valueOverrides: GIZMO_EXTRUDE_OBLIQUE_PROBE,
+    });
   }
+  return true;
+}
+
+function canCommandRun(
+  cmd: Command | undefined,
+  targetCtx: Ctx,
+  options?: { readonly cacheTag?: string; readonly valueOverrides?: Readonly<Record<string, string | number>> },
+): boolean {
+  if (!hasLiveDoc(targetCtx)) return true;
+  return isStudioCommandQualified(targetCtx, cmd, options);
 }
 
 function isLikelyFilletOrBlendFace(
@@ -313,7 +324,7 @@ export function resolveSmartDirectHandles(
       const isBore = cyl.out === -1;
 
       // Prefer native radial `offset-face` on live docs (works on standalone Cylinders AND Hole bores without refusal).
-      if (hasLiveDoc(ctx) && canOffsetFace(targetCtx)) {
+      if (hasLiveDoc(ctx) && canOffsetFace(targetCtx, isBore)) {
         const maxShrink = Math.max(0.5, r - MIN_POSITIVE_MM);
         return Object.freeze([
           Object.freeze({
@@ -344,7 +355,10 @@ export function resolveSmartDirectHandles(
       }
 
       // Fallback to `transform-face` resize-cylinder when available (e.g. synthetic mock contexts or direct bores).
-      if (!hasLiveDoc(ctx) || (isBore && canCommandRun(TRANSFORM_FACE_CMD, targetCtx))) {
+      if (!hasLiveDoc(ctx) || (isBore && canCommandRun(TRANSFORM_FACE_CMD, targetCtx, {
+        cacheTag: 'gizmo-resize-cyl',
+        valueOverrides: { mode: 'resize-cylinder', radius: r + 1 },
+      }))) {
         return Object.freeze([
           Object.freeze({
             id: 'smart:cylinder-resize',
@@ -376,7 +390,7 @@ export function resolveSmartDirectHandles(
       if (!normal) return EMPTY_SPECS;
       const at: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
       const offsetOk = canOffsetFace(targetCtx);
-      const extrudeOk = canExtrudeFace(targetCtx);
+      const extrudeOk = canExtrudeFace(targetCtx, normal);
 
       const useOffset = facePrimaryMode === 'offset' ? offsetOk : !extrudeOk;
 
@@ -452,8 +466,8 @@ export function resolveSmartDirectHandles(
     // 2A. Inward Bisector Handle -> Instant Fillet (or Chamfer via mode toggle / Shift-drag)
     const edgeSelection: Selection = { faces: [], edges: [pick], bodies: [] };
     const edgeCtx: Ctx = { ...ctx, selection: edgeSelection };
-    const filletOk = canCommandRun(FILLET_CMD, edgeCtx);
-    const chamferOk = canCommandRun(CHAMFER_CMD, edgeCtx);
+    const filletOk = canCommandRun(FILLET_CMD, edgeCtx, { cacheTag: 'gizmo-fillet', valueOverrides: FILLET_PROBE_OVERRIDES });
+    const chamferOk = canCommandRun(CHAMFER_CMD, edgeCtx, { cacheTag: 'gizmo-chamfer', valueOverrides: CHAMFER_PROBE_OVERRIDES });
 
     let bisector: Vec3 | null = null;
     if (edge.nativeFilletRim) {
