@@ -534,3 +534,68 @@ test('v0.3.0-beta.1 unlocked Studio capabilities: Overflow auto, thin-wall Fille
   const pocketFilletDoc = filletCmd.build(pocketFilletCtx, { ...filletCmd.defaults!(pocketFilletCtx), radius: 1.5 });
   assert.equal(evaluateDoc(pocketFilletDoc).ok, true, 'Blind-pocket wall 4-edge face-loop Fillet succeeds cleanly');
 });
+
+test('v0.3.0-beta.2 unlocked kernel capabilities: Cone base chamfer, drafted Ellipse Shell, macro 5000mm Shell, revolved sheet thicken', () => {
+  // 1a. Sharp Cone (rt = 0) bottom-rim chamfer + 1b. Conical Frustum small-cap rim chamfer
+  const sharpConeDoc = runCmd(emptyDoc(), 'cone', EMPTY_SEL, { r: 14, rt: 0, h: 22 });
+  const sharpConeEv = evaluateDoc(sharpConeDoc);
+  assert.equal(sharpConeEv.ok, true);
+  if (!sharpConeEv.ok) return;
+  const sharpBaseRim = sharpConeEv.bodies[0].mesh.edges.findIndex(e => Math.abs(e.a[2]) < 1e-3 && Math.abs(e.b[2]) < 1e-3);
+  assert.ok(sharpBaseRim >= 0, 'Sharp Cone has circular base-rim edge');
+  const sharpConeChamferDoc = runCmd(sharpConeDoc, 'chamfer', { faces: [], edges: [{ body: 0, edge: sharpBaseRim }], bodies: [] }, { distance: 1 });
+  assert.equal(evaluateDoc(sharpConeChamferDoc).ok, true, 'Sharp Cone base-rim chamfer succeeds cleanly on v0.3.0-beta.2');
+
+  const frustumDoc = runCmd(emptyDoc(), 'cone', EMPTY_SEL, { r: 14, rt: 6, h: 22 });
+  const frustumEv = evaluateDoc(frustumDoc);
+  assert.equal(frustumEv.ok, true);
+  if (!frustumEv.ok) return;
+  const frustumTopRim = frustumEv.bodies[0].mesh.edges.findIndex(e => Math.abs(e.a[2] - 22) < 1e-3 && Math.abs(e.b[2] - 22) < 1e-3);
+  assert.ok(frustumTopRim >= 0, 'Conical Frustum has small-cap rim edge');
+  const frustumChamferDoc = runCmd(frustumDoc, 'chamfer', { faces: [], edges: [{ body: 0, edge: frustumTopRim }], bodies: [] }, { distance: 1 });
+  assert.equal(evaluateDoc(frustumChamferDoc).ok, true, 'Conical Frustum small-cap rim chamfer succeeds cleanly on v0.3.0-beta.2');
+
+  // 2. Drafted Ellipse Shell (extrude with draft angle -> open top Shell)
+  const ellPts: [number, number][] = [];
+  const ellBulges: number[] = [];
+  for (let i = 0; i < 48; i++) {
+    const a = (2 * Math.PI * i) / 48;
+    ellPts.push([24 * Math.cos(a), 14 * Math.sin(a)]);
+    ellBulges.push(0);
+  }
+  let draftedEll = withNode(emptyDoc(), { kind: 'sketch', profile: 'loop', segments: outlineSegments(ellPts, ellBulges), plane: XY_PLANE });
+  draftedEll = withNode(draftedEll, { kind: 'extrude', sketch: 0, height: 18, draft: 5 });
+  const draftedEv = evaluateDoc(draftedEll);
+  assert.equal(draftedEv.ok, true, 'Drafted Ellipse extrude evaluates cleanly');
+  if (!draftedEv.ok) return;
+  const draftedTop = findTopFace(draftedEv.bodies[0]);
+  const draftedShelled = runCmd(draftedEll, 'shell', { faces: [{ body: 0, face: draftedTop }], edges: [], bodies: [] }, { t: 2 });
+  assert.equal(evaluateDoc(draftedShelled).ok, true, 'Drafted Ellipse Shell succeeds cleanly on v0.3.0-beta.2');
+
+  // 3. Macro 5,000 mm Box Shell
+  const macroBox = makeBox(emptyDoc(), 5000, 3000, 2000);
+  const macroEv = evaluateDoc(macroBox);
+  assert.equal(macroEv.ok, true);
+  if (!macroEv.ok) return;
+  const macroTop = findTopFace(macroEv.bodies[0]);
+  const macroShelled = runCmd(macroBox, 'shell', { faces: [{ body: 0, face: macroTop }], edges: [], bodies: [] }, { t: 100 });
+  assert.equal(evaluateDoc(macroShelled).ok, true, 'Macro 5000mm Box Shell succeeds cleanly on v0.3.0-beta.2');
+
+  // 4. Revolved open sheet -> Thicken
+  let revSheet = withNode(emptyDoc(), {
+    kind: 'sketch',
+    profile: 'loop',
+    closed: false,
+    segments: [
+      { kind: 'line', start: [12, 0], end: [18, 12] },
+      { kind: 'line', start: [18, 12], end: [14, 24] },
+    ],
+    plane: XZ_PLANE,
+  });
+  revSheet = runCmd(revSheet, 'surface-revolve', { ...EMPTY_SEL, sketches: [0] }, { axis: 'y', angle: 360 });
+  const revEv = evaluateDoc(revSheet);
+  assert.equal(revEv.ok, true, 'Open revolved surface evaluates cleanly');
+  if (!revEv.ok) return;
+  const thickened = runCmd(revSheet, 'thicken', { faces: [], edges: [], bodies: [0] }, { t: 2 });
+  assert.equal(evaluateDoc(thickened).ok, true, 'Revolved sheet Thicken succeeds cleanly on v0.3.0-beta.2');
+});

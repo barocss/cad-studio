@@ -75,7 +75,11 @@ import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
 import { BreaksList } from './drawing/BreaksList';
 import { BreakViewControl } from './drawing/BreakViewControl';
-import { renderProjectionBreakViewSvg } from './drawing/projectionSheetBridge';
+import {
+  applyDimensionTextHeightToSheetMarkup,
+  clampDimensionTextHeightMm,
+  renderProjectionBreakViewSvg,
+} from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isSectionRef, isViewId, nextSectionId, reservedDetailLetters, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DrawingArcCenterline, type DrawingBaselineGroup, type DrawingBisectorCenterline, type DrawingCenterMarkGroup, type DrawingCenterOfMass, type DrawingEdgeCondition, type DrawingHoleTable, type DrawingHoleTableMember, type DrawingInspectionItem, type DrawingOrdinateGroup, type DrawingRevisionMarker, type DrawingVirtualSharp, type DimView, type DrawingNote, type EdgeRef, type DrawingDimension, type DrawingSettings, type DrawingViews, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing/types';
 import { downloadBytes } from './files';
 import { ShortcutHelp } from './ShortcutHelp';
@@ -2817,6 +2821,11 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           onScopeChanged={() => { setPending(null); setSelected(null); setSelectedTarget(null); setSelectedFrame(null); setTargetChoices([]); setReselectTarget(null); setHover(null); setDrag(null); }}
           turnTo={o => a().turnTo(o)}
           later={current > 0}
+          dimensionTextHeightMm={projectionConfig.dimensionTextHeightMm}
+          onDimensionTextHeightChange={heightMm => a().setProjectionConfig({
+            ...projectionConfig,
+            dimensionTextHeightMm: clampDimensionTextHeightMm(heightMm),
+          })}
         />
 
         <SheetsMenu whole={wholeSettings} current={current} onChange={(next, then) => { if (a().commitWhole(next) && then !== undefined) a().selectSheet(then); }} />
@@ -3124,12 +3133,12 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
                 dangerouslySetInnerHTML={{ __html: breakViewSvgPreview.svg }}
               />
             </div>
-          ) : layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label="Drawing sheet" data-scale={layout.scale}
+          ) : layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label="Drawing sheet" data-scale={layout.scale} data-dim-text-height-mm={projectionConfig.dimensionTextHeightMm}
             onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
             onPointerCancel={() => { cancelDimensionGroupDrag(); setRadiusMove(null); setJogDrag(null); setMessage(null); }} onLostPointerCapture={() => { cancelDimensionGroupDrag(); setJogDrag(null); }}
             onBlur={() => { cancelDimensionGroupDrag(); setJogDrag(null); }} onPointerLeave={() => setHover(null)} onWheel={onWheel}>
             <rect className="dw-sheet" x={0} y={0} width={W} height={H} fill="#fff" />
-            <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: shownMarkup }} />
+            <g fill="none" stroke="#000" strokeLinecap="round" strokeLinejoin="round" fontFamily="Helvetica, Arial, sans-serif" dangerouslySetInnerHTML={{ __html: applyDimensionTextHeightToSheetMarkup(shownMarkup, projectionConfig.dimensionTextHeightMm) }} />
             <g dangerouslySetInnerHTML={{ __html: overlay }} />
             {radiusPreview?.ok && <g className="dw-hover" pointerEvents="none" aria-label="Foreshortened radius origin preview" dangerouslySetInnerHTML={{ __html: marksSvg([{ kind: 'polyline', points: [...radiusPreview.geometry.polyline], pen: 'thin' }]) }} />}
             {!!extensionMarkers.length && <g pointerEvents="none" aria-label="Dimension endpoint roles" fill="#075985" stroke="#fff" strokeWidth="0.25">

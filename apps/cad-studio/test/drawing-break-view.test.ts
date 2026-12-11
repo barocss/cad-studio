@@ -6,13 +6,17 @@ import { projectFourViews } from '@barocss/cad-projection';
 import { isBreakLineEdge } from '@barocss/cad-projection/break-view';
 import {
   DEFAULT_PROJECTION_EXPORT_CONFIG,
+  applyDimensionTextHeightToSheetMarkup,
   buildProjectionDocumentFromViews,
+  clampDimensionTextHeightMm,
   exportProjectionLayeredDxf,
+  exportProjectionSheetSvg,
   exportProjectionVectorPdf,
   renderProjectionBreakViewSvg,
   suggestBreakViewRange,
   validateBreakViewConfig,
 } from '../src/ui/drawing/projectionSheetBridge';
+import { parseFlexibleDrawingScale } from '../src/ui/drawing/SheetScaleControl';
 
 function makeLongShaftViews(): DrawingViews {
   // 200mm long cylindrical shaft along X-like horizontal span (built as 200x24x24 bar + cylindrical ends)
@@ -109,4 +113,34 @@ test('Break View bridge emits ISO break-line edges across live SVG, Vector PDF 1
     assert.ok(dxf.bytes.byteLength > 500, `Expected non-empty DXF for style=${style}`);
     assert.ok(dxf.layerCounts.VISIBLE > 0, `Expected visible DXF entities for style=${style}`);
   }
+});
+
+test('v0.3.0-beta.2 parseFlexibleDrawingScale & dimensionTextHeightMm work across SVG, PDF 1.4, and DXF', () => {
+  assert.equal(parseFlexibleDrawingScale('1:4'), 0.25);
+  assert.equal(parseFlexibleDrawingScale('1/4'), 0.25);
+  assert.equal(parseFlexibleDrawingScale('2:1'), 2);
+  assert.equal(parseFlexibleDrawingScale('0.5'), 0.5);
+  assert.equal(parseFlexibleDrawingScale(''), null);
+  assert.equal(parseFlexibleDrawingScale('0:1'), null);
+  assert.equal(parseFlexibleDrawingScale('1001:1'), null);
+
+  assert.equal(clampDimensionTextHeightMm(3.5), 3.5);
+  assert.equal(clampDimensionTextHeightMm(0.2), 1);
+  assert.equal(clampDimensionTextHeightMm(99), 50);
+
+  const sampleMarkup = '<g data-dim="d1"><text fill="#000" x="10" y="20" font-size="3.5">180</text></g><g><text x="0" y="0" font-size="3.5">TITLE</text></g>';
+  const scaledMarkup = applyDimensionTextHeightToSheetMarkup(sampleMarkup, 7);
+  assert.ok(scaledMarkup.includes('<g data-dim="d1"><text fill="#000" x="10" y="20" font-size="7">180</text></g>'));
+  assert.ok(scaledMarkup.includes('<g><text x="0" y="0" font-size="3.5">TITLE</text></g>'), 'Non-dimension title text remains unchanged');
+
+  const views = makeLongShaftViews();
+  const config = { ...DEFAULT_PROJECTION_EXPORT_CONFIG, dimensionTextHeightMm: 7 };
+  const sheetSvg = exportProjectionSheetSvg({ views, settings: BASE_SETTINGS, config, title: 'Shaft', date: '2026-12-12' });
+  assert.ok(sheetSvg.includes('<svg') && sheetSvg.includes('Shaft'), 'renderDrawingSheetSvg renders sheet cleanly');
+
+  const pdf = exportProjectionVectorPdf({ views, settings: BASE_SETTINGS, config, title: 'Shaft', date: '2026-12-12' });
+  assert.ok(new TextDecoder().decode(pdf.bytes.slice(0, 8)).startsWith('%PDF-1.4'));
+
+  const dxf = exportProjectionLayeredDxf({ views, settings: BASE_SETTINGS, config, version: 'AC1015', title: 'Shaft', date: '2026-12-12' });
+  assert.ok(dxf.bytes.byteLength > 500 && dxf.layerCounts.VISIBLE > 0);
 });

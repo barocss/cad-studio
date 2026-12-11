@@ -12,13 +12,16 @@ import { AuditDisclosure } from '../AuditDisclosure';
 import { cadContractAttrs } from '../cadContract';
 import { collectDrawingExportNotes } from './exportNotes';
 import {
+  DIMENSION_TEXT_HEIGHT_BOUNDS,
   PROJECTION_DXF_MODES,
   PROJECTION_DXF_UNITS,
   PROJECTION_SHEET_SIZE_OPTIONS,
+  clampDimensionTextHeightMm,
   type ProjectionSheetExportConfig,
 } from './projectionSheetBridge';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
@@ -139,6 +142,30 @@ export function ExportActions({ canExportDimensionCsv, exportDimensionCsv, canEx
                   <option key={opt.id} value={opt.id}>{opt.label}</option>
                 ))}
               </NativeSelect>
+            </label>
+            <label className={FIELD}>
+              <span>Dim text</span>
+              <span className="num flex items-center gap-1">
+                <Input
+                  type="number"
+                  className="h-6 w-20 text-right font-mono text-[11px]"
+                  min={DIMENSION_TEXT_HEIGHT_BOUNDS.min}
+                  max={DIMENSION_TEXT_HEIGHT_BOUNDS.max}
+                  step={0.5}
+                  aria-label="Export dimension text height mm"
+                  data-projection-dim-text-height
+                  value={projectionExport.config.dimensionTextHeightMm}
+                  onChange={e => {
+                    const v = Number(e.target.value);
+                    if (!Number.isFinite(v)) return;
+                    projectionExport.onChange({
+                      ...projectionExport.config,
+                      dimensionTextHeightMm: clampDimensionTextHeightMm(v),
+                    });
+                  }}
+                />
+                <em>mm</em>
+              </span>
             </label>
             <div className="flex flex-wrap items-center gap-1 pt-0.5">
               <Button
