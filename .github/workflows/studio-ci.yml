@@ -1,0 +1,42 @@
+name: Studio CI & SDK Release Sync
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  repository_dispatch:
+    types: [sdk-released]
+  workflow_dispatch:
+    inputs:
+      sdk_version:
+        description: 'Optional @barocss/* SDK version to verify against (e.g. 0.1.0)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      - name: Check Precision Graphite & Cobalt UI guardrails
+        run: pnpm check:ui
+      - name: Type-check Studio apps & packages
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: pnpm type-check
+      - name: Build CAD Studio production bundle
+        run: pnpm --filter @barocss/cad-studio-app exec vite build
+      - name: Build CAD Viewer & Casual Studio
+        run: pnpm build:viewer && pnpm build:casual

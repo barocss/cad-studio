@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.tsbuild/
+.vite/
+apps/cad-desktop/src-tauri/target/
+apps/cad-desktop/src-tauri/binaries/
+*.tsbuildinfo
+.DS_Store

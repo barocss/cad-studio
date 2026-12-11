@@ -1,0 +1,49 @@
+{
+  "name": "barocss-cad-studio-workspace",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.4",
+  "engines": {
+    "node": "22.19.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @barocss/cad-studio-app dev",
+    "dev:casual": "pnpm --filter @barocss/casual-studio-app dev",
+    "dev:viewer": "pnpm --filter @barocss/cad-viewer-app dev",
+    "build": "pnpm --filter @barocss/cad-studio-app build",
+    "build:casual": "pnpm --filter @barocss/casual-studio-app build",
+    "build:viewer": "pnpm --filter @barocss/cad-viewer-app check:build",
+    "build:viewer:static": "pnpm --filter @barocss/cad-viewer-app build",
+    "type-check": "pnpm -r --workspace-concurrency=4 run type-check",
+    "lint": "pnpm -r run lint",
+    "check:ui": "node scripts/check-studio-ui.mjs",
+    "barocss-cad": "node packages/barocss-cad-cli/bin/barocss-cad.mjs"
+  },
+  "devDependencies": {
+    "@barocss/cad-cli": "workspace:*",
+    "@eslint/js": "^9.35.0",
+    "esbuild": "^0.25.9",
+    "eslint": "^9.35.0",
+    "globals": "^16.3.0",
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.42.0",
+    "vite": "^8.3.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "undici": "7.30.0",
+      "cmdk>@radix-ui/react-primitive": "2.1.11",
+      "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-0.1.0.tgz",
+      "@barocss/cad-projection": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-projection-0.1.0.tgz",
+      "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-interop-0.1.0.tgz",
+      "@barocss/cad-react": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-react-0.1.0.tgz",
+      "@barocss/viewer": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-viewer-0.1.0.tgz",
+      "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-gpu-0.1.0.tgz",
+      "@barocss/cad-frames": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-frames-0.1.0.tgz",
+      "@barocss/cad-sheet": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-sheet-0.1.0.tgz",
+      "@barocss/cad-parts": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-parts-0.1.0.tgz",
+      "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-cad-cae-0.1.0.tgz",
+      "@barocss/physics": "https://github.com/barocss/cad/releases/download/v0.1.0/barocss-physics-0.1.0.tgz"
+    }
+  }
+}
