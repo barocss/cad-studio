@@ -2,6 +2,8 @@ import { useRef, useState, type ComponentProps, type MouseEvent, type PointerEve
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
+import { getShortcutLabel } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { Icon, Kbd } from './atoms';
 import { DesignHealthPill, type DesignHealthPillProps } from './DesignHealthPill';
 import { ExportMenu, type ExportMenuExchange } from './ExportMenu';
@@ -33,6 +35,7 @@ export interface StudioTopBarProps {
     sketchButton: Ref<HTMLButtonElement>;
     requestMode(mode: LegacyWorkspaceMode, event: MouseEvent<HTMLButtonElement>): void;
     requestSketch: ButtonClick;
+    lookAtSketch?(): void;
     finishSketch(): void;
     finishAndExtrude?(): void;
     closedProfileReady?: boolean;
@@ -73,6 +76,8 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const [templateName, setTemplateName] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
   const { sketchPlane, rendering, drawing, focus } = workspace;
+  const activeKeymap = useActiveKeymap();
+  const lookAtKeyLabel = getShortcutLabel('sketch.lookAt', activeKeymap) || 'N';
   const activeWorkspace: StudioWorkspace = workspace.active ?? (rendering ? 'Render' : drawing ? 'Draw' : 'Design');
   const sketching = sketchPlane !== undefined;
   const hideModelTools = activeWorkspace === 'Render' || activeWorkspace === 'Draw';
@@ -113,6 +118,18 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus>
         <Icon name="draw" small />
         <span>Sketch · {sketchPlane}</span>
+        {workspace.lookAtSketch && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="sketch-look-at-btn"
+            data-sketch-look-at
+            title={`Align camera square to the sketch plane (${lookAtKeyLabel})`}
+            onClick={workspace.lookAtSketch}
+          >
+            <Icon name="filter_center_focus" small />Look At <Kbd>{lookAtKeyLabel}</Kbd>
+          </Button>
+        )}
         <Button
           variant="default"
           size="sm"

@@ -558,7 +558,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
           {(['iso', 'top', 'front', 'right'] as const).map(v => <Button size="sm" variant="ghost" key={v} onClick={() => viewport.current?.setView(v)}>{v === 'iso' ? 'Iso' : v[0].toUpperCase() + v.slice(1)}</Button>)}
           {sketching && <Button size="sm" variant="ghost" aria-label="Normal to sketch" title="Normal to sketch"
             onClick={() => viewport.current?.faceActiveSketch()}><Icon name="filter_center_focus" small /></Button>}
-          {sketching && fitActiveSketch && <Button size="sm" variant="ghost" aria-label="Normal and fit sketch" title="Face and fit sketch plane"
+          {sketching && fitActiveSketch && <Button size="sm" variant="ghost" aria-label="Look at and fit sketch" title="Look at & fit sketch plane (N)"
             onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys} onClick={() => sketchCameraAction(fitActiveSketch)}><Icon name="my_location" small /></Button>}
           <Button size="sm" variant="ghost" onClick={() => viewport.current?.fit()} title="Frame all (F)"><Icon name="fit_screen" small /></Button>
           <Button size="sm" variant={section ? 'default' : 'ghost'} className={section ? 'on' : ''} aria-label="Section view" data-tip="Section view" data-tip-desc="Slice part along a plane (view-only)"

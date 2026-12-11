@@ -42,6 +42,8 @@ export interface NavigationPreferences {
   viewAngleLock: ViewAngleLock;
   /** Hold Space + Left-drag to Pan when not typing into an input field. */
   spaceToPan: boolean;
+  /** Automatically align camera square to opened sketch plane and restore 3D view on exit. */
+  autoLookAtSketch: boolean;
 }
 
 export interface NavigationPresetDefinition {
@@ -158,6 +160,7 @@ export const DEFAULT_NAVIGATION_PREFERENCES: NavigationPreferences = {
   orbitAround: 'view-center',
   viewAngleLock: { ...DEFAULT_VIEW_ANGLE_LOCK },
   spaceToPan: true,
+  autoLookAtSketch: true,
 };
 
 export interface PointerGestureInput {
@@ -333,6 +336,7 @@ export function sanitizeNavigationPreferences(raw: unknown): NavigationPreferenc
       roll: Boolean(lockObj.roll),
     },
     spaceToPan: obj.spaceToPan === undefined ? true : Boolean(obj.spaceToPan),
+    autoLookAtSketch: obj.autoLookAtSketch === undefined ? true : Boolean(obj.autoLookAtSketch),
   };
 }
 
@@ -369,6 +373,7 @@ export interface NavigationPreferencesState {
   setOrbitAround: (mode: OrbitAroundMode) => void;
   setViewAngleLock: (axis: keyof ViewAngleLock, locked: boolean) => void;
   setSpaceToPan: (spaceToPan: boolean) => void;
+  setAutoLookAtSketch: (autoLookAtSketch: boolean) => void;
   setButtonOverride: (rule: ButtonMappingRule) => void;
   clearButtonOverride: (rule: Pick<ButtonMappingRule, 'button' | 'shift' | 'ctrl' | 'alt'>) => void;
   resetOverrides: () => void;
@@ -427,6 +432,10 @@ export function useNavigationPreferences(): NavigationPreferencesState {
     setPreferences(prev => ({ ...prev, spaceToPan }));
   }, [setPreferences]);
 
+  const setAutoLookAtSketch = useCallback((autoLookAtSketch: boolean) => {
+    setPreferences(prev => ({ ...prev, autoLookAtSketch }));
+  }, [setPreferences]);
+
   const setButtonOverride = useCallback((rule: ButtonMappingRule) => {
     setPreferences(prev => withButtonOverride(prev, rule));
   }, [setPreferences]);
@@ -448,6 +457,7 @@ export function useNavigationPreferences(): NavigationPreferencesState {
     setOrbitAround,
     setViewAngleLock,
     setSpaceToPan,
+    setAutoLookAtSketch,
     setButtonOverride,
     clearButtonOverride,
     resetOverrides,

@@ -90,6 +90,7 @@ export interface KeyboardBindings {
     toggleConstruct?: () => void;
     deleteSelection?: () => boolean;
     hasInspectedConstraint?: () => boolean;
+    lookAtPlane?: () => void;
     finish: () => void;
     cancelAction: (repeat: boolean) => boolean;
     applyAction: () => boolean;
@@ -436,6 +437,13 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       else sketch.update(s => s && { ...s, construct: !s.construct });
       return true;
     },
+    ...(sketch.lookAtPlane ? {
+      'sketch.lookAt': () => {
+        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+        sketch.lookAtPlane?.();
+        return true;
+      },
+    } : {}),
   };
 
   for (const def of STUDIO_COMMANDS) {

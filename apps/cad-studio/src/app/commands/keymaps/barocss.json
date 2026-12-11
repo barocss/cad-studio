@@ -45,6 +45,7 @@
     "sketch.deleteConstraint": ["Delete", "Backspace"],
     "sketch.deleteSelection": ["Delete", "Backspace"],
     "sketch.toggleConstruction": ["X"],
+    "sketch.lookAt": ["N"],
     "sketch.finish": ["Enter"],
     "sketch.tool.rectangle": ["R"],
     "sketch.tool.circle": ["C"],

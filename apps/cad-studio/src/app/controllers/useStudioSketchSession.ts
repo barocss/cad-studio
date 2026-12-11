@@ -45,6 +45,7 @@ export interface UseStudioSketchSessionParams {
   engine: EngineClient;
   nextRevision: () => number;
   viewport: RefObject<ViewportHandle | null>;
+  autoLookAtSketch?: boolean;
   canChangeDocument: () => boolean;
   commit: (next: StudioDoc, capture?: boolean, whole?: boolean, authored?: boolean) => boolean;
   commitDirect: (next: DirectGeometry, selected?: string[]) => boolean;
@@ -63,7 +64,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
   const {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
-    engine, nextRevision, viewport, canChangeDocument, commit, commitDirect,
+    engine, nextRevision, viewport, autoLookAtSketch = true, canChangeDocument, commit, commitDirect,
     setSelection, setEditNode, setActive, setPreviewBodies, setToast,
   } = params;
 
@@ -104,6 +105,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     owner: { docNow, acceptanceScope },
     worker: { engine, nextRevision },
     viewport,
+    autoLookAtSketch,
     autoFrameReopened: sketchReopenCamera.enabled,
     changes: { canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies },
     onNotice: setToast,

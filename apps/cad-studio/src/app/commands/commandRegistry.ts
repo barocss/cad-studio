@@ -81,6 +81,7 @@ export type StudioCommandId =
   | 'sketch.deleteDimension'
   | 'sketch.deleteConstraint'
   | 'sketch.toggleConstruction'
+  | 'sketch.lookAt'
   | 'sketch.finish'
   | 'sketch.tool.rectangle'
   | 'sketch.tool.circle'
@@ -279,6 +280,7 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'sketch.deleteConstraint', label: 'Delete Selected Sketch Constraint', category: 'sketch', when: WHEN_SKETCH_CONSTRAINT, rebindable: false }),
   Object.freeze({ id: 'sketch.deleteSelection', label: 'Delete Selected Sketch Entity / Constraint', category: 'sketch', when: WHEN_SKETCH_EDIT, rebindable: true }),
   Object.freeze({ id: 'sketch.toggleConstruction', label: 'Toggle Construction Geometry', category: 'sketch', when: WHEN_SKETCH_TOOL, rebindable: true }),
+  Object.freeze({ id: 'sketch.lookAt', label: 'Look At Sketch Plane', category: 'sketch', when: WHEN_SKETCH_TOOL, rebindable: true }),
   Object.freeze({ id: 'sketch.finish', label: 'Finish Sketch', category: 'sketch', when: WHEN_SKETCH_EDIT, rebindable: false }),
   Object.freeze({ id: 'sketch.tool.rectangle', label: 'Sketch Rectangle', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'rectangle', rebindable: true }),
   Object.freeze({ id: 'sketch.tool.circle', label: 'Sketch Circle', category: 'sketch', when: WHEN_SKETCH_TOOL, sketchTool: 'circle', rebindable: true }),

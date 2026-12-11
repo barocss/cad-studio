@@ -158,6 +158,18 @@ export function NavigationPreferencesPanel({
               <small className="muted">Hold Space + Left-drag outside text inputs</small>
             </span>
           </label>
+          <label className="nav-check-row">
+            <input
+              type="checkbox"
+              aria-label="Auto look at sketch plane"
+              checked={preferences.autoLookAtSketch}
+              onChange={e => navigation.setAutoLookAtSketch(e.target.checked)}
+            />
+            <span>
+              <b>Auto look at sketch plane</b>
+              <small className="muted">Align camera square to opened sketch plane and restore 3D view on exit</small>
+            </span>
+          </label>
           {onReverseWheelZoomChange && (
             <label className="nav-check-row">
               <input
