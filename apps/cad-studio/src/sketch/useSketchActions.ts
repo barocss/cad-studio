@@ -1,6 +1,5 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
 import {
-  buildExtractedEdgeSketchNode,
   extractSelectedSketchEdges,
   type SketchEdgeExtrudeKind,
 } from './sketchEdgeExtrude';
@@ -806,39 +805,31 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       });
       return false;
     }
-    const built = buildExtractedEdgeSketchNode(sketch.plane, sketch.base, extracted.chains[0], doc.parameters);
-    if (!built.ok) {
-      setToast({
-        title: kind === 'surface-extrude' ? 'Cannot extrude edge surface' : 'Cannot thin-extrude edge',
-        hint: built.reason,
-        detail: '',
-      });
-      return false;
-    }
-    // Preserve the full closed sketch alongside the extracted open-edge sketch when creating from a new closed profile.
-    let baseDoc = doc;
-    if (sketch.editNode === undefined && !extracted.allEdges) {
-      const { joined } = sketchFinishInputs(sketch);
-      const closedParent = profileOf(withIds(joined), doc.parameters);
-      if (!('error' in closedParent)) {
-        const parentNode = {
-          ...closedParent.node,
-          ...(isDefaultPlane(sketch.plane) ? {} : { plane: sketch.plane }),
-          ...(sketch.base ? { on: sketch.base } : {}),
-        } as SketchNode;
-        baseDoc = withNode(baseDoc, parentNode);
-      }
-    }
-    const next = withNode(baseDoc, built.node);
-    const sketchIndex = next.nodes.length - 1;
-    const nextSelection: Selection = { ...emptySel, sketches: [sketchIndex] };
-    if (!commit(next)) return false;
-    const committed = docNow.current;
-    setSketch(null);
-    setSelection(nextSelection);
-    onExtracted?.({ nextDoc: committed, sketchIndex, nextSelection });
+    const isOpenShape = sketch.shape?.kind === 'polygon' && !sketch.shape.closed;
+    finishSketch({
+      allowOpen: isOpenShape,
+      onFinished: outcome => {
+        if (outcome.empty || outcome.sketchIndex === undefined) {
+          setToast({
+            title: kind === 'surface-extrude' ? 'Cannot extrude edge surface' : 'Cannot thin-extrude edge',
+            hint: 'Finish the sketch profile before extruding selected edges.',
+            detail: '',
+          });
+          return;
+        }
+        const nextSelection: Selection = extracted.allEdges
+          ? { ...emptySel, sketches: [outcome.sketchIndex] }
+          : { ...emptySel, sketchEdges: { sketch: outcome.sketchIndex, indices: [...extracted.edgeIndices] } };
+        setSelection(nextSelection);
+        onExtracted?.({
+          nextDoc: outcome.nextDoc,
+          sketchIndex: outcome.sketchIndex,
+          nextSelection,
+        });
+      },
+    });
     return true;
-  }, [sketch, doc, canChangeDocument, commit, docNow, setSketch, setSelection, setToast]);
+  }, [sketch, canChangeDocument, finishSketch, setSelection, setToast]);
 
   const finishError = sketch && finishRefusal?.generation === sketchGeneration.current ? finishRefusal.message : null;
   const finishOpenChainToken = sketch && finishRefusal?.generation === sketchGeneration.current ? (finishRefusal.openChainToken ?? null) : null;

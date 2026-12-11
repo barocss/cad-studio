@@ -118,6 +118,37 @@ test('3D Edge Contextual Action Chips expose Extrude Surface (ruled-surface) alo
   const ids = chips.map(c => c.command.id);
   assert.ok(ids.includes('fillet'));
   assert.ok(ids.includes('chamfer'));
-  assert.ok(ids.includes('ruled-surface'), `expected ruled-surface in ${ids.join(', ')}`);
+  assert.ok(ids.includes('surface-extrude'), `expected native surface-extrude in ${ids.join(', ')}`);
   assert.ok(labels.includes('Extrude Surface'), `expected Extrude Surface label in ${labels.join(', ')}`);
+  const seChip = chips.find(c => c.command.id === 'surface-extrude')!;
+  const seDoc = seChip.command.build(edgeCtx, seChip.command.defaults!(edgeCtx));
+  assert.equal(evaluateDoc(seDoc).ok, true, '3D Edge surface-extrude evaluates cleanly');
+});
+
+test('v0.3.0-beta.1 single-node 2D Sketch edgeIndices extrudes selected edges directly without duplicate helper sketch', () => {
+  const rectDoc = {
+    version: 1 as const,
+    units: 'mm' as const,
+    nextId: 2,
+    nodes: [{ kind: 'sketch' as const, profile: 'rectangle' as const, min: [0, 0] as [number, number], max: [40, 25] as [number, number], id: 'n1' }],
+    parameters: {},
+  };
+  const ev = evaluateDoc(rectDoc);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const ctx = {
+    doc: rectDoc,
+    bodies: ev.bodies,
+    selection: { faces: [], edges: [], bodies: [], sketchEdges: { sketch: 0, indices: [0, 1] } },
+    direct: [],
+  } as unknown as Ctx;
+
+  for (const id of ['surface-extrude', 'thin-extrude'] as const) {
+    const cmd = commands.find(c => c.id === id)!;
+    assert.equal(cmd.available(ctx).ok, true, `${id} must accept sketchEdges`);
+    const nextDoc = cmd.build(ctx, cmd.defaults!(ctx));
+    assert.equal(nextDoc.nodes.length, 2, `${id} must add only 1 feature node (no duplicate helper sketch)`);
+    assert.deepEqual((nextDoc.nodes[1] as { edgeIndices?: number[] }).edgeIndices, [0, 1]);
+    assert.equal(evaluateDoc(nextDoc).ok, true, `${id} with edgeIndices evaluates cleanly`);
+  }
 });

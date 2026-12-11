@@ -11,6 +11,7 @@ const loft = findCmd('loft');
 const hole = findCmd('hole');
 const fillet = findCmd('fillet');
 const chamfer = findCmd('chamfer');
+const surfaceExtrude = findCmd('surface-extrude');
 const ruledSurface = findCmd('ruled-surface');
 const offsetFace = findCmd('offset-face');
 const shell = findCmd('shell');
@@ -93,7 +94,16 @@ export interface ContextualActionChip {
 
 const EMPTY_CHIPS: ContextualActionChip[] = [];
 
-const GATED_CHIP_IDS = new Set(['extrude', 'hole', 'shell', 'offset-face', 'fillet', 'chamfer', 'ruled-surface']);
+const GATED_CHIP_IDS = new Set([
+  'extrude',
+  'hole',
+  'shell',
+  'offset-face',
+  'fillet',
+  'chamfer',
+  'surface-extrude',
+  'ruled-surface',
+]);
 
 /**
  * Floating Contextual Action Chips for the center viewport (#934):
@@ -177,14 +187,18 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     return chips;
   }
 
-  // Edge(s) selected -> Fillet, Chamfer, Extrude Surface (ruled-surface), Measure (+ Plane along path on single edge)
+  // Edge(s) selected -> Fillet, Chamfer, Extrude Surface (native surface-extrude with ruled-surface fallback), Measure (+ Plane along path on single edge)
   if (!faces.length && !bodies.length && edges.length > 0) {
     const body = ctx.bodies[edges[0].body];
     if (!body || body.family === 'faceted' || body.band || body.role === 'infill') return EMPTY_CHIPS;
     if (!edges.every(edge => edge.body === edges[0].body && body.mesh.edges[edge.edge])) return EMPTY_CHIPS;
     pushIfAvailable(fillet, 'Fillet');
     pushIfAvailable(chamfer, 'Chamfer');
-    pushIfAvailable(ruledSurface, 'Extrude Surface');
+    const beforeSurface = chips.length;
+    pushIfAvailable(surfaceExtrude, 'Extrude Surface');
+    if (chips.length === beforeSurface) {
+      pushIfAvailable(ruledSurface, 'Extrude Surface');
+    }
     pushIfAvailable(measure, 'Measure');
     if (edges.length === 1) pushIfAvailable(planeAlongPath, 'Plane along path');
     return chips;

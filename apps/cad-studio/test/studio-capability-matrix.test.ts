@@ -242,6 +242,7 @@ const CHIP_BUILD_TEST_IDS = new Set([
   'shell',
   'fillet',
   'chamfer',
+  'surface-extrude',
   'ruled-surface',
 ]);
 

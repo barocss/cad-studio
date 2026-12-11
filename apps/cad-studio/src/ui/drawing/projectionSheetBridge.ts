@@ -9,6 +9,12 @@
 import type { DxfUnits, DxfVersion } from '@barocss/cad';
 import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { renderSvg } from '@barocss/cad-projection';
+import {
+  applyBreakViewToDocument,
+  type BreakLineStyle,
+  type BreakOrientation,
+} from '@barocss/cad-projection/break-view';
 import {
   renderPdf,
   SHEET_SIZES_MM,
@@ -46,6 +52,37 @@ export const PROJECTION_DXF_UNITS = Object.freeze([
   Object.freeze({ id: 'in' as DxfUnits, label: 'in' }),
 ] as const);
 
+export const PROJECTION_BREAK_ORIENTATIONS = Object.freeze([
+  Object.freeze({ id: 'vertical' as BreakOrientation, label: 'Vertical (shorten X)' }),
+  Object.freeze({ id: 'horizontal' as BreakOrientation, label: 'Horizontal (shorten Y)' }),
+] as const);
+
+export const PROJECTION_BREAK_STYLES = Object.freeze([
+  Object.freeze({ id: 'zigzag' as BreakLineStyle, label: 'Zig-Zag' }),
+  Object.freeze({ id: 'curved' as BreakLineStyle, label: 'Curved' }),
+  Object.freeze({ id: 'straight' as BreakLineStyle, label: 'Straight' }),
+] as const);
+
+export interface ProjectionBreakViewConfig {
+  readonly enabled: boolean;
+  readonly viewId: SheetViewId;
+  readonly orientation: BreakOrientation;
+  readonly start: number;
+  readonly end: number;
+  readonly gap: number;
+  readonly style: BreakLineStyle;
+}
+
+export const DEFAULT_PROJECTION_BREAK_VIEW: ProjectionBreakViewConfig = Object.freeze({
+  enabled: false,
+  viewId: 'front',
+  orientation: 'vertical',
+  start: 0,
+  end: 0,
+  gap: 3,
+  style: 'zigzag',
+});
+
 export interface ProjectionSheetExportConfig {
   readonly sheetSize: SheetSizeName;
   readonly orientation: SheetOrientation;
@@ -53,6 +90,7 @@ export interface ProjectionSheetExportConfig {
   readonly dxfUnits: DxfUnits;
   readonly autoCenterlines: boolean;
   readonly fills: boolean;
+  readonly breakView: ProjectionBreakViewConfig;
 }
 
 export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Object.freeze({
@@ -62,7 +100,40 @@ export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Obj
   dxfUnits: 'mm',
   autoCenterlines: true,
   fills: false,
+  breakView: DEFAULT_PROJECTION_BREAK_VIEW,
 });
+
+/** Validates that an enabled Break View config has strictly ordered `[start, end]` and `0 <= gap < end - start`. */
+export function validateBreakViewConfig(bv: ProjectionBreakViewConfig | undefined): string | null {
+  if (!bv?.enabled) return null;
+  if (!Number.isFinite(bv.start) || !Number.isFinite(bv.end)) return 'Start and End must be finite numbers.';
+  if (!(bv.end > bv.start)) return 'End must be greater than Start.';
+  if (!Number.isFinite(bv.gap) || bv.gap < 0) return 'Gap must be 0 or greater.';
+  if (!(bv.gap < bv.end - bv.start)) return 'Gap must be smaller than the removed span (End − Start).';
+  return null;
+}
+
+/** Computes a clean middle-third `[start, end, gap]` range from the target projected view's extents. */
+export function suggestBreakViewRange(
+  views: DrawingViews | null | undefined,
+  viewId: SheetViewId,
+  orientation: BreakOrientation,
+): { readonly start: number; readonly end: number; readonly gap: number } {
+  const proj = views?.[viewId] ?? views?.front;
+  if (!proj?.min || !proj?.max) return { start: -10, end: 10, gap: 4 };
+  const axis = orientation === 'vertical' ? 0 : 1;
+  const lo = proj.min[axis];
+  const hi = proj.max[axis];
+  const span = hi - lo;
+  if (!Number.isFinite(span) || span <= 1e-3) return { start: -10, end: 10, gap: 4 };
+  const roundHalf = (v: number) => Math.round(v * 2) / 2;
+  const start = roundHalf(lo + span * 0.34);
+  const end = roundHalf(lo + span * 0.66);
+  const safeEnd = end > start + 1 ? end : roundHalf(start + Math.max(2, span * 0.3));
+  const rawGap = roundHalf(Math.max(1, (safeEnd - start) * 0.25));
+  const gap = Math.min(rawGap, Math.max(0.5, roundHalf((safeEnd - start) * 0.6)));
+  return { start, end: safeEnd, gap };
+}
 
 const ORDERED_VIEW_KEYS: readonly SheetViewId[] = Object.freeze([
   'front',
@@ -94,10 +165,11 @@ export function formatMassGrams(massGrams: number | undefined): string | undefin
   return `${massGrams.toFixed(1)} g`;
 }
 
-/** Converts Studio's active `DrawingViews` into a zero-copy `@barocss/cad-projection` `ProjectionDocument`. */
+/** Converts Studio's active `DrawingViews` into a `@barocss/cad-projection` `ProjectionDocument`, applying Break View when enabled. */
 export function buildProjectionDocumentFromViews(
   views: DrawingViews,
   settings: DrawingSettings,
+  breakView?: ProjectionBreakViewConfig,
 ): DrawingSheetInput['projection'] {
   const allowed = settings.views?.length
     ? new Set<string>(['front', 'top', ...settings.views])
@@ -112,10 +184,69 @@ export function buildProjectionDocumentFromViews(
   if (!projectionViews.length && views.front) {
     projectionViews.push({ id: 'front', projection: views.front });
   }
-  return {
+  const baseDoc: DrawingSheetInput['projection'] = {
     views: projectionViews,
     diagnostics: [],
   };
+  if (breakView?.enabled && validateBreakViewConfig(breakView) === null) {
+    const targetId = projectionViews.some(v => v.id === breakView.viewId)
+      ? breakView.viewId
+      : projectionViews[0]?.id;
+    if (targetId) {
+      return applyBreakViewToDocument(baseDoc, targetId, {
+        orientation: breakView.orientation,
+        start: breakView.start,
+        end: breakView.end,
+        gap: breakView.gap,
+        style: breakView.style,
+        showBreakLines: true,
+      });
+    }
+  }
+  return baseDoc;
+}
+
+export interface BreakViewPreviewResult {
+  readonly svg: string;
+  readonly collapsedMm: number;
+  readonly error: string | null;
+}
+
+/** Renders the active Break View as crisp live vector SVG (`@barocss/cad-projection` `renderSvg`) matching PDF & DXF exports 1:1. */
+export function renderProjectionBreakViewSvg(
+  views: DrawingViews | null | undefined,
+  settings: DrawingSettings,
+  config: ProjectionSheetExportConfig,
+): BreakViewPreviewResult | null {
+  const bv = config.breakView;
+  if (!bv.enabled || !views) return null;
+  const validationError = validateBreakViewConfig(bv);
+  if (validationError) {
+    return { svg: '', collapsedMm: 0, error: validationError };
+  }
+  try {
+    const fullDoc = buildProjectionDocumentFromViews(views, settings, bv);
+    const targetView = fullDoc.views.find(v => v.id === bv.viewId) ?? fullDoc.views[0];
+    if (!targetView) return { svg: '', collapsedMm: 0, error: 'No projected view available.' };
+    const svg = renderSvg(
+      { views: [targetView], diagnostics: [] },
+      {
+        hiddenLines: settings.hidden,
+        semanticMetadata: true,
+        viewLabels: true,
+        width: 960,
+        height: 600,
+      },
+    );
+    const collapsedMm = Math.max(0, Math.round((bv.end - bv.start - bv.gap) * 10) / 10);
+    return { svg, collapsedMm, error: null };
+  } catch (err) {
+    return {
+      svg: '',
+      collapsedMm: 0,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
 }
 
 /** Builds a rich `@barocss/cad-projection` `DrawingTitleBlock` synchronized with Studio's sheet metadata. */
@@ -162,7 +293,7 @@ export interface ProjectionExportContext {
 
 /** Exports an ISO/ANSI pure-TS Vector PDF 1.4 engineering sheet via `@barocss/cad-projection/pdf`. */
 export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRenderResult {
-  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings);
+  const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
@@ -190,12 +321,13 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
 export function exportProjectionLayeredDxf(
   ctx: ProjectionExportContext & { readonly version: DxfVersion },
 ): DxfDrawingExportResult {
-  const fullProjection = buildProjectionDocumentFromViews(ctx.views, ctx.settings);
-  // 1:1 CNC model space requires a single orthographic view (front view by convention).
+  const fullProjection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
+  // 1:1 CNC model space requires a single orthographic view (broken target view or front view by convention).
+  const preferredId = ctx.config.breakView.enabled ? ctx.config.breakView.viewId : 'front';
   const projection = ctx.config.dxfMode === 'model'
     ? {
-        views: fullProjection.views.filter(v => v.id === 'front').slice(0, 1).length
-          ? fullProjection.views.filter(v => v.id === 'front').slice(0, 1)
+        views: fullProjection.views.filter(v => v.id === preferredId).slice(0, 1).length
+          ? fullProjection.views.filter(v => v.id === preferredId).slice(0, 1)
           : fullProjection.views.slice(0, 1),
         diagnostics: [],
       }
