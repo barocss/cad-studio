@@ -43,6 +43,7 @@ import {
 } from './cloudStore';
 import { LiveCollabRoomSection } from '../ui/LiveCollabRoomSection';
 import { PlmVaultPanel } from '../ui/PlmVaultPanel';
+import { CloudWorkspaceSection } from './CloudWorkspaceSection';
 
 const isCloudStore = (store: ProjectActions['view']['store']): store is CloudProjectStore =>
   Boolean(store && store.kind === 'cloud' && 'createShareUrl' in store && 'teamLibraries' in store);
@@ -317,6 +318,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
       <TextInput aria-label="Browser project name" value={browserName} onChange={e => setBrowserName(e.target.value)} onKeyDown={stop} />
       <Button type="submit" variant="ghost" aria-label="Project in this browser">Keep in this browser</Button>
     </form>}
+    <CloudWorkspaceSection doc={doc} onOpen={onOpen} />
   </DockSection></aside>;
 
   const activeVersionMeta = head ? list.find(v => v.id === head) : undefined;
@@ -523,6 +525,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
         <Button variant="default" aria-label="Merge with these answers" disabled={conflicts.some(c => !answers[c.where])} onClick={() => void merge({ ...answers })}>Merge with these answers</Button>
       </div>}
     </>}
+    <CloudWorkspaceSection doc={doc} onOpen={onOpen} suggestedName={view.part ?? undefined} />
     {onExportReleaseBundle && <div className="mt-2 border-t border-[var(--line)] pt-2" aria-label="Release Evidence Bundle">
       <div className="card-title cad-scope-row"><span>RELEASE HANDOFF</span><InfoTip title="Release bundle" desc="Packages .bcad, STEP, SVG/PDF, BOM CSV, and SHA-256 certificate." auditId="release-bundle-help" /></div>
       <Button
