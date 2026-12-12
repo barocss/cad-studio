@@ -17,7 +17,6 @@ import { constructionPlaneIndices, isReservedParameterIdentifier, PARAMETER_NAME
 import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
 import {
   commitDimension,
-  detectSketchRegions,
   diagnoseSketchWithGcs,
   evaluateEquationCurveShape,
   wellFormedEquationCurve,
@@ -56,6 +55,7 @@ import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls'
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
+import { VectorNetworkSketchBar } from './VectorNetworkSketchBar';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -68,7 +68,7 @@ const NONE: SketchPick[] = [];
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export function SketchPanel({ sketch, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export function SketchPanel({ sketch, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
@@ -612,49 +612,13 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         </div>;
       })()}
       <VertexPlaneSummary anchor={sketch.anchor} plane={sketch.plane} />
-      {(() => {
-        const allShapes = [...(sketch.done ?? []), ...(s ? [s] : [])];
-        const nonConstCount = allShapes.filter(sh => !sh.construction && sh.kind !== 'bezier' && sh.kind !== 'text').length;
-        if (nonConstCount < 2) return null;
-        const detected = detectSketchRegions(allShapes);
-        if (detected.length < 2) return null;
-        const activeIds = new Set(sketch.selectedRegionIds ?? []);
-        const toggleRegion = (id: string) => {
-          const next = new Set(activeIds);
-          if (next.has(id)) next.delete(id);
-          else next.add(id);
-          onUi?.({ selectedRegionIds: next.size ? [...next] : undefined });
-        };
-        return (
-          <div className="sk-auto-regions" data-sketch-auto-regions role="group" aria-label="Detected sketch regions" style={{ marginBottom: 8 }}>
-            <div className="field" style={{ marginBottom: 4 }}>
-              <span>Regions ({detected.length})</span>
-              <span className="row-actions" style={{ gap: 4 }}>
-                <Button type="button" variant="outline" size="xs" data-action="select-all-regions" onClick={() => onUi?.({ selectedRegionIds: detected.map(r => r.id) })}>All</Button>
-                {activeIds.size > 0 && <Button type="button" variant="outline" size="xs" data-action="clear-selected-regions" onClick={() => onUi?.({ selectedRegionIds: undefined })}>Clear</Button>}
-              </span>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-              {detected.map((region, idx) => {
-                const selected = activeIds.has(region.id);
-                return (
-                  <button
-                    key={region.id}
-                    type="button"
-                    className={selected ? 'primary small' : 'ghost small'}
-                    data-region-id={region.id}
-                    aria-pressed={selected}
-                    title={`Source entities: ${region.sourceEntityIds.join(', ')}`}
-                    onClick={() => toggleRegion(region.id)}
-                  >
-                    R{idx + 1} · {Math.round(region.area)} mm²
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        );
-      })()}
+      <VectorNetworkSketchBar
+        sketch={sketch}
+        onUi={onUi}
+        onShape={onShape}
+        onReplaceSketch={onReplaceSketch}
+        onDirectRegionExtrude={onDirectRegionExtrude}
+      />
       {outlines.length > 1 &&
         <label className={FIELD}><span>Active outline</span>
           <NativeSelect className={CONTROL} aria-label="Active outline" value={activeOutline}

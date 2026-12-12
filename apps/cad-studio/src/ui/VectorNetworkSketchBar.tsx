@@ -1,0 +1,593 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  applyVertexCornerRadius,
+  bendSegmentToCircularArc,
+  bendSegmentToCubicBezier,
+  collectSketchRegions,
+  computeDissolvedSharedWalls,
+  computeVertexCornerHandles,
+  createDirectRegionShape,
+  evaluateSketchBoolean2D,
+  flattenSketchBooleanGroup,
+  healDeleteVertex,
+  rectangleToPolygon,
+  splitSegmentAtMidEdge,
+  togglePaintBucketRegion,
+  type SketchBooleanGroup,
+  type SketchBooleanOp,
+} from '../sketch/vectorNetworkSketch';
+
+export interface VectorNetworkSketchBarProps {
+  sketch: SketchState;
+  onUi?(patch: Pick<SketchState, 'picked' | 'editDim' | 'selectedRegionIds'>): void;
+  onShape(shape: SketchShape | null): void;
+  onReplaceSketch?(next: SketchState): void;
+  onDirectRegionExtrude?(regionIds: readonly string[]): void;
+}
+
+const BOOLEAN_OPS: readonly { op: SketchBooleanOp; label: string; title: string }[] = [
+  { op: 'union', label: 'Union', title: 'Combine 2+ closed shapes into one live region' },
+  { op: 'subtract', label: 'Subtract', title: 'Cut overlapping shapes from the base shape' },
+  { op: 'intersect', label: 'Intersect', title: 'Keep only the shared overlap area' },
+  { op: 'exclude', label: 'Exclude', title: 'XOR — keep non-overlapping regions only' },
+];
+
+function isTextInputTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
+/**
+ * Figma-style Vector Network Sketch & 2D Boolean Toolbar (#65):
+ * - Paint Bucket Region Toggle (`B`), Shift+Click dissolved internal walls, Direct Region Actions (`E`/`O`/`M`)
+ * - Live Non-Destructive 2D Sketch Booleans (`Union` / `Subtract` / `Intersect` / `Exclude`) + 1-click `Flatten`
+ * - Direct Bend (`⌘+Drag` Arc / `⌥+⌘+Drag` Cubic Bézier), Per-Vertex Corner Radius, Mid-Edge Split & Heal-Delete (`⇧+Del`)
+ */
+export function VectorNetworkSketchBar({
+  sketch,
+  onUi,
+  onShape,
+  onReplaceSketch,
+  onDirectRegionExtrude,
+}: VectorNetworkSketchBarProps) {
+  const [paintBucketActive, setPaintBucketActive] = useState(false);
+  const [liveBooleanGroup, setLiveBooleanGroup] = useState<SketchBooleanGroup | null>(null);
+  const [cornerRadiusText, setCornerRadiusText] = useState('3');
+  const [offsetDistText, setOffsetDistText] = useState('2');
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
+  const allShapes = useMemo(
+    () => [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])],
+    [sketch.done, sketch.shape],
+  );
+
+  const closedNonConstIndices = useMemo(() => {
+    const out: number[] = [];
+    allShapes.forEach((sh, idx) => {
+      if (sh.construction) return;
+      if (
+        sh.kind === 'rectangle' ||
+        sh.kind === 'circle' ||
+        sh.kind === 'slot' ||
+        (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3)
+      ) {
+        out.push(idx);
+      }
+    });
+    return out;
+  }, [allShapes]);
+
+  const regions = useMemo(() => collectSketchRegions(allShapes), [allShapes]);
+  const activeRegionIds = useMemo(() => new Set(sketch.selectedRegionIds ?? []), [sketch.selectedRegionIds]);
+  const dissolvedWalls = useMemo(
+    () => computeDissolvedSharedWalls(regions, sketch.selectedRegionIds ?? []),
+    [regions, sketch.selectedRegionIds],
+  );
+
+  // Selected polygon vertices & edges for Per-Vertex Corner Handles, Direct Bend, Mid-Edge Split, Heal-Delete
+  const activePoly = sketch.shape?.kind === 'polygon' ? sketch.shape : null;
+  const pickedVertexIndices = useMemo(
+    () =>
+      (sketch.picked ?? [])
+        .filter(p => p.kind === 'point' && !p.done)
+        .map(p => p.i),
+    [sketch.picked],
+  );
+  const pickedEdgeIndices = useMemo(
+    () =>
+      (sketch.picked ?? [])
+        .filter(p => p.kind === 'edge' && !p.done)
+        .map(p => p.i),
+    [sketch.picked],
+  );
+
+  const vertexCornerHandles = useMemo(
+    () => (activePoly ? computeVertexCornerHandles(activePoly, pickedVertexIndices) : []),
+    [activePoly, pickedVertexIndices],
+  );
+
+  const liveBooleanPreview = useMemo(() => {
+    if (!liveBooleanGroup || !liveBooleanGroup.active) return null;
+    const sources = liveBooleanGroup.sourceIndices
+      .map(i => allShapes[i])
+      .filter((sh): sh is SketchShape => Boolean(sh));
+    if (sources.length < 2) return null;
+    return evaluateSketchBoolean2D(liveBooleanGroup.op, sources);
+  }, [liveBooleanGroup, allShapes]);
+
+  const handleToggleRegion = useCallback(
+    (regionId: string, shiftKey: boolean) => {
+      const result = togglePaintBucketRegion(regions, sketch.selectedRegionIds, regionId, shiftKey);
+      onUi?.({ selectedRegionIds: result.selectedRegionIds.length ? [...result.selectedRegionIds] : undefined });
+      if (result.dissolvedWalls.length > 0) {
+        setStatusMessage(
+          `${result.selectedRegionIds.length} regions merged · ${result.dissolvedWalls.length} internal wall${result.dissolvedWalls.length === 1 ? '' : 's'} dissolved (${Math.round(result.mergedArea)} mm²)`,
+        );
+      } else {
+        setStatusMessage(
+          result.mode === 'solid'
+            ? `Active Solid Profile (${Math.round(result.mergedArea)} mm²)`
+            : 'Region excluded (Hole)',
+        );
+      }
+    },
+    [regions, sketch.selectedRegionIds, onUi],
+  );
+
+  const handleDirectOffset = useCallback(() => {
+    const firstId = sketch.selectedRegionIds?.[0] ?? regions[0]?.id;
+    const region = regions.find(r => r.id === firstId);
+    if (!region) return;
+    const dist = Number(offsetDistText);
+    const res = createDirectRegionShape(region, { kind: 'offset', distance: Number.isFinite(dist) && dist !== 0 ? dist : 2 });
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    if (onReplaceSketch) {
+      onReplaceSketch({
+        ...sketch,
+        done: [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])],
+        shape: res.shape,
+      });
+    } else {
+      onShape(res.shape);
+    }
+    setStatusMessage(`Offset region created (${dist} mm)`);
+  }, [sketch, regions, offsetDistText, onReplaceSketch, onShape]);
+
+  const handleDirectMirror = useCallback(() => {
+    const firstId = sketch.selectedRegionIds?.[0] ?? regions[0]?.id;
+    const region = regions.find(r => r.id === firstId);
+    if (!region) return;
+    const res = createDirectRegionShape(region, { kind: 'mirror', axis: 'y' });
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    if (onReplaceSketch) {
+      onReplaceSketch({
+        ...sketch,
+        done: [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])],
+        shape: res.shape,
+      });
+    } else {
+      onShape(res.shape);
+    }
+    setStatusMessage('Mirrored region across Y axis');
+  }, [sketch, regions, onReplaceSketch, onShape]);
+
+  const handleStartBoolean = useCallback(
+    (op: SketchBooleanOp) => {
+      if (closedNonConstIndices.length < 2) {
+        setStatusMessage('Draw at least 2 closed shapes for 2D Booleans.');
+        return;
+      }
+      const group: SketchBooleanGroup = {
+        id: `bool-${op}-${closedNonConstIndices.join('-')}`,
+        op,
+        sourceIndices: closedNonConstIndices,
+        active: true,
+      };
+      setLiveBooleanGroup(group);
+      const sources = closedNonConstIndices.map(i => allShapes[i]);
+      const res = evaluateSketchBoolean2D(op, sources);
+      if (!res.ok) {
+        setStatusMessage(res.reason);
+      } else {
+        setStatusMessage(`Live ${op.toUpperCase()} group · ${Math.round(res.area)} mm² (${res.loops.length} loop${res.loops.length === 1 ? '' : 's'})`);
+      }
+    },
+    [closedNonConstIndices, allShapes],
+  );
+
+  const handleFlattenBoolean = useCallback(() => {
+    if (!liveBooleanGroup) return;
+    const res = flattenSketchBooleanGroup(sketch, liveBooleanGroup);
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    setLiveBooleanGroup(null);
+    if (onReplaceSketch) {
+      onReplaceSketch(res.next);
+    } else {
+      onShape(res.next.shape);
+    }
+    setStatusMessage(`Flattened to Vector Network (${res.flattenedCount} contour${res.flattenedCount === 1 ? '' : 's'})`);
+  }, [liveBooleanGroup, sketch, onReplaceSketch, onShape]);
+
+  const handleApplyCornerRadius = useCallback(() => {
+    if (!activePoly || pickedVertexIndices.length === 0) return;
+    const r = Number(cornerRadiusText);
+    const res = applyVertexCornerRadius(activePoly, pickedVertexIndices, r);
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    onShape(res.shape);
+    setStatusMessage(res.readout);
+  }, [activePoly, pickedVertexIndices, cornerRadiusText, onShape]);
+
+  const handleDirectBend = useCallback(
+    (mode: 'arc' | 'bezier') => {
+      const targetPoly = activePoly ?? (sketch.shape?.kind === 'rectangle' ? rectangleToPolygon(sketch.shape) : null);
+      if (!targetPoly) return;
+      const edgeIdx = pickedEdgeIndices[0] ?? 0;
+      const n = targetPoly.points.length;
+      const a = targetPoly.points[edgeIdx];
+      const b = targetPoly.points[(edgeIdx + 1) % n];
+      if (!a || !b) return;
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-4) return;
+      // Default outward deflection 20% of chord length
+      const dragPt: [number, number] = [
+        (a[0] + b[0]) * 0.5 + (dy / len) * (len * 0.2),
+        (a[1] + b[1]) * 0.5 - (dx / len) * (len * 0.2),
+      ];
+      if (mode === 'arc') {
+        const res = bendSegmentToCircularArc(targetPoly, edgeIdx, dragPt);
+        if (!res.ok) {
+          setStatusMessage(res.reason);
+          return;
+        }
+        onShape(res.shape);
+        setStatusMessage(`Bent edge ${edgeIdx + 1} to Arc · ${res.readout}`);
+      } else {
+        const res = bendSegmentToCubicBezier([a[0], a[1]], [b[0], b[1]], dragPt, true);
+        if (!res.ok) {
+          setStatusMessage(res.reason);
+          return;
+        }
+        onShape(res.shape);
+        setStatusMessage(res.readout);
+      }
+    },
+    [activePoly, sketch.shape, pickedEdgeIndices, onShape],
+  );
+
+  const handleMidEdgeSplit = useCallback(() => {
+    if (!activePoly || pickedEdgeIndices.length === 0) return;
+    const res = splitSegmentAtMidEdge(activePoly, pickedEdgeIndices[0]);
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    onShape(res.shape);
+    onUi?.({ picked: [{ kind: 'point', i: res.insertedIndex }] });
+    setStatusMessage(`Split edge ${pickedEdgeIndices[0] + 1} at shared vertex P${res.insertedIndex + 1}`);
+  }, [activePoly, pickedEdgeIndices, onShape, onUi]);
+
+  const handleHealDelete = useCallback(() => {
+    if (!activePoly || pickedVertexIndices.length === 0) return;
+    const res = healDeleteVertex(activePoly, pickedVertexIndices[0]);
+    if (!res.ok) {
+      setStatusMessage(res.reason);
+      return;
+    }
+    onShape(res.shape);
+    onUi?.({ picked: [] });
+    setStatusMessage(`Heal-deleted vertex P${pickedVertexIndices[0] + 1}`);
+  }, [activePoly, pickedVertexIndices, onShape, onUi]);
+
+  // Keyboard shortcuts with Korean/CJK IME composition guard (isComposing / keyCode 229)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (isTextInputTarget(event.target)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'b' && regions.length >= 1) {
+        event.preventDefault();
+        setPaintBucketActive(prev => !prev);
+        return;
+      }
+      if (event.shiftKey && (event.key === 'Delete' || event.key === 'Backspace') && activePoly && pickedVertexIndices.length > 0) {
+        event.preventDefault();
+        handleHealDelete();
+        return;
+      }
+      if (paintBucketActive && activeRegionIds.size > 0) {
+        if (key === 'e' && onDirectRegionExtrude) {
+          event.preventDefault();
+          onDirectRegionExtrude([...activeRegionIds]);
+        } else if (key === 'o') {
+          event.preventDefault();
+          handleDirectOffset();
+        } else if (key === 'm') {
+          event.preventDefault();
+          handleDirectMirror();
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    regions.length,
+    activePoly,
+    pickedVertexIndices.length,
+    paintBucketActive,
+    activeRegionIds,
+    onDirectRegionExtrude,
+    handleHealDelete,
+    handleDirectOffset,
+    handleDirectMirror,
+  ]);
+
+  const showRegions = regions.length >= 2;
+  const showBooleans = closedNonConstIndices.length >= 2;
+  const showVertexOrEdgeTools = Boolean(activePoly && (pickedVertexIndices.length > 0 || pickedEdgeIndices.length > 0));
+
+  if (!showRegions && !showBooleans && !showVertexOrEdgeTools) return null;
+
+  return (
+    <div className="mb-2 flex flex-col gap-2 rounded-md border border-border/70 bg-muted/20 p-2" data-vector-network-bar>
+      {showRegions && (
+        <div className="sk-auto-regions flex flex-col gap-1.5" data-sketch-auto-regions role="group" aria-label="Detected sketch regions">
+          <div className="flex items-center justify-between gap-1 text-[11px]">
+            <span className="font-semibold text-foreground">
+              Regions ({regions.length})
+            </span>
+            <div className="flex items-center gap-1">
+              <Button
+                type="button"
+                variant={paintBucketActive ? 'default' : 'outline'}
+                size="xs"
+                data-action="toggle-paint-bucket"
+                aria-pressed={paintBucketActive}
+                title="Paint Bucket Region Toggle (B) · Shift+Click to merge adjacent regions"
+                onClick={() => setPaintBucketActive(prev => !prev)}
+              >
+                Bucket (B)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-action="select-all-regions"
+                onClick={() => onUi?.({ selectedRegionIds: regions.map(r => r.id) })}
+              >
+                All
+              </Button>
+              {activeRegionIds.size > 0 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-action="clear-selected-regions"
+                  onClick={() => onUi?.({ selectedRegionIds: undefined })}
+                >
+                  Clear
+                </Button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1">
+            {regions.map((region, idx) => {
+              const selected = activeRegionIds.has(region.id);
+              return (
+                <Button
+                  key={region.id}
+                  type="button"
+                  variant={selected ? 'default' : 'ghost'}
+                  size="xs"
+                  data-region-id={region.id}
+                  aria-pressed={selected}
+                  title={`Click to toggle Solid/Hole · Shift+Click to dissolve shared walls · Sources: ${region.sourceEntityIds.join(', ')}`}
+                  onClick={event => handleToggleRegion(region.id, event.shiftKey)}
+                >
+                  R{idx + 1} · {Math.round(region.area)} mm²
+                </Button>
+              );
+            })}
+          </div>
+
+          {dissolvedWalls.length > 0 && (
+            <div className="text-[10px] text-primary" data-dissolved-walls-count={String(dissolvedWalls.length)}>
+              {dissolvedWalls.length} internal dividing wall{dissolvedWalls.length === 1 ? '' : 's'} dissolved
+            </div>
+          )}
+
+          {activeRegionIds.size > 0 && (
+            <div className="flex flex-wrap items-center gap-1 pt-0.5" data-direct-region-actions>
+              {onDirectRegionExtrude && (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="xs"
+                  data-region-action="extrude"
+                  title="Extrude selected region directly (E)"
+                  onClick={() => onDirectRegionExtrude([...activeRegionIds])}
+                >
+                  Extrude (E)
+                </Button>
+              )}
+              <div className="flex items-center gap-1">
+                <Input
+                  type="number"
+                  step="any"
+                  aria-label="Region offset distance mm"
+                  className="h-6 w-14 px-1.5 text-[11px]"
+                  value={offsetDistText}
+                  onChange={e => setOffsetDistText(e.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-region-action="offset"
+                  title="Offset region wall thickness (O)"
+                  onClick={handleDirectOffset}
+                >
+                  Offset (O)
+                </Button>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-region-action="mirror"
+                title="Mirror region (M)"
+                onClick={handleDirectMirror}
+              >
+                Mirror (M)
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {showBooleans && (
+        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="font-semibold text-foreground">2D Booleans</span>
+            {liveBooleanGroup && (
+              <span className="text-[10px] text-primary" data-live-boolean-op={liveBooleanGroup.op}>
+                Live · {liveBooleanGroup.op}
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap gap-1">
+            {BOOLEAN_OPS.map(({ op, label, title }) => (
+              <Button
+                key={op}
+                type="button"
+                variant={liveBooleanGroup?.op === op ? 'default' : 'outline'}
+                size="xs"
+                data-sketch-boolean={op}
+                title={title}
+                onClick={() => handleStartBoolean(op)}
+              >
+                {label}
+              </Button>
+            ))}
+            {liveBooleanGroup && (
+              <Button
+                type="button"
+                variant="default"
+                size="xs"
+                data-sketch-boolean-flatten="true"
+                title="Flatten live boolean group to a clean single-contour Vector Network"
+                onClick={handleFlattenBoolean}
+              >
+                Flatten
+              </Button>
+            )}
+          </div>
+          {liveBooleanPreview && liveBooleanPreview.ok && (
+            <div className="text-[10px] text-muted-foreground" data-boolean-preview-area={String(Math.round(liveBooleanPreview.area))}>
+              Preview: {Math.round(liveBooleanPreview.area)} mm² · {liveBooleanPreview.loops.length} loop{liveBooleanPreview.loops.length === 1 ? '' : 's'} (source dimensions remain editable)
+            </div>
+          )}
+        </div>
+      )}
+
+      {showVertexOrEdgeTools && (
+        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-vector-network-edit-tools>
+          <div className="text-[11px] font-semibold text-foreground">Vector Network</div>
+          {vertexCornerHandles.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1" data-vertex-corner-radius-control>
+              <span className="text-[10px] text-muted-foreground">Corner R</span>
+              <Input
+                type="number"
+                step="0.5"
+                min="0.25"
+                aria-label="Per-vertex corner radius mm"
+                className="h-6 w-16 px-1.5 text-[11px]"
+                value={cornerRadiusText}
+                onChange={e => setCornerRadiusText(e.target.value)}
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-action="apply-vertex-corner-radius"
+                onClick={handleApplyCornerRadius}
+              >
+                Round ({vertexCornerHandles.length})
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                data-action="heal-delete-vertex"
+                title="Heal-Delete vertex and bridge adjacent edges (Shift+Delete)"
+                onClick={handleHealDelete}
+              >
+                Heal-Del (⇧⌫)
+              </Button>
+            </div>
+          )}
+          {pickedEdgeIndices.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1" data-edge-vector-tools>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-action="bend-edge-arc"
+                title="Direct Bend segment to circular Arc (⌘+Drag)"
+                onClick={() => handleDirectBend('arc')}
+              >
+                Bend Arc (⌘)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-action="bend-edge-bezier"
+                title="Direct Bend segment to Cubic Bézier (⌥+⌘+Drag)"
+                onClick={() => handleDirectBend('bezier')}
+              >
+                Bézier (⌥⌘)
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                data-action="split-mid-edge"
+                title="Insert shared branch vertex on segment"
+                onClick={handleMidEdgeSplit}
+              >
+                Split Edge
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {statusMessage && (
+        <div className="text-[10px] text-muted-foreground" role="status" data-vector-network-status>
+          {statusMessage}
+        </div>
+      )}
+    </div>
+  );
+}
