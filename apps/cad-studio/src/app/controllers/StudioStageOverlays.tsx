@@ -1,5 +1,5 @@
 import { memo, Profiler, Suspense, lazy, useCallback, useMemo, useState } from 'react';
-import { bodyName, lookOf, withLook } from '@barocss/cad-model/app';
+import { bodyName, commands, lookOf, withLook } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { useStoreValue, type ValueStore } from '../../state/valueStore';
 import type { HiddenCursorHit } from '../../viewport/hiddenUnderCursor';
@@ -20,6 +20,11 @@ import { Icon, Kbd } from '../../ui/atoms';
 import { describeActiveGestureTrigger } from '../../viewport/mouseGestureRing';
 import { presetDefinitionOf } from '../../viewport/navigationPreferences';
 import { createRepeatLastCommandEntry, formatShortcutKbd } from '../repeatCommand';
+import {
+  createFluentSelectorPaletteCommands,
+  isFluentSelectorCommandId,
+  resolveFluentTopologySelection,
+} from '../fluentTopologySelectors';
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
 import { Timeline } from '../../ui/Timeline';
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
@@ -137,7 +142,11 @@ export function StudioStageOverlays({
   const [shotsStripCollapsed, setShotsStripCollapsed] = useState(false);
   const [shotsStripBottom, setShotsStripBottom] = useState(156);
   const paletteExtra = useMemo(
-    () => [...PALETTE_EXTRA, createRepeatLastCommandEntry(lastRepeatableTarget, repeatShortcutPref.shortcut)],
+    () => [
+      ...PALETTE_EXTRA,
+      ...createFluentSelectorPaletteCommands(),
+      createRepeatLastCommandEntry(lastRepeatableTarget, repeatShortcutPref.shortcut),
+    ],
     [lastRepeatableTarget, repeatShortcutPref.shortcut],
   );
   const gestureTriggerSummary = useMemo(
@@ -668,7 +677,23 @@ export function StudioStageOverlays({
           <Palette
             ctx={ctx}
             execution={{ showingVariant: variants.showing, fresh, busy }}
-            onRun={start}
+            onRun={cmd => {
+              if (isFluentSelectorCommandId(cmd.id)) {
+                setPalette(false);
+                const res = resolveFluentTopologySelection(cmd.id, doc, bodies, selection);
+                if (res.count > 0) {
+                  setSelection(res.selection);
+                } else {
+                  setToast({
+                    title: `${res.label}: no matches`,
+                    hint: 'No matching topology entities were found on the active solid.',
+                    detail: '',
+                  });
+                }
+                return;
+              }
+              start(cmd);
+            }}
             onClose={() => setPalette(false)}
             extra={paletteExtra}
             activeDomainPacks={activeDomainPacks}
@@ -870,6 +895,10 @@ export function StudioStageOverlays({
         restoreRecovery={recoveryActions.restore}
         discardRecovery={recoveryActions.discard}
         dismissNotice={workerFailure ? undefined : () => setToast(null)}
+        onConvertMeshToCad={() => {
+          const convertCmd = commands.find(cmd => cmd.id === 'convert-mesh-to-cad');
+          if (convertCmd) start(convertCmd);
+        }}
       >
         {cascade ? <Suspense fallback={null}><DeleteDependentsDialog request={cascade} onCancel={() => setCascade(null)} onDelete={deleteCascade} /></Suspense> : null}
       </StudioNoticeStack>
