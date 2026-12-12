@@ -4,12 +4,16 @@ import { emptyDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import {
   computeSha384Sri,
+  createDevPluginRegistryEntry,
   defaultValuesForPluginSchema,
   executeLoadedPluginIntoDoc,
   inspectLoadedPluginCatalog,
+  isAllowedLoopbackDevPluginUrl,
   loadAndRegisterStudioPlugin,
   OFFLINE_FALLBACK_REGISTRY,
+  parseDevPluginQueryParam,
   parseInstallPluginQueryParam,
+  resolvePluginTrustBadge,
   rewriteBareSdkImportsForHost,
   verifyPluginBundleSecurity,
 } from '../src/plugins/studioPluginHost';
@@ -154,4 +158,48 @@ test('Wave A v0.3.1 Diagnostics: parses *_BUDGET_EXCEEDED and SELF_INTERSECTING_
   assert.ok(rail.badge.includes('12.5, 4.0, 8.2'));
 
   assert.equal(parseWaveADiagnosticSummary({ title: 'OK', hint: 'Done', detail: '' }), null);
+});
+
+test('Local Developer Mode (?devPlugin=): strictly allows loopback only, rejects non-localhost, and resolves Official vs Community trust badges', async () => {
+  assert.equal(isAllowedLoopbackDevPluginUrl('http://localhost:4173/plugin.mjs'), true);
+  assert.equal(isAllowedLoopbackDevPluginUrl('http://127.0.0.1:4173/plugin.mjs'), true);
+  assert.equal(isAllowedLoopbackDevPluginUrl('http://[::1]:4173/plugin.mjs'), true);
+  assert.deepEqual(
+    parseDevPluginQueryParam('?devPlugin=http%3A%2F%2F127.0.0.1%3A4173%2Fplugin.mjs'),
+    { ok: true, url: 'http://127.0.0.1:4173/plugin.mjs' },
+  );
+
+  for (const bad of [
+    'https://evil.example/plugin.mjs',
+    'http://192.168.1.42:4173/plugin.mjs',
+    'http://localhost.evil.com/plugin.mjs',
+    'http://user:pass@127.0.0.1:4173/plugin.mjs',
+    'javascript:alert(1)',
+    'file:///tmp/plugin.mjs',
+  ]) {
+    assert.equal(isAllowedLoopbackDevPluginUrl(bad), false, `must reject ${bad}`);
+    const parsed = parseDevPluginQueryParam(`?devPlugin=${encodeURIComponent(bad)}`);
+    assert.ok(parsed && !parsed.ok, `parseDevPluginQueryParam must reject ${bad}`);
+  }
+  assert.equal(parseDevPluginQueryParam('?foo=bar'), null);
+
+  assert.deepEqual(resolvePluginTrustBadge({ verified: true, trust: 'official' }), { tier: 'official', label: 'Official Verified' });
+  assert.deepEqual(resolvePluginTrustBadge({ verified: true }), { tier: 'official', label: 'Official Verified' });
+  assert.deepEqual(resolvePluginTrustBadge({ verified: false, trust: 'community' }), { tier: 'community', label: 'Community' });
+  assert.deepEqual(resolvePluginTrustBadge({ verified: false }), { tier: 'community', label: 'Community' });
+  const devEntry = createDevPluginRegistryEntry('http://127.0.0.1:4173/my-gear.mjs');
+  assert.deepEqual(resolvePluginTrustBadge(devEntry), { tier: 'local-dev', label: 'Local Dev' });
+
+  let seenUrl = '';
+  let seenInit: RequestInit | undefined;
+  const miniBundle = new TextEncoder().encode('export default { register: () => () => {} };');
+  const mockFetch = (async (url: string, init?: RequestInit) => {
+    seenUrl = String(url);
+    seenInit = init;
+    return new Response(miniBundle, { status: 200 });
+  }) as unknown as typeof fetch;
+  const loaded = await loadAndRegisterStudioPlugin(devEntry, mockFetch, { cacheBust: true });
+  loaded.dispose();
+  assert.ok(seenUrl.includes('_t='), `expected cache-busting _t param in ${seenUrl}`);
+  assert.equal(seenInit?.cache, 'no-store');
 });

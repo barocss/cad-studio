@@ -23,6 +23,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
 import {
+  createDevPluginRegistryEntry,
   DEFAULT_PLUGIN_REGISTRY_URL,
   defaultValuesForPluginSchema,
   executeLoadedPluginIntoDoc,
@@ -31,6 +32,7 @@ import {
   loadAndRegisterStudioPlugin,
   loadPersistedInstalledPlugins,
   PLUGIN_MARKETPLACE_SITE_URL,
+  resolvePluginTrustBadge,
   savePersistedInstalledPlugins,
   type LoadedStudioPlugin,
   type PersistedInstalledPlugin,
@@ -46,6 +48,9 @@ export interface PluginMarketplaceDialogProps {
   readonly onFrameViewport?: () => void;
   readonly deepLinkPluginId?: string | null;
   readonly onConsumeDeepLink?: () => void;
+  readonly devPluginUrl?: string | null;
+  readonly devPluginError?: string | null;
+  readonly onConsumeDevPlugin?: () => void;
   readonly onNotice?: (notice: { title: string; hint: string; detail: string }) => void;
 }
 
@@ -59,6 +64,9 @@ export function PluginMarketplaceDialog({
   onFrameViewport,
   deepLinkPluginId,
   onConsumeDeepLink,
+  devPluginUrl,
+  devPluginError,
+  onConsumeDevPlugin,
   onNotice,
 }: PluginMarketplaceDialogProps) {
   const [registry, setRegistry] = useState<PluginRegistryDocument | null>(null);
@@ -74,6 +82,22 @@ export function PluginMarketplaceDialog({
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [devUrl, setDevUrl] = useState('');
   const [showDevMode, setShowDevMode] = useState(false);
+  const [copiedPkgId, setCopiedPkgId] = useState<string | null>(null);
+
+  const handleCopyNpmInstall = useCallback((entry: PluginRegistryEntry) => {
+    const pkgSpec = entry.npm ?? entry.id;
+    const cmd = `pnpm add ${pkgSpec}`;
+    void navigator.clipboard?.writeText(cmd);
+    setCopiedPkgId(entry.id);
+    onNotice?.({
+      title: `Copied SDK install command`,
+      hint: cmd,
+      detail: '',
+    });
+    window.setTimeout(() => {
+      setCopiedPkgId(curr => (curr === entry.id ? null : curr));
+    }, 2000);
+  }, [onNotice]);
 
   const refreshRegistry = useCallback(async () => {
     setLoadingRegistry(true);
@@ -107,33 +131,42 @@ export function PluginMarketplaceDialog({
     });
   }, [registry, search, category]);
 
-  const handleInstallPlugin = useCallback(async (entry: PluginRegistryEntry) => {
+  const devPluginEntry = useMemo(
+    () => (devPluginUrl ? createDevPluginRegistryEntry(devPluginUrl) : null),
+    [devPluginUrl],
+  );
+
+  const handleInstallPlugin = useCallback(async (entry: PluginRegistryEntry, opts?: { readonly cacheBust?: boolean }) => {
     setBusyPluginId(entry.id);
     setErrorBanner(null);
     try {
       const existing = loadedPlugins[entry.id];
       existing?.dispose();
-      const loaded = await loadAndRegisterStudioPlugin(entry);
+      const loaded = await loadAndRegisterStudioPlugin(entry, globalThis.fetch, opts);
       setLoadedPlugins(prev => ({ ...prev, [entry.id]: loaded }));
-      const nextMeta: PersistedInstalledPlugin = {
-        id: entry.id,
-        name: entry.name,
-        version: entry.version,
-        bundleUrl: entry.resolvedBundleUrl ?? entry.cdnEntryUrl ?? '',
-        sha384: loaded.verifiedSha384,
-        installedAt: new Date().toISOString(),
-      };
-      setInstalledMeta(prev => {
-        const updated = [nextMeta, ...prev.filter(item => item.id !== entry.id)];
-        savePersistedInstalledPlugins(updated);
-        return updated;
-      });
+      if (entry.trust !== 'local-dev') {
+        const nextMeta: PersistedInstalledPlugin = {
+          id: entry.id,
+          name: entry.name,
+          version: entry.version,
+          bundleUrl: entry.resolvedBundleUrl ?? entry.cdnEntryUrl ?? '',
+          sha384: loaded.verifiedSha384,
+          installedAt: new Date().toISOString(),
+        };
+        setInstalledMeta(prev => {
+          const updated = [nextMeta, ...prev.filter(item => item.id !== entry.id)];
+          savePersistedInstalledPlugins(updated);
+          return updated;
+        });
+      }
       setActiveRunnerId(entry.id);
       setParamValues(defaultValuesForPluginSchema(loaded.paramSchema));
       if (deepLinkPluginId === entry.id) onConsumeDeepLink?.();
       onNotice?.({
-        title: `Installed ${entry.name}`,
-        hint: `Verified ${loaded.verifiedSha384.slice(0, 22)}… via SHA-384 SRI.`,
+        title: entry.trust === 'local-dev' ? `Reloaded ${entry.name}` : `Installed ${entry.name}`,
+        hint: entry.trust === 'local-dev'
+          ? `Loaded live loopback ESM bundle (${loaded.verifiedSha384.slice(0, 18)}…).`
+          : `Verified ${loaded.verifiedSha384.slice(0, 22)}… via SHA-384 SRI.`,
         detail: '',
       });
     } catch (err) {
@@ -192,23 +225,8 @@ export function PluginMarketplaceDialog({
   const handleLoadCustomUrl = useCallback(async () => {
     const trimmed = devUrl.trim();
     if (!trimmed) return;
-    const slug = trimmed.split('/').pop()?.replace(/\.m?js$/i, '') || 'custom-plugin';
-    const customEntry: PluginRegistryEntry = {
-      spiVersion: 2,
-      id: `dev-${slug.replace(/[^a-z0-9_-]/gi, '-')}`,
-      name: `Custom Plugin (${slug})`,
-      version: '0.0.0-dev',
-      description: `Developer Mode ESM bundle loaded from ${trimmed}`,
-      author: 'Developer Mode',
-      license: 'Custom',
-      category: 'Features',
-      kind: 'feature',
-      permissions: ['brep:read', 'brep:write'],
-      cdnEntryUrl: trimmed,
-      resolvedBundleUrl: trimmed,
-      verified: false,
-    };
-    await handleInstallPlugin(customEntry);
+    const customEntry = createDevPluginRegistryEntry(trimmed);
+    await handleInstallPlugin(customEntry, { cacheBust: true });
     setDevUrl('');
   }, [devUrl, handleInstallPlugin]);
 
@@ -368,6 +386,58 @@ export function PluginMarketplaceDialog({
           </div>
         </div>
 
+        {/* Local Developer Mode (?devPlugin=http://localhost|127.0.0.1) banner */}
+        {devPluginError && (
+          <div
+            role="alert"
+            data-plugin-dev-rejected="true"
+            className="flex items-center justify-between gap-2 rounded-md border border-destructive/50 bg-destructive/15 px-3 py-2 text-xs text-destructive"
+          >
+            <span>{devPluginError}</span>
+            <Button type="button" size="xs" variant="ghost" onClick={onConsumeDevPlugin}>
+              Dismiss
+            </Button>
+          </div>
+        )}
+
+        {devPluginEntry && (
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-xs"
+            data-plugin-dev-banner="true"
+          >
+            <div className="flex flex-col gap-0.5">
+              <div className="flex items-center gap-1.5">
+                <Badge variant="outline" className="border-amber-400/60 font-mono text-[9.5px] text-amber-300">
+                  Local Developer Mode
+                </Badge>
+                <span className="font-semibold text-foreground">{devPluginEntry.name}</span>
+              </div>
+              <span className="font-mono text-[10.5px] text-muted-foreground">
+                Loopback ESM: {devPluginEntry.resolvedBundleUrl}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                data-plugin-dev-reload="true"
+                disabled={busyPluginId === devPluginEntry.id}
+                onClick={() => void handleInstallPlugin(devPluginEntry, { cacheBust: true })}
+              >
+                {busyPluginId === devPluginEntry.id
+                  ? 'Reloading…'
+                  : loadedPlugins[devPluginEntry.id]
+                    ? 'Reload Plugin'
+                    : 'Load Local Plugin'}
+              </Button>
+              <Button type="button" size="sm" variant="ghost" onClick={onConsumeDevPlugin}>
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        )}
+
         {/* Deep-link ?installPlugin=<id> confirmation banner */}
         {deepLinkEntry && (
           <div
@@ -439,19 +509,47 @@ export function PluginMarketplaceDialog({
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1" data-plugin-runner={activeLoaded.id}>
             <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-muted/20 p-2.5">
               <div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-sm font-semibold">{activeLoaded.entry.name}</span>
-                  <Badge variant="secondary" className="font-mono text-[9.5px]">
-                    SHA-384 Verified
-                  </Badge>
+                  {(() => {
+                    const trust = resolvePluginTrustBadge(activeLoaded.entry);
+                    return (
+                      <Badge
+                        variant={trust.tier === 'official' ? 'secondary' : 'outline'}
+                        className="font-mono text-[9.5px]"
+                        data-plugin-trust-badge={trust.tier}
+                      >
+                        {trust.label}
+                      </Badge>
+                    );
+                  })()}
+                  {activeLoaded.entry.trust !== 'local-dev' && (
+                    <Badge variant="secondary" className="font-mono text-[9.5px]">
+                      SHA-384 Verified
+                    </Badge>
+                  )}
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">
                   {activeInspection?.summary}
                 </div>
               </div>
-              <Button type="button" size="xs" variant="outline" onClick={() => setActiveRunnerId(null)}>
-                Back to Marketplace
-              </Button>
+              <div className="flex items-center gap-1.5">
+                {activeLoaded.entry.trust === 'local-dev' && (
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    data-plugin-runner-reload="true"
+                    disabled={busyPluginId === activeLoaded.id}
+                    onClick={() => void handleInstallPlugin(activeLoaded.entry, { cacheBust: true })}
+                  >
+                    {busyPluginId === activeLoaded.id ? 'Reloading…' : 'Reload Plugin'}
+                  </Button>
+                )}
+                <Button type="button" size="xs" variant="outline" onClick={() => setActiveRunnerId(null)}>
+                  Back to Marketplace
+                </Button>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
@@ -486,11 +584,11 @@ export function PluginMarketplaceDialog({
                   {activeInspection?.kind === 'feature' ? 'Preview & Security Receipt' : 'Registered Catalog Entries'}
                 </div>
                 {activeLoaded.entry.resolvedPreviewUrl && (
-                  <div className="flex h-36 items-center justify-center rounded border border-border/50 bg-slate-950/60 p-2">
+                  <div className="plugin-preview-frame flex h-36 items-center justify-center rounded border border-border/60 p-2">
                     <img
                       src={activeLoaded.entry.resolvedPreviewUrl}
                       alt={activeLoaded.entry.name}
-                      className="max-h-full max-w-full object-contain"
+                      className="plugin-preview-img max-h-full max-w-full object-contain"
                     />
                   </div>
                 )}
@@ -542,8 +640,11 @@ export function PluginMarketplaceDialog({
               {filteredPlugins.map(entry => {
                 const isLoaded = Boolean(loadedPlugins[entry.id]);
                 const isInstalled = isLoaded || installedMeta.some(m => m.id === entry.id);
-                const hasBundle = Boolean(entry.resolvedBundleUrl ?? entry.cdnEntryUrl);
+                const rawUrl = entry.resolvedBundleUrl ?? entry.cdnEntryUrl ?? '';
+                const isNpmOnly = entry.runtime === 'npm-package' || /\.tgz(?:$|\?)/i.test(rawUrl);
+                const hasBundle = !isNpmOnly && Boolean(rawUrl);
                 const isBusy = busyPluginId === entry.id;
+                const trust = resolvePluginTrustBadge(entry);
                 return (
                   <div
                     key={entry.id}
@@ -552,19 +653,26 @@ export function PluginMarketplaceDialog({
                   >
                     <div className="flex gap-3">
                       {entry.resolvedPreviewUrl && (
-                        <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded border border-border/60 bg-slate-950/60 p-1.5">
+                        <div className="plugin-preview-frame flex h-20 w-24 shrink-0 items-center justify-center rounded border border-border/60 p-1.5">
                           <img
                             src={entry.resolvedPreviewUrl}
                             alt={entry.name}
-                            className="max-h-full max-w-full object-contain"
+                            className="plugin-preview-img max-h-full max-w-full object-contain"
                           />
                         </div>
                       )}
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="truncate text-xs font-semibold text-foreground">{entry.name}</span>
-                          {entry.verified && (
-                            <Badge variant="secondary" className="font-mono text-[9px]">
+                          <Badge
+                            variant={trust.tier === 'official' ? 'secondary' : 'outline'}
+                            className="font-mono text-[9px]"
+                            data-plugin-trust-badge={trust.tier}
+                          >
+                            {trust.label}
+                          </Badge>
+                          {entry.sha384 && (
+                            <Badge variant="outline" className="font-mono text-[9px]">
                               SHA-384
                             </Badge>
                           )}
@@ -610,9 +718,20 @@ export function PluginMarketplaceDialog({
                             {isBusy ? 'Verifying…' : isInstalled ? 'Configure & Run' : 'Install'}
                           </Button>
                         ) : (
-                          <Badge variant="outline" className="font-mono text-[9.5px]">
-                            External npm
-                          </Badge>
+                          <div className="flex items-center gap-1.5">
+                            <Badge variant="outline" className="font-mono text-[9.5px]" data-plugin-sdk-pkg={entry.id}>
+                              SDK Package
+                            </Badge>
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="outline"
+                              data-plugin-copy-install={entry.id}
+                              onClick={() => handleCopyNpmInstall(entry)}
+                            >
+                              {copiedPkgId === entry.id ? 'Copied!' : 'Copy install'}
+                            </Button>
+                          </div>
                         )}
                       </div>
                     </div>

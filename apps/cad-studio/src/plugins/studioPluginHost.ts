@@ -63,11 +63,25 @@ export interface PluginRegistryEntry {
   readonly bundleBytes?: number;
   readonly screenshots?: readonly string[];
   readonly verified?: boolean;
+  readonly trust?: 'official' | 'community' | 'local-dev';
+  readonly runtime?: 'esm' | 'npm-package';
   /** Resolved absolute HTTPS bundle URL. */
   readonly resolvedBundleUrl?: string;
   /** Resolved absolute HTTPS preview image URL. */
   readonly resolvedPreviewUrl?: string;
 }
+
+export type PluginTrustTier = 'official' | 'community' | 'local-dev';
+
+export interface PluginTrustBadge {
+  readonly tier: PluginTrustTier;
+  readonly label: 'Official Verified' | 'Community' | 'Local Dev';
+}
+
+export type DevPluginQueryResult =
+  | { readonly ok: true; readonly url: string }
+  | { readonly ok: false; readonly reason: string }
+  | null;
 
 export interface PluginRegistryDocument {
   readonly schemaVersion: number;
@@ -114,6 +128,73 @@ const FORBIDDEN_PLUGIN_CODE_PATTERNS: readonly { readonly label: string; readonl
 ]);
 
 const VALID_PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/i;
+const ALLOWED_DEV_LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** Strictly validates that a `?devPlugin=` URL targets loopback (`localhost` / `127.0.0.1` / `[::1]`) only. */
+export function isAllowedLoopbackDevPluginUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return ALLOWED_DEV_LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+/** Parses `?devPlugin=<url>` query param; strictly rejects any non-loopback URL. */
+export function parseDevPluginQueryParam(search: string): DevPluginQueryResult {
+  try {
+    const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+    if (!params.has('devPlugin')) return null;
+    const raw = params.get('devPlugin')?.trim() ?? '';
+    if (!raw || !isAllowedLoopbackDevPluginUrl(raw)) {
+      return {
+        ok: false,
+        reason: 'Local Developer Mode (?devPlugin=) strictly permits loopback URLs (http://localhost or http://127.0.0.1) only.',
+      };
+    }
+    return { ok: true, url: raw };
+  } catch {
+    return { ok: false, reason: 'Invalid ?devPlugin= query parameter.' };
+  }
+}
+
+/** Resolves clear trust tier (`Official Verified` vs `Community` vs `Local Dev`) for a plugin entry. */
+export function resolvePluginTrustBadge(entry: Pick<PluginRegistryEntry, 'verified' | 'trust'>): PluginTrustBadge {
+  if (entry.trust === 'local-dev') {
+    return Object.freeze({ tier: 'local-dev', label: 'Local Dev' });
+  }
+  if (entry.trust === 'official' || (entry.verified === true && entry.trust !== 'community')) {
+    return Object.freeze({ tier: 'official', label: 'Official Verified' });
+  }
+  return Object.freeze({ tier: 'community', label: 'Community' });
+}
+
+/** Builds a synthetic local-dev registry entry for a validated loopback ESM URL (`barocss-cad plugin dev`). */
+export function createDevPluginRegistryEntry(loopbackUrl: string): PluginRegistryEntry {
+  const pathname = (() => {
+    try { return new URL(loopbackUrl).pathname; } catch { return loopbackUrl; }
+  })();
+  const slug = pathname.split('/').pop()?.replace(/\.m?js$/i, '') || 'local-plugin';
+  return Object.freeze({
+    spiVersion: 2,
+    id: `dev-${slug.replace(/[^a-z0-9_-]/gi, '-')}`,
+    name: `Local Dev Plugin (${slug})`,
+    version: '0.0.0-dev',
+    description: `Local Developer Mode ESM bundle served from ${loopbackUrl}`,
+    author: 'Local Developer',
+    license: 'Local',
+    category: 'Features',
+    kind: 'feature',
+    permissions: Object.freeze(['brep:read', 'brep:write']),
+    cdnEntryUrl: loopbackUrl,
+    resolvedBundleUrl: loopbackUrl,
+    verified: false,
+    trust: 'local-dev' as const,
+    runtime: 'esm' as const,
+  });
+}
 
 /** Parses `?installPlugin=<id>` deep link from `window.location.search`. */
 export function parseInstallPluginQueryParam(search: string): string | null {
@@ -402,12 +483,25 @@ export function defaultValuesForPluginSchema(
 export async function loadAndRegisterStudioPlugin(
   entry: PluginRegistryEntry,
   fetchImpl: typeof fetch = globalThis.fetch,
+  options?: { readonly cacheBust?: boolean },
 ): Promise<LoadedStudioPlugin> {
   const bundleUrl = entry.resolvedBundleUrl ?? entry.cdnEntryUrl;
   if (!bundleUrl) {
     throw new Error(`Plugin "${entry.id}" is a manifest-only external listing without a hosted ESM bundle URL.`);
   }
-  const res = await fetchImpl(bundleUrl);
+  let requestUrl = bundleUrl;
+  if (options?.cacheBust) {
+    try {
+      const busted = new URL(bundleUrl);
+      busted.searchParams.set('_t', String(Date.now()));
+      requestUrl = busted.toString();
+    } catch {
+      requestUrl = bundleUrl;
+    }
+  }
+  const res = options?.cacheBust
+    ? await fetchImpl(requestUrl, { cache: 'no-store' })
+    : await fetchImpl(requestUrl);
   if (!res.ok) throw new Error(`Failed to fetch plugin bundle (${res.status}): ${bundleUrl}`);
   const rawBuffer = await res.arrayBuffer();
   const rawBytes = new Uint8Array(rawBuffer);
