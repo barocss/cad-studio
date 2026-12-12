@@ -20,7 +20,6 @@ import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
-import { AgentMcpSetupDialog } from './ui/AgentMcpSetupDialog';
 import { parseDevPluginQueryParam, parseInstallPluginQueryParam } from './plugins/studioPluginHost';
 import { Hud } from './ui/Hud';
 import { ModelTools } from './ui/ModelTools';
@@ -61,6 +60,7 @@ const VariantExplorerOverlay = lazy(() => import('./ui/VariantExplorerOverlay').
 const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })));
 const VerificationLabsDrawer = lazy(() => import('./ui/VerificationLabsDrawer').then(m => ({ default: m.VerificationLabsDrawer })));
 const PluginMarketplaceDialog = lazy(() => import('./ui/PluginMarketplaceDialog').then(m => ({ default: m.PluginMarketplaceDialog })));
+const AgentMcpSetupDialog = lazy(() => import('./ui/AgentMcpSetupDialog').then(m => ({ default: m.AgentMcpSetupDialog })));
 
 function StudioShell() {
   countRender('App');
@@ -930,12 +930,16 @@ function StudioShell() {
           </Suspense>
         }
       />
-      <AgentMcpSetupDialog
-        open={agentMcpSetupOpen}
-        onClose={() => setAgentMcpSetupOpen(false)}
-        projectName={fileName}
-        liveBridgeFileName={mcpLive.fileName}
-      />
+      {agentMcpSetupOpen && (
+        <Suspense fallback={null}>
+          <AgentMcpSetupDialog
+            open={agentMcpSetupOpen}
+            onClose={() => setAgentMcpSetupOpen(false)}
+            projectName={fileName}
+            liveBridgeFileName={mcpLive.fileName}
+          />
+        </Suspense>
+      )}
       {pluginsOpen && (
         <Suspense fallback={null}>
           <PluginMarketplaceDialog

@@ -42,8 +42,8 @@ jobs:
         run: pnpm check:ui && pnpm check:sdk
       - name: Type-check Studio apps & packages (DAG incremental)
         run: pnpm type-check --concurrency=2
-      - name: Build CAD Studio production bundle
-        run: pnpm --filter @barocss/cad-studio-app exec vite build
+      - name: Build CAD Studio production bundle & enforce cold-boot bundle budget
+        run: pnpm --filter @barocss/cad-studio-app exec vite build && pnpm check:bundle
       - name: Build CAD Viewer & Casual Studio
         run: pnpm build:viewer && pnpm build:casual
       - name: Validate Desktop (Tauri v2) manifest, icons & sidecar bundler

@@ -20,6 +20,7 @@
     "lint": "pnpm -r run lint",
     "check:ui": "node scripts/check-studio-ui.mjs",
     "check:sdk": "node scripts/check-sdk-absorption.mjs",
+    "check:bundle": "node scripts/check-studio-bundle.mjs",
     "barocss-cad": "barocss-cad"
   },
   "devDependencies": {

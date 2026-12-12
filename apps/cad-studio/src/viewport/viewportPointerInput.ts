@@ -1143,7 +1143,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
         d.value = value;
         hd.onDrag(value, done, undefined, d.scalarDraft);
-        if (done) valueBox.current = { id: hd.id, owner: hd.owner, focus: !d.moved };
+        if (done) valueBox.current = { id: hd.id, owner: hd.owner, focus: true };
         return;
       }
       if (d.scalarHandleDrag !== undefined) {
@@ -1154,7 +1154,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           return;
         }
         d.value = value; hd.onDrag(value, done, undefined, d.scalarDraft);
-        if (done) valueBox.current = { id: hd.id, owner: hd.owner, focus: !d.moved };
+        if (done) valueBox.current = { id: hd.id, owner: hd.owner, focus: true };
         return;
       }
       if (!hd && !d.handleSmart) return;
@@ -1172,7 +1172,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           return;
         }
         d.handleDragFn(d.value, done, undefined, undefined, effectiveShift);
-        if (done) valueBox.current = null;
+        if (done) {
+          valueBox.current = { id: d.handleId ?? hd?.id ?? '', owner: d.handleOwner ?? hd?.owner, focus: true };
+        }
         return;
       }
       if (!hd) return;
