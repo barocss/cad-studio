@@ -10,6 +10,7 @@ import { selectedInstanceActions } from '../../assembly/selectedInstanceActions'
 import { onBlockRender } from '../../devRenders';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
+import { AssemblySdkInspectorSection } from '../../ui/AssemblySdkInspectorSection';
 import { BomPanel } from '../../ui/BomPanel';
 import { HistoryFeatureEditor } from '../../ui/HistoryFeatureEditor';
 import { InstanceInspector } from '../../ui/InstanceInspector';
@@ -378,6 +379,10 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
               hasPull: !!doc.mould?.pull,
               onMapKind: kind => { setMapHover(null); setMouldSpread(0); setMapKind(kind); },
             }}
+            onFocusFinding={(sel, bounds) => {
+              setSelection(sel);
+              if (bounds) viewport.current?.fit(bounds);
+            }}
           />
         )}
 
@@ -414,14 +419,23 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
         )}
 
         {surface === 'bom' && (
-          <BomPanel
-            doc={doc}
-            name={fileName}
-            evaluate={d => engine.part(d, revision.current++, 'read')}
-            onCommit={next => commit(next, false)}
-            onClose={() => setBomOpen(false)}
-            onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: fileName } })}
-          />
+          <>
+            <BomPanel
+              doc={doc}
+              name={fileName}
+              evaluate={d => engine.part(d, revision.current++, 'read')}
+              onCommit={next => commit(next, false)}
+              onClose={() => setBomOpen(false)}
+              onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: fileName } })}
+            />
+            <AssemblySdkInspectorSection
+              doc={doc}
+              bodies={bodies}
+              name={fileName}
+              onSelectBodies={setSelection}
+              onSelectInstance={id => pickInstanceRow(id, false)}
+            />
+          </>
         )}
 
         {surface === 'rebuild' && (
@@ -614,6 +628,15 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
 
         {surface === 'selection' && (
           <>
+          {workspace === 'Assemble' && (
+            <AssemblySdkInspectorSection
+              doc={doc}
+              bodies={bodies}
+              name={fileName}
+              onSelectBodies={setSelection}
+              onSelectInstance={id => pickInstanceRow(id, false)}
+            />
+          )}
           <ReferenceCanvasPanel controller={referenceCanvases} />
           {(doc.pcb || doc.instances?.some(i => !!i.doc.pcb)) && (
             <KicadPcbPanel

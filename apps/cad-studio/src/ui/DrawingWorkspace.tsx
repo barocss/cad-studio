@@ -75,10 +75,16 @@ import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
 import { BreaksList } from './drawing/BreaksList';
 import { BreakViewControl } from './drawing/BreakViewControl';
+import { ProductionSheetControls } from './drawing/ProductionSheetControls';
 import {
   applyDimensionTextHeightToSheetMarkup,
   clampDimensionTextHeightMm,
+  DEFAULT_PROJECTION_BOM_CONFIG,
+  DEFAULT_PROJECTION_DETAIL_VIEW,
+  exportProjectionSheetSvg,
+  hasActiveProductionSheetFeatures,
   renderProjectionBreakViewSvg,
+  totalDrawingMassGrams,
 } from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, isDetailRef, isPictorialView, isSectionRef, isViewId, nextSectionId, reservedDetailLetters, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DrawingArcCenterline, type DrawingBaselineGroup, type DrawingBisectorCenterline, type DrawingCenterMarkGroup, type DrawingCenterOfMass, type DrawingEdgeCondition, type DrawingHoleTable, type DrawingHoleTableMember, type DrawingInspectionItem, type DrawingOrdinateGroup, type DrawingRevisionMarker, type DrawingVirtualSharp, type DimView, type DrawingNote, type EdgeRef, type DrawingDimension, type DrawingSettings, type DrawingViews, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing/types';
 import { downloadBytes } from './files';
@@ -2843,6 +2849,14 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           onRefused={why => a().onToast({ title: 'Break unchanged', hint: why, detail: '' })}
         />
 
+        <ProductionSheetControls
+          views={views}
+          config={projectionConfig}
+          onChange={next => a().setProjectionConfig(next)}
+          onExportPdf={() => a().exportProjectionPdf()}
+          onExportDxf={() => a().exportProjectionDxf()}
+        />
+
         <BreakViewControl
           views={views}
           value={projectionConfig.breakView}
@@ -3084,6 +3098,28 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     [views, settings, projectionConfig],
   );
 
+  const productionSheetSvgPreview = useMemo(() => {
+    if (!views || projectionConfig.breakView.enabled || !hasActiveProductionSheetFeatures(projectionConfig)) {
+      return null;
+    }
+    try {
+      return exportProjectionSheetSvg({
+        views,
+        settings,
+        config: projectionConfig,
+        title: sheetPipeline.title,
+        date: new Date().toISOString().slice(0, 10),
+        scaleLabel: layout ? (layout.scale >= 1 ? `${Math.round(layout.scale * 10) / 10}:1` : `1:${Math.round((1 / layout.scale) * 10) / 10}`) : undefined,
+        massGrams: totalDrawingMassGrams(sheetPipeline.bodies),
+        sheetLabel: `${current + 1} of ${sheetTotal}`,
+        doc: model,
+        bodies: sheetPipeline.bodies,
+      });
+    } catch {
+      return null;
+    }
+  }, [views, settings, projectionConfig, sheetPipeline.title, sheetPipeline.bodies, layout, current, sheetTotal, model]);
+
   return (
     <div className="dw" aria-label="Drawing">
       <MemoDrawingToolRail
@@ -3131,6 +3167,42 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
               <div
                 className="flex min-h-0 flex-1 items-center justify-center p-4 [&>svg]:max-h-full [&>svg]:max-w-full"
                 dangerouslySetInnerHTML={{ __html: breakViewSvgPreview.svg }}
+              />
+            </div>
+          ) : productionSheetSvgPreview ? (
+            <div
+              className="flex h-full w-full flex-col overflow-hidden rounded border border-border bg-white shadow-sm"
+              data-production-sheet-svg-preview="true"
+              data-prod-detail={String(projectionConfig.detailView.enabled)}
+              data-prod-hatch={projectionConfig.sectionHatchMaterial}
+              data-prod-bom={String(projectionConfig.bom.enabled)}
+              data-prod-bom-mode={projectionConfig.bom.mode}
+              aria-label="Production ISO 128 Drawing Sheet Preview"
+            >
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-[11px] text-slate-700">
+                <span className="font-mono font-medium">
+                  ISO/ANSI Production Sheet ({projectionConfig.sheetSize})
+                  {projectionConfig.detailView.enabled ? ` · DETAIL ${projectionConfig.detailView.id} (${projectionConfig.detailView.scale}:1)` : ''}
+                  {projectionConfig.sectionHatchMaterial !== 'none' ? ` · Hatch: ${projectionConfig.sectionHatchMaterial}` : ''}
+                  {projectionConfig.bom.enabled ? ` · BOM (${projectionConfig.bom.mode})${projectionConfig.bom.showBalloons ? ' + Balloons' : ''}` : ''}
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => setProjectionConfig({
+                    ...projectionConfig,
+                    detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
+                    sectionHatchMaterial: 'none',
+                    bom: DEFAULT_PROJECTION_BOM_CONFIG,
+                  })}
+                >
+                  Standard Sheet
+                </Button>
+              </div>
+              <div
+                className="flex min-h-0 flex-1 items-center justify-center p-2 [&>svg]:max-h-full [&>svg]:max-w-full"
+                dangerouslySetInnerHTML={{ __html: productionSheetSvgPreview }}
               />
             </div>
           ) : layout && <svg ref={svg} tabIndex={-1} viewBox={viewBox.join(' ')} className={drag && 'pan' in drag ? 'dw-pan' : ''} aria-label="Drawing sheet" data-scale={layout.scale} data-dim-text-height-mm={projectionConfig.dimensionTextHeightMm}

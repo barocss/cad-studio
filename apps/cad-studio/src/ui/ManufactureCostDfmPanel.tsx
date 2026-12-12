@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { DfmMaterialId, ManufacturingProcessKind, VolumePriceCurvePoint } from '@barocss/cad-cae';
+import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import {
@@ -9,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { DfmUnifiedSection } from './DfmUnifiedSection';
 import { CONTROL, FIELD } from './panelStyles';
 import { ManufactureSustainabilityLcaSection } from './ManufactureSustainabilityLcaSection';
 import {
@@ -34,6 +36,10 @@ export interface ManufactureCostDfmPanelProps {
   bodies: readonly BodyResult[];
   quote?: ManufactureCostQuoteState;
   onQuoteChange?(patch: Partial<ManufactureCostQuoteState>): void;
+  onFocusFinding?: (
+    selection: Selection,
+    bounds?: { readonly min: [number, number, number]; readonly max: [number, number, number] },
+  ) => void;
 }
 
 const MATERIALS: readonly { id: DfmMaterialId; label: string }[] = [
@@ -57,7 +63,7 @@ const PROCESS_LABELS: Record<ManufacturingProcessKind, string> = {
   'additive-dmls': 'Metal DMLS',
 };
 
-export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange }: ManufactureCostDfmPanelProps) {
+export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onFocusFinding }: ManufactureCostDfmPanelProps) {
   const [subTab, setSubTab] = useState<'cost-dfm' | 'lca'>('cost-dfm');
   const [localQuote, setLocalQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const current = quote ?? localQuote;
@@ -128,6 +134,15 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange }: M
         />
       ) : (
       <>
+      {doc && (
+        <DfmUnifiedSection
+          doc={doc}
+          bodies={bodies}
+          material={material}
+          quantity={quantity}
+          onFocusFinding={onFocusFinding}
+        />
+      )}
       <div className="block">
         <div className="block-title">LIVE PART GEOMETRY &amp; QUOTE INPUTS</div>
         <div className="kv">
