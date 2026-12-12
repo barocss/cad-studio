@@ -1,4 +1,4 @@
-import { memo, Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { memo, Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bodyName, commands, lookOf, withLook } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { useStoreValue, type ValueStore } from '../../state/valueStore';
@@ -30,6 +30,20 @@ import { Timeline } from '../../ui/Timeline';
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
 import { emptySel, PALETTE_EXTRA } from '../studioConstants';
 import { shouldShow3dStageChrome, shouldShowContextualActionChips } from '../workspaceIa';
+import { resolveSKeyContextMode, type SKeyActionItem } from '../sKeyShortcutBar';
+import {
+  createDisplayState,
+  createNamedSelectionSet,
+  deleteDisplayState,
+  deleteNamedSelectionSet,
+  loadDisplayStates,
+  loadSelectionSets,
+  saveDisplayStates,
+  saveSelectionSets,
+  type DisplayStatePreset,
+  type DisplayStateRenderMode,
+  type NamedSelectionSet,
+} from '../selectionSetsAndDisplayStates';
 import {
   evaluateGuidedTutorialProgress,
   saveGuidedTutorialDismissed,
@@ -54,6 +68,19 @@ import {
   subscribeStudioLocale,
   type StudioLocale,
 } from '../../i18n/studioI18n';
+import {
+  addPinReply,
+  createSpatialReviewPin,
+  deleteSpatialReviewPin,
+  loadSpatialReviewPins,
+  parseCollabRoomFromUrl,
+  saveSpatialReviewPins,
+  setPinStatus,
+  type CollabAccessMode,
+  type CollaboratorCameraState,
+  type RoomCollaborator,
+  type SpatialReviewPin,
+} from '../../collab/spatialReviewPins';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -74,8 +101,10 @@ const RenderShotsStrip = lazy(() => import('../../ui/RenderShotsStrip').then(m =
 const SelectOtherMenu = lazy(() => import('../../ui/SelectOtherMenu').then(m => ({ default: m.SelectOtherMenu })));
 const SpatialPinPrompt = lazy(() => import('../../ui/SpatialPinPrompt').then(m => ({ default: m.SpatialPinPrompt })));
 const ViewContextMenu = lazy(() => import('../../ui/ViewContextMenu').then(m => ({ default: m.ViewContextMenu })));
+const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => ({ default: m.SKeyShortcutBar })));
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
+const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
 const TsSdkSplitIdePanel = lazy(() => import('../../ui/TsSdkSplitIdePanel').then(m => ({ default: m.TsSdkSplitIdePanel })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
@@ -171,10 +200,270 @@ export function StudioStageOverlays({
   const [shotsStripBottom, setShotsStripBottom] = useState(156);
   const [dependencyNode, setDependencyNode] = useState<number | null>(null);
   const [dependencyHoverNode, setDependencyHoverNode] = useState<number | null>(null);
+  const [sKeyBarOpen, setSKeyBarOpen] = useState(false);
+  const [sKeyCursor, setSKeyCursor] = useState({ x: 360, y: 240 });
+  const pointerPosRef = useRef({ x: 360, y: 240 });
+  const docStorageKey = fileName || 'untitled';
+  const [selectionSets, setSelectionSets] = useState<NamedSelectionSet[]>(() => loadSelectionSets(docStorageKey));
+  const [displayStates, setDisplayStates] = useState<DisplayStatePreset[]>(() => loadDisplayStates(docStorageKey));
+  const [activeDisplayStateId, setActiveDisplayStateId] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSelectionSets(loadSelectionSets(docStorageKey));
+    setDisplayStates(loadDisplayStates(docStorageKey));
+    setActiveDisplayStateId(null);
+  }, [docStorageKey]);
+
+  useEffect(() => {
+    const onPointerMove = (event: PointerEvent) => {
+      pointerPosRef.current = { x: event.clientX, y: event.clientY };
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.key.toLowerCase() !== 's') return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      if (help || palette || drawing || rendering) return;
+      event.preventDefault();
+      setSKeyCursor({ ...pointerPosRef.current });
+      setSKeyBarOpen((open) => !open);
+    };
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [drawing, help, palette, rendering]);
+
+  const sKeyContextMode = useMemo(
+    () => resolveSKeyContextMode({
+      sketching: Boolean(sketch),
+      faceCount: selection.faces.length,
+      edgeCount: selection.edges.length,
+      bodyCount: selection.bodies.length,
+      instanceCount: instanceSel.length,
+    }),
+    [instanceSel.length, selection.bodies.length, selection.edges.length, selection.faces.length, sketch],
+  );
+
+  const hasAnySelection = selection.faces.length > 0 || selection.edges.length > 0 || selection.bodies.length > 0 || instanceSel.length > 0;
+
+  const handleRunSKeyAction = useCallback((action: SKeyActionItem) => {
+    if (action.sketchTool && sketch) {
+      setSketch((current) => (current ? switchTool(current, action.sketchTool as Parameters<typeof switchTool>[1]) : current));
+      return;
+    }
+    if (action.commandId === 'finish-sketch' && sketch) {
+      sketchSession.finishSketch();
+      return;
+    }
+    if (action.commandId === 'isolate') {
+      toggleIsolateSelection();
+      return;
+    }
+    if (action.commandId) {
+      const cmd = commands.find((item) => item.id === action.commandId);
+      if (cmd) start(cmd);
+    }
+  }, [setSketch, sketch, sketchSession, start, toggleIsolateSelection]);
+
+  const handleSaveSelectionSet = useCallback((name: string) => {
+    const nextSet = createNamedSelectionSet(name, {
+      faces: selection.faces.map((f) => ({ body: f.body, face: f.face })),
+      edges: selection.edges.map((e) => ({ body: e.body, edge: e.edge })),
+      bodies: [...selection.bodies],
+      instances: [...instanceSel],
+    });
+    setSelectionSets((prev) => {
+      const next = [nextSet, ...prev];
+      saveSelectionSets(docStorageKey, next);
+      return next;
+    });
+  }, [docStorageKey, instanceSel, selection.bodies, selection.edges, selection.faces]);
+
+  const handleRecallSelectionSet = useCallback((set: NamedSelectionSet) => {
+    setSelection({
+      ...emptySel,
+      faces: set.faces.map((f) => ({ body: f.body, face: f.face })) as typeof selection.faces,
+      edges: set.edges.map((e) => ({ body: e.body, edge: e.edge })) as typeof selection.edges,
+      bodies: [...set.bodies],
+    });
+    setInstanceSel([...set.instances]);
+  }, [setInstanceSel, setSelection]);
+
+  const handleDeleteSelectionSet = useCallback((id: string) => {
+    setSelectionSets((prev) => {
+      const next = deleteNamedSelectionSet(prev, id);
+      saveSelectionSets(docStorageKey, next);
+      return next;
+    });
+  }, [docStorageKey]);
+
+  const handleSaveDisplayState = useCallback((name: string, renderMode: DisplayStateRenderMode) => {
+    const overrides = bodies.map((b) => {
+      const look = lookOf(doc, b);
+      return {
+        bodyKey: b.key,
+        hidden: look.hidden || undefined,
+        ghost: look.ghost || undefined,
+        color: typeof look.color === 'string' ? look.color : undefined,
+      };
+    }).filter((ov) => ov.hidden || ov.ghost || ov.color);
+    const nextState = createDisplayState({
+      name,
+      renderMode,
+      showEdges: renderMode !== 'shaded',
+      isolatedBodyKeys: isolatedBodyKeys ?? [],
+      bodyOverrides: overrides,
+    });
+    setDisplayStates((prev) => {
+      const next = [nextState, ...prev];
+      saveDisplayStates(docStorageKey, next);
+      return next;
+    });
+    setActiveDisplayStateId(nextState.id);
+  }, [bodies, doc, docStorageKey, isolatedBodyKeys]);
+
+  const handleApplyDisplayState = useCallback((state: DisplayStatePreset) => {
+    const overrideMap = new Map(state.bodyOverrides.map((ov) => [ov.bodyKey, ov]));
+    const nextDoc = bodies.reduce((acc, b) => {
+      const ov = overrideMap.get(b.key);
+      const ghost = state.renderMode === 'xray' ? true : Boolean(ov?.ghost);
+      return withLook(acc, b, {
+        hidden: Boolean(ov?.hidden),
+        ghost,
+        ...(ov?.color ? { color: ov.color } : {}),
+      });
+    }, doc);
+    commit(nextDoc);
+    setIsolatedBodyKeys([...state.isolatedBodyKeys]);
+    setActiveDisplayStateId(state.id);
+  }, [bodies, commit, doc, setIsolatedBodyKeys]);
+
+  const handleDeleteDisplayState = useCallback((id: string) => {
+    setDisplayStates((prev) => {
+      const next = deleteDisplayState(prev, id);
+      saveDisplayStates(docStorageKey, next);
+      return next;
+    });
+    setActiveDisplayStateId((cur) => (cur === id ? null : cur));
+  }, [docStorageKey]);
   const [guidedTutorialOpen, setGuidedTutorialOpen] = useState(false);
   const [selectedTutorialStep, setSelectedTutorialStep] = useState<GuidedTutorialStepId | null>(null);
   const [manualTutorialSteps, setManualTutorialSteps] = useState<ReadonlySet<GuidedTutorialStepId>>(() => new Set());
   const [tutorialExportCount, setTutorialExportCount] = useState(0);
+  const [collabRoomId, setCollabRoomId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseCollabRoomFromUrl(window.location.search)?.roomId ?? null;
+  });
+  const [collabAccessMode, setCollabAccessMode] = useState<CollabAccessMode>(() => {
+    if (typeof window === 'undefined') return 'edit';
+    return parseCollabRoomFromUrl(window.location.search)?.access ?? 'edit';
+  });
+  const [collaborators, setCollaborators] = useState<RoomCollaborator[]>([]);
+  const [followingActorId, setFollowingActorId] = useState<string | null>(null);
+  const reviewPinStorageKey = collabRoomId || fileName || 'untitled';
+  const [reviewPins, setReviewPins] = useState<SpatialReviewPin[]>(() => loadSpatialReviewPins(reviewPinStorageKey));
+
+  useEffect(() => {
+    setReviewPins(loadSpatialReviewPins(reviewPinStorageKey));
+  }, [reviewPinStorageKey]);
+
+  const handleCreateOrJoinRoom = useCallback((rawInput?: string, access: CollabAccessMode = 'edit') => {
+    const parsed = rawInput ? parseCollabRoomFromUrl(rawInput) : null;
+    const nextRoomId = parsed?.roomId || rawInput?.trim() || `room-${Date.now().toString(36)}`;
+    const nextAccess = parsed?.access ?? access;
+    setCollabRoomId(nextRoomId);
+    setCollabAccessMode(nextAccess);
+    setCollaborators((prev) => {
+      if (prev.length > 0) return prev;
+      return [
+        {
+          actorId: 'local-user',
+          displayName: 'You',
+          color: '#38bdf8',
+          cursor: [0, 0, 0],
+          selectedIds: [],
+          activeWorkspace: workspace,
+          clock: 1,
+          updatedAtMs: Date.now(),
+          role: nextAccess === 'view' ? 'viewer' : 'owner',
+          camera: Array.isArray(cameraEye) ? { eye: [cameraEye[0], cameraEye[1], cameraEye[2]], target: [0, 0, 0] } : null,
+        },
+      ];
+    });
+  }, [cameraEye, workspace]);
+
+  const handleLeaveRoom = useCallback(() => {
+    setCollabRoomId(null);
+    setFollowingActorId(null);
+    setCollaborators([]);
+  }, []);
+
+  const handleToggleFollowUser = useCallback((actorId: string) => {
+    setFollowingActorId((cur) => (cur === actorId ? null : actorId));
+  }, []);
+
+  const handleDropReviewPin = useCallback((body: string) => {
+    const firstFace = selection.faces[0];
+    const firstEdge = selection.edges[0];
+    const anchor = firstFace
+      ? { kind: 'face' as const, bodyKey: bodies[firstFace.body]?.key, faceIndex: firstFace.face, point: [0, 0, 0] as const }
+      : firstEdge
+        ? { kind: 'edge' as const, bodyKey: bodies[firstEdge.body]?.key, edgeIndex: firstEdge.edge, point: [0, 0, 0] as const }
+        : { kind: 'point' as const, point: [0, 0, 0] as const };
+    const savedCam: CollaboratorCameraState | null = Array.isArray(cameraEye)
+      ? { eye: [cameraEye[0], cameraEye[1], cameraEye[2]], target: [0, 0, 0], ortho }
+      : null;
+    setReviewPins((prev) => {
+      const pin = createSpatialReviewPin(prev, {
+        body,
+        anchor,
+        cameraView: savedCam,
+        authorId: 'local-user',
+        authorName: 'You',
+      });
+      const next = [pin, ...prev];
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [bodies, cameraEye, ortho, reviewPinStorageKey, selection.edges, selection.faces]);
+
+  const handleReplyReviewPin = useCallback((pinId: string, body: string) => {
+    setReviewPins((prev) => {
+      const next = addPinReply(prev, pinId, { authorId: 'local-user', authorName: 'You', body });
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [reviewPinStorageKey]);
+
+  const handleToggleReviewPinStatus = useCallback((pinId: string, nextStatus: 'open' | 'resolved') => {
+    setReviewPins((prev) => {
+      const next = setPinStatus(prev, pinId, nextStatus, 'You');
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [reviewPinStorageKey]);
+
+  const handleDeleteReviewPin = useCallback((pinId: string) => {
+    setReviewPins((prev) => {
+      const next = deleteSpatialReviewPin(prev, pinId);
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [reviewPinStorageKey]);
+
+  const handleJumpToPinCamera = useCallback((camera: CollaboratorCameraState) => {
+    setToast({
+      title: 'Restored review pin camera view',
+      hint: `Eye (${camera.eye.map((v: number) => v.toFixed(1)).join(', ')})`,
+      detail: '',
+    });
+  }, [setToast]);
   const docTabKey = fileName || 'untitled';
   const [documentTabs, setDocumentTabs] = useState<DocumentTabWorkspaceState>(() => loadDocumentTabs(docTabKey));
   const [studioLocale, setStudioLocale] = useState<StudioLocale>(() => loadStudioLocale());
@@ -1087,6 +1376,27 @@ export function StudioStageOverlays({
           </MeshFileDialogs>
         </Suspense>
       )}
+      {sKeyBarOpen && (
+        <Suspense fallback={null}>
+          <SKeyShortcutBar
+            open={sKeyBarOpen}
+            cursor={sKeyCursor}
+            contextMode={sKeyContextMode}
+            hasActiveSelection={hasAnySelection}
+            selectionSets={selectionSets}
+            displayStates={displayStates}
+            activeDisplayStateId={activeDisplayStateId}
+            onRunAction={handleRunSKeyAction}
+            onSaveSelectionSet={handleSaveSelectionSet}
+            onRecallSelectionSet={handleRecallSelectionSet}
+            onDeleteSelectionSet={handleDeleteSelectionSet}
+            onSaveDisplayState={handleSaveDisplayState}
+            onApplyDisplayState={handleApplyDisplayState}
+            onDeleteDisplayState={handleDeleteDisplayState}
+            onClose={() => setSKeyBarOpen(false)}
+          />
+        </Suspense>
+      )}
       {guidedTutorialOpen && (
         <Suspense fallback={null}>
           <GuidedTutorialOverlay
@@ -1112,6 +1422,26 @@ export function StudioStageOverlays({
             onReorderTab={handleReorderDocumentTab}
             onDeleteTab={handleDeleteDocumentTab}
             onChangeLocale={handleChangeStudioLocale}
+          />
+        </Suspense>
+      )}
+      {!sketch && !drawing && (
+        <Suspense fallback={null}>
+          <CollabRoomBar
+            roomId={collabRoomId}
+            accessMode={collabAccessMode}
+            collaborators={collaborators}
+            followingActorId={followingActorId}
+            pins={reviewPins}
+            canDropAtSelection={selection.faces.length > 0 || selection.edges.length > 0}
+            onCreateOrJoinRoom={handleCreateOrJoinRoom}
+            onLeaveRoom={handleLeaveRoom}
+            onToggleFollowUser={handleToggleFollowUser}
+            onDropPin={handleDropReviewPin}
+            onReplyPin={handleReplyReviewPin}
+            onTogglePinStatus={handleToggleReviewPinStatus}
+            onDeletePin={handleDeleteReviewPin}
+            onJumpToPinCamera={handleJumpToPinCamera}
           />
         </Suspense>
       )}
