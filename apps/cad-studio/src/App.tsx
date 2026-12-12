@@ -230,6 +230,7 @@ function StudioShell() {
       dragSelectMode={c.dragSelectMode}
       modelSelection={modelSelection}
       hoverBodyStore={hoverBodyStore}
+      assembleMateConnectors={workspace === 'Assemble'}
       ghost={viewportGhost}
       docGhostBodies={docGhostBodies}
       bodyOpacities={bodyOpacities}
