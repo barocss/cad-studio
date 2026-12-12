@@ -58,6 +58,12 @@ import { gizmoMarks } from './GizmoMarks';
 import { contactStopMarks } from './ContactStopMarks';
 import type { ContactStopFeedback } from './gizmoContactStop';
 import { HandleValueBox } from './HandleValueBox';
+import {
+  buildMateConnectorTriadFromFace,
+  DEFAULT_MATE_TRIAD_ORIENTATION,
+  type MateTriadOrientation,
+} from '../assembly/mateConnectorTriad';
+import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
 import { InlineModelDimension } from '../ui/InlineModelDimension';
 import type { ModelSketchDimCallout } from './modelSketchDimensions';
 import { SketchCornerSizeHandle } from './SketchCornerSizeHandle';
@@ -193,6 +199,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   bodyOpacities?: Map<number, number>;
   faceColors?: Map<number, Map<number, [number, number, number]>>;
   hoverBody?: number | null;
+  /** Enable Onshape-style hover Mate Connector Triad overlay (F flip Z, Q rotate 90°) in Assemble mode. */
+  assembleMateConnectors?: boolean;
   /** Read-only accepted base-part COM; SVG display only, not a pick/snap target. */
   centreOfMass?: Vec3 | null;
   /** Place on Face surface contact point + outward normal indicator (#1185). */
@@ -438,6 +446,25 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const selectedBandRail = useRef<{ hit: EdgeRef; mesh: BodyResult['mesh']; selection: Props['selection'] } | null>(null);
   const rendererInstances = useRef<{ renderer: ViewRenderer; instances: NonNullable<Props['instances']> } | null>(null);
   const hover = useRef<ViewportHover>({ face: null, edge: null });
+  const [mateTriadOrient, setMateTriadOrient] = useState<MateTriadOrientation>(DEFAULT_MATE_TRIAD_ORIENTATION);
+  useEffect(() => {
+    if (!props.assembleMateConnectors || props.sketch) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const tag = (event.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const lower = event.key.toLowerCase();
+      if (lower === 'f') {
+        event.preventDefault();
+        setMateTriadOrient(prev => ({ ...prev, flipped: !prev.flipped }));
+      } else if (lower === 'q') {
+        event.preventDefault();
+        setMateTriadOrient(prev => ({ ...prev, quarterTurns: ((prev.quarterTurns + 1) % 4) as 0 | 1 | 2 | 3 }));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [props.assembleMateConnectors, props.sketch]);
   // While the camera moves (orbit, pan, zoom), frames leave out ambient occlusion; 180 ms after the last
   // move a full frame is drawn with it, the same as before. (One function, kept for the component's life.)
   const settle = useRef(0), animating = useRef(false), requestRef = useRef<() => void>(() => undefined);
@@ -1460,6 +1487,45 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         );
       } else {
         items.push(<circle key="vertex-hover" cx={q[0]} cy={q[1]} r={4} className="vertex-mark hover" />);
+      }
+    }
+    // Onshape-style Hover Mate Connector Triad in Assemble mode (F: Flip Z, Q: Rotate 90°).
+    if (props.assembleMateConnectors && !sk && !propsRef.current.modelUnavailable) {
+      const targetFaceRef = hover.current.face ?? props.selection.faces[0] ?? null;
+      const targetFace = targetFaceRef ? props.bodies[targetFaceRef.body]?.mesh.faces[targetFaceRef.face] : undefined;
+      const triad = targetFace ? buildMateConnectorTriadFromFace(targetFace, mateTriadOrient) : null;
+      if (triad) {
+        const axisLen = Math.max(8, cam.distance * 0.12);
+        const o2 = cam.project(triad.origin, w, h);
+        const x2 = cam.project([triad.origin[0] + triad.xAxis[0] * axisLen, triad.origin[1] + triad.xAxis[1] * axisLen, triad.origin[2] + triad.xAxis[2] * axisLen], w, h);
+        const y2 = cam.project([triad.origin[0] + triad.yAxis[0] * axisLen, triad.origin[1] + triad.yAxis[1] * axisLen, triad.origin[2] + triad.yAxis[2] * axisLen], w, h);
+        const z2 = cam.project([triad.origin[0] + triad.zAxis[0] * axisLen * 1.25, triad.origin[1] + triad.zAxis[1] * axisLen * 1.25, triad.origin[2] + triad.zAxis[2] * axisLen * 1.25], w, h);
+        const faceLabel = humanizeBrepFaceLabel(triad.faceName);
+        const rotLabel = triad.quarterTurns ? ` · ${triad.quarterTurns * 90}°` : '';
+        const flipLabel = triad.flipped ? ' · Z Flipped' : '';
+        const hintText = `Mate · ${faceLabel}${flipLabel}${rotLabel} · F Flip Z · Q 90°`;
+        const chipW = Math.max(240, Math.ceil(hintText.length * 7.4 + 24));
+        const chipX = Math.min(Math.max(12, o2[0] + 22), Math.max(12, w - chipW - 12));
+        const chipY = Math.min(Math.max(12, o2[1] + 22), Math.max(12, h - 36));
+        items.push(
+          <g
+            key="mate-connector-triad"
+            aria-label={`Mate Connector on ${faceLabel}`}
+            data-mate-connector-triad="true"
+            data-flipped={triad.flipped ? 'true' : 'false'}
+            data-quarter-turns={String(triad.quarterTurns)}
+            pointerEvents="none"
+          >
+            <line x1={o2[0]} y1={o2[1]} x2={x2[0]} y2={x2[1]} stroke="#ef4444" strokeWidth={2.5} strokeLinecap="round" />
+            <line x1={o2[0]} y1={o2[1]} x2={y2[0]} y2={y2[1]} stroke="#22c55e" strokeWidth={2.5} strokeLinecap="round" />
+            <line x1={o2[0]} y1={o2[1]} x2={z2[0]} y2={z2[1]} stroke="#38bdf8" strokeWidth={3.2} strokeLinecap="round" />
+            <circle cx={z2[0]} cy={z2[1]} r={3.5} fill="#38bdf8" stroke="#0b1120" strokeWidth={1.2} />
+            <circle cx={o2[0]} cy={o2[1]} r={7.5} fill="rgba(56,189,248,0.2)" stroke="#ffffff" strokeWidth={2} />
+            <circle cx={o2[0]} cy={o2[1]} r={3} fill="#38bdf8" />
+            <rect x={chipX} y={chipY} width={chipW} height={22} rx={5} className="dim-chip" />
+            <text x={chipX + chipW / 2} y={chipY + 14.5} textAnchor="middle" className="dim-text">{hintText}</text>
+          </g>,
+        );
       }
     }
     const ml = props.measureLine;
