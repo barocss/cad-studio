@@ -1,5 +1,5 @@
 import { outputFile } from '@barocss/cad-model/chat/outputFile';
-import { requirementEvidenceOf, type RequirementEvidence } from '@barocss/cad-model/chat/requirementEvidence';
+import { loadRequirementEvidenceOf, type RequirementEvidence } from './requirementEvidenceHelper';
 import type { Evaluate } from '@barocss/cad-model/chat/tools';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
@@ -118,7 +118,7 @@ export async function checkSavedFollowUpRepair(source: SavedFollowUp, log: Versi
   const result = await compareApprovedRequirements(comparison, part, evaluate);
   if ('error' in result || !result.after) return unverified;
   const historical = result.before.revision === pin.evidenceRevision
-    ? result.before : await requirementEvidenceOf(source.doc, part, evaluate, pin.evidenceRevision);
+    ? result.before : await loadRequirementEvidenceOf(source.doc, part, evaluate, pin.evidenceRevision);
   if ('error' in historical) return unverified;
   const verified = recovery(historical, result.before, result.after);
   if (!verified) return unverified;

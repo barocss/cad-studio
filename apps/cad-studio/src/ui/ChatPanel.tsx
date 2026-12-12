@@ -12,7 +12,8 @@ import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
 import { ACCEPT, imageUrl, prepareImage, type ChatImage } from '../chat/images';
 import { useStudioChat } from '../chat/useStudioChat';
 import { AUTONOMY_MODES, autonomyModeOf } from '../app/autonomyModes';
-import { START_CHAT_COMMAND } from '../chat/client';
+import { isStaticHostWithoutLocalApi, START_CHAT_COMMAND } from '../chat/client';
+import { humanizeBrepFaceLabel } from './brepFaceLabel';
 import type { AiRuntimeController } from '../chat/useAiRuntime';
 import { AiRuntimePopover } from './AiRuntimePopover';
 import type { StudioChatModeGuidance, StudioTurnContext } from '../chat/studioTurnContext';
@@ -174,7 +175,15 @@ export function ChatPanel(props: ChatPanelProps) {
   const [queue, setQueue] = useState<QueuedChatTurn[]>([]);
   const [queuePaused, setQueuePaused] = useState(false);
   const drainingQueue = useRef(false);
-  const [copilotMode, setCopilotMode] = useState<'agent' | 'instant'>('agent');
+  const [copilotMode, setCopilotMode] = useState<'agent' | 'instant'>(() => (
+    isStaticHostWithoutLocalApi() ? 'instant' : 'agent'
+  ));
+  const userToggledMode = useRef(false);
+  useEffect(() => {
+    if (!userToggledMode.current && status && !status.enabled) {
+      setCopilotMode('instant');
+    }
+  }, [status]);
   const [taskFinding, setTaskFinding] = useState<TaskRunFindingSelection>();
   const [runStatuses, setRunStatuses] = useState<ReadonlyMap<string, TaskRunStatus>>(() => new Map());
   const runStatusesNow = useRef(runStatuses);
@@ -410,7 +419,7 @@ export function ChatPanel(props: ChatPanelProps) {
           size="xs"
           variant={activeMode === 'instant' ? 'secondary' : 'outline'}
           data-instant-copilot-toggle="true"
-          onClick={() => setCopilotMode(m => (m === 'instant' ? 'agent' : 'instant'))}
+          onClick={() => { userToggledMode.current = true; setCopilotMode(m => (m === 'instant' ? 'agent' : 'instant')); }}
         >
           {activeMode === 'instant' ? 'Agent Chat' : 'Instant CAD'}
         </Button>
@@ -669,8 +678,11 @@ export function ChatPanel(props: ChatPanelProps) {
           </div>
         </div>
       )}
-      {!!chips.length && <div className="chat-chips" aria-label="Selection sent as context">{chips.map(c => <span key={c.name} className="chat-chip" title={`Selected ${c.kind} sent as context`}>{c.name}
-        <button type="button" aria-label={`Leave out ${c.name}`} onClick={() => setDropped(d => [...d, c.name])}><Icon name="close" small /></button></span>)}</div>}
+      {!!chips.length && <div className="chat-chips" aria-label="Selection sent as context">{chips.map(c => {
+        const displayName = c.kind === 'face' ? humanizeBrepFaceLabel(c.name) : c.name;
+        return <span key={c.name} className="chat-chip" title={`Selected ${c.kind} sent as context`}>{displayName}
+          <button type="button" aria-label={`Leave out ${displayName}`} onClick={() => setDropped(d => [...d, c.name])}><Icon name="close" small /></button></span>;
+      })}</div>}
       {queue.length > 0 && (
         <div className="chat-queue" role="region" aria-label="Queued follow-up messages" data-chat-queue="true">
           <div className="chat-queue-head">

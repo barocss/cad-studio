@@ -1,4 +1,4 @@
-import { requirementEvidenceOf } from '@barocss/cad-model/chat/requirementEvidence';
+import { loadRequirementEvidenceOf } from './requirementEvidenceHelper';
 import { previewProposal, type Evaluate } from '@barocss/cad-model/chat/tools';
 import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
 import type { VersionLog } from '@barocss/cad-model/versions/log';
@@ -51,9 +51,9 @@ export async function checkSavedFaceRepair(review: Review, log: VersionLog, base
 
   const preview = await previewProposal({ doc: { ...before, proposals: [pending] }, bodies: [] }, proposal, evaluate);
   if ('error' in preview || requirementEvidenceRevision(preview.doc) !== context.repaired.evidenceRevision) return unverified;
-  const oldReport = await requirementEvidenceOf(before, part, evaluate, context.base.evidenceRevision);
+  const oldReport = await loadRequirementEvidenceOf(before, part, evaluate, context.base.evidenceRevision);
   if ('error' in oldReport) return unverified;
-  const newReport = await requirementEvidenceOf(after, part, evaluate, context.repaired.evidenceRevision);
+  const newReport = await loadRequirementEvidenceOf(after, part, evaluate, context.repaired.evidenceRevision);
   if ('error' in newReport) return unverified;
   const result = resolvedFace(repair, approved, oldReport, newReport);
   if (!result) return unverified;

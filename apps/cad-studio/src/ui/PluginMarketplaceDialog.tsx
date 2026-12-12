@@ -692,7 +692,7 @@ export function PluginMarketplaceDialog({
                           <img
                             src={entry.resolvedPreviewUrl}
                             alt={entry.name}
-                            className="plugin-preview-img max-h-full max-w-full object-contain"
+                            className="plugin-preview-img h-full w-full object-contain"
                           />
                         </div>
                       )}

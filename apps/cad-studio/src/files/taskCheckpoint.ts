@@ -1,7 +1,7 @@
 import { pairedCandidateReview, isReceipt, type CandidateReviewReceipt } from './taskCandidateReview';
 import type { TaskRunCheckpointRequest } from '../chat/taskRunOffer';
 import { modelHash } from '@barocss/cad-model/chat';
-import { isCurrentRequirement, type RequirementEvidence } from '@barocss/cad-model/chat/requirementEvidence';
+import { isCurrentRequirement, type RequirementEvidence } from '../storage/requirementEvidenceHelper';
 import type { PartInstance } from '@barocss/cad-model/engine/doc';
 import type { Evaluate } from '@barocss/cad-model/chat/toolKit';
 import { matchesStudioFileDigest, readStudioWorkingCopy } from '@barocss/cad-model/engine/container';
