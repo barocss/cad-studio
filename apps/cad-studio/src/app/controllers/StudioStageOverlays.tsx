@@ -44,6 +44,11 @@ import {
   type DisplayStateRenderMode,
   type NamedSelectionSet,
 } from '../selectionSetsAndDisplayStates';
+import {
+  evaluateGuidedTutorialProgress,
+  saveGuidedTutorialDismissed,
+  type GuidedTutorialStepId,
+} from '../guidedTutorial';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -65,6 +70,7 @@ const SelectOtherMenu = lazy(() => import('../../ui/SelectOtherMenu').then(m => 
 const SpatialPinPrompt = lazy(() => import('../../ui/SpatialPinPrompt').then(m => ({ default: m.SpatialPinPrompt })));
 const ViewContextMenu = lazy(() => import('../../ui/ViewContextMenu').then(m => ({ default: m.ViewContextMenu })));
 const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => ({ default: m.SKeyShortcutBar })));
+const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -311,6 +317,80 @@ export function StudioStageOverlays({
     });
     setActiveDisplayStateId((cur) => (cur === id ? null : cur));
   }, [docStorageKey]);
+  const [guidedTutorialOpen, setGuidedTutorialOpen] = useState(false);
+  const [selectedTutorialStep, setSelectedTutorialStep] = useState<GuidedTutorialStepId | null>(null);
+  const [manualTutorialSteps, setManualTutorialSteps] = useState<ReadonlySet<GuidedTutorialStepId>>(() => new Set());
+  const [tutorialExportCount, setTutorialExportCount] = useState(0);
+
+  const openGuidedTutorial = useCallback(() => {
+    saveGuidedTutorialDismissed(false);
+    setGuidedTutorialOpen(true);
+  }, []);
+
+  const dismissGuidedTutorial = useCallback((remember: boolean) => {
+    if (remember) saveGuidedTutorialDismissed(true);
+    setGuidedTutorialOpen(false);
+  }, []);
+
+  const toggleManualTutorialStep = useCallback((stepId: GuidedTutorialStepId) => {
+    setManualTutorialSteps((prev) => {
+      const next = new Set(prev);
+      if (next.has(stepId)) next.delete(stepId);
+      else next.add(stepId);
+      return next;
+    });
+  }, []);
+
+  const resetGuidedTutorial = useCallback(() => {
+    setManualTutorialSteps(new Set());
+    setSelectedTutorialStep(null);
+    setTutorialExportCount(0);
+  }, []);
+
+  const guidedTutorialProgress = useMemo(() => {
+    const sketchRecord = sketch as unknown as { done?: unknown[]; shape?: unknown; constraints?: unknown[]; dimensions?: unknown[] } | null;
+    const sketchEntityCount =
+      (sketchRecord?.done?.length ?? 0) +
+      (sketchRecord?.shape ? 1 : 0);
+    const sketchConstraintCount =
+      (sketchRecord?.constraints?.length ?? 0) +
+      (sketchRecord?.dimensions?.length ?? 0);
+    return evaluateGuidedTutorialProgress(
+      {
+        sketchEntityCount,
+        sketchConstraintCount,
+        sketchActive: Boolean(sketch),
+        featureKinds: doc.nodes.map((node) => node.kind),
+        exportCount: tutorialExportCount,
+      },
+      manualTutorialSteps,
+      selectedTutorialStep,
+    );
+  }, [doc.nodes, manualTutorialSteps, selectedTutorialStep, sketch, tutorialExportCount]);
+
+  const runGuidedTutorialStepAction = useCallback((stepId: GuidedTutorialStepId) => {
+    if (stepId === 'sketch' || (stepId === 'constrain' && !sketch)) {
+      const sketchCmd = commands.find((item) => item.id === 'sketch');
+      if (sketchCmd) start(sketchCmd);
+      return;
+    }
+    if (stepId === 'constrain') {
+      return;
+    }
+    if (stepId === 'extrude' || stepId === 'fillet' || stepId === 'shell') {
+      const cmd = commands.find((item) => item.id === stepId);
+      if (cmd) start(cmd);
+      return;
+    }
+    if (stepId === 'export') {
+      if (bodies.length > 0) {
+        setTutorialExportCount((count) => count + 1);
+        void modelExports.exportSelectedBodiesStep(bodies.map((_, idx) => idx));
+      } else {
+        setPalette(true);
+      }
+    }
+  }, [bodies, modelExports, setPalette, sketch, start]);
 
   const highlightNodeInViewport = useCallback((nodeIndex: number | null) => {
     if (nodeIndex === null) { setRowHover(null); return; }
@@ -514,6 +594,7 @@ export function StudioStageOverlays({
             onSubmitPrompt={handleQuickstartPrompt}
             onSelectCard={handleQuickstartCard}
             onDropFiles={handleQuickstartDrop}
+            onStartGuidedTutorial={openGuidedTutorial}
             onDismiss={() => setQuickstartDismissed(true)}
           />
         </Suspense>
@@ -905,6 +986,7 @@ export function StudioStageOverlays({
             setHelp(false);
             openPreferencesDialog('keymap');
           }}
+          onOpenGuidedTutorial={openGuidedTutorial}
           onOpenAgentMcpSetup={onOpenAgentMcpSetup ? () => {
             setHelp(false);
             onOpenAgentMcpSetup();
@@ -1120,6 +1202,19 @@ export function StudioStageOverlays({
             onApplyDisplayState={handleApplyDisplayState}
             onDeleteDisplayState={handleDeleteDisplayState}
             onClose={() => setSKeyBarOpen(false)}
+          />
+        </Suspense>
+      )}
+      {guidedTutorialOpen && (
+        <Suspense fallback={null}>
+          <GuidedTutorialOverlay
+            open={guidedTutorialOpen}
+            progress={guidedTutorialProgress}
+            onSelectStep={setSelectedTutorialStep}
+            onToggleManualComplete={toggleManualTutorialStep}
+            onRunStepAction={runGuidedTutorialStepAction}
+            onReset={resetGuidedTutorial}
+            onDismiss={dismissGuidedTutorial}
           />
         </Suspense>
       )}
