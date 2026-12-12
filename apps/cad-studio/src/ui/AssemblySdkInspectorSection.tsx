@@ -9,10 +9,12 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
+  classifyAssemblyPairUi,
   evaluateStudioSdkAssembly,
   exportStudioSdkAssemblyStep,
   SDK_ASSEMBLY_BOM_MODES,
@@ -37,14 +39,16 @@ export function AssemblySdkInspectorSection({
 }: AssemblySdkInspectorSectionProps) {
   const [bomMode, setBomMode] = useState<AssemblyBomMode>('per-parent');
   const [explodePct, setExplodePct] = useState<number>(0);
+  const [inferPressFit, setInferPressFit] = useState<boolean>(true);
 
   const report = useMemo(
     () => evaluateStudioSdkAssembly(doc, bodies, {
       assemblyName: name || 'Studio Assembly',
       bomMode,
       explodeScale: explodePct / 100,
+      ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     }),
-    [doc, bodies, name, bomMode, explodePct],
+    [doc, bodies, name, bomMode, explodePct, inferPressFit],
   );
 
   const handleSelectPart = (partId: string) => {
@@ -84,7 +88,7 @@ export function AssemblySdkInspectorSection({
   if (!report) return null;
 
   const { interference, clearance, bom, exploded } = report;
-  const interferingPairs = interference.pairs.filter(p => p.interfering);
+  const activePairs = interference.pairs.filter(p => p.classification !== 'clear');
   const maxDispMm = Object.values(exploded.displacements).reduce((acc, d) => {
     const mag = Math.hypot(d[0], d[1], d[2]);
     return mag > acc ? mag : acc;
@@ -99,14 +103,17 @@ export function AssemblySdkInspectorSection({
       <div className="card-title flex items-center justify-between gap-1">
         <span>ASSEMBLY SOLVER &amp; BOM</span>
         <Badge
-          variant={interference.hasInterference ? 'destructive' : 'secondary'}
+          variant={interference.hasCollision ? 'destructive' : 'secondary'}
           data-sdk-interference-badge="true"
-          data-sdk-clash-count={interference.interferingPairCount}
+          data-sdk-clash-count={interference.collisionPairCount}
+          data-sdk-intentional-count={interference.intentionalPairCount}
           className="font-mono text-[9.5px]"
         >
-          {interference.hasInterference
-            ? `${interference.interferingPairCount} clash${interference.interferingPairCount === 1 ? '' : 'es'}`
-            : '0 clashes'}
+          {interference.hasCollision
+            ? `${interference.collisionPairCount} collision${interference.collisionPairCount === 1 ? '' : 's'}`
+            : interference.intentionalPairCount > 0
+              ? `${interference.intentionalPairCount} press-fit ✓`
+              : '0 collisions'}
         </Badge>
       </div>
 
@@ -132,24 +139,55 @@ export function AssemblySdkInspectorSection({
         </div>
       </div>
 
-      {/* Exact B-Rep Interference Pairs */}
-      {interferingPairs.length > 0 && (
+      {/* #29179 Press-fit inference toggle */}
+      <label className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
+        <span>Auto-classify thin press-fits (≤ 0.05 mm)</span>
+        <Checkbox
+          aria-label="Auto-classify thin press-fit overlaps"
+          data-sdk-infer-pressfit="true"
+          checked={inferPressFit}
+          onCheckedChange={checked => setInferPressFit(checked)}
+        />
+      </label>
+
+      {/* Exact B-Rep Interference & Contact Pairs (#29179) */}
+      {activePairs.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1" data-sdk-clash-list="true">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.05em] text-amber-300">
-            Exact B-Rep Interference ({interference.totalInterferenceVolumeMm3.toFixed(1)} mm³)
+          <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+            <span>Pair Classification (#29179)</span>
+            <span className="font-mono">
+              {interference.totalCollisionVolumeMm3.toFixed(1)} mm³ clash
+            </span>
           </div>
-          {interferingPairs.slice(0, 4).map(pair => (
-            <button
-              key={`${pair.idA}::${pair.idB}`}
-              type="button"
-              data-sdk-clash-pair={`${pair.idA}:${pair.idB}`}
-              onClick={() => handleSelectPair(pair.idA, pair.idB)}
-              className="flex items-center justify-between gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-left font-mono text-[10px] text-amber-200 hover:bg-amber-500/20"
-            >
-              <span className="truncate">{pair.idA} ∩ {pair.idB}</span>
-              <span className="shrink-0 font-semibold">{pair.interferenceVolumeMm3.toFixed(1)} mm³</span>
-            </button>
-          ))}
+          {activePairs.slice(0, 5).map(pair => {
+            const cls = classifyAssemblyPairUi(pair);
+            return (
+              <Button
+                key={`${pair.idA}::${pair.idB}`}
+                type="button"
+                size="xs"
+                variant="outline"
+                data-sdk-clash-pair={`${pair.idA}:${pair.idB}`}
+                data-sdk-pair-class={pair.classification}
+                onClick={() => handleSelectPair(pair.idA, pair.idB)}
+                className="flex h-auto w-full flex-col items-stretch gap-0.5 px-2 py-1 text-left font-mono text-[10px]"
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="truncate font-semibold text-foreground">{pair.idA} ∩ {pair.idB}</span>
+                  <Badge
+                    variant={cls.tone === 'danger' ? 'destructive' : cls.tone === 'ok' ? 'secondary' : 'outline'}
+                    className="font-mono text-[9px]"
+                  >
+                    {cls.label}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between text-[9.5px] text-muted-foreground">
+                  <span>Depth {pair.interferenceDepthMm.toFixed(3)} mm</span>
+                  <span>{pair.interferenceVolumeMm3.toFixed(2)} mm³</span>
+                </div>
+              </Button>
+            );
+          })}
         </div>
       )}
 

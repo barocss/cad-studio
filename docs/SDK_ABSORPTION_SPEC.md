@@ -1,22 +1,22 @@
-# BaroCSS CAD `v0.3.1` SDK → `cad-studio` Absorption Spec & Live Tracker
+# BaroCSS CAD `v0.4.0` SDK → `cad-studio` Absorption Spec & Live Tracker
 
-> **Standing Mandate (`#94`, `#219`, `#239`)**: `barocss/cad-studio` tracks all **13 MIT `@barocss/*` packages** from [`barocss/cad`](https://github.com/barocss/cad) (`v0.3.1`) and continuously burns down `🔴` gaps into first-class Pro-CAD UI controls, persistent Settings, zero-refusal capability gates, and live Metal-3 WebGPU E2E verification.
+> **Standing Mandate (`#94`, `#219`, `#239`, `#267`)**: `barocss/cad-studio` tracks all **13 MIT `@barocss/*` packages** from [`barocss/cad`](https://github.com/barocss/cad) (`v0.4.0`) and continuously burns down `🔴` gaps into first-class Pro-CAD UI controls, persistent Settings, zero-refusal capability gates, and live Metal-3 WebGPU E2E verification.
 >
 > Run `pnpm check:sdk --verbose` to audit installed SDK versions and live subpath coverage across `apps/*` and `packages/*`.
 
 ---
 
-## 1. 13-Package `v0.3.1` SDK Inventory & Live Status Matrix
+## 1. 13-Package `v0.4.0` SDK Inventory & Live Status Matrix
 
 | Status Legend | Meaning |
 |---|---|
 | `✅ Absorbed & Live E2E` | Shipped in live `cad.barocss.com` UI, unit-tested, and verified via Chrome Metal-3 WebGPU visual QA |
-| `🟡 Partial` | Core SDK wired in Studio, with specific `v0.3.1` sub-capabilities still to be surfaced in UI |
-| `🔴 Not Yet in Studio UI` | Exported by `barocss/cad` `v0.3.1` SDK, queued for upcoming Studio absorption PRs |
+| `🟡 Partial` | Core SDK wired in Studio, with specific `v0.4.0` sub-capabilities still to be surfaced in UI |
+| `🔴 Not Yet in Studio UI` | Exported by `barocss/cad` `v0.4.0` SDK, queued for upcoming Studio absorption PRs |
 
-| # | Package (`v0.3.1`) | Key Public Subpaths | Studio Surface | Status |
+| # | Package (`v0.4.0`) | Key Public Subpaths | Studio Surface | Status |
 |---|---|---|---|---|
-| 1 | `@barocss/cad` | `.`, `./api`, `./assembly`, `./brep`, `./io`, `./mesh`, `./worker`, `./plugin` | Core B-Rep kernel, Assemble Solver/Interference/`#30863` BOM/Explode/AP242 (PR #30), Fluent Topology Selector Commands + `FACETED_MESH_FACE` Convert-to-CAD CTA (PR #33), Schema-Driven `@barocss/cad/plugin` v2 Host + `cad-plugins.barocss.com` 1-Click Marketplace + Wave A Diagnostics (PR #34) | `✅ Absorbed & Live E2E` |
+| 1 | `@barocss/cad` | `.`, `./api`, `./assembly`, `./brep`, `./io`, `./mesh`, `./worker`, `./plugin` | Core B-Rep kernel, Assemble Solver/`#29179` Intentional Press-Fit vs Collision + Depth/`#30863` BOM/Explode/AP242 (PR #30, #37), Fluent Topology Selectors + `FACETED_MESH_FACE` CTA (PR #33), Schema-Driven `@barocss/cad/plugin` v2 + `target: 'studio'` Sandboxed UI Extension Host (PR #34, #35, #37) | `✅ Absorbed & Live E2E` |
 | 2 | `@barocss/cad-model` | `./api`, `./doc`, `./engine`, `./sketch`, `./assembly`, `./drawing`, `./chat`, `./versions`, `./app`, `./mfg`, `./robot` | Parametric feature tree, Smart Direct Gizmos (`1,322/1,322` @ `0.0% FP`), single-node `sketchEdges` extrude (PR #28), `Overflow: Auto` Fillet/Chamfer (PR #27) | `✅ Absorbed & Live E2E` |
 | 3 | `@barocss/cad-projection` | `.`, `./pdf`, `./dxf`, `./break-view`, `./detail`, `./render`, `./views`, `./inspect`, `./diff`, `./explode` | Draw Workspace: ISO 128-24 Break View (PR #28), `parseDrawingScale` + `dimensionTextHeightMm` (PR #29), `DETAIL A 2:1`, ISO 128 Section Hatch, BOM & Balloons 1:1 SVG/PDF/DXF (PR #30) | `✅ Absorbed & Live E2E` |
 | 4 | `@barocss/cad-cae` | `.`, `./dfm`, `./fea`, `./thermal`, `./cam`, `./five-axis-cam`, `./mold`, `./tolerance`, `./robotics`, `./manufacturing`, `./solver-bridge` | Manufacture → Cost 1-call 6-Process DFM & `1/10/100` Quote + 3D finding focus (PR #30), Sustainability LCA, Simulate Static / Modal / Linear Buckling FEA + CalculiX / OpenFOAM / Elmer / VTK External Solver Bridge (PR #36) | `✅ Absorbed & Live E2E` |

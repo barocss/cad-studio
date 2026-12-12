@@ -17,11 +17,14 @@ import * as CadSdk from '@barocss/cad';
 import { evaluateCadPart, exportStep, outputOf, type Brep } from '@barocss/cad';
 import * as CadPluginSdk from '@barocss/cad/plugin';
 import type {
+  CadPluginStudioUi,
+  CadPluginTarget,
   DefinedCadPlugin,
   PluginParamSchema,
   PluginParamsRecord,
   ProfileCatalogProvider,
   SheetBendTableProvider,
+  StudioBridgeCapability,
 } from '@barocss/cad/plugin';
 import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
 
@@ -65,6 +68,8 @@ export interface PluginRegistryEntry {
   readonly verified?: boolean;
   readonly trust?: 'official' | 'community' | 'local-dev';
   readonly runtime?: 'esm' | 'npm-package';
+  readonly target?: CadPluginTarget;
+  readonly studioUi?: CadPluginStudioUi;
   /** Resolved absolute HTTPS bundle URL. */
   readonly resolvedBundleUrl?: string;
   /** Resolved absolute HTTPS preview image URL. */
@@ -76,6 +81,41 @@ export type PluginTrustTier = 'official' | 'community' | 'local-dev';
 export interface PluginTrustBadge {
   readonly tier: PluginTrustTier;
   readonly label: 'Official Verified' | 'Community' | 'Local Dev';
+}
+
+export interface PluginTargetBadge {
+  readonly target: CadPluginTarget;
+  readonly label: 'Studio App' | 'Universal';
+}
+
+export const STUDIO_EXTENSION_BRIDGE_CHANNEL = 'barocss-studio-ext-v1';
+
+export interface StudioExtensionBridgeRequest {
+  readonly channel: typeof STUDIO_EXTENSION_BRIDGE_CHANNEL;
+  readonly requestId: string;
+  readonly capability: StudioBridgeCapability;
+  readonly payload?: Readonly<Record<string, unknown>>;
+}
+
+export type StudioExtensionBridgeResponse =
+  | {
+      readonly channel: typeof STUDIO_EXTENSION_BRIDGE_CHANNEL;
+      readonly requestId: string;
+      readonly ok: true;
+      readonly data: Readonly<Record<string, unknown>>;
+    }
+  | {
+      readonly channel: typeof STUDIO_EXTENSION_BRIDGE_CHANNEL;
+      readonly requestId: string;
+      readonly ok: false;
+      readonly error: string;
+    };
+
+export interface StudioExtensionBridgeHandlers {
+  readonly readSelection: () => Readonly<Record<string, unknown>>;
+  readonly insertFeature?: (payload: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
+  readonly importMesh?: (payload: Readonly<Record<string, unknown>>) => Readonly<Record<string, unknown>>;
+  readonly exportDocument?: () => Readonly<Record<string, unknown>>;
 }
 
 export type DevPluginQueryResult =
@@ -157,6 +197,103 @@ export function parseDevPluginQueryParam(search: string): DevPluginQueryResult {
     return { ok: true, url: raw };
   } catch {
     return { ok: false, reason: 'Invalid ?devPlugin= query parameter.' };
+  }
+}
+
+/** Resolves clear target badge (`Studio App` vs `Universal`) from plugin descriptor or registry entry. */
+export function resolvePluginTargetBadge(
+  entry: Pick<PluginRegistryEntry, 'target' | 'studioUi'>,
+  descriptor?: DefinedCadPlugin | null,
+): PluginTargetBadge {
+  const target: CadPluginTarget = descriptor?.manifest?.target ?? entry.target ?? (entry.studioUi ? 'studio' : 'universal');
+  return Object.freeze({
+    target,
+    label: target === 'studio' ? 'Studio App' : 'Universal',
+  });
+}
+
+/** Validates an optional `iframeEntry` URL so `javascript:`, `data:`, and `vbscript:` schemes are strictly rejected. */
+export function isSafeStudioExtensionIframeUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'https:') return true;
+    if (parsed.protocol === 'http:') {
+      const h = parsed.hostname.toLowerCase();
+      return h === 'localhost' || h === '127.0.0.1' || h === '[::1]';
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Extracts the validated `CadPluginStudioUi` contract from a loaded descriptor or registry entry. */
+export function resolveStudioUiDescriptor(
+  entry: Pick<PluginRegistryEntry, 'studioUi'>,
+  descriptor?: DefinedCadPlugin | null,
+): CadPluginStudioUi | null {
+  const ui = descriptor?.manifest?.studioUi ?? entry.studioUi ?? null;
+  if (!ui || !ui.panelId || !ui.title) return null;
+  if (ui.iframeEntry && !isSafeStudioExtensionIframeUrl(ui.iframeEntry)) {
+    return Object.freeze({ ...ui, iframeEntry: undefined });
+  }
+  return ui;
+}
+
+/**
+ * Capability-gated RPC bridge for `target: 'studio'` sandboxed UI extensions (`sandbox="allow-scripts"`,
+ * NO `allow-same-origin`). Strictly enforces `manifest.studioUi.capabilities` before invoking any host handler.
+ */
+export function handleStudioExtensionBridgeMessage(
+  msg: unknown,
+  grantedCapabilities: readonly StudioBridgeCapability[],
+  handlers: StudioExtensionBridgeHandlers,
+): StudioExtensionBridgeResponse | null {
+  if (!msg || typeof msg !== 'object') return null;
+  const req = msg as Partial<StudioExtensionBridgeRequest>;
+  if (req.channel !== STUDIO_EXTENSION_BRIDGE_CHANNEL || typeof req.requestId !== 'string' || typeof req.capability !== 'string') {
+    return null;
+  }
+  const capability = req.capability as StudioBridgeCapability;
+  if (!grantedCapabilities.includes(capability)) {
+    return {
+      channel: STUDIO_EXTENSION_BRIDGE_CHANNEL,
+      requestId: req.requestId,
+      ok: false,
+      error: `CAPABILITY_DENIED: Extension did not declare "${capability}" in manifest.studioUi.capabilities.`,
+    };
+  }
+  try {
+    if (capability === 'selection:read') {
+      return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: true, data: handlers.readSelection() };
+    }
+    if (capability === 'feature:insert') {
+      if (!handlers.insertFeature) {
+        return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: false, error: 'feature:insert handler unavailable.' };
+      }
+      return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: true, data: handlers.insertFeature(req.payload ?? {}) };
+    }
+    if (capability === 'mesh:import') {
+      if (!handlers.importMesh) {
+        return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: false, error: 'mesh:import handler unavailable.' };
+      }
+      return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: true, data: handlers.importMesh(req.payload ?? {}) };
+    }
+    if (capability === 'document:export') {
+      if (!handlers.exportDocument) {
+        return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: false, error: 'document:export handler unavailable.' };
+      }
+      return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: true, data: handlers.exportDocument() };
+    }
+    return { channel: STUDIO_EXTENSION_BRIDGE_CHANNEL, requestId: req.requestId, ok: false, error: `Unknown capability "${String(capability)}".` };
+  } catch (err) {
+    return {
+      channel: STUDIO_EXTENSION_BRIDGE_CHANNEL,
+      requestId: req.requestId,
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }
 

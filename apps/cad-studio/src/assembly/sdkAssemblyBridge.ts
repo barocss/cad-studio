@@ -17,6 +17,8 @@ import {
   type AssemblyBomMode,
   type AssemblyBomReport,
   type AssemblyClearanceSummary,
+  type AssemblyIntentionalInterference,
+  type AssemblyInterferencePairDetail,
   type AssemblyInterferenceSummary,
   type AssemblySolveResult,
   type ExplodedAssemblyResult,
@@ -171,9 +173,46 @@ export function buildAndSolveStudioSdkAssembly(
   return { solved, partMappings: mappings };
 }
 
+export interface AssemblyPairClassificationUi {
+  readonly label: string;
+  readonly tone: 'danger' | 'ok' | 'info' | 'muted';
+  readonly allowanceWarning: boolean;
+}
+
+/** Classifies a `v0.4.0` `#29179` assembly pair for Studio's Interference UI (`Intentional press-fit ✓` vs `Collision` vs `Contact`). */
+export function classifyAssemblyPairUi(pair: AssemblyInterferencePairDetail): AssemblyPairClassificationUi {
+  if (pair.classification === 'intentional') {
+    const kind = pair.intentionalKind ?? 'press-fit';
+    return Object.freeze({
+      label: pair.inferred ? `Intentional ${kind} ✓ (inferred)` : `Intentional ${kind} ✓`,
+      tone: 'ok',
+      allowanceWarning: false,
+    });
+  }
+  if (pair.classification === 'collision') {
+    return Object.freeze({
+      label: pair.allowanceExceeded ? 'Collision · Allowance Exceeded' : 'Collision',
+      tone: 'danger',
+      allowanceWarning: Boolean(pair.allowanceExceeded),
+    });
+  }
+  if (pair.classification === 'contact') {
+    return Object.freeze({
+      label: 'Contact',
+      tone: 'info',
+      allowanceWarning: false,
+    });
+  }
+  return Object.freeze({
+    label: 'Clear',
+    tone: 'muted',
+    allowanceWarning: false,
+  });
+}
+
 /**
- * Evaluates full `@barocss/cad/assembly` interference, minimum clearance, `#30863` BOM rollup,
- * and deterministic exploded transforms for Studio's Assemble / BOM inspector panels.
+ * Evaluates full `@barocss/cad/assembly` interference (`#29179` intentional press-fit vs collision + overlap depth),
+ * minimum clearance, `#30863` BOM rollup, and deterministic exploded transforms for Studio's Assemble / BOM inspector panels.
  */
 export function evaluateStudioSdkAssembly(
   doc: StudioDoc,
@@ -182,13 +221,21 @@ export function evaluateStudioSdkAssembly(
     readonly assemblyName?: string;
     readonly bomMode?: AssemblyBomMode;
     readonly explodeScale?: number;
+    readonly intentional?: readonly AssemblyIntentionalInterference[];
+    readonly inferPressFitMaxDepthMm?: number;
   } = {},
 ): StudioSdkAssemblyEvaluation | null {
   try {
     const built = buildAndSolveStudioSdkAssembly(doc, bodies, options.assemblyName);
     if (!built) return null;
     const { solved, partMappings } = built;
-    const interference = checkAssemblyInterference(solved, { computeExactVolume: true });
+    const interference = checkAssemblyInterference(solved, {
+      computeExactVolume: true,
+      ...(options.intentional?.length ? { intentional: options.intentional } : {}),
+      ...(options.inferPressFitMaxDepthMm !== undefined && options.inferPressFitMaxDepthMm > 0
+        ? { inferPressFitMaxDepthMm: options.inferPressFitMaxDepthMm }
+        : {}),
+    });
     const clearance = measureMinClearance(solved);
     const bom = generateAssemblyBom(solved, { mode: options.bomMode ?? 'per-parent' });
     const explodeScale = Math.max(0, Math.min(3, options.explodeScale ?? 0));
