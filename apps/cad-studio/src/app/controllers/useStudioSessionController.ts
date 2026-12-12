@@ -1374,6 +1374,9 @@ export function useStudioSessionController() {
     setEditNode,
     setToast,
     dismissQuickstart: () => setQuickstartDismissed(true),
+    onCalibrated: bounds => {
+      window.requestAnimationFrame(() => viewport.current?.fit(bounds));
+    },
   });
 
   const viewBodiesRef = useRef<BodyResult[]>(null!);

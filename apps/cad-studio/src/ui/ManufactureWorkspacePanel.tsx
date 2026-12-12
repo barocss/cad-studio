@@ -28,6 +28,7 @@ import {
   type ManufactureCostQuoteState,
 } from './ManufactureCostDfmPanel';
 import { ManufactureCamAdvancedPanel } from './ManufactureCamAdvancedPanel';
+import { FrameStandardCatalogSection } from './FrameStandardCatalogSection';
 
 export interface ManufactureWorkspacePanelProps {
   tab: ManufactureTab;
@@ -315,6 +316,7 @@ export function ManufactureWorkspacePanel({
             ctx={ctx}
             onStart={onStartCommand}
           />
+          <FrameStandardCatalogSection />
         </div>
       )}
 

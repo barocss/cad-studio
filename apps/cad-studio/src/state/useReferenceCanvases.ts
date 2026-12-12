@@ -82,7 +82,10 @@ export interface CanvasTraceAnalysis {
 
 export interface CanvasTraceSessionState {
   readonly canvasId: string;
-  readonly options: Required<Omit<CanvasTraceOptions, 'maxVerticesPerLoop'>> & { maxVerticesPerLoop: number };
+  readonly options: Required<Omit<CanvasTraceOptions, 'maxVerticesPerLoop'>> & {
+    maxVerticesPerLoop: number;
+    fitCircles: boolean;
+  };
   readonly preview: CanvasTraceResult | null;
   readonly hasTransparency: boolean;
   readonly alphaSummary: CanvasTraceChannelSummary | null;
@@ -103,7 +106,81 @@ export const DEFAULT_TRACE_OPTIONS: CanvasTraceSessionState['options'] = {
   curveMode: 'polyline',
   maxVerticesPerLoop: 48,
   includeHoles: true,
+  fitCircles: true,
 };
+
+/**
+ * Converts near-circular closed traced polygon contours (e.g., bolt holes, bores, circular bosses)
+ * into exact analytic `circle` sketch shapes (`{ kind: 'circle', c: [cx, cy], r }`) so extruded
+ * holes produce smooth analytic cylindrical faces instead of faceted polygon prisms.
+ */
+export function fitAnalyticCirclesToTracedShapes<T extends { readonly kind: string }>(
+  shapes: readonly T[],
+  maxRelativeRadialError = 0.065,
+): { readonly shapes: readonly T[]; readonly fittedCircleCount: number } {
+  let fittedCircleCount = 0;
+  const out = shapes.map(shape => {
+    if (shape.kind !== 'polygon') return shape;
+    const poly = shape as unknown as {
+      kind: 'polygon';
+      points: readonly (readonly [number, number])[];
+      closed?: boolean;
+    };
+    if (!poly.closed || !Array.isArray(poly.points) || poly.points.length < 8) return shape;
+
+    // Area-weighted centroid (or vertex centroid fallback)
+    const pts = poly.points;
+    let sumX = 0;
+    let sumY = 0;
+    for (const p of pts) {
+      sumX += p[0];
+      sumY += p[1];
+    }
+    const cx = sumX / pts.length;
+    const cy = sumY / pts.length;
+
+    let sumR = 0;
+    const radii: number[] = [];
+    for (const p of pts) {
+      const r = Math.hypot(p[0] - cx, p[1] - cy);
+      radii.push(r);
+      sumR += r;
+    }
+    const meanR = sumR / radii.length;
+    if (!(meanR > 0.25)) return shape;
+
+    let maxRelErr = 0;
+    for (const r of radii) {
+      const err = Math.abs(r - meanR) / meanR;
+      if (err > maxRelErr) maxRelErr = err;
+    }
+    if (maxRelErr > maxRelativeRadialError) return shape;
+
+    // Check polygon spans full 360° around centroid (not an open arc or skinny oval)
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of pts) {
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    const w = maxX - minX;
+    const h = maxY - minY;
+    const aspect = Math.min(w, h) / Math.max(w, h, 1e-6);
+    if (aspect < 0.88) return shape;
+
+    fittedCircleCount += 1;
+    return {
+      kind: 'circle',
+      c: [Number(cx.toFixed(4)), Number(cy.toFixed(4))],
+      r: Number(meanR.toFixed(4)),
+    } as unknown as T;
+  });
+  return { shapes: out, fittedCircleCount };
+}
 
 /** Return `true` when an RGBA raster contains meaningful transparent background/cutout pixels alongside opaque content. */
 export function rasterHasTransparency(image: TraceImageInput, threshold = 128, minAreaPx = 16): boolean {
@@ -137,7 +214,10 @@ export function analyzeCanvasTrace(
   canvas: Parameters<typeof traceCanvasToSketchShapes>[1],
   options: CanvasTraceSessionState['options'],
 ): CanvasTraceAnalysis {
-  const preview = traceCanvasToSketchShapes(image, canvas, options);
+  const rawPreview = traceCanvasToSketchShapes(image, canvas, options);
+  const preview = options.fitCircles && rawPreview.shapes.length > 0
+    ? { ...rawPreview, shapes: [...fitAnalyticCirclesToTracedShapes(rawPreview.shapes).shapes] }
+    : rawPreview;
   const hasTransparency = rasterHasTransparency(image, options.threshold, options.minAreaPx);
   if (!hasTransparency) {
     return {
@@ -301,12 +381,13 @@ export interface UseReferenceCanvasesParams {
   setEditNode: (value: number | null) => void;
   setToast: Dispatch<SetStateAction<StudioNotice | null>>;
   dismissQuickstart?: () => void;
+  onCalibrated?: (bounds: { readonly min: [number, number, number]; readonly max: [number, number, number] }) => void;
 }
 
 export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
   const {
     doc, docNow, bodies, selection, sketch, setSketch, recordSketchDraft,
-    openExistingSketch, canChangeDocument, commit, setSelection, setEditNode, setToast, dismissQuickstart,
+    openExistingSketch, canChangeDocument, commit, setSelection, setEditNode, setToast, dismissQuickstart, onCalibrated,
   } = params;
 
   const canvases = doc.canvases ?? [];
@@ -651,13 +732,35 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
     if (!commit(res.doc, true)) return false;
     hoverUvRef.current = null;
     setCalibrating(null);
+    const updatedCanvas = (res.doc.canvases ?? []).find(c => c.id === calibrating.canvasId);
+    if (updatedCanvas && onCalibrated) {
+      const plane = resolveCanvasPlaneForDoc(res.doc, updatedCanvas, constructionPlaneMap);
+      const hw = (updatedCanvas.widthPx * updatedCanvas.scale) / 2;
+      const hh = (updatedCanvas.heightPx * updatedCanvas.scale) / 2;
+      const corners: readonly [number, number][] = [
+        [updatedCanvas.offsetX - hw, updatedCanvas.offsetY - hh],
+        [updatedCanvas.offsetX + hw, updatedCanvas.offsetY - hh],
+        [updatedCanvas.offsetX + hw, updatedCanvas.offsetY + hh],
+        [updatedCanvas.offsetX - hw, updatedCanvas.offsetY + hh],
+      ];
+      const min: [number, number, number] = [Infinity, Infinity, Infinity];
+      const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+      for (const uv of corners) {
+        const w = canvasPlaneToWorld(plane, uv);
+        for (let a = 0; a < 3; a++) {
+          if (w[a] < min[a]) min[a] = w[a];
+          if (w[a] > max[a]) max[a] = w[a];
+        }
+      }
+      if (Number.isFinite(min[0])) onCalibrated({ min, max });
+    }
     setToast({
       title: 'Canvas calibrated',
       hint: `Rescaled ${res.previousDistanceMm.toFixed(2)} mm → ${res.targetDistanceMm.toFixed(2)} mm (×${res.scaleFactor.toFixed(4)}). Ctrl/⌘+Z undoes in 1 step.`,
       detail: '',
     });
     return true;
-  }, [calibrating, canChangeDocument, commit, docNow, setToast]);
+  }, [calibrating, canChangeDocument, commit, constructionPlaneMap, docNow, onCalibrated, setToast]);
 
   const tool = useMemo<ViewportTool | null>(() => {
     if (!calibrating) return null;

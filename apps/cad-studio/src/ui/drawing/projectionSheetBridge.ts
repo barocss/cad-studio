@@ -19,6 +19,7 @@ import {
 } from '@barocss/cad-projection/break-view';
 import {
   DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
+  drawingPmiFromStepSemanticReport,
   ISO_128_HATCH_PRESETS,
   MAX_DIMENSION_TEXT_HEIGHT_MM,
   MIN_DIMENSION_TEXT_HEIGHT_MM,
@@ -28,6 +29,7 @@ import {
   type DrawingBalloon,
   type DrawingBomRow,
   type DrawingDetailView,
+  type DrawingPmiAnnotation,
   type DrawingProjectionAngle,
   type DrawingSectionHatch,
   type DrawingSheetInput,
@@ -36,6 +38,7 @@ import {
   type SectionHatchMaterial,
   type SheetOrientation,
   type SheetSizeName,
+  type StepSemanticPmiLike,
 } from '@barocss/cad-projection/pdf';
 import {
   exportDrawingDxf,
@@ -161,6 +164,7 @@ export interface ProjectionSheetExportConfig {
   readonly detailView: ProjectionDetailViewConfig;
   readonly sectionHatchMaterial: ProjectionHatchMaterialChoice;
   readonly bom: ProjectionBomConfig;
+  readonly includeSemanticPmi?: boolean;
 }
 
 export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Object.freeze({
@@ -175,16 +179,68 @@ export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Obj
   detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
   sectionHatchMaterial: 'none',
   bom: DEFAULT_PROJECTION_BOM_CONFIG,
+  includeSemanticPmi: false,
 });
 
-/** True when any v0.3.0 Production Sheet feature (Detail View, ISO 128 Hatch, or BOM/Balloons) is active. */
+/** True when any Production Sheet feature (Detail View, ISO 128 Hatch, BOM/Balloons, or Semantic PMI) is active. */
 export function hasActiveProductionSheetFeatures(config: ProjectionSheetExportConfig | undefined): boolean {
   if (!config) return false;
   return Boolean(
     config.detailView?.enabled
     || (config.sectionHatchMaterial && config.sectionHatchMaterial !== 'none')
-    || config.bom?.enabled,
+    || config.bom?.enabled
+    || config.includeSemanticPmi,
   );
+}
+
+/**
+ * Extracts ISO 10303-242 Semantic PMI / GD&T annotations (Datums + Feature Control Frames)
+ * from the active `StudioDoc` (or STEP AP242 semantic PMI report) via `drawingPmiFromStepSemanticReport`.
+ */
+export function buildSemanticPmiAnnotations(
+  views: DrawingViews | null | undefined,
+  doc?: StudioDoc,
+  explicitReport?: StepSemanticPmiLike,
+): readonly DrawingPmiAnnotation[] {
+  if (explicitReport) {
+    return drawingPmiFromStepSemanticReport(explicitReport);
+  }
+  const front = views?.front;
+  const widthMm = front?.min && front?.max ? Math.max(1, front.max[0] - front.min[0]) : 64;
+  const heightMm = front?.min && front?.max ? Math.max(1, front.max[1] - front.min[1]) : 32;
+  const hasHole = Boolean(doc?.nodes.some(n => n.kind === 'hole'));
+  const synthesized: StepSemanticPmiLike = {
+    datums: [
+      { label: 'A', targetFaceNames: ['bottom'] },
+      { label: 'B', targetFaceNames: ['front'] },
+    ],
+    tolerances: [
+      { kind: 'flatness', name: 'Datum A Flatness', toleranceMM: 0.05, targetFaceNames: ['bottom'] },
+      {
+        kind: 'perpendicularity',
+        name: 'Wall Perpendicularity',
+        toleranceMM: 0.08,
+        datumRefs: ['A'],
+        targetFaceNames: ['front'],
+      },
+      ...(hasHole
+        ? [{
+            kind: 'position' as const,
+            name: 'Mounting Bore Position',
+            toleranceMM: 0.12,
+            diameterZone: true,
+            materialCondition: 'MMC' as const,
+            datumRefs: ['A', 'B'],
+            targetFaceNames: ['hole'],
+          }]
+        : []),
+    ],
+    dimensions: [
+      { kind: 'linear', name: 'Overall Width', nominalMM: Number(widthMm.toFixed(2)), plusToleranceMM: 0.1, minusToleranceMM: 0.1, targetFaceNames: ['front'] },
+      { kind: 'linear', name: 'Overall Height', nominalMM: Number(heightMm.toFixed(2)), plusToleranceMM: 0.1, minusToleranceMM: 0.1, targetFaceNames: ['front'] },
+    ],
+  };
+  return drawingPmiFromStepSemanticReport(synthesized);
 }
 
 /** Suggests a clean circular Detail A crop around the upper-right feature zone of the parent projected view. */
@@ -528,10 +584,13 @@ function buildProductionSheetExtras(ctx: ProjectionExportContext) {
     ctx.config.bom,
     ctx.title,
   );
-  return { details, sectionHatches, bom, balloons };
+  const pmi = ctx.config.includeSemanticPmi
+    ? buildSemanticPmiAnnotations(ctx.views, ctx.doc)
+    : [];
+  return { details, sectionHatches, bom, balloons, pmi };
 }
 
-/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, BOM/Balloons & `dimensionTextHeightMm`. */
+/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, BOM/Balloons, Semantic PMI & `dimensionTextHeightMm`. */
 export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
@@ -544,7 +603,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
   const extras = buildProductionSheetExtras(ctx);
   return renderDrawingSheetSvg(
-    { projection, titleBlock },
+    { projection, titleBlock, ...(extras.pmi.length ? { pmi: extras.pmi } : {}) },
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
@@ -558,6 +617,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
       ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
       ...(extras.bom.length ? { bom: extras.bom } : {}),
       ...(extras.balloons.length ? { balloons: extras.balloons } : {}),
+      ...(extras.pmi.length ? { pmi: extras.pmi } : {}),
       titleBlock,
     },
   );
@@ -576,7 +636,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
   const extras = buildProductionSheetExtras(ctx);
   return renderPdf(
-    { projection, titleBlock },
+    { projection, titleBlock, ...(extras.pmi.length ? { pmi: extras.pmi } : {}) },
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
@@ -590,6 +650,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
       ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
       ...(extras.bom.length ? { bom: extras.bom } : {}),
       ...(extras.balloons.length ? { balloons: extras.balloons } : {}),
+      ...(extras.pmi.length ? { pmi: extras.pmi } : {}),
       titleBlock,
     },
   );

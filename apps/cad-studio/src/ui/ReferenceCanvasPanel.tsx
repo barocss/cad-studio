@@ -3,6 +3,7 @@ import type { CanvasTraceChannelSummary, ReferenceCanvasesController } from '../
 import { Icon } from './atoms';
 
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
@@ -428,6 +429,15 @@ export function ReferenceCanvasPanel({
                 onChange={e => updateTraceOptions({ includeHoles: e.target.checked })}
               />
               <span>Include holes</span>
+            </label>
+            <label className="inline-flex items-center gap-1.5">
+              <Checkbox
+                aria-label="Arc and circle fit for traced holes"
+                data-trace-fit-circles="true"
+                checked={traceSession.options.fitCircles}
+                onCheckedChange={checked => updateTraceOptions({ fitCircles: checked })}
+              />
+              <span>Arc / Circle fit</span>
             </label>
           </div>
 

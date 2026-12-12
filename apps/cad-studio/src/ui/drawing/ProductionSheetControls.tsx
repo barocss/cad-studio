@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { SDK_ASSEMBLY_BOM_MODES } from '../../assembly/sdkAssemblyBridge';
 import {
+  buildSemanticPmiAnnotations,
   hasActiveProductionSheetFeatures,
   PROJECTION_DETAIL_SCALES,
   PROJECTION_HATCH_MATERIALS,
@@ -176,6 +177,41 @@ export function ProductionSheetControls({
             ))}
           </NativeSelect>
         </label>
+      )}
+
+      {/* 4. ISO 10303-242 Semantic PMI / GD&T Feature Control Frames */}
+      <div className="flex items-center justify-between gap-1.5">
+        <span className="text-[11px] text-foreground">Semantic PMI (AP242)</span>
+        <Button
+          type="button"
+          size="xs"
+          variant={config.includeSemanticPmi ? 'default' : 'outline'}
+          aria-pressed={Boolean(config.includeSemanticPmi)}
+          aria-label="Include Semantic PMI in PDF and SVG drawing export"
+          data-prod-pmi-toggle="true"
+          disabled={!views}
+          onClick={() => onChange({ ...config, includeSemanticPmi: !config.includeSemanticPmi })}
+        >
+          {config.includeSemanticPmi ? 'Include Semantic PMI' : 'Include PMI'}
+        </Button>
+      </div>
+
+      {config.includeSemanticPmi && views && (
+        <div
+          className="flex flex-wrap items-center gap-1 rounded border border-border/60 bg-muted/20 px-1.5 py-1"
+          data-prod-pmi-badges="true"
+          aria-label="Active Semantic PMI GD&T Badges"
+        >
+          {buildSemanticPmiAnnotations(views).slice(0, 5).map((ann, idx) => (
+            <Badge key={`${ann.kind}-${idx}`} variant="outline" className="font-mono text-[9px]">
+              {ann.kind === 'datum'
+                ? `Datum [${ann.label}]`
+                : ann.kind === 'gdt'
+                  ? `${ann.gdtKind.slice(0, 4).toUpperCase()} ${ann.toleranceMM}mm${ann.datumRefs?.length ? ` | ${ann.datumRefs.join('|')}` : ''}`
+                  : `${ann.nominalMM}±${ann.plusToleranceMM ?? 0}`}
+            </Badge>
+          ))}
+        </div>
       )}
 
       {active && (onExportPdf || onExportDxf) && (
