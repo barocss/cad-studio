@@ -33,6 +33,7 @@ import { closedSplineOf, splineHandleGeometry } from './splineHandles';
 import { orthographicSketchScale, projectSketchCircle, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import { projectedBezier } from './projectedBezier';
 import type { SketchLengthLabelLayout } from './sketchLengthLabelLayout';
+import { collectSketchRegions, computeDissolvedSharedWalls, computeVertexCornerHandles } from '../sketch/vectorNetworkSketch';
 
 function coversSegment(box: ScreenBox, a: readonly number[], b: readonly number[]): boolean {
   let lo = 0, hi = 1;
@@ -226,6 +227,68 @@ export function drawSketchOverlay({
       for (const [k, q] of [d.points[0], d.points[d.points.length - 1]].entries()) { const p = P(q[0], q[1]); items.push(<circle key={'de' + i + '.' + k} cx={p[0]} cy={p[1]} r={3} className="sk-end" />); }
     } else items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
   });
+  // #65 Figma-style Paint Bucket active regions hatching + dissolved internal walls preview
+  if (sk.selectedRegionIds?.length) {
+    const allShapes = [...(sk.done ?? []), ...(shape ? [shape] : [])];
+    const regions = collectSketchRegions(allShapes);
+    const activeSet = new Set(sk.selectedRegionIds);
+    for (const region of regions) {
+      if (!activeSet.has(region.id)) continue;
+      const pts = region.ring.map(q => {
+        const pt = P(q[0], q[1]);
+        return pt[0] + "," + pt[1];
+      }).join(" ");
+      const c = P(region.centroid[0], region.centroid[1]);
+      items.push(
+        <g key={"vn-region-" + region.id} data-sketch-region-fill={region.id} pointerEvents="none">
+          <polygon points={pts} fill="rgba(59, 130, 246, 0.18)" stroke="rgba(59, 130, 246, 0.75)" strokeWidth={1.5} />
+          <text x={c[0]} y={c[1] + 4} textAnchor="middle" className="dim-text">{Math.round(region.area)} mm²</text>
+        </g>,
+      );
+    }
+    const walls = computeDissolvedSharedWalls(regions, sk.selectedRegionIds);
+    walls.forEach(([a, b], wi) => {
+      const pa = P(a[0], a[1]);
+      const pb = P(b[0], b[1]);
+      items.push(
+        <line
+          key={"vn-dissolved-" + wi}
+          data-dissolved-wall={String(wi)}
+          x1={pa[0]}
+          y1={pa[1]}
+          x2={pb[0]}
+          y2={pb[1]}
+          stroke="rgba(59, 130, 246, 0.55)"
+          strokeWidth={1.5}
+          strokeDasharray="4 4"
+          pointerEvents="none"
+        />,
+      );
+    });
+  }
+  // #65 Per-vertex Figma-style inner circular corner-radius handles
+  if (picking && shape?.kind === "polygon" && shape.closed && sk.picked?.length) {
+    const pickedVerts = sk.picked.filter(pk => pk.kind === "point" && !pk.done).map(pk => pk.i);
+    if (pickedVerts.length > 0) {
+      const handles = computeVertexCornerHandles(shape, pickedVerts);
+      for (const hd of handles) {
+        const hp = P(hd.handlePosition[0], hd.handlePosition[1]);
+        items.push(
+          <circle
+            key={"vn-corner-" + hd.vertexIndex}
+            data-vertex-corner-handle={String(hd.vertexIndex)}
+            cx={hp[0]}
+            cy={hp[1]}
+            r={4.5}
+            fill="rgba(59, 130, 246, 0.2)"
+            stroke="#3b82f6"
+            strokeWidth={1.5}
+            pointerEvents="none"
+          />,
+        );
+      }
+    }
+  }
   // B1: the band's derived outline (solid, no handles), then the shapes the Band tool has picked and the one under the pointer.
   if (sk.band) {
     if (!bandCache.current || bandCache.current.done !== sk.done || bandCache.current.shape !== sk.shape || bandCache.current.band !== sk.band) bandCache.current = { done: sk.done, shape: sk.shape, band: sk.band, res: liveBand(sk) };
