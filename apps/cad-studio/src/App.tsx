@@ -459,11 +459,11 @@ function StudioShell() {
   const openAgentMcpSetup = useCallback(() => setAgentMcpSetupOpen(true), []);
   const prevPreviewMode = useRef(previewMode);
   useEffect(() => {
-    if (prevPreviewMode.current === 'none' && previewMode !== 'none') {
+    if (prevPreviewMode.current === 'none' && previewMode !== 'none' && showCompactPreview) {
       setDockTab('display');
     }
     prevPreviewMode.current = previewMode;
-  }, [previewMode]);
+  }, [previewMode, showCompactPreview]);
 
   const hasDedicatedInspectorSurface =
     (dockDocked && !layout.dockCollapsed && !!hud) ||

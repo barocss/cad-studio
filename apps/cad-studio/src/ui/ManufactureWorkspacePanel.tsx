@@ -1,5 +1,5 @@
 import { useState, type ComponentProps } from 'react';
-import { commands, type Command, type Ctx } from '@barocss/cad-model/app';
+import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ThreeMfObjectsMode } from '@barocss/cad-model/mfg';
@@ -67,6 +67,10 @@ export interface ManufactureWorkspacePanelProps {
     onMapKind(kind: MapKind | 'parting' | 'halves' | null): void;
     hasPull: boolean;
   };
+  onFocusFinding?: (
+    selection: Selection,
+    bounds?: { readonly min: [number, number, number]; readonly max: [number, number, number] },
+  ) => void;
 }
 
 const findCmd = (id: string) => commands.find(c => c.id === id);
@@ -123,6 +127,7 @@ export function ManufactureWorkspacePanel({
   sheet,
   frame,
   mould,
+  onFocusFinding,
 }: ManufactureWorkspacePanelProps) {
   const [costQuote, setCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   return (
@@ -279,6 +284,7 @@ export function ManufactureWorkspacePanel({
           bodies={bodies}
           quote={costQuote}
           onQuoteChange={patch => setCostQuote(prev => ({ ...prev, ...patch }))}
+          onFocusFinding={onFocusFinding}
         />
       )}
 

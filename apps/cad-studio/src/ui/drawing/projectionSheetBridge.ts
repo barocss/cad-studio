@@ -7,7 +7,9 @@
  * (`VISIBLE`, `HIDDEN`, `CENTER`, `DIM`, `SECTION_HATCH`, `BORDER`) in Sheet or 1:1 CNC Model mode.
  */
 import type { DxfUnits, DxfVersion } from '@barocss/cad';
+import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { DrawingSettings, DrawingViews, SheetViewId } from '@barocss/cad-model/drawing';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { renderDrawingSheetSvg, renderSvg } from '@barocss/cad-projection';
 import {
@@ -17,15 +19,21 @@ import {
 } from '@barocss/cad-projection/break-view';
 import {
   DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
+  ISO_128_HATCH_PRESETS,
   MAX_DIMENSION_TEXT_HEIGHT_MM,
   MIN_DIMENSION_TEXT_HEIGHT_MM,
   renderPdf,
   resolveDimensionTextHeightMm,
   SHEET_SIZES_MM,
+  type DrawingBalloon,
+  type DrawingBomRow,
+  type DrawingDetailView,
   type DrawingProjectionAngle,
+  type DrawingSectionHatch,
   type DrawingSheetInput,
   type DrawingTitleBlock,
   type PdfRenderResult,
+  type SectionHatchMaterial,
   type SheetOrientation,
   type SheetSizeName,
 } from '@barocss/cad-projection/pdf';
@@ -34,6 +42,10 @@ import {
   type DxfDrawingExportResult,
   type DxfDrawingMode,
 } from '@barocss/cad-projection/dxf';
+import {
+  drawingBomRowsFromAssemblyReport,
+  evaluateStudioSdkAssembly,
+} from '../../assembly/sdkAssemblyBridge';
 
 export const PROJECTION_SHEET_SIZE_OPTIONS = Object.freeze([
   Object.freeze({ id: 'A4' as SheetSizeName, label: 'A4 (297×210 mm)' }),
@@ -93,6 +105,50 @@ export const DIMENSION_TEXT_HEIGHT_BOUNDS = Object.freeze({
   default: DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
 });
 
+export const PROJECTION_HATCH_MATERIALS = Object.freeze([
+  Object.freeze({ id: 'none' as const, label: 'Off' }),
+  Object.freeze({ id: 'steel' as SectionHatchMaterial, label: 'Steel (ISO 128 · 45°)' }),
+  Object.freeze({ id: 'aluminum' as SectionHatchMaterial, label: 'Aluminum (Paired 45°)' }),
+  Object.freeze({ id: 'plastic' as SectionHatchMaterial, label: 'Plastic (Cross 45°/-45°)' }),
+  Object.freeze({ id: 'brass' as SectionHatchMaterial, label: 'Brass (Alt Solid/Dashed)' }),
+] as const);
+
+export type ProjectionHatchMaterialChoice = 'none' | SectionHatchMaterial;
+
+export const PROJECTION_DETAIL_SCALES = Object.freeze([2, 3, 4] as const);
+
+export interface ProjectionDetailViewConfig {
+  readonly enabled: boolean;
+  readonly id: string;
+  readonly parentId: SheetViewId;
+  readonly scale: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly radius: number;
+}
+
+export const DEFAULT_PROJECTION_DETAIL_VIEW: ProjectionDetailViewConfig = Object.freeze({
+  enabled: false,
+  id: 'A',
+  parentId: 'front',
+  scale: 2,
+  cx: 0,
+  cy: 0,
+  radius: 12,
+});
+
+export interface ProjectionBomConfig {
+  readonly enabled: boolean;
+  readonly showBalloons: boolean;
+  readonly mode: AssemblyBomMode;
+}
+
+export const DEFAULT_PROJECTION_BOM_CONFIG: ProjectionBomConfig = Object.freeze({
+  enabled: false,
+  showBalloons: true,
+  mode: 'per-parent',
+});
+
 export interface ProjectionSheetExportConfig {
   readonly sheetSize: SheetSizeName;
   readonly orientation: SheetOrientation;
@@ -102,6 +158,9 @@ export interface ProjectionSheetExportConfig {
   readonly fills: boolean;
   readonly dimensionTextHeightMm: number;
   readonly breakView: ProjectionBreakViewConfig;
+  readonly detailView: ProjectionDetailViewConfig;
+  readonly sectionHatchMaterial: ProjectionHatchMaterialChoice;
+  readonly bom: ProjectionBomConfig;
 }
 
 export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Object.freeze({
@@ -113,7 +172,142 @@ export const DEFAULT_PROJECTION_EXPORT_CONFIG: ProjectionSheetExportConfig = Obj
   fills: false,
   dimensionTextHeightMm: DEFAULT_DIMENSION_TEXT_HEIGHT_MM,
   breakView: DEFAULT_PROJECTION_BREAK_VIEW,
+  detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
+  sectionHatchMaterial: 'none',
+  bom: DEFAULT_PROJECTION_BOM_CONFIG,
 });
+
+/** True when any v0.3.0 Production Sheet feature (Detail View, ISO 128 Hatch, or BOM/Balloons) is active. */
+export function hasActiveProductionSheetFeatures(config: ProjectionSheetExportConfig | undefined): boolean {
+  if (!config) return false;
+  return Boolean(
+    config.detailView?.enabled
+    || (config.sectionHatchMaterial && config.sectionHatchMaterial !== 'none')
+    || config.bom?.enabled,
+  );
+}
+
+/** Suggests a clean circular Detail A crop around the upper-right feature zone of the parent projected view. */
+export function suggestDetailViewRegion(
+  views: DrawingViews | null | undefined,
+  parentId: SheetViewId = 'front',
+): { readonly cx: number; readonly cy: number; readonly radius: number } {
+  const proj = views?.[parentId] ?? views?.front;
+  if (!proj?.min || !proj?.max) return { cx: 0, cy: 0, radius: 10 };
+  const w = proj.max[0] - proj.min[0];
+  const h = proj.max[1] - proj.min[1];
+  const roundHalf = (v: number) => Math.round(v * 2) / 2;
+  const cx = roundHalf(proj.min[0] + w * 0.72);
+  const cy = roundHalf(proj.min[1] + h * 0.65);
+  const radius = Math.max(2, roundHalf(Math.min(w, h) * 0.28));
+  return { cx, cy, radius };
+}
+
+/** Builds an ISO 128 section hatch overlay covering the front projected view profile (using `ISO_128_HATCH_PRESETS`). */
+export function buildProjectionSectionHatches(
+  views: DrawingViews,
+  material: ProjectionHatchMaterialChoice | undefined,
+): readonly DrawingSectionHatch[] {
+  if (!material || material === 'none') return [];
+  const proj = views.front ?? views.top ?? views.right;
+  if (!proj?.min || !proj?.max) return [];
+  const preset = ISO_128_HATCH_PRESETS[material] ?? ISO_128_HATCH_PRESETS.steel;
+  const [minX, minY] = proj.min;
+  const [maxX, maxY] = proj.max;
+  if (!(maxX > minX) || !(maxY > minY)) return [];
+  const insetX = Math.min((maxX - minX) * 0.08, 2);
+  const insetY = Math.min((maxY - minY) * 0.08, 2);
+  const outer: readonly (readonly [number, number])[] = [
+    [minX + insetX, minY + insetY],
+    [maxX - insetX, minY + insetY],
+    [maxX - insetX, maxY - insetY],
+    [minX + insetX, maxY - insetY],
+  ];
+  return [
+    {
+      viewId: 'front',
+      loops: [outer],
+      material,
+      angleDeg: preset.angleDeg,
+      spacingMm: preset.spacingMm,
+    },
+  ];
+}
+
+/** Builds deterministic `DrawingDetailView[]` when the Production Detail A view is enabled. */
+export function buildProjectionDetails(
+  views: DrawingViews,
+  detail: ProjectionDetailViewConfig | undefined,
+): readonly DrawingDetailView[] {
+  if (!detail?.enabled) return [];
+  const parentId = views[detail.parentId] ? detail.parentId : 'front';
+  const radius = detail.radius > 0.5 ? detail.radius : suggestDetailViewRegion(views, parentId).radius;
+  const scale = detail.scale > 1 ? detail.scale : 2;
+  return [
+    {
+      id: detail.id || 'A',
+      parentId,
+      region: { shape: 'circle', center: [detail.cx, detail.cy], radius },
+      scale,
+      label: `DETAIL ${detail.id || 'A'} · ${scale}:1`,
+    },
+  ];
+}
+
+/** Builds ISO/ANSI Parts List (`DrawingBomRow[]`) & automatic circular `DrawingBalloon[]` callouts (`#30863` per-parent mode supported). */
+export function buildProjectionBomAndBalloons(
+  views: DrawingViews,
+  doc: StudioDoc | undefined,
+  bodies: readonly BodyResult[] | undefined,
+  bomConfig: ProjectionBomConfig | undefined,
+  fallbackTitle: string,
+): { readonly bom: readonly DrawingBomRow[]; readonly balloons: readonly DrawingBalloon[] } {
+  if (!bomConfig?.enabled) return { bom: [], balloons: [] };
+
+  let bom: readonly DrawingBomRow[] = [];
+  if (doc) {
+    const evalAsm = evaluateStudioSdkAssembly(doc, bodies ?? [], {
+      assemblyName: fallbackTitle,
+      bomMode: bomConfig.mode,
+    });
+    if (evalAsm && evalAsm.bom.rows.length > 0) {
+      bom = drawingBomRowsFromAssemblyReport(evalAsm.bom);
+    }
+  }
+  if (bom.length === 0) {
+    const count = Math.max(1, bodies?.length ?? 1);
+    const totalMass = totalDrawingMassGrams(bodies);
+    bom = Array.from({ length: count }, (_, i) => ({
+      item: String(i + 1),
+      itemNumber: String(i + 1),
+      partNumber: `PART-${String(i + 1).padStart(2, '0')}`,
+      description: count > 1 ? `${fallbackTitle} #${i + 1}` : fallbackTitle,
+      name: count > 1 ? `${fallbackTitle} #${i + 1}` : fallbackTitle,
+      material: doc?.drawing?.titleBlock?.material || 'Aluminum 6061',
+      quantity: 1,
+      perParentQuantity: 1,
+      ...(totalMass !== undefined ? { massGrams: Math.round((totalMass / count) * 10) / 10 } : {}),
+    }));
+  }
+
+  if (!bomConfig.showBalloons) return { bom, balloons: [] };
+  const proj = views.front ?? views.top ?? views.right;
+  if (!proj?.min || !proj?.max) return { bom, balloons: [] };
+  const [minX, minY] = proj.min;
+  const [maxX, maxY] = proj.max;
+  const spanX = Math.max(1, maxX - minX);
+  const spanY = Math.max(1, maxY - minY);
+  const balloons: DrawingBalloon[] = bom.slice(0, 8).map((row, idx) => {
+    const t = bom.length <= 1 ? 0.5 : (idx + 0.5) / Math.min(bom.length, 8);
+    return {
+      item: row.item ?? row.itemNumber ?? String(idx + 1),
+      viewId: 'front',
+      anchor: [minX + spanX * (0.2 + 0.6 * t), minY + spanY * (idx % 2 === 0 ? 0.72 : 0.35)],
+      terminator: 'dot',
+    };
+  });
+  return { bom, balloons };
+}
 
 /** Clamp user-entered dimension text height cleanly to ISO/ASME bounds `[1, 50]` mm. */
 export function clampDimensionTextHeightMm(value: number): number {
@@ -320,9 +514,24 @@ export interface ProjectionExportContext {
   readonly scaleLabel?: string;
   readonly massGrams?: number;
   readonly sheetLabel?: string;
+  readonly doc?: StudioDoc;
+  readonly bodies?: readonly BodyResult[];
 }
 
-/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) applying both Break View & `dimensionTextHeightMm`. */
+function buildProductionSheetExtras(ctx: ProjectionExportContext) {
+  const details = buildProjectionDetails(ctx.views, ctx.config.detailView);
+  const sectionHatches = buildProjectionSectionHatches(ctx.views, ctx.config.sectionHatchMaterial);
+  const { bom, balloons } = buildProjectionBomAndBalloons(
+    ctx.views,
+    ctx.doc,
+    ctx.bodies,
+    ctx.config.bom,
+    ctx.title,
+  );
+  return { details, sectionHatches, bom, balloons };
+}
+
+/** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, BOM/Balloons & `dimensionTextHeightMm`. */
 export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
@@ -333,6 +542,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
     sheetLabel: ctx.sheetLabel,
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
+  const extras = buildProductionSheetExtras(ctx);
   return renderDrawingSheetSvg(
     { projection, titleBlock },
     {
@@ -342,13 +552,18 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
       projectionAngle,
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
+      fills: ctx.config.fills,
       dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      ...(extras.details.length ? { details: extras.details } : {}),
+      ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
+      ...(extras.bom.length ? { bom: extras.bom } : {}),
+      ...(extras.balloons.length ? { balloons: extras.balloons } : {}),
       titleBlock,
     },
   );
 }
 
-/** Exports an ISO/ANSI pure-TS Vector PDF 1.4 engineering sheet via `@barocss/cad-projection/pdf`. */
+/** Exports an ISO/ANSI pure-TS Vector PDF 1.4 engineering sheet via `@barocss/cad-projection/pdf` (1:1 parity with live SVG & DXF). */
 export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRenderResult {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
@@ -359,6 +574,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
     sheetLabel: ctx.sheetLabel,
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
+  const extras = buildProductionSheetExtras(ctx);
   return renderPdf(
     { projection, titleBlock },
     {
@@ -370,6 +586,10 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
       autoCenterlines: ctx.config.autoCenterlines,
       fills: ctx.config.fills,
       dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      ...(extras.details.length ? { details: extras.details } : {}),
+      ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
+      ...(extras.bom.length ? { bom: extras.bom } : {}),
+      ...(extras.balloons.length ? { balloons: extras.balloons } : {}),
       titleBlock,
     },
   );
@@ -398,6 +618,7 @@ export function exportProjectionLayeredDxf(
     sheetLabel: ctx.sheetLabel,
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
+  const extras = buildProductionSheetExtras(ctx);
   return exportDrawingDxf(
     { projection, titleBlock },
     {
@@ -411,6 +632,10 @@ export function exportProjectionLayeredDxf(
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
       dimensionTextHeightMm: clampDimensionTextHeightMm(ctx.config.dimensionTextHeightMm),
+      ...(ctx.config.dxfMode === 'sheet' && extras.details.length ? { details: extras.details } : {}),
+      ...(extras.sectionHatches.length ? { sectionHatches: extras.sectionHatches } : {}),
+      ...(ctx.config.dxfMode === 'sheet' && extras.bom.length ? { bom: extras.bom } : {}),
+      ...(ctx.config.dxfMode === 'sheet' && extras.balloons.length ? { balloons: extras.balloons } : {}),
       titleBlock: ctx.config.dxfMode === 'sheet' ? titleBlock : false,
     },
   );

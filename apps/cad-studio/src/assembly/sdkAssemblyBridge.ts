@@ -1,0 +1,226 @@
+/**
+ * Bridge from Studio's active `StudioDoc` (root solid bodies and/or placed assembly instances)
+ * to `@barocss/cad/assembly` (`createAssembly`, `solveAssembly`, `checkAssemblyInterference`,
+ * `measureMinClearance`, `generateAssemblyBom` `indented | flat | per-parent`,
+ * `computeExplodedTransforms`, and `exportSolvedAssemblyStep`).
+ */
+import type { Brep } from '@barocss/cad';
+import {
+  checkAssemblyInterference,
+  computeExplodedTransforms,
+  createAssembly,
+  exportSolvedAssemblyStep,
+  generateAssemblyBom,
+  measureMinClearance,
+  solveAssembly,
+  type Assembly,
+  type AssemblyBomMode,
+  type AssemblyBomReport,
+  type AssemblyClearanceSummary,
+  type AssemblyInterferenceSummary,
+  type AssemblySolveResult,
+  type ExplodedAssemblyResult,
+} from '@barocss/cad/assembly';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { snapshotOf, type BodyResult } from '@barocss/cad-model/engine';
+import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
+
+type StudioInstance = NonNullable<StudioDoc['instances']>[number];
+
+export const SDK_ASSEMBLY_BOM_MODES: readonly { readonly id: AssemblyBomMode; readonly label: string }[] = Object.freeze([
+  Object.freeze({ id: 'per-parent', label: 'Per-Parent (#30863)' }),
+  Object.freeze({ id: 'flat', label: 'Flat Rollup' }),
+  Object.freeze({ id: 'indented', label: 'Indented Tree' }),
+]);
+
+export interface SdkAssemblyPartMapping {
+  readonly partId: string;
+  readonly bodyIndex?: number;
+  readonly instanceId?: string;
+}
+
+export interface StudioSdkAssemblyEvaluation {
+  readonly solved: AssemblySolveResult;
+  readonly interference: AssemblyInterferenceSummary;
+  readonly clearance: AssemblyClearanceSummary;
+  readonly bom: AssemblyBomReport;
+  readonly exploded: ExplodedAssemblyResult;
+  readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping>;
+}
+
+const DEFAULT_DENSITY_KG_M3 = 2700;
+
+function extractBrepsFromDoc(doc: StudioDoc): readonly { readonly id: string; readonly brep: Brep }[] {
+  try {
+    const snap = snapshotOf(doc);
+    const out: { id: string; brep: Brep }[] = [];
+    for (let i = 0; i < snap.outputs.length; i++) {
+      const item = snap.outputs[i];
+      if (item.brep) {
+        out.push({ id: item.feature || `body_${i + 1}`, brep: item.brep });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+function addInstanceToAssembly(
+  target: Assembly,
+  inst: StudioInstance,
+  mappings: Map<string, SdkAssemblyPartMapping>,
+  parentPrefix: string,
+): number {
+  const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
+  const scopedPath = parentPrefix ? `${parentPrefix}/${safeId}` : safeId;
+  const pos: [number, number, number] = [
+    inst.position?.[0] ?? 0,
+    inst.position?.[1] ?? 0,
+    inst.position?.[2] ?? 0,
+  ];
+  const rotDeg: [number, number, number] = [
+    inst.rotation?.[0] ?? 0,
+    inst.rotation?.[1] ?? 0,
+    inst.rotation?.[2] ?? 0,
+  ];
+  const childInstances = inst.doc.instances ?? [];
+  const childBreps = extractBrepsFromDoc(inst.doc);
+
+  if (childInstances.length > 0 || childBreps.length > 1) {
+    const sub = createAssembly(inst.name || safeId);
+    let count = 0;
+    for (let i = 0; i < childBreps.length; i++) {
+      const partId = `${safeId}_b${i + 1}`;
+      sub.addPart(partId, childBreps[i].brep, {
+        name: childBreps.length > 1 ? `${inst.name || safeId} #${i + 1}` : (inst.name || safeId),
+        partNumber: inst.doc.drawing?.titleBlock?.number || partId.toUpperCase(),
+        material: inst.doc.drawing?.titleBlock?.material || 'Aluminum 6061',
+        density: DEFAULT_DENSITY_KG_M3,
+        fixed: Boolean(inst.grounded),
+      });
+      mappings.set(`${scopedPath}/${partId}`, { partId: `${scopedPath}/${partId}`, instanceId: inst.id });
+      count++;
+    }
+    for (const nested of childInstances) {
+      count += addInstanceToAssembly(sub, nested, mappings, scopedPath);
+    }
+    if (count > 0) {
+      target.addSubassembly(safeId, sub, {
+        name: inst.name || safeId,
+        partNumber: `SUB-${safeId.toUpperCase()}`,
+        transform: { position: pos, rotationDeg: rotDeg },
+        fixed: Boolean(inst.grounded),
+      });
+    }
+    return count;
+  }
+
+  if (childBreps.length === 1) {
+    target.addPart(safeId, childBreps[0].brep, {
+      name: inst.name || safeId,
+      partNumber: inst.doc.drawing?.titleBlock?.number || (inst.name || safeId).toUpperCase().replace(/\s+/g, '-'),
+      material: inst.doc.drawing?.titleBlock?.material || 'Aluminum 6061',
+      density: DEFAULT_DENSITY_KG_M3,
+      transform: { position: pos, rotationDeg: rotDeg },
+      fixed: Boolean(inst.grounded),
+    });
+    mappings.set(scopedPath, { partId: scopedPath, instanceId: inst.id });
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Builds and solves a `@barocss/cad/assembly` `Assembly` from Studio's active document
+ * (supporting both multi-body solid parts and hierarchical placed `doc.instances`).
+ */
+export function buildAndSolveStudioSdkAssembly(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  assemblyName = 'Studio Assembly',
+): { readonly solved: AssemblySolveResult; readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping> } | null {
+  const asm = createAssembly(assemblyName);
+  const mappings = new Map<string, SdkAssemblyPartMapping>();
+  let totalAdded = 0;
+
+  const rootBreps = extractBrepsFromDoc(doc);
+  for (let i = 0; i < rootBreps.length; i++) {
+    const partId = `body_${i + 1}`;
+    const body = bodies[i];
+    const displayName = (body?.key && doc.bodies?.[body.key]?.name) || `Body ${i + 1}`;
+    asm.addPart(partId, rootBreps[i].brep, {
+      name: displayName,
+      partNumber: doc.drawing?.titleBlock?.number
+        ? (rootBreps.length > 1 ? `${doc.drawing.titleBlock.number}-${i + 1}` : doc.drawing.titleBlock.number)
+        : `PART-${String(i + 1).padStart(2, '0')}`,
+      material: doc.drawing?.titleBlock?.material || 'Aluminum 6061',
+      density: DEFAULT_DENSITY_KG_M3,
+      fixed: i === 0,
+    });
+    mappings.set(partId, { partId, bodyIndex: i });
+    totalAdded++;
+  }
+
+  for (const inst of doc.instances ?? []) {
+    totalAdded += addInstanceToAssembly(asm, inst, mappings, '');
+  }
+
+  if (totalAdded === 0) return null;
+  const solved = solveAssembly(asm);
+  return { solved, partMappings: mappings };
+}
+
+/**
+ * Evaluates full `@barocss/cad/assembly` interference, minimum clearance, `#30863` BOM rollup,
+ * and deterministic exploded transforms for Studio's Assemble / BOM inspector panels.
+ */
+export function evaluateStudioSdkAssembly(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  options: {
+    readonly assemblyName?: string;
+    readonly bomMode?: AssemblyBomMode;
+    readonly explodeScale?: number;
+  } = {},
+): StudioSdkAssemblyEvaluation | null {
+  try {
+    const built = buildAndSolveStudioSdkAssembly(doc, bodies, options.assemblyName);
+    if (!built) return null;
+    const { solved, partMappings } = built;
+    const interference = checkAssemblyInterference(solved, { computeExactVolume: true });
+    const clearance = measureMinClearance(solved);
+    const bom = generateAssemblyBom(solved, { mode: options.bomMode ?? 'per-parent' });
+    const explodeScale = Math.max(0, Math.min(3, options.explodeScale ?? 0));
+    const exploded = computeExplodedTransforms(solved, { scale: explodeScale, anchorFixed: true });
+    return { solved, interference, clearance, bom, exploded, partMappings };
+  } catch {
+    return null;
+  }
+}
+
+/** Exports the active Studio assembly (assembled or exploded) as multi-level STEP AP242. */
+export function exportStudioSdkAssemblyStep(
+  evaluation: StudioSdkAssemblyEvaluation,
+  options: { readonly exploded?: boolean } = {},
+): string {
+  return exportSolvedAssemblyStep(evaluation.solved, {
+    schema: 'AP242',
+    ...(options.exploded ? { exploded: evaluation.exploded } : {}),
+  });
+}
+
+/** Converts a `@barocss/cad/assembly` `AssemblyBomReport` directly into `@barocss/cad-projection` `DrawingBomRow[]`. */
+export function drawingBomRowsFromAssemblyReport(report: AssemblyBomReport): readonly DrawingBomRow[] {
+  return report.rows.map((row, idx) => ({
+    item: row.itemNumber || String(idx + 1),
+    itemNumber: row.itemNumber || String(idx + 1),
+    partNumber: row.partNumber,
+    description: row.name,
+    name: row.name,
+    material: row.material,
+    quantity: row.quantity,
+    perParentQuantity: row.perParentQuantity,
+    massGrams: Math.round(row.totalMassKg * 1000 * 10) / 10,
+  }));
+}

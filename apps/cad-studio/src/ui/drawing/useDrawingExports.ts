@@ -241,6 +241,8 @@ export function useDrawingExports({
         scaleLabel: layout ? scaleLabel(layout.scale) : undefined,
         massGrams,
         sheetLabel: sheetLabelText,
+        doc: model,
+        bodies: sheetPipeline.bodies,
       });
       downloadBytes(result.bytes, `${fileName}-${projectionConfig.sheetSize.toLowerCase()}.pdf`, 'application/pdf');
       setProjectionExportStats(formatProjectionPdfSummary(result, projectionConfig.sheetSize));
@@ -266,6 +268,8 @@ export function useDrawingExports({
         scaleLabel: layout ? scaleLabel(layout.scale) : undefined,
         massGrams,
         sheetLabel: sheetLabelText,
+        doc: model,
+        bodies: sheetPipeline.bodies,
       });
       const modeTag = projectionConfig.dxfMode === 'model' ? '1to1-model' : projectionConfig.sheetSize.toLowerCase();
       downloadBytes(result.bytes, `${fileName}-${modeTag}.dxf`, 'image/vnd.dxf');
