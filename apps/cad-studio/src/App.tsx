@@ -27,6 +27,7 @@ import { NamedSectionViews } from './ui/NamedSectionViews';
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
+import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
 import { TooltipLayer } from './ui/Tooltip';
 import './ui/workspace-ia.css';
 import { SceneViewport } from './viewport/SceneViewport';
@@ -562,6 +563,7 @@ function StudioShell() {
           workspace={{
             active: workspace,
             sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
+            sketchDof: sketch ? computeRibbonSketchDofSummary(sketch) : null,
             rendering,
             drawing,
             sketchButton: sketchModeButton,
