@@ -32,13 +32,16 @@ import {
   loadAndRegisterStudioPlugin,
   loadPersistedInstalledPlugins,
   PLUGIN_MARKETPLACE_SITE_URL,
+  resolvePluginTargetBadge,
   resolvePluginTrustBadge,
+  resolveStudioUiDescriptor,
   savePersistedInstalledPlugins,
   type LoadedStudioPlugin,
   type PersistedInstalledPlugin,
   type PluginRegistryDocument,
   type PluginRegistryEntry,
 } from '../plugins/studioPluginHost';
+import { StudioExtensionHostPanel } from './StudioExtensionHostPanel';
 
 export interface PluginMarketplaceDialogProps {
   readonly open: boolean;
@@ -513,14 +516,24 @@ export function PluginMarketplaceDialog({
                   <span className="text-sm font-semibold">{activeLoaded.entry.name}</span>
                   {(() => {
                     const trust = resolvePluginTrustBadge(activeLoaded.entry);
+                    const targetBadge = resolvePluginTargetBadge(activeLoaded.entry, activeLoaded.descriptor);
                     return (
-                      <Badge
-                        variant={trust.tier === 'official' ? 'secondary' : 'outline'}
-                        className="font-mono text-[9.5px]"
-                        data-plugin-trust-badge={trust.tier}
-                      >
-                        {trust.label}
-                      </Badge>
+                      <>
+                        <Badge
+                          variant={trust.tier === 'official' ? 'secondary' : 'outline'}
+                          className="font-mono text-[9.5px]"
+                          data-plugin-trust-badge={trust.tier}
+                        >
+                          {trust.label}
+                        </Badge>
+                        <Badge
+                          variant={targetBadge.target === 'studio' ? 'default' : 'outline'}
+                          className="font-mono text-[9.5px]"
+                          data-plugin-target-badge={targetBadge.target}
+                        >
+                          {targetBadge.label}
+                        </Badge>
+                      </>
                     );
                   })()}
                   {activeLoaded.entry.trust !== 'local-dev' && (
@@ -551,6 +564,17 @@ export function PluginMarketplaceDialog({
                 </Button>
               </div>
             </div>
+
+            {(() => {
+              const studioUi = resolveStudioUiDescriptor(activeLoaded.entry, activeLoaded.descriptor);
+              return studioUi ? (
+                <StudioExtensionHostPanel
+                  pluginId={activeLoaded.id}
+                  studioUi={studioUi}
+                  doc={doc}
+                />
+              ) : null;
+            })()}
 
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {/* Auto-Generated PluginParamSchema Form */}
@@ -645,6 +669,7 @@ export function PluginMarketplaceDialog({
                 const hasBundle = !isNpmOnly && Boolean(rawUrl);
                 const isBusy = busyPluginId === entry.id;
                 const trust = resolvePluginTrustBadge(entry);
+                const targetBadge = resolvePluginTargetBadge(entry);
                 return (
                   <div
                     key={entry.id}
@@ -670,6 +695,13 @@ export function PluginMarketplaceDialog({
                             data-plugin-trust-badge={trust.tier}
                           >
                             {trust.label}
+                          </Badge>
+                          <Badge
+                            variant={targetBadge.target === 'studio' ? 'default' : 'outline'}
+                            className="font-mono text-[9px]"
+                            data-plugin-target-badge={targetBadge.target}
+                          >
+                            {targetBadge.label}
                           </Badge>
                           {entry.sha384 && (
                             <Badge variant="outline" className="font-mono text-[9px]">
