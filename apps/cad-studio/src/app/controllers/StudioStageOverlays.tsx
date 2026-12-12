@@ -36,6 +36,7 @@ import { Button } from '@/components/ui/button';
 const DrawingWorkspace = lazy(() => import('../../ui/DrawingWorkspace').then(m => ({ default: m.DrawingWorkspace })));
 const CutListModal = lazy(() => import('../../ui/CutListDialog').then(m => ({ default: m.CutListModal })));
 const DeleteDependentsDialog = lazy(() => import('../../ui/DeleteDependentsDialog').then(m => ({ default: m.DeleteDependentsDialog })));
+const FeatureDependencyInspector = lazy(() => import('../../ui/FeatureDependencyInspector').then(m => ({ default: m.FeatureDependencyInspector })));
 const FeatureHistoryMenu = lazy(() => import('../../ui/FeatureHistoryMenu').then(m => ({ default: m.FeatureHistoryMenu })));
 const FlatPatternDialog = lazy(() => import('../../ui/FlatPatternDialog').then(m => ({ default: m.FlatPatternDialog })));
 const MeshFileDialogs = lazy(() => import('../../files/MeshFileDialogs').then(m => ({ default: m.MeshFileDialogs })));
@@ -141,6 +142,34 @@ export function StudioStageOverlays({
 
   const [shotsStripCollapsed, setShotsStripCollapsed] = useState(false);
   const [shotsStripBottom, setShotsStripBottom] = useState(156);
+  const [dependencyNode, setDependencyNode] = useState<number | null>(null);
+  const [dependencyHoverNode, setDependencyHoverNode] = useState<number | null>(null);
+
+  const highlightNodeInViewport = useCallback((nodeIndex: number | null) => {
+    if (nodeIndex === null) { setRowHover(null); return; }
+    const directIdx = bodies.findIndex(b => refOf(b)?.node === nodeIndex);
+    if (directIdx >= 0) { setRowHover(directIdx); return; }
+    const fallbackIdx = bodies.length === 1 && nodeIndex < (marker ?? doc.nodes.length) ? 0 : -1;
+    setRowHover(fallbackIdx >= 0 ? fallbackIdx : null);
+  }, [bodies, doc.nodes.length, marker, setRowHover]);
+
+  const handleDependencyHover = useCallback((nodeIndex: number | null) => {
+    setDependencyHoverNode(nodeIndex);
+    highlightNodeInViewport(nodeIndex);
+  }, [highlightNodeInViewport]);
+
+  const mergedHighlightedNodes = useMemo(() => {
+    const base = highlightedReaders?.nodeIndices ?? [];
+    const cascadeAll = cascade?.all ?? [];
+    if (dependencyHoverNode === null && dependencyNode === null && cascadeAll.length === 0) {
+      return highlightedReaders?.nodeIndices;
+    }
+    const set = new Set<number>(base);
+    for (const idx of cascadeAll) set.add(idx);
+    if (dependencyNode !== null) set.add(dependencyNode);
+    if (dependencyHoverNode !== null) set.add(dependencyHoverNode);
+    return [...set];
+  }, [cascade?.all, dependencyHoverNode, dependencyNode, highlightedReaders?.nodeIndices]);
   const paletteExtra = useMemo(
     () => [
       ...PALETTE_EXTRA,
@@ -233,7 +262,7 @@ export function StudioStageOverlays({
             doc={doc}
             selection={selection}
             editNode={editNode}
-            highlightedNodeIndices={highlightedReaders?.nodeIndices}
+            highlightedNodeIndices={mergedHighlightedNodes}
             marker={marker}
             keepLater={keepLaterOnRollback}
             source={{ innerSteps, freeSketches }}
@@ -247,14 +276,7 @@ export function StudioStageOverlays({
               openHistoryFeature,
               rememberFocus: workspaceModeExit.rememberFocus,
               takeFocus: workspaceModeExit.takeFocus,
-              onHoverNode: nodeIndex => {
-                if (nodeIndex === null) { setRowHover(null); return; }
-                const directIdx = bodies.findIndex(b => refOf(b)?.node === nodeIndex);
-                if (directIdx >= 0) { setRowHover(directIdx); return; }
-                // For modifier features (hole, fillet, chamfer, shell, etc.), highlight the body they belong to.
-                const fallbackIdx = bodies.length === 1 && nodeIndex < (marker ?? doc.nodes.length) ? 0 : -1;
-                setRowHover(fallbackIdx >= 0 ? fallbackIdx : null);
-              },
+              onHoverNode: highlightNodeInViewport,
             }}
           />
         )}
@@ -757,7 +779,31 @@ export function StudioStageOverlays({
               beginSkeleton: skel.begin,
               setSelection,
             }}
-            history={{ toggleSuppress, reorder, setMarker, deleteNode, removeHistory }}
+            history={{
+              toggleSuppress,
+              reorder,
+              setMarker,
+              deleteNode,
+              removeHistory,
+              inspectDependencies: index => setDependencyNode(index),
+            }}
+          />
+        </Suspense>
+      )}
+      {dependencyNode !== null && (
+        <Suspense fallback={null}>
+          <FeatureDependencyInspector
+            doc={doc}
+            nodeIndex={dependencyNode}
+            onClose={() => setDependencyNode(null)}
+            onSelectNode={index => setDependencyNode(index)}
+            onHoverNode={handleDependencyHover}
+            onEditNode={index => {
+              setEditNode(index);
+              setInstanceSel([]);
+              setDirectSel([]);
+            }}
+            onDeleteNode={index => deleteNode(index, null)}
           />
         </Suspense>
       )}
@@ -900,7 +946,7 @@ export function StudioStageOverlays({
           if (convertCmd) start(convertCmd);
         }}
       >
-        {cascade ? <Suspense fallback={null}><DeleteDependentsDialog request={cascade} onCancel={() => setCascade(null)} onDelete={deleteCascade} /></Suspense> : null}
+        {cascade ? <Suspense fallback={null}><DeleteDependentsDialog request={cascade} doc={doc} onHoverNode={handleDependencyHover} onCancel={() => setCascade(null)} onDelete={deleteCascade} /></Suspense> : null}
       </StudioNoticeStack>
     </>
   );

@@ -13,11 +13,11 @@ interface FeatureHistoryMenuProps {
   close(): void;
   beforeEdit(action: () => void): void;
   editors: { setEditNode(index: number | null): void; setInstanceSel(ids: string[]): void; setDirectSel(ids: string[]): void; editSketch(index: number): void; exportSketchDxf(index: number): void; explodeText?(index: number): void; cancel(): void; beginSkeleton(index: number): void; setSelection(selection: Selection): void };
-  history: { toggleSuppress(index: number): void; reorder(index: number, direction: -1 | 1): void; setMarker(marker: number | null): void; deleteNode(index: number, opener: HTMLElement | null): void; removeHistory?(index: number): void };
+  history: { toggleSuppress(index: number): void; reorder(index: number, direction: -1 | 1): void; setMarker(marker: number | null): void; deleteNode(index: number, opener: HTMLElement | null): void; removeHistory?(index: number): void; inspectDependencies?(index: number): void };
 }
 export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, beforeEdit, editors, history }: FeatureHistoryMenuProps) {
   const { setEditNode, setInstanceSel, setDirectSel, editSketch, exportSketchDxf, explodeText, cancel, beginSkeleton, setSelection } = editors;
-  const { toggleSuppress, reorder, setMarker, deleteNode, removeHistory } = history;
+  const { toggleSuppress, reorder, setMarker, deleteNode, removeHistory, inspectDependencies } = history;
   const totalNodes = doc.nodes.length;
   return <>      {historyMenu && doc.nodes[historyMenu.index] && (() => {
         const i = historyMenu.index, n = doc.nodes[i], sk = n.kind === 'sketch' || n.kind === 'driven-sketch' ? i : 'sketch' in n && typeof n.sketch === 'number' && (doc.nodes[n.sketch]?.kind === 'sketch' || doc.nodes[n.sketch]?.kind === 'driven-sketch') ? n.sketch : null;
@@ -28,6 +28,7 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
         return <ContextMenu at={historyMenu.at} title={featureLabel(n, i, doc.nodes).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
             { label: 'Edit', icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
+            ...(inspectDependencies ? [{ label: 'Parent/Child Dependencies', icon: 'account_tree', run: () => inspectDependencies(i) }] : []),
             ...(sk !== null ? [{ label: 'Edit sketch', icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) }, { label: 'Export sketch DXF', icon: 'download', run: () => exportSketchDxf(sk) }] : []),
             ...(canExplodeText && explodeText ? [{ label: 'Explode text', icon: 'cad-explode-text', run: () => beforeEdit(() => explodeText(i)) }] : []),
             ...(n.kind === 'skeleton' ? [{ label: 'Edit in 3D sketch', icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
