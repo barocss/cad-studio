@@ -648,7 +648,11 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
             <KicadPcbPanel
               doc={doc}
               selectedInstanceIds={instanceSel}
-              onVisualChange={next => { void setDoc(next); }}
+              onVisualChange={next => {
+                if (!canChangeDocument()) return;
+                pushUndo();
+                if (setDoc(next)) setDirty(true);
+              }}
               onModelCommit={next => { commit(next, true, true, true); }}
               onNotice={setToast}
             />

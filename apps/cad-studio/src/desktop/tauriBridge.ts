@@ -273,3 +273,11 @@ export async function listenDesktopMenuActionViaTauri(
     if (typeof ev.payload?.action === 'string') onAction(ev.payload.action);
   });
 }
+
+/** Sync the active document's unsaved dirty flag and file name to the native Tauri close-guard & window title. */
+export async function setDocumentDirtyViaTauri(dirty: boolean, fileName: string): Promise<boolean> {
+  const api = tauriGlobal();
+  if (!api?.core) return false;
+  await api.core.invoke('set_document_dirty', { dirty, fileName });
+  return true;
+}

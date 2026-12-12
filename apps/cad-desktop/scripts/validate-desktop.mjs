@@ -57,6 +57,9 @@ assert.match(csp, /connect-src [^;]*https:\/\/cad-plugins\.barocss\.com/);
 assert.match(csp, /connect-src [^;]*https:\/\/api\.barocss\.com/);
 
 assert.match(libRs, /fn take_pending_open_files/);
+assert.match(libRs, /struct DirtyDocumentState/);
+assert.match(libRs, /fn set_document_dirty/);
+assert.match(libRs, /WindowEvent::CloseRequested/);
 assert.match(libRs, /CAD_FILE_OPEN_REQUESTED_EVENT: &str = "cad-file-open-requested"/);
 assert.match(libRs, /RunEvent::Opened/);
 assert.match(libRs, /build_native_menu/);

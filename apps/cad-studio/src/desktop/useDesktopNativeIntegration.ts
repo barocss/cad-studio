@@ -5,6 +5,7 @@ import {
   listenDesktopMenuActionViaTauri,
   pickOpenableCadFileViaTauri,
   readLocalCadFileViaTauri,
+  setDocumentDirtyViaTauri,
   takePendingOpenFilesViaTauri,
   type DesktopMenuAction,
 } from './tauriBridge';
@@ -24,17 +25,27 @@ export interface DesktopNativeIntegrationHandlers {
   toggleChat: () => void;
   openPlugins: () => void;
   openMcpSetup: () => void;
+  documentDirty?: { dirty: boolean; fileName: string };
   onError?: (message: string) => void;
 }
 
 /**
- * Connects Tauri v2 OS-level file-open events (macOS `RunEvent::Opened`, Windows/Linux `argv`)
- * and native OS Menu Bar actions (`File / Edit / View / Help`) to Studio shell handlers.
- * No-ops cleanly in browser environments.
+ * Connects Tauri v2 OS-level file-open events (macOS `RunEvent::Opened`, Windows/Linux `argv`),
+ * native OS Menu Bar actions (`File / Edit / View / Help`), and unsaved-changes close protection
+ * to Studio shell handlers. No-ops cleanly in browser environments.
  */
 export function useDesktopNativeIntegration(handlers: DesktopNativeIntegrationHandlers): void {
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
+  const dirtyFlag = handlers.documentDirty?.dirty;
+  const dirtyFileName = handlers.documentDirty?.fileName;
+
+  useEffect(() => {
+    if (!isTauriDesktop() || dirtyFlag === undefined) return;
+    void setDocumentDirtyViaTauri(dirtyFlag, dirtyFileName ?? 'Untitled').catch(() => {
+      // Native window title / close-guard sync is best-effort.
+    });
+  }, [dirtyFlag, dirtyFileName]);
 
   useEffect(() => {
     if (!isTauriDesktop()) return;

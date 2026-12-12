@@ -536,6 +536,7 @@ function StudioShell() {
     toggleChat: () => setChat(v => !v),
     openPlugins: () => setPluginsOpen(true),
     openMcpSetup: openAgentMcpSetup,
+    documentDirty: { dirty: dirty || Boolean(inPlace), fileName },
     onError: message => setToast({ title: 'Desktop action failed', hint: message, detail: '' }),
   });
 

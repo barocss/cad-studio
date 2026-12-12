@@ -249,8 +249,9 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
 
-  const undoKey = modifier && lower === 'z';
-  if (undoKey && typing) return;
+  const undoKey = modifier && !event.altKey && lower === 'z';
+  const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && lower === 'y';
+  if ((undoKey || redoYKey) && typing) return;
   if (!typing && event.altKey && !modifier && !event.shiftKey && (event.code === 'KeyM' || lower === 'm') && measurement.canFocus) {
     event.preventDefault(); measurement.focus(); return;
   }
@@ -274,6 +275,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   if (bindings.cageKey?.(event)) return;
   if (bindings.skeletonKey?.(event)) return;
   if (undoKey) { event.preventDefault(); bindings.replayHistory(event.shiftKey); return; }
+  if (redoYKey) { event.preventDefault(); bindings.replayHistory(true); return; }
   if (modifier && lower === 'c' && !active && !draft && !typing) {
     const picked = selectedBodies(selection);
     const body = picked.length === 1 ? bodies[picked[0]] : undefined;

@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
-use tauri::{Emitter, Manager, RunEvent};
+use tauri::{Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 /// Tauri event emitted once per coalesced external change of a watched `.bcad` file.
 pub const CAD_FILE_CHANGED_EVENT: &str = "cad-file-changed";
@@ -96,6 +97,88 @@ impl PendingOpenFilesState {
     fn is_frontend_ready(&self) -> bool {
         self.frontend_ready.load(Ordering::SeqCst)
     }
+}
+
+#[derive(Debug, Clone)]
+struct DirtyDocumentSnapshot {
+    dirty: bool,
+    file_name: String,
+}
+
+impl Default for DirtyDocumentSnapshot {
+    fn default() -> Self {
+        Self {
+            dirty: false,
+            file_name: "Untitled".to_string(),
+        }
+    }
+}
+
+#[derive(Default)]
+struct DirtyDocumentState {
+    inner: Mutex<DirtyDocumentSnapshot>,
+}
+
+impl DirtyDocumentState {
+    fn set(&self, dirty: bool, file_name: Option<&str>) -> DirtyDocumentSnapshot {
+        let next_name = file_name
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .map(str::to_string);
+        if let Ok(mut guard) = self.inner.lock() {
+            guard.dirty = dirty;
+            if let Some(name) = next_name {
+                guard.file_name = name;
+            }
+            guard.clone()
+        } else {
+            DirtyDocumentSnapshot {
+                dirty,
+                file_name: next_name.unwrap_or_else(|| "Untitled".to_string()),
+            }
+        }
+    }
+
+    fn snapshot(&self) -> DirtyDocumentSnapshot {
+        self.inner
+            .lock()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
+    }
+}
+
+pub fn format_desktop_window_title(file_name: &str, dirty: bool) -> String {
+    let trimmed = file_name.trim();
+    let name = if trimmed.is_empty() { "Untitled" } else { trimmed };
+    if dirty {
+        format!("● {} — BaroCSS CAD", name)
+    } else {
+        format!("{} — BaroCSS CAD", name)
+    }
+}
+
+pub fn unsaved_close_prompt(file_name: &str) -> String {
+    let trimmed = file_name.trim();
+    let name = if trimmed.is_empty() { "Untitled" } else { trimmed };
+    format!(
+        "\"{}\" has unsaved changes. Close without saving?",
+        name
+    )
+}
+
+#[tauri::command]
+fn set_document_dirty(
+    dirty: bool,
+    file_name: Option<String>,
+    state: tauri::State<'_, DirtyDocumentState>,
+    app_handle: tauri::AppHandle,
+) -> Result<(), String> {
+    let snapshot = state.set(dirty, file_name.as_deref());
+    let title = format_desktop_window_title(&snapshot.file_name, snapshot.dirty);
+    if let Some(win) = app_handle.get_webview_window("main") {
+        let _ = win.set_title(&title);
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -442,6 +525,7 @@ pub fn run() {
         .manage(SidecarState::default())
         .manage(CadWatchState::default())
         .manage(PendingOpenFilesState::default())
+        .manage(DirtyDocumentState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
@@ -472,9 +556,39 @@ pub fn run() {
                 );
             }
         })
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                let snapshot = window.app_handle().state::<DirtyDocumentState>().snapshot();
+                if snapshot.dirty {
+                    api.prevent_close();
+                    let prompt = unsaved_close_prompt(&snapshot.file_name);
+                    let window_clone = window.clone();
+                    window
+                        .app_handle()
+                        .dialog()
+                        .message(prompt)
+                        .title("Unsaved Changes")
+                        .kind(MessageDialogKind::Warning)
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            "Discard & Close".to_string(),
+                            "Keep Editing".to_string(),
+                        ))
+                        .show(move |confirmed| {
+                            if confirmed {
+                                window_clone
+                                    .app_handle()
+                                    .state::<DirtyDocumentState>()
+                                    .set(false, None);
+                                let _ = window_clone.destroy();
+                            }
+                        });
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
             take_pending_open_files,
+            set_document_dirty,
             read_local_cad_file,
             write_local_cad_file,
             watch_local_cad_file,
