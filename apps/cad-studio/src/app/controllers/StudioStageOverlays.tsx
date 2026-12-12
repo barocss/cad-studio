@@ -54,6 +54,19 @@ import {
   subscribeStudioLocale,
   type StudioLocale,
 } from '../../i18n/studioI18n';
+import {
+  addPinReply,
+  createSpatialReviewPin,
+  deleteSpatialReviewPin,
+  loadSpatialReviewPins,
+  parseCollabRoomFromUrl,
+  saveSpatialReviewPins,
+  setPinStatus,
+  type CollabAccessMode,
+  type CollaboratorCameraState,
+  type RoomCollaborator,
+  type SpatialReviewPin,
+} from '../../collab/spatialReviewPins';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -76,6 +89,7 @@ const SpatialPinPrompt = lazy(() => import('../../ui/SpatialPinPrompt').then(m =
 const ViewContextMenu = lazy(() => import('../../ui/ViewContextMenu').then(m => ({ default: m.ViewContextMenu })));
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
+const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -174,6 +188,114 @@ export function StudioStageOverlays({
   const [selectedTutorialStep, setSelectedTutorialStep] = useState<GuidedTutorialStepId | null>(null);
   const [manualTutorialSteps, setManualTutorialSteps] = useState<ReadonlySet<GuidedTutorialStepId>>(() => new Set());
   const [tutorialExportCount, setTutorialExportCount] = useState(0);
+  const [collabRoomId, setCollabRoomId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return parseCollabRoomFromUrl(window.location.search)?.roomId ?? null;
+  });
+  const [collabAccessMode, setCollabAccessMode] = useState<CollabAccessMode>(() => {
+    if (typeof window === 'undefined') return 'edit';
+    return parseCollabRoomFromUrl(window.location.search)?.access ?? 'edit';
+  });
+  const [collaborators, setCollaborators] = useState<RoomCollaborator[]>([]);
+  const [followingActorId, setFollowingActorId] = useState<string | null>(null);
+  const reviewPinStorageKey = collabRoomId || fileName || 'untitled';
+  const [reviewPins, setReviewPins] = useState<SpatialReviewPin[]>(() => loadSpatialReviewPins(reviewPinStorageKey));
+
+  useEffect(() => {
+    setReviewPins(loadSpatialReviewPins(reviewPinStorageKey));
+  }, [reviewPinStorageKey]);
+
+  const handleCreateOrJoinRoom = useCallback((rawInput?: string, access: CollabAccessMode = 'edit') => {
+    const parsed = rawInput ? parseCollabRoomFromUrl(rawInput) : null;
+    const nextRoomId = parsed?.roomId || rawInput?.trim() || `room-${Date.now().toString(36)}`;
+    const nextAccess = parsed?.access ?? access;
+    setCollabRoomId(nextRoomId);
+    setCollabAccessMode(nextAccess);
+    setCollaborators((prev) => {
+      if (prev.length > 0) return prev;
+      return [
+        {
+          actorId: 'local-user',
+          displayName: 'You',
+          color: '#38bdf8',
+          cursor: [0, 0, 0],
+          selectedIds: [],
+          activeWorkspace: workspace,
+          clock: 1,
+          updatedAtMs: Date.now(),
+          role: nextAccess === 'view' ? 'viewer' : 'owner',
+          camera: Array.isArray(cameraEye) ? { eye: [cameraEye[0], cameraEye[1], cameraEye[2]], target: [0, 0, 0] } : null,
+        },
+      ];
+    });
+  }, [cameraEye, workspace]);
+
+  const handleLeaveRoom = useCallback(() => {
+    setCollabRoomId(null);
+    setFollowingActorId(null);
+    setCollaborators([]);
+  }, []);
+
+  const handleToggleFollowUser = useCallback((actorId: string) => {
+    setFollowingActorId((cur) => (cur === actorId ? null : actorId));
+  }, []);
+
+  const handleDropReviewPin = useCallback((body: string) => {
+    const firstFace = selection.faces[0];
+    const firstEdge = selection.edges[0];
+    const anchor = firstFace
+      ? { kind: 'face' as const, bodyKey: bodies[firstFace.body]?.key, faceIndex: firstFace.face, point: [0, 0, 0] as const }
+      : firstEdge
+        ? { kind: 'edge' as const, bodyKey: bodies[firstEdge.body]?.key, edgeIndex: firstEdge.edge, point: [0, 0, 0] as const }
+        : { kind: 'point' as const, point: [0, 0, 0] as const };
+    const savedCam: CollaboratorCameraState | null = Array.isArray(cameraEye)
+      ? { eye: [cameraEye[0], cameraEye[1], cameraEye[2]], target: [0, 0, 0], ortho }
+      : null;
+    setReviewPins((prev) => {
+      const pin = createSpatialReviewPin(prev, {
+        body,
+        anchor,
+        cameraView: savedCam,
+        authorId: 'local-user',
+        authorName: 'You',
+      });
+      const next = [pin, ...prev];
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [bodies, cameraEye, ortho, reviewPinStorageKey, selection.edges, selection.faces]);
+
+  const handleReplyReviewPin = useCallback((pinId: string, body: string) => {
+    setReviewPins((prev) => {
+      const next = addPinReply(prev, pinId, { authorId: 'local-user', authorName: 'You', body });
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [reviewPinStorageKey]);
+
+  const handleToggleReviewPinStatus = useCallback((pinId: string, nextStatus: 'open' | 'resolved') => {
+    setReviewPins((prev) => {
+      const next = setPinStatus(prev, pinId, nextStatus, 'You');
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [reviewPinStorageKey]);
+
+  const handleDeleteReviewPin = useCallback((pinId: string) => {
+    setReviewPins((prev) => {
+      const next = deleteSpatialReviewPin(prev, pinId);
+      saveSpatialReviewPins(reviewPinStorageKey, next);
+      return next;
+    });
+  }, [reviewPinStorageKey]);
+
+  const handleJumpToPinCamera = useCallback((camera: CollaboratorCameraState) => {
+    setToast({
+      title: 'Restored review pin camera view',
+      hint: `Eye (${camera.eye.map((v: number) => v.toFixed(1)).join(', ')})`,
+      detail: '',
+    });
+  }, [setToast]);
   const docTabKey = fileName || 'untitled';
   const [documentTabs, setDocumentTabs] = useState<DocumentTabWorkspaceState>(() => loadDocumentTabs(docTabKey));
   const [studioLocale, setStudioLocale] = useState<StudioLocale>(() => loadStudioLocale());
@@ -1111,6 +1233,26 @@ export function StudioStageOverlays({
             onReorderTab={handleReorderDocumentTab}
             onDeleteTab={handleDeleteDocumentTab}
             onChangeLocale={handleChangeStudioLocale}
+          />
+        </Suspense>
+      )}
+      {!sketch && !drawing && (
+        <Suspense fallback={null}>
+          <CollabRoomBar
+            roomId={collabRoomId}
+            accessMode={collabAccessMode}
+            collaborators={collaborators}
+            followingActorId={followingActorId}
+            pins={reviewPins}
+            canDropAtSelection={selection.faces.length > 0 || selection.edges.length > 0}
+            onCreateOrJoinRoom={handleCreateOrJoinRoom}
+            onLeaveRoom={handleLeaveRoom}
+            onToggleFollowUser={handleToggleFollowUser}
+            onDropPin={handleDropReviewPin}
+            onReplyPin={handleReplyReviewPin}
+            onTogglePinStatus={handleToggleReviewPinStatus}
+            onDeletePin={handleDeleteReviewPin}
+            onJumpToPinCamera={handleJumpToPinCamera}
           />
         </Suspense>
       )}
