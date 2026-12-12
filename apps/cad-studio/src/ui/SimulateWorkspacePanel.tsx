@@ -34,6 +34,10 @@ import {
   WorkspaceKpiGrid,
   WorkspaceReportExportBar,
 } from './WorkspaceKpiCard';
+import {
+  SimulateAdvancedSolverSection,
+  type AdvancedStudyKind,
+} from './SimulateAdvancedSolverSection';
 
 export interface SimulateWorkspacePanelProps {
   doc: StudioDoc;
@@ -120,6 +124,7 @@ export function SimulateWorkspacePanel({
   onClearResults,
 }: SimulateWorkspacePanelProps) {
   const study: SimulationStudyDoc = doc.simulation ?? defaultSimulationStudy();
+  const [advancedStudy, setAdvancedStudy] = useState<AdvancedStudyKind>('static');
   const [draftForceText, setDraftForceText] = useState('250');
   const draftForceN = Number(draftForceText);
   const validDraftForce = draftForceText.trim() !== '' && Number.isFinite(draftForceN) && draftForceN > 0;
@@ -784,6 +789,12 @@ export function SimulateWorkspacePanel({
             />
           </div>
         )}
+        <SimulateAdvancedSolverSection
+          bodies={bodies}
+          material={study.material}
+          activeStudy={advancedStudy}
+          onActiveStudy={setAdvancedStudy}
+        />
       </div>
       </>}
     </aside>
