@@ -26,6 +26,7 @@ export interface QuickstartOverlayProps {
   onSubmitPrompt(prompt: string): void;
   onSelectCard(cardId: QuickstartCardId): void;
   onDropFiles(files: FileList): void;
+  onStartGuidedTutorial?(): void;
   onDismiss(): void;
 }
 
@@ -46,6 +47,7 @@ export function QuickstartOverlay({
   onSubmitPrompt,
   onSelectCard,
   onDropFiles,
+  onStartGuidedTutorial,
   onDismiss,
 }: QuickstartOverlayProps) {
   const [prompt, setPrompt] = useState('');
@@ -100,6 +102,21 @@ export function QuickstartOverlay({
             <span className="muted small">Pick a parametric starter, import STEP / DXF / IGES, or sketch on XY</span>
           </div>
           <div className="quickstart-header-actions">
+            {onStartGuidedTutorial && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-label="Start 3-Minute Guided Tutorial"
+                data-start-guided-tutorial="quickstart"
+                onClick={() => {
+                  onDismiss();
+                  onStartGuidedTutorial();
+                }}
+              >
+                3-Min Tutorial
+              </Button>
+            )}
             {onHideOnStartupChange && (
               <Button
                 type="button"
