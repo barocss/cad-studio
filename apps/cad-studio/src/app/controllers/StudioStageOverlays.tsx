@@ -76,6 +76,7 @@ const SpatialPinPrompt = lazy(() => import('../../ui/SpatialPinPrompt').then(m =
 const ViewContextMenu = lazy(() => import('../../ui/ViewContextMenu').then(m => ({ default: m.ViewContextMenu })));
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
+const TsSdkSplitIdePanel = lazy(() => import('../../ui/TsSdkSplitIdePanel').then(m => ({ default: m.TsSdkSplitIdePanel })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -1111,6 +1112,16 @@ export function StudioStageOverlays({
             onReorderTab={handleReorderDocumentTab}
             onDeleteTab={handleDeleteDocumentTab}
             onChangeLocale={handleChangeStudioLocale}
+          />
+        </Suspense>
+      )}
+      {!sketch && !drawing && (
+        <Suspense fallback={null}>
+          <TsSdkSplitIdePanel
+            selectedFaceIndex={selection.faces[0]?.face ?? null}
+            selectedEdgeIndex={selection.edges[0]?.edge ?? null}
+            onHighlightFeatureNode={highlightNodeInViewport}
+            onApplyScriptNotice={(summary) => setToast({ title: 'TypeScript SDK IDE', hint: summary, detail: '' })}
           />
         </Suspense>
       )}
