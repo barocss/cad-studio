@@ -1,0 +1,219 @@
+import React, { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import type {
+  DocumentTab,
+  DocumentTabKind,
+  DocumentTabWorkspaceState,
+} from '../app/documentTabs';
+import { t, type StudioLocale } from '../i18n/studioI18n';
+
+export interface DocumentTabStripProps {
+  state: DocumentTabWorkspaceState;
+  locale: StudioLocale;
+  onSelectTab: (tab: DocumentTab) => void;
+  onAddTab: (kind: DocumentTabKind) => void;
+  onRenameTab: (tabId: string, nextTitle: string) => void;
+  onDuplicateTab: (tabId: string) => void;
+  onReorderTab: (fromIndex: number, toIndex: number) => void;
+  onDeleteTab: (tabId: string) => void;
+  onChangeLocale: (next: StudioLocale) => void;
+}
+
+const TAB_KIND_BADGE: Record<DocumentTabKind, string> = {
+  part: 'P',
+  assembly: 'A',
+  drawing: 'D',
+  bom: 'B',
+};
+
+const ADD_TAB_KINDS: readonly { kind: DocumentTabKind; key: 'tabs.part' | 'tabs.assembly' | 'tabs.drawing' | 'tabs.bom' }[] = [
+  { kind: 'part', key: 'tabs.part' },
+  { kind: 'assembly', key: 'tabs.assembly' },
+  { kind: 'drawing', key: 'tabs.drawing' },
+  { kind: 'bom', key: 'tabs.bom' },
+];
+
+export function DocumentTabStrip({
+  state,
+  locale,
+  onSelectTab,
+  onAddTab,
+  onRenameTab,
+  onDuplicateTab,
+  onReorderTab,
+  onDeleteTab,
+  onChangeLocale,
+}: DocumentTabStripProps) {
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [editingTabId, setEditingTabId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+
+  const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
+  const activeTab = activeIndex >= 0 ? state.tabs[activeIndex] : state.tabs[0];
+
+  const beginRename = (tab: DocumentTab) => {
+    setEditingTabId(tab.id);
+    setEditingTitle(tab.title);
+  };
+
+  const commitRename = () => {
+    if (editingTabId && editingTitle.trim()) {
+      onRenameTab(editingTabId, editingTitle);
+    }
+    setEditingTabId(null);
+    setEditingTitle('');
+  };
+
+  return (
+    <nav
+      aria-label="Document tabs"
+      data-testid="document-tab-strip"
+      data-studio-locale={locale}
+      className="fixed bottom-1 left-1/2 z-[32] -translate-x-1/2 flex items-center gap-1 rounded-md border border-border/80 bg-popover/90 px-1.5 py-0.5 shadow-md backdrop-blur-md max-w-[calc(100vw-24rem)]"
+    >
+      <div className="relative">
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          aria-label={t(locale, 'tabs.add')}
+          aria-expanded={addMenuOpen}
+          onClick={() => setAddMenuOpen((open) => !open)}
+        >
+          +
+        </Button>
+        {addMenuOpen && (
+          <div className="absolute bottom-8 left-0 z-50 w-44 rounded-md border border-border bg-popover p-1 shadow-xl space-y-0.5">
+            {ADD_TAB_KINDS.map((item) => (
+              <Button
+                key={item.kind}
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="w-full justify-start gap-2 text-xs"
+                onClick={() => {
+                  onAddTab(item.kind);
+                  setAddMenuOpen(false);
+                }}
+              >
+                <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-muted text-[10px] font-semibold text-foreground">
+                  {TAB_KIND_BADGE[item.kind]}
+                </span>
+                <span>{t(locale, item.key)}</span>
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-0.5 overflow-x-auto">
+        {state.tabs.map((tab) => {
+          const isActive = tab.id === state.activeTabId;
+          if (editingTabId === tab.id) {
+            return (
+              <Input
+                key={tab.id}
+                value={editingTitle}
+                autoFocus
+                aria-label={t(locale, 'tabs.rename')}
+                className="h-6 w-32 px-1.5 text-xs"
+                onChange={(e) => setEditingTitle(e.target.value)}
+                onBlur={commitRename}
+                onKeyDown={(e) => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commitRename();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setEditingTabId(null);
+                  }
+                }}
+              />
+            );
+          }
+
+          return (
+            <Button
+              key={tab.id}
+              type="button"
+              variant={isActive ? 'secondary' : 'ghost'}
+              size="xs"
+              className="h-6 gap-1.5 px-2 text-xs whitespace-nowrap"
+              onClick={() => onSelectTab(tab)}
+              onDoubleClick={() => beginRename(tab)}
+            >
+              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-accent/15 text-[9px] font-bold text-accent">
+                {TAB_KIND_BADGE[tab.kind]}
+              </span>
+              <span>{tab.title}</span>
+            </Button>
+          );
+        })}
+      </div>
+
+      {activeTab && (
+        <div className="flex items-center gap-0.5 border-l border-border/70 pl-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-6 px-1.5 text-[11px]"
+            aria-label={t(locale, 'tabs.moveLeft')}
+            disabled={activeIndex <= 0}
+            onClick={() => onReorderTab(activeIndex, activeIndex - 1)}
+          >
+            ←
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-6 px-1.5 text-[11px]"
+            aria-label={t(locale, 'tabs.moveRight')}
+            disabled={activeIndex < 0 || activeIndex >= state.tabs.length - 1}
+            onClick={() => onReorderTab(activeIndex, activeIndex + 1)}
+          >
+            →
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-6 px-1.5 text-[11px]"
+            aria-label={t(locale, 'tabs.duplicate')}
+            onClick={() => onDuplicateTab(activeTab.id)}
+          >
+            ⧉
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-6 px-1.5 text-[11px]"
+            aria-label={t(locale, 'tabs.delete')}
+            disabled={state.tabs.length <= 1}
+            onClick={() => onDeleteTab(activeTab.id)}
+          >
+            ✕
+          </Button>
+        </div>
+      )}
+
+      <div className="flex items-center border-l border-border/70 pl-1">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          className="h-6 px-2 text-[11px] font-medium"
+          aria-label={t(locale, 'common.language')}
+          data-locale-toggle="true"
+          onClick={() => onChangeLocale(locale === 'en' ? 'ko' : 'en')}
+        >
+          {locale === 'en' ? 'EN' : '한국어'}
+        </Button>
+      </div>
+    </nav>
+  );
+}

@@ -49,6 +49,25 @@ import {
   saveGuidedTutorialDismissed,
   type GuidedTutorialStepId,
 } from '../guidedTutorial';
+import {
+  addDocumentTab,
+  deleteDocumentTab,
+  duplicateDocumentTab,
+  loadDocumentTabs,
+  renameDocumentTab,
+  reorderDocumentTab,
+  saveDocumentTabs,
+  selectDocumentTab,
+  type DocumentTab,
+  type DocumentTabKind,
+  type DocumentTabWorkspaceState,
+} from '../documentTabs';
+import {
+  loadStudioLocale,
+  saveStudioLocale,
+  subscribeStudioLocale,
+  type StudioLocale,
+} from '../../i18n/studioI18n';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -71,6 +90,7 @@ const SpatialPinPrompt = lazy(() => import('../../ui/SpatialPinPrompt').then(m =
 const ViewContextMenu = lazy(() => import('../../ui/ViewContextMenu').then(m => ({ default: m.ViewContextMenu })));
 const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => ({ default: m.SKeyShortcutBar })));
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
+const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -321,6 +341,55 @@ export function StudioStageOverlays({
   const [selectedTutorialStep, setSelectedTutorialStep] = useState<GuidedTutorialStepId | null>(null);
   const [manualTutorialSteps, setManualTutorialSteps] = useState<ReadonlySet<GuidedTutorialStepId>>(() => new Set());
   const [tutorialExportCount, setTutorialExportCount] = useState(0);
+  const docTabKey = fileName || 'untitled';
+  const [documentTabs, setDocumentTabs] = useState<DocumentTabWorkspaceState>(() => loadDocumentTabs(docTabKey));
+  const [studioLocale, setStudioLocale] = useState<StudioLocale>(() => loadStudioLocale());
+
+  useEffect(() => {
+    setDocumentTabs(loadDocumentTabs(docTabKey));
+  }, [docTabKey]);
+
+  useEffect(() => subscribeStudioLocale(setStudioLocale), []);
+
+  const updateDocumentTabs = useCallback((updater: (prev: DocumentTabWorkspaceState) => DocumentTabWorkspaceState) => {
+    setDocumentTabs((prev) => {
+      const next = updater(prev);
+      saveDocumentTabs(docTabKey, next);
+      return next;
+    });
+  }, [docTabKey]);
+
+  const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
+    updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
+    if (tab.workspaceTarget !== workspace) {
+      c.requestWorkspace(tab.workspaceTarget);
+    }
+  }, [c, updateDocumentTabs, workspace]);
+
+  const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
+    updateDocumentTabs((prev) => addDocumentTab(prev, kind));
+  }, [updateDocumentTabs]);
+
+  const handleRenameDocumentTab = useCallback((tabId: string, nextTitle: string) => {
+    updateDocumentTabs((prev) => renameDocumentTab(prev, tabId, nextTitle));
+  }, [updateDocumentTabs]);
+
+  const handleDuplicateDocumentTab = useCallback((tabId: string) => {
+    updateDocumentTabs((prev) => duplicateDocumentTab(prev, tabId));
+  }, [updateDocumentTabs]);
+
+  const handleReorderDocumentTab = useCallback((fromIndex: number, toIndex: number) => {
+    updateDocumentTabs((prev) => reorderDocumentTab(prev, fromIndex, toIndex));
+  }, [updateDocumentTabs]);
+
+  const handleDeleteDocumentTab = useCallback((tabId: string) => {
+    updateDocumentTabs((prev) => deleteDocumentTab(prev, tabId));
+  }, [updateDocumentTabs]);
+
+  const handleChangeStudioLocale = useCallback((next: StudioLocale) => {
+    saveStudioLocale(next);
+    setStudioLocale(next);
+  }, []);
 
   const openGuidedTutorial = useCallback(() => {
     saveGuidedTutorialDismissed(false);
@@ -1215,6 +1284,21 @@ export function StudioStageOverlays({
             onRunStepAction={runGuidedTutorialStepAction}
             onReset={resetGuidedTutorial}
             onDismiss={dismissGuidedTutorial}
+          />
+        </Suspense>
+      )}
+      {!sketch && (
+        <Suspense fallback={null}>
+          <DocumentTabStrip
+            state={documentTabs}
+            locale={studioLocale}
+            onSelectTab={handleSelectDocumentTab}
+            onAddTab={handleAddDocumentTab}
+            onRenameTab={handleRenameDocumentTab}
+            onDuplicateTab={handleDuplicateDocumentTab}
+            onReorderTab={handleReorderDocumentTab}
+            onDeleteTab={handleDeleteDocumentTab}
+            onChangeLocale={handleChangeStudioLocale}
           />
         </Suspense>
       )}
