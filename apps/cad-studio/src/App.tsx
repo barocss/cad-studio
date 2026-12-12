@@ -934,6 +934,9 @@ function StudioShell() {
               commit(next);
               return true;
             }}
+            onFrameViewport={() => {
+              window.setTimeout(() => viewport.current?.fit(), 180);
+            }}
             deepLinkPluginId={deepLinkPluginId}
             onConsumeDeepLink={consumeDeepLinkPlugin}
             devPluginUrl={devPluginQuery?.ok ? devPluginQuery.url : null}

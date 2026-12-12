@@ -12,7 +12,11 @@ import {
 import {
   classifyAssemblyPairUi,
   evaluateStudioSdkAssembly,
+  SDK_ASSEMBLY_BOM_MODES,
 } from '../src/assembly/sdkAssemblyBridge';
+import { printOptionsOf } from '../src/viewport/printSettings';
+import { humanizeBrepFaceLabel } from '../src/ui/SimulateWorkspacePanel';
+import { isStaticHostWithoutLocalApi } from '../src/chat/client';
 
 test('v0.4.0 Track 3: target: studio UI extension badges, iframe URL hygiene & capability-gated postMessage bridge', () => {
   assert.deepEqual(resolvePluginTargetBadge({ target: 'universal' }), { target: 'universal', label: 'Universal' });
@@ -89,4 +93,24 @@ test('v0.4.0 #29179: Assembly interference classifies intentional press-fit vs c
   const exPair = exceeded.interference.pairs[0];
   assert.equal(exPair.allowanceExceeded, true);
   assert.equal(classifyAssemblyPairUi(exPair).allowanceWarning, true);
+});
+
+test('PR #38 Adversarial QA P1 fixes: Print defaults to top layer, humanized faces, zero ticket leaks & static host probe skip', () => {
+  // P1-2: Manufacture Print preview defaults to full model (clamped to top layer)
+  const po = printOptionsOf(emptyDoc());
+  assert.equal(po.layer, Number.MAX_SAFE_INTEGER);
+
+  // P1-5: Humanized B-Rep faces & zero internal ticket IDs in Assemble labels
+  assert.equal(humanizeBrepFaceLabel('n1.side3'), 'Side Face 4');
+  assert.equal(humanizeBrepFaceLabel('n1.top#1'), 'Top Face');
+  assert.equal(humanizeBrepFaceLabel('n1.bottom'), 'Bottom Face');
+  for (const mode of SDK_ASSEMBLY_BOM_MODES) {
+    assert.ok(!/#\d+/.test(mode.label), `Unexpected internal ticket ID in BOM mode label: ${mode.label}`);
+  }
+
+  // P1-6: Static public hosts skip local /api/*/status probes (0 HTTP 404s)
+  assert.equal(isStaticHostWithoutLocalApi({ hostname: 'cad.barocss.com', protocol: 'https:' }), true);
+  assert.equal(isStaticHostWithoutLocalApi({ hostname: 'barocss.github.io', protocol: 'https:' }), true);
+  assert.equal(isStaticHostWithoutLocalApi({ hostname: '127.0.0.1', protocol: 'http:' }), false);
+  assert.equal(isStaticHostWithoutLocalApi({ hostname: 'localhost', protocol: 'http:' }), false);
 });

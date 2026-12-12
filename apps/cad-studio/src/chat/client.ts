@@ -31,7 +31,19 @@ export type TurnEvent =
 export const START_CHAT_COMMAND = 'pnpm --filter @barocss/cad-studio-app chat';
 const OFF = `The chat server is not running. Start it with \`${START_CHAT_COMMAND}\`.`;
 
+/** True when served from a static public host (e.g. GitHub Pages / cad.barocss.com) where relative `/api/*` daemons do not exist. */
+export function isStaticHostWithoutLocalApi(locationLike?: { readonly hostname?: string; readonly protocol?: string }): boolean {
+  const loc = locationLike ?? (typeof window !== 'undefined' ? window.location : undefined);
+  if (!loc?.hostname) return false;
+  const host = loc.hostname.toLowerCase();
+  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return false;
+  return loc.protocol === 'https:' || host.endsWith('.github.io') || host.endsWith('.barocss.com') || host.endsWith('.pages.dev');
+}
+
 export async function chatStatus(base = '/api/chat'): Promise<ChatStatus> {
+  if (base.startsWith('/') && isStaticHostWithoutLocalApi()) {
+    return { enabled: false };
+  }
   try {
     const res = await fetch(`${base}/status`);
     if (!res.ok) return { enabled: false };

@@ -1261,13 +1261,14 @@
   bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 60px);
   transform: translateX(-50%);
   display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 4px;
-  max-width: calc(100% - 32px);
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 4px 6px;
-  border-radius: 999px;
+  max-width: calc(100% - 24px);
+  width: max-content;
+  padding: 4px 8px;
+  border-radius: 14px;
   background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
@@ -1710,22 +1711,27 @@
 
 /* Plugin Marketplace high-contrast CAD blueprint SVG preview frame (>= 7:1 contrast in dark & light themes). */
 .plugin-preview-frame {
-  background-color: #111a28;
+  background-color: #0e1726;
   background-image:
-    linear-gradient(rgba(148, 188, 255, 0.08) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(148, 188, 255, 0.08) 1px, transparent 1px);
+    linear-gradient(rgba(148, 188, 255, 0.09) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 188, 255, 0.09) 1px, transparent 1px);
   background-size: 14px 14px;
 }
 .plugin-preview-img {
-  filter: invert(0.92) hue-rotate(180deg) brightness(1.24) contrast(1.2);
+  filter: invert(0.95) hue-rotate(180deg) brightness(1.28) contrast(1.24);
 }
-:root[data-theme='light'] .plugin-preview-frame {
-  background-color: #f3f6fa;
+:root[data-theme='light'] .plugin-preview-frame,
+[data-theme='light'] .plugin-preview-frame,
+.light .plugin-preview-frame {
+  background-color: #ffffff;
   background-image:
-    linear-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+    linear-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.07) 1px, transparent 1px);
   background-size: 14px 14px;
+  border-color: #cbd5e1;
 }
-:root[data-theme='light'] .plugin-preview-img {
-  filter: contrast(1.12);
+:root[data-theme='light'] .plugin-preview-img,
+[data-theme='light'] .plugin-preview-img,
+.light .plugin-preview-img {
+  filter: brightness(0.15) contrast(1.8);
 }

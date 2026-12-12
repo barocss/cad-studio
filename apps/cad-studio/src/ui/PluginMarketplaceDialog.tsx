@@ -386,6 +386,16 @@ export function PluginMarketplaceDialog({
             >
               {loadingRegistry ? 'Syncing…' : 'Refresh'}
             </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-label="Close Plugin Marketplace"
+              data-plugin-modal-close="true"
+              onClick={onClose}
+            >
+              ×
+            </Button>
           </div>
         </div>
 

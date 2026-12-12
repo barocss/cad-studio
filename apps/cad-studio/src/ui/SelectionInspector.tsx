@@ -473,7 +473,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                       <span className="insp-metric-label">Surface</span>
                       <b className="insp-metric-val">{quantityText(area, fmt(Math.round(area)))} mm²</b>
                     </div>
-                    <div className="insp-metric">
+                    <div className="insp-metric insp-metric-wide">
                       <span className="insp-metric-label">COM (mm)</span>
                       <b className="insp-metric-val">{comVal}</b>
                     </div>
@@ -586,7 +586,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                     <span className="insp-metric-label">Mass</span>
                     <b className="insp-metric-val">{quantityText(partMass.properties.mass, fmt(Math.round(partMass.properties.mass * 10) / 10))} g</b>
                   </div>
-                  <div className="insp-metric">
+                  <div className="insp-metric insp-metric-wide">
                     <span className="insp-metric-label">COM (mm)</span>
                     <b className="insp-metric-val">{partMass.properties.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')}</b>
                   </div>

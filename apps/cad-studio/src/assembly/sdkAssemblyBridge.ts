@@ -30,7 +30,7 @@ import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
 type StudioInstance = NonNullable<StudioDoc['instances']>[number];
 
 export const SDK_ASSEMBLY_BOM_MODES: readonly { readonly id: AssemblyBomMode; readonly label: string }[] = Object.freeze([
-  Object.freeze({ id: 'per-parent', label: 'Per-Parent (#30863)' }),
+  Object.freeze({ id: 'per-parent', label: 'Per-Parent' }),
   Object.freeze({ id: 'flat', label: 'Flat Rollup' }),
   Object.freeze({ id: 'indented', label: 'Indented Tree' }),
 ]);

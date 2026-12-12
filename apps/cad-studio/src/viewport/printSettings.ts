@@ -62,7 +62,7 @@ export function printOptionsOf(doc: StudioDoc, overhangLimit?: number): PrintOpt
   const saved = doc.printPreview;
   const direction: PrintOptions['direction'] = doc.print ? [...doc.print.direction] : undefined;
   return {
-    layer: saved?.layer ?? 0,
+    layer: saved?.layer ?? Number.MAX_SAFE_INTEGER,
     supports: saved?.supports ?? true,
     printed: saved?.printed ?? true,
     ...(saved?.layerHeight !== undefined ? { layerHeight: saved.layerHeight } : {}),
