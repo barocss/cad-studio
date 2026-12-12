@@ -43,6 +43,7 @@ import { buildConstructionPlaneVisuals } from './viewport/constructionPlanes';
 import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { shouldShowCompactPreview } from './app/workspaceIa';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
+import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
 const EMPTY_PROFILES: never[] = [];
 const EMPTY_MODEL_DIMS: never[] = [];
@@ -838,6 +839,7 @@ function StudioShell() {
                   printing: !!printing,
                   pull: !!doc.mould?.pull,
                   dfmSummary,
+                  instancingSummary: summarizeStudioInstancesBatching(doc),
                   mapsReason: viewBackend === 'webgl2' ? 'The analysis maps are drawn with WebGPU; this browser draws with WebGL2.' : undefined,
                 }}
                 annotations={{ enabled: pmiEnabled, onEnabledChange: setPmiEnabled, reason: pmiReason, error: pmiSheet.error, busy: pmiSheet.busy, items: pmiItems, sheetOnly: pmiSheet.annotations?.left.length, selected: pmiSelected }}

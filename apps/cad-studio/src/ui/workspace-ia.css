@@ -1735,3 +1735,79 @@
 .light .plugin-preview-img {
   filter: brightness(0.15) contrast(1.8);
 }
+
+/* Class-A Surface Analysis Panel (Zebra / Curvature / Draft / Instancing) */
+.analysis-panel-card {
+  padding: 8px 10px;
+  max-width: 420px;
+}
+.analysis-class-a-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.analysis-class-a-btn {
+  white-space: nowrap;
+}
+.analysis-class-a-result {
+  width: 100%;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.analysis-class-a-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.analysis-badge-pass {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.14);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.analysis-badge-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.14);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+}
+.analysis-comb-svg {
+  flex-shrink: 0;
+}
+.analysis-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 4px 0 2px;
+}
+.analysis-legend-bar {
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #264dd9 0%, #33cc59 50%, #e63326 100%);
+  border: 1px solid var(--border);
+}
+.analysis-legend-scale {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--muted);
+}
+.analysis-dfm-row {
+  font-size: 11px;
+}
+
