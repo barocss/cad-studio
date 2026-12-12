@@ -41,3 +41,49 @@ export function isFacetedMeshDiagnostic(notice: StudioNotice | null | undefined)
   const combined = `${notice.title ?? ''}\n${notice.hint ?? ''}\n${notice.detail ?? ''}`;
   return FACETED_MESH_PATTERNS.some(re => re.test(combined));
 }
+
+export interface WaveADiagnosticSummary {
+  readonly kind: 'import-budget' | 'rail-intersection';
+  readonly code: string;
+  readonly badge: string;
+  readonly actionHint: string;
+}
+
+const BUDGET_CODE_RE = /\b(STEP|IGES|DXF|STL|THREEMF)_BUDGET_EXCEEDED\b/i;
+const RAIL_CODE_RE = /\b(SELF_INTERSECTING_RAIL|CROSSING_GUIDE_RAILS)\b/i;
+
+/**
+ * Parses `v0.3.1` Wave A structured `KernelDiagnostic` codes (`*_BUDGET_EXCEEDED` with measured/limit
+ * and `SELF_INTERSECTING_RAIL` / `CROSSING_GUIDE_RAILS`) for enhanced Studio notice badges.
+ */
+export function parseWaveADiagnosticSummary(notice: StudioNotice | null | undefined): WaveADiagnosticSummary | null {
+  if (!notice) return null;
+  const combined = `${notice.title ?? ''}\n${notice.hint ?? ''}\n${notice.detail ?? ''}`;
+  const budgetMatch = BUDGET_CODE_RE.exec(combined);
+  if (budgetMatch) {
+    const code = budgetMatch[0].toUpperCase();
+    const measuredMatch = /measured[:=\s]+([\d,._]+)\s*([a-zA-Z]+)?/i.exec(combined);
+    const limitMatch = /limit[:=\s]+([\d,._]+)\s*([a-zA-Z]+)?/i.exec(combined);
+    const ratio = measuredMatch && limitMatch
+      ? `${measuredMatch[1]} / ${limitMatch[1]}${limitMatch[2] ? ` ${limitMatch[2]}` : ''}`
+      : 'Import safety limit reached';
+    return {
+      kind: 'import-budget',
+      code,
+      badge: `${code} · ${ratio}`,
+      actionHint: 'Raise import limit (maxBytes / maxEntities) in import options or simplify the input file.',
+    };
+  }
+  const railMatch = RAIL_CODE_RE.exec(combined);
+  if (railMatch) {
+    const code = railMatch[0].toUpperCase();
+    const locMatch = /\[\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)\s*\]/.exec(combined);
+    return {
+      kind: 'rail-intersection',
+      code,
+      badge: locMatch ? `${code} @ (${locMatch[1]}, ${locMatch[2]}, ${locMatch[3]}) mm` : code,
+      actionHint: 'Adjust sweep path or loft guide rail control points so rails do not cross or self-intersect.',
+    };
+  }
+  return null;
+}

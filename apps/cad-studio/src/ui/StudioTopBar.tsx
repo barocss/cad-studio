@@ -58,6 +58,7 @@ export interface StudioTopBarProps {
     chat: PanelToggle;
     inspector?: PanelToggle;
     library: PanelToggle;
+    plugins?: PanelToggle;
     parameters: PanelToggle;
     versions: PanelToggle;
     quickFit?: { active: boolean; enter(): void };
@@ -83,7 +84,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const activeWorkspace: StudioWorkspace = workspace.active ?? (rendering ? 'Render' : drawing ? 'Draw' : 'Design');
   const sketching = sketchPlane !== undefined;
   const hideModelTools = activeWorkspace === 'Render' || activeWorkspace === 'Draw';
-  const { chat, inspector, library, parameters, versions, quickFit, route } = panels;
+  const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
 
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
     <span className="brand"><Icon name="deployed_code" className="accent" />barocss</span>
@@ -202,6 +203,10 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool5" state={library.open ? 'on' : 'idle'} aria-label="Library" data-tip="Library"
         data-tip-desc="Catalogue parts from libraries"
         onClick={library.toggle} hidden={hideModelTools}><Icon name="menu_book" /></ToolIconButton>,
+      plugins && <ToolIconButton key="tool-plugins" state={plugins.open ? 'on' : 'idle'} aria-label="Plugins" data-tip="Plugins"
+        data-tip-desc="Plugin Marketplace & Schema-Driven Host (cad-plugins.barocss.com)"
+        data-open-plugins="true"
+        onClick={plugins.toggle} hidden={hideModelTools}><Icon name="extension" /></ToolIconButton>,
       <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip="Parameters"
         data-tip-desc="Named parameters and configurations"
         onClick={parameters.toggle} hidden={hideModelTools}><Icon name="function" /></ToolIconButton>,

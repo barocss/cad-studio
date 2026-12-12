@@ -1,22 +1,22 @@
-# BaroCSS CAD `v0.3.0` SDK → `cad-studio` Absorption Spec & Live Tracker
+# BaroCSS CAD `v0.3.1` SDK → `cad-studio` Absorption Spec & Live Tracker
 
-> **Standing Mandate (`#94`, `#219`)**: `barocss/cad-studio` tracks all **13 MIT `@barocss/*` packages** from [`barocss/cad`](https://github.com/barocss/cad) (`v0.3.0`) and continuously burns down `🔴` gaps into first-class Pro-CAD UI controls, persistent Settings, zero-refusal capability gates, and live Metal-3 WebGPU E2E verification.
+> **Standing Mandate (`#94`, `#219`, `#239`)**: `barocss/cad-studio` tracks all **13 MIT `@barocss/*` packages** from [`barocss/cad`](https://github.com/barocss/cad) (`v0.3.1`) and continuously burns down `🔴` gaps into first-class Pro-CAD UI controls, persistent Settings, zero-refusal capability gates, and live Metal-3 WebGPU E2E verification.
 >
 > Run `pnpm check:sdk --verbose` to audit installed SDK versions and live subpath coverage across `apps/*` and `packages/*`.
 
 ---
 
-## 1. 13-Package `v0.3.0` SDK Inventory & Live Status Matrix
+## 1. 13-Package `v0.3.1` SDK Inventory & Live Status Matrix
 
 | Status Legend | Meaning |
 |---|---|
 | `✅ Absorbed & Live E2E` | Shipped in live `cad.barocss.com` UI, unit-tested, and verified via Chrome Metal-3 WebGPU visual QA |
-| `🟡 Partial` | Core SDK wired in Studio, with specific `v0.3.0` sub-capabilities still to be surfaced in UI |
-| `🔴 Not Yet in Studio UI` | Exported by `barocss/cad` `v0.3.0` SDK, queued for upcoming Studio absorption PRs |
+| `🟡 Partial` | Core SDK wired in Studio, with specific `v0.3.1` sub-capabilities still to be surfaced in UI |
+| `🔴 Not Yet in Studio UI` | Exported by `barocss/cad` `v0.3.1` SDK, queued for upcoming Studio absorption PRs |
 
-| # | Package (`v0.3.0`) | Key Public Subpaths | Studio Surface | Status |
+| # | Package (`v0.3.1`) | Key Public Subpaths | Studio Surface | Status |
 |---|---|---|---|---|
-| 1 | `@barocss/cad` | `.`, `./api`, `./assembly`, `./brep`, `./io`, `./mesh`, `./worker`, `./plugin` | Core B-Rep kernel, Assemble Solver/Interference/`#30863` BOM/Explode/AP242 (PR #30), Fluent Topology Selector Commands (PR #33), `FACETED_MESH_FACE` Convert-to-CAD CTA (PR #33) | `✅ Absorbed & Live E2E` |
+| 1 | `@barocss/cad` | `.`, `./api`, `./assembly`, `./brep`, `./io`, `./mesh`, `./worker`, `./plugin` | Core B-Rep kernel, Assemble Solver/Interference/`#30863` BOM/Explode/AP242 (PR #30), Fluent Topology Selector Commands + `FACETED_MESH_FACE` Convert-to-CAD CTA (PR #33), Schema-Driven `@barocss/cad/plugin` v2 Host + `cad-plugins.barocss.com` 1-Click Marketplace + Wave A Diagnostics (PR #34) | `✅ Absorbed & Live E2E` |
 | 2 | `@barocss/cad-model` | `./api`, `./doc`, `./engine`, `./sketch`, `./assembly`, `./drawing`, `./chat`, `./versions`, `./app`, `./mfg`, `./robot` | Parametric feature tree, Smart Direct Gizmos (`1,322/1,322` @ `0.0% FP`), single-node `sketchEdges` extrude (PR #28), `Overflow: Auto` Fillet/Chamfer (PR #27) | `✅ Absorbed & Live E2E` |
 | 3 | `@barocss/cad-projection` | `.`, `./pdf`, `./dxf`, `./break-view`, `./detail`, `./render`, `./views`, `./inspect`, `./diff`, `./explode` | Draw Workspace: ISO 128-24 Break View (PR #28), `parseDrawingScale` + `dimensionTextHeightMm` (PR #29), `DETAIL A 2:1`, ISO 128 Section Hatch, BOM & Balloons 1:1 SVG/PDF/DXF (PR #30) | `✅ Absorbed & Live E2E` |
 | 4 | `@barocss/cad-cae` | `.`, `./dfm`, `./fea`, `./thermal`, `./cam`, `./five-axis-cam`, `./mold`, `./tolerance`, `./robotics`, `./manufacturing`, `./solver-bridge` | Manufacture → Cost 1-call 6-Process DFM & `1/10/100` Quote + 3D finding focus (PR #30), Sustainability LCA, Simulate Static FEA | `🟡 Partial` |
@@ -43,6 +43,7 @@
 - **External AI Agent 1-Click MCP Setup (30 tools) & Live File-Watch** — PR #24.
 - **Fluent Topology Selector Commands** (`@barocss/cad` `selectFaces`/`selectEdges`) — PR #33 (`Select Convex Edges`, `Select Concave Edges`, `Select Cylindrical Bores`, `Select Tangent Chain`, `Select Coplanar Faces` in Viewport Context Menu & Command Palette `⌘⇧K`).
 - **3D-Printable Thread Radial `clearance` Presets** (`Exact 0`, `Tight 0.10`, `Standard 0.15`, `Loose 0.25 mm`) & **`FACETED_MESH_FACE` 1-Click `"Convert Mesh to CAD"` CTA** — PR #33 (`Hud.tsx`, `StudioNoticeStack.tsx`).
+- **Schema-Driven `@barocss/cad/plugin` v2 Host, Live `cad-plugins.barocss.com` 1-Click Store & Wave A Diagnostics** — PR #34 (`StudioTopBar` Plugins button, `?installPlugin=<id>` deep-link install, SHA-384 SRI + static sandbox gate, auto-generated `PluginParamSchema` UI → live 3D solid viewport insertion, `*_BUDGET_EXCEEDED` / `SELF_INTERSECTING_RAIL` structured notices).
 - **Cloud Workspace Sync & Public `/review/?share=` Commenting** — PR #21.
 
 ### B. Partially Absorbed — Next Burn-Down Targets (`🟡`)
