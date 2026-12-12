@@ -273,14 +273,18 @@ const CODE_SPLIT_GROUPS = [
   { name: 'vendor-radix', test: /node_modules\/(?:@radix-ui|cmdk|react-resizable-panels|react-remove-scroll|use-sidecar|aria-hidden|floating-ui)\//, priority: 35 },
   { name: 'vendor-ai', test: /node_modules\/(?:ai|@ai-sdk|swr)\//, priority: 30 },
   { name: 'vendor-icons', test: /node_modules\/lucide-react\//, priority: 25 },
+  { name: 'cad-projection', test: /(?:packages\/barocss-cad-projection|node_modules\/.*@barocss[+/]cad-projection)/, priority: 24 },
+  { name: 'cad-cae', test: /(?:packages\/barocss-cad-cae|node_modules\/.*@barocss[+/]cad-cae)/, priority: 23 },
+  { name: 'cad-domains', test: /(?:packages\/barocss-(?:cad-frames|cad-sheet|cad-parts|physics|cad-interop)|node_modules\/.*@barocss[+/](?:cad-frames|cad-sheet|cad-parts|physics|cad-interop))/, priority: 22 },
   { name: 'vendor-zod', test: /node_modules\/zod\//, priority: 20 },
   // Keep lightweight WebGPU viewport viewer separate from the multi-MB compute/multiphysics/render barrel
-  // so cold boot only downloads `@barocss/gpu/viewer` (~300 KB) instead of the entire 6.4 MB `@barocss/gpu` bundle.
-  { name: 'cad-gpu-viewer', test: /(?:packages\/barocss-gpu\/(?:src|dist)\/viewer|node_modules\/@barocss\/gpu\/dist\/viewer)\//, priority: 18 },
-  { name: 'cad-gpu-compute', test: /(?:packages\/barocss-gpu|node_modules\/@barocss\/gpu)\//, priority: 15 },
+  // and from the core `@barocss/cad` B-Rep kernel chunk.
+  { name: 'cad-gpu-viewer', test: /(?:packages\/barocss-gpu\/(?:src|dist)\/viewer|node_modules\/.*@barocss[+/]gpu(?:@[^/]+\/node_modules\/@barocss\/gpu)?\/dist\/viewer)\//, priority: 19 },
+  { name: 'cad-gpu-compute', test: /(?:packages\/barocss-gpu|node_modules\/.*@barocss[+/]gpu)/, priority: 17 },
+  { name: 'cad-kernel', test: /(?:packages\/barocss-cad\/|node_modules\/.*@barocss[+/]cad@|node_modules\/@barocss\/cad\/)/, priority: 15 },
 ];
 
-const EAGER_PRELOAD_ALLOWLIST = /^(?:assets\/)?(?:index|vendor-react|vendor-radix|vendor-icons|cad-gpu-viewer|rolldown-runtime)-/;
+const EAGER_PRELOAD_ALLOWLIST = /^(?:assets\/)?(?:main|index|vendor-react|vendor-radix|vendor-icons|cad-gpu-viewer|rolldown-runtime)-/;
 
 // Share one unified Rolldown module graph between the main bundle and `engine.worker.ts` in production builds.
 // Without this, Vite runs a second isolated worker build that bundles a duplicate 7.1 MB (2.2 MB gzipped)

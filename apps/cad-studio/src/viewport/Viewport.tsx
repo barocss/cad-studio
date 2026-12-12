@@ -1701,14 +1701,35 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const shows = !!readout || !!gizmoHot.current;
       items.push(...gizmoMarks(props.gizmo, props.handles ?? [], projector(), g ? hit ?? null : gizmoHot.current, readout, g?.hit ? { hit: g.hit, degrees: g.degrees } : null, shows ? stageVisibleBox(c) : null));
     }
-    // The last handle let go, while its command runs and no drag is on: its value in a box beside its tip (roadmap 20 ④ ⑥).
-    // (Only the command whose handle was let go: another command started over it, with a handle of the same id, gets none.)
+    // Cursor-anchored inline gizmo numeric input (Shapr3D / Plasticity workflow):
+    // Visible both during active 3D handle drag (anchored beside cursor/tip) AND immediately on click/release
+    // so users can type exact mm/deg values inline with Enter to apply or Esc to cancel.
     const vb = valueBox.current;
-    const sameOwner = (hd: FeatureHandle) => !!vb && hd.id === vb.id && hd.owner === vb.owner;
+    const isSmartTransition = !!vb && vb.id.startsWith('smart-');
+    const sameOwner = (hd: FeatureHandle) =>
+      !!vb && ((hd.id === vb.id && hd.owner === vb.owner) || (isSmartTransition && !!hd.editing && !!hd.onType && !hd.plane));
     const mine = (hd: FeatureHandle) => sameOwner(hd) && !!hd.editing;
-    const boxed = !drag.current.mode && vb ? props.handles?.find(hd => mine(hd) && hd.onType && !hd.plane) : undefined;
-    if (vb && !boxed && !props.handles?.some(sameOwner)) valueBox.current = null;
-    const valueEditor = boxed ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxed.value} unit={boxed.unit ?? ''} at={handleLayout(boxed, projector()).to} width={w} height={h} bounds={stageVisibleBox(c)} autoFocus={!!vb?.focus} onType={boxed.onType!} /> : null;
+    const draggingHandle = drag.current.mode === 'gizmo' && drag.current.hit?.kind === 'handle'
+      ? props.handles?.[drag.current.hit.index]
+      : undefined;
+    const liveDragBox = draggingHandle && draggingHandle.onType && !draggingHandle.plane ? draggingHandle : undefined;
+    const settledBox = !drag.current.mode && vb ? props.handles?.find(hd => mine(hd) && hd.onType && !hd.plane) : undefined;
+    const activeEditingHandle = !drag.current.mode
+      ? props.handles?.find(hd => !!hd.editing && !!hd.onType && !hd.plane)
+      : undefined;
+    if (isSmartTransition && settledBox) {
+      valueBox.current = { id: settledBox.id, owner: settledBox.owner, focus: true };
+    }
+    const boxed = liveDragBox ?? settledBox ?? activeEditingHandle;
+    if (vb && !boxed && !isSmartTransition && !props.handles?.some(sameOwner)) valueBox.current = null;
+    const boxedAt: [number, number] | null = boxed
+      ? (liveDragBox ? [drag.current.x, drag.current.y] : handleLayout(boxed, projector()).to)
+      : null;
+    const boxedVal = liveDragBox ? (drag.current.value ?? liveDragBox.value) : (boxed?.value ?? 0);
+    const shouldFocus = !liveDragBox && (Boolean(vb?.focus) || Boolean(activeEditingHandle));
+    const valueEditor = boxed && boxedAt
+      ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} />
+      : null;
     // Axis triad, bottom-left, clear of the history bar and bottom-left status readout.
     // Hidden in Render workspace so showcase renders stay unobstructed.
     const basis = cam.basis();

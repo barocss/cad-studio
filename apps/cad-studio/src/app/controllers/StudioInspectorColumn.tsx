@@ -10,7 +10,6 @@ import { selectedInstanceActions } from '../../assembly/selectedInstanceActions'
 import { onBlockRender } from '../../devRenders';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
-import { AssemblySdkInspectorSection } from '../../ui/AssemblySdkInspectorSection';
 import { BomPanel } from '../../ui/BomPanel';
 import { HistoryFeatureEditor } from '../../ui/HistoryFeatureEditor';
 import { InstanceInspector } from '../../ui/InstanceInspector';
@@ -47,6 +46,9 @@ const SkeletonPanel = lazy(() => import('../../ui/SkeletonPanel').then(m => ({ d
 const StudioSketchInspector = lazy(() => import('../../ui/StudioSketchInspector').then(m => ({ default: m.StudioSketchInspector })));
 const VariantsPanel = lazy(() => import('../../ui/VariantsPanel').then(m => ({ default: m.VariantsPanel })));
 const RenderPanel = lazy(() => import('../../ui/RenderPanel').then(m => ({ default: m.RenderPanel })));
+const AssemblySdkInspectorSection = lazy(() =>
+  import('../../ui/AssemblySdkInspectorSection').then(m => ({ default: m.AssemblySdkInspectorSection })),
+);
 
 /**
  * Single-purpose Right Contextual Inspector (#934):
@@ -428,13 +430,15 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
               onClose={() => setBomOpen(false)}
               onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: fileName } })}
             />
-            <AssemblySdkInspectorSection
-              doc={doc}
-              bodies={bodies}
-              name={fileName}
-              onSelectBodies={setSelection}
-              onSelectInstance={id => pickInstanceRow(id, false)}
-            />
+            <Suspense fallback={null}>
+              <AssemblySdkInspectorSection
+                doc={doc}
+                bodies={bodies}
+                name={fileName}
+                onSelectBodies={setSelection}
+                onSelectInstance={id => pickInstanceRow(id, false)}
+              />
+            </Suspense>
           </>
         )}
 
@@ -629,13 +633,15 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
         {surface === 'selection' && (
           <>
           {workspace === 'Assemble' && (
-            <AssemblySdkInspectorSection
-              doc={doc}
-              bodies={bodies}
-              name={fileName}
-              onSelectBodies={setSelection}
-              onSelectInstance={id => pickInstanceRow(id, false)}
-            />
+            <Suspense fallback={null}>
+              <AssemblySdkInspectorSection
+                doc={doc}
+                bodies={bodies}
+                name={fileName}
+                onSelectBodies={setSelection}
+                onSelectInstance={id => pickInstanceRow(id, false)}
+              />
+            </Suspense>
           )}
           <ReferenceCanvasPanel controller={referenceCanvases} />
           {(doc.pcb || doc.instances?.some(i => !!i.doc.pcb)) && (
