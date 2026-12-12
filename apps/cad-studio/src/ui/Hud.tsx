@@ -1,4 +1,5 @@
 import { commandFieldLabel } from '../app/commandFieldLabel';
+import { isThreadClearanceField, THREAD_CLEARANCE_PRESETS } from './threadClearancePresets';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
 import { formatHudNumberValue } from './hudNumberFormat';
 import type { FilletEndpoints } from '../app/filletEndpoints';
@@ -302,14 +303,44 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
             }} />}
         {field.kind === 'mm' && <em>mm</em>}{field.kind === 'deg' && <em>°</em>}{field.kind === 'ratio' && numberRule !== 'open-unit' && <em>×</em>}</span>
         {!editingExpr && committedBinding && (
-          <button
+          <Button
             type="button"
-            className="text-[10px] font-mono text-primary hover:underline ml-0.5 shrink-0"
+            variant="ghost"
+            size="xs"
+            className="ml-0.5 h-5 shrink-0 px-1 font-mono text-[10px] text-primary hover:underline"
             title={`Edit expression binding (${committedBinding})`}
             onClick={() => updateExprDraft(field.key, { text: committedBinding })}
           >
             ={committedBinding}
-          </button>
+          </Button>
+        )}
+        {!editingExpr && isThreadClearanceField(active.cmd.id, field.key) && (
+          <div
+            className="mt-1 flex flex-wrap items-center gap-1"
+            role="group"
+            aria-label="3D-Print thread radial clearance presets"
+            data-thread-clearance-presets="true"
+          >
+            {THREAD_CLEARANCE_PRESETS.map(preset => {
+              const currentNum = Number(value);
+              const isCurrent = Number.isFinite(currentNum) && Math.abs(currentNum - preset.mm) < 1e-4;
+              return (
+                <Button
+                  key={preset.id}
+                  type="button"
+                  size="xs"
+                  variant={isCurrent ? 'default' : 'outline'}
+                  className="h-5 px-1.5 font-mono text-[9.5px]"
+                  title={preset.hint}
+                  data-thread-clearance-preset={preset.id}
+                  aria-pressed={isCurrent}
+                  onClick={() => onChange(field.key, preset.mm, active)}
+                >
+                  {preset.label}
+                </Button>
+              );
+            })}
+          </div>
         )}
         {paramNames.length > 0 && <NativeSelect className="param-bind" aria-label={`${field.label} parameter`} data-tip="Use parameter" data-tip-desc="Fill or bind a parameter" value=""
           onChange={e => {

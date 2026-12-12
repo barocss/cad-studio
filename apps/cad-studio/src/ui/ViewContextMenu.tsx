@@ -13,6 +13,10 @@ import {
   isBodyLocked,
 } from '../app/multiBodyActions';
 import { edgeRotationValues } from '../app/edgeRotation';
+import {
+  resolveFluentTopologySelection,
+  type FluentSelectorKind,
+} from '../app/fluentTopologySelectors';
 import type { ViewportMenu } from '../viewport/useViewportPicking';
 import type { ViewportHandle } from '../viewport/Viewport';
 import type { SelectOtherCandidate } from '../viewport/selectOther';
@@ -88,6 +92,25 @@ export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAtt
           { label: 'Isometric view', icon: 'view_in_ar', run: () => viewport.current?.setView('iso') },
           { label: 'Top view', icon: 'crop_square', run: () => viewport.current?.setView('top') },
           ...(target ? [{ label: 'Measure from here', icon: 'cad-measure', shortcut: '⇧M', run: () => startMeasure(target) }] : []),
+          ...(!menu.viewOnly && bodies.length > 0 ? (() => {
+            const runSelector = (kind: FluentSelectorKind) => {
+              setMenu(null);
+              const res = resolveFluentTopologySelection(kind, doc, bodies, menu.selection);
+              if (res.count > 0) setSelection(res.selection);
+            };
+            const selectorItems: { label: string; icon: string; run: () => void }[] = [
+              { label: 'Select Convex Edges', icon: 'cad-chamfer', run: () => runSelector('select-convex-edges') },
+              { label: 'Select Concave Edges', icon: 'cad-fillet', run: () => runSelector('select-concave-edges') },
+              { label: 'Select Cylindrical Bores', icon: 'cad-hole', run: () => runSelector('select-cylindrical-bores') },
+            ];
+            if (menu.selection.edges.length > 0) {
+              selectorItems.push({ label: 'Select Tangent Chain', icon: 'cad-edge', run: () => runSelector('select-tangent-chain') });
+            }
+            if (pickedFace?.kind === 'plane') {
+              selectorItems.push({ label: 'Select Coplanar Faces', icon: 'cad-offset-face', run: () => runSelector('select-coplanar-faces') });
+            }
+            return selectorItems;
+          })() : []),
           ...(!menu.viewOnly ? (() => {
             // On a body: show/hide, lock/unlock, ghost, isolate, export selected, delete; with something hidden: show everything again.
             const picked = selectedBodies(menu.selection).filter(i => bodies[i]), anyHidden = bodies.some(b => lookOf(doc, b).hidden), anyGhost = bodies.some(b => lookOf(doc, b).ghost);
