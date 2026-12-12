@@ -1,7 +1,7 @@
 {
   "name": "barocss-cad-studio-workspace",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.4.0",
   "packageManager": "pnpm@9.15.4",
   "engines": {
     "node": "22.19.0"
