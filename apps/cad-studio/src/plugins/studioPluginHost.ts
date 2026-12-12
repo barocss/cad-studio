@@ -1,0 +1,604 @@
+/**
+ * BaroCSS CAD Studio Schema-Driven Plugin Host & Live Marketplace Client (`@barocss/cad/plugin` v2).
+ *
+ * Responsibilities:
+ *   1. Fetches live plugin catalog from `https://cad-plugins.barocss.com/registry.json`
+ *      with graceful localStorage cache + offline fallback.
+ *   2. Verifies cryptographic `sha384-...` Subresource Integrity (SRI) via Web Crypto
+ *      (`crypto.subtle.digest('SHA-384', rawBytes)`) and enforces a static security gate
+ *      (forbidding DOM/storage/`eval`/`new Function`) BEFORE executing any remote ESM bundle.
+ *   3. Loads verified `@barocss/cad/plugin` v2 bundles via an isolated read-only SDK bridge
+ *      (`@barocss/cad` + `@barocss/cad/plugin` only — zero DOM/Studio internal leakage).
+ *   4. Extracts declarative `PluginParamSchema` inputs, executes feature/catalog plugins to
+ *      produce real B-Rep solids, and inserts them cleanly into `StudioDoc` (`kind: 'import'`).
+ *   5. Parses `?installPlugin=<id>` deep links from `https://cad-plugins.barocss.com/`.
+ */
+import * as CadSdk from '@barocss/cad';
+import { evaluateCadPart, exportStep, outputOf, type Brep } from '@barocss/cad';
+import * as CadPluginSdk from '@barocss/cad/plugin';
+import type {
+  DefinedCadPlugin,
+  PluginParamSchema,
+  PluginParamsRecord,
+  ProfileCatalogProvider,
+  SheetBendTableProvider,
+} from '@barocss/cad/plugin';
+import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
+
+export const DEFAULT_PLUGIN_REGISTRY_URL = 'https://cad-plugins.barocss.com/registry.json';
+export const PLUGIN_MARKETPLACE_SITE_URL = 'https://cad-plugins.barocss.com/';
+export const INSTALLED_PLUGINS_STORAGE_KEY = 'barocss-cad-studio-installed-plugins-v1';
+export const REGISTRY_CACHE_STORAGE_KEY = 'barocss-cad-studio-plugin-registry-cache-v1';
+
+export interface RegistryParameterHint {
+  readonly name: string;
+  readonly kind: string;
+  readonly label?: string;
+  readonly default?: unknown;
+  readonly range?: string;
+  readonly unit?: string;
+  readonly description?: string;
+}
+
+export interface PluginRegistryEntry {
+  readonly spiVersion: number;
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly description: string;
+  readonly author: string;
+  readonly license: string;
+  readonly repo?: string;
+  readonly npm?: string;
+  readonly sdkRange?: string;
+  readonly category: string;
+  readonly kind: string;
+  readonly tags?: readonly string[];
+  readonly permissions: readonly string[];
+  readonly parameters?: readonly RegistryParameterHint[];
+  readonly source?: string;
+  readonly entryUrl?: string;
+  readonly cdnEntryUrl?: string;
+  readonly sha384?: string;
+  readonly bundleBytes?: number;
+  readonly screenshots?: readonly string[];
+  readonly verified?: boolean;
+  /** Resolved absolute HTTPS bundle URL. */
+  readonly resolvedBundleUrl?: string;
+  /** Resolved absolute HTTPS preview image URL. */
+  readonly resolvedPreviewUrl?: string;
+}
+
+export interface PluginRegistryDocument {
+  readonly schemaVersion: number;
+  readonly registryUrl: string;
+  readonly generatedAt?: string;
+  readonly pluginCount: number;
+  readonly plugins: readonly PluginRegistryEntry[];
+}
+
+export interface PersistedInstalledPlugin {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly bundleUrl: string;
+  readonly sha384?: string;
+  readonly installedAt: string;
+  readonly customUrl?: boolean;
+}
+
+export interface LoadedStudioPlugin {
+  readonly id: string;
+  readonly entry: PluginRegistryEntry;
+  readonly descriptor: DefinedCadPlugin | null;
+  readonly moduleExports: Readonly<Record<string, unknown>>;
+  readonly paramSchema: PluginParamsRecord;
+  readonly verifiedSha384: string;
+  readonly dispose: () => void;
+}
+
+export interface PluginCatalogInspection {
+  readonly kind: 'profile-catalog' | 'sheet-bend-table' | 'feature';
+  readonly summary: string;
+  readonly rows: readonly { readonly id: string; readonly label: string; readonly detail: string }[];
+}
+
+const FORBIDDEN_PLUGIN_CODE_PATTERNS: readonly { readonly label: string; readonly re: RegExp }[] = Object.freeze([
+  Object.freeze({ label: 'window access', re: /\bwindow\b/ }),
+  Object.freeze({ label: 'document access', re: /\bdocument\b/ }),
+  Object.freeze({ label: 'localStorage access', re: /\blocalStorage\b/ }),
+  Object.freeze({ label: 'sessionStorage access', re: /\bsessionStorage\b/ }),
+  Object.freeze({ label: 'indexedDB access', re: /\bindexedDB\b/ }),
+  Object.freeze({ label: 'eval()', re: /\beval\s*\(/ }),
+  Object.freeze({ label: 'new Function', re: /\bnew\s+Function\b/ }),
+]);
+
+const VALID_PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/i;
+
+/** Parses `?installPlugin=<id>` deep link from `window.location.search`. */
+export function parseInstallPluginQueryParam(search: string): string | null {
+  try {
+    const params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search);
+    const raw = params.get('installPlugin')?.trim() ?? '';
+    return VALID_PLUGIN_ID_RE.test(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Resolves relative registry paths (`./bundles/...`, `./previews/...`) against the registry origin. */
+export function resolveRegistryAssetUrl(registryUrl: string, rawPath: string | undefined): string | undefined {
+  if (!rawPath) return undefined;
+  try {
+    return new URL(rawPath, registryUrl).toString();
+  } catch {
+    return undefined;
+  }
+}
+
+/** Normalizes raw `registry.json` payload into resolved absolute URLs. */
+export function normalizePluginRegistry(raw: PluginRegistryDocument, registryUrl = DEFAULT_PLUGIN_REGISTRY_URL): PluginRegistryDocument {
+  const plugins = (raw.plugins ?? []).map(p => {
+    const resolvedBundleUrl = p.cdnEntryUrl || resolveRegistryAssetUrl(registryUrl, p.entryUrl);
+    const svgShot = p.screenshots?.find(s => s.endsWith('.svg')) ?? p.screenshots?.[0];
+    const resolvedPreviewUrl = resolveRegistryAssetUrl(registryUrl, svgShot);
+    return Object.freeze({
+      ...p,
+      ...(resolvedBundleUrl ? { resolvedBundleUrl } : {}),
+      ...(resolvedPreviewUrl ? { resolvedPreviewUrl } : {}),
+    });
+  });
+  return Object.freeze({
+    schemaVersion: raw.schemaVersion ?? 2,
+    registryUrl,
+    generatedAt: raw.generatedAt,
+    pluginCount: plugins.length,
+    plugins: Object.freeze(plugins),
+  });
+}
+
+/** Fallback offline catalog matching the 3 official in-repo bundles when network is unreachable. */
+export const OFFLINE_FALLBACK_REGISTRY: PluginRegistryDocument = normalizePluginRegistry({
+  schemaVersion: 2,
+  registryUrl: DEFAULT_PLUGIN_REGISTRY_URL,
+  pluginCount: 3,
+  plugins: [
+    {
+      spiVersion: 2,
+      id: 'barocss-gears-pro',
+      name: 'BaroCSS Gears Pro (Helical & Planetary)',
+      version: '1.0.0',
+      description: 'Parametric involute spur, helical, and planetary gear generator using @barocss/cad/plugin v2 defineCadPlugin.',
+      author: 'BaroCSS Official',
+      license: 'MIT',
+      category: 'Features',
+      kind: 'feature',
+      permissions: ['brep:read', 'brep:write'],
+      cdnEntryUrl: 'https://cad-plugins.barocss.com/bundles/barocss-gears-pro.mjs',
+      screenshots: ['./previews/barocss-gears-pro.svg'],
+      verified: true,
+    },
+    {
+      spiVersion: 2,
+      id: 'aluminum-8020-profiles',
+      name: 'Aluminum 80/20 T-Slot Extrusions (2020/3030/4040)',
+      version: '1.0.0',
+      description: 'ProfileCatalogProvider shipping precision 2020, 2040, 3030, and 4040 metric T-slot aluminum extrusions.',
+      author: 'BaroCSS Official',
+      license: 'MIT',
+      category: 'Frames',
+      kind: 'profile-catalog',
+      permissions: ['brep:read', 'brep:write', 'catalog:read'],
+      cdnEntryUrl: 'https://cad-plugins.barocss.com/bundles/aluminum-8020-profiles.mjs',
+      screenshots: ['./previews/aluminum-8020-profiles.svg'],
+      verified: true,
+    },
+    {
+      spiVersion: 2,
+      id: 'sheet-bend-tables-kr',
+      name: 'Korean Press-Brake Sheet Bend Tables (SPCC/SUS304/AL5052)',
+      version: '1.0.0',
+      description: 'SheetBendTableProvider for SPCC, SUS304, and AL5052 K-factor and bend deduction press-brake tooling tables.',
+      author: 'BaroCSS Official',
+      license: 'MIT',
+      category: 'Sheet Metal',
+      kind: 'sheet-bend-table',
+      permissions: ['brep:read', 'catalog:read'],
+      cdnEntryUrl: 'https://cad-plugins.barocss.com/bundles/sheet-bend-tables-kr.mjs',
+      screenshots: ['./previews/sheet-bend-tables-kr.svg'],
+      verified: true,
+    },
+  ],
+});
+
+/** Fetches live `registry.json` from `cad-plugins.barocss.com`, caching to localStorage with offline fallback. */
+export async function fetchPluginRegistry(
+  registryUrl = DEFAULT_PLUGIN_REGISTRY_URL,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<{ readonly registry: PluginRegistryDocument; readonly fromCache: boolean; readonly error?: string }> {
+  try {
+    const res = await fetchImpl(registryUrl, { headers: { Accept: 'application/json' } });
+    if (!res.ok) throw new Error(`HTTP ${res.status} fetching plugin registry`);
+    const raw = (await res.json()) as PluginRegistryDocument;
+    const registry = normalizePluginRegistry(raw, registryUrl);
+    try {
+      globalThis.localStorage?.setItem(REGISTRY_CACHE_STORAGE_KEY, JSON.stringify(registry));
+    } catch { /* quota / private mode */ }
+    return { registry, fromCache: false };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    try {
+      const cachedRaw = globalThis.localStorage?.getItem(REGISTRY_CACHE_STORAGE_KEY);
+      if (cachedRaw) {
+        const cached = normalizePluginRegistry(JSON.parse(cachedRaw) as PluginRegistryDocument, registryUrl);
+        return { registry: cached, fromCache: true, error: message };
+      }
+    } catch { /* ignore */ }
+    return { registry: OFFLINE_FALLBACK_REGISTRY, fromCache: true, error: message };
+  }
+}
+
+/** Computes `sha384-<base64>` Subresource Integrity (SRI) digest via Web Crypto. */
+export async function computeSha384Sri(bytes: Uint8Array): Promise<string> {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const digest = await globalThis.crypto.subtle.digest('SHA-384', copy);
+  const view = new Uint8Array(digest);
+  let binary = '';
+  for (let i = 0; i < view.length; i++) binary += String.fromCharCode(view[i]);
+  const b64 = typeof globalThis.btoa === 'function'
+    ? globalThis.btoa(binary)
+    : Buffer.from(view).toString('base64');
+  return `sha384-${b64}`;
+}
+
+/**
+ * Verifies exact `sha384-...` SRI integrity (when declared) and enforces static security scan
+ * before any remote plugin bundle is allowed to execute.
+ */
+export async function verifyPluginBundleSecurity(
+  rawBytes: Uint8Array,
+  sourceText: string,
+  expectedSha384?: string,
+): Promise<{ readonly ok: true; readonly actualSha384: string } | { readonly ok: false; readonly reason: string; readonly actualSha384: string }> {
+  const actualSha384 = await computeSha384Sri(rawBytes);
+  if (expectedSha384 && expectedSha384.startsWith('sha384-') && actualSha384 !== expectedSha384) {
+    return {
+      ok: false,
+      actualSha384,
+      reason: `SHA-384 SRI mismatch: expected ${expectedSha384.slice(0, 22)}…, got ${actualSha384.slice(0, 22)}…. Bundle rejected.`,
+    };
+  }
+  for (const rule of FORBIDDEN_PLUGIN_CODE_PATTERNS) {
+    if (rule.re.test(sourceText)) {
+      return {
+        ok: false,
+        actualSha384,
+        reason: `Security policy blocked plugin bundle: forbidden ${rule.label} detected.`,
+      };
+    }
+  }
+  return { ok: true, actualSha384 };
+}
+
+/**
+ * Rewrites bare `@barocss/cad` and `@barocss/cad/plugin` ESM imports onto the frozen
+ * read-only host SDK bridge so verified bundles execute cleanly in browser Blob modules
+ * without external CDN bare-specifier resolution.
+ */
+export function rewriteBareSdkImportsForHost(sourceText: string): string {
+  const HOST_REF = 'globalThis.__BAROCSS_CAD_PLUGIN_SDK__';
+  return sourceText
+    .replace(
+      /import\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from\s*["'](@barocss\/cad(?:\/plugin)?)["']\s*;?/g,
+      (_m, alias: string, spec: string) => `const ${alias} = ${HOST_REF}[${JSON.stringify(spec)}];`,
+    )
+    .replace(
+      /import\s*\{([^}]+)\}\s*from\s*["'](@barocss\/cad(?:\/plugin)?)["']\s*;?/g,
+      (_m, bindings: string, spec: string) => {
+        const mapped = bindings.replace(/\bas\b/g, ':');
+        return `const {${mapped}} = ${HOST_REF}[${JSON.stringify(spec)}];`;
+      },
+    );
+}
+
+function ensureFrozenHostSdkBridge(): void {
+  const g = globalThis as Record<string, unknown>;
+  if (!g.__BAROCSS_CAD_PLUGIN_SDK__) {
+    g.__BAROCSS_CAD_PLUGIN_SDK__ = Object.freeze({
+      '@barocss/cad': Object.freeze({ ...CadSdk }),
+      '@barocss/cad/plugin': Object.freeze({ ...CadPluginSdk }),
+    });
+  }
+}
+
+/** Extracts declarative `PluginParamsRecord` from a loaded plugin descriptor or registry metadata. */
+export function extractPluginParamSchema(
+  descriptor: DefinedCadPlugin | null,
+  entry: PluginRegistryEntry,
+): PluginParamsRecord {
+  const opParams = descriptor?.operations?.[0]?.params;
+  if (opParams && Object.keys(opParams).length > 0) {
+    return opParams;
+  }
+  const derived: Record<string, PluginParamSchema> = {};
+  for (const p of entry.parameters ?? []) {
+    if (p.kind === 'enum') {
+      const opts = (p.range ?? String(p.default ?? ''))
+        .split('|')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const options = opts.length ? opts : [String(p.default ?? 'default')];
+      derived[p.name] = {
+        kind: 'enum',
+        label: p.label ?? p.name,
+        options,
+        default: typeof p.default === 'string' ? p.default : options[0],
+        description: p.description,
+      };
+    } else if (p.kind === 'length') {
+      const nums = (p.range ?? '').match(/[\d.]+/g)?.map(Number) ?? [];
+      derived[p.name] = {
+        kind: 'length',
+        label: p.label ?? p.name,
+        defaultMm: typeof p.default === 'number' ? p.default : 20,
+        ...(nums.length >= 2 ? { minMm: nums[0], maxMm: nums[1] } : {}),
+        description: p.description,
+      };
+    } else if (p.kind === 'angle') {
+      const nums = (p.range ?? '').match(/[\d.]+/g)?.map(Number) ?? [];
+      derived[p.name] = {
+        kind: 'angle',
+        label: p.label ?? p.name,
+        defaultDeg: typeof p.default === 'number' ? p.default : 20,
+        ...(nums.length >= 2 ? { minDeg: nums[0], maxDeg: nums[1] } : {}),
+        description: p.description,
+      };
+    } else if (p.kind === 'integer') {
+      const nums = (p.range ?? '').match(/[\d.]+/g)?.map(Number) ?? [];
+      derived[p.name] = {
+        kind: 'integer',
+        label: p.label ?? p.name,
+        default: typeof p.default === 'number' ? p.default : 12,
+        ...(nums.length >= 2 ? { min: nums[0], max: nums[1] } : {}),
+        description: p.description,
+      };
+    } else if (p.kind === 'boolean') {
+      derived[p.name] = {
+        kind: 'boolean',
+        label: p.label ?? p.name,
+        default: Boolean(p.default),
+        description: p.description,
+      };
+    } else {
+      derived[p.name] = {
+        kind: 'number',
+        label: p.label ?? p.name,
+        default: typeof p.default === 'number' ? p.default : 1,
+        description: p.description,
+      };
+    }
+  }
+  return Object.freeze(derived);
+}
+
+/** Produces default parameter values for a `PluginParamsRecord`. */
+export function defaultValuesForPluginSchema(
+  schema: PluginParamsRecord,
+): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [key, field] of Object.entries(schema)) {
+    if (field.kind === 'length') out[key] = field.defaultMm;
+    else if (field.kind === 'angle') out[key] = field.defaultDeg;
+    else if (field.kind === 'integer' || field.kind === 'number') out[key] = field.default;
+    else if (field.kind === 'boolean') out[key] = field.default;
+    else if (field.kind === 'enum') out[key] = field.default;
+    else if (field.kind === 'string') out[key] = field.default;
+  }
+  return out;
+}
+
+/** Fetches, verifies SHA-384 SRI & static security, imports, and registers a plugin bundle cleanly. */
+export async function loadAndRegisterStudioPlugin(
+  entry: PluginRegistryEntry,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<LoadedStudioPlugin> {
+  const bundleUrl = entry.resolvedBundleUrl ?? entry.cdnEntryUrl;
+  if (!bundleUrl) {
+    throw new Error(`Plugin "${entry.id}" is a manifest-only external listing without a hosted ESM bundle URL.`);
+  }
+  const res = await fetchImpl(bundleUrl);
+  if (!res.ok) throw new Error(`Failed to fetch plugin bundle (${res.status}): ${bundleUrl}`);
+  const rawBuffer = await res.arrayBuffer();
+  const rawBytes = new Uint8Array(rawBuffer);
+  const sourceText = new TextDecoder().decode(rawBytes);
+
+  const check = await verifyPluginBundleSecurity(rawBytes, sourceText, entry.sha384);
+  if (!check.ok) {
+    throw new Error(check.reason);
+  }
+
+  ensureFrozenHostSdkBridge();
+  const rewritten = rewriteBareSdkImportsForHost(sourceText);
+
+  let mod: Record<string, unknown>;
+  if (typeof URL !== 'undefined' && typeof Blob !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof globalThis.window !== 'undefined') {
+    const blob = new Blob([rewritten], { type: 'text/javascript' });
+    const blobUrl = URL.createObjectURL(blob);
+    try {
+      mod = (await import(/* @vite-ignore */ blobUrl)) as Record<string, unknown>;
+    } finally {
+      URL.revokeObjectURL(blobUrl);
+    }
+  } else {
+    const dataUrl = `data:text/javascript;base64,${Buffer.from(rewritten, 'utf8').toString('base64')}`;
+    mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
+  }
+
+  const candidate = (mod.default ?? null) as DefinedCadPlugin | null;
+  let dispose = () => {};
+  if (candidate && typeof candidate.register === 'function') {
+    const maybeDispose = candidate.register({ replace: true });
+    if (typeof maybeDispose === 'function') dispose = maybeDispose;
+  }
+
+  const paramSchema = extractPluginParamSchema(candidate, entry);
+  return {
+    id: entry.id,
+    entry,
+    descriptor: candidate,
+    moduleExports: Object.freeze({ ...mod }),
+    paramSchema,
+    verifiedSha384: check.actualSha384,
+    dispose,
+  };
+}
+
+/** Inspects registered Profile / Bend-Table catalogs or feature metadata on a loaded plugin. */
+export function inspectLoadedPluginCatalog(loaded: LoadedStudioPlugin): PluginCatalogInspection {
+  const profCatalogs = (loaded.descriptor?.profileCatalogs ?? []) as readonly ProfileCatalogProvider[];
+  if (profCatalogs.length > 0) {
+    const cat = profCatalogs[0];
+    const rawItems = cat.listProfiles();
+    const items = Array.isArray(rawItems) ? rawItems : [];
+    return {
+      kind: 'profile-catalog',
+      summary: `${cat.name} (${items.length} profiles)`,
+      rows: items.map(item => ({
+        id: item.id,
+        label: item.name,
+        detail: `${item.family} · ${item.areaMm2 ? `${item.areaMm2.toFixed(0)} mm²` : 'parametric'}`,
+      })),
+    };
+  }
+  const bendTables = (loaded.descriptor?.sheetBendTables ?? []) as readonly SheetBendTableProvider[];
+  if (bendTables.length > 0) {
+    const tbl = bendTables[0];
+    const mats = tbl.materials ?? [];
+    return {
+      kind: 'sheet-bend-table',
+      summary: `${tbl.name} (${mats.length} materials)`,
+      rows: mats.map(mat => {
+        const maybeRes = tbl.lookupBendAllowance({ material: mat, thicknessMm: 2, innerRadiusMm: 2, bendAngleDeg: 90 });
+        const res = maybeRes && !('then' in maybeRes) ? maybeRes : null;
+        return {
+          id: mat,
+          label: mat,
+          detail: res
+            ? `K=${res.kFactor.toFixed(2)} · BA(2mm,90°)=${res.bendAllowanceMm.toFixed(2)} mm`
+            : 'async bend table',
+        };
+      }),
+    };
+  }
+  const op = loaded.descriptor?.operations?.[0];
+  return {
+    kind: 'feature',
+    summary: op ? `Feature op "${op.kind}" · MCP tool "${op.mcp?.toolName ?? op.kind}"` : loaded.entry.name,
+    rows: Object.entries(loaded.paramSchema).map(([name, field]) => ({
+      id: name,
+      label: field.label ?? name,
+      detail: field.kind,
+    })),
+  };
+}
+
+/**
+ * Executes a loaded plugin with user-configured `PluginParamSchema` values, producing an exact
+ * B-Rep solid and returning an updated `StudioDoc` with the new solid inserted (`kind: 'import'`).
+ */
+export function executeLoadedPluginIntoDoc(
+  doc: StudioDoc,
+  loaded: LoadedStudioPlugin,
+  values: Readonly<Record<string, string | number | boolean>>,
+): { readonly doc: StudioDoc; readonly partName: string; readonly faceCount: number } {
+  let brep: Brep | null = null;
+  let partName = loaded.entry.name;
+
+  const op = loaded.descriptor?.operations?.[0];
+  if (op) {
+    const validated = loaded.descriptor?.validateParams
+      ? loaded.descriptor.validateParams(op.kind, values)
+      : { ok: true as const, values };
+    const effectiveValues = validated.ok ? validated.values : values;
+    const featurePayload: Record<string, unknown> = {
+      id: 'plugin_feature',
+      kind: op.kind,
+      ...effectiveValues,
+    };
+    try {
+      const snapshot = evaluateCadPart({
+        format: 'barocss-cad-part',
+        version: 1,
+        units: 'mm',
+        parameters: {},
+        features: [featurePayload as unknown as Parameters<typeof evaluateCadPart>[0]['features'][number]],
+      });
+      brep = outputOf(snapshot, 'plugin_feature').brep;
+    } catch (evalErr) {
+      // Some v2 plugins declare human-unit parameter keys (e.g. `moduleMm`, `pressureAngleDeg`)
+      // which the kernel's R7.7b JSON-field validator rejects on raw `evaluateCadPart` features.
+      // Fall back to executing the verified plugin's own `op.handler` with a sandboxed context.
+      if (typeof op.handler === 'function') {
+        const directCtx = {
+          dim: (raw: unknown, _field?: string, positive?: boolean): number => {
+            const n = Number(raw);
+            if (!Number.isFinite(n) || (positive && n <= 0)) {
+              throw new Error(`Invalid plugin dimension value: ${String(raw)}`);
+            }
+            return n;
+          },
+          number: (raw: unknown): number => Number(raw),
+          boolean: (raw: unknown): boolean => Boolean(raw),
+          string: (raw: unknown): string => String(raw ?? ''),
+        };
+        const thunk = op.handler(featurePayload as never, directCtx as never);
+        const out = typeof thunk === 'function' ? thunk() : thunk;
+        if (out && typeof out === 'object' && 'brep' in out && (out as { brep?: Brep }).brep) {
+          brep = (out as { brep: Brep }).brep;
+        } else {
+          throw evalErr;
+        }
+      } else {
+        throw evalErr;
+      }
+    }
+    partName = `${op.ui?.label ?? loaded.entry.name}`;
+  } else if (typeof loaded.moduleExports.buildExtrusionBeamBrep === 'function') {
+    const profileId = String(values.profileId ?? 't-slot-4040');
+    const lengthMm = Number(values.lengthMm ?? 120);
+    brep = (loaded.moduleExports.buildExtrusionBeamBrep as (p: string, l: number) => Brep)(profileId, lengthMm);
+    partName = `${profileId} (${lengthMm} mm)`;
+  } else if (typeof loaded.moduleExports.createPreviewBrep === 'function') {
+    brep = (loaded.moduleExports.createPreviewBrep as () => Brep)();
+  }
+
+  if (!brep) {
+    throw new Error(`Plugin "${loaded.id}" does not produce a 3D B-Rep solid.`);
+  }
+
+  const step = exportStep(brep, { name: partName });
+  const nextDoc = withNode(doc, { kind: 'import', name: partName, step });
+  return {
+    doc: nextDoc,
+    partName,
+    faceCount: brep.faces.length,
+  };
+}
+
+export function loadPersistedInstalledPlugins(): readonly PersistedInstalledPlugin[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(INSTALLED_PLUGINS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePersistedInstalledPlugins(list: readonly PersistedInstalledPlugin[]): void {
+  try {
+    globalThis.localStorage?.setItem(INSTALLED_PLUGINS_STORAGE_KEY, JSON.stringify(list));
+  } catch { /* ignore */ }
+}

@@ -4,9 +4,10 @@ import type { Recovery } from '../app/recovery';
 import type { StudioNotice } from '../app/studioNotice';
 import { Icon } from './atoms';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { isFacetedMeshDiagnostic } from './threadClearancePresets';
+import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadClearancePresets';
 interface StudioNoticeStackProps {
   recovery: Pick<Recovery, 'savedAt' | 'fileName'> | null;
   notice: StudioNotice | null;
@@ -19,6 +20,7 @@ interface StudioNoticeStackProps {
 
 export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRecovery, dismissNotice, onConvertMeshToCad, children }: StudioNoticeStackProps) {
   const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
+  const waveADiag = parseWaveADiagnosticSummary(notice);
   return <div className="toast-stack">
     {recovery && <div className="toast card recovery" role="dialog" aria-label="Recover unsaved work">
       <Icon name="history" className="accent" />
@@ -37,6 +39,14 @@ export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRe
       <div>
         <div className="toast-title">{notice.title}</div>
         <div className="toast-hint">{notice.hint}</div>
+        {waveADiag && (
+          <div className="mt-1 flex flex-col gap-0.5" data-wave-a-diagnostic={waveADiag.code}>
+            <Badge variant="secondary" className="w-fit font-mono text-[9.5px]">
+              {waveADiag.badge}
+            </Badge>
+            <span className="text-[11px] text-muted-foreground">{waveADiag.actionHint}</span>
+          </div>
+        )}
         {notice.detail && (
           <Collapsible>
             <CollapsibleTrigger asChild>

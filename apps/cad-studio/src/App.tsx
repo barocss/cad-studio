@@ -21,6 +21,7 @@ import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
 import { AgentMcpSetupDialog } from './ui/AgentMcpSetupDialog';
+import { parseInstallPluginQueryParam } from './plugins/studioPluginHost';
 import { Hud } from './ui/Hud';
 import { ModelTools } from './ui/ModelTools';
 import { NamedSectionViews } from './ui/NamedSectionViews';
@@ -58,6 +59,7 @@ const RouteBundlePanel = lazy(() => import('./ui/RouteBundlePanel').then(m => ({
 const VariantExplorerOverlay = lazy(() => import('./ui/VariantExplorerOverlay').then(m => ({ default: m.VariantExplorerOverlay })));
 const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })));
 const VerificationLabsDrawer = lazy(() => import('./ui/VerificationLabsDrawer').then(m => ({ default: m.VerificationLabsDrawer })));
+const PluginMarketplaceDialog = lazy(() => import('./ui/PluginMarketplaceDialog').then(m => ({ default: m.PluginMarketplaceDialog })));
 
 function StudioShell() {
   countRender('App');
@@ -457,6 +459,22 @@ function StudioShell() {
   const [dockTab, setDockTab] = useState<'inspect' | 'display' | 'labs'>('inspect');
   const [agentMcpSetupOpen, setAgentMcpSetupOpen] = useState(false);
   const openAgentMcpSetup = useCallback(() => setAgentMcpSetupOpen(true), []);
+  const [deepLinkPluginId, setDeepLinkPluginId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? parseInstallPluginQueryParam(window.location.search) : null,
+  );
+  const [pluginsOpen, setPluginsOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? parseInstallPluginQueryParam(window.location.search) !== null : false,
+  );
+  const consumeDeepLinkPlugin = useCallback(() => {
+    setDeepLinkPluginId(null);
+    if (typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href);
+      if (nextUrl.searchParams.has('installPlugin')) {
+        nextUrl.searchParams.delete('installPlugin');
+        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      }
+    }
+  }, []);
   const prevPreviewMode = useRef(previewMode);
   useEffect(() => {
     if (prevPreviewMode.current === 'none' && previewMode !== 'none' && showCompactPreview) {
@@ -569,6 +587,7 @@ function StudioShell() {
                 }
               : undefined,
             library: { open: libraryOpen, toggle: () => setLibraryOpen(v => !v) },
+            plugins: { open: pluginsOpen, toggle: () => setPluginsOpen(v => !v) },
             parameters: { open: browserOpen && leftPanelTab === 'specs', toggle: () => openLeftTab('specs') },
             versions: { open: browserOpen && leftPanelTab === 'versions', toggle: () => openLeftTab('versions') },
             quickFit: { active: quickFitMode, enter: () => enterQuickFit() },
@@ -890,6 +909,22 @@ function StudioShell() {
         projectName={fileName}
         liveBridgeFileName={mcpLive.fileName}
       />
+      {pluginsOpen && (
+        <Suspense fallback={null}>
+          <PluginMarketplaceDialog
+            open={pluginsOpen}
+            onClose={() => setPluginsOpen(false)}
+            doc={doc}
+            onCommitDoc={next => {
+              commit(next);
+              return true;
+            }}
+            deepLinkPluginId={deepLinkPluginId}
+            onConsumeDeepLink={consumeDeepLinkPlugin}
+            onNotice={notice => setToast(notice)}
+          />
+        </Suspense>
+      )}
       </KeymapProvider>
     </div>
   );
