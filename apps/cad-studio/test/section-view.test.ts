@@ -5,7 +5,7 @@ import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/engine/doc
 import { clipMesh } from '@barocss/cad-model/engine/clip';
 import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
 import { posedBody } from '@barocss/cad-model/robot/preview';
-import { clippedRay, prepareGeometry, rayTriangles } from '../../../packages/barocss-gpu/src/viewer/geometry';
+import { clippedRay, prepareGeometry, rayTriangles } from '../node_modules/@barocss/gpu/dist/viewer/geometry.js';
 import { axisSection, cutAway, sectionPlane, sectionedBodies, sectionedInstances, type AxisSection } from '../src/viewport/sectionView';
 import { motionOf, poseMatrix } from '../src/viewport/instancePose';
 

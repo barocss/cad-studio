@@ -274,15 +274,36 @@ const CODE_SPLIT_GROUPS = [
   { name: 'vendor-ai', test: /node_modules\/(?:ai|@ai-sdk|swr)\//, priority: 30 },
   { name: 'vendor-icons', test: /node_modules\/lucide-react\//, priority: 25 },
   { name: 'vendor-zod', test: /node_modules\/zod\//, priority: 20 },
-  { name: 'cad-gpu', test: /(?:packages\/barocss-gpu|node_modules\/@barocss\/gpu)\//, priority: 15 },
+  // Keep lightweight WebGPU viewport viewer separate from the multi-MB compute/multiphysics/render barrel
+  // so cold boot only downloads `@barocss/gpu/viewer` (~300 KB) instead of the entire 6.4 MB `@barocss/gpu` bundle.
+  { name: 'cad-gpu-viewer', test: /(?:packages\/barocss-gpu\/(?:src|dist)\/viewer|node_modules\/@barocss\/gpu\/dist\/viewer)\//, priority: 18 },
+  { name: 'cad-gpu-compute', test: /(?:packages\/barocss-gpu|node_modules\/@barocss\/gpu)\//, priority: 15 },
 ];
 
-const EAGER_PRELOAD_ALLOWLIST = /^(?:assets\/)?(?:index|vendor-react|vendor-radix|vendor-icons|cad-gpu|rolldown-runtime)-/;
+const EAGER_PRELOAD_ALLOWLIST = /^(?:assets\/)?(?:index|vendor-react|vendor-radix|vendor-icons|cad-gpu-viewer|rolldown-runtime)-/;
+
+// Share one unified Rolldown module graph between the main bundle and `engine.worker.ts` in production builds.
+// Without this, Vite runs a second isolated worker build that bundles a duplicate 7.1 MB (2.2 MB gzipped)
+// copy of `@barocss/cad` (`requirementEvidence-*.js`), doubling cold-boot JS transfer over the wire.
+const ENGINE_WORKER_ENTRY = resolve(repo, 'packages/barocss-cad-worker/src/engine.worker.ts');
+const sharedEngineWorkerPlugin: Plugin = {
+  name: 'cad-studio-shared-engine-worker',
+  apply: 'build',
+  enforce: 'pre',
+  transform(code, id) {
+    if (!id.includes('barocss-cad-worker') || !code.includes('./engine.worker.ts')) return null;
+    const replaced = code.replace(
+      /new\s+Worker\(\s*new\s+URL\(\s*['"]\.\/engine\.worker\.ts['"]\s*,\s*import\.meta\.url\s*\)\s*,\s*\{\s*type:\s*['"]module['"]\s*\}\s*\)/g,
+      '(() => { const u = new URL(/* @vite-ignore */ "./engine-worker.js", import.meta.url); return new Worker(u, { type: "module" }); })()',
+    );
+    return replaced === code ? null : { code: replaced, map: null };
+  },
+};
 
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
   // (G12b: Tailwind v4 for the shadcn/ui components; `@/` is src/, as components.json has it.)
-  plugins: [tailwindcss(), chatStatusOff, mcpLiveBridge],
+  plugins: [sharedEngineWorkerPlugin, tailwindcss(), chatStatusOff, mcpLiveBridge],
   // Linked workspace dependencies must share the app's React dispatcher.
   resolve: { alias: [{ find: /^@\//, replacement: resolve(import.meta.dirname, 'src') + '/' }], dedupe: ['react', 'react-dom'] },
   worker: { format: 'es', rolldownOptions: { treeshake: workspaceTreeshake } },
@@ -300,8 +321,13 @@ export default defineConfig({
       ),
     },
     rolldownOptions: {
+      input: {
+        main: resolve(import.meta.dirname, 'index.html'),
+        'engine-worker': ENGINE_WORKER_ENTRY,
+      },
       treeshake: workspaceTreeshake,
       output: {
+        entryFileNames: chunk => (chunk.name === 'engine-worker' ? 'assets/engine-worker.js' : 'assets/[name]-[hash].js'),
         codeSplitting: {
           minSize: 24_000,
           groups: CODE_SPLIT_GROUPS,

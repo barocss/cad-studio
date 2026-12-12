@@ -1586,11 +1586,21 @@ export class GpuRenderer implements ViewRenderer {
         },
         c.resolvedPlane,
       );
+      // Lift Reference Canvas slightly along the plane normal (+0.08 mm) to eliminate coplanar Z-fighting
+      // when placed directly on a planar B-Rep solid face in Metal/WebGPU depth buffers.
+      const CANVAS_NORMAL_OFFSET_MM = 0.08;
+      const ox = quad.normal[0] * CANVAS_NORMAL_OFFSET_MM;
+      const oy = quad.normal[1] * CANVAS_NORMAL_OFFSET_MM;
+      const oz = quad.normal[2] * CANVAS_NORMAL_OFFSET_MM;
+      const tl: [number, number, number] = [quad.topLeft[0] + ox, quad.topLeft[1] + oy, quad.topLeft[2] + oz];
+      const tr: [number, number, number] = [quad.topRight[0] + ox, quad.topRight[1] + oy, quad.topRight[2] + oz];
+      const br: [number, number, number] = [quad.bottomRight[0] + ox, quad.bottomRight[1] + oy, quad.bottomRight[2] + oz];
+      const bl: [number, number, number] = [quad.bottomLeft[0] + ox, quad.bottomLeft[1] + oy, quad.bottomLeft[2] + oz];
       const positions = new Float32Array([
-        ...quad.topLeft,
-        ...quad.topRight,
-        ...quad.bottomRight,
-        ...quad.bottomLeft,
+        ...tl,
+        ...tr,
+        ...br,
+        ...bl,
       ]);
       const normals = new Float32Array([
         ...quad.normal,
@@ -1613,10 +1623,10 @@ export class GpuRenderer implements ViewRenderer {
       );
       mesh.pickTransparent = true;
       const outlinePos = new Float32Array([
-        ...quad.topLeft, ...quad.topRight,
-        ...quad.topRight, ...quad.bottomRight,
-        ...quad.bottomRight, ...quad.bottomLeft,
-        ...quad.bottomLeft, ...quad.topLeft,
+        ...tl, ...tr,
+        ...tr, ...br,
+        ...br, ...bl,
+        ...bl, ...tl,
       ]);
       const outline = this.viewer.add(
         { positions: outlinePos, indices: new Uint32Array([0, 1, 2, 3, 4, 5, 6, 7]), topology: 'lines' },

@@ -551,7 +551,7 @@ export function SimulateWorkspacePanel({
         >
           {picked ? (
             <>
-              Picked Face: <span className="mono">{picked.target.face}</span> ({picked.areaMM2.toFixed(1)} mm²)
+              Picked Face: <span className="mono">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
             </>
           ) : (
             'Click any B-Rep face in the 3D viewport to assign a Fixed Support or Force Load.'

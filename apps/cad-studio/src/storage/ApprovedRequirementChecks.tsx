@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import { isCurrentRequirement, type RequirementEvidence } from '@barocss/cad-model/chat/requirementEvidence';
+import { isCurrentRequirement, type RequirementEvidence } from './requirementEvidenceHelper';
 import { expectedOf } from '@barocss/cad-model/chat';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';

@@ -15,6 +15,8 @@ import {
   DEFAULT_SURFACE_ANALYSIS_SETTINGS,
   surfaceAnalysisOptionsOf,
 } from '../src/viewport/analysis';
+import { humanizeBrepFaceLabel } from '../src/ui/brepFaceLabel';
+import { isCurrentRequirement } from '../src/storage/requirementEvidenceHelper';
 
 function makeOrthoViewProj(
   left: number,
@@ -187,4 +189,19 @@ test('Track C2-B: Surface analysis Zebra & Curvature uniform options & cache key
     curvatureScale: 2.5,
     curvatureMetric: 'gaussian',
   });
+});
+
+test('PR #40 P1-C & P1-D: humanizeBrepFaceLabel cleans raw n1.top/n1.side3 & zero-dep isCurrentRequirement', () => {
+  assert.equal(humanizeBrepFaceLabel('n1.top'), 'Top Face');
+  assert.equal(humanizeBrepFaceLabel('n1.bottom#1'), 'Bottom Face');
+  assert.equal(humanizeBrepFaceLabel('n1.side3'), 'Side Face 4');
+  assert.equal(humanizeBrepFaceLabel('extrude.bore0'), 'Cylindrical Face 1');
+
+  const validRow = {
+    result: { kind: 'requirement', part: 'base', run: 'rev-1', subject: 'req-1', late: false, status: 'ok', number: 12.5 },
+    requirement: { id: 'req-1' },
+    freshness: { state: 'current' },
+  } as unknown as Parameters<typeof isCurrentRequirement>[0];
+  assert.equal(isCurrentRequirement(validRow, 'base', 'rev-1'), true);
+  assert.equal(isCurrentRequirement(validRow, 'base', 'rev-2'), false);
 });

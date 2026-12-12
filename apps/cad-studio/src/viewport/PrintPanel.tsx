@@ -10,6 +10,7 @@ import {
 import { PrintLayerHeight } from './PrintLayerHeight';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
 import type { Vec3 } from '@barocss/cad-model/engine/mesh';
 import type { PrintOptions, PrintState } from './usePrintLayers';
 import type { PrintPreviewPatch } from './printSettings';
@@ -314,7 +315,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
               title={printFace.canApplySelection ? 'Orient selected planar face onto the Z=0 build plate (Ctrl+B)' : 'Pick a planar face on a body first (Ctrl+B)'}
               onClick={printFace.onApplySelection}
             >
-              {printFace.selectedFaceLabel ? `Use ${printFace.selectedFaceLabel}` : 'Use selected face'}
+              {printFace.selectedFaceLabel ? `Use ${humanizeBrepFaceLabel(printFace.selectedFaceLabel)}` : 'Use selected face'}
             </Button>
             {printFace.activeFaces.length > 0 && (
               <Button
