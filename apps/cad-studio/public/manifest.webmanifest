@@ -1,0 +1,41 @@
+{
+  "id": "/",
+  "name": "BaroCSS CAD Studio",
+  "short_name": "BaroCSS CAD",
+  "description": "Offline-first parametric B-rep solid, surface, sheet-metal, frame, assembly, and 2D drawing CAD workspace.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#12141a",
+  "theme_color": "#12141a",
+  "categories": ["productivity", "utilities", "design"],
+  "icons": [
+    {
+      "src": "/icons/icon-512.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/",
+      "accept": {
+        "application/vnd.barocss.cad+json": [".bcad"],
+        "application/step": [".step", ".stp"],
+        "model/stl": [".stl"],
+        "model/obj": [".obj"],
+        "image/vnd.dxf": [".dxf"],
+        "model/iges": [".igs", ".iges"]
+      }
+    }
+  ]
+}

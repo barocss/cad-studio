@@ -1,6 +1,7 @@
 import { Profiler } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { registerOfflinePwa } from './app/registerOfflinePwa';
 import { onBlockRender } from './devRenders';
 import { StudioErrorBoundary } from './StudioErrorBoundary';
 import './styles.css';
@@ -19,3 +20,5 @@ createRoot(rootEl).render(
     {appTree}
   </StudioErrorBoundary>,
 );
+
+registerOfflinePwa();
