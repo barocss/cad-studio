@@ -92,7 +92,7 @@ interface StudioDocumentFileOptions {
 }
 
 /** What Open reads, said when it is given another kind of file. */
-const OPEN_READS = 'Open reads models (.bcad, .json), worker files (.bcad-task, .bcad-run, .bcad-candidate), DXF (.dxf), STEP (.step, .stp), STL, OBJ, IGES (.igs, .iges), KiCad PCB (.kicad_pcb) and .barocad curve and surface sources. Your part is unchanged.';
+const OPEN_READS = 'Open reads models (.bcad, .bcad-pkg.zip, .json), worker files (.bcad-task, .bcad-run, .bcad-candidate), DXF (.dxf), STEP (.step, .stp), STL, OBJ, IGES (.igs, .iges), KiCad PCB (.kicad_pcb) and .barocad curve and surface sources. Your part is unchanged.';
 const CANDIDATE_REVIEW_REFUSED = 'Could not review the worker candidate';
 const CANDIDATE_DECISION_REFUSED = 'Candidate decision refused';
 
@@ -728,6 +728,47 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       }
       if (file.name.toLowerCase().endsWith(TASK_CHECKPOINT_EXT)) {
         await openCheckpoint(file, owner.isCurrent);
+        return true;
+      }
+      if (/\.bcad-pkg\.zip$/i.test(file.name)) {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        if (!owner.isCurrent()) return false;
+        const { readPackAndGoArchive, stripPackAndGoExtension } = await import('./packAndGoArchive');
+        const restored = await readPackAndGoArchive(bytes);
+        if (!owner.isCurrent()) return false;
+        if (!restored.ok) {
+          setToast({ title: 'Could not open Pack & Go archive', hint: `${restored.error} Your part is unchanged.`, detail: '' });
+          return false;
+        }
+        const source = restored.doc;
+        const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(source.drawing ? { drawing: readDrawing(source.drawing) } : {}) };
+        ownership.requestNativeOpen(() => {
+          if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
+          setFileName(restored.name || stripPackAndGoExtension(file.name));
+          setDirty(false);
+          const s = restored.manifest.summary;
+          const details = [
+            `${restored.verifiedEntries} verified entries`,
+            s.subPartCount > 0 ? `${s.subPartCount} sub-part${s.subPartCount === 1 ? '' : 's'}` : null,
+            s.hasDrawing ? '2D drawing' : null,
+            restored.restoredCanvases > 0 ? `${restored.restoredCanvases} canvas image${restored.restoredCanvases === 1 ? '' : 's'}` : null,
+            restored.restoredMaterials > 0 ? `${restored.restoredMaterials} custom material${restored.restoredMaterials === 1 ? '' : 's'}` : null,
+            restored.missingPlugins.length > 0
+              ? `${restored.missingPlugins.length} locked plugin${restored.missingPlugins.length === 1 ? '' : 's'} not installed (${restored.missingPlugins.map(p => p.id).join(', ')})`
+              : s.lockedPluginCount > 0
+                ? `${s.lockedPluginCount} locked plugin${s.lockedPluginCount === 1 ? '' : 's'} matched`
+                : null,
+          ].filter(Boolean);
+          setToast({
+            title: `Opened Pack & Go archive (${restored.name})`,
+            hint: `${details.join(' · ')}.`,
+            detail: '',
+            documentOpen: true,
+          });
+          const accepted = currentOpenScope();
+          const fitOpened = () => { if (isOpenCurrent(accepted)) fit(); };
+          if (!beginPlacedOpen?.(acceptedDoc, fitOpened)) setTimeout(fitOpened, 300);
+        }, focus);
         return true;
       }
       if (isImportedFile(file.name)) {

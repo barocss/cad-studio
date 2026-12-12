@@ -9,6 +9,7 @@ export interface ExportMenuExchange {
   threeMf(): Promise<void> | void;
   sendToSlicer?: { run(): Promise<void> | void; label?: string; disabled?: boolean; title?: string };
   step(): Promise<void> | void;
+  packAndGo?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
   releaseBundle?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
   editableCopy?: { run(): Promise<void> | void; disabled: boolean };
   iges?: () => Promise<void> | void;
@@ -67,6 +68,19 @@ export function buildExportMenuItems(exchange: ExportMenuExchange): ExportMenuIt
       run: () => void exchange.step(),
     },
   ];
+  if (exchange.packAndGo) {
+    const packAndGo = exchange.packAndGo;
+    items.push({
+      id: 'pack-and-go',
+      group: 'cad',
+      label: 'Pack & Go (.bcad-pkg.zip)',
+      description: 'Self-contained project archive (parts, drawings, canvases, materials & plugins.lock)',
+      icon: 'inventory_2',
+      disabled: Boolean(packAndGo.disabled),
+      title: packAndGo.title,
+      run: () => void packAndGo.run(),
+    });
+  }
   if (exchange.releaseBundle) {
     const releaseBundle = exchange.releaseBundle;
     items.push({

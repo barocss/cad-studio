@@ -710,6 +710,42 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     }
   };
 
+  const [packAndGoBusy, setPackAndGoBusy] = useState(false);
+  const exportPackAndGo = async () => {
+    if (packAndGoBusy) return;
+    setPackAndGoBusy(true);
+    try {
+      const captured = { ...model.shown, nodes: evaluated.nodes, outputs: evaluated.outputs };
+      const { buildPackAndGoArchive } = await import('./packAndGoArchive');
+      const pkg = await buildPackAndGoArchive({
+        doc: captured,
+        name: fileName,
+      });
+      downloadBytes(pkg.zip, pkg.fileName, 'application/zip');
+      const s = pkg.manifest.summary;
+      const extras = [
+        s.subPartCount > 0 ? `${s.subPartCount} sub-part${s.subPartCount === 1 ? '' : 's'}` : null,
+        s.hasDrawing ? '2D drawing' : null,
+        s.canvasImageCount > 0 ? `${s.canvasImageCount} canvas image${s.canvasImageCount === 1 ? '' : 's'}` : null,
+        s.customMaterialCount > 0 ? `${s.customMaterialCount} custom material${s.customMaterialCount === 1 ? '' : 's'}` : null,
+        `${s.lockedPluginCount} locked plugin${s.lockedPluginCount === 1 ? '' : 's'}`,
+      ].filter(Boolean);
+      onNotice({
+        title: `Pack & Go archive written (${pkg.fileName})`,
+        hint: `Bundled active .bcad + ${extras.join(' · ')} (${formatByteSize(pkg.zip.byteLength)}, SHA-256 verified).`,
+        detail: '',
+      });
+    } catch (error) {
+      onNotice({
+        title: 'Could not build Pack & Go archive',
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+    } finally {
+      setPackAndGoBusy(false);
+    }
+  };
+
   const changeStlQuality = (value: string) => {
     if (value === 'automatic' || value === '8' || value === '16' || value === '32') { stlGeneration.current++; setStlQuality(value); }
   };
@@ -727,7 +763,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     if (value === 'mm' || value === 'm' || value === 'in') { stlGeneration.current++; setStlUnit(value); }
   };
   return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
-    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy,
+    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
     editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || editableStepSourceShape(doc)
       ? { run: reviewEditableCopy, disabled: busy || !fresh || editablePreview?.stage === 'checking' } : undefined };
