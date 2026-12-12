@@ -5,6 +5,8 @@ import {
   type CadDrawingFaceHit,
   type CadDrawingItemHit,
 } from '@barocss/cad-react/sdk';
+import { Input } from '@barocss/studio-ui/input';
+import { Slider } from '@barocss/studio-ui/slider';
 import { Button } from '../components/ui/button';
 import type { DrawingEntitySelection } from '../DrawingPreviewPanel';
 import {
@@ -658,9 +660,8 @@ export const ReviewPanel = memo(function ReviewPanel({
                       </span>
                     </div>
                     <div className="parameter-inputs">
-                      <input
+                      <Slider
                         id={`param-slider-${param.name}`}
-                        type="range"
                         aria-label={`${param.name} slider`}
                         min={param.min}
                         max={param.max}
@@ -671,7 +672,7 @@ export const ReviewPanel = memo(function ReviewPanel({
                           if (Number.isFinite(next)) onParameterChange?.(param.name, next);
                         }}
                       />
-                      <input
+                      <Input
                         id={`param-input-${param.name}`}
                         type="number"
                         aria-label={`${param.name} value`}

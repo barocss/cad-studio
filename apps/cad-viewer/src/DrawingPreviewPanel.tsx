@@ -9,6 +9,7 @@ import {
   type ViewId,
 } from '@barocss/cad-react/sdk';
 import type { ViewerState } from '@barocss/viewer';
+import { Checkbox } from '@barocss/studio-ui/checkbox';
 import { Button } from './components/ui/button';
 import { NativeSelect } from './components/ui/native-select';
 import { viewerStateToProjectionItems } from './drawing-projection';
@@ -182,9 +183,8 @@ export const DrawingPreviewPanel = memo(function DrawingPreviewPanel({
           <option value="four">4-View Sheet</option>
         </NativeSelect>
         <label className="drawing-preview-toggle">
-          <input
+          <Checkbox
             id="drawing-hidden-lines"
-            type="checkbox"
             checked={hiddenLines}
             disabled={!hasGeometry}
             onChange={event => setHiddenLines(event.target.checked)}
@@ -225,14 +225,16 @@ export const DrawingPreviewPanel = memo(function DrawingPreviewPanel({
         <div className="drawing-hit-callout" data-drawing-hit="selected" role="status" aria-live="polite">
           <div className="drawing-hit-header">
             <span className="drawing-hit-badge">2D Pick · {selectedHit.source}</span>
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="xs"
               className="text-button"
               aria-label="Clear 2D drawing selection"
               onClick={() => commitSelection(null)}
             >
               Clear
-            </button>
+            </Button>
           </div>
           <dl className="drawing-hit-details">
             {selectedHit.item && (

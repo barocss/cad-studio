@@ -72,8 +72,8 @@
     "lint": "eslint src"
   },
   "dependencies": {
-    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-cad-0.3.0-beta.2.tgz",
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.3.0-beta.2/barocss-cad-model-0.3.0-beta.2.tgz"
+    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.3.0/barocss-cad-0.3.0.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.3.0/barocss-cad-model-0.3.0.tgz"
   },
   "devDependencies": {
     "@types/node": "26.6.4",

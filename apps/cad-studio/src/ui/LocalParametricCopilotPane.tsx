@@ -10,6 +10,7 @@ import { Message } from '@/components/ai/message';
 import { Reasoning } from '@/components/ai/reasoning';
 import { Tool } from '@/components/ai/tool';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { Icon } from './atoms';
 import {
   createLocalParametricTransport,
@@ -412,10 +413,11 @@ export function LocalParametricCopilotPane({ docParameters, onCommit }: LocalPar
             submitPrompt(input);
           }}
         >
-          <textarea
+          <Textarea
             ref={inputRef}
             aria-label="Parametric CAD prompt"
             rows={2}
+            className="min-h-0 border-0 bg-transparent p-0 focus-visible:ring-0"
             value={input}
             disabled={busy}
             onChange={e => setInput(e.target.value)}

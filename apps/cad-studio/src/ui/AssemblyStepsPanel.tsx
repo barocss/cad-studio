@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
+import { Textarea } from '@/components/ui/textarea';
 import { DockSection } from '../layout/DockSection';
 import { Icon } from './atoms';
 import { FIELD, TICK } from './panelStyles';
@@ -32,8 +34,7 @@ function StepExplodeInput({ value, onCommit }: { value: number; onCommit(value: 
   };
   return <div className="flex flex-col gap-1">
     <div className="flex items-center gap-1.5">
-      <input
-        type="range"
+      <Slider
         min={0}
         max={100}
         step={5}
@@ -46,7 +47,7 @@ function StepExplodeInput({ value, onCommit }: { value: number; onCommit(value: 
           setError(false);
           if (next !== value) onCommit(next);
         }}
-        className="h-1 flex-1 cursor-pointer accent-primary"
+        className="h-1 flex-1"
       />
       <span className="w-8 text-right font-mono text-[10px] tabular-nums text-muted-foreground">
         {Math.round(Math.max(0, value) * 100)}%
@@ -87,7 +88,7 @@ function CommitText({ value, onCommit, required, multiline, owner, onDraftChange
     }
     onCommit(next);
   };
-  if (multiline) return <textarea {...rest} className={'rounded-md border border-input bg-transparent px-1 text-[11px] ' + (rest.className ?? '')} value={draft} onChange={e => change(e.target.value)} onBlur={done}
+  if (multiline) return <Textarea {...rest} className={'min-h-0 px-1 text-[11px] ' + (rest.className ?? '')} value={draft} onChange={e => change(e.target.value)} onBlur={done}
     onKeyDown={e => {
       if (e.key !== 'Escape' || e.nativeEvent.isComposing || draft === value) return;
       e.preventDefault();

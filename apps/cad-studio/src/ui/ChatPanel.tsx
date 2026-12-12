@@ -18,6 +18,7 @@ import { AiRuntimePopover } from './AiRuntimePopover';
 import type { StudioChatModeGuidance, StudioTurnContext } from '../chat/studioTurnContext';
 import type { ViewportSnapshotCaptureResult } from '../chat/viewportSnapshot';
 import { useBrowserPartSummary, type BrowserPartSummarySource } from '../chat/useBrowserPartSummary';
+import { Textarea } from '@/components/ui/textarea';
 import { useBrowserPartProposal, type BrowserPartProposalSource } from '../chat/useBrowserPartProposal';
 import { compactLocalPaths } from '../chat/localPathDisplay';
 import type { StudioMessage } from '../chat/transport';
@@ -708,11 +709,12 @@ export function ChatPanel(props: ChatPanelProps) {
       )}
       <form className="chat-input chat-composer-card" onSubmit={e => { e.preventDefault(); send(); }}>
         <input ref={fileInput} type="file" accept={`${ACCEPT},application/json,.json`} multiple hidden aria-label="Chat image file" onChange={e => { if (e.target.files) void attach([...e.target.files]); e.target.value = ''; }} />
-        <textarea
+        <Textarea
           ref={composerRef}
           aria-label="Chat message"
           data-chat-composer="true"
           rows={2}
+          className="min-h-0 border-0 bg-transparent p-0 focus-visible:ring-0"
           value={text}
           placeholder={props.blocked ?? (enabled ? (running ? 'Type follow-up to queue (⌘↵ to Steer now)…' : (props.modeGuidance?.placeholder ?? 'Ask for a part or a change…')) : (attachments.length ? 'Ask about attached viewport context (connect BYOK / MCP to send)…' : 'Chat is off — connect BYOK / MCP or compose with context…'))}
           onChange={e => setText(e.target.value)}

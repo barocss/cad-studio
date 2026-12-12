@@ -1,6 +1,7 @@
 export { cn } from './utils';
 export { Badge, badgeVariants } from './badge';
 export { Button, buttonVariants } from './button';
+export { Checkbox, type CheckboxProps } from './checkbox';
 export {
   DEFAULT_CLOUD_API_BASE_URL,
   DEFAULT_STUDIO_ORIGIN,
@@ -125,7 +126,9 @@ export {
   SelectScrollUpButton,
   SelectScrollDownButton,
 } from './select';
+export { Slider, type SliderProps } from './slider';
 export { StatusPill, type StatusPillProps, type StatusPillTone } from './status-pill';
+export { Switch, type SwitchProps } from './switch';
 export { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from './table';
 export { Textarea, type TextareaProps } from './textarea';
 export { ToggleGroup, ToggleGroupItem, toggleVariants } from './toggle-group';
