@@ -1,13 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  CAD_FILE_OPEN_REQUESTED_EVENT,
+  DESKTOP_MENU_ACTION_EVENT,
   filtersForFileName,
   getDesktopRuntimeInfo,
   isTauriDesktop,
+  listenDesktopFileOpenViaTauri,
+  listenDesktopMenuActionViaTauri,
   loadProviderSecretViaTauri,
+  pickOpenableCadFileViaTauri,
   readLocalCadFileViaTauri,
   saveBytesViaTauri,
   storeProviderSecretViaTauri,
+  takePendingOpenFilesViaTauri,
+  type DesktopMenuAction,
   type TauriGlobalApi,
 } from '../src/desktop/tauriBridge';
 import { saveBytes } from '../src/ui/files';
@@ -34,6 +41,10 @@ test('tauriBridge degrades cleanly to null/false in standard web browsers', asyn
     assert.equal(await saveBytesViaTauri(new Uint8Array([1, 2, 3]), 'part.bcad'), null);
     assert.equal(await storeProviderSecretViaTauri('openai', 'sk-test'), false);
     assert.equal(await loadProviderSecretViaTauri('openai'), null);
+    assert.deepEqual(await takePendingOpenFilesViaTauri(), []);
+    assert.equal(await listenDesktopFileOpenViaTauri(() => {}), null);
+    assert.equal(await listenDesktopMenuActionViaTauri(() => {}), null);
+    assert.equal(await pickOpenableCadFileViaTauri(), null);
   });
 });
 
@@ -101,6 +112,71 @@ test('saveBytes routes through native Tauri dialog + atomic Rust write_local_cad
 
       assert.equal(await storeProviderSecretViaTauri('anthropic', 'sk-stored'), true);
       assert.equal(await loadProviderSecretViaTauri('anthropic'), 'sk-stored');
+    },
+  );
+});
+
+test('tauriBridge wires OS file-open cold-start/live events, native menu actions, and file picker', async () => {
+  const listeners = new Map<string, (ev: { payload: unknown }) => void>();
+  let pending = ['/Users/engineer/cold-start.bcad'];
+
+  await withMockTauri(
+    {
+      core: {
+        async invoke<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+          if (cmd === 'take_pending_open_files') {
+            const drained = pending;
+            pending = [];
+            return drained as T;
+          }
+          if (cmd === 'read_local_cad_file') {
+            const p = String(args?.path ?? '');
+            const fileName = p.split('/').pop() ?? 'model.bcad';
+            return { path: p, fileName, bytes: [79, 75] } as T;
+          }
+          throw new Error(`Unexpected command: ${cmd}`);
+        },
+      },
+      dialog: {
+        async open() {
+          return '/Users/engineer/picked.step';
+        },
+      },
+      event: {
+        async listen<T>(event: string, handler: (ev: { payload: T }) => void) {
+          listeners.set(event, handler as (ev: { payload: unknown }) => void);
+          return () => {
+            listeners.delete(event);
+          };
+        },
+      },
+    },
+    async () => {
+      const openedLive: string[][] = [];
+      const menuActions: DesktopMenuAction[] = [];
+
+      const unlistenOpen = await listenDesktopFileOpenViaTauri(paths => openedLive.push(paths));
+      const unlistenMenu = await listenDesktopMenuActionViaTauri(action => menuActions.push(action));
+      assert.ok(unlistenOpen);
+      assert.ok(unlistenMenu);
+
+      assert.deepEqual(await takePendingOpenFilesViaTauri(), ['/Users/engineer/cold-start.bcad']);
+      assert.deepEqual(await takePendingOpenFilesViaTauri(), []);
+
+      listeners.get(CAD_FILE_OPEN_REQUESTED_EVENT)?.({ payload: { paths: ['/Users/engineer/live.step'] } });
+      assert.deepEqual(openedLive, [['/Users/engineer/live.step']]);
+
+      listeners.get(DESKTOP_MENU_ACTION_EVENT)?.({ payload: { action: 'file.save' } });
+      listeners.get(DESKTOP_MENU_ACTION_EVENT)?.({ payload: { action: 'edit.undo' } });
+      assert.deepEqual(menuActions, ['file.save', 'edit.undo']);
+
+      const picked = await pickOpenableCadFileViaTauri();
+      assert.equal(picked?.name, 'picked.step');
+      assert.equal(await picked?.text(), 'OK');
+
+      unlistenOpen();
+      unlistenMenu();
+      assert.equal(listeners.size, 0);
     },
   );
 });
