@@ -20,9 +20,44 @@ interface HistoryControlsOptions {
   skeleton: EditorHistory | null;
 }
 
+function stableJsonChanged(a: unknown, b: unknown): boolean {
+  if (a === b) return false;
+  try {
+    return JSON.stringify(a ?? null) !== JSON.stringify(b ?? null);
+  } catch {
+    return true;
+  }
+}
+
+function describeDrawingAction(before: StudioDoc['drawing'], after: StudioDoc['drawing']): string {
+  const prev = before as Record<string, unknown> | undefined;
+  const next = after as Record<string, unknown> | undefined;
+  if (stableJsonChanged(prev?.views, next?.views) || stableJsonChanged(prev?.viewOffsets, next?.viewOffsets)) {
+    return 'drawing view move';
+  }
+  if (
+    stableJsonChanged(prev?.dimensions, next?.dimensions)
+    || stableJsonChanged(prev?.annotations, next?.annotations)
+    || stableJsonChanged(prev?.frames, next?.frames)
+    || stableJsonChanged(prev?.datumTargets, next?.datumTargets)
+  ) {
+    return 'drawing dimension';
+  }
+  if (
+    stableJsonChanged(prev?.sheets, next?.sheets)
+    || stableJsonChanged(prev?.sheet, next?.sheet)
+    || stableJsonChanged(prev?.scale, next?.scale)
+    || stableJsonChanged(prev?.titleBlock, next?.titleBlock)
+  ) {
+    return 'drawing sheet';
+  }
+  return 'drawing edit';
+}
+
 /**
  * Produces a concise, human-readable label describing the action between `before` and `after`
- * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm`, `parameter wall = 3`, `3 parameters`).
+ * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm`, `parameter wall = 3`,
+ * `drawing view move`, `edit mate`, `material assignment`).
  */
 export function describeHistoryAction(before: StudioDoc, after: StudioDoc): string {
   const base = describeChange(before, after);
@@ -45,19 +80,36 @@ export function describeHistoryAction(before: StudioDoc, after: StudioDoc): stri
   if (changedParams.length > 1) {
     return `${changedParams.length} parameters`;
   }
+  if (before.drawing !== after.drawing && stableJsonChanged(before.drawing, after.drawing)) {
+    return describeDrawingAction(before.drawing, after.drawing);
+  }
+  if ((before.mates?.length ?? 0) !== (after.mates?.length ?? 0)) {
+    return (after.mates?.length ?? 0) > (before.mates?.length ?? 0) ? 'add mate' : 'remove mate';
+  }
+  if (before.mates !== after.mates && stableJsonChanged(before.mates, after.mates)) {
+    return 'edit mate';
+  }
   if ((before.instances?.length ?? 0) !== (after.instances?.length ?? 0)) {
     return (after.instances?.length ?? 0) > (before.instances?.length ?? 0)
       ? 'place assembly part'
       : 'remove assembly part';
   }
-  if ((before.mates?.length ?? 0) !== (after.mates?.length ?? 0)) {
-    return (after.mates?.length ?? 0) > (before.mates?.length ?? 0) ? 'add mate' : 'remove mate';
+  if (before.instances !== after.instances && stableJsonChanged(before.instances, after.instances)) {
+    return 'edit assembly part';
+  }
+  if (before.bodies !== after.bodies && stableJsonChanged(before.bodies, after.bodies)) {
+    return 'material assignment';
+  }
+  if (before.render !== after.render) {
+    if (stableJsonChanged(before.render?.appearances, after.render?.appearances)) {
+      return 'material assignment';
+    }
+    return 'render settings';
   }
   if (before.process !== after.process) {
     return after.process ? `process ${after.process}` : 'manufacturing process';
   }
   if (before.direct !== after.direct) return 'direct edit';
-  if (before.render !== after.render) return 'render settings';
   return 'change';
 }
 

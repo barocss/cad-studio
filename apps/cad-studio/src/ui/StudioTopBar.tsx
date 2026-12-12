@@ -90,11 +90,19 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
 
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
     <span className="brand"><Icon name="deployed_code" className="accent" />barocss</span>
-    <div className="doc-tab">
+    <div className="doc-tab" data-dirty={file.dirty ? 'true' : 'false'}>
       <label className="doc-tab-label"><span className="sr">File name</span>
         <input value={file.name} onChange={event => file.rename(event.target.value)} size={Math.max(8, file.name.length)} />
       </label>
-      {file.dirty && <span className="dot" role="status" aria-label="Unsaved changes" />}
+      {file.dirty && (
+        <span
+          className="dot"
+          role="status"
+          aria-label="Unsaved changes"
+          title="Unsaved changes"
+          data-dirty-indicator="true"
+        />
+      )}
     </div>
     {health && <DesignHealthPill {...health} />}
     {mcpLive?.active && <McpLiveBadge {...mcpLive} />}

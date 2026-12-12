@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import type { CadOperationProgress } from '@barocss/cad';
 import { resolveOccurrence } from '@barocss/cad-model/assembly';
 import {
@@ -519,8 +520,14 @@ export function useStudioSessionController() {
     return () => { live = false; clearTimeout(t); };
   }, [doc, fileName, dirty, project.view.part, inPlace, embedConfig.embed, persistLocalRecovery]);
   useEffect(() => {
+    if (embedConfig.embed || typeof document === 'undefined') return;
+    document.title = formatDocumentWindowTitle(fileName, dirty || Boolean(inPlace));
+  }, [dirty, embedConfig.embed, fileName, inPlace]);
+  useEffect(() => {
     if (embedConfig.embed) return;
-    const warn = (e: BeforeUnloadEvent) => { if (dirty || inPlaceNow.current) e.preventDefault(); };
+    const warn = (e: BeforeUnloadEvent) => {
+      applyBeforeUnloadDirtyGuard(e, dirty || Boolean(inPlaceNow.current));
+    };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty, embedConfig.embed]);

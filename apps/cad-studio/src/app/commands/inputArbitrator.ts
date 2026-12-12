@@ -291,6 +291,17 @@ function isPlainToolbarButton(target: EventTarget | null | undefined): boolean {
   return tag === 'BUTTON' || tag === 'SUMMARY' || role === 'button';
 }
 
+/** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`). */
+export function isUndoRedoKeyEvent(
+  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+): boolean {
+  const lower = event.key.toLowerCase();
+  const modifier = Boolean(event.metaKey || event.ctrlKey);
+  if (modifier && !event.altKey && lower === 'z') return true;
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && lower === 'y') return true;
+  return false;
+}
+
 /**
  * Runs the 5-Layer Studio Input Arbitrator for a live `KeyboardEvent`.
  */
@@ -363,9 +374,9 @@ export function arbitrateStudioKeyEvent(
 
   // Layer 2: DOM Panel Focus Scopes (`inspector`, `model-tree`, `chat`, `timeline`, `versions`).
   if (PANEL_ISOLATED_SCOPES.has(scope)) {
-    // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z) from non-text panel elements
-    // (e.g. clicking a tree row or inspector button then pressing Cmd+Z).
-    if (modifier && !event.altKey && lower === 'z') {
+    // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z / Ctrl+Y) from non-text panel elements
+    // (e.g. clicking a tree row or inspector control then pressing Cmd+Z).
+    if (isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
     // Escape on a focused non-text control in an isolated panel returns focus to viewport
@@ -383,6 +394,11 @@ export function arbitrateStudioKeyEvent(
   // Layer 0 (outside panel scopes, e.g. topbar/ribbon controls):
   // Controls own Delete/Backspace/Space/Enter/Arrow*/Home/End/Tab/Mod+A/C/V/X/D.
   if (widget === 'control') {
+    // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z / Ctrl+Y) even when focus sits on
+    // a slider, color picker, select dropdown, checkbox, or workspace tab.
+    if (isUndoRedoKeyEvent(event)) {
+      return { action: 'dispatch-viewport', scope };
+    }
     if (event.key === 'Escape') {
       return { action: 'dispatch-viewport', scope };
     }
