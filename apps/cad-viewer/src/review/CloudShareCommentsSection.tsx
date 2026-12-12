@@ -8,6 +8,7 @@ import {
   type ReviewComment,
   type ShareLinkMetadata,
 } from '@barocss/studio-ui/cloud-client';
+import { Checkbox } from '@barocss/studio-ui/checkbox';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Textarea } from '../components/ui/textarea';
@@ -203,9 +204,8 @@ export const CloudShareCommentsSection = memo(function CloudShareCommentsSection
           onChange={event => setBody(event.target.value)}
         />
         <label className="cloud-anchor-toggle" htmlFor="review-comment-anchor-toggle">
-          <input
+          <Checkbox
             id="review-comment-anchor-toggle"
-            type="checkbox"
             checked={includeAnchor}
             onChange={event => handleToggleAnchor(event.target.checked)}
           />

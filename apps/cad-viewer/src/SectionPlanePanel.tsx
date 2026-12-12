@@ -1,5 +1,6 @@
 import { memo, useEffect, useState } from 'react';
 import type { ViewerSectionPlaneInputV0, ViewerSectionPlaneV0 } from '@barocss/viewer';
+import { Slider } from '@barocss/studio-ui/slider';
 import { Button } from './components/ui/button';
 import { Input } from './components/ui/input';
 import { NativeSelect } from './components/ui/native-select';
@@ -185,9 +186,8 @@ export const SectionPlanePanel = memo(function SectionPlanePanel({
       <label className="field-label" htmlFor="section-plane-offset-range">
         Offset ({Number.isFinite(parsedOffset) ? parsedOffset.toFixed(1) : '0.0'} mm)
       </label>
-      <input
+      <Slider
         id="section-plane-offset-range"
-        type="range"
         min={SLIDER_MIN_MM}
         max={SLIDER_MAX_MM}
         step={SLIDER_STEP_MM}

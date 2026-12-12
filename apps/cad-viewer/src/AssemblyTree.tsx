@@ -1,6 +1,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import type { ViewerGeometryRef, ViewerState } from '@barocss/viewer';
 import { Button } from './components/ui/button';
+import { Checkbox } from '@barocss/studio-ui/checkbox';
 import { ViewerIcon } from './components/ViewerIcon';
 
 export type AssemblyRow = {
@@ -50,7 +51,7 @@ export const AssemblyTree = memo(function AssemblyTree({ catalog, state, search,
               const next = new Set(previous); if (next.has(row.id)) next.delete(row.id); else next.add(row.id); return next;
             })}><span aria-hidden="true">{expanded ? '⌄' : '›'}</span></Button>
             : <span className="assembly-spacer" />}
-          <input type="checkbox" className="body-visibility" checked={visible} disabled={!binding}
+          <Checkbox className="body-visibility" checked={visible} disabled={!binding}
             aria-label={`Show instance ${row.id}`} title={binding ? 'Show this occurrence'
               : row.supported ? 'Choose this instance to load it.' : row.reason || 'This instance is unsupported.'}
             onChange={event => binding && onVisibility(binding.ref, event.target.checked)} />

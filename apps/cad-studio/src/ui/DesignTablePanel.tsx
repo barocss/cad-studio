@@ -15,6 +15,7 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import type { StudioNotice } from '../app/studioNotice';
 import {
   createBlankConfigurationRow,
@@ -549,12 +550,13 @@ export function DesignTablePanel({
           {/* SolidWorks CSV Import / Export */}
           {csvOpen && (
             <InspectorSection title="SolidWorks CSV ($STATE@Feature)">
-              <textarea
+              <Textarea
+                variant="code"
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
                 rows={5}
                 spellCheck={false}
-                className="w-full resize-y rounded-md border border-border bg-background p-1.5 font-mono text-[10.5px] text-foreground"
+                className="text-[10.5px]"
                 data-cad-field="design-table-csv-text"
               />
               <div className="flex items-center gap-1.5">

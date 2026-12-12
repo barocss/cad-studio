@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { badValue } from '@barocss/cad-model/chat/brief';
 import { clearInstanceBriefNote, createNoteEditSession, editInstanceBriefNote, instanceNoteScope } from '../state/instanceBriefNotes';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 const NoteBaselineStatus = lazy(() => import('./NoteBaselineStatus').then(m => ({ default: m.NoteBaselineStatus })));
 export function InstanceBriefNotes({ doc, id, blocked, commit, onError }: {
     doc: StudioDoc;
@@ -46,7 +47,7 @@ export function InstanceBriefNotes({ doc, id, blocked, commit, onError }: {
   {!scope.ok ? <p role="status" className="muted small">{scope.error}</p> : <>
    <p className="muted small">Applies to {scope.owner.part ? `definition ${scope.owner.part.id} (Rev ${scope.owner.part.rev}; saving changes its revision)` : 'this independent definition'}: {scope.members.map(i => `${i.name} (${i.id})`).join(', ')}.</p>
    {open ? <>
-    <label>Definition notes<textarea aria-label="Definition notes" value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') {
+    <label>Definition notes<Textarea aria-label="Definition notes" value={draft.text} onChange={e => setDraft({ ...draft, text: e.target.value })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') {
                 e.preventDefault();
                 reset();
             } }}/></label>

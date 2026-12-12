@@ -2,9 +2,10 @@ import { useRef } from 'react';
 import type { CanvasTraceChannelSummary, ReferenceCanvasesController } from '../state/useReferenceCanvases';
 import { Icon } from './atoms';
 
-import { NativeSelect } from '@/components/ui/native-select';
-
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 function traceChannelLabel(channel: 'alpha' | 'luminance'): string {
   return channel === 'alpha' ? 'Transparency' : 'Brightness';
 }
@@ -126,8 +127,7 @@ export function ReferenceCanvasPanel({
           <span>Opacity</span>
           <span className="muted">{Math.round(activeCanvas.opacity * 100)}%</span>
         </span>
-        <input
-          type="range"
+        <Slider
           aria-label="Reference canvas opacity"
           min={0.05}
           max={1}
@@ -147,7 +147,7 @@ export function ReferenceCanvasPanel({
         <div className="grid grid-cols-2 gap-1.5 text-xs">
           <label>
             X offset (mm)
-            <input
+            <Input
               type="number"
               aria-label="Canvas offset X"
               step={1}
@@ -160,7 +160,7 @@ export function ReferenceCanvasPanel({
           </label>
           <label>
             Y offset (mm)
-            <input
+            <Input
               type="number"
               aria-label="Canvas offset Y"
               step={1}
@@ -173,7 +173,7 @@ export function ReferenceCanvasPanel({
           </label>
           <label>
             Rotation (°)
-            <input
+            <Input
               type="number"
               aria-label="Canvas rotation degrees"
               step={5}
@@ -186,7 +186,7 @@ export function ReferenceCanvasPanel({
           </label>
           <label>
             Scale (mm/px)
-            <input
+            <Input
               type="number"
               aria-label="Canvas scale mm per pixel"
               step={0.05}
@@ -202,24 +202,26 @@ export function ReferenceCanvasPanel({
       )}
 
       <div className="row-actions flex-wrap">
-        <button
+        <Button
           type="button"
-          className={'ghost' + (activeCanvas.flipX ? ' sel' : '')}
+          size="sm"
+          variant={activeCanvas.flipX ? 'secondary' : 'outline'}
           aria-pressed={!!activeCanvas.flipX}
           aria-label="Flip canvas horizontally"
           onClick={() => commitPatch(activeCanvas.id, { flipX: !activeCanvas.flipX })}
         >
           Flip H
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className={'ghost' + (activeCanvas.flipY ? ' sel' : '')}
+          size="sm"
+          variant={activeCanvas.flipY ? 'secondary' : 'outline'}
           aria-pressed={!!activeCanvas.flipY}
           aria-label="Flip canvas vertically"
           onClick={() => commitPatch(activeCanvas.id, { flipY: !activeCanvas.flipY })}
         >
           Flip V
-        </button>
+        </Button>
         <Button
           type="button"
           variant="outline" size="sm"

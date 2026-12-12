@@ -8,6 +8,7 @@ import {
 } from '@barocss/cad-model/app';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import {
   DockTab,
   DockTabs,
@@ -162,14 +163,15 @@ export function OpenCadScriptingLabPanel({ doc, onCommit }: OpenCadScriptingLabP
               ))}
             </div>
 
-            <textarea
+            <Textarea
+              variant="code"
               value={source}
               onChange={(e) => handleEditSource(e.target.value)}
               rows={12}
               spellCheck={false}
               aria-label="Bidirectional Code-CAD DSL source"
               data-cad-field="code-cad-source"
-              className="w-full resize-y rounded-md border border-border bg-[var(--studio-field)] p-2 font-mono text-[11px] leading-relaxed text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              className="p-2 text-[11px] leading-relaxed"
             />
 
             {!parsed.ok && (

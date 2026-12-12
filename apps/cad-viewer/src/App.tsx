@@ -12,6 +12,8 @@ import type {
   ViewerState,
 } from '@barocss/viewer';
 import { createViewerController } from '../controller.js';
+import { Checkbox } from '@barocss/studio-ui/checkbox';
+import { Slider } from '@barocss/studio-ui/slider';
 import { Button } from './components/ui/button';
 import { ViewerIcon as Icon } from './components/ViewerIcon';
 import { Input } from './components/ui/input';
@@ -926,7 +928,7 @@ export function App() {
                   const isSelected = Boolean(ref && sameRef(selected, ref));
                   return <div key={body.id} className={`body-row${entry && !visible ? ' is-hidden' : ''}`}
                     data-body-id={body.id} data-selected={isSelected} data-admitted={Boolean(entry)}>
-                    <input type="checkbox" className="body-visibility" checked={visible} disabled={!entry || bound}
+                    <Checkbox className="body-visibility" checked={visible} disabled={!entry || bound}
                       aria-label={`Show ${body.name}`} title={bound ? 'Clear the Surface material before hiding it.'
                         : !entry ? 'Choose this body in Choose bodies.' : 'Show body'}
                       onChange={event => ref && api()?.setVisibility(ref, event.target.checked)} />
@@ -1267,7 +1269,7 @@ export function App() {
                 <option value="diagonal">Diagonal</option>
               </NativeSelect>
               <label className="field-label" htmlFor="surface-analysis-stripes">Stripes ({model.surfaceAnalysis.stripeCount})</label>
-              <input id="surface-analysis-stripes" type="range" min={2} max={36} step={1} disabled={!model.ready}
+              <Slider id="surface-analysis-stripes" min={2} max={36} step={1} disabled={!model.ready}
                 value={model.surfaceAnalysis.stripeCount}
                 onChange={event => api()?.applySurfaceAnalysis({ stripeCount: Number(event.target.value) })} />
             </>}
@@ -1281,13 +1283,13 @@ export function App() {
                 <option value="x">+X</option><option value="-x">-X</option>
               </NativeSelect>
               <label className="field-label" htmlFor="surface-analysis-draft">Draft angle ({model.surfaceAnalysis.draftAngle.toFixed(1)}°)</label>
-              <input id="surface-analysis-draft" type="range" min={0} max={15} step={0.5} disabled={!model.ready}
+              <Slider id="surface-analysis-draft" min={0} max={15} step={0.5} disabled={!model.ready}
                 value={model.surfaceAnalysis.draftAngle}
                 onChange={event => api()?.applySurfaceAnalysis({ draftAngle: Number(event.target.value) })} />
             </>}
             {model.surfaceAnalysis.mode === 'curvature' && <>
               <label className="field-label" htmlFor="surface-analysis-curvature">Sensitivity ({model.surfaceAnalysis.curvatureScale.toFixed(1)}x)</label>
-              <input id="surface-analysis-curvature" type="range" min={0.2} max={5} step={0.1} disabled={!model.ready}
+              <Slider id="surface-analysis-curvature" min={0.2} max={5} step={0.1} disabled={!model.ready}
                 value={model.surfaceAnalysis.curvatureScale}
                 onChange={event => api()?.applySurfaceAnalysis({ curvatureScale: Number(event.target.value) })} />
             </>}
@@ -1407,7 +1409,7 @@ export function App() {
             return <label key={body.id} className="admission-row" tabIndex={body.id === admissionTarget ? -1 : undefined}
               aria-describedby={body.id === admissionTarget && !checked && model.admissionIds.length >= 4 ? 'admission-target-limit' : undefined}
               ref={body.id === admissionTarget ? admissionTargetRef : undefined}>
-              <input type="checkbox" value={body.id} checked={checked} disabled={!body.supported || (!checked && model.admissionIds.length >= 4)}
+              <Checkbox value={body.id} checked={checked} disabled={!body.supported || (!checked && model.admissionIds.length >= 4)}
                 aria-label={`Load ${body.name}`} onChange={event => api()?.toggleAdmission(body.id, event.target.checked)} />
               <span><strong>{body.name}</strong><small>{body.supported ? `${body.kind} · ${body.geometryId}` : body.reason}</small>
                 {body.id === admissionTarget && !checked && model.admissionIds.length >= 4 && <small id="admission-target-limit">Remove one selection to load this item.</small>}

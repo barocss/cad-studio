@@ -8,7 +8,10 @@ import type { Assembly } from '../assembly/useAssembly';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 
 /** A face for people: its kind and where it came from ("Top face", "Hole Ø8", "Side face 2"). */
 export function faceLabel(name: string, table: FaceTable | undefined): string {
@@ -158,24 +161,21 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           {QUICK_MATE_TYPES.map(item => {
             const active = draft.kind === item.kind;
             return (
-              <button
+              <Button
                 key={item.kind}
                 type="button"
+                size="xs"
+                variant={active ? 'secondary' : 'outline'}
                 data-mate-quick-type={item.kind}
                 aria-pressed={active}
                 onClick={() => assembly.setDraft({
                   kind: item.kind,
                   ...(item.kind === 'distance' ? { distance: draft.distance ?? 5 } : {}),
                 })}
-                className={
-                  'rounded-md border px-1 py-1 text-[10px] font-medium transition-colors cursor-pointer '
-                  + (active
-                    ? 'border-primary/70 bg-primary/15 text-foreground'
-                    : 'border-border/60 bg-background/40 text-muted-foreground hover:border-border hover:text-foreground')
-                }
+                className="h-6 px-1 text-[10px]"
               >
                 {item.label}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -204,14 +204,14 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
               assembly.setDraft({ teethA: ta, teethB: v, ratio: v > 0 ? ta / v : 1 });
             }} />
             <label className="field check-row"><span>Reverse</span>
-              <input type="checkbox" className={TICK} aria-label="Draft gear reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
+              <Checkbox className={TICK} aria-label="Draft gear reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
           </>
         )}
         {draft.kind === 'rack-pinion' && (
           <>
             <NumberField label="Pitch radius" unit="mm" value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
             <label className="field check-row"><span>Reverse</span>
-              <input type="checkbox" className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
+              <Checkbox className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
           </>
         )}
         {draft.kind === 'screw' && (
@@ -231,7 +231,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             <option value="up-locked">Up-locked (tangent + up)</option>
           </NativeSelect></label>}
         {draft.kind !== 'concentric' && draft.kind !== 'slot' && draft.kind !== 'ball' && draft.kind !== 'universal' && draft.kind !== 'cylindrical' && draft.kind !== 'gear' && draft.kind !== 'rack-pinion' && <label className="field check-row"><span>Flip</span>
-          <input type="checkbox" className={TICK} aria-label="Mate flip" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
+          <Checkbox className={TICK} aria-label="Mate flip" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
         <div className="kv">1 · Stays <b>{draft.picks[0] ? refText(draft.picks[0].ref) : 'click a face'}</b></div>
         <div className="kv">2 · Moves <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? 'click a face on another part' : '—'}</b></div>
         {draft.error && <div className="hud-error" role="status" aria-label="Mate refused"><div className="hud-error-title">Can’t mate these faces</div>{draft.error}</div>}
@@ -395,8 +395,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
               <span>{paramMode === 'distance' ? 'Arc length s' : 'Position u'}</span>
               <b aria-label={`${kindWord} readout`}>u = {liveU.toFixed(3)} · {fmt(Math.round(liveS * 100) / 100)} / {fmt(Math.round(totalLen * 100) / 100)} mm</b>
             </div>
-            <input
-              type="range"
+            <Slider
               aria-label={`${kindWord} position slider`}
               min={0}
               max={paramMode === 'distance' ? Math.max(0.001, totalLen) : 1}
@@ -408,7 +407,6 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
                 if (paramMode === 'distance') onEdit({ pathDistance: Math.round(v * 1000) / 1000 });
                 else onEdit({ pathRatio: Math.round(v * 10000) / 10000 });
               }}
-              style={{ width: '100%', accentColor: 'var(--accent, #2563eb)' }}
             />
           </label>
           {paramMode === 'distance'
@@ -431,14 +429,13 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
             </>
           )}
           <label className="field check-row"><span>Reverse (internal)</span>
-            <input type="checkbox" className={TICK} aria-label="Gear reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
+            <Checkbox className={TICK} aria-label="Gear reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <span>Drive θ</span>
               <b aria-label="Gear readout">A = {fmt(Math.round(gearDeg * 100) / 100)}° · B = {fmt(Math.round(gearB * 100) / 100)}°</b>
             </div>
-            <input
-              type="range"
+            <Slider
               aria-label="Gear drive angle slider"
               min={gearMin}
               max={gearMax}
@@ -448,7 +445,6 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
                 const v = Number(e.target.value);
                 if (Number.isFinite(v)) onEdit({ driveAngle: Math.round(v * 100) / 100 });
               }}
-              style={{ width: '100%', accentColor: 'var(--accent, #2563eb)' }}
             />
           </label>
           <NumberField label="Drive angle" unit="°" value={Math.round(gearDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />
@@ -467,7 +463,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
         <div className="grid gap-1.5" aria-label="Rack-pinion link controls">
           <NumberField label="Pitch radius" unit="mm" value={rackR} onCommit={v => onEdit({ pitchRadius: v })} />
           <label className="field check-row"><span>Reverse</span>
-            <input type="checkbox" className={TICK} aria-label="Rack-pinion reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
+            <Checkbox className={TICK} aria-label="Rack-pinion reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className={FIELD}><span>Drive</span>
             <NativeSelect className={CONTROL} aria-label="Rack-pinion parameter mode" value={rackMode} onChange={e => {
               const mode = e.target.value as 'angle' | 'distance' | 'free';
@@ -484,8 +480,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
               <span>{rackMode === 'distance' ? 'Rack travel x' : 'Pinion angle θ'}</span>
               <b aria-label="Rack-pinion readout">θ = {fmt(Math.round(rackDeg * 100) / 100)}° · Δx = {fmt(Math.round(rackDist * 1000) / 1000)} mm</b>
             </div>
-            <input
-              type="range"
+            <Slider
               aria-label="Rack-pinion drive slider"
               min={rackMode === 'distance' ? Math.min(-200, Math.floor(rackDist - 50)) : Math.min(-720, Math.floor((rackDeg - 180) / 90) * 90)}
               max={rackMode === 'distance' ? Math.max(200, Math.ceil(rackDist + 50)) : Math.max(720, Math.ceil((rackDeg + 180) / 90) * 90)}
@@ -497,7 +492,6 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
                 if (rackMode === 'distance') onEdit({ driveDistance: Math.round(v * 1000) / 1000 });
                 else onEdit({ driveAngle: Math.round(v * 100) / 100 });
               }}
-              style={{ width: '100%', accentColor: 'var(--accent, #2563eb)' }}
             />
           </label>
           {rackMode === 'distance'
@@ -532,8 +526,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
               <span>{screwMode === 'distance' ? 'Axial travel z' : 'Rotation θ'}</span>
               <b aria-label="Screw readout">θ = {fmt(Math.round(screwDeg * 100) / 100)}° · Δz = {fmt(Math.round(screwDist * 1000) / 1000)} mm</b>
             </div>
-            <input
-              type="range"
+            <Slider
               aria-label="Screw drive slider"
               min={screwMode === 'distance' ? Math.min(-50, Math.floor(screwDist - 10)) : Math.min(-720, Math.floor((screwDeg - 180) / 90) * 90)}
               max={screwMode === 'distance' ? Math.max(50, Math.ceil(screwDist + 10)) : Math.max(720, Math.ceil((screwDeg + 180) / 90) * 90)}
@@ -545,7 +538,6 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
                 if (screwMode === 'distance') onEdit({ driveDistance: Math.round(v * 1000) / 1000 });
                 else onEdit({ driveAngle: Math.round(v * 100) / 100 });
               }}
-              style={{ width: '100%', accentColor: 'var(--accent, #2563eb)' }}
             />
           </label>
           {screwMode === 'distance'
@@ -566,7 +558,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, onEdit, onDel
             <option value="either">Either way</option><option value="same">Same direction</option><option value="reversed">Reversed</option>
           </NativeSelect></label>
         : <label className="field check-row"><span>Flip</span>
-          <input type="checkbox" className={TICK} aria-label="Edit mate flip" checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /></label>}
+          <Checkbox className={TICK} aria-label="Edit mate flip" checked={!!mate.flip} onChange={e => onEdit({ flip: e.target.checked || undefined })} /></label>}
       {problem && <div className="hud-error" role="status"><div className="hud-error-title">Not met</div>{problem}</div>}
       <div className="flex flex-wrap gap-1"><Button variant="ghost" onClick={onDelete}>Delete mate</Button></div>
     </div>
@@ -625,6 +617,6 @@ function NumberField({ label, value, onCommit, unit = 'mm' }: { label: string; v
   useEffect(() => setDraft(String(value)), [value]);
   // A refused value goes back to the one in force (an accepted one comes back as the new value).
   const commit = () => { const v = Number(draft); if (draft.trim() !== '' && Number.isFinite(v) && v !== value) onCommit(v); setDraft(String(value)); };
-  return <label className={FIELD}><span>{label}</span><span className="num"><input aria-label={`Mate ${label.toLowerCase()}`} type="number" step="any" value={draft}
+  return <label className={FIELD}><span>{label}</span><span className="num"><Input aria-label={`Mate ${label.toLowerCase()}`} type="number" step="any" className="w-20 text-right" value={draft}
     onChange={e => setDraft(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') commit(); }} /><em>{unit}</em></span></label>;
 }

@@ -39,7 +39,9 @@ import { Icon } from './atoms';
 import { InfoTip } from './InfoTip';
 import { cadContractAttrs } from './cadContract';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 const without = <T,>(o: Record<string, T>, key: string): Record<string, T> =>
@@ -707,8 +709,7 @@ export function ParametersPanel({
           </div>
           <div className="param-controls-toggles">
             <label className="param-batch-toggle">
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label="Apply all edits together"
                 checked={batchMode}
                 onChange={e => {
@@ -720,8 +721,7 @@ export function ParametersPanel({
               <span>Batch</span>
             </label>
             <label className="param-batch-toggle">
-              <input
-                type="checkbox"
+              <Checkbox
                 aria-label="Show inline sliders"
                 checked={showSliders}
                 onChange={e => setShowSliders(e.currentTarget.checked)}
@@ -730,8 +730,7 @@ export function ParametersPanel({
             </label>
             {onToggleEditDiff && (
               <label className="param-batch-toggle" title="Highlight added (green) and removed (red) 3D material after edits">
-                <input
-                  type="checkbox"
+                <Checkbox
                   aria-label="Show 3D change diff"
                   checked={showEditDiff !== false}
                   onChange={e => onToggleEditDiff(e.currentTarget.checked)}
@@ -740,15 +739,17 @@ export function ParametersPanel({
               </label>
             )}
             {modifiedParamNames.length > 0 && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 className="param-reset-all-btn"
                 aria-label="Reset all parameters"
                 title="Reset all modified parameters to initial values"
                 onClick={resetAllParameters}
               >
                 Reset
-              </button>
+              </Button>
             )}
           </div>
           {batchMode && (
@@ -846,8 +847,7 @@ export function ParametersPanel({
             </div>
             {canSlide && (
               <div className="param-inline-slider-row">
-                <input
-                  type="range"
+                <Slider
                   className="param-inline-slider"
                   aria-label={`Slide ${name}`}
                   min={sliderMin}

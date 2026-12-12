@@ -24,9 +24,11 @@ import { emptySel } from '../app/studioConstants';
 import { isBodyLocked, withBodyLocked } from '../app/multiBodyActions';
 import { MultiBodyInspector } from './MultiBodyInspector';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 import { PointCloudInspector } from './PointCloudInspector';
 import { PointTest } from './PointTest';
 import { Icon } from './atoms';
@@ -298,17 +300,17 @@ export function SelectionInspector({ model, selection, materialSettings, display
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
               const pcUnits = bodyUnitProvenance(doc, b), pcRef = b.ref ? `n${b.ref.node}.${b.ref.side}` : b.key;
               return <div key={b.key}>
-                <label className="kv">Name <input className="kv-input" aria-label="Name" key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
+                <label className="kv">Name <Input className="kv-input" aria-label="Name" key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
                   onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== bodyName(doc, b)) commit(withLook(doc, b, { name: v })); }} /></label>
-                <label className="kv">Visible <input type="checkbox" checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
-                <label className="kv" title="Translucent pass-through">Ghost <input type="checkbox" aria-label="Ghost pass-through" checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
+                <label className="kv">Visible <Checkbox checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
+                <label className="kv" title="Translucent pass-through">Ghost <Checkbox aria-label="Ghost pass-through" checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
                 <label className="kv">Opacity <span className="kv-opacity">
-                  <input type="range" aria-label="Body opacity" min={10} max={100} step={1} value={opacityPct}
+                  <Slider aria-label="Body opacity" min={10} max={100} step={1} value={opacityPct}
                     onChange={e => { const pct = Number(e.currentTarget.value); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }} />
                   <span className="mono">{opacityPct}%</span>
                 </span></label>
-                <label className="kv"><span>Bounds <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ' (mesh)' : ''}</b></span><span className="kv-check"><input type="checkbox" aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} /> box</span></label>
+                <label className="kv"><span>Bounds <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ' (mesh)' : ''}</b></span><span className="kv-check"><Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} /> box</span></label>
                 <div className="kv" aria-label="Body topology">Type <b>{bodyTopologyLabel(b)}</b></div>
                 <div className="kv" aria-label="Body identity">Identity <b>{b.key} · {pcRef}</b></div>
                 <div className="kv" aria-label="Body units">Units <b>{pcUnits.summary}</b></div>
@@ -359,8 +361,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                   />
                   <div className="insp-toggle-bar" role="group" aria-label="Body visibility toggles">
                     <label className={'insp-toggle-pill' + (!look.hidden ? ' on' : '')}>
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         checked={!look.hidden}
                         aria-label="Visible"
                         onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }}
@@ -368,8 +369,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                       <span>Visible</span>
                     </label>
                     <label className={'insp-toggle-pill' + (look.ghost ? ' on' : '')} title="Translucent pass-through; stays in mass, BOM and mates">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label="Ghost pass-through"
                         checked={!!look.ghost}
                         onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))}
@@ -390,8 +390,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                       {locked ? 'Locked' : 'Lock'}
                     </Button>
                     <label className={'insp-toggle-pill' + (showBox ? ' on' : '')} title="Show enclosing bounding box">
-                      <input
-                        type="checkbox"
+                      <Checkbox
                         aria-label="Show the bounding box"
                         checked={showBox}
                         onChange={e => setShowBox(e.target.checked)}
@@ -417,8 +416,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                   <label className="insp-slider-row">
                     <span className="insp-label">Opacity</span>
                     <span className="kv-opacity">
-                      <input
-                        type="range"
+                      <Slider
                         aria-label="Body opacity"
                         min={10}
                         max={100}
@@ -598,7 +596,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                       <b className="insp-metric-val">{partBoundsStr}</b>
                     </div>
                     <label className={'insp-toggle-pill insp-toggle-pill-sm' + (showBox ? ' on' : '')}>
-                      <input type="checkbox" aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
+                      <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
                       <span>Box</span>
                     </label>
                   </div>
@@ -613,7 +611,7 @@ export function SelectionInspector({ model, selection, materialSettings, display
                         <b className="insp-metric-val">{partBoundsStr}</b>
                       </div>
                       <label className={'insp-toggle-pill insp-toggle-pill-sm' + (showBox ? ' on' : '')}>
-                        <input type="checkbox" aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
+                        <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
                         <span>Box</span>
                       </label>
                     </div>

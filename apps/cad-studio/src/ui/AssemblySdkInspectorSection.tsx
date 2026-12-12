@@ -10,6 +10,7 @@ import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   evaluateStudioSdkAssembly,
@@ -213,16 +214,15 @@ export function AssemblySdkInspectorSection({
             {explodePct}%{explodePct > 0 ? ` (max ${maxDispMm.toFixed(1)} mm)` : ''}
           </span>
         </div>
-        <input
-          type="range"
+        <Slider
           min={0}
           max={100}
           step={10}
           aria-label="Assembly explode factor"
           data-sdk-explode-slider
           value={explodePct}
-          onChange={e => setExplodePct(Number(e.target.value))}
-          className="h-1 w-full cursor-pointer accent-primary"
+          onValueChange={setExplodePct}
+          className="h-1 w-full"
         />
         <div className="mt-1 flex items-center justify-between gap-1.5">
           <span className="font-mono text-[9.5px] text-muted-foreground">

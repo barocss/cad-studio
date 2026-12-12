@@ -1,64 +1,71 @@
-# BaroCSS CAD SDK → `cad-studio` UI/UX & Settings Absorption Spec
+# BaroCSS CAD `v0.3.0` SDK → `cad-studio` Absorption Spec & Live Tracker
 
-> **Living Product Contract (`#94`)**: `barocss/cad-studio` must continuously absorb new capabilities landing in the MIT `barocss/cad` SDKs into first-class Pro-CAD UI controls, persistent Settings, `commandPrereq` unblocks, and actionable diagnostics—never letting Studio lag behind kernel/SDK breakthroughs.
-
----
-
-## 1. Immediate `v0.2.0` Absorption (Landed in `cad-studio` PR #20)
-
-| SDK Package & API (`v0.2.0`) | Studio Integration | UI / Settings Surface | Status |
-| --- | --- | --- | --- |
-| `@barocss/cad-projection/pdf` (`renderPdf`, `SHEET_SIZES_MM`, `DrawingTitleBlock`) | `apps/cad-studio/src/ui/drawing/projectionSheetBridge.ts`, `useDrawingExports.ts`, `ExportActions.tsx` | **Draw → Export → ISO / ANSI Vector Sheet**: sheet sizes `A4`/`A3`/`A2`/`A1`/`ANSI-A`..`D`, auto-centerlines toggle, 1-click **Vector PDF** download + live path/size telemetry readout | **Shipped (PR #20)** |
-| `@barocss/cad-projection/dxf` (`exportDrawingDxf`, 6 ISO layers `VISIBLE`/`HIDDEN`/`CENTER`/`DIM`/`SECTION_HATCH`/`BORDER`) | `projectionSheetBridge.ts`, `useDrawingExports.ts`, `ExportActions.tsx` | **Draw → Export → ISO / ANSI Vector Sheet**: **DXF mode** (`Sheet (ISO/ANSI border)` vs `1:1 CNC Model Space`), **DXF units** (`mm` / `in`), **DXF version** (`AC1015` / `R12`), 1-click **Layered DXF** download + per-layer entity counts | **Shipped (PR #20)** |
-| Title Block Metadata (`partNumber`, `material`, `mass`, `author`, `organization`) | `DrawingMetadata.tsx`, `SheetSettings.tsx`, `projectionSheetBridge.ts` | **Draw → Sheet → Title Block Fields**: promoted `Organization` inline beside `Drawing number`, `Material`, `Drawn by`, plus live auto-computed `Mass` badge synchronized directly into exported ISO/ANSI PDF & DXF title blocks | **Shipped (PR #20)** |
+> **Standing Mandate (`#94`, `#219`)**: `barocss/cad-studio` tracks all **13 MIT `@barocss/*` packages** from [`barocss/cad`](https://github.com/barocss/cad) (`v0.3.0`) and continuously burns down `🔴` gaps into first-class Pro-CAD UI controls, persistent Settings, zero-refusal capability gates, and live Metal-3 WebGPU E2E verification.
+>
+> Run `pnpm check:sdk --verbose` to audit installed SDK versions and live subpath coverage across `apps/*` and `packages/*`.
 
 ---
 
-## 2. Next-SDK (`v0.3.0` / Next Tarball) UI & Settings Absorption Roadmap
+## 1. 13-Package `v0.3.0` SDK Inventory & Live Status Matrix
 
-Once `barocss/cad` cuts the next release tarballs (containing PRs `#3383`–`#3389` and active Wave 5/CAE PRs), absorb every capability in prioritized Studio PRs:
+| Status Legend | Meaning |
+|---|---|
+| `✅ Absorbed & Live E2E` | Shipped in live `cad.barocss.com` UI, unit-tested, and verified via Chrome Metal-3 WebGPU visual QA |
+| `🟡 Partial` | Core SDK wired in Studio, with specific `v0.3.0` sub-capabilities still to be surfaced in UI |
+| `🔴 Not Yet in Studio UI` | Exported by `barocss/cad` `v0.3.0` SDK, queued for upcoming Studio absorption PRs |
 
-### A. Modeling & Manufacturing Parameters
-
-| SDK Breakthrough (`barocss/cad`) | Target Studio Files | Proposed Pro-CAD UI & Settings | Visual QA Gate |
-| --- | --- | --- | --- |
-| **3D-Printable Thread Radial `clearance`** (`#3389`, `clearance?: number`, `internal?: boolean`) | `apps/cad-studio/src/ui/Hud.tsx`, feature parameter editors, `studioConstants.ts` | Add **Radial Clearance (mm)** numeric input + 1-click **3D-Print Fit Presets** (`Exact 0 mm`, `Tight 0.10 mm`, `Standard 0.15 mm`, `Loose 0.25 mm`) on Thread / Face-Thread HUD; display live pitch clearance hint | Live Metal-3 WebGPU section-cut screenshot of mating M10 bolt + nut showing clean flank gap |
-| **Multi-Seam Face Fillet & Mixed-Convexity Vertex Blends** (`#3387`, `#3389`) | `apps/cad-studio/src/app/commandPrereq.ts`, `Hud.tsx` | Remove single-seam / 2-wave vertex-blend UI restriction hints; allow selecting multi-edge mixed convex/concave corners & multi-seam face pairs directly | Live WebGPU render of 4-seam slotted face-fillet & 4-edge stepped vertex blend |
-| **Off-Axis Partial-Turn Curved Revolved Shells, Inline Ellipse Framed Lofts, Nested Island-in-Hole Extrusions, Exact `arc×arc` Draft** (`#3386`, `#3387`, Wave 5 PR 2) | `commandPrereq.ts`, `ModelTools.tsx`, `useStudioSketchSession.ts` | Unblock `commandPrereq` guards that previously rejected partial-turn revolved shells, inline ellipse loft profiles, nested island sketch profiles, closed sweep paths, general curved-face chamfers, curved-end fillets, and non-orthogonal cylinder resize | Live WebGPU render verifying 1-click HUD preview & commit for each unlocked geometry class |
-
-### B. Actionable Kernel Diagnostics
-
-| SDK Breakthrough (`barocss/cad`) | Target Studio Files | Proposed Pro-CAD UI & Settings | Visual QA Gate |
-| --- | --- | --- | --- |
-| **Structured `FACETED_MESH_FACE` `KernelDiagnostic.recoveryHint`** (`#3389`, all 13 exact-op paths) | `apps/cad-studio/src/app/useFeatureDiagnostic.ts`, `StudioStageOverlays.tsx` | Detect `diagnosticCode === 'FACETED_MESH_FACE'` (or `recoveryHint` pointing to `convert-mesh-to-cad`) and surface a **1-click `"Convert Mesh to CAD"`** CTA button inside the viewport error toast/popover that launches the mesh-to-CAD workflow directly | Live WebGPU screenshot of STL mesh face pick + Fillet attempt showing 1-click Convert Mesh CTA |
-
-### C. Drawing Workspace, Imperial Units & Semantic PMI / GD&T
-
-| SDK Breakthrough (`barocss/cad`) | Target Studio Files | Proposed Pro-CAD UI & Settings | Visual QA Gate |
-| --- | --- | --- | --- |
-| **Display Units `mm`/`in` + 8 Custom Title-Block Fields** (`#3384`, `@barocss/cad-projection`) | `ExportActions.tsx`, `DrawingMetadata.tsx`, `projectionSheetBridge.ts` | Wire `displayUnit: 'mm' | 'in'` (including imperial `MASS (lb)` header & DXF `$INSUNITS=1` scaling) and a compact repeatable **Custom Fields** editor (up to 8 key/value title-block rows) | Live Drawing Workspace screenshot + exported imperial PDF/DXF verification |
-| **ISO 10303-242 Semantic PMI / GD&T Roundtrip + PDF Feature Control Frames** (`#3388`, `inspectStepSemanticPmi`, `drawingPmiFromStepSemanticReport`) | `ExportActions.tsx`, `DrawingWorkspace.tsx`, STEP import pipeline | Add **"Include Semantic PMI / GD&T"** toggle in Drawing Export (rendering ISO 1101 datum triangles, Feature Control Frames, and bottom-left PMI Schedule Table) + surface imported STEP AP242 semantic PMI badges in 3D PMI Inspector | Live screenshot of STEP AP242 imported part with 3D PMI overlay + Draw sheet PMI table |
-
-### D. Assemblies — Named Part Anchors & Mate Connectors
-
-| SDK Breakthrough (`barocss/cad`) | Target Studio Files | Proposed Pro-CAD UI & Settings | Visual QA Gate |
-| --- | --- | --- | --- |
-| **Named Part Anchors & Derived Mate Connectors** (`#3385`, `definePartAnchor`, `deriveFaceAnchor`, `placeByAnchor`, `mateFromAnchors`, `checkAssemblyInterference`) | `apps/cad-studio/src/assembly/`, `ModelTools.tsx` (Assemble workspace) | Add **Mate Connector / Part Anchor** authoring tool (click face/bbox → name anchor), **Snap by Anchor** placement (`opposed`/`aligned`, `spinDeg`, `offset`, `lateralOffset`), and live minimum clearance readout | Live WebGPU screenshot of multi-part anchor-mated assembly with anchor triads & clearance readout |
-
-### E. Simulation, CAE Solver Bridge, Parametric Sweep & Midsurface
-
-| SDK Breakthrough (`barocss/cad-cae`) | Target Studio Files | Proposed Pro-CAD UI & Settings | Visual QA Gate |
-| --- | --- | --- | --- |
-| **WebGPU FEA Solver Toggle + Modal & Linear Buckling FEA** (`#3371`, `solveStructuralModal`, `solveLinearBuckling`) | `apps/cad-studio/src/viewport/simulationFea.ts`, Simulate workspace panel | Add **Solver Backend** setting (`Auto (WebGPU)` / `CPU`) + study types **Static**, **Modal (Hz + mode shapes)**, and **Linear Buckling (`λ_cr`)** with animated mode-shape preview | Live WebGPU screenshot of modal/buckling contour overlay in Simulate workspace |
-| **External Solver Bridge (`@barocss/cad-cae/solver-bridge`)** (`#3388`, CalculiX `.inp`, OpenFOAM case, Elmer `.sif`, VTK/FRD import) | Simulate workspace Export / Import controls | Add **Export External Solver Case** (`CalculiX .inp`, `OpenFOAM .zip`, `Elmer .sif`) + **Import VTK / CalculiX `.frd` Results** feeding directly into Studio's scalar map overlay & **Engineering Report PDF** | Live WebGPU screenshot of imported VTK stress field + Export Solver Case menu |
-| **Deterministic Parametric Design Sweep (`runDesignSweep` + Pareto Frontier)** (`#3388`) | Simulate / Variant Explorer panel | Add **Design Sweep / DoE** tab (`Grid` / `Latin Hypercube`, parameter bounds, objective selectors) showing interactive **Pareto Frontier** table + 1-click apply of Utopia knee-point design | Live screenshot of Pareto frontier sweep results + applied optimal geometry |
-| **Midsurface Analysis (`analyzeMidsurface`)** (T/X/L thin-wall joints) | Simulate / Inspect DFM panel | Add **Midsurface & Wall Joints** inspection mode highlighting opposing thin walls and color-coded **T / X / L** joint lines + wall thickness table | Live WebGPU screenshot of thin-wall ribbed bracket with T/X/L joint lines highlighted |
+| # | Package (`v0.3.0`) | Key Public Subpaths | Studio Surface | Status |
+|---|---|---|---|---|
+| 1 | `@barocss/cad` | `.`, `./api`, `./assembly`, `./brep`, `./io`, `./mesh`, `./worker`, `./plugin` | Core B-Rep kernel, Assemble Solver/Interference/`#30863` BOM/Explode/AP242 (PR #30), Fluent Selector DSL | `🟡 Partial` |
+| 2 | `@barocss/cad-model` | `./api`, `./doc`, `./engine`, `./sketch`, `./assembly`, `./drawing`, `./chat`, `./versions`, `./app`, `./mfg`, `./robot` | Parametric feature tree, Smart Direct Gizmos (`1,322/1,322` @ `0.0% FP`), single-node `sketchEdges` extrude (PR #28), `Overflow: Auto` Fillet/Chamfer (PR #27) | `✅ Absorbed & Live E2E` |
+| 3 | `@barocss/cad-projection` | `.`, `./pdf`, `./dxf`, `./break-view`, `./detail`, `./render`, `./views`, `./inspect`, `./diff`, `./explode` | Draw Workspace: ISO 128-24 Break View (PR #28), `parseDrawingScale` + `dimensionTextHeightMm` (PR #29), `DETAIL A 2:1`, ISO 128 Section Hatch, BOM & Balloons 1:1 SVG/PDF/DXF (PR #30) | `✅ Absorbed & Live E2E` |
+| 4 | `@barocss/cad-cae` | `.`, `./dfm`, `./fea`, `./thermal`, `./cam`, `./five-axis-cam`, `./mold`, `./tolerance`, `./robotics`, `./manufacturing`, `./solver-bridge` | Manufacture → Cost 1-call 6-Process DFM & `1/10/100` Quote + 3D finding focus (PR #30), Sustainability LCA, Simulate Static FEA | `🟡 Partial` |
+| 5 | `@barocss/cad-interop` | `.`, `./native`, `./glb`, `./three`, `./babylon`, `./pixi3d`, `./step-healing`, `./kicad-pcb`, `./point-cloud`, `./assembly` | STEP AP242, IGES 5.3, STL, 3MF, GLB, KiCad PCB, Point Cloud, Live Drawing Interchange (PR #27) | `🟡 Partial` |
+| 6 | `@barocss/cad-frames` | `.`, `./sections`, `./cutlist`, `./weldment`, `./registry` | Manufacture → Frame + Design → Frames tab (56 EN/AISC structural profiles & cut-list) | `🟡 Partial` |
+| 7 | `@barocss/cad-sheet` | `.`, `./flat`, `./bend-table`, `./nesting`, `./registry` | Manufacture → Sheet + Design → Sheet tab (flanges, bends, bend-table, flat pattern DXF) | `✅ Absorbed & Live E2E` |
+| 8 | `@barocss/cad-parts` | `.`, `./gears`, `./drives`, `./shafts`, `./hardware`, `./mechanisms`, `./fits`, `./anchors`, `./registry` | Design → Parts tab + Library panel (fasteners, gears, bearings, O-ring glands, springs) | `✅ Absorbed & Live E2E` |
+| 9 | `@barocss/gpu` | `.`, `./source`, `./viewer`, `./api`, `./experimental` | Apple Metal-3 WebGPU PBR viewport, AO, selection highlight, gizmo overlays, WebGL2 fallback | `✅ Absorbed & Live E2E` |
+| 10 | `@barocss/viewer` | `.` | `apps/cad-viewer` (`/review/`) interactive 3D share & comment viewer, section plane, surface analysis | `✅ Absorbed & Live E2E` |
+| 11 | `@barocss/cad-react` | `.` | `<CadDrawing>` interactive 2D HLR preview in `apps/cad-viewer` | `✅ Absorbed & Live E2E` |
+| 12 | `@barocss/cad-cli` | `.`, `./mcp` | `apps/cad-desktop` Tauri v2 sidecar + 1-click MCP setup (Claude Code / Codex / Cursor across 30 tools, PR #24) | `✅ Absorbed & Live E2E` |
+| 13 | `@barocss/physics` | `.` | `apps/casual-studio` & Studio robotics/gravity simulation experiments | `✅ Absorbed & Live E2E` |
 
 ---
 
-## 3. Standing Quality & Verification Checklist for Every Absorption PR
+## 2. Granular `v0.3.0` Capability Burn-Down Matrix
 
-1. **Zero raw UI regressions**: Use `@/components/ui/{button,input,native-select}` (`pnpm check:ui` must stay at `0` raw `<select>` and within baseline ceilings).
-2. **Curated SDK imports only**: Never introduce new deep internal `@barocss/cad-model/*` paths (`eslint` must exit `0`).
-3. **Constant hoisting & purity**: Keep bridge/formatting logic in pure `*.ts` modules with `Object.freeze` / `readonly` and deterministic unit tests.
-4. **Live Hardware WebGPU Visual QA**: Build `pnpm build:site`, exercise every new control in real Chrome (`--enable-unsafe-webgpu`), capture 2x Retina PNGs, visually inspect via `read_file`, upload to `barocss/cad` `pr-assets`, embed in PR body, and remove `/tmp/*` + `dist-site/`.
+### A. Shipped & Verified Live E2E (`✅`)
+- **6-Process Manufacturing DFM & Automated `1/10/100` Quote** (`@barocss/cad-cae/dfm` `analyzeDfm`) — PR #30 (`Manufacture → Cost`, clickable 3D finding highlights).
+- **Production 2D Engineering Sheet** (`@barocss/cad-projection` `renderDrawingSheetSvg`, `renderPdf`, `exportDrawingDxf`) — PR #20, #28, #29, #30 (`DETAIL A 2:1`, ISO 128 Material Hatch, BOM + Balloons, ISO 128-24 Break View, `parseDrawingScale`, `dimensionTextHeightMm`).
+- **Parametric Assembly Solver, Exact Interference, `#30863` BOM, Explode & STEP AP242** (`@barocss/cad/assembly`) — PR #30 (`Assemble` workspace & `BOM` surface).
+- **Zero-Refusal Smart Direct Gizmos & Contextual Action Chips** (`1,322/1,322` @ `0.0% FP`) + Single-Node `Selection.sketchEdges` Selective Edge Extrude + `Overflow: Auto` Fillet/Chamfer — PR #26, #27, #28, #29.
+- **Cone Base-Rim Chamfer, Drafted Ellipse Shell, Macro `5,000 mm` Shell, Revolved Open Sheet Thicken** — verified on `v0.3.0` kernel in `studio-capability-matrix.test.ts` & live WebGPU QA (PR #29).
+- **External AI Agent 1-Click MCP Setup (30 tools) & Live File-Watch** — PR #24.
+- **Cloud Workspace Sync & Public `/review/?share=` Commenting** — PR #21.
+
+### B. Partially Absorbed — Next Burn-Down Targets (`🟡`)
+| Capability (`v0.3.0`) | SDK Entrypoint | Current Studio State | Next Burn-Down PR Scope |
+|---|---|---|---|
+| **56 EN/AISC Structural Frames + Weldment Cut-List** | `@barocss/cad-frames` (`./sections`, `./cutlist`, `./weldment`) | Core commands present | Add interactive EN/AISC profile picker (IPE/HEA/HEB/W/HSS/L/C) + weldment mass/cut-list CSV export inside `Manufacture → Frame` |
+| **IGES 5.3 Open Sheets & Multi-Surface Stitching** | `@barocss/cad-interop/native` | Import wired | Surface open-sheet stitch tolerance + sew-to-solid 1-click CTA after IGES open-sheet import |
+| **3D-Printable Thread Radial `clearance` Presets** | `@barocss/cad-model` (`thread` / `face-thread`) | Core thread HUD exists | Add Radial Clearance (`Exact 0`, `Tight 0.10`, `Standard 0.15`, `Loose 0.25 mm`) preset pills on Thread HUD |
+| **3+ Rail Lofts, Analytic Closed Sweeps & Scaled Ellipsoid Shell** | `@barocss/cad` / `@barocss/cad-model` | Kernel supports natively | Unblock multi-rail Loft & closed-path Sweep selection UI in Command HUD + add matrix coverage |
+
+### C. Not Yet in Studio UI — Prioritized Backlog (`🔴`)
+| Priority | Capability (`v0.3.0`) | SDK Entrypoint | Target Studio Surface |
+|---|---|---|---|
+| **P1** | **Fluent Topology Selector Commands** (`Select Convex Edges`, `Select Concave Edges`, `Select Cylindrical Bores`, `Select Tangent Chain`, `Select Coplanar Faces`) | `@barocss/cad` (`selectFaces`, `selectEdges`) | Right-click Viewport Context Menu & Command Palette (`⌘⇧K`) selection actions |
+| **P1** | **ISO 10303-242 Semantic PMI / GD&T Roundtrip + PDF Feature Control Frames** | `@barocss/cad-projection/pdf` (`drawingPmiFromStepSemanticReport`) | `Draw → Export` "Include Semantic PMI" toggle + 3D PMI Inspector badges on STEP AP242 import |
+| **P1** | **Modal & Linear Buckling FEA + External Solver Bridge (CalculiX `.inp` / OpenFOAM / Elmer `.sif` / VTK import)** | `@barocss/cad-cae/fea`, `@barocss/cad-cae/solver-bridge` | `Simulate` workspace study switcher (`Static | Modal | Buckling`) + External Solver Case export/import |
+| **P2** | **Structured `FACETED_MESH_FACE` 1-Click `"Convert Mesh to CAD"` CTA** | `@barocss/cad` (`KernelDiagnostic.recoveryHint`) | Viewport error toast / diagnostic banner when picking STL mesh faces for exact B-Rep ops |
+| **P2** | **Named Part Anchors & Mate Connector Authoring** | `@barocss/cad/assembly` (`definePartAnchor`, `deriveFaceAnchor`) | `Assemble` workspace anchor triad authoring & 1-click snap-by-anchor placement |
+| **P2** | **Deterministic Parametric Design Sweep (`runDesignSweep` + Pareto Frontier) & Midsurface T/X/L Wall Joints** | `@barocss/cad-cae` | `Simulate` / `Variant Explorer` DoE Pareto table + `Manufacture` midsurface joint overlay |
+
+---
+
+## 3. Standing Quality & Verification Gates for Every PR
+
+1. **Design System Ratchet (`pnpm check:ui`)**: Zero raw `<select>`, zero raw `<textarea>`, strict non-regressing ceilings on raw `<button>`, `<input>`, `<details>`, and inline `style={{}}` across `apps/cad-studio` & `apps/cad-viewer`.
+2. **SDK Absorption Audit (`pnpm check:sdk`)**: All 13 MIT `@barocss/*` packages installed, documented, and audited for subpath coverage.
+3. **Curated Imports & Purity (`eslint`, `pnpm type-check`)**: Zero new deep internal `@barocss/cad-model/*` paths, hoisted `Object.freeze` constants, deterministic unit tests.
+4. **Live Hardware WebGPU Visual QA**: Build `pnpm build:site`, verify in Chrome (`--enable-unsafe-webgpu`), inspect 2× Retina PNGs via `read_file`, upload to `barocss/cad` `pr-assets`, embed in PR body, and clean `/tmp/*` + `dist-site/`.

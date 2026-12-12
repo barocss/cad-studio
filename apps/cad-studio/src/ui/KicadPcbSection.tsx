@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { Textarea } from '@/components/ui/textarea';
 import {
   KICAD_BOARD_PRESETS,
   buildKicadBoardStudioDoc,
@@ -191,12 +192,13 @@ export function KicadPcbSection({ onCommit }: KicadPcbSectionProps) {
         </div>
 
         {showEditor && (
-          <textarea
+          <Textarea
+            variant="code"
             aria-label="KiCad PCB S-expression source"
             value={sourceText}
             onChange={(e) => setSourceText(e.target.value)}
             rows={5}
-            className="w-full rounded-md border border-border/60 bg-[var(--studio-field)] p-1.5 font-mono text-[10px] text-foreground focus:outline-none"
+            className="text-[10px]"
           />
         )}
 

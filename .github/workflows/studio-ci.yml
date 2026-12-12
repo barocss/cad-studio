@@ -38,8 +38,8 @@ jobs:
           restore-keys: |
             tsbuild-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml', 'scripts/type-check.mjs', 'packages/*/tsconfig*.json', 'apps/*/tsconfig*.json') }}-
             tsbuild-${{ runner.os }}-
-      - name: Check Precision Graphite & Cobalt UI guardrails
-        run: pnpm check:ui
+      - name: Check Precision Graphite & Cobalt UI guardrails & 13-Package SDK Absorption
+        run: pnpm check:ui && pnpm check:sdk
       - name: Type-check Studio apps & packages (DAG incremental)
         run: pnpm type-check --concurrency=2
       - name: Build CAD Studio production bundle
