@@ -1,8 +1,9 @@
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
-import { existsSync, mkdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { connect } from 'node:net';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { createWriteCoalescer, fileStampOf, isWatchedFileEvent, LIVE_WATCH_DEFAULTS, shouldEmitStamp, type WriteCoalescer } from './src/storage/liveFileWatch.ts';
 
@@ -304,10 +305,45 @@ const sharedEngineWorkerPlugin: Plugin = {
   },
 };
 
+function collectDistPrecacheUrls(distDir: string): string[] {
+  const urls: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      const rel = relative(distDir, full).replace(/\\/g, '/');
+      if (rel === 'sw.js' || rel === 'precache-manifest.json' || rel.endsWith('.map')) continue;
+      urls.push(`./${rel}`);
+    }
+  };
+  if (existsSync(distDir)) walk(distDir);
+  urls.sort();
+  return urls;
+}
+
+const offlinePwaPrecachePlugin: Plugin = {
+  name: 'cad-studio-offline-pwa-precache',
+  apply: 'build',
+  closeBundle() {
+    const distDir = resolve(import.meta.dirname, 'dist');
+    if (!existsSync(distDir)) return;
+    const urls = collectDistPrecacheUrls(distDir);
+    const version = createHash('sha256').update(urls.join('\n')).digest('hex').slice(0, 12);
+    const manifest = {
+      version,
+      urls,
+    };
+    writeFileSync(join(distDir, 'precache-manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+  },
+};
+
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
   // (G12b: Tailwind v4 for the shadcn/ui components; `@/` is src/, as components.json has it.)
-  plugins: [sharedEngineWorkerPlugin, tailwindcss(), chatStatusOff, mcpLiveBridge],
+  plugins: [sharedEngineWorkerPlugin, tailwindcss(), chatStatusOff, mcpLiveBridge, offlinePwaPrecachePlugin],
   // Linked workspace dependencies must share the app's React dispatcher.
   resolve: { alias: [{ find: /^@\//, replacement: resolve(import.meta.dirname, 'src') + '/' }], dedupe: ['react', 'react-dom'] },
   worker: { format: 'es', rolldownOptions: { treeshake: workspaceTreeshake } },
