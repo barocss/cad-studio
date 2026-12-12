@@ -712,6 +712,16 @@ function StudioShell() {
                 hasSelection: !!referenceCanvases.selected,
                 addFromFile: file => void referenceCanvases.addFromFile(file),
               }}
+              surfaceAnalysis={{
+                active: analysis,
+                onSelect: mode => {
+                  if (mode) {
+                    setMapHover(null);
+                    setMouldSpread(0);
+                  }
+                  setAnalysis(mode);
+                },
+              }}
               assembleActions={{
                 stepsActive: c.stepsShown,
                 openSteps: () => {

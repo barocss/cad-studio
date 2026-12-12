@@ -74,6 +74,151 @@ export interface ManufactureWorkspacePanelProps {
   ) => void;
 }
 
+const SHEET_METAL_RULES = Object.freeze([
+  Object.freeze({ id: 'al5052-20', label: 'AL5052 · 2.0 mm', thicknessMm: 2.0, kFactor: 0.44, bendRadiusMm: 2.0 }),
+  Object.freeze({ id: 'spcc-15', label: 'SPCC Steel · 1.5 mm', thicknessMm: 1.5, kFactor: 0.40, bendRadiusMm: 1.5 }),
+  Object.freeze({ id: 'sus304-12', label: 'SUS304 · 1.2 mm', thicknessMm: 1.2, kFactor: 0.45, bendRadiusMm: 1.8 }),
+  Object.freeze({ id: 'al6061-30', label: 'AL6061 · 3.0 mm', thicknessMm: 3.0, kFactor: 0.42, bendRadiusMm: 4.5 }),
+] as const);
+
+const SHEET_SECONDARY_IDS = Object.freeze([
+  'sheet-flange', 'sheet-bend', 'sheet-hem', 'sheet-jog', 'sheet-path-flange', 'sheet-lofted-flange',
+  'sheet-gusset', 'sheet-bead', 'sheet-louver', 'sheet-bridge-lance', 'sheet-extruded-hole',
+  'sheet-knockout', 'sheet-card-guide', 'sheet-half-shear', 'sheet-lance-tab', 'sheet-flat-cut',
+  'sheet-dimple', 'sheet-perforate', 'sheet-corner-relief', 'tab-and-slot', 'finger-joint', 'dogbone',
+] as const);
+
+function SheetMetalManufactureSection({
+  ctx,
+  sheet,
+  onStartCommand,
+}: {
+  readonly ctx: Ctx;
+  readonly sheet: { openFlatPattern(): void; hasSheetBody: boolean };
+  readonly onStartCommand: (command: Command) => void;
+}) {
+  const [ruleId, setRuleId] = useState<string>(SHEET_METAL_RULES[0].id);
+  const [showAdvancedTools, setShowAdvancedTools] = useState(false);
+  const activeRule = SHEET_METAL_RULES.find(r => r.id === ruleId) ?? SHEET_METAL_RULES[0];
+  const convertCmd = findCmd('sheet-convert');
+  const plateCmd = findCmd('sheet-plate');
+  const profileCmd = findCmd('sheet-profile');
+  const convertAvail = convertCmd ? convertCmd.available(ctx) : { ok: false, reason: 'Unavailable' };
+  const plateAvail = plateCmd ? plateCmd.available(ctx) : { ok: false, reason: 'Unavailable' };
+
+  return (
+    <div className="mfg-section" role="tabpanel" aria-label="Sheet Metal">
+      <PanelCard className="flex flex-col gap-1.5" data-sheet-metal-rule-bar="true" aria-label="Sheet Metal Rule">
+        <div className="flex items-center justify-between gap-1.5">
+          <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-foreground">
+            Sheet Metal Rule
+          </span>
+          <NativeSelect
+            aria-label="Sheet metal gauge rule"
+            className="h-6 max-w-[155px] text-[10.5px]"
+            value={ruleId}
+            onChange={e => setRuleId(e.target.value)}
+          >
+            {SHEET_METAL_RULES.map(rule => (
+              <option key={rule.id} value={rule.id}>{rule.label}</option>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 font-mono text-[10px]">
+          <span>t = {activeRule.thicknessMm.toFixed(1)} mm</span>
+          <span className="text-center">K = {activeRule.kFactor.toFixed(2)}</span>
+          <span className="text-right">R = {activeRule.bendRadiusMm.toFixed(1)} mm</span>
+        </div>
+      </PanelCard>
+
+      {sheet.hasSheetBody ? (
+        <>
+          <div className="mfg-actions-row">
+            <Button size="sm" variant="default" onClick={sheet.openFlatPattern}>
+              <Icon name="square_foot" small /> Flat Pattern
+            </Button>
+          </div>
+          <QuickCommandButtons
+            ids={['sheet-plate', 'sheet-profile', 'sheet-convert', ...SHEET_SECONDARY_IDS]}
+            ctx={ctx}
+            onStart={onStartCommand}
+          />
+        </>
+      ) : (
+        <PanelCard className="flex flex-col gap-2" data-sheet-metal-onboarding="true" aria-label="Start Sheet Metal">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs font-semibold text-foreground">
+              Convert Solid or Create Sheet Plate
+            </span>
+            <span className="text-[11px] leading-snug text-muted-foreground">
+              The active body is a standard solid. Convert it to a sheet metal shell or start a new sheet plate to unlock flanges, bends, hems, and flat patterns.
+            </span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {convertCmd && (
+              <Button
+                type="button"
+                size="sm"
+                variant="default"
+                data-sheet-cta-convert="true"
+                disabled={!convertAvail.ok}
+                title={convertAvail.ok ? convertCmd.hint ?? 'Convert active solid to sheet metal' : convertAvail.reason}
+                onClick={() => onStartCommand(convertCmd)}
+              >
+                Convert Solid to Sheet Metal
+              </Button>
+            )}
+            <div className="grid grid-cols-2 gap-1.5">
+              {plateCmd && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-sheet-cta-plate="true"
+                  disabled={!plateAvail.ok}
+                  title={plateAvail.ok ? plateCmd.hint ?? 'Create a new parametric sheet plate' : plateAvail.reason}
+                  onClick={() => onStartCommand(plateCmd)}
+                >
+                  New Sheet Plate
+                </Button>
+              )}
+              {profileCmd && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={!convertAvail.ok && !plateAvail.ok ? 'default' : 'outline'}
+                  disabled={!profileCmd.available(ctx).ok}
+                  onClick={() => onStartCommand(profileCmd)}
+                >
+                  Sheet Profile
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="border-t border-border/50 pt-1.5">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="w-full justify-between text-[10.5px] text-muted-foreground"
+              aria-expanded={showAdvancedTools}
+              onClick={() => setShowAdvancedTools(v => !v)}
+            >
+              <span>Sheet operations ({SHEET_SECONDARY_IDS.length} tools — requires sheet body)</span>
+              <span>{showAdvancedTools ? 'Hide' : 'Show'}</span>
+            </Button>
+            {showAdvancedTools && (
+              <div className="mt-1.5">
+                <QuickCommandButtons ids={SHEET_SECONDARY_IDS} ctx={ctx} onStart={onStartCommand} />
+              </div>
+            )}
+          </div>
+        </PanelCard>
+      )}
+    </div>
+  );
+}
+
 const findCmd = (id: string) => commands.find(c => c.id === id);
 
 function QuickCommandButtons({
@@ -290,18 +435,7 @@ export function ManufactureWorkspacePanel({
       )}
 
       {tab === 'sheet' && (
-        <div className="mfg-section" role="tabpanel" aria-label="Sheet Metal">
-          <div className="mfg-actions-row">
-            <Button size="sm" variant="default" disabled={!sheet.hasSheetBody} onClick={sheet.openFlatPattern}>
-              <Icon name="square_foot" small /> Flat Pattern
-            </Button>
-          </div>
-          <QuickCommandButtons
-            ids={['sheet-plate', 'sheet-profile', 'sheet-convert', 'sheet-flange', 'sheet-bend', 'sheet-hem', 'sheet-jog', 'sheet-path-flange', 'sheet-lofted-flange', 'sheet-gusset', 'sheet-bead', 'sheet-louver', 'sheet-bridge-lance', 'sheet-extruded-hole', 'sheet-knockout', 'sheet-card-guide', 'sheet-half-shear', 'sheet-lance-tab', 'sheet-flat-cut', 'sheet-dimple', 'sheet-perforate', 'sheet-corner-relief', 'tab-and-slot', 'finger-joint', 'dogbone']}
-            ctx={ctx}
-            onStart={onStartCommand}
-          />
-        </div>
+        <SheetMetalManufactureSection ctx={ctx} sheet={sheet} onStartCommand={onStartCommand} />
       )}
 
       {tab === 'frame' && (
@@ -316,7 +450,14 @@ export function ManufactureWorkspacePanel({
             ctx={ctx}
             onStart={onStartCommand}
           />
-          <FrameStandardCatalogSection />
+          <FrameStandardCatalogSection
+            doc={doc}
+            bodies={bodies}
+            onInsertStructuralMember={() => {
+              const cmd = findCmd('frame') ?? findCmd('frame-member');
+              if (cmd) onStartCommand(cmd);
+            }}
+          />
         </div>
       )}
 

@@ -1,5 +1,5 @@
 /**
- * 56 EN/AISC Structural Frames Profile Picker & Weldment Cut-List CSV Export
+ * 58 EN/AISC Structural Frames Profile Picker & Scene-Bound Weldment Cut-List CSV Export
  * (`@barocss/cad-frames` + `./sections` + `./cutlist` + `./weldment`).
  *
  * Strictly built on `@barocss/studio-ui` primitives (0 raw HTML controls, 0 inline styles).
@@ -13,6 +13,8 @@ import {
 import { frameSection } from '@barocss/cad-frames/sections';
 import { cutList, exportCutListCsv, type CutPiece } from '@barocss/cad-frames/cutlist';
 import { loopArea, loopPerimeter } from '@barocss/cad-frames/weldment';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -31,6 +33,7 @@ export const FRAME_CATALOG_OPTIONS = Object.freeze([
 ] as const);
 
 const STEEL_DENSITY_KG_PER_M3 = 7850;
+const EMPTY_ROWS: readonly WeldmentCutListDraftRow[] = Object.freeze([]);
 
 export interface WeldmentCutListDraftRow {
   readonly id: string;
@@ -38,6 +41,7 @@ export interface WeldmentCutListDraftRow {
   readonly lengthMm: number;
   readonly quantity: number;
   readonly endCut: 'square' | 'mitre-45';
+  readonly source?: 'scene' | 'manual';
 }
 
 export interface EvaluatedStandardProfile {
@@ -71,6 +75,61 @@ export function evaluateStandardFrameProfile(code: string): EvaluatedStandardPro
     widthMm,
     heightMm,
   });
+}
+
+/**
+ * Extracts real structural frame members from the active 3D Studio document & evaluated bodies.
+ * Derives section designation (when matched against EN/AISC catalog) and exact member length
+ * from the 3D scene instead of seeding hardcoded dummy rows.
+ */
+export function extractSceneFrameMembers(
+  doc?: StudioDoc | null,
+  bodies?: readonly BodyResult[] | null,
+): readonly WeldmentCutListDraftRow[] {
+  if (!doc) return EMPTY_ROWS;
+  const nodes = doc.nodes ?? [];
+  const rows: WeldmentCutListDraftRow[] = [];
+
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i] as unknown as Record<string, unknown>;
+    const kind = typeof node.kind === 'string' ? node.kind : '';
+    if (kind !== 'frame' && kind !== 'frame-member') continue;
+    const rawCode = typeof node.sectionCode === 'string'
+      ? node.sectionCode
+      : typeof node.profile === 'string'
+        ? node.profile
+        : typeof node.section === 'string'
+          ? node.section
+          : 'SHS 50x50x4';
+    const validCode = lookupStandardSection(rawCode) ? rawCode : 'SHS 50x50x4';
+    const body = bodies?.find(b => b.ref?.node === i);
+    let lengthMm = typeof node.length === 'number' && Number.isFinite(node.length) ? node.length : 0;
+    if (lengthMm <= 0 && body?.mesh?.positions && body.mesh.positions.length >= 3) {
+      const p = body.mesh.positions;
+      let minX = Infinity, minY = Infinity, minZ = Infinity;
+      let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+      for (let k = 0; k < p.length; k += 3) {
+        if (p[k] < minX) minX = p[k];
+        if (p[k + 1] < minY) minY = p[k + 1];
+        if (p[k + 2] < minZ) minZ = p[k + 2];
+        if (p[k] > maxX) maxX = p[k];
+        if (p[k + 1] > maxY) maxY = p[k + 1];
+        if (p[k + 2] > maxZ) maxZ = p[k + 2];
+      }
+      lengthMm = Math.round(Math.max(maxX - minX, maxY - minY, maxZ - minZ));
+    }
+    const endCut: 'square' | 'mitre-45' = node.corner === 'mitre' || node.endCut === 'mitre-45' ? 'mitre-45' : 'square';
+    rows.push(Object.freeze({
+      id: `scene-frame-${i}`,
+      code: validCode,
+      lengthMm: Math.max(10, lengthMm || 500),
+      quantity: 1,
+      endCut,
+      source: 'scene',
+    }));
+  }
+
+  return rows.length > 0 ? Object.freeze(rows) : EMPTY_ROWS;
 }
 
 /** Builds a deterministic weldment cut-list CSV string via `@barocss/cad-frames/cutlist`. */
@@ -123,20 +182,31 @@ export function buildStandardWeldmentCutListCsv(
   };
 }
 
-const DEFAULT_CUTLIST_ROWS: readonly WeldmentCutListDraftRow[] = Object.freeze([
-  Object.freeze({ id: 'm1', code: 'IPE120', lengthMm: 1200, quantity: 2, endCut: 'mitre-45' }),
-  Object.freeze({ id: 'm2', code: 'SHS 50x50x4', lengthMm: 800, quantity: 4, endCut: 'square' }),
-]);
+export interface FrameStandardCatalogSectionProps {
+  readonly doc?: StudioDoc | null;
+  readonly bodies?: readonly BodyResult[] | null;
+  readonly onInsertStructuralMember?: () => void;
+}
 
-export function FrameStandardCatalogSection() {
+export function FrameStandardCatalogSection({
+  doc,
+  bodies,
+  onInsertStructuralMember,
+}: FrameStandardCatalogSectionProps = {}) {
   const [catalog, setCatalog] = useState<StandardSectionCatalogId>('en-ipe');
   const codes = useMemo(() => listStandardSectionCodes(catalog), [catalog]);
   const [selectedCode, setSelectedCode] = useState<string>(() => listStandardSectionCodes('en-ipe')[0] ?? 'IPE120');
   const [memberLengthMm, setMemberLengthMm] = useState<number>(1000);
   const [memberQty, setMemberQty] = useState<number>(2);
   const [endCut, setEndCut] = useState<'square' | 'mitre-45'>('square');
-  const [rows, setRows] = useState<readonly WeldmentCutListDraftRow[]>(DEFAULT_CUTLIST_ROWS);
+  const [manualRows, setManualRows] = useState<readonly WeldmentCutListDraftRow[]>(EMPTY_ROWS);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
+
+  const sceneRows = useMemo(() => extractSceneFrameMembers(doc, bodies), [doc, bodies]);
+  const rows = useMemo<readonly WeldmentCutListDraftRow[]>(
+    () => (sceneRows.length > 0 ? [...sceneRows, ...manualRows] : manualRows),
+    [sceneRows, manualRows],
+  );
 
   const totalCatalogCount = useMemo(() => listStandardSectionCodes().length, []);
   const activeCode = codes.includes(selectedCode) ? selectedCode : (codes[0] ?? '');
@@ -151,7 +221,7 @@ export function FrameStandardCatalogSection() {
 
   const handleAddMember = () => {
     if (!activeCode) return;
-    setRows(prev => [
+    setManualRows(prev => [
       ...prev,
       {
         id: `m${Date.now()}`,
@@ -159,6 +229,7 @@ export function FrameStandardCatalogSection() {
         lengthMm: Math.max(10, memberLengthMm),
         quantity: Math.max(1, Math.round(memberQty)),
         endCut,
+        source: 'manual',
       },
     ]);
     setExportStatus(null);
@@ -258,7 +329,7 @@ export function FrameStandardCatalogSection() {
             step={1}
             className="h-7 text-xs"
             value={memberQty}
-            onChange={e => setMemberQty(Math.max(1, Number(e.target.value) || 1))}
+            onChange={e => setMemberQty(Math.max(1, Math.round(Number(e.target.value) || 1)))}
           />
         </label>
         <label className="flex flex-col gap-0.5">
@@ -277,7 +348,7 @@ export function FrameStandardCatalogSection() {
 
       <div className="flex items-center justify-between gap-1.5">
         <Button type="button" size="xs" variant="outline" data-frame-add-member="true" onClick={handleAddMember}>
-          + Add to Cut-List
+          + Add Estimate
         </Button>
         <Button
           type="button"
@@ -291,28 +362,67 @@ export function FrameStandardCatalogSection() {
         </Button>
       </div>
 
-      <div className="flex flex-col gap-1 border-t border-border/50 pt-1.5 text-[10.5px]">
+      <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5 text-[10.5px]" data-frame-bom-section="true">
         <div className="flex items-center justify-between text-muted-foreground">
-          <span>Weldment BOM ({summary.itemCount} pcs)</span>
+          <span className="flex items-center gap-1.5">
+            <span>Weldment BOM ({summary.itemCount} pcs)</span>
+            {sceneRows.length > 0 && (
+              <Badge variant="secondary" className="text-[9px]" data-frame-scene-bound="true">
+                Live 3D Scene
+              </Badge>
+            )}
+          </span>
           <span className="font-mono text-foreground">
             {(summary.totalLengthMm / 1000).toFixed(2)} m · {summary.totalMassKg.toFixed(1)} kg
           </span>
         </div>
-        {rows.map(row => (
-          <div key={row.id} className="flex items-center justify-between gap-1 rounded bg-muted/20 px-1.5 py-0.5 font-mono text-[10px]">
-            <span>{row.quantity}× {row.code}</span>
-            <span className="text-muted-foreground">{row.lengthMm} mm · {row.endCut}</span>
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              aria-label={`Remove ${row.code}`}
-              onClick={() => setRows(prev => prev.filter(r => r.id !== row.id))}
-            >
-              ×
-            </Button>
+
+        {rows.length === 0 ? (
+          <div
+            className="flex flex-col gap-1.5 rounded border border-dashed border-border/70 bg-muted/15 p-2.5 text-center"
+            data-frame-empty-state="true"
+          >
+            <span className="text-[11px] font-medium text-foreground">
+              No 3D structural frame members in scene
+            </span>
+            <span className="text-[10px] text-muted-foreground">
+              Create a structural frame along sketch paths to auto-populate the cut list, or add a profile estimate above.
+            </span>
+            {onInsertStructuralMember && (
+              <Button
+                type="button"
+                size="xs"
+                variant="default"
+                className="mx-auto mt-0.5"
+                data-frame-insert-member-cta="true"
+                onClick={onInsertStructuralMember}
+              >
+                + Insert Structural Member
+              </Button>
+            )}
           </div>
-        ))}
+        ) : (
+          rows.map(row => (
+            <div key={row.id} className="flex items-center justify-between gap-1 rounded bg-muted/20 px-1.5 py-0.5 font-mono text-[10px]">
+              <span>
+                {row.quantity}× {row.code}
+                {row.source === 'scene' ? ' · 3D' : ''}
+              </span>
+              <span className="text-muted-foreground">{row.lengthMm} mm · {row.endCut}</span>
+              {row.source !== 'scene' && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  aria-label={`Remove ${row.code}`}
+                  onClick={() => setManualRows(prev => prev.filter(r => r.id !== row.id))}
+                >
+                  ×
+                </Button>
+              )}
+            </div>
+          ))
+        )}
       </div>
 
       {exportStatus && <StatusBanner tone="ok">{exportStatus}</StatusBanner>}

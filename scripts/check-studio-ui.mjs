@@ -122,7 +122,7 @@ function scanApp(relDir) {
 const STUDIO_CEILINGS = Object.freeze({
   select: 0,
   textarea: 0,
-  button: 328,
+  button: 326,
   input: 225,
   details: 61,
   style: 736,

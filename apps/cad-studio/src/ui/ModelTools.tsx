@@ -1,8 +1,14 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { commands, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import {
+  computeRibbonSketchDofSummary,
+  SKETCH_CONSTRAINT_PRESETS,
+  type SketchConstraintPreset,
+} from '../sketch/sketchRibbonDof';
+import type { SurfaceAnalysis } from '../viewport/AnalysisPanel';
 import { classifyCommandPrereq, formatSelectionContext } from '../app/commandPrereq';
 import { studioCommandAvailability } from '../app/starterCatalogs';
 import { extrudeRailHelp } from '../app/extrudeRailHelp';
@@ -128,6 +134,10 @@ interface ModelToolsProps {
     open: boolean;
     visible: boolean;
     onOpen(): void;
+  };
+  surfaceAnalysis?: {
+    active: SurfaceAnalysis | null;
+    onSelect(mode: SurfaceAnalysis | null): void;
   };
 }
 
@@ -595,7 +605,7 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
   );
 }
 
-function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher'>) {
+function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis'>) {
   const [activeDomain, setActiveDomain] = useState<DesignRibbonDomainId>(initialDomain);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [scrollState, setScrollState] = useState<{ readonly canLeft: boolean; readonly canRight: boolean }>(INITIAL_RIBBON_SCROLL_STATE);
@@ -1249,6 +1259,33 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                   <CommandButtons list={inspectCmds} {...commandStates(inspectCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
                 </>
               )}
+              {surfaceAnalysis && (
+                <>
+                  <div className="ribbon-menu-section">Surface Analysis</div>
+                  {([
+                    ['zebra', 'Zebra Stripes', 'Class-A reflection stripe continuity inspection'],
+                    ['curvature', 'Curvature Map', 'Mean, Gaussian, and principal curvature heatmap'],
+                    ['draft', 'Draft Angle', 'Mold pull-direction draft angle check'],
+                  ] as const).map(([mode, label, desc]) => (
+                    <ToolIconButton
+                      key={mode}
+                      className="model-command justify-start px-1.5"
+                      state={surfaceAnalysis.active === mode ? 'on' : 'idle'}
+                      aria-label={`Inspect ${label}`}
+                      data-inspect-surface-mode={mode}
+                      data-tip={label}
+                      data-tip-desc={desc}
+                      onClick={() => {
+                        setOpenMenu(null);
+                        surfaceAnalysis.onSelect(surfaceAnalysis.active === mode ? null : mode);
+                      }}
+                    >
+                      <Icon name="visibility" small />
+                      <span className="tool-btn-label">{label}</span>
+                    </ToolIconButton>
+                  ))}
+                </>
+              )}
               <div className="ribbon-menu-section">Part Panels</div>
               <InspectButtons
                 bomOpen={panels.bomOpen}
@@ -1280,8 +1317,10 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
   </div>;
 }
 
-export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher }: ModelToolsProps) {
+export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
+  const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
+  const dofSummary = useMemo(() => computeRibbonSketchDofSummary(sketch), [sketch]);
   if (!sketch) {
     if (workspace === 'Assemble') {
       return <AssembleCommandRail command={command} panels={panels} assembleActions={assembleActions} domainPacks={domainPacks} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
@@ -1292,7 +1331,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
-    return <DesignCommandRail initialDomain={initialDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} />;
+    return <DesignCommandRail initialDomain={initialDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} />;
   }
   const toolById = new Map(TOOLS.map(t => [t.tool, t]));
   const renderSketchTool = (toolId: SketchTool) => {
@@ -1317,7 +1356,28 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
     );
   };
   return (
-    <SketchScrollablePalette>
+    <SketchScrollablePalette
+      dofPill={
+        <div
+          className={`sketch-dof-pill sketch-dof-${dofSummary.tone}`}
+          role="status"
+          aria-live="polite"
+          data-sketch-dof-pill="true"
+          data-sketch-dof-tone={dofSummary.tone}
+          data-sketch-dof-count={dofSummary.dof}
+          title={
+            activeConstraint
+              ? `Active constraint: ${activeConstraint} — select sketch entities in viewport`
+              : `Sketch solver status: ${dofSummary.label}`
+          }
+        >
+          <span className="sketch-dof-dot" aria-hidden="true" />
+          <span className="sketch-dof-text">
+            {activeConstraint ? `${activeConstraint} · ${dofSummary.label}` : dofSummary.label}
+          </span>
+        </div>
+      }
+    >
       {SKETCH_TOOL_GROUPS.map(group => (
         <div key={group.id} className="sketch-tool-group" role="group" aria-label={group.label}>
           <div className="sketch-tool-grid">
@@ -1369,6 +1429,33 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
           <div className="sketch-tool-group-label">{group.label}</div>
         </div>
       ))}
+      <div className="sketch-tool-group" role="group" aria-label="Constraints" data-sketch-constraints-group="true">
+        <div className="sketch-tool-grid sketch-constraints-grid">
+          {SKETCH_CONSTRAINT_PRESETS.map(preset => (
+            <ToolIconButton
+              key={preset.id}
+              className="sketch-ribbon-tile sketch-constraint-tile"
+              state={activeConstraint === preset.id ? 'on' : 'idle'}
+              aria-label={`Constraint: ${preset.label}`}
+              aria-pressed={activeConstraint === preset.id}
+              data-sketch-constraint={preset.id}
+              data-tip={preset.label}
+              data-tip-desc={preset.hint}
+              onClick={() => {
+                setActiveConstraint(prev => (prev === preset.id ? null : preset.id));
+                if (sketch.tool !== 'select') {
+                  if (onSelectSketchTool) onSelectSketchTool('select');
+                  else setSketch(s => s && switchTool(s, 'select'));
+                }
+              }}
+            >
+              <span className="sketch-constraint-glyph" aria-hidden="true">{preset.glyph}</span>
+              <span className="tool-btn-label">{preset.shortLabel}</span>
+            </ToolIconButton>
+          ))}
+        </div>
+        <div className="sketch-tool-group-label">Constraints</div>
+      </div>
       <div className="sketch-tool-group" role="group" aria-label="Create 3D">
         <div className="sketch-tool-grid">
           {SKETCH_LAUNCH_FEATURES.map(cmd => (
@@ -1391,7 +1478,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
   );
 }
 
-function SketchScrollablePalette({ children }: { children: ReactNode }) {
+function SketchScrollablePalette({ children, dofPill }: { children: ReactNode; dofPill?: ReactNode }) {
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState({ canLeft: false, canRight: false });
   const syncScroll = useCallback(() => {
@@ -1423,14 +1510,16 @@ function SketchScrollablePalette({ children }: { children: ReactNode }) {
       data-overflow-right={scrollState.canRight ? '1' : '0'}
     >
       {scrollState.canLeft && (
-        <button
+        <Button
           type="button"
-          className="ribbon-scroll-btn ribbon-scroll-left"
+          variant="ghost"
+          size="xs"
+          className="ribbon-scroll-btn ribbon-scroll-left h-full rounded-none"
           aria-label="Scroll sketch tools left"
           onClick={() => scrollByStep(-RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_left" small />
-        </button>
+        </Button>
       )}
       <div
         ref={rowRef}
@@ -1447,15 +1536,18 @@ function SketchScrollablePalette({ children }: { children: ReactNode }) {
         {children}
       </div>
       {scrollState.canRight && (
-        <button
+        <Button
           type="button"
-          className="ribbon-scroll-btn ribbon-scroll-right"
+          variant="ghost"
+          size="xs"
+          className="ribbon-scroll-btn ribbon-scroll-right h-full rounded-none"
           aria-label="Scroll sketch tools right"
           onClick={() => scrollByStep(RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_right" small />
-        </button>
+        </Button>
       )}
+      {dofPill}
     </div>
   );
 }
