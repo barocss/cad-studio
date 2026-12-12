@@ -5,6 +5,7 @@ import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } fro
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { Icon, Kbd } from './atoms';
+import type { RibbonSketchDofSummary } from '../sketch/sketchRibbonDof';
 import { DesignHealthPill, type DesignHealthPillProps } from './DesignHealthPill';
 import { ExportMenu, type ExportMenuExchange } from './ExportMenu';
 import { McpLiveBadge, type McpLiveBadgeProps } from './McpLiveBadge';
@@ -30,6 +31,7 @@ export interface StudioTopBarProps {
     /** Active 5-workspace mode (#934). Falls back to rendering/drawing flags for legacy callers. */
     active?: StudioWorkspace;
     sketchPlane?: string;
+    sketchDof?: RibbonSketchDofSummary | null;
     rendering: boolean;
     drawing: boolean;
     sketchButton: Ref<HTMLButtonElement>;
@@ -121,6 +123,18 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus>
         <Icon name="draw" small />
         <span>Sketch · {sketchPlane}</span>
+        {workspace.sketchDof && (
+          <span
+            className={`sketch-dof-pill sketch-dof-${workspace.sketchDof.tone}`}
+            data-sketch-dof-pill="true"
+            data-sketch-dof-tone={workspace.sketchDof.tone}
+            data-sketch-dof-count={workspace.sketchDof.dof}
+            title={`Sketch solver status: ${workspace.sketchDof.label} (${workspace.sketchDof.entityCount} entities)`}
+          >
+            <span className="sketch-dof-dot" aria-hidden="true" />
+            <span>{workspace.sketchDof.label}</span>
+          </span>
+        )}
         {workspace.lookAtSketch && (
           <Button
             variant="ghost"

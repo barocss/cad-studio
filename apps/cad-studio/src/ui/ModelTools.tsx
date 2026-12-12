@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { commands, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import {
-  computeRibbonSketchDofSummary,
   SKETCH_CONSTRAINT_PRESETS,
   type SketchConstraintPreset,
 } from '../sketch/sketchRibbonDof';
@@ -1317,10 +1316,39 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
   </div>;
 }
 
+const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
+  'ellipse',
+  'spline',
+  'bezier',
+  'equation-curve',
+  'text',
+  'band',
+]);
+
 export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
-  const dofSummary = useMemo(() => computeRibbonSketchDofSummary(sketch), [sketch]);
+  const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);
+  const curvesAnchorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!curvesMenuOpen) return;
+    const onPointerDown = (e: globalThis.PointerEvent) => {
+      const target = e.target as Node | null;
+      if (curvesAnchorRef.current && target && curvesAnchorRef.current.contains(target)) return;
+      const el = target instanceof Element ? target : null;
+      if (el?.closest('.ribbon-dropdown')) return;
+      setCurvesMenuOpen(false);
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setCurvesMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [curvesMenuOpen]);
   if (!sketch) {
     if (workspace === 'Assemble') {
       return <AssembleCommandRail command={command} panels={panels} assembleActions={assembleActions} domainPacks={domainPacks} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
@@ -1355,33 +1383,72 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
       </ToolIconButton>
     );
   };
+  const activeCurveTool = SKETCH_CURVE_FLYOUT_TOOLS.find(id => id === sketch.tool);
   return (
-    <SketchScrollablePalette
-      dofPill={
-        <div
-          className={`sketch-dof-pill sketch-dof-${dofSummary.tone}`}
-          role="status"
-          aria-live="polite"
-          data-sketch-dof-pill="true"
-          data-sketch-dof-tone={dofSummary.tone}
-          data-sketch-dof-count={dofSummary.dof}
-          title={
-            activeConstraint
-              ? `Active constraint: ${activeConstraint} — select sketch entities in viewport`
-              : `Sketch solver status: ${dofSummary.label}`
-          }
-        >
-          <span className="sketch-dof-dot" aria-hidden="true" />
-          <span className="sketch-dof-text">
-            {activeConstraint ? `${activeConstraint} · ${dofSummary.label}` : dofSummary.label}
-          </span>
-        </div>
-      }
-    >
-      {SKETCH_TOOL_GROUPS.map(group => (
+    <SketchScrollablePalette>
+      {SKETCH_TOOL_GROUPS.map(group => {
+        const isCurvesGroup = group.id === 'curves';
+        const directTools = isCurvesGroup
+          ? group.tools.filter(t => !SKETCH_CURVE_FLYOUT_TOOLS.includes(t))
+          : group.tools;
+        const flyoutTools = isCurvesGroup
+          ? group.tools.filter(t => SKETCH_CURVE_FLYOUT_TOOLS.includes(t))
+          : [];
+        return (
         <div key={group.id} className="sketch-tool-group" role="group" aria-label={group.label}>
           <div className="sketch-tool-grid">
-            {group.tools.map(renderSketchTool)}
+            {directTools.map(renderSketchTool)}
+            {isCurvesGroup && flyoutTools.length > 0 && (
+              <div ref={curvesAnchorRef} className="rail-flyout-anchor">
+                <ToolIconButton
+                  className="sketch-ribbon-tile ribbon-menu-tile"
+                  state={activeCurveTool || curvesMenuOpen ? 'on' : 'idle'}
+                  aria-label="More curves"
+                  aria-expanded={curvesMenuOpen}
+                  data-sketch-curves-flyout="true"
+                  data-tip="More curves"
+                  data-tip-desc="Ellipse, Spline, Bézier, Equation curve, Text & Band"
+                  onClick={() => setCurvesMenuOpen(o => !o)}
+                >
+                  <Icon name={toolById.get(activeCurveTool ?? 'spline')?.icon ?? 'gesture'} />
+                  <span className="tool-btn-label">
+                    {activeCurveTool ? (SKETCH_TOOL_SHORT_LABEL[activeCurveTool] ?? 'Curves') : 'Curves'}{' '}
+                    <Icon name="expand_more" small className="ribbon-tile-caret" />
+                  </span>
+                </ToolIconButton>
+                <RibbonFlyoutPortal
+                  open={curvesMenuOpen}
+                  anchorRef={curvesAnchorRef}
+                  className="rail-sublist ribbon-dropdown"
+                  ariaLabel="Sketch curve tools"
+                >
+                  <div className="ribbon-menu-section">Advanced Curves</div>
+                  {flyoutTools.map(toolId => {
+                    const t = toolById.get(toolId);
+                    if (!t) return null;
+                    return (
+                      <ToolIconButton
+                        key={t.tool}
+                        className="model-command justify-start px-1.5"
+                        state={sketch.tool === t.tool ? 'on' : 'idle'}
+                        aria-label={t.label}
+                        data-tip={t.label}
+                        data-tip-key={getSketchToolShortcutLabel(t.tool, t.key, activeKeymap)}
+                        data-tip-desc={t.hint}
+                        onClick={() => {
+                          setCurvesMenuOpen(false);
+                          if (onSelectSketchTool) onSelectSketchTool(t.tool);
+                          else setSketch(s => s && switchTool(s, t.tool));
+                        }}
+                      >
+                        <Icon name={t.icon} small />
+                        <span className="tool-btn-label">{t.label}</span>
+                      </ToolIconButton>
+                    );
+                  })}
+                </RibbonFlyoutPortal>
+              </div>
+            )}
             {group.id === 'modify' && (
               <>
                 <ToolIconButton
@@ -1428,7 +1495,8 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
           </div>
           <div className="sketch-tool-group-label">{group.label}</div>
         </div>
-      ))}
+        );
+      })}
       <div className="sketch-tool-group" role="group" aria-label="Constraints" data-sketch-constraints-group="true">
         <div className="sketch-tool-grid sketch-constraints-grid">
           {SKETCH_CONSTRAINT_PRESETS.map(preset => (
@@ -1478,7 +1546,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
   );
 }
 
-function SketchScrollablePalette({ children, dofPill }: { children: ReactNode; dofPill?: ReactNode }) {
+function SketchScrollablePalette({ children }: { children: ReactNode }) {
   const rowRef = useRef<HTMLDivElement | null>(null);
   const [scrollState, setScrollState] = useState({ canLeft: false, canRight: false });
   const syncScroll = useCallback(() => {
@@ -1547,7 +1615,6 @@ function SketchScrollablePalette({ children, dofPill }: { children: ReactNode; d
           <Icon name="chevron_right" small />
         </Button>
       )}
-      {dofPill}
     </div>
   );
 }
