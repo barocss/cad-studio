@@ -266,6 +266,11 @@ fn spawn_bundled_sidecar() -> Option<Child> {
 }
 
 fn is_allowed_cad_path(path: &Path) -> bool {
+    if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
+        if name.to_ascii_lowercase().ends_with(".bcad-pkg.zip") {
+            return true;
+        }
+    }
     path.extension()
         .and_then(|e| e.to_str())
         .map(|ext| {
@@ -628,10 +633,12 @@ mod tests {
     #[test]
     fn allowed_extensions_accept_cad_and_reject_executables() {
         assert!(is_allowed_cad_path(Path::new("/tmp/part.bcad")));
+        assert!(is_allowed_cad_path(Path::new("/tmp/assembly.bcad-pkg.zip")));
         assert!(is_allowed_cad_path(Path::new("/tmp/bracket.STEP")));
         assert!(is_allowed_cad_path(Path::new("/tmp/surface.iges")));
         assert!(is_allowed_cad_path(Path::new("/tmp/profile.dxf")));
         assert!(is_allowed_cad_path(Path::new("/tmp/drawing.pdf")));
+        assert!(!is_allowed_cad_path(Path::new("/tmp/random.zip")));
         assert!(!is_allowed_cad_path(Path::new("/tmp/evil.sh")));
         assert!(!is_allowed_cad_path(Path::new("/tmp/no_extension")));
     }

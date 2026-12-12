@@ -667,6 +667,7 @@ function StudioShell() {
               disabled: modelExports.slicerBusy,
             },
             step: exportStepFile,
+            packAndGo: { run: () => modelExports.exportPackAndGo(), disabled: modelExports.packAndGoBusy },
             releaseBundle: { run: () => modelExports.exportReleaseBundle(), disabled: modelExports.releaseBundleBusy },
             editableCopy: modelExports.editableCopy,
             iges: canExportIges ? exportIges : undefined,

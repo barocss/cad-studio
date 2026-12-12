@@ -30,6 +30,7 @@
       "action": "/",
       "accept": {
         "application/vnd.barocss.cad+json": [".bcad"],
+        "application/zip": [".bcad-pkg.zip"],
         "application/step": [".step", ".stp"],
         "model/stl": [".stl"],
         "model/obj": [".obj"],
