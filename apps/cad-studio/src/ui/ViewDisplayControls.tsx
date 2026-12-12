@@ -532,10 +532,20 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
         {!rendering && (
           <div className="viewport-tools-row">
             <span className="viewport-tools-label">Inspect</span>
-            <Button size="sm" variant={analysis ? 'default' : 'ghost'} aria-label="Surface analysis" className={analysis ? 'on' : ''} data-tip={analysis === 'zebra' ? 'Zebra stripes' : analysis === 'draft' ? 'Draft angle' : analysis === 'curvature' ? 'Curvature map' : 'Surface analysis'}
-              data-tip-desc="Cycle: Zebra · Draft · Curvature · Overhang · Off"
-              onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === null ? 'zebra' : a === 'zebra' ? 'draft' : a === 'draft' ? 'curvature' : a === 'curvature' && printing ? 'overhang' : null); }}>
-              {analysis === 'zebra' ? 'Zebra' : analysis === 'draft' ? 'Draft' : analysis === 'curvature' ? 'Curv' : analysis === 'overhang' ? 'Overhang' : 'Surface'}
+            <Button size="sm" variant={analysis === 'zebra' ? 'default' : 'ghost'} aria-label="Zebra stripes" className={analysis === 'zebra' ? 'on' : ''} data-tip="Zebra stripes"
+              data-tip-desc="Class-A reflection stripe continuity inspection"
+              onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'zebra' ? null : 'zebra'); }}>
+              Zebra
+            </Button>
+            <Button size="sm" variant={analysis === 'curvature' ? 'default' : 'ghost'} aria-label="Curvature map" className={analysis === 'curvature' ? 'on' : ''} data-tip="Curvature map"
+              data-tip-desc="Mean / Gaussian / Principal surface curvature heatmap"
+              onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'curvature' ? null : 'curvature'); }}>
+              Curv
+            </Button>
+            <Button size="sm" variant={analysis === 'draft' || analysis === 'overhang' ? 'default' : 'ghost'} aria-label="Surface analysis" className={analysis === 'draft' || analysis === 'overhang' ? 'on' : ''} data-tip={analysis === 'draft' ? 'Draft angle' : analysis === 'overhang' ? 'Overhang' : 'Draft & Overhang'}
+              data-tip-desc="Toggle Draft angle or Print Overhang inspection"
+              onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'draft' ? (printing ? 'overhang' : null) : a === 'overhang' ? null : 'draft'); }}>
+              {analysis === 'overhang' ? 'Overhang' : 'Draft'}
             </Button>
             {viewBackend === 'webgl2' ? (
               <Button size="sm" variant="ghost" aria-label="Analysis map" disabled data-tip="Analysis map" data-tip-desc="Maps require WebGPU (browser is on WebGL2)">Maps</Button>
