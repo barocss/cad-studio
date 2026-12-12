@@ -14,7 +14,7 @@ interface DocumentEntryOptions {
 
 export function createStudioDocumentEntryActions({ sessionBlocked, switchWhenReady, replace, drafts, template, versions }: DocumentEntryOptions) {
   return {
-    newPart(event: MouseEvent<HTMLButtonElement>) {
+    newPart(event?: MouseEvent<HTMLButtonElement>) {
       if (sessionBlocked('starting a new part')) return;
       switchWhenReady(() => replace(emptyDoc(), 'new-part'), {
         event,

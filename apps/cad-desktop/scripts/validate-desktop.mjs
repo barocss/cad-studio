@@ -56,6 +56,13 @@ assert.match(csp, /frame-src [^;]*https:\/\/cad-plugins\.barocss\.com/);
 assert.match(csp, /connect-src [^;]*https:\/\/cad-plugins\.barocss\.com/);
 assert.match(csp, /connect-src [^;]*https:\/\/api\.barocss\.com/);
 
+assert.match(libRs, /fn take_pending_open_files/);
+assert.match(libRs, /CAD_FILE_OPEN_REQUESTED_EVENT: &str = "cad-file-open-requested"/);
+assert.match(libRs, /RunEvent::Opened/);
+assert.match(libRs, /build_native_menu/);
+assert.match(libRs, /on_menu_event/);
+assert.match(libRs, /DESKTOP_MENU_ACTION_EVENT/);
+assert.equal(existsSync(join(root, 'src-tauri/src/native_menu.rs')), true);
 assert.match(libRs, /"iges"/);
 assert.match(libRs, /"pdf"/);
 assert.equal(existsSync(join(root, 'src-tauri/src/main.rs')), true);

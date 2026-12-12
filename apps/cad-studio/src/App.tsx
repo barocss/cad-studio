@@ -41,6 +41,7 @@ import { buildKicadPcbOverlayDrawings } from './viewport/pcbOverlay';
 import { ViewportErrorBoundary } from './viewport/ViewportErrorBoundary';
 import { buildConstructionPlaneVisuals } from './viewport/constructionPlanes';
 import { useMcpLiveBridge } from './app/useMcpLiveBridge';
+import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
@@ -500,6 +501,43 @@ function StudioShell() {
     }
     prevPreviewMode.current = previewMode;
   }, [previewMode, showCompactPreview]);
+
+  useDesktopNativeIntegration({
+    openFile: async file => { await open(file); },
+    newPart: () => { documentEntry.newPart(); },
+    save: async () => { await save(); },
+    saveAs: saveShared,
+    exportStep: exportStepFile,
+    exportStl: askStlExport,
+    undo: () => {
+      if (!historyControls.undo.disabled) historyControls.replay(false);
+    },
+    redo: () => {
+      if (!historyControls.redo.disabled) historyControls.replay(true);
+    },
+    fitView: () => viewport.current?.fit(),
+    openCommandPalette: () => setPalette(true),
+    toggleInspector: () => {
+      if (dockHidden) return;
+      if (dockDocked) {
+        if (!layout.dockCollapsed) {
+          cancelLocalCandidateReview();
+          cancelNativeReview();
+        }
+        layout.setDockCollapsed(v => !v);
+      } else {
+        if (layout.dockSheet) {
+          cancelLocalCandidateReview();
+          cancelNativeReview();
+        }
+        layout.setDockSheet(v => !v);
+      }
+    },
+    toggleChat: () => setChat(v => !v),
+    openPlugins: () => setPluginsOpen(true),
+    openMcpSetup: openAgentMcpSetup,
+    onError: message => setToast({ title: 'Desktop action failed', hint: message, detail: '' }),
+  });
 
   const hasDedicatedInspectorSurface =
     (dockDocked && !layout.dockCollapsed && !!hud) ||

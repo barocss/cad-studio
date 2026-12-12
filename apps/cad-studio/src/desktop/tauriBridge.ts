@@ -64,6 +64,32 @@ export interface CadFileChangedPayload {
 }
 
 export const CAD_FILE_CHANGED_EVENT = 'cad-file-changed';
+export const CAD_FILE_OPEN_REQUESTED_EVENT = 'cad-file-open-requested';
+export const DESKTOP_MENU_ACTION_EVENT = 'cad-desktop-menu-action';
+
+export type DesktopMenuAction =
+  | 'file.new'
+  | 'file.open'
+  | 'file.save'
+  | 'file.save_as'
+  | 'file.export_step'
+  | 'file.export_stl'
+  | 'edit.undo'
+  | 'edit.redo'
+  | 'view.fit'
+  | 'view.command_palette'
+  | 'view.toggle_inspector'
+  | 'view.toggle_chat'
+  | 'help.plugins'
+  | 'help.mcp_setup';
+
+export interface CadFileOpenRequestedPayload {
+  paths: string[];
+}
+
+export interface DesktopMenuActionPayload {
+  action: DesktopMenuAction;
+}
 
 function tauriGlobal(): TauriGlobalApi | null {
   if (typeof window === 'undefined') return null;
@@ -191,4 +217,59 @@ export async function pickLocalCadPathViaTauri(): Promise<string | null> {
     filters: DEFAULT_SAVE_FILTERS.bcad,
   });
   return typeof picked === 'string' ? picked : null;
+}
+
+const ALL_CAD_OPEN_FILTERS: readonly TauriDialogFilter[] = Object.freeze([
+  Object.freeze({
+    name: 'CAD Files',
+    extensions: ['bcad', 'step', 'stp', 'iges', 'igs', 'stl', '3mf', 'obj', 'glb', 'dxf', 'svg'],
+  }),
+  ...DEFAULT_SAVE_FILTERS.bcad,
+  ...DEFAULT_SAVE_FILTERS.step,
+]);
+
+/** Open a native OS file picker for any supported CAD document and return it as a browser `File`. */
+export async function pickOpenableCadFileViaTauri(): Promise<File | null> {
+  const api = tauriGlobal();
+  if (!api?.core || typeof api.dialog?.open !== 'function') return null;
+  const picked = await api.dialog.open({
+    title: 'Open CAD Document',
+    multiple: false,
+    directory: false,
+    filters: ALL_CAD_OPEN_FILTERS,
+  });
+  const chosenPath = Array.isArray(picked) ? picked[0] : picked;
+  if (typeof chosenPath !== 'string' || !chosenPath) return null;
+  return readLocalCadFileViaTauri(chosenPath);
+}
+
+/** Drain any OS file-open paths queued before WebView hydration and mark frontend ready for live events. */
+export async function takePendingOpenFilesViaTauri(): Promise<string[]> {
+  const api = tauriGlobal();
+  if (!api?.core) return [];
+  const paths = await api.core.invoke<string[]>('take_pending_open_files');
+  return Array.isArray(paths) ? paths.filter((p): p is string => typeof p === 'string' && p.length > 0) : [];
+}
+
+/** Subscribe to OS file-open requests (Finder double-click, Open With, argv). Returns `unlisten` or `null` on web. */
+export async function listenDesktopFileOpenViaTauri(
+  onPaths: (paths: string[]) => void,
+): Promise<(() => void) | null> {
+  const api = tauriGlobal();
+  if (!api?.core || typeof api.event?.listen !== 'function') return null;
+  return api.event.listen<CadFileOpenRequestedPayload>(CAD_FILE_OPEN_REQUESTED_EVENT, ev => {
+    const paths = ev.payload?.paths;
+    if (Array.isArray(paths) && paths.length > 0) onPaths(paths);
+  });
+}
+
+/** Subscribe to native OS Menu Bar actions (`File / Edit / View / Help`). Returns `unlisten` or `null` on web. */
+export async function listenDesktopMenuActionViaTauri(
+  onAction: (action: DesktopMenuAction) => void,
+): Promise<(() => void) | null> {
+  const api = tauriGlobal();
+  if (!api?.core || typeof api.event?.listen !== 'function') return null;
+  return api.event.listen<DesktopMenuActionPayload>(DESKTOP_MENU_ACTION_EVENT, ev => {
+    if (typeof ev.payload?.action === 'string') onAction(ev.payload.action);
+  });
 }

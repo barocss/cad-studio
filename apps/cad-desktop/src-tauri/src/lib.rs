@@ -1,17 +1,23 @@
 mod cad_watch;
+mod native_menu;
 
 use cad_watch::{CadFileChange, CadFileWatch, SelfWriteLedger};
+use native_menu::{
+    build_native_menu, is_handled_menu_action, DesktopMenuActionEvent, DESKTOP_MENU_ACTION_EVENT,
+};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use tauri::{Emitter, Manager, RunEvent};
 
 /// Tauri event emitted once per coalesced external change of a watched `.bcad` file.
 pub const CAD_FILE_CHANGED_EVENT: &str = "cad-file-changed";
+/// Tauri event emitted when the OS requests opening one or more CAD files (Finder double-click, Open With, argv).
+pub const CAD_FILE_OPEN_REQUESTED_EVENT: &str = "cad-file-open-requested";
 
 const DEFAULT_DAEMON_PORT: u16 = 52023;
 const ALLOWED_CAD_EXTENSIONS: &[&str] = &[
@@ -50,6 +56,46 @@ pub struct CadFileChangedEvent {
     pub watch_id: String,
     #[serde(flatten)]
     pub change: CadFileChange,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CadFileOpenRequestedEvent {
+    pub paths: Vec<String>,
+}
+
+#[derive(Default)]
+struct PendingOpenFilesState {
+    paths: Mutex<Vec<String>>,
+    frontend_ready: AtomicBool,
+}
+
+impl PendingOpenFilesState {
+    fn enqueue(&self, incoming: Vec<String>) {
+        if incoming.is_empty() {
+            return;
+        }
+        if let Ok(mut guard) = self.paths.lock() {
+            for path in incoming {
+                if !guard.iter().any(|existing| existing == &path) {
+                    guard.push(path);
+                }
+            }
+        }
+    }
+
+    fn drain_and_mark_ready(&self) -> Vec<String> {
+        self.frontend_ready.store(true, Ordering::SeqCst);
+        if let Ok(mut guard) = self.paths.lock() {
+            std::mem::take(&mut *guard)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn is_frontend_ready(&self) -> bool {
+        self.frontend_ready.load(Ordering::SeqCst)
+    }
 }
 
 #[derive(Default)]
@@ -146,6 +192,87 @@ fn is_allowed_cad_path(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+fn decode_percent_encoded_path(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            let hex = &raw[i + 1..i + 3];
+            if let Ok(val) = u8::from_str_radix(hex, 16) {
+                out.push(val);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| raw.to_string())
+}
+
+fn parse_cli_cad_arg(arg: &str) -> Option<String> {
+    let trimmed = arg.trim();
+    if trimmed.is_empty() || trimmed.starts_with('-') {
+        return None;
+    }
+    let normalized = if let Some(rest) = trimmed.strip_prefix("file://localhost") {
+        decode_percent_encoded_path(rest)
+    } else if let Some(rest) = trimmed.strip_prefix("file://") {
+        let decoded = decode_percent_encoded_path(rest);
+        #[cfg(windows)]
+        let decoded = decoded
+            .strip_prefix('/')
+            .filter(|s| s.as_bytes().get(1) == Some(&b':'))
+            .map(|s| s.to_string())
+            .unwrap_or(decoded);
+        decoded
+    } else {
+        trimmed.to_string()
+    };
+    let pb = PathBuf::from(&normalized);
+    if is_allowed_cad_path(&pb) {
+        Some(normalized)
+    } else {
+        None
+    }
+}
+
+fn collect_cli_open_paths<I, S>(args: I) -> Vec<String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut result = Vec::new();
+    for arg in args {
+        if let Some(path) = parse_cli_cad_arg(arg.as_ref()) {
+            if !result.iter().any(|existing| existing == &path) {
+                result.push(path);
+            }
+        }
+    }
+    result
+}
+
+fn dispatch_open_paths(app: &tauri::AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    let pending = app.state::<PendingOpenFilesState>();
+    if pending.is_frontend_ready() {
+        let _ = app.emit(
+            CAD_FILE_OPEN_REQUESTED_EVENT,
+            CadFileOpenRequestedEvent { paths },
+        );
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+        }
+    } else {
+        pending.enqueue(paths);
+    }
+}
+
 fn discovery_file_path() -> PathBuf {
     let home = std::env::var("HOME")
         .or_else(|_| std::env::var("USERPROFILE"))
@@ -168,6 +295,13 @@ fn get_desktop_runtime_info() -> DesktopRuntimeInfo {
             .map(|ext| (*ext).to_string())
             .collect(),
     }
+}
+
+/// Drains any CAD file paths queued before the WebView finished initializing (cold-start Open With / argv)
+/// and marks the frontend ready to receive live `cad-file-open-requested` events.
+#[tauri::command]
+fn take_pending_open_files(state: tauri::State<'_, PendingOpenFilesState>) -> Vec<String> {
+    state.drain_and_mark_ready()
 }
 
 #[tauri::command]
@@ -307,10 +441,19 @@ pub fn run() {
         .manage(SecretVaultState::default())
         .manage(SidecarState::default())
         .manage(CadWatchState::default())
+        .manage(PendingOpenFilesState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
+            let menu = build_native_menu(app.handle())?;
+            app.set_menu(menu)?;
+
+            let cli_paths = collect_cli_open_paths(std::env::args().skip(1));
+            if !cli_paths.is_empty() {
+                app.state::<PendingOpenFilesState>().enqueue(cli_paths);
+            }
+
             if let Some(child) = spawn_bundled_sidecar() {
                 if let Ok(mut guard) = app.state::<SidecarState>().child.lock() {
                     *guard = Some(child);
@@ -318,8 +461,20 @@ pub fn run() {
             }
             Ok(())
         })
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if is_handled_menu_action(id) {
+                let _ = app.emit(
+                    DESKTOP_MENU_ACTION_EVENT,
+                    DesktopMenuActionEvent {
+                        action: id.to_string(),
+                    },
+                );
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             get_desktop_runtime_info,
+            take_pending_open_files,
             read_local_cad_file,
             write_local_cad_file,
             watch_local_cad_file,
@@ -331,6 +486,21 @@ pub fn run() {
         .expect("error while building BaroCSS CAD desktop application");
 
     app.run(|app_handle, event| {
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        if let RunEvent::Opened { urls } = &event {
+            let paths: Vec<String> = urls
+                .iter()
+                .filter_map(|url| {
+                    url.to_file_path()
+                        .ok()
+                        .or_else(|| parse_cli_cad_arg(url.as_str()).map(PathBuf::from))
+                })
+                .filter(|pb| is_allowed_cad_path(pb))
+                .map(|pb| pb.to_string_lossy().to_string())
+                .collect();
+            dispatch_open_paths(app_handle, paths);
+        }
+
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
             app_handle.state::<SidecarState>().stop();
         }
@@ -389,5 +559,43 @@ mod tests {
             assert!(path.contains("/opt/homebrew/bin"));
             assert!(path.contains("/usr/local/bin"));
         }
+    }
+
+    #[test]
+    fn cli_open_paths_filters_flags_decodes_file_urls_and_deduplicates() {
+        let collected = collect_cli_open_paths([
+            "--devtools",
+            "/tmp/bracket.bcad",
+            "file:///tmp/My%20Assembly.step",
+            "/tmp/bracket.bcad",
+            "/tmp/readme.txt",
+            "file://localhost/tmp/plate.stl",
+        ]);
+        assert_eq!(
+            collected,
+            vec![
+                "/tmp/bracket.bcad".to_string(),
+                "/tmp/My Assembly.step".to_string(),
+                "/tmp/plate.stl".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn pending_open_files_queues_before_ready_and_drains_once() {
+        let state = PendingOpenFilesState::default();
+        assert!(!state.is_frontend_ready());
+        state.enqueue(vec![
+            "/tmp/a.bcad".to_string(),
+            "/tmp/a.bcad".to_string(),
+            "/tmp/b.step".to_string(),
+        ]);
+        let drained = state.drain_and_mark_ready();
+        assert!(state.is_frontend_ready());
+        assert_eq!(
+            drained,
+            vec!["/tmp/a.bcad".to_string(), "/tmp/b.step".to_string()]
+        );
+        assert!(state.drain_and_mark_ready().is_empty());
     }
 }
