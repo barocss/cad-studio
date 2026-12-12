@@ -14,7 +14,7 @@
  *   5. Parses `?installPlugin=<id>` deep links from `https://cad-plugins.barocss.com/`.
  */
 import * as CadSdk from '@barocss/cad';
-import { evaluateCadPart, exportStep, outputOf, type Brep } from '@barocss/cad';
+import { evaluateCadPart, exportStep, outputOf, transformBrep, type Brep } from '@barocss/cad';
 import * as CadPluginSdk from '@barocss/cad/plugin';
 import type {
   CadPluginStudioUi,
@@ -27,6 +27,7 @@ import type {
   StudioBridgeCapability,
 } from '@barocss/cad/plugin';
 import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { snapshotOf } from '@barocss/cad-model/engine';
 
 export const DEFAULT_PLUGIN_REGISTRY_URL = 'https://cad-plugins.barocss.com/registry.json';
 export const PLUGIN_MARKETPLACE_SITE_URL = 'https://cad-plugins.barocss.com/';
@@ -808,12 +809,40 @@ export function executeLoadedPluginIntoDoc(
     throw new Error(`Plugin "${loaded.id}" does not produce a 3D B-Rep solid.`);
   }
 
-  const step = exportStep(brep, { name: partName });
+  // Offset newly inserted solid cleanly along +X when existing bodies occupy the origin
+  let finalBrep = brep;
+  if (doc.nodes.length > 0) {
+    try {
+      const existingSnap = snapshotOf(doc);
+      let existingMaxX = -Infinity;
+      for (const out of existingSnap.outputs) {
+        if (!out.brep) continue;
+        for (const v of out.brep.vertices) {
+          if (v.point[0] > existingMaxX) existingMaxX = v.point[0];
+        }
+      }
+      let newMinX = Infinity;
+      for (const v of brep.vertices) {
+        if (v.point[0] < newMinX) newMinX = v.point[0];
+      }
+      if (Number.isFinite(existingMaxX) && Number.isFinite(newMinX) && newMinX <= existingMaxX + 8) {
+        const shiftX = Math.round((existingMaxX - newMinX + 16) * 100) / 100;
+        finalBrep = transformBrep(brep, {
+          matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1],
+          offset: [shiftX, 0, 0],
+        });
+      }
+    } catch {
+      // Keep original placement if doc cannot be evaluated yet.
+    }
+  }
+
+  const step = exportStep(finalBrep, { name: partName });
   const nextDoc = withNode(doc, { kind: 'import', name: partName, step });
   return {
     doc: nextDoc,
     partName,
-    faceCount: brep.faces.length,
+    faceCount: finalBrep.faces.length,
   };
 }
 

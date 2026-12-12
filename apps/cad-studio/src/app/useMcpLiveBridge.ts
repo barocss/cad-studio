@@ -6,6 +6,7 @@
 //    back to `/api/mcp-live-selection` so external Claude Code / Codex MCP agents can read what
 //    the user clicked via the `studio_selection` tool.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isStaticHostWithoutLocalApi } from '../chat/client';
 import { createSingleFlight, type SingleFlight } from '../storage/liveFileWatch';
 
 export interface McpLiveNotice {
@@ -201,6 +202,7 @@ export function useMcpLiveBridge(
   }, []);
 
   const syncNow = useCallback(async (): Promise<boolean> => {
+    if (isStaticHostWithoutLocalApi()) return false;
     try {
       const res = await fetch('/api/mcp-live-doc/status', { cache: 'no-store' });
       if (!res.ok || cancelledRef.current) return false;
@@ -218,6 +220,7 @@ export function useMcpLiveBridge(
     pausedRef.current = next;
     setPausedState(next);
     if (!next) {
+      if (isStaticHostWithoutLocalApi()) return;
       // On resume, pull any update that arrived while paused.
       void (async () => {
         try {
@@ -288,6 +291,7 @@ export function useMcpLiveBridge(
     };
 
     const bootstrap = async () => {
+      if (isStaticHostWithoutLocalApi()) return;
       try {
         const res = await fetch('/api/mcp-live-doc/status', { cache: 'no-store' });
         if (!res.ok || cancelledRef.current) return;

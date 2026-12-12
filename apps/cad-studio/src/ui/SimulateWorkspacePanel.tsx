@@ -80,6 +80,28 @@ const DISPLAY_FIELDS: readonly { id: SimulationDisplayField; label: string }[] =
   { id: 'displacement', label: 'Displacement' },
 ];
 
+/** Humanizes raw kernel B-Rep face identifiers (e.g. `n1.side3` -> `Side Face 4`, `n1.top` -> `Top Face`) for UI display. */
+export function humanizeBrepFaceLabel(raw: string): string {
+  const cleaned = raw.replace(/#\d+/g, '').trim();
+  const suffix = cleaned.includes('.') ? cleaned.slice(cleaned.lastIndexOf('.') + 1) : cleaned;
+  const low = suffix.toLowerCase();
+  if (low === 'top') return 'Top Face';
+  if (low === 'bottom') return 'Bottom Face';
+  if (low === 'front') return 'Front Face';
+  if (low === 'back') return 'Back Face';
+  if (low === 'left') return 'Left Face';
+  if (low === 'right') return 'Right Face';
+  const sideMatch = /^side(\d+)$/i.exec(low);
+  if (sideMatch) return `Side Face ${Number(sideMatch[1]) + 1}`;
+  if (low === 'face' || low === 'cap') return 'Feature Face';
+  if (low.includes('hole') || low.includes('bore') || low.includes('cyl')) return 'Cylindrical Face';
+  if (low.includes('fillet')) return 'Fillet Face';
+  if (low.includes('chamfer')) return 'Chamfer Face';
+  return suffix
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, ch => ch.toUpperCase()) || 'Selected Face';
+}
+
 function faceTargetFromPick(bodies: readonly BodyResult[], ref: FaceRef | undefined): {
   target: SimulationFaceTarget;
   areaMM2: number;
@@ -293,7 +315,7 @@ export function SimulateWorkspacePanel({
             >
               {picked ? (
                 <>
-                  Picked Face: <span className="mono">{picked.target.face}</span> ({picked.areaMM2.toFixed(1)} mm²)
+                  Picked Face: <span className="font-medium">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
                 </>
               ) : (
                 'Click any B-Rep face in the 3D viewport to bind an IoT telemetry sensor.'
@@ -375,7 +397,7 @@ export function SimulateWorkspacePanel({
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 11 }}>
                     <span style={{ width: 8, height: 8, borderRadius: 99, background: ch?.colorHex ?? '#38bdf8', display: 'inline-block' }} />
                     <span>{b.label}</span>
-                    <span className="muted">({b.target.face})</span>
+                    <span className="muted">({humanizeBrepFaceLabel(b.target.face)})</span>
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     {ch && (
@@ -596,8 +618,8 @@ export function SimulateWorkspacePanel({
           {study.fixedFaces.length === 0 && <div className="muted small">None assigned yet.</div>}
           {study.fixedFaces.map((f, idx) => (
             <div key={`${f.bodyKey}:${f.face}`} className="kv" style={{ alignItems: 'center', marginTop: 2 }}>
-              <span className="mono" style={{ fontSize: 11 }}>{f.face}</span>
-              <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${f.face}`} onClick={() => removeFixedFace(idx)}>
+              <span className="text-[11px] font-medium" title={f.face}>{humanizeBrepFaceLabel(f.face)}</span>
+              <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${humanizeBrepFaceLabel(f.face)}`} onClick={() => removeFixedFace(idx)}>
                 Remove
               </Button>
             </div>
@@ -609,13 +631,13 @@ export function SimulateWorkspacePanel({
           {study.loads.length === 0 && <div className="muted small">None assigned yet.</div>}
           {study.loads.map(load => (
             <div key={load.id} className="kv" style={{ alignItems: 'center', gap: 4, marginTop: 2 }}>
-              <span className="mono" style={{ fontSize: 11 }}>
-                {load.target.face} · {load.direction}
+              <span className="text-[11px] font-medium" title={load.target.face}>
+                {humanizeBrepFaceLabel(load.target.face)} · {load.direction}
               </span>
               <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                 <Input
                   type="number"
-                  aria-label={`Load magnitude for ${load.target.face}`}
+                  aria-label={`Load magnitude for ${humanizeBrepFaceLabel(load.target.face)}`}
                   className="w-16 text-right"
                   min={1}
                   step={10}
