@@ -98,6 +98,7 @@ export function ShortcutHelp({
   keymap = DEFAULT_KEYMAP_PREFERENCES,
   onCustomizeKeymap,
   onOpenAgentMcpSetup,
+  onOpenGuidedTutorial,
 }: {
   onClose(): void;
   drawingTools?: readonly { label: string; key: string; hint: string }[];
@@ -107,6 +108,7 @@ export function ShortcutHelp({
   keymap?: KeymapPreferences;
   onCustomizeKeymap?: () => void;
   onOpenAgentMcpSetup?: () => void;
+  onOpenGuidedTutorial?: () => void;
 }) {
   const { workspaces: workspaceRows, general: generalRows, mouse: mouseRows } = buildShortcutHelpEntries(repeatShortcut, gestureTriggerLabel, keymap);
   const activePreset = keymapPresetDefinitionOf(keymap.preset);
@@ -138,6 +140,21 @@ export function ShortcutHelp({
             )}
           </div>
           <div className="flex items-center gap-1.5">
+            {!drawingTools && onOpenGuidedTutorial && (
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                aria-label="Open 3-Minute Guided Tutorial"
+                data-open-guided-tutorial="help-dialog"
+                onClick={() => {
+                  onClose();
+                  onOpenGuidedTutorial();
+                }}
+              >
+                3-Min Tutorial…
+              </Button>
+            )}
             {!drawingTools && onOpenAgentMcpSetup && (
               <Button
                 type="button"

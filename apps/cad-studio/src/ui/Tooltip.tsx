@@ -7,6 +7,7 @@ import { useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Kbd } from './atoms';
+import { findToolDiagramCard, ToolDiagramHoverBlock } from './toolDiagramCards';
 
 interface Tip {
   title: string;
@@ -168,6 +169,8 @@ export function TooltipLayer() {
   }, [descriptionId]);
   if (!tip) return null;
   const { box } = tip;
+  const diagramCard = findToolDiagramCard(tip.title);
+  const shortcutKey = tip.key || diagramCard?.shortcut;
   return <TooltipProvider>
     <Tooltip open>
       {/* (The anchor: the hovered element's box, taking no pointer events.) */}
@@ -176,12 +179,13 @@ export function TooltipLayer() {
         <div id={descriptionId} className="tooltip-card">
           <div className="tooltip-head">
             <b>{tip.title}</b>
-            {tip.key && <Kbd>{tip.key}</Kbd>}
+            {shortcutKey && <Kbd>{shortcutKey}</Kbd>}
             {tip.prereq
               ? <span className="tooltip-pill tooltip-pill-prereq">{tip.prereq}</span>
               : tip.ready ? <span className="tooltip-pill tooltip-pill-ready">Ready</span> : null}
           </div>
           {tip.desc && <div className="tooltip-desc">{tip.desc}</div>}
+          {diagramCard && <ToolDiagramHoverBlock card={diagramCard} />}
           {tip.off && <div className="tooltip-off">{tip.off}</div>}
           {tip.cta && <div className="tooltip-cta">{tip.cta}</div>}
         </div>
