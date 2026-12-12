@@ -21,7 +21,7 @@ import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
 import { AgentMcpSetupDialog } from './ui/AgentMcpSetupDialog';
-import { parseInstallPluginQueryParam } from './plugins/studioPluginHost';
+import { parseDevPluginQueryParam, parseInstallPluginQueryParam } from './plugins/studioPluginHost';
 import { Hud } from './ui/Hud';
 import { ModelTools } from './ui/ModelTools';
 import { NamedSectionViews } from './ui/NamedSectionViews';
@@ -462,8 +462,13 @@ function StudioShell() {
   const [deepLinkPluginId, setDeepLinkPluginId] = useState<string | null>(() =>
     typeof window !== 'undefined' ? parseInstallPluginQueryParam(window.location.search) : null,
   );
+  const [devPluginQuery, setDevPluginQuery] = useState(() =>
+    typeof window !== 'undefined' ? parseDevPluginQueryParam(window.location.search) : null,
+  );
   const [pluginsOpen, setPluginsOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? parseInstallPluginQueryParam(window.location.search) !== null : false,
+    typeof window !== 'undefined'
+      ? parseInstallPluginQueryParam(window.location.search) !== null || parseDevPluginQueryParam(window.location.search) !== null
+      : false,
   );
   const consumeDeepLinkPlugin = useCallback(() => {
     setDeepLinkPluginId(null);
@@ -471,6 +476,16 @@ function StudioShell() {
       const nextUrl = new URL(window.location.href);
       if (nextUrl.searchParams.has('installPlugin')) {
         nextUrl.searchParams.delete('installPlugin');
+        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      }
+    }
+  }, []);
+  const consumeDevPlugin = useCallback(() => {
+    setDevPluginQuery(null);
+    if (typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href);
+      if (nextUrl.searchParams.has('devPlugin')) {
+        nextUrl.searchParams.delete('devPlugin');
         window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
       }
     }
@@ -921,6 +936,9 @@ function StudioShell() {
             }}
             deepLinkPluginId={deepLinkPluginId}
             onConsumeDeepLink={consumeDeepLinkPlugin}
+            devPluginUrl={devPluginQuery?.ok ? devPluginQuery.url : null}
+            devPluginError={devPluginQuery && !devPluginQuery.ok ? devPluginQuery.reason : null}
+            onConsumeDevPlugin={consumeDevPlugin}
             onNotice={notice => setToast(notice)}
           />
         </Suspense>

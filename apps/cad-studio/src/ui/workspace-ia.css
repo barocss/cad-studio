@@ -1707,3 +1707,25 @@
   outline-offset: -1px;
   border-radius: 4px;
 }
+
+/* Plugin Marketplace high-contrast CAD blueprint SVG preview frame (>= 7:1 contrast in dark & light themes). */
+.plugin-preview-frame {
+  background-color: #111a28;
+  background-image:
+    linear-gradient(rgba(148, 188, 255, 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148, 188, 255, 0.08) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+.plugin-preview-img {
+  filter: invert(0.92) hue-rotate(180deg) brightness(1.24) contrast(1.2);
+}
+:root[data-theme='light'] .plugin-preview-frame {
+  background-color: #f3f6fa;
+  background-image:
+    linear-gradient(rgba(15, 23, 42, 0.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 23, 42, 0.06) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+:root[data-theme='light'] .plugin-preview-img {
+  filter: contrast(1.12);
+}
