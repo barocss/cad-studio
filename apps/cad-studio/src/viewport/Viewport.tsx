@@ -252,6 +252,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onToggleToolLocked?: () => void;
     readonly instantSizingIndex?: number | null;
     readonly onClearInstantSizing?: () => void;
+    readonly autoPathEditTarget?: number | null;
+    readonly onConsumeAutoPathEdit?: () => void;
     readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void;
   };
   /** A box drawn dashed round what is picked (or the part), with its size. */
@@ -2062,6 +2064,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onToggleToolLocked={props.canvasVectorNetwork.onToggleToolLocked}
           instantSizingIndex={props.canvasVectorNetwork.instantSizingIndex}
           onClearInstantSizing={props.canvasVectorNetwork.onClearInstantSizing}
+          autoPathEditTarget={props.canvasVectorNetwork.autoPathEditTarget}
+          onConsumeAutoPathEdit={props.canvasVectorNetwork.onConsumeAutoPathEdit}
           spacePanActive={props.spacePanActive}
           parameters={props.sketchParameters}
           modelSnapTargets={modelSnapTargets}

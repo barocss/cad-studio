@@ -1,5 +1,6 @@
-import { trimAt, trimPreview, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, trimAt, trimPreview, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import {
+  closestPointOnArc,
   evaluateCubicBezier2D,
   exportVectorNetworkToSketchShapes,
   findClosestPointOnNetworkSegment,
@@ -57,27 +58,15 @@ function sampleSegmentPoints(net: CanvasVectorNetwork, seg: VectorNetworkSegment
   }
 
   if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
-    const dx = vb.x - va.x;
-    const dy = vb.y - va.y;
-    const chord = Math.hypot(dx, dy);
+    const chord = Math.hypot(vb.x - va.x, vb.y - va.y);
     if (chord > EPS) {
-      const sweep = 4 * Math.atan(seg.bulge);
-      const halfSweep = sweep * 0.5;
-      const sinHalf = Math.sin(halfSweep);
-      if (Math.abs(sinHalf) > EPS) {
-        const radius = chord / (2 * Math.abs(sinHalf));
-        const mx = (va.x + vb.x) * 0.5;
-        const my = (va.y + vb.y) * 0.5;
-        const nx = -dy / chord;
-        const ny = dx / chord;
-        const offset = (chord * 0.5) / Math.tan(halfSweep);
-        const cx = mx + nx * offset;
-        const cy = my + ny * offset;
-        const a0 = Math.atan2(va.y - cy, va.x - cx);
+      const arc = arcOf(p0, p3, seg.bulge);
+      if (Number.isFinite(arc.radius) && arc.radius > EPS && Math.abs(arc.sweep) > EPS) {
+        const arcSteps = Math.max(steps, Math.ceil(Math.abs(arc.sweep) / (Math.PI / 18)));
         const pts: P2[] = [];
-        for (let i = 0; i <= steps; i++) {
-          const ang = a0 + (sweep * i) / steps;
-          pts.push([cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius]);
+        for (let i = 0; i <= arcSteps; i++) {
+          const ang = arc.start + (arc.sweep * i) / arcSteps;
+          pts.push([arc.center[0] + Math.cos(ang) * arc.radius, arc.center[1] + Math.sin(ang) * arc.radius]);
         }
         return pts;
       }
@@ -87,36 +76,17 @@ function sampleSegmentPoints(net: CanvasVectorNetwork, seg: VectorNetworkSegment
   return [p0, p3];
 }
 
-/** Exact closest parameter `t ∈ (0, 1)` on any segment (`line`, `arc`, or `cubic-bezier`). */
+/** Exact closest parameter `t ∈ (0, 1)` on any segment (`line`, minor & major `arc`, or `cubic-bezier`). */
 export function findExactClosestPointOnSegment(
   net: CanvasVectorNetwork,
   seg: VectorNetworkSegment,
   worldPt: P2,
 ): { readonly t: number; readonly dist: number; readonly point: P2 } | null {
   if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
-    const pts = sampleSegmentPoints(net, seg, 28);
-    if (pts.length >= 2) {
-      let bestDist = Infinity;
-      let bestT = 0.5;
-      let bestPt: P2 = pts[0];
-      const n = pts.length - 1;
-      for (let i = 0; i < n; i++) {
-        const a = pts[i];
-        const b = pts[i + 1];
-        const dx = b[0] - a[0];
-        const dy = b[1] - a[1];
-        const len2 = dx * dx + dy * dy;
-        const u = len2 > EPS ? Math.max(0, Math.min(1, ((worldPt[0] - a[0]) * dx + (worldPt[1] - a[1]) * dy) / len2)) : 0;
-        const px = a[0] + dx * u;
-        const py = a[1] + dy * u;
-        const d = Math.hypot(worldPt[0] - px, worldPt[1] - py);
-        if (d < bestDist) {
-          bestDist = d;
-          bestT = (i + u) / n;
-          bestPt = [px, py];
-        }
-      }
-      return { t: bestT, dist: bestDist, point: bestPt };
+    const va = findVertex(net, seg.startVertexId);
+    const vb = findVertex(net, seg.endVertexId);
+    if (va && vb) {
+      return closestPointOnArc([va.x, va.y], [vb.x, vb.y], seg.bulge, worldPt);
     }
   }
   return findClosestPointOnNetworkSegment(net, seg, worldPt);

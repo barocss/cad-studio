@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { P2, Polygon, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
+import { arcOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import {
   applyCanvasDirectBend,
   applyFloatingConstraintToSketch,
@@ -126,6 +126,9 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly onToggleToolLocked?: () => void;
   readonly instantSizingIndex?: number | null;
   readonly onClearInstantSizing?: () => void;
+  /** Auto-enter Path Edit Mode for this shape index upon sketch reopen (e.g. Sweep Edit Path Sketch — #151). */
+  readonly autoPathEditTarget?: number | null;
+  readonly onConsumeAutoPathEdit?: () => void;
   readonly onChangeMode: (next: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
@@ -359,30 +362,15 @@ function segmentToProjectedPath(
   }
 
   if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > 1e-5) {
-    const dx = vb.x - va.x;
-    const dy = vb.y - va.y;
-    const chord = Math.hypot(dx, dy);
+    const chord = Math.hypot(vb.x - va.x, vb.y - va.y);
     if (chord > 1e-5) {
-      const sweep = 4 * Math.atan(seg.bulge);
-      const halfSweep = sweep * 0.5;
-      const sinHalf = Math.sin(halfSweep);
-      if (Math.abs(sinHalf) > 1e-5) {
-        const radius = chord / (2 * Math.abs(sinHalf));
-        const mx = (va.x + vb.x) * 0.5;
-        const my = (va.y + vb.y) * 0.5;
-        const ux = dx / chord;
-        const uy = dy / chord;
-        const nx = -uy;
-        const ny = ux;
-        const offset = (chord * 0.5) / Math.tan(halfSweep);
-        const cx = mx + nx * offset;
-        const cy = my + ny * offset;
-        const a0 = Math.atan2(va.y - cy, va.x - cx);
-        const steps = 20;
+      const arc = arcOf([va.x, va.y], [vb.x, vb.y], seg.bulge);
+      if (Number.isFinite(arc.radius) && arc.radius > 1e-5 && Math.abs(arc.sweep) > 1e-5) {
+        const steps = Math.max(24, Math.ceil(Math.abs(arc.sweep) / (Math.PI / 24)));
         const parts: string[] = [`M ${x0.toFixed(1)} ${y0.toFixed(1)}`];
         for (let i = 1; i <= steps; i++) {
-          const ang = a0 + (sweep * i) / steps;
-          const [px, py] = project([cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius]);
+          const ang = arc.start + (arc.sweep * i) / steps;
+          const [px, py] = project([arc.center[0] + Math.cos(ang) * arc.radius, arc.center[1] + Math.sin(ang) * arc.radius]);
           parts.push(`L ${px.toFixed(1)} ${py.toFixed(1)}`);
         }
         return parts.join(' ');
@@ -410,6 +398,8 @@ export function CanvasVectorNetworkOverlay({
   onToggleToolLocked,
   instantSizingIndex = null,
   onClearInstantSizing,
+  autoPathEditTarget = null,
+  onConsumeAutoPathEdit,
   onChangeMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
@@ -1003,6 +993,15 @@ export function CanvasVectorNetworkOverlay({
       window.removeEventListener('barocss:sketch-enter-path-edit', onEnterPathEdit);
     };
   }, [enterPathEditMode, handleSetSelectedVertexTangentMode]);
+
+  // Auto-enter Path Edit Mode cleanly on reopen (e.g. Sweep Edit Path Sketch — #151 Scope 1)
+  useEffect(() => {
+    if (autoPathEditTarget === null) return;
+    if (shapes.length === 0) return;
+    const clampedIdx = autoPathEditTarget >= 0 && autoPathEditTarget < shapes.length ? autoPathEditTarget : 0;
+    enterPathEditMode(clampedIdx);
+    onConsumeAutoPathEdit?.();
+  }, [autoPathEditTarget, enterPathEditMode, onConsumeAutoPathEdit, shapes.length]);
 
   const handleDeleteSelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;
@@ -2845,16 +2844,48 @@ export function CanvasVectorNetworkOverlay({
             );
           })()}
 
-          {/* Live Hover `+` Preview Dot for Effortless Mid-Path Point Insertion on ANY Segment (#118) */}
+          {/* Live Hover `+` Preview Dot for Effortless Mid-Path Point Insertion on ANY Segment (#118, #151) */}
           {midPathInsertPreview && (() => {
             const [ix, iy] = project(midPathInsertPreview.point);
             if (!Number.isFinite(ix) || !Number.isFinite(iy)) return null;
+            const interactiveDot = isPathEditing && !spacePanActive;
             return (
               <g
-                className="pointer-events-none"
+                className={interactiveDot ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
                 data-vn-insert-preview="true"
                 data-vn-insert-kind={midPathInsertPreview.segmentKind}
+                onPointerDown={e => {
+                  if (!interactiveDot || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  const split = insertMidPathVertexOnSegment(
+                    networkRef.current,
+                    midPathInsertPreview.segmentId,
+                    midPathInsertPreview.t,
+                  );
+                  if (!split.ok) return;
+                  networkRef.current = split.next;
+                  setNetwork(split.next);
+                  commitNetworkToSketch(split.next);
+                  lastVertexTapRef.current = null;
+                  lastVertexToggleAtRef.current = performance.now();
+                  onNotify?.(t('sketch.pathEdit.insertedVertex'), t('sketch.pathEdit.exactSplit', { kind: midPathInsertPreview.segmentKind }));
+                  const insertedVert = split.next.vertices.find(v => v.id === split.insertedVertexId);
+                  if (insertedVert) {
+                    const startPos: P2 = [insertedVert.x, insertedVert.y];
+                    dragStateRef.current = {
+                      kind: 'vertex',
+                      vertexId: split.insertedVertexId,
+                      startClient: [e.clientX, e.clientY],
+                      startWorld: unproject(e.clientX, e.clientY) ?? startPos,
+                      startPos,
+                      moved: false,
+                    };
+                    beginCapture(e);
+                  }
+                }}
               >
+                <circle cx={ix} cy={iy} r={10} fill="transparent" />
                 <circle cx={ix} cy={iy} r={7} fill="#0284c7" stroke="#ffffff" strokeWidth="1.75" />
                 <line x1={ix - 3.2} y1={iy} x2={ix + 3.2} y2={iy} stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
                 <line x1={ix} y1={iy - 3.2} x2={ix} y2={iy + 3.2} stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />

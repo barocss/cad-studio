@@ -129,7 +129,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       <div className="card-title flex items-center justify-between gap-2">
         <span className="flex items-center gap-1.5">
           <PipeSweepIcon />
-          <span>{mode === 'live-edit' ? t('sketch.sweepBridge.liveTitle') : t('sketch.sweepBridge.title')}</span>
+          <span>{mode === 'live-edit' || initialMeta ? t('sketch.sweepBridge.liveTitle') : t('sketch.sweepBridge.title')}</span>
         </span>
         <Badge variant="secondary" className="text-[11px]">
           {t('sketch.sweepBridge.badge')}
@@ -308,7 +308,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
         >
           <PipeSweepIcon />
           <span>
-            {mode === 'live-edit'
+            {mode === 'live-edit' || initialMeta
               ? t('sketch.sweepBridge.update')
               : activeKind === 'circle'
                 ? t('sketch.sweepBridge.createPipe')

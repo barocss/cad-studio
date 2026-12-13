@@ -54,6 +54,7 @@ export interface UseStudioSketchSessionParams {
   setActive: (next: Active | null) => void;
   setPreviewBodies: Dispatch<SetStateAction<BodyResult[] | null>>;
   setToast: Dispatch<SetStateAction<StudioNotice | null>>;
+  onAutoEnterPathEdit?: (shapeIndex: number) => void;
 }
 
 /**
@@ -65,7 +66,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision, viewport, autoLookAtSketch = true, canChangeDocument, commit, commitDirect,
-    setSelection, setEditNode, setActive, setPreviewBodies, setToast,
+    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit,
   } = params;
 
   const autoScaleSketchOnFirstDimension = useSketchFirstDimAutoScale();
@@ -101,7 +102,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
 
   const sketchActions = useSketchActions({
     model: { doc, evaluated, fresh, busy, bodies, selection, marker },
-    editor: { sketch, setSketch, sketchGeneration, recordDraft: recordSketchDraft },
+    editor: { sketch, setSketch, sketchGeneration, recordDraft: recordSketchDraft, onAutoEnterPathEdit },
     owner: { docNow, acceptanceScope },
     worker: { engine, nextRevision },
     viewport,

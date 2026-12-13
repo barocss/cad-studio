@@ -19,6 +19,7 @@ import { holeResultPieces } from '../app/holeResultPieces';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
 import { dropStaleMade, prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
 import type { NodeEditor } from '../ui/NodeEditor';
 import type { EngineClient } from '../engine/client';
@@ -163,7 +164,10 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
     if (cutProblem) return Promise.resolve(cutProblem);
     const hint = holePatternEditProblem(doc.nodes[editNode], patternEdit.nodes[editNode], doc.parameters);
     if (hint) return Promise.resolve({ title: 'The Hole pattern is invalid', hint, detail: '' });
-    const editedNodes = dropStaleMade(workingDoc.nodes, patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes);
+    const editedNodes = preserveOpenPathSweepMade(
+      workingDoc.nodes,
+      dropStaleMade(workingDoc.nodes, patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes),
+    );
     const previousSplit = workingDoc.nodes[editNode], nextSplit = editedNodes[editNode];
     const splitOutputChanged = previousSplit?.kind === 'split' && nextSplit?.kind === 'split'
       && previousSplit.outputSide !== nextSplit.outputSide;

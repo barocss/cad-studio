@@ -337,6 +337,7 @@ function StudioShell() {
       setSketchSymmetryAxis('off');
       setSelectedSketchShapeIndices([]);
       setHoveredSketchShapeIndex(null);
+      c.consumeAutoPathEditTarget();
       clearCanvasVnToast();
     }
   }, [sketch, clearCanvasVnToast]);
@@ -490,6 +491,14 @@ function StudioShell() {
     }
   }, [sketch]);
 
+  // Sync canvasVectorMode + selection immediately when Sweep "Edit Path Sketch" requests auto Path Edit Mode (#151)
+  useEffect(() => {
+    if (sketch && c.pendingAutoPathEditTarget !== null) {
+      setCanvasVectorMode('select');
+      setSelectedSketchShapeIndices([c.pendingAutoPathEditTarget]);
+    }
+  }, [c.pendingAutoPathEditTarget, sketch]);
+
   // Clear `canvasVectorMode === 'select'` whenever `sketch.tool` switches to a draw/modify/dim tool
   // via keyboard shortcut (R / O / A / L / D / T) so the newly selected tool owns pointer input immediately (#118, #366).
   const activeSketchTool = sketch?.tool ?? null;
@@ -574,8 +583,10 @@ function StudioShell() {
     onToggleToolLocked: handleToggleSketchToolLocked,
     instantSizingIndex: instantSizingShapeIndex,
     onClearInstantSizing: handleClearInstantSizing,
+    autoPathEditTarget: c.pendingAutoPathEditTarget,
+    onConsumeAutoPathEdit: c.consumeAutoPathEditTarget,
     onPrimitiveFinished: handleSketchPrimitiveFinished,
-  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, hoveredSketchShapeIndex, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, hoveredSketchShapeIndex, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
