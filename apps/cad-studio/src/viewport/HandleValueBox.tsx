@@ -23,13 +23,32 @@ const BOX_W = 224;
 const BOX_H = 58;
 const EDGE_PAD = 12;
 
-/** Clamp floating HandleValueBox inside the visible viewport container with safe edge padding. */
+/** Minimum overflow (px) past a viewport edge before HandleValueBox flips quadrants when not drag-locked. */
+export const HANDLE_VALUE_BOX_HYSTERESIS_PX = 32;
+
+export interface HandleValueBoxQuadrant {
+  readonly sideX: 'right' | 'left';
+  readonly sideY: 'below' | 'above';
+}
+
+export interface HandleValueBoxPlacement extends HandleValueBoxQuadrant {
+  readonly left: number;
+  readonly top: number;
+}
+
+/**
+ * Clamp floating HandleValueBox inside the visible viewport container with safe edge padding,
+ * 32 px quadrant hysteresis, and optional quadrant lock during active gizmo drags so the box
+ * never ping-pongs left↔right or above↔below mid-drag.
+ */
 export function clampHandleValueBoxPosition(
   at: readonly [number, number],
   width: number,
   height: number,
   bounds?: VisibleBox | null,
-): { readonly left: number; readonly top: number } {
+  preferred?: HandleValueBoxQuadrant | null,
+  lockQuadrant = false,
+): HandleValueBoxPlacement {
   const visLeft = Math.max(0, bounds?.left ?? 0);
   const visRight = Math.min(width, bounds?.right ?? width);
   const visTop = Math.max(0, bounds?.top ?? 0);
@@ -38,11 +57,44 @@ export function clampHandleValueBoxPosition(
   const maxLeft = Math.max(minLeft, visRight - BOX_W - EDGE_PAD);
   const minTop = visTop + EDGE_PAD;
   const maxTop = Math.max(minTop, visBottom - BOX_H - EDGE_PAD);
-  const fitsRight = at[0] + 18 + BOX_W <= visRight - EDGE_PAD;
-  const fitsBelow = at[1] + 14 + BOX_H <= visBottom - EDGE_PAD;
-  const left = Math.min(maxLeft, Math.max(minLeft, fitsRight ? at[0] + 18 : at[0] - 18 - BOX_W));
-  const top = Math.min(maxTop, Math.max(minTop, fitsBelow ? at[1] + 14 : at[1] - 14 - BOX_H));
-  return { left, top };
+  const rightLimit = visRight - EDGE_PAD;
+  const leftLimit = visLeft + EDGE_PAD;
+  const bottomLimit = visBottom - EDGE_PAD;
+  const topLimit = visTop + EDGE_PAD;
+
+  let sideX: 'right' | 'left';
+  if (preferred && lockQuadrant) {
+    sideX = preferred.sideX;
+  } else if (preferred?.sideX === 'right') {
+    const overflowRight = at[0] + 18 + BOX_W - rightLimit;
+    const fitsLeft = at[0] - 18 - BOX_W >= leftLimit;
+    sideX = overflowRight > HANDLE_VALUE_BOX_HYSTERESIS_PX && fitsLeft ? 'left' : 'right';
+  } else if (preferred?.sideX === 'left') {
+    const overflowLeft = leftLimit - (at[0] - 18 - BOX_W);
+    const fitsRight = at[0] + 18 + BOX_W <= rightLimit;
+    sideX = overflowLeft > HANDLE_VALUE_BOX_HYSTERESIS_PX && fitsRight ? 'right' : 'left';
+  } else {
+    sideX = at[0] + 18 + BOX_W <= rightLimit ? 'right' : 'left';
+  }
+
+  let sideY: 'below' | 'above';
+  if (preferred && lockQuadrant) {
+    sideY = preferred.sideY;
+  } else if (preferred?.sideY === 'below') {
+    const overflowBelow = at[1] + 14 + BOX_H - bottomLimit;
+    const fitsAbove = at[1] - 14 - BOX_H >= topLimit;
+    sideY = overflowBelow > HANDLE_VALUE_BOX_HYSTERESIS_PX && fitsAbove ? 'above' : 'below';
+  } else if (preferred?.sideY === 'above') {
+    const overflowAbove = topLimit - (at[1] - 14 - BOX_H);
+    const fitsBelow = at[1] + 14 + BOX_H <= bottomLimit;
+    sideY = overflowAbove > HANDLE_VALUE_BOX_HYSTERESIS_PX && fitsBelow ? 'below' : 'above';
+  } else {
+    sideY = at[1] + 14 + BOX_H <= bottomLimit ? 'below' : 'above';
+  }
+
+  const left = Math.min(maxLeft, Math.max(minLeft, sideX === 'right' ? at[0] + 18 : at[0] - 18 - BOX_W));
+  const top = Math.min(maxTop, Math.max(minTop, sideY === 'below' ? at[1] + 14 : at[1] - 14 - BOX_H));
+  return { left, top, sideX, sideY };
 }
 
 /** Pure helper: returns whether a keystroke starts an inline numeric entry while dragging a gizmo. */
@@ -53,6 +105,8 @@ export function isInlineNumericTriggerKey(key: string): boolean {
 export function HandleValueBox({ label, value, unit, at, width, height, bounds, autoFocus = false, dragging = false, onType }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const lastQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
+  const lockedQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
 
   useEffect(() => {
     if (!autoFocus || dragging) return;
@@ -77,7 +131,18 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
 
   const rounded = Math.round(value * 1e4) / 1e4;
   const shown = draft ?? String(rounded);
-  const { left, top } = clampHandleValueBoxPosition(at, width, height, bounds);
+  if (!dragging) {
+    lockedQuadrantRef.current = null;
+  }
+  const preferredQuadrant = dragging
+    ? (lockedQuadrantRef.current ?? lastQuadrantRef.current)
+    : lastQuadrantRef.current;
+  const placement = clampHandleValueBoxPosition(at, width, height, bounds, preferredQuadrant, dragging && lockedQuadrantRef.current !== null);
+  const { left, top } = placement;
+  lastQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
+  if (dragging && lockedQuadrantRef.current === null) {
+    lockedQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
+  }
   const commit = () => {
     if (draft === null) return;
     const v = Number(draft);
@@ -93,6 +158,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
       aria-label={`${label} value`}
       data-gizmo-inline-input="true"
       data-dragging={dragging ? 'true' : 'false'}
+      data-quadrant={`${placement.sideX}-${placement.sideY}`}
     >
       <label className="flex min-w-0 items-center gap-2 text-xs">
         <span className="min-w-0 flex-1 truncate font-medium">{label}</span>

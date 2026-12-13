@@ -2,8 +2,14 @@ import type { Active } from './commandState';
 
 export type HudPreview = Active['preview'];
 
-/** How long a preview may stay unanswered during a held viewport drag before the HUD shows "evaluating…". */
+/** How long a preview may stay unanswered during a hover placement update before the HUD shows "evaluating…". */
 export const HUD_BUSY_HOLD_MS = 250;
+
+/**
+ * How long a preview may stay unanswered during an active pointer-held 3D gizmo drag before the HUD shows
+ * "evaluating…". Long enough that heavy boolean Join/Cut/Fillet worker previews never flicker mid-drag.
+ */
+export const HUD_DRAG_BUSY_HOLD_MS = 800;
 
 /**
  * What the HUD shows for a running command's preview, since when the real preview has been waiting, and the command as

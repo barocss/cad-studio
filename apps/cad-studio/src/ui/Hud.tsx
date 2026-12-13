@@ -142,9 +142,12 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
   const neutralFeedback = draftNeutralFeedback(view);
   const extrudeFeedback = extrudeDraftFeedback(view);
   const dependentHoleFeedback = draftDependentHoleFeedback(view);
-  const edgeScope = preview === 'ok' ? active.filletScope ?? active.chamferScope : undefined;
+  const shownAnswer = heldAnswer(active, hold) ?? active;
+  const edgeScope = preview === 'ok' ? view.filletScope ?? view.chamferScope : undefined;
   const flangeFlatWarning = active.cmd.id === 'sheet-flange' && preview === 'ok'
-    && active.flangeFlatWarning?.ctx === active.ctx && active.flangeFlatWarning.values === active.values ? active.flangeFlatWarning : null;
+    && view.flangeFlatWarning?.ctx === active.ctx
+    && (view.flangeFlatWarning.values === active.values || view.flangeFlatWarning.values === shownAnswer.values)
+    ? view.flangeFlatWarning : null;
   const shapedSourceScope = active.cmd.id === 'fillet' && active.fillet?.type === 'edge'
     && preview === 'ok' && !edgeScope && (active.values.shape === 'conic' || active.values.shape === 'g2');
   const replacingAxis = active.cmd.id === REVOLVE_AXIS_EDIT;
@@ -165,7 +168,6 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
   // the held answer's: it matches that answer's values, not the ones the drag just published.)
-  const shownAnswer = heldAnswer(active, hold) ?? active;
   const applyShownBlocked = preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(shownAnswer));
   const captureFirst = (element: HTMLInputElement | HTMLSelectElement | null) => { first.current = element; };
   const changeValue = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
@@ -404,7 +406,7 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
         </AuditDisclosure>
       )}
       {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Original endpoint locations are unavailable for the current source.'}} />}
-      {edgeScope && <div className="hud-steps" role="group" aria-label={active.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
+      {edgeScope && <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
         <div className="field"><span>Picked native edges</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
         {edgeScope.added
           ? <div className="field"><span>Tangent edges added</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
@@ -413,9 +415,9 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
       </div>}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
-      {preview === 'ok' && active.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
-        <div className="field"><span>Target</span><span>{active.extrudeResult.target}</span></div>
-        <div className="field"><span>Result</span><span>{active.extrudeResult.pieces}{active.extrudeResult.solid ? ' solid' : ''} piece{active.extrudeResult.pieces === 1 ? '' : 's'}</span></div>
+      {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
+        <div className="field"><span>Target</span><span>{view.extrudeResult.target}</span></div>
+        <div className="field"><span>Result</span><span>{view.extrudeResult.pieces}{view.extrudeResult.solid ? ' solid' : ''} piece{view.extrudeResult.pieces === 1 ? '' : 's'}</span></div>
       </div>}
       <div className="hud-fields">
         {cutSource && <div className="field"><span>Cut source</span><span>{cutSource}</span></div>}
