@@ -110,6 +110,7 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
+const CanvasVectorNetworkOverlay = lazy(() => import('../../ui/CanvasVectorNetworkOverlay').then(m => ({ default: m.CanvasVectorNetworkOverlay })));
 const QuadViewportOverlay = lazy(() => import('../../ui/QuadViewportOverlay').then(m => ({ default: m.QuadViewportOverlay })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
@@ -1423,6 +1424,15 @@ export function StudioStageOverlays({
             onRunStepAction={runGuidedTutorialStepAction}
             onReset={resetGuidedTutorial}
             onDismiss={dismissGuidedTutorial}
+          />
+        </Suspense>
+      )}
+      {sketch && (
+        <Suspense fallback={null}>
+          <CanvasVectorNetworkOverlay
+            sketch={sketch}
+            onUpdateSketch={setSketch}
+            onNotify={(title, hint) => setToast({ title, hint: hint ?? '', detail: '' })}
           />
         </Suspense>
       )}
