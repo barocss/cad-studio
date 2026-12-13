@@ -12,7 +12,7 @@ import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
 import { KeymapProvider } from './app/commands/useKeymapPreferences';
 import { StudioStageOverlays } from './app/controllers/StudioStageOverlays';
-import { StudioLocaleProvider } from './i18n/StudioLocaleContext';
+import { StudioLocaleProvider, useStudioT } from './i18n/StudioLocaleContext';
 import {
   loadQuadViewportState,
   saveQuadViewportState,
@@ -96,6 +96,7 @@ const PmiSheetBridge = lazy(() => import('./viewport/PmiSheetBridge').then(m => 
 
 function StudioShell() {
   countRender('App');
+  const t = useStudioT();
   const c = useStudioSessionController();
   const {
     doc, evaluated, bodies, shownBodies, drawnBodies, viewBodies,
@@ -1308,7 +1309,7 @@ function StudioShell() {
           <div className="dock-head">
             <DockTabs aria-label="Inspector sections">
               <DockTab active={activeDockTab === 'inspect'} cadTabId="inspect" onClick={() => setDockTab('inspect')}>
-                Properties
+                {t('inspector.properties')}
               </DockTab>
               <DockTab
                 active={activeDockTab === 'display'}
@@ -1316,11 +1317,11 @@ function StudioShell() {
                 badge={displayActiveCount > 0 ? displayActiveCount : undefined}
                 onClick={() => setDockTab('display')}
               >
-                Display
+                {t('display.tabLabel')}
               </DockTab>
               {workspace === 'Design' && c.showDeveloperLabs && (
                 <DockTab active={activeDockTab === 'labs'} cadTabId="labs" onClick={() => setDockTab('labs')}>
-                  Labs
+                  {t('display.labsTab')}
                 </DockTab>
               )}
             </DockTabs>
