@@ -12,7 +12,7 @@ import {
   type VectorNetworkSegment,
   type VectorNetworkVertex,
 } from './canvasVectorNetwork';
-import { sampleBulgeArcPoints } from './sketch2dTransform';
+import { getSketchShapes, sampleBulgeArcPoints } from './sketch2dTransform';
 import { collectSketchRegions, hitTestSketchRegion } from './vectorNetworkSketch';
 
 /**
@@ -766,7 +766,7 @@ export function healDeleteSegmentWithRegionRetention(
   readonly retainedRegionIds: readonly string[];
   readonly healedVertices: readonly string[];
 } | { readonly ok: false; readonly reason: string } {
-  const prevShapes = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+  const prevShapes = [...getSketchShapes(sketch)];
   const prevRegions = collectSketchRegions(prevShapes);
   const prevSelectedSet = new Set(sketch.selectedRegionIds ?? []);
   const activeCentroids = prevRegions

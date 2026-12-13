@@ -247,10 +247,10 @@
 
   "sketch.vn.title": "Vector Network",
   "sketch.vn.round": "Round",
-  "sketch.vn.bendArc": "Bend Arc (⌘)",
-  "sketch.vn.bezier": "Bézier (⌥⌘)",
+  "sketch.vn.bendArc": "Bend Arc",
+  "sketch.vn.bezier": "Bézier",
   "sketch.vn.splitEdge": "Split Edge",
-  "sketch.vn.healDel": "Heal-Del (⇧⌫)",
+  "sketch.vn.healDel": "Heal-Del",
 
   "sketch.panel.title": "SKETCH",
   "sketch.panel.onFace": "on face",
@@ -313,6 +313,11 @@
   "sketch.outline.capFlat": "Flat Cap",
   "sketch.outline.joinRound": "Round Join",
   "sketch.outline.joinMiter": "Miter Join",
+  "sketch.outline.capLabel": "Cap",
+  "sketch.outline.joinLabel": "Corner",
+  "sketch.outline.roundShort": "Round",
+  "sketch.outline.flatShort": "Flat",
+  "sketch.outline.miterShort": "Miter",
   "sketch.outline.apply": "Convert to Closed Wall",
 
   "sketch.pathEdit.hintDefault": "Drag vertices · Double-click path to add point · ⌘+Drag bends",

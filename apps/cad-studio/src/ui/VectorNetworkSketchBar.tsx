@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ShortcutKeys } from '@/components/ui/kbd';
 import {
   applyVertexCornerRadius,
   bendSegmentToCircularArc,
@@ -634,7 +635,8 @@ export function VectorNetworkSketchBar({
                 title="Heal-Delete vertex and bridge adjacent edges (Shift+Delete)"
                 onClick={handleHealDelete}
               >
-                {t('sketch.vn.healDel')}
+                <span>{t('sketch.vn.healDel')}</span>
+                <ShortcutKeys keys="⇧⌫" />
               </Button>
             </div>
           )}
@@ -648,7 +650,8 @@ export function VectorNetworkSketchBar({
                 title="Direct Bend segment to circular Arc (⌘+Drag)"
                 onClick={() => handleDirectBend('arc')}
               >
-                {t('sketch.vn.bendArc')}
+                <span>{t('sketch.vn.bendArc')}</span>
+                <ShortcutKeys keys="⌘" />
               </Button>
               <Button
                 type="button"
@@ -658,7 +661,8 @@ export function VectorNetworkSketchBar({
                 title="Direct Bend segment to Cubic Bézier (⌥+⌘+Drag)"
                 onClick={() => handleDirectBend('bezier')}
               >
-                {t('sketch.vn.bezier')}
+                <span>{t('sketch.vn.bezier')}</span>
+                <ShortcutKeys keys="⌥⌘" />
               </Button>
               <Button
                 type="button"

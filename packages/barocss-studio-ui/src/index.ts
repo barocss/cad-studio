@@ -90,7 +90,7 @@ export {
   type TogglePillProps,
   type InspectorAccordionProps,
 } from './inspector';
-export { Kbd } from './kbd';
+export { Kbd, ShortcutKeys, parseShortcutTokens, type ShortcutKeysProps, type ParseShortcutOptions } from './kbd';
 export {
   KpiGrid,
   ReportExportBar,

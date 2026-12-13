@@ -3,6 +3,7 @@ import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { ShortcutKeys } from '@/components/ui/kbd';
 import { Slider } from '@/components/ui/slider';
 import {
   alignSelectedShapes,
@@ -660,81 +661,140 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             <span>{t('sketch.transform.applyScale')}</span>
           </Button>
         </div>
-        {/* Inline Outline Stroke (⇧⌘O) controls for selected open path (#119) */}
+        {/* Inline Outline Stroke (⇧⌘O) controls for selected open path (#119, #139, #389) */}
         {isSingleOpenPath && (
           <div
-            className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/50 p-2"
+            className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/50 p-2.5"
             data-sketch-outline-stroke-panel="true"
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[10.5px] font-medium text-foreground">{t('sketch.outline.title')}</span>
-              <span className="font-mono text-[9.5px] text-muted-foreground">⇧⌘O</span>
+              <span className="text-[12.5px] font-semibold text-foreground">{t('sketch.outline.title')}</span>
+              <ShortcutKeys keys="⇧⌘O" />
             </div>
-            <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
-              <span className="shrink-0 text-muted-foreground">{t('sketch.outline.thickness')} (mm)</span>
+            <label className="flex h-[32px] items-center gap-2 rounded-md border border-border/70 bg-background/75 px-2.5 text-[12.5px]">
+              <span className="shrink-0 font-medium text-muted-foreground">{t('sketch.outline.thickness')}</span>
               <Input
-                type="number"
-                step={0.5}
-                min={0.2}
-                max={100}
+                type="text"
+                inputMode="decimal"
                 aria-label={t('sketch.outline.thickness')}
                 value={outlineThickness}
-                className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+                className="h-full min-w-0 flex-1 border-0 bg-transparent px-0 text-right font-mono text-[13px] text-foreground shadow-none focus-visible:ring-0"
                 data-outline-stroke-width="true"
                 onChange={e => setOutlineThickness(e.target.value)}
                 onKeyDown={e => {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                   e.stopPropagation();
+                  if (e.key === 'Enter') handleApplyOutlineStroke();
                 }}
               />
+              <span className="shrink-0 font-mono text-[12px] text-muted-foreground">mm</span>
             </label>
-            <div className="grid grid-cols-2 gap-1">
-              <Button
-                type="button"
-                size="xs"
-                variant={outlineCap === 'round' ? 'secondary' : 'outline'}
-                className="h-6 text-[10px]"
-                data-outline-stroke-cap="round"
-                onClick={() => setOutlineCap('round')}
-              >
-                {t('sketch.outline.capRound')}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={outlineCap === 'flat' ? 'secondary' : 'outline'}
-                className="h-6 text-[10px]"
-                data-outline-stroke-cap="flat"
-                onClick={() => setOutlineCap('flat')}
-              >
-                {t('sketch.outline.capFlat')}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={outlineJoin === 'round' ? 'secondary' : 'outline'}
-                className="h-6 text-[10px]"
-                data-outline-stroke-join="round"
-                onClick={() => setOutlineJoin('round')}
-              >
-                {t('sketch.outline.joinRound')}
-              </Button>
-              <Button
-                type="button"
-                size="xs"
-                variant={outlineJoin === 'miter' ? 'secondary' : 'outline'}
-                className="h-6 text-[10px]"
-                data-outline-stroke-join="miter"
-                onClick={() => setOutlineJoin('miter')}
-              >
-                {t('sketch.outline.joinMiter')}
-              </Button>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="flex flex-col gap-1">
+                <span className="text-[11.5px] font-medium text-muted-foreground">{t('sketch.outline.capLabel')}</span>
+                <div
+                  className="grid grid-cols-2 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+                  role="radiogroup"
+                  aria-label={t('sketch.outline.capLabel')}
+                >
+                  <Button
+                    type="button"
+                    size="xs"
+                    role="radio"
+                    aria-checked={outlineCap === 'round'}
+                    variant="ghost"
+                    className={`h-[28px] gap-1 rounded px-1.5 text-[12px] ${
+                      outlineCap === 'round'
+                        ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+                        : 'border border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                    data-outline-stroke-cap="round"
+                    onClick={() => setOutlineCap('round')}
+                  >
+                    <svg viewBox="0 0 16 12" fill="none" aria-hidden="true" className="h-3 w-3.5 shrink-0">
+                      <path d="M2 2.5H9.5C11.7 2.5 13.5 4.1 13.5 6C13.5 7.9 11.7 9.5 9.5 9.5H2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+                    </svg>
+                    <span>{t('sketch.outline.roundShort')}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    role="radio"
+                    aria-checked={outlineCap === 'flat'}
+                    variant="ghost"
+                    className={`h-[28px] gap-1 rounded px-1.5 text-[12px] ${
+                      outlineCap === 'flat'
+                        ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+                        : 'border border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                    data-outline-stroke-cap="flat"
+                    onClick={() => setOutlineCap('flat')}
+                  >
+                    <svg viewBox="0 0 16 12" fill="none" aria-hidden="true" className="h-3 w-3.5 shrink-0">
+                      <path d="M2 2.5H13V9.5H2" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="miter" />
+                    </svg>
+                    <span>{t('sketch.outline.flatShort')}</span>
+                  </Button>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1">
+                <span className="text-[11.5px] font-medium text-muted-foreground">{t('sketch.outline.joinLabel')}</span>
+                <div
+                  className="grid grid-cols-2 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+                  role="radiogroup"
+                  aria-label={t('sketch.outline.joinLabel')}
+                >
+                  <Button
+                    type="button"
+                    size="xs"
+                    role="radio"
+                    aria-checked={outlineJoin === 'round'}
+                    variant="ghost"
+                    className={`h-[28px] gap-1 rounded px-1.5 text-[12px] ${
+                      outlineJoin === 'round'
+                        ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+                        : 'border border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                    data-outline-stroke-join="round"
+                    onClick={() => setOutlineJoin('round')}
+                  >
+                    <svg viewBox="0 0 14 14" fill="none" aria-hidden="true" className="h-3 w-3 shrink-0">
+                      <path d="M3 11V7C3 4.8 4.8 3 7 3H11" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                    </svg>
+                    <span>{t('sketch.outline.roundShort')}</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    role="radio"
+                    aria-checked={outlineJoin === 'miter'}
+                    variant="ghost"
+                    className={`h-[28px] gap-1 rounded px-1.5 text-[12px] ${
+                      outlineJoin === 'miter'
+                        ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+                        : 'border border-transparent text-muted-foreground hover:text-foreground'
+                    }`}
+                    data-outline-stroke-join="miter"
+                    onClick={() => setOutlineJoin('miter')}
+                  >
+                    <svg viewBox="0 0 14 14" fill="none" aria-hidden="true" className="h-3 w-3 shrink-0">
+                      <path d="M3 11V3H11" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="miter" />
+                    </svg>
+                    <span>{t('sketch.outline.miterShort')}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center justify-between px-0.5 text-[11.5px] text-muted-foreground" data-outline-stroke-spec="true">
+              <span>
+                {outlineThickness || '2'} mm · {outlineCap === 'round' ? t('sketch.outline.capRound') : t('sketch.outline.capFlat')} · {outlineJoin === 'round' ? t('sketch.outline.joinRound') : t('sketch.outline.joinMiter')}
+              </span>
             </div>
             <Button
               type="button"
               size="xs"
               variant="default"
-              className="h-8 w-full gap-1.5 rounded-md text-xs font-medium"
+              className="h-[34px] w-full gap-1.5 rounded-md text-[13px] font-medium"
               data-sketch-outline-stroke-apply="true"
               onClick={handleApplyOutlineStroke}
             >

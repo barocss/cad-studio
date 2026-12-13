@@ -6,7 +6,7 @@ import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
-import { Icon, Kbd } from './atoms';
+import { Icon, ShortcutKeys } from './atoms';
 import type { RibbonSketchDofSummary } from '../sketch/sketchRibbonDof';
 import { DesignHealthPill, type DesignHealthPillProps } from './DesignHealthPill';
 import { ExportMenu, type ExportMenuExchange } from './ExportMenu';
@@ -229,7 +229,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={`Align camera square to the sketch plane (${lookAtKeyLabel})`}
             onClick={workspace.lookAtSketch}
           >
-            <Icon name="filter_center_focus" small />{t('topbar.lookAt')} <Kbd>{lookAtKeyLabel}</Kbd>
+            <Icon name="filter_center_focus" small />{t('topbar.lookAt')} <ShortcutKeys keys={lookAtKeyLabel} />
           </Button>
         )}
         {workspace.finishAndExtrude && (
@@ -242,7 +242,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={workspace.closedProfileReady ? 'Finish sketch and immediately extrude the closed profile (E)' : 'Close a sketch profile to Extrude (E)'}
             onClick={workspace.finishAndExtrude}
           >
-            <Icon name="cad-extrude" small />{t('cmd.extrude')} <Kbd>E</Kbd>
+            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="E" />
           </Button>
         )}
         <Button
@@ -252,7 +252,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           disabled={workspace.finishBlocked}
           onClick={workspace.finishSketch}
         >
-          <Icon name="check" small />{t('topbar.finish')} <Kbd className="bg-white/20! border-white/35! text-white!">⌘⏎</Kbd>
+          <Icon name="check" small />{t('topbar.finish')} <ShortcutKeys keys="⌘⏎" chipClassName="bg-white/20! border-white/35! text-white!" />
         </Button>
         {(workspace.selectedEdgeCount ?? 0) > 0 && workspace.extrudeSelectedEdges && (
           <>
@@ -352,7 +352,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
     >
       <Icon name="chat" small />
       <span>AI</span>
-      <Kbd>⌘L</Kbd>
+      <ShortcutKeys keys="⌘L" />
     </ToolIconButton>
     <input ref={partInput} type="file" accept=".bcad,.json" hidden aria-label="Part file" onChange={event => {
       const selected = event.target.files?.[0];

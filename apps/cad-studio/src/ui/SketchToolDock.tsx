@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ShortcutKeys } from '@/components/ui/kbd';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import {
   classifySketchInspectorContext,
@@ -443,7 +444,7 @@ export function SketchToolDock({
                   }}
                 >
                   <span>{SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}</span>
-                  {item.shortcut && <span className="font-mono text-[12px] text-muted-foreground">{item.shortcut}</span>}
+                  {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
                 </Button>
               ))}
               <div className="my-1 border-t border-border/60" />
@@ -460,7 +461,7 @@ export function SketchToolDock({
                 }}
               >
                 <span>{t('sketch.dock.pencil')}</span>
-                <span className="font-mono text-[12px] text-muted-foreground">⇧P</span>
+                <ShortcutKeys keys="⇧P" />
               </Button>
               <Button
                 type="button"
@@ -474,7 +475,7 @@ export function SketchToolDock({
                 }}
               >
                 <span>{t('sketch.shape.traceImage')}</span>
-                <span className="font-mono text-[10px] opacity-75">⌘V</span>
+                <ShortcutKeys keys="⌘V" />
               </Button>
             </div>
           )}
@@ -643,9 +644,9 @@ export function SketchToolDock({
                                 <span className="text-[13px] font-medium leading-tight">
                                   {MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}
                                 </span>
-                                <span className="flex shrink-0 items-center gap-1.5 font-mono text-[12px] text-muted-foreground">
+                                <span className="flex shrink-0 items-center gap-1.5">
                                   {isActiveItem && <span className="font-sans font-semibold text-sky-400" aria-hidden="true">✓</span>}
-                                  {item.shortcut && <span>{item.shortcut}</span>}
+                                  {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
                                 </span>
                               </div>
                               <span className={`text-[12px] font-normal leading-snug ${item.destructive ? 'text-destructive/80' : 'text-muted-foreground'}`}>

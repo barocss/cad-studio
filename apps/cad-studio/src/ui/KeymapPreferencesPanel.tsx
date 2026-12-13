@@ -24,7 +24,7 @@ import {
   type KeymapImportMode,
 } from '../app/commands/keymapImportExport';
 import type { KeymapPreferencesState } from '../app/commands/useKeymapPreferences';
-import { Kbd } from './atoms';
+import { ShortcutKeys } from './atoms';
 
 const CATEGORY_OPTIONS: readonly { readonly value: '' | StudioCommandCategory; readonly label: string }[] = Object.freeze([
   Object.freeze({ value: '', label: 'All modes' }),
@@ -351,12 +351,12 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
                           {item.previousChords.length > 0 ? (
-                            item.previousChords.map(c => <Kbd key={`prev-${c}`}>{formatKeyChordLabel(c)}</Kbd>)
+                            item.previousChords.map(c => <ShortcutKeys key={`prev-${c}`} keys={formatKeyChordLabel(c)} size="sm" />)
                           ) : (
                             <span className="text-[10px] text-muted-foreground">—</span>
                           )}
                           <span className="text-muted-foreground">→</span>
-                          {item.nextChords.map(c => <Kbd key={`next-${c}`}>{formatKeyChordLabel(c)}</Kbd>)}
+                          {item.nextChords.map(c => <ShortcutKeys key={`next-${c}`} keys={formatKeyChordLabel(c)} size="sm" />)}
                         </div>
                       </div>
                     );
@@ -399,7 +399,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
           data-keymap-conflict="true"
         >
           <div className="font-medium text-amber-300">
-            Shortcut conflict for <Kbd>{formatKeyChordLabel(pendingConflict.chord)}</Kbd>
+            Shortcut conflict for <ShortcutKeys keys={formatKeyChordLabel(pendingConflict.chord)} size="sm" />
           </div>
           <div className="text-[11px] text-muted-foreground">
             Already bound in {pendingConflict.conflicts[0].sharedModes.join(', ')} to{' '}
@@ -497,7 +497,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                         Press key… (Esc cancels)
                       </span>
                     ) : chords.length > 0 ? (
-                      chords.map(chord => <Kbd key={chord}>{formatKeyChordLabel(chord)}</Kbd>)
+                      chords.map(chord => <ShortcutKeys key={chord} keys={formatKeyChordLabel(chord)} size="md" />)
                     ) : (
                       <span className="text-[12px] text-[var(--text-2)]">Unbound</span>
                     )}
