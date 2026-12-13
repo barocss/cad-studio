@@ -192,6 +192,60 @@ test('Circle interior hit-test prioritizes selected Circle, Text scales cleanly,
   assert.equal(hitTestSketchShape([arc], [20, 0], 2.0), null, 'clicking empty chord center does not hit open Arc');
 });
 
+test('Exact analytic tight bounding box for >180deg bulging arcs (pos & neg bulges) and Cubic Bézier curves (#341)', () => {
+  // 1. Positive >180° arc (0,0) -> (20,0) with bulge = +2: kernel arcOf gives center [10, -7.5], radius 12.5
+  // Cardinal extrema at left (-2.5, -7.5), bottom (10, -20), right (22.5, -7.5)!
+  const bigPosArc: SketchShape = { kind: 'polygon', points: [[0, 0], [20, 0]], bulges: [2, 0], closed: false };
+  const pb = computeShapeBounds(bigPosArc)!;
+  assert.ok(Math.abs(pb.minX - (-2.5)) < 0.01, `expected minX=-2.5, got ${pb.minX}`);
+  assert.ok(Math.abs(pb.maxX - 22.5) < 0.01, `expected maxX=22.5, got ${pb.maxX}`);
+  assert.ok(Math.abs(pb.minY - (-20)) < 0.01, `expected minY=-20, got ${pb.minY}`);
+  assert.ok(Math.abs(pb.maxY - 0) < 0.01, `expected maxY=0, got ${pb.maxY}`);
+
+  // 2. Negative >180° arc (0,0) -> (20,0) with bulge = -2: mirror upward (center [10, +7.5], radius 12.5)
+  const bigNegArc: SketchShape = { kind: 'polygon', points: [[0, 0], [20, 0]], bulges: [-2, 0], closed: false };
+  const nb = computeShapeBounds(bigNegArc)!;
+  assert.ok(Math.abs(nb.minX - (-2.5)) < 0.01, `expected minX=-2.5, got ${nb.minX}`);
+  assert.ok(Math.abs(nb.maxX - 22.5) < 0.01, `expected maxX=22.5, got ${nb.maxX}`);
+  assert.ok(Math.abs(nb.minY - 0) < 0.01, `expected minY=0, got ${nb.minY}`);
+  assert.ok(Math.abs(nb.maxY - 20) < 0.01, `expected maxY=20, got ${nb.maxY}`);
+
+  // 3. Multi-arc clover/cloud closed polygon:
+  // CCW square (0,0)->(20,0)->(20,20)->(0,20) with bulge = +1 bulges OUTWARD by radius 10 on all 4 sides -> [-10..30, -10..30]!
+  // With bulge = -1 it bulges INWARD -> stays strictly [0..20, 0..20]!
+  const clover: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [20, 0], [20, 20], [0, 20]],
+    bulges: [1, 1, 1, 1],
+    closed: true,
+  };
+  const cb = computeShapeBounds(clover)!;
+  assert.ok(Math.abs(cb.minX - (-10)) < 0.01, `clover minX must be flush at -10, got ${cb.minX}`);
+  assert.ok(Math.abs(cb.maxX - 30) < 0.01, `clover maxX must be flush at 30, got ${cb.maxX}`);
+  assert.ok(Math.abs(cb.minY - (-10)) < 0.01, `clover minY must be flush at -10, got ${cb.minY}`);
+  assert.ok(Math.abs(cb.maxY - 30) < 0.01, `clover maxY must be flush at 30, got ${cb.maxY}`);
+
+  const inwardFlower: SketchShape = {
+    kind: 'polygon',
+    points: [[0, 0], [20, 0], [20, 20], [0, 20]],
+    bulges: [-1, -1, -1, -1],
+    closed: true,
+  };
+  const ib = computeShapeBounds(inwardFlower)!;
+  assert.equal(ib.minX, 0);
+  assert.equal(ib.maxX, 20);
+  assert.equal(ib.minY, 0);
+  assert.equal(ib.maxY, 20);
+
+  // 4. Cubic Bézier arch: P0=(0,0), P1=(0,40), P2=(40,40), P3=(40,0) -> max curve Y at t=0.5 is 30 (strictly tighter than pole Y=40!)
+  const arch: SketchShape = { kind: 'bezier', poles: [[0, 0], [0, 40], [40, 40], [40, 0]] };
+  const bb = computeShapeBounds(arch)!;
+  assert.equal(bb.minX, 0);
+  assert.equal(bb.maxX, 40);
+  assert.equal(bb.minY, 0);
+  assert.ok(Math.abs(bb.maxY - 30) < 0.01, `cubic Bézier arch tight maxY must be 30 (not loose pole hull 40), got ${bb.maxY}`);
+});
+
 test('collectActiveCanvasCornerHandles skips dense smooth curve tessellation vertices (#108)', () => {
   // 16-point smooth circle-like tessellation (> 165° interior angle at each vertex)
   const smoothPts: [number, number][] = Array.from({ length: 24 }, (_, i) => {

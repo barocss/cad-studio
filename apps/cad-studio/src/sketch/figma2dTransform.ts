@@ -1,4 +1,4 @@
-import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, evaluateEquationCurveShape, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 
 /**
  * Pure Figma-Grade 2D Direct-Manipulation Engine for Sketch Mode (Issue #103).
@@ -86,33 +86,74 @@ export interface SmartAlignmentSnapResult {
 
 const TAN_PI_8 = Math.tan(Math.PI / 8);
 
-/** Sample points along a bulged circular arc segment from `a` to `b` (inclusive). */
+const TWO_PI = Math.PI * 2;
+const CARDINAL_ANGLES: readonly number[] = Object.freeze([0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]);
+
+/** Returns true if angle `theta` lies along the directed arc sweep from `start` by `sweep` radians. */
+function angleInArcSweep(theta: number, start: number, sweep: number): boolean {
+  if (Math.abs(sweep) >= TWO_PI - 1e-9) return true;
+  if (sweep >= 0) {
+    const delta = ((theta - start) % TWO_PI + TWO_PI) % TWO_PI;
+    return delta <= sweep + 1e-9;
+  }
+  const delta = ((start - theta) % TWO_PI + TWO_PI) % TWO_PI;
+  return delta <= -sweep + 1e-9;
+}
+
+/** Include exact analytic endpoints + cardinal extrema of a bulged circular arc via kernel `arcOf`. */
+function includeBulgeArcBounds(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  bulge: number,
+  include: (x: number, y: number) => void,
+): void {
+  include(a[0], a[1]);
+  include(b[0], b[1]);
+  if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-5) return;
+  const arc = arcOf([a[0], a[1]], [b[0], b[1]], bulge);
+  if (!arc) return;
+  const { center: [cx, cy], radius: r, start, sweep } = arc;
+  for (const theta of CARDINAL_ANGLES) {
+    if (angleInArcSweep(theta, start, sweep)) {
+      include(cx + r * Math.cos(theta), cy + r * Math.sin(theta));
+    }
+  }
+}
+
+/** Solve exact 1D cubic Bézier derivative extrema roots `t ∈ (0, 1)` for `B'(t) = 0`. */
+function cubicBezierExtremaTs(p0: number, p1: number, p2: number, p3: number): number[] {
+  // B'(t) / 3 = a*t^2 + b*t + c = 0
+  const a = -p0 + 3 * p1 - 3 * p2 + p3;
+  const b = 2 * (p0 - 2 * p1 + p2);
+  const c = p1 - p0;
+  const ts: number[] = [];
+  if (Math.abs(a) < 1e-9) {
+    if (Math.abs(b) > 1e-9) {
+      const t = -c / b;
+      if (t > 1e-7 && t < 1 - 1e-7) ts.push(t);
+    }
+    return ts;
+  }
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return ts;
+  const sqrtD = Math.sqrt(disc);
+  for (const t of [(-b - sqrtD) / (2 * a), (-b + sqrtD) / (2 * a)]) {
+    if (t > 1e-7 && t < 1 - 1e-7) ts.push(t);
+  }
+  return ts;
+}
+
+/** Sample points along a bulged circular arc segment from `a` to `b` (inclusive) using kernel `arcOf`. */
 export function sampleBulgeArcPoints(a: readonly [number, number], b: readonly [number, number], bulge: number, steps = 24): P2[] {
   if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-5) {
     return [[a[0], a[1]], [b[0], b[1]]];
   }
-  const dx = b[0] - a[0];
-  const dy = b[1] - a[1];
-  const chord = Math.hypot(dx, dy);
-  if (chord < EPS) return [[a[0], a[1]], [b[0], b[1]]];
-  const sweep = 4 * Math.atan(bulge);
-  const halfSweep = sweep * 0.5;
-  const sinHalf = Math.sin(halfSweep);
-  if (Math.abs(sinHalf) < 1e-6) return [[a[0], a[1]], [b[0], b[1]]];
-  const radius = chord / (2 * Math.abs(sinHalf));
-  const mx = (a[0] + b[0]) * 0.5;
-  const my = (a[1] + b[1]) * 0.5;
-  const ux = dx / chord;
-  const uy = dy / chord;
-  const nx = -uy;
-  const ny = ux;
-  const offset = (chord * 0.5) / Math.tan(halfSweep);
-  const cx = mx + nx * offset;
-  const cy = my + ny * offset;
-  const a0 = Math.atan2(a[1] - cy, a[0] - cx);
+  const arc = arcOf([a[0], a[1]], [b[0], b[1]], bulge);
+  if (!arc) return [[a[0], a[1]], [b[0], b[1]]];
+  const { center: [cx, cy], radius, start, sweep } = arc;
   const out: P2[] = [];
   for (let i = 0; i <= steps; i++) {
-    const ang = a0 + (sweep * i) / steps;
+    const ang = start + (sweep * i) / steps;
     out.push([cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius]);
   }
   return out;
@@ -232,17 +273,14 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
         if (y > maxY) maxY = y;
       };
       for (const [x, y] of shape.points) include(x, y);
-      // Expand for full circular arc extrema when bulges are present (exact Arc 3-Pt tight bbox — #108)
+      // Exact analytic circular arc cardinal extrema via kernel `arcOf` (100% tangent-flush fit — #341)
       if (shape.bulges) {
         const n = shape.points.length;
         const count = shape.closed ? n : n - 1;
         for (let i = 0; i < count; i++) {
           const b = shape.bulges[i] ?? 0;
-          if (Math.abs(b) < 1e-4) continue;
-          const a = shape.points[i];
-          const c = shape.points[(i + 1) % n];
-          const sampled = sampleBulgeArcPoints(a, c, b, 24);
-          for (const [sx, sy] of sampled) include(sx, sy);
+          if (Math.abs(b) < 1e-5) continue;
+          includeBulgeArcBounds(shape.points[i], shape.points[(i + 1) % n], b, include);
         }
       }
       if (shape.circles) {
@@ -259,11 +297,46 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
       let minY = Infinity;
       let maxX = -Infinity;
       let maxY = -Infinity;
-      for (const [x, y] of shape.poles) {
+      const include = (x: number, y: number) => {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
+      };
+      const poles = shape.poles;
+      if (poles.length === 4) {
+        // Exact cubic Bézier tight curve extrema via B'(t) = 0 (strictly tighter than control-point hull — #341)
+        const [p0, p1, p2, p3] = poles;
+        include(p0[0], p0[1]);
+        include(p3[0], p3[1]);
+        const ts = [
+          ...cubicBezierExtremaTs(p0[0], p1[0], p2[0], p3[0]),
+          ...cubicBezierExtremaTs(p0[1], p1[1], p2[1], p3[1]),
+        ];
+        for (const t of ts) {
+          const pt = sampleBezierPoint(poles, t);
+          include(pt[0], pt[1]);
+        }
+      } else if (poles.length === 3) {
+        // Exact quadratic Bézier tight curve extrema via B'(t) = 0
+        const [p0, p1, p2] = poles;
+        include(p0[0], p0[1]);
+        include(p2[0], p2[1]);
+        for (const axis of [0, 1] as const) {
+          const denom = p0[axis] - 2 * p1[axis] + p2[axis];
+          if (Math.abs(denom) > 1e-9) {
+            const t = (p0[axis] - p1[axis]) / denom;
+            if (t > 1e-7 && t < 1 - 1e-7) {
+              const pt = sampleBezierPoint(poles, t);
+              include(pt[0], pt[1]);
+            }
+          }
+        }
+      } else {
+        for (let s = 0; s <= 32; s++) {
+          const pt = sampleBezierPoint(poles, s / 32);
+          include(pt[0], pt[1]);
+        }
       }
       return Number.isFinite(minX) ? makeBounds(minX, minY, maxX, maxY) : null;
     }
@@ -273,6 +346,13 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
       return makeBounds(shape.at[0], shape.at[1], shape.at[0] + estW, shape.at[1] + estH);
     }
     case 'equation-curve': {
+      const evaluated = evaluateEquationCurveShape(shape, {});
+      if (evaluated.ok && evaluated.result.bounds) {
+        const { min, max } = evaluated.result.bounds;
+        if ([min[0], min[1], max[0], max[1]].every(Number.isFinite)) {
+          return makeBounds(min[0], min[1], max[0], max[1]);
+        }
+      }
       const x0 = shape.xMin ?? -20;
       const x1 = shape.xMax ?? 20;
       return makeBounds(x0, -20, x1, 20);
