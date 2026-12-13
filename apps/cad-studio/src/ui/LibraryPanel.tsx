@@ -25,6 +25,7 @@ import { ConnectorRows } from './ConnectorRows';
 import { FitTables } from './FitTables';
 import { FrameSections } from './FrameSections';
 import { FastenerSizes } from './FastenerSizes';
+import { SupplierCatalogBrowser } from './SupplierCatalogBrowser';
 import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/starterCatalogs';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
@@ -168,6 +169,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         })}
       </section>;
     })}
+    <SupplierCatalogBrowser />
     <Button variant="ghost" asChild><label className="file-button">Add a library file…<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
   </aside>;
 }
