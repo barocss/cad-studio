@@ -5,6 +5,7 @@ import {
   type SketchNode,
   type StudioDoc,
 } from '@barocss/cad-model/doc';
+import { withLook } from '@barocss/cad-model/app';
 import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine';
 import {
   shapeNode,
@@ -70,7 +71,17 @@ export interface CarveBuildResult {
   readonly finalNodeIndex: number;
   readonly body: BodyResult;
   readonly filletApplied: boolean;
+  readonly filletStatus: 'none' | 'applied' | 'fallback';
+  readonly appliedFilletRadius: number;
   readonly filletNote: string | null;
+  readonly upgradedInPlace: boolean;
+  readonly viewCount: 2 | 3;
+  readonly updatedSlots: CarveSlotConfig;
+}
+
+export interface CarveBuildOptions {
+  readonly createNew?: boolean;
+  readonly bodyName?: string;
 }
 
 export interface CarveBuildFailure {
@@ -432,31 +443,202 @@ export function autoAlignCarveSketches(
 }
 
 /**
- * Synthesize a single first-class parametric `carve-views` B-Rep feature (@barocss/cad-model v0.5.1 #3561)
+ * Reconcile persisted Carve panel slot selections against the live `StudioDoc`:
+ * - Strictly enforces orthogonal plane matching (`front-xz`, `side-yz`, `top-xy`) so an `XZ`/`YZ`
+ *   sketch NEVER populates `Top (XY · Optional)`.
+ * - If no `XY` sketch exists, `topSketchIndex` stays strictly `null` (`None · 2-View Carve`).
+ * - Prevents duplicate sketch indices across slots and hydrates from an existing `carve-views` node
+ *   when present.
+ */
+export function reconcileCarveSlots(doc: StudioDoc, prev: CarveSlotConfig | null): CarveSlotConfig {
+  const sketches = listCarvableSketches(doc);
+  const byIdx = new Map(sketches.map(s => [s.nodeIndex, s]));
+  const auto = autoMatchCarveSlots(doc);
+
+  const isValidFor = (idx: number | null | undefined, slot: CarveViewSlotId): idx is number => {
+    if (idx === null || idx === undefined) return false;
+    const info = byIdx.get(idx);
+    if (!info) return false;
+    if (slot === 'top-xy') return info.planeKind === 'top-xy';
+    return info.planeKind === slot || info.planeKind === 'other';
+  };
+
+  // Prefer the latest live unsuppressed `carve-views` feature if no valid user override exists
+  let existingCarve: Extract<StudioDocNode, { kind: 'carve-views' }> | null = null;
+  for (let i = doc.nodes.length - 1; i >= 0; i--) {
+    const n = doc.nodes[i];
+    if (n.kind === 'carve-views' && !n.suppressed) {
+      existingCarve = n;
+      break;
+    }
+  }
+
+  let front: number | null = isValidFor(prev?.frontSketchIndex, 'front-xz') ? prev!.frontSketchIndex : null;
+  let side: number | null = isValidFor(prev?.sideSketchIndex, 'side-yz') ? prev!.sideSketchIndex : null;
+  let top: number | null = isValidFor(prev?.topSketchIndex, 'top-xy') ? prev!.topSketchIndex : null;
+
+  if (existingCarve) {
+    for (const vIdx of existingCarve.views) {
+      const info = byIdx.get(vIdx);
+      if (!info) continue;
+      if (info.planeKind === 'front-xz' && front === null) front = vIdx;
+      else if (info.planeKind === 'side-yz' && side === null) side = vIdx;
+      else if (info.planeKind === 'top-xy' && top === null) top = vIdx;
+    }
+  }
+
+  if (front === null) front = auto.frontSketchIndex;
+  if (side === null && auto.sideSketchIndex !== front) side = auto.sideSketchIndex;
+  if (top === null && auto.topSketchIndex !== front && auto.topSketchIndex !== side) top = auto.topSketchIndex;
+
+  // Enforce strict distinctness across slots
+  if (side !== null && side === front) side = null;
+  if (top !== null && (top === front || top === side)) top = null;
+
+  const prevRadius = prev?.softFilletRadius;
+  const existingRadius = existingCarve && typeof existingCarve.softFilletRadius === 'number'
+    ? existingCarve.softFilletRadius
+    : 0;
+  const softFilletRadius = typeof prevRadius === 'number' && prevRadius > 0
+    ? prevRadius
+    : existingRadius;
+
+  return {
+    frontSketchIndex: front,
+    sideSketchIndex: side,
+    topSketchIndex: top,
+    softFilletRadius,
+  };
+}
+
+/** Find an existing `carve-views` node in `doc` that shares >= 2 views (or matches) `viewIndices`. */
+export function findExistingCarveNodeIndex(doc: StudioDoc, viewIndices: readonly number[]): number {
+  const targetSet = new Set(viewIndices);
+  for (let i = doc.nodes.length - 1; i >= 0; i--) {
+    const n = doc.nodes[i];
+    if (n.kind !== 'carve-views' || n.suppressed) continue;
+    let shared = 0;
+    for (const v of n.views) {
+      if (targetSet.has(v)) shared += 1;
+    }
+    if (shared >= 2 || (n.views.length === targetSet.size && shared === n.views.length)) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+function nodeReferencesIndex(node: StudioDocNode, targetIdx: number): boolean {
+  const checkVal = (val: unknown): boolean => {
+    if (!val || typeof val !== 'object') return false;
+    if (Array.isArray(val)) return val.some(checkVal);
+    const obj = val as Record<string, unknown>;
+    if (typeof obj.node === 'number' && obj.node === targetIdx) return true;
+    return Object.values(obj).some(checkVal);
+  };
+  if (node.kind === 'carve-views' && node.views.includes(targetIdx)) return true;
+  if ('sketch' in node && typeof node.sketch === 'number' && node.sketch === targetIdx) return true;
+  if ('sketches' in node && Array.isArray(node.sketches) && node.sketches.includes(targetIdx)) return true;
+  if ('path' in node && typeof node.path === 'number' && node.path === targetIdx) return true;
+  if ('section' in node && typeof node.section === 'number' && node.section === targetIdx) return true;
+  return checkVal(node);
+}
+
+function shiftNodeIndicesAfterRemoval(node: StudioDocNode, removedIdx: number): StudioDocNode {
+  const shift = (n: number) => (n > removedIdx ? n - 1 : n);
+  const patchRef = (val: unknown): unknown => {
+    if (!val || typeof val !== 'object') return val;
+    if (Array.isArray(val)) return val.map(patchRef);
+    const obj = val as Record<string, unknown>;
+    let changed = false;
+    const next: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === 'node' && typeof v === 'number' && v > removedIdx) {
+        next[k] = v - 1;
+        changed = true;
+      } else {
+        const pv = patchRef(v);
+        if (pv !== v) changed = true;
+        next[k] = pv;
+      }
+    }
+    return changed ? next : val;
+  };
+  const patched = patchRef(node) as StudioDocNode;
+  if (patched.kind === 'carve-views') {
+    return { ...patched, views: patched.views.map(shift) };
+  }
+  if ('sketch' in patched && typeof patched.sketch === 'number' && patched.sketch > removedIdx) {
+    return { ...patched, sketch: patched.sketch - 1 };
+  }
+  if ('sketches' in patched && Array.isArray(patched.sketches)) {
+    return { ...patched, sketches: patched.sketches.map(s => (typeof s === 'number' ? shift(s) : s)) };
+  }
+  return patched;
+}
+
+function uniqueCarveNodeId(nodes: readonly StudioDocNode[], viewCount: 2 | 3, excludeIdx = -1): string {
+  const base = viewCount === 3 ? 'carve_3view' : 'carve_2view';
+  const taken = new Set(
+    nodes
+      .filter((_, i) => i !== excludeIdx)
+      .map(n => n.id)
+      .filter((id): id is string => typeof id === 'string'),
+  );
+  if (!taken.has(base)) return base;
+  for (let k = 2; k < 100; k++) {
+    const candidate = `${base}_${k}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base}_${Date.now()}`;
+}
+
+function bodyVolumeApprox(body: BodyResult): number {
+  if (typeof body.volume === 'number' && Number.isFinite(body.volume) && body.volume > 0) {
+    return body.volume;
+  }
+  const pos = body.mesh.positions;
+  const idx = body.mesh.indices;
+  let vol = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3;
+    const b = idx[i + 1] * 3;
+    const c = idx[i + 2] * 3;
+    const ax = pos[a], ay = pos[a + 1], az = pos[a + 2];
+    const bx = pos[b], by = pos[b + 1], bz = pos[b + 2];
+    const cx = pos[c], cy = pos[c + 1], cz = pos[c + 2];
+    vol += (ax * (by * cz - bz * cy) - ay * (bx * cz - bz * cx) + az * (bx * cy - by * cx)) / 6;
+  }
+  return Math.abs(vol);
+}
+
+/**
+ * Synthesize or upgrade a first-class parametric `carve-views` B-Rep feature
  * for 2–3 directional sketches and verify watertight B-Rep evaluation via `evaluatePart()`.
  */
 export function buildCarveSolidDoc(
   doc: StudioDoc,
   config: CarveSlotConfig,
+  options?: CarveBuildOptions,
 ): CarveBuildResult | CarveBuildFailure {
   const sketches = listCarvableSketches(doc);
   const byIdx = new Map(sketches.map(s => [s.nodeIndex, s]));
 
-  const slots: { readonly slotLabel: string; readonly info: CarvableSketchInfo }[] = [];
+  const slots: { readonly slotId: CarveViewSlotId; readonly slotLabel: string; readonly info: CarvableSketchInfo }[] = [];
   if (config.frontSketchIndex !== null) {
     const info = byIdx.get(config.frontSketchIndex);
-    if (info) slots.push({ slotLabel: 'Front', info });
+    if (info) slots.push({ slotId: 'front-xz', slotLabel: 'Front', info });
   }
   if (config.sideSketchIndex !== null) {
     const info = byIdx.get(config.sideSketchIndex);
     if (info && !slots.some(s => s.info.nodeIndex === info.nodeIndex)) {
-      slots.push({ slotLabel: 'Side', info });
+      slots.push({ slotId: 'side-yz', slotLabel: 'Side', info });
     }
   }
   if (config.topSketchIndex !== null) {
     const info = byIdx.get(config.topSketchIndex);
     if (info && !slots.some(s => s.info.nodeIndex === info.nodeIndex)) {
-      slots.push({ slotLabel: 'Top', info });
+      slots.push({ slotId: 'top-xy', slotLabel: 'Top', info });
     }
   }
 
@@ -476,107 +658,150 @@ export function buildCarveSolidDoc(
     };
   }
 
-  // Replace any trailing prior Carve node/chain built from the same slot signature so re-clicking
-  // `Carve 2/3-View Solid` updates in-place instead of appending duplicate bodies (#117).
-  const slotSig = slots
-    .map(s => s.info.nodeIndex)
-    .sort((a, b) => a - b)
-    .join('_');
-  const carvePrefix = `carve_${slotSig}_`;
-  let baseNodes = doc.nodes;
-  let trimStart = baseNodes.length;
-  while (trimStart > 0) {
-    const candidate = baseNodes[trimStart - 1];
-    const id = candidate?.id ?? '';
-    if (id.startsWith(carvePrefix)) {
-      trimStart -= 1;
-      continue;
-    }
-    break;
-  }
-  if (trimStart < baseNodes.length) {
-    baseNodes = baseNodes.slice(0, trimStart);
-  } else {
-    // Also detect legacy untagged trailing carve chains referencing the exact same slot sketch indices
-    const slotSet = new Set(slots.map(s => s.info.nodeIndex));
-    let idx = baseNodes.length - 1;
-    if (idx >= 0 && baseNodes[idx]?.kind === 'fillet') idx -= 1;
-    let isectCount = 0;
-    while (idx >= 0 && baseNodes[idx]?.kind === 'intersect') {
-      isectCount += 1;
-      idx -= 1;
-    }
-    const matchedExtrudeSketches = new Set<number>();
-    while (idx >= 0 && baseNodes[idx]?.kind === 'extrude') {
-      const skIdx = (baseNodes[idx] as Extract<StudioDocNode, { kind: 'extrude' }>).sketch;
-      if (typeof skIdx === 'number' && slotSet.has(skIdx)) {
-        matchedExtrudeSketches.add(skIdx);
-        idx -= 1;
-      } else {
-        break;
+  const viewCount: 2 | 3 = slots.length >= 3 ? 3 : 2;
+  const rawViewIndices = slots.map(({ info }) => info.nodeIndex);
+  const radius = round2(Math.max(0, Math.min(5, config.softFilletRadius || 0)));
+  const wantFillet = radius >= 0.05;
+  const displayName = options?.bodyName ?? (viewCount === 3 ? 'Carve 3-View' : 'Carve 2-View');
+
+  // Determine whether to upgrade an existing `carve-views` node in-place instead of appending a duplicate body (#173).
+  const existingIdx = options?.createNew ? -1 : findExistingCarveNodeIndex(doc, rawViewIndices);
+  let upgradedInPlace = false;
+  let targetDoc: StudioDoc = doc;
+  let viewIndices: number[] = [...rawViewIndices];
+  let carvedNodeIndex = doc.nodes.length;
+  let replaceMode: 'append' | 'inplace' = 'append';
+  let staleCarveKey: string | null = null;
+
+  if (existingIdx >= 0) {
+    const maxViewIdx = Math.max(...rawViewIndices);
+    const oldNode = doc.nodes[existingIdx];
+    staleCarveKey = oldNode?.id ?? `b${existingIdx}`;
+    if (maxViewIdx < existingIdx) {
+      // All referenced sketches precede the existing carve node — update strictly in-place!
+      replaceMode = 'inplace';
+      carvedNodeIndex = existingIdx;
+      upgradedInPlace = true;
+    } else {
+      // A newer sketch (e.g. Top XY) was added AFTER the existing 2-view carve node.
+      // Remove the superseded carve node (if nothing downstream depends on it) and place the upgraded
+      // 3-view carve node cleanly at the end so there is still only ONE carved body!
+      const hasDependents = doc.nodes.slice(existingIdx + 1).some(n => nodeReferencesIndex(n, existingIdx));
+      if (!hasDependents) {
+        const compactedNodes = doc.nodes
+          .filter((_, i) => i !== existingIdx)
+          .map((n, newIdx) => (newIdx >= existingIdx ? shiftNodeIndicesAfterRemoval(n, existingIdx) : n));
+        targetDoc = { ...doc, nodes: compactedNodes };
+        viewIndices = rawViewIndices.map(v => (v > existingIdx ? v - 1 : v));
+        carvedNodeIndex = compactedNodes.length;
+        replaceMode = 'append';
+        upgradedInPlace = true;
       }
     }
-    if (isectCount >= 1 && matchedExtrudeSketches.size === slotSet.size) {
-      baseNodes = baseNodes.slice(0, idx + 1);
-    }
   }
 
-  const nextBaseDoc: StudioDoc = baseNodes === doc.nodes ? doc : { ...doc, nodes: baseNodes };
-  const viewIndices = slots.map(({ info }) => info.nodeIndex);
-  const radius = round2(Math.max(0, Math.min(5, config.softFilletRadius || 0)));
+  const nodeId = uniqueCarveNodeId(
+    targetDoc.nodes,
+    viewCount,
+    replaceMode === 'inplace' ? carvedNodeIndex : -1,
+  );
 
-  // Native parametric `carve-views` node (@barocss/cad-model v0.5.1 #3561):
-  // Single first-class B-Rep feature replacing manual extrude + intersect + fillet chains!
-  const carvedNodeIndex = nextBaseDoc.nodes.length;
-  const wantFillet = radius >= 0.05;
-  if (wantFillet) {
-    const filletedDoc = withNode(nextBaseDoc, {
-      id: `${carvePrefix}views`,
+  const materializeDoc = (softFilletRadius?: number): StudioDoc => {
+    const carveNode: StudioDocNode = {
+      id: nodeId,
       kind: 'carve-views',
       views: viewIndices,
-      softFilletRadius: radius,
-    });
-    const evF = evaluatePart(filletedDoc, 0);
-    if (evF.ok && evF.bodies.length > 0) {
-      return {
-        ok: true,
-        doc: filletedDoc,
-        carvedNodeIndex,
-        finalNodeIndex: carvedNodeIndex,
-        body: evF.bodies[evF.bodies.length - 1],
-        filletApplied: true,
-        filletNote: `Soft-Carve rounded ridge edges at R${radius} mm`,
-      };
+      ...(softFilletRadius !== undefined ? { softFilletRadius } : {}),
+    };
+    if (replaceMode === 'inplace') {
+      const nextNodes = [...targetDoc.nodes];
+      nextNodes[carvedNodeIndex] = carveNode;
+      return { ...targetDoc, nodes: nextNodes };
     }
-  }
+    return withNode(targetDoc, carveNode);
+  };
 
-  const nextDoc = withNode(nextBaseDoc, {
-    id: `${carvePrefix}views`,
-    kind: 'carve-views',
-    views: viewIndices,
-  });
+  const attachCleanBodyName = (builtDoc: StudioDoc, body: BodyResult): StudioDoc => {
+    let cleaned = builtDoc;
+    if (staleCarveKey && staleCarveKey !== body.key && cleaned.bodies?.[staleCarveKey]) {
+      const nextBodies = { ...cleaned.bodies };
+      delete nextBodies[staleCarveKey];
+      cleaned = { ...cleaned, bodies: nextBodies };
+    }
+    return withLook(cleaned, body, { name: displayName });
+  };
 
-  const baseEval = evaluatePart(nextDoc, 0);
-  if (!baseEval.ok || baseEval.bodies.length === 0) {
+  const updatedSlots: CarveSlotConfig = {
+    frontSketchIndex: slots.find(s => s.slotId === 'front-xz')
+      ? viewIndices[slots.findIndex(s => s.slotId === 'front-xz')]
+      : null,
+    sideSketchIndex: slots.find(s => s.slotId === 'side-yz')
+      ? viewIndices[slots.findIndex(s => s.slotId === 'side-yz')]
+      : null,
+    topSketchIndex: slots.find(s => s.slotId === 'top-xy')
+      ? viewIndices[slots.findIndex(s => s.slotId === 'top-xy')]
+      : null,
+    softFilletRadius: radius,
+  };
+
+  // Always evaluate the crisp carved solid first so Soft-Fillet feedback is 100% honest (never claims
+  // ridge rounding succeeded if geometry/volume/face-count did not actually change!).
+  const crispDoc = materializeDoc(undefined);
+  const crispEval = evaluatePart(crispDoc, 0);
+  if (!crispEval.ok || crispEval.bodies.length === 0) {
     return {
       ok: false,
-      reason: !baseEval.ok
-        ? (baseEval.error.detail || baseEval.error.title || 'Directional sketches could not intersect into a valid solid.')
+      reason: !crispEval.ok
+        ? (crispEval.error.detail || crispEval.error.title || 'Directional sketches could not intersect into a valid solid.')
         : 'Carve intersection produced an empty solid. Ensure both directional profiles overlap.',
     };
   }
+  const crispBody = crispEval.bodies.find(b => b.ref?.node === carvedNodeIndex) ?? crispEval.bodies[crispEval.bodies.length - 1];
+  const crispVol = bodyVolumeApprox(crispBody);
+  const crispFaces = crispBody.mesh.faces.length;
 
-  const baseBody = baseEval.bodies[baseEval.bodies.length - 1];
+  if (wantFillet) {
+    const filletedDoc = materializeDoc(radius);
+    const evF = evaluatePart(filletedDoc, 0);
+    if (evF.ok && evF.bodies.length > 0) {
+      const filletBody = evF.bodies.find(b => b.ref?.node === carvedNodeIndex) ?? evF.bodies[evF.bodies.length - 1];
+      const filletVol = bodyVolumeApprox(filletBody);
+      const filletFaces = filletBody.mesh.faces.length;
+      const actuallyFilleted = Math.abs(filletVol - crispVol) > 1e-2 || filletFaces > crispFaces;
+      if (actuallyFilleted) {
+        return {
+          ok: true,
+          doc: attachCleanBodyName(filletedDoc, filletBody),
+          carvedNodeIndex,
+          finalNodeIndex: carvedNodeIndex,
+          body: filletBody,
+          filletApplied: true,
+          filletStatus: 'applied',
+          appliedFilletRadius: radius,
+          filletNote: `Soft-Carve rounded ridge edges at R${radius} mm`,
+          upgradedInPlace,
+          viewCount,
+          updatedSlots,
+        };
+      }
+    }
+  }
+
   return {
     ok: true,
-    doc: nextDoc,
+    doc: attachCleanBodyName(crispDoc, crispBody),
     carvedNodeIndex,
     finalNodeIndex: carvedNodeIndex,
-    body: baseBody,
+    body: crispBody,
     filletApplied: false,
+    filletStatus: wantFillet ? 'fallback' : 'none',
+    appliedFilletRadius: 0,
     filletNote: wantFillet
       ? `Soft-Carve R${radius} mm exceeded local ridge clearance — kept crisp carved solid (try smaller R).`
       : null,
+    upgradedInPlace,
+    viewCount,
+    updatedSlots,
   };
 }
 

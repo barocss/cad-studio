@@ -11,12 +11,14 @@ import {
   CARVE_SLOT_META,
   CARVE_STARTER_PRESETS,
   checkCarveViewOverlap,
+  findExistingCarveNodeIndex,
   listCarvableSketches,
   type CarvePresetId,
   type CarveSlotConfig,
   type CarveViewSlotId,
 } from '../app/carveSolidModel';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface CarveViewsPanelProps {
   readonly doc: StudioDoc;
@@ -32,12 +34,29 @@ export interface CarveViewsPanelProps {
 const SOFT_FILLET_CHIPS: readonly number[] = Object.freeze([0, 0.8, 1.5, 2.5]);
 const SLOT_ORDER: readonly CarveViewSlotId[] = Object.freeze(['front-xz', 'side-yz', 'top-xy']);
 
+const SLOT_I18N: Readonly<Record<CarveViewSlotId, { readonly label: StudioI18nKey; readonly short: StudioI18nKey }>> = Object.freeze({
+  'front-xz': Object.freeze({ label: 'carve.slotFront', short: 'carve.shortFront' }),
+  'side-yz': Object.freeze({ label: 'carve.slotSide', short: 'carve.shortSide' }),
+  'top-xy': Object.freeze({ label: 'carve.slotTop', short: 'carve.shortTop' }),
+});
+
+const PRESET_I18N: Readonly<Record<CarvePresetId, {
+  readonly title: StudioI18nKey;
+  readonly badge: StudioI18nKey;
+  readonly sub: StudioI18nKey;
+}>> = Object.freeze({
+  'concept-car': Object.freeze({ title: 'carve.presetCarTitle', badge: 'carve.presetCarBadge', sub: 'carve.presetCarSub' }),
+  'ergonomic-mouse': Object.freeze({ title: 'carve.presetMouseTitle', badge: 'carve.presetMouseBadge', sub: 'carve.presetMouseSub' }),
+  'sculpted-chess': Object.freeze({ title: 'carve.presetEmblemTitle', badge: 'carve.presetEmblemBadge', sub: 'carve.presetEmblemSub' }),
+});
+
 /**
- * Interactive Multi-View Silhouette Carving Panel (`Carve Solid / 다방향 조각`, Issue #115):
+ * Interactive Multi-View Silhouette Carving Panel (`Carve Solid / 다방향 조각`, Issues #115 & #173):
  * - 3 Directional Slots (`Front XZ`, `Side YZ`, optional `Top XY`) with 1-click `+ Sketch` & `Edit`
- * - Automatic shared-axis overlap check & 1-click `Auto-Align Centers`
- * - Soft-Carve Edge Rounding (`Fillet R`, 0–5 mm)
- * - 1-Click Starter Presets (`Concept Car`, `Ergonomic Mouse`, `Sculpted Emblem`)
+ * - In-place `2-View → 3-View` & Soft-Fillet upgrade (no duplicate `BODIES 2`) + optional `+ New Carve`
+ * - Clean human-readable body names (`Carve 2-View` / `Carve 3-View`, localized)
+ * - Honest Soft-Carve Edge Rounding feedback (decimal `R`, 0–5 mm)
+ * - 100% EN/KO JSON i18n
  */
 export function CarveViewsPanel({
   doc,
@@ -74,38 +93,60 @@ export function CarveViewsPanel({
     }
   };
 
-  const assignedCount =
-    (slots.frontSketchIndex !== null ? 1 : 0) +
-    (slots.sideSketchIndex !== null ? 1 : 0) +
-    (slots.topSketchIndex !== null ? 1 : 0);
+  const assignedIndices = useMemo(() => {
+    const out: number[] = [];
+    if (slots.frontSketchIndex !== null) out.push(slots.frontSketchIndex);
+    if (slots.sideSketchIndex !== null && !out.includes(slots.sideSketchIndex)) out.push(slots.sideSketchIndex);
+    if (slots.topSketchIndex !== null && !out.includes(slots.topSketchIndex)) out.push(slots.topSketchIndex);
+    return out;
+  }, [slots.frontSketchIndex, slots.sideSketchIndex, slots.topSketchIndex]);
+
+  const assignedCount = assignedIndices.length;
+  const existingCarveIdx = useMemo(
+    () => (assignedCount >= 2 ? findExistingCarveNodeIndex(doc, assignedIndices) : -1),
+    [doc, assignedCount, assignedIndices],
+  );
+  const willUpgradeInPlace = existingCarveIdx >= 0;
 
   const handleAutoAlign = () => {
     const res = autoAlignCarveSketches(doc, slots);
     if (res.alignedCount === 0) {
-      setStatusMsg('Directional sketches are already centered.');
+      setStatusMsg(t('carve.alreadyCentered'));
       return;
     }
     if (onCommitDoc(res.doc)) {
       setErrorMsg(null);
-      setStatusMsg(`Aligned ${res.alignedCount} directional sketch center${res.alignedCount === 1 ? '' : 's'}.`);
-      onNotify('Auto-Aligned Carve Views', `Centered ${res.alignedCount} sketch plane${res.alignedCount === 1 ? '' : 's'} on shared axes`);
+      setStatusMsg(t('carve.alignedStatus', { count: res.alignedCount }));
+      onNotify(
+        t('carve.alignedToastTitle'),
+        t('carve.alignedToastHint', { count: res.alignedCount }),
+      );
     }
   };
 
-  const handleCarveApply = () => {
+  const runCarveBuild = (createNew: boolean) => {
     setErrorMsg(null);
-    const res = buildCarveSolidDoc(doc, slots);
+    const bodyName = assignedCount >= 3 ? t('carve.bodyName3') : t('carve.bodyName2');
+    const res = buildCarveSolidDoc(doc, slots, { createNew, bodyName });
     if (!res.ok) {
       setErrorMsg(res.reason);
       return;
     }
     if (onCommitDoc(res.doc)) {
+      onChangeSlots(res.updatedSlots);
       const volCm3 = ((res.body.volume ?? 0) / 1000).toFixed(2);
-      const msg = res.filletNote
-        ? `Carved solid (${volCm3} cm³) · ${res.filletNote}`
-        : `Carved parametric solid (${volCm3} cm³) — edit any source sketch to update live`;
+      const msg = res.filletStatus === 'applied'
+        ? t('carve.statusFilletApplied', { r: res.appliedFilletRadius, vol: volCm3 })
+        : res.filletStatus === 'fallback'
+          ? t('carve.statusFilletFallback', { r: slots.softFilletRadius, vol: volCm3 })
+          : res.upgradedInPlace
+            ? t('carve.statusUpdatedCrisp', { name: bodyName, vol: volCm3 })
+            : t('carve.statusCrisp', { vol: volCm3 });
       setStatusMsg(msg);
-      onNotify('Carved 3D Solid', msg);
+      onNotify(
+        res.upgradedInPlace ? t('carve.toastUpdatedTitle') : t('carve.toastCarvedTitle'),
+        msg,
+      );
     }
   };
 
@@ -117,36 +158,46 @@ export function CarveViewsPanel({
       if (onCommitDoc(built.doc)) {
         onChangeSlots(built.config);
         const volCm3 = ((built.result.body.volume ?? 0) / 1000).toFixed(2);
-        const msg = `${preset?.title ?? presetId} carved (${volCm3} cm³) — click Edit on any view to sculpt live!`;
+        const pKeys = PRESET_I18N[presetId];
+        const title = t(pKeys.title);
+        const badge = t(pKeys.badge);
+        const msg = t('carve.presetLoadedStatus', { title, vol: volCm3 });
         setStatusMsg(msg);
-        onNotify(`Loaded ${preset?.title ?? presetId}`, `${preset?.badge ?? ''} · ${volCm3} cm³ real B-Rep solid`);
+        onNotify(
+          t('carve.presetLoadedTitle', { title }),
+          t('carve.presetLoadedHint', { badge, vol: volCm3 }),
+        );
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Could not build starter preset.');
+      setErrorMsg(err instanceof Error ? err.message : t('carve.presetError'));
     }
   };
+
+  const primaryLabel = willUpgradeInPlace
+    ? (assignedCount === 3 ? t('carve.update3View') : t('carve.update2View'))
+    : (assignedCount === 3 ? t('carve.apply3View') : t('carve.apply2View'));
 
   return (
     <section
       className="flex flex-col gap-3 p-3 text-xs"
-      aria-label="Carve Solid multi-view sculpting"
+      aria-label={t('carve.panelAria')}
       data-carve-views-panel="true"
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
         <div className="flex items-center gap-1.5">
           <span className="font-semibold tracking-wide text-foreground">
-            {t('cmd.carve').toUpperCase()} SOLID
+            {t('carve.panelTitle')}
           </span>
           <Badge variant="secondary" className="text-[10px]">
-            2/3-View
+            {t('carve.badgeViews')}
           </Badge>
         </div>
         <Button
           type="button"
           size="xs"
           variant="ghost"
-          aria-label="Close Carve Solid panel"
+          aria-label={t('carve.closeAria')}
           onClick={onClose}
         >
           ×
@@ -154,13 +205,16 @@ export function CarveViewsPanel({
       </div>
 
       <p className="text-[11px] leading-snug text-muted-foreground">
-        Intersect 2 or 3 orthogonal 2D silhouettes (<strong className="text-foreground">Front XZ ∩ Side YZ ∩ Top XY</strong>) into a live parametric B-Rep solid.
+        <strong className="text-foreground">{t('carve.formula')}</strong> — {t('carve.description')}
       </p>
 
       {/* 3 Directional View Slots */}
-      <div className="flex flex-col gap-2" role="group" aria-label="Directional sketch slots">
+      <div className="flex flex-col gap-2" role="group" aria-label={t('carve.slotsAria')}>
         {SLOT_ORDER.map(slotId => {
           const meta = CARVE_SLOT_META[slotId];
+          const slotKeys = SLOT_I18N[slotId];
+          const slotLabel = t(slotKeys.label);
+          const slotShort = t(slotKeys.short);
           const selectedIdx = getSlotIndex(slotId);
           return (
             <div
@@ -169,7 +223,7 @@ export function CarveViewsPanel({
               data-carve-slot={slotId}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-medium text-foreground">{meta.label}</span>
+                <span className="text-[11px] font-medium text-foreground">{slotLabel}</span>
                 <div className="flex items-center gap-1">
                   {selectedIdx !== null && (
                     <Button
@@ -180,7 +234,7 @@ export function CarveViewsPanel({
                       data-carve-edit-slot={slotId}
                       onClick={() => onEditSketchNode(selectedIdx)}
                     >
-                      Edit
+                      {t('carve.editBtn')}
                     </Button>
                   )}
                   <Button
@@ -191,12 +245,12 @@ export function CarveViewsPanel({
                     data-carve-new-sketch={slotId}
                     onClick={() => onStartSketchOnPlane(slotId)}
                   >
-                    + Sketch {meta.shortLabel}
+                    {t('carve.newSketchBtn', { plane: slotShort })}
                   </Button>
                 </div>
               </div>
               <NativeSelect
-                aria-label={`${meta.label} sketch`}
+                aria-label={slotLabel}
                 value={selectedIdx === null ? '' : String(selectedIdx)}
                 onChange={e => {
                   const raw = e.target.value;
@@ -204,7 +258,7 @@ export function CarveViewsPanel({
                 }}
               >
                 <option value="">
-                  {meta.optional ? 'None (2-View Carve)' : 'Select closed sketch…'}
+                  {meta.optional ? t('carve.noneOptional') : t('carve.selectSketch')}
                 </option>
                 {carvableSketches.map(sk => (
                   <option key={sk.nodeIndex} value={String(sk.nodeIndex)}>
@@ -224,7 +278,9 @@ export function CarveViewsPanel({
           role="alert"
           data-carve-overlap-warning="true"
         >
-          <div className="font-medium text-amber-300">Views do not overlap on {overlapIssues[0].axis}</div>
+          <div className="font-medium text-amber-300">
+            {t('carve.overlapTitle', { axis: overlapIssues[0].axis })}
+          </div>
           <div className="text-muted-foreground">{overlapIssues[0].message}</div>
           <Button
             type="button"
@@ -234,7 +290,7 @@ export function CarveViewsPanel({
             data-carve-auto-align="true"
             onClick={handleAutoAlign}
           >
-            Auto-Align View Centers
+            {t('carve.autoAlignBtn')}
           </Button>
         </div>
       ) : assignedCount >= 2 ? (
@@ -242,7 +298,7 @@ export function CarveViewsPanel({
           className="flex items-center justify-between rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] text-emerald-300"
           data-carve-overlap-ok="true"
         >
-          <span>✓ Directional silhouettes aligned</span>
+          <span>{t('carve.alignedOk')}</span>
           <Button
             type="button"
             size="xs"
@@ -251,7 +307,7 @@ export function CarveViewsPanel({
             data-carve-auto-align="true"
             onClick={handleAutoAlign}
           >
-            Center
+            {t('carve.centerBtn')}
           </Button>
         </div>
       ) : null}
@@ -259,13 +315,13 @@ export function CarveViewsPanel({
       {/* Soft-Carve Edge Rounding (Fillet R, 0–5 mm) */}
       <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-muted/20 p-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] font-medium text-foreground">Soft-Carve Fillet R (mm)</span>
+          <span className="text-[11px] font-medium text-foreground">{t('carve.softFilletLabel')}</span>
           <Input
             type="number"
             min={0}
             max={5}
-            step={0.2}
-            aria-label="Soft-Carve Fillet Radius"
+            step={0.1}
+            aria-label={t('carve.softFilletAria')}
             className="h-6 w-20 text-right font-mono text-[11px]"
             value={String(slots.softFilletRadius)}
             onChange={e => {
@@ -285,24 +341,39 @@ export function CarveViewsPanel({
               className="h-6 text-[10px]"
               onClick={() => onChangeSlots({ ...slots, softFilletRadius: r })}
             >
-              {r === 0 ? 'Crisp' : `R${r}`}
+              {r === 0 ? t('carve.crispChip') : `R${r}`}
             </Button>
           ))}
         </div>
       </div>
 
-      {/* Primary Action */}
-      <Button
-        type="button"
-        size="sm"
-        variant="default"
-        className="w-full font-medium"
-        disabled={assignedCount < 2}
-        data-carve-apply="true"
-        onClick={handleCarveApply}
-      >
-        {assignedCount === 3 ? 'Carve 3-View Solid' : 'Carve 2-View Solid'}
-      </Button>
+      {/* Primary Action (+ optional New Carve when upgrading in-place) */}
+      <div className="flex items-center gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant="default"
+          className="flex-1 font-medium"
+          disabled={assignedCount < 2}
+          data-carve-apply="true"
+          onClick={() => runCarveBuild(false)}
+        >
+          {primaryLabel}
+        </Button>
+        {willUpgradeInPlace && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="shrink-0 text-[11px]"
+            disabled={assignedCount < 2}
+            data-carve-new-body="true"
+            onClick={() => runCarveBuild(true)}
+          >
+            {t('carve.newCarveBtn')}
+          </Button>
+        )}
+      </div>
 
       {errorMsg && (
         <div className="rounded-md border border-destructive/45 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive" role="alert">
@@ -318,28 +389,31 @@ export function CarveViewsPanel({
       {/* 1-Click Starter Carve Presets */}
       <div className="flex flex-col gap-1.5 border-t border-border/70 pt-2.5">
         <div className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          1-Click Starter Carve Presets
+          {t('carve.presetsHeading')}
         </div>
         <div className="flex flex-col gap-1.5">
-          {CARVE_STARTER_PRESETS.map(preset => (
-            <Button
-              key={preset.id}
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-auto flex-col items-start gap-0.5 px-2.5 py-2 text-left"
-              data-carve-preset={preset.id}
-              onClick={() => handleLoadPreset(preset.id)}
-            >
-              <div className="flex w-full items-center justify-between gap-2">
-                <span className="text-xs font-medium text-foreground">{preset.title}</span>
-                <Badge variant="secondary" className="text-[9px]">
-                  {preset.badge}
-                </Badge>
-              </div>
-              <span className="text-[10px] font-normal text-muted-foreground">{preset.subtitle}</span>
-            </Button>
-          ))}
+          {CARVE_STARTER_PRESETS.map(preset => {
+            const pKeys = PRESET_I18N[preset.id];
+            return (
+              <Button
+                key={preset.id}
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-auto flex-col items-start gap-0.5 px-2.5 py-2 text-left"
+                data-carve-preset={preset.id}
+                onClick={() => handleLoadPreset(preset.id)}
+              >
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-foreground">{t(pKeys.title)}</span>
+                  <Badge variant="secondary" className="text-[9px]">
+                    {t(pKeys.badge)}
+                  </Badge>
+                </div>
+                <span className="text-[10px] font-normal text-muted-foreground">{t(pKeys.sub)}</span>
+              </Button>
+            );
+          })}
         </div>
       </div>
     </section>
