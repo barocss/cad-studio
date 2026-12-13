@@ -392,6 +392,24 @@ export function arbitrateStudioKeyEvent(
     if (isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Issue #154: When focus sits on a non-text row/button inside the Left Model Tree
+    // (`data-focus-scope="model-tree"` — rename <input> is already isolated by Layer 0 above!),
+    // allow Delete / Backspace to dispatch `model.deleteSelection` cleanly with Cmd+Z Undo.
+    if (
+      scope === 'model-tree'
+      && ctx.mode === 'modeling'
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && (
+        event.key === 'Delete'
+        || event.key === 'Backspace'
+        || event.code === 'Delete'
+        || event.code === 'Backspace'
+      )
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Issue #72 Bug #5: In Sketch mode, clicking a Dock chip/button (e.g. Paint Bucket or Boolean)
     // must not swallow unmodified canvas-first shortcuts (`E` Extrude, `B` Paint Bucket, `P` Pen).
     // Text inputs, sliders, selects, and IME composition remain strictly isolated.
