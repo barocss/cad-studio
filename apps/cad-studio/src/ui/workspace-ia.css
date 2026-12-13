@@ -784,6 +784,15 @@
   );
 }
 
+/* Keep top-left toasts cleanly below the 1-Up / 2-Up / 4-Up Quad pill with 0px overlap (#109). */
+.studio.ia-3panel:has(.quad-viewport-toolbar) .toast-stack {
+  top: max(
+    calc(var(--chrome-top, 166px) + 48px),
+    calc(var(--in-place-status-bottom, 0px) + 8px)
+  );
+  z-index: 10;
+}
+
 .studio.ia-3panel .toast-stack > .toast {
   top: auto;
 }

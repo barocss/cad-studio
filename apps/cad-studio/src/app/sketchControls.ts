@@ -90,7 +90,7 @@ export const TOOLS: { tool: SketchTool; key: string; label: string; icon: string
   { tool: 'arc', key: 'A', label: 'Arc', icon: 'cad-sk-arc', hint: 'Click the arc end, move to bend it, click to place · L back to lines' },
   { tool: 'carc', key: 'Q', label: 'Centre arc', icon: 'cad-sk-carc', hint: 'Click the centre, then the start (the radius), then turn to the end and click · it joins lines that meet its ends' },
   { tool: 'ellipse', key: 'I', label: 'Ellipse', icon: 'cad-sk-ellipse', hint: 'Click the centre, the end of the first axis, then a point that sets the other semi-axis · kept as tangent arcs; Make curves keeps it exact' },
-  { tool: 'slot', key: 'O', label: 'Slot', icon: 'cad-sk-slot', hint: 'Click both centres, then the width' },
+  { tool: 'slot', key: 'Shift+O', label: 'Slot', icon: 'cad-sk-slot', hint: 'Click both centres, then the width' },
   { tool: 'spline', key: 'P', label: 'Spline', icon: 'cad-sk-spline', hint: 'Click points the curve runs smoothly through · click the first point to close it · it is kept as tangent arcs' },
   { tool: 'bezier', key: 'Shift+B', label: 'Bézier', icon: 'cad-sk-bezier', hint: 'Click control points: three make a quadratic, a fourth a cubic; Pen (P) also draws live Bézier curves' },
   { tool: 'equation-curve', key: 'U', label: 'Equation curve', icon: 'cad-sk-equation', hint: 'Parametric x(t), y(t) or explicit y = f(x) equations in the Sketch panel · supports trig, hyperbolic functions, and parameters' },

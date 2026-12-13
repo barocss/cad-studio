@@ -242,7 +242,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onToggleConstruction: () => void;
     readonly onClearProfile: () => void;
     readonly onCycleSnapStep: () => void;
-    readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null) => void;
+    readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+    readonly onCommitSketchHistory?: (before: SketchState, after: SketchState) => void;
     readonly onNotify?: (title: string, hint?: string) => void;
   };
   /** A box drawn dashed round what is picked (or the part), with its size. */
@@ -2034,6 +2035,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onClearProfile={props.canvasVectorNetwork.onClearProfile}
           onCycleSnapStep={props.canvasVectorNetwork.onCycleSnapStep}
           onUpdateSketch={props.canvasVectorNetwork.onUpdateSketch}
+          onCommitSketchHistory={props.canvasVectorNetwork.onCommitSketchHistory}
           onNotify={props.canvasVectorNetwork.onNotify}
           width={w}
           height={h}

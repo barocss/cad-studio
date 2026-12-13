@@ -4,6 +4,7 @@ import { setBlobStore } from '@barocss/cad-model/engine/blobs';
 import { boundsOf } from '@barocss/cad-model/engine/bounds';
 import { fmt, prefixDoc } from '@barocss/cad-model/engine/doc';
 import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { planeLabel } from '@barocss/cad-model/sketch/plane';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
@@ -326,6 +327,36 @@ function StudioShell() {
     }
   }, [sketch, browserOpen, setBrowserOpen]);
 
+  const sketchLiveRef = useRef<SketchState | null>(sketch);
+  sketchLiveRef.current = sketch;
+
+  const commitSketchHistory = useCallback((before: SketchState, after: SketchState) => {
+    if (!before || !after || before === after) return;
+    if (before.shape === after.shape && before.done === after.done) return;
+    sketchSession.recordSketchDraft(before, after);
+  }, [sketchSession]);
+
+  const updateSketchWithHistory = useCallback(
+    (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => {
+      const prev = sketchLiveRef.current;
+      const next = updater(prev);
+      if (!next || next === prev) {
+        if (next !== prev) {
+          sketchLiveRef.current = next;
+          setSketch(next);
+        }
+        return;
+      }
+      sketchLiveRef.current = next;
+      sketchSession.liveShape.current = next.shape;
+      if (prev && !opts?.transient) {
+        sketchSession.recordSketchDraft(prev, next);
+      }
+      setSketch(next);
+    },
+    [setSketch, sketchSession],
+  );
+
   const canvasVectorNetworkProps = useMemo(() => ({
     activeMode: canvasVectorMode,
     snapStep,
@@ -339,9 +370,10 @@ function StudioShell() {
     onToggleConstruction: toggleSketchConstruction,
     onClearProfile: handleClearSketchProfile,
     onCycleSnapStep: cycleSnapStep,
-    onUpdateSketch: setSketch,
+    onUpdateSketch: updateSketchWithHistory,
+    onCommitSketchHistory: commitSketchHistory,
     onNotify: notifyCanvasVectorNetwork,
-  }), [canvasVectorMode, cycleSnapStep, figmaSelectedShapeIndices, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, setSketch, sketchSymmetryAxis, snapStep, toggleSketchConstruction, triggerSketchTraceImage]);
+  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, figmaSelectedShapeIndices, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1118,6 +1150,7 @@ function StudioShell() {
             showSecondaryTools={!showDockTabs}
             figmaSketchSelection={figmaSelectedShapeIndices}
             onChangeFigmaSketchSelection={setFigmaSelectedShapeIndices}
+            onUpdateFigmaSketch={updateSketchWithHistory}
             onFigmaSketchNotify={notifyCanvasVectorNetwork}
           />
         ) : activeDockTab === 'display' ? (

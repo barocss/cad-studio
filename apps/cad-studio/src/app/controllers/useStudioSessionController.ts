@@ -1015,6 +1015,7 @@ export function useStudioSessionController() {
           const nextCmd = commands.find(command => command.id === commandId);
           if (nextCmd) startRef.current(nextCmd);
         },
+        onSelectPickFilter: filter => setPickFilter(filter),
       },
       entry: {
         derived: request => ({

@@ -31,29 +31,34 @@ import {
 } from '../sketch/canvasVectorNetwork';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import {
+  activateSelectedShapeInSketch,
   applyShapesToSketch,
   cloneSelectedShapes,
   computeAltRedlineGuides,
   computeScaledBox,
   computeSelectionBounds,
   computeShapeBounds,
+  computeSmartAlignmentSnap,
   deleteSelectedShapes,
   duplicateStepRepeatShapes,
   flipSelectedShapes,
   formatSelectionDimensionLabel,
   getSketchShapes,
   hitTestSketchShape,
+  promoteCircleToFourArcPolygon,
   rotateSelectedShapes,
   scaleSelectedShapes,
   selectShapesInMarquee,
   snapRotationAngleDeg,
   translateSelectedShapes,
   type Bounds2D,
+  type SmartAlignmentGuide,
   type StepRepeatDelta,
   type TransformHandleId,
 } from '../sketch/figma2dTransform';
 import type { FloatingConstraintAction } from '../sketch/figmaSketchUi3';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { FigmaSketchDock } from './FigmaSketchDock';
 
@@ -73,7 +78,8 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly onToggleConstruction: () => void;
   readonly onClearProfile: () => void;
   readonly onCycleSnapStep: () => void;
-  readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null) => void;
+  readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+  readonly onCommitSketchHistory?: (before: SketchState, after: SketchState) => void;
   readonly onNotify?: (title: string, hint?: string) => void;
   /** Exact viewport canvas dimensions in CSS pixels. */
   readonly width: number;
@@ -138,6 +144,19 @@ type DragState =
       readonly currentDeltaDeg: number;
       readonly baseShapes: readonly SketchShape[];
       readonly indices: readonly number[];
+    }
+  | {
+      readonly kind: 'circle-center';
+      readonly shapeIndex: number;
+      readonly startPt: P2;
+      readonly baseShapes: readonly SketchShape[];
+    }
+  | {
+      readonly kind: 'circle-cardinal';
+      readonly shapeIndex: number;
+      readonly cardinalIndex: 0 | 1 | 2 | 3;
+      readonly circle: Extract<SketchShape, { kind: 'circle' }>;
+      readonly baseShapes: readonly SketchShape[];
     };
 
 const TRANSFORM_HANDLE_CURSOR: Readonly<Record<TransformHandleId, string>> = Object.freeze({
@@ -250,6 +269,7 @@ export function CanvasVectorNetworkOverlay({
   onClearProfile,
   onCycleSnapStep,
   onUpdateSketch,
+  onCommitSketchHistory,
   onNotify,
   width,
   height,
@@ -267,9 +287,15 @@ export function CanvasVectorNetworkOverlay({
   const [altHeld, setAltHeld] = useState(false);
   const [activeRotationDeg, setActiveRotationDeg] = useState<number | null>(null);
   const [marqueeRect, setMarqueeRect] = useState<{ readonly a: P2; readonly b: P2 } | null>(null);
+  const [pathEditTarget, setPathEditTarget] = useState<number | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
+  const [dragSnapGuides, setDragSnapGuides] = useState<readonly SmartAlignmentGuide[]>([]);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const networkRef = useRef(network);
   networkRef.current = network;
+  const latestSketchRef = useRef<SketchState>(sketch);
+  latestSketchRef.current = sketch;
+  const dragStartSketchRef = useRef<SketchState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
   const selfCommitRef = useRef(false);
   const clipboardRef = useRef<readonly SketchShape[]>([]);
@@ -284,6 +310,28 @@ export function CanvasVectorNetworkOverlay({
     [shapes, validSelectedIndices],
   );
   const isSelectDirect = !spacePanActive && (activeMode === 'select' || (activeMode === null && sketch.tool === 'select'));
+  const isPathEditing = isSelectDirect && pathEditTarget !== null && pathEditTarget >= 0 && pathEditTarget < shapes.length;
+  const pathEditShape = isPathEditing ? shapes[pathEditTarget] : null;
+  const pathEditCircle = pathEditShape?.kind === 'circle' ? pathEditShape : null;
+
+  // Exit Path Edit Mode cleanly if user switches away from Select or deletes target shape (#108)
+  useEffect(() => {
+    if (pathEditTarget !== null && (!isSelectDirect || pathEditTarget < 0 || pathEditTarget >= shapes.length)) {
+      setPathEditTarget(null);
+    }
+  }, [isSelectDirect, pathEditTarget, shapes.length]);
+
+  // Close context menu when clicking outside or switching tools
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = () => setContextMenu(null);
+    window.addEventListener('pointerdown', close);
+    window.addEventListener('blur', close);
+    return () => {
+      window.removeEventListener('pointerdown', close);
+      window.removeEventListener('blur', close);
+    };
+  }, [contextMenu]);
 
   // Track Alt key for Figma Red-Line hover distance guides (#103)
   useEffect(() => {
@@ -344,9 +392,9 @@ export function CanvasVectorNetworkOverlay({
   }, [inlineDim, sketch.tool]);
 
   const commitNetworkToSketch = useCallback(
-    (nextNet: CanvasVectorNetwork) => {
-      const shapes = exportVectorNetworkToSketchShapes(nextNet);
-      if (shapes.length === 0) return;
+    (nextNet: CanvasVectorNetwork, transient = false) => {
+      const exported = exportVectorNetworkToSketchShapes(nextNet);
+      if (exported.length === 0) return;
       selfCommitRef.current = true;
       onUpdateSketch(prev => {
         if (!prev) return prev;
@@ -354,13 +402,132 @@ export function CanvasVectorNetworkOverlay({
           ...(prev.done ?? []).filter(s => s.construction),
           ...(prev.shape?.construction ? [prev.shape] : []),
         ];
-        const primary: SketchShape = shapes[shapes.length - 1];
-        const done: SketchShape[] = [...constructionShapes, ...shapes.slice(0, -1)];
-        return { ...prev, shape: primary, done };
-      });
+        const primary: SketchShape = exported[exported.length - 1];
+        const done: SketchShape[] = [...constructionShapes, ...exported.slice(0, -1)];
+        const next: SketchState = { ...prev, shape: primary, done, activeOutlineIndex: undefined };
+        latestSketchRef.current = next;
+        return next;
+      }, transient ? { transient: true } : undefined);
     },
     [onUpdateSketch],
   );
+
+  const applyShapesUpdate = useCallback(
+    (nextShapes: readonly SketchShape[], opts?: { readonly transient?: boolean; readonly activeIndex?: number }) => {
+      onUpdateSketch(prev => {
+        if (!prev) return prev;
+        const next = applyShapesToSketch(prev, nextShapes, opts?.activeIndex);
+        latestSketchRef.current = next;
+        return next;
+      }, opts?.transient ? { transient: true } : undefined);
+    },
+    [onUpdateSketch],
+  );
+
+  const enterPathEditMode = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= shapes.length) return;
+      if (activeMode !== 'select') {
+        onSelectSketchTool('select');
+        onChangeMode('select');
+      }
+      onChangeSelectedShapes([index]);
+      onUpdateSketch(prev => {
+        if (!prev) return prev;
+        const synced = activateSelectedShapeInSketch(prev, index);
+        latestSketchRef.current = synced;
+        return synced;
+      }, { transient: true });
+      setPathEditTarget(index);
+      setContextMenu(null);
+    },
+    [activeMode, onChangeMode, onChangeSelectedShapes, onSelectSketchTool, onUpdateSketch, shapes],
+  );
+
+  const exitPathEditMode = useCallback(() => {
+    setPathEditTarget(null);
+    setBendFeedback(null);
+    setCornerReadout(null);
+    setContextMenu(null);
+  }, []);
+
+  const handleCopySelected = useCallback(() => {
+    if (validSelectedIndices.length === 0) return;
+    clipboardRef.current = validSelectedIndices
+      .map(i => shapes[i])
+      .filter((s): s is SketchShape => Boolean(s))
+      .map(s => structuredClone(s));
+    onNotify?.(
+      `Copied ${clipboardRef.current.length} shape${clipboardRef.current.length === 1 ? '' : 's'}`,
+      'Press ⌘V to paste or ⌘D to step-repeat',
+    );
+  }, [onNotify, shapes, validSelectedIndices]);
+
+  const handlePasteClipboard = useCallback(() => {
+    if (clipboardRef.current.length === 0) return;
+    const appended: SketchShape[] = [...shapes];
+    const newIndices: number[] = [];
+    for (const clip of clipboardRef.current) {
+      const pasted = cloneSelectedShapes([clip], [0], 10, -10).shapes[1];
+      if (pasted) {
+        newIndices.push(appended.length);
+        appended.push(pasted);
+      }
+    }
+    applyShapesUpdate(appended, { activeIndex: newIndices[newIndices.length - 1] });
+    onChangeSelectedShapes(newIndices);
+    lastStepDeltaRef.current = { kind: 'move', dx: 10, dy: -10 };
+    onNotify?.(`Pasted ${newIndices.length} shape${newIndices.length === 1 ? '' : 's'}`, '+10, -10 mm offset');
+  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes]);
+
+  const handleDuplicateSelected = useCallback(() => {
+    if (validSelectedIndices.length === 0) return;
+    const dup = duplicateStepRepeatShapes(shapes, validSelectedIndices, lastStepDeltaRef.current);
+    applyShapesUpdate(dup.shapes, { activeIndex: dup.newIndices[dup.newIndices.length - 1] });
+    onChangeSelectedShapes(dup.newIndices);
+    onNotify?.(
+      `Duplicated ${dup.newIndices.length} shape${dup.newIndices.length === 1 ? '' : 's'}`,
+      lastStepDeltaRef.current ? 'Step-and-repeat applied' : '+10, -10 mm offset',
+    );
+  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, validSelectedIndices]);
+
+  const handleFlipSelected = useCallback(
+    (axis: 'horizontal' | 'vertical') => {
+      if (validSelectedIndices.length === 0) return;
+      const flipped = flipSelectedShapes(shapes, validSelectedIndices, axis);
+      applyShapesUpdate(flipped);
+      onNotify?.(axis === 'horizontal' ? 'Flipped horizontally' : 'Flipped vertically');
+    },
+    [applyShapesUpdate, onNotify, shapes, validSelectedIndices],
+  );
+
+  const handleToggleSelectedConstruction = useCallback(() => {
+    if (validSelectedIndices.length === 0) {
+      onToggleConstruction();
+      return;
+    }
+    const selSet = new Set(validSelectedIndices);
+    const toggled = shapes.map((sh, i) => {
+      if (!selSet.has(i)) return sh;
+      if (sh.construction) {
+        const clone = { ...sh } as Record<string, unknown>;
+        delete clone.construction;
+        return clone as unknown as SketchShape;
+      }
+      return { ...sh, construction: true as const };
+    });
+    applyShapesUpdate(toggled);
+    onNotify?.('Toggled construction geometry');
+  }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, validSelectedIndices]);
+
+  const handleDeleteSelected = useCallback(() => {
+    if (validSelectedIndices.length === 0) return;
+    const remaining = deleteSelectedShapes(shapes, validSelectedIndices);
+    applyShapesUpdate(remaining);
+    onChangeSelectedShapes([]);
+    setPathEditTarget(null);
+    onNotify?.(`Deleted ${validSelectedIndices.length} shape${validSelectedIndices.length === 1 ? '' : 's'}`);
+  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, validSelectedIndices]);
 
   // Capture-phase shortcuts: V Select, P Pen, B Paint Bucket, ⌘C/⌘V/⌘D, Arrow Nudge, ⇧H/⇧V Flip, Delete, Esc (#103)
   useEffect(() => {
@@ -373,72 +540,52 @@ export function CanvasVectorNetworkOverlay({
       const lower = event.key.toLowerCase();
       const mod = event.metaKey || event.ctrlKey;
 
-      // ⌘C / ⌘V / ⌘D — Copy, Paste, and Step-and-Repeat Duplicate (#103)
+      // ⌘C / ⌘V / ⌘D — Copy, Paste, and Step-and-Repeat Duplicate (#103, #108)
       if (mod && !event.altKey && isSelectDirect) {
         if (lower === 'c' && validSelectedIndices.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          clipboardRef.current = validSelectedIndices
-            .map(i => shapes[i])
-            .filter((s): s is SketchShape => Boolean(s))
-            .map(s => structuredClone(s));
-          onNotify?.(
-            `Copied ${clipboardRef.current.length} shape${clipboardRef.current.length === 1 ? '' : 's'}`,
-            'Press ⌘V to paste or ⌘D to step-repeat',
-          );
+          handleCopySelected();
           return;
         }
         if (lower === 'v' && clipboardRef.current.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          const base = shapes;
-          const appended: SketchShape[] = [...base];
-          const newIndices: number[] = [];
-          for (const clip of clipboardRef.current) {
-            const pasted = cloneSelectedShapes([clip], [0], 10, -10).shapes[1];
-            if (pasted) {
-              newIndices.push(appended.length);
-              appended.push(pasted);
-            }
-          }
-          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, appended) : prev));
-          onChangeSelectedShapes(newIndices);
-          lastStepDeltaRef.current = { kind: 'move', dx: 10, dy: -10 };
-          onNotify?.(`Pasted ${newIndices.length} shape${newIndices.length === 1 ? '' : 's'}`, '+10, -10 mm offset');
+          handlePasteClipboard();
           return;
         }
         if (lower === 'd' && validSelectedIndices.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          const dup = duplicateStepRepeatShapes(shapes, validSelectedIndices, lastStepDeltaRef.current);
-          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, dup.shapes) : prev));
-          onChangeSelectedShapes(dup.newIndices);
-          onNotify?.(
-            `Duplicated ${dup.newIndices.length} shape${dup.newIndices.length === 1 ? '' : 's'}`,
-            lastStepDeltaRef.current ? 'Step-and-repeat applied' : '+10, -10 mm offset',
-          );
+          handleDuplicateSelected();
           return;
         }
       }
 
       if (mod || event.altKey) return;
 
-      // Shift+H / Shift+V — Flip Horizontal / Vertical (#103)
+      // Enter while 1 shape is selected in Object Mode -> Enter Path Edit Mode (#108)
+      if (event.key === 'Enter' && isSelectDirect && !isPathEditing && validSelectedIndices.length === 1 && !inlineDim) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        enterPathEditMode(validSelectedIndices[0]);
+        return;
+      }
+
+      // Shift+H / Shift+V — Flip Horizontal / Vertical (#103, #108)
       if (event.shiftKey && isSelectDirect && validSelectedIndices.length > 0) {
         if (lower === 'h' || lower === 'v') {
           event.preventDefault();
           event.stopImmediatePropagation();
-          const axis = lower === 'h' ? 'horizontal' : 'vertical';
-          const flipped = flipSelectedShapes(shapes, validSelectedIndices, axis);
-          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, flipped) : prev));
-          onNotify?.(axis === 'horizontal' ? 'Flipped horizontally' : 'Flipped vertically');
+          handleFlipSelected(lower === 'h' ? 'horizontal' : 'vertical');
           return;
         }
       }
 
-      // Arrow Keys — Nudge selected shape(s) by snapStep (1 mm) or 10 mm with Shift (#103)
+      // Arrow Keys — Nudge selected shape(s) by snapStep (1 mm) or 10 mm with Shift (#103, #108)
       if (
         isSelectDirect &&
+        !isPathEditing &&
         validSelectedIndices.length > 0 &&
         (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight')
       ) {
@@ -448,7 +595,7 @@ export function CanvasVectorNetworkOverlay({
         const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
         const dy = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0;
         const nudged = translateSelectedShapes(shapes, validSelectedIndices, dx, dy);
-        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, nudged) : prev));
+        applyShapesUpdate(nudged);
         lastStepDeltaRef.current = { kind: 'move', dx, dy };
         return;
       }
@@ -456,6 +603,7 @@ export function CanvasVectorNetworkOverlay({
       if (!event.shiftKey && lower === 'v') {
         event.preventDefault();
         event.stopImmediatePropagation();
+        setPathEditTarget(null);
         onSelectSketchTool('select');
         onChangeMode('select');
         return;
@@ -463,49 +611,59 @@ export function CanvasVectorNetworkOverlay({
       if (!event.shiftKey && lower === 'b') {
         event.preventDefault();
         event.stopImmediatePropagation();
+        setPathEditTarget(null);
         onChangeMode(activeMode === 'paint-bucket' ? null : 'paint-bucket');
         return;
       }
       if (!event.shiftKey && lower === 'p') {
         event.preventDefault();
         event.stopImmediatePropagation();
+        setPathEditTarget(null);
         onChangeMode(activeMode === 'pen' ? null : 'pen');
         return;
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && isSelectDirect) {
+        if (isPathEditing) {
+          const selSegId = networkRef.current.selectedSegmentIds[0];
+          if (selSegId) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            const res = healDeleteVectorNetworkSegment(networkRef.current, selSegId, event.shiftKey);
+            if (res.ok) {
+              networkRef.current = res.next;
+              setNetwork(res.next);
+              commitNetworkToSketch(res.next);
+              onNotify?.(
+                event.shiftKey ? 'Raw cut segment' : 'Heal-deleted interior wall',
+                res.healedVertices.length > 0
+                  ? `Merged ${res.healedVertices.length} seam vertex`
+                  : 'Outer boundary preserved',
+              );
+            }
+            return;
+          }
+        }
         if (validSelectedIndices.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          const remaining = deleteSelectedShapes(shapes, validSelectedIndices);
-          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, remaining) : prev));
-          onChangeSelectedShapes([]);
-          onNotify?.(`Deleted ${validSelectedIndices.length} shape${validSelectedIndices.length === 1 ? '' : 's'}`);
+          handleDeleteSelected();
           return;
-        }
-        const selSegId = networkRef.current.selectedSegmentIds[0];
-        if (selSegId) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          const res = healDeleteVectorNetworkSegment(networkRef.current, selSegId, event.shiftKey);
-          if (res.ok) {
-            networkRef.current = res.next;
-            setNetwork(res.next);
-            commitNetworkToSketch(res.next);
-            onNotify?.(
-              event.shiftKey ? 'Raw cut segment' : 'Heal-deleted interior wall',
-              res.healedVertices.length > 0
-                ? `Merged ${res.healedVertices.length} seam vertex`
-                : 'Outer boundary preserved',
-            );
-          }
         }
         return;
       }
-      if (event.key === 'Escape' && (activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0)) {
+      if (event.key === 'Escape' && (contextMenu !== null || isPathEditing || activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0)) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (contextMenu) {
+          setContextMenu(null);
+          return;
+        }
         if (inlineDim) {
           setInlineDim(null);
+          return;
+        }
+        if (isPathEditing) {
+          exitPathEditMode();
           return;
         }
         if (activeMode === 'pen' && networkRef.current.activeVertexId !== null) {
@@ -524,6 +682,7 @@ export function CanvasVectorNetworkOverlay({
         onSelectSketchTool('select');
         setBendFeedback(null);
         setCornerReadout(null);
+        setDragSnapGuides([]);
         dragStateRef.current = null;
         setIsDragging(false);
       }
@@ -532,14 +691,23 @@ export function CanvasVectorNetworkOverlay({
     return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [
     activeMode,
+    applyShapesUpdate,
     commitNetworkToSketch,
+    contextMenu,
+    enterPathEditMode,
+    exitPathEditMode,
+    handleCopySelected,
+    handleDeleteSelected,
+    handleDuplicateSelected,
+    handleFlipSelected,
+    handlePasteClipboard,
     inlineDim,
+    isPathEditing,
     isSelectDirect,
     onChangeMode,
     onChangeSelectedShapes,
     onNotify,
     onSelectSketchTool,
-    onUpdateSketch,
     shapes,
     snapStep,
     validSelectedIndices,
@@ -624,6 +792,7 @@ export function CanvasVectorNetworkOverlay({
   );
 
   const beginCapture = (event: React.PointerEvent<Element>) => {
+    dragStartSketchRef.current = latestSketchRef.current;
     setIsDragging(true);
     try {
       svgRef.current?.setPointerCapture(event.pointerId);
@@ -632,9 +801,64 @@ export function CanvasVectorNetworkOverlay({
     }
   };
 
+  const openSketchContextMenu = useCallback(
+    (clientX: number, clientY: number) => {
+      const pt = unproject(clientX, clientY);
+      if (pt) {
+        const hitIdx = hitTestSketchShape(shapes, pt, snapTolMm * 0.75, validSelectedIndices);
+        if (hitIdx !== null && !validSelectedIndices.includes(hitIdx)) {
+          onChangeSelectedShapes([hitIdx]);
+          onUpdateSketch(prev => {
+            if (!prev) return prev;
+            const synced = activateSelectedShapeInSketch(prev, hitIdx);
+            latestSketchRef.current = synced;
+            return synced;
+          }, { transient: true });
+        }
+      }
+      const rect = svgRef.current?.getBoundingClientRect();
+      const rawX = rect ? clientX - rect.left : clientX;
+      const rawY = rect ? clientY - rect.top : clientY;
+      const clampedX = Math.max(8, Math.min(Math.max(8, width - 212), rawX));
+      const clampedY = Math.max(56, Math.min(Math.max(56, height - 268), rawY));
+      setContextMenu({ x: clampedX, y: clampedY });
+    },
+    [height, onChangeSelectedShapes, onUpdateSketch, shapes, snapTolMm, unproject, validSelectedIndices, width],
+  );
+
+  const handleSvgDoubleClick = useCallback(
+    (event: React.MouseEvent<SVGSVGElement>) => {
+      if (spacePanActive || !isSelectDirect) return;
+      const pt = unproject(event.clientX, event.clientY);
+      if (!pt) return;
+      const hitIdx = hitTestSketchShape(shapes, pt, snapTolMm * 0.75, validSelectedIndices);
+      if (hitIdx !== null) {
+        event.preventDefault();
+        event.stopPropagation();
+        enterPathEditMode(hitIdx);
+        return;
+      }
+      if (isPathEditing) {
+        event.preventDefault();
+        event.stopPropagation();
+        exitPathEditMode();
+      }
+    },
+    [enterPathEditMode, exitPathEditMode, isPathEditing, isSelectDirect, shapes, snapTolMm, spacePanActive, unproject, validSelectedIndices],
+  );
+
   const handleSvgPointerDown = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
-      if (spacePanActive || event.button !== 0) return;
+      if (spacePanActive) return;
+      // Right-click in 2D Sketch Select mode suppresses 3D Orbit and opens Figma Context Menu (#108)
+      if (event.button === 2 && isSelectDirect) {
+        event.preventDefault();
+        event.stopPropagation();
+        openSketchContextMenu(event.clientX, event.clientY);
+        return;
+      }
+      if (event.button !== 0) return;
+      if (contextMenu) setContextMenu(null);
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
 
@@ -709,10 +933,19 @@ export function CanvasVectorNetworkOverlay({
         return;
       }
 
-      // Universal Figma Select (V): Click any shape (fill or stroke) to select & drag-move, Shift+Click multi-select, or Marquee on empty canvas (#103)
+      // Universal Figma Select (V): Click any shape (fill or stroke) to select & drag-move, Shift+Click multi-select, or Marquee on empty canvas (#103, #108)
       if (isSelectDirect) {
         event.stopPropagation();
-        const hitIdx = hitTestSketchShape(shapes, pt, snapTolMm * 0.75);
+        if (isPathEditing) {
+          // Clicking empty canvas in Path Edit Mode stays in Path Edit Mode (double-click empty / Esc / Done exits)
+          return;
+        }
+        const hitIdx = hitTestSketchShape(
+          shapes,
+          pt,
+          snapTolMm * 0.75,
+          event.shiftKey ? undefined : validSelectedIndices,
+        );
         if (hitIdx !== null) {
           let nextSel: number[];
           if (event.shiftKey) {
@@ -725,6 +958,15 @@ export function CanvasVectorNetworkOverlay({
           } else {
             nextSel = [hitIdx];
             onChangeSelectedShapes(nextSel);
+          }
+          // Sync lower SKETCH Inspector (`sketch.shape`) with the single selected shape (#108)
+          if (nextSel.length === 1) {
+            onUpdateSketch(prev => {
+              if (!prev) return prev;
+              const synced = activateSelectedShapeInSketch(prev, nextSel[0]);
+              latestSketchRef.current = synced;
+              return synced;
+            }, { transient: true });
           }
           if (nextSel.length > 0) {
             dragStateRef.current = {
@@ -759,10 +1001,13 @@ export function CanvasVectorNetworkOverlay({
     [
       activeMode,
       commitNetworkToSketch,
+      contextMenu,
+      isPathEditing,
       isSelectDirect,
       onChangeSelectedShapes,
       onNotify,
       onUpdateSketch,
+      openSketchContextMenu,
       shapes,
       sketch,
       snapTolMm,
@@ -798,7 +1043,7 @@ export function CanvasVectorNetworkOverlay({
           );
           networkRef.current = nextNet;
           setNetwork(nextNet);
-          commitNetworkToSketch(nextNet);
+          commitNetworkToSketch(nextNet, true);
         }
         return;
       }
@@ -810,7 +1055,7 @@ export function CanvasVectorNetworkOverlay({
         });
         networkRef.current = nextNet;
         setNetwork(nextNet);
-        commitNetworkToSketch(nextNet);
+        commitNetworkToSketch(nextNet, true);
         return;
       }
 
@@ -821,7 +1066,7 @@ export function CanvasVectorNetworkOverlay({
         const nextNet = moveVectorNetworkVertex(networkRef.current, drag.vertexId, guidedPt);
         networkRef.current = nextNet;
         setNetwork(nextNet);
-        commitNetworkToSketch(nextNet);
+        commitNetworkToSketch(nextNet, true);
         return;
       }
 
@@ -833,7 +1078,7 @@ export function CanvasVectorNetworkOverlay({
           networkRef.current = bent.next;
           setNetwork(bent.next);
           setBendFeedback(bent.feedback);
-          commitNetworkToSketch(bent.next);
+          commitNetworkToSketch(bent.next, true);
         }
         return;
       }
@@ -846,15 +1091,31 @@ export function CanvasVectorNetworkOverlay({
           const res = commitCornerRadiusDrag(prev, drag.target, drag.basePolygon, drag.vertexIndex, clampedR);
           if (!res.ok) return prev;
           setCornerReadout(res.readout);
+          latestSketchRef.current = res.next;
           return res.next;
-        });
+        }, { transient: true });
+        return;
+      }
+
+      if (drag.kind === 'circle-center') {
+        const dx = pt[0] - drag.startPt[0];
+        const dy = pt[1] - drag.startPt[1];
+        const translated = translateSelectedShapes(drag.baseShapes, [drag.shapeIndex], dx, dy);
+        applyShapesUpdate(translated, { transient: true, activeIndex: drag.shapeIndex });
+        return;
+      }
+
+      if (drag.kind === 'circle-cardinal') {
+        const promoted = promoteCircleToFourArcPolygon(drag.circle, drag.cardinalIndex, pt);
+        const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? promoted : sh));
+        applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
         return;
       }
 
       if (drag.kind === 'shape-move') {
-        const dx = pt[0] - drag.startPt[0];
-        const dy = pt[1] - drag.startPt[1];
-        if (!drag.moved && Math.hypot(dx, dy) < 0.35) return;
+        const rawDx = pt[0] - drag.startPt[0];
+        const rawDy = pt[1] - drag.startPt[1];
+        if (!drag.moved && Math.hypot(rawDx, rawDy) < 0.35) return;
         let baseShapes = drag.baseShapes;
         let movingIndices = drag.movingIndices;
         let altDuplicated = drag.altDuplicated;
@@ -866,6 +1127,33 @@ export function CanvasVectorNetworkOverlay({
           onChangeSelectedShapes(movingIndices);
           onNotify?.(`Alt+Drag duplicated ${movingIndices.length} shape${movingIndices.length === 1 ? '' : 's'}`);
         }
+        // Figma Inter-Shape Smart Alignment Snap Guides during Move (#108; ⌘ suppresses snap)
+        const baseMovingBox = computeSelectionBounds(baseShapes, movingIndices);
+        let dx = rawDx;
+        let dy = rawDy;
+        if (baseMovingBox) {
+          const candidateBox: Bounds2D = {
+            minX: baseMovingBox.minX + rawDx,
+            minY: baseMovingBox.minY + rawDy,
+            maxX: baseMovingBox.maxX + rawDx,
+            maxY: baseMovingBox.maxY + rawDy,
+            cx: baseMovingBox.cx + rawDx,
+            cy: baseMovingBox.cy + rawDy,
+            width: baseMovingBox.width,
+            height: baseMovingBox.height,
+          };
+          const movingSet = new Set(movingIndices);
+          const otherBoxes = baseShapes
+            .map((sh, i) => (movingSet.has(i) ? null : computeShapeBounds(sh)))
+            .filter((b): b is Bounds2D => b !== null);
+          const snapRes = computeSmartAlignmentSnap(candidateBox, otherBoxes, snapTolMm * 0.45, {
+            suppress: event.metaKey,
+            mode: 'move',
+          });
+          dx = rawDx + snapRes.dx;
+          dy = rawDy + snapRes.dy;
+          setDragSnapGuides(snapRes.guides);
+        }
         dragStateRef.current = {
           ...drag,
           baseShapes,
@@ -876,7 +1164,7 @@ export function CanvasVectorNetworkOverlay({
           lastDy: dy,
         };
         const translated = translateSelectedShapes(baseShapes, movingIndices, dx, dy);
-        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, translated) : prev));
+        applyShapesUpdate(translated, { transient: true, activeIndex: movingIndices.length === 1 ? movingIndices[0] : undefined });
         return;
       }
 
@@ -890,16 +1178,29 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'shape-scale') {
-        const singleCircle = drag.indices.length === 1 && drag.baseShapes[drag.indices[0]]?.kind === 'circle';
-        const nextBox = computeScaledBox(drag.baseBox, drag.handle, pt, {
-          lockAspect: event.shiftKey || singleCircle,
+        const singleShape = drag.indices.length === 1 ? drag.baseShapes[drag.indices[0]] : null;
+        const singleCircle = singleShape?.kind === 'circle';
+        const singleText = singleShape?.kind === 'text';
+        const rawBox = computeScaledBox(drag.baseBox, drag.handle, pt, {
+          lockAspect: event.shiftKey || singleCircle || singleText,
           fromCenter: event.altKey,
         });
+        const movingSet = new Set(drag.indices);
+        const otherBoxes = drag.baseShapes
+          .map((sh, i) => (movingSet.has(i) ? null : computeShapeBounds(sh)))
+          .filter((b): b is Bounds2D => b !== null);
+        const snapRes = computeSmartAlignmentSnap(rawBox, otherBoxes, snapTolMm * 0.45, {
+          suppress: event.metaKey || singleCircle || singleText || event.shiftKey,
+          mode: 'scale',
+          handle: drag.handle,
+        });
+        const nextBox = snapRes.snappedBox;
+        setDragSnapGuides(snapRes.guides);
         const scaleX = drag.baseBox.width > 1e-4 ? nextBox.width / drag.baseBox.width : 1;
         const scaleY = drag.baseBox.height > 1e-4 ? nextBox.height / drag.baseBox.height : 1;
         dragStateRef.current = { ...drag, lastScaleX: scaleX, lastScaleY: scaleY };
         const scaled = scaleSelectedShapes(drag.baseShapes, drag.indices, drag.baseBox, nextBox);
-        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, scaled) : prev));
+        applyShapesUpdate(scaled, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
         return;
       }
 
@@ -909,31 +1210,40 @@ export function CanvasVectorNetworkOverlay({
         dragStateRef.current = { ...drag, currentDeltaDeg: deltaDeg };
         setActiveRotationDeg(deltaDeg);
         const rotated = rotateSelectedShapes(drag.baseShapes, drag.indices, drag.center, deltaDeg);
-        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, rotated) : prev));
+        applyShapesUpdate(rotated, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
       }
     },
-    [commitNetworkToSketch, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapTolMm, spacePanActive, unproject],
+    [applyShapesUpdate, commitNetworkToSketch, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapTolMm, spacePanActive, unproject],
   );
 
   const handleSvgPointerUp = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       const drag = dragStateRef.current;
       if (drag) {
+        const beforeDrag = dragStartSketchRef.current;
         if (drag.kind === 'shape-move' && drag.moved) {
           lastStepDeltaRef.current = { kind: 'move', dx: drag.lastDx, dy: drag.lastDy };
+          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'shape-scale') {
           lastStepDeltaRef.current = { kind: 'scale', scaleX: drag.lastScaleX, scaleY: drag.lastScaleY };
+          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'shape-rotate') {
           if (Math.abs(drag.currentDeltaDeg) > 1e-3) {
             lastStepDeltaRef.current = { kind: 'rotate', angleDeg: drag.currentDeltaDeg };
+            if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
           }
           setActiveRotationDeg(null);
+        } else if (drag.kind === 'circle-center' || drag.kind === 'circle-cardinal' || drag.kind === 'corner') {
+          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'marquee') {
           setMarqueeRect(null);
-        } else if (drag.kind !== 'corner' && drag.kind !== 'shape-move') {
-          commitNetworkToSketch(networkRef.current);
+        } else if (drag.kind !== 'shape-move') {
+          commitNetworkToSketch(networkRef.current, true);
+          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         }
+        dragStartSketchRef.current = null;
         dragStateRef.current = null;
+        setDragSnapGuides([]);
         setIsDragging(false);
         try {
           if (svgRef.current?.hasPointerCapture(event.pointerId)) {
@@ -944,7 +1254,7 @@ export function CanvasVectorNetworkOverlay({
         }
       }
     },
-    [commitNetworkToSketch],
+    [commitNetworkToSketch, onCommitSketchHistory],
   );
 
   const handleCommitInlineDim = useCallback(() => {
@@ -996,10 +1306,35 @@ export function CanvasVectorNetworkOverlay({
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
       data-canvas-vector-network
       data-active-tool={activeMode ?? (isDimensionMode ? 'dimension' : 'idle')}
+      data-path-edit-mode={isPathEditing ? 'true' : 'false'}
       data-symmetry-axis={symmetryAxis}
     >
+      {/* Top-Center Path Edit Mode Banner (`Editing Path · [Done]` — #108) */}
+      {isPathEditing && (
+        <div
+          className="canvas-vn-top-hud pointer-events-auto flex items-center gap-2 rounded-full border border-sky-400/60 bg-popover/95 px-3 py-1 text-xs shadow-lg backdrop-blur-md"
+          data-path-edit-banner="true"
+        >
+          <span className="inline-block h-2 w-2 rounded-full bg-sky-400" />
+          <span className="font-medium text-foreground">Editing Path</span>
+          <span className="text-[11px] text-muted-foreground">
+            {pathEditCircle ? 'Drag cardinal nodes to deform · Esc exits' : 'Drag vertices · ⌘+Drag bends · Double-click vertex smooth/sharp'}
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            className="h-5 rounded-full px-2.5 text-[11px]"
+            data-path-edit-done="true"
+            onClick={exitPathEditMode}
+          >
+            Done
+          </Button>
+        </div>
+      )}
+
       {/* Top-Center Bend / Corner Readout Pill — never overlaps bottom Display/Iso views bar (#95) */}
-      {topHudReadout && (
+      {!isPathEditing && topHudReadout && (
         <div className="canvas-vn-top-hud pointer-events-none" data-canvas-vn-top-hud="true">
           <Badge variant="secondary" className="shadow-md">
             {topHudReadout}
@@ -1016,7 +1351,14 @@ export function CanvasVectorNetworkOverlay({
           className={`absolute inset-0 select-none ${svgCapturesBackground ? (isSelectDirect ? 'pointer-events-auto cursor-default' : 'pointer-events-auto cursor-crosshair') : 'pointer-events-none'}`}
           data-canvas-vn-svg
           data-camera-projected="true"
-          onContextMenu={e => e.preventDefault()}
+          onContextMenu={e => {
+            e.preventDefault();
+            if (isSelectDirect && !spacePanActive) {
+              e.stopPropagation();
+              openSketchContextMenu(e.clientX, e.clientY);
+            }
+          }}
+          onDoubleClick={handleSvgDoubleClick}
           onWheel={onWheelPassthrough}
           onPointerDown={handleSvgPointerDown}
           onPointerMove={handleSvgPointerMove}
@@ -1116,8 +1458,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Interactive Segment Hit Targets (Bend / Select / ⌘+Click Curve Split / Dim D Inline Input) */}
-          {(activeMode === 'select' || activeMode === 'bend' || activeMode === 'pen' || isDimensionMode) && network.segments.map(seg => {
+          {/* Interactive Segment Hit Targets — shown in Path Edit Mode, Bend, Pen, or Dimension (#108) */}
+          {(isPathEditing || activeMode === 'bend' || activeMode === 'pen' || isDimensionMode) && network.segments.map(seg => {
             const d = segmentToProjectedPath(network, seg, project);
             if (!d) return null;
             const isSelected = network.selectedSegmentIds.includes(seg.id);
@@ -1231,8 +1573,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })()}
 
-          {/* Interactive Cubic Bézier Diamond Tangent Handles */}
-          {activeMode !== 'paint-bucket' && !isDimensionMode && tangentHandles.map(h => {
+          {/* Interactive Cubic Bézier Diamond Tangent Handles — Path Edit / Pen / Bend (#108) */}
+          {(isPathEditing || activeMode === 'pen' || activeMode === 'bend') && !isDimensionMode && tangentHandles.map(h => {
             const [ax, ay] = project(h.anchor);
             const [hx, hy] = project(h.handle);
             return (
@@ -1263,8 +1605,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Vector Network Vertices (Double-click in Select toggles Smooth ↔ Sharp — #101) */}
-          {activeMode !== 'paint-bucket' && !isDimensionMode && network.vertices.map(v => {
+          {/* Vector Network Vertices — Path Edit Mode / Pen / Bend (Double-click toggles Smooth ↔ Sharp — #101, #108) */}
+          {(isPathEditing || activeMode === 'pen' || activeMode === 'bend') && !isDimensionMode && !pathEditCircle && network.vertices.map(v => {
             const [vx, vy] = project([v.x, v.y]);
             const isSelected = network.selectedVertexIds.includes(v.id);
             const isActivePenNode = activeMode === 'pen' && network.activeVertexId === v.id;
@@ -1273,12 +1615,12 @@ export function CanvasVectorNetworkOverlay({
                 key={v.id}
                 cx={vx}
                 cy={vy}
-                r={isActivePenNode || isSelected ? 5 : 3.75}
-                fill="currentColor"
-                stroke="white"
-                strokeWidth="1.5"
+                r={isActivePenNode || isSelected ? 5.25 : 4.25}
+                fill={isPathEditing ? '#ffffff' : 'currentColor'}
+                stroke={isPathEditing ? '#3b82f6' : 'white'}
+                strokeWidth="1.65"
                 className={
-                  !spacePanActive && activeMode === 'select'
+                  !spacePanActive && isPathEditing
                     ? 'pointer-events-auto cursor-move text-sky-400'
                     : isActivePenNode
                       ? 'pointer-events-none text-emerald-400'
@@ -1287,14 +1629,14 @@ export function CanvasVectorNetworkOverlay({
                 data-vn-vertex={v.id}
                 data-vn-vertex-symmetry={v.tangentSymmetry}
                 onPointerDown={e => {
-                  if (spacePanActive || e.button !== 0 || activeMode !== 'select') return;
+                  if (spacePanActive || e.button !== 0 || !isPathEditing) return;
                   e.stopPropagation();
                   setNetwork(prev => ({ ...prev, selectedVertexIds: [v.id] }));
                   dragStateRef.current = { kind: 'vertex', vertexId: v.id };
                   beginCapture(e);
                 }}
                 onDoubleClick={e => {
-                  if (spacePanActive || activeMode !== 'select') return;
+                  if (spacePanActive || !isPathEditing) return;
                   e.stopPropagation();
                   const toggled = toggleVertexSmoothSharp(networkRef.current, v.id);
                   networkRef.current = toggled.next;
@@ -1309,8 +1651,75 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* On-Canvas Cyan Circular Corner-Radius Dot Handles */}
-          {activeMode === 'select' && !spacePanActive && cornerData?.handles.map(handle => {
+          {/* Circle Path Edit Mode: 4 Cardinal Quadrant Vertices + Center Handle (promotes to 4-arc Vector Network on deform — #108) */}
+          {isPathEditing && pathEditCircle && pathEditTarget !== null && (() => {
+            const [cx, cy] = pathEditCircle.c;
+            const r = pathEditCircle.r;
+            const centerPt = project([cx, cy]);
+            const cardinals: readonly { readonly idx: 0 | 1 | 2 | 3; readonly pt: readonly [number, number] }[] = [
+              { idx: 0, pt: project([cx + r, cy]) },
+              { idx: 1, pt: project([cx, cy + r]) },
+              { idx: 2, pt: project([cx - r, cy]) },
+              { idx: 3, pt: project([cx, cy - r]) },
+            ];
+            return (
+              <g data-circle-path-edit="true">
+                {/* Center move handle */}
+                <circle
+                  cx={centerPt[0]}
+                  cy={centerPt[1]}
+                  r="4.5"
+                  fill="#3b82f6"
+                  stroke="#ffffff"
+                  strokeWidth="1.5"
+                  className="pointer-events-auto cursor-move"
+                  data-circle-center-handle="true"
+                  onPointerDown={ev => {
+                    if (ev.button !== 0 || spacePanActive) return;
+                    ev.stopPropagation();
+                    const p = unproject(ev.clientX, ev.clientY);
+                    if (!p) return;
+                    dragStateRef.current = {
+                      kind: 'circle-center',
+                      shapeIndex: pathEditTarget,
+                      startPt: p,
+                      baseShapes: shapes,
+                    };
+                    beginCapture(ev);
+                  }}
+                />
+                {/* 4 Cardinal quadrant vertices */}
+                {cardinals.map(c => (
+                  <circle
+                    key={`cardinal-${c.idx}`}
+                    cx={c.pt[0]}
+                    cy={c.pt[1]}
+                    r="4.75"
+                    fill="#ffffff"
+                    stroke="#3b82f6"
+                    strokeWidth="1.75"
+                    className="pointer-events-auto cursor-move"
+                    data-circle-cardinal-vertex={String(c.idx)}
+                    onPointerDown={ev => {
+                      if (ev.button !== 0 || spacePanActive) return;
+                      ev.stopPropagation();
+                      dragStateRef.current = {
+                        kind: 'circle-cardinal',
+                        shapeIndex: pathEditTarget,
+                        cardinalIndex: c.idx,
+                        circle: pathEditCircle,
+                        baseShapes: shapes,
+                      };
+                      beginCapture(ev);
+                    }}
+                  />
+                ))}
+              </g>
+            );
+          })()}
+
+          {/* On-Canvas Cyan Circular Corner-Radius Dot Handles — Path Edit Mode only (#108) */}
+          {isPathEditing && !pathEditCircle && !spacePanActive && cornerData?.handles.map(handle => {
             const [hx, hy] = project(handle.handlePosition);
             return (
               <circle
@@ -1391,8 +1800,30 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Figma 8-Handle Transform Bounding Box + Top-Center Rotation Knob + W×H / Ø Badge (#103) */}
-          {isSelectDirect && selectionBounds && validSelectedIndices.length > 0 && (() => {
+          {/* Figma Inter-Shape Move/Resize Smart Alignment Snap Guides (#108) */}
+          {dragSnapGuides.map((g, idx) => {
+            const p0 = project(g.from);
+            const p1 = project(g.to);
+            if (![p0[0], p0[1], p1[0], p1[1]].every(Number.isFinite)) return null;
+            return (
+              <g key={`snap-guide-${g.axis}-${idx}`} className="pointer-events-none" data-figma-smart-guide={g.axis}>
+                <line
+                  x1={p0[0]}
+                  y1={p0[1]}
+                  x2={p1[0]}
+                  y2={p1[1]}
+                  stroke="#ec4899"
+                  strokeWidth="1.35"
+                  strokeDasharray="4 3"
+                />
+                <circle cx={p0[0]} cy={p0[1]} r="2.5" fill="#ec4899" />
+                <circle cx={p1[0]} cy={p1[1]} r="2.5" fill="#ec4899" />
+              </g>
+            );
+          })}
+
+          {/* Figma 8-Handle Transform Bounding Box + Top-Center Rotation Knob + W×H / Ø Badge — Object Mode ONLY (#103, #108) */}
+          {isSelectDirect && !isPathEditing && selectionBounds && validSelectedIndices.length > 0 && (() => {
             const b = selectionBounds;
             const nw = project([b.minX, b.maxY]);
             const n = project([b.cx, b.maxY]);
@@ -1591,6 +2022,130 @@ export function CanvasVectorNetworkOverlay({
               {inlineDim.error}
             </div>
           )}
+        </div>
+      )}
+
+      {/* 2D Sketch Right-Click Context Menu — Figma-style, suppresses 3D Orbit (#108) */}
+      {contextMenu && (
+        <div
+          role="menu"
+          aria-label="2D Sketch shape actions"
+          data-sketch-context-menu="true"
+          className="pointer-events-auto absolute z-20 flex w-48 flex-col gap-0.5 rounded-lg border border-border bg-popover/95 p-1 text-xs shadow-xl backdrop-blur-md"
+          style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
+          onPointerDown={e => e.stopPropagation()}
+          onContextMenu={e => e.preventDefault()}
+        >
+          {(isPathEditing || validSelectedIndices.length === 1) && (
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              className="h-7 w-full justify-between px-2 text-xs font-normal"
+              data-sketch-ctx-action={isPathEditing ? 'exit-path' : 'edit-path'}
+              onClick={() => {
+                if (isPathEditing) exitPathEditMode();
+                else enterPathEditMode(validSelectedIndices[0]);
+              }}
+            >
+              <span>{isPathEditing ? 'Exit Path Mode' : 'Edit Path'}</span>
+              <span className="font-mono text-[10px] text-muted-foreground">{isPathEditing ? 'Esc' : 'Enter'}</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="duplicate"
+            onClick={() => { setContextMenu(null); handleDuplicateSelected(); }}
+          >
+            <span>Duplicate</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⌘D</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="copy"
+            onClick={() => { setContextMenu(null); handleCopySelected(); }}
+          >
+            <span>Copy</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⌘C</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={clipboardRef.current.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="paste"
+            onClick={() => { setContextMenu(null); handlePasteClipboard(); }}
+          >
+            <span>Paste</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⌘V</span>
+          </Button>
+          <div className="my-0.5 h-px bg-border/60" />
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="flip-h"
+            onClick={() => { setContextMenu(null); handleFlipSelected('horizontal'); }}
+          >
+            <span>Flip Horizontal</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⇧H</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="flip-v"
+            onClick={() => { setContextMenu(null); handleFlipSelected('vertical'); }}
+          >
+            <span>Flip Vertical</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⇧V</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="toggle-construction"
+            onClick={() => { setContextMenu(null); handleToggleSelectedConstruction(); }}
+          >
+            <span>Toggle Construction</span>
+            <span className="font-mono text-[10px] text-muted-foreground">X</span>
+          </Button>
+          <div className="my-0.5 h-px bg-border/60" />
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal text-destructive hover:text-destructive"
+            data-sketch-ctx-action="delete"
+            onClick={() => { setContextMenu(null); handleDeleteSelected(); }}
+          >
+            <span>Delete</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⌫</span>
+          </Button>
         </div>
       )}
 
