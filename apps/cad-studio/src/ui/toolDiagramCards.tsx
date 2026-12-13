@@ -77,6 +77,7 @@ export const TOOL_DIAGRAM_CARDS: readonly ToolDiagramCardSpec[] = [
     label: 'Carve Solid',
     aliases: ['carve', 'carve solid', 'silhouette carve', 'multi-view carve', '조각', '다방향 조각'],
     steps: ['Sketch Front (XZ) & Side (YZ) silhouettes', 'Optionally add Top (XY) planform', 'Intersect into live parametric 3D solid'],
+    stepKeys: ['tip.carve.step1', 'tip.carve.step2', 'tip.carve.step3'],
     caption: 'Front ∩ Side ∩ Top → 3D carved solid',
   },
   {

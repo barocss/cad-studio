@@ -65,6 +65,7 @@ import {
 } from './sketch/sketchUxV2';
 import {
   autoMatchCarveSlots,
+  reconcileCarveSlots,
   CARVE_SLOT_META,
   sketchPlaneFromNode,
   type CarveSlotConfig,
@@ -273,21 +274,7 @@ function StudioShell() {
           discardRouteRef.current();
           setRoutePanelOpen(false);
         }
-        setCarveSlots(prev => {
-          const auto = autoMatchCarveSlots(doc);
-          return {
-            frontSketchIndex: prev.frontSketchIndex !== null && doc.nodes[prev.frontSketchIndex]?.kind === 'sketch'
-              ? prev.frontSketchIndex
-              : auto.frontSketchIndex,
-            sideSketchIndex: prev.sideSketchIndex !== null && doc.nodes[prev.sideSketchIndex]?.kind === 'sketch'
-              ? prev.sideSketchIndex
-              : auto.sideSketchIndex,
-            topSketchIndex: prev.topSketchIndex !== null && doc.nodes[prev.topSketchIndex]?.kind === 'sketch'
-              ? prev.topSketchIndex
-              : auto.topSketchIndex,
-            softFilletRadius: prev.softFilletRadius,
-          };
-        });
+        setCarveSlots(prev => reconcileCarveSlots(doc, prev));
         layout.setDockCollapsed(false);
         if (!dockDocked) layout.setDockSheet(true);
       }

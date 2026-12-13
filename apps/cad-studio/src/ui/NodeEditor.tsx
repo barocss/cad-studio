@@ -146,7 +146,12 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const editable = editFields(draft, index, effectiveParameters, bearingAssembly, { doc: doc ?? (effectiveDoc as StudioDoc), originalLoft });
   const cavityDimension = rectangularSweepCavityWidthField(nodes, index) ?? pairedRacetrackCavityDepthField(nodes, index);
   const fields = [
-    ...editable.map(field => screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field),
+    ...editable.map(field => {
+      if (draft[index]?.kind === 'carve-views' && field.kind === 'number' && field.key === 'softFilletRadius') {
+        return { ...field, integerRange: undefined, step: 0.1 };
+      }
+      return screwPitch && field.key === smoothLoftHeightKey ? screwPitch : field;
+    }),
     ...(screwAngle ? [screwAngle] : []),
     ...(ownRadiusField ? [ownRadiusField] : []),
     ...(cavityDimension ? [cavityDimension] : []),
