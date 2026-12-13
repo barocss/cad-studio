@@ -85,10 +85,12 @@ import {
   scaleSelectedShapes,
   selectShapesInMarquee,
   slotToEditablePolygon,
+  snapPointToModelTargets,
   snapRotationAngleDeg,
   toggleConstructionOnShapes,
   translateSelectedShapes,
   type Bounds2D,
+  type ModelSnapTarget2D,
   type SmartAlignmentGuide,
   type StepRepeatDelta,
   type TransformHandleId,
@@ -115,6 +117,8 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly symmetryAxis: SymmetryAxis;
   readonly spacePanActive?: boolean;
   readonly parameters?: Readonly<Record<string, number>>;
+  /** Projected 3D model vertices, circular hole centers, midpoints, and edge crossings on sketch.plane (#149). */
+  readonly modelSnapTargets?: readonly ModelSnapTarget2D[];
   readonly selectedShapeIndices: readonly number[];
   readonly hoveredShapeIndex?: number | null;
   readonly onChangeSelectedShapes: (indices: readonly number[]) => void;
@@ -398,6 +402,7 @@ export function CanvasVectorNetworkOverlay({
   symmetryAxis,
   spacePanActive = false,
   parameters = {},
+  modelSnapTargets = [],
   selectedShapeIndices,
   hoveredShapeIndex = null,
   onChangeSelectedShapes,
@@ -444,6 +449,7 @@ export function CanvasVectorNetworkOverlay({
   const [pathEditTarget, setPathEditTarget] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
   const [dragSnapGuides, setDragSnapGuides] = useState<readonly SmartAlignmentGuide[]>([]);
+  const [lockedModelSnaps, setLockedModelSnaps] = useState<readonly ModelSnapTarget2D[]>([]);
   const [weldPreview, setWeldPreview] = useState<OpenEndpointWeldTarget | null>(null);
   const [pencilPreviewPoints, setPencilPreviewPoints] = useState<readonly P2[] | null>(null);
   const [activeGapReadout, setActiveGapReadout] = useState<string | null>(null);
@@ -1290,6 +1296,7 @@ export function CanvasVectorNetworkOverlay({
         setBendFeedback(null);
         setCornerReadout(null);
         setDragSnapGuides([]);
+        setLockedModelSnaps([]);
         dragStateRef.current = null;
         setIsDragging(false);
       }
@@ -1368,15 +1375,31 @@ export function CanvasVectorNetworkOverlay({
     return all.filter(h => segIds.has(h.segmentId));
   }, [isPathEditing, network, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
 
-  // Smart Alignment & Tangent Inference Guides (#95)
+  // Smart Alignment & Tangent Inference Guides + Projected 3D Model Snaps (#95, #149)
   const smartGuidesResult = useMemo(() => {
     if (!hoverWorld || isDragging || (activeMode !== 'pen' && activeMode !== 'select')) {
-      return { snappedPoint: hoverWorld, guides: [] as readonly PenSmartGuide[] };
+      return {
+        snappedPoint: hoverWorld,
+        guides: [] as readonly PenSmartGuide[],
+        modelGuides: [] as readonly SmartAlignmentGuide[],
+        lockedPoints: [] as readonly ModelSnapTarget2D[],
+      };
     }
     const activeId = activeMode === 'pen' ? network.activeVertexId : null;
-    const res = computePenSmartGuides(network, hoverWorld, activeId, snapTolMm * 0.6, suppressGuides);
-    return { snappedPoint: res.snappedPoint, guides: res.guides };
-  }, [activeMode, hoverWorld, isDragging, network, snapTolMm, suppressGuides]);
+    const modelSnap =
+      activeMode === 'pen'
+        ? snapPointToModelTargets(hoverWorld, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, suppressGuides)
+        : { point: hoverWorld, snapped: false, guides: [] as readonly SmartAlignmentGuide[], lockedPoints: [] as readonly ModelSnapTarget2D[] };
+    const res = computePenSmartGuides(network, modelSnap.point, activeId, snapTolMm * 0.6, suppressGuides);
+    // Direct 3D point magnet takes precedence over loose 2D axis inference
+    const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
+    return {
+      snappedPoint: hasDirectModelMagnet ? modelSnap.point : res.snappedPoint,
+      guides: hasDirectModelMagnet ? [] : res.guides,
+      modelGuides: modelSnap.guides,
+      lockedPoints: modelSnap.lockedPoints,
+    };
+  }, [activeMode, hoverWorld, isDragging, modelSnapTargets, network, snapTolMm, suppressGuides]);
 
   const penPreview = useMemo(
     () => (activeMode === 'pen' && !isDragging
@@ -1551,9 +1574,12 @@ export function CanvasVectorNetworkOverlay({
 
       if (activeMode === 'pen') {
         event.stopPropagation();
-        const guidedPt = event.metaKey
-          ? pt
-          : computePenSmartGuides(networkRef.current, pt, networkRef.current.activeVertexId, snapTolMm * 0.6, false).snappedPoint;
+        const modelSnap = snapPointToModelTargets(pt, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+        const penSnap = event.metaKey
+          ? modelSnap.point
+          : computePenSmartGuides(networkRef.current, modelSnap.point, networkRef.current.activeVertexId, snapTolMm * 0.6, false).snappedPoint;
+        const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
+        const guidedPt = hasDirectModelMagnet ? modelSnap.point : penSnap;
 
         // Effortless Mid-Path Point Insertion on ANY Segment (line, arc, cubic-bezier — #118)
         if (networkRef.current.activeVertexId === null) {
@@ -1782,11 +1808,19 @@ export function CanvasVectorNetworkOverlay({
           : findOpenEndpointWeldTarget(networkRef.current, drag.vertexId, rawTarget, snapTolMm);
         setWeldPreview(weldHit);
         const vertexGuideTolMm = Math.min(2.0, snapTolMm * 0.35);
+        const modelSnap = weldHit
+          ? { point: rawTarget, snapped: false, guides: [] as readonly SmartAlignmentGuide[], lockedPoints: [] as readonly ModelSnapTarget2D[] }
+          : snapPointToModelTargets(rawTarget, modelSnapTargets, snapTolMm * 0.55, vertexGuideTolMm, event.metaKey);
+        const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
         const guidedPt = weldHit
           ? weldHit.point
           : event.metaKey
             ? rawTarget
-            : computePenSmartGuides(networkRef.current, rawTarget, drag.vertexId, vertexGuideTolMm, false).snappedPoint;
+            : hasDirectModelMagnet
+              ? modelSnap.point
+              : computePenSmartGuides(networkRef.current, modelSnap.point, drag.vertexId, vertexGuideTolMm, false).snappedPoint;
+        setDragSnapGuides(modelSnap.guides);
+        setLockedModelSnaps(modelSnap.lockedPoints);
         const nextNet = moveVectorNetworkVertex(networkRef.current, drag.vertexId, guidedPt);
         networkRef.current = nextNet;
         setNetwork(nextNet);
@@ -1795,7 +1829,7 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'segment-move') {
-        // Direct edge drag in Path Edit Mode with 3px deadzone (preserves click select & double-click split, #134)
+        // Direct edge drag in Path Edit Mode with 3px deadzone + 3D model snap guides (#134, #149)
         const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
         if (!drag.moved && distPx < 3) return;
         drag.moved = true;
@@ -1805,9 +1839,54 @@ export function CanvasVectorNetworkOverlay({
           if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
           else dx = 0;
         }
-        if (snapStep > 0 && !event.metaKey) {
-          dx = Math.round(dx / snapStep) * snapStep;
-          dy = Math.round(dy / snapStep) * snapStep;
+        const segVerts: P2[] = [];
+        const segIdSet = new Set(drag.segmentIds);
+        for (const seg of drag.baseNetwork.segments) {
+          if (!segIdSet.has(seg.id)) continue;
+          const va = drag.baseNetwork.vertices.find(v => v.id === seg.startVertexId);
+          const vb = drag.baseNetwork.vertices.find(v => v.id === seg.endVertexId);
+          if (va) segVerts.push([va.x + dx, va.y + dy]);
+          if (vb) segVerts.push([vb.x + dx, vb.y + dy]);
+        }
+        if (segVerts.length > 0 && !event.metaKey) {
+          let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+          for (const [vx, vy] of segVerts) {
+            if (vx < minX) minX = vx;
+            if (vy < minY) minY = vy;
+            if (vx > maxX) maxX = vx;
+            if (vy > maxY) maxY = vy;
+          }
+          const segBox: Bounds2D = {
+            minX,
+            minY,
+            maxX,
+            maxY,
+            cx: (minX + maxX) * 0.5,
+            cy: (minY + maxY) * 0.5,
+            width: Math.max(0, maxX - minX),
+            height: Math.max(0, maxY - minY),
+          };
+          const snapRes = computeSmartAlignmentSnap(segBox, [], snapTolMm * 0.45, {
+            suppress: false,
+            mode: 'move',
+            modelTargets: modelSnapTargets,
+          });
+          if (snapRes.dx !== 0 || snapRes.dy !== 0) {
+            if (!event.shiftKey || Math.abs(dx) >= Math.abs(dy)) dx += snapRes.dx;
+            if (!event.shiftKey || Math.abs(dy) > Math.abs(dx)) dy += snapRes.dy;
+            setDragSnapGuides(snapRes.guides);
+            setLockedModelSnaps(snapRes.lockedPoints);
+          } else {
+            setDragSnapGuides([]);
+            setLockedModelSnaps([]);
+            if (snapStep > 0) {
+              dx = Math.round(dx / snapStep) * snapStep;
+              dy = Math.round(dy / snapStep) * snapStep;
+            }
+          }
+        } else {
+          setDragSnapGuides([]);
+          setLockedModelSnaps([]);
         }
         const nextNet = translateVectorNetworkSegments(drag.baseNetwork, drag.segmentIds, dx, dy);
         networkRef.current = nextNet;
@@ -1861,8 +1940,17 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'circle-center') {
-        const dx = pt[0] - drag.startPt[0];
-        const dy = pt[1] - drag.startPt[1];
+        const baseCircle = drag.baseShapes[drag.shapeIndex];
+        let dx = pt[0] - drag.startPt[0];
+        let dy = pt[1] - drag.startPt[1];
+        if (baseCircle?.kind === 'circle') {
+          const rawCenter: P2 = [baseCircle.c[0] + dx, baseCircle.c[1] + dy];
+          const modelSnap = snapPointToModelTargets(rawCenter, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+          dx = modelSnap.point[0] - baseCircle.c[0];
+          dy = modelSnap.point[1] - baseCircle.c[1];
+          setDragSnapGuides(modelSnap.guides);
+          setLockedModelSnaps(modelSnap.lockedPoints);
+        }
         const translated = translateSelectedShapes(drag.baseShapes, [drag.shapeIndex], dx, dy);
         applyShapesUpdate(translated, { transient: true, activeIndex: drag.shapeIndex });
         return;
@@ -1876,10 +1964,17 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'slot-end') {
+        const modelSnap = snapPointToModelTargets(pt, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+        setDragSnapGuides(modelSnap.guides);
+        setLockedModelSnaps(modelSnap.lockedPoints);
+        const snappedEnd: [number, number] = [
+          Math.round(modelSnap.point[0] * 100) / 100,
+          Math.round(modelSnap.point[1] * 100) / 100,
+        ];
         const updatedSlot: Extract<SketchShape, { kind: 'slot' }> =
           drag.end === 'a'
-            ? { ...drag.slot, a: [Math.round(pt[0] * 100) / 100, Math.round(pt[1] * 100) / 100] }
-            : { ...drag.slot, b: [Math.round(pt[0] * 100) / 100, Math.round(pt[1] * 100) / 100] };
+            ? { ...drag.slot, a: snappedEnd }
+            : { ...drag.slot, b: snappedEnd };
         const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updatedSlot : sh));
         applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
         return;
@@ -1956,10 +2051,12 @@ export function CanvasVectorNetworkOverlay({
           const snapRes = computeSmartAlignmentSnap(candidateBox, otherBoxes, snapTolMm * 0.45, {
             suppress: event.metaKey,
             mode: 'move',
+            modelTargets: modelSnapTargets,
           });
           dx = rawDx + snapRes.dx;
           dy = rawDy + snapRes.dy;
           setDragSnapGuides(snapRes.guides);
+          setLockedModelSnaps(snapRes.lockedPoints);
         }
         dragStateRef.current = {
           ...drag,
@@ -2001,9 +2098,11 @@ export function CanvasVectorNetworkOverlay({
           suppress: event.metaKey || lockProportional,
           mode: 'scale',
           handle: drag.handle,
+          modelTargets: modelSnapTargets,
         });
         const nextBox = snapRes.snappedBox;
         setDragSnapGuides(snapRes.guides);
+        setLockedModelSnaps(snapRes.lockedPoints);
         const scaleX = drag.baseBox.width > 1e-4 ? nextBox.width / drag.baseBox.width : 1;
         const scaleY = drag.baseBox.height > 1e-4 ? nextBox.height / drag.baseBox.height : 1;
         dragStateRef.current = { ...drag, lastScaleX: scaleX, lastScaleY: scaleY };
@@ -2042,7 +2141,7 @@ export function CanvasVectorNetworkOverlay({
         applyShapesUpdate(rotated, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
       }
     },
-    [applyShapesUpdate, commitNetworkToSketch, isScaleMode, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapTolMm, spacePanActive, unproject],
+    [applyShapesUpdate, commitNetworkToSketch, isScaleMode, modelSnapTargets, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapStep, snapTolMm, spacePanActive, unproject],
   );
 
   const handleSvgPointerUp = useCallback(
@@ -2143,6 +2242,7 @@ export function CanvasVectorNetworkOverlay({
         dragStateRef.current = null;
         setWeldPreview(null);
         setDragSnapGuides([]);
+        setLockedModelSnaps([]);
         setBendFeedback(null);
         setCornerReadout(null);
         setIsDragging(false);
@@ -3219,24 +3319,52 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Inter-Shape Move/Resize Smart Alignment Snap Guides (#108) */}
-          {dragSnapGuides.map((g, idx) => {
+          {/* Inter-Shape + Projected 3D Model Smart Alignment Snap Guides & Marker Rings (#108, #149) */}
+          {(isDragging ? dragSnapGuides : smartGuidesResult.modelGuides).map((g, idx) => {
             const p0 = project(g.from);
             const p1 = project(g.to);
             if (![p0[0], p0[1], p1[0], p1[1]].every(Number.isFinite)) return null;
+            const isModelGuide = Boolean(g.sourceKind);
+            const strokeColor = isModelGuide ? '#22d3ee' : '#ec4899';
             return (
-              <g key={`snap-guide-${g.axis}-${idx}`} className="pointer-events-none" data-smart-guide={g.axis}>
+              <g
+                key={`snap-guide-${g.axis}-${idx}`}
+                className="pointer-events-none"
+                data-smart-guide={g.axis}
+                data-smart-guide-source={isModelGuide ? 'model-3d' : 'sketch-2d'}
+              >
                 <line
                   x1={p0[0]}
                   y1={p0[1]}
                   x2={p1[0]}
                   y2={p1[1]}
-                  stroke="#ec4899"
-                  strokeWidth="1.35"
+                  stroke={strokeColor}
+                  strokeWidth="1.4"
                   strokeDasharray="4 3"
                 />
-                <circle cx={p0[0]} cy={p0[1]} r="2.5" fill="#ec4899" />
-                <circle cx={p1[0]} cy={p1[1]} r="2.5" fill="#ec4899" />
+                <circle cx={p0[0]} cy={p0[1]} r="2.5" fill={strokeColor} />
+                <circle cx={p1[0]} cy={p1[1]} r="2.5" fill={strokeColor} />
+              </g>
+            );
+          })}
+          {(isDragging ? lockedModelSnaps : smartGuidesResult.lockedPoints).map((mt, idx) => {
+            const ptPx = project(mt.point);
+            if (!Number.isFinite(ptPx[0]) || !Number.isFinite(ptPx[1])) return null;
+            return (
+              <g
+                key={`model-snap-marker-${mt.kind}-${idx}`}
+                className="pointer-events-none"
+                data-model-snap-marker={mt.kind}
+              >
+                <circle
+                  cx={ptPx[0]}
+                  cy={ptPx[1]}
+                  r="8"
+                  fill="rgba(34, 211, 238, 0.14)"
+                  stroke="#22d3ee"
+                  strokeWidth="1.5"
+                />
+                <circle cx={ptPx[0]} cy={ptPx[1]} r="2.5" fill="#22d3ee" />
               </g>
             );
           })}
