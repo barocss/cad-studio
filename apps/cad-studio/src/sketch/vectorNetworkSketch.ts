@@ -75,6 +75,7 @@ export interface SketchBooleanResult {
 }
 
 const EPS = 1e-6;
+const MIN_REGION_AREA_MM2 = 1e-3;
 const MIN_RADIUS_MM = 0.25;
 const CIRCLE_SAMPLES = 48;
 
@@ -212,14 +213,14 @@ export function collectSketchRegions(shapes: readonly SketchShape[]): VectorNetw
           sourceEntityIds: [...(region.sourceEntityIds ?? [])],
         };
       })
-      .filter(r => r.ring.length >= 3 && r.area > EPS);
+      .filter(r => r.ring.length >= 3 && r.area >= MIN_REGION_AREA_MM2);
   }
   const fallback: VectorNetworkRegion[] = [];
   nonConst.forEach((shape, idx) => {
     const ring = closedShapeToRing(shape);
     if (!ring) return;
     const area = Math.abs(signedArea(ring));
-    if (area <= EPS) return;
+    if (area < MIN_REGION_AREA_MM2) return;
     fallback.push({
       id: `region-${idx + 1}`,
       ring,
@@ -628,6 +629,103 @@ export function evaluateSketchBoolean2D(
  * Converts a live 2D Sketch Boolean result into clean single-contour closed `polygon` sketch shapes,
  * removing the superseded source shapes while preserving untouched shapes.
  */
+function circumcircleOf3(a: P2, b: P2, c: P2): { cx: number; cy: number; r: number } | null {
+  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
+  if (!Number.isFinite(d) || Math.abs(d) < 1e-6) return null;
+  const a2 = a[0] * a[0] + a[1] * a[1];
+  const b2 = b[0] * b[0] + b[1] * b[1];
+  const c2 = c[0] * c[0] + c[1] * c[1];
+  const cx = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d;
+  const cy = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d;
+  const r = Math.hypot(a[0] - cx, a[1] - cy);
+  if (!Number.isFinite(r) || r < MIN_RADIUS_MM || r > 1e5) return null;
+  return { cx, cy, r };
+}
+
+/**
+ * Simplifies collinear polyline runs and fits exact circular Arc bulges to sampled curved runs,
+ * ensuring flattened 2D Booleans emit clean minimal-vertex exact Line + Arc contours (Issue #72 Bug #3).
+ */
+export function simplifyAndFitArcLoop(rawLoop: readonly P2[]): Polygon {
+  const cleaned: P2[] = [];
+  const m = rawLoop.length;
+  for (let i = 0; i < m; i++) {
+    const prev = rawLoop[(i - 1 + m) % m];
+    const curr = rawLoop[i];
+    const next = rawLoop[(i + 1) % m];
+    const dx1 = curr[0] - prev[0];
+    const dy1 = curr[1] - prev[1];
+    const dx2 = next[0] - curr[0];
+    const dy2 = next[1] - curr[1];
+    const l1 = Math.hypot(dx1, dy1);
+    const l2 = Math.hypot(dx2, dy2);
+    if (l1 < 1e-4 || l2 < 1e-4) continue;
+    const cosA = (dx1 * dx2 + dy1 * dy2) / (l1 * l2);
+    if (cosA > 0.99985) continue;
+    cleaned.push(curr);
+  }
+  const pts = cleaned.length >= 3 ? cleaned : [...rawLoop];
+  const n = pts.length;
+  if (n <= 4) {
+    return {
+      kind: 'polygon',
+      points: pts.map(p => [round2(p[0]), round2(p[1])]),
+      closed: true,
+      pending: false,
+    };
+  }
+
+  const outPoints: [number, number][] = [];
+  const outBulges: number[] = [];
+  let i = 0;
+  while (i < n) {
+    const p0 = pts[i];
+    const p1 = pts[(i + 1) % n];
+    const p2 = pts[(i + 2) % n];
+    const circle = i + 2 < n ? circumcircleOf3(p0, p1, p2) : null;
+    const segLen0 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    const segLen1 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
+    if (circle && segLen0 < circle.r * 0.9 && Math.abs(segLen0 - segLen1) <= Math.max(0.5, segLen0 * 0.35)) {
+      let endIdx = i + 2;
+      const tol = Math.max(0.05, circle.r * 0.02);
+      while (endIdx + 1 < n) {
+        const cand = pts[endIdx + 1];
+        const distErr = Math.abs(Math.hypot(cand[0] - circle.cx, cand[1] - circle.cy) - circle.r);
+        if (distErr > tol) break;
+        endIdx++;
+      }
+      if (endIdx - i >= 3) {
+        let totalSweep = 0;
+        for (let k = i; k < endIdx; k++) {
+          const a0 = Math.atan2(pts[k][1] - circle.cy, pts[k][0] - circle.cx);
+          const a1 = Math.atan2(pts[k + 1][1] - circle.cy, pts[k + 1][0] - circle.cx);
+          let da = a1 - a0;
+          while (da <= -Math.PI) da += Math.PI * 2;
+          while (da > Math.PI) da -= Math.PI * 2;
+          totalSweep += da;
+        }
+        if (Math.abs(totalSweep) > 0.05 && Math.abs(totalSweep) <= Math.PI * 1.05) {
+          outPoints.push([round2(p0[0]), round2(p0[1])]);
+          outBulges.push(Math.tan(totalSweep * 0.25));
+          i = endIdx;
+          continue;
+        }
+      }
+    }
+    outPoints.push([round2(p0[0]), round2(p0[1])]);
+    outBulges.push(0);
+    i += 1;
+  }
+  const hasArc = outBulges.some(b => Math.abs(b) > EPS);
+  return {
+    kind: 'polygon',
+    points: outPoints,
+    ...(hasArc ? { bulges: outBulges } : {}),
+    closed: true,
+    pending: false,
+  };
+}
+
 export function flattenSketchBooleanGroup(
   sketch: SketchState,
   group: SketchBooleanGroup,
@@ -639,14 +737,14 @@ export function flattenSketchBooleanGroup(
   const evaluated = evaluateSketchBoolean2D(group.op, sources);
   if (!evaluated.ok) return evaluated;
 
+  const validLoops = evaluated.loops.filter(loop => loop.length >= 3 && Math.abs(signedArea(loop)) >= MIN_REGION_AREA_MM2);
+  if (validLoops.length === 0) {
+    return { ok: false, reason: 'Flattened 2D Boolean produced no non-degenerate regions.' };
+  }
+
   const sourceSet = new Set(group.sourceIndices);
   const untouched = allShapes.filter((_, idx) => !sourceSet.has(idx));
-  const flattenedPolygons: Polygon[] = evaluated.loops.map(loop => ({
-    kind: 'polygon',
-    points: loop.map(p => [round2(p[0]), round2(p[1])]),
-    closed: true,
-    pending: false,
-  }));
+  const flattenedPolygons: Polygon[] = validLoops.map(loop => simplifyAndFitArcLoop(loop));
 
   const primary = flattenedPolygons[0];
   const restDone: SketchShape[] = [...untouched, ...flattenedPolygons.slice(1)];
@@ -811,6 +909,16 @@ export function bendSegmentToCubicBezier(
 /**
  * Compute Figma-style inner circular corner-radius handles for 1+ selected polygon vertices.
  */
+function rotateVec2(x: number, y: number, rad: number): P2 {
+  const c = Math.cos(rad);
+  const s = Math.sin(rad);
+  return [x * c - y * s, x * s + y * c];
+}
+
+/**
+ * Compute Figma-style inner circular corner-radius handles for 1+ selected polygon vertices,
+ * including vertices adjacent to circular Arcs (bulge != 0) using exact curve tangents (Issue #72 Bug #4).
+ */
 export function computeVertexCornerHandles(
   poly: Polygon,
   vertexIndices: readonly number[],
@@ -822,7 +930,8 @@ export function computeVertexCornerHandles(
     if (!Number.isInteger(idx) || idx < 0 || idx >= n) continue;
     const prevIdx = (idx - 1 + n) % n;
     const nextIdx = (idx + 1) % n;
-    if ((poly.bulges?.[prevIdx] ?? 0) !== 0 || (poly.bulges?.[idx] ?? 0) !== 0) continue;
+    const prevBulge = poly.bulges?.[prevIdx] ?? 0;
+    const nextBulge = poly.bulges?.[idx] ?? 0;
     const prev = poly.points[prevIdx] as P2;
     const curr = poly.points[idx] as P2;
     const next = poly.points[nextIdx] as P2;
@@ -833,10 +942,12 @@ export function computeVertexCornerHandles(
     const l1 = Math.hypot(v1x, v1y);
     const l2 = Math.hypot(v2x, v2y);
     if (l1 < 1 || l2 < 1) continue;
-    const u1x = v1x / l1;
-    const u1y = v1y / l1;
-    const u2x = v2x / l2;
-    const u2y = v2y / l2;
+    const [u1x, u1y] = prevBulge !== 0
+      ? rotateVec2(v1x / l1, v1y / l1, 2 * Math.atan(prevBulge))
+      : [v1x / l1, v1y / l1];
+    const [u2x, u2y] = nextBulge !== 0
+      ? rotateVec2(v2x / l2, v2y / l2, -2 * Math.atan(nextBulge))
+      : [v2x / l2, v2y / l2];
     const dot = Math.max(-0.999, Math.min(0.999, u1x * u2x + u1y * u2y));
     const halfAngle = Math.acos(dot) * 0.5;
     const bx = u1x + u2x;
@@ -860,8 +971,62 @@ export function computeVertexCornerHandles(
   return handles;
 }
 
+function roundCornerAdjacentToArc(poly: Polygon, idx: number, radius: number): Polygon | null {
+  const n = poly.points.length;
+  if (!poly.closed || n < 3 || idx < 0 || idx >= n) return null;
+  const prevIdx = (idx - 1 + n) % n;
+  const nextIdx = (idx + 1) % n;
+  const prevBulge = poly.bulges?.[prevIdx] ?? 0;
+  const nextBulge = poly.bulges?.[idx] ?? 0;
+  const prev = poly.points[prevIdx] as P2;
+  const curr = poly.points[idx] as P2;
+  const next = poly.points[nextIdx] as P2;
+  const v1x = prev[0] - curr[0];
+  const v1y = prev[1] - curr[1];
+  const v2x = next[0] - curr[0];
+  const v2y = next[1] - curr[1];
+  const l1 = Math.hypot(v1x, v1y);
+  const l2 = Math.hypot(v2x, v2y);
+  if (l1 < 1 || l2 < 1) return null;
+  const [u1x, u1y] = prevBulge !== 0 ? rotateVec2(v1x / l1, v1y / l1, 2 * Math.atan(prevBulge)) : [v1x / l1, v1y / l1];
+  const [u2x, u2y] = nextBulge !== 0 ? rotateVec2(v2x / l2, v2y / l2, -2 * Math.atan(nextBulge)) : [v2x / l2, v2y / l2];
+  const dot = Math.max(-0.999, Math.min(0.999, u1x * u2x + u1y * u2y));
+  const halfAngle = Math.acos(dot) * 0.5;
+  const tanHalf = Math.tan(halfAngle);
+  if (tanHalf < 1e-3) return null;
+  const setback = Math.min(Math.min(l1, l2) * 0.42, radius / tanHalf);
+  const frac1 = Math.min(0.45, setback / l1);
+  const frac2 = Math.min(0.45, setback / l2);
+  const pIn: [number, number] = [round2(curr[0] + v1x * frac1), round2(curr[1] + v1y * frac1)];
+  const pOut: [number, number] = [round2(curr[0] + v2x * frac2), round2(curr[1] + v2y * frac2)];
+  const cross = u1x * u2y - u1y * u2x;
+  const sweep = Math.PI - 2 * halfAngle;
+  const filletBulge = Math.tan(sweep * 0.25) * (cross >= 0 ? -1 : 1);
+
+  const nextPoints: [number, number][] = [];
+  const nextBulges: number[] = [];
+  const origBulges = poly.bulges ?? poly.points.map(() => 0);
+  for (let i = 0; i < n; i++) {
+    if (i === idx) {
+      nextPoints.push(pIn, pOut);
+      nextBulges.push(filletBulge, nextBulge * (1 - frac2));
+    } else {
+      nextPoints.push([poly.points[i][0], poly.points[i][1]]);
+      nextBulges.push(i === prevIdx ? origBulges[i] * (1 - frac1) : origBulges[i]);
+    }
+  }
+  return {
+    ...poly,
+    points: nextPoints,
+    bulges: nextBulges,
+    lengths: undefined,
+    radii: undefined,
+  };
+}
+
 /**
- * Apply a live corner radius `R` across 1 or more selected polygon vertices.
+ * Apply a live corner radius `R` across 1 or more selected polygon vertices,
+ * supporting both straight-straight and arc-adjacent corners.
  * Processes indices from highest to lowest so earlier vertex indices remain stable.
  */
 export function applyVertexCornerRadius(
@@ -880,9 +1045,14 @@ export function applyVertexCornerRadius(
   for (const idx of uniqueDesc) {
     const res = roundCorner(current, idx, radius);
     if ('error' in res) {
-      return { ok: false, reason: res.error };
+      const arcFallback = roundCornerAdjacentToArc(current, idx, radius);
+      if (!arcFallback) {
+        return { ok: false, reason: res.error };
+      }
+      current = arcFallback;
+    } else {
+      current = res.shape;
     }
-    current = res.shape;
   }
   return {
     ok: true,

@@ -62,8 +62,7 @@ export function computeRibbonSketchDofSummary(sketch: SketchState | null): Ribbo
           totalDof += Math.max(2, shape.points.length * 2);
         } else if (
           diag.status === 'over-constrained' ||
-          diag.conflictingConstraintIds.length > 0 ||
-          diag.redundantConstraintIds.length > 0
+          diag.conflictingConstraintIds.length > 0
         ) {
           overConstrained = true;
         } else {

@@ -56,7 +56,7 @@
     "sketch.tool.ellipse": ["I"],
     "sketch.tool.slot": ["O"],
     "sketch.tool.spline": ["P"],
-    "sketch.tool.bezier": ["B"],
+    "sketch.tool.bezier": ["Shift+B"],
     "sketch.tool.equationCurve": ["U"],
     "sketch.tool.text": ["G"],
     "sketch.tool.band": ["M"],

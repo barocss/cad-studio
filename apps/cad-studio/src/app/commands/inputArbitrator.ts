@@ -379,6 +379,22 @@ export function arbitrateStudioKeyEvent(
     if (isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Issue #72 Bug #5: In Sketch mode, clicking a Dock chip/button (e.g. Paint Bucket or Boolean)
+    // must not swallow unmodified canvas-first shortcuts (`E` Extrude, `B` Paint Bucket, `P` Pen).
+    // Text inputs, sliders, selects, and IME composition remain strictly isolated.
+    const maybeIme = event as Partial<KeyboardEvent>;
+    if (
+      ctx.mode === 'sketch'
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && !maybeIme.isComposing
+      && maybeIme.keyCode !== 229
+      && (lower === 'e' || lower === 'b' || lower === 'p')
+      && (widget === 'none' || isPlainToolbarButton(target))
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Escape on a focused non-text control in an isolated panel returns focus to viewport
     // without cancelling active commands or clearing 3D selection.
     if (event.key === 'Escape' && widget === 'control' && isElementLike(target)) {
