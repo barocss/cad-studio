@@ -1498,7 +1498,11 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
 
     while (chain.length < net.segments.length + 1) {
       if (headId === originId && chain.length >= 2) {
-        closed = true;
+        // Accept 2-segment closed loops only when at least one edge is curved (e.g., half-moon line+arc
+        // from Slice or 2-arc split circle — #147), preventing 0-area 2-line degenerate loops.
+        if (chain.length >= 3 || chain.some(item => item.seg.kind === 'arc' || item.seg.kind === 'cubic-bezier')) {
+          closed = true;
+        }
         break;
       }
       let next: OrientedEdge | null = null;
@@ -1583,8 +1587,8 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
           bulges.push(0);
         }
       }
-      if (pts.length >= 3) {
-        const hasBulge = bulges.some(b => Math.abs(b) > EPS);
+      const hasBulge = bulges.some(b => Math.abs(b) > EPS);
+      if (pts.length >= 3 || (pts.length === 2 && hasBulge)) {
         // Note: do NOT add biarc interior joins to `poly.tangents` (solver constraints), or Sketch DOF
         // flags false Over-constrained conflicts; interior joins are tracked losslessly in exportedBezierSpansByPolygon (#111).
         const exportedPoly: Polygon = {

@@ -20,6 +20,13 @@ import { NamedSectionViews } from '../../ui/NamedSectionViews';
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectedInstancesPanel } from '../../ui/SelectedInstancesPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
+import { OpenPathSweepCard } from '../../ui/OpenPathSweepCard';
+import {
+  hasOpenPathInSketchState,
+  isOpenPathSketchNode,
+  listClosedProfileSketchOptions,
+  readOpenPathSweepMeta,
+} from '../../sketch/openPathSweepBridge';
 import { ClearancePanel } from '../../viewport/ClearancePanel';
 import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
 import { NO_INSTANCES } from '../studioConstants';
@@ -187,6 +194,12 @@ export function StudioInspectorColumn({
               onUpdateSketch={onUpdateSketchTransform ?? setSketch}
               onChangeSelection={onChangeSelectedSketchShapes}
               onNotify={onSketchTransformNotify}
+            />
+          )}
+          {hasOpenPathInSketchState(sketch) && (
+            <OpenPathSweepCard
+              mode="sketch-draft"
+              onCreateSweep={c.launchOpenPathSweepFromSketch}
             />
           )}
           <StudioSketchInspector
@@ -774,6 +787,39 @@ export function StudioInspectorColumn({
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
             }}
           >
+            {(() => {
+              const candidateSweepIdx =
+                editNode !== null
+                  ? editNode
+                  : selection.bodies.length === 1
+                    ? bodies[selection.bodies[0]]?.ref?.node
+                    : undefined;
+              const sweepMeta = candidateSweepIdx !== undefined ? readOpenPathSweepMeta(doc.nodes[candidateSweepIdx]) : null;
+              if (candidateSweepIdx !== undefined && sweepMeta) {
+                return (
+                  <OpenPathSweepCard
+                    key={`live-sweep-${candidateSweepIdx}-${sweepMeta.profileKind}-${sweepMeta.diameterMm}-${sweepMeta.wallMm}-${sweepMeta.widthMm}-${sweepMeta.heightMm}`}
+                    mode="live-edit"
+                    initialMeta={sweepMeta}
+                    onUpdateSection={patch => { c.editOpenPathSweepSection(candidateSweepIdx, patch); }}
+                    onEditPathSketch={() => sketchSession.sketchActions.editSketch(sweepMeta.pathSketch, doc)}
+                  />
+                );
+              }
+              const singleSketchIdx = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
+              if (singleSketchIdx !== undefined && isOpenPathSketchNode(doc.nodes[singleSketchIdx])) {
+                return (
+                  <OpenPathSweepCard
+                    key={`open-sketch-${singleSketchIdx}`}
+                    mode="sketch-node"
+                    closedProfileOptions={listClosedProfileSketchOptions(doc, singleSketchIdx)}
+                    onCreateSweep={opts => { c.createOpenPathSweepFromDocSketch(singleSketchIdx, opts); }}
+                    onEditPathSketch={() => sketchSession.sketchActions.editSketch(singleSketchIdx, doc)}
+                  />
+                );
+              }
+              return null;
+            })()}
             {skeletonSel.length > 0 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && (() => {
               const picked = skeletonItems.filter(item => skeletonSel.includes(item.index));
               if (!picked.length) return null;

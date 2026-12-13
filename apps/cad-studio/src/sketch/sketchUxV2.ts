@@ -315,6 +315,71 @@ export function hasAutoExtrudableRegion(
 }
 
 /**
+ * Reconciles Paint Bucket `selectedRegionIds` computed on raw draft shapes against the re-IDed /
+ * joined `finishingShapes` produced by `sketchFinishInputs` + `withIds` (#397).
+ * Fast-paths when all IDs already match; otherwise maps each selected raw region by closest
+ * centroid/interiorPoint (`<= 0.5 mm`) and matching area (`< 5%` relative delta).
+ */
+export function reconcileSelectedRegionIds(
+  rawShapes: readonly SketchShape[],
+  finishingShapes: readonly SketchShape[],
+  selectedRegionIds: readonly string[] | undefined,
+): readonly string[] | undefined {
+  if (!selectedRegionIds || selectedRegionIds.length === 0) return undefined;
+  const filterEligible = (list: readonly SketchShape[]) =>
+    list.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+
+  const finEligible = filterEligible(finishingShapes);
+  if (finEligible.length === 0) return selectedRegionIds;
+  const finRegions = detectSketchRegions(finEligible);
+  if (finRegions.length === 0) return selectedRegionIds;
+
+  const finIdSet = new Set(finRegions.map(r => r.id));
+  if (selectedRegionIds.every(id => finIdSet.has(id))) {
+    return selectedRegionIds;
+  }
+
+  const rawEligible = filterEligible(rawShapes);
+  const rawRegions = detectSketchRegions(rawEligible);
+  const rawById = new Map(rawRegions.map(r => [r.id, r]));
+
+  const mapped: string[] = [];
+  const seen = new Set<string>();
+  for (const id of selectedRegionIds) {
+    let resolvedId: string | null = null;
+    if (finIdSet.has(id)) {
+      resolvedId = id;
+    } else {
+      const raw = rawById.get(id);
+      if (raw) {
+        let bestId: string | null = null;
+        let bestDist = Infinity;
+        let bestAreaErr = Infinity;
+        for (const cand of finRegions) {
+          const areaErr = Math.abs(cand.area - raw.area) / Math.max(cand.area, raw.area, 1);
+          if (areaErr >= 0.05) continue;
+          const cDist = Math.hypot(cand.centroid[0] - raw.centroid[0], cand.centroid[1] - raw.centroid[1]);
+          const iDist = Math.hypot(cand.interiorPoint[0] - raw.interiorPoint[0], cand.interiorPoint[1] - raw.interiorPoint[1]);
+          const dist = Math.min(cDist, iDist);
+          if (dist > 0.5) continue;
+          if (dist < bestDist - 1e-6 || (Math.abs(dist - bestDist) <= 1e-6 && areaErr < bestAreaErr)) {
+            bestDist = dist;
+            bestAreaErr = areaErr;
+            bestId = cand.id;
+          }
+        }
+        resolvedId = bestId;
+      }
+    }
+    if (resolvedId && !seen.has(resolvedId)) {
+      seen.add(resolvedId);
+      mapped.push(resolvedId);
+    }
+  }
+  return mapped.length > 0 ? mapped : selectedRegionIds;
+}
+
+/**
  * One-Click Smart Auto-Region Profile Resolution (#117):
  * When overlapping closed shapes exist (`Rect + Circle`, etc.) and the user clicks `Extrude (E)` or
  * `Finish` without manually picking `Bucket (B)` regions first, automatically retry `profileOf` with

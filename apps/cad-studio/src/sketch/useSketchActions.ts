@@ -1,5 +1,7 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
-import { hasAutoExtrudableRegion, resolveSmartAutoRegionProfile } from './sketchUxV2';
+import { hasAutoExtrudableRegion, reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
+import { getSketchShapes } from './sketch2dTransform';
+import { isOpenPathSketchNode, syncDependentOpenPathSweeps } from './openPathSweepBridge';
 import {
   extractSelectedSketchEdges,
   type SketchEdgeExtrudeKind,
@@ -670,9 +672,11 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       catch (error) { setFinishRefusal({ generation: requestedGeneration, message: String(error instanceof Error ? error.message : error) }); return; }
     }
     const { authored, protectedShapes, joined } = sketchFinishInputs(finishing);
+    const editingOpenPath = isOpenPathSketchNode(stored);
+    const allowOpenFinish = Boolean(options?.allowOpen || editingOpenPath);
     const openChain = shouldRefuseOpenChainOnFinish(joined, doc.parameters, {
       isBand: Boolean(sketch.band),
-      allowOpen: options?.allowOpen,
+      allowOpen: allowOpenFinish,
       selectedRegionIds: sketch.selectedRegionIds,
     });
     if (openChain) {
@@ -721,8 +725,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       baseProfileNode = { kind: 'sketch', profile: 'text', texts: textItems } as SketchNode;
     } else {
       const allowNested = hasMultiInstanceOffset(sketch.offsets, docWithParams.parameters);
-      const selectedRegionIds = sketch.selectedRegionIds?.length ? sketch.selectedRegionIds : undefined;
-      const profile = banded ?? (options?.allowOpen
+      const selectedRegionIds = sketch.selectedRegionIds?.length
+        ? reconcileSelectedRegionIds(getSketchShapes(sketch), shapes, sketch.selectedRegionIds)
+        : undefined;
+      const profile = banded ?? (allowOpenFinish
         ? openProfileOf(shapes, sketch.plane, docWithParams.parameters)
         : (() => {
             const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, { allowNested, selectedRegionIds });
@@ -776,7 +782,8 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         }
         return;
       }
-      const edited = { ...docWithParams, nodes: dropStaleMade(docWithParams.nodes, docWithParams.nodes.map((n, k) => k === at ? replacement : n)) };
+      const editedBase = { ...docWithParams, nodes: dropStaleMade(docWithParams.nodes, docWithParams.nodes.map((n, k) => k === at ? replacement : n)) };
+      const edited = syncDependentOpenPathSweeps(editedBase, at).doc;
       // (A sketch from before R10a getting its side ids: the features on it keep their references, by the new names.)
       const tags = (placedNode as SketchNode).sideTags, next = sketch.positional && tags && !(doc.nodes[at] as SketchNode).sideTags ? renameToTagged(edited, at, sketch.positional, tags, featureId) : edited;
       const usesLinkedAxis = next.nodes.some(node => node.kind === 'revolve' && node.axisRef && !node.suppressed);

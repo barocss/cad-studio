@@ -23,6 +23,7 @@ import type { OrbitCamera } from './camera';
 import type { DragTrimPreview } from './dragTrimStroke';
 import type { CircleChordDraft } from '../sketch/useCircleFromChord';
 import type { SketchAlignmentResult } from '../sketch/sketchAlignmentGuides';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { AlignmentGuideMarks } from './AlignmentGuideMarks';
 import { CircleChordMarks } from './CircleChordMarks';
 import type { PathGapDraft } from '../sketch/usePathGap';
@@ -252,7 +253,7 @@ export function drawSketchOverlay({
   });
   // #65 Paint Bucket active regions hatching + dissolved internal walls preview
   if (sk.selectedRegionIds?.length) {
-    const allShapes = [...(sk.done ?? []), ...(shape ? [shape] : [])];
+    const allShapes = getSketchShapes(sk);
     const regions = collectSketchRegions(allShapes);
     const activeSet = new Set(sk.selectedRegionIds);
     for (const region of regions) {
