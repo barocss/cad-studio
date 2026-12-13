@@ -669,6 +669,8 @@
   "pluginLab.tabDevKernelLab": "플러그인 개발 · 커널 랩",
   "pluginLab.labChannelDisabledHint": "현재 `lab` 플러그인 채널이 꺼져 있습니다. 채널을 켜면 지연 로딩되는 검증·CAE 랩 뷰를 바로 열 수 있습니다.",
   "pluginLab.enableLabChannelBtn": "lab 채널 켜기",
+  "pluginLab.openLabsDrawerBtn": "랩 서랍 열기 ({count})",
+  "pluginLab.openLabsDrawerHint": "오른쪽 인스펙터의 지연 로딩 검증·CAE 랩 뷰 서랍을 바로 엽니다.",
   "pluginLab.channelsTitle": "CadPluginV3 런타임 채널",
   "pluginLab.channelsHint": "재시작 없이 Studio에서 활성화할 통합 SPI v3 플러그인 채널(`stable` / `lab` / `experimental`)을 전환합니다.",
   "pluginLab.hostSummary": "플러그인 {plugins}개 · 지연 뷰 {views}개 · 섀도 연산 {ops}개",

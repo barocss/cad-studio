@@ -56,6 +56,7 @@ export interface PluginMarketplaceDialogProps {
   readonly devPluginUrl?: string | null;
   readonly devPluginError?: string | null;
   readonly onConsumeDevPlugin?: () => void;
+  readonly onOpenLabsDrawer?: () => void;
   readonly onNotice?: (notice: { title: string; hint: string; detail: string }) => void;
 }
 
@@ -72,6 +73,7 @@ export function PluginMarketplaceDialog({
   devPluginUrl,
   devPluginError,
   onConsumeDevPlugin,
+  onOpenLabsDrawer,
   onNotice,
 }: PluginMarketplaceDialogProps) {
   const t = useStudioT();
@@ -442,7 +444,7 @@ export function PluginMarketplaceDialog({
         </div>
 
         {dialogTab === 'dev-kernel-lab' ? (
-          <PluginDevKernelLabTab doc={doc} onNotice={onNotice} />
+          <PluginDevKernelLabTab doc={doc} onNotice={onNotice} onOpenLabsDrawer={onOpenLabsDrawer} />
         ) : (
         <>
         {/* Local Developer Mode (?devPlugin=http://localhost|127.0.0.1) banner */}

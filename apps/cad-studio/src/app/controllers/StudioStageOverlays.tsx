@@ -28,7 +28,7 @@ import {
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
 import { Timeline } from '../../ui/Timeline';
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
-import { emptySel, PALETTE_EXTRA } from '../studioConstants';
+import { emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA } from '../studioConstants';
 import { shouldShow3dStageChrome, shouldShowContextualActionChips } from '../workspaceIa';
 import { resolveSKeyContextMode, type SKeyActionItem } from '../sKeyShortcutBar';
 import {
@@ -142,6 +142,7 @@ export function StudioStageOverlays({
   c,
   variantExplorerOpen = false,
   onOpenAgentMcpSetup,
+  onOpenVerificationLabs,
   reviewPins,
   onChangeReviewPins,
   onJumpToPinCamera,
@@ -149,6 +150,7 @@ export function StudioStageOverlays({
   c: StudioSessionController;
   variantExplorerOpen?: boolean;
   onOpenAgentMcpSetup?: () => void;
+  onOpenVerificationLabs?: () => void;
   reviewPins: readonly SpatialReviewPin[];
   onChangeReviewPins: (updater: (prev: SpatialReviewPin[]) => SpatialReviewPin[]) => void;
   onJumpToPinCamera: (camera: CollaboratorCameraState) => void;
@@ -1202,6 +1204,11 @@ export function StudioStageOverlays({
             ctx={ctx}
             execution={{ showingVariant: variants.showing, fresh, busy }}
             onRun={cmd => {
+              if (cmd.id === OPEN_VERIFICATION_LABS_COMMAND.id) {
+                setPalette(false);
+                onOpenVerificationLabs?.();
+                return;
+              }
               if (isFluentSelectorCommandId(cmd.id)) {
                 setPalette(false);
                 const res = resolveFluentTopologySelection(cmd.id, doc, bodies, selection);

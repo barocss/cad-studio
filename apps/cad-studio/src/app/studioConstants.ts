@@ -61,6 +61,16 @@ export const ISOLATE_SELECTION_COMMAND: Command = {
   available: () => OK,
 };
 
+export const OPEN_VERIFICATION_LABS_COMMAND: Command = {
+  id: 'open-verification-labs',
+  label: 'Open Verification & CAE Labs (59)',
+  icon: 'science',
+  group: 'inspect',
+  keywords: 'labs verification cae calculators robotics optics acoustics plugin v3 랩 검증',
+  hint: 'Enable the lab plugin channel and open the 59 lazy-loaded Verification & CAE Lab panels',
+  available: () => OK,
+};
+
 /** The studio's own commands in the palette, after the model's (G17's 3D sketch). */
 export const PALETTE_EXTRA = [
   SKETCH3D_COMMAND,
@@ -71,6 +81,7 @@ export const PALETTE_EXTRA = [
   SHOW_HIDDEN_UNDER_CURSOR_COMMAND,
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   ISOLATE_SELECTION_COMMAND,
+  OPEN_VERIFICATION_LABS_COMMAND,
 ];
 export const CAD_DISPLAY_MODES: readonly { readonly value: DisplayMode; readonly label: string }[] = [
   { value: 'shaded-with-edges', label: 'Shaded with edges' },
