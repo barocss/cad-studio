@@ -33,6 +33,7 @@ export interface SketchToolDockProps {
   readonly onCycleSnapStep: () => void;
   readonly onFlatten: () => void;
   readonly onJoinSelection?: (smooth?: boolean) => void;
+  readonly onOutlineStroke?: () => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
 }
 
@@ -64,6 +65,8 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   offset: 'sketch.modify.offset',
   mirror: 'sketch.modify.mirror',
   join: 'sketch.modify.join',
+  'outline-stroke': 'sketch.modify.outlineStroke',
+  scale: 'sketch.modify.scale',
   construction: 'sketch.modify.construction',
   clear: 'sketch.modify.clear',
 });
@@ -99,6 +102,7 @@ export function SketchToolDock({
   onCycleSnapStep,
   onFlatten,
   onJoinSelection,
+  onOutlineStroke,
   onApplyFloatingConstraint,
 }: SketchToolDockProps) {
   const t = useStudioT();
@@ -145,7 +149,7 @@ export function SketchToolDock({
       className="sketch-tool-dock-wrap pointer-events-none flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
-      {/* Shapr3D-Style Floating Constraint Pill (multi-entity selection only — cleared above bottom Views bar, #94, #113) */}
+      {/* Cursor-Adjacent Floating Constraint Pill (multi-entity selection only — cleared above bottom Views bar, #94, #113) */}
       {multiConstraints.length > 0 && (
         <div
           className="sketch-floating-constraint-pill pointer-events-auto flex items-center gap-1 rounded-full border border-border/90 bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-md"
@@ -192,41 +196,57 @@ export function SketchToolDock({
         data-sketch-tool-dock="true"
         data-active-slot={activeSlot}
       >
-        {/* Slot 1: Select / Handles & Corners (V) */}
+        {/* Slot 1: Select / Scale (V / K) */}
         <Button
           type="button"
           size="xs"
           variant={activeSlot === 'select' ? 'default' : 'ghost'}
           className="h-8 rounded-xl px-2.5 text-xs font-medium"
           data-sketch-dock-tool="select"
-          data-canvas-vn-tool="select"
+          data-canvas-vn-tool={activeCanvasMode === 'scale' ? 'scale' : 'select'}
           aria-pressed={activeSlot === 'select'}
-          title="Select, drag vertices, double-click vertex for Smooth ↔ Sharp, ⌘+Click curve to split (V)"
+          title="Select, drag vertices, double-click vertex for Smooth ↔ Sharp, ⌘+Click curve to split (V) · Scale (K)"
           onClick={() => {
             setOpenFlyout(null);
             onSelectSketchTool('select');
             onChangeCanvasMode(activeCanvasMode === 'select' ? null : 'select');
           }}
         >
-          {t('sketch.dock.select')} <span className="ml-1 text-[10px] opacity-65">V</span>
+          {activeCanvasMode === 'scale' ? (
+            <>
+              {t('sketch.dock.scale')} <span className="ml-1 text-[10px] opacity-65">K</span>
+            </>
+          ) : (
+            <>
+              {t('sketch.dock.select')} <span className="ml-1 text-[10px] opacity-65">V</span>
+            </>
+          )}
         </Button>
 
-        {/* Slot 2: Pen (P) */}
+        {/* Slot 2: Pen (P) / Freehand Pencil (⇧P) */}
         <Button
           type="button"
           size="xs"
           variant={activeSlot === 'pen' ? 'default' : 'ghost'}
           className="h-8 rounded-xl px-2.5 text-xs font-medium"
           data-sketch-dock-tool="pen"
-          data-canvas-vn-tool="pen"
+          data-canvas-vn-tool={activeCanvasMode === 'pencil' ? 'pencil' : 'pen'}
           aria-pressed={activeSlot === 'pen'}
-          title="Pen tool: click for corners, click+drag for Cubic Bézier handles, Space+drag to pan mid-chain (P)"
+          title="Pen tool (P): click for corners, click+drag for Cubic Bézier handles · Freehand Pencil (⇧P)"
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
           }}
         >
-          {t('sketch.dock.pen')} <span className="ml-1 text-[10px] opacity-65">P</span>
+          {activeCanvasMode === 'pencil' ? (
+            <>
+              {t('sketch.dock.pencil')} <span className="ml-1 text-[10px] opacity-65">⇧P</span>
+            </>
+          ) : (
+            <>
+              {t('sketch.dock.pen')} <span className="ml-1 text-[10px] opacity-65">P</span>
+            </>
+          )}
         </Button>
 
         {/* Slot 3: Shapes Flyout (R / O / A + Trace Image) */}
@@ -270,6 +290,21 @@ export function SketchToolDock({
                 </Button>
               ))}
               <div className="my-1 border-t border-border/60" />
+              <Button
+                type="button"
+                size="xs"
+                variant={activeCanvasMode === 'pencil' ? 'secondary' : 'ghost'}
+                className="w-full justify-between px-2.5 text-xs"
+                data-sketch-shape-item="pencil"
+                data-canvas-vn-tool="pencil"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
+                }}
+              >
+                <span>{t('sketch.dock.pencil')}</span>
+                <span className="font-mono text-[10px] text-muted-foreground">⇧P</span>
+              </Button>
               <Button
                 type="button"
                 size="xs"
@@ -380,6 +415,15 @@ export function SketchToolDock({
                     }
                     if (item.id === 'join') {
                       onJoinSelection?.(false);
+                      return;
+                    }
+                    if (item.id === 'outline-stroke') {
+                      onOutlineStroke?.();
+                      return;
+                    }
+                    if (item.id === 'scale') {
+                      onSelectSketchTool('select');
+                      onChangeCanvasMode(activeCanvasMode === 'scale' ? 'select' : 'scale');
                       return;
                     }
                     if (item.id === 'clear') {

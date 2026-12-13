@@ -36,7 +36,7 @@ import {
  * vertex dragging, and direct curve bending directly to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 (`#3513`).
  */
 
-export type CanvasVectorTool = 'select' | 'pen' | 'bend' | 'paint-bucket';
+export type CanvasVectorTool = 'select' | 'pen' | 'pencil' | 'bend' | 'paint-bucket' | 'scale';
 
 export type TangentSymmetryMode = 'mirror' | 'angle' | 'independent';
 

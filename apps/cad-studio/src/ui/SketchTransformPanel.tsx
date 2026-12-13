@@ -3,6 +3,7 @@ import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Slider } from '@/components/ui/slider';
 import {
   alignSelectedShapes,
   applyNumericBoxTransform,
@@ -20,6 +21,14 @@ import {
   applyRectCornerRadius,
   readShapeCornerRadius,
 } from '../sketch/sketchUxV2';
+import {
+  applyCornerSmoothingG2,
+  outlineStrokeToClosedProfile,
+  scaleShapesProportionally,
+  tidyUpShapes,
+  type StrokeCapStyle,
+  type StrokeJoinStyle,
+} from '../sketch/sketchVectorWaveB';
 import { flattenSketchBooleanGroup, type SketchBooleanOp } from '../sketch/vectorNetworkSketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
@@ -34,34 +43,118 @@ const QUICK_BOOLEAN_OPS: readonly { readonly op: SketchBooleanOp; readonly label
 function CompactBooleanIcon({ op }: { readonly op: SketchBooleanOp }) {
   if (op === 'union') {
     return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
-        <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
+        <circle cx="12.8" cy="7.4" r="5.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
       </svg>
     );
   }
   if (op === 'subtract') {
     return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.35" />
-        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2 1.5" />
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.38" stroke="currentColor" strokeWidth="1.75" />
+        <circle cx="12.8" cy="7.4" r="5.2" stroke="currentColor" strokeWidth="1.65" strokeDasharray="2.5 1.8" />
       </svg>
     );
   }
   if (op === 'intersect') {
     return (
-      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
-        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
-        <path d="M6.2 5.2 A4.1 4.1 0 0 0 9.5 10.1 L9.5 5.2 Z" fill="currentColor" fillOpacity="0.7" />
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.6" />
+        <circle cx="12.8" cy="7.4" r="5.2" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.6" />
+        <path d="M7.6 6.8 A5.2 5.2 0 0 0 11.5 12.6 L11.5 6.8 Z" fill="currentColor" fillOpacity="0.82" />
       </svg>
     );
   }
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
-      <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="6.5" y="5.5" width="2.8" height="3.8" rx="0.6" fill="var(--bg, #0f172a)" />
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
+      <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="12.8" cy="7.4" r="5.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
+      <rect x="8.1" y="7.1" width="3.3" height="4.8" rx="0.7" fill="var(--bg, #0f172a)" />
+    </svg>
+  );
+}
+
+/** Bold 20×20 (`size-5`) geometric SVG icons for the 6-button Align row (#371). */
+function AlignIcon({ mode }: { readonly mode: AlignMode }) {
+  if (mode === 'left') {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <line x1="3" y1="2.5" x2="3" y2="17.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        <rect x="6" y="4.5" width="11" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="6" y="11.5" width="7" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+  if (mode === 'center-h') {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <line x1="10" y1="2.5" x2="10" y2="17.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        <rect x="4" y="4.5" width="12" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="6.5" y="11.5" width="7" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+  if (mode === 'right') {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <line x1="17" y1="2.5" x2="17" y2="17.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        <rect x="3" y="4.5" width="11" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="7" y="11.5" width="7" height="4" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+  if (mode === 'top') {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <line x1="2.5" y1="3" x2="17.5" y2="3" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        <rect x="4.5" y="6" width="4" height="11" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="11.5" y="6" width="4" height="7" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+  if (mode === 'center-v') {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[20px] shrink-0">
+        <line x1="2.5" y1="10" x2="17.5" y2="10" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        <rect x="4.5" y="4" width="4" height="12" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+        <rect x="11.5" y="6.5" width="4" height="7" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
+      <line x1="2.5" y1="17" x2="17.5" y2="17" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <rect x="4.5" y="3" width="4" height="11" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+      <rect x="11.5" y="7" width="4" height="7" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.6" />
+    </svg>
+  );
+}
+
+function TidyUpIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+      <rect x="2.5" y="5" width="4" height="10" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.7" />
+      <rect x="8" y="5" width="4" height="10" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.7" />
+      <rect x="13.5" y="5" width="4" height="10" rx="1" fill="currentColor" fillOpacity="0.3" stroke="currentColor" strokeWidth="1.7" />
+    </svg>
+  );
+}
+
+function OutlineStrokeIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+      <path d="M3.5 14.5C6.5 6.5 13.5 13.5 16.5 5.5" stroke="currentColor" strokeWidth="5.2" strokeLinecap="round" strokeOpacity="0.28" />
+      <path d="M3.5 14.5C6.5 6.5 13.5 13.5 16.5 5.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function ProportionalScaleIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+      <rect x="3" y="9" width="8" height="8" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.65" />
+      <path d="M11 3H17V9M17 3L10.5 9.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -155,12 +248,23 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   const validIndices = selectedShapeIndices.filter(i => i >= 0 && i < shapes.length);
   const box = computeSelectionBounds(shapes, validIndices);
   const [angleDraft, setAngleDraft] = useState('0');
+  const [smoothingDraft, setSmoothingDraft] = useState<{ readonly idx: number; readonly pct: number }>({ idx: -1, pct: 0 });
+  const [scaleDraft, setScaleDraft] = useState('1.5');
+  const [outlineThickness, setOutlineThickness] = useState('2');
+  const [outlineCap, setOutlineCap] = useState<StrokeCapStyle>('round');
+  const [outlineJoin, setOutlineJoin] = useState<StrokeJoinStyle>('round');
 
   if (validIndices.length === 0 || !box) return null;
 
   const singleShape = validIndices.length === 1 ? shapes[validIndices[0]] : undefined;
   const isSingleCircle = singleShape?.kind === 'circle';
+  const isSingleOpenPath = Boolean(
+    singleShape &&
+      ((singleShape.kind === 'polygon' && !singleShape.closed && singleShape.points.length >= 2) ||
+        singleShape.kind === 'bezier'),
+  );
   const cornerRadiusValue = singleShape ? readShapeCornerRadius(singleShape) : null;
+  const activeSmoothingPct = validIndices.length === 1 && smoothingDraft.idx === validIndices[0] ? smoothingDraft.pct : 0;
   const singleKindKey = singleShape ? SHAPE_KIND_KEYS[singleShape.kind] : undefined;
   const countLabel =
     validIndices.length === 1
@@ -177,6 +281,12 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       const cur = getSketchShapes(prev);
       const target = cur[idx];
       if (!target) return prev;
+      if (activeSmoothingPct > 0) {
+        const res = applyCornerSmoothingG2(target, nextR, activeSmoothingPct);
+        if (!res.ok) return prev;
+        const nextShapes = cur.map((sh, i) => (i === idx ? res.shape : sh));
+        return applyShapesToSketch(prev, nextShapes, idx);
+      }
       if (target.kind === 'rectangle') {
         const res = applyRectCornerRadius(target, nextR);
         if (!res.ok) return prev;
@@ -191,6 +301,70 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
       }
       return prev;
     });
+  };
+
+  const handleCornerSmoothingChange = (nextPct: number) => {
+    if (!singleShape || validIndices.length !== 1) return;
+    const idx = validIndices[0];
+    const clampedPct = Math.max(0, Math.min(100, Math.round(nextPct)));
+    const effectiveR =
+      cornerRadiusValue && cornerRadiusValue > 0.05
+        ? cornerRadiusValue
+        : Math.max(1, Math.round(Math.min(box.width, box.height) * 0.2 * 10) / 10);
+    setSmoothingDraft({ idx, pct: clampedPct });
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const cur = getSketchShapes(prev);
+      const target = cur[idx];
+      if (!target) return prev;
+      const res = applyCornerSmoothingG2(target, effectiveR, clampedPct);
+      if (!res.ok) return prev;
+      const nextShapes = cur.map((sh, i) => (i === idx ? res.shape : sh));
+      return applyShapesToSketch(prev, nextShapes, idx);
+    });
+  };
+
+  const handleTidyUp = () => {
+    const res = tidyUpShapes(shapes, validIndices);
+    if (!res.ok) {
+      onNotify?.(t('sketch.transform.tidyUp'), res.reason);
+      return;
+    }
+    onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, res.shapes) : prev));
+    onNotify?.(t('sketch.transform.tidyUp'), `${res.layout} · ${Math.max(res.gapX, res.gapY)} mm`);
+  };
+
+  const handleApplyProportionalScale = () => {
+    const factor = Number(scaleDraft);
+    if (!Number.isFinite(factor) || factor <= 0) return;
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const cur = getSketchShapes(prev);
+      return applyShapesToSketch(prev, scaleShapesProportionally(cur, validIndices, factor));
+    });
+    onNotify?.(t('sketch.modify.scale'), `${factor}×`);
+  };
+
+  const handleApplyOutlineStroke = () => {
+    if (!singleShape || validIndices.length !== 1) return;
+    const idx = validIndices[0];
+    const widthMm = Math.max(0.2, Number(outlineThickness) || 2);
+    const res = outlineStrokeToClosedProfile(singleShape, {
+      thicknessMm: widthMm,
+      cap: outlineCap,
+      join: outlineJoin,
+    });
+    if (!res.ok) {
+      onNotify?.(t('sketch.outline.title'), res.reason);
+      return;
+    }
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const cur = getSketchShapes(prev);
+      const nextShapes = cur.map((sh, i) => (i === idx ? res.shape : sh));
+      return applyShapesToSketch(prev, nextShapes, idx);
+    });
+    onNotify?.(t('sketch.outline.title'), `${widthMm} mm · ${res.areaMm2} mm²`);
   };
 
   const applyTransform = (patch: Parameters<typeof applyNumericBoxTransform>[2]) => {
@@ -292,13 +466,13 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
                 type="button"
                 size="xs"
                 variant="outline"
-                className="h-6 px-0 text-xs"
+                className="h-[32px] rounded-md px-0"
                 aria-label={action.label}
                 title={action.label}
                 data-sketch-align={action.id}
                 onClick={() => handleAlign(action.id)}
               >
-                {action.glyph}
+                <AlignIcon mode={action.id} />
               </Button>
             ))}
           </div>
@@ -326,14 +500,27 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               {t('sketch.transform.distributeV')}
             </Button>
           </div>
-          <div className="grid grid-cols-4 gap-1 pt-1" data-transform-boolean-bar="true" role="group" aria-label={t('sketch.booleans.title')}>
+          {validIndices.length >= 3 && (
+            <Button
+              type="button"
+              size="xs"
+              variant="secondary"
+              className="h-[32px] w-full gap-1.5 rounded-md text-xs font-medium"
+              data-sketch-tidy-up="true"
+              onClick={handleTidyUp}
+            >
+              <TidyUpIcon />
+              <span>{t('sketch.transform.tidyUp')}</span>
+            </Button>
+          )}
+          <div className="grid grid-cols-4 gap-1.5 pt-1" data-transform-boolean-bar="true" role="group" aria-label={t('sketch.booleans.title')}>
             {QUICK_BOOLEAN_OPS.map(({ op, labelKey }) => (
               <Button
                 key={op}
                 type="button"
                 size="xs"
                 variant="outline"
-                className="h-7 rounded-md px-0"
+                className="h-[32px] rounded-md px-0"
                 title={t(labelKey)}
                 aria-label={t(labelKey)}
                 data-transform-boolean={op}
@@ -406,6 +593,156 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             </div>
           )}
         </div>
+        {cornerRadiusValue !== null && cornerRadiusValue > 0 && (
+          <div
+            className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/50 px-2 py-1.5"
+            data-corner-smoothing-control="true"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10px] font-medium text-muted-foreground">
+                {t('sketch.transform.smoothing')} · <span className="font-mono text-foreground">{activeSmoothingPct}%</span>
+              </span>
+              <Button
+                type="button"
+                size="xs"
+                variant={activeSmoothingPct === 60 ? 'secondary' : 'outline'}
+                className="h-5 rounded px-1.5 font-mono text-[10px]"
+                data-corner-smoothing-preset="60"
+                onClick={() => handleCornerSmoothingChange(60)}
+              >
+                {t('sketch.transform.smoothingPreset')}
+              </Button>
+            </div>
+            <Slider
+              aria-label={t('sketch.transform.smoothing')}
+              min={0}
+              max={100}
+              step={5}
+              value={activeSmoothingPct}
+              data-corner-smoothing-slider="true"
+              onValueChange={handleCornerSmoothingChange}
+            />
+          </div>
+        )}
+        {/* Proportional Scale (K) compact factor row (#119) */}
+        <div className="flex items-center gap-1" data-sketch-scale-bar="true">
+          <label className="flex flex-1 items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
+            <span className="shrink-0 font-mono text-muted-foreground">{t('sketch.transform.scaleFactor')} ×</span>
+            <Input
+              type="number"
+              step={0.1}
+              min={0.1}
+              max={50}
+              aria-label={t('sketch.modify.scale')}
+              value={scaleDraft}
+              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+              data-sketch-scale-input="true"
+              onChange={e => setScaleDraft(e.target.value)}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleApplyProportionalScale();
+                }
+              }}
+            />
+          </label>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="h-7 gap-1 rounded-md px-2 text-[11px]"
+            data-sketch-scale-apply="true"
+            onClick={handleApplyProportionalScale}
+          >
+            <ProportionalScaleIcon />
+            <span>{t('sketch.transform.applyScale')}</span>
+          </Button>
+        </div>
+        {/* Inline Outline Stroke (⇧⌘O) controls for selected open path (#119) */}
+        {isSingleOpenPath && (
+          <div
+            className="flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/50 p-2"
+            data-sketch-outline-stroke-panel="true"
+          >
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="text-[10.5px] font-medium text-foreground">{t('sketch.outline.title')}</span>
+              <span className="font-mono text-[9.5px] text-muted-foreground">⇧⌘O</span>
+            </div>
+            <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
+              <span className="shrink-0 text-muted-foreground">{t('sketch.outline.thickness')} (mm)</span>
+              <Input
+                type="number"
+                step={0.5}
+                min={0.2}
+                max={100}
+                aria-label={t('sketch.outline.thickness')}
+                value={outlineThickness}
+                className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+                data-outline-stroke-width="true"
+                onChange={e => setOutlineThickness(e.target.value)}
+                onKeyDown={e => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  e.stopPropagation();
+                }}
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-1">
+              <Button
+                type="button"
+                size="xs"
+                variant={outlineCap === 'round' ? 'secondary' : 'outline'}
+                className="h-6 text-[10px]"
+                data-outline-stroke-cap="round"
+                onClick={() => setOutlineCap('round')}
+              >
+                {t('sketch.outline.capRound')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={outlineCap === 'flat' ? 'secondary' : 'outline'}
+                className="h-6 text-[10px]"
+                data-outline-stroke-cap="flat"
+                onClick={() => setOutlineCap('flat')}
+              >
+                {t('sketch.outline.capFlat')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={outlineJoin === 'round' ? 'secondary' : 'outline'}
+                className="h-6 text-[10px]"
+                data-outline-stroke-join="round"
+                onClick={() => setOutlineJoin('round')}
+              >
+                {t('sketch.outline.joinRound')}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={outlineJoin === 'miter' ? 'secondary' : 'outline'}
+                className="h-6 text-[10px]"
+                data-outline-stroke-join="miter"
+                onClick={() => setOutlineJoin('miter')}
+              >
+                {t('sketch.outline.joinMiter')}
+              </Button>
+            </div>
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              className="h-8 w-full gap-1.5 rounded-md text-xs font-medium"
+              data-sketch-outline-stroke-apply="true"
+              onClick={handleApplyOutlineStroke}
+            >
+              <OutlineStrokeIcon />
+              <span>{t('sketch.outline.apply')}</span>
+            </Button>
+          </div>
+        )}
         <div className="grid grid-cols-3 gap-1">
           <Button
             type="button"

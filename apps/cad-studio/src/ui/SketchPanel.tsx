@@ -535,6 +535,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
           : profileSummary.profileLabel;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
+  const [showAllPoints, setShowAllPoints] = useState(false);
   const [vertexCornerRadiusText, setVertexCornerRadiusText] = useState('4');
   const [vertexTangentMode, setVertexTangentMode] = useState<'independent' | 'angle' | 'mirror'>('mirror');
   const inspectorContext = useMemo(() => classifySketchInspectorContext(sketch), [sketch]);
@@ -952,109 +953,186 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
           })}</>;
       })()}
       {s?.kind === 'polygon' && !ell && (() => {
-        const pointsTable = <div className="pts pts-4" role="group" aria-label="Outline points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr)' }}>
-        <span /><span>X</span><span>Y</span><span>Edge</span>
-        {s.points.map((p, i) => {
-          const n = s.points.length, b = s.bulges?.[i] ?? 0, hasEdge = s.closed || i < n - 1;
-          const q = s.points[(i + 1) % n], edge = b ? arcOf(p as P2, q as P2, b).radius : Math.hypot(q[0] - p[0], q[1] - p[1]);
-          const driving = b ? s.radii?.[i] : s.lengths?.[i];
-          const locked = driving !== undefined;
-          const dimKey = (b ? 'rad' : 'len') + i;
-          const editingEdgeExpr = exprField?.id === dimKey;
-          return [
-            <span key={'n' + i}>{i + 1}</span>,
-            ...([0, 1] as const).map(k => {
-              const id = `point-${i}-${k}`;
-              return <Input key={id} type="number" step="any" aria-label={`Point ${i + 1} ${'XY'[k]}`}
-                {...liveNumber(id, p[k], v => {
-                  const lengths = { ...(s.lengths ?? {}) };
-                  delete lengths[i];
-                  delete lengths[(i - 1 + n) % n];
-                  onShape({ ...s, points: movePoint(s.points, i, k, v, s.closed), lengths }, { source: s, point: i, axis: k, requested: v });
-                })} />;
-            }),
-            hasEdge ? <span key={'e' + i} className="edge-cell">{b ? <em>R</em> : null}
-              {editingEdgeExpr ? (
-                <Input
-                  key="expr"
-                  ref={exprInputRef}
-                  id={'sk-' + dimKey}
-                  data-expression-input="true"
-                  type="text"
-                  autoFocus
-                  className={locked ? 'locked' : ''}
-                  aria-label={b ? `Arc ${i + 1} radius` : `Edge ${i + 1} length`}
-                  value={exprField.text}
-                  onFocus={e => {
-                    const len = e.currentTarget.value.length;
-                    e.currentTarget.setSelectionRange(len, len);
-                  }}
-                  onChange={e => handleExprChange(e.target.value)}
-                  onKeyDown={e => {
-                    promotedGuardRef.current = null;
-                    e.stopPropagation();
-                    if (e.key === 'Escape') {
-                      e.preventDefault();
-                      setExprField(null);
-                      return;
-                    }
-                    if (e.key !== 'Enter') return;
-                    e.preventDefault();
-                    commitPanelExpr((val, expr, assign, promos) => {
-                      const res = commitDimension(s, dimKey, val, { autoScale: false });
-                      if (!res.ok) return res.reason;
-                      const next = applyPanelExprMeta(res.shape, dimKey, expr, assign, promos);
-                      onShape(next);
-                      return null;
-                    }, () => lock(s, b ? 'radii' : 'lengths', i, null));
-                  }}
+        const POINT_PAGE_LIMIT = 24;
+        const renderPointsBody = () => {
+          const total = s.points.length;
+          const pickedSet = new Set(
+            (sketch.picked ?? []).filter(p => p.kind === 'point').map(p => p.i),
+          );
+          const visibleIndices =
+            showAllPoints || total <= POINT_PAGE_LIMIT
+              ? Array.from({ length: total }, (_, idx) => idx)
+              : Array.from(
+                  new Set([
+                    ...Array.from({ length: POINT_PAGE_LIMIT }, (_, idx) => idx),
+                    ...[...pickedSet].filter(idx => idx >= 0 && idx < total),
+                  ]),
+                ).sort((a, b) => a - b);
+          const hiddenCount = total - visibleIndices.length;
+          const pointsTable = (
+            <div className="pts pts-4" role="group" aria-label="Outline points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr)' }}>
+              <span /><span>X</span><span>Y</span><span>Edge</span>
+              {visibleIndices.flatMap(i => {
+                const p = s.points[i];
+                const n = s.points.length, b = s.bulges?.[i] ?? 0, hasEdge = s.closed || i < n - 1;
+                const q = s.points[(i + 1) % n], edge = b ? arcOf(p as P2, q as P2, b).radius : Math.hypot(q[0] - p[0], q[1] - p[1]);
+                const driving = b ? s.radii?.[i] : s.lengths?.[i];
+                const locked = driving !== undefined;
+                const dimKey = (b ? 'rad' : 'len') + i;
+                const editingEdgeExpr = exprField?.id === dimKey;
+                return [
+                  <span key={'n' + i}>{i + 1}</span>,
+                  ...([0, 1] as const).map(k => {
+                    const id = `point-${i}-${k}`;
+                    return <Input key={id} type="number" step="any" aria-label={`Point ${i + 1} ${'XY'[k]}`}
+                      {...liveNumber(id, p[k], v => {
+                        const lengths = { ...(s.lengths ?? {}) };
+                        delete lengths[i];
+                        delete lengths[(i - 1 + n) % n];
+                        onShape({ ...s, points: movePoint(s.points, i, k, v, s.closed), lengths }, { source: s, point: i, axis: k, requested: v });
+                      })} />;
+                  }),
+                  hasEdge ? <span key={'e' + i} className="edge-cell">{b ? <em>R</em> : null}
+                    {editingEdgeExpr ? (
+                      <Input
+                        key="expr"
+                        ref={exprInputRef}
+                        id={'sk-' + dimKey}
+                        data-expression-input="true"
+                        type="text"
+                        autoFocus
+                        className={locked ? 'locked' : ''}
+                        aria-label={b ? `Arc ${i + 1} radius` : `Edge ${i + 1} length`}
+                        value={exprField.text}
+                        onFocus={e => {
+                          const len = e.currentTarget.value.length;
+                          e.currentTarget.setSelectionRange(len, len);
+                        }}
+                        onChange={e => handleExprChange(e.target.value)}
+                        onKeyDown={e => {
+                          promotedGuardRef.current = null;
+                          e.stopPropagation();
+                          if (e.key === 'Escape') {
+                            e.preventDefault();
+                            setExprField(null);
+                            return;
+                          }
+                          if (e.key !== 'Enter') return;
+                          e.preventDefault();
+                          commitPanelExpr((val, expr, assign, promos) => {
+                            const res = commitDimension(s, dimKey, val, { autoScale: false });
+                            if (!res.ok) return res.reason;
+                            const next = applyPanelExprMeta(res.shape, dimKey, expr, assign, promos);
+                            onShape(next);
+                            return null;
+                          }, () => lock(s, b ? 'radii' : 'lengths', i, null));
+                        }}
+                      />
+                    ) : (
+                      <Input key="num" id={'sk-' + dimKey} type="number" step="any" min={0.5} className={locked ? 'locked' : ''} value={edgeDraft?.owner === s && edgeDraft.index === i ? edgeDraft.text : (driving ?? round(edge))}
+                        aria-label={b ? `Arc ${i + 1} radius` : `Edge ${i + 1} length`}
+                        readOnly={!s.closed && !b && !openLineEditable && !(terminalLineEditable && i === s.points.length - 2)}
+                        title={!s.closed && !b ? openLineEditable ? 'Moves second point along line (unlocked)' : terminalLineEditable && i === s.points.length - 2 ? 'Moves last point along segment (unlocked)' : 'Read-only segment on open polyline' : locked ? `Locked ${b ? 'radius' : 'length'} · clear to unlock · press = for formula` : `Type ${b ? 'radius' : 'length'} + Enter to lock · press = for name = value`}
+                        onKeyDown={e => {
+                          if (s.closed && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                            const curVal = edgeDraft?.owner === s && edgeDraft.index === i ? edgeDraft.text : String(driving ?? round(edge));
+                            if (isFeatureExpressionTriggerKey(e.key, curVal, e.currentTarget.selectionStart, e.currentTarget.selectionEnd)) {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              openPanelExpr(dimKey, dimKey, initialExpressionPrefix(e.key, curVal), e.key);
+                              return;
+                            }
+                          }
+                          // Enter locks the value as shown instead of finishing the sketch.
+                          if (e.key !== 'Enter' || !s.closed) return;
+                          e.preventDefault(); e.stopPropagation();
+                          const raw = e.currentTarget.value.trim();
+                          setEdgeDraft(null);
+                          if (raw === '') { lock(s, b ? 'radii' : 'lengths', i, null); return; }
+                          const nVal = Number(raw);
+                          if (Number.isFinite(nVal) && nVal > 0) lock(s, b ? 'radii' : 'lengths', i, nVal);
+                        }}
+                        onBlur={() => {
+                          if (edgeDraft?.owner === s && edgeDraft.index === i) {
+                            const empty = edgeDraft.text.trim() === '';
+                            setEdgeDraft(null);
+                            if (empty && s.closed) lock(s, b ? 'radii' : 'lengths', i, null);
+                          }
+                        }}
+                        onChange={e => {
+                          const text = e.target.value;
+                          setEdgeDraft({ owner: s, index: i, text });
+                          if (text === '') return;
+                          const v = Number(text); if (!Number.isFinite(v) || v <= 0) return;
+                          if (s.closed) lock(s, b ? 'radii' : 'lengths', i, v); else if (b) bendOpenArc(s, i, v); else if (openLineEditable) { const next = openLineLength(s, v); if (next && next !== s) onShape(next, undefined, { kind: 'open-line-length', source: s, doc: constraintDocument }); } else if (terminalLineEditable && i === s.points.length - 2) { const next = openPolylineTerminalLength(s, v); if (next && next !== s) onShape(next, undefined, { kind: 'open-line-length', source: s, doc: constraintDocument }); }
+                        }} />
+                    )}</span> : <span key={'e' + i} />,
+                ];
+              })}
+            </div>
+          );
+          const hasTangency = !ell && s.closed && !s.pending && s.points.some((_, j) => canBeTangent(s.points as P2[], s.bulges, j));
+          const pairs = !ell && s.closed && !s.pending ? arcPairs(s.bulges) : [];
+          return (
+            <>
+              {pointsTable}
+              {hiddenCount > 0 && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="mt-1.5 h-7 w-full rounded-md text-[11px]"
+                  data-sketch-points-show-all="true"
+                  onClick={() => setShowAllPoints(true)}
+                >
+                  {t('sketch.panel.showAllPoints', { count: total })}
+                </Button>
+              )}
+              {hasTangency && (
+                <>
+                  <div className="card-title mt-2.5">TANGENCY</div>
+                  <div className="tangents" role="group" aria-label="Tangent joints">
+                    {s.points.map((_, j) => canBeTangent(s.points as P2[], s.bulges, j) && (
+                      <button key={j} type="button" className={'chip' + (s.tangents?.includes(j) ? ' on' : '')} aria-pressed={!!s.tangents?.includes(j)}
+                        aria-label={`Tangent at point ${j + 1}`} onClick={() => toggleTangent(s, j)}>T · {j + 1}</button>))}
+                  </div>
+                </>
+              )}
+              {pairs.length > 0 && (
+                <>
+                  <div className="card-title mt-2.5">ARC PAIRS</div>
+                  <div className="arc-pairs" role="group" aria-label="Arc pairs">
+                    {pairs.map(pair => {
+                      const on = (key: 'equalRadii' | 'concentric') => !!s[key]?.some(p => samePair(p, pair));
+                      const name = `arcs ${pair[0] + 1} and ${pair[1] + 1}`;
+                      return <div className="arc-pair" key={pair.join('_')}><span>Arc {pair[0] + 1} · Arc {pair[1] + 1}</span>
+                        <button type="button" className={'chip' + (on('equalRadii') ? ' on' : '')} aria-pressed={on('equalRadii')} aria-label={`Equal radius for ${name}`}
+                          title="Same radius" onClick={() => togglePair(s, 'equalRadii', pair)}>= R</button>
+                        <button type="button" className={'chip' + (on('concentric') ? ' on' : '')} aria-pressed={on('concentric')} aria-label={`Concentric ${name}`}
+                          title="Same centre" onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
+                    })}
+                  </div>
+                </>
+              )}
+              {solved?.ok && (
+                <SketchSolverDiagnostics
+                  rank={solved.rank}
+                  dof={solved.dof}
+                  rows={solved.rows}
+                  diagnostics={solved.diagnostics}
+                  gcsDiagnostics={gcsDiagnostics}
                 />
-              ) : (
-                <Input key="num" id={'sk-' + dimKey} type="number" step="any" min={0.5} className={locked ? 'locked' : ''} value={edgeDraft?.owner === s && edgeDraft.index === i ? edgeDraft.text : (driving ?? round(edge))}
-                  aria-label={b ? `Arc ${i + 1} radius` : `Edge ${i + 1} length`}
-                  readOnly={!s.closed && !b && !openLineEditable && !(terminalLineEditable && i === s.points.length - 2)}
-                  title={!s.closed && !b ? openLineEditable ? 'Moves second point along line (unlocked)' : terminalLineEditable && i === s.points.length - 2 ? 'Moves last point along segment (unlocked)' : 'Read-only segment on open polyline' : locked ? `Locked ${b ? 'radius' : 'length'} · clear to unlock · press = for formula` : `Type ${b ? 'radius' : 'length'} + Enter to lock · press = for name = value`}
-                  onKeyDown={e => {
-                    if (s.closed && !e.metaKey && !e.ctrlKey && !e.altKey) {
-                      const curVal = edgeDraft?.owner === s && edgeDraft.index === i ? edgeDraft.text : String(driving ?? round(edge));
-                      if (isFeatureExpressionTriggerKey(e.key, curVal, e.currentTarget.selectionStart, e.currentTarget.selectionEnd)) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        openPanelExpr(dimKey, dimKey, initialExpressionPrefix(e.key, curVal), e.key);
-                        return;
-                      }
-                    }
-                    // Enter locks the value as shown instead of finishing the sketch.
-                    if (e.key !== 'Enter' || !s.closed) return;
-                    e.preventDefault(); e.stopPropagation();
-                    const raw = e.currentTarget.value.trim();
-                    setEdgeDraft(null);
-                    if (raw === '') { lock(s, b ? 'radii' : 'lengths', i, null); return; }
-                    const nVal = Number(raw);
-                    if (Number.isFinite(nVal) && nVal > 0) lock(s, b ? 'radii' : 'lengths', i, nVal);
-                  }}
-                  onBlur={() => {
-                    if (edgeDraft?.owner === s && edgeDraft.index === i) {
-                      const empty = edgeDraft.text.trim() === '';
-                      setEdgeDraft(null);
-                      if (empty && s.closed) lock(s, b ? 'radii' : 'lengths', i, null);
-                    }
-                  }}
-                  onChange={e => {
-                    const text = e.target.value;
-                    setEdgeDraft({ owner: s, index: i, text });
-                    if (text === '') return;
-                    const v = Number(text); if (!Number.isFinite(v) || v <= 0) return;
-                    if (s.closed) lock(s, b ? 'radii' : 'lengths', i, v); else if (b) bendOpenArc(s, i, v); else if (openLineEditable) { const next = openLineLength(s, v); if (next && next !== s) onShape(next, undefined, { kind: 'open-line-length', source: s, doc: constraintDocument }); } else if (terminalLineEditable && i === s.points.length - 2) { const next = openPolylineTerminalLength(s, v); if (next && next !== s) onShape(next, undefined, { kind: 'open-line-length', source: s, doc: constraintDocument }); }
-                  }} />
-              )}</span> : <span key={'e' + i} />,
-          ];
-        })}
-      </div>;
+              )}
+            </>
+          );
+        };
         return <>
           <Collapsible
             open={pointsOpen}
-            onOpenChange={setPointsOpen}
+            onOpenChange={nextOpen => {
+              setPointsOpen(nextOpen);
+              if (!nextOpen) setShowAllPoints(false);
+            }}
             className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2 py-1"
             data-sketch-points-accordion="true"
             data-dense-outline-points
@@ -1073,36 +1151,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent className="pt-1.5">
-              {pointsTable}
-              {!ell && s.closed && !s.pending && s.points.some((_, j) => canBeTangent(s.points as P2[], s.bulges, j)) && <>
-                <div className="card-title mt-2.5">TANGENCY</div>
-                <div className="tangents" role="group" aria-label="Tangent joints">
-                  {s.points.map((_, j) => canBeTangent(s.points as P2[], s.bulges, j) && (
-                    <button key={j} type="button" className={'chip' + (s.tangents?.includes(j) ? ' on' : '')} aria-pressed={!!s.tangents?.includes(j)}
-                      aria-label={`Tangent at point ${j + 1}`} onClick={() => toggleTangent(s, j)}>T · {j + 1}</button>))}
-                </div></>}
-              {!ell && s.closed && !s.pending && arcPairs(s.bulges).length > 0 && <>
-                <div className="card-title mt-2.5">ARC PAIRS</div>
-                <div className="arc-pairs" role="group" aria-label="Arc pairs">
-                  {arcPairs(s.bulges).map(pair => {
-                    const on = (key: 'equalRadii' | 'concentric') => !!s[key]?.some(p => samePair(p, pair));
-                    const name = `arcs ${pair[0] + 1} and ${pair[1] + 1}`;
-                    return <div className="arc-pair" key={pair.join('_')}><span>Arc {pair[0] + 1} · Arc {pair[1] + 1}</span>
-                      <button type="button" className={'chip' + (on('equalRadii') ? ' on' : '')} aria-pressed={on('equalRadii')} aria-label={`Equal radius for ${name}`}
-                        title="Same radius" onClick={() => togglePair(s, 'equalRadii', pair)}>= R</button>
-                      <button type="button" className={'chip' + (on('concentric') ? ' on' : '')} aria-pressed={on('concentric')} aria-label={`Concentric ${name}`}
-                        title="Same centre" onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
-                  })}
-                </div></>}
-              {solved?.ok && (
-                <SketchSolverDiagnostics
-                  rank={solved.rank}
-                  dof={solved.dof}
-                  rows={solved.rows}
-                  diagnostics={solved.diagnostics}
-                  gcsDiagnostics={gcsDiagnostics}
-                />
-              )}
+              {pointsOpen && renderPointsBody()}
             </CollapsibleContent>
           </Collapsible>
       {exprField && exprField.owner === s && (exprField.id.startsWith('len') || exprField.id.startsWith('rad')) && (() => {

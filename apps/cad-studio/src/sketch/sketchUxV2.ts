@@ -47,11 +47,11 @@ export interface PostDrawTransitionResult {
  */
 export function resolvePostDrawSketchTransition(input: PostDrawTransitionInput): PostDrawTransitionResult {
   const { origin, tool, canvasVectorMode, shiftKey = false, toolLocked = false } = input;
-  if (canvasVectorMode === 'pen') {
+  if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') {
     return {
       shouldReturnToSelect: false,
       nextTool: tool,
-      nextCanvasMode: 'pen',
+      nextCanvasMode: canvasVectorMode,
       allowInstantSizing: false,
     };
   }
@@ -94,7 +94,9 @@ export interface SketchContextHintInput extends SketchContextHintState {
 /** Map the active Sketch tool & selection state to its JSON i18n message key (`sketch.hint.*`). */
 export function resolveSketchContextHintKey(input: SketchContextHintState): StudioMessageKey {
   if (input.isPathEditing) return 'sketch.hint.pathEdit';
+  if (input.canvasVectorMode === 'pencil') return 'sketch.hint.pencil';
   if (input.canvasVectorMode === 'pen') return 'sketch.hint.pen';
+  if (input.canvasVectorMode === 'scale') return 'sketch.hint.scale';
   if (input.canvasVectorMode === 'paint-bucket') return 'sketch.hint.bucket';
   if (input.canvasVectorMode === 'bend') return 'sketch.hint.bend';
   if (input.tool === 'dimension' && input.canvasVectorMode === null) return 'sketch.hint.dimension';

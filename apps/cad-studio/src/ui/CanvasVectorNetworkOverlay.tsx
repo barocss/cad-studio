@@ -35,6 +35,7 @@ import {
 import {
   altClickBucketDissolveWall,
   deleteAndHealNetworkVertices,
+  deleteNetworkVerticesRaw,
   findExactClosestPointOnSegment,
   findMidPathInsertTarget,
   findOpenEndpointWeldTarget,
@@ -45,6 +46,13 @@ import {
   weldOpenEndpoints,
   type OpenEndpointWeldTarget,
 } from '../sketch/sketchVectorWaveA';
+import {
+  applyUniformSmartGap,
+  detectSmartGapHandles,
+  fitFreehandStrokeToVectorNetwork,
+  outlineStrokeToClosedProfile,
+  scaleShapesProportionally,
+} from '../sketch/sketchVectorWaveB';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import {
   activateSelectedShapeInSketch,
@@ -215,6 +223,20 @@ type DragState =
       readonly maxRadius: number;
       readonly baseRect: CornerEditableRectShape;
       readonly baseShapes: readonly SketchShape[];
+    }
+  | {
+      readonly kind: 'pencil-draw';
+      readonly points: P2[];
+    }
+  | {
+      readonly kind: 'smart-gap';
+      readonly axis: 'horizontal' | 'vertical';
+      readonly handleIndex: number;
+      readonly startGapMm: number;
+      readonly startPt: P2;
+      readonly orderedShapeIndices: readonly number[];
+      readonly baseShapes: readonly SketchShape[];
+      readonly currentGapMm: number;
     };
 
 const TRANSFORM_HANDLE_CURSOR: Readonly<Record<TransformHandleId, string>> = Object.freeze({
@@ -363,6 +385,9 @@ export function CanvasVectorNetworkOverlay({
   const [contextMenu, setContextMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
   const [dragSnapGuides, setDragSnapGuides] = useState<readonly SmartAlignmentGuide[]>([]);
   const [weldPreview, setWeldPreview] = useState<OpenEndpointWeldTarget | null>(null);
+  const [pencilPreviewPoints, setPencilPreviewPoints] = useState<readonly P2[] | null>(null);
+  const [activeGapReadout, setActiveGapReadout] = useState<string | null>(null);
+  const [activeScaleFactor, setActiveScaleFactor] = useState<number | null>(null);
   const weldPreviewRef = useRef<OpenEndpointWeldTarget | null>(null);
   weldPreviewRef.current = weldPreview;
   const svgRef = useRef<SVGSVGElement | null>(null);
@@ -388,7 +413,10 @@ export function CanvasVectorNetworkOverlay({
     () => computeSelectionBounds(shapes, validSelectedIndices),
     [shapes, validSelectedIndices],
   );
-  const isSelectDirect = !spacePanActive && (activeMode === 'select' || (activeMode === null && sketch.tool === 'select'));
+  const isSelectDirect =
+    !spacePanActive &&
+    (activeMode === 'select' || activeMode === 'scale' || (activeMode === null && sketch.tool === 'select'));
+  const isScaleMode = activeMode === 'scale';
   const isPathEditing = isSelectDirect && pathEditTarget !== null && pathEditTarget >= 0 && pathEditTarget < shapes.length;
   const pathEditShape = isPathEditing ? shapes[pathEditTarget] : null;
   const pathEditCircle = pathEditShape?.kind === 'circle' ? pathEditShape : null;
@@ -444,11 +472,50 @@ export function CanvasVectorNetworkOverlay({
       return;
     }
     if (!dragStateRef.current && !(activeMode === 'pen' && networkRef.current.activeVertexId !== null)) {
+      const prevNet = networkRef.current;
       const unified = unifySketchVectorNetwork(sketch);
-      networkRef.current = unified.network;
-      setNetwork(unified.network);
+      let nextNet = unified.network;
+      // Preserve selected vertices & segments across React/sketch re-sync while in Path Edit Mode (#373)
+      if (isPathEditing && (prevNet.selectedVertexIds.length > 0 || prevNet.selectedSegmentIds.length > 0)) {
+        const mappedVertIds: string[] = [];
+        for (const oldVid of prevNet.selectedVertexIds) {
+          if (nextNet.vertices.some(v => v.id === oldVid)) {
+            mappedVertIds.push(oldVid);
+            continue;
+          }
+          const oldV = prevNet.vertices.find(v => v.id === oldVid);
+          if (!oldV) continue;
+          const match = nextNet.vertices.find(v => Math.hypot(v.x - oldV.x, v.y - oldV.y) <= 0.05);
+          if (match) mappedVertIds.push(match.id);
+        }
+        const mappedSegIds: string[] = [];
+        for (const oldSid of prevNet.selectedSegmentIds) {
+          if (nextNet.segments.some(s => s.id === oldSid)) {
+            mappedSegIds.push(oldSid);
+            continue;
+          }
+          const oldS = prevNet.segments.find(s => s.id === oldSid);
+          const oldA = oldS ? prevNet.vertices.find(v => v.id === oldS.startVertexId) : undefined;
+          const oldB = oldS ? prevNet.vertices.find(v => v.id === oldS.endVertexId) : undefined;
+          if (!oldA || !oldB) continue;
+          const match = nextNet.segments.find(s => {
+            const a = nextNet.vertices.find(v => v.id === s.startVertexId);
+            const b = nextNet.vertices.find(v => v.id === s.endVertexId);
+            if (!a || !b) return false;
+            const fwd = Math.hypot(a.x - oldA.x, a.y - oldA.y) <= 0.05 && Math.hypot(b.x - oldB.x, b.y - oldB.y) <= 0.05;
+            const rev = Math.hypot(a.x - oldB.x, a.y - oldB.y) <= 0.05 && Math.hypot(b.x - oldA.x, b.y - oldA.y) <= 0.05;
+            return fwd || rev;
+          });
+          if (match) mappedSegIds.push(match.id);
+        }
+        if (mappedVertIds.length > 0 || mappedSegIds.length > 0) {
+          nextNet = { ...nextNet, selectedVertexIds: mappedVertIds, selectedSegmentIds: mappedSegIds };
+        }
+      }
+      networkRef.current = nextNet;
+      setNetwork(nextNet);
     }
-  }, [activeMode, sketch]);
+  }, [activeMode, isPathEditing, sketch]);
 
   // Clear Bend / Corner feedback & Pen rubberband immediately whenever switching tools/modes (#95, #113)
   useEffect(() => {
@@ -487,18 +554,32 @@ export function CanvasVectorNetworkOverlay({
       selfCommitRef.current = true;
       onUpdateSketch(prev => {
         if (!prev) return prev;
-        const constructionShapes = [
-          ...(prev.done ?? []).filter(s => s.construction),
-          ...(prev.shape?.construction ? [prev.shape] : []),
-        ];
-        const primary: SketchShape = exported[exported.length - 1];
-        const done: SketchShape[] = [...constructionShapes, ...exported.slice(0, -1)];
-        const next: SketchState = { ...prev, shape: primary, done, activeOutlineIndex: undefined };
+        const prevShapes = getSketchShapes(prev);
+        const constructionShapes = prevShapes.filter(s => s.construction);
+
+        // Preserve any non-construction native sibling shape (e.g. analytic Circle/Slot/Text)
+        // from `prev` if not already carried in `exported`, and keep polygon/bezier ordering
+        // stable so Path Edit Mode never drops or swaps onto a sibling Circle (#370).
+        const nativeKinds = new Set(['circle', 'slot', 'text', 'equation-curve', 'band', 'ellipse', 'spline']);
+        const exportedNative = exported.filter(s => nativeKinds.has(s.kind));
+        const exportedNetwork = exported.filter(s => !nativeKinds.has(s.kind));
+        const missingNative = prevShapes.filter(
+          s => !s.construction && nativeKinds.has(s.kind) && !exportedNative.includes(s),
+        );
+        const allNative = [...exportedNative, ...missingNative];
+        const ordered: SketchShape[] = [...constructionShapes, ...exportedNetwork, ...allNative];
+        if (ordered.length === 0) return prev;
+
+        const targetIdx =
+          pathEditTarget !== null && pathEditTarget < ordered.length && !nativeKinds.has(ordered[pathEditTarget].kind)
+            ? pathEditTarget
+            : ordered.length - 1;
+        const next = applyShapesToSketch(prev, ordered, targetIdx, { preserveRegions: true });
         latestSketchRef.current = next;
         return next;
       }, transient ? { transient: true } : undefined);
     },
-    [onUpdateSketch],
+    [onUpdateSketch, pathEditTarget],
   );
 
   const applyShapesUpdate = useCallback(
@@ -678,6 +759,33 @@ export function CanvasVectorNetworkOverlay({
     [commitNetworkToSketch, onNotify],
   );
 
+  const handleOutlineStrokeSelected = useCallback(() => {
+    const candidateIndices =
+      validSelectedIndices.length > 0
+        ? validSelectedIndices
+        : shapes.map((_, i) => i).filter(i => {
+            const sh = shapes[i];
+            return (sh.kind === 'polygon' && !sh.closed) || sh.kind === 'bezier';
+          });
+    let converted = 0;
+    let lastArea = 0;
+    const nextShapes = shapes.map((sh, idx) => {
+      if (!candidateIndices.includes(idx)) return sh;
+      if (!((sh.kind === 'polygon' && !sh.closed) || sh.kind === 'bezier')) return sh;
+      const res = outlineStrokeToClosedProfile(sh, { thicknessMm: 2, cap: 'round', join: 'round' });
+      if (!res.ok) return sh;
+      converted += 1;
+      lastArea = res.areaMm2;
+      return res.shape;
+    });
+    if (converted === 0) {
+      onNotify?.(t('sketch.outline.title'), 'Select an open path (Line, Arc, Pen, Pencil, or Bézier)');
+      return;
+    }
+    applyShapesUpdate(nextShapes);
+    onNotify?.(t('sketch.outline.title'), `${converted} closed wall · ${lastArea} mm²`);
+  }, [applyShapesUpdate, onNotify, shapes, t, validSelectedIndices]);
+
   const handleHealDeleteSelectedVertices = useCallback(() => {
     const selVerts = networkRef.current.selectedVertexIds;
     if (selVerts.length === 0) return false;
@@ -771,6 +879,14 @@ export function CanvasVectorNetworkOverlay({
         return;
       }
 
+      // ⇧⌘O / Shift+Ctrl+O — Outline Stroke (open path -> closed thick wall profile — #119)
+      if (mod && event.shiftKey && !event.altKey && lower === 'o') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleOutlineStrokeSelected();
+        return;
+      }
+
       // ⌘C / ⌘V / ⌘D — Copy, Paste, and Step-and-Repeat Duplicate (#103, #108)
       if (mod && !event.altKey && isSelectDirect) {
         if (lower === 'c' && validSelectedIndices.length > 0) {
@@ -853,39 +969,99 @@ export function CanvasVectorNetworkOverlay({
         onChangeMode(activeMode === 'pen' ? null : 'pen');
         return;
       }
+      if (event.shiftKey && lower === 'p') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setPathEditTarget(null);
+        onChangeMode(activeMode === 'pencil' ? null : 'pencil');
+        return;
+      }
+      if (!event.shiftKey && lower === 'k') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setPathEditTarget(null);
+        onSelectSketchTool('select');
+        onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
+        return;
+      }
+      // Allow pressing `t` from Pen (P), Pencil (⇧P), Select (V), Bend, or Bucket (B) to switch cleanly to Trim (T) (#370)
+      if (!event.shiftKey && lower === 't') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setPathEditTarget(null);
+        onChangeMode(null);
+        onSelectSketchTool('trim');
+        return;
+      }
       if ((event.key === 'Delete' || event.key === 'Backspace') && isSelectDirect) {
+        // In Path Edit Mode, Delete/Backspace MUST ONLY delete selected vertex(es) or edge(s)
+        // and NEVER fall through to whole-shape delete (`handleDeleteSelected`) (#373)!
         if (isPathEditing) {
-          // Shift+Backspace / Shift+Delete on selected interior vertices -> Delete & Heal Vertex (#118)
-          if (event.shiftKey && networkRef.current.selectedVertexIds.length > 0) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            handleHealDeleteSelectedVertices();
-            return;
-          }
-          const selSegId = networkRef.current.selectedSegmentIds[0];
-          if (selSegId) {
-            event.preventDefault();
-            event.stopImmediatePropagation();
-            const res = healDeleteSegmentWithRegionRetention(latestSketchRef.current, networkRef.current, selSegId, event.shiftKey);
-            if (res.ok) {
-              networkRef.current = res.nextNet;
-              setNetwork(res.nextNet);
-              selfCommitRef.current = true;
-              onUpdateSketch(() => {
-                latestSketchRef.current = res.nextSketch;
-                return res.nextSketch;
-              });
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const selVerts = networkRef.current.selectedVertexIds;
+          if (selVerts.length > 0) {
+            if (event.shiftKey) {
+              handleHealDeleteSelectedVertices();
+              return;
+            }
+            const rawRes = deleteNetworkVerticesRaw(networkRef.current, selVerts);
+            if (rawRes.ok) {
+              networkRef.current = rawRes.next;
+              setNetwork(rawRes.next);
+              if (rawRes.next.segments.length > 0 || (rawRes.next.preservedShapes?.length ?? 0) > 0) {
+                commitNetworkToSketch(rawRes.next);
+                if (rawRes.next.segments.length === 0) setPathEditTarget(null);
+              } else {
+                handleDeleteSelected();
+              }
               onNotify?.(
-                event.shiftKey ? 'Raw cut segment' : 'Heal-deleted interior wall',
-                res.retainedRegionIds.length > 0
-                  ? `Merged active region preserved (${res.retainedRegionIds.length})`
-                  : res.healedVertices.length > 0
-                    ? `Merged ${res.healedVertices.length} seam vertex`
-                    : 'Outer boundary preserved',
+                `Deleted ${rawRes.deletedVertexCount} vertex${rawRes.deletedVertexCount === 1 ? '' : 'es'}`,
+                'Remaining path preserved · ⌘Z to undo',
               );
             }
             return;
           }
+          const selSegIds = networkRef.current.selectedSegmentIds;
+          if (selSegIds.length > 0) {
+            let curSketch = latestSketchRef.current;
+            let curNet = networkRef.current;
+            let deletedCount = 0;
+            let lastRetained = 0;
+            let lastHealed = 0;
+            for (const segId of selSegIds) {
+              if (!curNet.segments.some(s => s.id === segId)) continue;
+              const res = healDeleteSegmentWithRegionRetention(curSketch, curNet, segId, event.shiftKey);
+              if (res.ok) {
+                curNet = res.nextNet;
+                curSketch = res.nextSketch;
+                deletedCount += 1;
+                lastRetained = res.retainedRegionIds.length;
+                lastHealed = res.healedVertices.length;
+              }
+            }
+            if (deletedCount > 0) {
+              networkRef.current = curNet;
+              setNetwork(curNet);
+              selfCommitRef.current = true;
+              onUpdateSketch(() => {
+                latestSketchRef.current = curSketch;
+                return curSketch;
+              });
+              if (curNet.segments.length === 0) setPathEditTarget(null);
+              onNotify?.(
+                event.shiftKey ? 'Raw cut segment' : `Deleted ${deletedCount} edge${deletedCount === 1 ? '' : 's'}`,
+                lastRetained > 0
+                  ? `Merged active region preserved (${lastRetained})`
+                  : lastHealed > 0
+                    ? `Merged ${lastHealed} seam vertex`
+                    : 'Remaining path preserved · ⌘Z to undo',
+              );
+            }
+            return;
+          }
+          // Nothing selected in Path Edit Mode: stay safe and do NOT delete the whole shape
+          return;
         }
         if (validSelectedIndices.length > 0) {
           event.preventDefault();
@@ -950,6 +1126,8 @@ export function CanvasVectorNetworkOverlay({
     handleDeleteSelected,
     handleDuplicateSelected,
     handleFlipSelected,
+    handleJoinSelection,
+    handleOutlineStrokeSelected,
     handlePasteClipboard,
     inlineDim,
     isPathEditing,
@@ -1180,6 +1358,15 @@ export function CanvasVectorNetworkOverlay({
         return;
       }
 
+      if (activeMode === 'pencil') {
+        event.stopPropagation();
+        const startPts: P2[] = [[pt[0], pt[1]]];
+        dragStateRef.current = { kind: 'pencil-draw', points: startPts };
+        setPencilPreviewPoints(startPts);
+        beginCapture(event);
+        return;
+      }
+
       if (activeMode === 'pen') {
         event.stopPropagation();
         const guidedPt = event.metaKey
@@ -1341,6 +1528,25 @@ export function CanvasVectorNetworkOverlay({
 
       const drag = dragStateRef.current;
       if (!drag) return;
+
+      if (drag.kind === 'pencil-draw') {
+        const last = drag.points[drag.points.length - 1];
+        if (!last || Math.hypot(pt[0] - last[0], pt[1] - last[1]) >= 0.4) {
+          drag.points.push([pt[0], pt[1]]);
+          setPencilPreviewPoints([...drag.points]);
+        }
+        return;
+      }
+
+      if (drag.kind === 'smart-gap') {
+        const rawDelta = drag.axis === 'horizontal' ? pt[0] - drag.startPt[0] : drag.startPt[1] - pt[1];
+        const nextGapMm = Math.max(0, Math.round((drag.startGapMm + rawDelta / (drag.handleIndex + 1)) * 2) / 2);
+        dragStateRef.current = { ...drag, currentGapMm: nextGapMm };
+        setActiveGapReadout(`${nextGapMm.toFixed(1)} mm`);
+        const updated = applyUniformSmartGap(drag.baseShapes, drag.orderedShapeIndices, drag.axis, nextGapMm);
+        applyShapesUpdate(updated, { transient: true });
+        return;
+      }
 
       if (drag.kind === 'pen-drag') {
         const handleOut: P2 = [pt[0] - drag.anchor[0], pt[1] - drag.anchor[1]];
@@ -1561,8 +1767,9 @@ export function CanvasVectorNetworkOverlay({
         const singleShape = drag.indices.length === 1 ? drag.baseShapes[drag.indices[0]] : null;
         const singleCircle = singleShape?.kind === 'circle';
         const singleText = singleShape?.kind === 'text';
+        const lockProportional = isScaleMode || event.shiftKey || singleCircle || singleText;
         const rawBox = computeScaledBox(drag.baseBox, drag.handle, pt, {
-          lockAspect: event.shiftKey || singleCircle || singleText,
+          lockAspect: lockProportional,
           fromCenter: event.altKey,
         });
         const movingSet = new Set(drag.indices);
@@ -1570,7 +1777,7 @@ export function CanvasVectorNetworkOverlay({
           .map((sh, i) => (movingSet.has(i) ? null : computeShapeBounds(sh)))
           .filter((b): b is Bounds2D => b !== null);
         const snapRes = computeSmartAlignmentSnap(rawBox, otherBoxes, snapTolMm * 0.45, {
-          suppress: event.metaKey || singleCircle || singleText || event.shiftKey,
+          suppress: event.metaKey || lockProportional,
           mode: 'scale',
           handle: drag.handle,
         });
@@ -1579,6 +1786,27 @@ export function CanvasVectorNetworkOverlay({
         const scaleX = drag.baseBox.width > 1e-4 ? nextBox.width / drag.baseBox.width : 1;
         const scaleY = drag.baseBox.height > 1e-4 ? nextBox.height / drag.baseBox.height : 1;
         dragStateRef.current = { ...drag, lastScaleX: scaleX, lastScaleY: scaleY };
+        if (isScaleMode) {
+          const factor = Math.max(0.05, Math.min(50, Math.round(((scaleX + scaleY) * 0.5) * 100) / 100));
+          setActiveScaleFactor(factor);
+          const anchorX = event.altKey
+            ? drag.baseBox.cx
+            : drag.handle.includes('w')
+              ? drag.baseBox.maxX
+              : drag.handle.includes('e')
+                ? drag.baseBox.minX
+                : drag.baseBox.cx;
+          const anchorY = event.altKey
+            ? drag.baseBox.cy
+            : drag.handle.includes('s')
+              ? drag.baseBox.maxY
+              : drag.handle.includes('n')
+                ? drag.baseBox.minY
+                : drag.baseBox.cy;
+          const scaled = scaleShapesProportionally(drag.baseShapes, drag.indices, factor, [anchorX, anchorY]);
+          applyShapesUpdate(scaled, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
+          return;
+        }
         const scaled = scaleSelectedShapes(drag.baseShapes, drag.indices, drag.baseBox, nextBox);
         applyShapesUpdate(scaled, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
         return;
@@ -1593,7 +1821,7 @@ export function CanvasVectorNetworkOverlay({
         applyShapesUpdate(rotated, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
       }
     },
-    [applyShapesUpdate, commitNetworkToSketch, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapTolMm, spacePanActive, unproject],
+    [applyShapesUpdate, commitNetworkToSketch, isScaleMode, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapTolMm, spacePanActive, unproject],
   );
 
   const handleSvgPointerUp = useCallback(
@@ -1606,7 +1834,25 @@ export function CanvasVectorNetworkOverlay({
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'shape-scale') {
           lastStepDeltaRef.current = { kind: 'scale', scaleX: drag.lastScaleX, scaleY: drag.lastScaleY };
+          setActiveScaleFactor(null);
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+        } else if (drag.kind === 'pencil-draw') {
+          setPencilPreviewPoints(null);
+          const fitted = fitFreehandStrokeToVectorNetwork(networkRef.current, drag.points, { symmetryAxis });
+          if (fitted.ok) {
+            networkRef.current = fitted.next;
+            setNetwork(fitted.next);
+            commitNetworkToSketch(fitted.next, true);
+            if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+            onNotify?.(
+              fitted.closedLoop ? 'Closed Pencil loop' : 'Pencil Bézier curve',
+              `${fitted.vertexCount} anchors · ${fitted.segmentCount} smooth curves`,
+            );
+          }
+        } else if (drag.kind === 'smart-gap') {
+          setActiveGapReadout(null);
+          if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+          onNotify?.(t('sketch.transform.tidyUp'), `${drag.currentGapMm.toFixed(1)} mm`);
         } else if (drag.kind === 'shape-rotate') {
           if (Math.abs(drag.currentDeltaDeg) > 1e-3) {
             lastStepDeltaRef.current = { kind: 'rotate', angleDeg: drag.currentDeltaDeg };
@@ -1676,7 +1922,7 @@ export function CanvasVectorNetworkOverlay({
         }
       }
     },
-    [commitNetworkToSketch, onCommitSketchHistory, onNotify],
+    [commitNetworkToSketch, onCommitSketchHistory, onNotify, symmetryAxis, t],
   );
 
   const handleCommitInlineDim = useCallback(() => {
@@ -1703,7 +1949,11 @@ export function CanvasVectorNetworkOverlay({
 
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
   const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off') && width > 0 && height > 0;
-  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'paint-bucket' || isSelectDirect || isDragging);
+  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'paint-bucket' || isSelectDirect || isDragging);
+  const smartGapGroup = useMemo(
+    () => (isSelectDirect && !isPathEditing && validSelectedIndices.length >= 2 ? detectSmartGapHandles(shapes, validSelectedIndices) : null),
+    [isPathEditing, isSelectDirect, shapes, validSelectedIndices],
+  );
   const redlineGuides = useMemo(() => {
     if (!isSelectDirect || !altHeld || isDragging || !selectionBounds || !hoverWorld) return [];
     const hoverIdx = hitTestSketchShape(shapes, hoverWorld, snapTolMm * 0.75);
@@ -1713,13 +1963,21 @@ export function CanvasVectorNetworkOverlay({
     return computeAltRedlineGuides(selectionBounds, targetBox);
   }, [altHeld, hoverWorld, isDragging, isSelectDirect, selectionBounds, shapes, snapTolMm, validSelectedIndices]);
   const topHudReadout =
-    activeRotationDeg !== null
-      ? `∠ ${activeRotationDeg.toFixed(1)}°`
-      : bendFeedback?.readout ?? cornerReadout ?? null;
+    activeGapReadout !== null
+      ? `Gap ${activeGapReadout}`
+      : activeScaleFactor !== null
+        ? `${activeScaleFactor.toFixed(2)}×`
+        : activeRotationDeg !== null
+          ? `∠ ${activeRotationDeg.toFixed(1)}°`
+          : bendFeedback?.readout ?? cornerReadout ?? null;
   const liveCursorHudText =
-    activeRotationDeg !== null
-      ? `∠ ${activeRotationDeg.toFixed(1)}°`
-      : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
+    activeGapReadout !== null
+      ? `Gap ${activeGapReadout}`
+      : activeScaleFactor !== null
+        ? `${activeScaleFactor.toFixed(2)}×`
+        : activeRotationDeg !== null
+          ? `∠ ${activeRotationDeg.toFixed(1)}°`
+          : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
   const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
   // Live Hover `+` Preview Dot for effortless mid-path point insertion on ANY segment (#118)
@@ -2000,10 +2258,16 @@ export function CanvasVectorNetworkOverlay({
                       dragStateRef.current = { kind: 'bend', segmentId: seg.id, altKey: e.altKey };
                       beginCapture(e);
                     } else if (activeMode === 'select' || isPathEditing) {
-                      // Record segment selection (Shift+Click accumulates multi-selection for constraints — #113 / 6.2)
+                      // Plain click keeps clicked segment selected & clears vertex selection; Shift+Click toggles multi-selection (#113, #373)
                       if (isPathEditing) e.stopPropagation();
-                      const nextSegIds = toggleSelectionId(networkRef.current.selectedSegmentIds, seg.id, e.shiftKey);
-                      const nextNet: CanvasVectorNetwork = { ...networkRef.current, selectedSegmentIds: nextSegIds };
+                      const nextSegIds = e.shiftKey
+                        ? toggleSelectionId(networkRef.current.selectedSegmentIds, seg.id, true)
+                        : [seg.id];
+                      const nextNet: CanvasVectorNetwork = {
+                        ...networkRef.current,
+                        selectedSegmentIds: nextSegIds,
+                        selectedVertexIds: e.shiftKey ? networkRef.current.selectedVertexIds : [],
+                      };
                       networkRef.current = nextNet;
                       setNetwork(nextNet);
                       if (isPathEditing) {
@@ -2031,6 +2295,29 @@ export function CanvasVectorNetworkOverlay({
               </g>
             );
           })}
+
+          {/* Freehand Pencil Tool (⇧P) Live Ink Stroke Preview (#119) */}
+          {pencilPreviewPoints && pencilPreviewPoints.length >= 2 && (() => {
+            const pathStr = pencilPreviewPoints
+              .map((p, idx) => {
+                const [sx, sy] = project(p);
+                return `${idx === 0 ? 'M' : 'L'} ${sx.toFixed(1)} ${sy.toFixed(1)}`;
+              })
+              .join(' ');
+            return (
+              <path
+                d={pathStr}
+                fill="none"
+                stroke="#38bdf8"
+                strokeWidth="2.25"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                strokeOpacity="0.92"
+                className="pointer-events-none"
+                data-pencil-stroke-preview="true"
+              />
+            );
+          })()}
 
           {/* Live Hover `+` Preview Dot for Effortless Mid-Path Point Insertion on ANY Segment (#118) */}
           {midPathInsertPreview && (() => {
@@ -2230,8 +2517,15 @@ export function CanvasVectorNetworkOverlay({
                     return;
                   }
                   lastVertexTapRef.current = tap;
-                  const nextVertIds = toggleSelectionId(networkRef.current.selectedVertexIds, v.id, e.shiftKey);
-                  const nextNet: CanvasVectorNetwork = { ...networkRef.current, selectedVertexIds: nextVertIds };
+                  // Plain click keeps clicked vertex selected & clears segment selection; Shift+Click toggles multi-selection (#373)
+                  const nextVertIds = e.shiftKey
+                    ? toggleSelectionId(networkRef.current.selectedVertexIds, v.id, true)
+                    : [v.id];
+                  const nextNet: CanvasVectorNetwork = {
+                    ...networkRef.current,
+                    selectedVertexIds: nextVertIds,
+                    selectedSegmentIds: e.shiftKey ? networkRef.current.selectedSegmentIds : [],
+                  };
                   networkRef.current = nextNet;
                   setNetwork(nextNet);
                   if (e.shiftKey) {
@@ -2549,9 +2843,10 @@ export function CanvasVectorNetworkOverlay({
               <g data-transform-box="true" data-selected-count={String(validSelectedIndices.length)}>
                 <polygon
                   points={`${nw[0].toFixed(1)},${nw[1].toFixed(1)} ${ne[0].toFixed(1)},${ne[1].toFixed(1)} ${se[0].toFixed(1)},${se[1].toFixed(1)} ${sw[0].toFixed(1)},${sw[1].toFixed(1)}`}
-                  fill="rgba(59, 130, 246, 0.06)"
-                  stroke="#3b82f6"
+                  fill={isScaleMode ? 'rgba(139, 92, 246, 0.08)' : 'rgba(59, 130, 246, 0.06)'}
+                  stroke={isScaleMode ? '#8b5cf6' : '#3b82f6'}
                   strokeWidth="1.5"
+                  strokeDasharray={isScaleMode ? '5 3' : undefined}
                   className="pointer-events-none"
                 />
                 {/* Rotation Stem + Lollipop Handle */}
@@ -2671,6 +2966,83 @@ export function CanvasVectorNetworkOverlay({
                     );
                   });
                 })()}
+                {/* Interactive On-Canvas Pink Smart Gap Drag Handles (#119) */}
+                {smartGapGroup && !spacePanActive && smartGapGroup.handles.map(gh => {
+                  const [fx, fy] = project(gh.from);
+                  const [tx, ty] = project(gh.to);
+                  const [cxPx, cyPx] = project(gh.center);
+                  if (![fx, fy, tx, ty, cxPx, cyPx].every(Number.isFinite)) return null;
+                  const isHoriz = gh.axis === 'horizontal';
+                  const barHalf = 11;
+                  const labelText = `${gh.gapMm} mm`;
+                  const pillW = Math.max(40, labelText.length * 6.2 + 10);
+                  return (
+                    <g key={`smart-gap-${gh.axis}-${gh.index}`}>
+                      <line
+                        x1={fx}
+                        y1={fy}
+                        x2={tx}
+                        y2={ty}
+                        stroke="#ec4899"
+                        strokeWidth="1.25"
+                        strokeDasharray="3 2"
+                        strokeOpacity="0.8"
+                        className="pointer-events-none"
+                      />
+                      <line
+                        x1={isHoriz ? cxPx : cxPx - barHalf}
+                        y1={isHoriz ? cyPx - barHalf : cyPx}
+                        x2={isHoriz ? cxPx : cxPx + barHalf}
+                        y2={isHoriz ? cyPx + barHalf : cyPx}
+                        stroke="#ec4899"
+                        strokeWidth="4.5"
+                        strokeLinecap="round"
+                        className={`pointer-events-auto ${isHoriz ? 'cursor-ew-resize' : 'cursor-ns-resize'}`}
+                        data-smart-gap-handle="true"
+                        data-smart-gap-axis={gh.axis}
+                        onPointerDown={ev => {
+                          if (ev.button !== 0 || spacePanActive) return;
+                          ev.stopPropagation();
+                          const startWorld = unproject(ev.clientX, ev.clientY);
+                          if (!startWorld) return;
+                          dragStateRef.current = {
+                            kind: 'smart-gap',
+                            axis: smartGapGroup.axis,
+                            handleIndex: gh.index,
+                            startGapMm: smartGapGroup.uniformGapMm,
+                            startPt: startWorld,
+                            orderedShapeIndices: smartGapGroup.orderedShapeIndices,
+                            baseShapes: shapes,
+                            currentGapMm: smartGapGroup.uniformGapMm,
+                          };
+                          setActiveGapReadout(`${smartGapGroup.uniformGapMm.toFixed(1)} mm`);
+                          beginCapture(ev);
+                        }}
+                      />
+                      <g className="pointer-events-none" data-smart-gap-badge="true">
+                        <rect
+                          x={cxPx - pillW * 0.5}
+                          y={isHoriz ? cyPx - barHalf - 20 : cyPx - 8}
+                          width={pillW}
+                          height={16}
+                          rx={4}
+                          fill="#db2777"
+                        />
+                        <text
+                          x={cxPx}
+                          y={isHoriz ? cyPx - barHalf - 9 : cyPx + 3}
+                          textAnchor="middle"
+                          fill="#ffffff"
+                          fontSize="9.5"
+                          fontWeight="600"
+                          fontFamily="IBM Plex Mono, monospace"
+                        >
+                          {labelText}
+                        </text>
+                      </g>
+                    </g>
+                  );
+                })}
                 {/* Live Cobalt W × H / Ø / ∠ Badge */}
                 <g className="pointer-events-none" data-sketch-dim-badge="true">
                   <rect
@@ -2984,6 +3356,36 @@ export function CanvasVectorNetworkOverlay({
             size="xs"
             disabled={validSelectedIndices.length === 0}
             className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="outline-stroke"
+            onClick={() => { setContextMenu(null); handleOutlineStrokeSelected(); }}
+          >
+            <span>{t('sketch.ctx.outlineStroke')}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⇧⌘O</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="scale"
+            onClick={() => {
+              setContextMenu(null);
+              onSelectSketchTool('select');
+              onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
+            }}
+          >
+            <span>{t('sketch.ctx.scale')}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">K</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            disabled={validSelectedIndices.length === 0}
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
             data-sketch-ctx-action="toggle-construction"
             onClick={() => { setContextMenu(null); handleToggleSelectedConstruction(); }}
           >
@@ -3027,6 +3429,7 @@ export function CanvasVectorNetworkOverlay({
         onCycleSnapStep={onCycleSnapStep}
         onFlatten={handleFlatten}
         onJoinSelection={handleJoinSelection}
+        onOutlineStroke={handleOutlineStrokeSelected}
         onApplyFloatingConstraint={handleApplyFloatingConstraint}
       />
     </div>
