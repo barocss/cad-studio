@@ -69,12 +69,22 @@ function makeBounds(minX: number, minY: number, maxX: number, maxY: number): Bou
   };
 }
 
+export type ModelSnapTargetKind = 'end' | 'mid' | 'centre' | 'quadrant' | 'origin' | 'calculated' | 'crossing';
+
+export interface ModelSnapTarget2D {
+  readonly point: P2;
+  readonly kind: ModelSnapTargetKind;
+}
+
 export interface SmartAlignmentGuide {
   readonly axis: 'x' | 'y';
   readonly value: number;
   readonly from: P2;
   readonly to: P2;
   readonly label: string;
+  /** Projected 3D model anchor point when locked onto a 3D vertex/center/midpoint (#149). */
+  readonly anchorPoint?: P2;
+  readonly sourceKind?: ModelSnapTargetKind;
 }
 
 export interface SmartAlignmentSnapResult {
@@ -82,6 +92,15 @@ export interface SmartAlignmentSnapResult {
   readonly dy: number;
   readonly snappedBox: Bounds2D;
   readonly guides: readonly SmartAlignmentGuide[];
+  /** Projected 3D model points actively locked during move/resize (#149). */
+  readonly lockedPoints: readonly ModelSnapTarget2D[];
+}
+
+export interface ModelPointSnapResult {
+  readonly point: P2;
+  readonly snapped: boolean;
+  readonly guides: readonly SmartAlignmentGuide[];
+  readonly lockedPoints: readonly ModelSnapTarget2D[];
 }
 
 const TAN_PI_8 = Math.tan(Math.PI / 8);
@@ -1562,10 +1581,49 @@ export function computeAltRedlineGuides(
   return guides;
 }
 
+const MODEL_SNAP_KIND_PRIORITY: Readonly<Record<ModelSnapTargetKind, number>> = Object.freeze({
+  centre: 0,
+  end: 1,
+  mid: 2,
+  crossing: 3,
+  quadrant: 4,
+  origin: 5,
+  calculated: 6,
+});
+
+const MODEL_SNAP_KIND_LABEL: Readonly<Record<ModelSnapTargetKind, string>> = Object.freeze({
+  centre: '3D Center',
+  end: '3D Corner',
+  mid: '3D Midpoint',
+  crossing: '3D Crossing',
+  quadrant: '3D Quadrant',
+  origin: 'Origin',
+  calculated: '3D Point',
+});
+
+function dedupeModelTargets(raw: readonly ModelSnapTarget2D[] | undefined): ModelSnapTarget2D[] {
+  if (!raw || raw.length === 0) return [];
+  const sorted = [...raw].sort(
+    (a, b) => (MODEL_SNAP_KIND_PRIORITY[a.kind] ?? 9) - (MODEL_SNAP_KIND_PRIORITY[b.kind] ?? 9),
+  );
+  const out: ModelSnapTarget2D[] = [];
+  for (const item of sorted) {
+    if (!Number.isFinite(item.point[0]) || !Number.isFinite(item.point[1])) continue;
+    const dup = out.some(
+      existing =>
+        Math.abs(existing.point[0] - item.point[0]) <= 1e-3 &&
+        Math.abs(existing.point[1] - item.point[1]) <= 1e-3,
+    );
+    if (!dup) out.push(item);
+  }
+  return out;
+}
+
 /**
- * Compute Inter-shape Smart Alignment Snap Guides during Move or Resize (`Select V`, #108).
- * Snaps Left / Center-X / Right and Top / Center-Y / Bottom against all non-selected shapes
- * plus sketch origin (`X = 0`, `Y = 0`) within `tolMm`. Holding `⌘` (`suppress: true`) disables snap.
+ * Compute Inter-shape + Projected 3D Model Smart Alignment Snap Guides during Move or Resize
+ * (`Select V`, #108, #149). Snaps Left / Center-X / Right and Top / Center-Y / Bottom against
+ * all non-selected 2D shapes, projected 3D model vertices/hole centers/midpoints/edges, and
+ * sketch origin (`X = 0`, `Y = 0`) within `tolMm`. Holding `⌘` (`suppress: true`) disables snap.
  */
 export function computeSmartAlignmentSnap(
   movingBox: Bounds2D,
@@ -1576,21 +1634,47 @@ export function computeSmartAlignmentSnap(
     readonly includeOrigin?: boolean;
     readonly mode?: 'move' | 'scale';
     readonly handle?: TransformHandleId;
+    readonly modelTargets?: readonly ModelSnapTarget2D[];
   } = {},
 ): SmartAlignmentSnapResult {
   if (opts.suppress || tolMm <= 0) {
-    return { dx: 0, dy: 0, snappedBox: movingBox, guides: [] };
+    return { dx: 0, dy: 0, snappedBox: movingBox, guides: [], lockedPoints: [] };
   }
   const mode = opts.mode ?? 'move';
   const handle = opts.handle;
-  const targets: { readonly x: number; readonly y: number; readonly minY: number; readonly maxY: number; readonly minX: number; readonly maxX: number; readonly label: string }[] = [];
+  interface SnapAxisTarget {
+    readonly x: number;
+    readonly y: number;
+    readonly minY: number;
+    readonly maxY: number;
+    readonly minX: number;
+    readonly maxX: number;
+    readonly label: string;
+    readonly priority: number;
+    readonly modelTarget?: ModelSnapTarget2D;
+  }
+  const targets: SnapAxisTarget[] = [];
   if (opts.includeOrigin !== false) {
-    targets.push({ x: 0, y: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, label: 'Origin' });
+    targets.push({ x: 0, y: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, label: 'Origin', priority: 5 });
   }
   for (const ob of otherBoxes) {
-    targets.push({ x: ob.minX, y: ob.minY, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Edge' });
-    targets.push({ x: ob.cx, y: ob.cy, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Center' });
-    targets.push({ x: ob.maxX, y: ob.maxY, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Edge' });
+    targets.push({ x: ob.minX, y: ob.minY, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Edge', priority: 2 });
+    targets.push({ x: ob.cx, y: ob.cy, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Center', priority: 1 });
+    targets.push({ x: ob.maxX, y: ob.maxY, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Edge', priority: 2 });
+  }
+  const uniqueModelTargets = dedupeModelTargets(opts.modelTargets);
+  for (const mt of uniqueModelTargets) {
+    targets.push({
+      x: mt.point[0],
+      y: mt.point[1],
+      minX: mt.point[0],
+      maxX: mt.point[0],
+      minY: mt.point[1],
+      maxY: mt.point[1],
+      label: MODEL_SNAP_KIND_LABEL[mt.kind] ?? '3D Point',
+      priority: MODEL_SNAP_KIND_PRIORITY[mt.kind] ?? 6,
+      modelTarget: mt,
+    });
   }
 
   const xSources: { readonly val: number; readonly edge: 'minX' | 'cx' | 'maxX' }[] =
@@ -1617,11 +1701,26 @@ export function computeSmartAlignmentSnap(
           { val: movingBox.maxY, edge: 'maxY' },
         ];
 
-  let bestX: { delta: number; targetX: number; minY: number; maxY: number; label: string; edge: 'minX' | 'cx' | 'maxX' } | null = null;
+  let bestX: {
+    delta: number;
+    targetX: number;
+    minY: number;
+    maxY: number;
+    label: string;
+    edge: 'minX' | 'cx' | 'maxX';
+    priority: number;
+    modelTarget?: ModelSnapTarget2D;
+  } | null = null;
   for (const src of xSources) {
     for (const t of targets) {
       const delta = t.x - src.val;
-      if (Math.abs(delta) <= tolMm && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) {
+      const absDelta = Math.abs(delta);
+      if (
+        absDelta <= tolMm &&
+        (!bestX ||
+          absDelta < Math.abs(bestX.delta) - 1e-4 ||
+          (Math.abs(absDelta - Math.abs(bestX.delta)) <= 1e-4 && t.priority < bestX.priority))
+      ) {
         bestX = {
           delta,
           targetX: t.x,
@@ -1629,16 +1728,33 @@ export function computeSmartAlignmentSnap(
           maxY: Math.max(movingBox.maxY, t.maxY),
           label: t.label,
           edge: src.edge,
+          priority: t.priority,
+          modelTarget: t.modelTarget,
         };
       }
     }
   }
 
-  let bestY: { delta: number; targetY: number; minX: number; maxX: number; label: string; edge: 'minY' | 'cy' | 'maxY' } | null = null;
+  let bestY: {
+    delta: number;
+    targetY: number;
+    minX: number;
+    maxX: number;
+    label: string;
+    edge: 'minY' | 'cy' | 'maxY';
+    priority: number;
+    modelTarget?: ModelSnapTarget2D;
+  } | null = null;
   for (const src of ySources) {
     for (const t of targets) {
       const delta = t.y - src.val;
-      if (Math.abs(delta) <= tolMm && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) {
+      const absDelta = Math.abs(delta);
+      if (
+        absDelta <= tolMm &&
+        (!bestY ||
+          absDelta < Math.abs(bestY.delta) - 1e-4 ||
+          (Math.abs(absDelta - Math.abs(bestY.delta)) <= 1e-4 && t.priority < bestY.priority))
+      ) {
         bestY = {
           delta,
           targetY: t.y,
@@ -1646,6 +1762,8 @@ export function computeSmartAlignmentSnap(
           maxX: Math.max(movingBox.maxX, t.maxX),
           label: t.label,
           edge: src.edge,
+          priority: t.priority,
+          modelTarget: t.modelTarget,
         };
       }
     }
@@ -1671,6 +1789,15 @@ export function computeSmartAlignmentSnap(
   }
 
   const guides: SmartAlignmentGuide[] = [];
+  const lockedPoints: ModelSnapTarget2D[] = [];
+  const pushLocked = (mt: ModelSnapTarget2D | undefined) => {
+    if (!mt) return;
+    const exists = lockedPoints.some(
+      p => Math.abs(p.point[0] - mt.point[0]) <= 1e-3 && Math.abs(p.point[1] - mt.point[1]) <= 1e-3,
+    );
+    if (!exists) lockedPoints.push(mt);
+  };
+
   if (bestX) {
     const loY = Math.min(snappedBox.minY, bestX.minY) - 6;
     const hiY = Math.max(snappedBox.maxY, bestX.maxY) + 6;
@@ -1680,7 +1807,9 @@ export function computeSmartAlignmentSnap(
       from: [round2(bestX.targetX), round2(loY)],
       to: [round2(bestX.targetX), round2(hiY)],
       label: bestX.label,
+      ...(bestX.modelTarget ? { anchorPoint: bestX.modelTarget.point, sourceKind: bestX.modelTarget.kind } : {}),
     });
+    pushLocked(bestX.modelTarget);
   }
   if (bestY) {
     const loX = Math.min(snappedBox.minX, bestY.minX) - 6;
@@ -1691,9 +1820,139 @@ export function computeSmartAlignmentSnap(
       from: [round2(loX), round2(bestY.targetY)],
       to: [round2(hiX), round2(bestY.targetY)],
       label: bestY.label,
+      ...(bestY.modelTarget ? { anchorPoint: bestY.modelTarget.point, sourceKind: bestY.modelTarget.kind } : {}),
     });
+    pushLocked(bestY.modelTarget);
   }
-  return { dx, dy, snappedBox, guides };
+  return { dx, dy, snappedBox, guides, lockedPoints };
+}
+
+/**
+ * Snap a 2D point (Pen placement, Path Edit vertex drag, Circle center, Slot endpoint) directly
+ * to projected 3D model targets (#149):
+ * 1. Direct 2D point-to-point magnet within `pointTolMm` (~6 CSS px), prioritizing 3D centers & corners.
+ * 2. Otherwise independent X/Y alignment guides from projected 3D vertices & hole centers within `axisTolMm`.
+ * Holding `⌘` (`suppress: true`) disables snapping cleanly.
+ */
+export function snapPointToModelTargets(
+  rawPoint: P2,
+  modelTargets: readonly ModelSnapTarget2D[] | undefined,
+  pointTolMm: number,
+  axisTolMm: number = pointTolMm * 0.85,
+  suppress = false,
+): ModelPointSnapResult {
+  if (suppress || !modelTargets || modelTargets.length === 0 || !(pointTolMm > 0)) {
+    return { point: rawPoint, snapped: false, guides: [], lockedPoints: [] };
+  }
+  const unique = dedupeModelTargets(modelTargets);
+
+  // 1. Direct 2D point-to-point magnet
+  let bestPt: { target: ModelSnapTarget2D; dist: number; priority: number } | null = null;
+  for (const mt of unique) {
+    const dist = Math.hypot(mt.point[0] - rawPoint[0], mt.point[1] - rawPoint[1]);
+    const priority = MODEL_SNAP_KIND_PRIORITY[mt.kind] ?? 6;
+    if (
+      dist <= pointTolMm &&
+      (!bestPt ||
+        dist < bestPt.dist - 1e-4 ||
+        (Math.abs(dist - bestPt.dist) <= 1e-4 && priority < bestPt.priority))
+    ) {
+      bestPt = { target: mt, dist, priority };
+    }
+  }
+  if (bestPt) {
+    const p: P2 = [round2(bestPt.target.point[0]), round2(bestPt.target.point[1])];
+    const label = MODEL_SNAP_KIND_LABEL[bestPt.target.kind] ?? '3D Point';
+    return {
+      point: p,
+      snapped: true,
+      lockedPoints: [bestPt.target],
+      guides: [
+        {
+          axis: 'x',
+          value: p[0],
+          from: [p[0], round2(p[1] - 8)],
+          to: [p[0], round2(p[1] + 8)],
+          label,
+          anchorPoint: p,
+          sourceKind: bestPt.target.kind,
+        },
+        {
+          axis: 'y',
+          value: p[1],
+          from: [round2(p[0] - 8), p[1]],
+          to: [round2(p[0] + 8), p[1]],
+          label,
+          anchorPoint: p,
+          sourceKind: bestPt.target.kind,
+        },
+      ],
+    };
+  }
+
+  // 2. X / Y alignment guides to projected 3D model vertices & centers
+  let bestX: { target: ModelSnapTarget2D; dist: number; priority: number } | null = null;
+  let bestY: { target: ModelSnapTarget2D; dist: number; priority: number } | null = null;
+  for (const mt of unique) {
+    const priority = MODEL_SNAP_KIND_PRIORITY[mt.kind] ?? 6;
+    const dx = Math.abs(mt.point[0] - rawPoint[0]);
+    if (
+      dx <= axisTolMm &&
+      (!bestX || dx < bestX.dist - 1e-4 || (Math.abs(dx - bestX.dist) <= 1e-4 && priority < bestX.priority))
+    ) {
+      bestX = { target: mt, dist: dx, priority };
+    }
+    const dy = Math.abs(mt.point[1] - rawPoint[1]);
+    if (
+      dy <= axisTolMm &&
+      (!bestY || dy < bestY.dist - 1e-4 || (Math.abs(dy - bestY.dist) <= 1e-4 && priority < bestY.priority))
+    ) {
+      bestY = { target: mt, dist: dy, priority };
+    }
+  }
+
+  if (!bestX && !bestY) {
+    return { point: rawPoint, snapped: false, guides: [], lockedPoints: [] };
+  }
+
+  const outX = bestX ? round2(bestX.target.point[0]) : rawPoint[0];
+  const outY = bestY ? round2(bestY.target.point[1]) : rawPoint[1];
+  const guides: SmartAlignmentGuide[] = [];
+  const lockedPoints: ModelSnapTarget2D[] = [];
+  if (bestX) {
+    guides.push({
+      axis: 'x',
+      value: outX,
+      from: [outX, round2(Math.min(outY, bestX.target.point[1]) - 4)],
+      to: [outX, round2(Math.max(outY, bestX.target.point[1]) + 4)],
+      label: MODEL_SNAP_KIND_LABEL[bestX.target.kind] ?? '3D Point',
+      anchorPoint: bestX.target.point,
+      sourceKind: bestX.target.kind,
+    });
+    lockedPoints.push(bestX.target);
+  }
+  if (bestY) {
+    guides.push({
+      axis: 'y',
+      value: outY,
+      from: [round2(Math.min(outX, bestY.target.point[0]) - 4), outY],
+      to: [round2(Math.max(outX, bestY.target.point[0]) + 4), outY],
+      label: MODEL_SNAP_KIND_LABEL[bestY.target.kind] ?? '3D Point',
+      anchorPoint: bestY.target.point,
+      sourceKind: bestY.target.kind,
+    });
+    if (
+      !lockedPoints.some(
+        p =>
+          Math.abs(p.point[0] - bestY.target.point[0]) <= 1e-3 &&
+          Math.abs(p.point[1] - bestY.target.point[1]) <= 1e-3,
+      )
+    ) {
+      lockedPoints.push(bestY.target);
+    }
+  }
+
+  return { point: [outX, outY], snapped: true, guides, lockedPoints };
 }
 
 /** Crisp cobalt dimension badge label (`Ø 32.0 mm`, `W × H mm`, or `∠ 45.0°`). */

@@ -74,6 +74,8 @@ import type { CageValidation } from '@barocss/cad';
 import type { Analysis } from './analysis';
 import { recordCanvas } from './recordVideo';
 import { drawSketchOverlay, fmtLen, type SketchBandCache } from './sketchOverlay';
+import { modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
+import type { ModelSnapTarget2D } from '../sketch/sketch2dTransform';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 
 const CanvasVectorNetworkOverlay = lazy(() =>
@@ -537,6 +539,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   });
   /** The band's derived outline, recomputed only when the band or the shapes change. */
   const bandCache = useRef<SketchBandCache | null>(null);
+  const overlayModelSnapCache = useRef<{ cache: ModelSketchSnaps | null; targets: readonly ModelSnapTarget2D[] }>({
+    cache: null,
+    targets: [],
+  });
   const ticker = useMemo(frameTicker, []);
   const redrawOverlay = useCallback(() => bumpTicker(ticker), [ticker]);
   const lengthLabelLayout = useSketchLengthLabelLayout(props.sketch, redrawOverlay);
@@ -2021,6 +2027,26 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         onCancel={() => props.onCancelModelDim?.()}
       />
     ) : null;
+    const modelSnapTargets: readonly ModelSnapTarget2D[] = (() => {
+      if (!sk || !props.canvasVectorNetwork) return [];
+      const prevCache = overlayModelSnapCache.current.cache;
+      const nextCache = modelSketchSnaps(
+        prevCache,
+        props.bodies,
+        nonPickableBodies ?? props.hiddenBodies,
+        sk.plane,
+        props.sketchSnaps?.crossingBodies,
+      );
+      if (nextCache === prevCache) {
+        return overlayModelSnapCache.current.targets;
+      }
+      const nextTargets: ModelSnapTarget2D[] = [
+        ...nextCache.points.map(sp => ({ point: [sp.at[0], sp.at[1]] as [number, number], kind: sp.kind })),
+        ...nextCache.crossings.map(sp => ({ point: [sp.at[0], sp.at[1]] as [number, number], kind: sp.kind })),
+      ];
+      overlayModelSnapCache.current = { cache: nextCache, targets: nextTargets };
+      return nextTargets;
+    })();
     const canvasVnOverlay = sk && props.canvasVectorNetwork ? (
       <Suspense key="canvas-vn-suspense" fallback={null}>
         <CanvasVectorNetworkOverlay
@@ -2038,6 +2064,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onClearInstantSizing={props.canvasVectorNetwork.onClearInstantSizing}
           spacePanActive={props.spacePanActive}
           parameters={props.sketchParameters}
+          modelSnapTargets={modelSnapTargets}
           onChangeMode={props.canvasVectorNetwork.onChangeMode}
           onChangeSymmetryAxis={props.canvasVectorNetwork.onChangeSymmetryAxis}
           onTriggerTraceImage={props.canvasVectorNetwork.onTriggerTraceImage}
