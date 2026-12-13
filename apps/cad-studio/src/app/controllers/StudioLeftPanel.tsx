@@ -1,9 +1,14 @@
-import { Suspense, lazy, useCallback, useMemo } from 'react';
+import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
 import type { PartInstance } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
+import { Button } from '@/components/ui/button';
 import { linkSource } from '../../storage/linked';
+import { getSketchShapes } from '../../sketch/sketch2dTransform';
 import { resolveLeftPanelTreeModel } from '../studioLiveTreeModel';
 import { LeftNavigationPanel } from '../../ui/LeftNavigationPanel';
 import { ModelBrowser } from '../../ui/ModelBrowser';
+import { SketchLayersPanel } from '../../ui/SketchLayersPanel';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { countRenderedInstanceBodies, resolveBrowserBodyReadout } from '../../ui/studioBodyReadout';
 import type { StudioSessionController } from './useStudioSessionController';
 
@@ -13,12 +18,30 @@ const DerivedPartPanel = lazy(() => import('../../ui/DerivedPartPanel').then(m =
 const StudioBrowserPanels = lazy(() => import('../../ui/StudioBrowserPanels').then(m => ({ default: m.StudioBrowserPanels })));
 const VersionsPanel = lazy(() => import('../../storage/VersionsPanel').then(m => ({ default: m.VersionsPanel })));
 
+export interface StudioLeftPanelSketchLayersProps {
+  readonly selectedShapeIndices: readonly number[];
+  readonly hoveredShapeIndex: number | null;
+  readonly onChangeSelectedShapes: (indices: readonly number[]) => void;
+  readonly onHoverShape: (index: number | null) => void;
+  readonly onRequestPathEdit: (index: number) => void;
+  readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+  readonly onNotify?: (title: string, hint?: string) => void;
+}
+
 /**
- * Controller-bound Left Navigation Panel (#934):
- * Composes Tree (ModelBrowser), Specs (Parameters + Brief/Requirements/References),
+ * Controller-bound Left Navigation Panel (#934, #126):
+ * Composes Tree (ModelBrowser + 2D Sketch Elements when sketching), Specs (Parameters + Brief/Requirements/References),
  * and Versions (Project/Branches/History) in a collapsible 260px left column.
  */
-export function StudioLeftPanel({ c }: { c: StudioSessionController }) {
+export function StudioLeftPanel({
+  c,
+  sketchLayers,
+}: {
+  c: StudioSessionController;
+  sketchLayers?: StudioLeftPanelSketchLayersProps;
+}) {
+  const t = useStudioT();
+  const [sketchLeftMode, setSketchLeftMode] = useState<'elements' | 'model'>('elements');
   const {
     doc, evaluated, namesDoc, bodies, fresh, busy, docGeneration, viewportInstances, placedBusy, sectionViews, referenceCanvases,
     chatRunning, previewBodies, chatPreviewDoc,
@@ -95,9 +118,21 @@ export function StudioLeftPanel({ c }: { c: StudioSessionController }) {
     busy: treeModel.livePreviewActive ? false : busy,
     instancesBusy: placedBusy,
   });
+  const sketchElementCount = sketch ? getSketchShapes(sketch).length + referenceCanvases.canvases.length : 0;
   const badges = useMemo(
-    () => ({ tree: browserReadout.count, specs: paramCount || null }),
-    [browserReadout.count, paramCount],
+    () => ({ tree: sketch ? sketchElementCount : browserReadout.count, specs: paramCount || null }),
+    [browserReadout.count, paramCount, sketch, sketchElementCount],
+  );
+  const showSketchElements = Boolean(sketch && sketchLayers && sketchLeftMode === 'elements');
+  const sketchRefImages = useMemo(
+    () =>
+      referenceCanvases.canvases.map(item => ({
+        id: item.id,
+        name: item.name,
+        visible: !item.hidden,
+        opacity: item.opacity,
+      })),
+    [referenceCanvases.canvases],
   );
 
   return (
@@ -110,6 +145,47 @@ export function StudioLeftPanel({ c }: { c: StudioSessionController }) {
       onSelectTab={setLeftPanelTab}
       onCollapse={clearReferencePreview}
       treeContent={panelVisible && leftPanelTab === 'tree' ? (
+        <div className="flex h-full min-h-0 flex-col">
+          {sketch && sketchLayers && (
+            <div className="grid grid-cols-2 gap-1 border-b border-border/60 p-1.5" role="tablist" aria-label="Sketch navigator view" data-sketch-left-switcher="true">
+              <Button
+                type="button"
+                size="xs"
+                variant={sketchLeftMode === 'elements' ? 'secondary' : 'ghost'}
+                className="h-[30px] rounded-md text-[12px] font-medium"
+                aria-selected={sketchLeftMode === 'elements'}
+                data-sketch-left-tab="elements"
+                onClick={() => setSketchLeftMode('elements')}
+              >
+                {t('sketch.layers.title')} ({sketchElementCount})
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant={sketchLeftMode === 'model' ? 'secondary' : 'ghost'}
+                className="h-[30px] rounded-md text-[12px] font-medium"
+                aria-selected={sketchLeftMode === 'model'}
+                data-sketch-left-tab="model"
+                onClick={() => setSketchLeftMode('model')}
+              >
+                {t('sketch.layers.modelTree')}
+              </Button>
+            </div>
+          )}
+          <div className="min-h-0 flex-1 overflow-hidden">
+            {showSketchElements && sketch && sketchLayers ? (
+              <SketchLayersPanel
+                sketch={sketch}
+                selectedShapeIndices={sketchLayers.selectedShapeIndices}
+                hoveredShapeIndex={sketchLayers.hoveredShapeIndex}
+                referenceImages={sketchRefImages}
+                onChangeSelectedShapes={sketchLayers.onChangeSelectedShapes}
+                onHoverShape={sketchLayers.onHoverShape}
+                onRequestPathEdit={sketchLayers.onRequestPathEdit}
+                onUpdateSketch={sketchLayers.onUpdateSketch}
+                onNotify={sketchLayers.onNotify}
+              />
+            ) : (
         <ModelBrowser
           ref={referenceBrowser}
           embedded
@@ -167,6 +243,9 @@ export function StudioLeftPanel({ c }: { c: StudioSessionController }) {
             locked: !!active || !!sketch || rendering || drawing || treeModel.livePreviewActive,
           }}
         />
+            )}
+          </div>
+        </div>
       ) : null}
       specsContent={panelVisible && leftPanelTab === 'specs' && browserPanelsProps ? (
         <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>Loading specs…</div>}>

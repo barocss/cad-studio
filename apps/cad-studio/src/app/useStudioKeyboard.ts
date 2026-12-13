@@ -250,8 +250,8 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
 
-  const undoKey = modifier && !event.altKey && lower === 'z';
-  const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && lower === 'y';
+  const undoKey = modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ');
+  const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY');
   if ((undoKey || redoYKey) && typing) return;
   if (!typing && event.altKey && !modifier && !event.shiftKey && (event.code === 'KeyM' || lower === 'm') && measurement.canFocus) {
     event.preventDefault(); measurement.focus(); return;

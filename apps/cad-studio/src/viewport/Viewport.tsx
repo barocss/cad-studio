@@ -234,6 +234,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly snapStep: number;
     readonly symmetryAxis: SymmetryAxis;
     readonly selectedShapeIndices: readonly number[];
+    readonly hoveredShapeIndex?: number | null;
     readonly onChangeSelectedShapes: (indices: readonly number[]) => void;
     readonly onChangeMode: (next: CanvasVectorTool | null) => void;
     readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
@@ -2029,6 +2030,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           snapStep={props.canvasVectorNetwork.snapStep}
           symmetryAxis={props.canvasVectorNetwork.symmetryAxis}
           selectedShapeIndices={props.canvasVectorNetwork.selectedShapeIndices}
+          hoveredShapeIndex={props.canvasVectorNetwork.hoveredShapeIndex}
           onChangeSelectedShapes={props.canvasVectorNetwork.onChangeSelectedShapes}
           toolLocked={props.canvasVectorNetwork.toolLocked}
           onToggleToolLocked={props.canvasVectorNetwork.onToggleToolLocked}

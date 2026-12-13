@@ -424,7 +424,7 @@ export function VectorNetworkSketchBar({
                 type="button"
                 variant={paintBucketActive ? 'default' : 'outline'}
                 size="xs"
-                className="h-[32px] gap-1.5 rounded-md px-2.5 text-xs font-medium"
+                className="h-[32px] gap-1.5 rounded-md px-2.5 text-[12.5px] font-medium"
                 data-action="toggle-paint-bucket"
                 aria-pressed={paintBucketActive}
                 title="Paint Bucket Region Toggle (B) · Shift+Click to merge · Alt+Click wall to dissolve"
@@ -437,7 +437,7 @@ export function VectorNetworkSketchBar({
                 type="button"
                 variant="outline"
                 size="xs"
-                className="h-8 rounded-md px-2 text-xs font-medium"
+                className="h-[32px] rounded-md px-2.5 text-[12.5px] font-medium"
                 data-action="select-all-regions"
                 onClick={() => onUi?.({ selectedRegionIds: regions.map(r => r.id) })}
               >
@@ -467,7 +467,7 @@ export function VectorNetworkSketchBar({
                   type="button"
                   variant={selected ? 'secondary' : 'outline'}
                   size="xs"
-                  className={`h-7 justify-start gap-1.5 rounded-md px-2 text-[11px] font-medium ${selected ? 'border-sky-500/70 bg-sky-500/15 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+                  className={`h-[30px] justify-start gap-1.5 rounded-md px-2 text-[12px] font-medium ${selected ? 'border-sky-500/70 bg-sky-500/15 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                   data-region-id={region.id}
                   aria-pressed={selected}
                   title={`Click to toggle Solid/Hole · Shift+Click to dissolve shared walls · Sources: ${region.sourceEntityIds.join(', ')}`}
@@ -477,7 +477,7 @@ export function VectorNetworkSketchBar({
                     aria-hidden="true"
                     className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${selected ? 'bg-sky-400' : 'border border-muted-foreground/70 bg-transparent'}`}
                   />
-                  <span className="truncate font-mono text-[10.5px]">R{idx + 1} · {Math.round(region.area)} mm²</span>
+                  <span className="truncate font-mono text-[12px]">R{idx + 1} · {Math.round(region.area)} mm²</span>
                 </Button>
               );
             })}
@@ -540,7 +540,7 @@ export function VectorNetworkSketchBar({
 
       {showBooleans && (
         <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-[12px]">
             <span className="font-semibold text-foreground">{t('sketch.booleans.title')}</span>
             {liveBooleanGroup && (
               <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary" data-live-boolean-op={liveBooleanGroup.op}>
@@ -557,7 +557,7 @@ export function VectorNetworkSketchBar({
                   type="button"
                   variant={isActive ? 'default' : 'outline'}
                   size="xs"
-                  className={`h-[36px] justify-start gap-2 rounded-md px-2.5 text-xs font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
+                  className={`h-[36px] justify-start gap-2 rounded-md px-2.5 text-[13px] font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
                   aria-pressed={isActive}
                   data-sketch-boolean={op}
                   title={title}

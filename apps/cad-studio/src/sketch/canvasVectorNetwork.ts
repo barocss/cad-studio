@@ -1,6 +1,7 @@
 import {
   addNetworkEdge,
   addNetworkVertex,
+  arcOf,
   createVectorNetwork,
   detectVectorNetworkRegions,
   dragNetworkVertex,
@@ -75,6 +76,8 @@ export interface CanvasVectorNetwork {
   readonly pendingOutHandle?: P2 | null;
   /** Non-network native shapes (e.g. `circle`, `slot`, `ellipse`, `spline`, `text`, `band`) preserved on round-trip. */
   readonly preservedShapes?: readonly SketchShape[];
+  /** Original shape indices corresponding 1:1 with `preservedShapes`, preserving stable ordering on export (#126). */
+  readonly preservedShapeIndices?: readonly number[];
   readonly selectedVertexIds: readonly string[];
   readonly selectedSegmentIds: readonly string[];
   readonly activeTool: CanvasVectorTool;
@@ -182,6 +185,7 @@ export function createEmptyCanvasVectorNetwork(activeTool: CanvasVectorTool = 'p
     activeVertexId: null,
     pendingOutHandle: null,
     preservedShapes: [],
+    preservedShapeIndices: [],
     selectedVertexIds: [],
     selectedSegmentIds: [],
     activeTool,
@@ -1170,16 +1174,13 @@ export function getExportedBezierSpans(poly: Polygon): readonly ExportedBezierSp
 export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasVectorNetwork {
   let net = createEmptyCanvasVectorNetwork('select');
   if (!sketch) return net;
-  const shapes: SketchShape[] = [...(sketch.done ?? [])];
-  if (sketch.shape) {
-    const insertAt = sketch.activeOutlineIndex !== undefined
-      ? Math.max(0, Math.min(shapes.length, sketch.activeOutlineIndex))
-      : shapes.length;
-    shapes.splice(insertAt, 0, sketch.shape);
-  }
+  // Match `getSketchShapes(sketch)` canonical order (`[...done, shape]`) so `sourceShapeIndex`,
+  // `preservedShapeIndices`, `SketchLayersPanel`, and `pathEditTarget` stay 1:1 aligned (#126).
+  const shapes: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
   const vertices: VectorNetworkVertex[] = [];
   const segments: VectorNetworkSegment[] = [];
   const preservedShapes: SketchShape[] = [];
+  const preservedShapeIndices: number[] = [];
   let counter = 1;
   const WELD_TOL = 0.05;
 
@@ -1289,9 +1290,10 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
     } else {
       // Preserve exact analytic Circle, Slot, Ellipse, Spline, Text, Band, Equation curves (#83, #93)
       preservedShapes.push(shape);
+      preservedShapeIndices.push(shapeIdx);
     }
   }
-  net = { ...net, vertices, segments, preservedShapes, nextIdCounter: counter };
+  net = { ...net, vertices, segments, preservedShapes, preservedShapeIndices, nextIdCounter: counter };
   return net;
 }
 
@@ -1569,7 +1571,16 @@ export function healDeleteVectorNetworkSegment(
  * and extrude directly in 3D (#83, #90, #93).
  */
 export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): SketchShape[] {
-  const shapes: SketchShape[] = [...(net.preservedShapes ?? [])];
+  const orderedExport: { readonly shape: SketchShape; readonly order: number; readonly seq: number }[] = [];
+  let seq = 0;
+  const pushExport = (shape: SketchShape, order: number) => {
+    orderedExport.push({ shape, order, seq: seq++ });
+  };
+  const preserved = net.preservedShapes ?? [];
+  const preservedIndices = net.preservedShapeIndices ?? [];
+  for (let i = 0; i < preserved.length; i++) {
+    pushExport(preserved[i], preservedIndices[i] ?? i);
+  }
   const vertMap = new Map(net.vertices.map(v => [v.id, v]));
   const used = new Set<string>();
 
@@ -1724,7 +1735,11 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
           }));
           exportedBezierSpansByPolygon.set(exportedPoly, normalizedSpans);
         }
-        shapes.push(exportedPoly);
+        const chainOrder = chain.reduce(
+          (minIdx, item) => (item.seg.sourceShapeIndex !== undefined && item.seg.sourceShapeIndex < minIdx ? item.seg.sourceShapeIndex : minIdx),
+          Number.POSITIVE_INFINITY,
+        );
+        pushExport(exportedPoly, chainOrder);
       }
     }
   }
@@ -1738,7 +1753,7 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     if (!va || !vb) continue;
     const ts = seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
     const te = seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
-    shapes.push({
+    pushExport({
       kind: 'bezier',
       poles: [
         [va.x, va.y],
@@ -1746,11 +1761,25 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
         [round2(vb.x + te[0]), round2(vb.y + te[1])],
         [vb.x, vb.y],
       ],
-    });
+    }, seg.sourceShapeIndex ?? Number.POSITIVE_INFINITY);
   }
 
-  // Pass 3: Chain remaining open line/arc segments into open Polygons
-  for (const startSeg of net.segments) {
+  // Pass 3: Chain remaining open line/arc segments into continuous open Polygons (#126).
+  // Prioritize degree-1 endpoints AND walk both forward AND backward so splitting an open
+  // 3-Point Arc (1..N times) ALWAYS stays 1 single continuous open path with 0 detached pieces!
+  const remainingOpenSegs = net.segments.filter(s => !used.has(s.id) && s.kind !== 'cubic-bezier');
+  const openDeg = new Map<string, number>();
+  for (const s of remainingOpenSegs) {
+    openDeg.set(s.startVertexId, (openDeg.get(s.startVertexId) ?? 0) + 1);
+    openDeg.set(s.endVertexId, (openDeg.get(s.endVertexId) ?? 0) + 1);
+  }
+  const orderedSeeds = [...remainingOpenSegs].sort((a, b) => {
+    const aTerm = (openDeg.get(a.startVertexId) === 1 || openDeg.get(a.endVertexId) === 1) ? 0 : 1;
+    const bTerm = (openDeg.get(b.startVertexId) === 1 || openDeg.get(b.endVertexId) === 1) ? 0 : 1;
+    return aTerm - bTerm;
+  });
+
+  for (const startSeg of orderedSeeds) {
     if (used.has(startSeg.id)) continue;
     used.add(startSeg.id);
     const vStart = vertMap.get(startSeg.startVertexId);
@@ -1758,12 +1787,18 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     if (!vStart || !vEnd) continue;
     const pts: [number, number][] = [[vStart.x, vStart.y], [vEnd.x, vEnd.y]];
     const bulges: number[] = [startSeg.kind === 'arc' ? (startSeg.bulge ?? 0) : 0];
+    let chainOrder = startSeg.sourceShapeIndex ?? Number.POSITIVE_INFINITY;
     let headId = startSeg.endVertexId;
+    let tailId = startSeg.startVertexId;
 
+    // Walk forward from headId
     while (true) {
       const next = findNextUnused(headId);
       if (!next || next.seg.kind === 'cubic-bezier') break;
       used.add(next.seg.id);
+      if (next.seg.sourceShapeIndex !== undefined && next.seg.sourceShapeIndex < chainOrder) {
+        chainOrder = next.seg.sourceShapeIndex;
+      }
       const b = next.seg.kind === 'arc' ? (next.seg.bulge ?? 0) : 0;
       bulges.push(next.reversed ? -b : b);
       const vNext = vertMap.get(next.toId);
@@ -1772,16 +1807,34 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
       headId = next.toId;
     }
 
+    // Walk backward from tailId, prepending vertices and preserving exact arc bulge orientation
+    while (true) {
+      const prev = findNextUnused(tailId);
+      if (!prev || prev.seg.kind === 'cubic-bezier') break;
+      used.add(prev.seg.id);
+      if (prev.seg.sourceShapeIndex !== undefined && prev.seg.sourceShapeIndex < chainOrder) {
+        chainOrder = prev.seg.sourceShapeIndex;
+      }
+      const b = prev.seg.kind === 'arc' ? (prev.seg.bulge ?? 0) : 0;
+      // prev walks from tailId -> prev.toId; prepending walks prev.toId -> tailId (opposite direction)
+      bulges.unshift(prev.reversed ? b : -b);
+      const vPrev = vertMap.get(prev.toId);
+      if (!vPrev) break;
+      pts.unshift([vPrev.x, vPrev.y]);
+      tailId = prev.toId;
+    }
+
     const hasBulge = bulges.some(b => Math.abs(b) > EPS);
-    shapes.push({
+    pushExport({
       kind: 'polygon',
       points: pts,
       ...(hasBulge ? { bulges: [...bulges, 0] } : {}),
       closed: false,
       pending: false,
-    });
+    }, chainOrder);
   }
-  return shapes;
+  orderedExport.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.seq - b.seq));
+  return orderedExport.map(item => item.shape);
 }
 
 // ---------------------------------------------------------------------------
@@ -1850,6 +1903,8 @@ export function splitVectorNetworkSegmentAtT(
   const vertices = [...net.vertices];
   const segments = [...net.segments];
 
+  const sourceTag = seg.sourceShapeIndex !== undefined ? { sourceShapeIndex: seg.sourceShapeIndex } : {};
+
   if (seg.kind === 'cubic-bezier') {
     const p0: P2 = [va.x, va.y];
     const p3: P2 = [vb.x, vb.y];
@@ -1859,7 +1914,7 @@ export function splitVectorNetworkSegmentAtT(
     const c2: P2 = [p3[0] + te[0], p3[1] + te[1]];
     const sub = splitCubicBezierDeCasteljau(p0, c1, c2, p3, clampedT);
     const midPt: P2 = [round2(sub.point[0]), round2(sub.point[1])];
-    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'mirror' });
+    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'mirror', ...sourceTag });
     const leftSeg: VectorNetworkSegment = {
       id: `s${counter++}`,
       startVertexId: seg.startVertexId,
@@ -1867,6 +1922,7 @@ export function splitVectorNetworkSegmentAtT(
       kind: 'cubic-bezier',
       tangentStart: [round2(sub.left[1][0] - p0[0]), round2(sub.left[1][1] - p0[1])],
       tangentEnd: [round2(sub.left[2][0] - midPt[0]), round2(sub.left[2][1] - midPt[1])],
+      ...sourceTag,
     };
     const rightSeg: VectorNetworkSegment = {
       id: `s${counter++}`,
@@ -1875,40 +1931,34 @@ export function splitVectorNetworkSegmentAtT(
       kind: 'cubic-bezier',
       tangentStart: [round2(sub.right[1][0] - midPt[0]), round2(sub.right[1][1] - midPt[1])],
       tangentEnd: [round2(sub.right[2][0] - p3[0]), round2(sub.right[2][1] - p3[1])],
+      ...sourceTag,
     };
     segments.splice(segIndex, 1, leftSeg, rightSeg);
   } else if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
-    const sweep = 4 * Math.atan(seg.bulge);
-    const dx = vb.x - va.x;
-    const dy = vb.y - va.y;
-    const chord = Math.hypot(dx, dy);
-    const halfSweep = sweep * 0.5;
-    const radius = chord / (2 * Math.abs(Math.sin(halfSweep)));
-    const mx = (va.x + vb.x) * 0.5;
-    const my = (va.y + vb.y) * 0.5;
-    const nx = -dy / chord;
-    const ny = dx / chord;
-    const offset = (chord * 0.5) / Math.tan(halfSweep);
-    const cx = mx + nx * offset;
-    const cy = my + ny * offset;
-    const a0 = Math.atan2(va.y - cy, va.x - cx);
-    const midAng = a0 + sweep * clampedT;
-    const midPt: P2 = [round2(cx + Math.cos(midAng) * radius), round2(cy + Math.sin(midAng) * radius)];
-    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'independent' });
+    // Use exact kernel `arcOf` for mathematically exact split point & sub-arc sweeps (#126)
+    const arc = arcOf([va.x, va.y], [vb.x, vb.y], seg.bulge);
+    const sweep = arc ? arc.sweep : 4 * Math.atan(seg.bulge);
+    const midPt: P2 = arc
+      ? [
+          round2(arc.center[0] + Math.cos(arc.start + arc.sweep * clampedT) * arc.radius),
+          round2(arc.center[1] + Math.sin(arc.start + arc.sweep * clampedT) * arc.radius),
+        ]
+      : [round2(va.x + (vb.x - va.x) * clampedT), round2(va.y + (vb.y - va.y) * clampedT)];
+    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'independent', ...sourceTag });
     segments.splice(
       segIndex,
       1,
-      { id: `s${counter++}`, startVertexId: seg.startVertexId, endVertexId: insertedVertexId, kind: 'arc', bulge: Math.tan((sweep * clampedT) / 4) },
-      { id: `s${counter++}`, startVertexId: insertedVertexId, endVertexId: seg.endVertexId, kind: 'arc', bulge: Math.tan((sweep * (1 - clampedT)) / 4) },
+      { id: `s${counter++}`, startVertexId: seg.startVertexId, endVertexId: insertedVertexId, kind: 'arc', bulge: Math.tan((sweep * clampedT) / 4), ...sourceTag },
+      { id: `s${counter++}`, startVertexId: insertedVertexId, endVertexId: seg.endVertexId, kind: 'arc', bulge: Math.tan((sweep * (1 - clampedT)) / 4), ...sourceTag },
     );
   } else {
     const midPt: P2 = [round2(va.x + (vb.x - va.x) * clampedT), round2(va.y + (vb.y - va.y) * clampedT)];
-    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'independent' });
+    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'independent', ...sourceTag });
     segments.splice(
       segIndex,
       1,
-      { id: `s${counter++}`, startVertexId: seg.startVertexId, endVertexId: insertedVertexId, kind: 'line' },
-      { id: `s${counter++}`, startVertexId: insertedVertexId, endVertexId: seg.endVertexId, kind: 'line' },
+      { id: `s${counter++}`, startVertexId: seg.startVertexId, endVertexId: insertedVertexId, kind: 'line', ...sourceTag },
+      { id: `s${counter++}`, startVertexId: insertedVertexId, endVertexId: seg.endVertexId, kind: 'line', ...sourceTag },
     );
   }
 

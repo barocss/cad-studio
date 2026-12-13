@@ -146,7 +146,7 @@ export function SketchToolDock({
   return (
     <div
       ref={dockRef}
-      className="sketch-tool-dock-wrap pointer-events-none flex flex-col items-center gap-1"
+      className="sketch-tool-dock-wrap pointer-events-none flex w-full flex-col items-center gap-1 px-2"
       data-sketch-tool-dock-wrap="true"
     >
       {/* Cursor-Adjacent Floating Constraint Pill (multi-entity selection only — cleared above bottom Views bar, #94, #113) */}
@@ -178,9 +178,9 @@ export function SketchToolDock({
         </div>
       )}
 
-      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117 — 0px overlap with dock & Views bar) */}
+      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375 — crisp 12px) */}
       <div
-        className="pointer-events-none max-w-full truncate rounded-full border border-border/55 bg-popover/78 px-3 py-0.5 text-[10.5px] font-normal tracking-tight text-muted-foreground shadow-sm backdrop-blur-md"
+        className="pointer-events-none max-w-full truncate rounded-full border border-border/55 bg-popover/82 px-3.5 py-1 text-[12px] font-normal tracking-tight text-muted-foreground shadow-sm backdrop-blur-md"
         role="status"
         aria-live="polite"
         data-sketch-hint-bar="true"
@@ -188,9 +188,9 @@ export function SketchToolDock({
         {contextHint}
       </div>
 
-      {/* 7-Slot 2D Sketch Tool Dock */}
+      {/* 7-Slot 2D Sketch Tool Dock (#375 — crisp 13px labels & 32px buttons, single row fits 1280px stage with both sidebars) */}
       <div
-        className="sketch-tool-dock pointer-events-auto relative flex items-center gap-1 rounded-2xl border border-border/90 bg-popover/95 px-2 py-1.5 shadow-2xl backdrop-blur-md"
+        className="sketch-tool-dock pointer-events-auto relative flex flex-nowrap items-center gap-0.5 rounded-2xl border border-border/90 bg-popover/95 px-1.5 py-1 shadow-2xl backdrop-blur-md"
         role="toolbar"
         aria-label="2D Sketch Tools"
         data-sketch-tool-dock="true"
@@ -201,7 +201,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={activeSlot === 'select' ? 'default' : 'ghost'}
-          className="h-8 rounded-xl px-2.5 text-xs font-medium"
+          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
           data-sketch-dock-tool="select"
           data-canvas-vn-tool={activeCanvasMode === 'scale' ? 'scale' : 'select'}
           aria-pressed={activeSlot === 'select'}
@@ -214,11 +214,11 @@ export function SketchToolDock({
         >
           {activeCanvasMode === 'scale' ? (
             <>
-              {t('sketch.dock.scale')} <span className="ml-1 text-[10px] opacity-65">K</span>
+              {t('sketch.dock.scale')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">K</span>
             </>
           ) : (
             <>
-              {t('sketch.dock.select')} <span className="ml-1 text-[10px] opacity-65">V</span>
+              {t('sketch.dock.select')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">V</span>
             </>
           )}
         </Button>
@@ -228,7 +228,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={activeSlot === 'pen' ? 'default' : 'ghost'}
-          className="h-8 rounded-xl px-2.5 text-xs font-medium"
+          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
           data-sketch-dock-tool="pen"
           data-canvas-vn-tool={activeCanvasMode === 'pencil' ? 'pencil' : 'pen'}
           aria-pressed={activeSlot === 'pen'}
@@ -240,11 +240,11 @@ export function SketchToolDock({
         >
           {activeCanvasMode === 'pencil' ? (
             <>
-              {t('sketch.dock.pencil')} <span className="ml-1 text-[10px] opacity-65">⇧P</span>
+              {t('sketch.dock.pencil')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">⇧P</span>
             </>
           ) : (
             <>
-              {t('sketch.dock.pen')} <span className="ml-1 text-[10px] opacity-65">P</span>
+              {t('sketch.dock.pen')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">P</span>
             </>
           )}
         </Button>
@@ -255,7 +255,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant={activeSlot === 'shapes' ? 'default' : 'ghost'}
-            className="h-8 rounded-xl px-2.5 text-xs font-medium"
+            className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
             data-sketch-dock-tool="shapes"
             aria-pressed={activeSlot === 'shapes'}
             aria-expanded={openFlyout === 'shapes'}
@@ -277,7 +277,7 @@ export function SketchToolDock({
                   type="button"
                   size="xs"
                   variant={activeSlot === 'shapes' && sketch.tool === item.tool ? 'secondary' : 'ghost'}
-                  className="w-full justify-between px-2.5 text-xs"
+                  className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px]"
                   data-sketch-shape-item={item.tool}
                   onClick={() => {
                     setOpenFlyout(null);
@@ -286,7 +286,7 @@ export function SketchToolDock({
                   }}
                 >
                   <span>{SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}</span>
-                  {item.shortcut && <span className="font-mono text-[10px] text-muted-foreground">{item.shortcut}</span>}
+                  {item.shortcut && <span className="font-mono text-[12px] text-muted-foreground">{item.shortcut}</span>}
                 </Button>
               ))}
               <div className="my-1 border-t border-border/60" />
@@ -294,7 +294,7 @@ export function SketchToolDock({
                 type="button"
                 size="xs"
                 variant={activeCanvasMode === 'pencil' ? 'secondary' : 'ghost'}
-                className="w-full justify-between px-2.5 text-xs"
+                className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px]"
                 data-sketch-shape-item="pencil"
                 data-canvas-vn-tool="pencil"
                 onClick={() => {
@@ -303,13 +303,13 @@ export function SketchToolDock({
                 }}
               >
                 <span>{t('sketch.dock.pencil')}</span>
-                <span className="font-mono text-[10px] text-muted-foreground">⇧P</span>
+                <span className="font-mono text-[12px] text-muted-foreground">⇧P</span>
               </Button>
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                className="w-full justify-between px-2.5 text-xs text-sky-400"
+                className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px] text-sky-400"
                 data-sketch-trace-image-menu="true"
                 onClick={() => {
                   setOpenFlyout(null);
@@ -328,7 +328,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={activeSlot === 'bend' ? 'default' : 'ghost'}
-          className="h-8 rounded-xl px-2.5 text-xs font-medium"
+          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
           data-sketch-dock-tool="bend"
           data-canvas-vn-tool="bend"
           aria-pressed={activeSlot === 'bend'}
@@ -338,7 +338,7 @@ export function SketchToolDock({
             onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
           }}
         >
-          {t('sketch.dock.bend')} <span className="ml-1 text-[10px] opacity-65">⌘</span>
+          {t('sketch.dock.bend')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">⌘</span>
         </Button>
 
         {/* Slot 5: Paint Bucket (B) */}
@@ -346,7 +346,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={activeSlot === 'paint-bucket' ? 'default' : 'ghost'}
-          className="h-8 rounded-xl px-2.5 text-xs font-medium"
+          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
           data-sketch-dock-tool="paint-bucket"
           data-canvas-vn-tool="paint-bucket"
           aria-pressed={activeSlot === 'paint-bucket'}
@@ -356,7 +356,7 @@ export function SketchToolDock({
             onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
           }}
         >
-          {t('sketch.dock.bucket')} <span className="ml-1 text-[10px] opacity-65">B</span>
+          {t('sketch.dock.bucket')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">B</span>
         </Button>
 
         {/* Slot 6: Dimension (D) */}
@@ -364,7 +364,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={activeSlot === 'dimension' ? 'default' : 'ghost'}
-          className="h-8 rounded-xl px-2.5 text-xs font-medium"
+          className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
           data-sketch-dock-tool="dimension"
           aria-pressed={activeSlot === 'dimension'}
           title="Click any segment for inline numeric or formula (=Width/2) driving dimension (D)"
@@ -374,7 +374,7 @@ export function SketchToolDock({
             onSelectSketchTool('dimension');
           }}
         >
-          {t('sketch.dock.dim')} <span className="ml-1 text-[10px] opacity-65">D</span>
+          {t('sketch.dock.dim')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">D</span>
         </Button>
 
         {/* Slot 7: Modify Flyout (T / F / X) */}
@@ -383,7 +383,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant={activeSlot === 'modify' ? 'default' : 'ghost'}
-            className="h-8 rounded-xl px-2.5 text-xs font-medium"
+            className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
             data-sketch-dock-tool="modify"
             aria-pressed={activeSlot === 'modify'}
             aria-expanded={openFlyout === 'modify'}
@@ -405,7 +405,7 @@ export function SketchToolDock({
                   type="button"
                   size="xs"
                   variant={item.id === 'construction' && sketch.construct ? 'secondary' : 'ghost'}
-                  className="w-full justify-between px-2.5 text-xs"
+                  className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px]"
                   data-sketch-modify-item={item.id}
                   onClick={() => {
                     setOpenFlyout(null);
@@ -446,7 +446,7 @@ export function SketchToolDock({
                   }}
                 >
                   <span>{MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}</span>
-                  {item.shortcut && <span className="font-mono text-[10px] text-muted-foreground">{item.shortcut}</span>}
+                  {item.shortcut && <span className="font-mono text-[12px] text-muted-foreground">{item.shortcut}</span>}
                 </Button>
               ))}
             </div>
@@ -460,7 +460,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant="ghost"
-          className="h-7 rounded-lg px-2 text-[11px] font-medium"
+          className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
           data-sketch-trace-image-btn="true"
           title="Place a reference tracing photo (PNG / JPG / WebP / SVG) on the active sketch plane, or press ⌘V"
           onClick={onTriggerTraceImage}
@@ -473,7 +473,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={symmetryAxis !== 'off' ? 'secondary' : 'ghost'}
-          className="h-7 rounded-lg px-2 font-mono text-[10.5px]"
+          className="h-[32px] rounded-lg px-1.5 font-mono text-[12.5px]"
           data-sketch-symmetry-toggle="true"
           data-symmetry-axis={symmetryAxis}
           aria-pressed={symmetryAxis !== 'off'}
@@ -489,7 +489,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant={toolLocked ? 'secondary' : 'ghost'}
-            className="h-7 rounded-lg px-2 text-[10.5px] font-medium"
+            className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
             data-sketch-tool-lock="true"
             aria-pressed={toolLocked}
             title={t('sketch.dock.lockToolTip')}
@@ -504,7 +504,7 @@ export function SketchToolDock({
           type="button"
           size="xs"
           variant={snapStep > 0 ? 'secondary' : 'ghost'}
-          className="h-7 rounded-lg px-2 font-mono text-[10.5px]"
+          className="h-[32px] rounded-lg px-1.5 font-mono text-[12.5px]"
           data-sketch-dock-snap="true"
           title="Cycle sketch grid snap step"
           onClick={onCycleSnapStep}
@@ -518,7 +518,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant="secondary"
-            className="h-7 rounded-lg px-2 text-[11px] font-medium"
+            className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
             data-canvas-vn-flatten="true"
             title="Flatten overlapping closed profiles into clean Vector Network contours"
             onClick={onFlatten}

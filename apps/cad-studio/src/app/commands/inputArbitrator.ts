@@ -291,14 +291,14 @@ function isPlainToolbarButton(target: EventTarget | null | undefined): boolean {
   return tag === 'BUTTON' || tag === 'SUMMARY' || role === 'button';
 }
 
-/** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`). */
+/** True when `event` is a standard Undo/Redo shortcut (`Mod+Z`, `Shift+Mod+Z`, or `Ctrl+Y`), including Korean IME (`code: 'KeyZ'`/`'KeyY'`, #127). */
 export function isUndoRedoKeyEvent(
-  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
 ): boolean {
   const lower = event.key.toLowerCase();
   const modifier = Boolean(event.metaKey || event.ctrlKey);
-  if (modifier && !event.altKey && lower === 'z') return true;
-  if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && lower === 'y') return true;
+  if (modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ')) return true;
+  if (event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY')) return true;
   return false;
 }
 

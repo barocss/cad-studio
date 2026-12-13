@@ -562,7 +562,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
     {sketchCameraProblem?.doc === doc && <span className="muted small" role="status" aria-label="Sketch camera input">{sketchCameraProblem.message}</span>}
     {sectionProblem?.doc === doc && <span className="muted small" role="status">{sectionProblem.reason}</span>}
         </div>
-        <div className="card views" role="group" aria-label="Views">
+        <div className="card views [&>button]:h-[32px] [&>button]:text-[12.5px] [&>button]:px-2" role="group" aria-label="Views">
           <Button size="sm" variant={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'default' : 'ghost'} aria-label="Display and previews" aria-expanded={displayOpen} className={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'on' : ''}
             title="Display mode and isolation" onClick={() => setDisplayOpen(o => { if (!o) { setSelectOpen(false); setToolsOpen(false); } return !o; })}>Display</Button>
           {(['iso', 'top', 'front', 'right'] as const).map(v => <Button size="sm" variant="ghost" key={v} onClick={() => viewport.current?.setView(v)}>{v === 'iso' ? 'Iso' : v[0].toUpperCase() + v.slice(1)}</Button>)}

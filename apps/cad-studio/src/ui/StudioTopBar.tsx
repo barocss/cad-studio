@@ -34,6 +34,7 @@ export interface StudioTopBarProps {
     active?: StudioWorkspace;
     sketchPlane?: string;
     sketchDof?: RibbonSketchDofSummary | null;
+    sketchElementCount?: number;
     treePeekOpen?: boolean;
     onToggleTreePeek?(): void;
     rendering: boolean;
@@ -158,6 +159,14 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             onClick={workspace.onToggleTreePeek}
           >
             <span aria-hidden="true" className="text-[13px] leading-none">≡</span>
+            {(workspace.sketchElementCount ?? 0) > 0 && (
+              <span
+                className="ml-1 rounded bg-sky-500/20 px-1.5 py-0.5 font-mono text-[12px] font-medium leading-none text-sky-300"
+                data-sketch-elements-badge="true"
+              >
+                {t('sketch.layers.badge', { count: workspace.sketchElementCount ?? 0 })}
+              </span>
+            )}
           </Button>
         )}
         <Icon name="draw" small />
