@@ -64,6 +64,8 @@ import { loftTwoGuideFeedback } from '../app/loftTwoGuideFeedback';
 import { loftGuideFeedback } from '../app/loftGuideFeedback';
 import { ContactStopHudRow } from './ContactStopControl';
 import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
+import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { ContactStopController } from '../viewport/useContactStopController';
 
 /** The HUD's field box: unified 28 px height, recessed studio field surface, crisp focus ring. */
@@ -87,6 +89,7 @@ interface Props {
   onExpressionDraft?(key: string, draft: HudExpressionDraft | null, owner: Active): void;
   onFilletType?(type: FilletType): void; onRadiusMode?(mode: RadiusMode): void;
   onRemoveFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number]): void;
+  onSelectAllBodyEdges?(owner: Active): void;
   onLocateFilletEdge?(owner: Active, edge: Active['ctx']['selection']['edges'][number] | null): void;
   onFramePreview?(owner: Active): void;
   onFile?(key: string, file: File): void;
@@ -103,7 +106,8 @@ interface Props {
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions shadcn's Input, NativeSelect and Button, at the HUD's 26 px in the studio's mono type.) */
-export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, contactStop }: Props) {
+export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, contactStop }: Props) {
+  const t = useStudioT();
   const active = useStoreValue(store);
   // (Steady through a viewport handle drag: each move's brief 'busy' keeps showing the last answer, see holdHudPreview.)
   const hold = useStoreValue(heldPreviewOf(store));
@@ -413,6 +417,51 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
           : <p className="small muted">Exact tangent scope unavailable</p>}
 
       </div>}
+      {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (() => {
+        const targetBodyIdx = resolveActiveTargetBodyIndex(active.ctx.bodies, active.ctx.selection);
+        if (targetBodyIdx === null) return null;
+        const body = active.ctx.bodies[targetBodyIdx];
+        const sharpEdges = collectSharpBodyEdges(body, targetBodyIdx);
+        if (sharpEdges.length === 0) return null;
+        const pickedSet = new Set(
+          active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
+        );
+        const allSelected = sharpEdges.every(e => pickedSet.has(e.edge)) && pickedSet.size >= sharpEdges.length;
+        const countLabel = t('hud.allEdgesCount').replace('{count}', String(sharpEdges.length));
+        return (
+          <div className="hud-steps" role="group" aria-label={t('hud.allEdgesAction')}>
+            <div className="flex items-center justify-between gap-2">
+              {allSelected ? (
+                <span
+                  data-hud-all-edges-badge="true"
+                  className="inline-flex items-center rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
+                >
+                  {countLabel}
+                </span>
+              ) : (
+                <span className="text-[12px] text-muted-foreground">
+                  {t('hud.pickedEdgesHint')
+                    .replace('{picked}', String(pickedSet.size))
+                    .replace('{total}', String(sharpEdges.length))}
+                </span>
+              )}
+              {!allSelected && onSelectAllBodyEdges && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  className="h-7 px-2 text-[12px]"
+                  data-hud-select-all-edges="true"
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+                  onClick={() => onSelectAllBodyEdges(active)}
+                >
+                  {countLabel}
+                </Button>
+              )}
+            </div>
+          </div>
+        );
+      })()}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
       {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">

@@ -4,6 +4,7 @@ import { ELLIPSE_SIDE_EDGE_REFUSAL } from '@barocss/cad-model/sketch/ellipse';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { ModelNode } from '@barocss/cad-model/engine/doc';
 import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
+import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import type { Active } from './commandState';
 export type FilletType = 'edge' | 'face' | 'full-round';
 export type RadiusMode = 'constant' | 'varying';
@@ -30,11 +31,21 @@ export const FILLET_LAUNCHER: Command = { ...original('edge'), available: ctx =>
 export function filletSelection(type: FilletType, ctx: Ctx): Selection {
   const faces = ctx.selection.faces.filter(f => !!ctx.bodies[f.body]?.mesh.faces[f.face]);
   const edges = type === 'edge' ? ctx.selection.edges.filter(e => !!ctx.bodies[e.body]?.mesh.edges[e.edge]) : [];
+  if (type === 'edge' && edges.length === 0 && faces.length === 0) {
+    const bodyWide = resolveBodyWideEdgeSelection(ctx);
+    if (bodyWide) {
+      return { faces: [], edges: [...bodyWide.edges], bodies: [] };
+    }
+  }
   const body = edges[0]?.body ?? faces[0]?.body;
   return { faces: edges.length ? [] : faces.filter(f => f.body === body && (type !== 'full-round' || ctx.bodies[f.body].mesh.faces[f.face].kind === 'plane')), edges: edges.filter(e => e.body === body), bodies: [] };
 }
 export function newFilletActive(type: FilletType, context: Ctx, initial?: Values): Active {
+  const bodyWide = type === 'edge' ? resolveBodyWideEdgeSelection(context) : null;
   const ctx = { ...context, selection: filletSelection(type, context) }, cmd = MEMBERS[type], values = { ...cmd.defaults?.(ctx), ...initial };
+  if (bodyWide && initial?.radius === undefined && typeof values.radius === 'number' && Number.isFinite(values.radius)) {
+    values.radius = computeSafeBodyEdgeRadius(bodyWide.body, bodyWide.edges, values.radius);
+  }
   const hasInterior = values.stationMode === 'interior' || values.stationMode === 'two-interior';
   return { cmd, ctx, values, preview: 'busy', fillet: { type, radiusMode: type === 'edge' && (Number(values.endRadius) > 0 || hasInterior) ? 'varying' : 'constant' } };
 }

@@ -7,6 +7,7 @@
  */
 import type { Command, Ctx } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { editBearingRows } from '@barocss/cad-model/engine';
 import { editConnectorRows } from '@barocss/cad-model/engine';
 import { editDriveRows } from '@barocss/cad-model/engine';
@@ -164,6 +165,9 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     return MOUNT_ROWS_REQUIRED;
   }
   if (cmd.id === 'sweep-curve' || cmd.id === 'pipe') {
+    return { ok: true };
+  }
+  if ((cmd.id === 'fillet' || cmd.id === 'chamfer') && resolveBodyWideEdgeSelection(ctx)) {
     return { ok: true };
   }
   return cmd.available(ctx);
