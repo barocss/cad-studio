@@ -17,8 +17,9 @@ const ASSETS_DIR = path.join(DIST_DIR, 'assets');
 const INDEX_HTML = path.join(DIST_DIR, 'index.html');
 
 // Non-regressing cold-boot gzip ceiling (KB) across main + shared engine-worker static closure.
-// Locked tightly below pre-PR-#40 baseline (7,618 KB / 7.44 MB gz -> ~4,840-5,020 KB today).
-const COLD_BOOT_GZIP_CEILING_KB = 5_400; // bumped for v0.5.0 SDK (+30 kernel modules) & PRs #78-#80
+// Tightened for #82 after lazy-splitting associativeInsetRelink, drawing/mould/proposalDiff/robot worker
+// handlers, GPU computeExperimental, and fixing Rolldown CODE_SPLIT_GROUPS recursive kernel absorption.
+const COLD_BOOT_GZIP_CEILING_KB = 5_000;
 
 if (!fs.existsSync(INDEX_HTML)) {
   console.error(`[check-studio-bundle] FAIL: ${INDEX_HTML} missing. Run vite build first.`);
