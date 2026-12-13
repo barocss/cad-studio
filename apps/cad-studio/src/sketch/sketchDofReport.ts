@@ -1,9 +1,13 @@
-import type {
-  GcsSketchDiagnostics,
-  GcsVertexFreedom,
-  SketchPick,
-  SketchShape,
-  SolveResult,
+import {
+  diagnoseSketchWithGcs,
+  isSettled,
+  solveShape,
+  type GcsSketchDiagnostics,
+  type GcsVertexFreedom,
+  type SketchPick,
+  type SketchShape,
+  type SketchState,
+  type SolveResult,
 } from '@barocss/cad-model/sketch';
 
 export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
@@ -143,6 +147,7 @@ export function sketchEntityZoomBounds(
     return null;
   }
   if (shape.kind === 'rectangle') {
+    if (!shape.a || !shape.b) return null;
     const x0 = Math.min(shape.a[0], shape.b[0]);
     const x1 = Math.max(shape.a[0], shape.b[0]);
     const y0 = Math.min(shape.a[1], shape.b[1]);
@@ -173,6 +178,7 @@ export function sketchEntityZoomBounds(
     return expandZoomBox(x0, y0, x1, y1, minSpanMm, CIRCLE_ZOOM_PADDING_FACTOR);
   }
   if (shape.kind === 'circle') {
+    if (!shape.c || !Number.isFinite(shape.r)) return null;
     return expandZoomBox(
       shape.c[0] - shape.r,
       shape.c[1] - shape.r,
@@ -183,6 +189,7 @@ export function sketchEntityZoomBounds(
     );
   }
   if (shape.kind === 'slot') {
+    if (!shape.a || !shape.b || !Number.isFinite(shape.r)) return null;
     return expandZoomBox(
       Math.min(shape.a[0], shape.b[0]) - shape.r,
       Math.min(shape.a[1], shape.b[1]) - shape.r,
@@ -435,5 +442,39 @@ export function buildSketchDofReport({
     summaryLabel,
     items: items.length > 0 ? Object.freeze(items) : EMPTY_ITEMS,
     conflictIds: mergedConflictIds.length > 0 ? Object.freeze(mergedConflictIds) : EMPTY_STRINGS,
+  });
+}
+
+/**
+ * Single canonical DOF computation shared by both Top Bar (`sketchRibbonDof.ts`)
+ * and Right Dock (`SketchPanel.tsx`) so both readouts never disagree (#90).
+ */
+export function computeSketchDofReport(
+  sketch: SketchState | null,
+  conflictIds?: readonly string[],
+  mobility?: SketchMobilitySnapshot | null,
+): SketchDofReport | null {
+  if (!sketch) return null;
+  const activeShape =
+    sketch.shape ??
+    [...(sketch.done ?? [])].reverse().find(sh => !sh.construction) ??
+    null;
+  if (!activeShape) return null;
+  const settled = isSettled(activeShape);
+  const solved = settled ? solveShape(activeShape) : null;
+  let gcsDiagnostics: GcsSketchDiagnostics | null = null;
+  if (settled) {
+    try {
+      gcsDiagnostics = diagnoseSketchWithGcs(activeShape);
+    } catch {
+      gcsDiagnostics = null;
+    }
+  }
+  return buildSketchDofReport({
+    shape: activeShape,
+    solved,
+    gcsDiagnostics,
+    mobility: mobility ?? null,
+    conflictIds,
   });
 }

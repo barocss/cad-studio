@@ -7,6 +7,7 @@ import {
   SKETCH_CONSTRAINT_PRESETS,
   type SketchConstraintPreset,
 } from '../sketch/sketchRibbonDof';
+import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import type { SurfaceAnalysis } from '../viewport/AnalysisPanel';
 import { classifyCommandPrereq, formatSelectionContext } from '../app/commandPrereq';
 import { studioCommandAvailability } from '../app/starterCatalogs';
@@ -96,6 +97,8 @@ interface ModelToolsProps {
   initialDomain?: DesignRibbonDomainId;
   sketch: SketchState | null;
   setSketch: Dispatch<SetStateAction<SketchState | null>>;
+  canvasVectorMode?: CanvasVectorTool | null;
+  onClearCanvasVectorMode?(): void;
   onSelectSketchTool?(tool: SketchTool): void;
   onToggleConstruction?(): void;
   clearSketchProfile(): void;
@@ -1325,11 +1328,17 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis }: ModelToolsProps) {
+export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);
   const curvesAnchorRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (canvasVectorMode) {
+      setActiveConstraint(null);
+      setCurvesMenuOpen(false);
+    }
+  }, [canvasVectorMode]);
   useEffect(() => {
     if (!curvesMenuOpen) return;
     const onPointerDown = (e: globalThis.PointerEvent) => {
@@ -1365,25 +1374,33 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
   const renderSketchTool = (toolId: SketchTool) => {
     const t = toolById.get(toolId);
     if (!t) return null;
+    const isPressed = !canvasVectorMode && !activeConstraint && sketch.tool === t.tool;
     return (
       <ToolIconButton
         key={t.tool}
         className="sketch-ribbon-tile"
-        state={sketch.tool === t.tool ? 'on' : 'idle'}
+        state={isPressed ? 'on' : 'idle'}
         data-tip={t.label}
         data-tip-key={getSketchToolShortcutLabel(t.tool, t.key, activeKeymap)}
         data-tip-desc={t.hint}
         data-tip-focus
         aria-label={t.label}
-        aria-pressed={sketch.tool === t.tool}
-        onClick={() => (onSelectSketchTool ? onSelectSketchTool(t.tool) : setSketch(s => s && switchTool(s, t.tool)))}
+        aria-pressed={isPressed}
+        onClick={() => {
+          onClearCanvasVectorMode?.();
+          setActiveConstraint(null);
+          if (onSelectSketchTool) onSelectSketchTool(t.tool);
+          else setSketch(s => s && switchTool(s, t.tool));
+        }}
       >
         <Icon name={t.icon} />
         <span className="tool-btn-label">{SKETCH_TOOL_SHORT_LABEL[t.tool] ?? t.label}</span>
       </ToolIconButton>
     );
   };
-  const activeCurveTool = SKETCH_CURVE_FLYOUT_TOOLS.find(id => id === sketch.tool);
+  const activeCurveTool = !canvasVectorMode && !activeConstraint
+    ? SKETCH_CURVE_FLYOUT_TOOLS.find(id => id === sketch.tool)
+    : undefined;
   return (
     <SketchScrollablePalette>
       {SKETCH_TOOL_GROUPS.map(group => {
@@ -1437,6 +1454,8 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
                         data-tip-desc={t.hint}
                         onClick={() => {
                           setCurvesMenuOpen(false);
+                          onClearCanvasVectorMode?.();
+                          setActiveConstraint(null);
                           if (onSelectSketchTool) onSelectSketchTool(t.tool);
                           else setSketch(s => s && switchTool(s, t.tool));
                         }}
@@ -1503,13 +1522,14 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
             <ToolIconButton
               key={preset.id}
               className="sketch-ribbon-tile sketch-constraint-tile"
-              state={activeConstraint === preset.id ? 'on' : 'idle'}
+              state={!canvasVectorMode && activeConstraint === preset.id ? 'on' : 'idle'}
               aria-label={`Constraint: ${preset.label}`}
-              aria-pressed={activeConstraint === preset.id}
+              aria-pressed={!canvasVectorMode && activeConstraint === preset.id}
               data-sketch-constraint={preset.id}
               data-tip={preset.label}
               data-tip-desc={preset.hint}
               onClick={() => {
+                onClearCanvasVectorMode?.();
                 setActiveConstraint(prev => (prev === preset.id ? null : preset.id));
                 if (sketch.tool !== 'select') {
                   if (onSelectSketchTool) onSelectSketchTool('select');

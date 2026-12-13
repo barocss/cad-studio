@@ -1,4 +1,5 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -52,6 +53,12 @@ export function CollabRoomBar({
   const [newPinBody, setNewPinBody] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+  const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    setTopbarSlot(document.getElementById('studio-topbar-collab-slot'));
+  }, []);
 
   const openCount = useMemo(
     () => pins.filter((pin) => pin.status === 'open').length,
@@ -86,21 +93,25 @@ export function CollabRoomBar({
     setReplyDrafts((prev) => ({ ...prev, [pinId]: '' }));
   };
 
-  return (
+  const triggerBar = (
     <div
       data-testid="collab-room-bar"
-      className="fixed top-12 right-4 z-[38] flex flex-col items-end gap-2"
+      className={
+        topbarSlot
+          ? 'flex items-center gap-1'
+          : 'collab-room-fallback flex items-center gap-1'
+      }
     >
-      {/* Compact Live Collaboration Bar */}
-      <div className="flex items-center gap-1.5 rounded-full border border-border/80 bg-popover/92 px-2 py-1 shadow-md backdrop-blur-md">
+      {/* Compact Live Collaboration Trigger (docked in StudioTopBar right utility strip — #89) */}
+      <div className="flex items-center gap-1 rounded-full border border-border/70 bg-background/80 px-1.5 py-0.5">
         {roomId ? (
           <>
             <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            <span className="text-[11px] font-medium text-foreground">
-              {accessMode === 'view' ? 'Review (View-Only)' : 'Live Room'}
+            <span className="text-[10.5px] font-medium text-foreground">
+              {accessMode === 'view' ? 'Review' : 'Live'}
             </span>
             <div className="flex items-center -space-x-1 pl-0.5">
-              {collaborators.slice(0, 4).map((collab) => {
+              {collaborators.slice(0, 3).map((collab) => {
                 const isFollowing = followingActorId === collab.actorId;
                 return (
                   <Button
@@ -108,7 +119,7 @@ export function CollabRoomBar({
                     type="button"
                     variant={isFollowing ? 'default' : 'secondary'}
                     size="xs"
-                    className="h-5 w-5 rounded-full p-0 text-[9px] font-bold"
+                    className="h-4 w-4 rounded-full p-0 text-[8.5px] font-bold"
                     title={
                       isFollowing
                         ? `Following ${collab.displayName} (click to stop)`
@@ -128,10 +139,10 @@ export function CollabRoomBar({
             type="button"
             variant="ghost"
             size="xs"
-            className="h-5 px-2 text-[11px]"
+            className="h-5 px-1.5 text-[10.5px]"
             onClick={() => onCreateOrJoinRoom()}
           >
-            Start Live Room
+            Live Room
           </Button>
         )}
 
@@ -139,19 +150,20 @@ export function CollabRoomBar({
           type="button"
           variant={drawerOpen ? 'secondary' : 'ghost'}
           size="xs"
-          className="h-5 px-2 text-[11px]"
+          className="h-5 px-1.5 text-[10.5px]"
           aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen((v) => !v)}
         >
           Pins ({openCount})
         </Button>
       </div>
+    </div>
+  );
 
-      {/* Expandable Live Room + 3D Spatial Review Pins Drawer */}
-      {drawerOpen && (
+  const drawer = drawerOpen ? (
         <aside
           aria-label="Live Collaboration and 3D Review Pins"
-          className="w-[348px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
+          className="fixed top-11 right-3 z-50 w-[348px] max-w-[calc(100vw-2rem)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md p-3 space-y-3"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
             <div>
@@ -423,7 +435,12 @@ export function CollabRoomBar({
             )}
           </div>
         </aside>
-      )}
-    </div>
+  ) : null;
+
+  return (
+    <>
+      {topbarSlot ? createPortal(triggerBar, topbarSlot) : triggerBar}
+      {drawer}
+    </>
   );
 }

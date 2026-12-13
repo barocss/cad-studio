@@ -1,16 +1,23 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { Polygon, SketchState } from '@barocss/cad-model/sketch';
 import {
   applyCanvasDirectBend,
   clickCanvasPaintBucket,
   collectActiveCanvasCornerHandles,
+  commitCornerRadiusDrag,
   createEmptyCanvasVectorNetwork,
   dragBezierTangentHandle,
   evaluateCanvasPaintBucketHover,
   exportVectorNetworkToSketchShapes,
+  getPenRubberBandPreview,
   getVisibleTangentHandles,
+  importSketchToVectorNetwork,
   moveVectorNetworkVertex,
+  penDragHandleOnPlacedVertex,
+  penEndChain,
   penPlaceVertex,
   vertexDegree,
 } from '../src/sketch/canvasVectorNetwork';
@@ -23,6 +30,7 @@ import {
 import { TOOLS } from '../src/app/sketchControls';
 import { arbitrateStudioKeyEvent } from '../src/app/commands/inputArbitrator';
 import { computeRibbonSketchDofSummary } from '../src/sketch/sketchRibbonDof';
+import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
 
 function makeSketchState(shapes: SketchState['done']): SketchState {
   const list = shapes ?? [];
@@ -257,5 +265,143 @@ describe('Issue #72 — Canvas-First Figma Vector Network & PR #71 Bug Fixes', (
       assert.equal(bezBent.next.segments[0].kind, 'cubic-bezier');
       assert.ok(bezBent.next.segments[0].tangentStart && bezBent.next.segments[0].tangentEnd);
     }
+  });
+
+  it('Issue #83: Circle shapes are preserved when syncing to and from CanvasVectorNetwork', () => {
+    const sketch = makeSketchState([
+      { kind: 'rectangle', a: [-30, -20], b: [30, 20] },
+      { kind: 'circle', c: [0, 0], r: 8 },
+    ]);
+    let net = importSketchToVectorNetwork(sketch);
+    assert.equal(net.preservedShapes?.length, 1);
+    assert.equal(net.preservedShapes?.[0].kind, 'circle');
+
+    // Place a new pen segment and export back
+    net = penPlaceVertex(net, [40, 0]).next;
+    net = penPlaceVertex(net, [60, 10]).next;
+    const exported = exportVectorNetworkToSketchShapes(net);
+    const circle = exported.find(s => s.kind === 'circle');
+    assert.ok(circle, 'Circle must NOT be dropped on Vector Network round-trip');
+    if (circle?.kind === 'circle') {
+      assert.deepEqual(circle.c, [0, 0]);
+      assert.equal(circle.r, 8);
+    }
+  });
+
+  it('Issue #90: Pen (P) click-and-drag mutates incoming segment to Cubic Bézier in place, supports Alt symmetry break, rubber-band preview & Esc chain end', () => {
+    let net = createEmptyCanvasVectorNetwork('pen');
+    // 1. Click vertex 1
+    const p1 = penPlaceVertex(net, [0, 0]);
+    net = p1.next;
+    assert.equal(net.vertices.length, 1);
+
+    // Live rubber-band preview from v1 to hover cursor
+    const rb1 = getPenRubberBandPreview(net, [40, 0]);
+    assert.ok(rb1);
+    assert.equal(rb1.kind, 'line');
+    assert.deepEqual(rb1.from, [0, 0]);
+    assert.deepEqual(rb1.to, [40, 0]);
+
+    // 2. PointerDown vertex 2 -> places anchor + straight incoming segment
+    const p2 = penPlaceVertex(net, [40, 0]);
+    net = p2.next;
+    assert.equal(net.vertices.length, 2);
+    assert.equal(net.segments.length, 1);
+    assert.ok(p2.createdSegmentId);
+
+    // 3. PointerMove (drag) -> mutates p2 & incoming segment IN PLACE (no duplicate vertex/segment!)
+    net = penDragHandleOnPlacedVertex(net, p2.placedVertexId, p2.createdSegmentId, [12, 10]);
+    assert.equal(net.vertices.length, 2, 'drag must not create duplicate vertices');
+    assert.equal(net.segments.length, 1, 'drag must not create duplicate segments');
+    assert.equal(net.segments[0].kind, 'cubic-bezier');
+    assert.ok(net.segments[0].tangentStart && net.segments[0].tangentEnd);
+    assert.deepEqual(net.segments[0].tangentEnd, [-12, -10]);
+    assert.deepEqual(net.pendingOutHandle, [12, 10]);
+
+    // Live rubber-band preview from smooth v2 is now cubic-bezier!
+    const rb2 = getPenRubberBandPreview(net, [80, 0]);
+    assert.ok(rb2);
+    assert.equal(rb2.kind, 'cubic-bezier');
+    assert.deepEqual(rb2.cp1, [52, 10]);
+
+    // Visible handles include live outgoing pending handle
+    const visibleHandles = getVisibleTangentHandles(net);
+    assert.ok(visibleHandles.some(h => h.end === 'pending-out'));
+
+    // Alt-drag breaks symmetry without moving incoming tangentEnd
+    net = penDragHandleOnPlacedVertex(net, p2.placedVertexId, p2.createdSegmentId, [15, -8], { altKey: true });
+    assert.deepEqual(net.segments[0].tangentEnd, [-12, -10], 'Alt break must preserve incoming handle');
+    assert.deepEqual(net.pendingOutHandle, [15, -8]);
+
+    // 4. Esc while Pen chain active ends ONLY the current open chain
+    net = penEndChain(net);
+    assert.equal(net.activeVertexId, null);
+    assert.equal(net.pendingOutHandle, null);
+    assert.equal(net.vertices.length, 2);
+    assert.equal(net.segments.length, 1);
+    assert.equal(getPenRubberBandPreview(net, [80, 0]), null);
+  });
+
+  it('Issue #90: Corner-radius dot drag commits actual rounded arc geometry into SketchState (smoothly against basePolygon)', () => {
+    const sketch = makeSketchState([{ kind: 'rectangle', a: [0, 0], b: [60, 40] }]);
+    const collected = collectActiveCanvasCornerHandles(sketch);
+    assert.ok(collected && collected.handles.length === 4);
+
+    // Simulate live drag across 3 pointerMove steps (R=4 -> R=6 -> R=8) against basePolygon
+    let cur = sketch;
+    for (const r of [4, 6, 8]) {
+      const committed = commitCornerRadiusDrag(cur, collected.target, collected.polygon, 1, r);
+      assert.equal(committed.ok, true);
+      if (!committed.ok) return;
+      cur = committed.next;
+      assert.equal(cur.shape?.kind, 'polygon');
+      if (cur.shape?.kind === 'polygon') {
+        assert.equal(cur.shape.points.length, 5, 'dragging against basePolygon must not compound-split vertices');
+        assert.ok((cur.shape.bulges ?? []).some(b => Math.abs(b) > 1e-4), 'committed shape must contain real circular arc bulge');
+      }
+    }
+  });
+
+  it('Issue #90: Top Bar DOF and Right Dock DOF read the exact same canonical computeSketchDofReport value', () => {
+    const cases: SketchState[] = [
+      makeSketchState([{ kind: 'rectangle', a: [0, 0], b: [50, 30] }]),
+      makeSketchState([{ kind: 'circle', c: [10, 10], r: 12 }]),
+      makeSketchState([
+        { kind: 'rectangle', a: [0, 0], b: [60, 40] },
+        { kind: 'circle', c: [30, 20], r: 8 },
+      ]),
+      makeSketchState([
+        {
+          kind: 'polygon',
+          points: [[0, 0], [50, 0], [50, 30], [0, 30]],
+          closed: true,
+          pending: false,
+        },
+      ]),
+    ];
+    for (const sk of cases) {
+      const topBar = computeRibbonSketchDofSummary(sk);
+      const rightDock = computeSketchDofReport(sk);
+      assert.ok(rightDock, 'DOF report must exist for non-empty sketch');
+      assert.equal(topBar.dof, rightDock.dof, `Top Bar DOF (${topBar.dof}) must match Right Dock DOF (${rightDock.dof})`);
+    }
+  });
+
+  it('Issues #89 & #90: Zero fixed 400x400 SVG overlay & zero fixed floating overlay collisions in source', () => {
+    const vnOverlaySrc = readFileSync(resolve(process.cwd(), 'src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
+    const sketchOverlaySrc = readFileSync(resolve(process.cwd(), 'src/viewport/sketchOverlay.tsx'), 'utf8');
+    const quadSrc = readFileSync(resolve(process.cwd(), 'src/ui/QuadViewportOverlay.tsx'), 'utf8');
+    const collabSrc = readFileSync(resolve(process.cwd(), 'src/ui/CollabRoomBar.tsx'), 'utf8');
+    const tabsSrc = readFileSync(resolve(process.cwd(), 'src/ui/DocumentTabStrip.tsx'), 'utf8');
+
+    assert.equal(vnOverlaySrc.includes('CANVAS_VIEWBOX_SIZE'), false, 'must remove fixed 400x400 viewBox constant');
+    assert.equal(vnOverlaySrc.includes('viewBox='), false, 'must not use hardcoded viewBox SVG');
+    assert.equal(vnOverlaySrc.includes('fixed inset-0 z-20'), false, 'must not render fixed fullscreen overlay');
+    assert.ok(vnOverlaySrc.includes('data-camera-projected="true"'), 'must render camera-projected viewport SVG');
+    assert.equal(sketchOverlaySrc.includes('viewBox="0 0 400 400"'), false);
+
+    assert.equal(quadSrc.includes('fixed top-14'), false, 'QuadViewportOverlay must not overlap SubD Ribbon tab');
+    assert.equal(collabSrc.includes('fixed top-12 right-4'), false, 'CollabRoomBar must not overlap Ribbon right utility');
+    assert.equal(tabsSrc.includes('fixed bottom-1'), false, 'DocumentTabStrip must not overlap FeatureHistoryBar');
   });
 });

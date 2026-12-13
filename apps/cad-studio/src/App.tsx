@@ -28,6 +28,7 @@ import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
+import type { CanvasVectorTool } from './sketch/canvasVectorNetwork';
 import { TooltipLayer } from './ui/Tooltip';
 import './ui/workspace-ia.css';
 import { SceneViewport } from './viewport/SceneViewport';
@@ -199,6 +200,62 @@ function StudioShell() {
     placed: placedSketchSnaps,
     objectKinds: objectSnapKinds,
   }), [sketchSession.twoPointSnap.input, sketchSession.arcExtensionSnap.input, crossingBodies, placedSketchSnaps, objectSnapKinds]);
+  const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
+  const vnToastTimerRef = useRef<number | null>(null);
+  const clearCanvasVnToast = useCallback(() => {
+    if (vnToastTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(vnToastTimerRef.current);
+      vnToastTimerRef.current = null;
+    }
+    setToast(cur => (cur && (cur.title.startsWith('Region ') || cur.title.startsWith('Flattened ') || cur.title === 'Flatten unavailable') ? null : cur));
+  }, [setToast]);
+
+  useEffect(() => {
+    if (!sketch) {
+      setCanvasVectorMode(null);
+      clearCanvasVnToast();
+    }
+  }, [sketch, clearCanvasVnToast]);
+
+  const prevSketchToolRef = useRef(sketch?.tool ?? null);
+  useEffect(() => {
+    const nextTool = sketch?.tool ?? null;
+    if (prevSketchToolRef.current !== null && nextTool !== null && prevSketchToolRef.current !== nextTool) {
+      setCanvasVectorMode(null);
+    }
+    prevSketchToolRef.current = nextTool;
+  }, [sketch?.tool]);
+
+  useEffect(() => () => {
+    if (vnToastTimerRef.current !== null && typeof window !== 'undefined') {
+      window.clearTimeout(vnToastTimerRef.current);
+    }
+  }, []);
+
+  const notifyCanvasVectorNetwork = useCallback((title: string, hint?: string) => {
+    const nextNotice = { title, hint: hint ?? '', detail: '' };
+    setToast(nextNotice);
+    if (typeof window !== 'undefined') {
+      if (vnToastTimerRef.current !== null) window.clearTimeout(vnToastTimerRef.current);
+      vnToastTimerRef.current = window.setTimeout(() => {
+        vnToastTimerRef.current = null;
+        setToast(cur => (cur === nextNotice ? null : cur));
+      }, 3000);
+    }
+  }, [setToast]);
+
+  const handleClearSketchProfile = useCallback(() => {
+    clearCanvasVnToast();
+    sketchSession.sketchActions.clearSketchProfile();
+  }, [clearCanvasVnToast, sketchSession.sketchActions]);
+
+  const canvasVectorNetworkProps = useMemo(() => ({
+    activeMode: canvasVectorMode,
+    onChangeMode: setCanvasVectorMode,
+    onUpdateSketch: setSketch,
+    onNotify: notifyCanvasVectorNetwork,
+  }), [canvasVectorMode, notifyCanvasVectorNetwork, setSketch]);
+
   const boundsBox = useMemo(() => {
     if (!fresh || !showBox) return null;
     const shown = selBodies.length ? selBodies : bodies;
@@ -238,6 +295,7 @@ function StudioShell() {
       bodyOpacities={bodyOpacities}
       sketch={sketch}
       sketchParameters={doc.parameters}
+      canvasVectorNetwork={canvasVectorNetworkProps}
       curvatureComb={directCurvature.overlay ?? edgeInspection.comb}
       constructionPlanes={constructionPlanes}
       continuityLocation={edgeInspection.location}
@@ -572,7 +630,7 @@ function StudioShell() {
 
   return (
     <div
-      className={'studio ia-3panel has-command-ribbon' + (historyLayout.visible ? ' has-history' : '') + (historyLayout.row.stacked ? ' history-stacked' : '') + (historyLayout.row.cramped ? ' stage-cramped' : '')}
+      className={'studio ia-3panel has-command-ribbon' + (historyLayout.visible ? ' has-history' : '') + (!sketch ? ' has-doc-tabs' : '') + (historyLayout.row.stacked ? ' history-stacked' : '') + (historyLayout.row.cramped ? ' stage-cramped' : '')}
       data-cad-workspace={workspace}
       data-cad-dock-tab={activeDockTab}
       style={{
@@ -695,9 +753,11 @@ function StudioShell() {
               workspace={workspace}
               sketch={sketch}
               setSketch={setSketch}
+              canvasVectorMode={canvasVectorMode}
+              onClearCanvasVectorMode={() => setCanvasVectorMode(null)}
               onSelectSketchTool={selectSketchTool}
               onToggleConstruction={toggleSketchConstruction}
-              clearSketchProfile={sketchSession.sketchActions.clearSketchProfile}
+              clearSketchProfile={handleClearSketchProfile}
               sketchWorkspace={{ request: requestSketchWorkspace, rememberFocus: workspaceModeExit.rememberFocus }}
               command={{
                 ctx,

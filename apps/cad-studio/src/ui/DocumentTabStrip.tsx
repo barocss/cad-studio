@@ -70,7 +70,7 @@ export function DocumentTabStrip({
       aria-label="Document tabs"
       data-testid="document-tab-strip"
       data-studio-locale={locale}
-      className="fixed bottom-1 left-1/2 z-[32] -translate-x-1/2 flex items-center gap-1 rounded-md border border-border/80 bg-popover/90 px-1.5 py-0.5 shadow-md backdrop-blur-md max-w-[calc(100vw-24rem)]"
+      className="document-tab-strip"
     >
       <div className="relative">
         <Button

@@ -1873,4 +1873,84 @@
   color: var(--muted, #9aa0aa);
 }
 
+/* ============================================================================
+ * Issues #89 & #90 — Collision-Free Stage Overlays & Camera-Projected Vector Network
+ * ============================================================================ */
+
+/* Quad-Viewport split layout toolbar sits cleanly inside the 3D stage below the Command Ribbon */
+.studio.ia-3panel .stage .quad-viewport-toolbar {
+  position: absolute;
+  top: calc(var(--chrome-top, 166px) + 10px);
+  left: calc(14px + var(--strip-w, 0px));
+  z-index: 6;
+}
+
+.studio.ia-3panel .stage .quad-viewport-grid {
+  position: absolute;
+  top: calc(var(--chrome-top, 166px) + 46px);
+  left: calc(12px + var(--strip-w, 0px));
+  right: calc(12px + var(--dock-strip-w, 0px));
+  bottom: calc(12px + var(--history-height, 0px));
+  z-index: 5;
+}
+
+/* CollabRoomBar docked cleanly inside StudioTopBar right utility area */
+.topbar-collab-slot {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  margin-inline: 2px;
+}
+
+.studio.ia-3panel .stage .collab-room-fallback {
+  position: absolute;
+  top: calc(var(--chrome-top, 166px) + 10px);
+  right: calc(14px + var(--dock-strip-w, 0px));
+  z-index: 6;
+}
+
+/* Dedicated non-overlapping bottom row for DocumentTabStrip below FeatureHistoryBar */
+.studio.ia-3panel.has-doc-tabs:not(.stage-cramped) {
+  --doc-tabs-height: 32px;
+}
+
+.studio.ia-3panel.has-doc-tabs:not(.has-history):not(.stage-cramped) {
+  --history-height: 32px;
+}
+
+.studio.ia-3panel.has-history.has-doc-tabs:not(.stage-cramped) {
+  --history-height: 72px;
+}
+
+.studio.ia-3panel .history {
+  bottom: var(--doc-tabs-height, 0px);
+}
+
+.studio.ia-3panel .document-tab-strip {
+  position: absolute;
+  left: var(--strip-w, 0px);
+  right: var(--dock-strip-w, 0px);
+  bottom: 0;
+  height: 32px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 10px;
+  border-top: 1px solid var(--line-soft);
+  background: var(--panel-solid);
+  box-sizing: border-box;
+}
+
+/* Camera-projected Vector Network mode bar docked strictly inside .viewport below Sketch Ribbon */
+.studio.ia-3panel .viewport .canvas-vn-mode-bar {
+  position: absolute;
+  top: calc(var(--chrome-top, 132px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  white-space: nowrap;
+}
+
+
 

@@ -1,5 +1,20 @@
-import type { P2, Polygon, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import {
+  addNetworkEdge,
+  addNetworkVertex,
+  createVectorNetwork,
+  detectVectorNetworkRegions,
+  dragNetworkVertex,
+  incidentNetworkEdges,
+  splitNetworkEdge,
+  vertexDegree as sdkVertexDegree,
+  type P2,
+  type Polygon,
+  type SketchShape,
+  type SketchState,
+  type VectorNetwork as SdkVectorNetwork,
+} from '@barocss/cad-model/sketch';
+import {
+  applyVertexCornerRadius,
   bendSegmentToCircularArc,
   bendSegmentToCubicBezier,
   collectSketchRegions,
@@ -14,11 +29,10 @@ import {
 } from './vectorNetworkSketch';
 
 /**
- * Canvas-First Figma Vector Network Engine (Issue #72).
+ * Canvas-First Figma Vector Network Engine (Issue #72 / #83).
  *
- * Data structures mirror `barocss/cad#3513` (PR #3526) Vector Network primitives
- * (`vertices` + `segments` + `tangentStart`/`tangentEnd` + `bulge` + `regions`)
- * so the studio can swap to the native `@barocss/cad` v0.5.0 kernel adapter cleanly.
+ * Delegates core Vector Network graph topology, region detection, edge splitting,
+ * vertex dragging, and direct curve bending directly to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 (`#3513`).
  */
 
 export type CanvasVectorTool = 'select' | 'pen' | 'bend' | 'paint-bucket';
@@ -50,6 +64,10 @@ export interface CanvasVectorNetwork {
   readonly vertices: readonly VectorNetworkVertex[];
   readonly segments: readonly VectorNetworkSegment[];
   readonly activeVertexId: string | null;
+  /** Outgoing cubic Bézier handle pulled on `activeVertexId` while dragging in Pen mode. */
+  readonly pendingOutHandle?: P2 | null;
+  /** Non-network native shapes (e.g. `circle`, `slot`, `ellipse`, `spline`, `text`, `band`) preserved on round-trip. */
+  readonly preservedShapes?: readonly SketchShape[];
   readonly selectedVertexIds: readonly string[];
   readonly selectedSegmentIds: readonly string[];
   readonly activeTool: CanvasVectorTool;
@@ -59,11 +77,31 @@ export interface CanvasVectorNetwork {
 export interface TangentHandleView {
   readonly segmentId: string;
   readonly vertexId: string;
-  readonly end: 'start' | 'end';
+  readonly end: 'start' | 'end' | 'pending-out';
   readonly anchor: P2;
   readonly handle: P2;
   readonly symmetry: TangentSymmetryMode;
 }
+
+export interface PenSnapTarget {
+  readonly kind: 'vertex' | 'segment';
+  readonly id: string;
+  readonly point: P2;
+  readonly t?: number;
+}
+
+export interface PenRubberBandPreview {
+  readonly from: P2;
+  readonly to: P2;
+  readonly kind: 'line' | 'cubic-bezier';
+  readonly cp1?: P2;
+  readonly cp2?: P2;
+  readonly snap: PenSnapTarget | null;
+}
+
+export type CanvasCornerTarget =
+  | { readonly kind: 'shape' }
+  | { readonly kind: 'done'; readonly index: number };
 
 export interface CanvasBendFeedback {
   readonly segmentId: string;
@@ -109,6 +147,8 @@ export function createEmptyCanvasVectorNetwork(activeTool: CanvasVectorTool = 'p
     vertices: [],
     segments: [],
     activeVertexId: null,
+    pendingOutHandle: null,
+    preservedShapes: [],
     selectedVertexIds: [],
     selectedSegmentIds: [],
     activeTool,
@@ -116,17 +156,57 @@ export function createEmptyCanvasVectorNetwork(activeTool: CanvasVectorTool = 'p
   };
 }
 
-export function vertexDegree(net: CanvasVectorNetwork, vertexId: string): number {
-  let deg = 0;
-  for (const seg of net.segments) {
-    if (seg.startVertexId === vertexId) deg++;
-    if (seg.endVertexId === vertexId) deg++;
+/** Convert a studio `CanvasVectorNetwork` to the official `@barocss/cad-model` v0.5.0 `VectorNetwork`. */
+export function toSdkVectorNetwork(net: CanvasVectorNetwork): SdkVectorNetwork {
+  let sdkNet = createVectorNetwork();
+  const vertMap = new Map(net.vertices.map(v => [v.id, v]));
+  for (const v of net.vertices) {
+    sdkNet = addNetworkVertex(sdkNet, [v.x, v.y], {
+      id: v.id,
+      ...(v.cornerRadius !== undefined ? { cornerRadius: v.cornerRadius } : {}),
+    }).network;
   }
-  return deg;
+  for (const seg of net.segments) {
+    const va = vertMap.get(seg.startVertexId);
+    const vb = vertMap.get(seg.endVertexId);
+    if (!va || !vb) continue;
+    if (seg.kind === 'arc') {
+      sdkNet = addNetworkEdge(sdkNet, seg.startVertexId, seg.endVertexId, {
+        id: seg.id,
+        kind: 'arc',
+        bulge: seg.bulge ?? 0,
+      }).network;
+    } else if (seg.kind === 'cubic-bezier') {
+      const ts = seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
+      const te = seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
+      sdkNet = addNetworkEdge(sdkNet, seg.startVertexId, seg.endVertexId, {
+        id: seg.id,
+        kind: 'bezier',
+        cp1: [va.x + ts[0], va.y + ts[1]],
+        cp2: [vb.x + te[0], vb.y + te[1]],
+      }).network;
+    } else {
+      sdkNet = addNetworkEdge(sdkNet, seg.startVertexId, seg.endVertexId, {
+        id: seg.id,
+        kind: 'line',
+      }).network;
+    }
+  }
+  return sdkNet;
+}
+
+/** Detect minimal enclosed regions directly via `@barocss/cad-model` v0.5.0 `detectVectorNetworkRegions`. */
+export function detectCanvasVectorNetworkRegions(net: CanvasVectorNetwork) {
+  return detectVectorNetworkRegions(toSdkVectorNetwork(net));
+}
+
+export function vertexDegree(net: CanvasVectorNetwork, vertexId: string): number {
+  return sdkVertexDegree(toSdkVectorNetwork(net), vertexId);
 }
 
 export function incidentSegments(net: CanvasVectorNetwork, vertexId: string): readonly VectorNetworkSegment[] {
-  return net.segments.filter(s => s.startVertexId === vertexId || s.endVertexId === vertexId);
+  const edgeIds = new Set(incidentNetworkEdges(toSdkVectorNetwork(net), vertexId).map(e => e.id));
+  return net.segments.filter(s => edgeIds.has(s.id));
 }
 
 function findVertex(net: CanvasVectorNetwork, id: string): VectorNetworkVertex | undefined {
@@ -162,8 +242,10 @@ export function penPlaceVertex(
 ): {
   readonly next: CanvasVectorNetwork;
   readonly placedVertexId: string;
+  readonly createdSegmentId: string | null;
   readonly branchedFromExisting: boolean;
   readonly splitSegmentId: string | null;
+  readonly closedLoop: boolean;
 } {
   let counter = net.nextIdCounter;
   const vertices = [...net.vertices];
@@ -192,10 +274,17 @@ export function penPlaceVertex(
       const hit = projectPointOnSegment(point, [va.x, va.y], [vb.x, vb.y]);
       if (hit.dist <= snapTol && hit.t > 0.08 && hit.t < 0.92) {
         const splitId = `v${counter++}`;
+        const sdkSplit = splitNetworkEdge(
+          toSdkVectorNetwork({ ...net, vertices, segments }),
+          seg.id,
+          hit.t,
+          { junctionVertexId: splitId },
+        );
+        const sdkVert = sdkSplit.network.vertices.find(v => v.id === sdkSplit.junctionVertexId);
         const splitVertex: VectorNetworkVertex = {
           id: splitId,
-          x: round2(hit.proj[0]),
-          y: round2(hit.proj[1]),
+          x: round2(sdkVert ? sdkVert.x : hit.proj[0]),
+          y: round2(sdkVert ? sdkVert.y : hit.proj[1]),
           tangentSymmetry: 'independent',
         };
         vertices.push(splitVertex);
@@ -235,20 +324,29 @@ export function penPlaceVertex(
       id: newId,
       x: round2(point[0]),
       y: round2(point[1]),
-      tangentSymmetry: handleOut ? 'mirror' : 'independent',
+      tangentSymmetry: handleOut ? (modifiers.altKey ? 'independent' : 'mirror') : 'independent',
     });
     targetVertexId = newId;
+  } else if (handleOut) {
+    const idx = vertices.findIndex(v => v.id === targetVertexId);
+    if (idx >= 0) {
+      vertices[idx] = {
+        ...vertices[idx],
+        tangentSymmetry: modifiers.altKey ? 'independent' : 'mirror',
+      };
+    }
   }
 
   // 5. Connect from activeVertexId -> targetVertexId if activeVertexId is set and distinct
   let newSegmentId: string | null = null;
+  let closedLoop = false;
   if (net.activeVertexId && net.activeVertexId !== targetVertexId) {
     const prevId = net.activeVertexId;
     const prevVert = vertices.find(v => v.id === prevId);
     const currVert = vertices.find(v => v.id === targetVertexId);
-    // Check if previous vertex had an outgoing smooth handle from its incoming bezier
-    let prevOutHandle: P2 | null = null;
-    if (prevVert && prevVert.tangentSymmetry === 'mirror') {
+    // Check if previous vertex had an explicit pending outgoing handle OR mirrored incoming bezier handle
+    let prevOutHandle: P2 | null = net.pendingOutHandle ? [round2(net.pendingOutHandle[0]), round2(net.pendingOutHandle[1])] : null;
+    if (!prevOutHandle && prevVert && prevVert.tangentSymmetry === 'mirror') {
       const incoming = segments.find(s => s.endVertexId === prevId && s.kind === 'cubic-bezier' && s.tangentEnd);
       if (incoming?.tangentEnd) {
         prevOutHandle = [round2(-incoming.tangentEnd[0]), round2(-incoming.tangentEnd[1])];
@@ -279,6 +377,9 @@ export function penPlaceVertex(
         kind: 'line',
       });
     }
+    if (branchedFromExisting && !splitSegmentId) {
+      closedLoop = true;
+    }
   }
 
   return {
@@ -286,14 +387,151 @@ export function penPlaceVertex(
       ...net,
       vertices,
       segments,
-      activeVertexId: targetVertexId,
+      activeVertexId: closedLoop ? null : targetVertexId,
+      pendingOutHandle: closedLoop ? null : handleOut,
       selectedVertexIds: [targetVertexId],
       selectedSegmentIds: newSegmentId ? [newSegmentId] : net.selectedSegmentIds,
       nextIdCounter: counter,
     },
     placedVertexId: targetVertexId,
+    createdSegmentId: newSegmentId,
     branchedFromExisting,
     splitSegmentId,
+    closedLoop,
+  };
+}
+
+/**
+ * Figma Pen Tool click+drag handler: updates the placed vertex's live Cubic Bézier tangent handles
+ * IN PLACE without creating duplicate vertices/segments.
+ * - Default: symmetric `mirror` handle (`tangentEnd = -handleOut`, `pendingOutHandle = +handleOut`).
+ * - `Alt/Option`: breaks symmetry (`independent` cusp — moves outgoing handle without disturbing incoming handle).
+ * - `Shift`: snaps handle angle to 15° increments.
+ */
+export function penDragHandleOnPlacedVertex(
+  net: CanvasVectorNetwork,
+  placedVertexId: string,
+  incomingSegmentId: string | null,
+  dragHandleOut: P2,
+  modifiers: ModifierFlags = {},
+): CanvasVectorNetwork {
+  const len = Math.hypot(dragHandleOut[0], dragHandleOut[1]);
+  if (!Number.isFinite(len) || len < 0.25) return net;
+
+  const handleOut: P2 = modifiers.shiftKey
+    ? snapVectorAngle15Deg(dragHandleOut[0], dragHandleOut[1])
+    : [round2(dragHandleOut[0]), round2(dragHandleOut[1])];
+  const breakSymmetry = Boolean(modifiers.altKey);
+  const nextSymmetry: TangentSymmetryMode = breakSymmetry ? 'independent' : 'mirror';
+
+  const nextVertices = net.vertices.map(v =>
+    v.id === placedVertexId ? { ...v, tangentSymmetry: nextSymmetry } : v,
+  );
+
+  let nextSegments = net.segments;
+  if (incomingSegmentId) {
+    nextSegments = net.segments.map(seg => {
+      if (seg.id !== incomingSegmentId) return seg;
+      const va = nextVertices.find(v => v.id === seg.startVertexId);
+      const vb = nextVertices.find(v => v.id === seg.endVertexId);
+      if (!va || !vb) return seg;
+      const dx = vb.x - va.x;
+      const dy = vb.y - va.y;
+      const tangentStart: P2 = seg.tangentStart ?? [round2(dx / 3), round2(dy / 3)];
+      const tangentEnd: P2 = breakSymmetry && seg.tangentEnd
+        ? seg.tangentEnd
+        : [round2(-handleOut[0]), round2(-handleOut[1])];
+      return {
+        ...seg,
+        kind: 'cubic-bezier' as const,
+        bulge: undefined,
+        tangentStart,
+        tangentEnd,
+      };
+    });
+  }
+
+  return {
+    ...net,
+    vertices: nextVertices,
+    segments: nextSegments,
+    pendingOutHandle: handleOut,
+    selectedVertexIds: [placedVertexId],
+    selectedSegmentIds: incomingSegmentId ? [incomingSegmentId] : net.selectedSegmentIds,
+  };
+}
+
+/** Ends ONLY the current open Pen chain (`Esc` while Pen active) while keeping Pen tool ready. */
+export function penEndChain(net: CanvasVectorNetwork): CanvasVectorNetwork {
+  return {
+    ...net,
+    activeVertexId: null,
+    pendingOutHandle: null,
+  };
+}
+
+/** Find a camera-scale-aware snap target (existing vertex or mid-segment) for Pen hover/click. */
+export function findPenSnapTarget(
+  net: CanvasVectorNetwork,
+  worldPt: P2,
+  snapTol = 2.0,
+): PenSnapTarget | null {
+  for (const v of net.vertices) {
+    if (Math.hypot(v.x - worldPt[0], v.y - worldPt[1]) <= snapTol) {
+      return { kind: 'vertex', id: v.id, point: [v.x, v.y] };
+    }
+  }
+  for (const seg of net.segments) {
+    const va = findVertex(net, seg.startVertexId);
+    const vb = findVertex(net, seg.endVertexId);
+    if (!va || !vb) continue;
+    const hit = projectPointOnSegment(worldPt, [va.x, va.y], [vb.x, vb.y]);
+    if (hit.dist <= snapTol && hit.t > 0.08 && hit.t < 0.92) {
+      return { kind: 'segment', id: seg.id, point: [round2(hit.proj[0]), round2(hit.proj[1])], t: hit.t };
+    }
+  }
+  return null;
+}
+
+/** Compute live rubber-band preview from `activeVertexId` to the current cursor in Pen mode. */
+export function getPenRubberBandPreview(
+  net: CanvasVectorNetwork,
+  hoverWorld: P2 | null,
+  snapTol = 2.0,
+): PenRubberBandPreview | null {
+  if (!hoverWorld || !net.activeVertexId) return null;
+  const activeVert = findVertex(net, net.activeVertexId);
+  if (!activeVert) return null;
+  const snap = findPenSnapTarget(net, hoverWorld, snapTol);
+  const to: P2 = snap ? snap.point : hoverWorld;
+  const from: P2 = [activeVert.x, activeVert.y];
+
+  let outHandle: P2 | null = net.pendingOutHandle
+    ? [round2(net.pendingOutHandle[0]), round2(net.pendingOutHandle[1])]
+    : null;
+  if (!outHandle && activeVert.tangentSymmetry === 'mirror') {
+    const incoming = net.segments.find(s => s.endVertexId === activeVert.id && s.kind === 'cubic-bezier' && s.tangentEnd);
+    if (incoming?.tangentEnd) {
+      outHandle = [round2(-incoming.tangentEnd[0]), round2(-incoming.tangentEnd[1])];
+    }
+  }
+  if (outHandle) {
+    const dx = to[0] - from[0];
+    const dy = to[1] - from[1];
+    return {
+      from,
+      to,
+      kind: 'cubic-bezier',
+      cp1: [round2(from[0] + outHandle[0]), round2(from[1] + outHandle[1])],
+      cp2: [round2(to[0] - dx / 3), round2(to[1] - dy / 3)],
+      snap,
+    };
+  }
+  return {
+    from,
+    to,
+    kind: 'line',
+    snap,
   };
 }
 
@@ -329,6 +567,21 @@ export function getVisibleTangentHandles(net: CanvasVectorNetwork): readonly Tan
         anchor: [endVert.x, endVert.y],
         handle: [round2(endVert.x + seg.tangentEnd[0]), round2(endVert.y + seg.tangentEnd[1])],
         symmetry: endVert.tangentSymmetry,
+      });
+    }
+  }
+
+  // Also show live outgoing handle pulled on the active vertex while it is selected in Pen mode
+  if (net.activeVertexId && net.pendingOutHandle && selVerts.has(net.activeVertexId)) {
+    const activeVert = findVertex(net, net.activeVertexId);
+    if (activeVert) {
+      handles.push({
+        segmentId: '__pending__',
+        vertexId: activeVert.id,
+        end: 'pending-out',
+        anchor: [activeVert.x, activeVert.y],
+        handle: [round2(activeVert.x + net.pendingOutHandle[0]), round2(activeVert.y + net.pendingOutHandle[1])],
+        symmetry: activeVert.tangentSymmetry,
       });
     }
   }
@@ -412,11 +665,14 @@ export function moveVectorNetworkVertex(
 ): CanvasVectorNetwork {
   const exists = net.vertices.some(v => v.id === vertexId);
   if (!exists || !nextPos.every(Number.isFinite)) return net;
+  const dragged = dragNetworkVertex(toSdkVectorNetwork(net), vertexId, nextPos);
+  const posById = new Map(dragged.network.vertices.map(v => [v.id, v]));
   return {
     ...net,
-    vertices: net.vertices.map(v =>
-      v.id === vertexId ? { ...v, x: round2(nextPos[0]), y: round2(nextPos[1]) } : v,
-    ),
+    vertices: net.vertices.map(v => {
+      const updated = posById.get(v.id);
+      return updated ? { ...v, x: round2(updated.x), y: round2(updated.y) } : v;
+    }),
   };
 }
 
@@ -532,24 +788,81 @@ export function clickCanvasPaintBucket(
 export function collectActiveCanvasCornerHandles(
   sketch: SketchState | null,
   selectedVertexIndices?: readonly number[],
-): { readonly polygon: Polygon; readonly handles: readonly VertexCornerHandle[] } | null {
-  if (!sketch?.shape) return null;
+): { readonly polygon: Polygon; readonly handles: readonly VertexCornerHandle[]; readonly target: CanvasCornerTarget } | null {
+  if (!sketch) return null;
   let poly: Polygon | null = null;
-  if (sketch.shape.kind === 'polygon' && sketch.shape.closed) {
-    poly = sketch.shape;
-  } else if (sketch.shape.kind === 'rectangle') {
-    poly = rectangleToPolygon(sketch.shape);
+  let target: CanvasCornerTarget = { kind: 'shape' };
+  if (sketch.shape && !sketch.shape.construction) {
+    if (sketch.shape.kind === 'polygon' && sketch.shape.closed) {
+      poly = sketch.shape;
+    } else if (sketch.shape.kind === 'rectangle') {
+      poly = rectangleToPolygon(sketch.shape);
+    }
+  }
+  if (!poly && sketch.done && sketch.done.length > 0) {
+    for (let i = sketch.done.length - 1; i >= 0; i--) {
+      const sh = sketch.done[i];
+      if (sh.construction) continue;
+      if (sh.kind === 'polygon' && sh.closed) {
+        poly = sh;
+        target = { kind: 'done', index: i };
+        break;
+      }
+      if (sh.kind === 'rectangle') {
+        poly = rectangleToPolygon(sh);
+        target = { kind: 'done', index: i };
+        break;
+      }
+    }
   }
   if (!poly) return null;
   const indices = selectedVertexIndices && selectedVertexIndices.length > 0
     ? selectedVertexIndices
     : poly.points.map((_, i) => i);
   const handles = computeVertexCornerHandles(poly, indices);
-  return { polygon: poly, handles };
+  return { polygon: poly, handles, target };
 }
 
 /**
- * Hydrate a `CanvasVectorNetwork` from the active `SketchState` (polygons, rectangles, beziers).
+ * Commit a live corner-radius drag directly into `SketchState` (mutating the actual polygon
+ * geometry with exact circular arc fillets so both 2D overlay and 3D Extrude stay in sync).
+ * Always computes against `basePolygon` captured at pointerDown so repeated pointerMove events
+ * adjust the fillet radius smoothly instead of compounding splits.
+ */
+export function commitCornerRadiusDrag(
+  sketch: SketchState,
+  target: CanvasCornerTarget,
+  basePolygon: Polygon,
+  vertexIndex: number,
+  radius: number,
+): { readonly ok: true; readonly next: SketchState; readonly shape: Polygon; readonly readout: string } | { readonly ok: false; readonly reason: string } {
+  const res = applyVertexCornerRadius(basePolygon, [vertexIndex], radius);
+  if (!res.ok) return res;
+  if (target.kind === 'done') {
+    const done = [...(sketch.done ?? [])];
+    if (target.index < 0 || target.index >= done.length) {
+      return { ok: false, reason: 'Target sketch shape no longer exists.' };
+    }
+    done[target.index] = res.shape;
+    return {
+      ok: true,
+      shape: res.shape,
+      readout: res.readout,
+      next: { ...sketch, done },
+    };
+  }
+  return {
+    ok: true,
+    shape: res.shape,
+    readout: res.readout,
+    next: { ...sketch, shape: res.shape },
+  };
+}
+
+/**
+ * Hydrate a `CanvasVectorNetwork` from the active `SketchState` (polygons, rectangles, beziers),
+ * while preserving non-network native shapes (`circle`, `slot`, `ellipse`, `spline`, `text`, `band`)
+ * so round-tripping never drops circles or other exact CAD primitives (#83).
  */
 export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasVectorNetwork {
   let net = createEmptyCanvasVectorNetwork('select');
@@ -557,6 +870,7 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
   const shapes: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
   const vertices: VectorNetworkVertex[] = [];
   const segments: VectorNetworkSegment[] = [];
+  const preservedShapes: SketchShape[] = [];
   let counter = 1;
 
   for (const shape of shapes) {
@@ -597,18 +911,22 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
           ...(Math.abs(bulge) > EPS ? { bulge } : {}),
         });
       }
+    } else {
+      // Preserve Circle, Slot, Ellipse, Spline, Text, Band, Equation curves without loss (#83)
+      preservedShapes.push(shape);
     }
   }
-  net = { ...net, vertices, segments, nextIdCounter: counter };
+  net = { ...net, vertices, segments, preservedShapes, nextIdCounter: counter };
   return net;
 }
 
 /**
- * Export a `CanvasVectorNetwork` back to native `SketchShape[]` (`bezier` + `polygon` chains)
- * so edits commit cleanly to `SketchState` and extrude directly in 3D.
+ * Export a `CanvasVectorNetwork` back to native `SketchShape[]` (`bezier` + `polygon` chains
+ * + any preserved native `circle`/`slot`/etc. shapes) so edits commit cleanly to `SketchState`
+ * and extrude directly in 3D.
  */
 export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): SketchShape[] {
-  const shapes: SketchShape[] = [];
+  const shapes: SketchShape[] = [...(net.preservedShapes ?? [])];
   const vertMap = new Map(net.vertices.map(v => [v.id, v]));
   const nonBezier = net.segments.filter(s => s.kind !== 'cubic-bezier');
 

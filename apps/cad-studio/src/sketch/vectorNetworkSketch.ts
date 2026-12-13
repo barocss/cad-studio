@@ -1,18 +1,67 @@
-import { sampleLoop } from '@barocss/cad-model/app/profiles';
 import {
+  addNetworkEdge,
+  addNetworkVertex,
   arcOf,
+  bendNetworkEdge,
+  createSketchBooleanGroup,
+  createVectorNetwork,
   detectSketchRegions,
-  radiusToBulge,
+  evaluateSketchBoolean2D as sdkEvaluateSketchBoolean2D,
+  flattenSketchBooleanGroup as sdkFlattenSketchBooleanGroup,
+  healDeleteNetworkVertex,
   roundCorner,
   sampleOutline,
   sampleSlot,
+  splitNetworkEdge,
   type P2,
   type Polygon,
+  type SketchBooleanOperand,
+  type SketchBooleanOp as SdkSketchBooleanOp,
   type SketchShape,
   type SketchState,
+  type VectorNetwork as SdkVectorNetwork,
+  type VectorNetworkEdge as SdkVectorNetworkEdge,
 } from '@barocss/cad-model/sketch';
 
-export type SketchBooleanOp = 'union' | 'subtract' | 'intersect' | 'exclude';
+type LoopSegmentLike =
+  | { readonly kind: 'line'; readonly start: readonly [number, number] }
+  | {
+      readonly kind: 'arc';
+      readonly start: readonly [number, number];
+      readonly center: readonly [number, number];
+      readonly direction: 'cw' | 'ccw';
+    }
+  | { readonly kind: string; readonly start: readonly [number, number] };
+
+/** Sample a loop of line & circular-arc segments into 2D sketch-plane points (arcs ~6°/step). */
+function sampleLoop(loop: readonly LoopSegmentLike[]): P2[] {
+  const out: P2[] = [];
+  for (let i = 0; i < loop.length; i++) {
+    const s = loop[i];
+    const next = loop[(i + 1) % loop.length];
+    const a: P2 = [Number(s.start[0]), Number(s.start[1])];
+    const b: P2 = [Number(next.start[0]), Number(next.start[1])];
+    out.push(a);
+    if (s.kind === 'arc' && 'center' in s) {
+      const c: P2 = [Number(s.center[0]), Number(s.center[1])];
+      const r = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const a0 = Math.atan2(a[1] - c[1], a[0] - c[0]);
+      let sweep = Math.atan2(b[1] - c[1], b[0] - c[0]) - a0;
+      if (s.direction === 'ccw') {
+        while (sweep <= 1e-12) sweep += 2 * Math.PI;
+      } else {
+        while (sweep >= -1e-12) sweep -= 2 * Math.PI;
+      }
+      const steps = Math.max(2, Math.ceil(Math.abs(sweep) / (Math.PI / 30)));
+      for (let k = 1; k < steps; k++) {
+        out.push([c[0] + r * Math.cos(a0 + (sweep * k) / steps), c[1] + r * Math.sin(a0 + (sweep * k) / steps)]);
+      }
+    }
+  }
+  return out;
+}
+
+export type SketchBooleanOp = SdkSketchBooleanOp;
 
 export interface SketchBooleanGroup {
   readonly id: string;
@@ -421,230 +470,191 @@ export function createDirectRegionShape(
 }
 
 // ---------------------------------------------------------------------------
-// 2D Sketch Boolean Engine (Union / Subtract / Intersect / Exclude + Flatten)
+// SDK v0.5.0 (#3513) Adapters: Polygon <-> SdkVectorNetwork
 // ---------------------------------------------------------------------------
 
-interface PlanarSegment {
-  readonly a: P2;
-  readonly b: P2;
-  readonly sourceIdx: number;
-}
-
-function segmentIntersectionParams(a0: P2, a1: P2, b0: P2, b1: P2): { t: number; u: number } | null {
-  const rX = a1[0] - a0[0];
-  const rY = a1[1] - a0[1];
-  const sX = b1[0] - b0[0];
-  const sY = b1[1] - b0[1];
-  const denom = rX * sY - rY * sX;
-  if (Math.abs(denom) < 1e-9) return null;
-  const qpx = b0[0] - a0[0];
-  const qpy = b0[1] - a0[1];
-  const t = (qpx * sY - qpy * sX) / denom;
-  const u = (qpx * rY - qpy * rX) / denom;
-  if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
-    return { t: Math.max(0, Math.min(1, t)), u: Math.max(0, Math.min(1, u)) };
+function polygonToSdkNetwork(poly: Polygon): {
+  readonly network: SdkVectorNetwork;
+  readonly vertexIds: readonly string[];
+  readonly edgeIds: readonly string[];
+} {
+  let net = createVectorNetwork();
+  const vertexIds: string[] = [];
+  for (let i = 0; i < poly.points.length; i++) {
+    const pt = poly.points[i];
+    const id = `v${i}`;
+    const res = addNetworkVertex(net, [pt[0], pt[1]], { id });
+    net = res.network;
+    vertexIds.push(res.vertexId);
   }
-  return null;
+  const edgeCount = poly.closed ? poly.points.length : Math.max(0, poly.points.length - 1);
+  const edgeIds: string[] = [];
+  for (let i = 0; i < edgeCount; i++) {
+    const bulge = poly.bulges?.[i] ?? 0;
+    const isArc = Math.abs(bulge) > EPS;
+    const res = addNetworkEdge(net, vertexIds[i], vertexIds[(i + 1) % vertexIds.length], {
+      id: `e${i}`,
+      kind: isArc ? 'arc' : 'line',
+      ...(isArc ? { bulge } : {}),
+    });
+    net = res.network;
+    edgeIds.push(res.edgeId);
+  }
+  return { network: net, vertexIds, edgeIds };
 }
 
-function pointKey(p: P2): string {
-  return `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
-}
+function sdkNetworkToPolygons(net: SdkVectorNetwork): Polygon[] {
+  const vertMap = new Map(net.vertices.map(v => [v.id, v]));
+  const curveEdges = net.edges.filter(e => !e.construction && (e.kind === 'line' || e.kind === 'arc'));
+  if (curveEdges.length === 0) return [];
 
-function evaluateBooleanMembership(op: SketchBooleanOp, insideFlags: readonly boolean[]): boolean {
-  if (insideFlags.length === 0) return false;
-  if (op === 'union') return insideFlags.some(Boolean);
-  if (op === 'intersect') return insideFlags.every(Boolean);
-  if (op === 'subtract') return insideFlags[0] && insideFlags.slice(1).every(f => !f);
-  // exclude (XOR): odd number of shapes contain the point
-  let count = 0;
-  for (const f of insideFlags) if (f) count++;
-  return count % 2 === 1;
-}
+  const adj = new Map<string, SdkVectorNetworkEdge[]>();
+  for (const edge of curveEdges) {
+    const listA = adj.get(edge.startVertexId) ?? [];
+    listA.push(edge);
+    adj.set(edge.startVertexId, listA);
+    const listB = adj.get(edge.endVertexId) ?? [];
+    listB.push(edge);
+    adj.set(edge.endVertexId, listB);
+  }
 
-/**
- * Stitch directed boundary half-edges into closed 2D loops.
- */
-function stitchBoundaryLoops(edges: readonly [P2, P2][]): P2[][] {
-  if (edges.length === 0) return [];
-  const adj = new Map<string, { to: P2; toKey: string; used: boolean; idx: number }[]>();
-  const keyToPt = new Map<string, P2>();
-  edges.forEach(([a, b], idx) => {
-    const ka = pointKey(a);
-    const kb = pointKey(b);
-    if (ka === kb) return;
-    keyToPt.set(ka, a);
-    keyToPt.set(kb, b);
-    const list = adj.get(ka) ?? [];
-    list.push({ to: b, toKey: kb, used: false, idx });
-    adj.set(ka, list);
-  });
+  const used = new Set<string>();
+  const polygons: Polygon[] = [];
 
-  const loops: P2[][] = [];
-  for (const [startKey, outgoing] of adj.entries()) {
-    for (const firstEdge of outgoing) {
-      if (firstEdge.used) continue;
-      const loop: P2[] = [keyToPt.get(startKey)!];
-      firstEdge.used = true;
-      let currKey = firstEdge.toKey;
-      let prevPt = keyToPt.get(startKey)!;
-      let currPt = firstEdge.to;
-      let guard = 0;
-      while (currKey !== startKey && guard++ < edges.length + 4) {
-        loop.push(currPt);
-        const candidates = (adj.get(currKey) ?? []).filter(e => !e.used);
-        if (candidates.length === 0) break;
-        // Prefer sharpest left turn for clean minimal boundary chaining
-        const inAngle = Math.atan2(currPt[1] - prevPt[1], currPt[0] - prevPt[0]);
-        let best = candidates[0];
-        let bestTurn = Infinity;
-        for (const cand of candidates) {
-          const outAngle = Math.atan2(cand.to[1] - currPt[1], cand.to[0] - currPt[0]);
-          let turn = outAngle - inAngle;
-          while (turn <= -Math.PI) turn += Math.PI * 2;
-          while (turn > Math.PI) turn -= Math.PI * 2;
-          if (turn < bestTurn) {
-            bestTurn = turn;
-            best = cand;
-          }
-        }
-        best.used = true;
-        prevPt = currPt;
-        currPt = best.to;
-        currKey = best.toKey;
+  for (const startEdge of curveEdges) {
+    if (used.has(startEdge.id)) continue;
+    used.add(startEdge.id);
+    const vStart = vertMap.get(startEdge.startVertexId);
+    const vNext = vertMap.get(startEdge.endVertexId);
+    if (!vStart || !vNext) continue;
+
+    const pts: [number, number][] = [[round2(vStart.x), round2(vStart.y)], [round2(vNext.x), round2(vNext.y)]];
+    const bulges: number[] = [startEdge.kind === 'arc' ? (startEdge.bulge ?? 0) : 0];
+    const originId = startEdge.startVertexId;
+    let headId = startEdge.endVertexId;
+    let closed = false;
+
+    while (true) {
+      const candidates = (adj.get(headId) ?? []).filter(e => !used.has(e.id));
+      if (candidates.length === 0) break;
+      const nextEdge = candidates.find(e => e.startVertexId === headId) ?? candidates[0];
+      used.add(nextEdge.id);
+      const forward = nextEdge.startVertexId === headId;
+      const nextVertId = forward ? nextEdge.endVertexId : nextEdge.startVertexId;
+      const rawBulge = nextEdge.kind === 'arc' ? (nextEdge.bulge ?? 0) : 0;
+      const directedBulge = forward ? rawBulge : -rawBulge;
+      bulges.push(directedBulge);
+      if (nextVertId === originId) {
+        closed = true;
+        break;
       }
-      if (currKey === startKey && loop.length >= 3 && Math.abs(signedArea(loop)) > 1e-3) {
-        loops.push(loop);
-      }
+      const vCurr = vertMap.get(nextVertId);
+      if (!vCurr) break;
+      pts.push([round2(vCurr.x), round2(vCurr.y)]);
+      headId = nextVertId;
     }
+
+    if (pts.length < (closed ? 3 : 2)) continue;
+    const hasArc = bulges.some(b => Math.abs(b) > EPS);
+    polygons.push({
+      kind: 'polygon',
+      points: pts,
+      ...(hasArc ? { bulges: closed ? bulges : [...bulges, 0] } : {}),
+      closed,
+      pending: false,
+    });
   }
-  return loops;
+
+  return polygons;
 }
+
+function shapesToBooleanOperands(shapes: readonly SketchShape[]): SketchBooleanOperand[] {
+  const operands: SketchBooleanOperand[] = [];
+  for (let i = 0; i < shapes.length; i++) {
+    const shape = shapes[i];
+    if (shape.construction || shape.kind === 'bezier' || shape.kind === 'text') continue;
+    if (closedShapeToRing(shape) === null) continue;
+    operands.push({
+      id: `operand-${i}`,
+      kind: 'shapes',
+      shapes: [shape],
+    });
+  }
+  return operands;
+}
+
+// ---------------------------------------------------------------------------
+// 2D Sketch Boolean Engine — Delegated to @barocss/cad-model v0.5.0 (#3513)
+// ---------------------------------------------------------------------------
 
 /**
  * Evaluate a 2D Sketch Boolean operation (`union`, `subtract`, `intersect`, `exclude`)
- * across 2+ closed sketch shapes using exact planar edge subdivision and half-space classification.
+ * across 2+ closed sketch shapes directly via `@barocss/cad-model/sketch/vectorNetwork` v0.5.0.
  */
 export function evaluateSketchBoolean2D(
   op: SketchBooleanOp,
   shapes: readonly SketchShape[],
 ): SketchBooleanResult | VectorNetworkRefusal {
-  const rings = shapes.map(closedShapeToRing).filter((r): r is P2[] => r !== null);
-  if (rings.length < 2) {
+  const operands = shapesToBooleanOperands(shapes);
+  if (operands.length < 2) {
     return { ok: false, reason: 'Select at least 2 closed sketch shapes for a 2D Boolean operation.' };
   }
 
-  // 1. Collect all segments from all rings
-  const rawSegments: PlanarSegment[] = [];
-  rings.forEach((ring, sIdx) => {
-    for (let i = 0; i < ring.length; i++) {
-      rawSegments.push({ a: ring[i], b: ring[(i + 1) % ring.length], sourceIdx: sIdx });
-    }
-  });
+  const sdkRes = sdkEvaluateSketchBoolean2D(operands, op);
+  const validRegions = sdkRes.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
+  if (validRegions.length === 0) {
+    return {
+      ok: false,
+      reason: `2D ${op} produced an empty region — ensure the shapes overlap appropriately.`,
+    };
+  }
 
-  // 2. Subdivide every segment at all pairwise intersections
-  const splitParams: number[][] = rawSegments.map(() => [0, 1]);
-  for (let i = 0; i < rawSegments.length; i++) {
-    for (let j = i + 1; j < rawSegments.length; j++) {
-      if (rawSegments[i].sourceIdx === rawSegments[j].sourceIdx) continue;
-      const hit = segmentIntersectionParams(
-        rawSegments[i].a,
-        rawSegments[i].b,
-        rawSegments[j].a,
-        rawSegments[j].b,
-      );
-      if (hit) {
-        splitParams[i].push(hit.t);
-        splitParams[j].push(hit.u);
+  const loops: P2[][] = [];
+  for (const region of validRegions) {
+    const outerRing = sampleLoop(region.outer).map(p => [p[0], p[1]] as P2);
+    if (outerRing.length >= 3 && Math.abs(signedArea(outerRing)) >= MIN_REGION_AREA_MM2) {
+      loops.push(outerRing);
+    }
+    for (const hole of region.holes ?? []) {
+      const holeRing = sampleLoop(hole).map(p => [p[0], p[1]] as P2);
+      if (holeRing.length >= 3 && Math.abs(signedArea(holeRing)) >= MIN_REGION_AREA_MM2) {
+        loops.push(holeRing);
       }
     }
   }
-
-  // 3. Classify each atomic sub-segment by probing tiny left/right offsets from its midpoint
-  const boundaryEdges: [P2, P2][] = [];
-  const dissolvedWalls: [P2, P2][] = [];
-  const seenUndirected = new Set<string>();
-
-  for (let i = 0; i < rawSegments.length; i++) {
-    const seg = rawSegments[i];
-    const params = splitParams[i]
-      .sort((a, b) => a - b)
-      .filter((t, idx, arr) => idx === 0 || t - arr[idx - 1] > 1e-5);
-    const dx = seg.b[0] - seg.a[0];
-    const dy = seg.b[1] - seg.a[1];
-    const len = Math.hypot(dx, dy);
-    if (len < EPS) continue;
-    // Left normal (-dy, dx)/len points into CCW polygon interior
-    const nx = -dy / len;
-    const ny = dx / len;
-    const probeDist = Math.min(1e-2, len * 0.1);
-
-    for (let k = 0; k + 1 < params.length; k++) {
-      const t0 = params[k];
-      const t1 = params[k + 1];
-      if (t1 - t0 < 1e-5) continue;
-      const p0: P2 = [seg.a[0] + dx * t0, seg.a[1] + dy * t0];
-      const p1: P2 = [seg.a[0] + dx * t1, seg.a[1] + dy * t1];
-      const uKey = [pointKey(p0), pointKey(p1)].sort().join('|');
-      if (seenUndirected.has(uKey)) continue;
-      seenUndirected.add(uKey);
-
-      const mx = (p0[0] + p1[0]) * 0.5;
-      const my = (p0[1] + p1[1]) * 0.5;
-      const leftPt: P2 = [mx + nx * probeDist, my + ny * probeDist];
-      const rightPt: P2 = [mx - nx * probeDist, my - ny * probeDist];
-
-      const leftInside = evaluateBooleanMembership(op, rings.map(r => pointInPolygon(leftPt, r)));
-      const rightInside = evaluateBooleanMembership(op, rings.map(r => pointInPolygon(rightPt, r)));
-
-      if (leftInside && !rightInside) {
-        boundaryEdges.push([p0, p1]);
-      } else if (!leftInside && rightInside) {
-        boundaryEdges.push([p1, p0]);
-      } else if (leftInside && rightInside) {
-        dissolvedWalls.push([p0, p1]);
-      }
-    }
-  }
-
-  const loops = stitchBoundaryLoops(boundaryEdges);
   if (loops.length === 0) {
     return {
       ok: false,
       reason: `2D ${op} produced an empty region — ensure the shapes overlap appropriately.`,
     };
   }
-  const area = loops.reduce((sum, loop) => sum + signedArea(loop), 0);
+
+  const elemRegions: VectorNetworkRegion[] = sdkRes.elementaryRegions
+    .map(r => {
+      const ring = sampleLoop(r.outer).map(p => [p[0], p[1]] as P2);
+      return {
+        id: r.id,
+        ring,
+        area: Math.abs(r.area),
+        centroid: r.centroid ?? polygonCentroid(ring),
+        sourceEntityIds: [...(r.sourceEntityIds ?? [])],
+      };
+    })
+    .filter(r => r.ring.length >= 3 && r.area >= MIN_REGION_AREA_MM2);
+
+  const dissolvedWalls = computeDissolvedSharedWalls(elemRegions, sdkRes.selectedElementaryIds);
+
   return {
     ok: true,
     op,
     loops,
-    area: Math.abs(area),
+    area: Math.abs(sdkRes.area),
     dissolvedWalls,
   };
 }
 
 /**
- * 1-click Flatten to Vector Network:
- * Converts a live 2D Sketch Boolean result into clean single-contour closed `polygon` sketch shapes,
- * removing the superseded source shapes while preserving untouched shapes.
- */
-function circumcircleOf3(a: P2, b: P2, c: P2): { cx: number; cy: number; r: number } | null {
-  const d = 2 * (a[0] * (b[1] - c[1]) + b[0] * (c[1] - a[1]) + c[0] * (a[1] - b[1]));
-  if (!Number.isFinite(d) || Math.abs(d) < 1e-6) return null;
-  const a2 = a[0] * a[0] + a[1] * a[1];
-  const b2 = b[0] * b[0] + b[1] * b[1];
-  const c2 = c[0] * c[0] + c[1] * c[1];
-  const cx = (a2 * (b[1] - c[1]) + b2 * (c[1] - a[1]) + c2 * (a[1] - b[1])) / d;
-  const cy = (a2 * (c[0] - b[0]) + b2 * (a[0] - c[0]) + c2 * (b[0] - a[0])) / d;
-  const r = Math.hypot(a[0] - cx, a[1] - cy);
-  if (!Number.isFinite(r) || r < MIN_RADIUS_MM || r > 1e5) return null;
-  return { cx, cy, r };
-}
-
-/**
- * Simplifies collinear polyline runs and fits exact circular Arc bulges to sampled curved runs,
- * ensuring flattened 2D Booleans emit clean minimal-vertex exact Line + Arc contours (Issue #72 Bug #3).
+ * Simplifies collinear polyline runs into a clean closed `Polygon`.
  */
 export function simplifyAndFitArcLoop(rawLoop: readonly P2[]): Polygon {
   const cleaned: P2[] = [];
@@ -665,67 +675,18 @@ export function simplifyAndFitArcLoop(rawLoop: readonly P2[]): Polygon {
     cleaned.push(curr);
   }
   const pts = cleaned.length >= 3 ? cleaned : [...rawLoop];
-  const n = pts.length;
-  if (n <= 4) {
-    return {
-      kind: 'polygon',
-      points: pts.map(p => [round2(p[0]), round2(p[1])]),
-      closed: true,
-      pending: false,
-    };
-  }
-
-  const outPoints: [number, number][] = [];
-  const outBulges: number[] = [];
-  let i = 0;
-  while (i < n) {
-    const p0 = pts[i];
-    const p1 = pts[(i + 1) % n];
-    const p2 = pts[(i + 2) % n];
-    const circle = i + 2 < n ? circumcircleOf3(p0, p1, p2) : null;
-    const segLen0 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-    const segLen1 = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]);
-    if (circle && segLen0 < circle.r * 0.9 && Math.abs(segLen0 - segLen1) <= Math.max(0.5, segLen0 * 0.35)) {
-      let endIdx = i + 2;
-      const tol = Math.max(0.05, circle.r * 0.02);
-      while (endIdx + 1 < n) {
-        const cand = pts[endIdx + 1];
-        const distErr = Math.abs(Math.hypot(cand[0] - circle.cx, cand[1] - circle.cy) - circle.r);
-        if (distErr > tol) break;
-        endIdx++;
-      }
-      if (endIdx - i >= 3) {
-        let totalSweep = 0;
-        for (let k = i; k < endIdx; k++) {
-          const a0 = Math.atan2(pts[k][1] - circle.cy, pts[k][0] - circle.cx);
-          const a1 = Math.atan2(pts[k + 1][1] - circle.cy, pts[k + 1][0] - circle.cx);
-          let da = a1 - a0;
-          while (da <= -Math.PI) da += Math.PI * 2;
-          while (da > Math.PI) da -= Math.PI * 2;
-          totalSweep += da;
-        }
-        if (Math.abs(totalSweep) > 0.05 && Math.abs(totalSweep) <= Math.PI * 1.05) {
-          outPoints.push([round2(p0[0]), round2(p0[1])]);
-          outBulges.push(Math.tan(totalSweep * 0.25));
-          i = endIdx;
-          continue;
-        }
-      }
-    }
-    outPoints.push([round2(p0[0]), round2(p0[1])]);
-    outBulges.push(0);
-    i += 1;
-  }
-  const hasArc = outBulges.some(b => Math.abs(b) > EPS);
   return {
     kind: 'polygon',
-    points: outPoints,
-    ...(hasArc ? { bulges: outBulges } : {}),
+    points: pts.map(p => [round2(p[0]), round2(p[1])]),
     closed: true,
     pending: false,
   };
 }
 
+/**
+ * 1-click Flatten to Vector Network — delegated to `@barocss/cad-model` v0.5.0 `flattenSketchBooleanGroup`.
+ * Preserves exact `Line` and circular `Arc` segments with zero `0 mm²` degenerate slivers.
+ */
 export function flattenSketchBooleanGroup(
   sketch: SketchState,
   group: SketchBooleanGroup,
@@ -734,18 +695,28 @@ export function flattenSketchBooleanGroup(
   const sources = group.sourceIndices
     .filter(idx => Number.isInteger(idx) && idx >= 0 && idx < allShapes.length)
     .map(idx => allShapes[idx]);
-  const evaluated = evaluateSketchBoolean2D(group.op, sources);
-  if (!evaluated.ok) return evaluated;
+  const operands = shapesToBooleanOperands(sources);
+  if (operands.length < 2) {
+    return { ok: false, reason: 'Select at least 2 closed sketch shapes for a 2D Boolean operation.' };
+  }
 
-  const validLoops = evaluated.loops.filter(loop => loop.length >= 3 && Math.abs(signedArea(loop)) >= MIN_REGION_AREA_MM2);
-  if (validLoops.length === 0) {
+  const sdkGroup = createSketchBooleanGroup(group.id, group.op, operands);
+  const { network, evaluated } = sdkFlattenSketchBooleanGroup(sdkGroup);
+  const validRegions = evaluated.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
+  if (validRegions.length === 0) {
+    return { ok: false, reason: 'Flattened 2D Boolean produced no non-degenerate regions.' };
+  }
+
+  const flattenedPolygons = sdkNetworkToPolygons(network).filter(poly => {
+    const ring = closedShapeToRing(poly);
+    return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
+  });
+  if (flattenedPolygons.length === 0) {
     return { ok: false, reason: 'Flattened 2D Boolean produced no non-degenerate regions.' };
   }
 
   const sourceSet = new Set(group.sourceIndices);
   const untouched = allShapes.filter((_, idx) => !sourceSet.has(idx));
-  const flattenedPolygons: Polygon[] = validLoops.map(loop => simplifyAndFitArcLoop(loop));
-
   const primary = flattenedPolygons[0];
   const restDone: SketchShape[] = [...untouched, ...flattenedPolygons.slice(1)];
   return {
@@ -767,7 +738,8 @@ export function flattenSketchBooleanGroup(
 // ---------------------------------------------------------------------------
 
 /**
- * Bend any straight segment of a Polygon into an exact circular Arc passing through `dragPoint`.
+ * Bend any straight segment of a Polygon into an exact circular Arc passing through `dragPoint`,
+ * delegated to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 `bendNetworkEdge`.
  * Returns exact bulge + radius `R` badge readout.
  */
 export function bendSegmentToCircularArc(
@@ -785,39 +757,19 @@ export function bendSegmentToCircularArc(
   }
   const a = poly.points[edgeIndex] as P2;
   const b = poly.points[(edgeIndex + 1) % n] as P2;
-  const ax = a[0];
-  const ay = a[1];
-  const bx = b[0];
-  const by = b[1];
-  const px = dragPoint[0];
-  const py = dragPoint[1];
-
-  const denom = 2 * (ax * (by - py) + bx * (py - ay) + px * (ay - by));
-  if (!Number.isFinite(denom) || Math.abs(denom) < 1e-5) {
+  const { network, edgeIds } = polygonToSdkNetwork(poly);
+  const bent = bendNetworkEdge(network, edgeIds[edgeIndex], dragPoint, { mode: 'arc' });
+  const bulge = bent.edge.kind === 'arc' ? (bent.edge.bulge ?? 0) : 0;
+  if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-5) {
     return { ok: false, reason: 'Drag away from the straight segment to bend into a circular arc.' };
   }
-  const a2 = ax * ax + ay * ay;
-  const b2 = bx * bx + by * by;
-  const p2 = px * px + py * py;
-  const ux = (a2 * (by - py) + b2 * (py - ay) + p2 * (ay - by)) / denom;
-  const uy = (a2 * (px - bx) + b2 * (ax - px) + p2 * (bx - ax)) / denom;
-  const radius = Math.hypot(ax - ux, ay - uy);
+  if (Math.abs(bulge) > 10) {
+    return { ok: false, reason: 'Drag closer to the segment for a stable circular arc.' };
+  }
+  const arc = arcOf(a, b, bulge);
+  const radius = bent.radius ?? arc.radius;
   if (!Number.isFinite(radius) || radius < MIN_RADIUS_MM) {
     return { ok: false, reason: 'Arc radius is too small (minimum 0.25 mm).' };
-  }
-
-  const side = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
-  const sign = side >= 0 ? -1 : 1;
-  const minor = radiusToBulge(a, b, radius, sign);
-  if (minor === null || !Number.isFinite(minor)) {
-    return { ok: false, reason: 'Could not solve circular arc bulge for this drag position.' };
-  }
-  const midX = (ax + bx) * 0.5;
-  const midY = (ay + by) * 0.5;
-  const chord = Math.hypot(bx - ax, by - ay);
-  const bulge = Math.hypot(px - midX, py - midY) > radius + chord * 0.25 ? 1 / minor : minor;
-  if (!Number.isFinite(bulge) || Math.abs(bulge) > 10) {
-    return { ok: false, reason: 'Drag closer to the segment for a stable circular arc.' };
   }
 
   const bulges = [...(poly.bulges ?? poly.points.map(() => 0))];
@@ -829,7 +781,6 @@ export function bendSegmentToCircularArc(
     bulges,
     ...(lengths && Object.keys(lengths).length ? { lengths } : { lengths: undefined }),
   };
-  const arc = arcOf(a, b, bulge);
   return {
     ok: true,
     shape: next,
@@ -841,6 +792,7 @@ export function bendSegmentToCircularArc(
 
 /**
  * Bend a segment into a smooth Cubic Bézier (`⌥+⌘+Drag`) with mirror (symmetric) or asymmetric tangent handles.
+ * Symmetric mode delegates directly to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 `bendNetworkEdge`.
  */
 export function bendSegmentToCubicBezier(
   a: P2,
@@ -859,22 +811,25 @@ export function bendSegmentToCubicBezier(
   const my = (a[1] + b[1]) * 0.5;
   const defX = dragPoint[0] - mx;
   const defY = dragPoint[1] - my;
-  // For a cubic Bézier with midpoint B(0.5) = (p0 + 3*c1 + 3*c2 + p3)/8,
-  // shifting c1 & c2 by (4/3)*deflection makes the curve pass directly through dragPoint at t=0.5.
-  const k = 4 / 3;
   let c1: P2;
   let c2: P2;
   if (symmetric) {
-    c1 = [
-      round2(a[0] + (b[0] - a[0]) / 3 + defX * k),
-      round2(a[1] + (b[1] - a[1]) / 3 + defY * k),
-    ];
-    c2 = [
-      round2(a[0] + (2 * (b[0] - a[0])) / 3 + defX * k),
-      round2(a[1] + (2 * (b[1] - a[1])) / 3 + defY * k),
-    ];
+    let net = createVectorNetwork();
+    const v0 = addNetworkVertex(net, a, { id: 'v0' });
+    net = v0.network;
+    const v1 = addNetworkVertex(net, b, { id: 'v1' });
+    net = v1.network;
+    const e0 = addNetworkEdge(net, v0.vertexId, v1.vertexId, { id: 'e0', kind: 'line' });
+    const bent = bendNetworkEdge(e0.network, e0.edgeId, dragPoint, { mode: 'bezier' });
+    const cp1 = bent.edge.cp1;
+    const cp2 = bent.edge.cp2;
+    if (!cp1 || !cp2) {
+      return { ok: false, reason: 'Could not solve cubic Bézier control handles.' };
+    }
+    c1 = [round2(cp1[0]), round2(cp1[1])];
+    c2 = [round2(cp2[0]), round2(cp2[1])];
   } else {
-    // Asymmetric: weight handle closer to drag projection along chord
+    const k = 4 / 3;
     const tProj = Math.max(
       0.15,
       Math.min(0.85, ((dragPoint[0] - a[0]) * (b[0] - a[0]) + (dragPoint[1] - a[1]) * (b[1] - a[1])) / (chord * chord)),
@@ -1067,7 +1022,7 @@ export function applyVertexCornerRadius(
 
 /**
  * Split a straight polygon segment at `point` (snapped onto the segment) to create
- * a shared branch vertex (degree 3+ topology support).
+ * a shared branch vertex (degree 3+ topology support), delegated to `@barocss/cad-model` v0.5.0 `splitNetworkEdge`.
  */
 export function splitSegmentAtMidEdge(
   poly: Polygon,
@@ -1093,7 +1048,12 @@ export function splitSegmentAtMidEdge(
   if (point && point.every(Number.isFinite)) {
     t = Math.max(0.05, Math.min(0.95, ((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / len2));
   }
-  const inserted: P2 = [round2(a[0] + dx * t), round2(a[1] + dy * t)];
+  const { network, edgeIds } = polygonToSdkNetwork(poly);
+  const split = splitNetworkEdge(network, edgeIds[edgeIndex], t);
+  const vNew = split.network.vertices.find(v => v.id === split.junctionVertexId);
+  const inserted: P2 = vNew
+    ? [round2(vNew.x), round2(vNew.y)]
+    : [round2(a[0] + dx * t), round2(a[1] + dy * t)];
   const insertedIndex = edgeIndex + 1;
   const nextPoints: [number, number][] = [
     ...poly.points.slice(0, insertedIndex).map(p => [p[0], p[1]] as [number, number]),
@@ -1119,7 +1079,8 @@ export function splitSegmentAtMidEdge(
 
 /**
  * Heal-Delete (`Shift+Delete` on a vertex):
- * Removes the selected vertex and smoothly bridges its two adjacent neighbors with a single edge,
+ * Delegated to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 `healDeleteNetworkVertex`.
+ * Removes the selected vertex and bridges its two adjacent neighbors with a single edge,
  * keeping the contour closed (for closed polygons with >= 4 vertices) or continuous (for open polylines with >= 3 vertices).
  */
 export function healDeleteVertex(
@@ -1137,6 +1098,21 @@ export function healDeleteVertex(
       reason: poly.closed
         ? 'Heal-Delete requires at least 4 vertices on a closed contour.'
         : 'Heal-Delete requires at least 3 vertices on an open path.',
+    };
+  }
+  const { network, vertexIds } = polygonToSdkNetwork(poly);
+  const healed = healDeleteNetworkVertex(network, vertexIds[vertexIndex]);
+  const rebuilt = sdkNetworkToPolygons(healed.network);
+  if (rebuilt.length === 1 && rebuilt[0].points.length === n - 1) {
+    return {
+      ok: true,
+      shape: {
+        ...poly,
+        points: rebuilt[0].points,
+        ...(rebuilt[0].bulges ? { bulges: rebuilt[0].bulges } : { bulges: undefined }),
+        lengths: undefined,
+        radii: undefined,
+      },
     };
   }
   const nextPoints = poly.points
@@ -1160,7 +1136,7 @@ export function healDeleteVertex(
 /**
  * Smart Delete on an internal dividing wall:
  * When two adjacent closed shapes share a wall, deleting that internal wall merges their regions
- * cleanly via 2D Union into a single closed contour.
+ * cleanly via `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 2D Union + Flatten into a single closed contour.
  */
 export function smartDeleteInternalWall(
   sketch: SketchState,
@@ -1186,11 +1162,22 @@ export function smartDeleteInternalWall(
     closed: true,
     pending: false,
   };
-  const merged = evaluateSketchBoolean2D('union', [polyA, polyB]);
-  if (!merged.ok) return merged;
-  const mergedPolygon: Polygon = {
-    kind: 'polygon',
-    points: merged.loops[0].map(p => [round2(p[0]), round2(p[1])]),
+  const sdkGroup = createSketchBooleanGroup('smart-delete-merge', 'union', [
+    { id: 'region-a', kind: 'shapes', shapes: [polyA] },
+    { id: 'region-b', kind: 'shapes', shapes: [polyB] },
+  ]);
+  const { network, evaluated } = sdkFlattenSketchBooleanGroup(sdkGroup);
+  const validRegions = evaluated.regions.filter(r => Math.abs(r.area) >= MIN_REGION_AREA_MM2);
+  if (validRegions.length === 0) {
+    return { ok: false, reason: '2D union produced an empty region — ensure the shapes are adjacent.' };
+  }
+  const polygons = sdkNetworkToPolygons(network).filter(poly => {
+    const ring = closedShapeToRing(poly);
+    return ring !== null && Math.abs(signedArea(ring)) >= MIN_REGION_AREA_MM2;
+  });
+  const mergedPolygon = polygons[0] ?? {
+    kind: 'polygon' as const,
+    points: sampleLoop(validRegions[0].outer).map(p => [round2(p[0]), round2(p[1])] as [number, number]),
     closed: true,
     pending: false,
   };

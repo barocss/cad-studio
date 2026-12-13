@@ -49,7 +49,7 @@ import { SketchOutlineRotation } from './SketchOutlineRotation';
 import { SketchTextSection } from './SketchTextSection';
 import { computeSketchMobility, SketchMobility } from './SketchMobility';
 import { SketchDofDrawer } from './SketchDofDrawer';
-import { buildSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
+import { computeSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
 import type { ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls';
 import { CONTROL, FIELD, NUM } from './panelStyles';
@@ -410,14 +410,8 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
     [s, sketch.association],
   );
   const dofReport = useMemo(
-    () => buildSketchDofReport({
-      shape: s,
-      solved,
-      gcsDiagnostics,
-      mobility: mobilitySnapshot,
-      conflictIds,
-    }),
-    [s, solved, gcsDiagnostics, mobilitySnapshot, conflictIds],
+    () => computeSketchDofReport(sketch, conflictIds, mobilitySnapshot),
+    [sketch, conflictIds, mobilitySnapshot],
   );
   const status = sketchStatus(s, solved, sketch.tool, constraintDocument.parameters);
   const profileSummary = useMemo(
