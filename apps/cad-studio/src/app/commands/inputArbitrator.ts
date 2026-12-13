@@ -2,7 +2,7 @@
  * 5-Layer Studio Input Arbitrator (`StudioInputArbitrator`).
  *
  * Industry-grade focus-scoped keyboard arbitration modeled after VS Code
- * `ContextKeyService`, Blender Area/Region scoping, Figma Focus Scopes, and
+ * `ContextKeyService`, area/region scoping, focus scopes, and
  * Fusion 360 Escape-to-Canvas:
  *
  * - Layer 0: Native & ARIA Control Gate (`text-input` / `control`) + Escape-in-input
@@ -349,7 +349,7 @@ export function arbitrateStudioKeyEvent(
 
   // Layer 0: Native & ARIA Control Gate.
   if (widget === 'text-input') {
-    // Fusion/Figma Escape-to-Canvas: first Escape inside a text/number input blurs
+    // Escape-to-Canvas: first Escape inside a text/number input blurs
     // and returns focus to viewport WITHOUT cancelling active command or clearing selection.
     if (event.key === 'Escape' && !isInlineDimensionEditorTarget(target)) {
       return { action: 'blur-to-viewport', target: target as HTMLElement };

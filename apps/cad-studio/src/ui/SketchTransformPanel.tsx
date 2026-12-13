@@ -14,7 +14,7 @@ import {
   getSketchShapes,
   type AlignMode,
   type DistributeAxis,
-} from '../sketch/figma2dTransform';
+} from '../sketch/sketch2dTransform';
 import {
   applyPolygonAllCornerRadius,
   applyRectCornerRadius,
@@ -23,7 +23,7 @@ import {
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
-export interface FigmaSketchTransformPanelProps {
+export interface SketchTransformPanelProps {
   readonly sketch: SketchState;
   readonly selectedShapeIndices: readonly number[];
   readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null) => void;
@@ -96,17 +96,17 @@ const SHAPE_KIND_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
 });
 
 /**
- * Figma-style Right Inspector Transform + Align & Distribute + Corner R Panel (#103, #117).
+ * Right Inspector 2D Transform + Align & Distribute + Corner R Panel (#103, #117).
  * Progressive disclosure: Transform shows for >= 1 selected shape; Align & Distribute
  * shows automatically when >= 2 shapes are selected (Distribute enabled for >= 3).
  */
-export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel({
+export const SketchTransformPanel = memo(function SketchTransformPanel({
   sketch,
   selectedShapeIndices,
   onUpdateSketch,
   onChangeSelection,
   onNotify,
-}: FigmaSketchTransformPanelProps) {
+}: SketchTransformPanelProps) {
   const t = useStudioT();
   const shapes = getSketchShapes(sketch);
   const validIndices = selectedShapeIndices.filter(i => i >= 0 && i < shapes.length);
@@ -208,8 +208,8 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
   return (
     <section
       className="card props mb-2 flex flex-col gap-2"
-      aria-label="Figma 2D Transform and Alignment"
-      data-figma-transform-panel="true"
+      aria-label="2D Sketch Transform and Alignment"
+      data-sketch-transform-panel="true"
     >
       <div className="card-title flex items-center justify-between gap-2">
         <span>{t('sketch.transform.title')}</span>
@@ -221,7 +221,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
       {validIndices.length >= 2 && (
         <div
           className="flex flex-col gap-1 border-b border-border/60 pb-2"
-          data-figma-align-bar="true"
+          data-sketch-align-bar="true"
         >
           <span className="text-[10px] font-medium text-muted-foreground">{t('sketch.transform.alignDistribute')}</span>
           <div className="grid grid-cols-6 gap-1">
@@ -234,7 +234,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
                 className="h-6 px-0 text-xs"
                 aria-label={action.label}
                 title={action.label}
-                data-figma-align={action.id}
+                data-sketch-align={action.id}
                 onClick={() => handleAlign(action.id)}
               >
                 {action.glyph}
@@ -248,7 +248,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
               variant="outline"
               className="h-6 text-[10.5px]"
               disabled={validIndices.length < 3}
-              data-figma-distribute="horizontal"
+              data-sketch-distribute="horizontal"
               onClick={() => handleDistribute('horizontal')}
             >
               {t('sketch.transform.distributeH')}
@@ -259,7 +259,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
               variant="outline"
               className="h-6 text-[10.5px]"
               disabled={validIndices.length < 3}
-              data-figma-distribute="vertical"
+              data-sketch-distribute="vertical"
               onClick={() => handleDistribute('vertical')}
             >
               {t('sketch.transform.distributeV')}
@@ -336,7 +336,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
             className="h-6 px-1 text-[10.5px]"
             aria-label="Flip Horizontal (Shift+H)"
             title="Flip Horizontal (⇧H)"
-            data-figma-flip="horizontal"
+            data-sketch-flip="horizontal"
             onClick={() => handleFlip('horizontal')}
           >
             {t('sketch.transform.flipH')}
@@ -348,7 +348,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
             className="h-6 px-1 text-[10.5px]"
             aria-label="Flip Vertical (Shift+V)"
             title="Flip Vertical (⇧V)"
-            data-figma-flip="vertical"
+            data-sketch-flip="vertical"
             onClick={() => handleFlip('vertical')}
           >
             {t('sketch.transform.flipV')}
@@ -360,7 +360,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
             className="h-6 px-1 text-[10.5px]"
             aria-label="Duplicate selection (Cmd+D)"
             title="Duplicate (⌘D)"
-            data-figma-duplicate="true"
+            data-sketch-duplicate="true"
             onClick={handleDuplicate}
           >
             {t('sketch.transform.dup')}

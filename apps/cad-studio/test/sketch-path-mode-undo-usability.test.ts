@@ -18,7 +18,7 @@ import {
   rotateSelectedShapes,
   scaleSelectedShapes,
   translateSelectedShapes,
-} from '../src/sketch/figma2dTransform';
+} from '../src/sketch/sketch2dTransform';
 import { collectActiveCanvasCornerHandles } from '../src/sketch/canvasVectorNetwork';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
@@ -376,7 +376,7 @@ test('Path Edit Mode banner, Circle path edit, 2D Context Menu, and toast-stack 
   assert.match(overlaySrc, /data-path-edit-done="true"/);
   assert.match(overlaySrc, /data-circle-path-edit="true"/);
   assert.match(overlaySrc, /data-sketch-context-menu="true"/);
-  assert.match(overlaySrc, /data-figma-smart-guide/);
+  assert.match(overlaySrc, /data-smart-guide/);
   assert.match(overlaySrc, /onDoubleClick=\{handleSvgDoubleClick\}/);
 
   const cssSrc = fs.readFileSync(path.resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');

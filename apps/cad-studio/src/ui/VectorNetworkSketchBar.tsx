@@ -48,7 +48,7 @@ function isTextInputTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Figma-style Vector Network Sketch & 2D Boolean Toolbar (#65):
+ * Vector Network 2D Sketch & 2D Boolean Toolbar (#65):
  * - Paint Bucket Region Toggle (`B`), Shift+Click dissolved internal walls, Direct Region Actions (`E`/`O`/`M`)
  * - Live Non-Destructive 2D Sketch Booleans (`Union` / `Subtract` / `Intersect` / `Exclude`) + 1-click `Flatten`
  * - Direct Bend (`⌘+Drag` Arc / `⌥+⌘+Drag` Cubic Bézier), Per-Vertex Corner Radius, Mid-Edge Split & Heal-Delete (`⇧+Del`)

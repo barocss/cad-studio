@@ -60,8 +60,8 @@ import {
   type SmartAlignmentGuide,
   type StepRepeatDelta,
   type TransformHandleId,
-} from '../sketch/figma2dTransform';
-import type { FloatingConstraintAction } from '../sketch/figmaSketchUi3';
+} from '../sketch/sketch2dTransform';
+import type { FloatingConstraintAction } from '../sketch/sketchToolDockModel';
 import {
   applyInstantPostDrawSize,
   applyRectCornerRadius,
@@ -73,7 +73,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { FigmaSketchDock } from './FigmaSketchDock';
+import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
   readonly sketch: SketchState;
@@ -297,7 +297,7 @@ function segmentToProjectedPath(
 }
 
 /**
- * Camera-Projected Unified Vector Network Overlay + Bottom-Center 7-Slot Figma UI3 Dock (#83, #89, #90, #93, #94, #95, #101).
+ * Camera-Projected Unified Vector Network Overlay + Bottom-Center 7-Slot 2D Sketch Tool Dock (#83, #89, #90, #93, #94, #95, #101).
  */
 export function CanvasVectorNetworkOverlay({
   sketch,
@@ -399,7 +399,7 @@ export function CanvasVectorNetworkOverlay({
     };
   }, [contextMenu]);
 
-  // Track Alt key for Figma Red-Line hover distance guides (#103)
+  // Track Alt key for Option-Hover Red-Line distance guides (#103)
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => { if (e.key === 'Alt') setAltHeld(true); };
     const onUp = (e: KeyboardEvent) => { if (e.key === 'Alt') setAltHeld(false); };
@@ -912,7 +912,7 @@ export function CanvasVectorNetworkOverlay({
     return all.filter(h => segIds.has(h.segmentId));
   }, [isPathEditing, network, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
 
-  // Figma Smart Alignment & Tangent Inference Guides (#95)
+  // Smart Alignment & Tangent Inference Guides (#95)
   const smartGuidesResult = useMemo(() => {
     if (!hoverWorld || isDragging || (activeMode !== 'pen' && activeMode !== 'select')) {
       return { snappedPoint: hoverWorld, guides: [] as readonly PenSmartGuide[] };
@@ -1042,7 +1042,7 @@ export function CanvasVectorNetworkOverlay({
   const handleSvgPointerDown = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (spacePanActive) return;
-      // Right-click in 2D Sketch Select mode suppresses 3D Orbit and opens Figma Context Menu (#108)
+      // Right-click in 2D Sketch Select mode suppresses 3D Orbit and opens 2D Sketch Context Menu (#108)
       if (event.button === 2 && isSelectDirect) {
         event.preventDefault();
         event.stopPropagation();
@@ -1125,7 +1125,7 @@ export function CanvasVectorNetworkOverlay({
         return;
       }
 
-      // Universal Figma Select (V): Click any shape (fill or stroke) to select & drag-move, Shift+Click multi-select, or Marquee on empty canvas (#103, #108)
+      // Universal 2D Select (V): Click any shape (fill or stroke) to select & drag-move, Shift+Click multi-select, or Marquee on empty canvas (#103, #108)
       if (isSelectDirect) {
         event.stopPropagation();
         if (isPathEditing) {
@@ -1398,7 +1398,7 @@ export function CanvasVectorNetworkOverlay({
           onChangeSelectedShapes(movingIndices);
           onNotify?.(`Alt+Drag duplicated ${movingIndices.length} shape${movingIndices.length === 1 ? '' : 's'}`);
         }
-        // Figma Inter-Shape Smart Alignment Snap Guides during Move (#108; ⌘ suppresses snap)
+        // Inter-Shape Smart Alignment Snap Guides during Move (#108; ⌘ suppresses snap)
         const baseMovingBox = computeSelectionBounds(baseShapes, movingIndices);
         let dx = rawDx;
         let dy = rawDy;
@@ -1692,7 +1692,7 @@ export function CanvasVectorNetworkOverlay({
             );
           })()}
 
-          {/* Figma Smart Alignment & Tangent Inference Guides (#95) */}
+          {/* Smart Alignment & Tangent Inference Guides (#95) */}
           {!spacePanActive && smartGuidesResult.guides.map((g, idx) => {
             const [x0, y0] = project(g.from);
             const [x1, y1] = project(g.to);
@@ -2208,7 +2208,7 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Figma Blue Marquee Multi-Select Box (#103) */}
+          {/* Marquee Multi-Select Box (#103) */}
           {marqueeRect && (() => {
             const p0 = project(marqueeRect.a);
             const p1 = project(marqueeRect.b);
@@ -2226,12 +2226,12 @@ export function CanvasVectorNetworkOverlay({
                 stroke="#3b82f6"
                 strokeWidth="1.25"
                 className="pointer-events-none"
-                data-figma-marquee="true"
+                data-sketch-marquee="true"
               />
             );
           })()}
 
-          {/* Figma Alt-Hover Red-Line Distance Guides (#103) */}
+          {/* Option-Hover Red-Line Distance Guides (#103) */}
           {redlineGuides.map((g, idx) => {
             const p0 = project(g.from);
             const p1 = project(g.to);
@@ -2239,7 +2239,7 @@ export function CanvasVectorNetworkOverlay({
             const my = (p0[1] + p1[1]) * 0.5;
             const pillW = Math.max(54, g.label.length * 7.2 + 12);
             return (
-              <g key={`redline-${g.kind}-${idx}`} className="pointer-events-none" data-figma-redline={g.kind}>
+              <g key={`redline-${g.kind}-${idx}`} className="pointer-events-none" data-sketch-redline={g.kind}>
                 <line
                   x1={p0[0]}
                   y1={p0[1]}
@@ -2259,13 +2259,13 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Figma Inter-Shape Move/Resize Smart Alignment Snap Guides (#108) */}
+          {/* Inter-Shape Move/Resize Smart Alignment Snap Guides (#108) */}
           {dragSnapGuides.map((g, idx) => {
             const p0 = project(g.from);
             const p1 = project(g.to);
             if (![p0[0], p0[1], p1[0], p1[1]].every(Number.isFinite)) return null;
             return (
-              <g key={`snap-guide-${g.axis}-${idx}`} className="pointer-events-none" data-figma-smart-guide={g.axis}>
+              <g key={`snap-guide-${g.axis}-${idx}`} className="pointer-events-none" data-smart-guide={g.axis}>
                 <line
                   x1={p0[0]}
                   y1={p0[1]}
@@ -2281,7 +2281,7 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Figma 8-Handle Transform Bounding Box + Top-Center Rotation Knob + W×H / Ø Badge — Object Mode ONLY (#103, #108) */}
+          {/* 8-Handle 2D Transform Bounding Box + Top-Center Rotation Knob + W×H / Ø Badge — Object Mode ONLY (#103, #108) */}
           {isSelectDirect && !isPathEditing && selectionBounds && validSelectedIndices.length > 0 && (() => {
             const b = selectionBounds;
             const nw = project([b.minX, b.maxY]);
@@ -2320,7 +2320,7 @@ export function CanvasVectorNetworkOverlay({
             ];
 
             return (
-              <g data-figma-transform-box="true" data-selected-count={String(validSelectedIndices.length)}>
+              <g data-transform-box="true" data-selected-count={String(validSelectedIndices.length)}>
                 <polygon
                   points={`${nw[0].toFixed(1)},${nw[1].toFixed(1)} ${ne[0].toFixed(1)},${ne[1].toFixed(1)} ${se[0].toFixed(1)},${se[1].toFixed(1)} ${sw[0].toFixed(1)},${sw[1].toFixed(1)}`}
                   fill="rgba(59, 130, 246, 0.06)"
@@ -2346,7 +2346,7 @@ export function CanvasVectorNetworkOverlay({
                   stroke="#3b82f6"
                   strokeWidth="1.75"
                   className="pointer-events-auto cursor-grab"
-                  data-figma-rotate-handle="true"
+                  data-rotate-handle="true"
                   onPointerDown={ev => {
                     if (ev.button !== 0 || spacePanActive) return;
                     ev.stopPropagation();
@@ -2379,7 +2379,7 @@ export function CanvasVectorNetworkOverlay({
                     stroke="#3b82f6"
                     strokeWidth="1.5"
                     className={`pointer-events-auto ${TRANSFORM_HANDLE_CURSOR[h.id]}`}
-                    data-figma-handle={h.id}
+                    data-transform-handle={h.id}
                     onPointerDown={ev => {
                       if (ev.button !== 0 || spacePanActive) return;
                       ev.stopPropagation();
@@ -2445,8 +2445,8 @@ export function CanvasVectorNetworkOverlay({
                     );
                   });
                 })()}
-                {/* Live Figma Blue W × H / Ø / ∠ Badge */}
-                <g className="pointer-events-none" data-figma-dim-badge="true">
+                {/* Live Cobalt W × H / Ø / ∠ Badge */}
+                <g className="pointer-events-none" data-sketch-dim-badge="true">
                   <rect
                     x={badgeX - badgeW * 0.5}
                     y={badgeY - 9}
@@ -2618,7 +2618,7 @@ export function CanvasVectorNetworkOverlay({
         </div>
       )}
 
-      {/* 2D Sketch Right-Click Context Menu — Figma-style, suppresses 3D Orbit (#108, #117 KO/EN) */}
+      {/* 2D Sketch Right-Click Context Menu — Vector 2D style, suppresses 3D Orbit (#108, #117 KO/EN) */}
       {contextMenu && (
         <div
           role="menu"
@@ -2742,8 +2742,8 @@ export function CanvasVectorNetworkOverlay({
         </div>
       )}
 
-      {/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #101, #117) */}
-      <FigmaSketchDock
+      {/* Bottom-Center 7-Slot 2D Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #101, #117) */}
+      <SketchToolDock
         sketch={sketch}
         activeCanvasMode={activeMode}
         snapStep={snapStep}

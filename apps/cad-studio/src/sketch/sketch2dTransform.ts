@@ -1,7 +1,7 @@
 import { arcOf, evaluateEquationCurveShape, textShapePreviewOutlines, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 
 /**
- * Pure Figma-Grade 2D Direct-Manipulation Engine for Sketch Mode (Issue #103).
+ * Pure 2D Sketch Direct-Manipulation Engine for Sketch Mode (Issue #103).
  *
  * Supports ALL native `SketchShape` variants (`circle`, `rectangle`, `polygon`,
  * `slot`, `bezier`, `equation-curve`, `text`) while preserving exact analytic CAD
@@ -611,7 +611,7 @@ export function translateSelectedShapes(
 }
 
 /**
- * Compute the new bounding box during an 8-handle Figma resize drag,
+ * Compute the new bounding box during an 8-handle 2D resize drag,
  * supporting `Shift` (aspect-ratio lock) and `Alt` (symmetric scale from center).
  */
 export function computeScaledBox(
@@ -936,7 +936,7 @@ export function cloneSelectedShapes(
   return { shapes: next, newIndices };
 }
 
-/** Clone selected shapes and apply a saved Figma Step-and-Repeat delta (`⌘D`). */
+/** Clone selected shapes and apply a saved Step-and-Repeat delta (`⌘D`). */
 export function duplicateStepRepeatShapes(
   shapes: readonly SketchShape[],
   selectedIndices: readonly number[],
@@ -984,7 +984,7 @@ export function deleteSelectedShapes(
   return shapes.filter((_, i) => !selSet.has(i));
 }
 
-/** Align `>= 2` selected shapes along 6 Figma alignment axes. */
+/** Align `>= 2` selected shapes along 6 2D alignment axes. */
 export function alignSelectedShapes(
   shapes: readonly SketchShape[],
   selectedIndices: readonly number[],
@@ -1111,7 +1111,7 @@ export function applyNumericBoxTransform(
 }
 
 /**
- * Compute Figma-style `Alt` hover Red-Line Distance Guides between a selected bounding box
+ * Compute Option-hover Red-Line Distance Guides between a selected bounding box
  * and a hovered target bounding box (or sketch origin `[0, 0]`).
  */
 export function computeAltRedlineGuides(
@@ -1201,7 +1201,7 @@ export function computeAltRedlineGuides(
 }
 
 /**
- * Compute Figma-style inter-shape Smart Alignment Snap Guides during Move or Resize (`Select V`, #108).
+ * Compute Inter-shape Smart Alignment Snap Guides during Move or Resize (`Select V`, #108).
  * Snaps Left / Center-X / Right and Top / Center-Y / Bottom against all non-selected shapes
  * plus sketch origin (`X = 0`, `Y = 0`) within `tolMm`. Holding `⌘` (`suppress: true`) disables snap.
  */
@@ -1334,7 +1334,7 @@ export function computeSmartAlignmentSnap(
   return { dx, dy, snappedBox, guides };
 }
 
-/** Crisp Figma blue dimension badge label (`Ø 32.0 mm`, `W × H mm`, or `∠ 45.0°`). */
+/** Crisp cobalt dimension badge label (`Ø 32.0 mm`, `W × H mm`, or `∠ 45.0°`). */
 export function formatSelectionDimensionLabel(
   shapes: readonly SketchShape[],
   selectedIndices: readonly number[],

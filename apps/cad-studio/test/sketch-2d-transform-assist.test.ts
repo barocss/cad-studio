@@ -20,7 +20,7 @@ import {
   selectShapesInMarquee,
   snapRotationAngleDeg,
   translateSelectedShapes,
-} from '../src/sketch/figma2dTransform';
+} from '../src/sketch/sketch2dTransform';
 import {
   createEmptyCanvasVectorNetwork,
   penEndChain,

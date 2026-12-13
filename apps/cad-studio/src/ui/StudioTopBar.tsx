@@ -145,7 +145,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       </div>
     )}
     {sketching && (
-      <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus data-figma-sketch-topbar="true">
+      <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus data-sketch-focus-topbar="true">
         {workspace.onToggleTreePeek && (
           <Button
             variant={workspace.treePeekOpen ? 'secondary' : 'ghost'}

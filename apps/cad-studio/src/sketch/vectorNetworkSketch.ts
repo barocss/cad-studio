@@ -862,7 +862,7 @@ export function bendSegmentToCubicBezier(
 // ---------------------------------------------------------------------------
 
 /**
- * Compute Figma-style inner circular corner-radius handles for 1+ selected polygon vertices.
+ * Compute Inner circular corner-radius handles for 1+ selected polygon vertices.
  */
 function rotateVec2(x: number, y: number, rad: number): P2 {
   const c = Math.cos(rad);
@@ -871,7 +871,7 @@ function rotateVec2(x: number, y: number, rad: number): P2 {
 }
 
 /**
- * Compute Figma-style inner circular corner-radius handles for 1+ selected polygon vertices,
+ * Compute Inner circular corner-radius handles for 1+ selected polygon vertices,
  * including vertices adjacent to circular Arcs (bulge != 0) using exact curve tangents (Issue #72 Bug #4).
  */
 export function computeVertexCornerHandles(
