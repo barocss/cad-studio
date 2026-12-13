@@ -11,10 +11,8 @@ import {
   dragBezierTangentHandle,
   evaluateCanvasPaintBucketHover,
   exportVectorNetworkToSketchShapes,
-  findClosestPointOnNetworkSegment,
   getPenRubberBandPreview,
   getVisibleTangentHandles,
-  healDeleteVectorNetworkSegment,
   isVertexDoubleTap,
   moveVectorNetworkVertex,
   parseInlineDimensionFormula,
@@ -22,7 +20,6 @@ import {
   penEndChain,
   penPlaceVertexWithSymmetry,
   resolveCmdSegmentGesture,
-  splitVectorNetworkSegmentAtT,
   toggleSelectionId,
   toggleVertexSmoothSharp,
   unifySketchVectorNetwork,
@@ -32,8 +29,22 @@ import {
   type CanvasVectorTool,
   type PenSmartGuide,
   type SymmetryAxis,
+  type TangentSymmetryMode,
   type VertexTapSample,
 } from '../sketch/canvasVectorNetwork';
+import {
+  altClickBucketDissolveWall,
+  deleteAndHealNetworkVertices,
+  findExactClosestPointOnSegment,
+  findMidPathInsertTarget,
+  findOpenEndpointWeldTarget,
+  healDeleteSegmentWithRegionRetention,
+  insertMidPathVertexOnSegment,
+  joinVectorNetworkSelection,
+  setVertexTangentSymmetry,
+  weldOpenEndpoints,
+  type OpenEndpointWeldTarget,
+} from '../sketch/sketchVectorWaveA';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import {
   activateSelectedShapeInSketch,
@@ -351,6 +362,9 @@ export function CanvasVectorNetworkOverlay({
   const [pathEditTarget, setPathEditTarget] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
   const [dragSnapGuides, setDragSnapGuides] = useState<readonly SmartAlignmentGuide[]>([]);
+  const [weldPreview, setWeldPreview] = useState<OpenEndpointWeldTarget | null>(null);
+  const weldPreviewRef = useRef<OpenEndpointWeldTarget | null>(null);
+  weldPreviewRef.current = weldPreview;
   const svgRef = useRef<SVGSVGElement | null>(null);
   const networkRef = useRef(network);
   networkRef.current = network;
@@ -642,6 +656,67 @@ export function CanvasVectorNetworkOverlay({
     onNotify?.('Toggled construction geometry');
   }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, validSelectedIndices]);
 
+  const handleJoinSelection = useCallback(
+    (smooth = false) => {
+      const res = joinVectorNetworkSelection(networkRef.current, { smooth });
+      if (!res.ok) {
+        onNotify?.('Join Paths', res.reason);
+        return;
+      }
+      networkRef.current = res.next;
+      setNetwork(res.next);
+      commitNetworkToSketch(res.next);
+      onNotify?.(
+        res.joinedKind === 'weld'
+          ? 'Welded open endpoints'
+          : smooth
+            ? 'Smooth-joined open paths'
+            : 'Joined open paths',
+        res.joinedKind === 'cubic-bezier' ? 'Smooth G1 Cubic Bézier bridge' : undefined,
+      );
+    },
+    [commitNetworkToSketch, onNotify],
+  );
+
+  const handleHealDeleteSelectedVertices = useCallback(() => {
+    const selVerts = networkRef.current.selectedVertexIds;
+    if (selVerts.length === 0) return false;
+    const res = deleteAndHealNetworkVertices(networkRef.current, selVerts);
+    if (!res.ok) {
+      onNotify?.('Delete & Heal Vertex', res.reason);
+      return false;
+    }
+    networkRef.current = res.next;
+    setNetwork(res.next);
+    commitNetworkToSketch(res.next);
+    onNotify?.(`Heal-deleted ${res.healedCount} vertex${res.healedCount === 1 ? '' : 'es'}`, 'Continuous curve preserved');
+    return true;
+  }, [commitNetworkToSketch, onNotify]);
+
+  const handleSetSelectedVertexTangentMode = useCallback(
+    (mode: TangentSymmetryMode) => {
+      const vid = networkRef.current.selectedVertexIds[0];
+      if (!vid) return;
+      const nextNet = setVertexTangentSymmetry(networkRef.current, vid, mode);
+      networkRef.current = nextNet;
+      setNetwork(nextNet);
+      commitNetworkToSketch(nextNet);
+    },
+    [commitNetworkToSketch],
+  );
+
+  // Sync 3-Mode Tangent Handle Mirroring from Right Inspector Vertex Panel (#118)
+  useEffect(() => {
+    const onSetTangent = (event: Event) => {
+      const mode = (event as CustomEvent<{ mode?: TangentSymmetryMode }>).detail?.mode;
+      if (mode === 'independent' || mode === 'angle' || mode === 'mirror') {
+        handleSetSelectedVertexTangentMode(mode);
+      }
+    };
+    window.addEventListener('barocss:sketch-set-tangent-symmetry', onSetTangent);
+    return () => window.removeEventListener('barocss:sketch-set-tangent-symmetry', onSetTangent);
+  }, [handleSetSelectedVertexTangentMode]);
+
   const handleDeleteSelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;
     const remaining = deleteSelectedShapes(shapes, validSelectedIndices);
@@ -686,6 +761,14 @@ export function CanvasVectorNetworkOverlay({
           }
           return;
         }
+      }
+
+      // ⌘J / Ctrl+J — Join Selection (or Shift+⌘J for Smooth Join — #118)
+      if (mod && !event.altKey && lower === 'j') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleJoinSelection(event.shiftKey);
+        return;
       }
 
       // ⌘C / ⌘V / ⌘D — Copy, Paste, and Step-and-Repeat Duplicate (#103, #108)
@@ -772,20 +855,33 @@ export function CanvasVectorNetworkOverlay({
       }
       if ((event.key === 'Delete' || event.key === 'Backspace') && isSelectDirect) {
         if (isPathEditing) {
+          // Shift+Backspace / Shift+Delete on selected interior vertices -> Delete & Heal Vertex (#118)
+          if (event.shiftKey && networkRef.current.selectedVertexIds.length > 0) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            handleHealDeleteSelectedVertices();
+            return;
+          }
           const selSegId = networkRef.current.selectedSegmentIds[0];
           if (selSegId) {
             event.preventDefault();
             event.stopImmediatePropagation();
-            const res = healDeleteVectorNetworkSegment(networkRef.current, selSegId, event.shiftKey);
+            const res = healDeleteSegmentWithRegionRetention(latestSketchRef.current, networkRef.current, selSegId, event.shiftKey);
             if (res.ok) {
-              networkRef.current = res.next;
-              setNetwork(res.next);
-              commitNetworkToSketch(res.next);
+              networkRef.current = res.nextNet;
+              setNetwork(res.nextNet);
+              selfCommitRef.current = true;
+              onUpdateSketch(() => {
+                latestSketchRef.current = res.nextSketch;
+                return res.nextSketch;
+              });
               onNotify?.(
                 event.shiftKey ? 'Raw cut segment' : 'Heal-deleted interior wall',
-                res.healedVertices.length > 0
-                  ? `Merged ${res.healedVertices.length} seam vertex`
-                  : 'Outer boundary preserved',
+                res.retainedRegionIds.length > 0
+                  ? `Merged active region preserved (${res.retainedRegionIds.length})`
+                  : res.healedVertices.length > 0
+                    ? `Merged ${res.healedVertices.length} seam vertex`
+                    : 'Outer boundary preserved',
               );
             }
             return;
@@ -1056,6 +1152,23 @@ export function CanvasVectorNetworkOverlay({
 
       if (activeMode === 'paint-bucket') {
         event.stopPropagation();
+        // Quick Alt+Click dissolves any interior dividing wall & widens filled region in 1 click (#118)
+        if (event.altKey) {
+          const dissolved = altClickBucketDissolveWall(latestSketchRef.current, networkRef.current, pt, snapTolMm);
+          if (dissolved.ok) {
+            networkRef.current = dissolved.nextNet;
+            setNetwork(dissolved.nextNet);
+            selfCommitRef.current = true;
+            onUpdateSketch(() => {
+              latestSketchRef.current = dissolved.nextSketch;
+              return dissolved.nextSketch;
+            });
+            onNotify?.('Dissolved dividing wall', 'Active fill region widened');
+          } else {
+            onNotify?.('Alt+Click on a wall', dissolved.reason);
+          }
+          return;
+        }
         const toggled = clickCanvasPaintBucket(sketch, pt, event.shiftKey);
         if (toggled) {
           onUpdateSketch(() => toggled.next);
@@ -1073,27 +1186,17 @@ export function CanvasVectorNetworkOverlay({
           ? pt
           : computePenSmartGuides(networkRef.current, pt, networkRef.current.activeVertexId, snapTolMm * 0.6, false).snappedPoint;
 
-        // Check if clicking on an existing Cubic Bézier or Arc midpoint to insert an exact split vertex (#101)
-        const nearVertex = networkRef.current.vertices.some(
-          v => Math.hypot(v.x - guidedPt[0], v.y - guidedPt[1]) <= snapTolMm,
-        );
-        if (!nearVertex && networkRef.current.activeVertexId === null) {
-          for (const seg of networkRef.current.segments) {
-            if (seg.kind === 'line') continue;
-            const hit = findClosestPointOnNetworkSegment(networkRef.current, seg, guidedPt);
-            if (hit && hit.dist <= snapTolMm && hit.t > 0.06 && hit.t < 0.94) {
-              const split = splitVectorNetworkSegmentAtT(networkRef.current, seg.id, hit.t);
-              if (split.ok) {
-                const nextNet: CanvasVectorNetwork = {
-                  ...split.next,
-                  activeVertexId: split.insertedVertexId,
-                };
-                networkRef.current = nextNet;
-                setNetwork(nextNet);
-                commitNetworkToSketch(nextNet);
-                onNotify?.('Inserted curve vertex', `Exact ${seg.kind === 'cubic-bezier' ? 'De Casteljau' : 'Arc'} split`);
-                return;
-              }
+        // Effortless Mid-Path Point Insertion on ANY Segment (line, arc, cubic-bezier — #118)
+        if (networkRef.current.activeVertexId === null) {
+          const insertHit = findMidPathInsertTarget(networkRef.current, guidedPt, snapTolMm);
+          if (insertHit) {
+            const split = insertMidPathVertexOnSegment(networkRef.current, insertHit.segmentId, insertHit.t);
+            if (split.ok) {
+              networkRef.current = split.next;
+              setNetwork(split.next);
+              commitNetworkToSketch(split.next);
+              onNotify?.('Inserted path point', `Exact ${insertHit.segmentKind} split`);
+              return;
             }
           }
         }
@@ -1270,9 +1373,15 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'vertex') {
-        const guidedPt = event.metaKey
-          ? pt
-          : computePenSmartGuides(networkRef.current, pt, drag.vertexId, snapTolMm * 0.5, false).snappedPoint;
+        const weldHit = event.metaKey
+          ? null
+          : findOpenEndpointWeldTarget(networkRef.current, drag.vertexId, pt, snapTolMm);
+        setWeldPreview(weldHit);
+        const guidedPt = weldHit
+          ? weldHit.point
+          : event.metaKey
+            ? pt
+            : computePenSmartGuides(networkRef.current, pt, drag.vertexId, snapTolMm * 0.5, false).snappedPoint;
         const nextNet = moveVectorNetworkVertex(networkRef.current, drag.vertexId, guidedPt);
         networkRef.current = nextNet;
         setNetwork(nextNet);
@@ -1514,19 +1623,36 @@ export function CanvasVectorNetworkOverlay({
         ) {
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'cmd-segment') {
-          // Released with < 4px movement -> true ⌘+Click exact curve split (#113 / 4.4)
+          // Released with < 4px movement -> true ⌘+Click exact mid-path split on ANY segment (#113 / #118)
           const seg = networkRef.current.segments.find(s => s.id === drag.segmentId);
           if (seg) {
-            const hit = findClosestPointOnNetworkSegment(networkRef.current, seg, drag.startWorld);
+            const hit = findExactClosestPointOnSegment(networkRef.current, seg, drag.startWorld);
             if (hit && hit.t > 0.05 && hit.t < 0.95) {
-              const split = splitVectorNetworkSegmentAtT(networkRef.current, seg.id, hit.t);
+              const split = insertMidPathVertexOnSegment(networkRef.current, seg.id, hit.t);
               if (split.ok) {
                 networkRef.current = split.next;
                 setNetwork(split.next);
                 commitNetworkToSketch(split.next);
-                onNotify?.('Inserted vertex on curve', `Exact ${seg.kind} split`);
+                onNotify?.('Inserted vertex on path', `Exact ${seg.kind} split`);
               }
             }
+          }
+        } else if (drag.kind === 'vertex') {
+          // Open-endpoint drag Auto-Weld into 1 shared vertex on pointerUp (#118)
+          const pendingWeld = weldPreviewRef.current;
+          setWeldPreview(null);
+          if (pendingWeld) {
+            const welded = weldOpenEndpoints(networkRef.current, drag.vertexId, pendingWeld.targetVertexId);
+            if (welded.ok) {
+              networkRef.current = welded.next;
+              setNetwork(welded.next);
+              commitNetworkToSketch(welded.next, true);
+              if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+              onNotify?.('Auto-welded open endpoints', 'Closed into 1 shared vertex');
+            }
+          } else {
+            commitNetworkToSketch(networkRef.current, true);
+            if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
           }
         } else if (drag.kind === 'marquee') {
           setMarqueeRect(null);
@@ -1536,6 +1662,7 @@ export function CanvasVectorNetworkOverlay({
         }
         dragStartSketchRef.current = null;
         dragStateRef.current = null;
+        setWeldPreview(null);
         setDragSnapGuides([]);
         setBendFeedback(null);
         setCornerReadout(null);
@@ -1595,6 +1722,27 @@ export function CanvasVectorNetworkOverlay({
       : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
   const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
+  // Live Hover `+` Preview Dot for effortless mid-path point insertion on ANY segment (#118)
+  const midPathInsertPreview = useMemo(() => {
+    if (isDragging || spacePanActive || !hoverWorld) return null;
+    if (activeMode === 'pen' && network.activeVertexId === null) {
+      return findMidPathInsertTarget(network, hoverWorld, snapTolMm);
+    }
+    if (isPathEditing && !pathEditCircle && !pathEditSlot) {
+      return findMidPathInsertTarget(network, hoverWorld, snapTolMm, pathEditVisibleSegments);
+    }
+    return null;
+  }, [activeMode, hoverWorld, isDragging, isPathEditing, network, pathEditCircle, pathEditSlot, pathEditVisibleSegments, snapTolMm, spacePanActive]);
+  const activePathVertex = useMemo(() => {
+    if (!isPathEditing || network.selectedVertexIds.length !== 1) return null;
+    const vid = network.selectedVertexIds[0];
+    const vert = network.vertices.find(v => v.id === vid) ?? null;
+    if (!vert) return null;
+    const hasBezier = network.segments.some(
+      s => s.kind === 'cubic-bezier' && (s.startVertexId === vid || s.endVertexId === vid),
+    );
+    return hasBezier ? vert : null;
+  }, [isPathEditing, network]);
 
   return (
     <div
@@ -1612,13 +1760,32 @@ export function CanvasVectorNetworkOverlay({
         >
           <span className="inline-block h-2 w-2 rounded-full bg-sky-400" />
           <span className="font-medium text-foreground">{t('sketch.panel.editingPath')}</span>
-          <span className="text-[11px] text-muted-foreground">
-            {pathEditCircle
-              ? 'Drag cardinal nodes to deform · Esc exits'
-              : pathEditSlot
-                ? 'Drag slot endpoints or outer radius handle · Esc exits'
-                : 'Drag vertices · ⌘+Drag bends · Double-click vertex smooth/sharp'}
-          </span>
+          {activePathVertex ? (
+            <div className="flex items-center gap-1" data-path-edit-tangent-modes="true">
+              {(['independent', 'angle', 'mirror'] as const).map(mode => (
+                <Button
+                  key={mode}
+                  type="button"
+                  size="xs"
+                  variant={activePathVertex.tangentSymmetry === mode ? 'secondary' : 'ghost'}
+                  className="h-5 rounded-full px-2 text-[10.5px]"
+                  aria-pressed={activePathVertex.tangentSymmetry === mode}
+                  data-vertex-tangent-mode={mode}
+                  onClick={() => handleSetSelectedVertexTangentMode(mode)}
+                >
+                  {t(mode === 'independent' ? 'sketch.tangent.independent' : mode === 'angle' ? 'sketch.tangent.angle' : 'sketch.tangent.mirror')}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-[11px] text-muted-foreground">
+              {pathEditCircle
+                ? 'Drag cardinal nodes to deform · Esc exits'
+                : pathEditSlot
+                  ? 'Drag slot endpoints or outer radius handle · Esc exits'
+                  : 'Drag vertices · Double-click path to add point · ⌘+Drag bends'}
+            </span>
+          )}
           <Button
             type="button"
             size="xs"
@@ -1782,6 +1949,23 @@ export function CanvasVectorNetworkOverlay({
                   }
                   data-vn-segment={seg.id}
                   data-vn-segment-kind={seg.kind}
+                  onDoubleClick={e => {
+                    if (spacePanActive || !isPathEditing) return;
+                    const clickPt = unproject(e.clientX, e.clientY);
+                    if (!clickPt) return;
+                    const hit = findExactClosestPointOnSegment(networkRef.current, seg, clickPt);
+                    if (hit && hit.t > 0.05 && hit.t < 0.95) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const split = insertMidPathVertexOnSegment(networkRef.current, seg.id, hit.t);
+                      if (split.ok) {
+                        networkRef.current = split.next;
+                        setNetwork(split.next);
+                        commitNetworkToSketch(split.next);
+                        onNotify?.('Inserted vertex on path', `Exact ${seg.kind} split`);
+                      }
+                    }
+                  }}
                   onPointerDown={e => {
                     if (spacePanActive || e.button !== 0 || activeMode === 'pen') return;
                     if (isDimensionMode && va && vb) {
@@ -1847,6 +2031,48 @@ export function CanvasVectorNetworkOverlay({
               </g>
             );
           })}
+
+          {/* Live Hover `+` Preview Dot for Effortless Mid-Path Point Insertion on ANY Segment (#118) */}
+          {midPathInsertPreview && (() => {
+            const [ix, iy] = project(midPathInsertPreview.point);
+            if (!Number.isFinite(ix) || !Number.isFinite(iy)) return null;
+            return (
+              <g
+                className="pointer-events-none"
+                data-vn-insert-preview="true"
+                data-vn-insert-kind={midPathInsertPreview.segmentKind}
+              >
+                <circle cx={ix} cy={iy} r={7} fill="#0284c7" stroke="#ffffff" strokeWidth="1.75" />
+                <line x1={ix - 3.2} y1={iy} x2={ix + 3.2} y2={iy} stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
+                <line x1={ix} y1={iy - 3.2} x2={ix} y2={iy + 3.2} stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" />
+              </g>
+            );
+          })()}
+
+          {/* Glowing Emerald Open-Endpoint Auto-Weld Snap Ring (#118) */}
+          {weldPreview && (() => {
+            const [wx, wy] = project(weldPreview.point);
+            if (!Number.isFinite(wx) || !Number.isFinite(wy)) return null;
+            const weldLabel = t('sketch.vn.weldHint');
+            const pillW = Math.max(72, weldLabel.length * 7.2 + 16);
+            return (
+              <g className="pointer-events-none" data-vn-weld-ring="true">
+                <circle cx={wx} cy={wy} r={12} fill="rgba(16, 185, 129, 0.22)" stroke="#34d399" strokeWidth="1.75" />
+                <circle cx={wx} cy={wy} r={6.5} fill="none" stroke="#10b981" strokeWidth="2.25" />
+                <rect x={wx + 14} y={wy - 22} width={pillW} height={19} rx={5} fill="#059669" />
+                <text
+                  x={wx + 14 + pillW * 0.5}
+                  y={wy - 9}
+                  textAnchor="middle"
+                  fill="#ffffff"
+                  fontSize="10.5"
+                  fontWeight="600"
+                >
+                  {weldLabel}
+                </text>
+              </g>
+            );
+          })()}
 
           {/* Live Pen Rubber-Band Preview Line / Curve, Close-Loop Magnet Ring & Segment Length Pill (#117) */}
           {activeMode === 'pen' && penPreview && (() => {
@@ -2651,6 +2877,45 @@ export function CanvasVectorNetworkOverlay({
             role="menuitem"
             variant="ghost"
             size="xs"
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="join"
+            onClick={() => { setContextMenu(null); handleJoinSelection(false); }}
+          >
+            <span>{t('sketch.ctx.join')}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⌘J</span>
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
+            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            data-sketch-ctx-action="smooth-join"
+            onClick={() => { setContextMenu(null); handleJoinSelection(true); }}
+          >
+            <span>{t('sketch.ctx.smoothJoin')}</span>
+            <span className="font-mono text-[10px] text-muted-foreground">⇧⌘J</span>
+          </Button>
+          {isPathEditing && network.selectedVertexIds.length > 0 && (
+            <Button
+              type="button"
+              role="menuitem"
+              variant="ghost"
+              size="xs"
+              className="h-7 w-full justify-between px-2 text-xs font-normal"
+              data-sketch-ctx-action="heal-delete-vertex"
+              onClick={() => { setContextMenu(null); handleHealDeleteSelectedVertices(); }}
+            >
+              <span>{t('sketch.ctx.healDeleteVertex')}</span>
+              <span className="font-mono text-[10px] text-muted-foreground">⇧⌫</span>
+            </Button>
+          )}
+          <div className="my-0.5 h-px bg-border/60" />
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
             disabled={validSelectedIndices.length === 0}
             className="h-7 w-full justify-between px-2 text-xs font-normal"
             data-sketch-ctx-action="duplicate"
@@ -2761,6 +3026,7 @@ export function CanvasVectorNetworkOverlay({
         onClearProfile={onClearProfile}
         onCycleSnapStep={onCycleSnapStep}
         onFlatten={handleFlatten}
+        onJoinSelection={handleJoinSelection}
         onApplyFloatingConstraint={handleApplyFloatingConstraint}
       />
     </div>

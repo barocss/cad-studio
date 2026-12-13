@@ -20,8 +20,51 @@ import {
   applyRectCornerRadius,
   readShapeCornerRadius,
 } from '../sketch/sketchUxV2';
+import { flattenSketchBooleanGroup, type SketchBooleanOp } from '../sketch/vectorNetworkSketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
+
+const QUICK_BOOLEAN_OPS: readonly { readonly op: SketchBooleanOp; readonly labelKey: StudioI18nKey }[] = Object.freeze([
+  Object.freeze({ op: 'union', labelKey: 'sketch.booleans.union' }),
+  Object.freeze({ op: 'subtract', labelKey: 'sketch.booleans.subtract' }),
+  Object.freeze({ op: 'intersect', labelKey: 'sketch.booleans.intersect' }),
+  Object.freeze({ op: 'exclude', labelKey: 'sketch.booleans.exclude' }),
+]);
+
+function CompactBooleanIcon({ op }: { readonly op: SketchBooleanOp }) {
+  if (op === 'union') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
+        <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
+      </svg>
+    );
+  }
+  if (op === 'subtract') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.35" />
+        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2 1.5" />
+      </svg>
+    );
+  }
+  if (op === 'intersect') {
+    return (
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
+        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
+        <path d="M6.2 5.2 A4.1 4.1 0 0 0 9.5 10.1 L9.5 5.2 Z" fill="currentColor" fillOpacity="0.7" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="6.5" y="5.5" width="2.8" height="3.8" rx="0.6" fill="var(--bg, #0f172a)" />
+    </svg>
+  );
+}
 
 export interface SketchTransformPanelProps {
   readonly sketch: SketchState;
@@ -197,6 +240,24 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     if (appended.length > 0) onChangeSelection(appended);
   };
 
+  const handleQuickBoolean = (op: SketchBooleanOp) => {
+    if (validIndices.length < 2) return;
+    const res = flattenSketchBooleanGroup(sketch, {
+      id: `quick-${op}-${validIndices.join('-')}`,
+      op,
+      sourceIndices: validIndices,
+      active: true,
+    });
+    if (!res.ok) {
+      onNotify?.(t('sketch.booleans.title'), res.reason);
+      return;
+    }
+    onUpdateSketch(() => res.next);
+    const nextShapes = getSketchShapes(res.next);
+    if (nextShapes.length > 0) onChangeSelection([nextShapes.length - 1]);
+    onNotify?.(t('sketch.booleans.title'), `${t(`sketch.booleans.${op}` as StudioI18nKey)} (${res.flattenedCount})`);
+  };
+
   const commitAngle = () => {
     const deg = Number(angleDraft);
     setAngleDraft('0');
@@ -264,6 +325,23 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             >
               {t('sketch.transform.distributeV')}
             </Button>
+          </div>
+          <div className="grid grid-cols-4 gap-1 pt-1" data-transform-boolean-bar="true" role="group" aria-label={t('sketch.booleans.title')}>
+            {QUICK_BOOLEAN_OPS.map(({ op, labelKey }) => (
+              <Button
+                key={op}
+                type="button"
+                size="xs"
+                variant="outline"
+                className="h-7 rounded-md px-0"
+                title={t(labelKey)}
+                aria-label={t(labelKey)}
+                data-transform-boolean={op}
+                onClick={() => handleQuickBoolean(op)}
+              >
+                <CompactBooleanIcon op={op} />
+              </Button>
+            ))}
           </div>
         </div>
       )}

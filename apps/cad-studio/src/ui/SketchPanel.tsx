@@ -64,6 +64,20 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
+const SKETCH_CONSTRAINT_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+  Horizontal: 'sketch.constraints.horizontal',
+  Vertical: 'sketch.constraints.vertical',
+  Perpendicular: 'sketch.constraints.perpendicular',
+  Tangent: 'sketch.constraints.tangent',
+  'Equal radius': 'sketch.constraints.equalRadius',
+  Concentric: 'sketch.constraints.concentric',
+  Diameter: 'sketch.constraints.diameter',
+  Radius: 'sketch.constraints.radius',
+  Length: 'sketch.constraints.length',
+  Anchor: 'sketch.constraints.anchor',
+  Arc: 'sketch.constraints.arc',
+});
+
 const SKETCH_TOOL_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
   Select: 'sketch.tool.select',
   Rectangle: 'sketch.tool.rectangle',
@@ -516,11 +530,13 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
       ? profileSummary.profileLabel.replace(/^Open path/, t('sketch.profile.openPath'))
       : profileSummary.profileLabel.startsWith('Empty sketch')
         ? profileSummary.profileLabel.replace(/^Empty sketch/, t('sketch.profile.empty'))
-        : profileSummary.profileLabel;
+        : profileSummary.profileLabel.startsWith('Draw a profile')
+          ? profileSummary.profileLabel.replace(/^Draw a profile/, t('sketch.profile.drawPrompt'))
+          : profileSummary.profileLabel;
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [pointsOpen, setPointsOpen] = useState(false);
   const [vertexCornerRadiusText, setVertexCornerRadiusText] = useState('4');
-  const [vertexTangentMode, setVertexTangentMode] = useState<'corner' | 'mirrored' | 'asymmetric' | 'broken'>('mirrored');
+  const [vertexTangentMode, setVertexTangentMode] = useState<'independent' | 'angle' | 'mirror'>('mirror');
   const inspectorContext = useMemo(() => classifySketchInspectorContext(sketch), [sketch]);
   const validEdgeConstraints = useMemo(
     () => (inspectorContext.kind === 'edge' ? resolveValidConstraintsForSelection(sketch) : []),
@@ -643,21 +659,29 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
                 Round
               </Button>
             </div>
-            <div className="flex items-center gap-1">
-              <span className="text-[10.5px] text-muted-foreground mr-auto">Tangent</span>
-              {(['corner', 'mirrored', 'asymmetric', 'broken'] as const).map(mode => (
-                <Button
-                  key={mode}
-                  type="button"
-                  size="xs"
-                  variant={vertexTangentMode === mode ? 'secondary' : 'ghost'}
-                  className="h-5 px-1.5 text-[10px] capitalize"
-                  data-vertex-tangent-mode={mode}
-                  onClick={() => setVertexTangentMode(mode)}
-                >
-                  {mode === 'mirrored' ? 'Mirror' : mode === 'asymmetric' ? 'Asym' : mode}
-                </Button>
-              ))}
+            <div className="flex flex-col gap-1" data-vertex-tangent-controls="true">
+              <span className="text-[10.5px] text-muted-foreground">{t('sketch.tangent.label')}</span>
+              <div className="grid grid-cols-3 gap-1">
+                {(['independent', 'angle', 'mirror'] as const).map(mode => (
+                  <Button
+                    key={mode}
+                    type="button"
+                    size="xs"
+                    variant={vertexTangentMode === mode ? 'secondary' : 'outline'}
+                    className="h-6 px-1 text-[10px]"
+                    aria-pressed={vertexTangentMode === mode}
+                    data-vertex-tangent-mode={mode}
+                    onClick={() => {
+                      setVertexTangentMode(mode);
+                      if (typeof window !== 'undefined') {
+                        window.dispatchEvent(new CustomEvent('barocss:sketch-set-tangent-symmetry', { detail: { mode } }));
+                      }
+                    }}
+                  >
+                    {t(mode === 'independent' ? 'sketch.tangent.independent' : mode === 'angle' ? 'sketch.tangent.angle' : 'sketch.tangent.mirror')}
+                  </Button>
+                ))}
+              </div>
             </div>
           </div>
         );
@@ -1122,8 +1146,11 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
       {s?.kind === 'polygon' && s.ellipse && ell && <EllipseSection s={s} def={s.ellipse} onShape={onShape} onError={setSplineError} />}
       {s?.kind === 'polygon' && s.spline && sketch.tool !== 'spline' && !s.pending && splineMatches(s) && <SplineSection s={s} def={s.spline} onShape={onShape} onFitShape={next => { if (canRecordOpenSplineFitPointDraft(sketch) && isOpenSplineFitPointChange(s, next)) onShape(next, undefined, { kind: 'open-spline-fit-point', source: s, doc: constraintDocument }); else onShape(next); }} onError={setSplineError} />}
       {constraints.length > 0 && <>
-        <div className="card-title" style={{ marginTop: 10 }}>CONSTRAINTS · {constraints.length}</div>
-        {constraints.map((c, i) => <div className="kv" key={i}>{c.label}<b>{c.detail}</b></div>)}
+        <div className="card-title mt-2.5">{t('sketch.constraints.title')} · {constraints.length}</div>
+        {constraints.map((c, i) => {
+          const key = SKETCH_CONSTRAINT_LABEL_KEYS[c.label];
+          return <div className="kv" key={i}>{key ? t(key) : c.label}<b>{c.detail}</b></div>;
+        })}
       </>}
       {textTools && (sketch.tool === 'text' || s?.kind === 'text') && (
         <SketchTextSection

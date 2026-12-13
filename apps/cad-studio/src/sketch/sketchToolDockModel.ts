@@ -49,13 +49,14 @@ export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly 
   Object.freeze({ tool: 'text', label: 'Text' }),
 ]);
 
-export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' | 'offset' | 'mirror' | 'construction' | 'clear'; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
+export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' | 'offset' | 'mirror' | 'join' | 'construction' | 'clear'; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
   Object.freeze({ id: 'trim', label: 'Trim', shortcut: 'T' }),
   Object.freeze({ id: 'extend', label: 'Extend' }),
   Object.freeze({ id: 'split', label: 'Split' }),
   Object.freeze({ id: 'fillet', label: 'Fillet / Corner', shortcut: 'F' }),
   Object.freeze({ id: 'offset', label: 'Offset' }),
   Object.freeze({ id: 'mirror', label: 'Mirror' }),
+  Object.freeze({ id: 'join', label: 'Join', shortcut: '⌘J' }),
   Object.freeze({ id: 'construction', label: 'Construction', shortcut: 'X' }),
   Object.freeze({ id: 'clear', label: 'Clear profile' }),
 ]);

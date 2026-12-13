@@ -594,7 +594,7 @@ export function drawSketchOverlay({
       return x + ',' + y;
     }).join(' ');
     items.push(<g key="drag-trim" className="sk-drag-trim">
-      <polyline className="sk-guide sk-drag-trim-path" fill="none" points={points(dragTrim.path)} />
+      <polyline className="sk-guide sk-drag-trim-path" fill="none" strokeDasharray="5 4" data-trim-swipe-trail="true" points={points(dragTrim.path)} />
       {dragTrim.intervals.map((interval, i) => <polyline key={i} className="sk-trim sk-drag-trim-interval" points={points(interval)} />)}
     </g>);
   }

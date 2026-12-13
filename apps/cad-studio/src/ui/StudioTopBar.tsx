@@ -161,23 +161,33 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           </Button>
         )}
         <Icon name="draw" small />
-        <span>← Sketch ({sketchPlane})</span>
-        {workspace.sketchDof && (
+        <span>← {t('cmd.sketch')} ({sketchPlane})</span>
+        {workspace.sketchDof && (() => {
+          const dofSummary = workspace.sketchDof;
+          const localizedDofLabel =
+            dofSummary.tone === 'over-constrained'
+              ? t('sketch.dof.overConstrained')
+              : dofSummary.tone === 'fully-defined'
+                ? t('sketch.dof.fullyDefined')
+                : dofSummary.tone === 'idle'
+                  ? t('sketch.dof.ready')
+                  : t('sketch.dof.underDefined', { count: dofSummary.dof });
+          return (
           <div className="relative inline-flex items-center">
             <Button
               type="button"
               variant="ghost"
               size="xs"
-              className={`sketch-dof-pill sketch-dof-${workspace.sketchDof.tone}`}
+              className={`sketch-dof-pill sketch-dof-${dofSummary.tone}`}
               data-sketch-dof-pill="true"
-              data-sketch-dof-tone={workspace.sketchDof.tone}
-              data-sketch-dof-count={workspace.sketchDof.dof}
+              data-sketch-dof-tone={dofSummary.tone}
+              data-sketch-dof-count={dofSummary.dof}
               aria-expanded={dofPopoverOpen}
-              title={`Sketch solver status: ${workspace.sketchDof.label} (${workspace.sketchDof.entityCount} entities)`}
+              title={`Sketch solver status: ${localizedDofLabel} (${dofSummary.entityCount} entities)`}
               onClick={() => setDofPopoverOpen(o => !o)}
             >
               <span className="sketch-dof-dot" aria-hidden="true" />
-              <span>{workspace.sketchDof.label}</span>
+              <span>{localizedDofLabel}</span>
               <span className="ml-0.5 opacity-70" aria-hidden="true">▾</span>
             </Button>
             {dofPopoverOpen && (
@@ -188,18 +198,19 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                 data-sketch-dof-popover="true"
               >
                 <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
-                  <span className="font-semibold text-foreground">GCS Sketch Solver</span>
+                  <span className="font-semibold text-foreground">{t('sketch.dof.solverTitle')}</span>
                   <Button type="button" variant="ghost" size="xs" aria-label="Close solver status" onClick={() => setDofPopoverOpen(false)}>✕</Button>
                 </div>
                 <div className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
-                  <div>Status: <strong className="text-foreground">{workspace.sketchDof.label}</strong></div>
-                  <div>Active entities: <strong className="text-foreground">{workspace.sketchDof.entityCount}</strong></div>
-                  <div>Remaining DOF: <strong className="text-foreground">{workspace.sketchDof.dof}</strong></div>
+                  <div>{t('sketch.dof.statusLabel')} <strong className="text-foreground">{localizedDofLabel}</strong></div>
+                  <div>Active entities: <strong className="text-foreground">{dofSummary.entityCount}</strong></div>
+                  <div>Remaining DOF: <strong className="text-foreground">{dofSummary.dof}</strong></div>
                 </div>
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
         {workspace.lookAtSketch && (
           <Button
             variant="ghost"
