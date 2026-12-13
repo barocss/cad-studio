@@ -291,7 +291,7 @@ export function FigmaSketchDock({
           Dim <span className="ml-1 text-[10px] opacity-65">D</span>
         </Button>
 
-        {/* Slot 7: Modify Flyout (T / F / O / X) */}
+        {/* Slot 7: Modify Flyout (T / F / X) */}
         <div className="relative">
           <Button
             type="button"
@@ -301,7 +301,7 @@ export function FigmaSketchDock({
             data-sketch-dock-tool="modify"
             aria-pressed={activeSlot === 'modify'}
             aria-expanded={openFlyout === 'modify'}
-            title="Trim (T), Extend, Split, Fillet/Corner (F), Offset (O), Mirror, Construction (X)"
+            title="Trim (T), Extend, Split, Fillet/Corner (F), Offset, Mirror, Construction (X)"
             onClick={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
           >
             Modify <span className="ml-0.5 text-[10px] opacity-75">▾</span>

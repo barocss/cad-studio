@@ -1,4 +1,4 @@
-import { arcOf, evaluateEquationCurveShape, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, evaluateEquationCurveShape, textShapePreviewOutlines, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 
 /**
  * Pure Figma-Grade 2D Direct-Manipulation Engine for Sketch Mode (Issue #103).
@@ -210,9 +210,11 @@ export function applyShapesToSketch(
   sketch: SketchState,
   shapes: readonly SketchShape[],
   activeIndex?: number,
+  opts?: { readonly preserveRegions?: boolean },
 ): SketchState {
+  const regionPatch = opts?.preserveRegions ? {} : { selectedRegionIds: undefined };
   if (shapes.length === 0) {
-    return { ...sketch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null };
+    return { ...sketch, ...regionPatch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null };
   }
   const idx = activeIndex !== undefined
     ? Math.max(0, Math.min(shapes.length - 1, activeIndex))
@@ -222,6 +224,7 @@ export function applyShapesToSketch(
   const done = shapes.filter((_, i) => i !== idx);
   return {
     ...sketch,
+    ...regionPatch,
     done,
     shape: shapes[idx],
     activeOutlineIndex: idx === shapes.length - 1 ? undefined : idx,
@@ -238,7 +241,7 @@ export function activateSelectedShapeInSketch(sketch: SketchState, index: number
   const shapes = getSketchShapes(sketch);
   if (index < 0 || index >= shapes.length) return sketch;
   if (sketch.shape === shapes[index]) return sketch;
-  return applyShapesToSketch(sketch, shapes, index);
+  return applyShapesToSketch(sketch, shapes, index, { preserveRegions: true });
 }
 
 /** Compute the exact 2D axis-aligned bounding box of any `SketchShape`. */
@@ -341,9 +344,37 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
       return Number.isFinite(minX) ? makeBounds(minX, minY, maxX, maxY) : null;
     }
     case 'text': {
+      const preview = textShapePreviewOutlines(shape);
+      if (
+        preview?.bounds &&
+        [preview.bounds.min[0], preview.bounds.min[1], preview.bounds.max[0], preview.bounds.max[1]].every(Number.isFinite)
+      ) {
+        return makeBounds(preview.bounds.min[0], preview.bounds.min[1], preview.bounds.max[0], preview.bounds.max[1]);
+      }
       const estW = Math.max(shape.size, shape.text.length * shape.size * 0.62);
       const estH = Math.max(2, shape.size);
-      return makeBounds(shape.at[0], shape.at[1], shape.at[0] + estW, shape.at[1] + estH);
+      const rad = ((shape.angle ?? 0) * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      const corners: readonly P2[] = [
+        [0, 0],
+        [estW, 0],
+        [estW, estH],
+        [0, estH],
+      ];
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const [lx, ly] of corners) {
+        const wx = shape.at[0] + lx * cos - ly * sin;
+        const wy = shape.at[1] + lx * sin + ly * cos;
+        if (wx < minX) minX = wx;
+        if (wx > maxX) maxX = wx;
+        if (wy < minY) minY = wy;
+        if (wy > maxY) maxY = wy;
+      }
+      return makeBounds(minX, minY, maxX, maxY);
     }
     case 'equation-curve': {
       const evaluated = evaluateEquationCurveShape(shape, {});
@@ -444,6 +475,8 @@ function testSingleShapeHit(sh: SketchShape, point: P2, tolMm: number): boolean 
       const n = sh.points.length;
       if (n === 0) return false;
       const segCount = sh.closed ? n : n - 1;
+      const hasBulges = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-4));
+      const sampledRing: P2[] | null = sh.closed && hasBulges ? [] : null;
       for (let k = 0; k < segCount; k++) {
         const a = sh.points[k];
         const b = sh.points[(k + 1) % n];
@@ -452,12 +485,17 @@ function testSingleShapeHit(sh: SketchShape, point: P2, tolMm: number): boolean 
           const arcPts = sampleBulgeArcPoints(a, b, bulge, 24);
           for (let s = 0; s < arcPts.length - 1; s++) {
             if (distToSegment(point, arcPts[s], arcPts[s + 1]) <= tolMm) return true;
+            if (sampledRing) sampledRing.push(arcPts[s]);
           }
-        } else if (distToSegment(point, a, b) <= tolMm) {
-          return true;
+        } else {
+          if (distToSegment(point, a, b) <= tolMm) return true;
+          if (sampledRing) sampledRing.push(a);
         }
       }
-      if (sh.closed && n >= 3 && pointInPolygon(point, sh.points)) return true;
+      if (sh.closed && n >= 3) {
+        if (sampledRing && sampledRing.length >= 3 && pointInPolygon(point, sampledRing)) return true;
+        if (pointInPolygon(point, sh.points)) return true;
+      }
       return false;
     }
     case 'bezier': {

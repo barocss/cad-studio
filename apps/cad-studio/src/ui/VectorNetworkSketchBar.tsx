@@ -20,8 +20,12 @@ import {
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
 
+import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+
 export interface VectorNetworkSketchBarProps {
   sketch: SketchState;
+  canvasVectorMode?: CanvasVectorTool | null;
+  onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
   onUi?(patch: Pick<SketchState, 'picked' | 'editDim' | 'selectedRegionIds'>): void;
   onShape(shape: SketchShape | null): void;
   onReplaceSketch?(next: SketchState): void;
@@ -49,12 +53,22 @@ function isTextInputTarget(target: EventTarget | null): boolean {
  */
 export function VectorNetworkSketchBar({
   sketch,
+  canvasVectorMode,
+  onChangeCanvasVectorMode,
   onUi,
   onShape,
   onReplaceSketch,
   onDirectRegionExtrude,
 }: VectorNetworkSketchBarProps) {
-  const [paintBucketActive, setPaintBucketActive] = useState(false);
+  const [localPaintBucketActive, setLocalPaintBucketActive] = useState(false);
+  const paintBucketActive = onChangeCanvasVectorMode ? canvasVectorMode === 'paint-bucket' : localPaintBucketActive;
+  const togglePaintBucketMode = useCallback(() => {
+    if (onChangeCanvasVectorMode) {
+      onChangeCanvasVectorMode(canvasVectorMode === 'paint-bucket' ? null : 'paint-bucket');
+    } else {
+      setLocalPaintBucketActive(prev => !prev);
+    }
+  }, [canvasVectorMode, onChangeCanvasVectorMode]);
   const [liveBooleanGroup, setLiveBooleanGroup] = useState<SketchBooleanGroup | null>(null);
   const [cornerRadiusText, setCornerRadiusText] = useState('3');
   const [offsetDistText, setOffsetDistText] = useState('2');
@@ -304,9 +318,9 @@ export function VectorNetworkSketchBar({
       if (event.metaKey || event.ctrlKey || event.altKey) return;
 
       const key = event.key.toLowerCase();
-      if (key === 'b' && regions.length >= 1) {
+      if (key === 'b' && regions.length >= 1 && !onChangeCanvasVectorMode) {
         event.preventDefault();
-        setPaintBucketActive(prev => !prev);
+        togglePaintBucketMode();
         return;
       }
       if (event.shiftKey && (event.key === 'Delete' || event.key === 'Backspace') && activePoly && pickedVertexIndices.length > 0) {
@@ -335,6 +349,8 @@ export function VectorNetworkSketchBar({
     pickedVertexIndices.length,
     paintBucketActive,
     activeRegionIds,
+    onChangeCanvasVectorMode,
+    togglePaintBucketMode,
     onDirectRegionExtrude,
     handleHealDelete,
     handleDirectOffset,
@@ -363,7 +379,7 @@ export function VectorNetworkSketchBar({
                 data-action="toggle-paint-bucket"
                 aria-pressed={paintBucketActive}
                 title="Paint Bucket Region Toggle (B) · Shift+Click to merge adjacent regions"
-                onClick={() => setPaintBucketActive(prev => !prev)}
+                onClick={togglePaintBucketMode}
               >
                 Bucket (B)
               </Button>

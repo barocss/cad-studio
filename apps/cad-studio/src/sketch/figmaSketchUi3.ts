@@ -54,7 +54,7 @@ export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' 
   Object.freeze({ id: 'extend', label: 'Extend' }),
   Object.freeze({ id: 'split', label: 'Split' }),
   Object.freeze({ id: 'fillet', label: 'Fillet / Corner', shortcut: 'F' }),
-  Object.freeze({ id: 'offset', label: 'Offset', shortcut: 'O' }),
+  Object.freeze({ id: 'offset', label: 'Offset' }),
   Object.freeze({ id: 'mirror', label: 'Mirror' }),
   Object.freeze({ id: 'construction', label: 'Construction', shortcut: 'X' }),
   Object.freeze({ id: 'clear', label: 'Clear profile' }),

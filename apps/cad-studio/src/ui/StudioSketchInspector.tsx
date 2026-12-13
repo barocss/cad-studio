@@ -22,6 +22,8 @@ type SnapControls = ComponentProps<typeof SketchSnapControls>;
 
 interface Props {
   sketch: SketchState;
+  canvasVectorMode?: Panel['canvasVectorMode'];
+  onChangeCanvasVectorMode?: Panel['onChangeCanvasVectorMode'];
   document: { shown: StudioDoc; live: RefObject<StudioDoc> };
   draft: Pick<ReturnType<typeof useSketchDraftHistory>, 'coordinateFeedback' | 'sketchIssue' | 'renderedSketch' |
     'liveShape' | 'updateShape' | 'setActiveOutline'> & {
@@ -53,7 +55,7 @@ interface Props {
 }
 
 /** Compose the active Sketch panel and bind edits to its current draft. */
-export function StudioSketchInspector({ sketch, document, draft, constraints, tools, edit }: Props) {
+export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvasVectorMode, document, draft, constraints, tools, edit }: Props) {
   const doc = document.shown;
   const { coordinateFeedback, sketchIssue, renderedSketch, liveShape, generation, pickerGeneration,
     updateShape, setActiveOutline, setSketch, finishError } = draft;
@@ -81,7 +83,10 @@ export function StudioSketchInspector({ sketch, document, draft, constraints, to
   };
 
   return <SketchPanel
-    sketch={sketch} constraintInspection={constraints} constraintDocument={doc}
+    sketch={sketch}
+    canvasVectorMode={canvasVectorMode}
+    onChangeCanvasVectorMode={onChangeCanvasVectorMode}
+    constraintInspection={constraints} constraintDocument={doc}
     toolLabel={TOOLS.find(item => item.tool === sketch.tool)!.label} finishError={finishError}
     error={ellipse && !canEditAxes ? null : sketchIssue?.reason ?? null}
     errorClassification={ellipse && !canEditAxes ? undefined : sketchIssue?.classification}
