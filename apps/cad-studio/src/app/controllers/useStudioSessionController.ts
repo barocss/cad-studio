@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import {
   buildOpenPathSweepDocument,
+  findDependentOpenPathSweeps,
   isOpenPathSketchNode,
   shouldAllowOpenSketchForCommand,
   updateOpenPathSweepSection,
@@ -1197,12 +1198,15 @@ export function useStudioSessionController() {
     }
   }, [navigationPreferences.preferences.spaceToPan, navPrefsOpen]);
   const quickMeasurement = useQuickMeasurementPreference();
+  const [pendingAutoPathEditTarget, setPendingAutoPathEditTarget] = useState<number | null>(null);
+  const consumeAutoPathEditTarget = useCallback(() => setPendingAutoPathEditTarget(null), []);
   const sketchSession = useStudioSketchSession({
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision: () => revision.current++, viewport,
     autoLookAtSketch: navigationPreferences.preferences.autoLookAtSketch,
     canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies, setToast,
+    onAutoEnterPathEdit: setPendingAutoPathEditTarget,
   });
   const lookAtSketchPlane = useCallback(() => {
     if (!sketchNowRef.current) return;
@@ -3240,7 +3244,7 @@ export function useStudioSessionController() {
           label: 'Edit Path Sketch',
           run: () => {
             setToast(null);
-            sketchSession.sketchActions.editSketch(pathSketchIndex, docNow.current);
+            sketchSession.sketchActions.editSketch(pathSketchIndex, docNow.current, { enterPathEdit: true });
           },
         },
       });
@@ -3253,12 +3257,17 @@ export function useStudioSessionController() {
     readonly expectedDoc: StudioDoc;
     readonly sketchIndex: number;
     readonly opts: OpenPathSweepOptions;
+    readonly existingSweepIndex?: number;
   } | null>(null);
 
   const launchOpenPathSweepFromSketch = useCallback(
     (opts: OpenPathSweepOptions) => {
       if (!sketch) return;
       setPalette(false);
+      const existingDep =
+        sketch.editNode !== undefined
+          ? findDependentOpenPathSweeps(docNow.current, sketch.editNode)[0]
+          : undefined;
       sketchSession.finishSketch({
         allowOpen: true,
         onFinished: outcome => {
@@ -3267,21 +3276,13 @@ export function useStudioSessionController() {
             expectedDoc: outcome.nextDoc,
             sketchIndex: outcome.sketchIndex,
             opts,
+            existingSweepIndex: existingDep?.sweepIndex,
           });
         },
       });
     },
-    [setPalette, sketch, sketchSession],
+    [docNow, setPalette, sketch, sketchSession],
   );
-
-  useEffect(() => {
-    if (!pendingOpenPathSweep || sketch || doc !== pendingOpenPathSweep.expectedDoc || doc !== docNow.current) return;
-    if (!fresh || busy) return;
-    if (workEditRefusal(workOwnership.current, acceptanceScope, workCompletion.current)) return;
-    const pending = pendingOpenPathSweep;
-    setPendingOpenPathSweep(null);
-    createOpenPathSweepFromDocSketch(pending.sketchIndex, pending.opts);
-  }, [pendingOpenPathSweep, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, docNow, createOpenPathSweepFromDocSketch]);
 
   const editOpenPathSweepSection = useCallback(
     (sweepIndex: number, patch: OpenPathSweepSectionPatch) => {
@@ -3297,6 +3298,25 @@ export function useStudioSessionController() {
     },
     [canChangeDocument, commit, docNow, setToast],
   );
+
+  useEffect(() => {
+    if (!pendingOpenPathSweep || sketch || doc !== pendingOpenPathSweep.expectedDoc || doc !== docNow.current) return;
+    if (!fresh || busy) return;
+    if (workEditRefusal(workOwnership.current, acceptanceScope, workCompletion.current)) return;
+    const pending = pendingOpenPathSweep;
+    setPendingOpenPathSweep(null);
+    if (pending.existingSweepIndex !== undefined) {
+      editOpenPathSweepSection(pending.existingSweepIndex, {
+        profileKind: pending.opts.profileKind === 'rectangle' ? 'rectangle' : 'circle',
+        diameterMm: pending.opts.diameterMm,
+        wallMm: pending.opts.wallMm,
+        widthMm: pending.opts.widthMm,
+        heightMm: pending.opts.heightMm,
+      });
+      return;
+    }
+    createOpenPathSweepFromDocSketch(pending.sketchIndex, pending.opts);
+  }, [pendingOpenPathSweep, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, docNow, createOpenPathSweepFromDocSketch, editOpenPathSweepSection]);
 
   useEffect(() => {
     if (!pendingSketchLaunch || sketch || doc !== pendingSketchLaunch.expectedDoc || doc !== docNow.current) return;
@@ -3905,6 +3925,8 @@ export function useStudioSessionController() {
     launchOpenPathSweepFromSketch,
     createOpenPathSweepFromDocSketch,
     editOpenPathSweepSection,
+    pendingAutoPathEditTarget,
+    consumeAutoPathEditTarget,
   };
 }
 

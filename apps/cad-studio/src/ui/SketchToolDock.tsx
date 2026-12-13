@@ -18,6 +18,7 @@ import {
 import { resolveSketchContextHintKey } from '../sketch/sketchUxV2';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
+import { SketchFlyoutIcon, type SketchShapeFlyoutIconId } from './sketchFlyoutIcons';
 
 export interface SketchToolDockProps {
   readonly sketch: SketchState;
@@ -427,7 +428,7 @@ export function SketchToolDock({
           </Button>
           {openFlyout === 'shapes' && (
             <div
-              className="absolute bottom-11 left-0 z-50 w-48 rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
+              className="absolute bottom-11 left-0 z-50 w-56 rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
               role="menu"
               aria-label="Sketch shapes"
               data-sketch-dock-flyout="shapes"
@@ -438,7 +439,7 @@ export function SketchToolDock({
                   type="button"
                   size="xs"
                   variant={activeSlot === 'shapes' && sketch.tool === item.tool ? 'secondary' : 'ghost'}
-                  className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px]"
+                  className="h-[32px] w-full justify-between gap-2 px-2.5 py-1.5 text-[13px]"
                   data-sketch-shape-item={item.tool}
                   onClick={() => {
                     setOpenFlyout(null);
@@ -446,7 +447,10 @@ export function SketchToolDock({
                     onSelectSketchTool(item.tool);
                   }}
                 >
-                  <span>{SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}</span>
+                  <span className="flex min-w-0 items-center gap-2">
+                    <SketchFlyoutIcon id={item.tool as SketchShapeFlyoutIconId} />
+                    <span className="truncate">{SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}</span>
+                  </span>
                   {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
                 </Button>
               ))}
@@ -455,7 +459,7 @@ export function SketchToolDock({
                 type="button"
                 size="xs"
                 variant={activeCanvasMode === 'pencil' ? 'secondary' : 'ghost'}
-                className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px]"
+                className="h-[32px] w-full justify-between gap-2 px-2.5 py-1.5 text-[13px]"
                 data-sketch-shape-item="pencil"
                 data-canvas-vn-tool="pencil"
                 onClick={() => {
@@ -463,21 +467,27 @@ export function SketchToolDock({
                   onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
                 }}
               >
-                <span>{t('sketch.dock.pencil')}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <SketchFlyoutIcon id="pencil" />
+                  <span className="truncate">{t('sketch.dock.pencil')}</span>
+                </span>
                 <ShortcutKeys keys="⇧P" />
               </Button>
               <Button
                 type="button"
                 size="xs"
                 variant="ghost"
-                className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px] text-sky-400"
+                className="h-[32px] w-full justify-between gap-2 px-2.5 py-1.5 text-[13px] text-[var(--studio-accent-text)]"
                 data-sketch-trace-image-menu="true"
                 onClick={() => {
                   setOpenFlyout(null);
                   onTriggerTraceImage();
                 }}
               >
-                <span>{t('sketch.shape.traceImage')}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <SketchFlyoutIcon id="trace-image" />
+                  <span className="truncate">{t('sketch.shape.traceImage')}</span>
+                </span>
                 <ShortcutKeys keys="⌘V" />
               </Button>
             </div>
@@ -555,7 +565,7 @@ export function SketchToolDock({
           </Button>
           {openFlyout === 'modify' && (
             <div
-              className="absolute bottom-11 right-0 z-50 w-[310px] rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
+              className="absolute bottom-11 right-0 z-50 w-[332px] rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
               role="menu"
               aria-label="Sketch modify tools"
               data-sketch-dock-flyout="modify"
@@ -648,18 +658,26 @@ export function SketchToolDock({
                                 onSelectSketchTool(item.id);
                               }}
                             >
-                              <div className="flex w-full items-center justify-between gap-2">
-                                <span className="text-[13px] font-medium leading-tight">
-                                  {MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}
-                                </span>
-                                <span className="flex shrink-0 items-center gap-1.5">
-                                  {isActiveItem && <span className="font-sans font-semibold text-sky-400" aria-hidden="true">✓</span>}
-                                  {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
-                                </span>
+                              <div className="flex w-full items-start gap-2.5">
+                                <SketchFlyoutIcon
+                                  id={item.id}
+                                  className={`mt-0.5 ${item.destructive ? 'text-destructive' : 'text-foreground/85'}`}
+                                />
+                                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                                  <div className="flex w-full items-center justify-between gap-2">
+                                    <span className="text-[13px] font-medium leading-tight">
+                                      {MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}
+                                    </span>
+                                    <span className="flex shrink-0 items-center gap-1.5">
+                                      {isActiveItem && <span className="font-sans font-semibold text-[var(--studio-accent-text)]" aria-hidden="true">✓</span>}
+                                      {item.shortcut && <ShortcutKeys keys={item.shortcut} />}
+                                    </span>
+                                  </div>
+                                  <span className={`text-[12px] font-normal leading-snug ${item.destructive ? 'text-destructive/80' : 'text-muted-foreground'}`}>
+                                    {t(item.descKey as StudioMessageKey)}
+                                  </span>
+                                </div>
                               </div>
-                              <span className={`text-[12px] font-normal leading-snug ${item.destructive ? 'text-destructive/80' : 'text-muted-foreground'}`}>
-                                {t(item.descKey as StudioMessageKey)}
-                              </span>
                             </Button>
                           </div>
                         );

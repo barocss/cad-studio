@@ -1,7 +1,12 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
 import { hasAutoExtrudableRegion, reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
 import { getSketchShapes } from './sketch2dTransform';
-import { isOpenPathSketchNode, syncDependentOpenPathSweeps } from './openPathSweepBridge';
+import {
+  isOpenPathSketchNode,
+  isSweepPathSketch,
+  preserveOpenPathSweepMade,
+  syncDependentOpenPathSweeps,
+} from './openPathSweepBridge';
 import {
   extractSelectedSketchEdges,
   type SketchEdgeExtrudeKind,
@@ -104,14 +109,15 @@ import { shouldAutoAlignSketchPlane } from './sketchCameraLifecycle';
 interface SketchActionOptions {
   model: { doc: StudioDoc; evaluated: StudioDoc; fresh: boolean; busy: boolean; bodies: BodyResult[]; selection: Selection; marker: number | null };
   editor: { sketch: SketchState | null; setSketch: Dispatch<SetStateAction<SketchState | null>>; sketchGeneration: RefObject<number>;
-    recordDraft?(before: SketchState, after: SketchState): void };
+    recordDraft?(before: SketchState, after: SketchState): void;
+    onAutoEnterPathEdit?(shapeIndex: number): void };
   owner: { docNow: RefObject<StudioDoc>; acceptanceScope: object };
   worker: { engine: EngineClient; nextRevision(): number };
   viewport: RefObject<ViewportHandle | null>;
   autoLookAtSketch?: boolean;
   autoFrameReopened?: boolean;
   changes: { canChangeDocument(): boolean; commit(next: StudioDoc): boolean; commitDirect(next: DirectGeometry, select?: string[]): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setEditNode(value: null): void; setActive(value: null): void; setPreviewBodies(value: null): void };
-  onNotice(notice: StudioNotice): void;
+  onNotice(notice: StudioNotice | null): void;
 }
 /** Said after Finish when parameters' bindings did not survive: those values are plain numbers now. */
 const droppedBindingsToast = (names: string[]) => ({ title: 'Bindings became numbers', hint: `${names.join(', ')}: ${names.length > 1 ? 'these values changed or their shape changed form, so they are now plain numbers' : 'this value changed or its shape changed form, so it is now a plain number'}. Bind them again in the feature editor.`, detail: '' });
@@ -125,7 +131,7 @@ function keptFields(stored: ModelNode, placed: ModelNode): Partial<ModelNode> {
 /** Sketch placement, editing and Finish retain App's dispatch and sketch generation owner. */
 export function useSketchActions({ model, editor, owner, worker, viewport, changes, onNotice: setToast, autoLookAtSketch = true, autoFrameReopened = true }: SketchActionOptions) {
   const { doc, evaluated, fresh, busy, bodies, selection, marker } = model;
-  const { sketch, setSketch, sketchGeneration, recordDraft } = editor;
+  const { sketch, setSketch, sketchGeneration, recordDraft, onAutoEnterPathEdit } = editor;
   const sketchRenderGeneration = sketchGeneration.current;
   const [finishRefusal, setFinishRefusal] = useState<{ generation: number; message: string; openChainToken?: number } | null>(null);
   const openChainTokenRef = useRef(0);
@@ -509,7 +515,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     commitDraft(sketch, bandRemove(sketch));
   };
   /** Reopens the sketch node `index` in the sketcher (Select tool, its kept constraints back); Finish writes it back in place. */
-  const editSketch = (index: number, docOverride?: StudioDoc) => {
+  const editSketch = (index: number, docOverride?: StudioDoc, opts?: { readonly enterPathEdit?: boolean }) => {
     const sourceDoc = docOverride ?? doc;
     const stored = sourceDoc.nodes[index];
     if (stored?.kind === 'rounded-rectangle-inset'
@@ -578,6 +584,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const draft = startPicking({ plane, tool: 'select', shape, done, base: floor?.face.base ?? (node.association ? node.on ?? node.association.source : null), ...(anchor ? { anchor } : {}), editNode: index, ...(reopened.band ? { band: reopened.band } : {}), ...(reopened.offsets ? { offsets: reopened.offsets } : {}), ...(reopened.offsetSeq !== undefined ? { offsetSeq: reopened.offsetSeq } : {}), ...(shape?.ids?.length ? { mainIds: shape.ids } : {}), ...(node.association ? { association: node.association } : {}), ...(positional ? { positional } : {}) }, 'select');
     reopenedDraft.current = { doc: sourceDoc, source: stored, draft, recoveredLengths: new WeakSet() };
     setSketch(draft);
+    const shouldEnterPathEdit = opts?.enterPathEdit ?? isSweepPathSketch(sourceDoc, index);
+    if (shouldEnterPathEdit) {
+      onAutoEnterPathEdit?.(0);
+    }
     if (shouldAutoAlignSketchPlane({ autoLookAtSketch, autoFrameReopened, isReopen: true })) {
       const [min, max] = sketchRegion(bodies, plane);
       viewport.current?.frameSketch(min, max, plane);
@@ -673,7 +683,8 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     }
     const { authored, protectedShapes, joined } = sketchFinishInputs(finishing);
     const editingOpenPath = isOpenPathSketchNode(stored);
-    const allowOpenFinish = Boolean(options?.allowOpen || editingOpenPath);
+    const editingSweepPath = sketch.editNode !== undefined && isSweepPathSketch(doc, sketch.editNode);
+    const allowOpenFinish = Boolean(options?.allowOpen || editingOpenPath || editingSweepPath);
     const openChain = shouldRefuseOpenChainOnFinish(joined, doc.parameters, {
       isBand: Boolean(sketch.band),
       allowOpen: allowOpenFinish,
@@ -782,8 +793,12 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         }
         return;
       }
-      const editedBase = { ...docWithParams, nodes: dropStaleMade(docWithParams.nodes, docWithParams.nodes.map((n, k) => k === at ? replacement : n)) };
-      const edited = syncDependentOpenPathSweeps(editedBase, at).doc;
+      const beforeNodes = docWithParams.nodes;
+      const replacedNodes = beforeNodes.map((n, k) => k === at ? replacement : n);
+      const editedNodes = preserveOpenPathSweepMade(beforeNodes, dropStaleMade(beforeNodes, replacedNodes));
+      const editedBase = { ...docWithParams, nodes: editedNodes };
+      const syncedSweeps = syncDependentOpenPathSweeps(editedBase, at, beforeNodes);
+      const edited = syncedSweeps.doc;
       // (A sketch from before R10a getting its side ids: the features on it keep their references, by the new names.)
       const tags = (placedNode as SketchNode).sideTags, next = sketch.positional && tags && !(doc.nodes[at] as SketchNode).sideTags ? renameToTagged(edited, at, sketch.positional, tags, featureId) : edited;
       const usesLinkedAxis = next.nodes.some(node => node.kind === 'revolve' && node.axisRef && !node.suppressed);
@@ -796,6 +811,20 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         if (options?.onFinished) {
           setSelection(sel);
           options.onFinished({ empty: false, nextDoc: committed, sketchIndex: at, nextSelection: sel });
+        } else if (syncedSweeps.updatedCount > 0) {
+          setSelection(sel);
+          setToast({
+            title: '3D Sweep rebuilt from path sketch',
+            hint: 'Click Edit Path Sketch anytime to keep refining.',
+            detail: '',
+            action: {
+              label: 'Edit Path Sketch',
+              run: () => {
+                setToast(null);
+                editSketch(at, docNow.current, { enterPathEdit: true });
+              },
+            },
+          });
         } else if (rebound.dropped.length) {
           setToast(droppedBindingsToast(rebound.dropped));
         }

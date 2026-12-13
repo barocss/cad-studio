@@ -1077,30 +1077,150 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
   for (let shapeIdx = 0; shapeIdx < shapes.length; shapeIdx++) {
     const shape = shapes[shapeIdx];
     if (shape.construction) continue;
-    if (shape.kind === 'bezier' && shape.poles.length === 4) {
-      const [p0, c1, c2, p3] = shape.poles;
-      const v0Id = findOrAddVertex(p0[0], p0[1], 'mirror', shapeIdx);
-      const v1Id = findOrAddVertex(p3[0], p3[1], 'mirror', shapeIdx);
-      segments.push({
-        id: `s${counter++}`,
-        startVertexId: v0Id,
-        endVertexId: v1Id,
-        kind: 'cubic-bezier',
-        tangentStart: [round2(c1[0] - p0[0]), round2(c1[1] - p0[1])],
-        tangentEnd: [round2(c2[0] - p3[0]), round2(c2[1] - p3[1])],
-        sourceShapeIndex: shapeIdx,
-      });
+    if (shape.kind === 'bezier' && shape.poles.length >= 2) {
+      const poles = shape.poles;
+      if (poles.length === 2) {
+        const [p0, p1] = poles;
+        const v0Id = findOrAddVertex(p0[0], p0[1], 'independent', shapeIdx);
+        const v1Id = findOrAddVertex(p1[0], p1[1], 'independent', shapeIdx);
+        if (v0Id !== v1Id) {
+          segments.push({
+            id: `s${counter++}`,
+            startVertexId: v0Id,
+            endVertexId: v1Id,
+            kind: 'line',
+            sourceShapeIndex: shapeIdx,
+          });
+        }
+      } else if (poles.length === 3) {
+        // Exact degree elevation: quadratic Bézier [p0, p1, p2] -> exact cubic Bézier [p0, c1, c2, p2] (#151)
+        const [p0, p1, p2] = poles;
+        const c1x = p0[0] + (2 / 3) * (p1[0] - p0[0]);
+        const c1y = p0[1] + (2 / 3) * (p1[1] - p0[1]);
+        const c2x = p2[0] + (2 / 3) * (p1[0] - p2[0]);
+        const c2y = p2[1] + (2 / 3) * (p1[1] - p2[1]);
+        const v0Id = findOrAddVertex(p0[0], p0[1], 'mirror', shapeIdx);
+        const v1Id = findOrAddVertex(p2[0], p2[1], 'mirror', shapeIdx);
+        segments.push({
+          id: `s${counter++}`,
+          startVertexId: v0Id,
+          endVertexId: v1Id,
+          kind: 'cubic-bezier',
+          tangentStart: [round2(c1x - p0[0]), round2(c1y - p0[1])],
+          tangentEnd: [round2(c2x - p2[0]), round2(c2y - p2[1])],
+          sourceShapeIndex: shapeIdx,
+        });
+      } else if (poles.length === 4) {
+        const [p0, c1, c2, p3] = poles;
+        const v0Id = findOrAddVertex(p0[0], p0[1], 'mirror', shapeIdx);
+        const v1Id = findOrAddVertex(p3[0], p3[1], 'mirror', shapeIdx);
+        segments.push({
+          id: `s${counter++}`,
+          startVertexId: v0Id,
+          endVertexId: v1Id,
+          kind: 'cubic-bezier',
+          tangentStart: [round2(c1[0] - p0[0]), round2(c1[1] - p0[1])],
+          tangentEnd: [round2(c2[0] - p3[0]), round2(c2[1] - p3[1])],
+          sourceShapeIndex: shapeIdx,
+        });
+      } else if ((poles.length - 1) % 3 === 0) {
+        // Multi-span chained cubic Bézier (p0, c1, c2, p3, c4, c5, p6, ...) (#151)
+        for (let k = 0; k + 3 < poles.length; k += 3) {
+          const p0 = poles[k];
+          const c1 = poles[k + 1];
+          const c2 = poles[k + 2];
+          const p3 = poles[k + 3];
+          const v0Id = findOrAddVertex(p0[0], p0[1], 'mirror', shapeIdx);
+          const v1Id = findOrAddVertex(p3[0], p3[1], 'mirror', shapeIdx);
+          segments.push({
+            id: `s${counter++}`,
+            startVertexId: v0Id,
+            endVertexId: v1Id,
+            kind: 'cubic-bezier',
+            tangentStart: [round2(c1[0] - p0[0]), round2(c1[1] - p0[1])],
+            tangentEnd: [round2(c2[0] - p3[0]), round2(c2[1] - p3[1])],
+            sourceShapeIndex: shapeIdx,
+          });
+        }
+      } else {
+        // Higher-order open Bézier spline: import editable polyline/curve vertices (never drop to uneditable preservedShapes)
+        const vIds = poles.map(pt => findOrAddVertex(pt[0], pt[1], 'independent', shapeIdx));
+        for (let k = 0; k + 1 < vIds.length; k++) {
+          if (vIds[k] === vIds[k + 1]) continue;
+          segments.push({
+            id: `s${counter++}`,
+            startVertexId: vIds[k],
+            endVertexId: vIds[k + 1],
+            kind: 'line',
+            sourceShapeIndex: shapeIdx,
+          });
+        }
+      }
     } else if (shape.kind === 'polygon' || shape.kind === 'rectangle') {
       const poly = shape.kind === 'rectangle' ? rectangleToPolygon(shape) : shape;
       if (poly.points.length < 2) continue;
-      const bezierSpans = shape.kind === 'polygon' ? exportedBezierSpansByPolygon.get(shape) : undefined;
-      if (bezierSpans && bezierSpans.length > 0 && poly.closed) {
-        // Restore exact lossless anchor vertices & Cubic Bézier tangent handles (zero fake interior vertices — #111)
-        const spanByStart = new Map(bezierSpans.map(sp => [sp.startVertexIdx, sp]));
+      // Honor both WeakMap spans AND persisted `shape.beziers` on BOTH open AND closed polygons (#151)
+      const persistedBeziers =
+        shape.kind === 'polygon'
+          ? ((shape as Polygon & {
+              readonly beziers?: readonly (
+                | ExportedBezierSpan
+                | {
+                    readonly index?: number;
+                    readonly startVertexIdx?: number;
+                    readonly endVertexIdx?: number;
+                    readonly cp1?: P2;
+                    readonly cp2?: P2;
+                    readonly c1?: P2;
+                    readonly c2?: P2;
+                    readonly tangentStart?: P2;
+                    readonly tangentEnd?: P2;
+                    readonly start?: P2;
+                    readonly end?: P2;
+                  }
+              )[];
+            }).beziers ?? undefined)
+          : undefined;
+      const weakSpans = shape.kind === 'polygon' ? exportedBezierSpansByPolygon.get(shape) : undefined;
+      const normalizedSpans: ExportedBezierSpan[] = [];
+      if (weakSpans && weakSpans.length > 0) {
+        normalizedSpans.push(...weakSpans);
+      } else if (Array.isArray(persistedBeziers) && persistedBeziers.length > 0) {
+        const nPts = poly.points.length;
+        for (const raw of persistedBeziers) {
+          const startIdx = raw.startVertexIdx ?? ('index' in raw ? raw.index : undefined);
+          if (startIdx === undefined || startIdx < 0 || startIdx >= nPts) continue;
+          const endIdx = raw.endVertexIdx ?? (poly.closed ? (startIdx + 1) % nPts : startIdx + 1);
+          if (!poly.closed && endIdx >= nPts) continue;
+          const sPt = raw.start ?? poly.points[startIdx];
+          const ePt = raw.end ?? poly.points[endIdx % nPts];
+          if (!sPt || !ePt) continue;
+          const cp1 = 'cp1' in raw ? raw.cp1 : 'c1' in raw ? raw.c1 : undefined;
+          const cp2 = 'cp2' in raw ? raw.cp2 : 'c2' in raw ? raw.c2 : undefined;
+          const ts: P2 | undefined =
+            raw.tangentStart ?? (cp1 ? [round2(cp1[0] - sPt[0]), round2(cp1[1] - sPt[1])] : undefined);
+          const te: P2 | undefined =
+            raw.tangentEnd ?? (cp2 ? [round2(cp2[0] - ePt[0]), round2(cp2[1] - ePt[1])] : undefined);
+          if (!ts || !te) continue;
+          normalizedSpans.push({
+            startVertexIdx: startIdx,
+            endVertexIdx: endIdx,
+            start: [sPt[0], sPt[1]],
+            end: [ePt[0], ePt[1]],
+            tangentStart: [ts[0], ts[1]],
+            tangentEnd: [te[0], te[1]],
+          });
+        }
+      }
+
+      if (normalizedSpans.length > 0) {
+        // Restore exact lossless anchor vertices & Cubic Bézier tangent handles on BOTH open & closed polygons (#111, #151)
+        const spanByStart = new Map(normalizedSpans.map(sp => [sp.startVertexIdx, sp]));
         const n = poly.points.length;
+        const limit = poly.closed ? n : n - 1;
         let i = 0;
         let guard = 0;
-        while (i < n && guard++ <= n) {
+        while (i < limit && guard++ <= n) {
           const span = spanByStart.get(i);
           if (span) {
             const vA = findOrAddVertex(span.start[0], span.start[1], 'mirror', shapeIdx);
@@ -1114,7 +1234,8 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
               tangentEnd: [span.tangentEnd[0], span.tangentEnd[1]],
               sourceShapeIndex: shapeIdx,
             });
-            if (span.endVertexIdx === 0 || span.endVertexIdx <= i) break;
+            if (poly.closed && (span.endVertexIdx === 0 || span.endVertexIdx <= i)) break;
+            if (!poly.closed && (span.endVertexIdx <= i || span.endVertexIdx >= limit)) break;
             i = span.endVertexIdx;
           } else {
             const aPt = poly.points[i];
@@ -1614,30 +1735,12 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     }
   }
 
-  // Pass 2: Export remaining open cubic-bezier segments as native `bezier` shapes
-  for (const seg of net.segments) {
-    if (used.has(seg.id) || seg.kind !== 'cubic-bezier') continue;
-    used.add(seg.id);
-    const va = vertMap.get(seg.startVertexId);
-    const vb = vertMap.get(seg.endVertexId);
-    if (!va || !vb) continue;
-    const ts = seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
-    const te = seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
-    pushExport({
-      kind: 'bezier',
-      poles: [
-        [va.x, va.y],
-        [round2(va.x + ts[0]), round2(va.y + ts[1])],
-        [round2(vb.x + te[0]), round2(vb.y + te[1])],
-        [vb.x, vb.y],
-      ],
-    }, seg.sourceShapeIndex ?? Number.POSITIVE_INFINITY);
-  }
-
-  // Pass 3: Chain remaining open line/arc segments into continuous open Polygons (#126).
-  // Prioritize degree-1 endpoints AND walk both forward AND backward so splitting an open
-  // 3-Point Arc (1..N times) ALWAYS stays 1 single continuous open path with 0 detached pieces!
-  const remainingOpenSegs = net.segments.filter(s => !used.has(s.id) && s.kind !== 'cubic-bezier');
+  // Pass 2 & 3: Export remaining open segments (including chained/split Cubic Bézier + Line + Arc open paths — #126, #151).
+  // - Single isolated open `cubic-bezier` stays native `{ kind: 'bezier', poles: [p0, c1, c2, p3] }`.
+  // - Any connected multi-segment open chain (e.g., split Cubic Bézier or mixed Line/Arc/Bézier open rail)
+  //   exports as ONE continuous open `polygon` with exact biarc bulges AND lossless `exportedBezierSpansByPolygon`
+  //   so `openProfileOf` never refuses multi-segment split curves!
+  const remainingOpenSegs = net.segments.filter(s => !used.has(s.id));
   const openDeg = new Map<string, number>();
   for (const s of remainingOpenSegs) {
     openDeg.set(s.startVertexId, (openDeg.get(s.startVertexId) ?? 0) + 1);
@@ -1655,8 +1758,8 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     const vStart = vertMap.get(startSeg.startVertexId);
     const vEnd = vertMap.get(startSeg.endVertexId);
     if (!vStart || !vEnd) continue;
-    const pts: [number, number][] = [[vStart.x, vStart.y], [vEnd.x, vEnd.y]];
-    const bulges: number[] = [startSeg.kind === 'arc' ? (startSeg.bulge ?? 0) : 0];
+
+    const chain: OrientedEdge[] = [{ seg: startSeg, fromId: startSeg.startVertexId, toId: startSeg.endVertexId, reversed: false }];
     let chainOrder = startSeg.sourceShapeIndex ?? Number.POSITIVE_INFINITY;
     let headId = startSeg.endVertexId;
     let tailId = startSeg.startVertexId;
@@ -1664,44 +1767,115 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     // Walk forward from headId
     while (true) {
       const next = findNextUnused(headId);
-      if (!next || next.seg.kind === 'cubic-bezier') break;
+      if (!next) break;
       used.add(next.seg.id);
       if (next.seg.sourceShapeIndex !== undefined && next.seg.sourceShapeIndex < chainOrder) {
         chainOrder = next.seg.sourceShapeIndex;
       }
-      const b = next.seg.kind === 'arc' ? (next.seg.bulge ?? 0) : 0;
-      bulges.push(next.reversed ? -b : b);
-      const vNext = vertMap.get(next.toId);
-      if (!vNext) break;
-      pts.push([vNext.x, vNext.y]);
+      chain.push(next);
       headId = next.toId;
     }
 
-    // Walk backward from tailId, prepending vertices and preserving exact arc bulge orientation
+    // Walk backward from tailId, prepending oriented edges in forward travel order (prev.toId -> tailId)
     while (true) {
       const prev = findNextUnused(tailId);
-      if (!prev || prev.seg.kind === 'cubic-bezier') break;
+      if (!prev) break;
       used.add(prev.seg.id);
       if (prev.seg.sourceShapeIndex !== undefined && prev.seg.sourceShapeIndex < chainOrder) {
         chainOrder = prev.seg.sourceShapeIndex;
       }
-      const b = prev.seg.kind === 'arc' ? (prev.seg.bulge ?? 0) : 0;
-      // prev walks from tailId -> prev.toId; prepending walks prev.toId -> tailId (opposite direction)
-      bulges.unshift(prev.reversed ? b : -b);
-      const vPrev = vertMap.get(prev.toId);
-      if (!vPrev) break;
-      pts.unshift([vPrev.x, vPrev.y]);
+      chain.unshift({ seg: prev.seg, fromId: prev.toId, toId: tailId, reversed: !prev.reversed });
       tailId = prev.toId;
     }
 
+    // Single isolated open cubic-bezier -> preserve native 4-pole `bezier` shape
+    if (chain.length === 1 && chain[0].seg.kind === 'cubic-bezier') {
+      const item = chain[0];
+      const va = vertMap.get(item.fromId);
+      const vb = vertMap.get(item.toId);
+      if (!va || !vb) continue;
+      const rawStart = item.seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
+      const rawEnd = item.seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
+      const ts = item.reversed ? rawEnd : rawStart;
+      const te = item.reversed ? rawStart : rawEnd;
+      pushExport({
+        kind: 'bezier',
+        poles: [
+          [va.x, va.y],
+          [round2(va.x + ts[0]), round2(va.y + ts[1])],
+          [round2(vb.x + te[0]), round2(vb.y + te[1])],
+          [vb.x, vb.y],
+        ],
+      }, chainOrder);
+      continue;
+    }
+
+    const pts: [number, number][] = [];
+    const bulges: number[] = [];
+    const bezierSpans: ExportedBezierSpan[] = [];
+
+    for (let ci = 0; ci < chain.length; ci++) {
+      const item = chain[ci];
+      const va = vertMap.get(item.fromId);
+      const vb = vertMap.get(item.toId);
+      if (!va || !vb) continue;
+      const startIdx = pts.length;
+      if (pts.length === 0) {
+        pts.push([va.x, va.y]);
+      }
+      if (item.seg.kind === 'cubic-bezier') {
+        const rawStart = item.seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
+        const rawEnd = item.seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
+        const ts = item.reversed ? rawEnd : rawStart;
+        const te = item.reversed ? rawStart : rawEnd;
+        const biarcs = fitCubicBezierToBiarcSegments(
+          [va.x, va.y],
+          [va.x + ts[0], va.y + ts[1]],
+          [vb.x + te[0], vb.y + te[1]],
+          [vb.x, vb.y],
+          0.05,
+          2,
+        );
+        if (biarcs.length === 0) {
+          bulges.push(0);
+        } else {
+          bulges.push(biarcs[0].bulge);
+          for (let bi = 1; bi < biarcs.length; bi++) {
+            pts.push([round2(biarcs[bi].start[0]), round2(biarcs[bi].start[1])]);
+            bulges.push(biarcs[bi].bulge);
+          }
+        }
+        pts.push([vb.x, vb.y]);
+        bezierSpans.push({
+          startVertexIdx: startIdx,
+          endVertexIdx: pts.length - 1,
+          start: [va.x, va.y],
+          end: [vb.x, vb.y],
+          tangentStart: [ts[0], ts[1]],
+          tangentEnd: [te[0], te[1]],
+        });
+      } else if (item.seg.kind === 'arc') {
+        const b = item.seg.bulge ?? 0;
+        bulges.push(item.reversed ? -b : b);
+        pts.push([vb.x, vb.y]);
+      } else {
+        bulges.push(0);
+        pts.push([vb.x, vb.y]);
+      }
+    }
+
     const hasBulge = bulges.some(b => Math.abs(b) > EPS);
-    pushExport({
+    const exportedPoly: Polygon = {
       kind: 'polygon',
       points: pts,
       ...(hasBulge ? { bulges: [...bulges, 0] } : {}),
       closed: false,
       pending: false,
-    }, chainOrder);
+    };
+    if (bezierSpans.length > 0) {
+      exportedBezierSpansByPolygon.set(exportedPoly, bezierSpans);
+    }
+    pushExport(exportedPoly, chainOrder);
   }
   orderedExport.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.seq - b.seq));
   return orderedExport.map(item => item.shape);
@@ -1846,7 +2020,52 @@ export function splitVectorNetworkSegmentAtT(
 }
 
 /**
- * Find closest parameter `t` on a segment (supporting `line`, `arc`, and `cubic-bezier`)
+ * Exact analytic closest point & parameter `t ∈ [0, 1]` on ANY circular arc (`0° < |sweep| < 360°`,
+ * including `|bulge| > 1` major arcs > 180° — #151) using kernel `arcOf`.
+ */
+export function closestPointOnArc(
+  a: P2,
+  b: P2,
+  bulge: number,
+  worldPt: P2,
+): { readonly t: number; readonly dist: number; readonly point: P2 } {
+  const chord = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!(chord > EPS) || !(Math.abs(bulge) > EPS)) {
+    const hit = projectPointOnSegment(worldPt, a, b);
+    return { t: hit.t, dist: hit.dist, point: hit.proj };
+  }
+  const arc = arcOf(a, b, bulge);
+  if (!Number.isFinite(arc.radius) || !(arc.radius > EPS) || !(Math.abs(arc.sweep) > EPS)) {
+    const hit = projectPointOnSegment(worldPt, a, b);
+    return { t: hit.t, dist: hit.dist, point: hit.proj };
+  }
+  const TWO_PI = Math.PI * 2;
+  const ang = Math.atan2(worldPt[1] - arc.center[1], worldPt[0] - arc.center[0]);
+  const absSweep = Math.abs(arc.sweep);
+  const delta =
+    arc.sweep > 0
+      ? (((ang - arc.start) % TWO_PI) + TWO_PI) % TWO_PI
+      : (((arc.start - ang) % TWO_PI) + TWO_PI) % TWO_PI;
+
+  if (delta <= absSweep) {
+    const t = delta / absSweep;
+    const projAng = arc.start + arc.sweep * t;
+    const pt: P2 = [
+      arc.center[0] + Math.cos(projAng) * arc.radius,
+      arc.center[1] + Math.sin(projAng) * arc.radius,
+    ];
+    return { t, dist: Math.hypot(worldPt[0] - pt[0], worldPt[1] - pt[1]), point: pt };
+  }
+
+  const distA = Math.hypot(worldPt[0] - a[0], worldPt[1] - a[1]);
+  const distB = Math.hypot(worldPt[0] - b[0], worldPt[1] - b[1]);
+  return distA <= distB
+    ? { t: 0, dist: distA, point: [a[0], a[1]] }
+    : { t: 1, dist: distB, point: [b[0], b[1]] };
+}
+
+/**
+ * Find closest parameter `t` on a segment (supporting `line`, minor & major `arc`, and `cubic-bezier`)
  * for camera-projected curve midpoint vertex insertion (`⌘+Click` or `Pen` click on curve).
  */
 export function findClosestPointOnNetworkSegment(
@@ -1861,6 +2080,9 @@ export function findClosestPointOnNetworkSegment(
     const hit = projectPointOnSegment(worldPt, [va.x, va.y], [vb.x, vb.y]);
     return { t: hit.t, dist: hit.dist, point: hit.proj };
   }
+  if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
+    return closestPointOnArc([va.x, va.y], [vb.x, vb.y], seg.bulge, worldPt);
+  }
   if (seg.kind === 'cubic-bezier') {
     const p0: P2 = [va.x, va.y];
     const p3: P2 = [vb.x, vb.y];
@@ -1871,7 +2093,7 @@ export function findClosestPointOnNetworkSegment(
     let bestT = 0.5;
     let bestDist = Infinity;
     let bestPt: P2 = p0;
-    const samples = 24;
+    const samples = 36;
     for (let i = 1; i < samples; i++) {
       const t = i / samples;
       const pt = evaluateCubicBezier2D(p0, c1, c2, p3, t);
@@ -1884,7 +2106,6 @@ export function findClosestPointOnNetworkSegment(
     }
     return { t: bestT, dist: bestDist, point: bestPt };
   }
-  // Arc fallback via midpoint chord sample
   const hit = projectPointOnSegment(worldPt, [va.x, va.y], [vb.x, vb.y]);
   return { t: hit.t, dist: hit.dist, point: hit.proj };
 }
