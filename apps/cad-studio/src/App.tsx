@@ -43,7 +43,7 @@ import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
 import type { CanvasVectorTool, SymmetryAxis } from './sketch/canvasVectorNetwork';
-import { computeSketchTreeAutoCollapseTransition } from './sketch/figmaSketchUi3';
+import { computeSketchTreeAutoCollapseTransition } from './sketch/sketchToolDockModel';
 import { TooltipLayer } from './ui/Tooltip';
 import './ui/workspace-ia.css';
 import { SceneViewport } from './viewport/SceneViewport';
@@ -231,7 +231,7 @@ function StudioShell() {
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
   const [sketchToolLocked, setSketchToolLocked] = useState(false);
   const [instantSizingShapeIndex, setInstantSizingShapeIndex] = useState<number | null>(null);
-  const [figmaSelectedShapeIndices, setFigmaSelectedShapeIndices] = useState<readonly number[]>([]);
+  const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
   const [carvePanelOpen, setCarvePanelOpen] = useState(false);
   const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
   const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);
@@ -334,7 +334,7 @@ function StudioShell() {
     if (!sketch) {
       setCanvasVectorMode(null);
       setSketchSymmetryAxis('off');
-      setFigmaSelectedShapeIndices([]);
+      setSelectedSketchShapeIndices([]);
       clearCanvasVnToast();
     }
   }, [sketch, clearCanvasVnToast]);
@@ -476,7 +476,7 @@ function StudioShell() {
         selectSketchTool('select');
         setCanvasVectorMode('select');
         if (newIdx !== null) {
-          setFigmaSelectedShapeIndices([newIdx]);
+          setSelectedSketchShapeIndices([newIdx]);
         }
       }
       if (transition.allowInstantSizing && newIdx !== null) {
@@ -500,8 +500,8 @@ function StudioShell() {
     activeMode: canvasVectorMode,
     snapStep,
     symmetryAxis: sketchSymmetryAxis,
-    selectedShapeIndices: figmaSelectedShapeIndices,
-    onChangeSelectedShapes: setFigmaSelectedShapeIndices,
+    selectedShapeIndices: selectedSketchShapeIndices,
+    onChangeSelectedShapes: setSelectedSketchShapeIndices,
     onChangeMode: setCanvasVectorMode,
     onChangeSymmetryAxis: setSketchSymmetryAxis,
     onTriggerTraceImage: triggerSketchTraceImage,
@@ -517,7 +517,7 @@ function StudioShell() {
     instantSizingIndex: instantSizingShapeIndex,
     onClearInstantSizing: handleClearInstantSizing,
     onPrimitiveFinished: handleSketchPrimitiveFinished,
-  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, figmaSelectedShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1309,10 +1309,10 @@ function StudioShell() {
           <StudioInspectorColumn
             c={stageController}
             showSecondaryTools={!showDockTabs}
-            figmaSketchSelection={figmaSelectedShapeIndices}
-            onChangeFigmaSketchSelection={setFigmaSelectedShapeIndices}
-            onUpdateFigmaSketch={updateSketchWithHistory}
-            onFigmaSketchNotify={notifyCanvasVectorNetwork}
+            selectedSketchShapeIndices={selectedSketchShapeIndices}
+            onChangeSelectedSketchShapes={setSelectedSketchShapeIndices}
+            onUpdateSketchTransform={updateSketchWithHistory}
+            onSketchTransformNotify={notifyCanvasVectorNetwork}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={setCanvasVectorMode}
           />

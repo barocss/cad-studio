@@ -250,7 +250,7 @@ export function drawSketchOverlay({
       for (const [k, q] of [d.points[0], d.points[d.points.length - 1]].entries()) { const p = P(q[0], q[1]); items.push(<circle key={'de' + i + '.' + k} cx={p[0]} cy={p[1]} r={3} className="sk-end" />); }
     } else items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
   });
-  // #65 Figma-style Paint Bucket active regions hatching + dissolved internal walls preview
+  // #65 Paint Bucket active regions hatching + dissolved internal walls preview
   if (sk.selectedRegionIds?.length) {
     const allShapes = [...(sk.done ?? []), ...(shape ? [shape] : [])];
     const regions = collectSketchRegions(allShapes);
@@ -289,7 +289,7 @@ export function drawSketchOverlay({
       );
     });
   }
-  // #65 Per-vertex Figma-style inner circular corner-radius handles
+  // #65 Per-vertex Inner circular corner-radius handles
   if (picking && shape?.kind === "polygon" && shape.closed && sk.picked?.length) {
     const pickedVerts = sk.picked.filter(pk => pk.kind === "point" && !pk.done).map(pk => pk.i);
     if (pickedVerts.length > 0) {
@@ -329,22 +329,22 @@ export function drawSketchOverlay({
     all.forEach((d, i) => { const on = !!d.ids?.[0] && !!sk.bandPicks?.includes(d.ids[0]), pts = on || i === hover ? outline(d) : ''; if (pts) items.push(<polygon key={'bp' + i} points={pts} className={on ? 'sk-band-pick' : 'sk-band-hover'} />); });
   }
   const s = shape;
-  // In Figma Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
+  // In 2D Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
   // and Path-Edit white/blue vertices, so suppress redundant legacy CAD dots/auto-chips (#111 / #346).
-  const figmaSelectMode = sk.tool === 'select';
+  const directSelectMode = sk.tool === 'select';
   if (s?.kind === 'rectangle') {
     const [x0, x1] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])], [y0, y1] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
     const pts = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
     items.push(<polygon key="r" points={pts.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} />);
-    if (!figmaSelectMode) {
+    if (!directSelectMode) {
       pts.forEach((p, i) => items.push(<circle key={'rp' + i} cx={p[0]} cy={p[1]} r={3} className="sk-point" />));
       if (x1 > x0 && y1 > y0) { glyph([x0, y0], [x1, y0], 'b'); glyph([x1, y0], [x1, y1], 'r'); }
     }
     const top = P((x0 + x1) / 2, y0), side = P(x1, (y0 + y1) / 2);
     const widthAt: [number, number] = [top[0], top[1] + 20];
     const heightAt: [number, number] = [side[0] + 36, side[1]];
-    const showRectW = !figmaSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
-    const showRectH = !figmaSelectMode || sk.editDim === 'height' || Boolean(s.expressions?.height ?? s.dimHints?.height);
+    const showRectW = !directSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
+    const showRectH = !directSelectMode || sk.editDim === 'height' || Boolean(s.expressions?.height ?? s.dimHints?.height);
     if (showRectW) items.push(label(widthAt[0], widthAt[1], String(x1 - x0), 'width', false, s));
     if (showRectH) items.push(label(heightAt[0], heightAt[1], String(y1 - y0), 'height', false, s));
     if (sk.shape === s && (sk.editDim === 'width' || sk.editDim === 'height') && dimensionArea) {
@@ -371,11 +371,11 @@ export function drawSketchOverlay({
     const e = P(s.c[0] + s.r, s.c[1]);
     const at: [number, number] = [(cc[0] + e[0]) / 2, (cc[1] + e[1]) / 2 - 16];
     const hasDiamExpr = Boolean(s.expressions?.diameter ?? s.dimHints?.diameter ?? s.expressions?.radius ?? s.dimHints?.radius);
-    if (!figmaSelectMode) {
+    if (!directSelectMode) {
       items.push(<circle key="cc" cx={cc[0]} cy={cc[1]} r={3} className="sk-point" />,
         <line key="rl" x1={cc[0]} y1={cc[1]} x2={e[0]} y2={e[1]} className="sk-guide" />);
     }
-    if (!figmaSelectMode || sk.editDim === 'diameter' || hasDiamExpr) {
+    if (!directSelectMode || sk.editDim === 'diameter' || hasDiamExpr) {
       items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', sk.tool === 'dimension', s));
     }
     if (sk.tool === 'dimension' && sk.shape === s && sk.editDim === 'diameter' && dimensionArea) {
@@ -392,7 +392,7 @@ export function drawSketchOverlay({
     items.push(s.r > 0 ? <polygon key="sl" points={ring.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} />
       : <polyline key="sl" points={ring.map(p => p[0] + ',' + p[1]).join(' ')} className="sk-shape open" />);
     const a = P(s.a[0], s.a[1]), b = P(s.b[0], s.b[1]);
-    if (!figmaSelectMode) {
+    if (!directSelectMode) {
       items.push(<line key="slc" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="sk-guide" />,
         <circle key="sa" cx={a[0]} cy={a[1]} r={3} className="sk-point" />, <circle key="sb" cx={b[0]} cy={b[1]} r={3} className="sk-point" />);
       const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
@@ -455,13 +455,13 @@ export function drawSketchOverlay({
     const dense = !ell && isDenseSketchOutline(s.points.length);
     const smoothCurveInfo = !ell && !dense ? classifySmoothPolygonCurveVertices(s) : null;
     if (ell) [s.ellipse!.center, ...[0, 1, 2, 3].map(k => s.points[k * s.points.length / 4])].forEach((q, i) => { const p = P(q[0], q[1]); items.push(<circle key={'ep' + i} cx={p[0]} cy={p[1]} r={3.5} className="sk-point" />); });
-    else if (!dense && !figmaSelectMode) pts.forEach((p, i) => {
+    else if (!dense && !directSelectMode) pts.forEach((p, i) => {
       if (smoothCurveInfo?.interiorVertices.has(i)) return;
       items.push(<circle key={'p' + i} cx={p[0]} cy={p[1]} r={3.5} className="sk-point" />);
     });
     const csp = closedSplineOf(s); // (D353: handles only on a closed spline, whose radius chips are hidden so they do not cover them)
     if (csp) items.push(...splineHandleMarks(csp, P));
-    if (!dense && !figmaSelectMode) (s.tangents ?? []).forEach(j => {
+    if (!dense && !directSelectMode) (s.tangents ?? []).forEach(j => {
       if (smoothCurveInfo?.interiorVertices.has(j)) return;
       const p = pts[j];
       if (p) items.push(<g key={'tg' + j}><rect x={p[0] + 6} y={p[1] - 22} width={16} height={15} rx={3} className="cons-chip" /><text x={p[0] + 14} y={p[1] - 11} textAnchor="middle" className="cons-text">T</text></g>);
@@ -476,10 +476,10 @@ export function drawSketchOverlay({
       if (bulge) {
         if (isCurveSubEdge) continue;
         const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2, m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
-        const cc = P(arc.center[0], arc.center[1]); if (!ell && !dense && !figmaSelectMode) items.push(<circle key={'ac' + i} cx={cc[0]} cy={cc[1]} r={2} className="sk-point" />);
+        const cc = P(arc.center[0], arc.center[1]); if (!ell && !dense && !directSelectMode) items.push(<circle key={'ac' + i} cx={cc[0]} cy={cc[1]} r={2} className="sk-point" />);
         const radKey = 'rad' + i;
         const forceRad = hoveredEdgeIdx === i || sk.editDim === radKey;
-        if (s.closed && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!figmaSelectMode || forceRad)) {
+        if (s.closed && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || forceRad)) {
           const radBox = labelBox(m[0], m[1] - 18);
           if (labelCuller.tryPlace(radBox, segPx, forceRad)) {
             items.push(label(m[0], m[1] - 18, 'R' + fmtLen(arc.radius), radKey));
@@ -489,10 +489,10 @@ export function drawSketchOverlay({
         if (!dense && (s.concentric ?? []).some(p => p.includes(i))) items.push(<circle key={'oc' + i} cx={cc[0]} cy={cc[1]} r={6} className="sk-guide" fill="none" />);
         continue;
       }
-      if (!dense && !isCurveSubEdge && !figmaSelectMode) glyph(a, b, 'p' + i, i);
+      if (!dense && !isCurveSubEdge && !directSelectMode) glyph(a, b, 'p' + i, i);
       const lenKey = 'len' + i;
       const forceLen = hoveredEdgeIdx === i || sk.editDim === lenKey;
-      if (s.closed && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!figmaSelectMode || forceLen)) {
+      if (s.closed && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || forceLen)) {
         const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
         const chipNode = lengthLabel(m[0], m[1], fmtLen(Math.hypot(b[0] - a[0], b[1] - a[1])), lenKey, pts, s, segPx, forceLen);
         if (chipNode) items.push(chipNode);
@@ -675,7 +675,7 @@ export function drawSketchOverlay({
     const p = P(cur[0], cur[1]);
     items.push(<g key="cur"><line x1={p[0] - 8} y1={p[1]} x2={p[0] + 8} y2={p[1]} className="sk-cursor" /><line x1={p[0]} y1={p[1] - 8} x2={p[0]} y2={p[1] + 8} className="sk-cursor" /></g>);
     // Live cursor size pill while dragging Rectangle / Circle / Slot (#117)
-    const liveSizeLabel = !figmaSelectMode && (sk.tool === 'rectangle' || sk.tool === 'circle' || sk.tool === 'slot')
+    const liveSizeLabel = !directSelectMode && (sk.tool === 'rectangle' || sk.tool === 'circle' || sk.tool === 'slot')
       ? formatLiveDrawSizeLabel(s)
       : null;
     if (liveSizeLabel && Number.isFinite(p[0]) && Number.isFinite(p[1])) {

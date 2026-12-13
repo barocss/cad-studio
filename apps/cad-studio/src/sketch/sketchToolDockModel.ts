@@ -2,7 +2,7 @@ import type { SketchPick, SketchState, SketchTool } from '@barocss/cad-model/ske
 import type { CanvasVectorTool } from './canvasVectorNetwork';
 
 /**
- * Pure state/logic helpers for the Figma UI3 × Shapr3D 2D Sketch Chrome Overhaul (Issue #94):
+ * Pure state/logic helpers for the BaroCSS 2D Sketch Chrome Overhaul (Issue #94):
  * - 7-Slot Bottom-Center Floating Tool Dock exclusivity
  * - Auto-Collapse Left Model Tree on Sketch Entry & Restore on Exit
  * - Progressive Disclosure Right Inspector context classification (`idle` / `vertex` / `edge` / `multi`)
@@ -79,7 +79,7 @@ const MODIFY_TOOL_SET = new Set<SketchTool>(['trim', 'extend', 'split']);
 
 /**
  * Strictly maps the active Sketch tool + Vector Network mode to EXACTLY ONE
- * of the 7 Figma UI3 Floating Tool Dock slots.
+ * of the 7 2D Sketch Tool Dock slots.
  */
 export function resolveActiveSketchDockSlot(
   sketchTool: SketchTool,

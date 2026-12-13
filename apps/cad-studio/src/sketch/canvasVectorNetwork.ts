@@ -30,7 +30,7 @@ import {
 } from './vectorNetworkSketch';
 
 /**
- * Canvas-First Figma Vector Network Engine (Issue #72 / #83).
+ * Canvas-First Vector Network Engine (Issue #72 / #83).
  *
  * Delegates core Vector Network graph topology, region detection, edge splitting,
  * vertex dragging, and direct curve bending directly to `@barocss/cad-model/sketch/vectorNetwork` v0.5.0 (`#3513`).
@@ -435,7 +435,7 @@ export function penPlaceVertex(
 }
 
 /**
- * Figma Pen Tool click+drag handler: updates the placed vertex's live Cubic Bézier tangent handles
+ * Vector Pen Tool click+drag handler: updates the placed vertex's live Cubic Bézier tangent handles
  * IN PLACE without creating duplicate vertices/segments.
  * - Default: symmetric `mirror` handle (`tangentEnd = -handleOut`, `pendingOutHandle = +handleOut`).
  * - `Alt/Option`: breaks symmetry (`independent` cusp — moves outgoing handle without disturbing incoming handle).
@@ -1473,7 +1473,7 @@ export function unifySketchVectorNetwork(sketch: SketchState | null): {
 }
 
 /**
- * Figma-style `Heal-Delete` on a Vector Network segment (#93):
+ * Vector Network `Heal-Delete` on a Vector Network segment (#93):
  * - Default (`forceRawCut: false`): deletes a shared interior wall between two adjacent regions,
  *   merges the regions seamlessly while preserving the outer boundary, and heals redundant degree-2
  *   collinear vertices via `@barocss/cad-model/sketch` `healDeleteNetworkVertex`.
@@ -2233,7 +2233,7 @@ export function penPlaceVertexWithSymmetry(
 }
 
 /**
- * Figma-style Smart Alignment & Tangent Inference Guides (#95):
+ * Smart Alignment & Tangent Inference Guides (#95):
  * Detects and snaps to Horizontal (`H`), Vertical (`V`), Perpendicular (`⊥`), Tangent (`⌒`),
  * Midpoint (`Mid`), and Existing Vertex X/Y alignment while drawing with `Pen (P)` or dragging vertices.
  * Holding `⌘` (`suppress: true`) temporarily disables snapping for freehand organic tracing.

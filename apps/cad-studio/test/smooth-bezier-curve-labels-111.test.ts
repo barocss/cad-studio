@@ -14,8 +14,8 @@ import {
   applyShapesToSketch,
   computeShapeBounds,
   hitTestSketchShape,
-} from '../src/sketch/figma2dTransform';
-import { MODIFY_FLYOUT_TOOLS, SHAPE_FLYOUT_TOOLS } from '../src/sketch/figmaSketchUi3';
+} from '../src/sketch/sketch2dTransform';
+import { MODIFY_FLYOUT_TOOLS, SHAPE_FLYOUT_TOOLS } from '../src/sketch/sketchToolDockModel';
 import {
   classifySmoothPolygonCurveVertices,
   createScreenLabelCuller,

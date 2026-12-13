@@ -228,7 +228,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   frameSize?: number;
   /** Corners picked (shown as rings). */
   pickedVertices?: { body: number; at: Vec3 }[];
-  /** Camera-projected Figma Vector Network overlay + bottom-center UI3 Sketch Dock (#83/#90/#93/#94/#95/#101). */
+  /** Camera-projected Vector Network overlay + bottom-center 2D Sketch Tool Dock (#83/#90/#93/#94/#95/#101). */
   canvasVectorNetwork?: {
     readonly activeMode: CanvasVectorTool | null;
     readonly snapStep: number;

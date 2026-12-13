@@ -13,7 +13,7 @@ import {
   type Polygon,
   type SketchState,
 } from '@barocss/cad-model/sketch';
-import { computeShapeBounds } from '../sketch/figma2dTransform';
+import { computeShapeBounds } from '../sketch/sketch2dTransform';
 
 type Plane = SketchState['plane'];
 type StudioDocNode = StudioDoc['nodes'][number];

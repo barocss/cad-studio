@@ -159,7 +159,7 @@ describe('Issues #95 & #101 — Phase 4 Inline Dimensions, Smart Guides, Image T
     }
   });
 
-  it('Figma Smart Alignment & Tangent Inference Guides snap H / V / ⊥ / ⌒ / Vertex Alignment and respect ⌘ suppress', () => {
+  it('Smart Alignment & Tangent Inference Guides snap H / V / ⊥ / ⌒ / Vertex Alignment and respect ⌘ suppress', () => {
     let net = createEmptyCanvasVectorNetwork('pen');
     net = penPlaceVertex(net, [0, 0]).next;
     const p2 = penPlaceVertex(net, [40, 0]);

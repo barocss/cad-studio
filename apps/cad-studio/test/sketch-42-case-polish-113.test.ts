@@ -30,7 +30,7 @@ import {
   scaleSelectedShapes,
   translateSelectedShapes,
   computeShapeBounds,
-} from '../src/sketch/figma2dTransform';
+} from '../src/sketch/sketch2dTransform';
 import {
   collectSketchRegions,
   flattenSketchBooleanGroup,
@@ -250,7 +250,7 @@ test('#113 [6.2 + 2.9 + 8.2] Shift+Click multi-select, functional Floating Const
   // Structural contracts for pill clearance (bottom >= 94px inside 14px dock = 108px > 96px Views bar), Text focus, Armed Escape
   const root = process.cwd();
   const css = fs.readFileSync(path.join(root, 'src/ui/workspace-ia.css'), 'utf8');
-  assert.match(css, /\.figma-floating-constraint-pill[\s\S]*bottom:\s*94px/);
+  assert.match(css, /\.sketch-floating-constraint-pill[\s\S]*bottom:\s*112px/);
 
   const vnOverlay = fs.readFileSync(path.join(root, 'src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
   assert.match(vnOverlay, /input\[aria-label="Sketch text"\]/);

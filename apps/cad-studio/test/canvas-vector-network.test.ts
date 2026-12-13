@@ -28,7 +28,7 @@ import {
   computeSketchTreeAutoCollapseTransition,
   resolveActiveSketchDockSlot,
   resolveValidConstraintsForSelection,
-} from '../src/sketch/figmaSketchUi3';
+} from '../src/sketch/sketchToolDockModel';
 import {
   applyVertexCornerRadius,
   collectSketchRegions,
@@ -54,7 +54,7 @@ function makeSketchState(shapes: SketchState['done']): SketchState {
   } as unknown as SketchState;
 }
 
-describe('Issue #72 — Canvas-First Figma Vector Network & PR #71 Bug Fixes', () => {
+describe('Issue #72 — Canvas-First Vector Network & PR #71 Bug Fixes', () => {
   it('Bug #1: resolves B shortcut collision (Bezier moved to Shift+B, Paint Bucket owns B)', () => {
     const bezierTool = TOOLS.find(t => t.tool === 'bezier');
     assert.ok(bezierTool, 'bezier tool must exist');
@@ -465,7 +465,7 @@ describe('Issue #72 — Canvas-First Figma Vector Network & PR #71 Bug Fixes', (
     assert.ok(openDock && openTop.dof === openDock.dof && openTop.dof > 0);
   });
 
-  it('Issue #93: Unified Vector Network splits Rect+Circle intersections (preserving exact Circle) and supports Figma Heal-Delete', () => {
+  it('Issue #93: Unified Vector Network splits Rect+Circle intersections (preserving exact Circle) and supports Vector Network Heal-Delete', () => {
     const sketch = makeSketchState([
       { kind: 'rectangle', a: [-20, -20], b: [20, 20] },
       { kind: 'circle', c: [20, 0], r: 12 },
@@ -507,7 +507,7 @@ describe('Issue #72 — Canvas-First Figma Vector Network & PR #71 Bug Fixes', (
     }
   });
 
-  it('Issue #94: Figma UI3 7-Slot Dock tool exclusivity, Auto-Collapse Tree restore, and Progressive Inspector context switching', () => {
+  it('Issue #94: 2D Sketch 7-Slot Dock tool exclusivity, Auto-Collapse Tree restore, and Progressive Inspector context switching', () => {
     // 1. Strictly ONE active dock slot at a time
     assert.equal(resolveActiveSketchDockSlot('rectangle', null), 'shapes');
     assert.equal(resolveActiveSketchDockSlot('rectangle', 'pen'), 'pen');

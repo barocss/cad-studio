@@ -47,7 +47,7 @@ const ReferenceCanvasPanel = lazy(() => import('../../ui/ReferenceCanvasPanel').
 const StepAssemblyCheckPanel = lazy(() => import('../../ui/StepAssemblyCheckPanel').then(m => ({ default: m.StepAssemblyCheckPanel })));
 const SkeletonPanel = lazy(() => import('../../ui/SkeletonPanel').then(m => ({ default: m.SkeletonPanel })));
 const StudioSketchInspector = lazy(() => import('../../ui/StudioSketchInspector').then(m => ({ default: m.StudioSketchInspector })));
-const FigmaSketchTransformPanel = lazy(() => import('../../ui/FigmaSketchTransformPanel').then(m => ({ default: m.FigmaSketchTransformPanel })));
+const SketchTransformPanel = lazy(() => import('../../ui/SketchTransformPanel').then(m => ({ default: m.SketchTransformPanel })));
 const VariantsPanel = lazy(() => import('../../ui/VariantsPanel').then(m => ({ default: m.VariantsPanel })));
 const RenderPanel = lazy(() => import('../../ui/RenderPanel').then(m => ({ default: m.RenderPanel })));
 const AssemblySdkInspectorSection = lazy(() =>
@@ -62,19 +62,19 @@ const AssemblySdkInspectorSection = lazy(() =>
 export function StudioInspectorColumn({
   c,
   showSecondaryTools = true,
-  figmaSketchSelection = [],
-  onChangeFigmaSketchSelection,
-  onUpdateFigmaSketch,
-  onFigmaSketchNotify,
+  selectedSketchShapeIndices = [],
+  onChangeSelectedSketchShapes,
+  onUpdateSketchTransform,
+  onSketchTransformNotify,
   canvasVectorMode,
   onChangeCanvasVectorMode,
 }: {
   c: StudioSessionController;
   showSecondaryTools?: boolean;
-  figmaSketchSelection?: readonly number[];
-  onChangeFigmaSketchSelection?: (indices: readonly number[]) => void;
-  onUpdateFigmaSketch?: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
-  onFigmaSketchNotify?: (title: string, hint?: string) => void;
+  selectedSketchShapeIndices?: readonly number[];
+  onChangeSelectedSketchShapes?: (indices: readonly number[]) => void;
+  onUpdateSketchTransform?: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
+  onSketchTransformNotify?: (title: string, hint?: string) => void;
   canvasVectorMode?: CanvasVectorTool | null;
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
 }) {
@@ -180,25 +180,25 @@ export function StudioInspectorColumn({
 
         {surface === 'sketch' && sketch && (
           <>
-          {figmaSketchSelection.length > 0 && onChangeFigmaSketchSelection && (
-            <FigmaSketchTransformPanel
+          {selectedSketchShapeIndices.length > 0 && onChangeSelectedSketchShapes && (
+            <SketchTransformPanel
               sketch={sketch}
-              selectedShapeIndices={figmaSketchSelection}
-              onUpdateSketch={onUpdateFigmaSketch ?? setSketch}
-              onChangeSelection={onChangeFigmaSketchSelection}
-              onNotify={onFigmaSketchNotify}
+              selectedShapeIndices={selectedSketchShapeIndices}
+              onUpdateSketch={onUpdateSketchTransform ?? setSketch}
+              onChangeSelection={onChangeSelectedSketchShapes}
+              onNotify={onSketchTransformNotify}
             />
           )}
           <StudioSketchInspector
             sketch={sketch}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={onChangeCanvasVectorMode}
-            hasTransformPanel={figmaSketchSelection.length > 0}
+            hasTransformPanel={selectedSketchShapeIndices.length > 0}
             autoLookAt={{
               enabled: c.navigationPreferences.preferences.autoLookAtSketch,
               onChange: c.navigationPreferences.setAutoLookAtSketch,
             }}
-            onReplaceSketch={next => (onUpdateFigmaSketch ?? setSketch)(() => next)}
+            onReplaceSketch={next => (onUpdateSketchTransform ?? setSketch)(() => next)}
             document={{ shown: doc, live: docNow }}
             constraints={constraintInspection}
             draft={{

@@ -9,12 +9,12 @@ import {
   resolveValidConstraintsForSelection,
   SHAPE_FLYOUT_TOOLS,
   type FloatingConstraintAction,
-} from '../sketch/figmaSketchUi3';
+} from '../sketch/sketchToolDockModel';
 import { resolveSketchContextHintKey } from '../sketch/sketchUxV2';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
-export interface FigmaSketchDockProps {
+export interface SketchToolDockProps {
   readonly sketch: SketchState;
   readonly activeCanvasMode: CanvasVectorTool | null;
   readonly snapStep: number;
@@ -73,12 +73,12 @@ function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
 }
 
 /**
- * Bottom-Center 7-Slot Figma UI3 Floating Tool Dock + Shapr3D Multi-Selection Floating Constraint Pill (#94, #95, #101).
+ * Bottom-Center 7-Slot 2D Sketch Tool Dock + Multi-Selection Floating Constraint Pill (#94, #95, #101).
  *
  * Strictly ONE tool slot is highlighted at a time. Includes 1-click Trace Image entry and
  * Live Symmetry Axis mirror toggle (`Off` / `Y` left-right / `X` top-bottom) for complex organic tracing.
  */
-export function FigmaSketchDock({
+export function SketchToolDock({
   sketch,
   activeCanvasMode,
   snapStep,
@@ -97,7 +97,7 @@ export function FigmaSketchDock({
   onCycleSnapStep,
   onFlatten,
   onApplyFloatingConstraint,
-}: FigmaSketchDockProps) {
+}: SketchToolDockProps) {
   const t = useStudioT();
   const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -139,13 +139,13 @@ export function FigmaSketchDock({
   return (
     <div
       ref={dockRef}
-      className="figma-sketch-dock-wrap pointer-events-none flex flex-col items-center gap-1"
-      data-figma-sketch-dock-wrap="true"
+      className="sketch-tool-dock-wrap pointer-events-none flex flex-col items-center gap-1"
+      data-sketch-tool-dock-wrap="true"
     >
       {/* Shapr3D-Style Floating Constraint Pill (multi-entity selection only — cleared above bottom Views bar, #94, #113) */}
       {multiConstraints.length > 0 && (
         <div
-          className="figma-floating-constraint-pill pointer-events-auto flex items-center gap-1 rounded-full border border-border/90 bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-md"
+          className="sketch-floating-constraint-pill pointer-events-auto flex items-center gap-1 rounded-full border border-border/90 bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-md"
           role="toolbar"
           aria-label="Valid geometric constraints for selection"
           data-floating-constraint-pill="true"
@@ -181,12 +181,12 @@ export function FigmaSketchDock({
         {contextHint}
       </div>
 
-      {/* 7-Slot Figma UI3 Floating Tool Dock */}
+      {/* 7-Slot 2D Sketch Tool Dock */}
       <div
-        className="figma-sketch-dock pointer-events-auto relative flex items-center gap-1 rounded-2xl border border-border/90 bg-popover/95 px-2 py-1.5 shadow-2xl backdrop-blur-md"
+        className="sketch-tool-dock pointer-events-auto relative flex items-center gap-1 rounded-2xl border border-border/90 bg-popover/95 px-2 py-1.5 shadow-2xl backdrop-blur-md"
         role="toolbar"
-        aria-label="Figma UI3 Sketch Tools"
-        data-figma-sketch-dock="true"
+        aria-label="2D Sketch Tools"
+        data-sketch-tool-dock="true"
         data-active-slot={activeSlot}
       >
         {/* Slot 1: Select / Handles & Corners (V) */}

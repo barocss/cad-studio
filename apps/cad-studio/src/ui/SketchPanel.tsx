@@ -48,7 +48,7 @@ import { SketchOutlineRotation } from './SketchOutlineRotation';
 import { SketchTextSection } from './SketchTextSection';
 import { computeSketchMobility, SketchMobility } from './SketchMobility';
 import { computeSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
-import { classifySketchInspectorContext, resolveValidConstraintsForSelection } from '../sketch/figmaSketchUi3';
+import { classifySketchInspectorContext, resolveValidConstraintsForSelection } from '../sketch/sketchToolDockModel';
 import { applyVertexCornerRadius } from '../sketch/vectorNetworkSketch';
 import type { ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls';

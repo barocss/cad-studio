@@ -1986,8 +1986,8 @@
   box-sizing: border-box;
 }
 
-/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #117) */
-.studio.ia-3panel .viewport .figma-sketch-dock-wrap {
+/* Bottom-Center 7-Slot 2D Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #117) */
+.studio.ia-3panel .viewport .sketch-tool-dock-wrap {
   position: absolute;
   bottom: 10px;
   left: 50%;
@@ -1997,7 +1997,7 @@
 }
 
 /* Float multi-selection constraint pill cleanly above the elevated bottom Views bar (10 + 112 = 122px, 0px overlap — #113, #117) */
-.studio.ia-3panel .viewport .figma-floating-constraint-pill {
+.studio.ia-3panel .viewport .sketch-floating-constraint-pill {
   position: absolute;
   bottom: 112px;
   left: 50%;
