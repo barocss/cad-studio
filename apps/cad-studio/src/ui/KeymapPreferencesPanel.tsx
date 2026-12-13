@@ -192,6 +192,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
               type="button"
               variant="outline"
               size="xs"
+              className="h-[28px] px-2.5 text-[12.5px]"
               aria-label="Export keymap JSON"
               onClick={handleExport}
             >
@@ -201,6 +202,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
               type="button"
               variant="outline"
               size="xs"
+              className="h-[28px] px-2.5 text-[12.5px]"
               aria-label="Import keymap"
               onClick={() => fileInputRef.current?.click()}
             >
@@ -240,8 +242,8 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                   keymap.setPreset(preset.id);
                 }}
               >
-                <span className="text-xs font-semibold">{preset.label}</span>
-                <span className="text-[10px] font-normal leading-snug text-muted-foreground">{preset.summary}</span>
+                <span className="text-[13px] font-semibold text-foreground">{preset.label}</span>
+                <span className="text-[12.5px] font-normal leading-snug text-[var(--text-2)]">{preset.summary}</span>
               </Button>
             );
           })}
@@ -433,13 +435,13 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
           <TextInput
             aria-label="Filter commands"
             placeholder="Search commands or keys (e.g. Delete, Fillet, Sketch)…"
-            className="h-8 min-w-[180px] flex-1 text-xs"
+            className="h-[34px] min-w-[180px] flex-1 text-[13px]"
             value={query}
             onChange={event => setQuery(event.target.value)}
           />
           <NativeSelect
             aria-label="Filter by mode"
-            className="h-8 w-[124px] px-2 text-xs"
+            className="h-[34px] w-[132px] px-2.5 text-[13px]"
             value={categoryFilter}
             onChange={event => setCategoryFilter(event.target.value as '' | StudioCommandCategory)}
           >
@@ -473,37 +475,38 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                 key={cmd.id}
                 role="listitem"
                 data-command-row={cmd.id}
-                className={`flex items-center justify-between gap-2 rounded border px-2 py-1.5 text-xs ${isCapturing ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--panel-2)]/40'}`}
+                className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-[13px] ${isCapturing ? 'border-[var(--accent)] bg-[var(--accent-soft)]' : 'border-[var(--line)] bg-[var(--panel-2)]/40'}`}
               >
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate font-medium">{cmd.label}</span>
-                    <span className="shrink-0 rounded border border-[var(--line)] px-1 text-[9px] uppercase tracking-wide text-muted-foreground">
+                  <div className="flex items-center gap-2">
+                    <span className="truncate font-medium text-foreground">{cmd.label}</span>
+                    <span className="shrink-0 rounded border border-[var(--line)] bg-[var(--ui-secondary)] px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-2)]">
                       {CATEGORY_BADGE[cmd.category]}
                     </span>
                     {isCustom && (
-                      <span className="shrink-0 text-[9px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">
+                      <span className="shrink-0 text-[11px] font-semibold uppercase text-[var(--accent-text,var(--accent))]">
                         Custom
                       </span>
                     )}
                   </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex shrink-0 items-center gap-2">
                   <div className="flex items-center gap-1">
                     {isCapturing ? (
-                      <span className="text-[11px] font-medium text-[var(--accent-text,var(--accent))]">
+                      <span className="text-[12px] font-medium text-[var(--accent-text,var(--accent))]">
                         Press key… (Esc cancels)
                       </span>
                     ) : chords.length > 0 ? (
                       chords.map(chord => <Kbd key={chord}>{formatKeyChordLabel(chord)}</Kbd>)
                     ) : (
-                      <span className="text-[10px] text-muted-foreground">Unbound</span>
+                      <span className="text-[12px] text-[var(--text-2)]">Unbound</span>
                     )}
                   </div>
                   <Button
                     type="button"
                     variant={isCapturing ? 'default' : 'ghost'}
                     size="xs"
+                    className="h-[28px] px-2.5 text-[12.5px] text-[var(--text-2)] hover:text-foreground"
                     aria-label={`Rebind ${cmd.label}`}
                     onClick={() => {
                       setPendingConflict(null);
@@ -517,6 +520,7 @@ export function KeymapPreferencesPanel({ keymap }: KeymapPreferencesPanelProps) 
                       type="button"
                       variant="ghost"
                       size="xs"
+                      className="h-[28px] px-2.5 text-[12.5px]"
                       aria-label={`Reset ${cmd.label}`}
                       onClick={() => {
                         setPendingConflict(null);

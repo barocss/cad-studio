@@ -129,10 +129,15 @@ export interface CornerSmoothingResult {
 
 export type CornerSmoothingOutcome = CornerSmoothingResult | { readonly ok: false; readonly reason: string };
 
+const g2BaseCornersCache = new WeakMap<Polygon, readonly P2[]>();
+
 /**
  * Evaluate a smooth G2 curvature-continuous squircle corner curve from incoming tangent point `p0`
  * toward `corner` and exiting to `p3` (`t ∈ [0, 1]`), using a mirrored quintic/cubic curvature ramp
  * (`κ(0) = 0`, `κ(1) = 0`, smooth peak curvature at `t = 0.5`).
+ *
+ * Clamps control handles strictly inside the corner wedge (`hApex <= apexOffset * tan(halfAngle) * 0.85`,
+ * `hOuter <= p * 0.85`) so the Bézier convex hull guarantees 0.00 mm bounding-box overshoot (#133).
  */
 function sampleG2CornerPoint(
   corner: P2,
@@ -152,14 +157,13 @@ function sampleG2CornerPoint(
   const apex = add2(corner, scale2(diagBisector, apexOffset));
   const apexTangent = norm2(sub2(uOut, uIn));
 
-  // Two symmetric G2-matched cubic Bézier halves:
-  // First half: P0 -> Apex (tangent at P0 is -uIn, tangent at Apex is apexTangent)
-  // Second half: Apex -> P3 (tangent at Apex is apexTangent, tangent at P3 is uOut)
-  // Handle ratios match continuous curvature transition:
-  // Outer handle (from P0 along -uIn) stays longer so κ -> 0 smoothly at straight-line join.
+  // Two symmetric G2-matched cubic Bézier halves kept strictly inside the corner wedge (#133):
+  const cosTheta = Math.max(-0.999, Math.min(0.999, uIn[0] * uOut[0] + uIn[1] * uOut[1]));
+  const halfAngle = Math.acos(cosTheta) * 0.5;
+  const maxHApex = apexOffset * Math.tan(halfAngle) * 0.85;
   const chordHalf = dist2(p0, apex);
-  const hOuter = chordHalf * (0.52 + 0.14 * smoothing01);
-  const hApex = chordHalf * (0.44 - 0.06 * smoothing01);
+  const hOuter = Math.min(chordHalf * (0.52 + 0.14 * smoothing01), p * 0.85);
+  const hApex = Math.min(chordHalf * (0.44 - 0.06 * smoothing01), maxHApex);
 
   if (t <= 0.5) {
     const u = t * 2;
@@ -200,21 +204,26 @@ export function applyCornerSmoothingG2(
     isConstruction = Boolean(shape.construction);
   } else if (shape.kind === 'polygon' && shape.closed && shape.points.length >= 3) {
     isConstruction = Boolean(shape.construction);
-    const hasArcs = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
-    if (hasArcs) {
-      // Reconstruct clean outer bounding rectangle so scrubbing smoothing 0% -> 60% -> 100% is non-destructive
-      const bounds = computeShapeBounds(shape);
-      if (!bounds || bounds.width < 1 || bounds.height < 1) {
-        return { ok: false, reason: 'Polygon bounds are too small for corner smoothing.' };
-      }
-      baseCorners = [
-        [bounds.minX, bounds.minY],
-        [bounds.maxX, bounds.minY],
-        [bounds.maxX, bounds.maxY],
-        [bounds.minX, bounds.maxY],
-      ];
+    const cachedBase = g2BaseCornersCache.get(shape);
+    if (cachedBase && cachedBase.length >= 3) {
+      baseCorners = cachedBase.map(p => [p[0], p[1]] as P2);
     } else {
-      baseCorners = shape.points.map(p => [p[0], p[1]] as P2);
+      const hasArcs = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
+      if (hasArcs) {
+        // Reconstruct clean outer bounding rectangle when no cached base corners exist
+        const bounds = computeShapeBounds(shape);
+        if (!bounds || bounds.width < 1 || bounds.height < 1) {
+          return { ok: false, reason: 'Polygon bounds are too small for corner smoothing.' };
+        }
+        baseCorners = [
+          [bounds.minX, bounds.minY],
+          [bounds.maxX, bounds.minY],
+          [bounds.maxX, bounds.maxY],
+          [bounds.minX, bounds.maxY],
+        ];
+      } else {
+        baseCorners = shape.points.map(p => [p[0], p[1]] as P2);
+      }
     }
   } else {
     return { ok: false, reason: 'Corner smoothing requires a Rectangle or closed Polygon.' };
@@ -232,16 +241,20 @@ export function applyCornerSmoothingG2(
     return { ok: false, reason: 'Edges are too short for corner smoothing.' };
   }
 
+  const frozenBase: readonly P2[] = Object.freeze(baseCorners.map(p => [p[0], p[1]] as P2));
+
   if (radiusMm < 0.05) {
+    const outShape: Polygon = {
+      kind: 'polygon',
+      points: baseCorners.map(p => [round2(p[0]), round2(p[1])]),
+      closed: true,
+      pending: false,
+      ...(isConstruction ? { construction: true } : {}),
+    };
+    g2BaseCornersCache.set(outShape, frozenBase);
     return {
       ok: true,
-      shape: {
-        kind: 'polygon',
-        points: baseCorners.map(p => [round2(p[0]), round2(p[1])]),
-        closed: true,
-        pending: false,
-        ...(isConstruction ? { construction: true } : {}),
-      },
+      shape: outShape,
       radiusMm: 0,
       smoothingPercent: smoothing,
     };
@@ -264,6 +277,7 @@ export function applyCornerSmoothingG2(
     if (!res.ok || res.shape.kind !== 'polygon') {
       return { ok: false, reason: res.ok ? 'Expected polygon result.' : res.reason };
     }
+    g2BaseCornersCache.set(res.shape, frozenBase);
     return { ok: true, shape: res.shape, radiusMm: clampedR, smoothingPercent: 0 };
   }
 
@@ -289,8 +303,21 @@ export function applyCornerSmoothingG2(
       const a = cornerAnchors[k];
       const b = cornerAnchors[k + 1];
       const mid = sampleG2CornerPoint(curr, uIn, uOut, clampedR, s, (k + 0.5) / SUBDIVS);
+      let bulge = bulgeThroughThreePoints(a, mid, b);
+      // For the entry (k=0) and exit (k=SUBDIVS-1) sub-arcs where G2 curvature ramps from 0,
+      // clamp |bulge| <= tan(alpha / 2) so the fitted circle tangent NEVER crosses outside the straight edge (#133).
+      if (k === 0 || k === SUBDIVS - 1) {
+        const chord = norm2(sub2(b, a));
+        const edgeDir = k === 0 ? scale2(uIn, -1) : uOut;
+        const dot = Math.max(-1, Math.min(1, chord[0] * edgeDir[0] + chord[1] * edgeDir[1]));
+        const inwardAngle = Math.acos(dot);
+        const maxBulge = Math.tan(inwardAngle * 0.5) * 0.98;
+        if (Math.abs(bulge) > maxBulge) {
+          bulge = Math.sign(bulge) * maxBulge;
+        }
+      }
       outPoints.push([round2(a[0]), round2(a[1])]);
-      outBulges.push(bulgeThroughThreePoints(a, mid, b));
+      outBulges.push(bulge);
     }
     // End of corner -> straight edge to next corner's start
     const cornerEnd = cornerAnchors[SUBDIVS];
@@ -313,16 +340,19 @@ export function applyCornerSmoothingG2(
     return { ok: false, reason: 'Failed to construct smooth corner profile.' };
   }
 
+  const outShape: Polygon = {
+    kind: 'polygon',
+    points: cleanPoints,
+    bulges: cleanBulges,
+    closed: true,
+    pending: false,
+    ...(isConstruction ? { construction: true } : {}),
+  };
+  g2BaseCornersCache.set(outShape, frozenBase);
+
   return {
     ok: true,
-    shape: {
-      kind: 'polygon',
-      points: cleanPoints,
-      bulges: cleanBulges,
-      closed: true,
-      pending: false,
-      ...(isConstruction ? { construction: true } : {}),
-    },
+    shape: outShape,
     radiusMm: clampedR,
     smoothingPercent: smoothing,
   };

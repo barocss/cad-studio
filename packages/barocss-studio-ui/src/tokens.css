@@ -15,14 +15,14 @@
 
   /* Crisp Borders */
   --studio-border-subtle: #262c37;
-  --studio-border: #363e4d;
-  --studio-border-strong: #4d586d;
+  --studio-border: #3e4758;
+  --studio-border-strong: #556278;
 
-  /* High-Contrast Ink Hierarchy (WCAG AA+ on --studio-panel) */
-  --studio-ink: #f1f4f9;
-  --studio-ink-secondary: #cbd2de;
-  --studio-ink-muted: #96a1b3;
-  --studio-ink-disabled: #6c768a;
+  /* High-Contrast Ink Hierarchy (WCAG AA+ on --studio-panel, #132) */
+  --studio-ink: #f8fafc;
+  --studio-ink-secondary: #e2e8f0;
+  --studio-ink-muted: #b6c2d4;
+  --studio-ink-disabled: #828ea3;
 
   /* Unified Brand Accent — Precision Cobalt */
   --studio-accent: #3b82f6;

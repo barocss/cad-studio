@@ -353,7 +353,7 @@ export function NavigationPreferencesDialog({
         overlayClassName="help-scrim bg-black/35"
       >
         <div className="card-title">
-          <DialogTitle>
+          <DialogTitle className="text-[16px] font-semibold tracking-tight text-foreground">
             {showKeymap ? 'Keymap & Keyboard Shortcuts' : showGestures ? 'Mouse Gestures & Shortcuts' : 'Navigation Preferences'}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -377,7 +377,7 @@ export function NavigationPreferencesDialog({
               size="xs"
               role="tab"
               aria-selected={activeTab === 'navigation'}
-              className={activeTab === 'navigation' ? 'chip on border border-primary/50 bg-primary/15 text-foreground' : 'chip text-muted-foreground'}
+              className={activeTab === 'navigation' ? 'chip on h-[30px] border border-primary/50 bg-primary/15 px-3 text-[13px] font-semibold text-foreground' : 'chip h-[30px] px-3 text-[13px] font-medium text-[var(--text-2)]'}
               onClick={() => setActiveTab('navigation')}
             >
               Navigation
@@ -389,7 +389,7 @@ export function NavigationPreferencesDialog({
                 size="xs"
                 role="tab"
                 aria-selected={activeTab === 'gestures'}
-                className={activeTab === 'gestures' ? 'chip on border border-primary/50 bg-primary/15 text-foreground' : 'chip text-muted-foreground'}
+                className={activeTab === 'gestures' ? 'chip on h-[30px] border border-primary/50 bg-primary/15 px-3 text-[13px] font-semibold text-foreground' : 'chip h-[30px] px-3 text-[13px] font-medium text-[var(--text-2)]'}
                 onClick={() => setActiveTab('gestures')}
               >
                 Mouse Gestures
@@ -402,7 +402,7 @@ export function NavigationPreferencesDialog({
                 size="xs"
                 role="tab"
                 aria-selected={activeTab === 'keymap'}
-                className={activeTab === 'keymap' ? 'chip on border border-primary/50 bg-primary/15 text-foreground' : 'chip text-muted-foreground'}
+                className={activeTab === 'keymap' ? 'chip on h-[30px] border border-primary/50 bg-primary/15 px-3 text-[13px] font-semibold text-foreground' : 'chip h-[30px] px-3 text-[13px] font-medium text-[var(--text-2)]'}
                 onClick={() => setActiveTab('keymap')}
               >
                 Keymap &amp; Shortcuts

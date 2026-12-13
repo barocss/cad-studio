@@ -14,21 +14,68 @@ const INITIAL_STATE: StudioErrorBoundaryState = { error: null };
 
 const STALE_CHUNK_RELOAD_KEY = 'barocss:vite-preload-reload-ts';
 const STALE_CHUNK_COOLDOWN_MS = 30_000;
-const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS/i;
+const OFFLINE_CACHE_PREFIX = 'barocss-cad-studio-offline-';
+const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading 'default'\)/i;
 
-/** Returns true when an error indicates a stale hashed Vite/ESM chunk after a live redeploy (#109). */
+/** Returns true when an error indicates a stale hashed Vite/ESM chunk after a live redeploy (#109, #131). */
 export function isStaleChunkError(cause: unknown): boolean {
   const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : String(cause ?? '');
   return STALE_CHUNK_ERROR_RE.test(message);
 }
 
 /**
+ * Purge poisoned Service Worker offline caches and prompt SW update before reloading (#131).
+ * Always completes within `timeoutMs` so a stuck Cache/SW API can never block reload.
+ */
+export async function purgeStaleOfflineCachesAndUpdateSw(timeoutMs = 500): Promise<void> {
+  const work = (async () => {
+    try {
+      if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
+        const keys = await caches.keys();
+        await Promise.allSettled(
+          keys
+            .filter(key => key.startsWith(OFFLINE_CACHE_PREFIX))
+            .map(key => caches.delete(key)),
+        );
+      }
+    } catch {
+      // Ignore restricted cache storage environments.
+    }
+    try {
+      if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.allSettled(regs.map(reg => reg.update()));
+      }
+    } catch {
+      // Ignore SW registration errors.
+    }
+  })();
+  await Promise.race([
+    work,
+    new Promise<void>(resolve => {
+      setTimeout(resolve, timeoutMs);
+    }),
+  ]);
+}
+
+function reloadAfterPurge(): void {
+  if (typeof window === 'undefined' || typeof window.location?.reload !== 'function') return;
+  let reloaded = false;
+  const doReload = () => {
+    if (reloaded) return;
+    reloaded = true;
+    window.location.reload();
+  };
+  void purgeStaleOfflineCachesAndUpdateSw().finally(doReload);
+}
+
+/**
  * Triggers a single safe page reload (guarded by sessionStorage cooldown so it never loops)
- * when a stale hashed asset fails to load after a live redeploy (#109).
+ * when a stale hashed asset fails to load after a live redeploy (#109, #131).
  */
 export function tryRecoverStaleChunkReload(
   storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof sessionStorage !== 'undefined' ? sessionStorage : null,
-  reload: (() => void) | null = typeof window !== 'undefined' && typeof window.location?.reload === 'function' ? () => window.location.reload() : null,
+  reload: (() => void) | null = typeof window !== 'undefined' && typeof window.location?.reload === 'function' ? reloadAfterPurge : null,
   now = Date.now(),
 ): boolean {
   if (!reload) return false;
@@ -46,14 +93,21 @@ export function tryRecoverStaleChunkReload(
   return true;
 }
 
-/** Registers Vite's `vite:preloadError` listener with a 1-time sessionStorage reload guard (#109). */
-export function registerVitePreloadErrorRecovery(): () => void {
+/**
+ * Registers Vite's `vite:preloadError` listener with a 1-time sessionStorage reload guard (#109, #131).
+ * Only calls `event.preventDefault()` when a reload is actually triggered; if on cooldown, lets the
+ * real chunk load error propagate instead of resolving `import()` to `undefined`!
+ */
+export function registerVitePreloadErrorRecovery(
+  recover: () => boolean = () => tryRecoverStaleChunkReload(),
+): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return () => {};
   }
   const onPreloadError = (event: Event) => {
-    event.preventDefault();
-    tryRecoverStaleChunkReload();
+    if (recover()) {
+      event.preventDefault();
+    }
   };
   window.addEventListener('vite:preloadError', onPreloadError);
   return () => window.removeEventListener('vite:preloadError', onPreloadError);
@@ -148,9 +202,7 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
   };
 
   private readonly handleReloadPage = (): void => {
-    if (typeof window !== 'undefined' && typeof window.location?.reload === 'function') {
-      window.location.reload();
-    }
+    reloadAfterPurge();
   };
 
   override render(): ReactNode {

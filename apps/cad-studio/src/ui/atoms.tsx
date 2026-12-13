@@ -15,5 +15,6 @@ export function Icon({ name, small, className }: { name: string; small?: boolean
 }
 
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
-  return <StudioKbd className={className ? `kbd ${className}` : 'kbd'}>{children}</StudioKbd>;
+  const base = 'kbd h-[22px] px-[7px] text-[12px] font-semibold text-foreground bg-[var(--studio-surface-active)] border-[var(--studio-border-strong)]';
+  return <StudioKbd className={className ? `${base} ${className}` : base}>{children}</StudioKbd>;
 }
