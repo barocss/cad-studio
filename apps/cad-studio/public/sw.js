@@ -3,8 +3,9 @@
  * Precaches the app shell, self-hosted fonts, icons, and Vite production chunks from
  * `./precache-manifest.json` so CAD Studio launches and models 100% offline.
  */
-const CACHE_PREFIX = 'barocss-cad-studio-offline-';
-const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v1`;
+const LEGACY_CACHE_PREFIX = 'barocss-cad-studio-offline-';
+const CACHE_PREFIX = 'barocss-cad-studio-offline-v2-';
+const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v2`;
 const CORE_SHELL_URLS = [
   './',
   './index.html',
@@ -15,6 +16,20 @@ const CORE_SHELL_URLS = [
 ];
 
 let activeCacheName = FALLBACK_CACHE_NAME;
+
+function isStrictCodeOrStyleAsset(pathname) {
+  return /\.(?:m?js|css|wasm)$/i.test(pathname);
+}
+
+function isHtmlResponse(response) {
+  if (!response || !response.headers) return false;
+  const contentType = response.headers.get('content-type') || '';
+  return contentType.toLowerCase().includes('text/html');
+}
+
+function isPoisonedAssetResponse(pathname, response) {
+  return isStrictCodeOrStyleAsset(pathname) && isHtmlResponse(response);
+}
 
 async function readPrecacheManifest() {
   try {
@@ -37,7 +52,8 @@ async function precacheUrls(cache, urls) {
     await Promise.allSettled(
       slice.map(async url => {
         const res = await fetch(url, { cache: 'reload' });
-        if (res && res.ok) {
+        const pathname = new URL(url, self.location.href).pathname;
+        if (res && res.ok && !isPoisonedAssetResponse(pathname, res)) {
           await cache.put(url, res.clone());
         }
       }),
@@ -73,7 +89,7 @@ self.addEventListener('activate', event => {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter(key => key.startsWith(CACHE_PREFIX) && key !== activeCacheName)
+          .filter(key => key.startsWith(LEGACY_CACHE_PREFIX) && key !== activeCacheName)
           .map(key => caches.delete(key)),
       );
       await self.clients.claim();
@@ -100,7 +116,7 @@ self.addEventListener('fetch', event => {
       (async () => {
         const cache = await caches.open(activeCacheName);
         try {
-          const networkResponse = await fetch(request);
+          const networkResponse = await fetch(request, { cache: 'no-store' });
           if (networkResponse && networkResponse.ok) {
             void cache.put('./index.html', networkResponse.clone());
           }
@@ -124,11 +140,23 @@ self.addEventListener('fetch', event => {
   if (isStaticAssetPath(url.pathname)) {
     event.respondWith(
       (async () => {
+        const cache = await caches.open(activeCacheName);
         const cached = await caches.match(request);
-        if (cached) return cached;
+        if (cached) {
+          if (!isPoisonedAssetResponse(url.pathname, cached)) {
+            return cached;
+          }
+          await cache.delete(request);
+        }
         const networkResponse = await fetch(request);
+        if (isPoisonedAssetResponse(url.pathname, networkResponse)) {
+          await cache.delete(request);
+          return new Response('Stale asset replaced by newer deployment.', {
+            status: 503,
+            headers: { 'content-type': 'text/plain; charset=utf-8' },
+          });
+        }
         if (networkResponse && networkResponse.ok) {
-          const cache = await caches.open(activeCacheName);
           void cache.put(request, networkResponse.clone());
         }
         return networkResponse;
