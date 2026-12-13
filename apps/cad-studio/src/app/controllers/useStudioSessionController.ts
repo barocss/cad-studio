@@ -210,6 +210,14 @@ import { sameMeshes, samePlacement, withMasses } from '../bodyResults';
 import { createCommandHudActions } from '../commandHudActions';
 import { createCommandReferencePicking } from '../commandReferencePicking';
 import type { Active } from '../commandState';
+import type { StudioDirectInverseState } from '../directEditInverseBridge';
+import {
+  applyTnpCandidateRebind,
+  resolveTnpCandidateViewportHit,
+  type TnpReviewQueueItem,
+} from '../tnpReviewQueue';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
+import { featureLabel } from '@barocss/cad-model/doc';
 import { curvePatternInputKey, directCommandDocument } from '../directCurveCandidate';
 import { createDocumentReplacement } from '../documentReplacement';
 import { openAccepted } from '../editInPlace';
@@ -947,9 +955,74 @@ export function useStudioSessionController() {
     if (ok) recordEditDiffRef.current(prevDoc, finalDoc, 'gizmo');
     return ok;
   }, [commit, doc]);
+  const [tnpReviewState, setTnpReviewState] = useState<{
+    readonly items: readonly TnpReviewQueueItem[];
+    readonly baseDoc: StudioDoc | null;
+  }>({ items: [], baseDoc: null });
+  const [tnpHoverSelection, setTnpHoverSelection] = useState<Selection | null>(null);
+  const setTnpReviewFromRematch = useCallback((items: readonly TnpReviewQueueItem[], candidateDoc: StudioDoc) => {
+    setTnpHoverSelection(null);
+    setTnpReviewState({ items, baseDoc: candidateDoc });
+  }, []);
+  const dismissTnpReview = useCallback(() => {
+    setTnpHoverSelection(null);
+    setTnpReviewState({ items: [], baseDoc: null });
+  }, []);
+  const hoverTnpCandidate = useCallback((item: TnpReviewQueueItem, candidateRef: string | null) => {
+    if (!candidateRef) {
+      setTnpHoverSelection(null);
+      return;
+    }
+    const hit = resolveTnpCandidateViewportHit(bodiesRef.current, item.kind, candidateRef);
+    if (!hit) {
+      setTnpHoverSelection(null);
+      return;
+    }
+    setTnpHoverSelection(
+      hit.kind === 'face'
+        ? { ...emptySel, faces: [{ body: hit.body, face: hit.face }] }
+        : { ...emptySel, edges: [{ body: hit.body, edge: hit.edge }] },
+    );
+  }, []);
+  const rebindTnpCandidate = useCallback((item: TnpReviewQueueItem, candidateRef: string) => {
+    const sourceDoc = tnpReviewState.baseDoc ?? docNow.current;
+    const rebound = applyTnpCandidateRebind(sourceDoc, item, candidateRef);
+    setTnpHoverSelection(null);
+    if (rebound === sourceDoc) return;
+    if (!commit(rebound)) return;
+    const remaining = tnpReviewState.items.filter(entry => entry.id !== item.id);
+    setTnpReviewState({ items: remaining, baseDoc: remaining.length ? rebound : null });
+    const locale = loadStudioLocale();
+    const node = rebound.nodes[item.node];
+    const featName = node ? featureLabel(node, item.node, rebound.nodes) : `Feature #${item.node + 1}`;
+    setToast({
+      title: studioT(locale, 'tnpReview.reboundToast', { feature: featName, ref: candidateRef }),
+      hint: studioT(locale, 'tnpReview.reboundHint'),
+      detail: '',
+    });
+  }, [commit, setToast, tnpReviewState]);
+  const onDirectInverseApplied = useCallback((inverse: StudioDirectInverseState) => {
+    if (inverse.activeMode !== 'parametric') return;
+    const locale = loadStudioLocale();
+    const directAlt = inverse.directCandidate;
+    setToast({
+      title: studioT(locale, 'directEdit.inverse.badgeParametric', { target: inverse.targetLabel }),
+      hint: studioT(locale, 'directEdit.inverse.toastHint'),
+      detail: '',
+      ...(directAlt ? {
+        action: {
+          label: studioT(locale, 'directEdit.inverse.switchToDirect'),
+          run: () => {
+            setToast(null);
+            commit(directAlt.doc);
+          },
+        },
+      } : {}),
+    });
+  }, [commit, setToast]);
   const { discardFeatureDraft, apply, uploadFont } = useStudioCommandApply({
     command: { activeStore, activeCommand: active?.cmd, commandApply, bearingRootCurrent, commandDoc },
-    model: { doc, evaluated, docNow, evaluatedRef, markerNow, acceptanceScope, fresh, busy, massReady, canChangeDocument, commitApply, stageFeatureCandidate },
+    model: { doc, evaluated, docNow, evaluatedRef, markerNow, acceptanceScope, fresh, busy, massReady, canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate },
     view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus },
     draft: { fontUpload, hudValues, setRestart },
   });
@@ -2406,7 +2479,7 @@ export function useStudioSessionController() {
       replacement: finishEdgeEditor.previewEdges,
       hideSource: !!(routePreviewBodies || routePanelOpen || shownPreviewBodies || sketch),
       mateFaces: mateFaces ? assembly.highlight.faces : !active && !measure && !sketch && !section && stepConnVisuals?.baseFaces.length ? stepConnVisuals.baseFaces : null,
-      source: shellFaceEditor.previewSelection ?? liveMeasurement.selection ?? selection,
+      source: tnpHoverSelection ?? shellFaceEditor.previewSelection ?? liveMeasurement.selection ?? selection,
     },
   });
   commandPickScope.current = viewportSelection.commandScope;
@@ -4394,6 +4467,13 @@ export function useStudioSessionController() {
     insetSource, insetRelink, insetReview, midpointSketch, midpointReview, cancelNativeReview,
     historyAlign, oppositeRadiusPreview, readAlignHistoryTargets,
     heldDraftFace, shellFaceEditor, shellFaceReplacement, finishEdgeEditor, edgeReplacement,
+    tnpReview: {
+      items: tnpReviewState.items,
+      setFromRematch: setTnpReviewFromRematch,
+      hoverCandidate: hoverTnpCandidate,
+      rebindCandidate: rebindTnpCandidate,
+      dismiss: dismissTnpReview,
+    },
     discardDirectCandidateRef, bearingEditScope, ownsEvaluatedSource, nativeVertexReady,
     inspection, viewDisplay, effectiveDisplayMode, displayScopeReason, isolationSelection, isolationReason,
     animatedOffsets, bodyColors, bodyMaterials, bodyLookKeys, hiddenBodies, faceColors, placeSkip,

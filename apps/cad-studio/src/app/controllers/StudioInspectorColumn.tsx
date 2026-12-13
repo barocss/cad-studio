@@ -1010,6 +1010,7 @@ export function StudioInspectorColumn({
                   canChangeDocument,
                   commit,
                   stageFeatureCandidate,
+                  onTnpReviewItems: c.tnpReview.setFromRematch,
                   onNotice: n => { if (!inPlaceNow.current) setToast(n); },
                 }}
                 editor={{

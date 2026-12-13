@@ -1,0 +1,189 @@
+import {
+  commands,
+  refOf,
+  resolveDirectEditInverse,
+  type Ctx,
+  type InverseEditCandidate,
+  type InverseEditResolution,
+  type Values,
+} from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Active } from './commandState';
+
+export const DIRECT_INVERSE_MODE_KEY = '__directInverseMode' as const;
+
+export type DirectInverseMode = 'parametric' | 'direct-offset';
+
+export interface StudioDirectInverseState {
+  readonly resolution: InverseEditResolution;
+  readonly activeMode: DirectInverseMode;
+  readonly activeCandidate: InverseEditCandidate;
+  readonly parametricCandidate: InverseEditCandidate | null;
+  readonly directCandidate: InverseEditCandidate | null;
+  readonly canToggle: boolean;
+  readonly doc: StudioDoc;
+  readonly targetLabel: string;
+  readonly isProbeOnly: boolean;
+}
+
+const NODE_KIND_DISPLAY: Readonly<Record<string, string>> = Object.freeze({
+  extrude: 'Extrude',
+  sketch: 'Sketch',
+  hole: 'Hole',
+  fillet: 'Fillet',
+  chamfer: 'Chamfer',
+  revolve: 'Revolve',
+  shell: 'Shell',
+  'sweep-curve': 'Sweep',
+  'offset-face': 'Offset Face',
+});
+
+export function formatInverseParamTarget(doc: StudioDoc, candidate: InverseEditCandidate): string {
+  if (candidate.kind === 'direct-offset') return 'Offset Face';
+  const node = doc.nodes[candidate.targetNodeIndex];
+  const prefix = (node && NODE_KIND_DISPLAY[node.kind]) || node?.kind || candidate.targetFeatureId;
+  return `${prefix}.${candidate.parameterKey}`;
+}
+
+function readPreferredMode(values: Values): DirectInverseMode {
+  return values[DIRECT_INVERSE_MODE_KEY] === 'direct-offset' ? 'direct-offset' : 'parametric';
+}
+
+function resolveSignedFaceDelta(
+  cmdId: string,
+  ctx: Ctx,
+  values: Values,
+): { delta: number; faceName: string; bodyIdx: number } | null {
+  if (ctx.selection.faces.length !== 1) return null;
+  const pick = ctx.selection.faces[0];
+  if (!pick) return null;
+  const face = ctx.bodies[pick.body]?.mesh.faces[pick.face];
+  if (!face?.name) return null;
+
+  if (cmdId === 'offset-face') {
+    const raw = Number(values.d);
+    if (!Number.isFinite(raw)) return null;
+    return { delta: raw, faceName: face.name, bodyIdx: pick.body };
+  }
+
+  if (cmdId === 'transform-face' && values.mode === 'resize-cylinder') {
+    const targetRadius = Number(values.radius);
+    if (!Number.isFinite(targetRadius)) return null;
+    const cyl = face.exact?.kind === 'cylinder' ? face.exact : null;
+    if (!cyl || !Number.isFinite(cyl.r)) return null;
+    const isBore = (cyl.out ?? 1) < 0;
+    const delta = isBore ? (cyl.r - targetRadius) : (targetRadius - cyl.r);
+    return { delta, faceName: face.name, bodyIdx: pick.body };
+  }
+
+  return null;
+}
+
+/**
+ * Resolves a direct 3D face/wall/cylinder manipulation into Class 1/2/3 via
+ * `@barocss/cad-model`'s `resolveDirectEditInverse` (#183).
+ *
+ * - Defaults to Class 1 parametric inverse (`+0` history nodes) whenever an exact upstream
+ *   parameter owns the target face, while also retaining the `Direct Offset (+1)` candidate
+ *   so the user can toggle in 1 click from the HUD chip.
+ * - When `allowZeroProbe` is true and the current delta is `0`, probes with a tiny `1 mm`
+ *   virtual delta purely so the HUD displays the resolved target badge immediately on open.
+ */
+export function resolveStudioDirectEditInverse(
+  cmdId: string,
+  ctx: Ctx,
+  values: Values,
+  options?: { readonly allowZeroProbe?: boolean },
+): StudioDirectInverseState | null {
+  const target = resolveSignedFaceDelta(cmdId, ctx, values);
+  if (!target) return null;
+
+  const isZero = Math.abs(target.delta) < 1e-6;
+  if (isZero && !options?.allowZeroProbe) return null;
+
+  const probeDelta = isZero ? 1 : target.delta;
+  const body = ctx.bodies[target.bodyIdx];
+  const bodyRef = body ? refOf(body) : undefined;
+
+  let resolution: InverseEditResolution;
+  try {
+    resolution = resolveDirectEditInverse(
+      ctx.doc,
+      { face: target.faceName, body: bodyRef },
+      { delta: probeDelta },
+      { bodies: ctx.bodies, includeDirectAlternative: true },
+    );
+  } catch {
+    return null;
+  }
+
+  const parametricCandidate = resolution.candidates.find(c => c.kind === 'parametric') ?? null;
+  let directCandidate = resolution.candidates.find(c => c.kind === 'direct-offset') ?? null;
+  if (parametricCandidate && !directCandidate && cmdId === 'offset-face') {
+    const offsetCmd = commands.find(c => c.id === 'offset-face');
+    if (offsetCmd?.build) {
+      try {
+        const directDoc = offsetCmd.build(ctx, { ...values, d: probeDelta });
+        if (directDoc.nodes.length > ctx.doc.nodes.length) {
+          const targetNodeIndex = directDoc.nodes.length - 1;
+          const targetFeatureId = directDoc.nodes[targetNodeIndex]?.id ?? `n${targetNodeIndex}`;
+          directCandidate = Object.freeze({
+            id: `direct-offset:${target.faceName}`,
+            kind: 'direct-offset',
+            labelKey: 'directEdit.inverse.directOffsetFace',
+            label: 'Offset face directly instead (+1 feature)',
+            labelParams: { face: target.faceName, distance: probeDelta, featureId: targetFeatureId },
+            doc: directDoc,
+            nodeCountDelta: directDoc.nodes.length - ctx.doc.nodes.length,
+            targetNodeIndex,
+            targetFeatureId,
+            parameterKey: 'distance',
+            unit: 'mm',
+            previousValue: 0,
+            nextValue: probeDelta,
+          });
+        }
+      } catch {
+        // Keep parametric-only when direct offset is unavailable.
+      }
+    }
+  }
+  const preferred = readPreferredMode(values);
+  const activeMode: DirectInverseMode = preferred === 'direct-offset' && directCandidate
+    ? 'direct-offset'
+    : parametricCandidate
+      ? 'parametric'
+      : 'direct-offset';
+  const activeCandidate = (activeMode === 'parametric' ? parametricCandidate : directCandidate) ?? resolution.primary;
+
+  return Object.freeze({
+    resolution,
+    activeMode,
+    activeCandidate,
+    parametricCandidate,
+    directCandidate,
+    canToggle: parametricCandidate !== null && directCandidate !== null,
+    doc: activeCandidate.doc,
+    targetLabel: formatInverseParamTarget(ctx.doc, activeCandidate),
+    isProbeOnly: isZero,
+  });
+}
+
+/**
+ * Unified command candidate doc builder shared by live preview (`useCommandPreview`) and commit
+ * (`useStudioCommandApply`) so Direct ↔ Parametric inverse resolution and 1-click toggle stay 100%
+ * synchronized between preview and accepted document (#183).
+ */
+export function buildStudioCommandDoc(
+  active: Pick<Active, 'cmd' | 'ctx' | 'values'>,
+  ctxOverride?: Ctx,
+  valuesOverride?: Values,
+): { readonly doc: StudioDoc; readonly inverse: StudioDirectInverseState | null } {
+  const ctx = ctxOverride ?? active.ctx;
+  const values = valuesOverride ?? active.values;
+  const inverse = resolveStudioDirectEditInverse(active.cmd.id, ctx, values, { allowZeroProbe: false });
+  if (inverse) {
+    return { doc: inverse.doc, inverse };
+  }
+  return { doc: active.cmd.build!(ctx, values), inverse: null };
+}

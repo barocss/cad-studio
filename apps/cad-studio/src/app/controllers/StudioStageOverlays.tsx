@@ -105,6 +105,7 @@ const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay'
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
 const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
+const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -1506,6 +1507,17 @@ export function StudioStageOverlays({
       {skel.session && (
         <Suspense fallback={null}>
           <SkeletonFloatingDock editor={skel} />
+        </Suspense>
+      )}
+      {c.tnpReview.items.length > 0 && (
+        <Suspense fallback={null}>
+          <TnpReviewPopover
+            doc={doc}
+            items={c.tnpReview.items}
+            onHoverCandidate={c.tnpReview.hoverCandidate}
+            onRebindCandidate={c.tnpReview.rebindCandidate}
+            onDismiss={c.tnpReview.dismiss}
+          />
         </Suspense>
       )}
       <StudioNoticeStack
