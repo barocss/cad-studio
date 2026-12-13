@@ -2063,9 +2063,21 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 
+  const viewportContainerRef = useRef<HTMLDivElement | null>(null);
+  // Prevent macOS trackpad pinch (`ctrlKey` / `metaKey` wheel) from triggering browser page zoom (#128 / #378).
+  useEffect(() => {
+    const el = viewportContainerRef.current;
+    if (!el) return;
+    const preventPinchBrowserZoom = (e: WheelEvent) => {
+      if (e.ctrlKey || e.metaKey) e.preventDefault();
+    };
+    el.addEventListener('wheel', preventPinchBrowserZoom, { passive: false });
+    return () => el.removeEventListener('wheel', preventPinchBrowserZoom);
+  }, []);
+
   const drawOverlay = () => <>{overlay()}{!renderer.current?.setOverlayLabels && !!props.annotations?.length && pmiSvg(props.annotations, props.annotationSelected ?? null)}</>;
   return (
-    <div className="viewport" data-focus-scope="viewport" tabIndex={-1} data-renderer={backend ?? undefined} data-focus-picking={pickingFocus || undefined}
+    <div ref={viewportContainerRef} className="viewport" data-focus-scope="viewport" tabIndex={-1} data-renderer={backend ?? undefined} data-focus-picking={pickingFocus || undefined}
       data-drag-select-mode={props.dragSelectMode ?? 'box'}
       data-display-mode-requested={props.requestedDisplayMode ?? props.displayMode ?? 'shaded-with-edges'}
       data-display-mode-effective={displayStatus?.effective ?? props.displayMode ?? 'shaded-with-edges'}

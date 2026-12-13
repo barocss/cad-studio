@@ -7,6 +7,7 @@ import {
   clickCanvasPaintBucket,
   collectActiveCanvasCornerHandles,
   commitCornerRadiusDrag,
+  computeDeadzonedVertexDragTarget,
   computePenSmartGuides,
   dragBezierTangentHandle,
   evaluateCanvasPaintBucketHover,
@@ -22,6 +23,7 @@ import {
   resolveCmdSegmentGesture,
   toggleSelectionId,
   toggleVertexSmoothSharp,
+  translateVectorNetworkSegments,
   unifySketchVectorNetwork,
   type CanvasBendFeedback,
   type CanvasCornerTarget,
@@ -72,12 +74,15 @@ import {
   formatSelectionDimensionLabel,
   getSketchShapes,
   hitTestSketchShape,
+  mirrorCopySelectedShapes,
+  offsetSelectedShapes,
   promoteCircleToFourArcPolygon,
   rotateSelectedShapes,
   scaleSelectedShapes,
   selectShapesInMarquee,
   slotToEditablePolygon,
   snapRotationAngleDeg,
+  toggleConstructionOnShapes,
   translateSelectedShapes,
   type Bounds2D,
   type SmartAlignmentGuide,
@@ -141,8 +146,29 @@ type DragState =
       readonly createdSegmentId: string | null;
       readonly dragged: boolean;
     }
-  | { readonly kind: 'tangent'; readonly segmentId: string; readonly end: 'start' | 'end' }
-  | { readonly kind: 'vertex'; readonly vertexId: string }
+  | {
+      readonly kind: 'tangent';
+      readonly segmentId: string;
+      readonly end: 'start' | 'end';
+      readonly startClient: readonly [number, number];
+      moved: boolean;
+    }
+  | {
+      readonly kind: 'vertex';
+      readonly vertexId: string;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly startPos: P2;
+      moved: boolean;
+    }
+  | {
+      readonly kind: 'segment-move';
+      readonly segmentIds: readonly string[];
+      readonly baseNetwork: CanvasVectorNetwork;
+      readonly startWorld: P2;
+      readonly startClient: readonly [number, number];
+      moved: boolean;
+    }
   | { readonly kind: 'bend'; readonly segmentId: string; readonly altKey: boolean }
   | {
       readonly kind: 'cmd-segment';
@@ -762,19 +788,91 @@ export function CanvasVectorNetworkOverlay({
       onToggleConstruction();
       return;
     }
-    const selSet = new Set(validSelectedIndices);
-    const toggled = shapes.map((sh, i) => {
-      if (!selSet.has(i)) return sh;
-      if (sh.construction) {
-        const clone = { ...sh } as Record<string, unknown>;
-        delete clone.construction;
-        return clone as unknown as SketchShape;
-      }
-      return { ...sh, construction: true as const };
-    });
+    const { shapes: toggled, markedConstruction } = toggleConstructionOnShapes(shapes, validSelectedIndices);
     applyShapesUpdate(toggled);
-    onNotify?.('Toggled construction geometry');
-  }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, validSelectedIndices]);
+    onNotify?.(
+      markedConstruction
+        ? t('sketch.modify.toast.constructionOn')
+        : t('sketch.modify.toast.constructionOff'),
+    );
+  }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, t, validSelectedIndices]);
+
+  const handleRequestFilletPathEdit = useCallback(() => {
+    const candidateIdx =
+      validSelectedIndices.find(i => {
+        const sh = shapes[i];
+        return sh && (sh.kind === 'polygon' || sh.kind === 'rectangle' || sh.kind === 'slot');
+      })
+      ?? (() => {
+        for (let i = shapes.length - 1; i >= 0; i--) {
+          const sh = shapes[i];
+          if (sh.kind === 'polygon' || sh.kind === 'rectangle' || sh.kind === 'slot') return i;
+        }
+        return -1;
+      })();
+    if (candidateIdx < 0) {
+      onNotify?.(t('sketch.modify.toast.filletNeedShape'), t('sketch.modify.toast.filletNeedShapeDesc'));
+      return;
+    }
+    enterPathEditMode(candidateIdx);
+    onNotify?.(t('sketch.modify.toast.filletReady'), t('sketch.modify.toast.filletReadyDesc'));
+  }, [enterPathEditMode, onNotify, shapes, t, validSelectedIndices]);
+
+  const handleApplyModifyOffset = useCallback(
+    (signedDistanceMm: number) => {
+      const res = offsetSelectedShapes(shapes, validSelectedIndices, signedDistanceMm);
+      if (!res.ok) {
+        onNotify?.(t('sketch.modify.toast.offsetFailed'), t('sketch.modify.toast.offsetFailedDesc'));
+        return;
+      }
+      applyShapesUpdate(res.shapes);
+      onChangeSelectedShapes(res.addedIndices);
+      const dir = signedDistanceMm >= 0 ? t('sketch.modify.pill.outward') : t('sketch.modify.pill.inward');
+      const dist = String(Math.round(Math.abs(signedDistanceMm) * 100) / 100);
+      onNotify?.(
+        t('sketch.modify.toast.offsetApplied'),
+        t('sketch.modify.toast.offsetAppliedDesc', { dir, dist }),
+      );
+    },
+    [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices],
+  );
+
+  const handleApplyModifyMirror = useCallback(
+    (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => {
+      const targets = validSelectedIndices.length > 0
+        ? validSelectedIndices
+        : shapes.length > 0 ? [shapes.length - 1] : [];
+      if (targets.length === 0) {
+        onNotify?.(t('sketch.modify.toast.mirrorNeedShape'), t('sketch.modify.toast.mirrorNeedShapeDesc'));
+        return;
+      }
+      if (action === 'flip-h' || action === 'flip-v') {
+        const nextShapes = flipSelectedShapes(shapes, targets, action === 'flip-h' ? 'horizontal' : 'vertical');
+        applyShapesUpdate(nextShapes);
+        onChangeSelectedShapes(targets);
+        const label = action === 'flip-h' ? t('sketch.modify.pill.flipH') : t('sketch.modify.pill.flipV');
+        onNotify?.(t('sketch.modify.toast.mirrorApplied'), t('sketch.modify.toast.mirrorAppliedDesc', { action: label }));
+        return;
+      }
+      const res = mirrorCopySelectedShapes(shapes, targets, action === 'mirror-h' ? 'horizontal' : 'vertical');
+      if (!res.ok) {
+        onNotify?.(t('sketch.modify.toast.mirrorNeedShape'), t('sketch.modify.toast.mirrorNeedShapeDesc'));
+        return;
+      }
+      applyShapesUpdate(res.shapes);
+      onChangeSelectedShapes(res.addedIndices);
+      const label = action === 'mirror-h' ? t('sketch.modify.pill.mirrorH') : t('sketch.modify.pill.mirrorV');
+      onNotify?.(t('sketch.modify.toast.mirrorApplied'), t('sketch.modify.toast.mirrorAppliedDesc', { action: label }));
+    },
+    [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices],
+  );
+
+  const handleClearProfileWithToast = useCallback(() => {
+    setPathEditTarget(null);
+    onChangeSelectedShapes([]);
+    onClearProfile();
+    onNotify?.(t('sketch.modify.toast.clearDone'), t('sketch.modify.toast.clearDoneDesc'));
+  }, [onChangeSelectedShapes, onClearProfile, onNotify, t]);
 
   const handleJoinSelection = useCallback(
     (smooth = false) => {
@@ -1618,6 +1716,9 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'tangent') {
+        const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
+        if (!drag.moved && distPx < 4) return;
+        drag.moved = true;
         const nextNet = dragBezierTangentHandle(networkRef.current, drag.segmentId, drag.end, pt, {
           shiftKey: event.shiftKey,
           altKey: event.altKey,
@@ -1629,16 +1730,52 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'vertex') {
+        // Require >= 4 CSS px movement before dragging so clicks/double-clicks NEVER teleport vertices (#136)
+        const step = computeDeadzonedVertexDragTarget(
+          drag.startClient,
+          [event.clientX, event.clientY],
+          drag.startWorld,
+          pt,
+          drag.startPos,
+          drag.moved,
+          4,
+        );
+        if (!step.moved) return;
+        drag.moved = true;
+        const rawTarget = step.target;
         const weldHit = event.metaKey
           ? null
-          : findOpenEndpointWeldTarget(networkRef.current, drag.vertexId, pt, snapTolMm);
+          : findOpenEndpointWeldTarget(networkRef.current, drag.vertexId, rawTarget, snapTolMm);
         setWeldPreview(weldHit);
+        const vertexGuideTolMm = Math.min(2.0, snapTolMm * 0.35);
         const guidedPt = weldHit
           ? weldHit.point
           : event.metaKey
-            ? pt
-            : computePenSmartGuides(networkRef.current, pt, drag.vertexId, snapTolMm * 0.5, false).snappedPoint;
+            ? rawTarget
+            : computePenSmartGuides(networkRef.current, rawTarget, drag.vertexId, vertexGuideTolMm, false).snappedPoint;
         const nextNet = moveVectorNetworkVertex(networkRef.current, drag.vertexId, guidedPt);
+        networkRef.current = nextNet;
+        setNetwork(nextNet);
+        commitNetworkToSketch(nextNet, true);
+        return;
+      }
+
+      if (drag.kind === 'segment-move') {
+        // Direct edge drag in Path Edit Mode with 3px deadzone (preserves click select & double-click split, #134)
+        const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
+        if (!drag.moved && distPx < 3) return;
+        drag.moved = true;
+        let dx = pt[0] - drag.startWorld[0];
+        let dy = pt[1] - drag.startWorld[1];
+        if (event.shiftKey) {
+          if (Math.abs(dx) >= Math.abs(dy)) dy = 0;
+          else dx = 0;
+        }
+        if (snapStep > 0 && !event.metaKey) {
+          dx = Math.round(dx / snapStep) * snapStep;
+          dy = Math.round(dy / snapStep) * snapStep;
+        }
+        const nextNet = translateVectorNetworkSegments(drag.baseNetwork, drag.segmentIds, dx, dy);
         networkRef.current = nextNet;
         setNetwork(nextNet);
         commitNetworkToSketch(nextNet, true);
@@ -1929,24 +2066,36 @@ export function CanvasVectorNetworkOverlay({
                 networkRef.current = split.next;
                 setNetwork(split.next);
                 commitNetworkToSketch(split.next);
-                onNotify?.('Inserted vertex on path', `Exact ${seg.kind} split`);
+                onNotify?.(t('sketch.pathEdit.insertedVertex'), t('sketch.pathEdit.exactSplit', { kind: seg.kind }));
               }
             }
           }
         } else if (drag.kind === 'vertex') {
-          // Open-endpoint drag Auto-Weld into 1 shared vertex on pointerUp (#118)
+          // Plain click (< 4px deadzone) NEVER commits geometry mutation or history (#136)
           const pendingWeld = weldPreviewRef.current;
           setWeldPreview(null);
-          if (pendingWeld) {
-            const welded = weldOpenEndpoints(networkRef.current, drag.vertexId, pendingWeld.targetVertexId);
-            if (welded.ok) {
-              networkRef.current = welded.next;
-              setNetwork(welded.next);
-              commitNetworkToSketch(welded.next, true);
+          if (drag.moved) {
+            if (pendingWeld) {
+              const welded = weldOpenEndpoints(networkRef.current, drag.vertexId, pendingWeld.targetVertexId);
+              if (welded.ok) {
+                networkRef.current = welded.next;
+                setNetwork(welded.next);
+                commitNetworkToSketch(welded.next, true);
+                if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+                onNotify?.('Auto-welded open endpoints', 'Closed into 1 shared vertex');
+              }
+            } else {
+              commitNetworkToSketch(networkRef.current, true);
               if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
-              onNotify?.('Auto-welded open endpoints', 'Closed into 1 shared vertex');
             }
-          } else {
+          }
+        } else if (drag.kind === 'tangent') {
+          if (drag.moved) {
+            commitNetworkToSketch(networkRef.current, true);
+            if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+          }
+        } else if (drag.kind === 'segment-move') {
+          if (drag.moved) {
             commitNetworkToSketch(networkRef.current, true);
             if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
           }
@@ -2284,7 +2433,7 @@ export function CanvasVectorNetworkOverlay({
                   className={
                     spacePanActive
                       ? 'pointer-events-none'
-                      : activeMode === 'bend'
+                      : activeMode === 'bend' || isPathEditing
                         ? 'pointer-events-auto cursor-grab'
                         : isDimensionMode
                           ? 'pointer-events-auto cursor-text'
@@ -2305,7 +2454,7 @@ export function CanvasVectorNetworkOverlay({
                         networkRef.current = split.next;
                         setNetwork(split.next);
                         commitNetworkToSketch(split.next);
-                        onNotify?.('Inserted vertex on path', `Exact ${seg.kind} split`);
+                        onNotify?.(t('sketch.pathEdit.insertedVertex'), t('sketch.pathEdit.exactSplit', { kind: seg.kind }));
                       }
                     }
                   }}
@@ -2344,11 +2493,14 @@ export function CanvasVectorNetworkOverlay({
                       dragStateRef.current = { kind: 'bend', segmentId: seg.id, altKey: e.altKey };
                       beginCapture(e);
                     } else if (activeMode === 'select' || isPathEditing) {
-                      // Plain click keeps clicked segment selected & clears vertex selection; Shift+Click toggles multi-selection (#113, #373)
+                      // Plain click selects segment (or keeps multi-selection if already selected) & starts 3px-deadzoned edge drag in Path Edit Mode (#113, #134, #373)
                       if (isPathEditing) e.stopPropagation();
+                      const alreadySelected = networkRef.current.selectedSegmentIds.includes(seg.id);
                       const nextSegIds = e.shiftKey
                         ? toggleSelectionId(networkRef.current.selectedSegmentIds, seg.id, true)
-                        : [seg.id];
+                        : (isPathEditing && alreadySelected && networkRef.current.selectedSegmentIds.length > 1)
+                          ? networkRef.current.selectedSegmentIds
+                          : [seg.id];
                       const nextNet: CanvasVectorNetwork = {
                         ...networkRef.current,
                         selectedSegmentIds: nextSegIds,
@@ -2365,6 +2517,20 @@ export function CanvasVectorNetworkOverlay({
                           ...prev,
                           picked: segIdxList.map(i => ({ kind: 'edge' as const, i })),
                         }, { transient: true });
+                        if (!e.shiftKey) {
+                          const startWorld = unproject(e.clientX, e.clientY);
+                          if (startWorld) {
+                            dragStateRef.current = {
+                              kind: 'segment-move',
+                              segmentIds: nextSegIds,
+                              baseNetwork: nextNet,
+                              startWorld,
+                              startClient: [e.clientX, e.clientY],
+                              moved: false,
+                            };
+                            beginCapture(e);
+                          }
+                        }
                       }
                     }
                   }}
@@ -2688,7 +2854,13 @@ export function CanvasVectorNetworkOverlay({
                   onPointerDown={e => {
                     if (spacePanActive || e.button !== 0 || h.end === 'pending-out') return;
                     e.stopPropagation();
-                    dragStateRef.current = { kind: 'tangent', segmentId: h.segmentId, end: h.end };
+                    dragStateRef.current = {
+                      kind: 'tangent',
+                      segmentId: h.segmentId,
+                      end: h.end,
+                      startClient: [e.clientX, e.clientY],
+                      moved: false,
+                    };
                     beginCapture(e);
                   }}
                 />
@@ -2765,7 +2937,15 @@ export function CanvasVectorNetworkOverlay({
                     }, { transient: true });
                     return;
                   }
-                  dragStateRef.current = { kind: 'vertex', vertexId: v.id };
+                  const startWorld = unproject(e.clientX, e.clientY) ?? ([v.x, v.y] as P2);
+                  dragStateRef.current = {
+                    kind: 'vertex',
+                    vertexId: v.id,
+                    startClient: [e.clientX, e.clientY],
+                    startWorld,
+                    startPos: [v.x, v.y],
+                    moved: false,
+                  };
                   beginCapture(e);
                 }}
                 onDoubleClick={e => {
@@ -3650,12 +3830,15 @@ export function CanvasVectorNetworkOverlay({
         onChangeCanvasMode={onChangeMode}
         onChangeSymmetryAxis={onChangeSymmetryAxis}
         onTriggerTraceImage={onTriggerTraceImage}
-        onToggleConstruction={onToggleConstruction}
-        onClearProfile={onClearProfile}
+        onToggleConstruction={handleToggleSelectedConstruction}
+        onClearProfile={handleClearProfileWithToast}
         onCycleSnapStep={onCycleSnapStep}
         onFlatten={handleFlatten}
         onJoinSelection={handleJoinSelection}
         onOutlineStroke={handleOutlineStrokeSelected}
+        onRequestFilletPathEdit={handleRequestFilletPathEdit}
+        onApplyModifyOffset={handleApplyModifyOffset}
+        onApplyModifyMirror={handleApplyModifyMirror}
         onApplyFloatingConstraint={handleApplyFloatingConstraint}
       />
     </div>

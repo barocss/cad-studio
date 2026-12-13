@@ -4,12 +4,13 @@ import {
   type Polygon,
   type SketchShape,
 } from '@barocss/cad-model/sketch';
-import type {
-  CanvasVectorNetwork,
-  SymmetryAxis,
-  TangentSymmetryMode,
-  VectorNetworkSegment,
-  VectorNetworkVertex,
+import {
+  fitCubicBezierToBiarcSegments,
+  type CanvasVectorNetwork,
+  type SymmetryAxis,
+  type TangentSymmetryMode,
+  type VectorNetworkSegment,
+  type VectorNetworkVertex,
 } from './canvasVectorNetwork';
 import {
   computeSelectionBounds,
@@ -807,9 +808,58 @@ function sampleOpenShapeCenterline(shape: SketchShape): P2[] | null {
   return null;
 }
 
+interface AnalyticCenterSeg {
+  readonly a: P2;
+  readonly b: P2;
+  readonly bulge: number;
+}
+
+/** Extract exact analytic centerline segments (lines + exact circular arcs; open Béziers -> G1 biarcs, #135). */
+function extractAnalyticOpenCenterline(shape: SketchShape): AnalyticCenterSeg[] | null {
+  if (shape.kind === 'polygon' && !shape.closed && shape.points.length >= 2) {
+    const out: AnalyticCenterSeg[] = [];
+    for (let i = 0; i < shape.points.length - 1; i++) {
+      const a: P2 = [shape.points[i][0], shape.points[i][1]];
+      const b: P2 = [shape.points[i + 1][0], shape.points[i + 1][1]];
+      if (dist2(a, b) < 0.02) continue;
+      out.push({ a, b, bulge: shape.bulges?.[i] ?? 0 });
+    }
+    return out.length > 0 ? out : null;
+  }
+  if (shape.kind === 'bezier' && shape.poles.length >= 2) {
+    const poles = shape.poles;
+    if (poles.length === 4) {
+      const biarcs = fitCubicBezierToBiarcSegments(
+        [poles[0][0], poles[0][1]],
+        [poles[1][0], poles[1][1]],
+        [poles[2][0], poles[2][1]],
+        [poles[3][0], poles[3][1]],
+        0.05,
+        2,
+      );
+      if (biarcs.length > 0) {
+        return biarcs
+          .filter(s => dist2(s.start, s.end) >= 0.02)
+          .map(s => ({ a: s.start, b: s.end, bulge: s.bulge }));
+      }
+    }
+    const sampled = sampleOpenShapeCenterline(shape);
+    if (!sampled || sampled.length < 2) return null;
+    const out: AnalyticCenterSeg[] = [];
+    for (let i = 0; i < sampled.length - 1; i++) {
+      if (dist2(sampled[i], sampled[i + 1]) >= 0.02) {
+        out.push({ a: sampled[i], b: sampled[i + 1], bulge: 0 });
+      }
+    }
+    return out.length > 0 ? out : null;
+  }
+  return null;
+}
+
 /**
  * Convert an open `Pen` / `Pencil` / `Line` / `Arc` / `Bezier` path into a watertight closed 2D wall
- * profile (`Polygon`) ready for immediate 3D `Extrude`.
+ * profile (`Polygon`) ready for immediate 3D `Extrude`, offsetting circular arcs analytically via
+ * `arcOf` into exact concentric arcs (`R ± halfW`, exact `+bulge` / `-bulge`) with zero faceting (#119, #135).
  */
 export function outlineStrokeToClosedProfile(
   shape: SketchShape,
@@ -823,44 +873,115 @@ export function outlineStrokeToClosedProfile(
   const join: StrokeJoinStyle = opts.join ?? 'round';
   const halfW = thickness * 0.5;
 
-  const centerline = sampleOpenShapeCenterline(shape);
-  if (!centerline || centerline.length < 2) {
+  const rawSegs = extractAnalyticOpenCenterline(shape);
+  if (!rawSegs || rawSegs.length === 0) {
     return { ok: false, reason: 'Outline Stroke requires a selected open path (Line, Arc, Pen, Pencil, or Bézier).' };
   }
 
-  interface SegInfo {
+  interface AnalyticOffsetSeg {
     readonly a: P2;
     readonly b: P2;
-    readonly dir: P2;
-    readonly leftNormal: P2;
+    readonly isArc: boolean;
+    readonly bulge: number;
+    readonly startDir: P2;
+    readonly endDir: P2;
+    readonly startLeftNormal: P2;
+    readonly endLeftNormal: P2;
     readonly lA: P2;
     readonly lB: P2;
     readonly rA: P2;
     readonly rB: P2;
   }
 
-  const segs: SegInfo[] = [];
-  for (let i = 0; i < centerline.length - 1; i++) {
-    const a = centerline[i];
-    const b = centerline[i + 1];
-    const d = dist2(a, b);
+  const segs: AnalyticOffsetSeg[] = [];
+  for (const s of rawSegs) {
+    if (Math.abs(s.bulge) > 1e-4) {
+      const arc = arcOf(s.a, s.b, s.bulge);
+      if (arc && Number.isFinite(arc.radius) && arc.radius > 1e-4) {
+        const sign = arc.sweep >= 0 ? 1 : -1;
+        const uA = norm2(sub2(s.a, arc.center));
+        const uB = norm2(sub2(s.b, arc.center));
+        // Forward tangent along arc: sign * [-uy, ux]
+        const startDir: P2 = [-uA[1] * sign, uA[0] * sign];
+        const endDir: P2 = [-uB[1] * sign, uB[0] * sign];
+        // Left normal = [-dir.y, dir.x] = -sign * u (inward for CCW, outward for CW)
+        const startLeftNormal: P2 = [-startDir[1], startDir[0]];
+        const endLeftNormal: P2 = [-endDir[1], endDir[0]];
+        const rL = sign > 0 ? Math.max(0.1, arc.radius - halfW) : arc.radius + halfW;
+        const rR = sign > 0 ? arc.radius + halfW : Math.max(0.1, arc.radius - halfW);
+        segs.push({
+          a: s.a,
+          b: s.b,
+          isArc: true,
+          bulge: s.bulge,
+          startDir,
+          endDir,
+          startLeftNormal,
+          endLeftNormal,
+          lA: add2(arc.center, scale2(uA, rL)),
+          lB: add2(arc.center, scale2(uB, rL)),
+          rA: add2(arc.center, scale2(uA, rR)),
+          rB: add2(arc.center, scale2(uB, rR)),
+        });
+        continue;
+      }
+    }
+    const d = dist2(s.a, s.b);
     if (d < 0.02) continue;
-    const dir: P2 = [(b[0] - a[0]) / d, (b[1] - a[1]) / d];
+    const dir: P2 = [(s.b[0] - s.a[0]) / d, (s.b[1] - s.a[1]) / d];
     const leftNormal: P2 = [-dir[1], dir[0]];
     segs.push({
-      a,
-      b,
-      dir,
-      leftNormal,
-      lA: add2(a, scale2(leftNormal, halfW)),
-      lB: add2(b, scale2(leftNormal, halfW)),
-      rA: add2(a, scale2(leftNormal, -halfW)),
-      rB: add2(b, scale2(leftNormal, -halfW)),
+      a: s.a,
+      b: s.b,
+      isArc: false,
+      bulge: 0,
+      startDir: dir,
+      endDir: dir,
+      startLeftNormal: leftNormal,
+      endLeftNormal: leftNormal,
+      lA: add2(s.a, scale2(leftNormal, halfW)),
+      lB: add2(s.b, scale2(leftNormal, halfW)),
+      rA: add2(s.a, scale2(leftNormal, -halfW)),
+      rB: add2(s.b, scale2(leftNormal, -halfW)),
     });
   }
 
   if (segs.length === 0) {
     return { ok: false, reason: 'Open path length is too short to outline.' };
+  }
+
+  // Exact 4-vertex / 4-arc fast path for single circular arc (Center Arc / 3-Point Arc, #135):
+  // [rA -> rB (bulge +b), rB -> lB (cap +1 or 0), lB -> lA (bulge -b), lA -> rA (cap +1 or 0)]
+  if (segs.length === 1 && segs[0].isArc) {
+    const s = segs[0];
+    const capBulge = cap === 'round' ? 1 : 0;
+    const pts: [number, number][] = [
+      [round2(s.rA[0]), round2(s.rA[1])],
+      [round2(s.rB[0]), round2(s.rB[1])],
+      [round2(s.lB[0]), round2(s.lB[1])],
+      [round2(s.lA[0]), round2(s.lA[1])],
+    ];
+    const bulges: number[] = [round4(s.bulge), capBulge, round4(-s.bulge), capBulge];
+    const centerArc = arcOf(s.a, s.b, s.bulge);
+    const sweepAbs = centerArc ? Math.abs(centerArc.sweep) : Math.abs(4 * Math.atan(s.bulge));
+    const rCenter = centerArc?.radius ?? 0;
+    const rOuter = rCenter + halfW;
+    const rInner = Math.max(0.1, rCenter - halfW);
+    const ringArea = 0.5 * (rOuter * rOuter - rInner * rInner) * sweepAbs + (cap === 'round' ? Math.PI * halfW * halfW : 0);
+    const ringPerim = (rOuter + rInner) * sweepAbs + (cap === 'round' ? 2 * Math.PI * halfW : 2 * (rOuter - rInner));
+    return {
+      ok: true,
+      shape: {
+        kind: 'polygon',
+        points: pts,
+        bulges,
+        closed: true,
+        pending: false,
+        ...(shape.construction ? { construction: true } : {}),
+      },
+      areaMm2: round2(ringArea),
+      perimeterMm: round2(ringPerim),
+    };
   }
 
   const leftPts: P2[] = [segs[0].lA];
@@ -871,24 +992,27 @@ export function outlineStrokeToClosedProfile(
   for (let i = 0; i < segs.length - 1; i++) {
     const s1 = segs[i];
     const s2 = segs[i + 1];
-    const turn = cross2(s1.dir, s2.dir); // > 0 left turn (right is outer), < 0 right turn (left is outer)
+    const turn = cross2(s1.endDir, s2.startDir); // > 0 left turn (right is outer), < 0 right turn (left is outer)
+    const dot = s1.endDir[0] * s2.startDir[0] + s1.endDir[1] * s2.startDir[1];
+    const isSmoothJoin = Math.abs(turn) < 1e-3 && dot > 0.995;
     const pivot = s1.b;
+    const canMiter = !s1.isArc && !s2.isArc;
 
-    // Left offset join
-    if (Math.abs(turn) < 1e-4) {
-      leftBulges.push(0);
+    // Left offset join (s1 -> s2)
+    if (isSmoothJoin) {
+      leftBulges.push(s1.bulge);
       leftPts.push(s2.lA);
     } else if (turn < 0) {
       // Left is outer (convex) side
-      if (join === 'round') {
-        leftBulges.push(0);
+      if (join === 'round' || !canMiter) {
+        leftBulges.push(s1.bulge);
         leftPts.push(s1.lB);
-        const midAngle = Math.atan2(s1.leftNormal[1] + s2.leftNormal[1], s1.leftNormal[0] + s2.leftNormal[0]);
+        const midAngle = Math.atan2(s1.endLeftNormal[1] + s2.startLeftNormal[1], s1.endLeftNormal[0] + s2.startLeftNormal[0]);
         const midPt: P2 = [pivot[0] + Math.cos(midAngle) * halfW, pivot[1] + Math.sin(midAngle) * halfW];
         leftBulges.push(bulgeThroughThreePoints(s1.lB, midPt, s2.lA));
         leftPts.push(s2.lA);
       } else {
-        const hit = intersectOffsetLines(s1.lA, s1.dir, s2.lA, s2.dir);
+        const hit = intersectOffsetLines(s1.lA, s1.endDir, s2.lA, s2.startDir);
         if (hit && dist2(pivot, hit) <= halfW * MAX_MITER_RATIO) {
           leftBulges.push(0);
           leftPts.push(hit);
@@ -900,34 +1024,34 @@ export function outlineStrokeToClosedProfile(
         }
       }
     } else {
-      // Left is inner (concave) side: clamp intersection cleanly to avoid self-intersection loops
-      const hit = intersectOffsetLines(s1.lA, s1.dir, s2.lA, s2.dir);
-      const maxInnerDist = Math.min(dist2(s1.a, s1.b), dist2(s2.a, s2.b)) + halfW;
-      leftBulges.push(0);
-      if (hit && dist2(pivot, hit) <= maxInnerDist) {
-        leftPts.push(hit);
+      // Left is inner (concave) side
+      leftBulges.push(s1.bulge);
+      if (canMiter) {
+        const hit = intersectOffsetLines(s1.lA, s1.endDir, s2.lA, s2.startDir);
+        const maxInnerDist = Math.min(dist2(s1.a, s1.b), dist2(s2.a, s2.b)) + halfW;
+        leftPts.push(hit && dist2(pivot, hit) <= maxInnerDist ? hit : scale2(add2(s1.lB, s2.lA), 0.5));
       } else {
         leftPts.push(scale2(add2(s1.lB, s2.lA), 0.5));
       }
     }
 
-    // Right offset join
-    if (Math.abs(turn) < 1e-4) {
-      rightBulges.push(0);
+    // Right offset join (s1 -> s2)
+    if (isSmoothJoin) {
+      rightBulges.push(s1.bulge);
       rightPts.push(s2.rA);
     } else if (turn > 0) {
       // Right is outer (convex) side
-      if (join === 'round') {
-        rightBulges.push(0);
+      if (join === 'round' || !canMiter) {
+        rightBulges.push(s1.bulge);
         rightPts.push(s1.rB);
-        const rn1 = scale2(s1.leftNormal, -1);
-        const rn2 = scale2(s2.leftNormal, -1);
+        const rn1 = scale2(s1.endLeftNormal, -1);
+        const rn2 = scale2(s2.startLeftNormal, -1);
         const midAngle = Math.atan2(rn1[1] + rn2[1], rn1[0] + rn2[0]);
         const midPt: P2 = [pivot[0] + Math.cos(midAngle) * halfW, pivot[1] + Math.sin(midAngle) * halfW];
         rightBulges.push(bulgeThroughThreePoints(s1.rB, midPt, s2.rA));
         rightPts.push(s2.rA);
       } else {
-        const hit = intersectOffsetLines(s1.rA, s1.dir, s2.rA, s2.dir);
+        const hit = intersectOffsetLines(s1.rA, s1.endDir, s2.rA, s2.startDir);
         if (hit && dist2(pivot, hit) <= halfW * MAX_MITER_RATIO) {
           rightBulges.push(0);
           rightPts.push(hit);
@@ -940,22 +1064,23 @@ export function outlineStrokeToClosedProfile(
       }
     } else {
       // Right is inner (concave) side
-      const hit = intersectOffsetLines(s1.rA, s1.dir, s2.rA, s2.dir);
-      const maxInnerDist = Math.min(dist2(s1.a, s1.b), dist2(s2.a, s2.b)) + halfW;
-      rightBulges.push(0);
-      if (hit && dist2(pivot, hit) <= maxInnerDist) {
-        rightPts.push(hit);
+      rightBulges.push(s1.bulge);
+      if (canMiter) {
+        const hit = intersectOffsetLines(s1.rA, s1.endDir, s2.rA, s2.startDir);
+        const maxInnerDist = Math.min(dist2(s1.a, s1.b), dist2(s2.a, s2.b)) + halfW;
+        rightPts.push(hit && dist2(pivot, hit) <= maxInnerDist ? hit : scale2(add2(s1.rB, s2.rA), 0.5));
       } else {
         rightPts.push(scale2(add2(s1.rB, s2.rA), 0.5));
       }
     }
   }
 
-  // Push terminal left & right endpoints
-  leftBulges.push(0);
-  leftPts.push(segs[segs.length - 1].lB);
-  rightBulges.push(0);
-  rightPts.push(segs[segs.length - 1].rB);
+  // Push terminal left & right endpoints preserving final segment arc bulge!
+  const lastSeg = segs[segs.length - 1];
+  leftBulges.push(lastSeg.bulge);
+  leftPts.push(lastSeg.lB);
+  rightBulges.push(lastSeg.bulge);
+  rightPts.push(lastSeg.rB);
 
   // Assemble closed CCW contour:
   // Right side forward (r[0] -> r[last]), End Cap (r[last] -> l[last], CCW bulge = +1 if round),

@@ -715,6 +715,60 @@ export function moveVectorNetworkVertex(
 }
 
 /**
+ * Translate all unique endpoint vertices of one or more selected Path Edit segments by `(dx, dy)`
+ * while keeping arc `bulge` and relative Bézier `tangentStart`/`tangentEnd` intact so adjacent
+ * edges rubber-band smoothly (#134).
+ */
+export function translateVectorNetworkSegments(
+  net: CanvasVectorNetwork,
+  segmentIds: readonly string[],
+  dx: number,
+  dy: number,
+): CanvasVectorNetwork {
+  if (segmentIds.length === 0 || !Number.isFinite(dx) || !Number.isFinite(dy)) return net;
+  if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) return net;
+  const segSet = new Set(segmentIds);
+  const vertIds = new Set<string>();
+  for (const s of net.segments) {
+    if (segSet.has(s.id)) {
+      vertIds.add(s.startVertexId);
+      vertIds.add(s.endVertexId);
+    }
+  }
+  if (vertIds.size === 0) return net;
+  return {
+    ...net,
+    vertices: net.vertices.map(v =>
+      vertIds.has(v.id) ? { ...v, x: round2(v.x + dx), y: round2(v.y + dy) } : v,
+    ),
+  };
+}
+
+/**
+ * Compute relative vertex drag target with a CSS pixel deadzone (`>= 4px` default) so plain clicks
+ * and double-clicks NEVER trigger vertex movement or magnetic teleportation (#136).
+ */
+export function computeDeadzonedVertexDragTarget(
+  startClient: readonly [number, number],
+  curClient: readonly [number, number],
+  startWorld: P2,
+  curWorld: P2,
+  startPos: P2,
+  alreadyMoved: boolean,
+  deadzonePx = 4,
+): { readonly moved: boolean; readonly target: P2 } {
+  const distPx = Math.hypot(curClient[0] - startClient[0], curClient[1] - startClient[1]);
+  const moved = alreadyMoved || distPx >= deadzonePx;
+  if (!moved) {
+    return { moved: false, target: startPos };
+  }
+  return {
+    moved: true,
+    target: [startPos[0] + (curWorld[0] - startWorld[0]), startPos[1] + (curWorld[1] - startWorld[1])],
+  };
+}
+
+/**
  * Direct Canvas `⌘+Drag` / `Ctrl+Drag` Bend Tool (no Dock click required):
  * - Default (`altKey: false`): bends segment into exact Circular Arc with `R` badge readout.
  * - `⌥+⌘+Drag` (`altKey: true`): bends segment into Cubic Bézier with live diamond tangent handles.
