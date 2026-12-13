@@ -1,4 +1,4 @@
-import { Profiler, Suspense, lazy } from 'react';
+import { Profiler, Suspense, lazy, useEffect } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/engine/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
@@ -56,7 +56,8 @@ const MidpointSketchReview = lazy(() => import('../../ui/MidpointSketchReview').
 const ReferenceCanvasPanel = lazy(() => import('../../ui/ReferenceCanvasPanel').then(m => ({ default: m.ReferenceCanvasPanel })));
 const StepAssemblyCheckPanel = lazy(() => import('../../ui/StepAssemblyCheckPanel').then(m => ({ default: m.StepAssemblyCheckPanel })));
 const SkeletonPanel = lazy(() => import('../../ui/SkeletonPanel').then(m => ({ default: m.SkeletonPanel })));
-const StudioSketchInspector = lazy(() => import('../../ui/StudioSketchInspector').then(m => ({ default: m.StudioSketchInspector })));
+const loadStudioSketchInspector = () => import('../../ui/StudioSketchInspector').then(m => ({ default: m.StudioSketchInspector }));
+const StudioSketchInspector = lazy(loadStudioSketchInspector);
 const SketchTransformPanel = lazy(() => import('../../ui/SketchTransformPanel').then(m => ({ default: m.SketchTransformPanel })));
 const VariantsPanel = lazy(() => import('../../ui/VariantsPanel').then(m => ({ default: m.VariantsPanel })));
 const RenderPanel = lazy(() => import('../../ui/RenderPanel').then(m => ({ default: m.RenderPanel })));
@@ -176,10 +177,21 @@ export function StudioInspectorColumn({
     : undefined;
   const hasFrameBody = surface === 'manufacture' && doc.nodes.some(n => n.kind === 'frame' || n.kind === 'frame-member');
 
+  // Preload StudioSketchInspector on idle so entering 2D Sketch mode never flashes "Loading workspace…" (#168).
+  useEffect(() => {
+    const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(() => { void loadStudioSketchInspector(); });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(() => { void loadStudioSketchInspector(); }, 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <Profiler id="right-col" onRender={onBlockRender}>
       <div className="right-col" data-inspector-surface={surface}>
-        <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>Loading workspace…</div>}>
+        <Suspense fallback={surface === 'sketch' ? null : <div className="muted small" style={{ padding: 12 }}>Loading workspace…</div>}>
         {surface === 'inset-review' && insetReview && (
           <InsetSourceReview review={insetReview} cancel={() => insetRelink.cancel(true)} apply={insetRelink.apply} />
         )}
@@ -779,7 +791,7 @@ export function StudioInspectorColumn({
                 pushUndo();
                 if (setDoc(next)) setDirty(true);
               }}
-              onModelCommit={next => { commit(next, true, true, true); }}
+              onModelCommit={next => { commit(next, true, false, true); }}
               onNotice={setToast}
             />
           )}

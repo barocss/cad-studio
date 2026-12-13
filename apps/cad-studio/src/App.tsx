@@ -91,6 +91,7 @@ const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubbe
 const VerificationLabsDrawer = lazy(() => import('./ui/VerificationLabsDrawer').then(m => ({ default: m.VerificationLabsDrawer })));
 const PluginMarketplaceDialog = lazy(() => import('./ui/PluginMarketplaceDialog').then(m => ({ default: m.PluginMarketplaceDialog })));
 const AgentMcpSetupDialog = lazy(() => import('./ui/AgentMcpSetupDialog').then(m => ({ default: m.AgentMcpSetupDialog })));
+const PmiSheetBridge = lazy(() => import('./viewport/PmiSheetBridge').then(m => ({ default: m.PmiSheetBridge })));
 
 function StudioShell() {
   countRender('App');
@@ -136,7 +137,7 @@ function StudioShell() {
     printOptions, commitPrintPreview, commitPrintDirection, printState, printWarnings, printScopeHint, printFaceControls, printPlacement, printPrinterControls,
     camOptions, patchCam, camState, clearanceNear, setClearanceNear, clearanceReason, clearanceLabels,
     analysis, setAnalysis, surfaceAnalysisSettings, setSurfaceAnalysisSettings, mapKind, setMapKind, dfmSummary, printing, viewBackend, pmiEnabled, setPmiEnabled,
-    pmiReason, pmiSheet, setMouldSpread,
+    pmiReason, pmiActive, pmiDoc, pmiSheet, setPmiSheet, setMouldSpread,
     openProposals, decidedProposals, decidedShown, setDecidedShown, proposals, proposalReviewRecovery,
     project, parameterActions, handleQuickParameterChange, setPalette,
     browserSummaryOpen, browserSummaryReady, ownsEvaluatedSource, proposalBusy,
@@ -1421,6 +1422,12 @@ function StudioShell() {
           </Suspense>
         )}
       </Dock>
+      )}
+
+      {pmiActive && (
+        <Suspense fallback={null}>
+          <PmiSheetBridge engine={engine} doc={pmiDoc} bodies={bodies} fileName={fileName} onSnapshot={setPmiSheet} />
+        </Suspense>
       )}
 
       <ChatColumn

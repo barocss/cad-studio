@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { arcOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import {
   applyCanvasDirectBend,
@@ -148,6 +148,12 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly unproject: (clientX: number, clientY: number) => P2 | null;
   /** Optional wheel passthrough so canvas zoom works seamlessly over interactive sketch tools. */
   readonly onWheelPassthrough?: (event: React.WheelEvent<SVGSVGElement>) => void;
+  /** Optional middle-drag pan passthrough so middle-button drag pans the 2D sketch smoothly (#168). */
+  readonly onPointerPassthrough?: {
+    readonly onPointerDown: (event: React.PointerEvent<SVGSVGElement>) => void;
+    readonly onPointerMove: (event: React.PointerEvent<SVGSVGElement>) => void;
+    readonly onPointerUp: (event: React.PointerEvent<SVGSVGElement>) => void;
+  };
 }
 
 type DragState =
@@ -383,7 +389,7 @@ function segmentToProjectedPath(
 /**
  * Camera-Projected Unified Vector Network Overlay + Bottom-Center 7-Slot 2D Sketch Tool Dock (#83, #89, #90, #93, #94, #95, #101).
  */
-export function CanvasVectorNetworkOverlay({
+export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverlay({
   sketch,
   activeMode,
   snapStep,
@@ -415,7 +421,9 @@ export function CanvasVectorNetworkOverlay({
   project,
   unproject,
   onWheelPassthrough,
+  onPointerPassthrough,
 }: CanvasVectorNetworkOverlayProps) {
+  const middlePanActiveRef = useRef(false);
   const t = useStudioT();
   const [network, setNetwork] = useState<CanvasVectorNetwork>(() => unifySketchVectorNetwork(sketch).network);
   const [hoverWorld, setHoverWorld] = useState<P2 | null>(null);
@@ -1519,6 +1527,12 @@ export function CanvasVectorNetworkOverlay({
 
   const handleSvgPointerDown = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
+      if (event.button === 1 && onPointerPassthrough) {
+        event.preventDefault();
+        middlePanActiveRef.current = true;
+        onPointerPassthrough.onPointerDown(event);
+        return;
+      }
       if (spacePanActive) return;
       // Right-click in 2D Sketch Select mode suppresses 3D Orbit and opens 2D Sketch Context Menu (#108)
       if (event.button === 2 && isSelectDirect) {
@@ -1727,6 +1741,10 @@ export function CanvasVectorNetworkOverlay({
 
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
+      if (middlePanActiveRef.current && onPointerPassthrough) {
+        onPointerPassthrough.onPointerMove(event);
+        return;
+      }
       if (spacePanActive) return;
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
@@ -2145,6 +2163,11 @@ export function CanvasVectorNetworkOverlay({
 
   const handleSvgPointerUp = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
+      if (middlePanActiveRef.current && onPointerPassthrough) {
+        middlePanActiveRef.current = false;
+        onPointerPassthrough.onPointerUp(event);
+        return;
+      }
       const drag = dragStateRef.current;
       if (drag) {
         const beforeDrag = dragStartSketchRef.current;
@@ -4050,4 +4073,4 @@ export function CanvasVectorNetworkOverlay({
       />
     </div>
   );
-}
+});

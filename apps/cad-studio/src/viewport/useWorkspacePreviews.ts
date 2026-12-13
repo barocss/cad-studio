@@ -5,7 +5,6 @@ import type { Vec3 } from '@barocss/cad-model/engine/mesh';
 import type { Selection } from '@barocss/cad-model/app/commands';
 import { bodyName, lookOf } from '@barocss/cad-model/app/bodies';
 import { previewMatrix } from '@barocss/cad-model/assembly/drag';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
 import { checkDocumentPrintPreview } from '@barocss/cad-model/engine/printPreview';
 import { firstProblem } from '@barocss/cad-model/engine/refusal';
 import type { processProfile } from '@barocss/cad-model/library/materials';
@@ -17,7 +16,7 @@ import type { useCageEditor } from '../subd/useCageEditor';
 import type { useSkeletonEditor } from '../skeleton/useSkeletonEditor';
 import type { Active } from '../app/commandState';
 import type { useProposalPreview } from '../state/useProposalPreview';
-import { useDrawingSheet } from '../ui/useDrawingSheet';
+import type { PmiSheetSnapshot } from './PmiSheetBridge';
 import type { SketchState } from './Viewport';
 import { instanceEvaluationCurrent, type instanceEvaluationSources } from './instanceEvaluation';
 import { poseMatrix } from './instancePose';
@@ -141,19 +140,25 @@ export function usePmiPreview({ model, editing, settings, selection }: {
   settings: { printEnabled: boolean; camEnabled: boolean; pmiEnabled: boolean };
   selection: { setInstanceSel: Dispatch<SetStateAction<string[]>>; setDirectSel: Dispatch<SetStateAction<string[]>>; setSelection: Dispatch<SetStateAction<Selection>> };
 }) {
-  const { doc, evaluated, bodies, engine, fileName, generation } = model;
+  const { doc, evaluated, bodies, generation } = model;
   const { rendering, drawing, sketch, active, cageEd, skel } = editing;
   const { printEnabled, camEnabled, pmiEnabled } = settings;
   const { setInstanceSel, setDirectSel, setSelection } = selection;
   const [annotationSelection, setAnnotationSelection] = useState<{ id: string; generation: number } | null>(null);
+  const [pmiSheet, setPmiSheet] = useState<PmiSheetSnapshot>({ busy: false, error: null, annotations: null });
   const pmiSelected = pmiEnabled && annotationSelection?.generation === generation ? annotationSelection.id : null;
   // (G24: the drawing's own sheet, built as the Drawing workspace builds it, its annotations lifted onto the model.)
   const pmiReason = rendering || drawing ? '3D annotations are shown in Model view (the Drawing workspace shows the sheet).'
     : sketch || active || cageEd.overlay || skel.tool ? 'Finish the current edit to show the 3D annotations.'
     : printEnabled || camEnabled ? 'Close the print or CNC preview to show the 3D annotations.' : undefined;
+  const pmiActive = pmiEnabled && !pmiReason;
   const pmiDoc = useMemo(() => ({ ...evaluated, instances: doc.instances, assemblyCuts: doc.assemblyCuts }), [evaluated, doc.instances, doc.assemblyCuts]);
-  const pmiSheet = useDrawingSheet(pmiEnabled && !pmiReason, { engine, doc: pmiDoc, bodies, settings: doc.drawing ?? defaultDrawing(), fileName, annotations: true });
-  const pmiItems = pmiEnabled && !pmiReason ? pmiSheet.annotations?.items ?? null : null;
+  useEffect(() => {
+    if (!pmiActive) {
+      setPmiSheet(prev => (prev.busy || prev.error || prev.annotations ? { busy: false, error: null, annotations: null } : prev));
+    }
+  }, [pmiActive]);
+  const pmiItems = pmiActive ? pmiSheet.annotations?.items ?? null : null;
   const pickAnnotation = useCallback((id: string) => {
     const a = pmiItems?.find(x => x.id === id); if (!a) return;
     setAnnotationSelection({ id, generation }); const sel = pmiSelection(a, bodies);
@@ -168,5 +173,5 @@ export function usePmiPreview({ model, editing, settings, selection }: {
     });
   }, [generation, pmiEnabled, pmiItems, pmiSheet.busy]);
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __studioPmi: () => unknown }).__studioPmi = () => ({ reason: pmiReason, busy: pmiSheet.busy, error: pmiSheet.error, items: pmiItems?.map(a => ({ id: a.id, kind: a.kind, text: a.text, anchor: a.anchor, targets: a.targets })) ?? null, left: pmiSheet.annotations?.left ?? null, selected: pmiSelected }); }, [pmiReason, pmiSheet.busy, pmiSheet.error, pmiItems, pmiSheet.annotations, pmiSelected]);
-  return { pmiReason, pmiSheet, pmiItems, pmiSelected, pickAnnotation };
+  return { pmiReason, pmiActive, pmiDoc, pmiSheet, setPmiSheet, pmiItems, pmiSelected, pickAnnotation };
 }
