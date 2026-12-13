@@ -182,6 +182,10 @@ interface ModelToolsProps {
     active: SurfaceAnalysis | null;
     onSelect(mode: SurfaceAnalysis | null): void;
   };
+  carveAction?: {
+    active: boolean;
+    onOpen(): void;
+  };
 }
 
 const GROUP_BY_NAME: Record<(typeof TOOL_GROUPS)[number], readonly Command[]> = {
@@ -649,7 +653,7 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
   );
 }
 
-function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis'>) {
+function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'>) {
   const t = useStudioT();
   const [activeDomain, setActiveDomain] = useState<DesignRibbonDomainId>(initialDomain);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
@@ -1022,6 +1026,21 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 toolDragEnd={toolDragEnd}
               />
               {SOLID_CREATE_DIRECT_CMDS.map(renderStackedTile)}
+              {carveAction && (
+                <ToolIconButton
+                  state={carveAction.active ? 'on' : 'idle'}
+                  className="ribbon-tile"
+                  data-ribbon-carve="true"
+                  aria-label={t('cmd.carve')}
+                  aria-pressed={carveAction.active}
+                  data-tip="Carve"
+                  data-tip-desc={t('tooltip.carve')}
+                  onClick={carveAction.onOpen}
+                >
+                  <Icon name="cad-intersect" />
+                  <span className="tool-btn-label">{t('cmd.carve')}</span>
+                </ToolIconButton>
+              )}
               <div ref={primitivesAnchorRef} className="rail-flyout-anchor">
                 <ToolIconButton
                   state={isPrimitiveActive || openMenu === 'primitives' ? 'on' : 'idle'}
@@ -1373,7 +1392,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis }: ModelToolsProps) {
+export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);
@@ -1413,7 +1432,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
-    return <DesignCommandRail initialDomain={initialDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} />;
+    return <DesignCommandRail initialDomain={initialDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
   }
   const toolById = new Map(TOOLS.map(t => [t.tool, t]));
   const renderSketchTool = (toolId: SketchTool) => {

@@ -181,6 +181,7 @@ export type InspectorSurfaceId =
   | 'command-hud'
   | 'step-export'
   | 'route-bundle'
+  | 'carve-views'
   | 'inset-review'
   | 'midpoint-review'
   | 'sketch'
@@ -213,6 +214,7 @@ export interface InspectorSurfaceInput {
   hasActiveCommand: boolean;
   stepAsk: boolean;
   routePanelOpen: boolean;
+  carvePanelOpen?: boolean;
   hasInsetReview: boolean;
   hasMidpointReview: boolean;
   sketching: boolean;
@@ -245,6 +247,7 @@ export function resolveInspectorSurface(input: InspectorSurfaceInput): Inspector
   if (input.hasActiveCommand) return 'command-hud';
   if (input.stepAsk) return 'step-export';
   if (input.routePanelOpen) return 'route-bundle';
+  if (input.carvePanelOpen) return 'carve-views';
   if (input.hasInsetReview) return 'inset-review';
   if (input.hasMidpointReview) return 'midpoint-review';
   if (input.sketching) return 'sketch';
