@@ -5,8 +5,15 @@
 import { solveSketch3D, type Axis3, type BoundConstraint3D, type Constraint3D, type Solve3D, type V3 } from '@barocss/cad-model/frames/sketch3d';
 import { boundConstraints, boundRefusal, SKELETON_CODES } from '@barocss/cad-model/frames/skeleton';
 import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import type { SkeletonSegmentCurve } from '@barocss/cad-model/doc';
 
-export interface SkeletonDraft { points: V3[]; segments: [number, number][]; constraints: BoundConstraint3D[] }
+export interface SkeletonDraft {
+  points: V3[];
+  segments: [number, number][];
+  /** Optional 1-to-1 per-segment 3D curve metadata (`null`/omitted = straight line). */
+  curves?: (SkeletonSegmentCurve | null)[];
+  constraints: BoundConstraint3D[];
+}
 export type WorkPlane = 'xy' | 'xz' | 'yz';
 export const PLANE_NORMAL: Record<WorkPlane, V3> = { xy: [0, 0, 1], xz: [0, 1, 0], yz: [1, 0, 0] };
 const AXIS_DIR: Record<Axis3, V3> = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
@@ -189,9 +196,14 @@ export function removeFromDraft(d: SkeletonDraft, sel: Selection3D): SkeletonDra
       case 'parallel': case 'perpendicular': case 'angle': { const a = S(c.a), b = S(c.b); return a === undefined || b === undefined ? [] : [{ ...c, a, b }]; }
     }
   });
+  const hasCurves = Array.isArray(d.curves) && d.curves.some(Boolean);
+  const nextCurves = hasCurves
+    ? d.segments.flatMap((_, k) => (dropS.has(k) ? [] : [d.curves?.[k] ?? null]))
+    : undefined;
   return {
     points: d.points.filter((_, i) => !dropP.has(i)),
     segments: d.segments.flatMap((s, k) => dropS.has(k) ? [] : [[pMap.get(s[0])!, pMap.get(s[1])!] as [number, number]]),
+    ...(nextCurves && nextCurves.some(Boolean) ? { curves: nextCurves } : {}),
     constraints,
   };
 }

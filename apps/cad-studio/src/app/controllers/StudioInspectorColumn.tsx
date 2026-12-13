@@ -847,6 +847,14 @@ export function StudioInspectorColumn({
                           }
                         : undefined
                     }
+                    onLiftTo3DPath={
+                      meta.pathSkeleton === null || meta.pathSkeleton === undefined
+                        ? () => {
+                            setToast(null);
+                            c.liftSweepPathTo3D(sweepIndex);
+                          }
+                        : undefined
+                    }
                   />
                 </div>
               );
@@ -917,9 +925,27 @@ export function StudioInspectorColumn({
                   <div className="kv">
                     <Button type="button" variant="outline" size="xs" onClick={() => viewport.current?.fit(box ?? undefined)}>Fit</Button>
                     {single && (
-                      <span style={{ display: 'inline-flex', gap: 6 }}>
+                      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
                         <Button type="button" variant="outline" size="xs" onClick={() => toggleSkeletonHidden(single.key)}>{single.hidden ? 'Show' : 'Hide'}</Button>
                         <Button type="button" variant="outline" size="xs" onClick={() => openSkeletonEditor(single.index)}>Edit 3D Sketch</Button>
+                        <Button
+                          type="button"
+                          variant="default"
+                          size="xs"
+                          data-skeleton-quick-pipe="true"
+                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
+                        >
+                          Pipe Ø8
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="xs"
+                          data-skeleton-quick-sweep="true"
+                          onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'rectangle', widthMm: 8, heightMm: 6 })}
+                        >
+                          Sweep 8×6
+                        </Button>
                       </span>
                     )}
                   </div>

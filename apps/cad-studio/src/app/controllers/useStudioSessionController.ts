@@ -96,6 +96,7 @@ import { columnShown } from '../../layout/ChatColumn';
 import { type PreviewMode } from '../../layout/PreviewSection';
 import { CHAT_DEFAULT, LEFT_PANEL_WIDTH, LEFT_STRIP, useLayout } from '../../layout/useLayout';
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
+import { build3DSkeletonSweepDocument, lift2DSweepPathTo3D } from '../../skeleton/skeletonCurveBridge';
 import { listSkeletonItems, skeletonBoundsOf } from '../../skeleton/skeletonBounds';
 import { clearConstraintInspection, createConstraintInspection } from '../../sketch/constraintInspection';
 import { capturePreSketchCamera, planSketchExitCamera } from '../../sketch/sketchCameraLifecycle';
@@ -3271,6 +3272,14 @@ export function useStudioSessionController() {
       const currentDoc = docNow.current;
       const meta = readOpenPathSweepMeta(currentDoc.nodes[sweepIndex]);
       if (!meta) return;
+      if (meta.pathSkeleton !== null && meta.pathSkeleton !== undefined && currentDoc.nodes[meta.pathSkeleton]?.kind === 'skeleton') {
+        setEditNode(null);
+        setActive(null);
+        setPreviewBodies(null);
+        setSelection(emptySel);
+        skel.begin(meta.pathSkeleton);
+        return;
+      }
       if (meta.pathSketch !== null && currentDoc.nodes[meta.pathSketch]?.kind === 'sketch') {
         sketchSession.sketchActions.editSketch(meta.pathSketch, currentDoc, { enterPathEdit: true });
         return;
@@ -3304,7 +3313,73 @@ export function useStudioSessionController() {
         viewport.current?.frameSketch(min, max, plane);
       }
     },
-    [bodiesRef, docNow, navigationPreferences.preferences.autoLookAtSketch, setActive, setEditNode, setPreviewBodies, setSelection, setSketch, sketchSession.sketchActions, viewport],
+    [bodiesRef, docNow, navigationPreferences.preferences.autoLookAtSketch, setActive, setEditNode, setPreviewBodies, setSelection, setSketch, skel, sketchSession.sketchActions, viewport],
+  );
+
+  const [pendingSkeletonEdit, setPendingSkeletonEdit] = useState<{
+    readonly expectedDoc: StudioDoc;
+    readonly skeletonIndex: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!pendingSkeletonEdit) return;
+    if (doc !== pendingSkeletonEdit.expectedDoc) return;
+    const targetIdx = pendingSkeletonEdit.skeletonIndex;
+    setPendingSkeletonEdit(null);
+    if (doc.nodes[targetIdx]?.kind === 'skeleton') {
+      skel.begin(targetIdx);
+    }
+  }, [doc, pendingSkeletonEdit, skel]);
+
+  const liftSweepPathTo3D = useCallback(
+    (sweepIndex: number) => {
+      if (!canChangeDocument()) return false;
+      const res = lift2DSweepPathTo3D(docNow.current, sweepIndex);
+      if (!res.ok) {
+        setToast({ title: 'Cannot lift path to 3D', hint: res.reason, detail: '' });
+        return false;
+      }
+      setEditNode(null);
+      setActive(null);
+      setPreviewBodies(null);
+      setSelection(emptySel);
+      if (res.nextDoc !== docNow.current) {
+        setPendingSkeletonEdit({ expectedDoc: res.nextDoc, skeletonIndex: res.skeletonIndex });
+        commit(res.nextDoc);
+      } else {
+        skel.begin(res.skeletonIndex);
+      }
+      return true;
+    },
+    [canChangeDocument, commit, docNow, setActive, setEditNode, setPreviewBodies, setSelection, setToast, skel],
+  );
+
+  const createSweepFrom3DSkeleton = useCallback(
+    (skeletonIndex: number, opts: OpenPathSweepOptions) => {
+      if (!canChangeDocument()) return false;
+      const built = build3DSkeletonSweepDocument(docNow.current, skeletonIndex, opts);
+      if (!built.ok) {
+        setToast({ title: 'Cannot create 3D Sweep', hint: built.reason, detail: '' });
+        return false;
+      }
+      setEditNode(null);
+      commit(built.nextDoc);
+      setSelection(emptySel);
+      setToast({
+        title: '3D Sweep created',
+        hint: 'Edit the 3D path or sweep properties anytime to parametrically rebuild.',
+        detail: '',
+        action: {
+          label: 'Edit 3D Path',
+          run: () => {
+            setToast(null);
+            skel.begin(skeletonIndex);
+          },
+        },
+      });
+      return true;
+    },
+    [canChangeDocument, commit, docNow, setEditNode, setSelection, setToast, skel],
   );
 
   const startStandaloneSweepPathEditor = useCallback(
@@ -4193,6 +4268,8 @@ export function useStudioSessionController() {
     editOpenPathSweepSection,
     openEmbeddedSweepPathEditor,
     detachOpenPathSweep,
+    liftSweepPathTo3D,
+    createSweepFrom3DSkeleton,
     embeddedSweepSession,
     pendingAutoPathEditTarget,
     consumeAutoPathEditTarget,
