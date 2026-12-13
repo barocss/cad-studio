@@ -308,11 +308,15 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     escape.invalidateProjection();
     if (dialog.paletteOpen) dialog.closePalette();
     else if (draft && !active && (draft.picked?.length || draft.editDim)) sketch.update(s => s && { ...s, picked: [], editDim: null });
-    else if (draft && !active && draft.tool !== 'select' && (draft.shape || draft.done?.length)) {
+    else if (draft && !active && draft.tool !== 'select') {
       if (sketch.switchTool) sketch.switchTool('select');
       else sketch.update(s => s && { ...s, tool: 'select', picked: [], editDim: null });
     }
-    else if (active || draft) command.cancel();
+    // Issue #93: Esc in Sketch Mode NEVER exits Sketch — users exit via Finish, ⌘+Enter, E (Extrude), or ×.
+    else if (draft && !active) {
+      return;
+    }
+    else if (active) command.cancel();
     else if (escape.cancelAssembly) escape.cancelAssembly();
     else if (measurement.active) measurement.clear();
     else if (escape.cancelSectionFacePick(event.repeat)) event.preventDefault();
@@ -323,10 +327,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   if (key === 'Enter' && typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement && target.closest('[data-workspace-mode]')) return;
   if (key === 'Enter' && !dialog.paletteOpen && !(typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'file')) {
     if (draft) {
-      event.preventDefault();
       if (typing) {
+        event.preventDefault();
         if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
-      } else {
+      } else if (modifier) {
+        // Issue #93: Plain Enter never accidentally exits Sketch — only ⌘+Enter / Ctrl+Enter finishes.
+        event.preventDefault();
         sketch.finish();
       }
     } else if (active) {

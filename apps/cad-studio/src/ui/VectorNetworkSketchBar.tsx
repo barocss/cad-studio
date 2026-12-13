@@ -341,7 +341,7 @@ export function VectorNetworkSketchBar({
     handleDirectMirror,
   ]);
 
-  const showRegions = regions.length >= 2;
+  const showRegions = regions.length >= 1;
   const showBooleans = closedNonConstIndices.length >= 2;
   const showVertexOrEdgeTools = Boolean(activePoly && (pickedVertexIndices.length > 0 || pickedEdgeIndices.length > 0));
 

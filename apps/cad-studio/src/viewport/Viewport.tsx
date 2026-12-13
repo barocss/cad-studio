@@ -218,10 +218,15 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   frameSize?: number;
   /** Corners picked (shown as rings). */
   pickedVertices?: { body: number; at: Vec3 }[];
-  /** Camera-projected Figma Vector Network overlay mounted inside `.viewport` (#83/#90). */
+  /** Camera-projected Figma Vector Network overlay + bottom-center UI3 Sketch Dock (#83/#90/#93/#94). */
   canvasVectorNetwork?: {
     readonly activeMode: CanvasVectorTool | null;
+    readonly snapStep: number;
     readonly onChangeMode: (next: CanvasVectorTool | null) => void;
+    readonly onSelectSketchTool: (tool: SketchState['tool']) => void;
+    readonly onToggleConstruction: () => void;
+    readonly onClearProfile: () => void;
+    readonly onCycleSnapStep: () => void;
     readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null) => void;
     readonly onNotify?: (title: string, hint?: string) => void;
   };
@@ -1852,7 +1857,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           key="canvas-vn"
           sketch={sk}
           activeMode={props.canvasVectorNetwork.activeMode}
+          snapStep={props.canvasVectorNetwork.snapStep}
           onChangeMode={props.canvasVectorNetwork.onChangeMode}
+          onSelectSketchTool={props.canvasVectorNetwork.onSelectSketchTool}
+          onToggleConstruction={props.canvasVectorNetwork.onToggleConstruction}
+          onClearProfile={props.canvasVectorNetwork.onClearProfile}
+          onCycleSnapStep={props.canvasVectorNetwork.onCycleSnapStep}
           onUpdateSketch={props.canvasVectorNetwork.onUpdateSketch}
           onNotify={props.canvasVectorNetwork.onNotify}
           width={w}

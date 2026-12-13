@@ -26,7 +26,7 @@ import { evaluateNumericExpressionDetailed, initialExpressionPrefix, isDuplicate
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
 import type { SketchAnchor, SketchShape, SketchState } from '../viewport/Viewport';
 import { arcOf, arcPairs, canBeTangent, inferredHV, radiusToBulge, samePair, type ArcPair, type P2 } from '@barocss/cad-model/sketch/profile';
-import { isSettled, solveShape, type EditRefusalClassification, type SketchPick } from '@barocss/cad-model/sketch/rules';
+import { isSettled, solveShape, type EditRefusalClassification } from '@barocss/cad-model/sketch/rules';
 import {
   registerActiveExpressionEditor,
   restoreInputCaret,
@@ -42,7 +42,6 @@ import { respline, splineAutoHandles, splineEditError, splineMatches, type Splin
 import { ellipseMatches, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
 import { applyEllipse, ellipseConstraintRows } from './ellipsePanel';
 import { liveBand } from '@barocss/cad-model/sketch/band';
-import { ConstraintTools } from './ConstraintTools';
 import { SketchOutlineTranslation } from './SketchOutlineTranslation';
 import { SketchOutlineMirror } from './SketchOutlineMirror';
 import { SketchOutlineRotation } from './SketchOutlineRotation';
@@ -50,17 +49,19 @@ import { SketchTextSection } from './SketchTextSection';
 import { computeSketchMobility, SketchMobility } from './SketchMobility';
 import { SketchDofDrawer } from './SketchDofDrawer';
 import { computeSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
+import { classifySketchInspectorContext, resolveValidConstraintsForSelection } from '../sketch/figmaSketchUi3';
+import { applyVertexCornerRadius } from '../sketch/vectorNetworkSketch';
 import type { ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls';
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { VectorNetworkSketchBar } from './VectorNetworkSketchBar';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
 type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
-const NONE: SketchPick[] = [];
 
 /**
  * Numbers drive the profile. Closed outlines are solved by the kernel's numerical sketch solver:
@@ -487,9 +488,21 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
     onShape({ ...poly, tangents: t.includes(j) ? t.filter(x => x !== j) : [...t, j].sort((a, b) => a - b) });
   };
 
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [vertexCornerRadiusText, setVertexCornerRadiusText] = useState('4');
+  const [vertexTangentMode, setVertexTangentMode] = useState<'corner' | 'mirrored' | 'asymmetric' | 'broken'>('mirrored');
+  const inspectorContext = useMemo(() => classifySketchInspectorContext(sketch), [sketch]);
+  const validEdgeConstraints = useMemo(
+    () => (inspectorContext.kind === 'edge' ? resolveValidConstraintsForSelection(sketch) : []),
+    [inspectorContext.kind, sketch],
+  );
+
   return (
-    <aside className="card props sk-panel" aria-label="Sketch">
-      <div className="card-title">SKETCH · {toolLabel}{sketch.base ? ' · on face' : ''}</div>
+    <aside className="card props sk-panel" aria-label="Sketch" data-sketch-inspector-context={inspectorContext.kind}>
+      <div className="card-title">
+        SKETCH · {inspectorContext.kind === 'vertex' ? `Vertex P${(inspectorContext.vertexIndex ?? 0) + 1}` : inspectorContext.kind === 'edge' ? `Edge ${(inspectorContext.edgeIndex ?? 0) + 1}` : inspectorContext.kind === 'multi' ? `${inspectorContext.picked.length} Selected` : toolLabel}
+        {sketch.base ? ' · on face' : ''}
+      </div>
       <div
         className="sk-status-badges"
         data-sketch-status-badges
@@ -569,43 +582,131 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         />
       )}
       {sketch.associationDetached && <p role="status">Link detached by a geometry or plane edit. This profile is now a snapshot.</p>}
-      {onPlace && (() => {
-        const anchor = sketch.anchor ?? { kind: 'xy' as const, offset: 0 };
-        const planes = constructionPlaneIndices(constraintDocument.nodes);
-        const selectValue = anchor.kind === 'construction' && anchor.planeRef !== undefined ? `plane:${anchor.planeRef}` : anchor.kind;
-        const handleSelect = (raw: string) => {
-          if (raw.startsWith('plane:')) {
-            onPlace('construction', anchor.offset, anchor.angle, Number(raw.slice(6)));
-          } else {
-            onPlace(raw as SketchAnchor['kind'], anchor.offset, anchor.angle);
-          }
-        };
-        return <div className="sk-plane">
-          <label className={FIELD}><span>Plane</span>
-            <NativeSelect className={CONTROL} aria-label="Sketch plane" value={selectValue} onChange={e => handleSelect(e.target.value)}>
-              {anchor.face && <option value="face">Selected face</option>}
-              {anchor.vertexPlane && <option value="vertices">Selected vertices</option>}
-              {anchor.midpointPlane && <option value="midpoint">Face midpoint</option>}
-              {planes.map(idx => (
-                <option key={`plane:${idx}`} value={`plane:${idx}`}>
-                  {featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes)}
-                </option>
+
+      {/* Progressive Disclosure Context 1: Single Vertex Selected (#94) */}
+      {inspectorContext.kind === 'vertex' && s?.kind === 'polygon' && inspectorContext.vertexIndex !== null && s.points[inspectorContext.vertexIndex] && (() => {
+        const vi = inspectorContext.vertexIndex;
+        const pt = s.points[vi];
+        return (
+          <div className="mb-2 space-y-2 rounded-md border border-border/70 bg-muted/20 p-2" data-sketch-vertex-inspector="true">
+            <div className="text-[11px] font-semibold text-foreground">Vertex P{vi + 1}</div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <label className={FIELD}><span>X</span><span className={NUM}>
+                <Input
+                  type="number"
+                  step="any"
+                  aria-label={`Selected vertex ${vi + 1} X`}
+                  {...liveNumber(`sel-v-${vi}-x`, pt[0], v => onShape({ ...s, points: movePoint(s.points, vi, 0, v, s.closed) }))}
+                /><em>mm</em>
+              </span></label>
+              <label className={FIELD}><span>Y</span><span className={NUM}>
+                <Input
+                  type="number"
+                  step="any"
+                  aria-label={`Selected vertex ${vi + 1} Y`}
+                  {...liveNumber(`sel-v-${vi}-y`, pt[1], v => onShape({ ...s, points: movePoint(s.points, vi, 1, v, s.closed) }))}
+                /><em>mm</em>
+              </span></label>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <label className="flex-1 text-[11px] text-muted-foreground">Corner R (mm)</label>
+              <Input
+                type="number"
+                step="0.5"
+                min="0.5"
+                value={vertexCornerRadiusText}
+                aria-label="Vertex corner radius"
+                className="h-6 w-16 px-1.5 text-xs"
+                onChange={e => setVertexCornerRadiusText(e.target.value)}
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                data-apply-vertex-corner-radius="true"
+                onClick={() => {
+                  const r = Number(vertexCornerRadiusText);
+                  const res = applyVertexCornerRadius(s, [vi], r);
+                  if (res.ok) onShape(res.shape);
+                }}
+              >
+                Round
+              </Button>
+            </div>
+            <div className="flex items-center gap-1">
+              <span className="text-[10.5px] text-muted-foreground mr-auto">Tangent</span>
+              {(['corner', 'mirrored', 'asymmetric', 'broken'] as const).map(mode => (
+                <Button
+                  key={mode}
+                  type="button"
+                  size="xs"
+                  variant={vertexTangentMode === mode ? 'secondary' : 'ghost'}
+                  className="h-5 px-1.5 text-[10px] capitalize"
+                  data-vertex-tangent-mode={mode}
+                  onClick={() => setVertexTangentMode(mode)}
+                >
+                  {mode === 'mirrored' ? 'Mirror' : mode === 'asymmetric' ? 'Asym' : mode}
+                </Button>
               ))}
-              <option value="xy">XY (top)</option><option value="xz">XZ (front)</option><option value="yz">YZ (right)</option>
-            </NativeSelect></label>
-          <label className={FIELD}><span>Offset</span>
-            <span className={NUM}><Input aria-label="Plane offset" type="number" step="any"
-              {...liveNumber('plane-offset', anchor.offset, value => {
-                if (Math.abs(value) <= 10000) onPlace(anchor.kind, value, anchor.angle, anchor.planeRef);
-              }, sketch)} /><em>mm</em></span></label>
-          <label className={FIELD}><span>Angle</span>
-            <span className={NUM}><Input aria-label="Plane angle" type="number" step={5} min={-89} max={89}
-              {...liveNumber('plane-angle', anchor.angle ?? 0, value => {
-                if (Math.abs(value) < 90) onPlace(anchor.kind, anchor.offset, value, anchor.planeRef);
-              }, sketch)} /><em>°</em></span></label>
-        </div>;
+            </div>
+          </div>
+        );
       })()}
-      <VertexPlaneSummary anchor={sketch.anchor} plane={sketch.plane} />
+
+      {/* Progressive Disclosure Context 2: Single Edge Selected (#94) */}
+      {inspectorContext.kind === 'edge' && s?.kind === 'polygon' && inspectorContext.edgeIndex !== null && (() => {
+        const ei = inspectorContext.edgeIndex;
+        const n = s.points.length;
+        const a = s.points[ei];
+        const b = s.points[(ei + 1) % n];
+        if (!a || !b) return null;
+        const bulge = s.bulges?.[ei] ?? 0;
+        const isArc = Math.abs(bulge) > 1e-5;
+        const metric = isArc ? arcOf(a as P2, b as P2, bulge).radius : Math.hypot(b[0] - a[0], b[1] - a[1]);
+        return (
+          <div className="mb-2 space-y-2 rounded-md border border-border/70 bg-muted/20 p-2" data-sketch-edge-inspector="true">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-semibold text-foreground">Edge {ei + 1}</span>
+              <span className="font-mono text-[10.5px] text-muted-foreground">{isArc ? `Arc · R ${round(metric)} mm` : `Line · ${round(metric)} mm`}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1">
+              {validEdgeConstraints.map(c => (
+                <Button
+                  key={c.id}
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  className="h-6 gap-1 px-2 text-[10.5px]"
+                  title={c.hint}
+                  data-edge-constraint={c.id}
+                  onClick={() => {
+                    if (c.id === 'horizontal' || c.id === 'vertical') {
+                      const prevH = (s.hv?.h ?? []).filter(idx => idx !== ei);
+                      const prevV = (s.hv?.v ?? []).filter(idx => idx !== ei);
+                      const nextHv = c.id === 'horizontal'
+                        ? { h: [...prevH, ei], v: prevV }
+                        : { h: prevH, v: [...prevV, ei] };
+                      onShape({ ...s, hv: nextHv });
+                    }
+                  }}
+                >
+                  <span>{c.glyph}</span>
+                  <span>{c.shortLabel}</span>
+                </Button>
+              ))}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Progressive Disclosure Context 3: Multi-Selection (#94 — constraints moved to cursor-adjacent Floating Pill) */}
+      {inspectorContext.kind === 'multi' && (
+        <div className="mb-2 rounded-md border border-border/70 bg-muted/20 px-2.5 py-2 text-[11px] text-muted-foreground" data-sketch-multi-inspector="true">
+          <strong className="text-foreground">{inspectorContext.picked.length} entities selected</strong> — apply valid constraints from the floating pill in the viewport.
+        </div>
+      )}
+
+      {/* Progressive Disclosure Context 0 (Idle) + Vector Network Regions & Conditional 2D Booleans */}
       <VectorNetworkSketchBar
         sketch={sketch}
         onUi={onUi}
@@ -613,6 +714,69 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         onReplaceSketch={onReplaceSketch}
         onDirectRegionExtrude={onDirectRegionExtrude}
       />
+
+      {/* Collapsed Sketch Settings Drawer (Plane, Offset, Angle, Snaps, Alignment, Open Ends, Curves — #94) */}
+      <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2 py-1" data-sketch-settings-drawer="true">
+        <CollapsibleTrigger asChild>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="w-full justify-between px-1 text-[11px] font-medium text-muted-foreground"
+            data-sketch-settings-toggle="true"
+            aria-expanded={settingsOpen}
+          >
+            <span>{settingsOpen ? '▾' : '▸'} Sketch Settings</span>
+            <span className="font-mono text-[10px] opacity-75">Plane · Snaps · Curves</span>
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="pt-2 space-y-2">
+          {onPlace && (() => {
+            const anchor = sketch.anchor ?? { kind: 'xy' as const, offset: 0 };
+            const planes = constructionPlaneIndices(constraintDocument.nodes);
+            const selectValue = anchor.kind === 'construction' && anchor.planeRef !== undefined ? `plane:${anchor.planeRef}` : anchor.kind;
+            const handleSelect = (raw: string) => {
+              if (raw.startsWith('plane:')) {
+                onPlace('construction', anchor.offset, anchor.angle, Number(raw.slice(6)));
+              } else {
+                onPlace(raw as SketchAnchor['kind'], anchor.offset, anchor.angle);
+              }
+            };
+            return <div className="sk-plane">
+              <label className={FIELD}><span>Plane</span>
+                <NativeSelect className={CONTROL} aria-label="Sketch plane" value={selectValue} onChange={e => handleSelect(e.target.value)}>
+                  {anchor.face && <option value="face">Selected face</option>}
+                  {anchor.vertexPlane && <option value="vertices">Selected vertices</option>}
+                  {anchor.midpointPlane && <option value="midpoint">Face midpoint</option>}
+                  {planes.map(idx => (
+                    <option key={`plane:${idx}`} value={`plane:${idx}`}>
+                      {featureLabel(constraintDocument.nodes[idx], idx, constraintDocument.nodes)}
+                    </option>
+                  ))}
+                  <option value="xy">XY (top)</option><option value="xz">XZ (front)</option><option value="yz">YZ (right)</option>
+                </NativeSelect></label>
+              <label className={FIELD}><span>Offset</span>
+                <span className={NUM}><Input aria-label="Plane offset" type="number" step="any"
+                  {...liveNumber('plane-offset', anchor.offset, value => {
+                    if (Math.abs(value) <= 10000) onPlace(anchor.kind, value, anchor.angle, anchor.planeRef);
+                  }, sketch)} /><em>mm</em></span></label>
+              <label className={FIELD}><span>Angle</span>
+                <span className={NUM}><Input aria-label="Plane angle" type="number" step={5} min={-89} max={89}
+                  {...liveNumber('plane-angle', anchor.angle ?? 0, value => {
+                    if (Math.abs(value) < 90) onPlace(anchor.kind, anchor.offset, value, anchor.planeRef);
+                  }, sketch)} /><em>°</em></span></label>
+            </div>;
+          })()}
+          <VertexPlaneSummary anchor={sketch.anchor} plane={sketch.plane} />
+          {referencePicker}
+          {toolControls}
+          {onTransformOutline && <SketchOutlineTranslation sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
+          {onTransformOutline && <SketchOutlineRotation sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
+          {onTransformOutline && <SketchOutlineMirror sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
+          {outlineTools}
+        </CollapsibleContent>
+      </Collapsible>
+
       {outlines.length > 1 &&
         <label className={FIELD}><span>Active outline</span>
           <NativeSelect className={CONTROL} aria-label="Active outline" value={activeOutline}
@@ -622,8 +786,6 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
             {outlines.map(({ index }) => <option key={index} value={index}>Outline {index + 1}</option>)}
           </NativeSelect>
         </label>}
-      {referencePicker}
-      {toolControls}
       {s && !finishError && !(dofReport && !status.warn && /^(?:Under-defined|Fully (?:defined|constrained)|Over-constrained)/i.test(status.text)) && (
         <div className={'sk-status' + (status.warn ? ' open' : '')} role="status"><i />{status.text}</div>
       )}
@@ -913,8 +1075,6 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
                 title="Same centre" onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
           })}
         </div></>}
-      {isSettled(s) && <ConstraintTools shape={s} owner={sketch} solved={solved?.ok ? solved : undefined} conflictIds={conflictIds} documentScope={constraintDocument} inspection={constraintInspection} picked={sketch.picked ?? NONE} onShape={onShape}
-        onPicked={picked => onUi?.({ picked })} onEditDim={editDim => onUi?.({ editDim })} />}
       {constraints.length > 0 && <>
         <div className="card-title" style={{ marginTop: 10 }}>CONSTRAINTS · {constraints.length}</div>
         {constraints.map((c, i) => <div className="kv" key={i}>{c.label}<b>{c.detail}</b></div>)}
@@ -940,10 +1100,6 @@ export function SketchPanel({ sketch, constraintInspection, constraintDocument, 
         />
       )}
       {onBand && (sketch.tool === 'band' || sketch.band) && <BandSection sketch={sketch} {...onBand} />}
-      {onTransformOutline && <SketchOutlineTranslation sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
-      {onTransformOutline && <SketchOutlineRotation sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
-      {onTransformOutline && <SketchOutlineMirror sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
-      {outlineTools}
     </aside>
   );
 }

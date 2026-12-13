@@ -35,7 +35,7 @@ export function useFeatureHistoryLayout({ nodes, marker, sketching, commandActiv
 
   return {
     row, cornerRight, focusStep,
-    visible: !rendering,
+    visible: !rendering && !sketching,
     busy: sketching || commandActive,
     bar: { historyBar, historyRows, setHistoryRows, historyLabels, setHistoryLabels, historyHidden },
   };

@@ -3661,7 +3661,7 @@ export function useStudioSessionController() {
     paramsOpen, setParamsOpen, libraryOpen, setLibraryOpen, bomOpen, setBomOpen,
     rebuildOpen, setRebuildOpen, variantsOpen, setVariantsOpen, versionsOpen, cutListView, setCutListView,
     help, setHelp, palette, setPalette, historyOpen, setHistoryOpen, failingOnly, setFailingOnly,
-    decidedShown, setDecidedShown, browserOpen, toggleBrowser, theme, setTheme,
+    decidedShown, setDecidedShown, browserOpen, setBrowserOpen, toggleBrowser, theme, setTheme,
     pickFilter, setPickFilter, cyclePickFilter, dragSelectMode, setDragSelectMode, sharpEdgeAngle, setSharpEdgeAngle,
     snapStep, cycleSnapStep, contactStop, material, setMaterial,
     // Command, sketch, notices
