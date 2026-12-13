@@ -214,7 +214,7 @@ export function CollabRoomBar({
                   Leave
                 </Button>
                 {copiedNotice && (
-                  <span className="text-[10px] text-accent font-medium">{copiedNotice}</span>
+                  <span className="text-[10px] text-[var(--studio-accent-text)] font-medium">{copiedNotice}</span>
                 )}
               </div>
             ) : (
@@ -334,7 +334,7 @@ export function CollabRoomBar({
                   <div className="flex items-start justify-between gap-1.5">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-[9px] font-bold text-accent-foreground">
+                        <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[9px] font-bold text-primary-foreground">
                           {pin.number}
                         </span>
                         <span className="truncate text-xs font-medium text-foreground">
@@ -350,7 +350,7 @@ export function CollabRoomBar({
                           {pin.mentions.map((mention) => (
                             <span
                               key={mention}
-                              className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent"
+                              className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--studio-accent-text)]"
                             >
                               @{mention}
                             </span>

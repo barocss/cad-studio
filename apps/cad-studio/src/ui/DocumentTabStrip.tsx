@@ -144,7 +144,7 @@ export function DocumentTabStrip({
               onClick={() => onSelectTab(tab)}
               onDoubleClick={() => beginRename(tab)}
             >
-              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-accent/15 text-[9px] font-bold text-accent">
+              <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-primary/15 text-[9px] font-bold text-[var(--studio-accent-text)]">
                 {TAB_KIND_BADGE[tab.kind]}
               </span>
               <span>{tab.title}</span>

@@ -1,5 +1,5 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
-import { resolveSmartAutoRegionProfile } from './sketchUxV2';
+import { hasAutoExtrudableRegion, resolveSmartAutoRegionProfile } from './sketchUxV2';
 import {
   extractSelectedSketchEdges,
   type SketchEdgeExtrudeKind,
@@ -76,6 +76,26 @@ function unfinishedChain(shapes: readonly SketchShape[], parameters: Readonly<Re
     return undefined;
   }
   return unfinishedMaterialChains(shapes)[0];
+}
+
+/**
+ * Determines whether finishing/extruding a sketch should be blocked for an open chain (`Open A / Open B`).
+ * Skips the open-chain refusal whenever explicit Paint Bucket `selectedRegionIds` exist OR
+ * `detectSketchRegions` finds at least one valid enclosed region (e.g., closed pill crossed by an open cutting arc
+ * with dangling spurs — #142, #392).
+ */
+export function shouldRefuseOpenChainOnFinish(
+  joined: readonly SketchShape[],
+  parameters: Readonly<Record<string, number>> = {},
+  opts?: {
+    readonly isBand?: boolean;
+    readonly allowOpen?: boolean;
+    readonly selectedRegionIds?: readonly string[];
+  },
+): Polygon | undefined {
+  if (opts?.isBand || opts?.allowOpen) return undefined;
+  if (hasAutoExtrudableRegion(joined, opts?.selectedRegionIds)) return undefined;
+  return unfinishedChain(joined, parameters);
 }
 import { shouldAutoAlignSketchPlane } from './sketchCameraLifecycle';
 
@@ -650,7 +670,11 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       catch (error) { setFinishRefusal({ generation: requestedGeneration, message: String(error instanceof Error ? error.message : error) }); return; }
     }
     const { authored, protectedShapes, joined } = sketchFinishInputs(finishing);
-    const openChain = sketch.band || options?.allowOpen ? undefined : unfinishedChain(joined, doc.parameters);
+    const openChain = shouldRefuseOpenChainOnFinish(joined, doc.parameters, {
+      isBand: Boolean(sketch.band),
+      allowOpen: options?.allowOpen,
+      selectedRegionIds: sketch.selectedRegionIds,
+    });
     if (openChain) {
       openChainTokenRef.current += 1;
       setFinishRefusal({ generation: requestedGeneration, message: openChainFinishGuidance(joined), openChainToken: openChainTokenRef.current });

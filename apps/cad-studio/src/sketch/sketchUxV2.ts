@@ -1,5 +1,5 @@
 import type { SketchNode } from '@barocss/cad-model/doc';
-import { profileOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
+import { detectSketchRegions, profileOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from './canvasVectorNetwork';
 import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
 import { t, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
@@ -295,6 +295,23 @@ export function readShapeCornerRadius(shape: SketchShape | undefined): number | 
   if (radii.length === 0) return 0;
   const avg = radii.reduce((acc, r) => acc + r, 0) / radii.length;
   return Math.round(avg * 100) / 100;
+}
+
+/**
+ * Returns true when the sketch has an explicit Paint Bucket region selection OR at least one
+ * enclosed planar region extractable by `detectSketchRegions`, even when open cutting curves
+ * with dangling spurs are present (#142, #392).
+ */
+export function hasAutoExtrudableRegion(
+  shapes: readonly SketchShape[],
+  selectedRegionIds?: readonly string[],
+): boolean {
+  if (selectedRegionIds && selectedRegionIds.length > 0) return true;
+  const nonConst = shapes.filter(
+    s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve',
+  );
+  if (nonConst.length === 0) return false;
+  return detectSketchRegions(nonConst).length > 0;
 }
 
 /**

@@ -4,9 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import {
+  applySliceToSketchState,
   applyVertexCornerRadius,
   bendSegmentToCircularArc,
   bendSegmentToCubicBezier,
+  canSliceSketchShapes,
   collectSketchRegions,
   computeDissolvedSharedWalls,
   computeVertexCornerHandles,
@@ -20,6 +22,7 @@ import {
   type SketchBooleanGroup,
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
 
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -67,6 +70,16 @@ function BooleanVennIcon({ op }: { readonly op: SketchBooleanOp }) {
       <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
       <circle cx="12.8" cy="7.4" r="5.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
       <rect x="8.1" y="7.1" width="3.3" height="4.8" rx="0.7" fill="var(--bg, #0f172a)" />
+    </svg>
+  );
+}
+
+function SliceKnifeIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
+      <rect x="2.5" y="4" width="15" height="12" rx="4" stroke="currentColor" strokeOpacity="0.48" strokeWidth="1.5" />
+      <path d="M4.5 14.5C7.2 10.6 12.8 9.4 15.5 5.5" stroke="currentColor" strokeWidth="1.85" strokeLinecap="round" />
+      <path d="M13.6 3.6L16.8 6.8" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" />
     </svg>
   );
 }
@@ -123,10 +136,8 @@ export function VectorNetworkSketchBar({
   const [offsetDistText, setOffsetDistText] = useState('2');
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
 
-  const allShapes = useMemo(
-    () => [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])],
-    [sketch.done, sketch.shape],
-  );
+  const allShapes = useMemo(() => getSketchShapes(sketch), [sketch]);
+  const canSliceAll = useMemo(() => canSliceSketchShapes(allShapes), [allShapes]);
 
   const closedNonConstIndices = useMemo(() => {
     const out: number[] = [];
@@ -268,6 +279,23 @@ export function VectorNetworkSketchBar({
     [closedNonConstIndices, allShapes],
   );
 
+  const handleSliceAll = useCallback(() => {
+    const res = applySliceToSketchState(sketch);
+    if (!res.ok) {
+      setStatusMessage(
+        res.reasonCode === 'need-shapes' ? t('sketch.slice.needShapes') : t('sketch.slice.noSplit'),
+      );
+      return;
+    }
+    setLiveBooleanGroup(null);
+    if (onReplaceSketch) {
+      onReplaceSketch(res.next);
+    } else {
+      onShape(res.next.shape);
+    }
+    setStatusMessage(t('sketch.slice.doneDesc', { count: res.pieces.length }));
+  }, [sketch, onReplaceSketch, onShape, t]);
+
   const handleFlattenBoolean = useCallback(() => {
     if (!liveBooleanGroup) return;
     const res = flattenSketchBooleanGroup(sketch, liveBooleanGroup);
@@ -407,7 +435,7 @@ export function VectorNetworkSketchBar({
   ]);
 
   const showRegions = regions.length >= 1;
-  const showBooleans = closedNonConstIndices.length >= 2;
+  const showBooleans = closedNonConstIndices.length >= 2 || canSliceAll;
   const showVertexOrEdgeTools = Boolean(activePoly && (pickedVertexIndices.length > 0 || pickedEdgeIndices.length > 0));
 
   if (!showRegions && !showBooleans && !showVertexOrEdgeTools) return null;
@@ -558,6 +586,7 @@ export function VectorNetworkSketchBar({
                   type="button"
                   variant={isActive ? 'default' : 'outline'}
                   size="xs"
+                  disabled={closedNonConstIndices.length < 2}
                   className={`h-[36px] justify-start gap-2 rounded-md px-2.5 text-[13px] font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
                   aria-pressed={isActive}
                   data-sketch-boolean={op}
@@ -569,6 +598,22 @@ export function VectorNetworkSketchBar({
                 </Button>
               );
             })}
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              disabled={!canSliceAll}
+              className="col-span-2 h-[36px] justify-between rounded-md bg-background/60 px-2.5 text-[13px] font-medium hover:bg-accent/70"
+              data-sketch-boolean="slice"
+              title={t('sketch.modify.desc.slice')}
+              onClick={handleSliceAll}
+            >
+              <span className="flex items-center gap-2">
+                <SliceKnifeIcon />
+                <span>{t('sketch.booleans.slice')}</span>
+              </span>
+              <ShortcutKeys keys="⇧⌘X" />
+            </Button>
           </div>
           {liveBooleanGroup && (
             <div className="grid grid-cols-3 gap-1.5 pt-0.5">

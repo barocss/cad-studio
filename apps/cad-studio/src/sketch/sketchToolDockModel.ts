@@ -56,6 +56,7 @@ export type ModifyFlyoutItemId =
   | 'mirror'
   | 'join'
   | 'outline-stroke'
+  | 'slice'
   | 'scale'
   | 'construction'
   | 'clear';
@@ -82,6 +83,7 @@ export const MODIFY_FLYOUT_TOOLS: readonly ModifyFlyoutToolItem[] = Object.freez
   Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror' }),
   Object.freeze({ id: 'join', section: 'transform', label: 'Join', descKey: 'sketch.modify.desc.join', shortcut: '⌘J' }),
   Object.freeze({ id: 'outline-stroke', section: 'transform', label: 'Outline Stroke', descKey: 'sketch.modify.desc.outlineStroke', shortcut: '⇧⌘O' }),
+  Object.freeze({ id: 'slice', section: 'transform', label: 'Slice', descKey: 'sketch.modify.desc.slice', shortcut: '⇧⌘X' }),
   Object.freeze({ id: 'scale', section: 'transform', label: 'Scale', descKey: 'sketch.modify.desc.scale', shortcut: 'K' }),
   Object.freeze({ id: 'construction', section: 'properties', label: 'Construction', descKey: 'sketch.modify.desc.construction', shortcut: 'X' }),
   Object.freeze({ id: 'clear', section: 'properties', label: 'Clear sketch', descKey: 'sketch.modify.desc.clear', destructive: true }),

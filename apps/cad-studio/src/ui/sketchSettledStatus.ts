@@ -1,4 +1,5 @@
 import { openChainGuidance } from '../app/sketchOpenGuidance';
+import { hasAutoExtrudableRegion } from '../sketch/sketchUxV2';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import type { SolveResult } from '@barocss/cad-model/sketch/profile';
 import { wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
@@ -154,10 +155,16 @@ export function sketchProfileSummary(
   }
 
   const hasActiveRegions = (sketch.selectedRegionIds?.length ?? 0) > 0;
-  const readyToExtrude = closedProfiles > 0 || hasActiveRegions;
-  const effectiveProfileLabel = closedProfiles > 0 && openEnds > 0
-    ? `Closed profile ready (${closedProfiles}) · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
-    : profileLabel;
+  const hasDetectedRegions = closedProfiles > 0 || hasActiveRegions || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);
+  const readyToExtrude = closedProfiles > 0 || hasActiveRegions || hasDetectedRegions;
+  const effectiveProfileLabel =
+    hasActiveRegions && openEnds > 0
+      ? `Region ready (${sketch.selectedRegionIds?.length ?? 1}) · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+      : closedProfiles > 0 && openEnds > 0
+        ? `Closed profile ready (${closedProfiles}) · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+        : hasDetectedRegions && openEnds > 0
+          ? `Enclosed region ready · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+          : profileLabel;
   const effectiveProfileTone: SketchBadgeTone = readyToExtrude ? 'ok' : profileTone;
 
   return {

@@ -39,6 +39,7 @@ export interface SketchToolDockProps {
   readonly onFlatten: () => void;
   readonly onJoinSelection?: (smooth?: boolean) => void;
   readonly onOutlineStroke?: () => void;
+  readonly onSliceSelection?: () => void;
   readonly onRequestFilletPathEdit?: () => void;
   readonly onApplyModifyOffset?: (signedDistanceMm: number) => void;
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
@@ -74,6 +75,7 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   mirror: 'sketch.modify.mirror',
   join: 'sketch.modify.join',
   'outline-stroke': 'sketch.modify.outlineStroke',
+  slice: 'sketch.modify.slice',
   scale: 'sketch.modify.scale',
   construction: 'sketch.modify.construction',
   clear: 'sketch.modify.clear',
@@ -111,6 +113,7 @@ export function SketchToolDock({
   onFlatten,
   onJoinSelection,
   onOutlineStroke,
+  onSliceSelection,
   onRequestFilletPathEdit,
   onApplyModifyOffset,
   onApplyModifyMirror,
@@ -599,6 +602,11 @@ export function SketchToolDock({
                                 if (item.id === 'outline-stroke') {
                                   setActiveModifyPill(null);
                                   onOutlineStroke?.();
+                                  return;
+                                }
+                                if (item.id === 'slice') {
+                                  setActiveModifyPill(null);
+                                  onSliceSelection?.();
                                   return;
                                 }
                                 if (item.id === 'scale') {

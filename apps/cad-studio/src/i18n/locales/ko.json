@@ -229,6 +229,7 @@
   "sketch.booleans.subtract": "빼기",
   "sketch.booleans.intersect": "교집합",
   "sketch.booleans.exclude": "제외",
+  "sketch.booleans.slice": "면 분할",
   "sketch.booleans.flatten": "병합",
   "sketch.booleans.confirmFlatten": "병합 확정",
 
@@ -293,6 +294,7 @@
   "sketch.ctx.flipV": "세로 반전",
   "sketch.ctx.toggleConstruction": "보조선 전환",
   "sketch.ctx.outlineStroke": "선 윤곽선화",
+  "sketch.ctx.slice": "면 분할",
   "sketch.ctx.scale": "비율 확대/축소",
   "sketch.ctx.delete": "삭제",
 
@@ -301,6 +303,7 @@
   "sketch.hint.pencil": "자유 드래그 스케치 · 자동 베지어 곡선 피팅 · 시작점 근처에서 자동 닫힘",
   "sketch.hint.scale": "비율 확대/축소 (K): 모서리 핸들 드래그로 둥글기·텍스트까지 비율 유지 · Esc 종료",
   "sketch.modify.outlineStroke": "선 윤곽선화",
+  "sketch.modify.slice": "면 분할",
   "sketch.modify.scale": "비율 확대/축소",
   "sketch.transform.smoothing": "스무딩",
   "sketch.transform.smoothingPreset": "60% G2",
@@ -352,6 +355,7 @@
   "sketch.modify.desc.mirror": "가로·세로 대칭 복제 및 반전",
   "sketch.modify.desc.join": "열린 끝점들을 하나의 경로로 연결",
   "sketch.modify.desc.outlineStroke": "열린 선에 두께를 주어 닫힌 벽면 생성",
+  "sketch.modify.desc.slice": "교차 선·호 또는 겹친 도형으로 면을 독립 도형으로 분할",
   "sketch.modify.desc.scale": "모서리 R·텍스트 포함 정비율 확대/축소",
   "sketch.modify.desc.construction": "선택 도형을 보조선 전환 (또는 그리기 모드)",
   "sketch.modify.desc.clear": "현재 스케치의 모든 도형 삭제 (⌘Z 복구)",
@@ -381,5 +385,8 @@
   "sketch.modify.toast.constructionOn": "보조선으로 전환됨",
   "sketch.modify.toast.constructionOff": "실선 프로파일로 복원됨",
   "sketch.modify.toast.clearDone": "스케치를 비웠습니다",
-  "sketch.modify.toast.clearDoneDesc": "⌘Z로 되돌릴 수 있습니다"
+  "sketch.modify.toast.clearDoneDesc": "⌘Z로 되돌릴 수 있습니다",
+  "sketch.slice.doneDesc": "{count}개 독립 도형으로 분할됨 · ⌘Z로 되돌리기",
+  "sketch.slice.needShapes": "닫힌 도형과 교차하는 선·호, 또는 겹친 닫힌 도형 2개 이상을 선택하세요",
+  "sketch.slice.noSplit": "선택한 도형이 2개 이상의 닫힌 영역으로 나뉘지 않았습니다"
 }

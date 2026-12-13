@@ -30,7 +30,12 @@ import {
   type StrokeCapStyle,
   type StrokeJoinStyle,
 } from '../sketch/sketchVectorWaveB';
-import { flattenSketchBooleanGroup, type SketchBooleanOp } from '../sketch/vectorNetworkSketch';
+import {
+  applySliceToSketchState,
+  canSliceSketchShapes,
+  flattenSketchBooleanGroup,
+  type SketchBooleanOp,
+} from '../sketch/vectorNetworkSketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
@@ -40,6 +45,16 @@ const QUICK_BOOLEAN_OPS: readonly { readonly op: SketchBooleanOp; readonly label
   Object.freeze({ op: 'intersect', labelKey: 'sketch.booleans.intersect' }),
   Object.freeze({ op: 'exclude', labelKey: 'sketch.booleans.exclude' }),
 ]);
+
+function SliceKnifeIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-5 shrink-0">
+      <rect x="2.5" y="4" width="15" height="12" rx="4" stroke="currentColor" strokeOpacity="0.45" strokeWidth="1.5" />
+      <path d="M4.5 14.5C7.2 10.6 12.8 9.4 15.5 5.5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M13.6 3.6L16.8 6.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 function CompactBooleanIcon({ op }: { readonly op: SketchBooleanOp }) {
   if (op === 'union') {
@@ -415,8 +430,21 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     if (appended.length > 0) onChangeSelection(appended);
   };
 
+  const selectedClosedCount = validIndices.filter(i => {
+    const sh = shapes[i];
+    return Boolean(
+      sh &&
+        !sh.construction &&
+        (sh.kind === 'rectangle' ||
+          sh.kind === 'circle' ||
+          sh.kind === 'slot' ||
+          (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3)),
+    );
+  }).length;
+  const canQuickSlice = canSliceSketchShapes(shapes, validIndices);
+
   const handleQuickBoolean = (op: SketchBooleanOp) => {
-    if (validIndices.length < 2) return;
+    if (selectedClosedCount < 2) return;
     const res = flattenSketchBooleanGroup(sketch, {
       id: `quick-${op}-${validIndices.join('-')}`,
       op,
@@ -431,6 +459,20 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     const nextShapes = getSketchShapes(res.next);
     if (nextShapes.length > 0) onChangeSelection([nextShapes.length - 1]);
     onNotify?.(t('sketch.booleans.title'), `${t(`sketch.booleans.${op}` as StudioI18nKey)} (${res.flattenedCount})`);
+  };
+
+  const handleQuickSlice = () => {
+    const res = applySliceToSketchState(sketch, validIndices);
+    if (!res.ok) {
+      onNotify?.(
+        t('sketch.booleans.slice'),
+        res.reasonCode === 'need-shapes' ? t('sketch.slice.needShapes') : t('sketch.slice.noSplit'),
+      );
+      return;
+    }
+    onUpdateSketch(() => res.next);
+    if (res.newIndices.length > 0) onChangeSelection(res.newIndices);
+    onNotify?.(t('sketch.booleans.slice'), t('sketch.slice.doneDesc', { count: res.pieces.length }));
   };
 
   const commitAngle = () => {
@@ -514,13 +556,14 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               <span>{t('sketch.transform.tidyUp')}</span>
             </Button>
           )}
-          <div className="grid grid-cols-4 gap-1.5 pt-1" data-transform-boolean-bar="true" role="group" aria-label={t('sketch.booleans.title')}>
+          <div className="grid grid-cols-5 gap-1 pt-1" data-transform-boolean-bar="true" role="group" aria-label={t('sketch.booleans.title')}>
             {QUICK_BOOLEAN_OPS.map(({ op, labelKey }) => (
               <Button
                 key={op}
                 type="button"
                 size="xs"
                 variant="outline"
+                disabled={selectedClosedCount < 2}
                 className="h-[32px] rounded-md px-0"
                 title={t(labelKey)}
                 aria-label={t(labelKey)}
@@ -530,6 +573,19 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
                 <CompactBooleanIcon op={op} />
               </Button>
             ))}
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={!canQuickSlice}
+              className="h-[32px] rounded-md px-0"
+              title={`${t('sketch.booleans.slice')} (⇧⌘X)`}
+              aria-label={t('sketch.booleans.slice')}
+              data-transform-boolean="slice"
+              onClick={handleQuickSlice}
+            >
+              <SliceKnifeIcon />
+            </Button>
           </div>
         </div>
       )}

@@ -229,6 +229,7 @@
   "sketch.booleans.subtract": "Subtract",
   "sketch.booleans.intersect": "Intersect",
   "sketch.booleans.exclude": "Exclude",
+  "sketch.booleans.slice": "Slice",
   "sketch.booleans.flatten": "Flatten",
   "sketch.booleans.confirmFlatten": "Confirm Flatten",
 
@@ -293,6 +294,7 @@
   "sketch.ctx.flipV": "Flip Vertical",
   "sketch.ctx.toggleConstruction": "Toggle Construction",
   "sketch.ctx.outlineStroke": "Outline Stroke",
+  "sketch.ctx.slice": "Slice Regions",
   "sketch.ctx.scale": "Proportional Scale",
   "sketch.ctx.delete": "Delete",
 
@@ -301,6 +303,7 @@
   "sketch.hint.pencil": "Drag freehand to sketch · Auto-fits smooth Bézier curves · Close loop near start",
   "sketch.hint.scale": "Scale Mode (K): drag any corner handle to scale proportionally (incl. R & Text) · Esc exits",
   "sketch.modify.outlineStroke": "Outline Stroke",
+  "sketch.modify.slice": "Slice Regions",
   "sketch.modify.scale": "Scale (Proportional)",
   "sketch.transform.smoothing": "Smoothing",
   "sketch.transform.smoothingPreset": "60% G2",
@@ -352,6 +355,7 @@
   "sketch.modify.desc.mirror": "Mirror copy or flip horizontally / vertically",
   "sketch.modify.desc.join": "Weld open endpoints into one path",
   "sketch.modify.desc.outlineStroke": "Convert stroke width to closed wall",
+  "sketch.modify.desc.slice": "Split closed shapes with crossing curves or overlaps",
   "sketch.modify.desc.scale": "Scale uniformly incl. Corner R & Text",
   "sketch.modify.desc.construction": "Toggle selected shapes or draw mode as guide",
   "sketch.modify.desc.clear": "Remove all sketch shapes (⌘Z undoes)",
@@ -381,5 +385,8 @@
   "sketch.modify.toast.constructionOn": "Marked as Construction guide",
   "sketch.modify.toast.constructionOff": "Restored to Solid profile",
   "sketch.modify.toast.clearDone": "Sketch cleared",
-  "sketch.modify.toast.clearDoneDesc": "Press ⌘Z to restore"
+  "sketch.modify.toast.clearDoneDesc": "Press ⌘Z to restore",
+  "sketch.slice.doneDesc": "Split into {count} shapes · ⌘Z undoes",
+  "sketch.slice.needShapes": "Select a closed shape with a crossing curve, or 2+ overlapping closed shapes",
+  "sketch.slice.noSplit": "Selected shapes did not intersect to form 2+ closed regions"
 }
