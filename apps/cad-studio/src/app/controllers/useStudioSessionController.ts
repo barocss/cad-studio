@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
+import {
+  buildOpenPathSweepDocument,
+  isOpenPathSketchNode,
+  shouldAllowOpenSketchForCommand,
+  updateOpenPathSweepSection,
+  type OpenPathSweepOptions,
+  type OpenPathSweepSectionPatch,
+} from '../../sketch/openPathSweepBridge';
 import type { CadOperationProgress } from '@barocss/cad';
 import { resolveOccurrence } from '@barocss/cad-model/assembly';
 import {
@@ -3183,7 +3191,7 @@ export function useStudioSessionController() {
     }
     setPalette(false);
     sketchSession.finishSketch({
-      ...(cmd.id === 'thin-extrude' || cmd.id === 'surface-extrude' ? { allowOpen: true } : {}),
+      ...(shouldAllowOpenSketchForCommand(cmd.id) ? { allowOpen: true } : {}),
       onFinished: outcome => {
         setPendingSketchLaunch({
           cmd,
@@ -3212,12 +3220,103 @@ export function useStudioSessionController() {
     });
   }, [sketchSession.sketchActions, setPalette]);
 
+  const createOpenPathSweepFromDocSketch = useCallback(
+    (pathSketchIndex: number, opts: OpenPathSweepOptions) => {
+      if (!canChangeDocument()) return false;
+      const currentDoc = docNow.current;
+      const built = buildOpenPathSweepDocument(currentDoc, pathSketchIndex, opts);
+      if (!built.ok) {
+        setToast({ title: '3D Sweep unavailable', hint: built.reason, detail: '' });
+        return false;
+      }
+      if (!commit(built.nextDoc, true, true, true)) return false;
+      setSelection(emptySel);
+      setEditNode(built.sweepNodeIndex);
+      setToast({
+        title: '3D Sweep created from open path',
+        hint: 'Edit the path sketch anytime to parametrically rebuild.',
+        detail: '',
+        action: {
+          label: 'Edit Path Sketch',
+          run: () => {
+            setToast(null);
+            sketchSession.sketchActions.editSketch(pathSketchIndex, docNow.current);
+          },
+        },
+      });
+      return true;
+    },
+    [canChangeDocument, commit, docNow, setEditNode, setToast, sketchSession.sketchActions],
+  );
+
+  const [pendingOpenPathSweep, setPendingOpenPathSweep] = useState<{
+    readonly expectedDoc: StudioDoc;
+    readonly sketchIndex: number;
+    readonly opts: OpenPathSweepOptions;
+  } | null>(null);
+
+  const launchOpenPathSweepFromSketch = useCallback(
+    (opts: OpenPathSweepOptions) => {
+      if (!sketch) return;
+      setPalette(false);
+      sketchSession.finishSketch({
+        allowOpen: true,
+        onFinished: outcome => {
+          if (outcome.empty || outcome.sketchIndex === undefined) return;
+          setPendingOpenPathSweep({
+            expectedDoc: outcome.nextDoc,
+            sketchIndex: outcome.sketchIndex,
+            opts,
+          });
+        },
+      });
+    },
+    [setPalette, sketch, sketchSession],
+  );
+
+  useEffect(() => {
+    if (!pendingOpenPathSweep || sketch || doc !== pendingOpenPathSweep.expectedDoc || doc !== docNow.current) return;
+    if (!fresh || busy) return;
+    if (workEditRefusal(workOwnership.current, acceptanceScope, workCompletion.current)) return;
+    const pending = pendingOpenPathSweep;
+    setPendingOpenPathSweep(null);
+    createOpenPathSweepFromDocSketch(pending.sketchIndex, pending.opts);
+  }, [pendingOpenPathSweep, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, docNow, createOpenPathSweepFromDocSketch]);
+
+  const editOpenPathSweepSection = useCallback(
+    (sweepIndex: number, patch: OpenPathSweepSectionPatch) => {
+      if (!canChangeDocument()) return false;
+      const res = updateOpenPathSweepSection(docNow.current, sweepIndex, patch);
+      if (!res.ok) {
+        setToast({ title: 'Cannot update sweep section', hint: res.reason, detail: '' });
+        return false;
+      }
+      if (!commit(res.nextDoc, true, true, true)) return false;
+      setToast({ title: 'Sweep cross-section updated', hint: '', detail: '' });
+      return true;
+    },
+    [canChangeDocument, commit, docNow, setToast],
+  );
+
   useEffect(() => {
     if (!pendingSketchLaunch || sketch || doc !== pendingSketchLaunch.expectedDoc || doc !== docNow.current) return;
     if (!pendingSketchLaunch.empty && (!fresh || busy)) return;
     if (workEditRefusal(workOwnership.current, acceptanceScope, workCompletion.current)) return;
     const pending = pendingSketchLaunch;
     setPendingSketchLaunch(null);
+    if (
+      !pending.empty &&
+      pending.sketchIndex !== undefined &&
+      (pending.cmd.id === 'sweep-curve' || pending.cmd.id === 'pipe') &&
+      isOpenPathSketchNode(doc.nodes[pending.sketchIndex])
+    ) {
+      createOpenPathSweepFromDocSketch(pending.sketchIndex, {
+        profileKind: 'circle',
+        diameterMm: 8,
+        wallMm: 0,
+      });
+      return;
+    }
     const launched = startRef.current(pending.cmd, pending.initial);
     if (pending.empty) {
       setToast({
@@ -3243,7 +3342,7 @@ export function useStudioSessionController() {
         },
       });
     }
-  }, [pendingSketchLaunch, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, cancel, docNow, sketchSession.sketchActions, setToast]);
+  }, [pendingSketchLaunch, sketch, doc, fresh, busy, acceptanceScope, docState.workCompletionVersion, workOwnership, workCompletion, cancel, docNow, sketchSession.sketchActions, setToast, createOpenPathSweepFromDocSketch]);
   useEffect(() => {
     if (!pendingBlankSketchDoc) return;
     if (sketch || doc !== pendingBlankSketchDoc) {
@@ -3803,6 +3902,9 @@ export function useStudioSessionController() {
     rerunPcbFitInspection: pcbRevision.rerunPcbFitInspection,
     embedConfig,
     hud,
+    launchOpenPathSweepFromSketch,
+    createOpenPathSweepFromDocSketch,
+    editOpenPathSweepSection,
   };
 }
 
