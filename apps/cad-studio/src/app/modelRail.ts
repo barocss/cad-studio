@@ -1,6 +1,7 @@
 import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app/commands';
-import { FILLET_LAUNCHER } from './filletFamily';
+import { FILLET_LAUNCHER, filletLaunchAvailability } from './filletFamily';
 import { resolveStudioCommand } from './directFaceRevolve';
+import { studioCommandAvailability } from './starterCatalogs';
 import { isStudioCommandQualified } from './studioCapabilityGate';
 
 const findCmd = (id: string) => resolveStudioCommand(commands.find(command => command.id === id)!);
@@ -12,14 +13,12 @@ const loft = findCmd('loft');
 const hole = findCmd('hole');
 const fillet = findCmd('fillet');
 const chamfer = findCmd('chamfer');
-const surfaceExtrude = findCmd('surface-extrude');
-const ruledSurface = findCmd('ruled-surface');
 const offsetFace = findCmd('offset-face');
 const shell = findCmd('shell');
 const mirror = findCmd('mirror');
 const move = findCmd('move');
 const linearPattern = findCmd('linear-pattern');
-const measure = findCmd('measure');
+const duplicate = commands.find(command => command.id === 'duplicate');
 const align = findCmd('align');
 const distribute = findCmd('distribute');
 const centerBetweenFaces = findCmd('center-between-faces');
@@ -124,6 +123,13 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
   if (sketches?.length) {
     if (faces.length >= 1 && !edges.length && !bodies.length && !vertices?.length) {
       pushIfAvailable(loft, 'Loft');
+    } else if (!faces.length && !edges.length && !bodies.length && !vertices?.length) {
+      if (sketches.length === 1) {
+        pushIfAvailable(extrude, 'Extrude');
+        pushIfAvailable(revolve, 'Revolve');
+      } else {
+        pushIfAvailable(loft, 'Loft');
+      }
     }
     return chips;
   }
@@ -166,19 +172,18 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
   }
   const pickedBodies = selectedBodies(ctx.selection);
 
-  // Single face selected -> Sketch on Face, Extrude, Hole, Shell, Offset Face (+ Tangent plane on curved faces)
+  // Single face selected -> Extrude, Revolve, Offset Face, Shell, Hole, Sketch on Face (+ Tangent plane on curved faces)
   if (!edges.length && !bodies.length && faces.length === 1) {
     const face = faces[0];
     const body = ctx.bodies[face.body];
     const mf = body?.mesh.faces[face.face];
     if (!body || !mf) return EMPTY_CHIPS;
-    pushIfAvailable(sketch, 'Sketch on Face');
     pushIfAvailable(extrude, 'Extrude');
     if (mf.kind === 'plane') pushIfAvailable(revolve, 'Revolve');
-    pushIfAvailable(hole, 'Hole');
-    pushIfAvailable(shell, 'Shell');
     pushIfAvailable(offsetFace, 'Offset Face');
-    if (mf.kind === 'plane') pushIfAvailable(offsetPlane, 'Offset plane');
+    pushIfAvailable(shell, 'Shell');
+    pushIfAvailable(hole, 'Hole');
+    pushIfAvailable(sketch, 'Sketch on Face');
     if (mf.kind === 'curved') pushIfAvailable(tangentPlane, 'Tangent plane');
     return chips;
   }
@@ -189,20 +194,13 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     return chips;
   }
 
-  // Edge(s) selected -> Fillet, Chamfer, Extrude Surface (native surface-extrude with ruled-surface fallback), Measure (+ Plane along path on single edge)
+  // Edge(s) selected -> Fillet, Chamfer (Pipe, Sweep, Edit Source Sketch & Copy Curve are added in Selection Action Pill #174)
   if (!faces.length && !bodies.length && edges.length > 0) {
     const body = ctx.bodies[edges[0].body];
     if (!body || body.family === 'faceted' || body.band || body.role === 'infill') return EMPTY_CHIPS;
     if (!edges.every(edge => edge.body === edges[0].body && body.mesh.edges[edge.edge])) return EMPTY_CHIPS;
     pushIfAvailable(fillet, 'Fillet');
     pushIfAvailable(chamfer, 'Chamfer');
-    const beforeSurface = chips.length;
-    pushIfAvailable(surfaceExtrude, 'Extrude Surface');
-    if (chips.length === beforeSurface) {
-      pushIfAvailable(ruledSurface, 'Extrude Surface');
-    }
-    pushIfAvailable(measure, 'Measure');
-    if (edges.length === 1) pushIfAvailable(planeAlongPath, 'Plane along path');
     return chips;
   }
 
@@ -225,7 +223,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     return chips;
   }
 
-  // Single body selected -> Convert to B-Rep / Fit Section (if faceted mesh), plus Move, Mirror, Pattern
+  // Single body selected -> Convert to B-Rep / Fit Section (if faceted mesh), plus Move, Fillet All, Chamfer All, Mirror, Pattern, Duplicate
   if (!faces.length && !edges.length && pickedBodies.length === 1) {
     const pickedBody = ctx.bodies[pickedBodies[0]];
     if (!pickedBody) return EMPTY_CHIPS;
@@ -234,8 +232,11 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
       pushIfAvailable(fitMeshSection, 'Fit Section');
     }
     pushIfAvailable(move, 'Move');
+    if (filletLaunchAvailability(ctx, 'edge').ok) chips.push({ command: FILLET_LAUNCHER, label: 'Fillet All' });
+    if (studioCommandAvailability(chamfer, ctx).ok) chips.push({ command: chamfer, label: 'Chamfer All' });
     pushIfAvailable(mirror, 'Mirror');
     pushIfAvailable(linearPattern, 'Pattern');
+    pushIfAvailable(duplicate, 'Duplicate');
     return chips;
   }
 

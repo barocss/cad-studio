@@ -1263,7 +1263,7 @@
   padding: 0;
 }
 
-/* Floating Contextual Action Chips above Feature History Bar & Quick Measurement pill */
+/* Unified 5-State Floating Selection Action Pill (#174) */
 .context-chips {
   position: absolute;
   left: 50%;
@@ -1276,12 +1276,12 @@
   gap: 4px;
   max-width: calc(100% - 24px);
   width: max-content;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 14px;
   background: var(--panel);
   border: 1px solid var(--line);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
-  backdrop-filter: blur(8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(10px);
   z-index: 6;
 }
 
@@ -1293,31 +1293,46 @@
   bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 92px);
 }
 
-.context-chip.active {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--accent);
+.context-pill-entity {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  margin-right: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+  color: var(--studio-accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
 }
 
 .context-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 26px;
+  height: 28px;
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--text);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
 }
 
+.context-chip.active {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  border-color: var(--primary);
+  color: var(--studio-accent-text);
+}
+
 .context-chip:hover {
-  background: var(--accent-soft);
-  border-color: var(--accent);
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 55%, transparent);
 }
 
 /* Rail progressive disclosure, Boolean sub-menu, and Domain Packs */

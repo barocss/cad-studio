@@ -97,6 +97,7 @@ import { type PreviewMode } from '../../layout/PreviewSection';
 import { CHAT_DEFAULT, LEFT_PANEL_WIDTH, LEFT_STRIP, useLayout } from '../../layout/useLayout';
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
 import { build3DSkeletonSweepDocument, lift2DSweepPathTo3D } from '../../skeleton/skeletonCurveBridge';
+import { buildSweepFromSelectedEdges, resolveEdgeSourceSketch } from '../selectionFirstEdgeActions';
 import { listSkeletonItems, skeletonBoundsOf } from '../../skeleton/skeletonBounds';
 import { clearConstraintInspection, createConstraintInspection } from '../../sketch/constraintInspection';
 import { capturePreSketchCamera, planSketchExitCamera } from '../../sketch/sketchCameraLifecycle';
@@ -968,6 +969,7 @@ export function useStudioSessionController() {
   const autoFinishSketchForLaunchRef = useRef<((cmd: Command, initial?: Values) => boolean) | null>(null);
   const startStandaloneSweepPathEditorRef = useRef<((defaultProfileKind: 'circle' | 'rectangle') => boolean) | null>(null);
   const createOpenPathSweepFromDocSketchRef = useRef<((pathSketchIndex: number, opts: OpenPathSweepOptions) => boolean) | null>(null);
+  const createSweepFromSelectedEdgesRef = useRef<((opts: OpenPathSweepOptions) => boolean) | null>(null);
   const [lastModelCommand, setLastModelCommand] = useState<RepeatableModelCommand | null>(null);
   const [lastSketchAction, setLastSketchAction] = useState<RepeatableSketchAction | null>(null);
   const [repeatFeedback, setRepeatFeedback] = useState<RepeatFeedback | null>(null);
@@ -988,8 +990,18 @@ export function useStudioSessionController() {
       return sketchSession.sketchActions.explodeSketchText();
     }
     if (autoFinishSketchForLaunchRef.current?.(cmd, initial)) return true;
-    // Scope 1 (#153): Direct Ribbon `Sweep` / `Pipe` works even on an empty document (0 sketches!)
+    // Scope 1 (#153) & Wave A (#174): Direct Ribbon `Sweep` / `Pipe` works on selected 3D edge(s), open sketch, or empty doc!
     if (!sketch && (cmd.id === 'sweep-curve' || cmd.id === 'pipe')) {
+      if (selection.edges.length > 0 && !selection.faces.length && !selection.bodies.length) {
+        setPalette(false);
+        return createSweepFromSelectedEdgesRef.current?.({
+          profileKind: cmd.id === 'pipe' ? 'circle' : 'rectangle',
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 6,
+        }) ?? false;
+      }
       const singleSketchIdx = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
       if (singleSketchIdx !== undefined && isOpenPathSketchNode(doc.nodes[singleSketchIdx])) {
         setPalette(false);
@@ -3368,6 +3380,53 @@ export function useStudioSessionController() {
     [canChangeDocument, commit, docNow, setActive, setEditNode, setPreviewBodies, setSelection, setToast, skel],
   );
 
+  const createSweepFromSelectedEdges = useCallback(
+    (opts: OpenPathSweepOptions): boolean => {
+      if (!canChangeDocument()) return false;
+      const built = buildSweepFromSelectedEdges(docNow.current, bodiesRef.current, selection.edges, opts);
+      if (!built.ok) {
+        setToast({ title: 'Could not sweep selected edge(s)', hint: built.reason, detail: '' });
+        return false;
+      }
+      setEditNode(null);
+      setActive(null);
+      setPreviewBodies(null);
+      commit(built.nextDoc);
+      setSelection(emptySel);
+      setToast({
+        title: 'Edge Pipe / Sweep Created',
+        hint: 'Standalone sweep solid built from selected 3D edge(s). Edit its path or section anytime.',
+        detail: '',
+        action: built.is3DPath && built.skeletonNodeIndex !== null
+          ? {
+              label: 'Edit 3D Path',
+              run: () => {
+                setToast(null);
+                skel.begin(built.skeletonNodeIndex!);
+              },
+            }
+          : undefined,
+      });
+      return true;
+    },
+    [bodiesRef, canChangeDocument, commit, docNow, selection.edges, setActive, setEditNode, setPreviewBodies, setSelection, setToast, skel],
+  );
+  createSweepFromSelectedEdgesRef.current = createSweepFromSelectedEdges;
+
+  const edgeSourceSketch = useMemo(() => {
+    if (selection.edges.length !== 1 || selection.faces.length > 0 || selection.bodies.length > 0) return null;
+    return resolveEdgeSourceSketch(doc, bodies, selection.edges[0], marker ?? undefined);
+  }, [bodies, doc, marker, selection.bodies.length, selection.edges, selection.faces.length]);
+
+  const editSelectedEdgeSourceSketch = useCallback((): boolean => {
+    if (!edgeSourceSketch || !canChangeDocument()) return false;
+    setEditNode(null);
+    setActive(null);
+    setPreviewBodies(null);
+    sketchSession.sketchActions.editSketch(edgeSourceSketch.sketchIndex, docNow.current, { enterPathEdit: true });
+    return true;
+  }, [canChangeDocument, docNow, edgeSourceSketch, setActive, setEditNode, setPreviewBodies, sketchSession.sketchActions]);
+
   const createSweepFrom3DSkeleton = useCallback(
     (skeletonIndex: number, opts: OpenPathSweepOptions) => {
       if (!canChangeDocument()) return false;
@@ -4284,6 +4343,9 @@ export function useStudioSessionController() {
     detachOpenPathSweep,
     liftSweepPathTo3D,
     createSweepFrom3DSkeleton,
+    createSweepFromSelectedEdges,
+    edgeSourceSketch,
+    editSelectedEdgeSourceSketch,
     embeddedSweepSession,
     pendingAutoPathEditTarget,
     consumeAutoPathEditTarget,

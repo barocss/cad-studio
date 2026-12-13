@@ -4,95 +4,350 @@ import { Button } from '@/components/ui/button';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { contextualActionChips } from '../app/modelRail';
-import { Icon, Kbd } from './atoms';
+import { isOpenPathSketchNode } from '../sketch/openPathSweepBridge';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+import { Icon, ShortcutKeys } from './atoms';
 import { commandIconName } from './commandIcons';
+
+export type SelectionPillEntityState = 'vertex' | 'edge' | 'face' | 'body' | 'curve';
 
 export interface ContextualActionChipsProps {
   ctx: Ctx;
   current: boolean;
+  skeletonSelection?: readonly number[];
   onStart(command: Command, event?: MouseEvent<HTMLButtonElement>): void;
   onStartSketch?(event: MouseEvent<HTMLButtonElement>): void;
   onAskAi?(): void;
+  onEdgePipe?(): void;
+  onEdgeSweep?(): void;
+  onEditSourceEdgeSketch?(): void;
+  canEditSourceEdgeSketch?: boolean;
+  onCopyEdgeCurve?(): void;
+  canCopyEdgeCurve?: boolean;
+  onCurvePipe?(target: { readonly kind: 'sketch' | 'skeleton'; readonly index: number }): void;
+  onCurveSweep?(target: { readonly kind: 'sketch' | 'skeleton'; readonly index: number }): void;
+  onEditCurvePath?(target: { readonly kind: 'sketch' | 'skeleton'; readonly index: number }): void;
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
   onHideBodies?(): void;
 }
 
+const CHIP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  Fillet: 'pill.action.fillet',
+  Chamfer: 'pill.action.chamfer',
+  'Fillet All': 'pill.action.filletAll',
+  'Chamfer All': 'pill.action.chamferAll',
+  Extrude: 'pill.action.extrude',
+  Revolve: 'pill.action.revolve',
+  Loft: 'pill.action.loft',
+  'Offset Face': 'pill.action.offsetFace',
+  Shell: 'pill.action.shell',
+  Hole: 'pill.action.hole',
+  'Sketch on Face': 'pill.action.sketchOnFace',
+  'Offset plane': 'pill.action.offsetPlane',
+  'Tangent plane': 'pill.action.tangentPlane',
+  Move: 'pill.action.move',
+  Mirror: 'pill.action.mirror',
+  Pattern: 'pill.action.pattern',
+  Duplicate: 'pill.action.duplicate',
+  Union: 'pill.action.union',
+  Subtract: 'pill.action.subtract',
+  Intersect: 'pill.action.intersect',
+  Align: 'pill.action.align',
+  Distribute: 'pill.action.distribute',
+  Clash: 'pill.action.clash',
+  'Snap Move': 'pill.action.snapMove',
+  'Snap Copy': 'pill.action.snapCopy',
+  'Center Between Faces': 'pill.action.centerBetweenFaces',
+  Midplane: 'pill.action.midplane',
+  'Convert to B-Rep': 'pill.action.convertBrep',
+  'Fit Section': 'pill.action.fitSection',
+});
+
+const ENTITY_LABEL_I18N: Readonly<Record<SelectionPillEntityState, StudioI18nKey>> = Object.freeze({
+  vertex: 'pill.entity.vertex',
+  edge: 'pill.entity.edge',
+  face: 'pill.entity.face',
+  body: 'pill.entity.body',
+  curve: 'pill.entity.curve',
+});
+
+/** Determine the active 5-state selection pill entity category (`Vertex | Edge | Face | Body | Curve`). */
+export function resolveSelectionPillEntity(
+  ctx: Ctx,
+  skeletonSelection?: readonly number[],
+): SelectionPillEntityState | null {
+  const { vertices, edges, faces, sketches } = ctx.selection;
+  if (vertices?.length) return 'vertex';
+  if (edges.length && !faces.length) return 'edge';
+  if (faces.length) return 'face';
+  if (sketches?.length || (skeletonSelection && skeletonSelection.length > 0)) return 'curve';
+  if (selectedBodies(ctx.selection).length > 0) return 'body';
+  return null;
+}
+
 /**
- * Floating Contextual Action Chips centered above the Feature History Bar.
- * Surfaces immediate 1-click commands for the current face, edge, or body selection.
+ * Unified 5-State Floating Selection Action Pill (`Vertex`, `Edge`, `Face`, `Body`, `2D·3D Curve`, #174):
+ * Centered above the Feature History Bar with 12–13px typography, shared `<ShortcutKeys>`,
+ * and 100% EN/KO `en.json`/`ko.json` parity.
  */
 export function ContextualActionChips({
   ctx,
   current,
+  skeletonSelection,
   onStart,
   onStartSketch,
   onAskAi,
+  onEdgePipe,
+  onEdgeSweep,
+  onEditSourceEdgeSketch,
+  canEditSourceEdgeSketch,
+  onCopyEdgeCurve,
+  canCopyEdgeCurve,
+  onCurvePipe,
+  onCurveSweep,
+  onEditCurvePath,
   isolation,
   onHideBodies,
 }: ContextualActionChipsProps) {
+  const t = useStudioT();
   const activeKeymap = useActiveKeymap();
   const askAiShortcut = getShortcutLabel('chat.attachSelection', activeKeymap);
   const chips = contextualActionChips(ctx, current);
-  const hasSelection = Boolean(
-    ctx.selection.faces.length ||
-    ctx.selection.edges.length ||
-    ctx.selection.bodies.length ||
-    (ctx.selection.vertices?.length ?? 0),
-  );
+  const entityState = resolveSelectionPillEntity(ctx, skeletonSelection);
+
+  const singleEdgeSelection =
+    current &&
+    !ctx.direct?.length &&
+    !ctx.selection.faces.length &&
+    !ctx.selection.bodies.length &&
+    ctx.selection.edges.length > 0;
+
   const singleBodySelected =
     current &&
     !ctx.direct?.length &&
     !ctx.selection.faces.length &&
     !ctx.selection.edges.length &&
     selectedBodies(ctx.selection).length === 1;
+
+  const singleOpenSketchIdx =
+    current &&
+    ctx.selection.sketches?.length === 1 &&
+    !ctx.selection.faces.length &&
+    !ctx.selection.edges.length &&
+    isOpenPathSketchNode(ctx.doc.nodes[ctx.selection.sketches[0]])
+      ? ctx.selection.sketches[0]
+      : null;
+
+  const singleSkeletonIdx =
+    current &&
+    skeletonSelection?.length === 1 &&
+    !ctx.selection.faces.length &&
+    !ctx.selection.edges.length &&
+    !ctx.selection.bodies.length &&
+    !ctx.selection.vertices?.length
+      ? skeletonSelection[0]
+      : null;
+
+  const activeCurveTarget: { readonly kind: 'sketch' | 'skeleton'; readonly index: number } | null =
+    singleOpenSketchIdx !== null
+      ? { kind: 'sketch', index: singleOpenSketchIdx }
+      : singleSkeletonIdx !== null
+        ? { kind: 'skeleton', index: singleSkeletonIdx }
+        : null;
+
+  const hasSelection = Boolean(entityState);
+  const showEdgePipe = Boolean(singleEdgeSelection && onEdgePipe);
+  const showEdgeSweep = Boolean(singleEdgeSelection && onEdgeSweep);
+  const showEditSourceSketch = Boolean(singleEdgeSelection && canEditSourceEdgeSketch && onEditSourceEdgeSketch);
+  const showCopyEdgeCurve = Boolean(singleEdgeSelection && canCopyEdgeCurve && onCopyEdgeCurve);
+  const showCurveActions = Boolean(activeCurveTarget);
   const showIsolate = Boolean(singleBodySelected && isolation && (isolation.canIsolate || isolation.active));
   const showHide = Boolean(singleBodySelected && onHideBodies);
   const showAskAi = Boolean(current && hasSelection && onAskAi);
 
-  if (!chips.length && !showIsolate && !showHide && !showAskAi) return null;
+  if (
+    !chips.length &&
+    !showEdgePipe &&
+    !showEdgeSweep &&
+    !showEditSourceSketch &&
+    !showCopyEdgeCurve &&
+    !showCurveActions &&
+    !showIsolate &&
+    !showHide &&
+    !showAskAi
+  ) {
+    return null;
+  }
 
   return (
-    <div className="context-chips" role="toolbar" aria-label="Selection actions" data-contextual-chips>
-      {chips.map(({ command, label }) => (
-        <button
-          key={command.id}
+    <div
+      className="context-chips"
+      role="toolbar"
+      aria-label={t('pill.aria')}
+      data-contextual-chips
+      data-selection-pill-entity={entityState ?? undefined}
+    >
+      {entityState && (
+        <span className="context-pill-entity" data-selection-pill-badge={entityState}>
+          {t(ENTITY_LABEL_I18N[entityState])}
+        </span>
+      )}
+
+      {chips.map(({ command, label }) => {
+        const key = CHIP_LABEL_I18N[label];
+        const localizedLabel = key ? t(key) : label;
+        return (
+          <Button
+            key={`${command.id}:${label}`}
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="context-chip"
+            data-chip-id={command.id}
+            title={command.hint ?? localizedLabel}
+            onClick={event => {
+              if (command.id === 'sketch' && onStartSketch) onStartSketch(event);
+              else onStart(command, event);
+            }}
+          >
+            <Icon name={commandIconName(command.id, command.icon)} small />
+            <span>{localizedLabel}</span>
+            {command.shortcut && <ShortcutKeys keys={command.shortcut} />}
+          </Button>
+        );
+      })}
+
+      {/* Wave A (#174): Direct 3D Edge actions (Pipe Ø8, Sweep, Edit Source Sketch, Copy Curve) */}
+      {showEdgePipe && onEdgePipe && (
+        <Button
           type="button"
+          size="xs"
+          variant="ghost"
           className="context-chip"
-          data-chip-id={command.id}
-          title={command.hint ?? command.label}
-          onClick={event => {
-            if (command.id === 'sketch' && onStartSketch) onStartSketch(event);
-            else onStart(command, event);
-          }}
+          data-chip-id="edge-pipe"
+          title={t('edgeAction.pipeTip')}
+          onClick={onEdgePipe}
         >
-          <Icon name={commandIconName(command.id, command.icon)} small />
-          <span>{label}</span>
-          {command.shortcut && <Kbd>{command.shortcut}</Kbd>}
-        </button>
-      ))}
-      {showIsolate && isolation && (
-        <button
+          <Icon name="cad-pipe" small />
+          <span>{t('pill.action.pipe')}</span>
+        </Button>
+      )}
+      {showEdgeSweep && onEdgeSweep && (
+        <Button
           type="button"
+          size="xs"
+          variant="ghost"
+          className="context-chip"
+          data-chip-id="edge-sweep"
+          title={t('edgeAction.sweepTip')}
+          onClick={onEdgeSweep}
+        >
+          <Icon name="cad-sweep" small />
+          <span>{t('pill.action.sweep')}</span>
+        </Button>
+      )}
+      {showEditSourceSketch && onEditSourceEdgeSketch && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="context-chip"
+          data-chip-id="edit-source-sketch"
+          title={t('edgeAction.editSourceSketchTip')}
+          onClick={onEditSourceEdgeSketch}
+        >
+          <Icon name="edit" small />
+          <span>{t('pill.action.editSourceSketch')}</span>
+        </Button>
+      )}
+      {showCopyEdgeCurve && onCopyEdgeCurve && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="context-chip"
+          data-chip-id="copy-edge-curve"
+          title={t('pill.action.copyCurve')}
+          onClick={onCopyEdgeCurve}
+        >
+          <Icon name="content_copy" small />
+          <span>{t('pill.action.copyCurve')}</span>
+        </Button>
+      )}
+
+      {/* 2D/3D Curve quick actions */}
+      {showCurveActions && activeCurveTarget && (
+        <>
+          {onEditCurvePath && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="curve-edit-path"
+              onClick={() => onEditCurvePath(activeCurveTarget)}
+            >
+              <Icon name="edit" small />
+              <span>{activeCurveTarget.kind === 'skeleton' ? t('pill.action.edit3DPath') : t('pill.action.editPath')}</span>
+            </Button>
+          )}
+          {onCurvePipe && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="curve-pipe"
+              onClick={() => onCurvePipe(activeCurveTarget)}
+            >
+              <Icon name="cad-pipe" small />
+              <span>{t('pill.action.pipe')}</span>
+            </Button>
+          )}
+          {onCurveSweep && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="curve-sweep"
+              onClick={() => onCurveSweep(activeCurveTarget)}
+            >
+              <Icon name="cad-sweep" small />
+              <span>{t('pill.action.sweep')}</span>
+            </Button>
+          )}
+        </>
+      )}
+
+      {showIsolate && isolation && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
           className={'context-chip' + (isolation.active ? ' active' : '')}
           data-chip-id="isolate"
-          title={isolation.active ? 'Restore hidden bodies' : 'Isolate selected body'}
+          title={isolation.active ? t('pill.action.restore') : t('pill.action.isolate')}
           onClick={isolation.toggle}
         >
           <Icon name="filter_center_focus" small />
-          <span>{isolation.active ? 'Restore' : 'Isolate'}</span>
-        </button>
+          <span>{isolation.active ? t('pill.action.restore') : t('pill.action.isolate')}</span>
+        </Button>
       )}
       {showHide && onHideBodies && (
-        <button
+        <Button
           type="button"
+          size="xs"
+          variant="ghost"
           className="context-chip"
           data-chip-id="hide"
-          title="Hide selected body"
+          title={t('pill.action.hide')}
           onClick={onHideBodies}
         >
           <Icon name="visibility_off" small />
-          <span>Hide</span>
-        </button>
+          <span>{t('pill.action.hide')}</span>
+        </Button>
       )}
       {showAskAi && onAskAi && (
         <Button
@@ -101,12 +356,12 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="ask-ai"
-          title={`Attach selection to AI Copilot (${askAiShortcut || '⇧⌘L'})`}
+          title={`${t('pill.action.askAi')} (${askAiShortcut || '⇧⌘L'})`}
           onClick={onAskAi}
         >
           <Icon name="chat" small />
-          <span>Ask AI</span>
-          {askAiShortcut && <Kbd>{askAiShortcut}</Kbd>}
+          <span>{t('pill.action.askAi')}</span>
+          {askAiShortcut && <ShortcutKeys keys={askAiShortcut} />}
         </Button>
       )}
     </div>
