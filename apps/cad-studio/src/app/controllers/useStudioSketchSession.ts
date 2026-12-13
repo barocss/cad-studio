@@ -55,6 +55,7 @@ export interface UseStudioSketchSessionParams {
   setPreviewBodies: Dispatch<SetStateAction<BodyResult[] | null>>;
   setToast: Dispatch<SetStateAction<StudioNotice | null>>;
   onAutoEnterPathEdit?: (shapeIndex: number) => void;
+  onFinishEmbeddedSweep?: (sketch: SketchState) => boolean;
 }
 
 /**
@@ -66,7 +67,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
     engine, nextRevision, viewport, autoLookAtSketch = true, canChangeDocument, commit, commitDirect,
-    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit,
+    setSelection, setEditNode, setActive, setPreviewBodies, setToast, onAutoEnterPathEdit, onFinishEmbeddedSweep,
   } = params;
 
   const autoScaleSketchOnFirstDimension = useSketchFirstDimAutoScale();
@@ -102,7 +103,7 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
 
   const sketchActions = useSketchActions({
     model: { doc, evaluated, fresh, busy, bodies, selection, marker },
-    editor: { sketch, setSketch, sketchGeneration, recordDraft: recordSketchDraft, onAutoEnterPathEdit },
+    editor: { sketch, setSketch, sketchGeneration, recordDraft: recordSketchDraft, onAutoEnterPathEdit, onFinishEmbeddedSweep },
     owner: { docNow, acceptanceScope },
     worker: { engine, nextRevision },
     viewport,

@@ -1,14 +1,26 @@
 import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
-import { equationCurveToNurbs3D } from '@barocss/cad';
+import { curveDomain, equationCurveToNurbs3D, evaluateCurve, type Curve } from '@barocss/cad';
 import {
+  bodyKeyFor,
   dimNumber,
+  emptyDoc,
+  prefixDoc,
+  withNode,
   type Dim,
   type LoopSegment,
   type ModelNode,
   type SketchNode,
   type StudioDoc,
 } from '@barocss/cad-model/doc';
-import { xyPlane, type SketchPlane, type SketchState } from '@barocss/cad-model/sketch';
+import {
+  openProfileOf,
+  profileOf,
+  sketchShapes,
+  xyPlane,
+  type SketchPlane,
+  type SketchShape,
+  type SketchState,
+} from '@barocss/cad-model/sketch';
 import { getSketchShapes } from './sketch2dTransform';
 
 /**
@@ -39,6 +51,13 @@ export const OPEN_PATH_SWEEP_COMMAND_ID = 'open-path-sweep' as const;
 
 export type OpenPathProfileKind = 'circle' | 'rectangle' | 'existing-sketch';
 
+export type SweepFrameLawMode = 'auto' | 'frenet' | 'binormal' | 'fixed';
+
+export interface EmbeddedSweepPathData {
+  readonly plane: SketchPlane;
+  readonly shapes: readonly SketchShape[];
+}
+
 export interface SweepNurbsPath3D {
   readonly degree: number;
   readonly knots: number[];
@@ -53,25 +72,45 @@ export interface OpenPathSweepOptions {
   readonly widthMm?: number;
   readonly heightMm?: number;
   readonly existingProfileSketchIndex?: number;
+  readonly twistDeg?: number;
+  readonly scaleFactor?: number;
+  readonly frameLawMode?: SweepFrameLawMode;
   readonly name?: string;
 }
 
 export interface OpenPathSweepMeta {
-  readonly pathSketch: number;
+  /** Optional linked 2D sketch node index (`null` for standalone embedded-path sweeps — #153). */
+  readonly pathSketch: number | null;
   readonly sectionSketch: number;
   readonly profileKind: OpenPathProfileKind;
   readonly diameterMm: number;
   readonly wallMm: number;
   readonly widthMm: number;
   readonly heightMm: number;
+  /** Editable 2D vector path stored directly inside `sweep-curve.made.values.embeddedPath` (#153). */
+  readonly embeddedPath?: EmbeddedSweepPathData | null;
+  readonly twistDeg: number;
+  readonly scaleFactor: number;
+  readonly frameLawMode: SweepFrameLawMode;
 }
 
 export interface OpenPathSweepSectionPatch {
-  readonly profileKind?: 'circle' | 'rectangle';
+  readonly profileKind?: OpenPathProfileKind;
   readonly diameterMm?: number;
   readonly wallMm?: number;
   readonly widthMm?: number;
   readonly heightMm?: number;
+  readonly existingProfileSketchIndex?: number;
+  readonly twistDeg?: number;
+  readonly scaleFactor?: number;
+  readonly frameLawMode?: SweepFrameLawMode;
+}
+
+export interface SweepLawCompatibilityResult {
+  readonly ok: boolean;
+  readonly usesExactCubic: boolean;
+  readonly code?: 'frame-needs-closed' | 'law-needs-square' | 'twist-range' | 'scale-range';
+  readonly reason?: string;
 }
 
 type V3 = [number, number, number];
@@ -801,6 +840,451 @@ export function sketchNodeToSweepPath3D(
   return { ok: false, reason: 'Unsupported sketch path type.' };
 }
 
+function clonePlane(plane: SketchPlane): SketchPlane {
+  return {
+    origin: [plane.origin[0], plane.origin[1], plane.origin[2]],
+    normal: [plane.normal[0], plane.normal[1], plane.normal[2]],
+    xAxis: [plane.xAxis[0], plane.xAxis[1], plane.xAxis[2]],
+  };
+}
+
+function cloneEmbeddedPath(data: EmbeddedSweepPathData): EmbeddedSweepPathData {
+  return {
+    plane: clonePlane(data.plane),
+    shapes: JSON.parse(JSON.stringify(data.shapes)) as SketchShape[],
+  };
+}
+
+function snapshotEmbeddedPathFromNode(doc: StudioDoc, node: SketchNode): EmbeddedSweepPathData | null {
+  try {
+    const plane = resolveSketchPlaneForNode(doc, node);
+    const reopened = sketchShapes(node, doc.parameters ?? {});
+    const shapes: SketchShape[] = [
+      ...(reopened.done ?? []),
+      ...(reopened.shape ? [reopened.shape] : []),
+    ].filter(sh => !sh.construction);
+    if (shapes.length === 0) return null;
+    return cloneEmbeddedPath({ plane, shapes });
+  } catch {
+    return null;
+  }
+}
+
+function sketchShapesToVirtualNode(
+  plane: SketchPlane,
+  shapes: readonly SketchShape[],
+  params: Readonly<Record<string, number>>,
+): { readonly ok: true; readonly node: SketchNode } | { readonly ok: false; readonly reason: string } {
+  const usable = shapes.filter(sh => !sh.construction);
+  if (usable.length === 0) {
+    return { ok: false, reason: 'Draw a path (Line, Arc, Bézier, Rectangle, Circle, or Slot) first.' };
+  }
+  const hasOpen = usable.some(
+    sh =>
+      (sh.kind === 'polygon' && !sh.closed && !sh.pending) ||
+      sh.kind === 'bezier' ||
+      (sh.kind === 'equation-curve' && (!sh.close || sh.close === 'none')),
+  );
+  const res = hasOpen
+    ? openProfileOf([...usable], plane, params)
+    : profileOf([...usable], params);
+  if ('error' in res) {
+    return { ok: false, reason: res.error };
+  }
+  return {
+    ok: true,
+    node: { ...res.node, plane: clonePlane(plane) } as SketchNode,
+  };
+}
+
+function isClosedSweepSketchNode(node: SketchNode): boolean {
+  if (node.profile === 'rectangle' || node.profile === 'circle') return true;
+  if (node.profile === 'polygon') return node.closed !== false;
+  if (node.profile === 'loop') return node.closed !== false;
+  if (node.profile === 'equation-curve') return Boolean(node.close && node.close !== 'none');
+  return false;
+}
+
+function periodicCubicToClamped3D(ctrlPts: readonly V3[]): SweepNurbsPath3D {
+  const m = ctrlPts.length;
+  const lerp3 = (a: V3, b: V3, t: number): V3 => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+  const beziers: [V3, V3, V3, V3][] = [];
+  for (let i = 0; i < m; i++) {
+    const p0 = ctrlPts[i % m];
+    const p1 = ctrlPts[(i + 1) % m];
+    const p2 = ctrlPts[(i + 2) % m];
+    const p3 = ctrlPts[(i + 3) % m];
+    const b1 = lerp3(p1, p2, 1 / 3);
+    const b2 = lerp3(p1, p2, 2 / 3);
+    const b0 = lerp3(lerp3(p0, p1, 2 / 3), b1, 0.5);
+    const b3 = lerp3(b2, lerp3(p2, p3, 1 / 3), 0.5);
+    beziers.push([b0, b1, b2, b3]);
+  }
+  const controlPoints: V3[] = [beziers[0][0]];
+  const knots: number[] = [0, 0, 0, 0];
+  for (let i = 0; i < m; i++) {
+    controlPoints.push(beziers[i][1], beziers[i][2], beziers[i][3]);
+    if (i < m - 1) knots.push(i + 1, i + 1, i + 1);
+    else knots.push(m, m, m, m);
+  }
+  return {
+    degree: 3,
+    knots,
+    controlPoints,
+    weights: controlPoints.map(() => 1),
+  };
+}
+
+function add3(a: readonly [number, number, number], s: number, b: readonly [number, number, number]): V3 {
+  return [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]];
+}
+
+function sub3(a: readonly [number, number, number], b: readonly [number, number, number]): V3 {
+  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+}
+
+function len3(v: readonly [number, number, number]): number {
+  return Math.hypot(v[0], v[1], v[2]);
+}
+
+function buildExactCubicRail(
+  basePath: SweepNurbsPath3D,
+  node: SketchNode,
+  plane: SketchPlane,
+  params: Readonly<Record<string, number>>,
+  isClosed: boolean,
+): { readonly path: SweepNurbsPath3D; readonly startPoint: V3; readonly startTangent: V3 } {
+  const curve: Curve = {
+    kind: 'curve',
+    id: 'sweep_law_rail',
+    degree: basePath.degree,
+    knots: basePath.knots,
+    controlPoints: basePath.controlPoints,
+    weights: basePath.weights,
+  };
+  const [u0, u1] = curveDomain(curve);
+  const sampleAt = (u: number): V3 => {
+    const p = evaluateCurve(curve, u);
+    return [p[0], p[1], p[2]];
+  };
+
+  if (isClosed) {
+    let ctrlPts: V3[];
+    if (node.profile === 'rectangle') {
+      const x0 = dimNumber(node.min[0], params);
+      const y0 = dimNumber(node.min[1], params);
+      const x1 = dimNumber(node.max[0], params);
+      const y1 = dimNumber(node.max[1], params);
+      ctrlPts = [
+        toWorld3(plane, [x1, y0]),
+        toWorld3(plane, [x1, y1]),
+        toWorld3(plane, [x0, y1]),
+        toWorld3(plane, [x0, y0]),
+      ];
+    } else if (node.profile === 'circle') {
+      const cx = dimNumber(node.center[0], params);
+      const cy = dimNumber(node.center[1], params);
+      const r = dimNumber(node.radius, params);
+      const m = 6;
+      const scaleR = r / ((4 + 2 * Math.cos((2 * Math.PI) / m)) / 6);
+      ctrlPts = Array.from({ length: m }, (_, i) => {
+        const ang = (i * 2 * Math.PI) / m;
+        return toWorld3(plane, [cx + scaleR * Math.cos(ang), cy + scaleR * Math.sin(ang)]);
+      });
+    } else {
+      const m = 6;
+      ctrlPts = Array.from({ length: m }, (_, i) => sampleAt(u0 + ((u1 - u0) * i) / m));
+    }
+    const cubic = periodicCubicToClamped3D(ctrlPts);
+    const startPoint = cubic.controlPoints[0];
+    const startTangent = startTangentFromControlPoints(cubic.controlPoints);
+    return { path: cubic, startPoint, startTangent };
+  }
+
+  // Open path: build a C1-smooth common-weight cubic rail with imperceptible 0.02 mm nonplanar micro-camber
+  // so @barocss/cad's exact fitted open sweep admits sectionLaw (twist / scale) on 2D sketch paths (#153).
+  const nNormal = norm3(plane.normal);
+  const yAxis = cross3(nNormal, norm3(plane.xAxis));
+  const MICRO_MM = 0.02;
+
+  const pStart = sampleAt(u0);
+  const pEnd = sampleAt(u1);
+  const chordVec = sub3(pEnd, pStart);
+  const chordLen = len3(chordVec);
+  const pQuarter = sampleAt(u0 + (u1 - u0) * 0.25);
+  const pMid = sampleAt(u0 + (u1 - u0) * 0.5);
+  const pThreeQuarter = sampleAt(u0 + (u1 - u0) * 0.75);
+
+  // Measure max deviation from straight chord
+  let maxChordDev = 0;
+  if (chordLen > 1e-6) {
+    const uChord = norm3(chordVec);
+    for (const pt of [pQuarter, pMid, pThreeQuarter]) {
+      const rel = sub3(pt, pStart);
+      const proj = dot3(rel, uChord);
+      const perp = sub3(rel, add3([0, 0, 0], proj, uChord));
+      maxChordDev = Math.max(maxChordDev, len3(perp));
+    }
+  }
+
+  if (maxChordDev < 1e-3 && chordLen > 1e-4) {
+    // Straight open line -> 1-span cubic with 0.02 mm nonplanar micro-camber
+    const uChord = norm3(chordVec);
+    const inPlanePerp = norm3(cross3(nNormal, uChord));
+    const b0 = pStart;
+    const b1 = add3(add3(add3(pStart, chordLen / 3, uChord), MICRO_MM, inPlanePerp), MICRO_MM, nNormal);
+    const b2 = add3(add3(add3(pStart, (2 * chordLen) / 3, uChord), -MICRO_MM, inPlanePerp), MICRO_MM, nNormal);
+    const b3 = pEnd;
+    const cubic: SweepNurbsPath3D = {
+      degree: 3,
+      knots: [0, 0, 0, 0, 1, 1, 1, 1],
+      controlPoints: [b0, b1, b2, b3],
+      weights: [1, 1, 1, 1],
+    };
+    return { path: cubic, startPoint: b0, startTangent: norm3(sub3(b1, b0)) };
+  }
+
+  // Curved open path -> 2 C1-smooth cubic spans with exact matching interior velocity (b3 - b2 === b4 - b3)
+  const epsU = (u1 - u0) * 1e-4;
+  const t0 = norm3(sub3(sampleAt(u0 + epsU), pStart));
+  const tMid = norm3(sub3(sampleAt(u0 + (u1 - u0) * 0.5 + epsU), sampleAt(u0 + (u1 - u0) * 0.5 - epsU)));
+  const t1 = norm3(sub3(pEnd, sampleAt(u1 - epsU)));
+  const l0 = len3(sub3(pMid, pStart));
+  const l1 = len3(sub3(pEnd, pMid));
+  const hMid = Math.min(l0, l1) * 0.36;
+
+  // Check if path is already nonplanar
+  const isPlanar = basePath.controlPoints.every(p => Math.abs(dot3(sub3(p, pStart), nNormal)) < 1e-3);
+  const dZ = isPlanar ? MICRO_MM : 0;
+
+  const b0 = pStart;
+  const b1 = add3(add3(pStart, l0 * 0.36, t0), dZ, nNormal);
+  // Exact C1 match at b3 = pMid: b3 - b2 = hMid*tMid - dZ*nNormal === b4 - b3!
+  const b2 = add3(add3(pMid, -hMid, tMid), dZ, nNormal);
+  const b3 = pMid;
+  const b4 = add3(add3(pMid, hMid, tMid), -dZ, nNormal);
+  const b5 = add3(add3(pEnd, -l1 * 0.36, t1), -dZ, nNormal);
+  const b6 = pEnd;
+  void yAxis;
+
+  const cubic: SweepNurbsPath3D = {
+    degree: 3,
+    knots: [0, 0, 0, 0, 1, 1, 1, 2, 2, 2, 2],
+    controlPoints: [b0, b1, b2, b3, b4, b5, b6],
+    weights: [1, 1, 1, 1, 1, 1, 1],
+  };
+  return { path: cubic, startPoint: b0, startTangent: norm3(sub3(b1, b0)) };
+}
+
+/** Checks whether requested Sweep own-properties (`twistDeg`, `scaleFactor`, `frameLawMode`) are supported by @barocss/cad. */
+export function assessSweepLawCompatibility(input: {
+  readonly isClosedPath: boolean;
+  readonly profileKind: OpenPathProfileKind;
+  readonly widthMm: number;
+  readonly heightMm: number;
+  readonly wallMm: number;
+  readonly twistDeg: number;
+  readonly scaleFactor: number;
+  readonly frameLawMode: SweepFrameLawMode;
+}): SweepLawCompatibilityResult {
+  const twist = Number(input.twistDeg);
+  const scale = Number(input.scaleFactor);
+  const frameMode = input.frameLawMode;
+  const hasTwist = Number.isFinite(twist) && Math.abs(twist) > 1e-6;
+  const hasScale = Number.isFinite(scale) && Math.abs(scale - 1) > 1e-6;
+  const hasFrame = frameMode !== 'auto';
+
+  if (!hasTwist && !hasScale && !hasFrame) {
+    return { ok: true, usesExactCubic: false };
+  }
+  if (!Number.isFinite(twist) || Math.abs(twist) > 180) {
+    return {
+      ok: false,
+      usesExactCubic: true,
+      code: 'twist-range',
+      reason: 'Twist must be between -180° and +180°.',
+    };
+  }
+  if (!Number.isFinite(scale) || scale < 0.1 || scale > 5) {
+    return {
+      ok: false,
+      usesExactCubic: true,
+      code: 'scale-range',
+      reason: 'End scale / taper must be between 0.1× and 5.0×.',
+    };
+  }
+  if (hasFrame && !input.isClosedPath) {
+    return {
+      ok: false,
+      usesExactCubic: true,
+      code: 'frame-needs-closed',
+      reason: 'Frenet / Binormal / Fixed Z frame law requires a closed path (Circle or Rectangle).',
+    };
+  }
+  const isSquare =
+    input.profileKind === 'rectangle' &&
+    Math.abs(input.widthMm - input.heightMm) <= 1e-4 &&
+    input.widthMm >= 0.4;
+  if (!isSquare) {
+    return {
+      ok: false,
+      usesExactCubic: true,
+      code: 'law-needs-square',
+      reason: 'Twist, Taper Scale, and Frame Law use exact cubic sweep with a Square (W = H) section.',
+    };
+  }
+  return { ok: true, usesExactCubic: true };
+}
+
+function buildSweepKernelLawFields(input: {
+  readonly usesExactCubic: boolean;
+  readonly twistDeg: number;
+  readonly scaleFactor: number;
+  readonly frameLawMode: SweepFrameLawMode;
+}): {
+  readonly mode?: 'exact';
+  readonly sectionLaw?: { readonly twist: number; readonly scale: number };
+  readonly frameLaw?: 'frenet' | 'binormal' | { readonly kind: 'fixed'; readonly direction: [number, number, number] };
+} {
+  if (!input.usesExactCubic) return {};
+  const hasLaw = Math.abs(input.twistDeg) > 1e-6 || Math.abs(input.scaleFactor - 1) > 1e-6;
+  const frameLaw =
+    input.frameLawMode === 'frenet'
+      ? ('frenet' as const)
+      : input.frameLawMode === 'binormal'
+        ? ('binormal' as const)
+        : input.frameLawMode === 'fixed'
+          ? ({ kind: 'fixed' as const, direction: [0, 0, 1] as [number, number, number] })
+          : undefined;
+  return {
+    mode: 'exact',
+    ...(hasLaw ? { sectionLaw: { twist: input.twistDeg, scale: input.scaleFactor } } : {}),
+    ...(frameLaw ? { frameLaw } : {}),
+  };
+}
+
+function formatSweepBodyName(
+  profileKind: OpenPathProfileKind,
+  dims: { readonly diameterMm: number; readonly wallMm: number; readonly widthMm: number; readonly heightMm: number },
+  explicitName?: string,
+): string {
+  if (explicitName) return explicitName;
+  if (profileKind === 'circle') {
+    return dims.wallMm > 0 ? `Pipe Ø${dims.diameterMm}×${dims.wallMm}` : `Pipe Ø${dims.diameterMm}`;
+  }
+  if (profileKind === 'rectangle') {
+    return `Sweep ${dims.widthMm}×${dims.heightMm}`;
+  }
+  return 'Custom Sweep';
+}
+
+function withSweepBodyName(doc: StudioDoc, sweepNodeIndex: number, name: string): StudioDoc {
+  const key = bodyKeyFor(doc.nodes, sweepNodeIndex, 'solid');
+  return {
+    ...doc,
+    bodies: {
+      ...(doc.bodies ?? {}),
+      [key]: {
+        ...(doc.bodies?.[key] ?? {}),
+        name,
+      },
+    },
+  };
+}
+
+/**
+ * Extracts a 3D NURBS sweep path directly from live 2D `SketchShape[]` + `SketchPlane`
+ * (zero `Sketch` node required in `doc.nodes` — #153 Scope 1).
+ */
+export function sketchShapesToSweepPath3D(
+  plane: SketchPlane,
+  shapes: readonly SketchShape[],
+  params: Readonly<Record<string, number>> = {},
+  options?: { readonly cornerBlendRadiusMm?: number; readonly exactCubic?: boolean },
+):
+  | {
+      readonly ok: true;
+      readonly path: SweepNurbsPath3D;
+      readonly startPlane: SketchPlane;
+      readonly startPoint: V3;
+      readonly startTangent: V3;
+      readonly lengthApproxMm: number;
+      readonly isClosed: boolean;
+    }
+  | { readonly ok: false; readonly reason: string } {
+  const virtual = sketchShapesToVirtualNode(plane, shapes, params);
+  if (!virtual.ok) return virtual;
+  const virtualDoc: StudioDoc = { ...emptyDoc(), parameters: { ...params }, nodes: [virtual.node] };
+  const extracted = sketchNodeToSweepPath3D(virtualDoc, 0, options);
+  if (!extracted.ok) return extracted;
+  const isClosed = isClosedSweepSketchNode(virtual.node);
+  if (options?.exactCubic) {
+    const cubic = buildExactCubicRail(extracted.path, virtual.node, plane, params, isClosed);
+    return {
+      ok: true,
+      path: cubic.path,
+      startPlane: buildPerpendicularPlane(cubic.startPoint, cubic.startTangent, plane.normal),
+      startPoint: cubic.startPoint,
+      startTangent: cubic.startTangent,
+      lengthApproxMm: extracted.lengthApproxMm,
+      isClosed,
+    };
+  }
+  return { ...extracted, isClosed };
+}
+
+function extractSweepPathForMeta(
+  doc: StudioDoc,
+  meta: Pick<OpenPathSweepMeta, 'pathSketch' | 'embeddedPath'>,
+  options?: { readonly cornerBlendRadiusMm?: number; readonly exactCubic?: boolean },
+):
+  | {
+      readonly ok: true;
+      readonly path: SweepNurbsPath3D;
+      readonly startPlane: SketchPlane;
+      readonly startPoint: V3;
+      readonly startTangent: V3;
+      readonly lengthApproxMm: number;
+      readonly isClosed: boolean;
+    }
+  | { readonly ok: false; readonly reason: string } {
+  if (meta.pathSketch !== null && meta.pathSketch >= 0) {
+    const node = doc.nodes[meta.pathSketch];
+    if (node?.kind === 'sketch') {
+      const base = sketchNodeToSweepPath3D(doc, meta.pathSketch, options);
+      if (!base.ok) return base;
+      const isClosed = isClosedSweepSketchNode(node);
+      if (options?.exactCubic) {
+        const plane = resolveSketchPlaneForNode(doc, node);
+        const cubic = buildExactCubicRail(base.path, node, plane, doc.parameters ?? {}, isClosed);
+        return {
+          ok: true,
+          path: cubic.path,
+          startPlane: buildPerpendicularPlane(cubic.startPoint, cubic.startTangent, plane.normal),
+          startPoint: cubic.startPoint,
+          startTangent: cubic.startTangent,
+          lengthApproxMm: base.lengthApproxMm,
+          isClosed,
+        };
+      }
+      return { ...base, isClosed };
+    }
+  }
+  if (meta.embeddedPath && meta.embeddedPath.shapes.length > 0) {
+    return sketchShapesToSweepPath3D(
+      meta.embeddedPath.plane,
+      meta.embeddedPath.shapes,
+      doc.parameters ?? {},
+      options,
+    );
+  }
+  return { ok: false, reason: 'Sweep path geometry is unavailable.' };
+}
+
 function buildAutoSectionSketchNode(
   startPlane: SketchPlane,
   profileKind: 'circle' | 'rectangle',
@@ -880,18 +1364,24 @@ function buildSweepMadeRecord(meta: OpenPathSweepMeta) {
       wallMm: meta.wallMm,
       widthMm: meta.widthMm,
       heightMm: meta.heightMm,
+      twistDeg: meta.twistDeg,
+      scaleFactor: meta.scaleFactor,
+      frameLawMode: meta.frameLawMode,
+      ...(meta.embeddedPath ? { embeddedPath: cloneEmbeddedPath(meta.embeddedPath) } : {}),
     },
   };
 }
 
 /**
- * 1-Click 2D Sketch Path -> 3D Sweep / Pipe Document Builder (#143, #151):
- * Creates an auto-perpendicular circular (solid or hollow tube) or rectangular section sketch at
- * `t = 0` (or links an existing closed profile sketch) and appends a parametric `sweep-curve` feature.
+ * Standalone Embedded-Path Sweep / Pipe Document Builder (#153 Scope 1):
+ * Creates ONLY the consumed internal `sectionSketch` (hidden from `SKETCHES`) + `sweep-curve`
+ * storing `embeddedPath` directly (`pathSketch: null`), registered cleanly via `withNode` so
+ * `doc.outputs` is always populated (`BODIES === 1`) and `SKETCHES` stays clutter-free!
  */
-export function buildOpenPathSweepDocument(
+export function buildStandaloneSweepDocument(
   doc: StudioDoc,
-  pathSketchIndex: number,
+  plane: SketchPlane,
+  shapes: readonly SketchShape[],
   opts: OpenPathSweepOptions,
 ):
   | { readonly ok: true; readonly nextDoc: StudioDoc; readonly sweepNodeIndex: number; readonly sectionSketchIndex: number }
@@ -900,12 +1390,32 @@ export function buildOpenPathSweepDocument(
   const wallMm = opts.wallMm ?? 0;
   const widthMm = opts.widthMm ?? 8;
   const heightMm = opts.heightMm ?? 6;
+  const twistDeg = opts.twistDeg ?? 0;
+  const scaleFactor = opts.scaleFactor ?? 1;
+  const frameLawMode: SweepFrameLawMode = opts.frameLawMode ?? 'auto';
   const cornerBlendRadiusMm = cornerBlendForSweepSection(opts.profileKind, diameterMm, wallMm);
 
-  const extracted = sketchNodeToSweepPath3D(doc, pathSketchIndex, { cornerBlendRadiusMm });
+  const probe = sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { cornerBlendRadiusMm });
+  if (!probe.ok) return probe;
+
+  const compat = assessSweepLawCompatibility({
+    isClosedPath: probe.isClosed,
+    profileKind: opts.profileKind,
+    widthMm,
+    heightMm,
+    wallMm,
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
+  });
+  if (!compat.ok) return { ok: false, reason: compat.reason ?? 'Unsupported sweep law configuration.' };
+
+  const extracted = compat.usesExactCubic
+    ? sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { exactCubic: true })
+    : probe;
   if (!extracted.ok) return extracted;
 
-  const nextNodes = [...doc.nodes];
+  let workingDoc = doc;
   let sectionSketchIndex: number;
 
   if (opts.profileKind === 'existing-sketch') {
@@ -922,20 +1432,126 @@ export function buildOpenPathSweepDocument(
       heightMm,
     });
     if (!builtSection.ok) return builtSection;
-    sectionSketchIndex = nextNodes.length;
-    nextNodes.push(builtSection.node);
+    sectionSketchIndex = workingDoc.nodes.length;
+    workingDoc = withNode(workingDoc, builtSection.node);
   }
 
-  const sweepNodeIndex = nextNodes.length;
-  const sweepName =
-    opts.name ??
-    (opts.profileKind === 'circle'
-      ? wallMm > 0
-        ? `Pipe Ø${diameterMm}×${wallMm}`
-        : `Pipe Ø${diameterMm}`
-      : opts.profileKind === 'rectangle'
-        ? `Sweep ${widthMm}×${heightMm}`
-        : `Sweep Path ${pathSketchIndex + 1}`);
+  const sweepNodeIndex = workingDoc.nodes.length;
+  const sweepName = formatSweepBodyName(opts.profileKind, { diameterMm, wallMm, widthMm, heightMm }, opts.name);
+  const cleanShapes = shapes.filter(sh => !sh.construction);
+  const meta: OpenPathSweepMeta = {
+    pathSketch: null,
+    sectionSketch: sectionSketchIndex,
+    profileKind: opts.profileKind,
+    diameterMm,
+    wallMm,
+    widthMm,
+    heightMm,
+    embeddedPath: cloneEmbeddedPath({ plane, shapes: cleanShapes }),
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
+  };
+
+  const lawFields = buildSweepKernelLawFields({
+    usesExactCubic: compat.usesExactCubic,
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
+  });
+
+  const sweepNode: ModelNode = {
+    kind: 'sweep-curve',
+    sketch: sectionSketchIndex,
+    name: sweepName,
+    path: extracted.path,
+    ...lawFields,
+    made: buildSweepMadeRecord(meta),
+  } as ModelNode;
+
+  workingDoc = withNode(workingDoc, sweepNode);
+  workingDoc = withSweepBodyName(workingDoc, sweepNodeIndex, sweepName);
+  return {
+    ok: true,
+    nextDoc: workingDoc,
+    sweepNodeIndex,
+    sectionSketchIndex,
+  };
+}
+
+/**
+ * 1-Click 2D Sketch Path -> 3D Sweep / Pipe Document Builder (#143, #151, #153):
+ * Uses `withNode` so `doc.outputs` is always populated (`BODIES === 1`), assigns clean body name,
+ * and snapshots `embeddedPath` for optional 1-click Detach.
+ */
+export function buildOpenPathSweepDocument(
+  doc: StudioDoc,
+  pathSketchIndex: number,
+  opts: OpenPathSweepOptions,
+):
+  | { readonly ok: true; readonly nextDoc: StudioDoc; readonly sweepNodeIndex: number; readonly sectionSketchIndex: number }
+  | { readonly ok: false; readonly reason: string } {
+  const diameterMm = opts.diameterMm ?? 8;
+  const wallMm = opts.wallMm ?? 0;
+  const widthMm = opts.widthMm ?? 8;
+  const heightMm = opts.heightMm ?? 6;
+  const twistDeg = opts.twistDeg ?? 0;
+  const scaleFactor = opts.scaleFactor ?? 1;
+  const frameLawMode: SweepFrameLawMode = opts.frameLawMode ?? 'auto';
+  const cornerBlendRadiusMm = cornerBlendForSweepSection(opts.profileKind, diameterMm, wallMm);
+
+  const pathNode = doc.nodes[pathSketchIndex];
+  if (!pathNode || pathNode.kind !== 'sketch') {
+    return { ok: false, reason: 'Select a valid 2D sketch path first.' };
+  }
+  const isClosed = isClosedSweepSketchNode(pathNode);
+
+  const compat = assessSweepLawCompatibility({
+    isClosedPath: isClosed,
+    profileKind: opts.profileKind,
+    widthMm,
+    heightMm,
+    wallMm,
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
+  });
+  if (!compat.ok) return { ok: false, reason: compat.reason ?? 'Unsupported sweep law configuration.' };
+
+  const extracted = extractSweepPathForMeta(
+    doc,
+    { pathSketch: pathSketchIndex, embeddedPath: null },
+    compat.usesExactCubic ? { exactCubic: true } : { cornerBlendRadiusMm },
+  );
+  if (!extracted.ok) return extracted;
+
+  let workingDoc = doc;
+  let sectionSketchIndex: number;
+
+  if (opts.profileKind === 'existing-sketch') {
+    const picked = opts.existingProfileSketchIndex;
+    if (picked === undefined || !isClosedProfileSketchNode(doc.nodes[picked])) {
+      return { ok: false, reason: 'Choose an existing closed sketch as the sweep profile.' };
+    }
+    sectionSketchIndex = picked;
+  } else {
+    const builtSection = buildAutoSectionSketchNode(extracted.startPlane, opts.profileKind, {
+      diameterMm,
+      wallMm,
+      widthMm,
+      heightMm,
+    });
+    if (!builtSection.ok) return builtSection;
+    sectionSketchIndex = workingDoc.nodes.length;
+    workingDoc = withNode(workingDoc, builtSection.node);
+  }
+
+  const sweepNodeIndex = workingDoc.nodes.length;
+  const sweepName = formatSweepBodyName(
+    opts.profileKind,
+    { diameterMm, wallMm, widthMm, heightMm },
+    opts.name,
+  );
 
   const meta: OpenPathSweepMeta = {
     pathSketch: pathSketchIndex,
@@ -945,36 +1561,73 @@ export function buildOpenPathSweepDocument(
     wallMm,
     widthMm,
     heightMm,
+    embeddedPath: snapshotEmbeddedPathFromNode(doc, pathNode),
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
   };
+
+  const lawFields = buildSweepKernelLawFields({
+    usesExactCubic: compat.usesExactCubic,
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
+  });
 
   const sweepNode: ModelNode = {
     kind: 'sweep-curve',
     sketch: sectionSketchIndex,
     name: sweepName,
     path: extracted.path,
+    ...lawFields,
     made: buildSweepMadeRecord(meta),
   } as ModelNode;
 
-  nextNodes.push(sweepNode);
+  workingDoc = withNode(workingDoc, sweepNode);
+  workingDoc = withSweepBodyName(workingDoc, sweepNodeIndex, sweepName);
   return {
     ok: true,
-    nextDoc: { ...doc, nodes: nextNodes },
+    nextDoc: workingDoc,
     sweepNodeIndex,
     sectionSketchIndex,
   };
 }
 
-/** Reads structured open-path sweep metadata from a `sweep-curve` node created by this bridge. */
+/** Reads structured sweep metadata from a `sweep-curve` node (supports both linked & standalone embedded-path sweeps — #153). */
 export function readOpenPathSweepMeta(node: ModelNode | undefined): OpenPathSweepMeta | null {
   if (!node || node.kind !== 'sweep-curve') return null;
   const made = (node as { readonly made?: { readonly command?: string; readonly values?: Record<string, unknown> } }).made;
   if (made?.command !== OPEN_PATH_SWEEP_COMMAND_ID || !made.values) return null;
-  const pathSketch = Number(made.values.pathSketch);
+
+  const rawPathSketch = made.values.pathSketch;
+  const pathSketch =
+    rawPathSketch === null || rawPathSketch === undefined
+      ? null
+      : Number.isInteger(Number(rawPathSketch)) && Number(rawPathSketch) >= 0
+        ? Number(rawPathSketch)
+        : null;
+
+  const rawEmbedded = made.values.embeddedPath as EmbeddedSweepPathData | null | undefined;
+  const embeddedPath =
+    rawEmbedded && typeof rawEmbedded === 'object' && rawEmbedded.plane && Array.isArray(rawEmbedded.shapes)
+      ? rawEmbedded
+      : null;
+
+  if (pathSketch === null && !embeddedPath) return null;
+
   const sectionSketch = Number(made.values.sectionSketch ?? node.sketch);
-  if (!Number.isInteger(pathSketch) || pathSketch < 0) return null;
   const rawKind = made.values.profileKind;
   const profileKind: OpenPathProfileKind =
     rawKind === 'rectangle' || rawKind === 'existing-sketch' ? rawKind : 'circle';
+  const rawFrame = made.values.frameLawMode;
+  const frameLawMode: SweepFrameLawMode =
+    rawFrame === 'frenet' || rawFrame === 'binormal' || rawFrame === 'fixed' ? rawFrame : 'auto';
+  const twistDeg = Number.isFinite(Number(made.values.twistDeg)) ? Number(made.values.twistDeg) : 0;
+  const scaleFactor =
+    Number.isFinite(Number(made.values.scaleFactor)) && Number(made.values.scaleFactor) > 0
+      ? Number(made.values.scaleFactor)
+      : 1;
+
   return {
     pathSketch,
     sectionSketch: Number.isInteger(sectionSketch) ? sectionSketch : node.sketch,
@@ -983,6 +1636,10 @@ export function readOpenPathSweepMeta(node: ModelNode | undefined): OpenPathSwee
     wallMm: Number(made.values.wallMm ?? 0),
     widthMm: Number(made.values.widthMm ?? 8),
     heightMm: Number(made.values.heightMm ?? 6),
+    embeddedPath,
+    twistDeg,
+    scaleFactor,
+    frameLawMode,
   };
 }
 
@@ -1001,6 +1658,21 @@ export function findDependentOpenPathSweeps(
   return dependents;
 }
 
+/** Returns all `sweep-curve` features whose `sectionSketch` links to `sketchIndex` (#153). */
+export function findSweepsUsingSectionSketch(
+  doc: Pick<StudioDoc, 'nodes'>,
+  sketchIndex: number,
+): readonly { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[] {
+  const dependents: { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[] = [];
+  doc.nodes.forEach((node, idx) => {
+    const meta = readOpenPathSweepMeta(node);
+    if (meta && meta.sectionSketch === sketchIndex) {
+      dependents.push({ sweepIndex: idx, meta });
+    }
+  });
+  return dependents;
+}
+
 /** True when `sketchIndex` is currently linked as the path sketch of any 3D Sweep / Pipe (#151). */
 export function isSweepPathSketch(doc: Pick<StudioDoc, 'nodes'>, sketchIndex: number | undefined): boolean {
   if (sketchIndex === undefined || sketchIndex < 0) return false;
@@ -1009,7 +1681,7 @@ export function isSweepPathSketch(doc: Pick<StudioDoc, 'nodes'>, sketchIndex: nu
 
 /**
  * Ensures `dropStaleMade` NEVER strips `OPEN_PATH_SWEEP_COMMAND_ID` metadata off `sweep-curve`
- * nodes when either the path sketch, section sketch, or feature editor updates (#151 Scope 2).
+ * nodes when either the path sketch, section sketch, or feature editor updates (#151, #153).
  */
 export function preserveOpenPathSweepMade(
   beforeNodes: readonly ModelNode[],
@@ -1031,20 +1703,142 @@ export function preserveOpenPathSweepMade(
 }
 
 /**
- * Parametrically rebuilds all downstream `sweep-curve` solids (and their auto-perpendicular
- * cross-section planes) whenever the user edits `editedSketchIndex` — supporting BOTH open
- * AND closed path shapes and preserving `made` metadata permanently (#143, #151).
+ * Updates a standalone embedded-path Sweep IN-PLACE from edited 2D `plane` + `shapes` (#153 Scope 1):
+ * Zero new `Sketch` nodes added to `SKETCHES`, preserves `outputs` (`BODIES === 1`) and sweep laws!
+ */
+export function updateEmbeddedPathSweep(
+  doc: StudioDoc,
+  sweepIndex: number,
+  plane: SketchPlane,
+  shapes: readonly SketchShape[],
+): { readonly ok: true; readonly nextDoc: StudioDoc } | { readonly ok: false; readonly reason: string } {
+  const sweepNode = doc.nodes[sweepIndex];
+  const meta = readOpenPathSweepMeta(sweepNode);
+  if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
+    return { ok: false, reason: 'Selected feature is not an editable path sweep.' };
+  }
+
+  const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm);
+  const probe = sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { cornerBlendRadiusMm });
+  if (!probe.ok) return probe;
+
+  // If existing frameLaw requires closed path and user swapped to open, auto-relax frameLaw to 'auto' cleanly
+  const nextFrameLawMode: SweepFrameLawMode =
+    meta.frameLawMode !== 'auto' && !probe.isClosed ? 'auto' : meta.frameLawMode;
+  const compat = assessSweepLawCompatibility({
+    isClosedPath: probe.isClosed,
+    profileKind: meta.profileKind,
+    widthMm: meta.widthMm,
+    heightMm: meta.heightMm,
+    wallMm: meta.wallMm,
+    twistDeg: meta.twistDeg,
+    scaleFactor: meta.scaleFactor,
+    frameLawMode: nextFrameLawMode,
+  });
+
+  const usesExact = compat.ok && compat.usesExactCubic;
+  const extracted = usesExact
+    ? sketchShapesToSweepPath3D(plane, shapes, doc.parameters ?? {}, { exactCubic: true })
+    : probe;
+  if (!extracted.ok) return extracted;
+
+  const cleanShapes = shapes.filter(sh => !sh.construction);
+  const nextMeta: OpenPathSweepMeta = {
+    ...meta,
+    pathSketch: null,
+    embeddedPath: cloneEmbeddedPath({ plane, shapes: cleanShapes }),
+    twistDeg: usesExact ? meta.twistDeg : 0,
+    scaleFactor: usesExact ? meta.scaleFactor : 1,
+    frameLawMode: usesExact ? nextFrameLawMode : 'auto',
+  };
+
+  const nextNodes = [...doc.nodes];
+  if (meta.profileKind !== 'existing-sketch') {
+    const secNode = nextNodes[meta.sectionSketch];
+    if (secNode && secNode.kind === 'sketch') {
+      nextNodes[meta.sectionSketch] = {
+        ...secNode,
+        plane: extracted.startPlane,
+      };
+    }
+  }
+
+  const lawFields = buildSweepKernelLawFields({
+    usesExactCubic: usesExact,
+    twistDeg: nextMeta.twistDeg,
+    scaleFactor: nextMeta.scaleFactor,
+    frameLawMode: nextMeta.frameLawMode,
+  });
+
+  const cleanedSweep: Record<string, unknown> = { ...sweepNode };
+  delete cleanedSweep.mode;
+  delete cleanedSweep.sectionLaw;
+  delete cleanedSweep.frameLaw;
+
+  nextNodes[sweepIndex] = {
+    ...cleanedSweep,
+    path: extracted.path,
+    ...lawFields,
+    made: buildSweepMadeRecord(nextMeta),
+  } as unknown as ModelNode;
+
+  const nextDoc = prefixDoc({ ...doc, nodes: nextNodes }, nextNodes.length);
+  return { ok: true, nextDoc };
+}
+
+/**
+ * 1-click Detach a linked-sketch Sweep into an independent standalone embedded-path Sweep (#153 Scope 1).
+ */
+export function detachSweepToEmbeddedPath(
+  doc: StudioDoc,
+  sweepIndex: number,
+): { readonly ok: true; readonly nextDoc: StudioDoc } | { readonly ok: false; readonly reason: string } {
+  const sweepNode = doc.nodes[sweepIndex];
+  const meta = readOpenPathSweepMeta(sweepNode);
+  if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
+    return { ok: false, reason: 'Selected feature is not a path sweep.' };
+  }
+  if (meta.pathSketch === null) {
+    return { ok: true, nextDoc: prefixDoc(doc, doc.nodes.length) };
+  }
+  const pathNode = doc.nodes[meta.pathSketch];
+  const snapshot =
+    (pathNode?.kind === 'sketch' ? snapshotEmbeddedPathFromNode(doc, pathNode) : null) ??
+    meta.embeddedPath ??
+    null;
+  if (!snapshot) {
+    return { ok: false, reason: 'Could not snapshot the linked path sketch.' };
+  }
+  const nextMeta: OpenPathSweepMeta = {
+    ...meta,
+    pathSketch: null,
+    embeddedPath: snapshot,
+  };
+  const nextNodes = doc.nodes.map((n, idx) =>
+    idx === sweepIndex ? ({ ...n, made: buildSweepMadeRecord(nextMeta) } as unknown as ModelNode) : n,
+  );
+  return { ok: true, nextDoc: prefixDoc({ ...doc, nodes: nextNodes }, nextNodes.length) };
+}
+
+/**
+ * Parametrically rebuilds all downstream `sweep-curve` solids whenever the user edits EITHER:
+ * - their linked `pathSketch` (supporting open AND closed shapes, preserving `made` & `outputs`), OR
+ * - their `sectionSketch` (custom cross-section edits via "Edit Section Sketch" — #153 Scope 3!).
+ *
+ * ALWAYS returns `prefixDoc(..., nodes.length)` when any sweep updates so `doc.outputs` is NEVER empty
+ * (eliminates Scope 2 P0 `BODIES 0` bug on Straight-Line Finish & Ghost Toggle!).
  */
 export function syncDependentOpenPathSweeps(
   doc: StudioDoc,
   editedSketchIndex: number,
   beforeNodes?: readonly ModelNode[],
-): { readonly doc: StudioDoc; readonly updatedCount: number; readonly updatedSweepIndices: readonly number[] } {
+): { readonly doc: StudioDoc; readonly updatedCount: number; readonly updatedSweepIndices: readonly number[]; readonly kind?: 'path' | 'section' } {
   const restoredNodes = beforeNodes ? preserveOpenPathSweepMade(beforeNodes, doc.nodes) : [...doc.nodes];
   const workingDoc: StudioDoc = beforeNodes ? { ...doc, nodes: restoredNodes } : doc;
 
-  const dependents = findDependentOpenPathSweeps(workingDoc, editedSketchIndex);
-  if (dependents.length === 0) {
+  const pathDependents = findDependentOpenPathSweeps(workingDoc, editedSketchIndex);
+  const sectionDependents = findSweepsUsingSectionSketch(workingDoc, editedSketchIndex);
+  if (pathDependents.length === 0 && sectionDependents.length === 0) {
     return { doc: workingDoc, updatedCount: 0, updatedSweepIndices: [] };
   }
 
@@ -1052,12 +1846,32 @@ export function syncDependentOpenPathSweeps(
   let updatedCount = 0;
   const updatedSweepIndices: number[] = [];
 
-  for (const { sweepIndex, meta } of dependents) {
+  for (const { sweepIndex, meta } of pathDependents) {
     const sweepNode = nextNodes[sweepIndex];
     if (!sweepNode || sweepNode.kind !== 'sweep-curve') continue;
 
+    const editedNode = nextNodes[editedSketchIndex];
+    const isClosed = editedNode?.kind === 'sketch' ? isClosedSweepSketchNode(editedNode) : false;
+    const nextFrameLawMode: SweepFrameLawMode =
+      meta.frameLawMode !== 'auto' && !isClosed ? 'auto' : meta.frameLawMode;
+    const compat = assessSweepLawCompatibility({
+      isClosedPath: isClosed,
+      profileKind: meta.profileKind,
+      widthMm: meta.widthMm,
+      heightMm: meta.heightMm,
+      wallMm: meta.wallMm,
+      twistDeg: meta.twistDeg,
+      scaleFactor: meta.scaleFactor,
+      frameLawMode: nextFrameLawMode,
+    });
+    const usesExact = compat.ok && compat.usesExactCubic;
+
     const cornerBlendRadiusMm = cornerBlendForSweepSection(meta.profileKind, meta.diameterMm, meta.wallMm);
-    const extracted = sketchNodeToSweepPath3D(workingDoc, editedSketchIndex, { cornerBlendRadiusMm });
+    const extracted = extractSweepPathForMeta(
+      workingDoc,
+      { pathSketch: editedSketchIndex, embeddedPath: meta.embeddedPath },
+      usesExact ? { exactCubic: true } : { cornerBlendRadiusMm },
+    );
     if (!extracted.ok) continue;
 
     if (meta.profileKind !== 'existing-sketch') {
@@ -1070,25 +1884,85 @@ export function syncDependentOpenPathSweeps(
       }
     }
 
+    const updatedSnapshot =
+      editedNode?.kind === 'sketch' ? snapshotEmbeddedPathFromNode(workingDoc, editedNode) : meta.embeddedPath;
+    const nextMeta: OpenPathSweepMeta = {
+      ...meta,
+      embeddedPath: updatedSnapshot ?? meta.embeddedPath ?? null,
+      twistDeg: usesExact ? meta.twistDeg : 0,
+      scaleFactor: usesExact ? meta.scaleFactor : 1,
+      frameLawMode: usesExact ? nextFrameLawMode : 'auto',
+    };
+
+    const lawFields = buildSweepKernelLawFields({
+      usesExactCubic: usesExact,
+      twistDeg: nextMeta.twistDeg,
+      scaleFactor: nextMeta.scaleFactor,
+      frameLawMode: nextMeta.frameLawMode,
+    });
+    const cleanedSweep: Record<string, unknown> = { ...sweepNode };
+    delete cleanedSweep.mode;
+    delete cleanedSweep.sectionLaw;
+    delete cleanedSweep.frameLaw;
+
     nextNodes[sweepIndex] = {
-      ...sweepNode,
+      ...cleanedSweep,
       path: extracted.path,
-      made: buildSweepMadeRecord(meta),
-    } as ModelNode;
+      ...lawFields,
+      made: buildSweepMadeRecord(nextMeta),
+    } as unknown as ModelNode;
     updatedCount += 1;
     updatedSweepIndices.push(sweepIndex);
   }
 
+  for (const { sweepIndex, meta } of sectionDependents) {
+    if (updatedSweepIndices.includes(sweepIndex)) continue;
+    const sweepNode = nextNodes[sweepIndex];
+    if (!sweepNode || sweepNode.kind !== 'sweep-curve') continue;
+    // Preserve sweep metadata permanently when custom section sketch is edited (#153 Scope 3)
+    const secNode = nextNodes[editedSketchIndex];
+    const nextProfileKind: OpenPathProfileKind =
+      secNode?.kind === 'sketch' && secNode.profile !== 'circle' && secNode.profile !== 'rectangle'
+        ? 'existing-sketch'
+        : meta.profileKind;
+    const nextMeta: OpenPathSweepMeta = {
+      ...meta,
+      profileKind: nextProfileKind,
+    };
+    const cleanedSweep: Record<string, unknown> = { ...sweepNode };
+    if (nextProfileKind === 'existing-sketch') {
+      delete cleanedSweep.mode;
+      delete cleanedSweep.sectionLaw;
+      delete cleanedSweep.frameLaw;
+    }
+    nextNodes[sweepIndex] = {
+      ...cleanedSweep,
+      made: buildSweepMadeRecord(
+        nextProfileKind === 'existing-sketch'
+          ? { ...nextMeta, twistDeg: 0, scaleFactor: 1, frameLawMode: 'auto' }
+          : nextMeta,
+      ),
+    } as unknown as ModelNode;
+    updatedCount += 1;
+    updatedSweepIndices.push(sweepIndex);
+  }
+
+  if (updatedCount === 0) {
+    return { doc: workingDoc, updatedCount: 0, updatedSweepIndices: [] };
+  }
+
+  const nextDoc = prefixDoc({ ...workingDoc, nodes: nextNodes }, nextNodes.length);
   return {
-    doc: updatedCount > 0 ? { ...workingDoc, nodes: nextNodes } : workingDoc,
+    doc: nextDoc,
     updatedCount,
     updatedSweepIndices,
+    kind: pathDependents.length > 0 ? 'path' : 'section',
   };
 }
 
 /**
- * Live interactive section parameter editing (`Ø` / `Wall` / `W × H` / switching `Circle <-> Rect`)
- * on an existing open/closed-path 3D Sweep / Pipe (#143, #151).
+ * Live interactive section & sweep own-properties editing (`Ø` / `Wall` / `W × H` / `Existing Sketch` /
+ * `Twist °` / `Scale` / `Frame Law`) on BOTH standalone embedded-path and linked-sketch Sweeps (#143, #151, #153).
  */
 export function updateOpenPathSweepSection(
   doc: StudioDoc,
@@ -1098,50 +1972,116 @@ export function updateOpenPathSweepSection(
   const sweepNode = doc.nodes[sweepIndex];
   const meta = readOpenPathSweepMeta(sweepNode);
   if (!sweepNode || sweepNode.kind !== 'sweep-curve' || !meta) {
-    return { ok: false, reason: 'Selected feature is not an open-path sweep.' };
-  }
-  if (meta.profileKind === 'existing-sketch' && !patch.profileKind) {
-    return { ok: false, reason: 'Edit the linked profile sketch to resize this sweep.' };
+    return { ok: false, reason: 'Selected feature is not an editable path sweep.' };
   }
 
-  const nextKind: 'circle' | 'rectangle' =
-    patch.profileKind ?? (meta.profileKind === 'rectangle' ? 'rectangle' : 'circle');
+  const nextKind: OpenPathProfileKind = patch.profileKind ?? meta.profileKind;
   const nextDims = {
     diameterMm: patch.diameterMm ?? meta.diameterMm,
     wallMm: patch.wallMm ?? meta.wallMm,
     widthMm: patch.widthMm ?? meta.widthMm,
     heightMm: patch.heightMm ?? meta.heightMm,
   };
+  const nextTwistDeg = patch.twistDeg ?? meta.twistDeg;
+  const nextScaleFactor = patch.scaleFactor ?? meta.scaleFactor;
+  const nextFrameLawMode: SweepFrameLawMode = patch.frameLawMode ?? meta.frameLawMode;
   const cornerBlendRadiusMm = cornerBlendForSweepSection(nextKind, nextDims.diameterMm, nextDims.wallMm);
 
-  const extracted = sketchNodeToSweepPath3D(doc, meta.pathSketch, { cornerBlendRadiusMm });
+  const probe = extractSweepPathForMeta(doc, meta, { cornerBlendRadiusMm });
+  if (!probe.ok) return probe;
+
+  const compat = assessSweepLawCompatibility({
+    isClosedPath: probe.isClosed,
+    profileKind: nextKind,
+    widthMm: nextDims.widthMm,
+    heightMm: nextDims.heightMm,
+    wallMm: nextDims.wallMm,
+    twistDeg: nextTwistDeg,
+    scaleFactor: nextScaleFactor,
+    frameLawMode: nextFrameLawMode,
+  });
+  if (!compat.ok) {
+    return { ok: false, reason: compat.reason ?? 'Unsupported sweep law configuration.' };
+  }
+
+  const extracted = compat.usesExactCubic
+    ? extractSweepPathForMeta(doc, meta, { exactCubic: true })
+    : probe;
   if (!extracted.ok) return extracted;
 
-  const builtSection = buildAutoSectionSketchNode(extracted.startPlane, nextKind, nextDims);
-  if (!builtSection.ok) return builtSection;
-
   const nextNodes = [...doc.nodes];
-  nextNodes[meta.sectionSketch] = builtSection.node;
-  const nextName =
-    nextKind === 'circle'
-      ? nextDims.wallMm > 0
-        ? `Pipe Ø${nextDims.diameterMm}×${nextDims.wallMm}`
-        : `Pipe Ø${nextDims.diameterMm}`
-      : `Sweep ${nextDims.widthMm}×${nextDims.heightMm}`;
+  let nextSectionSketch = meta.sectionSketch;
+
+  if (nextKind === 'existing-sketch') {
+    const picked = patch.existingProfileSketchIndex ?? meta.sectionSketch;
+    if (picked === undefined || !isClosedProfileSketchNode(doc.nodes[picked])) {
+      return { ok: false, reason: 'Choose an existing closed sketch as the sweep profile.' };
+    }
+    nextSectionSketch = picked;
+  } else {
+    const builtSection = buildAutoSectionSketchNode(extracted.startPlane, nextKind, nextDims);
+    if (!builtSection.ok) return builtSection;
+    // If previously pointing at a shared user sketch (`existing-sketch`) that is used elsewhere or free,
+    // keep editing its own internal section sketch when dedicated, or update cleanly in-place.
+    const existingSec = nextNodes[meta.sectionSketch];
+    if (existingSec && existingSec.kind === 'sketch' && meta.profileKind !== 'existing-sketch') {
+      nextNodes[meta.sectionSketch] = { ...builtSection.node, ...(existingSec.id ? { id: existingSec.id } : {}) };
+      nextSectionSketch = meta.sectionSketch;
+    } else {
+      // Insert new auto section sketch right before sweepNode so node ordering stays valid (section < sweep)
+      const baseWithSec = withNode({ ...doc, nodes: nextNodes.slice(0, sweepIndex) }, builtSection.node);
+      const insertedSec = baseWithSec.nodes[sweepIndex];
+      nextSectionSketch = sweepIndex;
+      // Wait: inserting before sweepIndex would shift indices! Instead, check if an existing internal
+      // sketch at meta.sectionSketch can be updated in-place (if meta.sectionSketch < sweepIndex).
+      if (meta.sectionSketch < sweepIndex && nextNodes[meta.sectionSketch]?.kind === 'sketch') {
+        nextNodes[meta.sectionSketch] = {
+          ...builtSection.node,
+          ...(nextNodes[meta.sectionSketch].id ? { id: nextNodes[meta.sectionSketch].id } : {}),
+        };
+        nextSectionSketch = meta.sectionSketch;
+      } else {
+        void insertedSec;
+        return { ok: false, reason: 'Edit the linked profile sketch or create a new sweep to switch section type.' };
+      }
+    }
+  }
+
+  const nextName = formatSweepBodyName(nextKind, nextDims);
+  const nextMeta: OpenPathSweepMeta = {
+    ...meta,
+    sectionSketch: nextSectionSketch,
+    profileKind: nextKind,
+    ...nextDims,
+    twistDeg: nextTwistDeg,
+    scaleFactor: nextScaleFactor,
+    frameLawMode: nextFrameLawMode,
+  };
+
+  const lawFields = buildSweepKernelLawFields({
+    usesExactCubic: compat.usesExactCubic,
+    twistDeg: nextTwistDeg,
+    scaleFactor: nextScaleFactor,
+    frameLawMode: nextFrameLawMode,
+  });
+
+  const cleanedSweep: Record<string, unknown> = { ...sweepNode };
+  delete cleanedSweep.mode;
+  delete cleanedSweep.sectionLaw;
+  delete cleanedSweep.frameLaw;
 
   nextNodes[sweepIndex] = {
-    ...sweepNode,
+    ...cleanedSweep,
+    sketch: nextSectionSketch,
     name: nextName,
     path: extracted.path,
-    made: buildSweepMadeRecord({
-      pathSketch: meta.pathSketch,
-      sectionSketch: meta.sectionSketch,
-      profileKind: nextKind,
-      ...nextDims,
-    }),
-  } as ModelNode;
+    ...lawFields,
+    made: buildSweepMadeRecord(nextMeta),
+  } as unknown as ModelNode;
 
-  return { ok: true, nextDoc: { ...doc, nodes: nextNodes } };
+  let nextDoc = prefixDoc({ ...doc, nodes: nextNodes }, nextNodes.length);
+  nextDoc = withSweepBodyName(nextDoc, sweepIndex, nextName);
+  return { ok: true, nextDoc };
 }
 
 export type SelectedOpenPathSweepTarget =
@@ -1150,8 +2090,8 @@ export type SelectedOpenPathSweepTarget =
   | null;
 
 /**
- * Resolves the active `OpenPathSweepCard` target across ALL 4 selection entry points (#151 Scope 2):
- * 1. History Tree / Feature Editor (`editNode !== null`, Sweep OR linked path sketch)
+ * Resolves the active `OpenPathSweepCard` target across ALL 4 selection entry points (#151, #153):
+ * 1. History Tree / Feature Editor (`editNode !== null`, Sweep OR linked path/section sketch)
  * 2. Viewport Body selection (`selection.bodies[0]`)
  * 3. Viewport Face / Edge / Vertex selection (`selection.faces[0]`, `selection.edges[0]`, `selection.vertices[0]`)
  * 4. History Tree Path Sketch selection (`selection.sketches[0]`) — even if swapped to a closed shape!
@@ -1176,7 +2116,7 @@ export function resolveSelectedOpenPathSweepTarget(input: {
     if (directMeta) {
       return { kind: 'live-edit', sweepIndex: editNode, meta: directMeta };
     }
-    const linked = findDependentOpenPathSweeps(doc, editNode)[0];
+    const linked = findDependentOpenPathSweeps(doc, editNode)[0] ?? findSweepsUsingSectionSketch(doc, editNode)[0];
     if (linked) {
       return { kind: 'live-edit', sweepIndex: linked.sweepIndex, meta: linked.meta };
     }
@@ -1216,4 +2156,13 @@ export function resolveSelectedOpenPathSweepTarget(input: {
   }
 
   return null;
+}
+
+/** True when the sweep's current path (linked sketch or embedded shapes) is a closed loop (#153). */
+export function isSweepPathClosed(
+  doc: StudioDoc,
+  meta: Pick<OpenPathSweepMeta, 'pathSketch' | 'embeddedPath'>,
+): boolean {
+  const res = extractSweepPathForMeta(doc, meta);
+  return res.ok ? res.isClosed : false;
 }

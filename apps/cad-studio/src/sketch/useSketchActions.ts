@@ -110,7 +110,8 @@ interface SketchActionOptions {
   model: { doc: StudioDoc; evaluated: StudioDoc; fresh: boolean; busy: boolean; bodies: BodyResult[]; selection: Selection; marker: number | null };
   editor: { sketch: SketchState | null; setSketch: Dispatch<SetStateAction<SketchState | null>>; sketchGeneration: RefObject<number>;
     recordDraft?(before: SketchState, after: SketchState): void;
-    onAutoEnterPathEdit?(shapeIndex: number): void };
+    onAutoEnterPathEdit?(shapeIndex: number): void;
+    onFinishEmbeddedSweep?(sketch: SketchState): boolean };
   owner: { docNow: RefObject<StudioDoc>; acceptanceScope: object };
   worker: { engine: EngineClient; nextRevision(): number };
   viewport: RefObject<ViewportHandle | null>;
@@ -131,7 +132,7 @@ function keptFields(stored: ModelNode, placed: ModelNode): Partial<ModelNode> {
 /** Sketch placement, editing and Finish retain App's dispatch and sketch generation owner. */
 export function useSketchActions({ model, editor, owner, worker, viewport, changes, onNotice: setToast, autoLookAtSketch = true, autoFrameReopened = true }: SketchActionOptions) {
   const { doc, evaluated, fresh, busy, bodies, selection, marker } = model;
-  const { sketch, setSketch, sketchGeneration, recordDraft, onAutoEnterPathEdit } = editor;
+  const { sketch, setSketch, sketchGeneration, recordDraft, onAutoEnterPathEdit, onFinishEmbeddedSweep } = editor;
   const sketchRenderGeneration = sketchGeneration.current;
   const [finishRefusal, setFinishRefusal] = useState<{ generation: number; message: string; openChainToken?: number } | null>(null);
   const openChainTokenRef = useRef(0);
@@ -626,6 +627,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
 
   const finishSketch = useCallback((options?: { allowOpen?: boolean; onFinished?: (outcome: { empty: boolean; nextDoc: StudioDoc; sketchIndex?: number; nextSelection: Selection }) => void }) => {
     if (!canChangeDocument()) return;
+    // Standalone embedded-path Sweep/Pipe session (#153 Scope 1): finish straight into sweep-curve (0 SKETCHES clutter!)
+    if (sketch && !options?.onFinished && onFinishEmbeddedSweep?.(sketch)) {
+      return;
+    }
     if (sketch?.editNode !== undefined && (doc.nodes[sketch.editNode]?.kind === 'driven-sketch' || docNow.current.nodes[sketch.editNode]?.kind === 'driven-sketch')) {
       setToast({ title: 'Cannot edit sketch', hint: 'Unbind the line length before editing this sketch.', detail: '' }); return;
     }
@@ -800,7 +805,16 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       const syncedSweeps = syncDependentOpenPathSweeps(editedBase, at, beforeNodes);
       const edited = syncedSweeps.doc;
       // (A sketch from before R10a getting its side ids: the features on it keep their references, by the new names.)
-      const tags = (placedNode as SketchNode).sideTags, next = sketch.positional && tags && !(doc.nodes[at] as SketchNode).sideTags ? renameToTagged(edited, at, sketch.positional, tags, featureId) : edited;
+      const tags = (placedNode as SketchNode).sideTags;
+      let next = sketch.positional && tags && !(doc.nodes[at] as SketchNode).sideTags ? renameToTagged(edited, at, sketch.positional, tags, featureId) : edited;
+      // Scope 2 P0 (#153): Always keep doc.outputs synchronized when sweeps rebuild or solids exist
+      // so commitStudioModel never calls retireBodies() and drops BODIES to 0!
+      if (
+        syncedSweeps.updatedCount > 0 ||
+        (Object.keys(next.outputs ?? {}).length === 0 && next.nodes.some(n => n.kind !== 'sketch' && n.kind !== 'driven-sketch'))
+      ) {
+        next = prefixDoc(next, next.nodes.length);
+      }
       const usesLinkedAxis = next.nodes.some(node => node.kind === 'revolve' && node.axisRef && !node.suppressed);
       const candidate = linked || usesLinkedAxis ? next : prefixDoc(next, marker ?? next.nodes.length);
       evaluateFinish(candidate, () => {
@@ -814,14 +828,16 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         } else if (syncedSweeps.updatedCount > 0) {
           setSelection(sel);
           setToast({
-            title: '3D Sweep rebuilt from path sketch',
-            hint: 'Click Edit Path Sketch anytime to keep refining.',
+            title: syncedSweeps.kind === 'section'
+              ? '3D Sweep rebuilt from section sketch'
+              : '3D Sweep rebuilt from path sketch',
+            hint: 'Edit the path or section anytime to keep refining.',
             detail: '',
             action: {
-              label: 'Edit Path Sketch',
+              label: syncedSweeps.kind === 'section' ? 'Edit Section' : 'Edit Path',
               run: () => {
                 setToast(null);
-                editSketch(at, docNow.current, { enterPathEdit: true });
+                editSketch(at, docNow.current, { enterPathEdit: syncedSweeps.kind !== 'section' });
               },
             },
           });
@@ -849,7 +865,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!commit(next)) return; const committed = docNow.current; setSketch(null);
     setSelection(nextSelection);
     options?.onFinished?.({ empty: false, nextDoc: committed, sketchIndex, nextSelection });
-  }, [sketch, doc, marker, commit, engine, setSketch, acceptanceScope]);
+  }, [sketch, doc, marker, commit, engine, setSketch, acceptanceScope, onFinishEmbeddedSweep]);
 
   const extrudeSelectedEdges = useCallback((
     kind: SketchEdgeExtrudeKind,
