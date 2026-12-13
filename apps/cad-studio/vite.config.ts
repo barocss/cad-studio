@@ -303,6 +303,19 @@ const sharedEngineWorkerPlugin: Plugin = {
     );
     return replaced === code ? null : { code: replaced, map: null };
   },
+  // Vite shares `__vitePreload` across main & `engine-worker` chunks; guard DOM `<link>` preloading
+  // so dynamic `import()` inside the Web Worker (e.g. Drawing projection) never throws `document is not defined` (#169).
+  generateBundle(_options, bundle) {
+    for (const output of Object.values(bundle)) {
+      if (output.type !== 'chunk' || !output.code.includes('getElementsByTagName') || !output.code.includes('modulepreload')) {
+        continue;
+      }
+      output.code = output.code.replace(
+        /if\s*\(\s*([A-Za-z_$][\w$]*)\s*&&\s*\1\.length\s*>\s*0\s*\)\s*\{\s*(let|const|var)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.getElementsByTagName\(/g,
+        'if(typeof document!=="undefined"&&$1&&$1.length>0){$2 $3=document.getElementsByTagName(',
+      );
+    }
+  },
 };
 
 function collectDistPrecacheUrls(distDir: string): string[] {
@@ -354,10 +367,12 @@ export default defineConfig({
     chunkSizeWarningLimit: 1200,
     modulePreload: {
       polyfill: true,
-      resolveDependencies: (_filename, deps, { hostType }) => (
+      resolveDependencies: (filename, deps, { hostType }) => (
         hostType === 'html'
           ? deps.filter(dep => EAGER_PRELOAD_ALLOWLIST.test(dep))
-          : deps
+          : filename.includes('engine-worker')
+            ? []
+            : deps
       ),
     },
     rolldownOptions: {

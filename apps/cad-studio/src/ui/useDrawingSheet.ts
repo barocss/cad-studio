@@ -132,7 +132,24 @@ export function useDrawingSheet(active: boolean, { engine, doc: sourceDoc, bodie
       const r = reply.result;
       setBusy(false);
       setEmpty(!r.ok && !!r.empty);
-      if (r.ok) { setProjected({ views: r.views, side, model, inputKey: projectionKey, engine }); setCutsMade(r.sections ?? null); setError(null); } else { setProjected(null); setCutsMade(null); setError(r.error); }
+      if (r.ok) { setProjected({ views: r.views, side, model, inputKey: projectionKey, engine }); setCutsMade(r.sections ?? null); setError(null); } else {
+        setProjected(null);
+        setCutsMade(null);
+        const rawErr: unknown = r.error;
+        const text =
+          typeof rawErr === 'string'
+            ? rawErr
+            : rawErr && typeof rawErr === 'object'
+              ? [
+                  (rawErr as Record<string, unknown>).title,
+                  (rawErr as Record<string, unknown>).hint,
+                  (rawErr as Record<string, unknown>).detail,
+                ]
+                  .filter((p): p is string => typeof p === 'string' && p.length > 0)
+                  .join(': ') || 'Drawing projection failed.'
+              : String(rawErr ?? 'Drawing projection failed.');
+        setError(text);
+      }
     });
     return () => lanes.cancel('drawing');
   }, [active, engine, model, scoped.error, settings.tangent, cutKey, settings.orientation, madeOnly, projectionKey]);

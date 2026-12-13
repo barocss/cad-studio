@@ -18,9 +18,25 @@ interface StudioNoticeStackProps {
   children: ReactNode;
 }
 
+function coerceNoticeText(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (value == null) return '';
+  if (value instanceof Error) return value.message;
+  if (typeof value === 'object') {
+    const rec = value as Record<string, unknown>;
+    const parts = [rec.title, rec.hint, rec.detail]
+      .filter((p): p is string => typeof p === 'string' && p.trim().length > 0);
+    if (parts.length > 0) return parts.join(' — ');
+  }
+  return String(value);
+}
+
 export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRecovery, dismissNotice, onConvertMeshToCad, children }: StudioNoticeStackProps) {
   const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
   const waveADiag = parseWaveADiagnosticSummary(notice);
+  const safeTitle = notice ? coerceNoticeText(notice.title) : '';
+  const safeHint = notice ? coerceNoticeText(notice.hint) : '';
+  const safeDetail = notice ? coerceNoticeText(notice.detail) : '';
   return <div className="toast-stack">
     {recovery && <div className="toast card recovery" role="dialog" aria-label="Recover unsaved work">
       <Icon name="history" className="accent" />
@@ -37,8 +53,8 @@ export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRe
     {notice && <div className="toast card" role="alert">
       <Icon name="info" className="accent" />
       <div>
-        <div className="toast-title">{notice.title}</div>
-        <div className="toast-hint">{notice.hint}</div>
+        <div className="toast-title">{safeTitle}</div>
+        <div className="toast-hint">{safeHint}</div>
         {waveADiag && (
           <div className="mt-1 flex flex-col gap-0.5" data-wave-a-diagnostic={waveADiag.code}>
             <Badge variant="secondary" className="w-fit font-mono text-[9.5px]">
@@ -47,7 +63,7 @@ export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRe
             <span className="text-[11px] text-muted-foreground">{waveADiag.actionHint}</span>
           </div>
         )}
-        {notice.detail && (
+        {safeDetail && (
           <Collapsible>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="xs" className="mt-1 h-5 px-1 text-[10.5px] text-muted-foreground">
@@ -55,7 +71,7 @@ export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRe
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <code className="mt-1 block break-all text-[10.5px]">{notice.detail}</code>
+              <code className="mt-1 block break-all text-[10.5px]">{safeDetail}</code>
             </CollapsibleContent>
           </Collapsible>
         )}
