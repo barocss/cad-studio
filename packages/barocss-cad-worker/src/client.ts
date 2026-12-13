@@ -194,7 +194,11 @@ export class EngineClient {
   }
 
   private refusal(error: FriendlyError = { title: 'Stopped', hint: 'The computation was stopped.', detail: '' }) {
-    return { result: { ok: false as const, revision: 0, error, wallTime: 0 }, step: { error: 'cancelled' }, drawing: { ok: false, error }, bytes: null, error: 'stopped', why: 'stopped', cancelledEvaluation: this.latestEval };
+    const drawingError =
+      typeof error === 'string'
+        ? error
+        : [error.title, error.hint, error.detail].filter(Boolean).join(': ') || 'Stopped';
+    return { result: { ok: false as const, revision: 0, error, wallTime: 0 }, step: { error: 'cancelled' }, drawing: { ok: false as const, error: drawingError }, bytes: null, error: 'stopped', why: 'stopped', cancelledEvaluation: this.latestEval };
   }
 
   private cleanupRequestMeta(id: number): void {
