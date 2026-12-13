@@ -1,11 +1,21 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ComponentType, type LazyExoticComponent } from 'react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, FlaskConical, Search, X } from 'lucide-react';
+import type { LazyViewSpec } from '@barocss/cad/plugin';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { PanelCard } from '@/components/ui/panel';
+import {
+  getStudioPluginChannels,
+  setStudioPluginChannels,
+  studioPluginHostV3,
+  subscribeStudioPluginHostV3,
+  type StudioLabViewComponentProps,
+  type StudioLabViewModule,
+} from '../plugins/studioPluginHostV3';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   filterVerificationLabs,
   getVerificationLabIndexInCategory,
@@ -28,190 +38,18 @@ export {
   type VerificationLabId,
 };
 
-// Domain & Plant Labs
-const AssemblyKinematicsLabPanel = lazy(() =>
-  import('./AssemblyKinematicsLabPanel').then(m => ({ default: m.AssemblyKinematicsLabPanel })),
-);
-const AssociativeDrawingLabPanel = lazy(() =>
-  import('./AssociativeDrawingLabPanel').then(m => ({ default: m.AssociativeDrawingLabPanel })),
-);
-const DirectModelingLabPanel = lazy(() =>
-  import('./DirectModelingLabPanel').then(m => ({ default: m.DirectModelingLabPanel })),
-);
-const SheetMetalNestingLabPanel = lazy(() =>
-  import('./SheetMetalNestingLabPanel').then(m => ({ default: m.SheetMetalNestingLabPanel })),
-);
-const AdditiveTpmsSimpLabPanel = lazy(() =>
-  import('./AdditiveTpmsSimpLabPanel').then(m => ({ default: m.AdditiveTpmsSimpLabPanel })),
-);
-const EcadMcadHarnessLabPanel = lazy(() =>
-  import('./EcadMcadHarnessLabPanel').then(m => ({ default: m.EcadMcadHarnessLabPanel })),
-);
-const RoboticsUrdfIkLabPanel = lazy(() =>
-  import('./RoboticsUrdfIkLabPanel').then(m => ({ default: m.RoboticsUrdfIkLabPanel })),
-);
-const ReverseEngineeringLabPanel = lazy(() =>
-  import('./ReverseEngineeringLabPanel').then(m => ({ default: m.ReverseEngineeringLabPanel })),
-);
-const MoldDesignLabPanel = lazy(() =>
-  import('./MoldDesignLabPanel').then(m => ({ default: m.MoldDesignLabPanel })),
-);
-const ToleranceStackUpLabPanel = lazy(() =>
-  import('./ToleranceStackUpLabPanel').then(m => ({ default: m.ToleranceStackUpLabPanel })),
-);
-const PipingHvacLabPanel = lazy(() =>
-  import('./PipingHvacLabPanel').then(m => ({ default: m.PipingHvacLabPanel })),
-);
-const OpenCadScriptingLabPanel = lazy(() =>
-  import('./OpenCadScriptingLabPanel').then(m => ({ default: m.OpenCadScriptingLabPanel })),
-);
-const CompositePlyDrapingLabPanel = lazy(() =>
-  import('./CompositePlyDrapingLabPanel').then(m => ({ default: m.CompositePlyDrapingLabPanel })),
-);
-const BimErgoTwinLabPanel = lazy(() =>
-  import('./BimErgoTwinLabPanel').then(m => ({ default: m.BimErgoTwinLabPanel })),
-);
+const LAZY_VIEW_CACHE = new Map<string, LazyExoticComponent<ComponentType<StudioLabViewComponentProps>>>();
 
-// Simulation & CAE Labs
-const StructuralFeaLabPanel = lazy(() =>
-  import('./StructuralFeaLabPanel').then(m => ({ default: m.StructuralFeaLabPanel })),
-);
-const FemSolidValidationPanel = lazy(() =>
-  import('./FemSolidValidationPanel').then(m => ({ default: m.FemSolidValidationPanel })),
-);
-const AssemblyPreviewScalingPanel = lazy(() =>
-  import('./AssemblyPreviewScalingPanel').then(m => ({ default: m.AssemblyPreviewScalingPanel })),
-);
-const GpuEngineShowcaseLabPanel = lazy(() =>
-  import('./GpuEngineShowcaseLabPanel').then(m => ({ default: m.GpuEngineShowcaseLabPanel })),
-);
-const BehavioralModelingLabPanel = lazy(() =>
-  import('./BehavioralModelingLabPanel').then(m => ({ default: m.BehavioralModelingLabPanel })),
-);
-const EngineeringCalculatorsLabPanel = lazy(() =>
-  import('./EngineeringCalculatorsLabPanel').then(m => ({ default: m.EngineeringCalculatorsLabPanel })),
-);
-const SpaceFrameDsmLabPanel = lazy(() =>
-  import('./SpaceFrameDsmLabPanel').then(m => ({ default: m.SpaceFrameDsmLabPanel })),
-);
-const ShrinkFitVesselLabPanel = lazy(() =>
-  import('./ShrinkFitVesselLabPanel').then(m => ({ default: m.ShrinkFitVesselLabPanel })),
-);
-const BatteryHxThermalLabPanel = lazy(() =>
-  import('./BatteryHxThermalLabPanel').then(m => ({ default: m.BatteryHxThermalLabPanel })),
-);
-const RotorVibrationLabPanel = lazy(() =>
-  import('./RotorVibrationLabPanel').then(m => ({ default: m.RotorVibrationLabPanel })),
-);
-const AeroAcousticsLabPanel = lazy(() =>
-  import('./AeroAcousticsLabPanel').then(m => ({ default: m.AeroAcousticsLabPanel })),
-);
-const ContactSpringsLabPanel = lazy(() =>
-  import('./ContactSpringsLabPanel').then(m => ({ default: m.ContactSpringsLabPanel })),
-);
-const OpticsPhotonicsLabPanel = lazy(() =>
-  import('./OpticsPhotonicsLabPanel').then(m => ({ default: m.OpticsPhotonicsLabPanel })),
-);
-const PrecisionDrivesLabPanel = lazy(() =>
-  import('./PrecisionDrivesLabPanel').then(m => ({ default: m.PrecisionDrivesLabPanel })),
-);
-const PowerVacuumLabPanel = lazy(() =>
-  import('./PowerVacuumLabPanel').then(m => ({ default: m.PowerVacuumLabPanel })),
-);
-const ThermalUltrasonicLabPanel = lazy(() =>
-  import('./ThermalUltrasonicLabPanel').then(m => ({ default: m.ThermalUltrasonicLabPanel })),
-);
-const FluidHvacLabPanel = lazy(() =>
-  import('./FluidHvacLabPanel').then(m => ({ default: m.FluidHvacLabPanel })),
-);
-const BrakesClutchesLabPanel = lazy(() =>
-  import('./BrakesClutchesLabPanel').then(m => ({ default: m.BrakesClutchesLabPanel })),
-);
-const MagneticPiezoLabPanel = lazy(() =>
-  import('./MagneticPiezoLabPanel').then(m => ({ default: m.MagneticPiezoLabPanel })),
-);
-const LinkagesHoistsLabPanel = lazy(() =>
-  import('./LinkagesHoistsLabPanel').then(m => ({ default: m.LinkagesHoistsLabPanel })),
-);
-const SteelVivLabPanel = lazy(() =>
-  import('./SteelVivLabPanel').then(m => ({ default: m.SteelVivLabPanel })),
-);
-const MountsSealsLabPanel = lazy(() =>
-  import('./MountsSealsLabPanel').then(m => ({ default: m.MountsSealsLabPanel })),
-);
-const GirdersCfsLabPanel = lazy(() =>
-  import('./GirdersCfsLabPanel').then(m => ({ default: m.GirdersCfsLabPanel })),
-);
-
-// AI & Agents Labs
-const AiCopilotLabPanel = lazy(() =>
-  import('./AiCopilotLabPanel').then(m => ({ default: m.AiCopilotLabPanel })),
-);
-const MultiplayerCollabLabPanel = lazy(() =>
-  import('./MultiplayerCollabLabPanel').then(m => ({ default: m.MultiplayerCollabLabPanel })),
-);
-const LocalVisualReviewPanel = lazy(() =>
-  import('./LocalVisualReviewPanel').then(m => ({ default: m.LocalVisualReviewPanel })),
-);
-const WebMcpPolicyPanel = lazy(() =>
-  import('./WebMcpPolicyPanel').then(m => ({ default: m.WebMcpPolicyPanel })),
-);
-const MultiAgentDeliveryPanel = lazy(() =>
-  import('./MultiAgentDeliveryPanel').then(m => ({ default: m.MultiAgentDeliveryPanel })),
-);
-const AgentBenchmarkPanel = lazy(() =>
-  import('./AgentBenchmarkPanel').then(m => ({ default: m.AgentBenchmarkPanel })),
-);
-
-// Kernel & Geometry Qualification Labs
-const NativePointTangentPanel = lazy(() =>
-  import('./NativePointTangentPanel').then(m => ({ default: m.NativePointTangentPanel })),
-);
-const BooleanContactPanel = lazy(() =>
-  import('./BooleanContactPanel').then(m => ({ default: m.BooleanContactPanel })),
-);
-const NurbsSurfaceJoinPanel = lazy(() =>
-  import('./NurbsSurfaceJoinPanel').then(m => ({ default: m.NurbsSurfaceJoinPanel })),
-);
-const DirectManipulationPanel = lazy(() =>
-  import('./DirectManipulationPanel').then(m => ({ default: m.DirectManipulationPanel })),
-);
-const ExactThickenPanel = lazy(() =>
-  import('./ExactThickenPanel').then(m => ({ default: m.ExactThickenPanel })),
-);
-const CertifiedPredicatesPanel = lazy(() =>
-  import('./CertifiedPredicatesPanel').then(m => ({ default: m.CertifiedPredicatesPanel })),
-);
-const NonManifoldBooleanPanel = lazy(() =>
-  import('./NonManifoldBooleanPanel').then(m => ({ default: m.NonManifoldBooleanPanel })),
-);
-const KernelThroughputPanel = lazy(() =>
-  import('./KernelThroughputPanel').then(m => ({ default: m.KernelThroughputPanel })),
-);
-const ProfileSimilarityPanel = lazy(() =>
-  import('./ProfileSimilarityPanel').then(m => ({ default: m.ProfileSimilarityPanel })),
-);
-const SmoothScrewPanel = lazy(() =>
-  import('./SmoothScrewPanel').then(m => ({ default: m.SmoothScrewPanel })),
-);
-const StepNamedUcsPanel = lazy(() =>
-  import('./StepNamedUcsPanel').then(m => ({ default: m.StepNamedUcsPanel })),
-);
-const StepHealingDiagnosticsPanel = lazy(() =>
-  import('./StepHealingDiagnosticsPanel').then(m => ({ default: m.StepHealingDiagnosticsPanel })),
-);
-const RigidBlockPanel = lazy(() =>
-  import('./RigidBlockPanel').then(m => ({ default: m.RigidBlockPanel })),
-);
-const FitCouponPanel = lazy(() =>
-  import('./FitCouponPanel').then(m => ({ default: m.FitCouponPanel })),
-);
-const HingeCablePanel = lazy(() =>
-  import('./HingeCablePanel').then(m => ({ default: m.HingeCablePanel })),
-);
-const BatchFastenerPanel = lazy(() =>
-  import('./BatchFastenerPanel').then(m => ({ default: m.BatchFastenerPanel })),
-);
+function getLazyLabComponent(
+  spec: LazyViewSpec,
+): LazyExoticComponent<ComponentType<StudioLabViewComponentProps>> {
+  let cached = LAZY_VIEW_CACHE.get(spec.id);
+  if (!cached) {
+    cached = lazy(() => spec.load() as Promise<StudioLabViewModule>);
+    LAZY_VIEW_CACHE.set(spec.id, cached);
+  }
+  return cached;
+}
 
 export interface VerificationLabsDrawerProps {
   doc: StudioDoc;
@@ -220,20 +58,40 @@ export interface VerificationLabsDrawerProps {
 }
 
 /**
- * Collapsible, categorized Verification Labs drawer with a compact Searchable Combobox Select:
- * keeps all QA/qualification workbenches, fixture loaders, and benchmarks completely out of
- * the default Design inspector and renders at most one active workbench at a time.
+ * Unified `CadPluginV3`-backed Verification Labs Drawer (#184 Wave 3 S2):
+ * Resolves all 59 CAE, FEA, Manufacturing, AI, and Kernel qualification views dynamically from
+ * `studioPluginHostV3.listViews('inspector')` (`channel: 'lab'`), keeping cold-boot at 0 KB of Labs.
  */
 export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: VerificationLabsDrawerProps) {
+  const t = useStudioT();
   const [open, setOpen] = useState(defaultOpen);
   const [category, setCategory] = useState<VerificationLabCategoryId>('domain');
   const [activeLab, setActiveLab] = useState<VerificationLabId>('assembly-kinematics');
   const [comboOpen, setComboOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [hostTick, setHostTick] = useState(0);
 
   const comboRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => subscribeStudioPluginHostV3(() => setHostTick(v => v + 1)), []);
+
+  const enabledInspectorViews = useMemo(() => {
+    void hostTick;
+    return studioPluginHostV3.listViews('inspector');
+  }, [hostTick]);
+
+  const viewMap = useMemo(() => {
+    const map = new Map<string, LazyViewSpec>();
+    for (const v of enabledInspectorViews) map.set(v.id, v);
+    return map;
+  }, [enabledInspectorViews]);
+
+  const labChannelEnabled = useMemo(() => {
+    void hostTick;
+    return studioPluginHostV3.isChannelEnabled('lab');
+  }, [hostTick]);
 
   const activeEntry = useMemo(
     () => VERIFICATION_LAB_ENTRIES.find(e => e.id === activeLab) ?? VERIFICATION_LAB_ENTRIES[0],
@@ -305,6 +163,12 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
     }
   };
 
+  const activeViewSpec = viewMap.get(activeLab) ?? null;
+  const ActiveLabComponent = activeViewSpec ? getLazyLabComponent(activeViewSpec) : null;
+  const effectiveCommit = activeLab === 'step-named-ucs'
+    ? (next: StudioDoc) => onCommit(next, false)
+    : onCommit;
+
   return (
     <div
       className={
@@ -315,9 +179,16 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
             : 'block mt-2 border-t border-[var(--line-soft)] px-3 py-2'
       }
       data-verification-labs-drawer="true"
+      data-plugin-v3-views={enabledInspectorViews.length}
     >
-      <div className="block-title flex items-center justify-between gap-1.5 text-[11px] font-semibold tracking-[0.05em] text-muted-foreground">
-        <span>VERIFICATION LABS · {VERIFICATION_LAB_ENTRIES.length}</span>
+      <div className="block-title flex items-center justify-between gap-1.5 text-[12px] font-semibold tracking-[0.04em] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <FlaskConical className="size-3.5 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
+          <span>VERIFICATION LABS · {enabledInspectorViews.length}</span>
+          <Badge variant="outline" className="h-4 px-1 font-mono text-[10px]">
+            SPI v3
+          </Badge>
+        </span>
         {!defaultOpen && (
           <Button
             type="button"
@@ -326,12 +197,30 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
             data-verification-labs-toggle="true"
             onClick={() => setOpen(v => !v)}
           >
-            {open ? 'Hide Labs' : `Open (${VERIFICATION_LAB_ENTRIES.length})`}
+            {open ? 'Hide Labs' : `Open (${enabledInspectorViews.length})`}
           </Button>
         )}
       </div>
 
-      {open && (
+      {open && !labChannelEnabled && (
+        <PanelCard variant="inset" className="mt-2 flex flex-col gap-2 p-3" data-lab-channel-disabled="true">
+          <p className="m-0 text-[12.5px] leading-snug text-muted-foreground">
+            {t('pluginLab.labChannelDisabledHint')}
+          </p>
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="self-start border border-primary/60 text-[12px] font-medium text-foreground"
+            data-enable-lab-channel-btn="true"
+            onClick={() => setStudioPluginChannels([...getStudioPluginChannels(), 'lab'])}
+          >
+            {t('pluginLab.enableLabChannelBtn')}
+          </Button>
+        </PanelCard>
+      )}
+
+      {open && labChannelEnabled && (
         <div className="mt-2 flex flex-col gap-2">
           {/* Category Rail (4-group quick filter) */}
           <DockTabs aria-label="Verification Lab Categories">
@@ -340,7 +229,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                 key={cat.id}
                 active={category === cat.id}
                 cadTabId={`lab-cat-${cat.id}`}
-                className="px-1 text-[11px]"
+                className="px-1 text-[12px]"
                 onClick={() => selectCategory(cat.id)}
               >
                 {cat.label}
@@ -361,14 +250,14 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                 aria-controls="verification-labs-listbox"
                 data-lab-combobox-trigger="true"
                 onClick={() => setComboOpen(v => !v)}
-                className="h-7 min-w-0 flex-1 justify-between gap-1.5 px-2 text-left text-[11.5px] font-medium"
+                className="h-7 min-w-0 flex-1 justify-between gap-1.5 px-2 text-left text-[12px] font-medium"
               >
                 <span className="flex min-w-0 items-center gap-1.5">
                   <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                   <span className="truncate">{activeEntry.label}</span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1">
-                  <span className="font-mono text-[10px] text-muted-foreground">
+                  <span className="font-mono text-[11px] text-muted-foreground">
                     {position.index}/{position.total}
                   </span>
                   <ChevronDown
@@ -418,7 +307,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                     placeholder={`Search all ${VERIFICATION_LAB_ENTRIES.length} labs…`}
                     aria-label="Search verification labs"
                     data-lab-combobox-search="true"
-                    className="h-6 border-0 bg-transparent px-1 text-[11.5px] shadow-none focus-visible:ring-0"
+                    className="h-6 border-0 bg-transparent px-1 text-[12px] shadow-none focus-visible:ring-0"
                   />
                   {searchQuery && (
                     <Button
@@ -437,13 +326,13 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                   )}
                 </div>
 
-                <div className="flex items-center justify-between border-b border-[var(--line-soft)] bg-muted/20 px-2 py-1 text-[10px] text-muted-foreground">
+                <div className="flex items-center justify-between border-b border-[var(--line-soft)] bg-muted/20 px-2 py-1 text-[11px] text-muted-foreground">
                   <span>
                     {filtered.isGlobalSearch
                       ? `All ${VERIFICATION_LAB_ENTRIES.length} labs · ${filtered.entries.length} match${filtered.entries.length === 1 ? '' : 'es'}`
                       : `${VERIFICATION_LAB_CATEGORY_LABELS[category]} (${filtered.entries.length}) · type to search all`}
                   </span>
-                  <span className="font-mono text-[9.5px]">↑↓ ↵</span>
+                  <span className="font-mono text-[10px]">↑↓ ↵</span>
                 </div>
 
                 <div
@@ -453,7 +342,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                   className="max-h-64 overflow-y-auto p-1"
                 >
                   {filtered.entries.length === 0 ? (
-                    <div className="px-2 py-4 text-center text-[11px] text-muted-foreground">
+                    <div className="px-2 py-4 text-center text-[12px] text-muted-foreground">
                       No labs match &ldquo;{searchQuery.trim()}&rdquo;
                     </div>
                   ) : (
@@ -471,11 +360,11 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                           data-lab-option={entry.id}
                           onMouseEnter={() => setHighlightIdx(idx)}
                           onClick={() => pickLab(entry)}
-                          className={`h-7 w-full justify-between gap-1.5 rounded px-2 text-left text-[11px] font-normal ${
+                          className={`h-7 w-full justify-between gap-1.5 rounded px-2 text-left text-[12px] font-normal ${
                             selected
                               ? 'bg-primary/15 font-medium text-foreground'
                               : highlighted
-                                ? 'bg-accent text-accent-foreground'
+                                ? 'bg-muted/50 text-foreground'
                                 : 'text-foreground/90'
                           }`}
                         >
@@ -486,7 +375,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                             <span className="truncate">{entry.label}</span>
                           </span>
                           {filtered.isGlobalSearch && (
-                            <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-[9px]">
+                            <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-[10px]">
                               {VERIFICATION_LAB_CATEGORY_LABELS[entry.category]}
                             </Badge>
                           )}
@@ -499,125 +388,18 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
             )}
           </div>
 
-          {/* Single Active Lab Card with clean card boundary & wrap-safe status strings */}
+          {/* Single Active Lab View loaded lazily via CadPluginHostV3 */}
           <PanelCard
             variant="inset"
             data-active-verification-lab={activeLab}
             className="break-words"
           >
             <Suspense fallback={<div className="muted small">Loading lab…</div>}>
-              {activeLab === 'assembly-kinematics' && <AssemblyKinematicsLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'associative-drawing' && <AssociativeDrawingLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'direct-modeling' && <DirectModelingLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'sheet-metal-nesting' && <SheetMetalNestingLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'additive-tpms-simp' && <AdditiveTpmsSimpLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'ecad-mcad-harness' && <EcadMcadHarnessLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'robotics-urdf-ik' && <RoboticsUrdfIkLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'reverse-engineering' && <ReverseEngineeringLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'mold-design' && <MoldDesignLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'tolerance-stackup' && <ToleranceStackUpLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'piping-hvac' && <PipingHvacLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'open-cad-scripting' && <OpenCadScriptingLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'composite-ply-draping' && (
-                <CompositePlyDrapingLabPanel doc={doc} onCommit={onCommit} />
+              {ActiveLabComponent ? (
+                <ActiveLabComponent doc={doc} onCommit={effectiveCommit} />
+              ) : (
+                <div className="muted small">Lab view unavailable in current plugin channel.</div>
               )}
-              {activeLab === 'bim-ergo-twin' && (
-                <BimErgoTwinLabPanel doc={doc} onCommit={onCommit} />
-              )}
-
-              {activeLab === 'structural-fea' && <StructuralFeaLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'fem-solid-validation' && <FemSolidValidationPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'assembly-preview-scaling' && (
-                <AssemblyPreviewScalingPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'gpu-physics-xr' && (
-                <GpuEngineShowcaseLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'behavioral-modeling' && (
-                <BehavioralModelingLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'engineering-calculators' && (
-                <EngineeringCalculatorsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'space-frame-dsm' && (
-                <SpaceFrameDsmLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'shrink-fit-vessel' && (
-                <ShrinkFitVesselLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'battery-hx-thermal' && (
-                <BatteryHxThermalLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'rotor-vibration' && (
-                <RotorVibrationLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'aero-acoustics' && (
-                <AeroAcousticsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'contact-springs' && (
-                <ContactSpringsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'optics-photonics' && (
-                <OpticsPhotonicsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'precision-drives' && (
-                <PrecisionDrivesLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'power-vacuum' && (
-                <PowerVacuumLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'thermal-ultrasonic' && (
-                <ThermalUltrasonicLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'fluid-hvac' && (
-                <FluidHvacLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'brakes-clutches' && (
-                <BrakesClutchesLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'magnetic-piezo' && (
-                <MagneticPiezoLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'linkages-hoists' && (
-                <LinkagesHoistsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'steel-viv' && (
-                <SteelVivLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'mounts-seals' && (
-                <MountsSealsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'girders-cfs' && (
-                <GirdersCfsLabPanel doc={doc} onCommit={onCommit} />
-              )}
-
-              {activeLab === 'ai-copilot' && <AiCopilotLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'multiplayer-collab' && <MultiplayerCollabLabPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'local-visual-review' && <LocalVisualReviewPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'webmcp-policy' && <WebMcpPolicyPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'multi-agent-delivery' && <MultiAgentDeliveryPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'agent-benchmark' && <AgentBenchmarkPanel doc={doc} onCommit={onCommit} />}
-
-              {activeLab === 'native-point-tangent' && <NativePointTangentPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'boolean-contact' && <BooleanContactPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'nurbs-surface-join' && <NurbsSurfaceJoinPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'direct-manipulation' && <DirectManipulationPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'exact-thicken' && <ExactThickenPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'certified-predicates' && <CertifiedPredicatesPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'non-manifold-boolean' && <NonManifoldBooleanPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'kernel-throughput' && <KernelThroughputPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'profile-similarity' && <ProfileSimilarityPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'smooth-screw' && <SmoothScrewPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'step-named-ucs' && (
-                <StepNamedUcsPanel doc={doc} onCommit={next => onCommit(next, false)} />
-              )}
-              {activeLab === 'step-healing' && (
-                <StepHealingDiagnosticsPanel doc={doc} onCommit={onCommit} />
-              )}
-              {activeLab === 'rigid-block' && <RigidBlockPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'fit-coupon' && <FitCouponPanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'hinge-cable' && <HingeCablePanel doc={doc} onCommit={onCommit} />}
-              {activeLab === 'batch-fastener' && <BatchFastenerPanel doc={doc} onCommit={onCommit} />}
             </Suspense>
           </PanelCard>
         </div>
