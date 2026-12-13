@@ -508,7 +508,14 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   }, [props.assembleMateConnectors, props.sketch]);
   // While the camera moves (orbit, pan, zoom), frames leave out ambient occlusion; 180 ms after the last
   // move a full frame is drawn with it, the same as before. (One function, kept for the component's life.)
-  const settle = useRef(0), animating = useRef(false), requestRef = useRef<() => void>(() => undefined);
+  const settle = useRef(0), animating = useRef(false), gizmoInteracting = useRef(false), requestRef = useRef<() => void>(() => undefined);
+  const setGizmoInteracting = (active: boolean) => {
+    if (gizmoInteracting.current === active) return;
+    gizmoInteracting.current = active;
+    if (renderer.current) {
+      renderer.current.interacting = active || animating.current;
+    }
+  };
   const moving = useRef(() => {
     ++turning.current;
     propsRef.current.onUserCameraInteract?.();
@@ -614,8 +621,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       isolatedBodies: displayModeScope(p) ? undefined : p.isolatedBodies,
       isolationContextMode: p.isolationContextMode,
       peekTarget: soPeek,
-      hoverFace: p.modelUnavailable ? null : so && !so.hidden && so.kind === 'face' && so.bodyIndex !== undefined && so.faceIndex !== undefined ? { body: so.bodyIndex, face: so.faceIndex } : hover.current.face,
-      hoverEdge: p.modelUnavailable ? null : so && !so.hidden && so.kind === 'edge' && so.bodyIndex !== undefined && so.edgeIndex !== undefined ? { body: so.bodyIndex, edge: so.edgeIndex } : hover.current.edge,
+      hoverFace: p.modelUnavailable || gizmoInteracting.current ? null : so && !so.hidden && so.kind === 'face' && so.bodyIndex !== undefined && so.faceIndex !== undefined ? { body: so.bodyIndex, face: so.faceIndex } : hover.current.face,
+      hoverEdge: p.modelUnavailable || gizmoInteracting.current ? null : so && !so.hidden && so.kind === 'edge' && so.bodyIndex !== undefined && so.edgeIndex !== undefined ? { body: so.bodyIndex, edge: so.edgeIndex } : hover.current.edge,
       selectedFaces: p.selection.faces, selectedEdges: renderedEdgeSelection(), selectedBodies: p.selection.bodies,
       // (Both renderers draw a dragged body by its matrix, its turn too — G16 for WebGL2; the offsets keep its move.)
       offsets: offsetsOf(p),
@@ -881,7 +888,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const pmiGpuCommit = useRef<PmiGpuCommit | null>(null);
   const input = useViewportPointerInput({
     canvas, camera, propsRef,
-    rendering: { renderer, rendererBodies, rendererInstances, syncDisplayedBodies, syncDirect, isBandRail: hit => !!bandRail(hit), selectBandRail, request, requestRef, moving, viewState, hover,
+    rendering: { renderer, rendererBodies, rendererInstances, syncDisplayedBodies, syncDirect, isBandRail: hit => !!bandRail(hit), selectBandRail, request, requestRef, moving, setGizmoInteracting, viewState, hover,
       pmiTextBounds: () => {
         const r = renderer.current, c = canvas.current, items = propsRef.current.annotations;
         if (r?.setOverlayLabels) {

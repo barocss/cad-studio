@@ -1,4 +1,4 @@
-import { HUD_BUSY_HOLD_MS, holdHudPreview, type HudPreview, type HudPreviewHold } from '../app/hudPreviewHold';
+import { HUD_BUSY_HOLD_MS, HUD_DRAG_BUSY_HOLD_MS, holdHudPreview, type HudPreview, type HudPreviewHold } from '../app/hudPreviewHold';
 import type { Active } from '../app/commandState';
 import { createValueStore, type ValueStore } from './valueStore';
 
@@ -40,12 +40,13 @@ export function heldPreviewOf(activeStore: ValueStore<Active | null>): ValueStor
   let timer: ReturnType<typeof setTimeout> | undefined;
   const sync = () => {
     const a = activeStore.get(), at = now();
-    const next = a ? holdHudPreview(held.get(), a.cmd, a.ctx, a.preview, heldOutsideHud || hoverUpdates.has(a), at, HUD_BUSY_HOLD_MS, a.preview === 'busy' ? undefined : a) : null;
+    const delay = heldOutsideHud ? HUD_DRAG_BUSY_HOLD_MS : HUD_BUSY_HOLD_MS;
+    const next = a ? holdHudPreview(held.get(), a.cmd, a.ctx, a.preview, heldOutsideHud || hoverUpdates.has(a), at, delay, a.preview === 'busy' ? undefined : a) : null;
     held.set(next);
     if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
     // (Still unanswered after the hold: show "evaluating…".)
     if (next && next.busySince !== null && next.shown !== 'busy')
-      timer = setTimeout(() => { timer = undefined; sync(); }, Math.max(0, HUD_BUSY_HOLD_MS - (now() - next.busySince)) + 1);
+      timer = setTimeout(() => { timer = undefined; sync(); }, Math.max(0, delay - (now() - next.busySince)) + 1);
   };
   sync();
   activeStore.subscribe(sync);
@@ -72,5 +73,13 @@ export function presentedActive(active: Active, hold: HudPreviewHold | null): Ac
   const preview = presentedPreview(active, hold);
   if (preview === active.preview) return active;
   const answer = heldAnswer(active, hold);
-  return { ...active, preview, error: preview === 'error' ? answer?.error ?? active.error : active.error };
+  return {
+    ...active,
+    preview,
+    error: preview === 'error' ? answer?.error ?? active.error : active.error,
+    extrudeResult: active.extrudeResult ?? (preview === 'ok' ? answer?.extrudeResult : undefined),
+    filletScope: active.filletScope ?? (preview === 'ok' ? answer?.filletScope : undefined),
+    chamferScope: active.chamferScope ?? (preview === 'ok' ? answer?.chamferScope : undefined),
+    flangeFlatWarning: active.flangeFlatWarning ?? (preview === 'ok' ? answer?.flangeFlatWarning : undefined),
+  };
 }

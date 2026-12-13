@@ -213,6 +213,7 @@ interface PointerInput {
     request(): void;
     requestRef: RefObject<() => void>;
     moving: RefObject<() => void>;
+    setGizmoInteracting?(active: boolean): void;
     viewState(): ViewState;
     hover: RefObject<ViewportHover>;
   };
@@ -328,7 +329,7 @@ function slotRadiusAt(a: readonly number[], b: readonly number[], point: readonl
 }
 
 export function useViewportPointerInput({ canvas, camera, propsRef, rendering, focus }: PointerInput) {
-  const { renderer, rendererBodies, rendererInstances, syncDisplayedBodies, syncDirect, bodiesForMeshPicking, isBandRail, selectBandRail, request, requestRef, moving, viewState, hover } = rendering;
+  const { renderer, rendererBodies, rendererInstances, syncDisplayedBodies, syncDirect, bodiesForMeshPicking, isBandRail, selectBandRail, request, requestRef, moving, setGizmoInteracting, viewState, hover } = rendering;
   const { focusPick, finishFocusPick } = focus;
   const sketch = propsRef.current.sketch;
 
@@ -733,6 +734,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const d = drag.current;
     if (d.mode !== 'gizmo' || (pointerId !== undefined && d.pointerId !== pointerId)) return;
     drag.current = { mode: null, x: 0, y: 0, moved: true };
+    setGizmoInteracting?.(false);
     if (d.pointerId !== undefined && canvas.current?.hasPointerCapture(d.pointerId)) canvas.current.releasePointerCapture(d.pointerId);
     requestRef.current();
     d.scalarDraft?.cancel();
@@ -1703,6 +1705,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         const current = d.hit?.kind === 'handle' ? propsRef.current.handles?.[d.hit.index] : null;
         if (current?.id !== d.shiftPickHandle.id || current.owner !== d.shiftPickHandle.owner) { cancelGizmo('lostpointercapture', e.pointerId); return; }
       }
+      if (hover.current.face || hover.current.edge || hover.current.vertex) {
+        hover.current = { face: null, edge: null };
+      }
+      setGizmoInteracting?.(true);
       gizmoDrag(x, y, e.shiftKey, false); d.moved = true; request(); return;
     }
     if (d.mode === 'tool') { propsRef.current.tool?.move(x, y, toolView(), e); d.moved = true; request(); return; }
@@ -1914,6 +1920,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return;
     }
     const shiftPick = d.mode === 'gizmo' && d.shiftPickHandle && !d.moved;
+    if (d.mode === 'gizmo') setGizmoInteracting?.(false);
     if (d.mode === 'gizmo' && !shiftPick) { gizmoDrag(x, y, e.shiftKey, true, d); request(); return; }
     if (shiftPick && Math.hypot(x - d.x, y - d.y) > 5) return;
     if (d.mode === 'tool') { propsRef.current.tool?.up(x, y, toolView(), e); request(); return; }

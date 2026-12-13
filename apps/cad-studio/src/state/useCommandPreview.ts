@@ -22,6 +22,7 @@ import { awaitingBandSurfaceSides, awaitingMirrorPlane, extrudeJoinContext, hist
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient } from '../engine/client';
+import { pointerHeldOutsideHud } from './heldPreview';
 import type { ValueStore } from './valueStore';
 interface CommandPreviewOptions {
   command: { activeStore: ValueStore<Active | null>; bearingRootCurrent: boolean };
@@ -140,7 +141,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       const refuseJoin = (title: string, hint: string) => {
         if (!ownsInputs()) return;
         previewFor.current = null;
-        setPreviewBodies(null);
+        if (!previewRun.current.next) setPreviewBodies(null);
         setActive(a => a && { ...a, preview: 'error', extrudeJoinReceipt: undefined, independentExtrudePreview: undefined, error: { title, hint, detail: '' } });
       };
       if (independent && !independent.ownsModel()) {
@@ -167,7 +168,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const current = activeStore.get();
           if (live && current?.cmd === cmd && current.values === values) {
             previewFor.current = null;
-            setPreviewBodies(null);
+            if (!previewRun.current.next) setPreviewBodies(null);
             setPreviewInstances?.(null);
             setPreviewProjectedCurves?.(null);
             setActive(a => a && a.cmd === cmd && a.values === values ? { ...a, preview: 'error', error: commandBuildFailure(cmd.id, e, ctx) } : a);
@@ -288,16 +289,18 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           setActive(a => {
             if (!a || a.cmd !== cmd || a.ctx !== ctx) return a;
             const ready = !rolled && JSON.stringify(a.values) === JSON.stringify(values);
+            const draggingNow = !ready && Boolean(handleDrag.current?.dragging || pointerHeldOutsideHud());
             return { ...a, preview: ready ? 'ok' : 'busy', error: undefined,
-              extrudeResult: ready && a.values === values ? extrudeResult : undefined,
+              extrudeResult: ready && a.values === values ? extrudeResult : draggingNow ? (extrudeResult ?? a.extrudeResult) : undefined,
               ...(joining && ready ? { extrudeJoinReceipt: joinReceipt } : {}),
               ...(independent && ready && a.values === values
                 ? { independentExtrudePreview: { receipt: joinReceipt, values, doc: candidate, bodies: result.bodies } }
                 : {}),
-              filletScope: ready && a.values === values ? filletScope : undefined,
-              chamferScope: ready && a.values === values ? chamferScope : undefined,
+              filletScope: ready && a.values === values ? filletScope : draggingNow ? (filletScope ?? a.filletScope) : undefined,
+              chamferScope: ready && a.values === values ? chamferScope : draggingNow ? (chamferScope ?? a.chamferScope) : undefined,
               flangeFlatWarning: ready && a.values === values && flangeFlat?.status === 'refused'
-                ? { ctx, values, reason: flangeFlat.reason } : undefined };
+                ? { ctx, values, reason: flangeFlat.reason }
+                : draggingNow ? a.flangeFlatWarning : undefined };
           });
         }
         else if (live && current?.cmd === cmd && current.ctx === ctx && current.values === values) {
@@ -307,8 +310,10 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
           const error = ownedFinish && cmd.id === 'fillet'
             ? closedPerimeterFilletFailure(finishError, ctx, candidate) ?? finishError
             : ownedFinish && cmd.id === 'shell' ? openingShellFailure(finishError, ctx, candidate) ?? finishError : finishError;
-          setPreviewBodies(null);
-          setPreviewProjectedCurves?.(null);
+          if (!previewRun.current.next) {
+            setPreviewBodies(null);
+            setPreviewProjectedCurves?.(null);
+          }
           const recovery = shown === candidate && result.revision === revision
             ? offsetCollapseFailure(cmd.id, ctx.doc, candidate, { ...error, failedFeature }) : undefined;
           const finalError = recovery ?? { ...error, failedFeature };
