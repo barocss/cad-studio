@@ -8,7 +8,7 @@ import { createViewportRecovery, type ViewportRecoveryNotice } from './viewportR
 // With render settings (the Render workspace) bodies take their appearances, and the lights, environment
 // and ground come from the settings instead of the theme's modelling look.
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
-import { ACCENT, BODY_HOVER_MIX, BODY_SELECTION_MIX, EDGE_OPACITY, FADED, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, ISOLATION_WIREFRAME_EDGE_OPACITY, PICKED_EDGE_WIDTH, SELECT_MIX, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeStateOf, faceStateOf, showsRearEdges } from './displayPolicy';
+import { ACCENT, BODY_HOVER_MIX, BODY_SELECTION_MIX, EDGE_OPACITY, FADED, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, ISOLATION_WIREFRAME_EDGE_OPACITY, PICKED_EDGE_WIDTH, SELECT_MIX, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
 import { clipBox, createViewer, invert, multiply, rotation, studioEnvironment, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
 import { MATCAP_SURFACE_SHADERS, TECHNICAL_GOOCH_SURFACE_SHADER, selectPartIsoHatch } from '@barocss/gpu';
 import { analysisKeyOf, overhang, surfaceAnalysisOptionsOf, type Analysis } from './analysis';
@@ -347,6 +347,7 @@ export class GpuRenderer implements ViewRenderer {
       for (const body of this.bodies) body.state = '';
       this.setState(this.view);
     }
+    if (this.instances.length) this.paintInstances();
     for (const direct of this.direct) if (direct.selected) {
       direct.mesh.material = direct.kind === 'surface'
         ? { color: this.theme.selection, roughness: 0.5, doubleSided: true }
@@ -886,7 +887,7 @@ export class GpuRenderer implements ViewRenderer {
   setState(view: ViewState): void {
     this.view = view;
     this.displayMode = this.resolveDisplayMode(view);
-    const mode = this.displayMode.effective, lineOnly = lineDisplayMode(mode);
+    const mode = this.displayMode.effective, lineOnly = lineDisplayMode(mode), hlrFill = !this.analysis && usesHlrOcclusionFill(mode);
     const isolationMode: IsolationContextMode = view.isolationContextMode ?? 'ghost';
     const contactBase = this.contactLinks.has(BASE);
     const peek = view.peekTarget;
@@ -910,7 +911,7 @@ export class GpuRenderer implements ViewRenderer {
       if (typeof b.state === 'object' && b.state !== null && sameBodyState(b.state, mode, faceState, edgeState, bodyColor, faces, ghost, isolated, hidden, bodyPick, contactBase, t, offset, customOpacity ?? 1, isolationMode, peeking)) return;
       b.state = captureBodyState(mode, faceState, edgeState, bodyColor, faces, ghost, isolated, hidden, bodyPick, contactBase, t, offset, customOpacity ?? 1, isolationMode, peeking);
       anyBodyChanged = true;
-      this.paint(b, faceState, bodyColor, faces, b.edges ? bodyState : 0);
+      this.paint(b, faceState, hlrFill ? this.theme.lineModeFill : bodyColor, hlrFill ? undefined : faces, hlrFill ? 0 : (b.edges ? bodyState : 0));
       // (Its cap as the CPU's section painted its cut face: selected, the body's own colour or the base mixed with the accent; G2b.)
       b.surface.capColor = mixColor(this.settings ? WHITE : bodyColor ?? this.theme.base, ACCENT, SELECT_MIX);
       this.updateBodyEdgeHighlights(b, edgeState);
@@ -927,14 +928,16 @@ export class GpuRenderer implements ViewRenderer {
       const modeShader = !this.analysis
         ? (mode === 'technical' ? TECHNICAL_GOOCH_SURFACE_SHADER : matCapPreset ? MATCAP_SURFACE_SHADERS[matCapPreset] : null)
         : null;
-      b.surface.material = modeShader
-        ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
-        : look
-          ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: this.shaderOf(look.shader), doubleSided: !!look.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: look.cutout ?? 0, ...finishOf(look, b.result.mesh.positions) }
-          : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, doubleSided: isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, null, b), alphaCutoff: 0, ...finishOf(null, null) };
+      b.surface.material = hlrFill
+        ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
+        : modeShader
+          ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
+          : look
+            ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: this.shaderOf(look.shader), doubleSided: !!look.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: look.cutout ?? 0, ...finishOf(look, b.result.mesh.positions) }
+            : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, doubleSided: isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, null, b), alphaCutoff: 0, ...finishOf(null, null) };
       // Keep the original pick opacity while x-ray changes only its appearance.
       b.surface.pickTransparent = fadeContext || ghost || baseOpacity < 1;
-      b.surface.material = { colorWrite: !lineOnly, opacity: peeking ? 0.42 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined) };
+      b.surface.material = { colorWrite: hlrFill || !lineOnly, opacity: peeking ? 0.42 : hlrFill ? 1 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined) };
       // (While the mould's halves show, picks reach only them, G6.)
       const halvesOn = !!this.mould?.halves.length;
       const pickable = isBodyPickable(view, bi, halvesOn);
@@ -985,7 +988,8 @@ export class GpuRenderer implements ViewRenderer {
       const hatch = this.hatchLines.get(bi);
       if (hatch) { hatch.transform = moved; hatch.visible = !hidden && !hideContext && !wireContext && !lineOnly; hatch.material = { opacity: bodyHatchOpacity(ghost, fadeContext) }; }
       const edgeStyle = { lineOver: mode === 'wireframe' || peeking || wireContext, lineDash: null, lineHidden: mode === 'hidden-lines-dashed' ? HIDDEN_LINE_SHARE : 0, lineHiddenDash: mode === 'hidden-lines-dashed' ? HIDDEN_DASH : null };
-      if (b.edges) { b.edges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : this.theme.edge, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.edges.pickable = pickable; b.edges.visible = peeking || (!hidden && !hideContext && (wireContext || bodyState > 0 || connBase || (this.settings ? this.settings.environment.edges : true))); }
+      const baseEdgeColor = edgeColorForDisplayMode(this.theme, mode, wireContext);
+      if (b.edges) { b.edges.material = { color: peeking || connBase ? ACCENT : bodyState === 2 ? this.theme.selection : bodyState === 1 ? this.theme.selectionHover : baseEdgeColor, lineWidth: peeking ? SELECTION_EDGE_WIDTH : bodyState === 2 ? SELECTION_EDGE_WIDTH : connBase ? 2.6 : bodyState === 1 ? 2.2 : lineOnly ? 1.45 : 1.2, opacity: peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, isolated, isolationMode), ...edgeStyle }; b.edges.pickable = pickable; b.edges.visible = peeking || (!hidden && !hideContext && (wireContext || bodyState > 0 || connBase || (this.settings ? this.settings.environment.edges : true))); }
       for (let i = 0; i < b.highlights.length; i++) { const highlight = b.highlights[i]; highlight.material = edgeStyle; highlight.visible = !hidden && !isolated; }
     });
     const nextIsolation = view.isolatedInstances?.length ? view.isolatedInstances : null;
@@ -1359,9 +1363,9 @@ export class GpuRenderer implements ViewRenderer {
       cache.set(surface, entry);
     }
     if (entry.line) place(entry.line, surface.transform);
-    const edge = this.theme.edge;
+    const edge = edgeColorForDisplayMode(this.theme, mode, false);
     if (entry.line && (entry.mode !== mode || entry.opacity !== opacity || entry.edgeR !== edge[0] || entry.edgeG !== edge[1] || entry.edgeB !== edge[2] || entry.clipped !== surface.clipped)) {
-      entry.line.material = { color: edge, opacity, lineWidth: mode === 'technical' ? 1.8 : 1.2, lineOver: mode === 'wireframe', lineHidden: mode === 'hidden-lines-dashed' ? HIDDEN_LINE_SHARE : 0, lineHiddenDash: mode === 'hidden-lines-dashed' ? HIDDEN_DASH : null };
+      entry.line.material = { color: edge, opacity, lineWidth: mode === 'technical' ? 1.8 : lineDisplayMode(mode) ? 1.45 : 1.2, lineOver: mode === 'wireframe', lineHidden: mode === 'hidden-lines-dashed' ? HIDDEN_LINE_SHARE : 0, lineHiddenDash: mode === 'hidden-lines-dashed' ? HIDDEN_DASH : null };
       entry.mode = mode;
       entry.opacity = opacity;
       entry.edgeR = edge[0];
@@ -1895,7 +1899,7 @@ export class GpuRenderer implements ViewRenderer {
   /** Instances' look: the modelling base, or their render appearance (by key inst:<id>). */
   private paintInstances(): void {
     const r = this.settings, env = r?.environment;
-    const mode = this.displayMode.effective, lineOnly = lineDisplayMode(mode);
+    const mode = this.displayMode.effective, lineOnly = lineDisplayMode(mode), hlrFill = !this.analysis && usesHlrOcclusionFill(mode);
     const edgeStyle = { lineOver: mode === 'wireframe', lineDash: null, lineHidden: mode === 'hidden-lines-dashed' ? HIDDEN_LINE_SHARE : 0, lineHiddenDash: mode === 'hidden-lines-dashed' ? HIDDEN_DASH : null };
     // (G10: which copies share their shape's geometry; a swapped mesh is placed, clipped and painted below.)
     const swapped = this.bindShares();
@@ -1925,21 +1929,23 @@ export class GpuRenderer implements ViewRenderer {
         const modeShader = !this.analysis
           ? (mode === 'technical' ? TECHNICAL_GOOCH_SURFACE_SHADER : matCapPreset ? MATCAP_SURFACE_SHADERS[matCapPreset] : null)
           : null;
-        m.material = modeShader
-          ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
-          : look ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: this.shaderOf(look.shader), doubleSided: !!look.twoSided, map: dm && !shared ? this.mapFor(m.geometry, dm, look, tiles) : null, alphaCutoff: look.cutout ?? 0, ...finishOf(look, dm?.positions ?? null) }
-          : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, map: null, alphaCutoff: 0, ...finishOf(null, null) };
+        m.material = hlrFill
+          ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
+          : modeShader
+            ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
+            : look ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: this.shaderOf(look.shader), doubleSided: !!look.twoSided, map: dm && !shared ? this.mapFor(m.geometry, dm, look, tiles) : null, alphaCutoff: look.cutout ?? 0, ...finishOf(look, dm?.positions ?? null) }
+            : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, map: null, alphaCutoff: 0, ...finishOf(null, null) };
         // X-ray changes appearance only; picks retain the original material's transparency policy.
         m.pickTransparent = fadeContext || ghost || baseOpacity < 1;
         m.pickable = !faded && !hidden && !ghost;
         // Faded line-only / wireframe / hide context never acts as a solid occluder in front of isolated focus.
         m.visible = peeking || (!hidden && !hideContext && !wireContext && !(fadeContext && lineOnly));
-        m.material = { colorWrite: !lineOnly, opacity: peeking ? 0.42 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined) };
+        m.material = { colorWrite: hlrFill || !lineOnly, opacity: peeking ? 0.42 : hlrFill ? 1 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined) };
         m.outline = peeking || partnerLit ? ACCENT : lineOnly || faded ? null : this.contactLinks.has(it.id) ? CONTACT_COLOR : null;
         // Face colours as the bodies' (paint): the base, picked faces mixed with the accent.
         const mesh = this.instanceMeshes.get(it.id)?.[bi];
         if (!mesh) return;
-        const base: Vec3 = look ? WHITE : mine?.color ?? this.theme.base;
+        const base: Vec3 = hlrFill ? this.theme.lineModeFill : look ? WHITE : mine?.color ?? this.theme.base;
         let picked: Set<number> | null = null;
         for (let i = 0; i < this.instanceFaces.length; i++) {
           const f = this.instanceFaces[i];
@@ -2004,7 +2010,8 @@ export class GpuRenderer implements ViewRenderer {
         const selected = !faded && !ghost && !this.contactLinks.has(it.id) && instanceBodyLit(this.litBodies, it.id, bi, sourceBodies);
         const partnerLit = !peeking && !faded && !ghost && !selected && !this.contactLinks.has(it.id) && instanceBodyLit(this.connectionBodies, it.id, bi, sourceBodies);
         const edgeOpacity = peeking ? EDGE_OPACITY : wireContext ? ISOLATION_WIREFRAME_EDGE_OPACITY : fadeContext ? FADED : ghost ? GHOST_OPACITY : 1;
-        e.material = { color: peeking || partnerLit ? ACCENT : selected ? this.theme.selection : this.theme.edge, lineWidth: peeking || selected ? SELECTION_EDGE_WIDTH : partnerLit ? 2.6 : 1.2, opacity: edgeOpacity, ...edgeStyle, lineOver: edgeStyle.lineOver || peeking || wireContext };
+        const baseEdgeColor = edgeColorForDisplayMode(this.theme, mode, wireContext);
+        e.material = { color: peeking || partnerLit ? ACCENT : selected ? this.theme.selection : baseEdgeColor, lineWidth: peeking || selected ? SELECTION_EDGE_WIDTH : partnerLit ? 2.6 : lineOnly ? 1.45 : 1.2, opacity: edgeOpacity, ...edgeStyle, lineOver: edgeStyle.lineOver || peeking || wireContext };
         e.pickable = false;
         e.visible = peeking || (!hidden && !hideContext && (wireContext || selected || partnerLit || (env ? env.edges : true)));
       });

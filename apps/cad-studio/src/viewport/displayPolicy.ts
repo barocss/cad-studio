@@ -37,10 +37,76 @@ export const HOVERED_EDGE_WIDTH = 2;
 export const SELECTION_OUTLINE_WIDTH = 3;
 
 /** The colours both renderers' themes share. */
-export const PALETTE = {
-  dark: { selection: [37 / 255, 132 / 255, 255 / 255] as Vec3, selectionHover: [96 / 255, 165 / 255, 250 / 255] as Vec3, bgTop: [0.180, 0.188, 0.208] as Vec3, bgBottom: [0.094, 0.098, 0.106] as Vec3, grid: [0.55, 0.55, 0.57] as Vec3, base: [0.74, 0.75, 0.78] as Vec3, edge: [0.05, 0.05, 0.06] as Vec3 },
-  light: { selection: [29 / 255, 108 / 255, 232 / 255] as Vec3, selectionHover: [78 / 255, 142 / 255, 240 / 255] as Vec3, bgTop: [0.965, 0.972, 0.980] as Vec3, bgBottom: [0.780, 0.812, 0.851] as Vec3, grid: [0.30, 0.34, 0.40] as Vec3, base: [0.70, 0.74, 0.80] as Vec3, edge: [0.11, 0.14, 0.19] as Vec3 },
-};
+export interface PaletteColors {
+  readonly selection: Vec3;
+  readonly selectionHover: Vec3;
+  readonly bgTop: Vec3;
+  readonly bgBottom: Vec3;
+  readonly grid: Vec3;
+  readonly base: Vec3;
+  readonly edge: Vec3;
+  /** High-contrast edge ink for line-only display modes (HLR, hidden-lines-dashed, wireframe) and wireframe context. */
+  readonly lineModeEdge: Vec3;
+  /** Subtle lifted unlit occlusion fill for HLR & hidden-lines-dashed so silhouettes separate cleanly from the backdrop. */
+  readonly lineModeFill: Vec3;
+}
+
+export const PALETTE: Readonly<{ dark: PaletteColors; light: PaletteColors }> = Object.freeze({
+  dark: Object.freeze({
+    selection: [37 / 255, 132 / 255, 255 / 255] as Vec3,
+    selectionHover: [96 / 255, 165 / 255, 250 / 255] as Vec3,
+    bgTop: [0.180, 0.188, 0.208] as Vec3,
+    bgBottom: [0.094, 0.098, 0.106] as Vec3,
+    grid: [0.55, 0.55, 0.57] as Vec3,
+    base: [0.74, 0.75, 0.78] as Vec3,
+    edge: [0.05, 0.05, 0.06] as Vec3,
+    lineModeEdge: [0.86, 0.90, 0.96] as Vec3,
+    lineModeFill: [0.141, 0.161, 0.204] as Vec3,
+  }),
+  light: Object.freeze({
+    selection: [29 / 255, 108 / 255, 232 / 255] as Vec3,
+    selectionHover: [78 / 255, 142 / 255, 240 / 255] as Vec3,
+    bgTop: [0.965, 0.972, 0.980] as Vec3,
+    bgBottom: [0.780, 0.812, 0.851] as Vec3,
+    grid: [0.30, 0.34, 0.40] as Vec3,
+    base: [0.70, 0.74, 0.80] as Vec3,
+    edge: [0.11, 0.14, 0.19] as Vec3,
+    lineModeEdge: [0.118, 0.161, 0.231] as Vec3,
+    lineModeFill: [0.941, 0.953, 0.969] as Vec3,
+  }),
+});
+
+/** Whether a display mode renders native CAD edges without lit PBR/MatCap face shading. */
+export function isLineOnlyDisplayMode(mode: DisplayMode): boolean {
+  return mode === 'hidden-lines-removed' || mode === 'hidden-lines-dashed' || mode === 'wireframe';
+}
+
+/** Whether a display mode renders an unlit occlusion fill behind visible edges (HLR / hidden-lines-dashed). */
+export function usesHlrOcclusionFill(mode: DisplayMode): boolean {
+  return mode === 'hidden-lines-removed' || mode === 'hidden-lines-dashed';
+}
+
+/** Theme-aware native edge ink for ordinary vs line-only display modes and wireframe isolation context. */
+export function edgeColorForDisplayMode(
+  theme: Pick<PaletteColors, 'edge' | 'lineModeEdge'>,
+  mode: DisplayMode,
+  wireContext = false,
+): Vec3 {
+  return wireContext || isLineOnlyDisplayMode(mode) ? theme.lineModeEdge : theme.edge;
+}
+
+/** WCAG 2.1 relative luminance for an sRGB `[0..1]` triplet. */
+export function srgbLuminance(rgb: Vec3): number {
+  const linearize = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * linearize(rgb[0]) + 0.7152 * linearize(rgb[1]) + 0.0722 * linearize(rgb[2]);
+}
+
+/** WCAG 2.1 contrast ratio (`1..21`) between two sRGB `[0..1]` colours. */
+export function contrastRatio(a: Vec3, b: Vec3): number {
+  const la = srgbLuminance(a);
+  const lb = srgbLuminance(b);
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+}
 
 /** A body's faces as hovered (1) and selected (2): selection over hover. */
 export function faceStateOf(view: ViewState, bi: number): Map<number, number> {

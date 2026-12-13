@@ -10,7 +10,7 @@ import type { ProposalOverlay } from '../engine/client';
 import type { OrbitCamera } from './camera';
 import type { CamDisplay } from './camDisplay';
 import type { ClearanceDisplay } from './clearanceDisplay';
-import { EDGE_OPACITY, FADED, GHOST_OPACITY, HATCH_OPACITY, ISOLATION_WIREFRAME_EDGE_OPACITY, PALETTE, THREAD_OPACITY, XRAY_OPACITY } from './displayPolicy';
+import { EDGE_OPACITY, FADED, GHOST_OPACITY, HATCH_OPACITY, ISOLATION_WIREFRAME_EDGE_OPACITY, PALETTE, THREAD_OPACITY, XRAY_OPACITY, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
 import type { InstanceRenderLooks } from './instanceLook';
 import type { OverlayDrawing } from './overlayDrawing';
@@ -375,14 +375,7 @@ export interface ViewRenderer {
 
 // ---- Shared themes & palette constants ----
 
-export interface ViewportThemePalette {
-  selection: Vec3;
-  selectionHover: Vec3;
-  bgTop: Vec3;
-  bgBottom: Vec3;
-  grid: Vec3;
-  base: Vec3;
-  edge: Vec3;
+export interface ViewportThemePalette extends PaletteColors {
   ao: number;
   shadow: number;
 }

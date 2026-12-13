@@ -4,7 +4,7 @@
 // An ID pass serves face picking. Resources persist: camera moves only write uniforms and
 // selection changes only rewrite small state buffers.
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
-import { ACCENT, BODY_SELECTION_MIX, EDGE_OPACITY, GHOST_OPACITY, HIDDEN_DASH, HOVERED_EDGE_WIDTH, PICKED_EDGE_WIDTH, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeStateOf, faceStateOf, showsRearEdges } from './displayPolicy';
+import { ACCENT, BODY_SELECTION_MIX, EDGE_OPACITY, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, PICKED_EDGE_WIDTH, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { BASE } from '@barocss/cad-model/assembly/mates';
 import type { ProposalOverlay } from '../engine/client';
@@ -113,7 +113,7 @@ void main(){ vVN=mat3(uView)*(uNormal*aNor); vState=aState; vFace=aFace; gl_Posi
 const MESH_FS = `#version 300 es
 precision highp float;
 in vec3 vVN; in float vState; flat in float vFace;
-uniform vec3 uBase; uniform vec3 uSelection; uniform vec3 uSelectionHover; uniform float uAmb; uniform float uBodySel; uniform float uContact; uniform float uGhost; uniform float uOpacity;
+uniform vec3 uBase; uniform vec3 uSelection; uniform vec3 uSelectionHover; uniform float uAmb; uniform float uBodySel; uniform float uContact; uniform float uGhost; uniform float uOpacity; uniform float uUnlit;
 out vec4 o;
 void main(){
   vec3 n=normalize(vVN); if(!gl_FrontFacing) n=-n;
@@ -122,7 +122,7 @@ void main(){
   float k=max(dot(n,key),0.0), f=max(dot(n,fill),0.0);
   float rim=pow(1.0-max(n.z,0.0),3.0);
   vec3 h=normalize(key+vec3(0.0,0.0,1.0)); float spec=pow(max(dot(n,h),0.0),48.0);
-  vec3 c=uBase*(uAmb+0.26*hemi+0.58*k+0.10*f)+vec3(0.08)*rim+vec3(0.10)*spec;
+  vec3 c=uUnlit>0.5 ? uBase : uBase*(uAmb+0.26*hemi+0.58*k+0.10*f)+vec3(0.08)*rim+vec3(0.10)*spec;
   c=mix(c, uSelection, max(uBodySel*${BODY_SELECTION_MIX}, step(1.5,vState)*${SELECTION_MIX}));
   c=mix(c, vec3(${CONTACT_COLOR[0]},${CONTACT_COLOR[1]},${CONTACT_COLOR[2]}), uContact*0.55);
   c=mix(c, uSelectionHover, step(0.5,vState)*(1.0-step(1.5,vState))*${SELECTION_HOVER_MIX});
@@ -929,6 +929,7 @@ export class Renderer implements ViewRenderer {
     const gl = this.gl; const [w, h] = this.resize(); const t = this.theme;
     const mode = this.resolveDisplayMode(view);
     const lineOnly = lineDisplayMode(mode);
+    const hlrFill = usesHlrOcclusionFill(mode);
     camera.aspect = w / h;
     // (O10: counted only while tracked — T null otherwise, one branch a draw.)
     const T = this.tally.tracking ? this.tally : null, t0 = T ? performance.now() : 0;
@@ -959,12 +960,12 @@ export class Renderer implements ViewRenderer {
     }
     gl.depthMask(true);
     // Keep the same front surface/cap depth, even when the appearance contains only native CAD edges.
-    if (lineOnly) gl.colorMask(false, false, false, false);
+    if (lineOnly && !hlrFill) gl.colorMask(false, false, false, false);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1, 1);
     gl.useProgram(this.mesh);
     gl.uniform3fv(this.u(this.mesh, 'uSelection'), t.selection); gl.uniform3fv(this.u(this.mesh, 'uSelectionHover'), t.selectionHover);
     gl.uniformMatrix4fv(this.u(this.mesh, 'uVP'), false, vp); gl.uniformMatrix4fv(this.u(this.mesh, 'uView'), false, viewM);
-    gl.uniform3fv(this.u(this.mesh, 'uBase'), t.base); gl.uniform1f(this.u(this.mesh, 'uAmb'), t.amb); gl.uniform1f(this.u(this.mesh, 'uOpacity'), 1);
+    gl.uniform3fv(this.u(this.mesh, 'uBase'), hlrFill ? t.lineModeFill : t.base); gl.uniform1f(this.u(this.mesh, 'uAmb'), t.amb); gl.uniform1f(this.u(this.mesh, 'uOpacity'), 1); gl.uniform1f(this.u(this.mesh, 'uUnlit'), hlrFill ? 1 : 0);
     const isolationMode: IsolationContextMode = view.isolationContextMode ?? 'ghost';
     const hasIso = hasActiveIsolation(view);
     const peek = view.peekTarget;
@@ -991,8 +992,8 @@ export class Renderer implements ViewRenderer {
         const useShaderGhost = !peeking && ghost && customOpacity === undefined;
         gl.uniform1f(this.u(this.mesh, 'uGhost'), useShaderGhost ? 1 : 0);
         const baseOpacity = peeking ? 0.42 : customOpacity ?? 1;
-        gl.uniform1f(this.u(this.mesh, 'uOpacity'), peeking ? 0.42 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext));
-        gl.uniform3fv(this.u(this.mesh, 'uBase'), view.bodyColors?.get(bi) ?? t.base);
+        gl.uniform1f(this.u(this.mesh, 'uOpacity'), peeking ? 0.42 : hlrFill ? 1 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext));
+        gl.uniform3fv(this.u(this.mesh, 'uBase'), hlrFill ? t.lineModeFill : view.bodyColors?.get(bi) ?? t.base);
         gl.bindVertexArray(b.vao); gl.drawElements(gl.TRIANGLES, b.count, gl.UNSIGNED_INT, 0);
         if (T) T.add(this.costOf(b, b.result.key), pass === 1 || mode === 'x-ray' ? 'transparent' : 'surface', b.count / 3, 0, 0);
       }
@@ -1024,9 +1025,9 @@ export class Renderer implements ViewRenderer {
             const translucent = peeking || fadeContext || ghost || (customOpacity !== undefined && customOpacity < 1);
             if (translucent !== (pass === 1)) continue;
             const baseOpacity = peeking ? 0.42 : customOpacity ?? (ghost ? GHOST_OPACITY : 1);
-            gl.uniform1f(this.u(this.mesh, 'uOpacity'), peeking ? 0.42 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined));
+            gl.uniform1f(this.u(this.mesh, 'uOpacity'), peeking ? 0.42 : hlrFill ? 1 : bodySurfaceOpacity(baseOpacity, mode, ghost, fadeContext, customOpacity === undefined));
             // (The occurrence's own colour, else the definition's, else the base: a uniform, no allocation.)
-            gl.uniform3fv(this.u(this.mesh, 'uBase'), look?.color ?? t.base);
+            gl.uniform3fv(this.u(this.mesh, 'uBase'), hlrFill ? t.lineModeFill : look?.color ?? t.base);
             this.placeInstance(this.mesh, it, bi);
             gl.uniform1f(this.u(this.mesh, 'uBodySel'), peeking ? 0.55 : !faded && !ghost && instanceBodyLit(this.instanceSelection, it.item.id, bi, it.item.sourceBodies) ? 1 : 0);
             gl.uniform1f(this.u(this.mesh, 'uContact'), this.contactLinks.has(it.item.id) ? 1 : 0);
@@ -1088,9 +1089,11 @@ export class Renderer implements ViewRenderer {
       this.place(this.line, view, bi, false);
       const bodySelected = !peeking && isBodySelectedForEdges(view, bi);
       const connBase = !peeking && !bodySelected && !this.contactLinks.has(BASE) && this.connectionBase;
-      const edgeColor = peeking || connBase ? ACCENT : bodySelected && !this.contactLinks.has(BASE) ? t.selection : t.edge;
-      gl.uniform1f(this.u(this.line, 'uWidth'), (peeking || bodySelected ? SELECTION_OUTLINE_WIDTH / 2 : connBase ? 1.3 : 0.62) * dpr);
-      gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], peeking ? EDGE_OPACITY : bodyEdgeOpacity(view.ghostBodies.has(bi), isolated, isolationMode));
+      const wireContext = isolated && isolationMode === 'wireframe';
+      const edgeColor = peeking || connBase ? ACCENT : bodySelected && !this.contactLinks.has(BASE) ? t.selection : edgeColorForDisplayMode(t, mode, wireContext);
+      const alpha = peeking ? EDGE_OPACITY : bodyEdgeOpacity(view.ghostBodies.has(bi), isolated, isolationMode);
+      gl.uniform1f(this.u(this.line, 'uWidth'), (peeking || bodySelected ? SELECTION_OUTLINE_WIDTH / 2 : connBase ? 1.3 : lineOnly ? 0.72 : 0.62) * dpr);
+      gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], alpha);
       if (b.segments > 0) { gl.bindVertexArray(b.lineVao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.segments); }
       const cost = T && this.costOf(b, b.result.key);
       if (cost) T!.add(cost, 'surface', 0, b.segments, 0);
@@ -1098,8 +1101,10 @@ export class Renderer implements ViewRenderer {
       gl.bindVertexArray(b.lineVao);
       if (mode === 'hidden-lines-dashed' && b.segments > 0) {
         gl.depthFunc(gl.GREATER); gl.uniform2f(this.u(this.line, 'uDash'), HIDDEN_DASH[0] * dpr, HIDDEN_DASH[1] * dpr);
+        gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], alpha * HIDDEN_LINE_SHARE);
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, b.segments);
         if (cost) T!.add(cost, 'hiddenLines', 0, b.segments, 0);
+        gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], alpha);
         gl.depthFunc(gl.LESS); gl.uniform2f(this.u(this.line, 'uDash'), 0, 0);
       }
     }
@@ -1119,11 +1124,11 @@ export class Renderer implements ViewRenderer {
         const bodySelected = !peeking && anyLit && !faded && !ghost && instanceBodyLit(this.instanceSelection, it.item.id, bi, it.item.sourceBodies);
         const partnerLit = !peeking && !bodySelected && anyPartner && !faded && !ghost && !this.contactLinks.has(it.item.id) && instanceBodyLit(this.connectionBodies, it.item.id, bi, it.item.sourceBodies);
         const key = `${peeking}:${bodySelected}:${partnerLit}:${ghost}`;
+        const edgeColor = peeking || partnerLit ? ACCENT : bodySelected && !this.contactLinks.has(it.item.id) ? t.selection : edgeColorForDisplayMode(t, mode, wireContext);
+        const alpha = peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, faded, isolationMode);
         if (key !== litKey) {
           litKey = key;
-          const edgeColor = peeking || partnerLit ? ACCENT : bodySelected && !this.contactLinks.has(it.item.id) ? t.selection : t.edge;
-          const alpha = peeking ? EDGE_OPACITY : bodyEdgeOpacity(ghost, faded, isolationMode);
-          gl.uniform1f(this.u(this.line, 'uWidth'), (peeking || bodySelected ? SELECTION_OUTLINE_WIDTH / 2 : partnerLit ? 1.3 : 0.62) * dpr);
+          gl.uniform1f(this.u(this.line, 'uWidth'), (peeking || bodySelected ? SELECTION_OUTLINE_WIDTH / 2 : partnerLit ? 1.3 : lineOnly ? 0.72 : 0.62) * dpr);
           gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], alpha);
         }
         this.placeInstance(this.line, it, bi, false);
@@ -1134,8 +1139,10 @@ export class Renderer implements ViewRenderer {
         gl.bindVertexArray(gpu.lineVao);
         if (mode === 'hidden-lines-dashed') {
           gl.depthFunc(gl.GREATER); gl.uniform2f(this.u(this.line, 'uDash'), HIDDEN_DASH[0] * dpr, HIDDEN_DASH[1] * dpr);
+          gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], alpha * HIDDEN_LINE_SHARE);
           gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, gpu.segments);
           if (cost) T!.add(cost, 'hiddenLines', 0, gpu.segments, 0);
+          gl.uniform4f(this.u(this.line, 'uColor'), edgeColor[0], edgeColor[1], edgeColor[2], alpha);
           gl.depthFunc(gl.LESS); gl.uniform2f(this.u(this.line, 'uDash'), 0, 0);
         }
       }
