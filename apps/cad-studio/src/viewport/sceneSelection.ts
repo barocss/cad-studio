@@ -56,7 +56,7 @@ export function sceneSelection({
   return {
     ...display,
     actions: routed,
-    pickFilter: draftPick || shellFace ? 'face' : finishEdge || (command.edgeFillet && filter === 'edge') ? 'edge' : command.active ? 'all' : filter,
+    pickFilter: draftPick || shellFace ? 'face' : finishEdge || command.edgeFillet || command.chamfer ? 'edge' : command.active ? 'all' : filter,
     edgePickPriority: Boolean(finishEdge || command.edgeFillet || command.chamfer),
     bandRailPicking: bandRailsAvailable && !command.active && !finishEdge && !draftFace && !shellFace,
     meshBoxCrossing,

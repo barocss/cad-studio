@@ -60,6 +60,7 @@ interface StudioCommandLaunch {
     onOpenLibrary?(): void;
     onLoadStarterCatalog?(kind: StarterCatalogKind, retryCommand: Command): void;
     onStartCommandId?(commandId: string): void;
+    onSelectPickFilter?(filter: 'all' | 'face' | 'edge' | 'body'): void;
     sharpEdgeAngle?: number;
   };
   entry: {
@@ -134,6 +135,13 @@ export function launchStudioCommand(cmd: Command, initial: Values | undefined, {
           : prereq.action === 'sketch'
             ? `${prereq.reason} Pick an existing target or start a sketch below.`
             : prereq.reason;
+    if (prereq.action === 'pick' && view.onSelectPickFilter) {
+      if (/\bedge\b/i.test(prereq.pill) || /\bedge\b/i.test(avail.reason)) {
+        view.onSelectPickFilter('edge');
+      } else if (/\bface\b/i.test(prereq.pill) || /\bface\b/i.test(avail.reason)) {
+        view.onSelectPickFilter('face');
+      }
+    }
     view.notice({
       title: `${cmd.label} — ${prereq.pill}`,
       hint,

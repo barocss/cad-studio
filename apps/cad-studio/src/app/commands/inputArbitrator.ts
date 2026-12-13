@@ -334,6 +334,19 @@ export function arbitrateStudioKeyEvent(
     return { action: 'block-native', reason: 'dialog', scope: 'dialog' };
   }
 
+  // Active 3D command HUD / HandleValueBox (#109): Escape inside ANY command HUD or inline
+  // handle control (<input>, <select>, <button>) cancels the active command cleanly instead
+  // of being swallowed as blur-to-viewport by Layer 0 or Layer 2 inspector focus scope.
+  if (
+    ctx.activeCommand
+    && event.key === 'Escape'
+    && isElementLike(target)
+    && Boolean(closestAttr(target, '.hud, .handle-value'))
+    && !isInlineDimensionEditorTarget(target)
+  ) {
+    return { action: 'dispatch-viewport', scope };
+  }
+
   // Layer 0: Native & ARIA Control Gate.
   if (widget === 'text-input') {
     // Fusion/Figma Escape-to-Canvas: first Escape inside a text/number input blurs

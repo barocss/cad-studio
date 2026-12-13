@@ -12,6 +12,53 @@ interface StudioErrorBoundaryState {
 
 const INITIAL_STATE: StudioErrorBoundaryState = { error: null };
 
+const STALE_CHUNK_RELOAD_KEY = 'barocss:vite-preload-reload-ts';
+const STALE_CHUNK_COOLDOWN_MS = 30_000;
+const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS/i;
+
+/** Returns true when an error indicates a stale hashed Vite/ESM chunk after a live redeploy (#109). */
+export function isStaleChunkError(cause: unknown): boolean {
+  const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : String(cause ?? '');
+  return STALE_CHUNK_ERROR_RE.test(message);
+}
+
+/**
+ * Triggers a single safe page reload (guarded by sessionStorage cooldown so it never loops)
+ * when a stale hashed asset fails to load after a live redeploy (#109).
+ */
+export function tryRecoverStaleChunkReload(
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof sessionStorage !== 'undefined' ? sessionStorage : null,
+  reload: (() => void) | null = typeof window !== 'undefined' && typeof window.location?.reload === 'function' ? () => window.location.reload() : null,
+  now = Date.now(),
+): boolean {
+  if (!reload) return false;
+  try {
+    const raw = storage?.getItem(STALE_CHUNK_RELOAD_KEY);
+    const prevTs = raw ? Number(raw) : 0;
+    if (Number.isFinite(prevTs) && prevTs > 0 && now - prevTs < STALE_CHUNK_COOLDOWN_MS) {
+      return false;
+    }
+    storage?.setItem(STALE_CHUNK_RELOAD_KEY, String(now));
+  } catch {
+    // Private browsing or blocked storage: still attempt a reload once.
+  }
+  reload();
+  return true;
+}
+
+/** Registers Vite's `vite:preloadError` listener with a 1-time sessionStorage reload guard (#109). */
+export function registerVitePreloadErrorRecovery(): () => void {
+  if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+    return () => {};
+  }
+  const onPreloadError = (event: Event) => {
+    event.preventDefault();
+    tryRecoverStaleChunkReload();
+  };
+  window.addEventListener('vite:preloadError', onPreloadError);
+  return () => window.removeEventListener('vite:preloadError', onPreloadError);
+}
+
 const CONTAINER_STYLE: CSSProperties = {
   display: 'flex',
   flexDirection: 'column',
@@ -90,6 +137,9 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
     this.props.onError?.(error, info);
+    if (isStaleChunkError(error)) {
+      tryRecoverStaleChunkReload();
+    }
   }
 
   private readonly handleReset = (): void => {
@@ -107,7 +157,11 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
     if (this.state.error) {
       return (
         <div role="alert" data-studio-error-boundary="true" style={CONTAINER_STYLE}>
-          <div style={TITLE_STYLE}>BaroCSS CAD Studio recovered from an unexpected error</div>
+          <div style={TITLE_STYLE}>
+            {isStaleChunkError(this.state.error)
+              ? 'BaroCSS CAD Studio was updated — reload to continue'
+              : 'BaroCSS CAD Studio recovered from an unexpected error'}
+          </div>
           <div style={MESSAGE_STYLE}>
             {this.state.error.message || 'An unexpected UI error interrupted the workspace.'}
           </div>

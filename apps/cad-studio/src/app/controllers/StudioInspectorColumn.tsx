@@ -4,6 +4,7 @@ import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey } from '@barocss/cad-model/app';
 import type { Appearance } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { commands, selectedBodies } from '@barocss/cad-model/app/commands';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';
@@ -61,12 +62,14 @@ export function StudioInspectorColumn({
   showSecondaryTools = true,
   figmaSketchSelection = [],
   onChangeFigmaSketchSelection,
+  onUpdateFigmaSketch,
   onFigmaSketchNotify,
 }: {
   c: StudioSessionController;
   showSecondaryTools?: boolean;
   figmaSketchSelection?: readonly number[];
   onChangeFigmaSketchSelection?: (indices: readonly number[]) => void;
+  onUpdateFigmaSketch?: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
   onFigmaSketchNotify?: (title: string, hint?: string) => void;
 }) {
   const {
@@ -174,7 +177,7 @@ export function StudioInspectorColumn({
             <FigmaSketchTransformPanel
               sketch={sketch}
               selectedShapeIndices={figmaSketchSelection}
-              onUpdateSketch={setSketch}
+              onUpdateSketch={onUpdateFigmaSketch ?? setSketch}
               onChangeSelection={onChangeFigmaSketchSelection}
               onNotify={onFigmaSketchNotify}
             />

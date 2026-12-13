@@ -298,7 +298,7 @@ describe('Exhaustive Shortcut Audit Matrix — All Commands × 4 Presets × 5 Mo
     assert.equal(general.find(([, d]) => d === 'This list')?.[0], 'F1');
   });
 
-  it('HandleValueBox (.handle-value) Enter applies active command while Delete/Backspace/Escape remain safe', () => {
+  it('HandleValueBox (.handle-value) Enter applies and Escape cancels active command while Delete/Backspace remain safe (#109)', () => {
     const handleInput = {
       tagName: 'INPUT',
       type: 'number',
@@ -313,6 +313,6 @@ describe('Exhaustive Shortcut Audit Matrix — All Commands × 4 Presets × 5 Mo
     const activeCtx = { mode: 'modeling' as const, activeCommand: true, dialogBlocked: false, paletteOpen: false };
     assert.equal(arbitrateStudioKeyEvent({ ...eventFromChord('Enter'), target: handleInput as unknown as EventTarget }, activeCtx).action, 'dispatch-viewport');
     assert.equal(arbitrateStudioKeyEvent({ ...eventFromChord('Delete'), target: handleInput as unknown as EventTarget }, activeCtx).action, 'block-native');
-    assert.equal(arbitrateStudioKeyEvent({ ...eventFromChord('Escape'), target: handleInput as unknown as EventTarget }, activeCtx).action, 'blur-to-viewport');
+    assert.equal(arbitrateStudioKeyEvent({ ...eventFromChord('Escape'), target: handleInput as unknown as EventTarget }, activeCtx).action, 'dispatch-viewport');
   });
 });

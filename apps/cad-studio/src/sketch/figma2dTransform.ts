@@ -1,4 +1,4 @@
-import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { arcOf, evaluateEquationCurveShape, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 
 /**
  * Pure Figma-Grade 2D Direct-Manipulation Engine for Sketch Mode (Issue #103).
@@ -69,23 +69,176 @@ function makeBounds(minX: number, minY: number, maxX: number, maxY: number): Bou
   };
 }
 
-/** Canonical ordered list of all shapes in a `SketchState` (`done` followed by active `shape`). */
+export interface SmartAlignmentGuide {
+  readonly axis: 'x' | 'y';
+  readonly value: number;
+  readonly from: P2;
+  readonly to: P2;
+  readonly label: string;
+}
+
+export interface SmartAlignmentSnapResult {
+  readonly dx: number;
+  readonly dy: number;
+  readonly snappedBox: Bounds2D;
+  readonly guides: readonly SmartAlignmentGuide[];
+}
+
+const TAN_PI_8 = Math.tan(Math.PI / 8);
+
+const TWO_PI = Math.PI * 2;
+const CARDINAL_ANGLES: readonly number[] = Object.freeze([0, Math.PI * 0.5, Math.PI, Math.PI * 1.5]);
+
+/** Returns true if angle `theta` lies along the directed arc sweep from `start` by `sweep` radians. */
+function angleInArcSweep(theta: number, start: number, sweep: number): boolean {
+  if (Math.abs(sweep) >= TWO_PI - 1e-9) return true;
+  if (sweep >= 0) {
+    const delta = ((theta - start) % TWO_PI + TWO_PI) % TWO_PI;
+    return delta <= sweep + 1e-9;
+  }
+  const delta = ((start - theta) % TWO_PI + TWO_PI) % TWO_PI;
+  return delta <= -sweep + 1e-9;
+}
+
+/** Include exact analytic endpoints + cardinal extrema of a bulged circular arc via kernel `arcOf`. */
+function includeBulgeArcBounds(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  bulge: number,
+  include: (x: number, y: number) => void,
+): void {
+  include(a[0], a[1]);
+  include(b[0], b[1]);
+  if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-5) return;
+  const arc = arcOf([a[0], a[1]], [b[0], b[1]], bulge);
+  if (!arc) return;
+  const { center: [cx, cy], radius: r, start, sweep } = arc;
+  for (const theta of CARDINAL_ANGLES) {
+    if (angleInArcSweep(theta, start, sweep)) {
+      include(cx + r * Math.cos(theta), cy + r * Math.sin(theta));
+    }
+  }
+}
+
+/** Solve exact 1D cubic Bézier derivative extrema roots `t ∈ (0, 1)` for `B'(t) = 0`. */
+function cubicBezierExtremaTs(p0: number, p1: number, p2: number, p3: number): number[] {
+  // B'(t) / 3 = a*t^2 + b*t + c = 0
+  const a = -p0 + 3 * p1 - 3 * p2 + p3;
+  const b = 2 * (p0 - 2 * p1 + p2);
+  const c = p1 - p0;
+  const ts: number[] = [];
+  if (Math.abs(a) < 1e-9) {
+    if (Math.abs(b) > 1e-9) {
+      const t = -c / b;
+      if (t > 1e-7 && t < 1 - 1e-7) ts.push(t);
+    }
+    return ts;
+  }
+  const disc = b * b - 4 * a * c;
+  if (disc < 0) return ts;
+  const sqrtD = Math.sqrt(disc);
+  for (const t of [(-b - sqrtD) / (2 * a), (-b + sqrtD) / (2 * a)]) {
+    if (t > 1e-7 && t < 1 - 1e-7) ts.push(t);
+  }
+  return ts;
+}
+
+/** Sample points along a bulged circular arc segment from `a` to `b` (inclusive) using kernel `arcOf`. */
+export function sampleBulgeArcPoints(a: readonly [number, number], b: readonly [number, number], bulge: number, steps = 24): P2[] {
+  if (!Number.isFinite(bulge) || Math.abs(bulge) < 1e-5) {
+    return [[a[0], a[1]], [b[0], b[1]]];
+  }
+  const arc = arcOf([a[0], a[1]], [b[0], b[1]], bulge);
+  if (!arc) return [[a[0], a[1]], [b[0], b[1]]];
+  const { center: [cx, cy], radius, start, sweep } = arc;
+  const out: P2[] = [];
+  for (let i = 0; i <= steps; i++) {
+    const ang = start + (sweep * i) / steps;
+    out.push([cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius]);
+  }
+  return out;
+}
+
+/**
+ * Promote an exact analytic `Circle` into a mathematically exact 4-arc closed `Polygon`
+ * (cardinal vertices E, N, W, S with `bulge = tan(π/8)`) when a user deforms a cardinal
+ * vertex in Path Edit Mode (#108).
+ */
+export function promoteCircleToFourArcPolygon(
+  circle: Extract<SketchShape, { kind: 'circle' }>,
+  deformedCardinalIndex?: 0 | 1 | 2 | 3,
+  nextPoint?: P2,
+): Extract<SketchShape, { kind: 'polygon' }> {
+  const [cx, cy] = circle.c;
+  const r = circle.r;
+  const pts: [number, number][] = [
+    [round2(cx + r), round2(cy)],
+    [round2(cx), round2(cy + r)],
+    [round2(cx - r), round2(cy)],
+    [round2(cx), round2(cy - r)],
+  ];
+  if (deformedCardinalIndex !== undefined && nextPoint) {
+    pts[deformedCardinalIndex] = [round2(nextPoint[0]), round2(nextPoint[1])];
+  }
+  return {
+    kind: 'polygon',
+    points: pts,
+    bulges: [TAN_PI_8, TAN_PI_8, TAN_PI_8, TAN_PI_8],
+    closed: true,
+    pending: false,
+    ...(circle.construction ? { construction: true } : {}),
+  };
+}
+
+/**
+ * Canonical ordered list of all shapes in a `SketchState`, matching `draftShapeOrder`
+ * so `activeOutlineIndex` stays 1:1 with both `TRANSFORM` and lower `SKETCH` Inspector (#108).
+ */
 export function getSketchShapes(sketch: SketchState): readonly SketchShape[] {
   const list: SketchShape[] = [...(sketch.done ?? [])];
-  if (sketch.shape) list.push(sketch.shape);
+  if (sketch.shape) {
+    const insertAt = sketch.activeOutlineIndex !== undefined
+      ? Math.max(0, Math.min(list.length, sketch.activeOutlineIndex))
+      : list.length;
+    list.splice(insertAt, 0, sketch.shape);
+  }
   return list;
 }
 
 /** Write an updated ordered shape array cleanly back onto `SketchState`. */
-export function applyShapesToSketch(sketch: SketchState, shapes: readonly SketchShape[]): SketchState {
+export function applyShapesToSketch(
+  sketch: SketchState,
+  shapes: readonly SketchShape[],
+  activeIndex?: number,
+): SketchState {
   if (shapes.length === 0) {
-    return { ...sketch, shape: null, done: [] };
+    return { ...sketch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null };
   }
+  const idx = activeIndex !== undefined
+    ? Math.max(0, Math.min(shapes.length - 1, activeIndex))
+    : sketch.activeOutlineIndex !== undefined
+      ? Math.max(0, Math.min(shapes.length - 1, sketch.activeOutlineIndex))
+      : shapes.length - 1;
+  const done = shapes.filter((_, i) => i !== idx);
   return {
     ...sketch,
-    done: shapes.slice(0, -1),
-    shape: shapes[shapes.length - 1],
+    done,
+    shape: shapes[idx],
+    activeOutlineIndex: idx === shapes.length - 1 ? undefined : idx,
+    picked: [],
+    editDim: null,
   };
+}
+
+/**
+ * Sync the lower `SKETCH` Inspector (`sketch.shape`) with the currently selected `TRANSFORM` shape
+ * without changing shape order or invalidating draft history partition matching (#108).
+ */
+export function activateSelectedShapeInSketch(sketch: SketchState, index: number): SketchState {
+  const shapes = getSketchShapes(sketch);
+  if (index < 0 || index >= shapes.length) return sketch;
+  if (sketch.shape === shapes[index]) return sketch;
+  return applyShapesToSketch(sketch, shapes, index);
 }
 
 /** Compute the exact 2D axis-aligned bounding box of any `SketchShape`. */
@@ -120,23 +273,14 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
         if (y > maxY) maxY = y;
       };
       for (const [x, y] of shape.points) include(x, y);
-      // Expand for arc bulge sagitta when bulges are present
+      // Exact analytic circular arc cardinal extrema via kernel `arcOf` (100% tangent-flush fit — #341)
       if (shape.bulges) {
         const n = shape.points.length;
         const count = shape.closed ? n : n - 1;
         for (let i = 0; i < count; i++) {
           const b = shape.bulges[i] ?? 0;
-          if (Math.abs(b) < 1e-4) continue;
-          const a = shape.points[i];
-          const c = shape.points[(i + 1) % n];
-          const dx = c[0] - a[0];
-          const dy = c[1] - a[1];
-          const chord = Math.hypot(dx, dy);
-          if (chord < EPS) continue;
-          const sag = Math.abs(b) * chord * 0.5;
-          const nx = (-dy / chord) * (b >= 0 ? -1 : 1);
-          const ny = (dx / chord) * (b >= 0 ? -1 : 1);
-          include((a[0] + c[0]) * 0.5 + nx * sag, (a[1] + c[1]) * 0.5 + ny * sag);
+          if (Math.abs(b) < 1e-5) continue;
+          includeBulgeArcBounds(shape.points[i], shape.points[(i + 1) % n], b, include);
         }
       }
       if (shape.circles) {
@@ -153,11 +297,46 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
       let minY = Infinity;
       let maxX = -Infinity;
       let maxY = -Infinity;
-      for (const [x, y] of shape.poles) {
+      const include = (x: number, y: number) => {
         if (x < minX) minX = x;
         if (x > maxX) maxX = x;
         if (y < minY) minY = y;
         if (y > maxY) maxY = y;
+      };
+      const poles = shape.poles;
+      if (poles.length === 4) {
+        // Exact cubic Bézier tight curve extrema via B'(t) = 0 (strictly tighter than control-point hull — #341)
+        const [p0, p1, p2, p3] = poles;
+        include(p0[0], p0[1]);
+        include(p3[0], p3[1]);
+        const ts = [
+          ...cubicBezierExtremaTs(p0[0], p1[0], p2[0], p3[0]),
+          ...cubicBezierExtremaTs(p0[1], p1[1], p2[1], p3[1]),
+        ];
+        for (const t of ts) {
+          const pt = sampleBezierPoint(poles, t);
+          include(pt[0], pt[1]);
+        }
+      } else if (poles.length === 3) {
+        // Exact quadratic Bézier tight curve extrema via B'(t) = 0
+        const [p0, p1, p2] = poles;
+        include(p0[0], p0[1]);
+        include(p2[0], p2[1]);
+        for (const axis of [0, 1] as const) {
+          const denom = p0[axis] - 2 * p1[axis] + p2[axis];
+          if (Math.abs(denom) > 1e-9) {
+            const t = (p0[axis] - p1[axis]) / denom;
+            if (t > 1e-7 && t < 1 - 1e-7) {
+              const pt = sampleBezierPoint(poles, t);
+              include(pt[0], pt[1]);
+            }
+          }
+        }
+      } else {
+        for (let s = 0; s <= 32; s++) {
+          const pt = sampleBezierPoint(poles, s / 32);
+          include(pt[0], pt[1]);
+        }
       }
       return Number.isFinite(minX) ? makeBounds(minX, minY, maxX, maxY) : null;
     }
@@ -167,6 +346,13 @@ export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
       return makeBounds(shape.at[0], shape.at[1], shape.at[0] + estW, shape.at[1] + estH);
     }
     case 'equation-curve': {
+      const evaluated = evaluateEquationCurveShape(shape, {});
+      if (evaluated.ok && evaluated.result.bounds) {
+        const { min, max } = evaluated.result.bounds;
+        if ([min[0], min[1], max[0], max[1]].every(Number.isFinite)) {
+          return makeBounds(min[0], min[1], max[0], max[1]);
+        }
+      }
       const x0 = shape.xMin ?? -20;
       const x1 = shape.xMax ?? 20;
       return makeBounds(x0, -20, x1, 20);
@@ -235,75 +421,94 @@ function sampleBezierPoint(poles: readonly [number, number][], t: number): P2 {
   return pts[0];
 }
 
-/** Hit-test any sketch shape by fill OR stroke (returns top-most hit index, or null). */
+function testSingleShapeHit(sh: SketchShape, point: P2, tolMm: number): boolean {
+  switch (sh.kind) {
+    case 'circle': {
+      const d = Math.hypot(point[0] - sh.c[0], point[1] - sh.c[1]);
+      return d <= sh.r + tolMm;
+    }
+    case 'rectangle': {
+      const b = computeShapeBounds(sh);
+      return Boolean(
+        b &&
+          point[0] >= b.minX - tolMm &&
+          point[0] <= b.maxX + tolMm &&
+          point[1] >= b.minY - tolMm &&
+          point[1] <= b.maxY + tolMm,
+      );
+    }
+    case 'slot': {
+      return distToSegment(point, sh.a, sh.b) <= sh.r + tolMm;
+    }
+    case 'polygon': {
+      const n = sh.points.length;
+      if (n === 0) return false;
+      const segCount = sh.closed ? n : n - 1;
+      for (let k = 0; k < segCount; k++) {
+        const a = sh.points[k];
+        const b = sh.points[(k + 1) % n];
+        const bulge = sh.bulges?.[k] ?? 0;
+        if (Math.abs(bulge) > 1e-4) {
+          const arcPts = sampleBulgeArcPoints(a, b, bulge, 24);
+          for (let s = 0; s < arcPts.length - 1; s++) {
+            if (distToSegment(point, arcPts[s], arcPts[s + 1]) <= tolMm) return true;
+          }
+        } else if (distToSegment(point, a, b) <= tolMm) {
+          return true;
+        }
+      }
+      if (sh.closed && n >= 3 && pointInPolygon(point, sh.points)) return true;
+      return false;
+    }
+    case 'bezier': {
+      if (sh.poles.length < 2) return false;
+      const steps = 20;
+      let prev = sampleBezierPoint(sh.poles, 0);
+      for (let s = 1; s <= steps; s++) {
+        const cur = sampleBezierPoint(sh.poles, s / steps);
+        if (distToSegment(point, prev, cur) <= tolMm) return true;
+        prev = cur;
+      }
+      return false;
+    }
+    case 'text':
+    case 'equation-curve': {
+      const b = computeShapeBounds(sh);
+      return Boolean(
+        b &&
+          point[0] >= b.minX - tolMm &&
+          point[0] <= b.maxX + tolMm &&
+          point[1] >= b.minY - tolMm &&
+          point[1] <= b.maxY + tolMm,
+      );
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Hit-test any sketch shape by fill OR stroke (including curved bulge Arcs — #108).
+ * When `preferredIndices` is provided, already-selected shapes are checked first so dragging
+ * anywhere inside a selected Circle/shape never switches away or deselects.
+ */
 export function hitTestSketchShape(
   shapes: readonly SketchShape[],
   point: P2,
   tolMm = 3.0,
+  preferredIndices?: readonly number[],
 ): number | null {
+  if (preferredIndices && preferredIndices.length > 0) {
+    for (let k = preferredIndices.length - 1; k >= 0; k--) {
+      const idx = preferredIndices[k];
+      const sh = shapes[idx];
+      if (sh && testSingleShapeHit(sh, point, tolMm)) return idx;
+    }
+  }
   // Check top-most (last) to bottom-most (first)
   for (let i = shapes.length - 1; i >= 0; i--) {
     const sh = shapes[i];
-    if (!sh) continue;
-    switch (sh.kind) {
-      case 'circle': {
-        const d = Math.hypot(point[0] - sh.c[0], point[1] - sh.c[1]);
-        if (d <= sh.r + tolMm) return i;
-        break;
-      }
-      case 'rectangle': {
-        const b = computeShapeBounds(sh);
-        if (
-          b &&
-          point[0] >= b.minX - tolMm &&
-          point[0] <= b.maxX + tolMm &&
-          point[1] >= b.minY - tolMm &&
-          point[1] <= b.maxY + tolMm
-        ) {
-          return i;
-        }
-        break;
-      }
-      case 'slot': {
-        if (distToSegment(point, sh.a, sh.b) <= sh.r + tolMm) return i;
-        break;
-      }
-      case 'polygon': {
-        const n = sh.points.length;
-        if (n === 0) break;
-        const segCount = sh.closed ? n : n - 1;
-        for (let k = 0; k < segCount; k++) {
-          if (distToSegment(point, sh.points[k], sh.points[(k + 1) % n]) <= tolMm) return i;
-        }
-        if (sh.closed && n >= 3 && pointInPolygon(point, sh.points)) return i;
-        break;
-      }
-      case 'bezier': {
-        if (sh.poles.length < 2) break;
-        const steps = 20;
-        let prev = sampleBezierPoint(sh.poles, 0);
-        for (let s = 1; s <= steps; s++) {
-          const cur = sampleBezierPoint(sh.poles, s / steps);
-          if (distToSegment(point, prev, cur) <= tolMm) return i;
-          prev = cur;
-        }
-        break;
-      }
-      case 'text':
-      case 'equation-curve': {
-        const b = computeShapeBounds(sh);
-        if (
-          b &&
-          point[0] >= b.minX - tolMm &&
-          point[0] <= b.maxX + tolMm &&
-          point[1] >= b.minY - tolMm &&
-          point[1] <= b.maxY + tolMm
-        ) {
-          return i;
-        }
-        break;
-      }
-    }
+    if (sh && testSingleShapeHit(sh, point, tolMm)) return i;
   }
   return null;
 }
@@ -504,8 +709,17 @@ export function scaleShapeFromBox(
     }
     case 'bezier':
       return { ...shape, poles: shape.poles.map(mapPt) };
-    case 'text':
-      return { ...shape, at: mapPt(shape.at), size: Math.max(1, round2(shape.size * ((sx + sy) * 0.5))) };
+    case 'text': {
+      const wChanged = Math.abs(nextBox.width - baseBox.width) > 1e-4;
+      const hChanged = Math.abs(nextBox.height - baseBox.height) > 1e-4;
+      const scaleFactor =
+        wChanged && !hChanged ? sx : hChanged && !wChanged ? sy : (sx + sy) * 0.5;
+      return {
+        ...shape,
+        at: [round2(nextBox.minX), round2(nextBox.minY)],
+        size: Math.max(1, round2(shape.size * scaleFactor)),
+      };
+    }
     default:
       return shape;
   }
@@ -946,6 +1160,140 @@ export function computeAltRedlineGuides(
   }
 
   return guides;
+}
+
+/**
+ * Compute Figma-style inter-shape Smart Alignment Snap Guides during Move or Resize (`Select V`, #108).
+ * Snaps Left / Center-X / Right and Top / Center-Y / Bottom against all non-selected shapes
+ * plus sketch origin (`X = 0`, `Y = 0`) within `tolMm`. Holding `⌘` (`suppress: true`) disables snap.
+ */
+export function computeSmartAlignmentSnap(
+  movingBox: Bounds2D,
+  otherBoxes: readonly Bounds2D[],
+  tolMm: number,
+  opts: {
+    readonly suppress?: boolean;
+    readonly includeOrigin?: boolean;
+    readonly mode?: 'move' | 'scale';
+    readonly handle?: TransformHandleId;
+  } = {},
+): SmartAlignmentSnapResult {
+  if (opts.suppress || tolMm <= 0) {
+    return { dx: 0, dy: 0, snappedBox: movingBox, guides: [] };
+  }
+  const mode = opts.mode ?? 'move';
+  const handle = opts.handle;
+  const targets: { readonly x: number; readonly y: number; readonly minY: number; readonly maxY: number; readonly minX: number; readonly maxX: number; readonly label: string }[] = [];
+  if (opts.includeOrigin !== false) {
+    targets.push({ x: 0, y: 0, minX: 0, maxX: 0, minY: 0, maxY: 0, label: 'Origin' });
+  }
+  for (const ob of otherBoxes) {
+    targets.push({ x: ob.minX, y: ob.minY, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Edge' });
+    targets.push({ x: ob.cx, y: ob.cy, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Center' });
+    targets.push({ x: ob.maxX, y: ob.maxY, minX: ob.minX, maxX: ob.maxX, minY: ob.minY, maxY: ob.maxY, label: 'Edge' });
+  }
+
+  const xSources: { readonly val: number; readonly edge: 'minX' | 'cx' | 'maxX' }[] =
+    mode === 'scale' && handle
+      ? [
+          ...(handle.includes('w') ? [{ val: movingBox.minX, edge: 'minX' as const }] : []),
+          ...(handle.includes('e') ? [{ val: movingBox.maxX, edge: 'maxX' as const }] : []),
+        ]
+      : [
+          { val: movingBox.minX, edge: 'minX' },
+          { val: movingBox.cx, edge: 'cx' },
+          { val: movingBox.maxX, edge: 'maxX' },
+        ];
+
+  const ySources: { readonly val: number; readonly edge: 'minY' | 'cy' | 'maxY' }[] =
+    mode === 'scale' && handle
+      ? [
+          ...(handle.includes('s') ? [{ val: movingBox.minY, edge: 'minY' as const }] : []),
+          ...(handle.includes('n') ? [{ val: movingBox.maxY, edge: 'maxY' as const }] : []),
+        ]
+      : [
+          { val: movingBox.minY, edge: 'minY' },
+          { val: movingBox.cy, edge: 'cy' },
+          { val: movingBox.maxY, edge: 'maxY' },
+        ];
+
+  let bestX: { delta: number; targetX: number; minY: number; maxY: number; label: string; edge: 'minX' | 'cx' | 'maxX' } | null = null;
+  for (const src of xSources) {
+    for (const t of targets) {
+      const delta = t.x - src.val;
+      if (Math.abs(delta) <= tolMm && (!bestX || Math.abs(delta) < Math.abs(bestX.delta))) {
+        bestX = {
+          delta,
+          targetX: t.x,
+          minY: Math.min(movingBox.minY, t.minY),
+          maxY: Math.max(movingBox.maxY, t.maxY),
+          label: t.label,
+          edge: src.edge,
+        };
+      }
+    }
+  }
+
+  let bestY: { delta: number; targetY: number; minX: number; maxX: number; label: string; edge: 'minY' | 'cy' | 'maxY' } | null = null;
+  for (const src of ySources) {
+    for (const t of targets) {
+      const delta = t.y - src.val;
+      if (Math.abs(delta) <= tolMm && (!bestY || Math.abs(delta) < Math.abs(bestY.delta))) {
+        bestY = {
+          delta,
+          targetY: t.y,
+          minX: Math.min(movingBox.minX, t.minX),
+          maxX: Math.max(movingBox.maxX, t.maxX),
+          label: t.label,
+          edge: src.edge,
+        };
+      }
+    }
+  }
+
+  const dx = bestX ? round2(bestX.delta) : 0;
+  const dy = bestY ? round2(bestY.delta) : 0;
+
+  let snappedBox: Bounds2D;
+  if (mode === 'scale') {
+    const nextMinX = bestX && bestX.edge === 'minX' ? Math.min(bestX.targetX, movingBox.maxX - MIN_DIM_MM) : movingBox.minX;
+    const nextMaxX = bestX && bestX.edge === 'maxX' ? Math.max(bestX.targetX, movingBox.minX + MIN_DIM_MM) : movingBox.maxX;
+    const nextMinY = bestY && bestY.edge === 'minY' ? Math.min(bestY.targetY, movingBox.maxY - MIN_DIM_MM) : movingBox.minY;
+    const nextMaxY = bestY && bestY.edge === 'maxY' ? Math.max(bestY.targetY, movingBox.minY + MIN_DIM_MM) : movingBox.maxY;
+    snappedBox = makeBounds(nextMinX, nextMinY, nextMaxX, nextMaxY);
+  } else {
+    snappedBox = makeBounds(
+      movingBox.minX + dx,
+      movingBox.minY + dy,
+      movingBox.maxX + dx,
+      movingBox.maxY + dy,
+    );
+  }
+
+  const guides: SmartAlignmentGuide[] = [];
+  if (bestX) {
+    const loY = Math.min(snappedBox.minY, bestX.minY) - 6;
+    const hiY = Math.max(snappedBox.maxY, bestX.maxY) + 6;
+    guides.push({
+      axis: 'x',
+      value: round2(bestX.targetX),
+      from: [round2(bestX.targetX), round2(loY)],
+      to: [round2(bestX.targetX), round2(hiY)],
+      label: bestX.label,
+    });
+  }
+  if (bestY) {
+    const loX = Math.min(snappedBox.minX, bestY.minX) - 6;
+    const hiX = Math.max(snappedBox.maxX, bestY.maxX) + 6;
+    guides.push({
+      axis: 'y',
+      value: round2(bestY.targetY),
+      from: [round2(loX), round2(bestY.targetY)],
+      to: [round2(hiX), round2(bestY.targetY)],
+      label: bestY.label,
+    });
+  }
+  return { dx, dy, snappedBox, guides };
 }
 
 /** Crisp Figma blue dimension badge label (`Ø 32.0 mm`, `W × H mm`, or `∠ 45.0°`). */

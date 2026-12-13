@@ -818,37 +818,82 @@ export function clickCanvasPaintBucket(
 export function collectActiveCanvasCornerHandles(
   sketch: SketchState | null,
   selectedVertexIndices?: readonly number[],
+  targetShapeIndex?: number | null,
 ): { readonly polygon: Polygon; readonly handles: readonly VertexCornerHandle[]; readonly target: CanvasCornerTarget } | null {
   if (!sketch) return null;
+  // Explicit null means nothing is selected / Object Mode: NEVER fall back to an unselected shape (#340).
+  if (targetShapeIndex === null) return null;
   let poly: Polygon | null = null;
   let target: CanvasCornerTarget = { kind: 'shape' };
-  if (sketch.shape && !sketch.shape.construction) {
-    if (sketch.shape.kind === 'polygon' && sketch.shape.closed) {
-      poly = sketch.shape;
-    } else if (sketch.shape.kind === 'rectangle') {
-      poly = rectangleToPolygon(sketch.shape);
+  if (typeof targetShapeIndex === 'number') {
+    const done = sketch.done ?? [];
+    const activeInsertAt = sketch.activeOutlineIndex !== undefined
+      ? Math.max(0, Math.min(done.length, sketch.activeOutlineIndex))
+      : done.length;
+    let chosen: SketchShape | undefined;
+    if (sketch.shape && targetShapeIndex === activeInsertAt) {
+      chosen = sketch.shape;
+      target = { kind: 'shape' };
+    } else {
+      const doneIdx = sketch.shape && targetShapeIndex > activeInsertAt ? targetShapeIndex - 1 : targetShapeIndex;
+      chosen = done[doneIdx];
+      target = { kind: 'done', index: doneIdx };
     }
-  }
-  if (!poly && sketch.done && sketch.done.length > 0) {
-    for (let i = sketch.done.length - 1; i >= 0; i--) {
-      const sh = sketch.done[i];
-      if (sh.construction) continue;
-      if (sh.kind === 'polygon' && sh.closed) {
-        poly = sh;
-        target = { kind: 'done', index: i };
-        break;
+    if (!chosen || chosen.construction) return null;
+    if (chosen.kind === 'polygon' && chosen.closed) {
+      poly = chosen;
+    } else if (chosen.kind === 'rectangle') {
+      poly = rectangleToPolygon(chosen);
+    } else {
+      return null;
+    }
+  } else {
+    if (sketch.shape && !sketch.shape.construction) {
+      if (sketch.shape.kind === 'polygon' && sketch.shape.closed) {
+        poly = sketch.shape;
+      } else if (sketch.shape.kind === 'rectangle') {
+        poly = rectangleToPolygon(sketch.shape);
       }
-      if (sh.kind === 'rectangle') {
-        poly = rectangleToPolygon(sh);
-        target = { kind: 'done', index: i };
-        break;
+    }
+    if (!poly && sketch.done && sketch.done.length > 0) {
+      for (let i = sketch.done.length - 1; i >= 0; i--) {
+        const sh = sketch.done[i];
+        if (sh.construction) continue;
+        if (sh.kind === 'polygon' && sh.closed) {
+          poly = sh;
+          target = { kind: 'done', index: i };
+          break;
+        }
+        if (sh.kind === 'rectangle') {
+          poly = rectangleToPolygon(sh);
+          target = { kind: 'done', index: i };
+          break;
+        }
       }
     }
   }
   if (!poly) return null;
-  const indices = selectedVertexIndices && selectedVertexIndices.length > 0
+  if (poly.fromSpline) return null;
+  const n = poly.points.length;
+  // Filter out dense smooth curve tessellation points (interior turning angle > 165°) so Pen closed
+  // Bezier loops only expose logical sharp corners instead of cluttering with tessellation dots (#108).
+  const isLogicalCorner = (idx: number): boolean => {
+    if (n <= 6) return true;
+    const prev = poly!.points[(idx - 1 + n) % n];
+    const cur = poly!.points[idx];
+    const next = poly!.points[(idx + 1) % n];
+    const ax = prev[0] - cur[0], ay = prev[1] - cur[1];
+    const bx = next[0] - cur[0], by = next[1] - cur[1];
+    const la = Math.hypot(ax, ay), lb = Math.hypot(bx, by);
+    if (la < 1e-4 || lb < 1e-4) return false;
+    const cosAng = Math.max(-1, Math.min(1, (ax * bx + ay * by) / (la * lb)));
+    const deg = (Math.acos(cosAng) * 180) / Math.PI;
+    return deg <= 155;
+  };
+  const indices = (selectedVertexIndices && selectedVertexIndices.length > 0
     ? selectedVertexIndices
-    : poly.points.map((_, i) => i);
+    : poly.points.map((_, i) => i)
+  ).filter(isLogicalCorner);
   const handles = computeVertexCornerHandles(poly, indices);
   return { polygon: poly, handles, target };
 }
