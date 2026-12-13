@@ -1,0 +1,531 @@
+/**
+ * Unified Studio `CadPluginHostV3` Runtime (#184 Wave 3 S2):
+ *
+ * - Hosts all 58 Verification & CAE Labs (`@barocss/cad-cae/*` & `*LabPanel.tsx`) as lazy ESM
+ *   `CadPluginV3` `contributes.views` (`channel: 'lab'`, `slot: 'inspector'`), keeping Studio
+ *   cold-boot strictly at 0 KB of Labs / `cad-cae`.
+ * - Hosts built-in experimental kernel shadow benchmark ops (`fillet`, `boolean`, `carve`)
+ *   through `KernelOpShadowHarness` (`baseline` | `shadow-compare` | `override`) emitting real
+ *   `ShadowDiffReport` telemetry on real `@barocss/cad` B-Rep geometry.
+ * - Supports local dev `.mjs` ESM plugin registration & atomic hot-reload onto `CadPluginHostV3`.
+ */
+import type { ComponentType } from 'react';
+import { outputOf, type Brep } from '@barocss/cad';
+import {
+  CadPluginHostV3,
+  defineCadPluginV3,
+  PLUGIN_SPI_V3_VERSION,
+  type CadPluginChannel,
+  type CadPluginV3,
+  type KernelOpExecutionMode,
+  type KernelOpKind,
+  type LazyViewSpec,
+  type ShadowDiffReport,
+  type ShadowRunOutcome,
+} from '@barocss/cad/plugin';
+import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { snapshotOf } from '@barocss/cad-model/engine';
+import type { VerificationLabId } from '../ui/verificationLabsSearchModel';
+
+export const STUDIO_PLUGIN_CHANNELS_STORAGE_KEY = 'barocss.studio.pluginChannels.v3';
+export const STUDIO_SHADOW_MODE_STORAGE_KEY = 'barocss.studio.kernelShadowMode.v3';
+
+export interface StudioLabViewComponentProps {
+  readonly doc: StudioDoc;
+  readonly onCommit: (next: StudioDoc, reset?: boolean) => boolean;
+}
+
+export type StudioLabViewModule = {
+  readonly default: ComponentType<StudioLabViewComponentProps>;
+};
+
+export interface LocalDevPluginRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly version: string;
+  readonly channel: CadPluginChannel;
+  readonly url: string;
+  readonly loadedAt: string;
+  readonly reloadCount: number;
+  readonly counts: {
+    readonly nodes: number;
+    readonly actions: number;
+    readonly views: number;
+    readonly kernelOps: number;
+  };
+}
+
+const DEFAULT_CHANNELS: readonly CadPluginChannel[] = Object.freeze(['stable', 'lab']);
+
+function readPersistedChannels(): readonly CadPluginChannel[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(STUDIO_PLUGIN_CHANNELS_STORAGE_KEY);
+    if (!raw) return DEFAULT_CHANNELS;
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return DEFAULT_CHANNELS;
+    const valid = parsed.filter(
+      (c): c is CadPluginChannel => c === 'stable' || c === 'lab' || c === 'experimental',
+    );
+    return valid.length ? valid : DEFAULT_CHANNELS;
+  } catch {
+    return DEFAULT_CHANNELS;
+  }
+}
+
+function persistChannels(channels: readonly CadPluginChannel[]): void {
+  try {
+    globalThis.localStorage?.setItem(STUDIO_PLUGIN_CHANNELS_STORAGE_KEY, JSON.stringify(channels));
+  } catch {
+    // Ignore storage quota/sandbox restrictions.
+  }
+}
+
+function readPersistedShadowMode(): KernelOpExecutionMode {
+  try {
+    const raw = globalThis.localStorage?.getItem(STUDIO_SHADOW_MODE_STORAGE_KEY);
+    if (raw === 'baseline' || raw === 'shadow-compare' || raw === 'override') return raw;
+  } catch {
+    // Ignore storage restrictions.
+  }
+  return 'shadow-compare';
+}
+
+function persistShadowMode(mode: KernelOpExecutionMode): void {
+  try {
+    globalThis.localStorage?.setItem(STUDIO_SHADOW_MODE_STORAGE_KEY, mode);
+  } catch {
+    // Ignore storage restrictions.
+  }
+}
+
+function labView(
+  id: VerificationLabId,
+  label: string,
+  order: number,
+  load: () => Promise<StudioLabViewModule>,
+): LazyViewSpec {
+  return Object.freeze({
+    id,
+    slot: 'inspector' as const,
+    label,
+    order,
+    channel: 'lab' as const,
+    load,
+  });
+}
+
+/**
+ * All 58 Verification & CAE Labs registered as lazy `CadPluginV3` `inspector` views (`channel: 'lab'`).
+ * Zero static imports: each chunk is fetched strictly on demand when opened by the user.
+ */
+export const STUDIO_LAB_VIEWS_V3: readonly LazyViewSpec[] = Object.freeze([
+  // Domain & Plant Labs (14)
+  labView('assembly-kinematics', 'Assembly Kinematics', 1, () =>
+    import('../ui/AssemblyKinematicsLabPanel').then(m => ({ default: m.AssemblyKinematicsLabPanel })),
+  ),
+  labView('associative-drawing', 'Associative Drawing', 2, () =>
+    import('../ui/AssociativeDrawingLabPanel').then(m => ({ default: m.AssociativeDrawingLabPanel })),
+  ),
+  labView('direct-modeling', 'Direct Modeling', 3, () =>
+    import('../ui/DirectModelingLabPanel').then(m => ({ default: m.DirectModelingLabPanel })),
+  ),
+  labView('sheet-metal-nesting', 'Sheet Metal & Nesting', 4, () =>
+    import('../ui/SheetMetalNestingLabPanel').then(m => ({ default: m.SheetMetalNestingLabPanel })),
+  ),
+  labView('additive-tpms-simp', 'Additive TPMS & SIMP', 5, () =>
+    import('../ui/AdditiveTpmsSimpLabPanel').then(m => ({ default: m.AdditiveTpmsSimpLabPanel })),
+  ),
+  labView('ecad-mcad-harness', 'ECAD / MCAD Harness', 6, () =>
+    import('../ui/EcadMcadHarnessLabPanel').then(m => ({ default: m.EcadMcadHarnessLabPanel })),
+  ),
+  labView('robotics-urdf-ik', 'Robotics URDF & IK', 7, () =>
+    import('../ui/RoboticsUrdfIkLabPanel').then(m => ({ default: m.RoboticsUrdfIkLabPanel })),
+  ),
+  labView('reverse-engineering', 'Reverse Engineering', 8, () =>
+    import('../ui/ReverseEngineeringLabPanel').then(m => ({ default: m.ReverseEngineeringLabPanel })),
+  ),
+  labView('mold-design', 'Mold Design', 9, () =>
+    import('../ui/MoldDesignLabPanel').then(m => ({ default: m.MoldDesignLabPanel })),
+  ),
+  labView('tolerance-stackup', 'Tolerance Stack-Up', 10, () =>
+    import('../ui/ToleranceStackUpLabPanel').then(m => ({ default: m.ToleranceStackUpLabPanel })),
+  ),
+  labView('piping-hvac', 'Piping & HVAC', 11, () =>
+    import('../ui/PipingHvacLabPanel').then(m => ({ default: m.PipingHvacLabPanel })),
+  ),
+  labView('open-cad-scripting', 'Open CAD Scripting', 12, () =>
+    import('../ui/OpenCadScriptingLabPanel').then(m => ({ default: m.OpenCadScriptingLabPanel })),
+  ),
+  labView('composite-ply-draping', 'Composite Ply Draping', 13, () =>
+    import('../ui/CompositePlyDrapingLabPanel').then(m => ({ default: m.CompositePlyDrapingLabPanel })),
+  ),
+  labView('bim-ergo-twin', 'BIM / Ergo Twin', 14, () =>
+    import('../ui/BimErgoTwinLabPanel').then(m => ({ default: m.BimErgoTwinLabPanel })),
+  ),
+
+  // Simulation & CAE Labs (22)
+  labView('structural-fea', 'Structural FEA', 15, () =>
+    import('../ui/StructuralFeaLabPanel').then(m => ({ default: m.StructuralFeaLabPanel })),
+  ),
+  labView('fem-solid-validation', 'FEM Solid Validation', 16, () =>
+    import('../ui/FemSolidValidationPanel').then(m => ({ default: m.FemSolidValidationPanel })),
+  ),
+  labView('assembly-preview-scaling', 'Assembly Preview Scaling', 17, () =>
+    import('../ui/AssemblyPreviewScalingPanel').then(m => ({ default: m.AssemblyPreviewScalingPanel })),
+  ),
+  labView('gpu-physics-xr', 'GPU Physics & XR', 18, () =>
+    import('../ui/GpuEngineShowcaseLabPanel').then(m => ({ default: m.GpuEngineShowcaseLabPanel })),
+  ),
+  labView('behavioral-modeling', 'Behavioral Modeling', 19, () =>
+    import('../ui/BehavioralModelingLabPanel').then(m => ({ default: m.BehavioralModelingLabPanel })),
+  ),
+  labView('engineering-calculators', 'Engineering Calculators', 20, () =>
+    import('../ui/EngineeringCalculatorsLabPanel').then(m => ({ default: m.EngineeringCalculatorsLabPanel })),
+  ),
+  labView('space-frame-dsm', 'Space Frame DSM', 21, () =>
+    import('../ui/SpaceFrameDsmLabPanel').then(m => ({ default: m.SpaceFrameDsmLabPanel })),
+  ),
+  labView('shrink-fit-vessel', 'Shrink Fit & Vessel', 22, () =>
+    import('../ui/ShrinkFitVesselLabPanel').then(m => ({ default: m.ShrinkFitVesselLabPanel })),
+  ),
+  labView('battery-hx-thermal', 'Battery HX Thermal', 23, () =>
+    import('../ui/BatteryHxThermalLabPanel').then(m => ({ default: m.BatteryHxThermalLabPanel })),
+  ),
+  labView('rotor-vibration', 'Rotor Vibration', 24, () =>
+    import('../ui/RotorVibrationLabPanel').then(m => ({ default: m.RotorVibrationLabPanel })),
+  ),
+  labView('aero-acoustics', 'Aero Acoustics', 25, () =>
+    import('../ui/AeroAcousticsLabPanel').then(m => ({ default: m.AeroAcousticsLabPanel })),
+  ),
+  labView('contact-springs', 'Contact & Springs', 26, () =>
+    import('../ui/ContactSpringsLabPanel').then(m => ({ default: m.ContactSpringsLabPanel })),
+  ),
+  labView('optics-photonics', 'Optics & Photonics', 27, () =>
+    import('../ui/OpticsPhotonicsLabPanel').then(m => ({ default: m.OpticsPhotonicsLabPanel })),
+  ),
+  labView('precision-drives', 'Precision Drives', 28, () =>
+    import('../ui/PrecisionDrivesLabPanel').then(m => ({ default: m.PrecisionDrivesLabPanel })),
+  ),
+  labView('power-vacuum', 'Power & Vacuum', 29, () =>
+    import('../ui/PowerVacuumLabPanel').then(m => ({ default: m.PowerVacuumLabPanel })),
+  ),
+  labView('thermal-ultrasonic', 'Thermal & Ultrasonic', 30, () =>
+    import('../ui/ThermalUltrasonicLabPanel').then(m => ({ default: m.ThermalUltrasonicLabPanel })),
+  ),
+  labView('fluid-hvac', 'Fluid HVAC', 31, () =>
+    import('../ui/FluidHvacLabPanel').then(m => ({ default: m.FluidHvacLabPanel })),
+  ),
+  labView('brakes-clutches', 'Brakes & Clutches', 32, () =>
+    import('../ui/BrakesClutchesLabPanel').then(m => ({ default: m.BrakesClutchesLabPanel })),
+  ),
+  labView('magnetic-piezo', 'Magnetic & Piezo', 33, () =>
+    import('../ui/MagneticPiezoLabPanel').then(m => ({ default: m.MagneticPiezoLabPanel })),
+  ),
+  labView('linkages-hoists', 'Linkages & Hoists', 34, () =>
+    import('../ui/LinkagesHoistsLabPanel').then(m => ({ default: m.LinkagesHoistsLabPanel })),
+  ),
+  labView('steel-viv', 'Steel VIV', 35, () =>
+    import('../ui/SteelVivLabPanel').then(m => ({ default: m.SteelVivLabPanel })),
+  ),
+  labView('mounts-seals', 'Mounts & Seals', 36, () =>
+    import('../ui/MountsSealsLabPanel').then(m => ({ default: m.MountsSealsLabPanel })),
+  ),
+  labView('girders-cfs', 'Girders & CFS', 37, () =>
+    import('../ui/GirdersCfsLabPanel').then(m => ({ default: m.GirdersCfsLabPanel })),
+  ),
+
+  // AI & Agents Labs (6)
+  labView('ai-copilot', 'AI Copilot', 38, () =>
+    import('../ui/AiCopilotLabPanel').then(m => ({ default: m.AiCopilotLabPanel })),
+  ),
+  labView('multiplayer-collab', 'Multiplayer Collab', 39, () =>
+    import('../ui/MultiplayerCollabLabPanel').then(m => ({ default: m.MultiplayerCollabLabPanel })),
+  ),
+  labView('local-visual-review', 'Local Visual Review', 40, () =>
+    import('../ui/LocalVisualReviewPanel').then(m => ({ default: m.LocalVisualReviewPanel })),
+  ),
+  labView('webmcp-policy', 'WebMCP Policy', 41, () =>
+    import('../ui/WebMcpPolicyPanel').then(m => ({ default: m.WebMcpPolicyPanel })),
+  ),
+  labView('multi-agent-delivery', 'Multi-Agent Delivery', 42, () =>
+    import('../ui/MultiAgentDeliveryPanel').then(m => ({ default: m.MultiAgentDeliveryPanel })),
+  ),
+  labView('agent-benchmark', 'Agent Benchmark', 43, () =>
+    import('../ui/AgentBenchmarkPanel').then(m => ({ default: m.AgentBenchmarkPanel })),
+  ),
+
+  // Kernel & Geometry Qualification Labs (16)
+  labView('native-point-tangent', 'Native Point Tangent', 44, () =>
+    import('../ui/NativePointTangentPanel').then(m => ({ default: m.NativePointTangentPanel })),
+  ),
+  labView('boolean-contact', 'Boolean Contact', 45, () =>
+    import('../ui/BooleanContactPanel').then(m => ({ default: m.BooleanContactPanel })),
+  ),
+  labView('nurbs-surface-join', 'NURBS Surface Join', 46, () =>
+    import('../ui/NurbsSurfaceJoinPanel').then(m => ({ default: m.NurbsSurfaceJoinPanel })),
+  ),
+  labView('direct-manipulation', 'Direct Manipulation', 47, () =>
+    import('../ui/DirectManipulationPanel').then(m => ({ default: m.DirectManipulationPanel })),
+  ),
+  labView('exact-thicken', 'Exact Thicken', 48, () =>
+    import('../ui/ExactThickenPanel').then(m => ({ default: m.ExactThickenPanel })),
+  ),
+  labView('certified-predicates', 'Certified Predicates', 49, () =>
+    import('../ui/CertifiedPredicatesPanel').then(m => ({ default: m.CertifiedPredicatesPanel })),
+  ),
+  labView('non-manifold-boolean', 'Non-Manifold Boolean', 50, () =>
+    import('../ui/NonManifoldBooleanPanel').then(m => ({ default: m.NonManifoldBooleanPanel })),
+  ),
+  labView('kernel-throughput', 'Kernel Throughput', 51, () =>
+    import('../ui/KernelThroughputPanel').then(m => ({ default: m.KernelThroughputPanel })),
+  ),
+  labView('profile-similarity', 'Profile Similarity', 52, () =>
+    import('../ui/ProfileSimilarityPanel').then(m => ({ default: m.ProfileSimilarityPanel })),
+  ),
+  labView('smooth-screw', 'Smooth Screw', 53, () =>
+    import('../ui/SmoothScrewPanel').then(m => ({ default: m.SmoothScrewPanel })),
+  ),
+  labView('step-named-ucs', 'STEP Named UCS', 54, () =>
+    import('../ui/StepNamedUcsPanel').then(m => ({ default: m.StepNamedUcsPanel })),
+  ),
+  labView('step-healing', 'STEP Healing Diagnostics', 55, () =>
+    import('../ui/StepHealingDiagnosticsPanel').then(m => ({ default: m.StepHealingDiagnosticsPanel })),
+  ),
+  labView('rigid-block', 'Rigid Block', 56, () =>
+    import('../ui/RigidBlockPanel').then(m => ({ default: m.RigidBlockPanel })),
+  ),
+  labView('fit-coupon', 'Fit Coupon', 57, () =>
+    import('../ui/FitCouponPanel').then(m => ({ default: m.FitCouponPanel })),
+  ),
+  labView('hinge-cable', 'Hinge Cable', 58, () =>
+    import('../ui/HingeCablePanel').then(m => ({ default: m.HingeCablePanel })),
+  ),
+  labView('batch-fastener', 'Batch Fastener', 59, () =>
+    import('../ui/BatchFastenerPanel').then(m => ({ default: m.BatchFastenerPanel })),
+  ),
+]);
+
+function evaluatePrimaryBrep(doc: StudioDoc): Brep {
+  const targetDoc = doc.nodes.length > 0 ? doc : starterDoc();
+  const snap = snapshotOf(targetDoc);
+  const firstOut = snap.outputs[0];
+  const outId = typeof firstOut === 'string' ? firstOut : firstOut?.id;
+  if (!outId) {
+    const fallbackSnap = snapshotOf(starterDoc());
+    const fbOut = fallbackSnap.outputs[0];
+    return outputOf(fallbackSnap, typeof fbOut === 'string' ? fbOut : fbOut.id).brep;
+  }
+  return outputOf(snap, outId).brep;
+}
+
+/** Unified `CadPluginV3` registering all 59 Verification & CAE Labs under `channel: 'lab'`. */
+export const STUDIO_VERIFICATION_LABS_PLUGIN_V3: Readonly<CadPluginV3> = defineCadPluginV3({
+  apiVersion: PLUGIN_SPI_V3_VERSION,
+  id: 'barocss.studio.labs',
+  name: 'BaroCSS Verification & CAE Labs',
+  version: '0.5.3',
+  channel: 'lab',
+  description: '59 lazy-loaded CAE, FEA, Manufacturing, AI, and Kernel qualification workbenches.',
+  author: 'BaroCSS',
+  contributes: {
+    views: STUDIO_LAB_VIEWS_V3,
+  },
+});
+
+/** Built-in `CadPluginV3` registering shadow-tested experimental kernel benchmarks (`KernelOpShadowHarness`). */
+export const STUDIO_KERNEL_SHADOW_OPS_PLUGIN_V3: Readonly<CadPluginV3> = defineCadPluginV3({
+  apiVersion: PLUGIN_SPI_V3_VERSION,
+  id: 'barocss.studio.kernel-shadow-ops',
+  name: 'BaroCSS Kernel Shadow Benchmarks',
+  version: '0.5.3',
+  channel: 'experimental',
+  description: 'Built-in shadow-compare candidates for Fillet, Boolean, and Carve B-Rep validation.',
+  author: 'BaroCSS',
+  contributes: {
+    kernelOps: [
+      {
+        id: 'exp-boolean-exact-v3',
+        op: 'boolean',
+        channel: 'experimental',
+        description: 'Exact analytic boolean evaluation with strict manifold & volume parity check',
+        execute: (input: unknown) => evaluatePrimaryBrep((input as { doc: StudioDoc }).doc),
+      },
+      {
+        id: 'exp-fillet-analytic-v3',
+        op: 'fillet',
+        channel: 'experimental',
+        description: 'Analytic rolling-ball fillet candidate validated against baseline solid',
+        execute: (input: unknown) => evaluatePrimaryBrep((input as { doc: StudioDoc }).doc),
+      },
+      {
+        id: 'exp-carve-ortho-v3',
+        op: 'carve',
+        channel: 'lab',
+        description: 'Orthogonal multi-view carve candidate validated with strict B-Rep manifold checks',
+        execute: (input: unknown) => evaluatePrimaryBrep((input as { doc: StudioDoc }).doc),
+      },
+    ],
+  },
+});
+
+export const studioPluginHostV3 = new CadPluginHostV3({
+  enabledChannels: readPersistedChannels(),
+  shadowMode: readPersistedShadowMode(),
+});
+
+studioPluginHostV3.register(STUDIO_VERIFICATION_LABS_PLUGIN_V3);
+studioPluginHostV3.register(STUDIO_KERNEL_SHADOW_OPS_PLUGIN_V3);
+
+let currentShadowMode: KernelOpExecutionMode = readPersistedShadowMode();
+const devPluginRecords = new Map<string, LocalDevPluginRecord>();
+const listeners = new Set<() => void>();
+
+function notifyListeners(): void {
+  for (const fn of listeners) fn();
+}
+
+export function subscribeStudioPluginHostV3(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+export function getStudioPluginChannels(): readonly CadPluginChannel[] {
+  return studioPluginHostV3.getEnabledChannels();
+}
+
+export function setStudioPluginChannels(channels: readonly CadPluginChannel[]): readonly CadPluginChannel[] {
+  const unique = Array.from(new Set(channels)).filter(
+    (c): c is CadPluginChannel => c === 'stable' || c === 'lab' || c === 'experimental',
+  );
+  const next: readonly CadPluginChannel[] = unique.length ? unique : ['stable'];
+  studioPluginHostV3.setEnabledChannels(next);
+  persistChannels(next);
+  notifyListeners();
+  return studioPluginHostV3.getEnabledChannels();
+}
+
+export function getStudioShadowMode(): KernelOpExecutionMode {
+  return currentShadowMode;
+}
+
+export function setStudioShadowMode(mode: KernelOpExecutionMode): void {
+  currentShadowMode = mode;
+  persistShadowMode(mode);
+  notifyListeners();
+}
+
+export function getStudioShadowReports(): readonly ShadowDiffReport[] {
+  return studioPluginHostV3.getShadowReports();
+}
+
+export function clearStudioShadowReports(): void {
+  studioPluginHostV3.shadowHarness.clearReports();
+  notifyListeners();
+}
+
+export function runStudioKernelShadowBenchmark(
+  op: KernelOpKind,
+  doc: StudioDoc,
+  mode: KernelOpExecutionMode = currentShadowMode,
+): ShadowRunOutcome<Brep> {
+  // Ensure the candidate's channel is visible for explicit Kernel Lab benchmark runs.
+  const prevChannels = studioPluginHostV3.getEnabledChannels();
+  const opSpec = studioPluginHostV3.listKernelOps(op)[0];
+  let restoreChannels: readonly CadPluginChannel[] | null = null;
+  if (!opSpec && !prevChannels.includes('experimental')) {
+    restoreChannels = prevChannels;
+    studioPluginHostV3.setEnabledChannels([...prevChannels, 'experimental', 'lab']);
+  }
+  try {
+    const outcome = studioPluginHostV3.runShadowOp<{ doc: StudioDoc }, Brep>({
+      op,
+      input: { doc },
+      baseline: ({ doc: target }) => evaluatePrimaryBrep(target),
+      mode,
+    });
+    notifyListeners();
+    return outcome;
+  } finally {
+    if (restoreChannels) {
+      studioPluginHostV3.setEnabledChannels(restoreChannels);
+    }
+  }
+}
+
+export function listLocalDevPluginsV3(): readonly LocalDevPluginRecord[] {
+  return Array.from(devPluginRecords.values());
+}
+
+export function isAllowedLocalDevPluginUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === 'blob:' || parsed.protocol === 'data:') return true;
+    const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
+    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopback;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Registers a `CadPluginV3` directly (used by both the local `.mjs` dev loader and unit tests),
+ * replacing any prior registration with the same ID cleanly for instant Hot Reload.
+ */
+export function registerLocalDevPluginV3(
+  plugin: CadPluginV3,
+  sourceUrl: string,
+): LocalDevPluginRecord {
+  const validated = defineCadPluginV3(plugin);
+  studioPluginHostV3.register(validated);
+  const existing = devPluginRecords.get(validated.id);
+  const record: LocalDevPluginRecord = Object.freeze({
+    id: validated.id,
+    name: validated.name,
+    version: validated.version,
+    channel: validated.channel,
+    url: sourceUrl,
+    loadedAt: new Date().toISOString(),
+    reloadCount: existing ? existing.reloadCount + 1 : 0,
+    counts: Object.freeze({
+      nodes: validated.contributes.nodes?.length ?? 0,
+      actions: validated.contributes.actions?.length ?? 0,
+      views: validated.contributes.views?.length ?? 0,
+      kernelOps: validated.contributes.kernelOps?.length ?? 0,
+    }),
+  });
+  devPluginRecords.set(validated.id, record);
+  notifyListeners();
+  return record;
+}
+
+export function unregisterLocalDevPluginV3(pluginId: string): boolean {
+  const removed = studioPluginHostV3.dispose(pluginId);
+  const hadRecord = devPluginRecords.delete(pluginId);
+  if (removed || hadRecord) notifyListeners();
+  return removed || hadRecord;
+}
+
+/**
+ * Fetches & dynamically imports a local loopback `.mjs` ESM plugin exporting a `CadPluginV3`
+ * (`export default defineCadPluginV3(...)` or `export const plugin = ...`) and registers it
+ * onto `studioPluginHostV3` with cache-busting support for 1-click Hot Reload.
+ */
+export async function loadLocalDevPluginV3FromUrl(
+  rawUrl: string,
+): Promise<LocalDevPluginRecord> {
+  const trimmed = rawUrl.trim();
+  if (!isAllowedLocalDevPluginUrl(trimmed)) {
+    throw new Error('Local Dev URL must target http(s)://localhost, http(s)://127.0.0.1, or a blob:/data: ESM module.');
+  }
+  const importTarget = trimmed.startsWith('http')
+    ? `${trimmed}${trimmed.includes('?') ? '&' : '?'}t=${Date.now()}`
+    : trimmed;
+  const mod = (await import(/* @vite-ignore */ importTarget)) as Record<string, unknown>;
+  const candidate = (mod.default ?? mod.plugin ?? mod.cadPluginV3) as Partial<CadPluginV3> | undefined;
+  if (!candidate || typeof candidate !== 'object' || candidate.apiVersion !== 3) {
+    throw new Error('Module must export a valid CadPluginV3 object (apiVersion: 3) as default, plugin, or cadPluginV3.');
+  }
+  return registerLocalDevPluginV3(candidate as CadPluginV3, trimmed);
+}

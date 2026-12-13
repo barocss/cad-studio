@@ -42,6 +42,8 @@ import {
   type PluginRegistryEntry,
 } from '../plugins/studioPluginHost';
 import { StudioExtensionHostPanel } from './StudioExtensionHostPanel';
+import { PluginDevKernelLabTab } from './PluginDevKernelLabTab';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface PluginMarketplaceDialogProps {
   readonly open: boolean;
@@ -72,6 +74,8 @@ export function PluginMarketplaceDialog({
   onConsumeDevPlugin,
   onNotice,
 }: PluginMarketplaceDialogProps) {
+  const t = useStudioT();
+  const [dialogTab, setDialogTab] = useState<'marketplace' | 'dev-kernel-lab'>('marketplace');
   const [registry, setRegistry] = useState<PluginRegistryDocument | null>(null);
   const [loadingRegistry, setLoadingRegistry] = useState(false);
   const [registryNotice, setRegistryNotice] = useState<string | null>(null);
@@ -351,7 +355,7 @@ export function PluginMarketplaceDialog({
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
               <span>BaroCSS CAD Plugin Marketplace</span>
               <Badge variant="secondary" className="font-mono text-[10px]">
-                SPI v2 · SHA-384 SRI
+                SPI v3 · SHA-384 SRI
               </Badge>
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
@@ -399,6 +403,48 @@ export function PluginMarketplaceDialog({
           </div>
         </div>
 
+        {/* 2-Tab Navigation: Marketplace | Plugin Dev & Kernel Lab (#184) */}
+        <div className="flex items-center gap-1.5 border-b border-border/60 pb-2" role="tablist" aria-label="Plugin sections">
+          <Button
+            type="button"
+            size="xs"
+            role="tab"
+            aria-selected={dialogTab === 'marketplace'}
+            variant={dialogTab === 'marketplace' ? 'secondary' : 'outline'}
+            data-plugin-tab="marketplace"
+            className={
+              'h-7 px-3 text-[12px] font-medium ' +
+              (dialogTab === 'marketplace'
+                ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
+                : 'text-muted-foreground')
+            }
+            onClick={() => setDialogTab('marketplace')}
+          >
+            {t('pluginLab.tabMarketplace')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            role="tab"
+            aria-selected={dialogTab === 'dev-kernel-lab'}
+            variant={dialogTab === 'dev-kernel-lab' ? 'secondary' : 'outline'}
+            data-plugin-tab="dev-kernel-lab"
+            className={
+              'h-7 px-3 text-[12px] font-medium ' +
+              (dialogTab === 'dev-kernel-lab'
+                ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
+                : 'text-muted-foreground')
+            }
+            onClick={() => setDialogTab('dev-kernel-lab')}
+          >
+            {t('pluginLab.tabDevKernelLab')}
+          </Button>
+        </div>
+
+        {dialogTab === 'dev-kernel-lab' ? (
+          <PluginDevKernelLabTab doc={doc} onNotice={onNotice} />
+        ) : (
+        <>
         {/* Local Developer Mode (?devPlugin=http://localhost|127.0.0.1) banner */}
         {devPluginError && (
           <div
@@ -782,6 +828,8 @@ export function PluginMarketplaceDialog({
               })}
             </div>
           </>
+        )}
+        </>
         )}
       </DialogContent>
     </Dialog>

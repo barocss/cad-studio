@@ -36,6 +36,10 @@ test('#1734 Inspector IA: default Design inspector mounts ZERO stacked qualifica
     path.join(STUDIO_ROOT, 'src/ui/VerificationLabsDrawer.tsx'),
     'utf8',
   );
+  const pluginHostV3Src = fs.readFileSync(
+    path.join(STUDIO_ROOT, 'src/plugins/studioPluginHostV3.ts'),
+    'utf8',
+  );
 
   for (const panel of LEGACY_STACKED_PANELS) {
     assert.equal(
@@ -44,14 +48,17 @@ test('#1734 Inspector IA: default Design inspector mounts ZERO stacked qualifica
       `Default Design inspector must not directly stack <${panel}>`,
     );
     assert.equal(
-      drawerSrc.includes(`<${panel}`),
+      drawerSrc.includes(`<${panel}`) || pluginHostV3Src.includes(`m.${panel}`),
       true,
-      `Migrated <${panel}> must remain accessible inside VerificationLabsDrawer`,
+      `Migrated ${panel} must remain accessible inside VerificationLabsDrawer / CadPluginHostV3`,
     );
   }
 
   // Drawer must start collapsed by default and organize labs into 4 clean categories
-  assert.ok(drawerSrc.includes('useState(false)'), 'VerificationLabsDrawer must default to collapsed');
+  assert.ok(
+    drawerSrc.includes('defaultOpen = false') || drawerSrc.includes('useState(false)'),
+    'VerificationLabsDrawer must default to collapsed',
+  );
   assert.ok(drawerSrc.includes('VERIFICATION_LAB_CATEGORIES'), 'VerificationLabsDrawer must expose category tabs');
 
   // Single primary CTA check on refactored panels
