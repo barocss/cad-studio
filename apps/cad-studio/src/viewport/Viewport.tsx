@@ -58,6 +58,7 @@ import { gizmoMarks } from './GizmoMarks';
 import { contactStopMarks } from './ContactStopMarks';
 import type { ContactStopFeedback } from './gizmoContactStop';
 import { HandleValueBox } from './HandleValueBox';
+import { projectBodyEdgeOverlay } from './edgeHighlightOverlay';
 import {
   buildMateConnectorTriadFromFace,
   DEFAULT_MATE_TRIAD_ORIENTATION,
@@ -1472,6 +1473,66 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         return p ? <g key={label} data-fillet-endpoint={label === 'Start' || label === 'End' ? label : undefined} data-fillet-station={label.startsWith('Interior') ? label : undefined} data-position={at.join(',')} aria-label={`${label} endpoint`}><circle cx={p[0]} cy={p[1]} r={5} fill={label === 'Start' ? '#55d9ff' : '#ffc247'} stroke="#191919" strokeWidth={2}/><text x={p[0]+9} y={p[1]-9} fill="white" stroke="#191919" strokeWidth={3} paintOrder="stroke" fontSize={13}>{label}</text></g> : null;
       })}</g>);
     }
+    // Issue #161: Crisp camera-projected SVG 3D edge hover & selection highlights (zero z-fighting,
+    // overcomes WebGPU 1px physical line-list clamp on Retina displays; rendered below fillet/gizmo overlays).
+    if (!props.sketch && !props.render && !props.modelUnavailable && !(props.quadViewport && props.quadViewport.state.mode !== '1-up')) {
+      const overlayOffsets = offsetsOf(props);
+      const selectedEdges = renderedEdgeSelection();
+      const so = props.selectOtherPreview ?? null;
+      const rawHoverEdge = gizmoInteracting.current
+        ? null
+        : so && !so.hidden && so.kind === 'edge' && so.bodyIndex !== undefined && so.edgeIndex !== undefined
+          ? { body: so.bodyIndex, edge: so.edgeIndex }
+          : hover.current.edge;
+      const hoverEdge = rawHoverEdge && !selectedEdges.some(e => e.body === rawHoverEdge.body && e.edge === rawHoverEdge.edge)
+        ? rawHoverEdge
+        : null;
+      const projectSeg = (a: Vec3, b: Vec3) => projectOverlaySegment(cam, a, b, w, h);
+
+      if (hoverEdge) {
+        const hoverOv = projectBodyEdgeOverlay({
+          bodies: props.bodies,
+          edgeRefs: [hoverEdge],
+          projectSegment: projectSeg,
+          hiddenBodies: props.hiddenBodies,
+          offsets: overlayOffsets,
+          transforms: props.transforms,
+        });
+        if (hoverOv.pathD) {
+          items.push(
+            <g key="viewport-edge-hover" data-viewport-edge-hover="true" aria-label="Hovered 3D edge" pointerEvents="none">
+              <path d={hoverOv.pathD} fill="none" stroke="#38bdf8" strokeOpacity={0.35} strokeWidth={7} strokeLinecap="round" strokeLinejoin="round" />
+              <path d={hoverOv.pathD} fill="none" stroke="#38bdf8" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" />
+              {hoverOv.endpoints.map(([ex, ey], idx) => (
+                <circle key={idx} cx={ex} cy={ey} r={3} fill="#e0f2fe" stroke="#0284c7" strokeWidth={1.5} />
+              ))}
+            </g>,
+          );
+        }
+      }
+
+      if (selectedEdges.length > 0) {
+        const selOv = projectBodyEdgeOverlay({
+          bodies: props.bodies,
+          edgeRefs: selectedEdges,
+          projectSegment: projectSeg,
+          hiddenBodies: props.hiddenBodies,
+          offsets: overlayOffsets,
+          transforms: props.transforms,
+        });
+        if (selOv.pathD) {
+          items.push(
+            <g key="viewport-edge-selected" data-viewport-edge-selected="true" aria-label="Selected 3D edge" pointerEvents="none">
+              <path d={selOv.pathD} fill="none" stroke="#0f172a" strokeOpacity={0.82} strokeWidth={6.5} strokeLinecap="round" strokeLinejoin="round" />
+              <path d={selOv.pathD} fill="none" stroke="#60a5fa" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+              {selOv.endpoints.map(([ex, ey], idx) => (
+                <circle key={idx} cx={ex} cy={ey} r={3.5} fill="#ffffff" stroke="#2563eb" strokeWidth={1.75} />
+              ))}
+            </g>,
+          );
+        }
+      }
+    }
     if (props.filletPickedEdgeHighlight && !props.modelUnavailable) {
       const segments = props.filletPickedEdgeHighlight;
       items.push(<g key="fillet-picked-edge-location" aria-label="Picked fillet edge location" pointerEvents="none">
@@ -1934,9 +1995,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const shows = !!readout || !!gizmoHot.current;
       items.push(...gizmoMarks(props.gizmo, props.handles ?? [], projector(), g ? hit ?? null : gizmoHot.current, readout, g?.hit ? { hit: g.hit, degrees: g.degrees } : null, shows ? stageVisibleBox(c) : null));
     }
-    // Cursor-anchored inline gizmo numeric input (Shapr3D / Plasticity workflow):
-    // Visible both during active 3D handle drag (anchored beside cursor/tip) AND immediately on click/release
-    // so users can type exact mm/deg values inline with Enter to apply or Esc to cancel.
+    // Cursor-anchored inline gizmo numeric input (#160):
+    // Hidden while actively dragging (live drag readout pill next to arrow shows the value) and parked
+    // cleanly at the handle tip on click/release so users can type exact mm/deg values with Enter/Esc.
     const vb = valueBox.current;
     const isSmartTransition = !!vb && vb.id.startsWith('smart-');
     const sameOwner = (hd: FeatureHandle) =>
