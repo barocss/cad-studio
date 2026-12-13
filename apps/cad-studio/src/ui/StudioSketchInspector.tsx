@@ -24,6 +24,8 @@ interface Props {
   sketch: SketchState;
   canvasVectorMode?: Panel['canvasVectorMode'];
   onChangeCanvasVectorMode?: Panel['onChangeCanvasVectorMode'];
+  hasTransformPanel?: Panel['hasTransformPanel'];
+  autoLookAt?: Panel['autoLookAt'];
   onReplaceSketch?: Panel['onReplaceSketch'];
   document: { shown: StudioDoc; live: RefObject<StudioDoc> };
   draft: Pick<ReturnType<typeof useSketchDraftHistory>, 'coordinateFeedback' | 'sketchIssue' | 'renderedSketch' |
@@ -56,7 +58,7 @@ interface Props {
 }
 
 /** Compose the active Sketch panel and bind edits to its current draft. */
-export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvasVectorMode, onReplaceSketch, document, draft, constraints, tools, edit }: Props) {
+export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel, autoLookAt, onReplaceSketch, document, draft, constraints, tools, edit }: Props) {
   const doc = document.shown;
   const { coordinateFeedback, sketchIssue, renderedSketch, liveShape, generation, pickerGeneration,
     updateShape, setActiveOutline, setSketch, finishError } = draft;
@@ -87,6 +89,8 @@ export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvas
     sketch={sketch}
     canvasVectorMode={canvasVectorMode}
     onChangeCanvasVectorMode={onChangeCanvasVectorMode}
+    hasTransformPanel={hasTransformPanel}
+    autoLookAt={autoLookAt}
     constraintInspection={constraints} constraintDocument={doc}
     toolLabel={TOOLS.find(item => item.tool === sketch.tool)!.label} finishError={finishError}
     error={ellipse && !canEditAxes ? null : sketchIssue?.reason ?? null}

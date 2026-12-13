@@ -1034,7 +1034,7 @@ export function StudioStageOverlays({
         const primary = smartDirectSpecs[0];
         return (
           <div
-            className="pointer-events-auto absolute top-[176px] right-[120px] z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
+            className="smart-direct-pill pointer-events-auto z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
             data-smart-direct-pill
             data-smart-direct-kind={primary.kind}
             role="toolbar"

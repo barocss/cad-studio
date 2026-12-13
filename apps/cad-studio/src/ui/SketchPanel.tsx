@@ -9,7 +9,7 @@ import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../sketch/sk
 import { VertexPlaneSummary } from './VertexPlaneSummary';
 import { Icon } from './atoms';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
-import { formatSketchRefusalMessage, isDenseSketchOutline, SKETCH_MODIFY_TOOL_HINTS, SketchRefusalDiagnostic, SketchSolverDiagnostics } from './sketchPresentation';
+import { formatSketchRefusalMessage, SKETCH_MODIFY_TOOL_HINTS, SketchRefusalDiagnostic, SketchSolverDiagnostics } from './sketchPresentation';
 import { sketchProfileSummary, sketchStatus, type SketchBadgeTone } from './sketchSettledStatus';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { featureLabel } from '@barocss/cad-model/doc';
@@ -47,7 +47,6 @@ import { SketchOutlineMirror } from './SketchOutlineMirror';
 import { SketchOutlineRotation } from './SketchOutlineRotation';
 import { SketchTextSection } from './SketchTextSection';
 import { computeSketchMobility, SketchMobility } from './SketchMobility';
-import { SketchDofDrawer } from './SketchDofDrawer';
 import { computeSketchDofReport, sketchEntityZoomBounds, type SketchDofItem } from '../sketch/sketchDofReport';
 import { classifySketchInspectorContext, resolveValidConstraintsForSelection } from '../sketch/figmaSketchUi3';
 import { applyVertexCornerRadius } from '../sketch/vectorNetworkSketch';
@@ -56,11 +55,30 @@ import { canActivateDraftOutline, sketchCutInputs } from '../app/sketchControls'
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { VectorNetworkSketchBar } from './VectorNetworkSketchBar';
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
+
+const SKETCH_TOOL_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+  Select: 'sketch.tool.select',
+  Rectangle: 'sketch.tool.rectangle',
+  Circle: 'sketch.tool.circle',
+  Arc: 'sketch.tool.arc',
+  'Center arc': 'sketch.tool.carc',
+  Slot: 'sketch.tool.slot',
+  Polygon: 'sketch.tool.polygon',
+  Line: 'sketch.tool.line',
+  Text: 'sketch.tool.text',
+  Dimension: 'sketch.tool.dimension',
+  Trim: 'sketch.tool.trim',
+  Extend: 'sketch.tool.extend',
+  Split: 'sketch.tool.split',
+});
 
 type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
 
@@ -70,7 +88,7 @@ type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
  * tangent joints stay tangent. The app settles every edit (see sketch/settle.ts) and reports `error`. O16: the contents
  * on shadcn (Input, NativeSelect, Button, FIELD); the shell (its title) and the chip toggles are the studio's.
  */
-export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
+export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode, hasTransformPanel = false, autoLookAt, constraintInspection, constraintDocument, toolLabel, error, errorClassification, coordinateFeedback, finishError, onEditEllipseAxes, onFinishOpenPath, onExtrudeEdges, conflictIds, onActivateOutline, referencePicker, toolControls, onShape, onReplaceSketch, onDirectRegionExtrude, onDrivingDimension, onPlace, onUi, onFocusEntity, outlineTools, onBand, onTransformOutline, textTools }: { sketch: SketchState; canvasVectorMode?: CanvasVectorTool | null; onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void; hasTransformPanel?: boolean; autoLookAt?: { readonly enabled: boolean; readonly onChange: (next: boolean) => void }; constraintInspection: ConstraintInspectionStore; constraintDocument: StudioDoc; toolLabel: string; error: string | null; errorClassification?: EditRefusalClassification; coordinateFeedback?: string | null; finishError?: string | null; conflictIds?: readonly string[]; onActivateOutline?(index: number): void; referencePicker?: ReactNode; toolControls?: ReactNode; onShape(shape: SketchShape | null, coordinate?: CoordinateIntent, origin?: { kind: 'open-line-length' | 'open-arc-radius' | 'open-spline-fit-point'; source: SketchShape; doc: StudioDoc }): void; onReplaceSketch?(next: SketchState): void; onDirectRegionExtrude?(regionIds: readonly string[]): void; onPlace?(kind: SketchAnchor['kind'], offset: number, angle?: number, planeRef?: number): void;
   onTransformOutline?(owner: SketchState, doc: StudioDoc, candidate: SketchShape): boolean;
   onEditEllipseAxes?(): boolean;
   onFinishOpenPath?(): void;
@@ -489,7 +507,18 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
     onShape({ ...poly, tangents: t.includes(j) ? t.filter(x => x !== j) : [...t, j].sort((a, b) => a - b) });
   };
 
+  const t = useStudioT();
+  const toolLabelKey = SKETCH_TOOL_LABEL_KEYS[toolLabel];
+  const localizedToolLabel = toolLabelKey ? t(toolLabelKey) : toolLabel;
+  const localizedProfileLabel = profileSummary.profileLabel.startsWith('Closed profile ready')
+    ? profileSummary.profileLabel.replace(/^Closed profile ready/, t('sketch.profile.closedReady'))
+    : profileSummary.profileLabel.startsWith('Open path')
+      ? profileSummary.profileLabel.replace(/^Open path/, t('sketch.profile.openPath'))
+      : profileSummary.profileLabel.startsWith('Empty sketch')
+        ? profileSummary.profileLabel.replace(/^Empty sketch/, t('sketch.profile.empty'))
+        : profileSummary.profileLabel;
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [pointsOpen, setPointsOpen] = useState(false);
   const [vertexCornerRadiusText, setVertexCornerRadiusText] = useState('4');
   const [vertexTangentMode, setVertexTangentMode] = useState<'corner' | 'mirrored' | 'asymmetric' | 'broken'>('mirrored');
   const inspectorContext = useMemo(() => classifySketchInspectorContext(sketch), [sketch]);
@@ -497,17 +526,18 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
     () => (inspectorContext.kind === 'edge' ? resolveValidConstraintsForSelection(sketch) : []),
     [inspectorContext.kind, sketch],
   );
+  const isDuplicateDofStatus = /^(?:Under-defined|Fully (?:defined|constrained)|Over-constrained)/i.test(status.text);
 
   return (
     <aside className="card props sk-panel" aria-label="Sketch" data-sketch-inspector-context={inspectorContext.kind}>
       <div className="card-title">
-        SKETCH · {inspectorContext.kind === 'vertex' ? `Vertex P${(inspectorContext.vertexIndex ?? 0) + 1}` : inspectorContext.kind === 'edge' ? `Edge ${(inspectorContext.edgeIndex ?? 0) + 1}` : inspectorContext.kind === 'multi' ? `${inspectorContext.picked.length} Selected` : toolLabel}
-        {sketch.base ? ' · on face' : ''}
+        {t('sketch.panel.title')} · {inspectorContext.kind === 'vertex' ? `${t('sketch.panel.vertex')} P${(inspectorContext.vertexIndex ?? 0) + 1}` : inspectorContext.kind === 'edge' ? `${t('sketch.panel.edge')} ${(inspectorContext.edgeIndex ?? 0) + 1}` : inspectorContext.kind === 'multi' ? t('sketch.dock.selectedCount', { count: inspectorContext.picked.length }) : localizedToolLabel}
+        {sketch.base ? ` · ${t('sketch.panel.onFace')}` : ''}
       </div>
       <div
         className="sk-status-badges"
         data-sketch-status-badges
-        aria-label="Sketch profile and constraint status"
+        aria-label="Sketch profile status"
         style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}
       >
         <span
@@ -515,16 +545,8 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
           data-sketch-profile-ready={profileSummary.readyToExtrude ? 'true' : 'false'}
           style={badgeStyle(profileSummary.profileTone)}
         >
-          {profileSummary.profileLabel}
+          {localizedProfileLabel}
         </span>
-        {profileSummary.constraintLabel && !dofReport && (
-          <span
-            data-sketch-dof-badge
-            style={badgeStyle(profileSummary.constraintTone)}
-          >
-            {profileSummary.constraintLabel}
-          </span>
-        )}
       </div>
       {(() => {
         const edgeCount = countPickedSketchEdges(sketch);
@@ -568,20 +590,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
           </div>
         );
       })()}
-      {dofReport && (
-        <SketchDofDrawer
-          sketch={sketch}
-          report={dofReport}
-          inspection={constraintInspection}
-          onFocusItem={item => {
-            if (onFocusEntity) {
-              onFocusEntity(item);
-            } else if (item.pick) {
-              onUi?.({ picked: [item.pick] });
-            }
-          }}
-        />
-      )}
+      {/* DOF is displayed ONLY ONCE in the top Focus Bar clickable pill (#117 — zero duplicate DOF banners here) */}
       {sketch.associationDetached && <p role="status">Link detached by a geometry or plane edit. This profile is now a snapshot.</p>}
 
       {/* Progressive Disclosure Context 1: Single Vertex Selected (#94) */}
@@ -703,7 +712,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
       {/* Progressive Disclosure Context 3: Multi-Selection (#94 — constraints moved to cursor-adjacent Floating Pill) */}
       {inspectorContext.kind === 'multi' && (
         <div className="mb-2 rounded-md border border-border/70 bg-muted/20 px-2.5 py-2 text-[11px] text-muted-foreground" data-sketch-multi-inspector="true">
-          <strong className="text-foreground">{inspectorContext.picked.length} entities selected</strong> — apply valid constraints from the floating pill in the viewport.
+          <strong className="text-foreground">{t('sketch.panel.multiSelected', { count: inspectorContext.picked.length })}</strong> — {t('sketch.panel.multiHint')}
         </div>
       )}
 
@@ -718,7 +727,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
         onDirectRegionExtrude={onDirectRegionExtrude}
       />
 
-      {/* Collapsed Sketch Settings Drawer (Plane, Offset, Angle, Snaps, Alignment, Open Ends, Curves — #94) */}
+      {/* Collapsed Sketch Settings Drawer (Plane, Offset, Angle, Auto 2D Look-At, Snaps, Alignment, Open Ends, Curves — #94, #117) */}
       <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2 py-1" data-sketch-settings-drawer="true">
         <CollapsibleTrigger asChild>
           <Button
@@ -729,11 +738,21 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
             data-sketch-settings-toggle="true"
             aria-expanded={settingsOpen}
           >
-            <span>{settingsOpen ? '▾' : '▸'} Sketch Settings</span>
-            <span className="font-mono text-[10px] opacity-75">Plane · Snaps · Curves</span>
+            <span>{settingsOpen ? '▾' : '▸'} {t('sketch.panel.settings')}</span>
+            <span className="font-mono text-[10px] opacity-75">{t('sketch.panel.settingsSub')}</span>
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="pt-2 space-y-2">
+          {autoLookAt && (
+            <label className="flex cursor-pointer items-center gap-2 rounded border border-border/50 bg-background/40 px-2 py-1.5 text-[11px] text-foreground">
+              <Checkbox
+                checked={autoLookAt.enabled}
+                data-sketch-auto-look-at="true"
+                onCheckedChange={checked => autoLookAt.onChange(checked === true)}
+              />
+              <span>{t('sketch.panel.autoLookAt')}</span>
+            </label>
+          )}
           {onPlace && (() => {
             const anchor = sketch.anchor ?? { kind: 'xy' as const, offset: 0 };
             const planes = constructionPlaneIndices(constraintDocument.nodes);
@@ -746,7 +765,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
               }
             };
             return <div className="sk-plane">
-              <label className={FIELD}><span>Plane</span>
+              <label className={FIELD}><span>{t('sketch.panel.plane')}</span>
                 <NativeSelect className={CONTROL} aria-label="Sketch plane" value={selectValue} onChange={e => handleSelect(e.target.value)}>
                   {anchor.face && <option value="face">Selected face</option>}
                   {anchor.vertexPlane && <option value="vertices">Selected vertices</option>}
@@ -758,12 +777,12 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
                   ))}
                   <option value="xy">XY (top)</option><option value="xz">XZ (front)</option><option value="yz">YZ (right)</option>
                 </NativeSelect></label>
-              <label className={FIELD}><span>Offset</span>
+              <label className={FIELD}><span>{t('sketch.panel.offset')}</span>
                 <span className={NUM}><Input aria-label="Plane offset" type="number" step="any"
                   {...liveNumber('plane-offset', anchor.offset, value => {
                     if (Math.abs(value) <= 10000) onPlace(anchor.kind, value, anchor.angle, anchor.planeRef);
                   }, sketch)} /><em>mm</em></span></label>
-              <label className={FIELD}><span>Angle</span>
+              <label className={FIELD}><span>{t('sketch.panel.angle')}</span>
                 <span className={NUM}><Input aria-label="Plane angle" type="number" step={5} min={-89} max={89}
                   {...liveNumber('plane-angle', anchor.angle ?? 0, value => {
                     if (Math.abs(value) < 90) onPlace(anchor.kind, anchor.offset, value, anchor.planeRef);
@@ -789,7 +808,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
             {outlines.map(({ index }) => <option key={index} value={index}>Outline {index + 1}</option>)}
           </NativeSelect>
         </label>}
-      {s && !finishError && !(dofReport && !status.warn && /^(?:Under-defined|Fully (?:defined|constrained)|Over-constrained)/i.test(status.text)) && (
+      {s && !finishError && !isDuplicateDofStatus && (
         <div className={'sk-status' + (status.warn ? ' open' : '')} role="status"><i />{status.text}</div>
       )}
       {!finishError && !error && !splineError && SKETCH_MODIFY_TOOL_HINTS[sketch.tool] && (
@@ -849,7 +868,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
           if (onFocusEntity) onFocusEntity(item);
           else onUi?.({ picked: [entity] });
         }} />}
-      {s?.kind === 'rectangle' && (() => {
+      {!hasTransformPanel && s?.kind === 'rectangle' && (() => {
         const x0 = Math.min(s.a[0], s.b[0]), y0 = Math.min(s.a[1], s.b[1]), w = Math.abs(s.b[0] - s.a[0]), h = Math.abs(s.b[1] - s.a[1]);
         const put = (nx: number, ny: number, nw: number, nh: number) => onShape({ ...s, a: [nx, ny], b: [nx + nw, ny + nh] });
         return <>{num('x', 'Corner X', x0, v => put(v, y0, w, h))}{num('y', 'Corner Y', y0, v => put(x0, v, w, h))}
@@ -872,7 +891,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
             },
           })}</>;
       })()}
-      {s?.kind === 'circle' && <>
+      {!hasTransformPanel && s?.kind === 'circle' && <>
         {num('cx', 'Centre X', s.c[0], v => onShape({ ...s, c: [v, s.c[1]] }))}{num('cy', 'Centre Y', s.c[1], v => onShape({ ...s, c: [s.c[0], v] }))}
         {num('diameter', 'Diameter', s.r * 2, v => onShape({ ...s, r: Math.max(0.25, v / 2) }), 0.5, {
           exprKey: 'diameter',
@@ -883,7 +902,7 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
             return null;
           },
         })}</>}
-      {s?.kind === 'slot' && (() => {
+      {!hasTransformPanel && s?.kind === 'slot' && (() => {
         const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]), angle = Math.atan2(s.b[1] - s.a[1], s.b[0] - s.a[0]) * 180 / Math.PI;
         const put = (len: number, deg: number) => onShape(slotEndpoint(s, len, deg));
         return <>{num('slot-x', 'Centre X', s.a[0], v => onShape(slotCentre(s, 0, v)))}{num('slot-y', 'Centre Y', s.a[1], v => onShape(slotCentre(s, 1, v)))}
@@ -909,7 +928,6 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
           })}</>;
       })()}
       {s?.kind === 'polygon' && !ell && (() => {
-        const densePoints = isDenseSketchOutline(s.points.length);
         const pointsTable = <div className="pts pts-4" role="group" aria-label="Outline points" style={{ gridTemplateColumns: '18px minmax(0, 1fr) minmax(0, 1fr) minmax(112px, 1.1fr)' }}>
         <span /><span>X</span><span>Y</span><span>Edge</span>
         {s.points.map((p, i) => {
@@ -1010,14 +1028,59 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
         })}
       </div>;
         return <>
-          {densePoints ? (
-            <details className="sk-solver-diagnostics" data-dense-outline-points onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
-            }}>
-              <summary>Outline points ({s.points.length})</summary>
+          <Collapsible
+            open={pointsOpen}
+            onOpenChange={setPointsOpen}
+            className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2 py-1"
+            data-sketch-points-accordion="true"
+            data-dense-outline-points
+          >
+            <CollapsibleTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="w-full justify-between px-1 text-[11px] font-medium text-muted-foreground"
+                data-sketch-points-toggle="true"
+                aria-expanded={pointsOpen}
+              >
+                <span>{pointsOpen ? '▾' : '▸'} {t('sketch.panel.pointsCoords')} ({s.points.length})</span>
+                <span className="font-mono text-[10px] opacity-75">X · Y · Edge</span>
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pt-1.5">
               {pointsTable}
-            </details>
-          ) : pointsTable}
+              {!ell && s.closed && !s.pending && s.points.some((_, j) => canBeTangent(s.points as P2[], s.bulges, j)) && <>
+                <div className="card-title mt-2.5">TANGENCY</div>
+                <div className="tangents" role="group" aria-label="Tangent joints">
+                  {s.points.map((_, j) => canBeTangent(s.points as P2[], s.bulges, j) && (
+                    <button key={j} type="button" className={'chip' + (s.tangents?.includes(j) ? ' on' : '')} aria-pressed={!!s.tangents?.includes(j)}
+                      aria-label={`Tangent at point ${j + 1}`} onClick={() => toggleTangent(s, j)}>T · {j + 1}</button>))}
+                </div></>}
+              {!ell && s.closed && !s.pending && arcPairs(s.bulges).length > 0 && <>
+                <div className="card-title mt-2.5">ARC PAIRS</div>
+                <div className="arc-pairs" role="group" aria-label="Arc pairs">
+                  {arcPairs(s.bulges).map(pair => {
+                    const on = (key: 'equalRadii' | 'concentric') => !!s[key]?.some(p => samePair(p, pair));
+                    const name = `arcs ${pair[0] + 1} and ${pair[1] + 1}`;
+                    return <div className="arc-pair" key={pair.join('_')}><span>Arc {pair[0] + 1} · Arc {pair[1] + 1}</span>
+                      <button type="button" className={'chip' + (on('equalRadii') ? ' on' : '')} aria-pressed={on('equalRadii')} aria-label={`Equal radius for ${name}`}
+                        title="Same radius" onClick={() => togglePair(s, 'equalRadii', pair)}>= R</button>
+                      <button type="button" className={'chip' + (on('concentric') ? ' on' : '')} aria-pressed={on('concentric')} aria-label={`Concentric ${name}`}
+                        title="Same centre" onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
+                  })}
+                </div></>}
+              {solved?.ok && (
+                <SketchSolverDiagnostics
+                  rank={solved.rank}
+                  dof={solved.dof}
+                  rows={solved.rows}
+                  diagnostics={solved.diagnostics}
+                  gcsDiagnostics={gcsDiagnostics}
+                />
+              )}
+            </CollapsibleContent>
+          </Collapsible>
       {exprField && exprField.owner === s && (exprField.id.startsWith('len') || exprField.id.startsWith('rad')) && (() => {
         const liveEval = evalExprText(exprField.text, exprField.boundParam);
         const msg = exprField.error ?? liveEval.previewText;
@@ -1058,39 +1121,10 @@ export function SketchPanel({ sketch, canvasVectorMode, onChangeCanvasVectorMode
       )}
       {s?.kind === 'polygon' && s.ellipse && ell && <EllipseSection s={s} def={s.ellipse} onShape={onShape} onError={setSplineError} />}
       {s?.kind === 'polygon' && s.spline && sketch.tool !== 'spline' && !s.pending && splineMatches(s) && <SplineSection s={s} def={s.spline} onShape={onShape} onFitShape={next => { if (canRecordOpenSplineFitPointDraft(sketch) && isOpenSplineFitPointChange(s, next)) onShape(next, undefined, { kind: 'open-spline-fit-point', source: s, doc: constraintDocument }); else onShape(next); }} onError={setSplineError} />}
-      {s?.kind === 'polygon' && !ell && s.closed && !s.pending && s.points.some((_, j) => canBeTangent(s.points as P2[], s.bulges, j)) && <>
-        <div className="card-title" style={{ marginTop: 10 }}>TANGENCY</div>
-        <div className="tangents" role="group" aria-label="Tangent joints">
-          {s.points.map((_, j) => canBeTangent(s.points as P2[], s.bulges, j) && (
-            <button key={j} type="button" className={'chip' + (s.tangents?.includes(j) ? ' on' : '')} aria-pressed={!!s.tangents?.includes(j)}
-              aria-label={`Tangent at point ${j + 1}`} onClick={() => toggleTangent(s, j)}>T · {j + 1}</button>))}
-        </div></>}
-      {s?.kind === 'polygon' && !ell && s.closed && !s.pending && arcPairs(s.bulges).length > 0 && <>
-        <div className="card-title" style={{ marginTop: 10 }}>ARC PAIRS</div>
-        <div className="arc-pairs" role="group" aria-label="Arc pairs">
-          {arcPairs(s.bulges).map(pair => {
-            const on = (key: 'equalRadii' | 'concentric') => !!s[key]?.some(p => samePair(p, pair));
-            const name = `arcs ${pair[0] + 1} and ${pair[1] + 1}`;
-            return <div className="arc-pair" key={pair.join('_')}><span>Arc {pair[0] + 1} · Arc {pair[1] + 1}</span>
-              <button type="button" className={'chip' + (on('equalRadii') ? ' on' : '')} aria-pressed={on('equalRadii')} aria-label={`Equal radius for ${name}`}
-                title="Same radius" onClick={() => togglePair(s, 'equalRadii', pair)}>= R</button>
-              <button type="button" className={'chip' + (on('concentric') ? ' on' : '')} aria-pressed={on('concentric')} aria-label={`Concentric ${name}`}
-                title="Same centre" onClick={() => togglePair(s, 'concentric', pair)}>◎</button></div>;
-          })}
-        </div></>}
       {constraints.length > 0 && <>
         <div className="card-title" style={{ marginTop: 10 }}>CONSTRAINTS · {constraints.length}</div>
         {constraints.map((c, i) => <div className="kv" key={i}>{c.label}<b>{c.detail}</b></div>)}
       </>}
-      {solved?.ok && (
-        <SketchSolverDiagnostics
-          rank={solved.rank}
-          dof={solved.dof}
-          rows={solved.rows}
-          diagnostics={solved.diagnostics}
-          gcsDiagnostics={gcsDiagnostics}
-        />
-      )}
       {textTools && (sketch.tool === 'text' || s?.kind === 'text') && (
         <SketchTextSection
           sketch={sketch}

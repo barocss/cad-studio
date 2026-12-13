@@ -116,6 +116,7 @@ export interface ViewportPointerProps {
   /** Grid step in mm for sketch points, placing and gizmo moves (0: off). */
   snapStep?: number;
   sketch: SketchState | null;
+  canvasVectorNetwork?: { readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void };
   sketchParameters?: Readonly<Record<string, number>>;
   sketchAlignmentGuides?: boolean;
   sketchSnaps?: { twoPoint: TwoPointSnapInput; extension: ArcExtensionInput; crossingBodies?: readonly (BodyResult | undefined)[]; placed?: PlacedSketchSnapInput; objectKinds?: ObjectSnapKinds };
@@ -2021,12 +2022,15 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
         if (sk.tool === 'rectangle' && s?.kind === 'rectangle') {
           emit({ ...s, b: c }, false, 'rectangle-finish');
+          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
         } else if (sk.tool === 'circle' && s?.kind === 'circle') {
           emit({ ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) }, false, 'circle-finish');
+          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
         } else if (sk.tool === 'slot' && s?.kind === 'slot') {
           slotStage.current = 0;
           if (c[0] !== s.a[0] || c[1] !== s.a[1]) {
             emit({ ...s, b: c, r: defaultSlotRadius(s.a, c) }, false, 'slot-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
         }
       }
@@ -2107,6 +2111,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (sk.tool === 'text') {
         sketchDraft.current.alignment = null;
         propsRef.current.onSketchTextPlace?.(c);
+        propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('text-place', e.shiftKey);
         request();
         return;
       }
@@ -2140,7 +2145,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         // Centre, end of the first axis, then a point whose distance from that axis is the other semi-axis (the draft is cleared when the ellipse is made; a refusal is then shown in the panel and the sketch keeps its shape).
         if (!ellipseDraft.current && startSketchPrimitiveAt(sk, c)) return;
         const r = ellipseClick(ellipseDraft.current, c); ellipseDraft.current = r.draft;
-        if (r.def) { sketchDraft.current.alignment = null; ellipseDraft.current = null; propsRef.current.onSketchShape(ellipseShape(r.def), true, 'ellipse-finish'); }
+        if (r.def) { sketchDraft.current.alignment = null; ellipseDraft.current = null; propsRef.current.onSketchShape(ellipseShape(r.def), true, 'ellipse-finish'); propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('ellipse-finish', e.shiftKey); }
         request(); return;
       }
       if (sk.tool === 'carc') {
@@ -2157,18 +2162,20 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           while (sw + 2 * Math.PI < Math.abs(d.sweep) + Math.PI) sw += 2 * Math.PI;
           if (sw < 1e-3 || sw > 2 * Math.PI - 1e-3) { request(); return; }
           d.sweep = sg * sw;
-          const e = carcEnd(d); carc.current = null;
+          const pointerShift = e.shiftKey;
+          const arcEnd = carcEnd(d); carc.current = null;
           sketchDraft.current.alignment = null;
           // Keep the quarter-turn coefficient so Make curves can retain the exact circular arc.
           const bulge = Math.tan(d.sweep / 4);
           const storedBulge = sw === Math.PI / 2 ? bulge : Math.round(bulge * 1e9) / 1e9;
-          emit({ kind: 'polygon', points: [d.a, e], bulges: [storedBulge, 0], closed: false }, true, 'centre-arc-finish');
+          emit({ kind: 'polygon', points: [d.a, arcEnd], bulges: [storedBulge, 0], closed: false }, true, 'centre-arc-finish');
+          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', pointerShift);
         }
         request(); return;
       }
       if (sk.tool === 'rectangle') {
         if (!drafting.current) startSketchPrimitiveAt(sk, c);
-        else { drafting.current = false; sketchDraft.current.alignment = null; if (s && s.kind === 'rectangle') emit({ ...s, b: c }, false, 'rectangle-finish'); }
+        else { drafting.current = false; sketchDraft.current.alignment = null; if (s && s.kind === 'rectangle') { emit({ ...s, b: c }, false, 'rectangle-finish'); propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey); } }
       } else if (sk.tool === 'circle') {
         if (!drafting.current) startSketchPrimitiveAt(sk, c);
         else {
@@ -2177,6 +2184,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           if (s?.kind === 'circle') {
             const r = circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment));
             emit({ ...s, r }, false, 'circle-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
           }
         }
       } else if (sk.tool === 'slot') {
@@ -2194,13 +2202,14 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           if (s?.kind === 'slot') {
             const r = slotRadiusAt(s.a, s.b, c, !!(target?.snap || target?.alignment));
             emit({ ...s, r }, false, 'slot-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('slot-finish', e.shiftKey);
           }
         }
       } else {
         // Line (polygon) and arc tools share one open chain; an arc's bulge follows the cursor until the next click.
         if (sk.tool === 'polygon' && !s && startSketchPrimitiveAt(sk, c)) return;
         const open = s && s.kind === 'polygon' && !s.closed ? s : null;
-        if (s?.kind === 'polygon' && s.pending) { sketchDraft.current.alignment = null; emit({ ...s, pending: false }, false, 'arc-finish'); return; }
+        if (s?.kind === 'polygon' && s.pending) { sketchDraft.current.alignment = null; emit({ ...s, pending: false }, false, 'arc-finish'); propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('arc-finish', e.shiftKey); return; }
         const pts = open ? open.points : [], bulges = open?.bulges ?? pts.map(() => 0);
         const arc = sk.tool === 'arc' && pts.length > 0;
         const closing = pts.length >= 2 && pts[0][0] === c[0] && pts[0][1] === c[1];

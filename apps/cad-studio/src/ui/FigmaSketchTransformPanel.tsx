@@ -15,6 +15,13 @@ import {
   type AlignMode,
   type DistributeAxis,
 } from '../sketch/figma2dTransform';
+import {
+  applyPolygonAllCornerRadius,
+  applyRectCornerRadius,
+  readShapeCornerRadius,
+} from '../sketch/sketchUxV2';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface FigmaSketchTransformPanelProps {
   readonly sketch: SketchState;
@@ -80,8 +87,16 @@ function NumCell({
   );
 }
 
+const SHAPE_KIND_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  rectangle: 'sketch.shape.rectangle',
+  circle: 'sketch.shape.circle',
+  slot: 'sketch.shape.slot',
+  polygon: 'sketch.shape.polygonShort',
+  text: 'sketch.shape.text',
+});
+
 /**
- * Figma-style Right Inspector Transform + Align & Distribute Panel (#103).
+ * Figma-style Right Inspector Transform + Align & Distribute + Corner R Panel (#103, #117).
  * Progressive disclosure: Transform shows for >= 1 selected shape; Align & Distribute
  * shows automatically when >= 2 shapes are selected (Distribute enabled for >= 3).
  */
@@ -92,6 +107,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
   onChangeSelection,
   onNotify,
 }: FigmaSketchTransformPanelProps) {
+  const t = useStudioT();
   const shapes = getSketchShapes(sketch);
   const validIndices = selectedShapeIndices.filter(i => i >= 0 && i < shapes.length);
   const box = computeSelectionBounds(shapes, validIndices);
@@ -99,13 +115,40 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
 
   if (validIndices.length === 0 || !box) return null;
 
-  const isSingleCircle = validIndices.length === 1 && shapes[validIndices[0]]?.kind === 'circle';
+  const singleShape = validIndices.length === 1 ? shapes[validIndices[0]] : undefined;
+  const isSingleCircle = singleShape?.kind === 'circle';
+  const cornerRadiusValue = singleShape ? readShapeCornerRadius(singleShape) : null;
+  const singleKindKey = singleShape ? SHAPE_KIND_KEYS[singleShape.kind] : undefined;
   const countLabel =
     validIndices.length === 1
-      ? isSingleCircle
-        ? 'Circle'
-        : shapes[validIndices[0]]?.kind ?? 'Shape'
-      : `${validIndices.length} shapes`;
+      ? singleKindKey
+        ? t(singleKindKey)
+        : singleShape?.kind ?? 'Shape'
+      : t('sketch.transform.shapesCount', { count: validIndices.length });
+
+  const handleCornerRadiusCommit = (nextR: number) => {
+    if (!singleShape || validIndices.length !== 1) return;
+    const idx = validIndices[0];
+    onUpdateSketch(prev => {
+      if (!prev) return prev;
+      const cur = getSketchShapes(prev);
+      const target = cur[idx];
+      if (!target) return prev;
+      if (target.kind === 'rectangle') {
+        const res = applyRectCornerRadius(target, nextR);
+        if (!res.ok) return prev;
+        const nextShapes = cur.map((sh, i) => (i === idx ? res.shape : sh));
+        return applyShapesToSketch(prev, nextShapes, idx);
+      }
+      if (target.kind === 'polygon' && target.closed) {
+        const res = applyPolygonAllCornerRadius(target, nextR);
+        if (!res.ok) return prev;
+        const nextShapes = cur.map((sh, i) => (i === idx ? res.shape : sh));
+        return applyShapesToSketch(prev, nextShapes, idx);
+      }
+      return prev;
+    });
+  };
 
   const applyTransform = (patch: Parameters<typeof applyNumericBoxTransform>[2]) => {
     onUpdateSketch(prev => {
@@ -169,8 +212,8 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
       data-figma-transform-panel="true"
     >
       <div className="card-title flex items-center justify-between gap-2">
-        <span>TRANSFORM</span>
-        <Badge variant="secondary" className="text-[10px] capitalize">
+        <span>{t('sketch.transform.title')}</span>
+        <Badge variant="secondary" className="text-[10px]">
           {countLabel}
         </Badge>
       </div>
@@ -180,7 +223,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
           className="flex flex-col gap-1 border-b border-border/60 pb-2"
           data-figma-align-bar="true"
         >
-          <span className="text-[10px] font-medium text-muted-foreground">Align &amp; Distribute</span>
+          <span className="text-[10px] font-medium text-muted-foreground">{t('sketch.transform.alignDistribute')}</span>
           <div className="grid grid-cols-6 gap-1">
             {ALIGN_ACTIONS.map(action => (
               <Button
@@ -208,7 +251,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
               data-figma-distribute="horizontal"
               onClick={() => handleDistribute('horizontal')}
             >
-              Distribute H
+              {t('sketch.transform.distributeH')}
             </Button>
             <Button
               type="button"
@@ -219,7 +262,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
               data-figma-distribute="vertical"
               onClick={() => handleDistribute('vertical')}
             >
-              Distribute V
+              {t('sketch.transform.distributeV')}
             </Button>
           </div>
         </div>
@@ -253,26 +296,38 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
       </div>
 
       <div className="flex flex-col gap-1">
-        <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
-          <span className="shrink-0 font-mono text-muted-foreground">∠°</span>
-          <Input
-            type="number"
-            step={15}
-            aria-label="Rotate selection degrees"
-            value={angleDraft}
-            className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
-            onChange={e => setAngleDraft(e.target.value)}
-            onBlur={commitAngle}
-            onKeyDown={e => {
-              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-              e.stopPropagation();
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                commitAngle();
-              }
-            }}
-          />
-        </label>
+        <div className={cornerRadiusValue !== null ? 'grid grid-cols-2 gap-1.5' : 'flex flex-col'}>
+          <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
+            <span className="shrink-0 font-mono text-muted-foreground">∠°</span>
+            <Input
+              type="number"
+              step={15}
+              aria-label="Rotate selection degrees"
+              value={angleDraft}
+              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+              onChange={e => setAngleDraft(e.target.value)}
+              onBlur={commitAngle}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  commitAngle();
+                }
+              }}
+            />
+          </label>
+          {cornerRadiusValue !== null && (
+            <div data-sketch-corner-radius="true">
+              <NumCell
+                label="R"
+                ariaLabel={t('sketch.transform.cornerR')}
+                value={cornerRadiusValue}
+                onCommit={handleCornerRadiusCommit}
+              />
+            </div>
+          )}
+        </div>
         <div className="grid grid-cols-3 gap-1">
           <Button
             type="button"
@@ -284,7 +339,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
             data-figma-flip="horizontal"
             onClick={() => handleFlip('horizontal')}
           >
-            Flip H
+            {t('sketch.transform.flipH')}
           </Button>
           <Button
             type="button"
@@ -296,7 +351,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
             data-figma-flip="vertical"
             onClick={() => handleFlip('vertical')}
           >
-            Flip V
+            {t('sketch.transform.flipV')}
           </Button>
           <Button
             type="button"
@@ -308,7 +363,7 @@ export const FigmaSketchTransformPanel = memo(function FigmaSketchTransformPanel
             data-figma-duplicate="true"
             onClick={handleDuplicate}
           >
-            Dup
+            {t('sketch.transform.dup')}
           </Button>
         </div>
       </div>

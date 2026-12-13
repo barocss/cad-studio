@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 function traceChannelLabel(channel: 'alpha' | 'luminance'): string {
   return channel === 'alpha' ? 'Transparency' : 'Brightness';
 }
@@ -22,6 +23,7 @@ export function ReferenceCanvasPanel({
   controller: ReferenceCanvasesController;
   inSketch?: boolean;
 }) {
+  const t = useStudioT();
   const fileInput = useRef<HTMLInputElement>(null);
   const {
     canvases, selected, setSelectedId, isLocked, toggleLocked, planeChoices, planeKeyFor,
@@ -44,7 +46,7 @@ export function ReferenceCanvasPanel({
   return (
     <aside className="card props" aria-label="Reference canvas inspector">
       <div className="card-title flex items-center justify-between gap-2">
-        <span>REFERENCE CANVAS</span>
+        <span>{t('sketch.ref.canvasTitle')}</span>
         <div className="flex items-center gap-1">
           <input
             ref={fileInput}
@@ -59,7 +61,7 @@ export function ReferenceCanvasPanel({
             }}
           />
           <Button type="button" variant="outline" size="sm" aria-label="Add reference image" onClick={() => fileInput.current?.click()}>
-            Add image
+            {t('sketch.ref.addImage')}
           </Button>
           {!inSketch && (
             <Button type="button" variant="outline" size="sm" aria-label="Close reference canvas inspector" onClick={() => {
@@ -126,7 +128,7 @@ export function ReferenceCanvasPanel({
 
       <label className="flex flex-col gap-1 text-xs">
         <span className="flex justify-between">
-          <span>Opacity</span>
+          <span>{t('sketch.ref.opacity')}</span>
           <span className="muted">{Math.round(activeCanvas.opacity * 100)}%</span>
         </span>
         <Slider
@@ -206,7 +208,7 @@ export function ReferenceCanvasPanel({
       {inSketch && (
         <div className="flex items-end gap-1.5 text-xs">
           <label className="flex flex-1 flex-col gap-0.5">
-            <span className="text-[10.5px] text-muted-foreground">Width (mm)</span>
+            <span className="text-[10.5px] text-muted-foreground">{t('sketch.ref.widthMm')}</span>
             <Input
               type="number"
               aria-label="Reference image width mm"
@@ -239,7 +241,7 @@ export function ReferenceCanvasPanel({
             onClick={() => toggleLocked(activeCanvas.id)}
           >
             <Icon name={canvasLocked ? 'lock' : 'lock_open'} small />
-            {canvasLocked ? 'Locked' : 'Unlocked'}
+            {canvasLocked ? t('sketch.ref.locked') : t('sketch.ref.unlocked')}
           </Button>
         </div>
       )}
@@ -253,7 +255,7 @@ export function ReferenceCanvasPanel({
           aria-label="Flip canvas horizontally"
           onClick={() => commitPatch(activeCanvas.id, { flipX: !activeCanvas.flipX })}
         >
-          Flip H
+          {t('sketch.transform.flipH')}
         </Button>
         <Button
           type="button"
@@ -263,7 +265,7 @@ export function ReferenceCanvasPanel({
           aria-label="Flip canvas vertically"
           onClick={() => commitPatch(activeCanvas.id, { flipY: !activeCanvas.flipY })}
         >
-          Flip V
+          {t('sketch.transform.flipV')}
         </Button>
         <Button
           type="button"
@@ -271,7 +273,7 @@ export function ReferenceCanvasPanel({
           aria-label={activeCanvas.hidden ? 'Show canvas' : 'Hide canvas'}
           onClick={() => setHidden(activeCanvas.id, !activeCanvas.hidden)}
         >
-          {activeCanvas.hidden ? 'Show' : 'Hide'}
+          {activeCanvas.hidden ? t('sketch.ref.show') : t('sketch.ref.hide')}
         </Button>
         {!inSketch && (
           <Button
@@ -319,7 +321,7 @@ export function ReferenceCanvasPanel({
             onClick={() => (isTracingThis ? closeTrace() : openTrace(activeCanvas.id))}
           >
             <Icon name="gesture" small />
-            <span>{isTracingThis ? 'Close Trace Preview' : 'Canvas to Sketch'}</span>
+            <span>{isTracingThis ? t('sketch.ref.closeTrace') : t('sketch.ref.canvasToSketch')}</span>
           </button>
         </div>
       )}

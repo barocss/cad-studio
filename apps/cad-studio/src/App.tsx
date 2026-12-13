@@ -60,6 +60,10 @@ import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
 import {
+  resolveNewlyDrawnShapeIndex,
+  resolvePostDrawSketchTransition,
+} from './sketch/sketchUxV2';
+import {
   autoMatchCarveSlots,
   CARVE_SLOT_META,
   sketchPlaneFromNode,
@@ -225,6 +229,8 @@ function StudioShell() {
   }), [sketchSession.twoPointSnap.input, sketchSession.arcExtensionSnap.input, crossingBodies, placedSketchSnaps, objectSnapKinds]);
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
+  const [sketchToolLocked, setSketchToolLocked] = useState(false);
+  const [instantSizingShapeIndex, setInstantSizingShapeIndex] = useState<number | null>(null);
   const [figmaSelectedShapeIndices, setFigmaSelectedShapeIndices] = useState<readonly number[]>([]);
   const [carvePanelOpen, setCarvePanelOpen] = useState(false);
   const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
@@ -454,6 +460,42 @@ function StudioShell() {
     [setSketch, sketchSession],
   );
 
+  const handleSketchPrimitiveFinished = useCallback(
+    (origin: string, shiftKey: boolean) => {
+      const curSketch = sketchLiveRef.current;
+      if (!curSketch) return;
+      const transition = resolvePostDrawSketchTransition({
+        origin,
+        tool: curSketch.tool,
+        canvasVectorMode,
+        shiftKey,
+        toolLocked: sketchToolLocked,
+      });
+      const newIdx = resolveNewlyDrawnShapeIndex(curSketch);
+      if (transition.shouldReturnToSelect) {
+        selectSketchTool('select');
+        setCanvasVectorMode('select');
+        if (newIdx !== null) {
+          setFigmaSelectedShapeIndices([newIdx]);
+        }
+      }
+      if (transition.allowInstantSizing && newIdx !== null) {
+        setInstantSizingShapeIndex(newIdx);
+      } else {
+        setInstantSizingShapeIndex(null);
+      }
+    },
+    [canvasVectorMode, selectSketchTool, sketchToolLocked],
+  );
+
+  const handleToggleSketchToolLocked = useCallback(() => {
+    setSketchToolLocked(prev => !prev);
+  }, []);
+
+  const handleClearInstantSizing = useCallback(() => {
+    setInstantSizingShapeIndex(null);
+  }, []);
+
   const canvasVectorNetworkProps = useMemo(() => ({
     activeMode: canvasVectorMode,
     snapStep,
@@ -470,7 +512,12 @@ function StudioShell() {
     onUpdateSketch: updateSketchWithHistory,
     onCommitSketchHistory: commitSketchHistory,
     onNotify: notifyCanvasVectorNetwork,
-  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, figmaSelectedShapeIndices, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+    toolLocked: sketchToolLocked,
+    onToggleToolLocked: handleToggleSketchToolLocked,
+    instantSizingIndex: instantSizingShapeIndex,
+    onClearInstantSizing: handleClearInstantSizing,
+    onPrimitiveFinished: handleSketchPrimitiveFinished,
+  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, figmaSelectedShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>

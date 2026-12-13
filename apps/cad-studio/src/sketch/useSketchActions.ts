@@ -1,4 +1,5 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
+import { resolveSmartAutoRegionProfile } from './sketchUxV2';
 import {
   extractSelectedSketchEdges,
   type SketchEdgeExtrudeKind,
@@ -699,7 +700,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       const selectedRegionIds = sketch.selectedRegionIds?.length ? sketch.selectedRegionIds : undefined;
       const profile = banded ?? (options?.allowOpen
         ? openProfileOf(shapes, sketch.plane, docWithParams.parameters)
-        : profileOf(shapes, docWithParams.parameters, { allowNested, ...(selectedRegionIds ? { autoRegions: true, selectedRegionIds } : {}) }));
+        : (() => {
+            const smart = resolveSmartAutoRegionProfile(shapes, docWithParams.parameters, { allowNested, selectedRegionIds });
+            return smart.ok ? { node: smart.node } : { error: smart.error ?? 'Could not build sketch profile.' };
+          })());
       if ('error' in profile) { publishRefusal({ title: 'Finish the profile first', hint: profile.error, detail: '' }); return; }
       profileKindForBezier = profile.node.profile;
       joinedEquationCurveUsed = profile.node.profile === 'loop' && profile.node.closed !== false && shapes.some(s => s.kind === 'polygon' && !s.construction && !s.closed);

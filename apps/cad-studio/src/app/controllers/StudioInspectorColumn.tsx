@@ -24,6 +24,7 @@ import { ClearancePanel } from '../../viewport/ClearancePanel';
 import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
 import { NO_INSTANCES } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -77,6 +78,7 @@ export function StudioInspectorColumn({
   canvasVectorMode?: CanvasVectorTool | null;
   onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
 }) {
+  const t = useStudioT();
   const {
     doc, docNow, evaluated, evaluatedRef, bodies, bodiesRef, fresh, busy, massReady,
     fileName, docGeneration, workerSession, workerSessionNow, markerNow, inPlaceNow, shownVariant,
@@ -191,6 +193,11 @@ export function StudioInspectorColumn({
             sketch={sketch}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={onChangeCanvasVectorMode}
+            hasTransformPanel={figmaSketchSelection.length > 0}
+            autoLookAt={{
+              enabled: c.navigationPreferences.preferences.autoLookAtSketch,
+              onChange: c.navigationPreferences.setAutoLookAtSketch,
+            }}
             onReplaceSketch={next => (onUpdateFigmaSketch ?? setSketch)(() => next)}
             document={{ shown: doc, live: docNow }}
             constraints={constraintInspection}
@@ -263,8 +270,8 @@ export function StudioInspectorColumn({
             <ReferenceCanvasPanel controller={referenceCanvases} inSketch />
           ) : (
             <aside className="card props" aria-label="Trace reference image" data-sketch-trace-image-cta="true">
-              <div className="card-title">REFERENCE IMAGE</div>
-              <p className="muted small">Place a tracing photo on the active sketch plane (45% opacity, click-through locked) or press ⌘V to paste.</p>
+              <div className="card-title">{t('sketch.ref.title')}</div>
+              <p className="muted small">{t('sketch.ref.emptyHint')}</p>
               <Button
                 type="button"
                 variant="outline"
@@ -277,7 +284,7 @@ export function StudioInspectorColumn({
                   }
                 }}
               >
-                Trace Image (PNG / JPG / WebP / SVG)
+                {t('sketch.ref.traceBtn')}
               </Button>
             </aside>
           )}

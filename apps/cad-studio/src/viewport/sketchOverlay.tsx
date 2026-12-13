@@ -32,6 +32,7 @@ import { draftEllipse, ellipseAxis, ellipseSamples, type EllipseDraft } from './
 import { closedSplineOf, splineHandleGeometry } from './splineHandles';
 import { orthographicSketchScale, projectSketchCircle, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import { projectedBezier } from './projectedBezier';
+import { formatLiveDrawSizeLabel } from '../sketch/sketchUxV2';
 import {
   classifySmoothPolygonCurveVertices,
   createScreenLabelCuller,
@@ -670,7 +671,33 @@ export function drawSketchOverlay({
     );
   }
   const cur = picking || circleChord?.second ? null : draft.cursor;
-  if (cur) { const p = P(cur[0], cur[1]); items.push(<g key="cur"><line x1={p[0] - 8} y1={p[1]} x2={p[0] + 8} y2={p[1]} className="sk-cursor" /><line x1={p[0]} y1={p[1] - 8} x2={p[0]} y2={p[1] + 8} className="sk-cursor" /></g>); }
+  if (cur) {
+    const p = P(cur[0], cur[1]);
+    items.push(<g key="cur"><line x1={p[0] - 8} y1={p[1]} x2={p[0] + 8} y2={p[1]} className="sk-cursor" /><line x1={p[0]} y1={p[1] - 8} x2={p[0]} y2={p[1] + 8} className="sk-cursor" /></g>);
+    // Live cursor size pill while dragging Rectangle / Circle / Slot (#117)
+    const liveSizeLabel = !figmaSelectMode && (sk.tool === 'rectangle' || sk.tool === 'circle' || sk.tool === 'slot')
+      ? formatLiveDrawSizeLabel(s)
+      : null;
+    if (liveSizeLabel && Number.isFinite(p[0]) && Number.isFinite(p[1])) {
+      const pillW = Math.max(72, liveSizeLabel.length * 6.8 + 14);
+      items.push(
+        <g key="live-draw-size" className="pointer-events-none" data-sketch-live-size-pill="true">
+          <rect x={p[0] + 14} y={p[1] + 12} width={pillW} height={20} rx={5} fill="#2563eb" />
+          <text
+            x={p[0] + 14 + pillW * 0.5}
+            y={p[1] + 25.5}
+            textAnchor="middle"
+            fill="#ffffff"
+            fontSize="10.5"
+            fontWeight="600"
+            fontFamily="IBM Plex Mono, monospace"
+          >
+            {liveSizeLabel}
+          </text>
+        </g>,
+      );
+    }
+  }
   // The object snap the pointer is on: its mark (square end, triangle middle, circle centre, diamond quarter) and name.
   const sn = picking ? null : draft.snap;
   if (cur && sn) {
