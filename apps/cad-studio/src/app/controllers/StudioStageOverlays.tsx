@@ -72,20 +72,14 @@ import {
   addPinReply,
   createSpatialReviewPin,
   deleteSpatialReviewPin,
-  loadSpatialReviewPins,
   parseCollabRoomFromUrl,
-  saveSpatialReviewPins,
   setPinStatus,
   type CollabAccessMode,
   type CollaboratorCameraState,
   type RoomCollaborator,
   type SpatialReviewPin,
 } from '../../collab/spatialReviewPins';
-import {
-  loadQuadViewportState,
-  saveQuadViewportState,
-  type QuadViewportState,
-} from '../../viewport/quadViewportLayout';
+import type { DisplayMode } from '../../viewport/viewportSceneShared';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -110,7 +104,6 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
-const QuadViewportOverlay = lazy(() => import('../../ui/QuadViewportOverlay').then(m => ({ default: m.QuadViewportOverlay })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -146,10 +139,16 @@ export function StudioStageOverlays({
   c,
   variantExplorerOpen = false,
   onOpenAgentMcpSetup,
+  reviewPins,
+  onChangeReviewPins,
+  onJumpToPinCamera,
 }: {
   c: StudioSessionController;
   variantExplorerOpen?: boolean;
   onOpenAgentMcpSetup?: () => void;
+  reviewPins: readonly SpatialReviewPin[];
+  onChangeReviewPins: (updater: (prev: SpatialReviewPin[]) => SpatialReviewPin[]) => void;
+  onJumpToPinCamera: (camera: CollaboratorCameraState) => void;
 }) {
   const {
     doc, evaluated, bodies, shownBodies, fresh, busy, slow, modelUnavailable, workerFailure,
@@ -334,6 +333,14 @@ export function StudioStageOverlays({
   }, [bodies, doc, docStorageKey, isolatedBodyKeys]);
 
   const handleApplyDisplayState = useCallback((state: DisplayStatePreset) => {
+    const modeMap: Record<DisplayStateRenderMode, DisplayMode> = {
+      shaded: 'matcap-clay',
+      'shaded-edges': 'shaded-with-edges',
+      wireframe: 'wireframe',
+      'hidden-removed': 'hidden-lines-removed',
+      xray: 'x-ray',
+    };
+    viewDisplay.controls.setDisplayMode(modeMap[state.renderMode]);
     const overrideMap = new Map(state.bodyOverrides.map((ov) => [ov.bodyKey, ov]));
     const nextDoc = bodies.reduce((acc, b) => {
       const ov = overrideMap.get(b.key);
@@ -347,18 +354,7 @@ export function StudioStageOverlays({
     commit(nextDoc);
     setIsolatedBodyKeys([...state.isolatedBodyKeys]);
     setActiveDisplayStateId(state.id);
-  }, [bodies, commit, doc, setIsolatedBodyKeys]);
-
-  const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
-    loadQuadViewportState(docStorageKey),
-  );
-  useEffect(() => {
-    setQuadViewportState(loadQuadViewportState(docStorageKey));
-  }, [docStorageKey]);
-  const handleQuadViewportChange = useCallback((next: QuadViewportState) => {
-    setQuadViewportState(next);
-    saveQuadViewportState(docStorageKey, next);
-  }, [docStorageKey]);
+  }, [bodies, commit, doc, setIsolatedBodyKeys, viewDisplay]);
 
   const handleDeleteDisplayState = useCallback((id: string) => {
     setDisplayStates((prev) => {
@@ -382,12 +378,6 @@ export function StudioStageOverlays({
   });
   const [collaborators, setCollaborators] = useState<RoomCollaborator[]>([]);
   const [followingActorId, setFollowingActorId] = useState<string | null>(null);
-  const reviewPinStorageKey = collabRoomId || fileName || 'untitled';
-  const [reviewPins, setReviewPins] = useState<SpatialReviewPin[]>(() => loadSpatialReviewPins(reviewPinStorageKey));
-
-  useEffect(() => {
-    setReviewPins(loadSpatialReviewPins(reviewPinStorageKey));
-  }, [reviewPinStorageKey]);
 
   const handleCreateOrJoinRoom = useCallback((rawInput?: string, access: CollabAccessMode = 'edit') => {
     const parsed = rawInput ? parseCollabRoomFromUrl(rawInput) : null;
@@ -427,15 +417,36 @@ export function StudioStageOverlays({
   const handleDropReviewPin = useCallback((body: string) => {
     const firstFace = selection.faces[0];
     const firstEdge = selection.edges[0];
+    const targetBodyIdx = firstFace?.body ?? firstEdge?.body ?? selection.bodies[0] ?? 0;
+    const targetBody = bodies[targetBodyIdx];
+    const bounds = targetBody?.mesh?.bounds;
+    const centerPoint: readonly [number, number, number] = bounds
+      ? [
+          Number(((bounds.min[0] + bounds.max[0]) * 0.5).toFixed(2)),
+          Number(((bounds.min[1] + bounds.max[1]) * 0.5).toFixed(2)),
+          Number(bounds.max[2].toFixed(2)),
+        ]
+      : [0, 0, 0];
     const anchor = firstFace
-      ? { kind: 'face' as const, bodyKey: bodies[firstFace.body]?.key, faceIndex: firstFace.face, point: [0, 0, 0] as const }
+      ? { kind: 'face' as const, bodyKey: targetBody?.key, faceIndex: firstFace.face, point: centerPoint }
       : firstEdge
-        ? { kind: 'edge' as const, bodyKey: bodies[firstEdge.body]?.key, edgeIndex: firstEdge.edge, point: [0, 0, 0] as const }
-        : { kind: 'point' as const, point: [0, 0, 0] as const };
-    const savedCam: CollaboratorCameraState | null = Array.isArray(cameraEye)
-      ? { eye: [cameraEye[0], cameraEye[1], cameraEye[2]], target: [0, 0, 0], ortho }
-      : null;
-    setReviewPins((prev) => {
+        ? { kind: 'edge' as const, bodyKey: targetBody?.key, edgeIndex: firstEdge.edge, point: centerPoint }
+        : { kind: 'point' as const, point: centerPoint };
+    const liveCam = viewport.current?.getCamera();
+    const savedCam: CollaboratorCameraState | null = liveCam
+      ? {
+          eye: [
+            Number((liveCam.target[0] + liveCam.distance * Math.cos(liveCam.pitch) * Math.cos(liveCam.yaw)).toFixed(2)),
+            Number((liveCam.target[1] + liveCam.distance * Math.cos(liveCam.pitch) * Math.sin(liveCam.yaw)).toFixed(2)),
+            Number((liveCam.target[2] + liveCam.distance * Math.sin(liveCam.pitch)).toFixed(2)),
+          ],
+          target: [liveCam.target[0], liveCam.target[1], liveCam.target[2]],
+          ortho: liveCam.ortho,
+        }
+      : Array.isArray(cameraEye)
+        ? { eye: [cameraEye[0], cameraEye[1], cameraEye[2]], target: [0, 0, 0], ortho }
+        : null;
+    onChangeReviewPins((prev) => {
       const pin = createSpatialReviewPin(prev, {
         body,
         anchor,
@@ -443,43 +454,21 @@ export function StudioStageOverlays({
         authorId: 'local-user',
         authorName: 'You',
       });
-      const next = [pin, ...prev];
-      saveSpatialReviewPins(reviewPinStorageKey, next);
-      return next;
+      return [pin, ...prev];
     });
-  }, [bodies, cameraEye, ortho, reviewPinStorageKey, selection.edges, selection.faces]);
+  }, [bodies, cameraEye, onChangeReviewPins, ortho, selection.bodies, selection.edges, selection.faces, viewport]);
 
   const handleReplyReviewPin = useCallback((pinId: string, body: string) => {
-    setReviewPins((prev) => {
-      const next = addPinReply(prev, pinId, { authorId: 'local-user', authorName: 'You', body });
-      saveSpatialReviewPins(reviewPinStorageKey, next);
-      return next;
-    });
-  }, [reviewPinStorageKey]);
+    onChangeReviewPins((prev) => addPinReply(prev, pinId, { authorId: 'local-user', authorName: 'You', body }));
+  }, [onChangeReviewPins]);
 
   const handleToggleReviewPinStatus = useCallback((pinId: string, nextStatus: 'open' | 'resolved') => {
-    setReviewPins((prev) => {
-      const next = setPinStatus(prev, pinId, nextStatus, 'You');
-      saveSpatialReviewPins(reviewPinStorageKey, next);
-      return next;
-    });
-  }, [reviewPinStorageKey]);
+    onChangeReviewPins((prev) => setPinStatus(prev, pinId, nextStatus, 'You'));
+  }, [onChangeReviewPins]);
 
   const handleDeleteReviewPin = useCallback((pinId: string) => {
-    setReviewPins((prev) => {
-      const next = deleteSpatialReviewPin(prev, pinId);
-      saveSpatialReviewPins(reviewPinStorageKey, next);
-      return next;
-    });
-  }, [reviewPinStorageKey]);
-
-  const handleJumpToPinCamera = useCallback((camera: CollaboratorCameraState) => {
-    setToast({
-      title: 'Restored review pin camera view',
-      hint: `Eye (${camera.eye.map((v: number) => v.toFixed(1)).join(', ')})`,
-      detail: '',
-    });
-  }, [setToast]);
+    onChangeReviewPins((prev) => deleteSpatialReviewPin(prev, pinId));
+  }, [onChangeReviewPins]);
   const docTabKey = fileName || 'untitled';
   const [documentTabs, setDocumentTabs] = useState<DocumentTabWorkspaceState>(() => loadDocumentTabs(docTabKey));
   const [studioLocale, setStudioLocale] = useState<StudioLocale>(() => loadStudioLocale());
@@ -500,6 +489,9 @@ export function StudioStageOverlays({
 
   const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
     updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
+    if (tab.kind === 'bom') {
+      c.showLeftTab('specs');
+    }
     if (tab.workspaceTarget !== workspace) {
       c.requestWorkspace(tab.workspaceTarget);
     }
@@ -1457,17 +1449,7 @@ export function StudioStageOverlays({
             onReplyPin={handleReplyReviewPin}
             onTogglePinStatus={handleToggleReviewPinStatus}
             onDeletePin={handleDeleteReviewPin}
-            onJumpToPinCamera={handleJumpToPinCamera}
-          />
-        </Suspense>
-      )}
-      {!sketch && !drawing && !rendering && (
-        <Suspense fallback={null}>
-          <QuadViewportOverlay
-            state={quadViewportState}
-            geometryBufferCount={bodies.length}
-            viewBackend={viewBackend}
-            onChangeState={handleQuadViewportChange}
+            onJumpToPinCamera={onJumpToPinCamera}
           />
         </Suspense>
       )}

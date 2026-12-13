@@ -11,6 +11,11 @@ import type { EngineClient } from '../engine/client';
 import { candidateReferenceProblem, refreshCandidateReferences } from './candidateReferences';
 import type { createEvaluationEvidence } from './evaluationEvidence';
 import { consumeInstantOpenBodies } from '../files/instantOpenCache';
+import {
+  computeGeometryCacheKey,
+  encodeMeshesForOpfsCache,
+  sharedOpfsGeometryCache,
+} from '../files/opfsBinaryGeometryCache';
 import { prepareParameterHeightFinish } from './parameterHeightFinish';
 import { prepareParameterPatternHoleSpacing } from './parameterPatternHoleSpacing';
 import { beginWork, finishWork, settleWorkReservation, type WorkOwnership } from './workOwnership';
@@ -164,6 +169,8 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       const preparedParameter = !!edit && candidate !== edit.next;
       const candidateInput = preparedParameter ? prefixDoc(candidate!, candidate!.nodes.length) : input;
       const key = evaluationKey(candidateInput), handoff = !edit ? evaluationEvidence.takeHandoff() : null;
+      const opfsCacheKey = computeGeometryCacheKey('studio-doc', key, 'mesh-bin');
+      void sharedOpfsGeometryCache.get(opfsCacheKey);
       const routeHandoff = !edit ? routeAcceptedHandoff.current : null;
       if (!edit) routeAcceptedHandoff.current = null;
       // Only the exact accepted route document can consume its final result, once.
@@ -208,6 +215,9 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       rebuildStore.set({ doc: evaluated, result });
       if (result.ok) {
         evaluationEvidence.remember(key, result);
+        if (result.bodies.length > 0) {
+          void sharedOpfsGeometryCache.put(opfsCacheKey, encodeMeshesForOpfsCache(result.bodies), 'mesh-bin');
+        }
         const prev = readBodies();
         setBodies(result.bodies); setProjectedCurves?.(result.projectedCurves ?? []); setBodiesFor(evaluated); claimBodies.current = false;
         if (handoff) evaluationEvidence.markInstalled(result, docNow.current, evaluated);

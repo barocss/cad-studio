@@ -1165,6 +1165,52 @@ export class GpuRenderer implements ViewRenderer {
     if (this.tally.tracking) this.countFrame();
   }
 
+  /**
+   * Renders a secondary camera viewpoint onto a split-pane 2D canvas by reusing this
+   * renderer's single shared WebGPU `Viewer` (`GPUDevice` + vertex/index buffers, 0 duplication, #91).
+   */
+  renderPaneToCanvas(camera: OrbitCamera, view: ViewState, target: HTMLCanvasElement): boolean {
+    const v = this.viewer;
+    if (!v.ready) return false;
+    const cssW = Math.max(1, target.clientWidth);
+    const cssH = Math.max(1, target.clientHeight);
+    if (cssW < 2 || cssH < 2) return false;
+    const dpr = viewportPixelRatio();
+    const pw = Math.max(2, Math.round(cssW * dpr));
+    const ph = Math.max(2, Math.round(cssH * dpr));
+    if (target.width !== pw || target.height !== ph) {
+      target.width = pw;
+      target.height = ph;
+    }
+    const nextMode = this.resolveDisplayMode(view);
+    const modeChanged = nextMode.effective !== this.displayMode.effective;
+    this.displayMode = nextMode;
+    if (modeChanged || !this.view) this.setState(view);
+    const lineOnly = lineDisplayMode(this.displayMode.effective);
+    if (this.canvas.width !== pw || this.canvas.height !== ph) {
+      v.setSize(pw, ph);
+    }
+    this.syncCameraToViewer(camera, cssW, cssH);
+    const b = this.bounds();
+    const { radius: aoRadius } = aoRadiusOfBounds(b);
+    v.lights = this.lights(camera);
+    v.environment = {
+      sky: [0.95, 0.96, 1],
+      ground: [0.55, 0.53, 0.5],
+      ambient: 0.4,
+      ambientOcclusion: this.aoEnabled && !this.interacting && !lineOnly ? { radius: aoRadius, strength: this.theme.ao } : false,
+    };
+    const groundVisible = !lineOnly;
+    if (this.ground && this.ground.visible !== groundVisible) this.ground.visible = groundVisible;
+    this.updateSilhouettes();
+    v.render();
+    const ctx2d = target.getContext('2d');
+    if (!ctx2d) return false;
+    ctx2d.clearRect(0, 0, pw, ph);
+    ctx2d.drawImage(this.canvas, 0, 0, this.canvas.width, this.canvas.height, 0, 0, pw, ph);
+    return true;
+  }
+
   // ---- O10: frame costs — the viewer's per-mesh counts, each body's meshes under its key ----
   private tally = new FrameCostTally();
   trackFrameCost(on: boolean): void { this.tally.tracking = on; this.viewer.costs = on; }

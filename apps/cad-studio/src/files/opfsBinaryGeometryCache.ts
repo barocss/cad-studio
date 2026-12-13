@@ -18,6 +18,8 @@ export interface OpfsCacheStats {
   readonly entryCount: number;
   readonly totalBytes: number;
   readonly lastReadMs: number | null;
+  readonly hits: number;
+  readonly misses: number;
 }
 
 const CACHE_DIR_NAME = 'barocss-geometry-cache-v1';
@@ -79,8 +81,28 @@ async function resolveOpfsCacheDir(): Promise<OpfsDirHandleLike | null> {
 
 export class OpfsBinaryGeometryCache {
   private readonly memoryStore = new Map<string, { data: Uint8Array; meta: OpfsCacheEntryMeta }>();
+  private readonly listeners = new Set<() => void>();
   private backend: 'opfs' | 'memory' = 'memory';
   private lastReadMs: number | null = null;
+  private hits = 0;
+  private misses = 0;
+
+  subscribe(listener: () => void): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private emit(): void {
+    for (const listener of this.listeners) {
+      try {
+        listener();
+      } catch {
+        // Ignore subscriber error
+      }
+    }
+  }
 
   async put(
     key: string,
@@ -110,6 +132,7 @@ export class OpfsBinaryGeometryCache {
     }
 
     this.memoryStore.set(safeKey, { data: envelope, meta });
+    this.emit();
     return meta;
   }
 
@@ -122,6 +145,9 @@ export class OpfsBinaryGeometryCache {
       const unpacked = unpackBinaryEnvelope(inMem.data);
       const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       this.lastReadMs = Number(Math.max(0.05, t1 - t0).toFixed(2));
+      if (unpacked) this.hits += 1;
+      else this.misses += 1;
+      this.emit();
       return unpacked;
     }
 
@@ -136,16 +162,20 @@ export class OpfsBinaryGeometryCache {
         const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
         this.lastReadMs = Number(Math.max(0.05, t1 - t0).toFixed(2));
         if (unpacked) {
+          this.hits += 1;
           this.memoryStore.set(safeKey, {
             data: raw,
             meta: { key: safeKey, byteLength: unpacked.byteLength, storedAtMs: Date.now(), format: 'mesh-bin' },
           });
+          this.emit();
+          return unpacked;
         }
-        return unpacked;
       } catch {
-        return null;
+        // Cache miss
       }
     }
+    this.misses += 1;
+    this.emit();
     return null;
   }
 
@@ -172,6 +202,9 @@ export class OpfsBinaryGeometryCache {
   async clear(): Promise<void> {
     const keys = [...this.memoryStore.keys()];
     this.memoryStore.clear();
+    this.hits = 0;
+    this.misses = 0;
+    this.lastReadMs = null;
     const opfsDir = await resolveOpfsCacheDir();
     if (opfsDir) {
       for (const k of keys) {
@@ -182,6 +215,7 @@ export class OpfsBinaryGeometryCache {
         }
       }
     }
+    this.emit();
   }
 
   getStats(): OpfsCacheStats {
@@ -194,8 +228,54 @@ export class OpfsBinaryGeometryCache {
       entryCount: this.memoryStore.size,
       totalBytes,
       lastReadMs: this.lastReadMs,
+      hits: this.hits,
+      misses: this.misses,
     };
   }
+}
+
+/**
+ * Serializes evaluated body display meshes into a compact binary buffer for OPFS persistence (#87).
+ */
+export function encodeMeshesForOpfsCache(
+  bodies: readonly {
+    readonly mesh: {
+      readonly positions: Float32Array | Float64Array;
+      readonly normals?: Float32Array | Float64Array;
+      readonly indices: Uint32Array | Uint16Array;
+    };
+  }[],
+): Uint8Array {
+  let totalBytes = 4;
+  for (const body of bodies) {
+    const pos = body.mesh.positions;
+    const norm = body.mesh.normals;
+    const idx = body.mesh.indices;
+    totalBytes += 12 + pos.byteLength + (norm?.byteLength ?? 0) + idx.byteLength;
+  }
+  const out = new Uint8Array(totalBytes);
+  const view = new DataView(out.buffer);
+  let offset = 0;
+  view.setUint32(offset, bodies.length, true);
+  offset += 4;
+  for (const body of bodies) {
+    const pos = body.mesh.positions;
+    const norm = body.mesh.normals;
+    const idx = body.mesh.indices;
+    view.setUint32(offset, pos.byteLength, true);
+    view.setUint32(offset + 4, norm?.byteLength ?? 0, true);
+    view.setUint32(offset + 8, idx.byteLength, true);
+    offset += 12;
+    out.set(new Uint8Array(pos.buffer, pos.byteOffset, pos.byteLength), offset);
+    offset += pos.byteLength;
+    if (norm && norm.byteLength > 0) {
+      out.set(new Uint8Array(norm.buffer, norm.byteOffset, norm.byteLength), offset);
+      offset += norm.byteLength;
+    }
+    out.set(new Uint8Array(idx.buffer, idx.byteOffset, idx.byteLength), offset);
+    offset += idx.byteLength;
+  }
+  return out;
 }
 
 export const sharedOpfsGeometryCache = new OpfsBinaryGeometryCache();

@@ -79,6 +79,16 @@ import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwo
 const CanvasVectorNetworkOverlay = lazy(() =>
   import('../ui/CanvasVectorNetworkOverlay').then(m => ({ default: m.CanvasVectorNetworkOverlay })),
 );
+const QuadViewportOverlay = lazy(() =>
+  import('../ui/QuadViewportOverlay').then(m => ({ default: m.QuadViewportOverlay })),
+);
+import {
+  getVisiblePanes,
+  type QuadViewportState,
+  type ViewportPaneProjection,
+} from './quadViewportLayout';
+import type { PaneCameraGesture } from '../ui/QuadViewportOverlay';
+import type { SpatialReviewPin } from '../collab/spatialReviewPins';
 import { useSketchLengthLabelLayout } from './sketchLengthLabelLayout';
 import { createConstraintInspection, type ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { useStoreValue } from '../state/valueStore';
@@ -300,6 +310,15 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   onOpenModelDim?(callout: ModelSketchDimCallout): void;
   onCommitModelDim?(callout: ModelSketchDimCallout, raw: string, promotions?: readonly StagedDimensionPromotion[]): boolean | void | Promise<boolean | void>;
   onCancelModelDim?(): void;
+  /** Synchronized multi-camera viewport split state mounted strictly inside .viewport (#91). */
+  quadViewport?: {
+    state: QuadViewportState;
+    geometryBufferCount: number;
+    onChangeState(next: QuadViewportState): void;
+  } | null;
+  /** 3D spatial review pins projected onto the live viewport canvas (#87). */
+  reviewPins?: readonly SpatialReviewPin[];
+  onSelectReviewPin?(pin: SpatialReviewPin): void;
 }
 export type ViewportProps = Props;
 
@@ -710,6 +729,96 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     };
     step();
   };
+  const paneCamerasRef = useRef<Map<string, {
+    cam: OrbitCamera;
+    projection: ViewportPaneProjection;
+    ortho: boolean;
+    boundsKey: string;
+    userMoved: boolean;
+  }>>(new Map());
+  const paneCanvasesRef = useRef<Map<string, HTMLCanvasElement>>(new Map());
+
+  const ensurePaneCamera = useCallback((
+    paneId: string,
+    projection: ViewportPaneProjection,
+    ortho: boolean,
+    cssW: number,
+    cssH: number,
+  ): OrbitCamera => {
+    const bounds = renderer.current?.bounds();
+    const boundsKey = bounds
+      ? `${bounds.min.map(v => v.toFixed(1)).join(',')}|${bounds.max.map(v => v.toFixed(1)).join(',')}`
+      : 'default';
+    const existing = paneCamerasRef.current.get(paneId);
+    if (
+      existing &&
+      existing.projection === projection &&
+      existing.ortho === ortho &&
+      (existing.userMoved || existing.boundsKey === boundsKey)
+    ) {
+      existing.cam.aspect = cssW / Math.max(1, cssH);
+      return existing.cam;
+    }
+    const cam = new OrbitCamera();
+    cam.aspect = cssW / Math.max(1, cssH);
+    cam.ortho = ortho;
+    cam.setView(projection === 'perspective' ? 'iso' : projection);
+    if (bounds) {
+      cam.fit(bounds.min, bounds.max);
+    } else {
+      cam.target = [...camera.current.target] as Vec3;
+      cam.distance = camera.current.distance;
+    }
+    paneCamerasRef.current.set(paneId, {
+      cam,
+      projection,
+      ortho,
+      boundsKey,
+      userMoved: false,
+    });
+    return cam;
+  }, []);
+
+  const handleRegisterPaneCanvas = useCallback((paneId: string, el: HTMLCanvasElement | null) => {
+    if (el) {
+      paneCanvasesRef.current.set(paneId, el);
+      requestRef.current();
+    } else {
+      paneCanvasesRef.current.delete(paneId);
+    }
+  }, []);
+
+  const handleResetPaneCamera = useCallback((paneId: string) => {
+    paneCamerasRef.current.delete(paneId);
+    requestRef.current();
+  }, []);
+
+  const handlePaneCameraGesture = useCallback((paneId: string, gesture: PaneCameraGesture) => {
+    const entry = paneCamerasRef.current.get(paneId);
+    if (!entry) return;
+    entry.userMoved = true;
+    if (gesture.kind === 'orbit') {
+      entry.cam.orbit(gesture.dx, gesture.dy);
+    } else if (gesture.kind === 'pan') {
+      entry.cam.pan(gesture.dx, gesture.dy, Math.max(1, gesture.height));
+    } else if (gesture.kind === 'zoom') {
+      entry.cam.zoom(gesture.factor ?? 1, gesture.ndcX ?? 0, gesture.ndcY ?? 0);
+    }
+    requestRef.current();
+  }, []);
+
+  const projectWorldInPane = useCallback((
+    paneId: string,
+    worldPt: readonly [number, number, number],
+    width: number,
+    height: number,
+  ): readonly [number, number] | null => {
+    const entry = paneCamerasRef.current.get(paneId);
+    if (!entry) return null;
+    const [x, y] = entry.cam.project([worldPt[0], worldPt[1], worldPt[2]], width, height);
+    return Number.isFinite(x) && Number.isFinite(y) ? [x, y] as const : null;
+  }, []);
+
   const request = () => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
@@ -720,7 +829,21 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       syncDisplayedBodies(r, p);
       syncDirect(r, p);
       if (p.annotations?.length && r.setOverlayLabels && pmiFacingKey(p.annotations, camera.current.basis().forward) !== pmiFacing.current) applyPmiLabels();
-      r.render(camera.current, viewState());
+      const splitQuad = p.quadViewport && p.quadViewport.state.mode !== '1-up' && !p.sketch && !p.render && r.renderPaneToCanvas;
+      if (splitQuad) {
+        const vs = viewState();
+        const visible = getVisiblePanes(p.quadViewport!.state);
+        for (const pane of visible) {
+          const targetCanvas = paneCanvasesRef.current.get(pane.id);
+          if (!targetCanvas) continue;
+          const pw = Math.max(1, targetCanvas.clientWidth);
+          const ph = Math.max(1, targetCanvas.clientHeight);
+          const paneCam = ensurePaneCamera(pane.id, pane.projection, pane.ortho, pw, ph);
+          r.renderPaneToCanvas!(paneCam, vs, targetCanvas);
+        }
+      } else {
+        r.render(camera.current, viewState());
+      }
       if (p.onInspectionCamera) {
         const c = camera.current;
         p.onInspectionCamera({ target: [...c.target] as Vec3, distance: c.distance, yaw: c.yaw, pitch: c.pitch, fovY: c.fovY, ortho: c.ortho });
@@ -898,7 +1021,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   // (Handles and gizmos are new objects on every render of the app: drawn again only when they move.)
   const shapeOf = (v: unknown) => JSON.stringify(v, (_k, x) => typeof x === 'function' ? undefined : x);
   const overlayKey = shapeOf([props.gizmo, props.handles]);
-  useEffect(() => { request(); }, [props.sketch, overlayKey, props.tool, props.tracePreview, props.skeletonBounds]);
+  useEffect(() => { request(); }, [props.sketch, overlayKey, props.tool, props.tracePreview, props.skeletonBounds, props.quadViewport?.state, props.reviewPins]);
   useEffect(() => { renderer.current?.setRender?.(props.render ?? null); request(); }, [props.render, backend]);
   useEffect(() => { renderer.current?.setAnalysis?.(props.analysis ?? null); request(); }, [analysisKeyOf(props.analysis ?? null), backend]);
   useEffect(() => { renderer.current?.setThreads?.(props.threads ?? new Float32Array()); request(); }, [props.threads, backend]);
@@ -1816,11 +1939,39 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const valueEditor = boxed && boxedAt
       ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} />
       : null;
+    // 3D Spatial Review Pin markers projected onto the live viewport canvas (#87)
+    if (!sk && props.reviewPins?.length && !(props.quadViewport && props.quadViewport.state.mode !== '1-up')) {
+      for (const pin of props.reviewPins) {
+        const pt = pin.anchor.point;
+        const projected = cam.project([pt[0], pt[1], pt[2]], w, h);
+        if (!Number.isFinite(projected[0]) || !Number.isFinite(projected[1])) continue;
+        if (projected[0] < -24 || projected[0] > w + 24 || projected[1] < -24 || projected[1] > h + 24) continue;
+        items.push(
+          <g
+            key={`review-pin-${pin.id}`}
+            className={'vp-review-pin' + (pin.status === 'resolved' ? ' resolved' : '')}
+            data-viewport-review-pin={String(pin.number)}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              props.onSelectReviewPin?.(pin);
+            }}
+          >
+            <title>{`#${pin.number} (${pin.status}): ${pin.body}`}</title>
+            <circle cx={projected[0]} cy={projected[1]} r={11} className="vp-review-pin-badge" />
+            <text x={projected[0]} y={projected[1]} className="vp-review-pin-num">
+              {pin.number}
+            </text>
+          </g>,
+        );
+      }
+    }
+    const isQuadSplit = Boolean(props.quadViewport && props.quadViewport.state.mode !== '1-up' && !sk && !props.render);
     // Axis triad, bottom-left, clear of the history bar and bottom-left status readout.
-    // Hidden in Render workspace so showcase renders stay unobstructed.
+    // Hidden in Render workspace and Split Quad mode so views stay unobstructed.
     const basis = cam.basis();
     const { right, up } = basis; const tx = 36, ty = h - 104;
-    if (!propsRef.current.render) {
+    if (!propsRef.current.render && !isQuadSplit) {
       ['#e5534b', '#57b26b', '#4f8ff7'].forEach((color, k) => {
         const a: Vec3 = [0, 0, 0]; a[k] = 1;
         const x = a[0] * right[0] + a[1] * right[1] + a[2] * right[2], y = -(a[0] * up[0] + a[1] * up[1] + a[2] * up[2]);
@@ -1884,7 +2035,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       </Suspense>
     ) : null;
     return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{modelDimEditor}{cornerHandle}{errorCallout}
-      {!propsRef.current.sketch && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
+      {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 
   const drawOverlay = () => <>{overlay()}{!renderer.current?.setOverlayLabels && !!props.annotations?.length && pmiSvg(props.annotations, props.annotationSelected ?? null)}</>;
@@ -1898,6 +2049,20 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       {...input.placementHandlers}>
       <canvas key={startupBackend} ref={canvas} className="vp-canvas" {...input.canvasHandlers} aria-label="3D viewport. Right-drag to orbit, middle-drag to pan, wheel to zoom." />
       <FrameOverlay ticker={ticker} draw={drawOverlay} />
+      {props.quadViewport && !props.sketch && !props.render && (
+        <Suspense fallback={null}>
+          <QuadViewportOverlay
+            state={props.quadViewport.state}
+            geometryBufferCount={props.quadViewport.geometryBufferCount}
+            viewBackend={backend}
+            onChangeState={props.quadViewport.onChangeState}
+            onRegisterPaneCanvas={handleRegisterPaneCanvas}
+            onPaneCameraGesture={handlePaneCameraGesture}
+            onResetPaneCamera={handleResetPaneCamera}
+            projectWorldInPane={projectWorldInPane}
+          />
+        </Suspense>
+      )}
       {input.gestureRing && (
         <MouseGestureRingOverlay
           state={input.gestureRing}

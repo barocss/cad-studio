@@ -1877,21 +1877,47 @@
  * Issues #89 & #90 — Collision-Free Stage Overlays & Camera-Projected Vector Network
  * ============================================================================ */
 
-/* Quad-Viewport split layout toolbar sits cleanly inside the 3D stage below the Command Ribbon */
-.studio.ia-3panel .stage .quad-viewport-toolbar {
+/* Quad-Viewport split layout mounts strictly inside .viewport below TopBar/Ribbon and above Status/History/Tabs (#91) */
+.viewport .quad-viewport-toolbar {
   position: absolute;
   top: calc(var(--chrome-top, 166px) + 10px);
   left: calc(14px + var(--strip-w, 0px));
-  z-index: 6;
+  z-index: 9;
 }
 
-.studio.ia-3panel .stage .quad-viewport-grid {
+.viewport .quad-viewport-grid {
   position: absolute;
-  top: calc(var(--chrome-top, 166px) + 46px);
-  left: calc(12px + var(--strip-w, 0px));
-  right: calc(12px + var(--dock-strip-w, 0px));
-  bottom: calc(12px + var(--history-height, 0px));
-  z-index: 5;
+  top: calc(var(--chrome-top, 166px) + 44px);
+  left: calc(10px + var(--strip-w, 0px));
+  right: calc(10px + var(--dock-strip-w, 0px));
+  bottom: calc(44px + var(--history-height, 0px) + var(--doc-tabs-height, 0px));
+  padding: 0;
+  background: var(--bg, #16181d);
+  z-index: 8;
+}
+
+/* 3D Spatial Review Pin markers projected onto the live viewport canvas (#87) */
+.vp-review-pin {
+  cursor: pointer;
+  pointer-events: auto;
+}
+.vp-review-pin-badge {
+  fill: #f59e0b;
+  stroke: #ffffff;
+  stroke-width: 1.8;
+  transition: transform 120ms ease;
+}
+.vp-review-pin.resolved .vp-review-pin-badge {
+  fill: #10b981;
+}
+.vp-review-pin-num {
+  fill: #111827;
+  font-size: 10px;
+  font-weight: 700;
+  font-family: 'IBM Plex Mono', ui-monospace, monospace;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
 }
 
 /* CollabRoomBar docked cleanly inside StudioTopBar right utility area */

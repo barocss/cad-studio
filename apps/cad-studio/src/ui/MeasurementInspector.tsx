@@ -15,6 +15,7 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
 import { measurePickHint, type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
 import {
   computeBoreCenterInfo,
@@ -80,6 +81,7 @@ interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: Me
 export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
+  const t = useStudioT();
   const secondary = useMeasureSecondaryUnit();
   const { copiedKey, copy } = useCopyFeedback();
   const extra = (value: number, dimension: 'length' | 'area' = 'length') => {
@@ -100,7 +102,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     setDrivenName('');
   };
   return <aside className="card props" aria-label="Measurement" tabIndex={-1} aria-keyshortcuts="Alt+M">
-        <div className="card-title">MEASURE <ToolIconButton size="tiny" aria-label="Done measuring" data-tip="Done measuring" data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
+        <div className="card-title">{t('inspector.measure')} <ToolIconButton size="tiny" aria-label="Done measuring" data-tip="Done measuring" data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
         <div className="muted small">Alt+M · focus measurement details</div>
         {onMeshCircle && <Button onClick={onMeshCircle}>Reference circle (mesh)</Button>}
         <label className={FIELD}><span>Secondary units</span><NativeSelect className={CONTROL} aria-label="Measure secondary units" value={secondary.unit}
@@ -158,7 +160,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
           {measured.axes && (
             <div className="kv" aria-label="Axes">Axes <b>{measured.axes.coaxial ? 'coaxial' : `${measureQuantityText(measured.axes.angle, 3)}° apart, ${measureQuantityText(measured.axes.offset, 3)} mm off${extra(measured.axes.offset)}`} <span className="muted">({measureAxesBasis})</span></b>{!measured.axes.coaxial && <CopyMeasureButton id="axes-offset" label="axis offset" value={formatCopyableScalar(measured.axes.offset, 3)} copiedKey={copiedKey} onCopy={copy} />}</div>
           )}
-          <div className="kv">ΔX ΔY ΔZ <b>{measured.b.map((v, k) => measureQuantityText(v - measured.a[k], 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${measured.b.map((v, k) => measureSecondaryText(v - measured.a[k]) ?? 'unavailable').join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
+          <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(d, 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? 'unavailable').join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
           <div className="kv">ΔX <b>{measureQuantityText(deltas.dx, 3)} mm{extra(deltas.dx)}</b><CopyMeasureButton id="delta-x" label="ΔX" value={formatCopyableScalar(deltas.dx, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
           <div className="kv">ΔY <b>{measureQuantityText(deltas.dy, 3)} mm{extra(deltas.dy)}</b><CopyMeasureButton id="delta-y" label="ΔY" value={formatCopyableScalar(deltas.dy, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
           <div className="kv">ΔZ <b>{measureQuantityText(deltas.dz, 3)} mm{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>

@@ -4,6 +4,8 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon, Kbd } from './atoms';
 import type { RibbonSketchDofSummary } from '../sketch/sketchRibbonDof';
 import { DesignHealthPill, type DesignHealthPillProps } from './DesignHealthPill';
@@ -74,7 +76,17 @@ export interface StudioTopBarProps {
   mcpLive?: McpLiveBadgeProps;
 }
 
+const WORKSPACE_I18N_KEY: Readonly<Record<StudioWorkspace, StudioI18nKey>> = Object.freeze({
+  Design: 'workspace.design',
+  Assemble: 'workspace.assemble',
+  Draw: 'workspace.draw',
+  Manufacture: 'workspace.manufacture',
+  Simulate: 'workspace.simulate',
+  Render: 'workspace.render',
+});
+
 export function StudioTopBar({ file, workspace, history, panels, template, exchange, health, mcpLive }: StudioTopBarProps) {
+  const t = useStudioT();
   const partInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileOpenFocus = useRef<HTMLElement | null>(null);
@@ -126,7 +138,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               onPointerDown={focus.remember}
               onClick={event => workspace.requestMode(ws.id, event)}
             >
-              {ws.label}
+              {t(WORKSPACE_I18N_KEY[ws.id])}
             </Button>
           );
         })}
@@ -197,7 +209,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={`Align camera square to the sketch plane (${lookAtKeyLabel})`}
             onClick={workspace.lookAtSketch}
           >
-            <Icon name="filter_center_focus" small />Look At <Kbd>{lookAtKeyLabel}</Kbd>
+            <Icon name="filter_center_focus" small />{t('topbar.lookAt')} <Kbd>{lookAtKeyLabel}</Kbd>
           </Button>
         )}
         {workspace.finishAndExtrude && (
@@ -210,7 +222,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={workspace.closedProfileReady ? 'Finish sketch and immediately extrude the closed profile (E)' : 'Close a sketch profile to Extrude (E)'}
             onClick={workspace.finishAndExtrude}
           >
-            <Icon name="cad-extrude" small />Extrude <Kbd>E</Kbd>
+            <Icon name="cad-extrude" small />{t('cmd.extrude')} <Kbd>E</Kbd>
           </Button>
         )}
         <Button
@@ -220,7 +232,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           disabled={workspace.finishBlocked}
           onClick={workspace.finishSketch}
         >
-          <Icon name="check" small />Finish <Kbd className="bg-white/20! border-white/35! text-white!">⌘⏎</Kbd>
+          <Icon name="check" small />{t('topbar.finish')} <Kbd className="bg-white/20! border-white/35! text-white!">⌘⏎</Kbd>
         </Button>
         {(workspace.selectedEdgeCount ?? 0) > 0 && workspace.extrudeSelectedEdges && (
           <>
@@ -262,28 +274,28 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         onPointerDown={focus.remember} onClick={event => history.replay(false, event)}><Icon name="undo" /></ToolIconButton>,
       <ToolIconButton key="tool2" aria-label="Redo" data-tip={history.redo.text} data-tip-key="⇧⌘Z" disabled={history.redo.disabled}
         onPointerDown={focus.remember} onClick={event => history.replay(true, event)}><Icon name="redo" /></ToolIconButton>,
-      <ToolIconButton key="tool3" className="tool-group-start" aria-label="New part" data-tip="New part" onPointerDown={focus.remember}
+      <ToolIconButton key="tool3" className="tool-group-start" aria-label="New part" data-tip={t('topbar.new')} onPointerDown={focus.remember}
         onClick={file.newPart}><Icon name="add_box" /></ToolIconButton>,
       <TemplatePicker key="tool4" {...template} state={{ templatesOpen, setTemplatesOpen, templateName, setTemplateName }} open={file.open} />,
       quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label="Quick-Fit Configure" data-tip="Quick-Fit"
         data-tip-desc="Fit-to-dimensions parameter configurator" onClick={quickFit.enter} hidden={hideModelTools}><Icon name="tune" /></ToolIconButton>,
-      <ToolIconButton key="tool5" state={library.open ? 'on' : 'idle'} aria-label="Library" data-tip="Library"
+      <ToolIconButton key="tool5" state={library.open ? 'on' : 'idle'} aria-label="Library" data-tip={t('topbar.library')}
         data-tip-desc="Catalogue parts from libraries"
         onClick={library.toggle} hidden={hideModelTools}><Icon name="menu_book" /></ToolIconButton>,
-      plugins && <ToolIconButton key="tool-plugins" state={plugins.open ? 'on' : 'idle'} aria-label="Plugins" data-tip="Plugins"
+      plugins && <ToolIconButton key="tool-plugins" state={plugins.open ? 'on' : 'idle'} aria-label="Plugins" data-tip={t('topbar.plugins')}
         data-tip-desc="Plugin Marketplace & Schema-Driven Host (cad-plugins.barocss.com)"
         data-open-plugins="true"
         onClick={plugins.toggle} hidden={hideModelTools}><Icon name="extension" /></ToolIconButton>,
-      <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip="Parameters"
+      <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip={t('topbar.parameters')}
         data-tip-desc="Named parameters and configurations"
         onClick={parameters.toggle} hidden={hideModelTools}><Icon name="function" /></ToolIconButton>,
-      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-tip="Open" data-tip-desc="Open .bcad, STEP, STL, OBJ, IGES, KiCad PCB, DXF, DWG"
+      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-tip={t('file.open')} data-tip-desc="Open .bcad, STEP, STL, OBJ, IGES, KiCad PCB, DXF, DWG"
         onPointerDown={focus.remember} onClick={event => { fileOpenFocus.current = focus.take(event); fileInput.current?.click(); }}>
         <Icon name="folder_open" />
       </ToolIconButton>,
-      <ToolIconButton key="tool8" aria-label="Save" data-tip="Save" data-tip-key="⌘S" data-tip-desc={file.saveHint}
+      <ToolIconButton key="tool8" aria-label="Save" data-tip={t('file.save')} data-tip-key="⌘S" data-tip-desc={file.saveHint}
         onClick={file.save}><Icon name="save" /></ToolIconButton>,
-      <ToolIconButton key="tool8b" state={versions.open ? 'on' : 'idle'} aria-label="Project and versions" data-tip="Versions"
+      <ToolIconButton key="tool8b" state={versions.open ? 'on' : 'idle'} aria-label="Project and versions" data-tip={t('topbar.versions')}
         data-tip-desc="Project folder, branches, and history"
         onClick={versions.toggle} hidden={hideModelTools}><Icon name="history" /></ToolIconButton>,
       <ExportMenu key="tool9" exchange={exchange} state={{ open: exportOpen, setOpen: setExportOpen }} />,

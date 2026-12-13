@@ -268,6 +268,8 @@ export interface ViewRenderer {
   computeDevice?(): object | null;
   getDisplayModeStatus?(): DisplayModeStatus;
   render(camera: OrbitCamera, view: ViewState): void;
+  /** Renders an additional camera viewpoint using the shared GPU device & geometry buffers into a pane canvas (#91). */
+  renderPaneToCanvas?(camera: OrbitCamera, view: ViewState, target: HTMLCanvasElement): boolean;
   /** O10: count each body's draws and primitives in the frames drawn (off by default; read-only — nothing drawn changes). */
   trackFrameCost(on: boolean): void;
   /** O10: the last frame tracked in each display mode, for the bodies shown now (work counts, not time). */

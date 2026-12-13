@@ -26,7 +26,13 @@ import { FitTables } from './FitTables';
 import { FrameSections } from './FrameSections';
 import { FastenerSizes } from './FastenerSizes';
 import { SupplierCatalogBrowser } from './SupplierCatalogBrowser';
+import {
+  insertSupplierPartIntoDoc,
+  type MateConnectorInsertPayload,
+} from '../catalog/supplierPartCatalogBridge';
+import { isLocalTaskRunHost } from '../chat/taskRunOffer';
 import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/starterCatalogs';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -34,6 +40,13 @@ import { NativeSelect } from '@/components/ui/native-select';
 const SOURCES: { source: LibrarySource; title: string }[] = [{ source: 'built-in', title: 'BUILT-IN' }, { source: 'team', title: 'TEAM' }, { source: 'user', title: 'YOURS' }];
 
 const PULLS: readonly { id: string; v: [number, number, number] }[] = [{ id: '+Z', v: [0, 0, 1] }, { id: '−Z', v: [0, 0, -1] }, { id: '+Y', v: [0, 1, 0] }, { id: '−Y', v: [0, -1, 0] }, { id: '+X', v: [1, 0, 0] }, { id: '−X', v: [-1, 0, 0] }];
+
+function hasTeamLibraryEndpoint(): boolean {
+  if (typeof window === 'undefined') return false;
+  const configured = (import.meta.env as Record<string, string | undefined>).VITE_CHAT_API_URL;
+  if (configured && configured.trim().length > 0) return true;
+  return Boolean(import.meta.env.DEV) && isLocalTaskRunHost(window.location.hostname);
+}
 /** The document with its mould settings changed (a field undefined: cleared; none left: no mould block). */
 function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; finish?: string }): StudioDoc {
   const m = { version: 1 as const, ...doc.mould, ...patch };
@@ -44,6 +57,7 @@ function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; fin
 }
 export function LibraryPanel({ doc, documentSession, customPrinters = [], onCommit, onFitTableCommit, onError, onClose, onQuote }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void }) {
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
+  const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   // Only this panel/session's newest local-file read may change the shared registry.
@@ -53,6 +67,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
   // The document's own libraries, and the team's from the chat server's folder when it has one.
   useEffect(() => { registerDocLibraries(doc); refresh(); }, [doc.libraries]);
   useEffect(() => {
+    if (!hasTeamLibraryEndpoint()) return;
     let live = true;
     fetch('/api/chat/libraries').then(r => r.ok ? r.json() : null).then((j: { libraries?: { library: unknown; check?: unknown }[] } | null) => {
       if (!live || !j?.libraries) return;
@@ -95,8 +110,16 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
     if ('error' in res) onError('Starter catalogs refused', res.error);
     else if (res.loaded.length) onCommit(res.doc);
   };
+  const handleInsertSupplierPart = (payload: MateConnectorInsertPayload) => {
+    try {
+      const next = insertSupplierPartIntoDoc(doc, payload);
+      onCommit(next);
+    } catch (cause) {
+      onError('Could not insert supplier part', cause instanceof Error ? cause.message : String(cause));
+    }
+  };
   return <aside className="card props library-panel" aria-label="Library panel">
-    <div className="card-title">LIBRARY <Button variant="ghost" size="xs" aria-label="Close library" onClick={onClose}><Icon name="close" small /></Button></div>
+    <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label="Close library" onClick={onClose}><Icon name="close" small /></Button></div>
     {missingStarter.length > 0 && (
       <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-border/60 bg-muted/30 px-2 py-1.5 mb-1.5">
         <span className="muted small">{missingStarter.length} starter catalog{missingStarter.length === 1 ? '' : 's'} empty</span>
@@ -169,7 +192,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         })}
       </section>;
     })}
-    <SupplierCatalogBrowser />
+    <SupplierCatalogBrowser onInsertAtMateConnector={handleInsertSupplierPart} />
     <Button variant="ghost" asChild><label className="file-button">Add a library file…<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
   </aside>;
 }

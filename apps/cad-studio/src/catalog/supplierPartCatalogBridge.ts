@@ -6,6 +6,9 @@
  * imports with 1-click Mate Connector insertion preserving BOM SKU, supplier URL, and mass.
  */
 
+import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { circleHoleLoop } from '@barocss/cad-model/sketch';
+
 export type SupplierPartCategory = 'fastener' | 'extrusion' | 'bearing' | 'linear' | 'hardware';
 
 export interface SupplierCatalogPart {
@@ -387,4 +390,215 @@ export function parseExternalStepImportUrl(rawUrl: string): SupplierCatalogPart 
     supplierRef: trimmed,
     thumbnailKind: 'hardware',
   };
+}
+
+function parseNominalDiameterMm(part: SupplierCatalogPart | null): number {
+  if (!part) return 6;
+  const mMatch = /M(\d+(?:\.\d+)?)/i.exec(part.sizeCode) ?? /M(\d+(?:\.\d+)?)/i.exec(part.title);
+  if (mMatch) {
+    const val = Number(mMatch[1]);
+    if (Number.isFinite(val) && val >= 1 && val <= 64) return val;
+  }
+  return part.outerDiameterMm ? Math.max(2, part.outerDiameterMm * 0.55) : 6;
+}
+
+function regularHexPoints(radius: number): [number, number][] {
+  const pts: [number, number][] = [];
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    pts.push([Number((Math.cos(a) * radius).toFixed(4)), Number((Math.sin(a) * radius).toFixed(4))]);
+  }
+  return pts;
+}
+
+/**
+ * Inserts real parametric 3D B-Rep geometry for a supplier catalog part into the active
+ * `StudioDoc`, placing it cleanly at `payload.originMm` (or beside existing parts when
+ * inserting at the default origin on a non-empty part) and stamping `bought: true` + SKU metadata.
+ */
+export function insertSupplierPartIntoDoc(
+  doc: StudioDoc,
+  payload: MateConnectorInsertPayload,
+  resolvedPart?: SupplierCatalogPart | null,
+): StudioDoc {
+  const part = resolvedPart ?? defaultSupplierCatalogRegistry.resolvePart(payload.partId);
+  const existingBoughtCount = doc.nodes.filter((n) => n.bought === true).length;
+  const isDefaultOrigin =
+    payload.originMm[0] === 0 && payload.originMm[1] === 0 && payload.originMm[2] === 0;
+  const ox = isDefaultOrigin && doc.nodes.length > 0 ? 72 + existingBoughtCount * 24 : payload.originMm[0];
+  const oy = isDefaultOrigin && doc.nodes.length > 0 ? 16 : payload.originMm[1];
+  const oz = payload.originMm[2];
+
+  const category: SupplierPartCategory = part?.category ?? 'hardware';
+  const sketchIndex = doc.nodes.length;
+  const displayName = `${payload.title} (${payload.bom.sku})`;
+  const made = {
+    command: displayName,
+    values: {
+      partId: payload.partId,
+      sku: payload.bom.sku,
+      supplier: payload.bom.supplierName,
+      standard: payload.bom.standard,
+      material: payload.bom.material,
+      massGrams: payload.bom.massGrams,
+      mateConnectorId: payload.mateConnectorId,
+    },
+  };
+
+  let next = doc;
+
+  if (category === 'fastener') {
+    const nominalD = parseNominalDiameterMm(part);
+    const isNut = /nut/i.test(payload.title) || /nut/i.test(payload.partId);
+    if (isNut) {
+      const outerR = Math.max(nominalD * 0.85, (part?.outerDiameterMm ?? nominalD * 1.65) * 0.5);
+      const innerR = Math.max(1, nominalD * 0.5);
+      const nutH = Math.max(3, Number((nominalD * 0.8).toFixed(2)));
+      const pts = regularHexPoints(outerR);
+      next = withNode(next, {
+        kind: 'sketch',
+        profile: 'polygon',
+        plane: { origin: [ox, oy, oz], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+        points: pts,
+        holes: [circleHoleLoop(0, 0, innerR)],
+        outline: { points: pts, circles: [{ c: [0, 0], r: innerR }] },
+      });
+      next = withNode(next, { kind: 'extrude', sketch: sketchIndex, height: nutH, bought: true, made });
+    } else {
+      const rShank = Math.max(1.2, nominalD * 0.5);
+      const rHead = Math.max(rShank * 1.45, (part?.outerDiameterMm ?? nominalD * 1.65) * 0.5);
+      const shankL = Math.max(6, part?.lengthMm ?? nominalD * 3);
+      const headH = Math.max(2.5, nominalD);
+      const rMin = 0.05;
+      next = withNode(next, {
+        kind: 'sketch',
+        profile: 'polygon',
+        plane: { origin: [ox, oy, oz], normal: [0, -1, 0], xAxis: [1, 0, 0] },
+        points: [
+          [rMin, 0],
+          [rShank, 0],
+          [rShank, shankL],
+          [rHead, shankL],
+          [rHead, shankL + headH],
+          [rMin, shankL + headH],
+        ],
+      });
+      next = withNode(next, {
+        kind: 'revolve',
+        sketch: sketchIndex,
+        axis: 'y',
+        origin: [0, 0],
+        angle: 360,
+        bought: true,
+        made,
+      });
+    }
+  } else if (category === 'bearing') {
+    const outerR = Math.max(6, (part?.outerDiameterMm ?? 22) * 0.5);
+    const innerR = Math.max(2, Math.min(outerR - 2.5, outerR * 0.36));
+    const width = Math.max(4, part?.lengthMm ?? 7);
+    next = withNode(next, {
+      kind: 'sketch',
+      profile: 'polygon',
+      plane: { origin: [ox, oy, oz], normal: [0, -1, 0], xAxis: [1, 0, 0] },
+      points: [
+        [innerR, 0],
+        [outerR, 0],
+        [outerR, width],
+        [innerR, width],
+      ],
+    });
+    next = withNode(next, {
+      kind: 'revolve',
+      sketch: sketchIndex,
+      axis: 'y',
+      origin: [0, 0],
+      angle: 360,
+      bought: true,
+      made,
+    });
+  } else if (category === 'linear') {
+    const outerR = Math.max(5, (part?.outerDiameterMm ?? 15) * 0.5);
+    const flangeR = outerR * 1.6;
+    const innerR = Math.max(2, Math.min(outerR - 2, parseNominalDiameterMm(part) * 0.5));
+    const totalL = Math.max(12, part?.lengthMm ?? 24);
+    const flangeH = Math.min(5, totalL * 0.25);
+    next = withNode(next, {
+      kind: 'sketch',
+      profile: 'polygon',
+      plane: { origin: [ox, oy, oz], normal: [0, -1, 0], xAxis: [1, 0, 0] },
+      points: [
+        [innerR, 0],
+        [flangeR, 0],
+        [flangeR, flangeH],
+        [outerR, flangeH],
+        [outerR, totalL],
+        [innerR, totalL],
+      ],
+    });
+    next = withNode(next, {
+      kind: 'revolve',
+      sketch: sketchIndex,
+      axis: 'y',
+      origin: [0, 0],
+      angle: 360,
+      bought: true,
+      made,
+    });
+  } else if (category === 'extrusion') {
+    const width = part?.sizeCode === '4040' ? 40 : 20;
+    const half = width * 0.5;
+    const boreR = width * 0.14;
+    const length = Math.max(40, Math.min(part?.lengthMm ?? 120, 300));
+    const pts: [number, number][] = [
+      [-half, -half],
+      [half, -half],
+      [half, half],
+      [-half, half],
+    ];
+    next = withNode(next, {
+      kind: 'sketch',
+      profile: 'polygon',
+      plane: { origin: [ox, oy, oz], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+      points: pts,
+      holes: [circleHoleLoop(0, 0, boreR)],
+      outline: { points: pts, circles: [{ c: [0, 0], r: boreR }] },
+    });
+    next = withNode(next, { kind: 'extrude', sketch: sketchIndex, height: length, bought: true, made });
+  } else {
+    // Gusset / general hardware / STEP placeholder solid
+    const size = 20;
+    const pts: [number, number][] = [
+      [0, 0],
+      [size, 0],
+      [size, 5],
+      [5, size],
+      [0, size],
+    ];
+    next = withNode(next, {
+      kind: 'sketch',
+      profile: 'polygon',
+      plane: { origin: [ox, oy, oz], normal: [0, 0, 1], xAxis: [1, 0, 0] },
+      points: pts,
+    });
+    next = withNode(next, { kind: 'extrude', sketch: sketchIndex, height: 18, bought: true, made });
+  }
+
+  // Name the newly created body in doc.bodies so Model Tree & BOM show the exact supplier part title & SKU
+  const createdFeatureIdx = sketchIndex + 1;
+  const bodyKey = next.nodes[createdFeatureIdx]?.id ?? `n${createdFeatureIdx}`;
+  const existingBodies = next.bodies ?? {};
+  const existingEntry = existingBodies[bodyKey] ?? {};
+  next = {
+    ...next,
+    bodies: {
+      ...existingBodies,
+      [bodyKey]: {
+        ...existingEntry,
+        name: displayName,
+      },
+    },
+  };
+
+  return next;
 }
