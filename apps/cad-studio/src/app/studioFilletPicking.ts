@@ -4,6 +4,7 @@ import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { Active } from './commandState';
 import { pickedFilletSelection, prepareFilletPick, replaceFillet, replaceFilletSelection, type FilletType, type RadiusMode } from './filletFamily';
+import { collectSharpBodyEdges, computeSafeBodyEdgeRadius, resolveActiveTargetBodyIndex } from './bodySharpEdges';
 import { filletPickFailure } from './filletPickFailure';
 import type { FilletPickedEdgeRequest } from './filletPickedEdgeHighlight';
 
@@ -65,6 +66,33 @@ export function createStudioFilletPicking(options: StudioFilletPicking) {
       const next = pickedFilletSelection(owner, { face: null, edge }, true);
       if (!next || next.edges.length !== owner.ctx.selection.edges.length - 1) return;
       replaceFilletSelection(transition, next);
+    },
+    selectAllBodyEdges(owner: Active) {
+      if (owner !== options.current() || !commandIsCurrent(owner)) return;
+      if (owner.fillet?.type !== 'edge' && owner.cmd.id !== 'chamfer') return;
+      const bodyIndex = resolveActiveTargetBodyIndex(owner.ctx.bodies, owner.ctx.selection);
+      if (bodyIndex === null) return;
+      const body = owner.ctx.bodies[bodyIndex];
+      const edges = collectSharpBodyEdges(body, bodyIndex);
+      if (!edges.length) return;
+      const nextSelection: Selection = { faces: [], edges: [...edges], bodies: [] };
+      const nextValues = { ...owner.values };
+      if (owner.fillet?.type === 'edge' && typeof nextValues.radius === 'number' && Number.isFinite(nextValues.radius)) {
+        nextValues.radius = computeSafeBodyEdgeRadius(body, edges, nextValues.radius);
+      } else if (owner.cmd.id === 'chamfer' && typeof nextValues.distance === 'number' && Number.isFinite(nextValues.distance)) {
+        nextValues.distance = computeSafeBodyEdgeRadius(body, edges, nextValues.distance);
+      }
+      const nextActive: Active = {
+        ...owner,
+        ctx: { ...options.context, selection: nextSelection },
+        values: nextValues,
+        preview: 'busy',
+        error: undefined,
+      };
+      options.retire();
+      options.clearApply();
+      options.select(nextSelection);
+      options.set(nextActive);
     },
     locateFilletEdge(owner: Active, edge: Edge | null) {
       if (!edge) {

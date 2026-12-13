@@ -425,5 +425,8 @@
   "sketch.sweepBridge.noClosedProfile": "선택할 닫힌 프로파일 스케치가 없습니다",
   "sketch.sweepBridge.createdToast": "3D 스윕 생성됨",
   "sketch.sweepBridge.createdToastDesc": "패스나 단면 속성을 언제든 편집해 3D를 재생성할 수 있습니다",
-  "sketch.sweepBridge.updatedToast": "스윕 속성이 업데이트되었습니다"
+  "sketch.sweepBridge.updatedToast": "스윕 속성이 업데이트되었습니다",
+  "hud.allEdgesAction": "전체 엣지 선택",
+  "hud.allEdgesCount": "전체 엣지 ({count}개)",
+  "hud.pickedEdgesHint": "{picked} / {total}개 엣지 선택됨"
 }

@@ -1462,7 +1462,7 @@ export function useStudioSessionController() {
     worker: { engine, nextRevision: () => revision.current++ },
   });
   const sectionBoxRef = useRef<{ min: Vec3; max: Vec3 }>(null!);
-  const { changeFillet, pickFillet, removeFilletEdge, locateFilletEdge } = createStudioFilletPicking({
+  const { changeFillet, pickFillet, removeFilletEdge, selectAllBodyEdges, locateFilletEdge } = createStudioFilletPicking({
     doc, evaluated, context: ctx, sourceIsCurrent: () => docNow.current === doc && evaluatedRef.current === evaluated,
     ownsEvaluatedSource, shownBodies: () => viewBodiesRef.current, current: activeStore.get,
     retire: commandPreview.retire, clearApply: commandApply.clearApply, set: setActive,
@@ -4068,7 +4068,7 @@ export function useStudioSessionController() {
     start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud,
     smartEdgeMode, setSmartEdgeMode, smartFaceMode, setSmartFaceMode, smartDirectSpecs,
     selectedSketchEdgeCount, extrudePickedSketchEdges,
-    changeFillet, removeFilletEdge, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
+    changeFillet, removeFilletEdge, selectAllBodyEdges, locateFilletEdge, filletEndpointLocations, displayedFilletEndpoints,
     filletPickedEdgeHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,
     sketchSession, referenceCanvases, constraintInspection, usesNativeCrossings, crossingBodies, placedSketchSnaps, sketchGhost,

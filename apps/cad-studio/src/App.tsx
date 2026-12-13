@@ -127,7 +127,7 @@ function StudioShell() {
     bodyColors, bodyMaterials, bodyLookKeys, faceColors, hiddenBodies, snapStep, cycleSnapStep, contactStop, crossingBodies, placedSketchSnaps,
     objectSnapKinds, onCursor, showBox, measurementReadouts,
     ctx, variants, startTool, toolDragStart, toolDragEnd, browserOpen, setBrowserOpen, toggleBrowser, commit,
-    filletEndpointLocations, changeHudValue, setHudExpressionDraft, changeFillet, removeFilletEdge, locateFilletEdge,
+    filletEndpointLocations, changeHudValue, setHudExpressionDraft, changeFillet, removeFilletEdge, selectAllBodyEdges, locateFilletEdge,
     uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, applyHud, cancel,
     cancelLocalCandidateReview, cancelNativeReview, stepAsk, routeViewDoc, routePhase,
     routeCreate, setRouteCreate, routeMove, routeSelected, routeError, discardRouteRef,
@@ -915,6 +915,7 @@ function StudioShell() {
       onExpressionDraft={setHudExpressionDraft}
       onFilletType={changeFillet}
       onRemoveFilletEdge={removeFilletEdge}
+      onSelectAllBodyEdges={selectAllBodyEdges}
       onLocateFilletEdge={locateFilletEdge}
       onRadiusMode={mode => { const a = activeStore.get(); if (a?.fillet) changeFillet(a.fillet.type, mode); }}
       onFramePreview={owner => { if (activeStore.get() === owner && owner.preview === 'ok') viewport.current?.fit(); }}

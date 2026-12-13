@@ -207,7 +207,7 @@ export function launchStudioCommand(cmd: Command, initial: Values | undefined, {
     return true;
   }
   const next = prepareStudioFeatureCommand({ ...entry.feature({ command: cmd, cutSource: cut.source }), initial, family });
-  if (family) entry.select(next.ctx.selection);
+  if (family || cmd.id === 'chamfer') entry.select(next.ctx.selection);
   entry.activate(next);
   return true;
 }

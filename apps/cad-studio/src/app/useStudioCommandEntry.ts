@@ -14,6 +14,7 @@ import { commandLaunchContext } from './commandLaunchContext';
 import type { Active } from './commandState';
 import { DEFAULT_HUD_TEXT } from './defaultSketchFont';
 import { newFilletActive, type FilletType } from './filletFamily';
+import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 
 export function useStudioCommandEntry(openIntent: RefObject<OpenScope>, readActive: () => Active | null,
@@ -91,16 +92,29 @@ export function prepareStudioFeatureCommand({ launch, evaluated, viewport, initi
       if (Math.abs(alignment) > 0.95) viewport.current?.setView(cmd === ATTACHED_RIB && normal[2] < 0 ? 'iso-bottom' : 'iso');
     }
   }
-  const startCtx = commandLaunchContext(launch);
+  const rawStartCtx = commandLaunchContext(launch);
   rememberOpener(cmd.id);
   if (family) {
     prepareFillet();
-    return newFilletActive(family, startCtx, initial);
+    return newFilletActive(family, rawStartCtx, initial);
   }
+
+  // Issue #163: 1-click Body-Wide Chamfer expands single selected solid body to all sharp edges
+  // with safe initial distance clamp so preview succeeds cleanly and #161 highlights all edges.
+  const chamferBodyWide = cmd.id === 'chamfer' ? resolveBodyWideEdgeSelection(rawStartCtx) : null;
+  const startCtx = chamferBodyWide
+    ? { ...rawStartCtx, selection: { faces: [], edges: [...chamferBodyWide.edges], bodies: [] } }
+    : rawStartCtx;
 
   const ownsModel = cmd.id === 'extrude' && join.available && isIndependentExtrudeJoinProfile(startCtx)
     ? join.captureOwner() : undefined;
   const values = { ...(cmd.defaults?.(startCtx) ?? {}), ...initial };
+  if (chamferBodyWide && initial?.distance === undefined && typeof values.distance === 'number' && Number.isFinite(values.distance)) {
+    values.distance = computeSafeBodyEdgeRadius(chamferBodyWide.body, chamferBodyWide.edges, values.distance);
+    if (typeof values.distance2 === 'number' && Number.isFinite(values.distance2) && initial?.distance2 === undefined) {
+      values.distance2 = values.distance;
+    }
+  }
   if ((cmd.id === 'text' || cmd.id === 'text-relief') && initial?.text === undefined && values.text === '') {
     values.text = DEFAULT_HUD_TEXT;
   }
