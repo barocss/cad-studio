@@ -105,6 +105,7 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
+const TsSdkSplitIdePanel = lazy(() => import('../../ui/TsSdkSplitIdePanel').then(m => ({ default: m.TsSdkSplitIdePanel })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -1441,6 +1442,16 @@ export function StudioStageOverlays({
             onTogglePinStatus={handleToggleReviewPinStatus}
             onDeletePin={handleDeleteReviewPin}
             onJumpToPinCamera={handleJumpToPinCamera}
+          />
+        </Suspense>
+      )}
+      {!sketch && !drawing && (
+        <Suspense fallback={null}>
+          <TsSdkSplitIdePanel
+            selectedFaceIndex={selection.faces[0]?.face ?? null}
+            selectedEdgeIndex={selection.edges[0]?.edge ?? null}
+            onHighlightFeatureNode={highlightNodeInViewport}
+            onApplyScriptNotice={(summary) => setToast({ title: 'TypeScript SDK IDE', hint: summary, detail: '' })}
           />
         </Suspense>
       )}
