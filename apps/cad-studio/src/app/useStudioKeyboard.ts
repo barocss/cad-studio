@@ -98,6 +98,7 @@ export interface KeyboardBindings {
   };
   cageKey?: (event: KeyboardEvent) => boolean;
   skeletonKey?: (event: KeyboardEvent) => boolean;
+  quickDrawKey?: (event: KeyboardEvent) => boolean;
   placeOnFaceKey?: (event: KeyboardEvent) => boolean;
   hiddenUnderCursor?: { peek(on: boolean): void; restore(): void };
   assemblySteps?: {
@@ -275,6 +276,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   }
   if (bindings.cageKey?.(event)) return;
   if (bindings.skeletonKey?.(event)) return;
+  if (!typing && !modifier && !event.altKey && !event.shiftKey && !active && !draft && bindings.quickDrawKey?.(event)) return;
   if (undoKey) { event.preventDefault(); bindings.replayHistory(event.shiftKey); return; }
   if (redoYKey) { event.preventDefault(); bindings.replayHistory(true); return; }
   if (modifier && lower === 'c' && !active && !draft && !typing) {

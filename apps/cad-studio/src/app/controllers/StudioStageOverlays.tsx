@@ -106,6 +106,7 @@ const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m =
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
 const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
+const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -858,6 +859,8 @@ export function StudioStageOverlays({
           skeletonSelection={c.skeletonSel}
           onStart={cmd => start(cmd)}
           onStartSketch={requestSketchWorkspace}
+          canQuickDrawOnFace={c.quickDraw.canStart}
+          onQuickDrawOnFace={() => { c.quickDraw.start('rectangle'); }}
           onAskAi={() => attachSelectionToAi()}
           onEdgePipe={() => {
             c.createSweepFromSelectedEdges({ profileKind: 'circle', diameterMm: 8, wallMm: 0 });
@@ -1517,6 +1520,44 @@ export function StudioStageOverlays({
             onHoverCandidate={c.tnpReview.hoverCandidate}
             onRebindCandidate={c.tnpReview.rebindCandidate}
             onDismiss={c.tnpReview.dismiss}
+          />
+        </Suspense>
+      )}
+      {c.quickDraw.session && sketch && (
+        <Suspense fallback={null}>
+          <ModelessQuickDrawBar
+            faceLabel={c.quickDraw.session.faceLabel}
+            activeTool={
+              sketch.tool === 'circle' || sketch.tool === 'polygon' ? sketch.tool : 'rectangle'
+            }
+            hasClosedProfile={c.quickDraw.hasClosedProfile}
+            heightMm={c.quickDraw.session.heightMm}
+            onChangeHeight={c.quickDraw.setHeight}
+            onSelectTool={c.quickDraw.selectTool}
+            onLookNormal={c.quickDraw.lookNormal}
+            onExtrudeJoin={() => {
+              c.quickDraw.commitSolid({
+                kind: 'extrude',
+                op: sketch.base ? 'join' : 'new',
+                height: c.quickDraw.session!.heightMm,
+              });
+            }}
+            onExtrudeCut={() => {
+              c.quickDraw.commitSolid({
+                kind: 'extrude',
+                op: 'cut',
+                height: c.quickDraw.session!.heightMm,
+              });
+            }}
+            onRevolve={() => {
+              c.quickDraw.commitSolid({
+                kind: 'revolve',
+                op: sketch.base ? 'join' : 'new',
+                angleDeg: 90,
+              });
+            }}
+            onLaunchFullExtrudeHandle={c.quickDraw.launchDragHandle}
+            onCancel={c.quickDraw.cancel}
           />
         </Suspense>
       )}

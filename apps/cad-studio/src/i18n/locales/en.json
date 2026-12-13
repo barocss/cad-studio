@@ -695,5 +695,22 @@
   "pluginLab.clearReportsBtn": "Clear",
   "pluginLab.manifoldLabel": "Manifold",
   "pluginLab.shadowEmptyHint": "Select an operation and click Run Shadow Diff to inspect live ΔV, Δfaces, manifold status, and timing.",
-  "pluginLab.shadowCompletedToast": "Shadow diff ({op}): {verdict}"
+  "pluginLab.shadowCompletedToast": "Shadow diff ({op}): {verdict}",
+
+  "pill.action.quickDraw": "Quick Draw on Face",
+  "quickDraw.barAria": "Modeless on-plane quick draw controls",
+  "quickDraw.title": "Quick Draw",
+  "quickDraw.pillTip": "Draw directly on this 3D face in perspective (R Rect · C Circle · L Line · N Normal)",
+  "quickDraw.toolsAria": "Quick draw shape tools",
+  "quickDraw.toolRect": "Rect (R)",
+  "quickDraw.toolCircle": "Circle (C)",
+  "quickDraw.toolLine": "Line (L)",
+  "quickDraw.lookNormal": "Normal (N)",
+  "quickDraw.cancel": "Cancel Quick Draw",
+  "quickDraw.drawHint": "Draw directly on the 3D face in perspective · Press N anytime to align normal-to-plane",
+  "quickDraw.heightLabel": "Depth",
+  "quickDraw.extrudeJoin": "Extrude Join",
+  "quickDraw.extrudeCut": "Extrude Cut",
+  "quickDraw.revolve": "Revolve 90°",
+  "quickDraw.dragHandle": "3D Handle"
 }
