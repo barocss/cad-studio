@@ -26,6 +26,7 @@ import {
   resolveFluentTopologySelection,
 } from '../fluentTopologySelectors';
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
+import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
 import { Timeline } from '../../ui/Timeline';
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
 import { emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA } from '../studioConstants';
@@ -143,6 +144,7 @@ export function StudioStageOverlays({
   variantExplorerOpen = false,
   onOpenAgentMcpSetup,
   onOpenVerificationLabs,
+  onOpenPlugins,
   reviewPins,
   onChangeReviewPins,
   onJumpToPinCamera,
@@ -151,6 +153,7 @@ export function StudioStageOverlays({
   variantExplorerOpen?: boolean;
   onOpenAgentMcpSetup?: () => void;
   onOpenVerificationLabs?: () => void;
+  onOpenPlugins?: () => void;
   reviewPins: readonly SpatialReviewPin[];
   onChangeReviewPins: (updater: (prev: SpatialReviewPin[]) => SpatialReviewPin[]) => void;
   onJumpToPinCamera: (camera: CollaboratorCameraState) => void;
@@ -637,6 +640,7 @@ export function StudioStageOverlays({
 
   return (
     <>
+      <PluginReadOnlyBanner rebuildStore={c.rebuildStore} onOpenPlugins={onOpenPlugins} />
       {rendering && !sketch && renderShots.compare.active && (
         <Suspense fallback={null}>
           <RenderCompareOverlay

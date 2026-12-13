@@ -6,6 +6,7 @@ import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
 import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
 import { directOpenProblems } from '@barocss/cad-model/engine';
 import { matchesStudioFileDigest, readStudioWorkingCopy } from '@barocss/cad-model/engine/container';
+import { ensureNodePluginsLoaded, findMissingPluginNodes } from '@barocss/cad-model/doc';
 import { placedDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import { placementOf } from '@barocss/cad-model/engine/placement';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
@@ -741,6 +742,11 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
           return false;
         }
         const source = restored.doc;
+        if (findMissingPluginNodes(source).length > 0) {
+          const { resolveStudioPluginNode } = await import('../plugins/studioPluginHostV3');
+          await ensureNodePluginsLoaded(source, resolveStudioPluginNode);
+          if (!owner.isCurrent()) return false;
+        }
         const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(source.drawing ? { drawing: readDrawing(source.drawing) } : {}) };
         ownership.requestNativeOpen(() => {
           if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
@@ -789,6 +795,11 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       if (!read || !isOpenCurrent(scope)) return false;
       if ('error' in read) { setToast({ title: 'Could not open this file', hint: `${read.error} Your part is unchanged.`, detail: '' }); return false; }
       const parsed = read.doc;
+      if (findMissingPluginNodes(parsed).length > 0) {
+        const { resolveStudioPluginNode } = await import('../plugins/studioPluginHostV3');
+        await ensureNodePluginsLoaded(parsed, resolveStudioPluginNode);
+        if (!owner.isCurrent()) return false;
+      }
       const nativeCheck = verifyStoredNativeOpen(parsed, d => engine.part(d, nextRevision(), 'read'), d => engine.verifyStoredInsets(d), owner.isCurrent);
       if (nativeCheck) {
         await nativeCheck;

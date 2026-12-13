@@ -1302,6 +1302,7 @@ function StudioShell() {
           variantExplorerOpen={variantExplorer.open}
           onOpenAgentMcpSetup={openAgentMcpSetup}
           onOpenVerificationLabs={openVerificationLabs}
+          onOpenPlugins={() => setPluginsOpen(true)}
           reviewPins={reviewPins}
           onChangeReviewPins={handleChangeReviewPins}
           onJumpToPinCamera={handleJumpToPinCamera}
