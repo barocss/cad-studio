@@ -249,6 +249,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool13" aria-label="Insert part" data-tip="Insert part" data-tip-desc="Place another part (.bcad) as an instance"
         onClick={() => partInput.current?.click()}><Icon name="add_to_photos" /></ToolIconButton>,
     ]} />
+    <div id="studio-topbar-collab-slot" className="topbar-collab-slot" />
     {inspector && (
       <ToolIconButton
         className="inspector-nav-btn"

@@ -1,5 +1,5 @@
-import { diagnoseSketchWithGcs } from '@barocss/cad-model/sketch';
 import type { SketchState } from '../viewport/Viewport';
+import { computeSketchDofReport } from './sketchDofReport';
 
 export type RibbonDofTone = 'idle' | 'fully-defined' | 'under-defined' | 'over-constrained';
 
@@ -45,45 +45,27 @@ export function computeRibbonSketchDofSummary(sketch: SketchState | null): Ribbo
     return Object.freeze({ tone: 'idle', entityCount: 0, dof: 0, label: 'Ready · 0 entities' });
   }
 
-  let totalDof = 0;
-  let overConstrained = false;
   let entityCount = 0;
-
   for (const shape of shapes) {
     if (shape.kind === 'polygon') {
       entityCount += Math.max(1, shape.points.length);
-      if (shape.pending || shape.points.length < 3) {
-        totalDof += Math.max(2, shape.points.length * 2);
-        continue;
-      }
-      try {
-        const diag = diagnoseSketchWithGcs(shape);
-        if (!diag) {
-          totalDof += Math.max(2, shape.points.length * 2);
-        } else if (
-          diag.status === 'over-constrained' ||
-          diag.conflictingConstraintIds.length > 0
-        ) {
-          overConstrained = true;
-        } else {
-          totalDof += Math.max(0, diag.dof);
-        }
-      } catch {
-        totalDof += 2;
-      }
-    } else if (shape.kind === 'circle') {
-      entityCount += 1;
-      totalDof += 3;
     } else if (shape.kind === 'rectangle') {
       entityCount += 4;
-      totalDof += 4;
     } else {
       entityCount += 1;
-      totalDof += 2;
     }
   }
 
-  if (overConstrained) {
+  const report = computeSketchDofReport(sketch);
+  if (!report) {
+    return Object.freeze({
+      tone: 'under-defined',
+      entityCount,
+      dof: Math.max(2, entityCount * 2),
+      label: `Under-defined · ${Math.max(2, entityCount * 2)} DOF`,
+    });
+  }
+  if (report.status === 'over-constrained') {
     return Object.freeze({
       tone: 'over-constrained',
       entityCount,
@@ -91,7 +73,7 @@ export function computeRibbonSketchDofSummary(sketch: SketchState | null): Ribbo
       label: 'Over-constrained',
     });
   }
-  if (totalDof === 0) {
+  if (report.status === 'fully-constrained' || report.dof === 0) {
     return Object.freeze({
       tone: 'fully-defined',
       entityCount,
@@ -102,7 +84,7 @@ export function computeRibbonSketchDofSummary(sketch: SketchState | null): Ribbo
   return Object.freeze({
     tone: 'under-defined',
     entityCount,
-    dof: totalDof,
-    label: `Under-defined · ${totalDof} DOF`,
+    dof: report.dof,
+    label: `Under-defined · ${report.dof} DOF`,
   });
 }

@@ -89,7 +89,7 @@ export const QuadViewportOverlay = memo(function QuadViewportOverlay({
   return (
     <>
       <div
-        className="pointer-events-auto fixed top-14 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2 py-1 text-[11px] shadow-md backdrop-blur-md"
+        className="quad-viewport-toolbar pointer-events-auto flex items-center gap-1 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2 py-1 text-[11px] shadow-md backdrop-blur-md"
         data-quad-viewport-toolbar
         role="toolbar"
         aria-label="Synchronized viewport split layout"
@@ -138,7 +138,7 @@ export const QuadViewportOverlay = memo(function QuadViewportOverlay({
       {isSplit && (
         <div
           className={
-            'pointer-events-none fixed inset-14 z-10 grid gap-1.5 ' +
+            'quad-viewport-grid pointer-events-none grid gap-1.5 ' +
             (state.mode === '4-up' ? 'grid-cols-2 grid-rows-2' : 'grid-cols-2 grid-rows-1')
           }
           data-quad-viewport-grid={state.mode}

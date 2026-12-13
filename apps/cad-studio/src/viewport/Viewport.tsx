@@ -21,7 +21,7 @@ import type { CurvatureOverlay } from '../app/useEdgeCurvature';
 import type { MarkHandlers } from '../ui/SketchMarks';
 import { viewportRecoveryHost, type ViewportRecoveryNotice } from './viewportRecovery';
 import type { ClearanceDisplay } from './clearanceDisplay';
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, forwardRef, memo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, forwardRef, memo } from 'react';
 import { countRender } from '../devRenders';
 import type { CamDisplay } from './camDisplay';
 import type { OverlayDrawing } from './overlayDrawing';
@@ -74,6 +74,11 @@ import type { CageValidation } from '@barocss/cad';
 import type { Analysis } from './analysis';
 import { recordCanvas } from './recordVideo';
 import { drawSketchOverlay, fmtLen, type SketchBandCache } from './sketchOverlay';
+import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+
+const CanvasVectorNetworkOverlay = lazy(() =>
+  import('../ui/CanvasVectorNetworkOverlay').then(m => ({ default: m.CanvasVectorNetworkOverlay })),
+);
 import { useSketchLengthLabelLayout } from './sketchLengthLabelLayout';
 import { createConstraintInspection, type ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { useStoreValue } from '../state/valueStore';
@@ -213,6 +218,13 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   frameSize?: number;
   /** Corners picked (shown as rings). */
   pickedVertices?: { body: number; at: Vec3 }[];
+  /** Camera-projected Figma Vector Network overlay mounted inside `.viewport` (#83/#90). */
+  canvasVectorNetwork?: {
+    readonly activeMode: CanvasVectorTool | null;
+    readonly onChangeMode: (next: CanvasVectorTool | null) => void;
+    readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null) => void;
+    readonly onNotify?: (title: string, hint?: string) => void;
+  };
   /** A box drawn dashed round what is picked (or the part), with its size. */
   boundsBox?: { min: Vec3; max: Vec3; label: string } | null;
   /** Bodies moved by an offset (the Render workspace's animation), by body index. */
@@ -1834,7 +1846,26 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         onCancel={() => props.onCancelModelDim?.()}
       />
     ) : null;
-    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{editor}{valueEditor}{modelDimEditor}{cornerHandle}{errorCallout}
+    const canvasVnOverlay = sk && props.canvasVectorNetwork ? (
+      <Suspense key="canvas-vn-suspense" fallback={null}>
+        <CanvasVectorNetworkOverlay
+          key="canvas-vn"
+          sketch={sk}
+          activeMode={props.canvasVectorNetwork.activeMode}
+          onChangeMode={props.canvasVectorNetwork.onChangeMode}
+          onUpdateSketch={props.canvasVectorNetwork.onUpdateSketch}
+          onNotify={props.canvasVectorNetwork.onNotify}
+          width={w}
+          height={h}
+          project={pt => {
+            const [x, y] = cam.project(toWorld(sk.plane, pt), w, h);
+            return [x, y] as const;
+          }}
+          unproject={(clientX, clientY) => input.sketchPointFromClient({ clientX, clientY }, sk.plane)}
+        />
+      </Suspense>
+    ) : null;
+    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{modelDimEditor}{cornerHandle}{errorCallout}
       {!propsRef.current.sketch && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 
