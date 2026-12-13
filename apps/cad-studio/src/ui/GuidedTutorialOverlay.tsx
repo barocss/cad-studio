@@ -59,7 +59,7 @@ export function GuidedTutorialOverlay({
             <span className="text-xs font-semibold tracking-tight text-foreground">
               3-Min Guided Tutorial
             </span>
-            <span className="rounded bg-accent/15 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+            <span className="rounded bg-primary/15 px-1.5 py-0.5 text-[10px] font-medium text-[var(--studio-accent-text)]">
               {progress.completedCount}/{progress.totalCount}
             </span>
           </div>
@@ -98,9 +98,9 @@ export function GuidedTutorialOverlay({
             key={item.step.id}
             className={
               item.completed
-                ? 'h-1.5 rounded-full bg-accent transition-colors'
+                ? 'h-1.5 rounded-full bg-primary transition-colors'
                 : item.active
-                  ? 'h-1.5 rounded-full bg-accent/45 transition-colors'
+                  ? 'h-1.5 rounded-full bg-primary/45 transition-colors'
                   : 'h-1.5 rounded-full bg-muted transition-colors'
             }
           />
@@ -125,9 +125,9 @@ export function GuidedTutorialOverlay({
                       <span
                         className={
                           item.completed
-                            ? 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-accent text-[10px] font-bold text-accent-foreground'
+                            ? 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground'
                             : isCurrent
-                              ? 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-accent text-[10px] font-semibold text-accent'
+                              ? 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-primary text-[10px] font-semibold text-[var(--studio-accent-text)]'
                               : 'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-border text-[10px] text-muted-foreground'
                         }
                       >
@@ -157,7 +157,7 @@ export function GuidedTutorialOverlay({
                   Step {activeItem.step.order}: {activeItem.step.shortTitle}
                 </span>
                 {activeItem.completed && (
-                  <span className="text-[10px] font-medium text-accent">
+                  <span className="text-[10px] font-medium text-[var(--studio-accent-text)]">
                     {activeItem.autoCompleted ? 'Detected' : 'Checked'}
                   </span>
                 )}

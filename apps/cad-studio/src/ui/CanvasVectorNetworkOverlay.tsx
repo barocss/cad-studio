@@ -55,7 +55,11 @@ import {
   outlineStrokeToClosedProfile,
   scaleShapesProportionally,
 } from '../sketch/sketchVectorWaveB';
-import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
+import {
+  applySliceToSketchState,
+  canSliceSketchShapes,
+  flattenSketchBooleanGroup,
+} from '../sketch/vectorNetworkSketch';
 import {
   activateSelectedShapeInSketch,
   applyCircleDiameterDimension,
@@ -924,6 +928,26 @@ export function CanvasVectorNetworkOverlay({
     onNotify?.(t('sketch.outline.title'), `${converted} closed wall · ${lastArea} mm²`);
   }, [applyShapesUpdate, onNotify, shapes, t, validSelectedIndices]);
 
+  const handleSliceSelected = useCallback(() => {
+    const targetIndices = canSliceSketchShapes(shapes, validSelectedIndices)
+      ? validSelectedIndices
+      : canSliceSketchShapes(shapes)
+        ? undefined
+        : validSelectedIndices;
+    const res = applySliceToSketchState(sketch, targetIndices);
+    if (!res.ok) {
+      onNotify?.(
+        t('sketch.booleans.slice'),
+        res.reasonCode === 'need-shapes' ? t('sketch.slice.needShapes') : t('sketch.slice.noSplit'),
+      );
+      return;
+    }
+    onUpdateSketch(() => res.next);
+    latestSketchRef.current = res.next;
+    onChangeSelectedShapes(res.newIndices);
+    onNotify?.(t('sketch.booleans.slice'), t('sketch.slice.doneDesc', { count: res.pieces.length }));
+  }, [onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, sketch, t, validSelectedIndices]);
+
   const handleHealDeleteSelectedVertices = useCallback(() => {
     const selVerts = networkRef.current.selectedVertexIds;
     if (selVerts.length === 0) return false;
@@ -1033,6 +1057,14 @@ export function CanvasVectorNetworkOverlay({
         event.preventDefault();
         event.stopImmediatePropagation();
         handleOutlineStrokeSelected();
+        return;
+      }
+
+      // ⇧⌘X / Shift+Ctrl+X — 1-Click Slice Regions (split closed shapes with crossing curve or overlaps — #142)
+      if (mod && event.shiftKey && !event.altKey && lower === 'x') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleSliceSelected();
         return;
       }
 
@@ -1278,6 +1310,7 @@ export function CanvasVectorNetworkOverlay({
     handleJoinSelection,
     handleOutlineStrokeSelected,
     handlePasteClipboard,
+    handleSliceSelected,
     inlineDim,
     isPathEditing,
     isSelectDirect,
@@ -3774,6 +3807,19 @@ export function CanvasVectorNetworkOverlay({
             role="menuitem"
             variant="ghost"
             size="xs"
+            disabled={!canSliceSketchShapes(shapes, validSelectedIndices) && !canSliceSketchShapes(shapes)}
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
+            data-sketch-ctx-action="slice"
+            onClick={() => { setContextMenu(null); handleSliceSelected(); }}
+          >
+            <span>{t('sketch.ctx.slice')}</span>
+            <ShortcutKeys keys="⇧⌘X" />
+          </Button>
+          <Button
+            type="button"
+            role="menuitem"
+            variant="ghost"
+            size="xs"
             disabled={validSelectedIndices.length === 0}
             className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="scale"
@@ -3837,6 +3883,7 @@ export function CanvasVectorNetworkOverlay({
         onFlatten={handleFlatten}
         onJoinSelection={handleJoinSelection}
         onOutlineStroke={handleOutlineStrokeSelected}
+        onSliceSelection={handleSliceSelected}
         onRequestFilletPathEdit={handleRequestFilletPathEdit}
         onApplyModifyOffset={handleApplyModifyOffset}
         onApplyModifyMirror={handleApplyModifyMirror}

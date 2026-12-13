@@ -13,6 +13,7 @@ import {
   sampleOutline,
   sampleSlot,
   splitNetworkEdge,
+  type DetectedSketchRegion,
   type P2,
   type Polygon,
   type SketchBooleanOperand,
@@ -22,6 +23,7 @@ import {
   type VectorNetwork as SdkVectorNetwork,
   type VectorNetworkEdge as SdkVectorNetworkEdge,
 } from '@barocss/cad-model/sketch';
+import { fitCubicBezierToBiarcSegments } from './biarcFit';
 
 type LoopSegmentLike =
   | { readonly kind: 'line'; readonly start: readonly [number, number] }
@@ -1411,6 +1413,315 @@ export function smartDeleteInternalWall(
       ...sketch,
       shape: mergedPolygon,
       done: (sketch.done ?? []).filter(s => s.construction),
+      picked: [],
+      editDim: null,
+      selectedRegionIds: undefined,
+    },
+  };
+}
+
+interface ExactPolyPiece {
+  readonly start: P2;
+  readonly end: P2;
+  readonly bulge: number;
+}
+
+type CurveSegmentLike =
+  | { readonly kind: 'line'; readonly a: readonly [number, number]; readonly b: readonly [number, number] }
+  | { readonly kind: 'arc'; readonly c: readonly [number, number]; readonly r: number; readonly t0: number; readonly sweep: number }
+  | {
+      readonly kind: 'curve';
+      readonly f: (t: number) => readonly [number, number];
+      readonly t0: number;
+      readonly t1: number;
+    };
+
+function round6(n: number): number {
+  return Math.round(n * 1e6) / 1e6;
+}
+
+function isClosedSliceParticipant(shape: SketchShape): boolean {
+  if (shape.construction) return false;
+  if (shape.kind === 'rectangle' || shape.kind === 'circle' || shape.kind === 'slot') return true;
+  if (shape.kind === 'polygon' && shape.closed && shape.points.length >= 3) return true;
+  return false;
+}
+
+function isOpenSliceCutter(shape: SketchShape): boolean {
+  if (shape.construction) return false;
+  if (shape.kind === 'polygon' && !shape.closed && shape.points.length >= 2) return true;
+  if (shape.kind === 'bezier' && shape.poles.length >= 3) return true;
+  return false;
+}
+
+/**
+ * True when the target (or all non-construction) sketch shapes can participate in 1-Click Slice (#142):
+ * requires `>= 1 closed + >= 1 open` (e.g. pill + crossing arc) OR `>= 2 closed` shapes.
+ */
+export function canSliceSketchShapes(
+  shapes: readonly SketchShape[],
+  targetIndices?: readonly number[],
+): boolean {
+  const candidates =
+    targetIndices && targetIndices.length > 0
+      ? targetIndices.filter(i => i >= 0 && i < shapes.length).map(i => shapes[i])
+      : shapes;
+  let closedCount = 0;
+  let openCount = 0;
+  for (const sh of candidates) {
+    if (isClosedSliceParticipant(sh)) closedCount += 1;
+    else if (isOpenSliceCutter(sh)) openCount += 1;
+  }
+  return (closedCount >= 1 && openCount >= 1) || closedCount >= 2;
+}
+
+function emitArcPieces(out: ExactPolyPiece[], cx: number, cy: number, r: number, t0: number, sweep: number): void {
+  if (!(r > 1e-6) || Math.abs(sweep) <= 1e-7) return;
+  const count = Math.max(1, Math.ceil(Math.abs(sweep) / Math.PI));
+  const subSweep = sweep / count;
+  const bulge = Math.tan(subSweep / 4);
+  for (let i = 0; i < count; i++) {
+    const a0 = t0 + subSweep * i;
+    const a1 = t0 + subSweep * (i + 1);
+    const p0: P2 = [round6(cx + r * Math.cos(a0)), round6(cy + r * Math.sin(a0))];
+    const p1: P2 = [round6(cx + r * Math.cos(a1)), round6(cy + r * Math.sin(a1))];
+    if (Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) <= 1e-6) continue;
+    out.push({ start: p0, end: p1, bulge });
+  }
+}
+
+function curvePieceToCubicBiarcs(
+  seg: Extract<CurveSegmentLike, { readonly kind: 'curve' }>,
+): readonly ExactPolyPiece[] {
+  const { f, t0, t1 } = seg;
+  const dt = t1 - t0;
+  if (Math.abs(dt) <= 1e-9) return [];
+  const p0Raw = f(t0);
+  const p3Raw = f(t1);
+  const p0: P2 = [round6(p0Raw[0]), round6(p0Raw[1])];
+  const p3: P2 = [round6(p3Raw[0]), round6(p3Raw[1])];
+  const h = dt * 1e-4;
+  const f1 = f(t0 + h);
+  const f2 = f(t0 + 2 * h);
+  const d0x = ((-3 * p0Raw[0] + 4 * f1[0] - f2[0]) / (2 * h)) * dt;
+  const d0y = ((-3 * p0Raw[1] + 4 * f1[1] - f2[1]) / (2 * h)) * dt;
+  const g1 = f(t1 - h);
+  const g2 = f(t1 - 2 * h);
+  const d1x = ((3 * p3Raw[0] - 4 * g1[0] + g2[0]) / (2 * h)) * dt;
+  const d1y = ((3 * p3Raw[1] - 4 * g1[1] + g2[1]) / (2 * h)) * dt;
+  const cp1: P2 = [p0[0] + d0x / 3, p0[1] + d0y / 3];
+  const cp2: P2 = [p3[0] - d1x / 3, p3[1] - d1y / 3];
+  const biarcs = fitCubicBezierToBiarcSegments(p0, cp1, cp2, p3, 0.05);
+  return biarcs.map(b => ({
+    start: [round6(b.start[0]), round6(b.start[1])] as P2,
+    end: [round6(b.end[0]), round6(b.end[1])] as P2,
+    bulge: Math.abs(b.bulge) < 1e-7 ? 0 : b.bulge,
+  }));
+}
+
+/**
+ * Losslessly converts a `DetectedSketchRegion` into an independent closed `Polygon`
+ * preserving exact circular arcs (`bulge = Math.tan(sweep / 4)`) and fitting any split
+ * Bézier segments via smooth G1 circular biarcs — ZERO polyline faceting (#142).
+ */
+export function detectedRegionToExactPolygon(region: DetectedSketchRegion): Polygon | null {
+  const pieces: ExactPolyPiece[] = [];
+  const curveOuter = (region.curveRegion as { readonly outer?: readonly CurveSegmentLike[] } | undefined)?.outer;
+
+  if (curveOuter && curveOuter.length > 0) {
+    for (const seg of curveOuter) {
+      if (seg.kind === 'line') {
+        const a: P2 = [round6(seg.a[0]), round6(seg.a[1])];
+        const b: P2 = [round6(seg.b[0]), round6(seg.b[1])];
+        if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-6) continue;
+        pieces.push({ start: a, end: b, bulge: 0 });
+      } else if (seg.kind === 'arc') {
+        emitArcPieces(pieces, seg.c[0], seg.c[1], seg.r, seg.t0, seg.sweep);
+      } else if (seg.kind === 'curve') {
+        pieces.push(...curvePieceToCubicBiarcs(seg));
+      }
+    }
+  } else {
+    const loop = region.outer as readonly LoopSegmentLike[];
+    for (let i = 0; i < loop.length; i++) {
+      const seg = loop[i];
+      const next = loop[(i + 1) % loop.length];
+      const a: P2 = [round6(seg.start[0]), round6(seg.start[1])];
+      const b: P2 = [round6(next.start[0]), round6(next.start[1])];
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-6) continue;
+      if (seg.kind === 'arc' && 'center' in seg) {
+        const cx = seg.center[0];
+        const cy = seg.center[1];
+        const r = Math.hypot(a[0] - cx, a[1] - cy);
+        const a0 = Math.atan2(a[1] - cy, a[0] - cx);
+        let sweep = Math.atan2(b[1] - cy, b[0] - cx) - a0;
+        if (seg.direction === 'ccw') {
+          while (sweep <= 1e-12) sweep += 2 * Math.PI;
+        } else {
+          while (sweep >= -1e-12) sweep -= 2 * Math.PI;
+        }
+        emitArcPieces(pieces, cx, cy, r, a0, sweep);
+      } else {
+        pieces.push({ start: a, end: b, bulge: 0 });
+      }
+    }
+  }
+
+  if (pieces.length < 2) return null;
+
+  const points: [number, number][] = [];
+  const bulges: number[] = [];
+  for (const piece of pieces) {
+    points.push([piece.start[0], piece.start[1]]);
+    bulges.push(Math.abs(piece.bulge) < 1e-7 ? 0 : piece.bulge);
+  }
+  if (points.length < 2) return null;
+  // A 2-vertex closed shape (e.g., lens formed by 2 arcs) is valid iff at least one edge has non-zero bulge;
+  // purely straight polygons require >= 3 vertices.
+  const hasAnyBulge = bulges.some(b => Math.abs(b) > 1e-7);
+  if (!hasAnyBulge && points.length < 3) return null;
+
+  return {
+    kind: 'polygon',
+    points,
+    ...(hasAnyBulge ? { bulges } : {}),
+    closed: true,
+    pending: false,
+  };
+}
+
+export type SliceSketchShapesResult =
+  | {
+      readonly ok: true;
+      readonly shapes: SketchShape[];
+      readonly pieces: Polygon[];
+      readonly newIndices: number[];
+      readonly totalAreaMm2: number;
+    }
+  | {
+      readonly ok: false;
+      readonly reasonCode: 'need-shapes' | 'no-split';
+      readonly reason: string;
+    };
+
+/**
+ * 1-Click Slice (`면 분할`, #142):
+ * Splits closed shapes with crossing open lines/arcs/Béziers OR overlapping closed shapes into
+ * independent, arc-preserving closed `Polygon[]` using `@barocss/cad-model/sketch`'s exact
+ * `detectSketchRegions` planar curve arrangement. Automatically prunes dangling open tails
+ * and leaves non-participating siblings and construction guides completely untouched.
+ */
+export function sliceSketchShapes(
+  shapes: readonly SketchShape[],
+  targetIndices?: readonly number[],
+): SliceSketchShapesResult {
+  const rawIndices =
+    targetIndices && targetIndices.length > 0
+      ? [...new Set(targetIndices.filter(i => i >= 0 && i < shapes.length))].sort((a, b) => a - b)
+      : shapes.map((_, i) => i);
+
+  const participatingIndices = rawIndices.filter(i => {
+    const sh = shapes[i];
+    return isClosedSliceParticipant(sh) || isOpenSliceCutter(sh);
+  });
+
+  if (!canSliceSketchShapes(shapes, participatingIndices)) {
+    return {
+      ok: false,
+      reasonCode: 'need-shapes',
+      reason: 'Select a closed shape with a crossing open curve, or 2+ overlapping closed shapes.',
+    };
+  }
+
+  const targetShapes = participatingIndices.map(i => shapes[i]);
+  const detected = detectSketchRegions(targetShapes).filter(r => r.area >= MIN_REGION_AREA_MM2);
+
+  const pieces: Polygon[] = [];
+  let totalAreaMm2 = 0;
+  for (const region of detected) {
+    const poly = detectedRegionToExactPolygon(region);
+    if (!poly) continue;
+    pieces.push(poly);
+    totalAreaMm2 += region.area;
+  }
+
+  if (pieces.length < 2) {
+    return {
+      ok: false,
+      reasonCode: 'no-split',
+      reason: 'Selected shapes did not intersect to form 2 or more closed regions.',
+    };
+  }
+
+  const participatingSet = new Set(participatingIndices);
+  const insertAt = participatingIndices[0];
+  const nextShapes: SketchShape[] = [];
+  const newIndices: number[] = [];
+  let inserted = false;
+
+  for (let i = 0; i < shapes.length; i++) {
+    if (i === insertAt && !inserted) {
+      inserted = true;
+      for (const piece of pieces) {
+        newIndices.push(nextShapes.length);
+        nextShapes.push(piece);
+      }
+    }
+    if (participatingSet.has(i)) continue;
+    nextShapes.push(shapes[i]);
+  }
+  if (!inserted) {
+    for (const piece of pieces) {
+      newIndices.push(nextShapes.length);
+      nextShapes.push(piece);
+    }
+  }
+
+  return {
+    ok: true,
+    shapes: nextShapes,
+    pieces,
+    newIndices,
+    totalAreaMm2: round2(totalAreaMm2),
+  };
+}
+
+/**
+ * Applies `sliceSketchShapes` cleanly onto a `SketchState` (honoring `activeOutlineIndex`),
+ * producing a single atomic Undo-friendly sketch update and returning the indices of the new pieces.
+ */
+export function applySliceToSketchState(
+  sketch: SketchState,
+  targetIndices?: readonly number[],
+):
+  | { readonly ok: true; readonly next: SketchState; readonly pieces: Polygon[]; readonly newIndices: number[]; readonly totalAreaMm2: number }
+  | { readonly ok: false; readonly reasonCode: 'need-shapes' | 'no-split'; readonly reason: string } {
+  const done = sketch.done ?? [];
+  const allShapes: SketchShape[] = [...done];
+  if (sketch.shape) {
+    const idx = sketch.activeOutlineIndex;
+    if (idx !== undefined && idx >= 0 && idx <= allShapes.length) {
+      allShapes.splice(idx, 0, sketch.shape);
+    } else {
+      allShapes.push(sketch.shape);
+    }
+  }
+  const res = sliceSketchShapes(allShapes, targetIndices);
+  if (!res.ok) return res;
+
+  const activeIdx = res.newIndices[res.newIndices.length - 1] ?? res.shapes.length - 1;
+  const activeShape = res.shapes[activeIdx] ?? null;
+  const nextDone = res.shapes.filter((_, i) => i !== activeIdx);
+  return {
+    ok: true,
+    pieces: res.pieces,
+    newIndices: res.newIndices,
+    totalAreaMm2: res.totalAreaMm2,
+    next: {
+      ...sketch,
+      shape: activeShape,
+      done: nextDone,
+      activeOutlineIndex: activeShape ? activeIdx : undefined,
       picked: [],
       editDim: null,
       selectedRegionIds: undefined,
