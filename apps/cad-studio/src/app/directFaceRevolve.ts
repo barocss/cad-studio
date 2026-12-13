@@ -1,0 +1,316 @@
+import {
+  commands,
+  extrudeProfile,
+  revolveCommand,
+  type Command,
+  type Ctx,
+  type Field,
+  type Values,
+} from '@barocss/cad-model/app';
+import type { SketchNode } from '@barocss/cad-model/doc';
+
+const EPS = 1e-4;
+const TWO_PI = Math.PI * 2;
+const CARDINAL_ANGLES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2] as const;
+
+const CURVED_FACE_REFUSAL = 'Pick a flat face: a curved one has no plane to revolve.';
+const NEED_PROFILE_OR_FACE_REFUSAL = 'Pick a flat face or a finished sketch to revolve.';
+
+const REVOLVE_OP_WITH_INTERSECT: readonly { value: string; label: string }[] = [
+  { value: 'join', label: 'Join to body' },
+  { value: 'new', label: 'New body' },
+  { value: 'cut', label: 'Cut from body' },
+  { value: 'intersect', label: 'Intersect with body' },
+];
+
+type LoopSeg = NonNullable<Extract<SketchNode, { profile: 'loop' }>['segments']>[number];
+
+interface LoopBounds {
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minY: number;
+  readonly maxY: number;
+}
+
+function normAngle(theta: number): number {
+  const m = theta % TWO_PI;
+  return m < 0 ? m + TWO_PI : m;
+}
+
+function angleOnArc(theta: number, startAngle: number, endAngle: number, ccw: boolean): boolean {
+  const s = normAngle(startAngle);
+  const e = normAngle(endAngle);
+  const t = normAngle(theta);
+  if (ccw) {
+    const sweep = e >= s ? e - s : TWO_PI - (s - e);
+    const delta = t >= s ? t - s : TWO_PI - (s - t);
+    return delta > 1e-9 && delta < sweep - 1e-9;
+  }
+  const sweep = s >= e ? s - e : TWO_PI - (e - s);
+  const delta = s >= t ? s - t : TWO_PI - (t - s);
+  return delta > 1e-9 && delta < sweep - 1e-9;
+}
+
+function num(v: unknown): number {
+  return typeof v === 'number' ? v : Number(v);
+}
+
+function analyticLoopBounds(segments: readonly LoopSeg[]): LoopBounds | null {
+  if (!segments.length) return null;
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  const include = (x: number, y: number) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+  };
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const next = segments[(i + 1) % segments.length];
+    const sx = num(seg.start[0]);
+    const sy = num(seg.start[1]);
+    const nx = num(next.start[0]);
+    const ny = num(next.start[1]);
+    include(sx, sy);
+    include(nx, ny);
+    if (seg.kind === 'arc') {
+      const cx = num(seg.center[0]);
+      const cy = num(seg.center[1]);
+      const r = Math.hypot(sx - cx, sy - cy);
+      if (r <= 1e-9) continue;
+      const fullCircle = segments.length === 1 || Math.hypot(nx - sx, ny - sy) <= 1e-6;
+      if (fullCircle) {
+        include(cx - r, cy);
+        include(cx + r, cy);
+        include(cx, cy - r);
+        include(cx, cy + r);
+      } else {
+        const a0 = Math.atan2(sy - cy, sx - cx);
+        const a1 = Math.atan2(ny - cy, nx - cx);
+        const ccw = seg.direction !== 'cw';
+        for (const cardinal of CARDINAL_ANGLES) {
+          if (angleOnArc(cardinal, a0, a1, ccw)) {
+            include(cx + r * Math.cos(cardinal), cy + r * Math.sin(cardinal));
+          }
+        }
+      }
+    } else if ('cp1' in seg && 'cp2' in seg && Array.isArray(seg.cp1) && Array.isArray(seg.cp2)) {
+      include(num(seg.cp1[0]), num(seg.cp1[1]));
+      include(num(seg.cp2[0]), num(seg.cp2[1]));
+    }
+  }
+  if (!Number.isFinite(minX) || !Number.isFinite(maxX)) return null;
+  return { minX, maxX, minY, maxY };
+}
+
+function round6(v: number): number {
+  return Math.round(v * 1e6) / 1e6;
+}
+
+/**
+ * Compute a safe non-self-intersecting default revolution axis for an extracted planar face profile:
+ * - Prefers the longest straight outer boundary edge lying strictly on an extreme bound
+ *   (`x = minX`, `x = maxX`, `y = minY`, or `y = maxY`) so the entire face sits in one half-plane
+ *   and hinges cleanly without pinching or self-intersection.
+ * - Falls back to a strictly exterior offset Y-axis (`minX - pad`) for circular / fully curved caps.
+ */
+export function safeFaceRevolveAxis(node: SketchNode): Values {
+  if (node.profile === 'loop' && Array.isArray(node.segments) && node.segments.length > 0) {
+    const segments = node.segments;
+    const bounds = analyticLoopBounds(segments);
+    if (bounds) {
+      let best: { ox: number; oy: number; dx: number; dy: number; len: number; priority: number } | null = null;
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        if (seg.kind !== 'line') continue;
+        const ax = num(seg.start[0]);
+        const ay = num(seg.start[1]);
+        const bx = num(segments[(i + 1) % segments.length].start[0]);
+        const by = num(segments[(i + 1) % segments.length].start[1]);
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = Math.hypot(dx, dy);
+        if (len <= EPS) continue;
+        const onMinX = Math.abs(ax - bounds.minX) <= EPS && Math.abs(bx - bounds.minX) <= EPS;
+        const onMaxX = Math.abs(ax - bounds.maxX) <= EPS && Math.abs(bx - bounds.maxX) <= EPS;
+        const onMinY = Math.abs(ay - bounds.minY) <= EPS && Math.abs(by - bounds.minY) <= EPS;
+        const onMaxY = Math.abs(ay - bounds.maxY) <= EPS && Math.abs(by - bounds.maxY) <= EPS;
+        if (!onMinX && !onMaxX && !onMinY && !onMaxY) continue;
+        const priority = onMinX || onMaxX ? 2 : 1;
+        if (!best || len > best.len + EPS || (Math.abs(len - best.len) <= EPS && priority > best.priority)) {
+          best = { ox: round6(ax), oy: round6(ay), dx: round6(dx), dy: round6(dy), len, priority };
+        }
+      }
+      if (best) {
+        return {
+          axis: 'edge',
+          ox: best.ox,
+          oy: best.oy,
+          dx: best.dx,
+          dy: best.dy,
+          edgeName: 'Face boundary',
+          axisOffset: 0,
+          direction: 'one-side',
+          deg: 90,
+          deg2: 90,
+          op: 'join',
+        };
+      }
+      const span = Math.max(bounds.maxX - bounds.minX, bounds.maxY - bounds.minY);
+      const pad = Math.max(1, Math.round(span * 0.1 * 10) / 10);
+      return {
+        axis: 'y',
+        axisOffset: round6(bounds.minX - pad),
+        direction: 'one-side',
+        deg: 90,
+        deg2: 90,
+        op: 'join',
+      };
+    }
+  }
+  return {
+    axis: 'y',
+    axisOffset: -10,
+    direction: 'one-side',
+    deg: 90,
+    deg2: 90,
+    op: 'join',
+  };
+}
+
+function isSingleFaceSelection(ctx: Ctx): boolean {
+  const { faces, edges, bodies, sketches } = ctx.selection;
+  return faces.length === 1 && !edges.length && !bodies.length && !sketches?.length;
+}
+
+function resolveFaceProfile(ctx: Ctx): { index: number; node: SketchNode } | null {
+  if (!isSingleFaceSelection(ctx)) return null;
+  const p = extrudeProfile(ctx);
+  if (!p || !p.fresh) return null;
+  return { index: p.index, node: p.node };
+}
+
+function syntheticFaceCtx(ctx: Ctx, faceProfile: { index: number; node: SketchNode }): Ctx {
+  return {
+    ...ctx,
+    doc: {
+      ...ctx.doc,
+      nodes: [...ctx.doc.nodes, faceProfile.node],
+    },
+    selection: {
+      faces: [],
+      edges: [],
+      bodies: [],
+      sketches: [faceProfile.index],
+    },
+  };
+}
+
+function withIntersectOpField(fields: readonly Field[]): Field[] {
+  return fields.map(field => {
+    if (field.key !== 'op' || field.kind !== 'choice') return field;
+    if (field.options.some(option => option.value === 'intersect')) return field;
+    return { ...field, options: [...REVOLVE_OP_WITH_INTERSECT] };
+  });
+}
+
+const BASE_REVOLVE: Command = commands.find(c => c.id === 'revolve') ?? revolveCommand;
+
+/**
+ * Studio-enhanced `revolve` command (#172):
+ * Supports selecting a single planar face on any 3D solid (extracting its exact `faceProfile`
+ * with holes and defaulting to a safe non-intersecting outer boundary edge-axis at 90° Join)
+ * alongside finished closed sketches, while keeping full compatibility with upstream `@barocss/cad-model`.
+ */
+export const STUDIO_REVOLVE_COMMAND: Command = {
+  ...BASE_REVOLVE,
+  hint: 'Turn a flat face or finished closed sketch about an axis (one side, symmetric, or two-sided): a face boundary, sketch axis, or straight edge you click',
+  available(ctx) {
+    if (isSingleFaceSelection(ctx)) {
+      const sel = ctx.selection.faces[0];
+      const mf = ctx.bodies[sel.body]?.mesh.faces[sel.face];
+      if (!mf) return { ok: false, reason: NEED_PROFILE_OR_FACE_REFUSAL };
+      if (mf.kind !== 'plane') return { ok: false, reason: CURVED_FACE_REFUSAL };
+      const faceProfile = resolveFaceProfile(ctx);
+      if (!faceProfile) return { ok: false, reason: CURVED_FACE_REFUSAL };
+      return { ok: true };
+    }
+    const base = BASE_REVOLVE.available(ctx);
+    if (base.ok) return base;
+    if (/sketch|profile/i.test(base.reason) && !/open|text/i.test(base.reason)) {
+      return { ok: false, reason: NEED_PROFILE_OR_FACE_REFUSAL };
+    }
+    return base;
+  },
+  fields(ctx, values) {
+    const faceProfile = resolveFaceProfile(ctx);
+    const baseFields = faceProfile
+      ? BASE_REVOLVE.fields?.(syntheticFaceCtx(ctx, faceProfile), values) ?? []
+      : BASE_REVOLVE.fields?.(ctx, values) ?? [];
+    return withIntersectOpField(baseFields);
+  },
+  defaults(ctx) {
+    const faceProfile = resolveFaceProfile(ctx);
+    if (faceProfile) return safeFaceRevolveAxis(faceProfile.node);
+    return BASE_REVOLVE.defaults ? BASE_REVOLVE.defaults(ctx) : {};
+  },
+  derive(ctx, values, changed) {
+    const faceProfile = resolveFaceProfile(ctx);
+    if (!BASE_REVOLVE.derive) return values;
+    return faceProfile
+      ? BASE_REVOLVE.derive(syntheticFaceCtx(ctx, faceProfile), values, changed)
+      : BASE_REVOLVE.derive(ctx, values, changed);
+  },
+  steps(ctx, values) {
+    const faceProfile = resolveFaceProfile(ctx);
+    if (faceProfile) {
+      const faceSel = ctx.selection.faces[0];
+      const axisText = values.axis === 'edge'
+        ? `edge ${String(values.edgeName || 'Face boundary')} · ${values.sourceFeature ? 'linked' : 'boundary'}`
+        : `face ${String(values.axis ?? 'y').toUpperCase()} — or click a straight edge in the face plane`;
+      return [
+        { label: 'Profile', text: `Face ${faceSel.face + 1}`, done: true },
+        { label: 'Axis', text: axisText, done: true },
+      ];
+    }
+    return BASE_REVOLVE.steps ? BASE_REVOLVE.steps(ctx, values) : [];
+  },
+  onPick(ctx, values, hit) {
+    const faceProfile = resolveFaceProfile(ctx);
+    if (!BASE_REVOLVE.onPick) return null;
+    return faceProfile
+      ? BASE_REVOLVE.onPick(syntheticFaceCtx(ctx, faceProfile), values, hit)
+      : BASE_REVOLVE.onPick(ctx, values, hit);
+  },
+  build(ctx, values) {
+    if (!BASE_REVOLVE.build) return ctx.doc;
+    const faceProfile = resolveFaceProfile(ctx);
+    if (faceProfile) {
+      return BASE_REVOLVE.build(syntheticFaceCtx(ctx, faceProfile), values);
+    }
+    return BASE_REVOLVE.build(ctx, values);
+  },
+  handles(ctx, values) {
+    if (!BASE_REVOLVE.handles) return [];
+    const faceProfile = resolveFaceProfile(ctx);
+    if (faceProfile) {
+      return BASE_REVOLVE.handles(syntheticFaceCtx(ctx, faceProfile), values);
+    }
+    return BASE_REVOLVE.handles(ctx, values);
+  },
+};
+
+/** Resolve any `revolve` command reference to `STUDIO_REVOLVE_COMMAND`. */
+export function resolveStudioCommand(cmd: Command): Command {
+  return cmd.id === 'revolve' ? STUDIO_REVOLVE_COMMAND : cmd;
+}
+
+/** Resolve any command list so `'revolve'` uses `STUDIO_REVOLVE_COMMAND`. */
+export function withStudioCommands(list: readonly Command[]): Command[] {
+  return list.map(resolveStudioCommand);
+}

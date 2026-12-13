@@ -17,6 +17,7 @@ import {
 } from './starterCatalogs';
 import type { Active } from './commandState';
 import { filletLaunchAvailability, filletType } from './filletFamily';
+import { resolveStudioCommand } from './directFaceRevolve';
 import { launchDerivedSketch } from './launchDerivedSketch';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { captureMeasureTarget, type MeasureTarget } from './measureTargets';
@@ -85,7 +86,8 @@ interface StudioCommandLaunch {
 }
 
 /** Admit and route a command while App retains the current document and editor ownership. Returns true if launched cleanly. */
-export function launchStudioCommand(cmd: Command, initial: Values | undefined, { model, owner, view, entry }: StudioCommandLaunch): boolean {
+export function launchStudioCommand(rawCmd: Command, initial: Values | undefined, { model, owner, view, entry }: StudioCommandLaunch): boolean {
+  const cmd = resolveStudioCommand(rawCmd);
   const { doc, evaluated, ctx, selection, bodies, fresh, busy } = model;
   const request = owner.begin();
   if (model.unavailable && (cmd.build || cmd.action === 'sketch' || cmd.action === 'measure' || cmd.action === 'cage')) {

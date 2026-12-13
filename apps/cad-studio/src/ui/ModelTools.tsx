@@ -13,6 +13,7 @@ import { classifyCommandPrereq, formatSelectionContext } from '../app/commandPre
 import { studioCommandAvailability } from '../app/starterCatalogs';
 import { extrudeRailHelp } from '../app/extrudeRailHelp';
 import { FILLET_LAUNCHER } from '../app/filletFamily';
+import { resolveStudioCommand } from '../app/directFaceRevolve';
 import { BOOLEAN_COMMANDS, CONSTRUCTION_PLANE_COMMANDS } from '../app/modelRail';
 import {
   DOMAIN_RIBBON_GROUPS,
@@ -103,7 +104,8 @@ const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
 ];
 const SKETCH_LAUNCH_FEATURES = SKETCH_LAUNCH_FEATURE_IDS
   .map(id => commands.find(c => c.id === id))
-  .filter((c): c is Command => Boolean(c));
+  .filter((c): c is Command => Boolean(c))
+  .map(resolveStudioCommand);
 
 const SKETCH_TOOL_SHORT_LABEL: Record<SketchTool, string> = {
   rectangle: 'Rect',
@@ -198,10 +200,11 @@ const GROUP_BY_NAME: Record<(typeof TOOL_GROUPS)[number], readonly Command[]> = 
 
 const BOOLEAN_ID_SET = new Set<string>(BOOLEAN_COMMANDS.map(c => c.id));
 
-const findCmd = (id: string) =>
-  id === 'fillet'
-    ? FILLET_LAUNCHER
-    : commands.find(c => c.id === id) ?? RIBBON_EXTRA_COMMANDS.find(c => c.id === id);
+const findCmd = (id: string) => {
+  if (id === 'fillet') return FILLET_LAUNCHER;
+  const raw = commands.find(c => c.id === id) ?? RIBBON_EXTRA_COMMANDS.find(c => c.id === id);
+  return raw ? resolveStudioCommand(raw) : undefined;
+};
 
 const SKETCH_CMD = findCmd('sketch')!;
 const SOLID_CREATE_DIRECT_CMDS = resolveCommandsById(SOLID_CREATE_DIRECT_IDS);

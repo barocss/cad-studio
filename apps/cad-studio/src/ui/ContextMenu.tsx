@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { commands, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { contextualCommandPriority } from '../app/modelRail';
+import { withStudioCommands } from '../app/directFaceRevolve';
 import { Icon, Kbd } from './atoms';
 
 export interface MenuAction { label: string; icon: string; shortcut?: string; run(): void }
@@ -36,7 +37,7 @@ export function contextMenuCommands(ctx: Ctx): Command[] {
     selection: { faces: [], edges: [], bodies: [], sketches: [], vertices: [] },
     direct: [],
   };
-  return commands
+  return withStudioCommands(commands)
     .filter(c => {
       if (c.id === 'measure' || c.place || !c.available(ctx).ok) return false;
       if (hasSelection && c.group === 'create' && !prioritySet.has(c.id) && c.available(emptyCtx).ok) return false;

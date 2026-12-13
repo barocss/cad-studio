@@ -1,5 +1,8 @@
 import React from 'react';
 
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+
 export type ToolDiagramId =
   | 'sketch'
   | 'extrude'
@@ -25,6 +28,7 @@ export interface ToolDiagramCardSpec {
   aliases: readonly string[];
   shortcut?: string;
   steps: readonly string[];
+  stepKeys?: readonly StudioI18nKey[];
   caption: string;
 }
 
@@ -48,10 +52,11 @@ export const TOOL_DIAGRAM_CARDS: readonly ToolDiagramCardSpec[] = [
   {
     id: 'revolve',
     label: 'Revolve',
-    aliases: ['revolve', 'revolve boss', 'revolve cut', 'lathe'],
+    aliases: ['revolve', 'revolve boss', 'revolve cut', 'lathe', '회전'],
     shortcut: 'R',
-    steps: ['Select closed profile', 'Pick centerline axis', 'Set revolution angle (deg)'],
-    caption: 'Sweep profile around an axis',
+    steps: ['Select closed sketch or planar face', 'Use boundary hinge or click straight edge axis', 'Set revolution angle (deg) & Join/Cut/New'],
+    stepKeys: ['tip.revolve.step1', 'tip.revolve.step2', 'tip.revolve.step3'],
+    caption: 'Sweep sketch or flat face around an axis',
   },
   {
     id: 'sweep',
@@ -355,6 +360,7 @@ export function ToolDiagramSvg({ id }: { id: ToolDiagramId }) {
 }
 
 export function ToolDiagramHoverBlock({ card }: { card: ToolDiagramCardSpec }) {
+  const t = useStudioT();
   return (
     <div className="mt-1.5 pt-1.5 border-t border-border/60 space-y-1.5">
       <div className="rounded bg-muted/40 border border-border/50 px-1.5 py-1">
@@ -362,7 +368,7 @@ export function ToolDiagramHoverBlock({ card }: { card: ToolDiagramCardSpec }) {
       </div>
       <ol className="space-y-0.5 text-[10px] leading-snug text-muted-foreground list-decimal list-inside">
         {card.steps.map((step, idx) => (
-          <li key={idx}>{step}</li>
+          <li key={idx}>{card.stepKeys?.[idx] ? t(card.stepKeys[idx]) : step}</li>
         ))}
       </ol>
     </div>

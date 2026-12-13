@@ -4,8 +4,8 @@
  * `./precache-manifest.json` so CAD Studio launches and models 100% offline.
  */
 const LEGACY_CACHE_PREFIX = 'barocss-cad-studio-offline-';
-const CACHE_PREFIX = 'barocss-cad-studio-offline-v2-';
-const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v2`;
+const CACHE_PREFIX = 'barocss-cad-studio-offline-v3-';
+const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v3`;
 const CORE_SHELL_URLS = [
   './',
   './index.html',
@@ -59,6 +59,10 @@ async function precacheUrls(cache, urls) {
       }),
     );
   }
+}
+
+function isImmutableHashedAsset(pathname) {
+  return /-[A-Za-z0-9_-]{8}\.(?:m?js|css|wasm)$/i.test(pathname);
 }
 
 function isStaticAssetPath(pathname) {
@@ -138,9 +142,37 @@ self.addEventListener('fetch', event => {
   }
 
   if (isStaticAssetPath(url.pathname)) {
+    // Unhashed code/style entries (e.g. `/assets/engine-worker.js`) MUST be network-first
+    // so returning browser profiles never serve a stale worker pointing at old chunk hashes (#169).
+    const mustUseNetworkFirst = isStrictCodeOrStyleAsset(url.pathname) && !isImmutableHashedAsset(url.pathname);
     event.respondWith(
       (async () => {
         const cache = await caches.open(activeCacheName);
+        if (mustUseNetworkFirst) {
+          try {
+            const networkResponse = await fetch(request, { cache: 'no-store' });
+            if (isPoisonedAssetResponse(url.pathname, networkResponse)) {
+              await cache.delete(request);
+              return new Response('Stale asset replaced by newer deployment.', {
+                status: 503,
+                headers: { 'content-type': 'text/plain; charset=utf-8' },
+              });
+            }
+            if (networkResponse && networkResponse.ok) {
+              void cache.put(request, networkResponse.clone());
+            }
+            return networkResponse;
+          } catch {
+            const cachedFallback = await caches.match(request);
+            if (cachedFallback && !isPoisonedAssetResponse(url.pathname, cachedFallback)) {
+              return cachedFallback;
+            }
+            return new Response('BaroCSS CAD Studio asset unavailable offline.', {
+              status: 503,
+              headers: { 'content-type': 'text/plain; charset=utf-8' },
+            });
+          }
+        }
         const cached = await caches.match(request);
         if (cached) {
           if (!isPoisonedAssetResponse(url.pathname, cached)) {

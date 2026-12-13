@@ -1,4 +1,5 @@
 import { FILLET_LAUNCHER } from './filletFamily';
+import { withStudioCommands } from './directFaceRevolve';
 import { commands, type Command, type Selection } from '@barocss/cad-model/app/commands';
 import type { PartInstance } from '@barocss/cad-model/engine/doc';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
@@ -13,7 +14,7 @@ export const NO_INSTANCES: PartInstance[] = [];
 export const NO_CUTS: readonly import('@barocss/cad-model/engine/doc').AssemblyCut[] = [];
 // (The rail's groups and the shapes strip's commands, made once: the button lists compare them by identity.)
 export const TOOL_GROUPS = ['create', 'modify', 'pattern', 'combine', 'inspect'] as const;
-const modelCommands = [...commands, PROJECT_TO_SKETCH, LINKED_INSET_EXTRUDE];
+const modelCommands = [...withStudioCommands(commands), PROJECT_TO_SKETCH, LINKED_INSET_EXTRUDE];
 export const GROUP_COMMANDS = TOOL_GROUPS.map(g => modelCommands
   .filter(c => c.group === g && !c.place && c.id !== 'face-fillet' && c.id !== 'full-round')
   .map(c => c.id === 'fillet' ? FILLET_LAUNCHER : c));
