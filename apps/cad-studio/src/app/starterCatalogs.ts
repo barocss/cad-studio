@@ -158,10 +158,13 @@ const STARTER_HOLLOW: DomainStarterAction = { commandId: 'hollow', label: 'Hollo
 const STARTER_FRAME: DomainStarterAction = { commandId: 'frame', label: 'Create Frame first' };
 const STARTER_SHAFT: DomainStarterAction = { commandId: 'shaft', label: 'Create Shaft first' };
 
-/** Studio-level command availability, adding library gating for Mount so the ribbon and 1-click starter catalog match Bearing/Drives/Fastener. */
+/** Studio-level command availability, adding library gating for Mount and direct standalone entry for Sweep/Pipe (#153). */
 export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } | { ok: false; reason: string } {
   if (cmd.id === 'mount' && !(ctx.doc.mounts?.rows?.length)) {
     return MOUNT_ROWS_REQUIRED;
+  }
+  if (cmd.id === 'sweep-curve' || cmd.id === 'pipe') {
+    return { ok: true };
   }
   return cmd.available(ctx);
 }

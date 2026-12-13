@@ -3,11 +3,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import type {
-  OpenPathProfileKind,
-  OpenPathSweepMeta,
-  OpenPathSweepOptions,
-  OpenPathSweepSectionPatch,
+import {
+  assessSweepLawCompatibility,
+  type OpenPathProfileKind,
+  type OpenPathSweepMeta,
+  type OpenPathSweepOptions,
+  type OpenPathSweepSectionPatch,
+  type SweepFrameLawMode,
 } from '../sketch/openPathSweepBridge';
 
 function PipeSweepIcon() {
@@ -31,6 +33,13 @@ function PipeSweepIcon() {
   );
 }
 
+const FRAME_LAW_OPTIONS: readonly { readonly id: SweepFrameLawMode; readonly labelKey: 'sketch.sweepBridge.frameAuto' | 'sketch.sweepBridge.frameFrenet' | 'sketch.sweepBridge.frameBinormal' | 'sketch.sweepBridge.frameFixed' }[] = Object.freeze([
+  Object.freeze({ id: 'auto', labelKey: 'sketch.sweepBridge.frameAuto' }),
+  Object.freeze({ id: 'frenet', labelKey: 'sketch.sweepBridge.frameFrenet' }),
+  Object.freeze({ id: 'binormal', labelKey: 'sketch.sweepBridge.frameBinormal' }),
+  Object.freeze({ id: 'fixed', labelKey: 'sketch.sweepBridge.frameFixed' }),
+]);
+
 export interface ClosedProfileChoice {
   readonly index: number;
   readonly label: string;
@@ -39,39 +48,52 @@ export interface ClosedProfileChoice {
 export interface OpenPathSweepCardProps {
   readonly mode: 'sketch-draft' | 'sketch-node' | 'live-edit';
   readonly initialMeta?: OpenPathSweepMeta | null;
+  readonly defaultProfileKind?: 'circle' | 'rectangle';
+  readonly isPathClosed?: boolean;
   readonly closedProfileOptions?: readonly ClosedProfileChoice[];
   readonly onCreateSweep?: (opts: OpenPathSweepOptions) => void;
   readonly onUpdateSection?: (patch: OpenPathSweepSectionPatch) => void;
   readonly onEditPathSketch?: () => void;
+  readonly onEditSectionSketch?: () => void;
+  readonly onDetachPath?: () => void;
 }
 
 /**
- * Direct Open 2D Sketch Path -> 3D Sweep / Pipe Card (#143):
- * - In 2D Sketch mode: 1-click Pipe Ø (solid or hollow Wall) or Rect W×H straight into 3D.
- * - In 3D Model mode (open path sketch selected): Pipe Ø, Rect W×H, or pick any existing closed sketch profile.
- * - In 3D Model mode (open-path sweep selected): live interactive section resize + 1-click Edit Path Sketch.
+ * Unified 3D Sweep & Pipe Properties Card (#143, #151, #153):
+ * - Cross-section: Pipe Ø (+ hollow Wall), Rect W×H, Existing Closed Sketch, and Edit Section Sketch.
+ * - Sweep Laws & Frame (`live-edit`): Twist (°), End Scale / Taper (×), and Frame Law (Auto / Frenet / Binormal / Fixed Z).
+ * - Path ownership: Standalone Embedded Path (`패스 편집`) or Optional Linked Sketch with 1-click Detach (`독립 패스로 분리`).
  */
 export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   mode,
   initialMeta,
+  defaultProfileKind = 'circle',
+  isPathClosed = false,
   closedProfileOptions = [],
   onCreateSweep,
   onUpdateSection,
   onEditPathSketch,
+  onEditSectionSketch,
+  onDetachPath,
 }: OpenPathSweepCardProps) {
   const t = useStudioT();
   const [profileKind, setProfileKind] = useState<OpenPathProfileKind>(
-    initialMeta?.profileKind === 'rectangle' ? 'rectangle' : 'circle',
+    initialMeta?.profileKind ?? defaultProfileKind,
   );
   const [diameterDraft, setDiameterDraft] = useState(String(initialMeta?.diameterMm ?? 8));
   const [wallDraft, setWallDraft] = useState(String(initialMeta?.wallMm ?? 0));
   const [widthDraft, setWidthDraft] = useState(String(initialMeta?.widthMm ?? 8));
   const [heightDraft, setHeightDraft] = useState(String(initialMeta?.heightMm ?? 6));
+  const [twistDraft, setTwistDraft] = useState(String(initialMeta?.twistDeg ?? 0));
+  const [scaleDraft, setScaleDraft] = useState(String(initialMeta?.scaleFactor ?? 1));
+  const [frameLawMode, setFrameLawMode] = useState<SweepFrameLawMode>(initialMeta?.frameLawMode ?? 'auto');
   const [pickedSketchIdx, setPickedSketchIdx] = useState<number | null>(
-    closedProfileOptions[0]?.index ?? null,
+    initialMeta?.profileKind === 'existing-sketch'
+      ? initialMeta.sectionSketch
+      : (closedProfileOptions[0]?.index ?? null),
   );
 
-  const allowExistingSketchTab = mode === 'sketch-node' && closedProfileOptions.length > 0;
+  const allowExistingSketchTab = (mode === 'sketch-node' || mode === 'live-edit') && closedProfileOptions.length > 0;
   const activeKind: OpenPathProfileKind =
     profileKind === 'existing-sketch' && !allowExistingSketchTab ? 'circle' : profileKind;
 
@@ -83,20 +105,56 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     const n = Number(raw);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
   };
+  const parseTwist = (raw: string): number => {
+    const n = Number(raw);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(-180, Math.min(180, Math.round(n * 100) / 100));
+  };
+  const parseScale = (raw: string): number => {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n <= 0) return 1;
+    return Math.max(0.1, Math.min(5, Math.round(n * 100) / 100));
+  };
+
+  const parsedWidth = parsePositive(widthDraft, 8);
+  const parsedHeight = parsePositive(heightDraft, 6);
+  const parsedWall = parseNonNegative(wallDraft);
+  const parsedTwist = parseTwist(twistDraft);
+  const parsedScale = parseScale(scaleDraft);
+
+  const showSweepLaws = mode === 'live-edit';
+  const lawCompat = showSweepLaws
+    ? assessSweepLawCompatibility({
+        isClosedPath: isPathClosed,
+        profileKind: activeKind,
+        widthMm: parsedWidth,
+        heightMm: parsedHeight,
+        wallMm: parsedWall,
+        twistDeg: parsedTwist,
+        scaleFactor: parsedScale,
+        frameLawMode,
+      })
+    : { ok: true, usesExactCubic: false };
 
   const handleSubmit = () => {
     const diameterMm = parsePositive(diameterDraft, 8);
     const wallMm = parseNonNegative(wallDraft);
     const widthMm = parsePositive(widthDraft, 8);
     const heightMm = parsePositive(heightDraft, 6);
+    const twistDeg = parseTwist(twistDraft);
+    const scaleFactor = parseScale(scaleDraft);
 
     if (mode === 'live-edit') {
       onUpdateSection?.({
-        profileKind: activeKind === 'rectangle' ? 'rectangle' : 'circle',
+        profileKind: activeKind,
         diameterMm,
         wallMm,
         widthMm,
         heightMm,
+        existingProfileSketchIndex: pickedSketchIdx ?? closedProfileOptions[0]?.index,
+        twistDeg,
+        scaleFactor,
+        frameLawMode,
       });
       return;
     }
@@ -108,7 +166,17 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       widthMm,
       heightMm,
       existingProfileSketchIndex: pickedSketchIdx ?? closedProfileOptions[0]?.index,
+      twistDeg: 0,
+      scaleFactor: 1,
+      frameLawMode: 'auto',
     });
+  };
+
+  const handleMatchSquare = () => {
+    const side = activeKind === 'circle' ? parsePositive(diameterDraft, 8) : parsedWidth;
+    setProfileKind('rectangle');
+    setWidthDraft(String(side));
+    setHeightDraft(String(side));
   };
 
   const stopKeys = (event: React.KeyboardEvent<HTMLInputElement>) => {
@@ -119,6 +187,14 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       handleSubmit();
     }
   };
+
+  const isLinkedSketch = initialMeta != null && initialMeta.pathSketch !== null;
+  const badgeText =
+    mode === 'live-edit' && initialMeta
+      ? isLinkedSketch
+        ? t('sketch.sweepBridge.badgeLinked')
+        : t('sketch.sweepBridge.badgeEmbedded')
+      : t('sketch.sweepBridge.badge');
 
   return (
     <section
@@ -131,8 +207,8 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           <PipeSweepIcon />
           <span>{mode === 'live-edit' || initialMeta ? t('sketch.sweepBridge.liveTitle') : t('sketch.sweepBridge.title')}</span>
         </span>
-        <Badge variant="secondary" className="text-[11px]">
-          {t('sketch.sweepBridge.badge')}
+        <Badge variant="secondary" className="text-[11px]" data-open-path-sweep-ownership={isLinkedSketch ? 'linked' : 'embedded'}>
+          {badgeText}
         </Badge>
       </div>
 
@@ -152,7 +228,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           variant="ghost"
           className={`h-[28px] rounded px-1.5 text-[12px] ${
             activeKind === 'circle'
-              ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+              ? 'border border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
               : 'border border-transparent text-muted-foreground hover:text-foreground'
           }`}
           data-open-path-sweep-mode="circle"
@@ -168,7 +244,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           variant="ghost"
           className={`h-[28px] rounded px-1.5 text-[12px] ${
             activeKind === 'rectangle'
-              ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+              ? 'border border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
               : 'border border-transparent text-muted-foreground hover:text-foreground'
           }`}
           data-open-path-sweep-mode="rectangle"
@@ -185,7 +261,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
             variant="ghost"
             className={`h-[28px] rounded px-1.5 text-[12px] ${
               activeKind === 'existing-sketch'
-                ? 'border border-primary/60 bg-primary/20 font-semibold text-sky-300 hover:bg-primary/25 hover:text-sky-200'
+                ? 'border border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
                 : 'border border-transparent text-muted-foreground hover:text-foreground'
             }`}
             data-open-path-sweep-mode="existing-sketch"
@@ -273,7 +349,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
 
       {activeKind === 'existing-sketch' && (
         <div className="flex flex-col gap-1" data-open-path-sweep-profile-list="true">
-          <span className="text-[11.5px] text-muted-foreground">{t('sketch.sweepBridge.chooseProfile')}</span>
+          <span className="text-[12px] text-muted-foreground">{t('sketch.sweepBridge.chooseProfile')}</span>
           <div className="grid grid-cols-2 gap-1">
             {closedProfileOptions.map(opt => {
               const selected = (pickedSketchIdx ?? closedProfileOptions[0]?.index) === opt.index;
@@ -284,7 +360,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
                   size="xs"
                   variant={selected ? 'secondary' : 'outline'}
                   className={`h-[28px] justify-start truncate px-2 text-[12px] ${
-                    selected ? 'border-primary/60 bg-primary/20 font-semibold text-sky-300' : ''
+                    selected ? 'border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)]' : ''
                   }`}
                   data-open-path-sweep-profile-option={String(opt.index)}
                   onClick={() => setPickedSketchIdx(opt.index)}
@@ -294,6 +370,102 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
               );
             })}
           </div>
+        </div>
+      )}
+
+      {/* Sweep Own-Properties: Twist, End Scale / Taper, Frame Law (#153 Scope 3) */}
+      {showSweepLaws && (
+        <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2" data-open-path-sweep-laws="true">
+          <div className="text-[11.5px] font-semibold uppercase tracking-wide text-muted-foreground">
+            {t('sketch.sweepBridge.lawsHeader')}
+          </div>
+          <div className="grid grid-cols-2 gap-1.5">
+            <label className="flex h-[32px] items-center justify-between gap-1 rounded-md border border-border/70 bg-background/80 px-2 text-[12px]">
+              <span className="shrink-0 text-muted-foreground">{t('sketch.sweepBridge.twist')}</span>
+              <span className="flex min-w-0 items-center gap-1">
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('sketch.sweepBridge.twist')}
+                  value={twistDraft}
+                  data-open-path-sweep-twist="true"
+                  className="h-6 w-11 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
+                  onChange={e => setTwistDraft(e.target.value)}
+                  onKeyDown={stopKeys}
+                />
+                <span className="text-[11px] text-muted-foreground">°</span>
+              </span>
+            </label>
+            <label className="flex h-[32px] items-center justify-between gap-1 rounded-md border border-border/70 bg-background/80 px-2 text-[12px]">
+              <span className="shrink-0 text-muted-foreground">{t('sketch.sweepBridge.scale')}</span>
+              <span className="flex min-w-0 items-center gap-1">
+                <Input
+                  type="text"
+                  inputMode="decimal"
+                  aria-label={t('sketch.sweepBridge.scale')}
+                  value={scaleDraft}
+                  data-open-path-sweep-scale="true"
+                  className="h-6 w-11 border-0 bg-transparent px-0 text-right font-mono text-[13px] shadow-none focus-visible:ring-0"
+                  onChange={e => setScaleDraft(e.target.value)}
+                  onKeyDown={stopKeys}
+                />
+                <span className="text-[11px] text-muted-foreground">×</span>
+              </span>
+            </label>
+          </div>
+
+          <div
+            className="grid grid-cols-4 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+            role="radiogroup"
+            aria-label={t('sketch.sweepBridge.frameLabel')}
+          >
+            {FRAME_LAW_OPTIONS.map(opt => {
+              const active = frameLawMode === opt.id;
+              return (
+                <Button
+                  key={opt.id}
+                  type="button"
+                  size="xs"
+                  role="radio"
+                  aria-checked={active}
+                  variant="ghost"
+                  className={`h-[26px] rounded px-1 text-[11.5px] ${
+                    active
+                      ? 'border border-primary/60 bg-primary/20 font-semibold text-[var(--studio-accent-text)] hover:bg-primary/25'
+                      : 'border border-transparent text-muted-foreground hover:text-foreground'
+                  }`}
+                  data-open-path-sweep-frame={opt.id}
+                  onClick={() => setFrameLawMode(opt.id)}
+                >
+                  {t(opt.labelKey)}
+                </Button>
+              );
+            })}
+          </div>
+
+          {!lawCompat.ok && (
+            <div className="flex flex-col gap-1 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[12px] text-amber-200">
+              <span>
+                {lawCompat.code === 'frame-needs-closed'
+                  ? t('sketch.sweepBridge.frameClosedHint')
+                  : lawCompat.code === 'law-needs-square'
+                    ? t('sketch.sweepBridge.lawSquareHint')
+                    : lawCompat.reason}
+              </span>
+              {lawCompat.code === 'law-needs-square' && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="secondary"
+                  className="h-[26px] w-full text-[12px]"
+                  data-open-path-sweep-match-square="true"
+                  onClick={handleMatchSquare}
+                >
+                  {t('sketch.sweepBridge.matchSquare')}
+                </Button>
+              )}
+            </div>
+          )}
         </div>
       )}
 
@@ -316,16 +488,45 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           </span>
         </Button>
 
-        {onEditPathSketch && (
+        {(onEditPathSketch || onEditSectionSketch) && (
+          <div className={`grid gap-1.5 ${onEditPathSketch && onEditSectionSketch ? 'grid-cols-2' : 'grid-cols-1'}`}>
+            {onEditPathSketch && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="h-[30px] w-full rounded-md px-2 text-[12.5px]"
+                data-open-path-sweep-edit-path="true"
+                onClick={onEditPathSketch}
+              >
+                {t('sketch.sweepBridge.editPath')}
+              </Button>
+            )}
+            {onEditSectionSketch && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                className="h-[30px] w-full rounded-md px-2 text-[12.5px]"
+                data-open-path-sweep-edit-section="true"
+                onClick={onEditSectionSketch}
+              >
+                {t('sketch.sweepBridge.editSection')}
+              </Button>
+            )}
+          </div>
+        )}
+
+        {mode === 'live-edit' && isLinkedSketch && onDetachPath && (
           <Button
             type="button"
             size="xs"
-            variant="outline"
-            className="h-[30px] w-full rounded-md text-[12.5px]"
-            data-open-path-sweep-edit-path="true"
-            onClick={onEditPathSketch}
+            variant="ghost"
+            className="h-[26px] w-full rounded-md text-[12px] text-muted-foreground hover:text-foreground"
+            data-open-path-sweep-detach="true"
+            onClick={onDetachPath}
           >
-            {t('sketch.sweepBridge.editPath')}
+            {t('sketch.sweepBridge.detachPath')}
           </Button>
         )}
       </div>

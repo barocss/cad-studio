@@ -2,13 +2,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import {
   buildOpenPathSweepDocument,
+  buildStandaloneSweepDocument,
+  detachSweepToEmbeddedPath,
   findDependentOpenPathSweeps,
   isOpenPathSketchNode,
+  readOpenPathSweepMeta,
   shouldAllowOpenSketchForCommand,
+  updateEmbeddedPathSweep,
   updateOpenPathSweepSection,
   type OpenPathSweepOptions,
   type OpenPathSweepSectionPatch,
 } from '../../sketch/openPathSweepBridge';
+import { getSketchShapes } from '../../sketch/sketch2dTransform';
+import { prepareSketchLaunch } from '../../sketch/sketchLaunch';
 import type { CadOperationProgress } from '@barocss/cad';
 import { resolveOccurrence } from '@barocss/cad-model/assembly';
 import {
@@ -59,7 +65,7 @@ import { defaultRender, type RenderSettings } from '@barocss/cad-model/engine/re
 import { resolveShopRows } from '@barocss/cad-model/engine/shopRows';
 import { loadUserLibraries, setLibraryStore } from '@barocss/cad-model/library/libraries';
 import { processProfile } from '@barocss/cad-model/library/materials';
-import { resolveSketchDims } from '@barocss/cad-model/sketch';
+import { resolveSketchDims, startPicking, xyPlane, type SketchState } from '@barocss/cad-model/sketch';
 import { sketchDxf } from '@barocss/cad-model/sketch/dxf';
 import { isCadOpenableFile } from '../../files/importedFilePredicates';
 import type { SketchTool } from '@barocss/cad-model/sketch';
@@ -956,6 +962,8 @@ export function useStudioSessionController() {
   );
 
   const autoFinishSketchForLaunchRef = useRef<((cmd: Command, initial?: Values) => boolean) | null>(null);
+  const startStandaloneSweepPathEditorRef = useRef<((defaultProfileKind: 'circle' | 'rectangle') => boolean) | null>(null);
+  const createOpenPathSweepFromDocSketchRef = useRef<((pathSketchIndex: number, opts: OpenPathSweepOptions) => boolean) | null>(null);
   const [lastModelCommand, setLastModelCommand] = useState<RepeatableModelCommand | null>(null);
   const [lastSketchAction, setLastSketchAction] = useState<RepeatableSketchAction | null>(null);
   const [repeatFeedback, setRepeatFeedback] = useState<RepeatFeedback | null>(null);
@@ -976,6 +984,24 @@ export function useStudioSessionController() {
       return sketchSession.sketchActions.explodeSketchText();
     }
     if (autoFinishSketchForLaunchRef.current?.(cmd, initial)) return true;
+    // Scope 1 (#153): Direct Ribbon `Sweep` / `Pipe` works even on an empty document (0 sketches!)
+    if (!sketch && (cmd.id === 'sweep-curve' || cmd.id === 'pipe')) {
+      const singleSketchIdx = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
+      if (singleSketchIdx !== undefined && isOpenPathSketchNode(doc.nodes[singleSketchIdx])) {
+        setPalette(false);
+        return createOpenPathSweepFromDocSketchRef.current?.(singleSketchIdx, {
+          profileKind: cmd.id === 'pipe' ? 'circle' : 'rectangle',
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 6,
+        }) ?? false;
+      }
+      if (!cmd.available(ctx).ok) {
+        setPalette(false);
+        return startStandaloneSweepPathEditorRef.current?.(cmd.id === 'pipe' ? 'circle' : 'rectangle') ?? false;
+      }
+    }
     const launched = launchStudioCommand(cmd, initial, {
       model: {
         doc, evaluated, ctx, selection, bodies, unavailable: modelUnavailable, fresh, busy, nativeVertexReady,
@@ -1200,6 +1226,17 @@ export function useStudioSessionController() {
   const quickMeasurement = useQuickMeasurementPreference();
   const [pendingAutoPathEditTarget, setPendingAutoPathEditTarget] = useState<number | null>(null);
   const consumeAutoPathEditTarget = useCallback(() => setPendingAutoPathEditTarget(null), []);
+  const [embeddedSweepSession, setEmbeddedSweepSession] = useState<
+    | { readonly kind: 'create'; readonly defaultProfileKind: 'circle' | 'rectangle' }
+    | { readonly kind: 'edit'; readonly sweepIndex: number }
+    | null
+  >(null);
+  const embeddedSweepSessionRef = useRef(embeddedSweepSession);
+  embeddedSweepSessionRef.current = embeddedSweepSession;
+  const finishEmbeddedSweepRef = useRef<((activeSketch: SketchState) => boolean) | null>(null);
+  useEffect(() => {
+    if (!sketch) setEmbeddedSweepSession(null);
+  }, [sketch]);
   const sketchSession = useStudioSketchSession({
     doc, docNow, evaluated, fresh, busy, bodies, selection, marker,
     sketch, setSketch, sketchGeneration, acceptanceScope, constraintInspection, referenceProblems,
@@ -1207,6 +1244,7 @@ export function useStudioSessionController() {
     autoLookAtSketch: navigationPreferences.preferences.autoLookAtSketch,
     canChangeDocument, commit, commitDirect, setSelection, setEditNode, setActive, setPreviewBodies, setToast,
     onAutoEnterPathEdit: setPendingAutoPathEditTarget,
+    onFinishEmbeddedSweep: activeSketch => finishEmbeddedSweepRef.current?.(activeSketch) ?? false,
   });
   const lookAtSketchPlane = useCallback(() => {
     if (!sketchNowRef.current) return;
@@ -3224,6 +3262,171 @@ export function useStudioSessionController() {
     });
   }, [sketchSession.sketchActions, setPalette]);
 
+  const openEmbeddedSweepPathEditor = useCallback(
+    (sweepIndex: number) => {
+      const currentDoc = docNow.current;
+      const meta = readOpenPathSweepMeta(currentDoc.nodes[sweepIndex]);
+      if (!meta) return;
+      if (meta.pathSketch !== null && currentDoc.nodes[meta.pathSketch]?.kind === 'sketch') {
+        sketchSession.sketchActions.editSketch(meta.pathSketch, currentDoc, { enterPathEdit: true });
+        return;
+      }
+      if (!meta.embeddedPath) return;
+      const plane = {
+        origin: [...meta.embeddedPath.plane.origin] as [number, number, number],
+        normal: [...meta.embeddedPath.plane.normal] as [number, number, number],
+        xAxis: [...meta.embeddedPath.plane.xAxis] as [number, number, number],
+      };
+      const clonedShapes = JSON.parse(JSON.stringify(meta.embeddedPath.shapes)) as ReturnType<typeof getSketchShapes>[number][];
+      setEditNode(null);
+      setActive(null);
+      setPreviewBodies(null);
+      setSelection(emptySel);
+      setEmbeddedSweepSession({ kind: 'edit', sweepIndex });
+      const draft = startPicking(
+        {
+          plane,
+          tool: 'select',
+          shape: clonedShapes[0] ?? null,
+          done: clonedShapes.slice(1),
+          base: null,
+        },
+        'select',
+      );
+      setSketch(draft);
+      setPendingAutoPathEditTarget(0);
+      if (navigationPreferences.preferences.autoLookAtSketch) {
+        const [min, max] = sketchRegion(bodiesRef.current, plane);
+        viewport.current?.frameSketch(min, max, plane);
+      }
+    },
+    [bodiesRef, docNow, navigationPreferences.preferences.autoLookAtSketch, setActive, setEditNode, setPreviewBodies, setSelection, setSketch, sketchSession.sketchActions, viewport],
+  );
+
+  const startStandaloneSweepPathEditor = useCallback(
+    (defaultProfileKind: 'circle' | 'rectangle'): boolean => {
+      if (!canChangeDocument()) return false;
+      const launch = prepareSketchLaunch({
+        command: 'sketch',
+        doc: docNow.current,
+        ctx,
+        hasPlacedSelection: instanceSel.length > 0,
+        constructionPlaneRef: editNode,
+      });
+      const plane = launch.ok ? launch.sketch.plane : xyPlane();
+      setEditNode(null);
+      setActive(null);
+      setPreviewBodies(null);
+      setSelection(emptySel);
+      setEmbeddedSweepSession({ kind: 'create', defaultProfileKind });
+      setSketch({
+        plane,
+        ...(launch.ok && launch.sketch.anchor
+          ? { anchor: launch.sketch.anchor }
+          : { anchor: { kind: 'xy', offset: 0 } }),
+        tool: 'arc',
+        shape: null,
+        done: [],
+        picked: [],
+        editDim: null,
+        base: launch.ok ? launch.sketch.base : null,
+      });
+      if (navigationPreferences.preferences.autoLookAtSketch) {
+        const [min, max] = sketchRegion(bodiesRef.current, plane);
+        viewport.current?.frameSketch(min, max, plane);
+      }
+      return true;
+    },
+    [bodiesRef, canChangeDocument, ctx, docNow, editNode, instanceSel.length, navigationPreferences.preferences.autoLookAtSketch, setActive, setEditNode, setPreviewBodies, setSelection, setSketch, viewport],
+  );
+  startStandaloneSweepPathEditorRef.current = startStandaloneSweepPathEditor;
+
+  const commitEmbeddedSweepFromSketch = useCallback(
+    (activeSketch: SketchState, optsOverride?: OpenPathSweepOptions): boolean => {
+      const session = embeddedSweepSessionRef.current;
+      if (!session) return false;
+      const shapes = getSketchShapes(activeSketch).filter(sh => !sh.construction);
+      if (shapes.length === 0) {
+        setEmbeddedSweepSession(null);
+        setSketch(null);
+        if (session.kind === 'create') {
+          setToast({ title: 'Empty sweep path discarded', hint: 'Draw a line, arc, curve, rectangle, or circle to create a 3D Sweep.', detail: '' });
+        }
+        return true;
+      }
+      const currentDoc = docNow.current;
+      let built:
+        | { readonly ok: true; readonly nextDoc: StudioDoc; readonly sweepIndex: number }
+        | { readonly ok: false; readonly reason: string };
+      if (session.kind === 'create') {
+        const opts: OpenPathSweepOptions = optsOverride ?? {
+          profileKind: session.defaultProfileKind,
+          diameterMm: 8,
+          wallMm: 0,
+          widthMm: 8,
+          heightMm: 6,
+        };
+        const res = buildStandaloneSweepDocument(currentDoc, activeSketch.plane, shapes, opts);
+        built = res.ok ? { ok: true, nextDoc: res.nextDoc, sweepIndex: res.sweepNodeIndex } : res;
+      } else {
+        const res = updateEmbeddedPathSweep(currentDoc, session.sweepIndex, activeSketch.plane, shapes);
+        built = res.ok ? { ok: true, nextDoc: res.nextDoc, sweepIndex: session.sweepIndex } : res;
+        if (built.ok && optsOverride) {
+          const secUpdated = updateOpenPathSweepSection(built.nextDoc, session.sweepIndex, {
+            profileKind: optsOverride.profileKind,
+            diameterMm: optsOverride.diameterMm,
+            wallMm: optsOverride.wallMm,
+            widthMm: optsOverride.widthMm,
+            heightMm: optsOverride.heightMm,
+            existingProfileSketchIndex: optsOverride.existingProfileSketchIndex,
+            twistDeg: optsOverride.twistDeg,
+            scaleFactor: optsOverride.scaleFactor,
+            frameLawMode: optsOverride.frameLawMode,
+          });
+          if (!secUpdated.ok) {
+            built = secUpdated;
+          } else {
+            built = { ok: true, nextDoc: secUpdated.nextDoc, sweepIndex: session.sweepIndex };
+          }
+        }
+      }
+      if (!built.ok) {
+        setToast({ title: '3D Sweep unavailable', hint: built.reason, detail: '' });
+        return true;
+      }
+      const targetDoc = built.nextDoc;
+      const targetSweepIndex = built.sweepIndex;
+      const expectedGen = sketchGeneration.current;
+      void engine.evaluate(targetDoc, revision.current++).then(reply => {
+        if (!reply || docNow.current !== currentDoc || sketchGeneration.current !== expectedGen) return;
+        if (!reply.ok) {
+          setToast(reply.error);
+          return;
+        }
+        if (!commit(targetDoc, true, true, true)) return;
+        setEmbeddedSweepSession(null);
+        setSketch(null);
+        setSelection(emptySel);
+        setEditNode(targetSweepIndex);
+        setToast({
+          title: session.kind === 'create' ? '3D Sweep created' : '3D Sweep rebuilt from path',
+          hint: 'Edit the path or section anytime to parametrically rebuild.',
+          detail: '',
+          action: {
+            label: 'Edit Path',
+            run: () => {
+              setToast(null);
+              openEmbeddedSweepPathEditor(targetSweepIndex);
+            },
+          },
+        });
+      });
+      return true;
+    },
+    [commit, docNow, engine, openEmbeddedSweepPathEditor, revision, setEditNode, setSelection, setSketch, setToast, sketchGeneration],
+  );
+  finishEmbeddedSweepRef.current = commitEmbeddedSweepFromSketch;
+
   const createOpenPathSweepFromDocSketch = useCallback(
     (pathSketchIndex: number, opts: OpenPathSweepOptions) => {
       if (!canChangeDocument()) return false;
@@ -3237,21 +3440,22 @@ export function useStudioSessionController() {
       setSelection(emptySel);
       setEditNode(built.sweepNodeIndex);
       setToast({
-        title: '3D Sweep created from open path',
-        hint: 'Edit the path sketch anytime to parametrically rebuild.',
+        title: '3D Sweep created',
+        hint: 'Edit the path or section anytime to parametrically rebuild.',
         detail: '',
         action: {
-          label: 'Edit Path Sketch',
+          label: 'Edit Path',
           run: () => {
             setToast(null);
-            sketchSession.sketchActions.editSketch(pathSketchIndex, docNow.current, { enterPathEdit: true });
+            openEmbeddedSweepPathEditor(built.sweepNodeIndex);
           },
         },
       });
       return true;
     },
-    [canChangeDocument, commit, docNow, setEditNode, setToast, sketchSession.sketchActions],
+    [canChangeDocument, commit, docNow, openEmbeddedSweepPathEditor, setEditNode, setSelection, setToast],
   );
+  createOpenPathSweepFromDocSketchRef.current = createOpenPathSweepFromDocSketch;
 
   const [pendingOpenPathSweep, setPendingOpenPathSweep] = useState<{
     readonly expectedDoc: StudioDoc;
@@ -3264,6 +3468,11 @@ export function useStudioSessionController() {
     (opts: OpenPathSweepOptions) => {
       if (!sketch) return;
       setPalette(false);
+      // Standalone embedded-path session -> commit directly into sweep-curve with ZERO Sketch clutter (#153)
+      if (embeddedSweepSessionRef.current) {
+        commitEmbeddedSweepFromSketch(sketch, opts);
+        return;
+      }
       const existingDep =
         sketch.editNode !== undefined
           ? findDependentOpenPathSweeps(docNow.current, sketch.editNode)[0]
@@ -3281,22 +3490,52 @@ export function useStudioSessionController() {
         },
       });
     },
-    [docNow, setPalette, sketch, sketchSession],
+    [commitEmbeddedSweepFromSketch, docNow, setPalette, sketch, sketchSession],
   );
 
   const editOpenPathSweepSection = useCallback(
     (sweepIndex: number, patch: OpenPathSweepSectionPatch) => {
       if (!canChangeDocument()) return false;
-      const res = updateOpenPathSweepSection(docNow.current, sweepIndex, patch);
+      const currentDoc = docNow.current;
+      const res = updateOpenPathSweepSection(currentDoc, sweepIndex, patch);
       if (!res.ok) {
-        setToast({ title: 'Cannot update sweep section', hint: res.reason, detail: '' });
+        setToast({ title: 'Cannot update sweep properties', hint: res.reason, detail: '' });
+        return false;
+      }
+      // Pre-evaluate candidate before committing so unsupported law/curvature never wipes BODIES to 0 (#153)
+      void engine.evaluate(res.nextDoc, revision.current++).then(reply => {
+        if (!reply || docNow.current !== currentDoc) return;
+        if (!reply.ok) {
+          setToast(reply.error);
+          return;
+        }
+        if (!commit(res.nextDoc, true, true, true)) return;
+        setEditNode(sweepIndex);
+        setToast({ title: 'Sweep properties updated', hint: '', detail: '' });
+      });
+      return true;
+    },
+    [canChangeDocument, commit, docNow, engine, revision, setEditNode, setToast],
+  );
+
+  const detachOpenPathSweep = useCallback(
+    (sweepIndex: number) => {
+      if (!canChangeDocument()) return false;
+      const res = detachSweepToEmbeddedPath(docNow.current, sweepIndex);
+      if (!res.ok) {
+        setToast({ title: 'Cannot detach sweep path', hint: res.reason, detail: '' });
         return false;
       }
       if (!commit(res.nextDoc, true, true, true)) return false;
-      setToast({ title: 'Sweep cross-section updated', hint: '', detail: '' });
+      setEditNode(sweepIndex);
+      setToast({
+        title: 'Detached into independent path',
+        hint: 'This Sweep now owns its path directly without affecting the original sketch.',
+        detail: '',
+      });
       return true;
     },
-    [canChangeDocument, commit, docNow, setToast],
+    [canChangeDocument, commit, docNow, setEditNode, setToast],
   );
 
   useEffect(() => {
@@ -3925,6 +4164,9 @@ export function useStudioSessionController() {
     launchOpenPathSweepFromSketch,
     createOpenPathSweepFromDocSketch,
     editOpenPathSweepSection,
+    openEmbeddedSweepPathEditor,
+    detachOpenPathSweep,
+    embeddedSweepSession,
     pendingAutoPathEditTarget,
     consumeAutoPathEditTarget,
   };
