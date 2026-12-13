@@ -67,6 +67,8 @@ import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
 import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { ContactStopController } from '../viewport/useContactStopController';
+import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
+import { DirectInverseHudChip } from './DirectInverseHudChip';
 
 /** The HUD's field box: unified 28 px height, recessed studio field surface, crisp focus ring. */
 const FIELD = 'h-7! w-full px-2! text-[12px]! font-medium bg-[var(--studio-field)] border-[var(--studio-border)] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35';
@@ -165,6 +167,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : null;
   const cutSource = isCutPattern(active.cmd.id) ? cutPatternSourceLabel(active.ctx.doc.nodes,
     active.ctx.rectangularCutSource?.node ?? selectedCutPatternSource(active.ctx)) : null;
+  const directInverse = (active.cmd.id === 'offset-face' || active.cmd.id === 'transform-face')
+    ? resolveStudioDirectEditInverse(active.cmd.id, active.ctx, active.values, { allowZeroProbe: true })
+    : null;
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station'))));
   const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft;
@@ -496,6 +501,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           return onHoleOptions(active, { type, d, depth, cd, ch, csd });
         }} /> : null}
       {active.cmd.id === 'box' ? <BoxPresets values={active.values} onUse={dimensions => onBoxPreset(active, dimensions)} /> : null}
+      {directInverse && (
+        <DirectInverseHudChip
+          inverse={directInverse}
+          onSelectMode={(key, mode) => onChange(key, mode, active)}
+        />
+      )}
       {active.cmd.id === 'move' && contactStop && <ContactStopHudRow controller={contactStop} />}
       {active.cmd.id === 'fill-feature-pattern' && <FillPatternHints />}
       {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && (

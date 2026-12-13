@@ -31,6 +31,7 @@ import { linkedInsetHistoryFailure, failedFeatureText, loftHistoryFailure, split
 import { applyInlineParameterBatch } from '@barocss/cad-model/engine';
 import { applyPromotedModelDimsToNodes } from '../viewport/modelSketchDimensions';
 import { isRectangleFinishResize, isRectangleFinishHeightResize, proveRectangleFinishResize } from './rectangleFinishResize';
+import { runTnpRematchCheck, type TnpReviewQueueItem } from '../app/tnpReviewQueue';
 
 type Apply = ComponentProps<typeof NodeEditor>['onApply'];
 interface Options {
@@ -39,6 +40,7 @@ interface Options {
     scope(): object; worker(): number; open(): object };
   worker: { engine: Pick<EngineClient, 'evaluate' | 'part'>; nextRevision(): number };
   changes: { onNotice?(notice: StudioNotice): void; canChangeDocument(): boolean; commit(next: StudioDoc): unknown;
+    onTnpReviewItems?(items: readonly TnpReviewQueueItem[], candidateDoc: StudioDoc): void;
     applyRoundedInsetEdit(nodes?: StudioDoc['nodes'], sourceWidth?: number): boolean | void;
     stageFeatureCandidate(candidate: NonNullable<ReturnType<typeof preparePatternNodeCandidate>>): void };
 }
@@ -367,6 +369,32 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
           if (!refreshed) return failure;
           commit(refreshed); return;
         } catch { if (current()) return failure; return; }
+      }
+      if (!reply.ok && editNode < doc.nodes.length - 1 && !resize && owner.marker() === null && !owner.variant()) {
+        try {
+          const checked = await runTnpRematchCheck(doc, next, async prefix => {
+            const evalRes = await engine.evaluate(prefix, nextRevision());
+            return evalRes?.ok ? evalRes : null;
+          });
+          if (!current()) return;
+          if (!checked.error && checked.autoHealedCount > 0 && checked.reviewItems.length === 0) {
+            const healedReply = await engine.evaluate(checked.doc, nextRevision());
+            if (!current()) return;
+            if (healedReply?.ok && commit(checked.doc) === true) {
+              changes.onNotice?.({
+                title: `TopoKey v2 auto-healed ${checked.autoHealedCount} downstream reference${checked.autoHealedCount === 1 ? '' : 's'}`,
+                hint: 'Upstream edit preserved downstream topology cleanly.',
+                detail: '',
+                documentSource: { doc: owner.document() },
+              });
+              return;
+            }
+          } else if (checked.reviewItems.length > 0) {
+            changes.onTnpReviewItems?.(checked.reviewItems, checked.doc);
+          }
+        } catch {
+          // Fall through to standard feature failure notice.
+        }
       }
       const insetFailure = reply.revision === request ? linkedInsetHistoryFailure(reply.error, doc.nodes, next.nodes, editNode) : undefined;
       if (insetFailure) return insetFailure;

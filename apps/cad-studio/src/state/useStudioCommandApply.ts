@@ -13,6 +13,7 @@ import { commandApplyReadiness, type createCommandApplyQueue } from './commandAp
 import type { useCommandPreview } from './useCommandPreview';
 import type { ValueStore } from './valueStore';
 import { buildCommandDocWithInlineBindings } from './commandExprBindings';
+import { buildStudioCommandDoc, type StudioDirectInverseState } from '../app/directEditInverseBridge';
 
 interface StudioCommandApplyOptions {
   command: {
@@ -34,6 +35,7 @@ interface StudioCommandApplyOptions {
     massReady: boolean;
     canChangeDocument(): boolean;
     commitApply(commandId: string, next: StudioDoc): boolean;
+    onDirectInverseApplied?(inverse: StudioDirectInverseState, prevDoc: StudioDoc): void;
     stageFeatureCandidate(candidate: { next: StudioDoc; input: StudioDoc; failureTitle: string; roundedInset: 'create' }): void;
   };
   view: {
@@ -61,7 +63,7 @@ interface StudioCommandApplyOptions {
 export function useStudioCommandApply({ command, model, view, draft }: StudioCommandApplyOptions) {
   const { activeStore, activeCommand, commandApply, bearingRootCurrent, commandDoc } = command;
   const { doc, evaluated, docNow, evaluatedRef, acceptanceScope, markerNow, fresh, busy, massReady,
-    canChangeDocument, commitApply, stageFeatureCandidate } = model;
+    canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate } = model;
   const { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection,
     setDirectSel, setSketch, setToast, holeCloseFocus } = view;
   const { fontUpload, hudValues, setRestart } = draft;
@@ -91,7 +93,10 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
     if (readiness.kind === 'source-changed') { setToast({ title: 'Source changed', hint: readiness.hint, detail: '' }); return; }
     const independentPreview = readiness.preview;
     // Keep the accepted preview visible while the committed document evaluates.
-    let next = independentPreview?.doc ?? active.cmd.build(active.ctx, active.values);
+    const built = independentPreview?.doc
+      ? { doc: independentPreview.doc, inverse: null }
+      : buildStudioCommandDoc(active);
+    let next = built.doc;
     const withBindings = buildCommandDocWithInlineBindings(active, next);
     if (!withBindings.ok) {
       setToast({ title: 'Invalid parameter expression', hint: withBindings.error, detail: '' });
@@ -111,6 +116,7 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       return;
     }
     if (!commitApply(active.cmd.id, next)) return;
+    if (built.inverse) onDirectInverseApplied?.(built.inverse, doc);
     const clearSelection = shouldClearSelectionAfterApply(active.cmd.id);
     if (clearSelection) setSelection(emptySel);
     if (active.cmd.id === 'thicken' || active.cmd.id === 'sew') setDirectSel([]);

@@ -24,6 +24,7 @@ import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient } from '../engine/client';
 import { pointerHeldOutsideHud } from './heldPreview';
 import type { ValueStore } from './valueStore';
+import { buildStudioCommandDoc } from '../app/directEditInverseBridge';
 interface CommandPreviewOptions {
   command: { activeStore: ValueStore<Active | null>; bearingRootCurrent: boolean };
   /** `wholeMs`: the last whole-document evaluation's time, the cost of a whole-part preview until one of this document is measured. */
@@ -164,7 +165,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         if (!live || !historyHandleIsCurrent(active) || (independent && !ownsJoin())) return;
         const buildContext = joinReceipt ? { ...ctx, extrudeJoin: joinReceipt.evidence } : ctx;
         let candidate: StudioDoc;
-        try { candidate = cmd.build!(buildContext, values); } catch (e) {
+        try { candidate = buildStudioCommandDoc(active, buildContext, values).doc; } catch (e) {
           const current = activeStore.get();
           if (live && current?.cmd === cmd && current.values === values) {
             previewFor.current = null;
