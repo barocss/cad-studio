@@ -81,6 +81,11 @@ import {
   type RoomCollaborator,
   type SpatialReviewPin,
 } from '../../collab/spatialReviewPins';
+import {
+  loadQuadViewportState,
+  saveQuadViewportState,
+  type QuadViewportState,
+} from '../../viewport/quadViewportLayout';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
@@ -105,6 +110,7 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
+const QuadViewportOverlay = lazy(() => import('../../ui/QuadViewportOverlay').then(m => ({ default: m.QuadViewportOverlay })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -342,6 +348,17 @@ export function StudioStageOverlays({
     setIsolatedBodyKeys([...state.isolatedBodyKeys]);
     setActiveDisplayStateId(state.id);
   }, [bodies, commit, doc, setIsolatedBodyKeys]);
+
+  const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
+    loadQuadViewportState(docStorageKey),
+  );
+  useEffect(() => {
+    setQuadViewportState(loadQuadViewportState(docStorageKey));
+  }, [docStorageKey]);
+  const handleQuadViewportChange = useCallback((next: QuadViewportState) => {
+    setQuadViewportState(next);
+    saveQuadViewportState(docStorageKey, next);
+  }, [docStorageKey]);
 
   const handleDeleteDisplayState = useCallback((id: string) => {
     setDisplayStates((prev) => {
@@ -1441,6 +1458,16 @@ export function StudioStageOverlays({
             onTogglePinStatus={handleToggleReviewPinStatus}
             onDeletePin={handleDeleteReviewPin}
             onJumpToPinCamera={handleJumpToPinCamera}
+          />
+        </Suspense>
+      )}
+      {!sketch && !drawing && !rendering && (
+        <Suspense fallback={null}>
+          <QuadViewportOverlay
+            state={quadViewportState}
+            geometryBufferCount={bodies.length}
+            viewBackend={viewBackend}
+            onChangeState={handleQuadViewportChange}
           />
         </Suspense>
       )}
