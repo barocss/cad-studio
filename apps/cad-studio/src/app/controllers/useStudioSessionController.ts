@@ -23,7 +23,7 @@ import {
   type PcbStepManifest,
 } from '@barocss/cad-model/assembly';
 import { usePcbRevisionController } from './usePcbRevisionController';
-import { commands, patchValues, selectedBodies, subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
+import { carrySelection, commands, patchValues, refOf, selectedBodies, subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import { explodeTextNodeInDoc } from '@barocss/cad-model/app';
 import { isRefusal } from '@barocss/cad-model/engine';
 import { bodyName, lookOf } from '@barocss/cad-model/app';
@@ -58,7 +58,7 @@ import { withInspectionViews } from '@barocss/cad-model/engine';
 import { withParameters, type ParameterReader, type ParameterUsageReport } from '@barocss/cad-model/engine';
 import { evaluateDrivenDimensionsFromBodies, type ParameterUsage } from '@barocss/cad-model/engine';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { contentKey } from '@barocss/cad-model/engine/evalMemo';
+import { contentKey, evaluationKey } from '@barocss/cad-model/engine/evalMemo';
 import type { BodyResult, ProjectedCurveResult } from '@barocss/cad-model/engine';
 import { nextSerial } from '@barocss/cad-model/doc';
 import { defaultRender, type RenderSettings } from '@barocss/cad-model/engine/render';
@@ -666,7 +666,11 @@ export function useStudioSessionController() {
       setToast,
     },
   });
-  const fresh = bodiesFor === evaluated;
+  const evaluatedKey = useMemo(() => {
+    try { return evaluationKey(evaluated); } catch { return ''; }
+  }, [evaluated]);
+  const hasReadyHandoff = !variants.showing && marker === null && evaluatedKey !== '' && evaluationEvidence.matchesHandoff(doc, evaluatedKey);
+  const fresh = bodiesFor === evaluated || hasReadyHandoff;
   const modelUnavailable = !fresh && !busy;
   const sectionExclusionControls = useSectionExclusion(doc, section, {
     selected: instanceSel, ready: fresh && !busy, onNotice: setToast,
@@ -3397,17 +3401,25 @@ export function useStudioSessionController() {
       const targetDoc = built.nextDoc;
       const targetSweepIndex = built.sweepIndex;
       const expectedGen = sketchGeneration.current;
-      void engine.evaluate(targetDoc, revision.current++).then(reply => {
+      const evalRev = revision.current++;
+      void engine.evaluate(targetDoc, evalRev).then(reply => {
         if (!reply || docNow.current !== currentDoc || sketchGeneration.current !== expectedGen) return;
         if (!reply.ok) {
           setToast(reply.error);
           return;
         }
-        if (!commit(targetDoc, true, true, true)) return;
+        if (!commit(targetDoc, true, false, true)) return;
+        const installed = docNow.current;
+        const installedKey = evaluationKey(prefixDoc(installed, installed.nodes.length));
+        evaluationEvidence.accept(evalRev, installed, installedKey, reply);
+        setBodies(reply.bodies);
+        setProjectedCurves(reply.projectedCurves ?? []);
+        claimBodies.current = false;
         setEmbeddedSweepSession(null);
         setSketch(null);
-        setSelection(emptySel);
-        setEditNode(targetSweepIndex);
+        const createdBodyIdx = reply.bodies.findIndex(b => refOf(b).node === targetSweepIndex);
+        setSelection(createdBodyIdx >= 0 ? { faces: [], edges: [], bodies: [createdBodyIdx] } : emptySel);
+        setEditNode(null);
         setToast({
           title: session.kind === 'create' ? '3D Sweep created' : '3D Sweep rebuilt from path',
           hint: 'Edit the path or section anytime to parametrically rebuild.',
@@ -3423,7 +3435,7 @@ export function useStudioSessionController() {
       });
       return true;
     },
-    [commit, docNow, engine, openEmbeddedSweepPathEditor, revision, setEditNode, setSelection, setSketch, setToast, sketchGeneration],
+    [claimBodies, commit, docNow, engine, evaluationEvidence, openEmbeddedSweepPathEditor, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setSketch, setToast, sketchGeneration],
   );
   finishEmbeddedSweepRef.current = commitEmbeddedSweepFromSketch;
 
@@ -3502,20 +3514,34 @@ export function useStudioSessionController() {
         setToast({ title: 'Cannot update sweep properties', hint: res.reason, detail: '' });
         return false;
       }
+      const evalRev = revision.current++;
       // Pre-evaluate candidate before committing so unsupported law/curvature never wipes BODIES to 0 (#153)
-      void engine.evaluate(res.nextDoc, revision.current++).then(reply => {
+      // AND reuse the pre-evaluated bodies via atomic handoff with whole = false & preserved inspector surface (#157)!
+      void engine.evaluate(res.nextDoc, evalRev).then(reply => {
         if (!reply || docNow.current !== currentDoc) return;
         if (!reply.ok) {
           setToast(reply.error);
           return;
         }
-        if (!commit(res.nextDoc, true, true, true)) return;
-        setEditNode(sweepIndex);
+        const wasEditingSweep = editNodeNow.current === sweepIndex;
+        const prevBodies = bodiesRef.current;
+        if (!commit(res.nextDoc, true, false, true)) return;
+        if (wasEditingSweep) setEditNode(sweepIndex);
+        const installed = docNow.current;
+        const installedKey = evaluationKey(prefixDoc(installed, installed.nodes.length));
+        evaluationEvidence.accept(evalRev, installed, installedKey, reply);
+        setBodies(reply.bodies);
+        setProjectedCurves(reply.projectedCurves ?? []);
+        claimBodies.current = false;
+        setSelection(sel => {
+          const carried = carrySelection(sel, prevBodies, reply.bodies);
+          return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
+        });
         setToast({ title: 'Sweep properties updated', hint: '', detail: '' });
       });
       return true;
     },
-    [canChangeDocument, commit, docNow, engine, revision, setEditNode, setToast],
+    [bodiesRef, canChangeDocument, claimBodies, commit, docNow, editNodeNow, engine, evaluationEvidence, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setToast],
   );
 
   const detachOpenPathSweep = useCallback(
@@ -3526,8 +3552,9 @@ export function useStudioSessionController() {
         setToast({ title: 'Cannot detach sweep path', hint: res.reason, detail: '' });
         return false;
       }
-      if (!commit(res.nextDoc, true, true, true)) return false;
-      setEditNode(sweepIndex);
+      const wasEditingSweep = editNodeNow.current === sweepIndex;
+      if (!commit(res.nextDoc, true, false, true)) return false;
+      if (wasEditingSweep) setEditNode(sweepIndex);
       setToast({
         title: 'Detached into independent path',
         hint: 'This Sweep now owns its path directly without affecting the original sketch.',
@@ -3535,7 +3562,7 @@ export function useStudioSessionController() {
       });
       return true;
     },
-    [canChangeDocument, commit, docNow, setEditNode, setToast],
+    [canChangeDocument, commit, docNow, editNodeNow, setEditNode, setToast],
   );
 
   useEffect(() => {

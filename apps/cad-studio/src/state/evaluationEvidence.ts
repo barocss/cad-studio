@@ -26,6 +26,10 @@ export function createEvaluationEvidence() {
       handoff = { target, key, result };
       if (mass?.request === request) mass.target = target;
     },
+    peekHandoff() { return handoff; },
+    matchesHandoff(target: StudioDoc, key: string) {
+      return Boolean(handoff && handoff.target === target && handoff.key === key);
+    },
     takeHandoff() { const next = handoff; handoff = null; return next; },
     clearHandoff() { handoff = null; },
     discardUninstalled(request?: number) {

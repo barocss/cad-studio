@@ -136,6 +136,35 @@ export function useStudioModelEvaluation({ model, owner, work, params, worker, e
       setToast({ title: edit.failureTitle ?? (edit.kind === 'direct' ? 'Direct geometry not changed' : 'Parameters not changed'), hint, detail,
         ...(!edit.kind && !edit.roundedInset ? { documentSource: { doc: edit.base } } : {}) });
     };
+    // Issue #157: When an exact pre-evaluated handoff is already staged for this committed document,
+    // install it synchronously without flashing `busy = true` or running a redundant worker evaluation.
+    if (!edit && variantShown === false && marker === null) {
+      const readyKey = evaluationKey(input);
+      const readyHandoff = evaluationEvidence.peekHandoff();
+      if (readyHandoff && readyHandoff.target === docNow.current && readyHandoff.key === readyKey) {
+        evaluationEvidence.takeHandoff();
+        const result = readyHandoff.result;
+        const prev = readBodies();
+        setBusy(false); onProgress?.(null); reportDuration(result.wallTime * 1000);
+        rebuildStore.set({ doc: evaluated, result });
+        evaluationEvidence.remember(readyKey, result);
+        setBodies(result.bodies); setProjectedCurves?.(result.projectedCurves ?? []); setBodiesFor(evaluated); claimBodies.current = false;
+        evaluationEvidence.markInstalled(result, docNow.current, evaluated);
+        if (chatSelection.current) {
+          setSelection(resolveNames(result.bodies, chatSelection.current).selection);
+          chatSelection.current = null;
+        } else if (prev !== result.bodies) {
+          setSelection(sel => {
+            const carried = carrySelection(sel, prev, result.bodies);
+            return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
+          });
+        }
+        repeatCommand();
+        workOwnership.current = finishWork(workOwnership.current, work.token);
+        workFinished();
+        return;
+      }
+    }
     setBusy(true); onProgress?.(null);
     if (!edit && variantShown === false && marker === null) {
       const instantBodies = consumeInstantOpenBodies(evaluated);
