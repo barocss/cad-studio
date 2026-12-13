@@ -1,7 +1,7 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { selectedFaceGeometry } from './selectedFaceGeometry';
 import { bodyTopologyLabel, nativeBoundaryLabel } from './bodyTopologyLabel';
-import { useId, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { memo, useId, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   assessDocumentPrintFacePlacement,
@@ -125,7 +125,7 @@ function describePrintFaceStatus(
 }
 
 /** Properties of the accepted selection; document adoption and feature editing stay in App. */
-export function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, children }: SelectionInspectorProps) {
+export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, children }: SelectionInspectorProps) {
   const faceScopeId = useId();
   const { doc, evaluated, bodies, fresh, busy, massReady } = model;
   const printPending = !fresh || busy;
@@ -627,4 +627,4 @@ export function SelectionInspector({ model, selection, materialSettings, display
         })()}
         {children}
       </aside>;
-}
+});

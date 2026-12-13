@@ -844,6 +844,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     return Number.isFinite(x) && Number.isFinite(y) ? [x, y] as const : null;
   }, []);
 
+  const lastOrbitOverlayBump = useRef(0);
   const request = () => {
     if (frame.current) return;
     frame.current = requestAnimationFrame(() => {
@@ -873,7 +874,24 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         const c = camera.current;
         p.onInspectionCamera({ target: [...c.target] as Vec3, distance: c.distance, yaw: c.yaw, pitch: c.pitch, fovY: c.fovY, ortho: c.ortho });
       }
-      bumpTicker(ticker);
+      // During pure 3D camera Orbit/Pan/Zoom (no active sketch/gizmo/tool), keep WebGPU rendering at full
+      // native rAF while throttling React SVG overlay reconciliation (triad + ViewCube) to ~30Hz (#168).
+      const dragMode = drag.current.mode;
+      const pureCameraMove =
+        (dragMode === 'orbit' || dragMode === 'pan' || dragMode === 'zoom') &&
+        !p.sketch &&
+        !p.tool &&
+        !p.handles?.length;
+      if (pureCameraMove) {
+        const now = performance.now();
+        if (now - lastOrbitOverlayBump.current >= 32) {
+          lastOrbitOverlayBump.current = now;
+          bumpTicker(ticker);
+        }
+      } else {
+        lastOrbitOverlayBump.current = 0;
+        bumpTicker(ticker);
+      }
     });
   };
   requestRef.current = request;
@@ -1981,7 +1999,16 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     // The gizmo and feature handles, and while one is dragged what the drag means.
     if (props.gizmo || props.handles?.length) {
       const g = drag.current.mode === 'gizmo' ? drag.current : null, hit = g?.hit;
-      const readout = !g || !hit ? null : { at: [g.x, g.y] as [number, number], text: hit.kind === 'handle' ? (props.handles?.[hit.index] ? `${props.handles[hit.index].label} ${props.handles[hit.index].format(g.value ?? g.start ?? 0)}${props.handles[hit.index].plane ? ', ' + props.handles[hit.index].format(g.value2 ?? g.start2 ?? 0) : ''}` : '')
+      const readout = !g || !hit ? null : { at: [g.x, g.y] as [number, number], text: hit.kind === 'handle' ? (props.handles?.[hit.index] ? (() => {
+        const hd = props.handles![hit.index];
+        // Sync live drag readout pill with exact clamped Dock/preview value (`hd.value`), while preserving signed negative-flip labels (`Cut X mm`) (#168).
+        const rawVal = g.value ?? g.start ?? 0;
+        const shownVal =
+          hd.editing && Number.isFinite(hd.value) && !(rawVal < 0 && hd.value > 0)
+            ? hd.value
+            : rawVal;
+        return `${hd.label} ${hd.format(shownVal)}${hd.plane ? ', ' + hd.format(g.value2 ?? g.start2 ?? 0) : ''}`;
+      })() : '')
         : hit.kind === 'move' ? `Δ${'XYZ'[hit.axis]} ${fmtLen(g.delta?.[hit.axis] ?? 0)} mm`
         : hit.kind === 'move-along' ? `Δ${g.gizmo?.moveAlong?.label ?? ''} ${fmtLen(g.value ?? 0)} mm`
         : hit.kind === 'turn-along' ? `${g.gizmo?.turnAlong?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
@@ -2052,10 +2079,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       }
     }
     const isQuadSplit = Boolean(props.quadViewport && props.quadViewport.state.mode !== '1-up' && !sk && !props.render);
-    // Axis triad, bottom-left, clear of the history bar and bottom-left status readout.
+    // Axis triad, bottom-left, cleanly offset above the history bar, coordinate readout, and bottom-left status bar (#168).
     // Hidden in Render workspace and Split Quad mode so views stay unobstructed.
     const basis = cam.basis();
-    const { right, up } = basis; const tx = 36, ty = h - 104;
+    const { right, up } = basis; const tx = 40, ty = h - 148;
     if (!propsRef.current.render && !isQuadSplit) {
       ['#e5534b', '#57b26b', '#4f8ff7'].forEach((color, k) => {
         const a: Vec3 = [0, 0, 0]; a[k] = 1;
@@ -2148,6 +2175,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           }}
           unproject={(clientX, clientY) => input.sketchPointFromClient({ clientX, clientY }, sk.plane)}
           onWheelPassthrough={event => input.canvasHandlers.onWheel(event as unknown as React.WheelEvent<HTMLCanvasElement>)}
+          onPointerPassthrough={{
+            onPointerDown: event => input.canvasHandlers.onPointerDown(event as unknown as React.PointerEvent<HTMLCanvasElement>),
+            onPointerMove: event => input.canvasHandlers.onPointerMove(event as unknown as React.PointerEvent<HTMLCanvasElement>),
+            onPointerUp: event => input.canvasHandlers.onPointerUp(event as unknown as React.PointerEvent<HTMLCanvasElement>),
+          }}
         />
       </Suspense>
     ) : null;

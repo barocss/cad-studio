@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type RefObject } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { modelHash } from '@barocss/cad-model/chat';
+import { modelHash } from './modelHash';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
 import type { Lanes } from '../engine/lanes';
 import { hasVisibleEditDiffGeometry } from './editChangeDiffHelpers';

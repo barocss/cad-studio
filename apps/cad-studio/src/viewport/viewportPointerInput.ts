@@ -1410,7 +1410,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (trimStroke.interceptDown(e.pointerId)) { sketchDraft.current.trim = null; request(); return; }
     if (drag.current.mode === 'gizmo') return;
     if (pointPress.current || held.splineArm || held.mode === 'spline') return;
-    canvas.current!.setPointerCapture(e.pointerId);
+    try { canvas.current?.setPointerCapture(e.pointerId); } catch { /* synthetic or cross-target pointer event */ }
     const { x, y, w, h } = local(e);
     const navPrefs = propsRef.current.navigationPreferences ?? DEFAULT_NAVIGATION_PREFERENCES;
     const spaceHeld = Boolean(propsRef.current.spacePan?.heldRef.current && navPrefs.spaceToPan);

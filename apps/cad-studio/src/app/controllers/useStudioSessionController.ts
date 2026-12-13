@@ -156,11 +156,10 @@ import { withPrintPreviewSettings, type PrintPreviewPatch } from '../../viewport
 import { sceneSelection } from '../../viewport/sceneSelection';
 import { sewPreviewDirect } from '../../viewport/sewPreviewDirect';
 import { useAnalysisMaps } from '../../viewport/useAnalysisMaps';
-import { solveStudioSimulation, type StudioSimulationOutcome } from '../../viewport/simulationFea';
-import {
-  buildDigitalTwinReplaySession,
-  buildDigitalTwinThermalScalarMap,
-} from '../../viewport/simulationDigitalTwin';
+import type { StudioSimulationOutcome } from '../../viewport/simulationFea';
+import type { buildDigitalTwinReplaySession } from '../../viewport/simulationDigitalTwin';
+import type { ScalarMap } from '../../viewport/scalarMaps';
+type DigitalTwinReplaySession = ReturnType<typeof buildDigitalTwinReplaySession>;
 import type { SimulationStudyDoc } from '@barocss/cad-model/doc';
 import { useModelAppearance } from '../../viewport/useModelAppearance';
 import { useOwnedScalarHoverStore } from '../../viewport/useOwnedScalarHoverStore';
@@ -465,7 +464,7 @@ export function useStudioSessionController() {
       if (!canChangeDocument()) return false;
       discardRouteRef.current();
       routeAcceptedHandoff.current = { doc: candidate, identity: ready.identity, evaluatedIdentity: ready.evaluatedIdentity, revision: ready.result.revision, result: ready.result };
-      return commit(candidate, false, true);
+      return commit(candidate, false, false);
     },
   });
   const { routePanelOpen, setRoutePanelOpen, routeCreate, setRouteCreate, routeMove, routeSelected, routePhase, setRoutePhase, routeError, routeViewDoc, routeVisualDoc, routePreviewBodies,
@@ -2280,26 +2279,41 @@ export function useStudioSessionController() {
       setSimulationOutcome({ ok: false, message: 'Configure at least one Fixed Support and Force Load first.' });
       return;
     }
-    const result = solveStudioSimulation(shownBodies, study);
-    setSimulationOutcome(result);
-    if (result.ok) setSimulationOverlayEnabled(true);
+    void import('../../viewport/simulationFea').then(({ solveStudioSimulation }) => {
+      const result = solveStudioSimulation(shownBodies, study);
+      setSimulationOutcome(result);
+      if (result.ok) setSimulationOverlayEnabled(true);
+    });
   }, [docNow, shownBodies]);
   const clearSimulationResults = useCallback(() => {
     setSimulationOutcome(null);
   }, []);
 
-  const digitalTwinSession = useMemo(
-    () => (workspace === 'Simulate' && simulationMode === 'twin'
-      ? buildDigitalTwinReplaySession(shownBodies, doc.simulation?.telemetryBindings ?? [])
-      : null),
-    [workspace, simulationMode, shownBodies, doc.simulation?.telemetryBindings],
-  );
-  const digitalTwinScalarMaps = useMemo(
-    () => (digitalTwinSession && simulationOverlayEnabled
-      ? [buildDigitalTwinThermalScalarMap(digitalTwinSession, twinReplayIndex)]
-      : null),
-    [digitalTwinSession, simulationOverlayEnabled, twinReplayIndex],
-  );
+  const [digitalTwinSession, setDigitalTwinSession] = useState<DigitalTwinReplaySession | null>(null);
+  const [digitalTwinScalarMaps, setDigitalTwinScalarMaps] = useState<ScalarMap[] | null>(null);
+  useEffect(() => {
+    if (workspace !== 'Simulate' || simulationMode !== 'twin') {
+      setDigitalTwinSession(null);
+      setDigitalTwinScalarMaps(null);
+      return;
+    }
+    let cancelled = false;
+    void import('../../viewport/simulationDigitalTwin').then(
+      ({ buildDigitalTwinReplaySession, buildDigitalTwinThermalScalarMap }) => {
+        if (cancelled) return;
+        const session = buildDigitalTwinReplaySession(shownBodies, doc.simulation?.telemetryBindings ?? []);
+        setDigitalTwinSession(session);
+        setDigitalTwinScalarMaps(
+          session && simulationOverlayEnabled
+            ? [buildDigitalTwinThermalScalarMap(session, twinReplayIndex)]
+            : null,
+        );
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace, simulationMode, shownBodies, doc.simulation?.telemetryBindings, simulationOverlayEnabled, twinReplayIndex]);
 
   const feaMapActive = workspace === 'Simulate' && simulationMode === 'fea' && simulationOverlayEnabled && !!simulationOutcome?.ok && !rendering && !drawing && !sketch;
   const twinMapActive = workspace === 'Simulate' && simulationMode === 'twin' && simulationOverlayEnabled && !!digitalTwinScalarMaps?.length && !rendering && !drawing && !sketch;
@@ -2808,7 +2822,7 @@ export function useStudioSessionController() {
     model: { doc, bodies, fresh, refShown }, editing: { rendering, drawing, sketch, active, previewBodies, ghost, assembly, cageEd, skel, bodyDrag },
     display: { viewAnalysis, scalarMaps, mouldShown, directShown, section }, print: { printEnabled, printing }, cam: { camEnabled, camOptions, setCamOptions },
   });
-  const { pmiReason, pmiSheet, pmiItems, pmiSelected, pickAnnotation } = usePmiPreview({
+  const { pmiReason, pmiActive, pmiDoc, pmiSheet, setPmiSheet, pmiItems, pmiSelected, pickAnnotation } = usePmiPreview({
     model: { doc, evaluated, bodies, engine, fileName, generation: docGeneration },
     editing: { rendering, drawing, sketch, active, cageEd, skel }, settings: { printEnabled, camEnabled, pmiEnabled },
     selection: { setInstanceSel, setDirectSel, setSelection },
@@ -4199,7 +4213,7 @@ export function useStudioSessionController() {
     printEnabled, printing, printOptions, printReason, printWarnings, printScopeHint, printState, printDisplay,
     applyPrintFace, applyPrintFaceSelection, resetBodyPrintFace, printFaceControls, printPlacement, printPrinterControls, customPrinters,
     camEnabled, camReason, camState, camDisplay, patchCam,
-    pmiReason, pmiSheet, pmiItems, pmiSelected, pickAnnotation,
+    pmiReason, pmiActive, pmiDoc, pmiSheet, setPmiSheet, pmiItems, pmiSelected, pickAnnotation,
     modelWheelZoom, quickMeasurement, navigationPreferences, mouseGesturePreferences, repeatShortcutPref, keymapPreferences,
     navPrefsOpen, setNavPrefsOpen, navPrefsTab, setNavPrefsTab, openPreferencesDialog, spacePanActive,
     spacePanProps,

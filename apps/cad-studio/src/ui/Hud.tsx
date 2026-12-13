@@ -23,7 +23,7 @@ import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';
 import type { PlaceOnFaceHudActions } from '../app/usePlaceOnFaceController';
-import { useEffect, useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { DimensionUnitKind } from '@barocss/cad-model/engine';
 import {
@@ -106,7 +106,7 @@ interface Props {
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions shadcn's Input, NativeSelect and Button, at the HUD's 26 px in the studio's mono type.) */
-export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, contactStop }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, contactStop }: Props) {
   const t = useStudioT();
   const active = useStoreValue(store);
   // (Steady through a viewport handle drag: each move's brief 'busy' keeps showing the last answer, see holdHudPreview.)
@@ -560,7 +560,7 @@ export function Hud({ filletEndpoints, extraParameters, store, onChange, onExpre
       </div>
     </div>
   );
-}
+});
 
 interface HudExprInputProps {
   inputRef?: (el: HTMLInputElement | HTMLSelectElement | null) => void;

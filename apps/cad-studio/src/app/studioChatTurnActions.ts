@@ -62,7 +62,7 @@ export function createStudioChatTurnActions({ doc, bodies, fileName, setFileName
           if (why) notice({ title: 'Chat turn left the document unchanged', hint: why, detail: '' });
           return;
         }
-        if (!commit(next, true, true)) return;
+        if (!commit(next, true, false)) return;
         maybeUpdateTitle(next);
         rememberSelection(selected ?? null);
         const count = merged.applied.length + merged.deferred.length;

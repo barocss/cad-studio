@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { commands, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { Button } from '@/components/ui/button';
@@ -1392,7 +1392,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
+export const ModelTools = memo(function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);
@@ -1628,7 +1628,7 @@ export function ModelTools({ workspace = 'Design', initialDomain, sketch, setSke
       </div>
     </SketchScrollablePalette>
   );
-}
+});
 
 function SketchScrollablePalette({ children }: { children: ReactNode }) {
   const rowRef = useRef<HTMLDivElement | null>(null);

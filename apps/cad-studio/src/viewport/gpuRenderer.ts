@@ -10,7 +10,6 @@ import { createViewportRecovery, type ViewportRecoveryNotice } from './viewportR
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
 import { ACCENT, BODY_HOVER_MIX, BODY_SELECTION_MIX, EDGE_OPACITY, FADED, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, ISOLATION_WIREFRAME_EDGE_OPACITY, PICKED_EDGE_WIDTH, SELECT_MIX, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
 import { clipBox, createViewer, invert, multiply, rotation, studioEnvironment, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
-import { MATCAP_SURFACE_SHADERS, TECHNICAL_GOOCH_SURFACE_SHADER, selectPartIsoHatch } from '@barocss/gpu';
 import { analysisKeyOf, overhang, surfaceAnalysisOptionsOf, type Analysis } from './analysis';
 import { BASE } from '@barocss/cad-model/assembly/mates';
 import { faceRuns, paintFaces, type FaceRuns, type Painted } from './facePaint';
@@ -27,7 +26,28 @@ import type { CamDisplay } from './camDisplay';
 import { CamOverlayGeometry } from './camOverlayGeometry';
 import { overlayTriangles, type OverlayDrawing } from './overlayDrawing';
 
-import { materialShader, showScene, type MaterialShaderResult, type SceneView } from '@barocss/gpu';
+import type { MaterialShaderResult, SceneView } from '@barocss/gpu';
+
+type GpuComputeExtras = Pick<
+  typeof import('@barocss/gpu'),
+  'MATCAP_SURFACE_SHADERS' | 'TECHNICAL_GOOCH_SURFACE_SHADER' | 'selectPartIsoHatch' | 'materialShader' | 'showScene'
+>;
+let gpuComputeExtrasCache: GpuComputeExtras | null = null;
+let gpuComputeExtrasPromise: Promise<GpuComputeExtras> | null = null;
+
+function requestGpuComputeExtras(onReady?: () => void): GpuComputeExtras | null {
+  if (gpuComputeExtrasCache) return gpuComputeExtrasCache;
+  if (!gpuComputeExtrasPromise) {
+    gpuComputeExtrasPromise = import('@barocss/gpu').then(mod => {
+      gpuComputeExtrasCache = mod;
+      return mod;
+    });
+  }
+  if (onReady) {
+    void gpuComputeExtrasPromise.then(() => onReady());
+  }
+  return null;
+}
 import { canvasWorldQuad, getBlob } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { PointCloudBodyData } from '@barocss/cad-model/engine';
@@ -761,9 +781,10 @@ export class GpuRenderer implements ViewRenderer {
       for (let i = 0; i < b.highlights.length; i++) { const h = b.highlights[i]; h.clipped = bodies; cut.add(h); }
     }
     // (G19.3 / #1667: each surface's cap hatched with distinct per-part ISO 128 angle, pattern & spacing by turn.)
+    const extras = spacing > 0 ? requestGpuComputeExtras(() => this.onGpuExtrasReady()) : gpuComputeExtrasCache;
     let turn = 0;
     for (const b of this.bodies) {
-      const capHatch = spacing > 0 && bodies ? selectPartIsoHatch(turn, spacing) : null;
+      const capHatch = spacing > 0 && bodies && extras ? extras.selectPartIsoHatch(turn, spacing) : null;
       b.surface.cap = true; b.surface.capHatch = capHatch;
       if (b.analysisSurface) { b.analysisSurface.cap = true; b.analysisSurface.capHatch = capHatch; }
       turn++;
@@ -773,7 +794,7 @@ export class GpuRenderer implements ViewRenderer {
       for (let i = 0; i < it.surfaces.length; i++) {
         const m = it.surfaces[i];
         m.clipped = clipped; cut.add(m);
-        m.cap = clipped; m.capHatch = spacing > 0 && clipped ? selectPartIsoHatch(turn, spacing) : null; turn++;
+        m.cap = clipped; m.capHatch = spacing > 0 && clipped && extras ? extras.selectPartIsoHatch(turn, spacing) : null; turn++;
       }
       for (let i = 0; i < it.edges.length; i++) { const m = it.edges[i]; m.clipped = clipped; cut.add(m); }
       if (it.threads) { it.threads.clipped = clipped; cut.add(it.threads); }
@@ -841,8 +862,10 @@ export class GpuRenderer implements ViewRenderer {
       if (this.props.view.update(source).ok) this.props.source = source;
       return;
     }
+    const extras = requestGpuComputeExtras(() => this.onGpuExtrasReady());
+    if (!extras) return;
     try {
-      const view = showScene(this.viewer, source, { fit: false, background: false, transform: place });
+      const view = extras.showScene(this.viewer, source, { fit: false, background: false, transform: place });
       this.props?.view.dispose();
       this.props = { view, source, scale: k };
     } catch { /* A refused source: the panel shows its diagnostics. */ }
@@ -852,9 +875,27 @@ export class GpuRenderer implements ViewRenderer {
   private shaderOf(name: string | undefined) {
     const source = name ? this.settings?.materials[name] : undefined;
     if (!source) return null;
+    const extras = requestGpuComputeExtras(() => this.onGpuExtrasReady());
+    if (!extras) return null;
     let compiled = this.shaders.get(source);
-    if (!compiled) { compiled = materialShader(source); this.shaders.set(source, compiled); }
+    if (!compiled) { compiled = extras.materialShader(source); this.shaders.set(source, compiled); }
     return compiled.ok ? compiled.shader : null;
+  }
+
+  private gpuExtrasScheduled = false;
+  private onGpuExtrasReady(): void {
+    if (this.disposed || this.gpuExtrasScheduled) return;
+    this.gpuExtrasScheduled = true;
+    queueMicrotask(() => {
+      this.gpuExtrasScheduled = false;
+      if (this.disposed) return;
+      this.applyClip();
+      this.showProps();
+      for (const b of this.bodies) b.state = '';
+      if (this.view) this.setState(this.view);
+      this.paintInstances();
+      this.viewer.render();
+    });
   }
 
   /** Face colours: the theme's base, mixed with selection/hover wash for picked bodies and stronger tint for picked faces. */
@@ -925,8 +966,10 @@ export class GpuRenderer implements ViewRenderer {
         : ghost ? Math.min(GHOST_OPACITY, lookOpacity) : lookOpacity;
       const isSheet = b.result.topology?.kind === 'sheet';
       const matCapPreset = !this.analysis ? matCapPresetOfDisplayMode(mode) : null;
-      const modeShader = !this.analysis
-        ? (mode === 'technical' ? TECHNICAL_GOOCH_SURFACE_SHADER : matCapPreset ? MATCAP_SURFACE_SHADERS[matCapPreset] : null)
+      const needsModeShader = !this.analysis && (mode === 'technical' || !!matCapPreset);
+      const extras = needsModeShader ? requestGpuComputeExtras(() => this.onGpuExtrasReady()) : gpuComputeExtrasCache;
+      const modeShader = needsModeShader && extras
+        ? (mode === 'technical' ? extras.TECHNICAL_GOOCH_SURFACE_SHADER : matCapPreset ? extras.MATCAP_SURFACE_SHADERS[matCapPreset] : null)
         : null;
       b.surface.material = hlrFill
         ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
@@ -1236,14 +1279,15 @@ export class GpuRenderer implements ViewRenderer {
       if (!distinctMap.has(key)) distinctMap.set(key, { angle: m.capHatch.angle, spacing: m.capHatch.spacing, pattern: pat });
     };
     for (const b of this.bodies) recordHatch(b.surface);
+    const extras = gpuComputeExtrasCache;
     for (const it of this.instances) {
       for (const m of it.surfaces) {
         recordHatch(m);
-        if (m.material.shader === TECHNICAL_GOOCH_SURFACE_SHADER
-          || m.material.shader === MATCAP_SURFACE_SHADERS['studio-clay']
-          || m.material.shader === MATCAP_SURFACE_SHADERS['brushed-steel']
-          || m.material.shader === MATCAP_SURFACE_SHADERS['ceramic-white']
-          || m.material.shader === MATCAP_SURFACE_SHADERS['anodized-aluminum']) {
+        if (extras && (m.material.shader === extras.TECHNICAL_GOOCH_SURFACE_SHADER
+          || m.material.shader === extras.MATCAP_SURFACE_SHADERS['studio-clay']
+          || m.material.shader === extras.MATCAP_SURFACE_SHADERS['brushed-steel']
+          || m.material.shader === extras.MATCAP_SURFACE_SHADERS['ceramic-white']
+          || m.material.shader === extras.MATCAP_SURFACE_SHADERS['anodized-aluminum'])) {
           technicalInstancesActive++;
         }
       }
@@ -1926,8 +1970,10 @@ export class GpuRenderer implements ViewRenderer {
           ? Math.max(0.1, Math.min(1, lookOpacity * customOpacity))
           : ghost ? Math.min(GHOST_OPACITY, lookOpacity) : lookOpacity;
         const matCapPreset = !this.analysis ? matCapPresetOfDisplayMode(mode) : null;
-        const modeShader = !this.analysis
-          ? (mode === 'technical' ? TECHNICAL_GOOCH_SURFACE_SHADER : matCapPreset ? MATCAP_SURFACE_SHADERS[matCapPreset] : null)
+        const needsModeShader = !this.analysis && (mode === 'technical' || !!matCapPreset);
+        const extras = needsModeShader ? requestGpuComputeExtras(() => this.onGpuExtrasReady()) : gpuComputeExtrasCache;
+        const modeShader = needsModeShader && extras
+          ? (mode === 'technical' ? extras.TECHNICAL_GOOCH_SURFACE_SHADER : matCapPreset ? extras.MATCAP_SURFACE_SHADERS[matCapPreset] : null)
           : null;
         m.material = hlrFill
           ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }

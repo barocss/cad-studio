@@ -291,6 +291,24 @@ const EAGER_PRELOAD_ALLOWLIST = /^(?:assets\/)?(?:main|index|vendor-react|vendor
 // Without this, Vite runs a second isolated worker build that bundles a duplicate 7.1 MB (2.2 MB gzipped)
 // copy of `@barocss/cad` (`requirementEvidence-*.js`), doubling cold-boot JS transfer over the wire.
 const ENGINE_WORKER_ENTRY = resolve(repo, 'packages/barocss-cad-worker/src/engine.worker.ts');
+const guardVitePreloadForWorkers = (code: string): string => {
+  if (!code.includes('modulepreload')) return code;
+  let next = code;
+  if (next.includes('getElementsByTagName')) {
+    next = next.replace(
+      /if\s*\(\s*([A-Za-z_$][\w$]*)\s*&&\s*\1\.length\s*>\s*0\s*\)\s*\{\s*(let|const|var)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.getElementsByTagName\(/g,
+      'if(typeof document!=="undefined"&&$1&&$1.length>0){$2 $3=document.getElementsByTagName(',
+    );
+  }
+  if (next.includes('vite:preloadError') && next.includes('window.dispatchEvent(')) {
+    next = next.replace(
+      /window\.dispatchEvent\(/g,
+      'typeof window!=="undefined"&&window.dispatchEvent(',
+    );
+  }
+  return next;
+};
+
 const sharedEngineWorkerPlugin: Plugin = {
   name: 'cad-studio-shared-engine-worker',
   apply: 'build',
@@ -304,16 +322,17 @@ const sharedEngineWorkerPlugin: Plugin = {
     return replaced === code ? null : { code: replaced, map: null };
   },
   // Vite shares `__vitePreload` across main & `engine-worker` chunks; guard DOM `<link>` preloading
-  // so dynamic `import()` inside the Web Worker (e.g. Drawing projection) never throws `document is not defined` (#169).
+  // and `window.dispatchEvent` in `renderChunk` (so chunk content hashes always bust stale caches!)
+  // plus `generateBundle` fallback so dynamic `import()` inside the Web Worker never throws
+  // `document is not defined` (#169).
+  renderChunk(code) {
+    const next = guardVitePreloadForWorkers(code);
+    return next === code ? null : { code: next, map: null };
+  },
   generateBundle(_options, bundle) {
     for (const output of Object.values(bundle)) {
-      if (output.type !== 'chunk' || !output.code.includes('getElementsByTagName') || !output.code.includes('modulepreload')) {
-        continue;
-      }
-      output.code = output.code.replace(
-        /if\s*\(\s*([A-Za-z_$][\w$]*)\s*&&\s*\1\.length\s*>\s*0\s*\)\s*\{\s*(let|const|var)\s+([A-Za-z_$][\w$]*)\s*=\s*document\.getElementsByTagName\(/g,
-        'if(typeof document!=="undefined"&&$1&&$1.length>0){$2 $3=document.getElementsByTagName(',
-      );
+      if (output.type !== 'chunk') continue;
+      output.code = guardVitePreloadForWorkers(output.code);
     }
   },
 };
