@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { readStudioDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { ensureNodePluginsLoaded, findMissingPluginNodes, readStudioDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   buildPublicReviewShareUrl,
   CloudApiError,
@@ -202,6 +202,10 @@ export function CloudWorkspaceSection({ doc, onOpen, suggestedName }: CloudWorks
       const parsed = readStudioDoc(JSON.stringify(loaded.document));
       if ('error' in parsed) {
         throw new Error(`Invalid .bcad cloud document: ${parsed.error}`);
+      }
+      if (findMissingPluginNodes(parsed.doc).length > 0) {
+        const { resolveStudioPluginNode } = await import('../plugins/studioPluginHostV3');
+        await ensureNodePluginsLoaded(parsed.doc, resolveStudioPluginNode);
       }
       onOpen(parsed.doc);
       setActiveProject(loaded.project);

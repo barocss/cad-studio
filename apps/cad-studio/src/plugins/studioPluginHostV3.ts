@@ -23,7 +23,16 @@ import {
   type ShadowDiffReport,
   type ShadowRunOutcome,
 } from '@barocss/cad/plugin';
-import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { cadPartsPluginV3 } from '@barocss/cad-parts';
+import { cadSheetPluginV3 } from '@barocss/cad-sheet';
+import { cadFramesPluginV3 } from '@barocss/cad-frames';
+import {
+  starterDoc,
+  type PluginNodeResolver,
+  type PluginNodeResolverRequest,
+  type PluginNodeResolverResult,
+  type StudioDoc,
+} from '@barocss/cad-model/doc';
 import { snapshotOf } from '@barocss/cad-model/engine';
 import type { VerificationLabId } from '../ui/verificationLabsSearchModel';
 
@@ -368,6 +377,33 @@ export const STUDIO_KERNEL_SHADOW_OPS_PLUGIN_V3: Readonly<CadPluginV3> = defineC
   },
 });
 
+/**
+ * Official BaroCSS `CadPluginV3` domain packs (`channel: 'stable'`) shipped with `@barocss/*` v0.5.4 (#3585 K5):
+ *   - `@barocss/cad-parts` (`com.barocss.cad-parts`, 39 nodes, 5 actions)
+ *   - `@barocss/cad-sheet` (`com.barocss.cad-sheet`, 26 nodes, 6 actions)
+ *   - `@barocss/cad-frames` (`com.barocss.cad-frames`, 11 nodes, 6 actions)
+ */
+export const OFFICIAL_DOMAIN_PLUGINS_V3: readonly CadPluginV3[] = Object.freeze([
+  cadPartsPluginV3,
+  cadSheetPluginV3,
+  cadFramesPluginV3,
+]);
+
+const OFFICIAL_DOMAIN_PLUGIN_ALIASES: Readonly<Record<string, CadPluginV3>> = Object.freeze({
+  parts: cadPartsPluginV3,
+  'cad-parts': cadPartsPluginV3,
+  '@barocss/cad-parts': cadPartsPluginV3,
+  'com.barocss.cad-parts': cadPartsPluginV3,
+  sheet: cadSheetPluginV3,
+  'cad-sheet': cadSheetPluginV3,
+  '@barocss/cad-sheet': cadSheetPluginV3,
+  'com.barocss.cad-sheet': cadSheetPluginV3,
+  frames: cadFramesPluginV3,
+  'cad-frames': cadFramesPluginV3,
+  '@barocss/cad-frames': cadFramesPluginV3,
+  'com.barocss.cad-frames': cadFramesPluginV3,
+});
+
 export const studioPluginHostV3 = new CadPluginHostV3({
   enabledChannels: readPersistedChannels(),
   shadowMode: readPersistedShadowMode(),
@@ -375,6 +411,51 @@ export const studioPluginHostV3 = new CadPluginHostV3({
 
 studioPluginHostV3.register(STUDIO_VERIFICATION_LABS_PLUGIN_V3);
 studioPluginHostV3.register(STUDIO_KERNEL_SHADOW_OPS_PLUGIN_V3);
+for (const domainPlugin of OFFICIAL_DOMAIN_PLUGINS_V3) {
+  studioPluginHostV3.register(domainPlugin);
+}
+
+/**
+ * `.bcad` Plugin Node Resolver (`#3583` K4) wired into `ensureNodePluginsLoaded(doc, resolveStudioPluginNode)`:
+ * Resolves official `@barocss/cad-{parts,sheet,frames}` domain packs and any already-registered
+ * `studioPluginHostV3` plugins before evaluation; gracefully reports unavailable plugins so
+ * `evaluateDoc` degrades to `PLUGIN_MISSING_READONLY` cached B-Rep without throwing.
+ */
+export const resolveStudioPluginNode: PluginNodeResolver = (
+  request: PluginNodeResolverRequest,
+): PluginNodeResolverResult => {
+  const keys = [
+    request.pluginId?.trim().toLowerCase(),
+    request.namespace?.trim().toLowerCase(),
+  ].filter((k): k is string => Boolean(k));
+
+  for (const key of keys) {
+    const official = OFFICIAL_DOMAIN_PLUGIN_ALIASES[key];
+    if (official) {
+      if (!studioPluginHostV3.listPlugins().some(p => p.id === official.id)) {
+        studioPluginHostV3.register(official);
+        notifyListeners();
+      }
+      return { loaded: true, plugin: official };
+    }
+  }
+
+  const registered = studioPluginHostV3.listPlugins();
+  for (const plugin of registered) {
+    if (
+      (request.pluginId && plugin.id.toLowerCase() === request.pluginId.toLowerCase())
+      || plugin.contributes.nodes?.some(n => n.kind === request.kind)
+    ) {
+      return { loaded: true, plugin };
+    }
+  }
+
+  const provider = request.pluginId ?? request.namespace ?? request.kind;
+  return {
+    loaded: false,
+    error: `Plugin "${provider}" is not installed in Studio`,
+  };
+};
 
 let currentShadowMode: KernelOpExecutionMode = readPersistedShadowMode();
 const devPluginRecords = new Map<string, LocalDevPluginRecord>();

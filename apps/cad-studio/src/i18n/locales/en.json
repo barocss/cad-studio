@@ -714,5 +714,11 @@
   "quickDraw.extrudeJoin": "Extrude Join",
   "quickDraw.extrudeCut": "Extrude Cut",
   "quickDraw.revolve": "Revolve 90°",
-  "quickDraw.dragHandle": "3D Handle"
+  "quickDraw.dragHandle": "3D Handle",
+
+  "pluginReadOnly.badge": "Read-only",
+  "pluginReadOnly.cachedSummary": "{count} missing plugin feature(s) ({providers}) — showing cached B-Rep geometry.",
+  "pluginReadOnly.skippedSummary": "{count} missing plugin feature(s) ({providers}) skipped without cached B-Rep.",
+  "pluginReadOnly.openPluginsBtn": "Plugins",
+  "pluginReadOnly.dismissAria": "Dismiss missing plugin read-only notice"
 }
