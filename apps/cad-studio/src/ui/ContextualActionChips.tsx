@@ -28,6 +28,13 @@ export interface ContextualActionChipsProps {
   onCurvePipe?(target: { readonly kind: 'sketch' | 'skeleton'; readonly index: number }): void;
   onCurveSweep?(target: { readonly kind: 'sketch' | 'skeleton'; readonly index: number }): void;
   onEditCurvePath?(target: { readonly kind: 'sketch' | 'skeleton'; readonly index: number }): void;
+  onVertexStart3DSketch?(): void;
+  onVertexHole?(): void;
+  canVertexHole?: boolean;
+  onVertex3DLine?(): void;
+  onVertex3DPipe?(): void;
+  onVertexMeasureDistance?(): void;
+  onVertexThreePointPlaneSketch?(): void;
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
   onHideBodies?(): void;
 }
@@ -62,6 +69,8 @@ const CHIP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   Midplane: 'pill.action.midplane',
   'Convert to B-Rep': 'pill.action.convertBrep',
   'Fit Section': 'pill.action.fitSection',
+  'Delete Face': 'pill.action.deleteFace',
+  'Split by Face': 'pill.action.splitByFace',
 });
 
 const ENTITY_LABEL_I18N: Readonly<Record<SelectionPillEntityState, StudioI18nKey>> = Object.freeze({
@@ -107,6 +116,13 @@ export function ContextualActionChips({
   onCurvePipe,
   onCurveSweep,
   onEditCurvePath,
+  onVertexStart3DSketch,
+  onVertexHole,
+  canVertexHole,
+  onVertex3DLine,
+  onVertex3DPipe,
+  onVertexMeasureDistance,
+  onVertexThreePointPlaneSketch,
   isolation,
   onHideBodies,
 }: ContextualActionChipsProps) {
@@ -156,6 +172,13 @@ export function ContextualActionChips({
         ? { kind: 'skeleton', index: singleSkeletonIdx }
         : null;
 
+  const vertexCount = current && !ctx.direct?.length && !ctx.selection.faces.length && !ctx.selection.edges.length && !ctx.selection.bodies.length
+    ? (ctx.selection.vertices?.length ?? 0)
+    : 0;
+  const showVertex1Actions = vertexCount === 1 && Boolean(onVertexStart3DSketch || (canVertexHole && onVertexHole));
+  const showVertex2Actions = vertexCount === 2 && Boolean(onVertex3DLine || onVertex3DPipe || onVertexMeasureDistance);
+  const showVertex3Actions = vertexCount === 3 && Boolean(onVertexThreePointPlaneSketch);
+
   const hasSelection = Boolean(entityState);
   const showEdgePipe = Boolean(singleEdgeSelection && onEdgePipe);
   const showEdgeSweep = Boolean(singleEdgeSelection && onEdgeSweep);
@@ -173,6 +196,9 @@ export function ContextualActionChips({
     !showEditSourceSketch &&
     !showCopyEdgeCurve &&
     !showCurveActions &&
+    !showVertex1Actions &&
+    !showVertex2Actions &&
+    !showVertex3Actions &&
     !showIsolate &&
     !showHide &&
     !showAskAi
@@ -319,6 +345,94 @@ export function ContextualActionChips({
             </Button>
           )}
         </>
+      )}
+
+      {/* Wave B (#175): Direct 1 / 2 / 3 Vertex spatial actions */}
+      {showVertex1Actions && (
+        <>
+          {onVertexStart3DSketch && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="vertex-3d-sketch"
+              onClick={onVertexStart3DSketch}
+            >
+              <Icon name="polyline" small />
+              <span>{t('pill.action.start3DSketch')}</span>
+            </Button>
+          )}
+          {canVertexHole && onVertexHole && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="vertex-hole"
+              onClick={onVertexHole}
+            >
+              <Icon name="cad-hole" small />
+              <span>{t('pill.action.vertexHole')}</span>
+            </Button>
+          )}
+        </>
+      )}
+      {showVertex2Actions && (
+        <>
+          {onVertex3DLine && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="vertex-3d-line"
+              onClick={onVertex3DLine}
+            >
+              <Icon name="polyline" small />
+              <span>{t('pill.action.vertex3DLine')}</span>
+            </Button>
+          )}
+          {onVertex3DPipe && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="vertex-3d-pipe"
+              onClick={onVertex3DPipe}
+            >
+              <Icon name="cad-pipe" small />
+              <span>{t('pill.action.vertex3DPipe')}</span>
+            </Button>
+          )}
+          {onVertexMeasureDistance && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="context-chip"
+              data-chip-id="vertex-measure"
+              onClick={onVertexMeasureDistance}
+            >
+              <Icon name="straighten" small />
+              <span>{t('pill.action.measureDistance')}</span>
+            </Button>
+          )}
+        </>
+      )}
+      {showVertex3Actions && onVertexThreePointPlaneSketch && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="context-chip"
+          data-chip-id="vertex-3pt-plane-sketch"
+          onClick={onVertexThreePointPlaneSketch}
+        >
+          <Icon name="layers" small />
+          <span>{t('pill.action.threePointPlaneSketch')}</span>
+        </Button>
       )}
 
       {showIsolate && isolation && (

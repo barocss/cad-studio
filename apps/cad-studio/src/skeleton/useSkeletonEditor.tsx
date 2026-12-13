@@ -112,7 +112,7 @@ function withConstraintNumber(c: BoundConstraint3D, value: number): BoundConstra
 
 export interface SkeletonEditor {
   readonly session: SkeletonSession | null;
-  begin(node: number | null): void;
+  begin(node: number | null, seedPoint?: V3): void;
   readonly tool: ViewportTool | null;
   readonly historyAvailable: { undo: boolean; redo: boolean };
   readonly diagnosis: Diagnosis | null;
@@ -351,7 +351,7 @@ export function useSkeletonEditor(
   }, []);
 
   const begin = useCallback(
-    (node: number | null) => {
+    (node: number | null, seedPoint?: V3) => {
       const n = node === null ? null : doc.nodes[node];
       if (n && n.kind !== 'skeleton') return;
       from.current = n ?? null;
@@ -362,14 +362,16 @@ export function useSkeletonEditor(
             ...(n.curves?.length ? { curves: normalizeDraftCurves(n.segments.length, n.curves) } : {}),
             constraints: [...(n.constraints ?? [])],
           }
-        : { points: [], segments: [], constraints: [] };
+        : seedPoint
+          ? { points: [[seedPoint[0], seedPoint[1], seedPoint[2]]], segments: [], constraints: [] }
+          : { points: [], segments: [], constraints: [] };
       setConstraintInputs(new Map());
       setSession({ node, draft, ...(n?.name ? { name: n.name } : {}) });
       select(NO_SELECTION);
       setModeState(n ? 'select' : 'draw');
       setAxis(null);
       setLastDrag(null);
-      chain.current = null;
+      chain.current = !n && seedPoint ? 0 : null;
       penPress.current = null;
       drag.current = null;
       handleDrag.current = null;

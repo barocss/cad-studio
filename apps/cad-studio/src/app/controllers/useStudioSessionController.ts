@@ -98,6 +98,13 @@ import { CHAT_DEFAULT, LEFT_PANEL_WIDTH, LEFT_STRIP, useLayout } from '../../lay
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
 import { build3DSkeletonSweepDocument, lift2DSweepPathTo3D } from '../../skeleton/skeletonCurveBridge';
 import { buildSweepFromSelectedEdges, resolveEdgeSourceSketch } from '../selectionFirstEdgeActions';
+import {
+  build3DLineFromTwoVertices,
+  build3DPipeFromTwoVertices,
+  buildThreePointPlaneFromVertices,
+  measureTwoVertices,
+  resolveVertexPlanarFace,
+} from '../selectionFirstVertexActions';
 import { listSkeletonItems, skeletonBoundsOf } from '../../skeleton/skeletonBounds';
 import { clearConstraintInspection, createConstraintInspection } from '../../sketch/constraintInspection';
 import { capturePreSketchCamera, planSketchExitCamera } from '../../sketch/sketchCameraLifecycle';
@@ -3427,6 +3434,139 @@ export function useStudioSessionController() {
     return true;
   }, [canChangeDocument, docNow, edgeSourceSketch, setActive, setEditNode, setPreviewBodies, sketchSession.sketchActions]);
 
+  // Wave B (#175): Direct 1 / 2 / 3 Vertex spatial actions
+  const vertexPlanarFace = useMemo(() => {
+    if (selection.vertices?.length !== 1 || selection.faces.length > 0 || selection.edges.length > 0 || selection.bodies.length > 0) {
+      return null;
+    }
+    return resolveVertexPlanarFace(bodies, selection.vertices[0]);
+  }, [bodies, selection.bodies.length, selection.edges.length, selection.faces.length, selection.vertices]);
+
+  const start3DSketchAtSelectedVertex = useCallback((): boolean => {
+    const v = selection.vertices?.[0];
+    if (!v || !canChangeDocument()) return false;
+    setEditNode(null);
+    setActive(null);
+    setPreviewBodies(null);
+    setSelection(emptySel);
+    skel.begin(null, [v.at[0], v.at[1], v.at[2]]);
+    return true;
+  }, [canChangeDocument, selection.vertices, setActive, setEditNode, setPreviewBodies, setSelection, skel]);
+
+  const startHoleAtSelectedVertex = useCallback((): boolean => {
+    if (!vertexPlanarFace || !canChangeDocument()) return false;
+    const holeCmd = commands.find(c => c.id === 'hole');
+    if (!holeCmd) return false;
+    const faceSel: Selection = { faces: [vertexPlanarFace], edges: [], bodies: [] };
+    const faceCtx: Ctx = { ...ctx, doc: docNow.current, bodies: bodiesRef.current, selection: faceSel };
+    const avail = holeCmd.available(faceCtx);
+    if (!avail.ok) {
+      setToast({ title: 'Hole not started', hint: avail.reason, detail: '' });
+      return false;
+    }
+    setSelection(faceSel);
+    setEditNode(null);
+    setPreviewBodies(null);
+    const values = holeCmd.defaults ? holeCmd.defaults(faceCtx) : {};
+    setActive({ cmd: holeCmd, ctx: faceCtx, values, preview: 'busy' });
+    return true;
+  }, [bodiesRef, canChangeDocument, ctx, docNow, setActive, setEditNode, setPreviewBodies, setSelection, setToast, vertexPlanarFace]);
+
+  const create3DLineFromSelectedVertices = useCallback((): boolean => {
+    const verts = selection.vertices;
+    if (!verts || verts.length !== 2 || !canChangeDocument()) return false;
+    const built = build3DLineFromTwoVertices(docNow.current, verts[0].at, verts[1].at);
+    if (!built.ok) {
+      setToast({ title: 'Could not create 3D Line', hint: built.reason, detail: '' });
+      return false;
+    }
+    setEditNode(null);
+    setActive(null);
+    setPreviewBodies(null);
+    commit(built.nextDoc);
+    setSelection(emptySel);
+    setToast({
+      title: `3D Line Created (${built.lengthMm} mm)`,
+      hint: 'Click Edit 3D Path to bend, extend, or sweep this 3D segment.',
+      detail: '',
+      action: {
+        label: 'Edit 3D Path',
+        run: () => {
+          setToast(null);
+          skel.begin(built.skeletonNodeIndex);
+        },
+      },
+    });
+    return true;
+  }, [canChangeDocument, commit, docNow, selection.vertices, setActive, setEditNode, setPreviewBodies, setSelection, setToast, skel]);
+
+  const create3DPipeFromSelectedVertices = useCallback((): boolean => {
+    const verts = selection.vertices;
+    if (!verts || verts.length !== 2 || !canChangeDocument()) return false;
+    const built = build3DPipeFromTwoVertices(docNow.current, verts[0].at, verts[1].at, {
+      profileKind: 'circle',
+      diameterMm: 8,
+      wallMm: 0,
+    });
+    if (!built.ok) {
+      setToast({ title: 'Could not create 3D Pipe', hint: built.reason, detail: '' });
+      return false;
+    }
+    setEditNode(null);
+    setActive(null);
+    setPreviewBodies(null);
+    commit(built.nextDoc);
+    setSelection(emptySel);
+    setToast({
+      title: `3D Pipe Ø8 Created (${built.lengthMm} mm)`,
+      hint: 'Standalone sweep solid built between the 2 picked 3D vertices.',
+      detail: '',
+    });
+    return true;
+  }, [canChangeDocument, commit, docNow, selection.vertices, setActive, setEditNode, setPreviewBodies, setSelection, setToast]);
+
+  const measureSelectedVerticesDistance = useCallback((): boolean => {
+    const verts = selection.vertices;
+    if (!verts || verts.length !== 2) return false;
+    const m = measureTwoVertices(verts[0].at, verts[1].at);
+    setToast({
+      title: `Distance: ${m.distanceMm} mm`,
+      hint: `ΔX ${m.dx} mm · ΔY ${m.dy} mm · ΔZ ${m.dz} mm`,
+      detail: '',
+    });
+    return true;
+  }, [selection.vertices, setToast]);
+
+  const createThreePointPlaneAndSketch = useCallback((): boolean => {
+    const verts = selection.vertices;
+    if (!verts || verts.length !== 3 || !canChangeDocument()) return false;
+    const built = buildThreePointPlaneFromVertices(docNow.current, verts[0].at, verts[1].at, verts[2].at);
+    if (!built.ok) {
+      setToast({ title: 'Could not create 3-Point Plane', hint: built.reason, detail: '' });
+      return false;
+    }
+    setEditNode(null);
+    setActive(null);
+    setPreviewBodies(null);
+    if (!commit(built.nextDoc)) return false;
+    setSelection(emptySel);
+    setSketch({
+      plane: built.sketchPlane,
+      anchor: { kind: 'construction', offset: 0, planeRef: built.planeNodeIndex, constructionPlane: built.sketchPlane },
+      tool: 'rectangle',
+      shape: null,
+      done: [],
+      picked: [],
+      editDim: null,
+      base: null,
+    });
+    if (navigationPreferences.preferences.autoLookAtSketch) {
+      const [min, max] = sketchRegion(bodiesRef.current, built.sketchPlane);
+      viewport.current?.frameSketch(min, max, built.sketchPlane);
+    }
+    return true;
+  }, [bodiesRef, canChangeDocument, commit, docNow, navigationPreferences.preferences.autoLookAtSketch, selection.vertices, setActive, setEditNode, setPreviewBodies, setSelection, setSketch, setToast, viewport]);
+
   const createSweepFrom3DSkeleton = useCallback(
     (skeletonIndex: number, opts: OpenPathSweepOptions) => {
       if (!canChangeDocument()) return false;
@@ -4346,6 +4486,13 @@ export function useStudioSessionController() {
     createSweepFromSelectedEdges,
     edgeSourceSketch,
     editSelectedEdgeSourceSketch,
+    vertexPlanarFace,
+    start3DSketchAtSelectedVertex,
+    startHoleAtSelectedVertex,
+    create3DLineFromSelectedVertices,
+    create3DPipeFromSelectedVertices,
+    measureSelectedVerticesDistance,
+    createThreePointPlaneAndSketch,
     embeddedSweepSession,
     pendingAutoPathEditTarget,
     consumeAutoPathEditTarget,

@@ -899,6 +899,13 @@ export function StudioStageOverlays({
               c.sketchSession.sketchActions.editSketch(target.index, doc, { enterPathEdit: true });
             }
           }}
+          onVertexStart3DSketch={() => { c.start3DSketchAtSelectedVertex(); }}
+          canVertexHole={Boolean(c.vertexPlanarFace)}
+          onVertexHole={() => { c.startHoleAtSelectedVertex(); }}
+          onVertex3DLine={() => { c.create3DLineFromSelectedVertices(); }}
+          onVertex3DPipe={() => { c.create3DPipeFromSelectedVertices(); }}
+          onVertexMeasureDistance={() => { c.measureSelectedVerticesDistance(); }}
+          onVertexThreePointPlaneSketch={() => { c.createThreePointPlaneAndSketch(); }}
           isolation={{
             canIsolate: !!(isolationSelection?.length || isolationBodySelection?.length),
             active: !!(isolatedInstances?.length || isolatedBodyKeys?.length),
