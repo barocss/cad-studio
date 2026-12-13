@@ -272,7 +272,9 @@ const workspaceTreeshake = true;
 const CODE_SPLIT_GROUPS = [
   { name: 'vendor-react', test: /node_modules\/(?:react|react-dom|scheduler)\//, priority: 40, includeDependenciesRecursively: false },
   { name: 'vendor-radix', test: /node_modules\/(?:@radix-ui|cmdk|react-resizable-panels|react-remove-scroll|use-sidecar|aria-hidden|floating-ui)\//, priority: 35, includeDependenciesRecursively: false },
-  { name: 'vendor-ai', test: /node_modules\/(?:ai|@ai-sdk|swr)\//, priority: 30, includeDependenciesRecursively: false },
+  // Do NOT force `ai`/`@ai-sdk`/`swr` into a separate `vendor-ai` split group with `includeDependenciesRecursively: false`:
+  // Rolldown emits a circular CJS helper init (`TypeError: te is not a function`) when `ChatPanel` lazy-loads it (#191).
+  // Letting `ChatPanel` own its lazy AI SDK chunk keeps 0 KB in cold-boot with zero circular chunk init.
   { name: 'cad-kernel', test: /(?:packages\/barocss-cad\/|node_modules\/@barocss\/cad\/)/, priority: 26, includeDependenciesRecursively: false },
   { name: 'vendor-icons', test: /node_modules\/lucide-react\//, priority: 25, includeDependenciesRecursively: false },
   { name: 'cad-projection', test: /(?:packages\/barocss-cad-projection\/|node_modules\/@barocss\/cad-projection\/)/, priority: 24, includeDependenciesRecursively: false },

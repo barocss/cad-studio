@@ -17,6 +17,28 @@ const STALE_CHUNK_COOLDOWN_MS = 30_000;
 const OFFLINE_CACHE_PREFIX = 'barocss-cad-studio-offline-';
 const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading 'default'\)/i;
 
+/**
+ * Persisted transient panel keys cleared on ErrorBoundary recovery so a crashing
+ * lazy drawer (e.g. AI Copilot) can never trap the workspace in a reload loop (#191).
+ * User documents and autosave recovery snapshots are intentionally untouched.
+ */
+export const TRANSIENT_UI_STORAGE_KEYS: readonly string[] = Object.freeze([
+  'studio.chatOpen',
+]);
+
+export function resetTransientStudioUiState(
+  storage: Pick<Storage, 'removeItem'> | null = typeof localStorage !== 'undefined' ? localStorage : null,
+): void {
+  if (!storage) return;
+  for (const key of TRANSIENT_UI_STORAGE_KEYS) {
+    try {
+      storage.removeItem(key);
+    } catch {
+      // Ignore restricted or private-browsing storage.
+    }
+  }
+}
+
 /** Returns true when an error indicates a stale hashed Vite/ESM chunk after a live redeploy (#109, #131). */
 export function isStaleChunkError(cause: unknown): boolean {
   const message = cause instanceof Error ? cause.message : typeof cause === 'string' ? cause : String(cause ?? '');
@@ -197,11 +219,13 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
   }
 
   private readonly handleReset = (): void => {
+    resetTransientStudioUiState();
     this.props.onReset?.();
     this.setState(INITIAL_STATE);
   };
 
   private readonly handleReloadPage = (): void => {
+    resetTransientStudioUiState();
     reloadAfterPurge();
   };
 

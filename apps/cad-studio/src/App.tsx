@@ -853,6 +853,112 @@ function StudioShell() {
     try { window.parent.postMessage(payload, '*'); } catch { /* detached */ }
   }, [bodies, doc.parameters, embedConfig.embed, fresh, modelUnavailable]);
 
+  const showCompactPreview = shouldShowCompactPreview(workspace, {
+    hasActiveCommand: !!active,
+    stepAsk: !!stepAsk,
+    routePanelOpen,
+    sketching: !!sketch,
+  });
+
+  const [dockTab, setDockTab] = useState<'inspect' | 'display' | 'labs'>('inspect');
+  const [agentMcpSetupOpen, setAgentMcpSetupOpen] = useState(false);
+  const openAgentMcpSetup = useCallback(() => setAgentMcpSetupOpen(true), []);
+  const [deepLinkPluginId, setDeepLinkPluginId] = useState<string | null>(() =>
+    typeof window !== 'undefined' ? parseInstallPluginQueryParam(window.location.search) : null,
+  );
+  const [devPluginQuery, setDevPluginQuery] = useState(() =>
+    typeof window !== 'undefined' ? parseDevPluginQueryParam(window.location.search) : null,
+  );
+  const [pluginsOpen, setPluginsOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? parseInstallPluginQueryParam(window.location.search) !== null || parseDevPluginQueryParam(window.location.search) !== null
+      : false,
+  );
+  const consumeDeepLinkPlugin = useCallback(() => {
+    setDeepLinkPluginId(null);
+    if (typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href);
+      if (nextUrl.searchParams.has('installPlugin')) {
+        nextUrl.searchParams.delete('installPlugin');
+        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      }
+    }
+  }, []);
+  const consumeDevPlugin = useCallback(() => {
+    setDevPluginQuery(null);
+    if (typeof window !== 'undefined') {
+      const nextUrl = new URL(window.location.href);
+      if (nextUrl.searchParams.has('devPlugin')) {
+        nextUrl.searchParams.delete('devPlugin');
+        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+      }
+    }
+  }, []);
+  const openVerificationLabs = useCallback(() => {
+    c.setShowDeveloperLabs(true);
+    if (workspace !== 'Design') {
+      requestWorkspace('Design');
+    }
+    layout.setDockCollapsed(false);
+    if (!dockDocked) {
+      layout.setDockSheet(true);
+    }
+    setDockTab('labs');
+    setPluginsOpen(false);
+    setPalette(false);
+    void import('./plugins/studioPluginHostV3').then(({ getStudioPluginChannels, setStudioPluginChannels }) => {
+      const current = getStudioPluginChannels();
+      if (!current.includes('lab')) {
+        setStudioPluginChannels([...current, 'lab']);
+      }
+    });
+  }, [c, dockDocked, layout, requestWorkspace, setPalette, workspace]);
+  const prevPreviewMode = useRef(previewMode);
+  useEffect(() => {
+    if (prevPreviewMode.current === 'none' && previewMode !== 'none' && showCompactPreview) {
+      setDockTab('display');
+    }
+    prevPreviewMode.current = previewMode;
+  }, [previewMode, showCompactPreview]);
+
+  useDesktopNativeIntegration({
+    openFile: async file => { await open(file); },
+    newPart: () => { documentEntry.newPart(); },
+    save: async () => { await save(); },
+    saveAs: saveShared,
+    exportStep: exportStepFile,
+    exportStl: askStlExport,
+    undo: () => {
+      if (!historyControls.undo.disabled) historyControls.replay(false);
+    },
+    redo: () => {
+      if (!historyControls.redo.disabled) historyControls.replay(true);
+    },
+    fitView: () => viewport.current?.fit(),
+    openCommandPalette: () => setPalette(true),
+    toggleInspector: () => {
+      if (dockHidden) return;
+      if (dockDocked) {
+        if (!layout.dockCollapsed) {
+          cancelLocalCandidateReview();
+          cancelNativeReview();
+        }
+        layout.setDockCollapsed(v => !v);
+      } else {
+        if (layout.dockSheet) {
+          cancelLocalCandidateReview();
+          cancelNativeReview();
+        }
+        layout.setDockSheet(v => !v);
+      }
+    },
+    toggleChat: () => setChat(v => !v),
+    openPlugins: () => setPluginsOpen(true),
+    openMcpSetup: openAgentMcpSetup,
+    documentDirty: { dirty: dirty || Boolean(inPlace), fileName },
+    onError: message => setToast({ title: 'Desktop action failed', hint: message, detail: '' }),
+  });
+
   if (quickFitMode) {
     return (
       <>
@@ -922,92 +1028,6 @@ function StudioShell() {
   );
 
   const stageController = { ...c, hud };
-  const showCompactPreview = shouldShowCompactPreview(workspace, {
-    hasActiveCommand: !!active,
-    stepAsk: !!stepAsk,
-    routePanelOpen,
-    sketching: !!sketch,
-  });
-
-  const [dockTab, setDockTab] = useState<'inspect' | 'display' | 'labs'>('inspect');
-  const [agentMcpSetupOpen, setAgentMcpSetupOpen] = useState(false);
-  const openAgentMcpSetup = useCallback(() => setAgentMcpSetupOpen(true), []);
-  const [deepLinkPluginId, setDeepLinkPluginId] = useState<string | null>(() =>
-    typeof window !== 'undefined' ? parseInstallPluginQueryParam(window.location.search) : null,
-  );
-  const [devPluginQuery, setDevPluginQuery] = useState(() =>
-    typeof window !== 'undefined' ? parseDevPluginQueryParam(window.location.search) : null,
-  );
-  const [pluginsOpen, setPluginsOpen] = useState<boolean>(() =>
-    typeof window !== 'undefined'
-      ? parseInstallPluginQueryParam(window.location.search) !== null || parseDevPluginQueryParam(window.location.search) !== null
-      : false,
-  );
-  const consumeDeepLinkPlugin = useCallback(() => {
-    setDeepLinkPluginId(null);
-    if (typeof window !== 'undefined') {
-      const nextUrl = new URL(window.location.href);
-      if (nextUrl.searchParams.has('installPlugin')) {
-        nextUrl.searchParams.delete('installPlugin');
-        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
-      }
-    }
-  }, []);
-  const consumeDevPlugin = useCallback(() => {
-    setDevPluginQuery(null);
-    if (typeof window !== 'undefined') {
-      const nextUrl = new URL(window.location.href);
-      if (nextUrl.searchParams.has('devPlugin')) {
-        nextUrl.searchParams.delete('devPlugin');
-        window.history.replaceState({}, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
-      }
-    }
-  }, []);
-  const prevPreviewMode = useRef(previewMode);
-  useEffect(() => {
-    if (prevPreviewMode.current === 'none' && previewMode !== 'none' && showCompactPreview) {
-      setDockTab('display');
-    }
-    prevPreviewMode.current = previewMode;
-  }, [previewMode, showCompactPreview]);
-
-  useDesktopNativeIntegration({
-    openFile: async file => { await open(file); },
-    newPart: () => { documentEntry.newPart(); },
-    save: async () => { await save(); },
-    saveAs: saveShared,
-    exportStep: exportStepFile,
-    exportStl: askStlExport,
-    undo: () => {
-      if (!historyControls.undo.disabled) historyControls.replay(false);
-    },
-    redo: () => {
-      if (!historyControls.redo.disabled) historyControls.replay(true);
-    },
-    fitView: () => viewport.current?.fit(),
-    openCommandPalette: () => setPalette(true),
-    toggleInspector: () => {
-      if (dockHidden) return;
-      if (dockDocked) {
-        if (!layout.dockCollapsed) {
-          cancelLocalCandidateReview();
-          cancelNativeReview();
-        }
-        layout.setDockCollapsed(v => !v);
-      } else {
-        if (layout.dockSheet) {
-          cancelLocalCandidateReview();
-          cancelNativeReview();
-        }
-        layout.setDockSheet(v => !v);
-      }
-    },
-    toggleChat: () => setChat(v => !v),
-    openPlugins: () => setPluginsOpen(true),
-    openMcpSetup: openAgentMcpSetup,
-    documentDirty: { dirty: dirty || Boolean(inPlace), fileName },
-    onError: message => setToast({ title: 'Desktop action failed', hint: message, detail: '' }),
-  });
 
   const hasDedicatedInspectorSurface =
     (dockDocked && !layout.dockCollapsed && !!hud) ||
@@ -1281,6 +1301,7 @@ function StudioShell() {
           c={stageController}
           variantExplorerOpen={variantExplorer.open}
           onOpenAgentMcpSetup={openAgentMcpSetup}
+          onOpenVerificationLabs={openVerificationLabs}
           reviewPins={reviewPins}
           onChangeReviewPins={handleChangeReviewPins}
           onJumpToPinCamera={handleJumpToPinCamera}
@@ -1510,6 +1531,7 @@ function StudioShell() {
             devPluginUrl={devPluginQuery?.ok ? devPluginQuery.url : null}
             devPluginError={devPluginQuery && !devPluginQuery.ok ? devPluginQuery.reason : null}
             onConsumeDevPlugin={consumeDevPlugin}
+            onOpenLabsDrawer={openVerificationLabs}
             onNotice={notice => setToast(notice)}
           />
         </Suspense>

@@ -38,6 +38,7 @@ const SHADOW_OPS: readonly KernelOpKind[] = Object.freeze(['boolean', 'fillet', 
 interface PluginDevKernelLabTabProps {
   readonly doc: StudioDoc;
   readonly onNotice?: (notice: { title: string; hint: string; detail: string }) => void;
+  readonly onOpenLabsDrawer?: () => void;
 }
 
 function formatMs(ms: number): string {
@@ -70,6 +71,7 @@ function verdictStyle(verdict: ShadowDiffReport['verdict']): string {
 export const PluginDevKernelLabTab = memo(function PluginDevKernelLabTab({
   doc,
   onNotice,
+  onOpenLabsDrawer,
 }: PluginDevKernelLabTabProps) {
   const t = useStudioT();
   const [tick, setTick] = useState(0);
@@ -191,6 +193,25 @@ export const PluginDevKernelLabTab = memo(function PluginDevKernelLabTab({
             );
           })}
         </div>
+
+        {onOpenLabsDrawer && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/50 pt-2">
+            <span className="text-[12px] text-muted-foreground">
+              {t('pluginLab.openLabsDrawerHint')}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              data-open-labs-drawer-btn="true"
+              className="h-8 gap-1.5 border border-primary bg-primary/15 px-3 text-[12px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/25"
+              onClick={onOpenLabsDrawer}
+            >
+              <FlaskConical className="size-4 shrink-0" aria-hidden="true" />
+              <span>{t('pluginLab.openLabsDrawerBtn', { count: enabledViews.length || 59 })}</span>
+            </Button>
+          </div>
+        )}
       </section>
 
       {/* 2. Local Dev .mjs Plugin Registration & Hot-Reload */}

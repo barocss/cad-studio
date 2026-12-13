@@ -669,6 +669,8 @@
   "pluginLab.tabDevKernelLab": "Plugin Dev & Kernel Lab",
   "pluginLab.labChannelDisabledHint": "The `lab` plugin channel is currently disabled. Enable it to browse lazy Verification & CAE Lab views.",
   "pluginLab.enableLabChannelBtn": "Enable lab channel",
+  "pluginLab.openLabsDrawerBtn": "Open Labs Drawer ({count})",
+  "pluginLab.openLabsDrawerHint": "Jump straight to all lazy-loaded Verification & CAE Lab views in the right Inspector.",
   "pluginLab.channelsTitle": "CadPluginV3 Runtime Channels",
   "pluginLab.channelsHint": "Control which unified SPI v3 plugin channels (`stable` / `lab` / `experimental`) are active in Studio without reloading.",
   "pluginLab.hostSummary": "{plugins} plugins · {views} lazy views · {ops} shadow ops",
