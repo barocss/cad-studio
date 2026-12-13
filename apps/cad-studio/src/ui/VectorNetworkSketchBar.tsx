@@ -21,6 +21,8 @@ import {
 } from '../sketch/vectorNetworkSketch';
 
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface VectorNetworkSketchBarProps {
   sketch: SketchState;
@@ -32,12 +34,12 @@ export interface VectorNetworkSketchBarProps {
   onDirectRegionExtrude?(regionIds: readonly string[]): void;
 }
 
-const BOOLEAN_OPS: readonly { op: SketchBooleanOp; label: string; title: string }[] = [
-  { op: 'union', label: 'Union', title: 'Combine 2+ closed shapes into one live region' },
-  { op: 'subtract', label: 'Subtract', title: 'Cut overlapping shapes from the base shape' },
-  { op: 'intersect', label: 'Intersect', title: 'Keep only the shared overlap area' },
-  { op: 'exclude', label: 'Exclude', title: 'XOR — keep non-overlapping regions only' },
-];
+const BOOLEAN_OPS: readonly { op: SketchBooleanOp; labelKey: StudioI18nKey; title: string }[] = Object.freeze([
+  { op: 'union', labelKey: 'sketch.booleans.union', title: 'Combine 2+ closed shapes into one live region' },
+  { op: 'subtract', labelKey: 'sketch.booleans.subtract', title: 'Cut overlapping shapes from the base shape' },
+  { op: 'intersect', labelKey: 'sketch.booleans.intersect', title: 'Keep only the shared overlap area' },
+  { op: 'exclude', labelKey: 'sketch.booleans.exclude', title: 'XOR — keep non-overlapping regions only' },
+]);
 
 function isTextInputTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -60,6 +62,7 @@ export function VectorNetworkSketchBar({
   onReplaceSketch,
   onDirectRegionExtrude,
 }: VectorNetworkSketchBarProps) {
+  const t = useStudioT();
   const [localPaintBucketActive, setLocalPaintBucketActive] = useState(false);
   const paintBucketActive = onChangeCanvasVectorMode ? canvasVectorMode === 'paint-bucket' : localPaintBucketActive;
   const togglePaintBucketMode = useCallback(() => {
@@ -369,7 +372,7 @@ export function VectorNetworkSketchBar({
         <div className="sk-auto-regions flex flex-col gap-1.5" data-sketch-auto-regions role="group" aria-label="Detected sketch regions">
           <div className="flex items-center justify-between gap-1 text-[11px]">
             <span className="font-semibold text-foreground">
-              Regions ({regions.length})
+              {t('sketch.regions.title')} ({regions.length})
             </span>
             <div className="flex items-center gap-1">
               <Button
@@ -381,7 +384,7 @@ export function VectorNetworkSketchBar({
                 title="Paint Bucket Region Toggle (B) · Shift+Click to merge adjacent regions"
                 onClick={togglePaintBucketMode}
               >
-                Bucket (B)
+                {t('sketch.regions.bucket')}
               </Button>
               <Button
                 type="button"
@@ -390,7 +393,7 @@ export function VectorNetworkSketchBar({
                 data-action="select-all-regions"
                 onClick={() => onUi?.({ selectedRegionIds: regions.map(r => r.id) })}
               >
-                All
+                {t('sketch.regions.all')}
               </Button>
               {activeRegionIds.size > 0 && (
                 <Button
@@ -400,7 +403,7 @@ export function VectorNetworkSketchBar({
                   data-action="clear-selected-regions"
                   onClick={() => onUi?.({ selectedRegionIds: undefined })}
                 >
-                  Clear
+                  {t('sketch.regions.clear')}
                 </Button>
               )}
             </div>
@@ -443,7 +446,7 @@ export function VectorNetworkSketchBar({
                   title="Extrude selected region directly (E)"
                   onClick={() => onDirectRegionExtrude([...activeRegionIds])}
                 >
-                  Extrude (E)
+                  {t('sketch.regions.extrude')}
                 </Button>
               )}
               <div className="flex items-center gap-1">
@@ -463,7 +466,7 @@ export function VectorNetworkSketchBar({
                   title="Offset region wall thickness (O)"
                   onClick={handleDirectOffset}
                 >
-                  Offset (O)
+                  {t('sketch.regions.offset')}
                 </Button>
               </div>
               <Button
@@ -474,7 +477,7 @@ export function VectorNetworkSketchBar({
                 title="Mirror region (M)"
                 onClick={handleDirectMirror}
               >
-                Mirror (M)
+                {t('sketch.regions.mirror')}
               </Button>
             </div>
           )}
@@ -484,7 +487,7 @@ export function VectorNetworkSketchBar({
       {showBooleans && (
         <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="font-semibold text-foreground">2D Booleans</span>
+            <span className="font-semibold text-foreground">{t('sketch.booleans.title')}</span>
             {liveBooleanGroup && (
               <span className="text-[10px] text-primary" data-live-boolean-op={liveBooleanGroup.op}>
                 Live · {liveBooleanGroup.op}
@@ -492,7 +495,7 @@ export function VectorNetworkSketchBar({
             )}
           </div>
           <div className="flex flex-wrap gap-1">
-            {BOOLEAN_OPS.map(({ op, label, title }) => (
+            {BOOLEAN_OPS.map(({ op, labelKey, title }) => (
               <Button
                 key={op}
                 type="button"
@@ -502,7 +505,7 @@ export function VectorNetworkSketchBar({
                 title={title}
                 onClick={() => handleStartBoolean(op)}
               >
-                {label}
+                {t(labelKey)}
               </Button>
             ))}
             {liveBooleanGroup && (
@@ -514,7 +517,7 @@ export function VectorNetworkSketchBar({
                 title="Flatten live boolean group to a clean single-contour Vector Network"
                 onClick={handleFlattenBoolean}
               >
-                Flatten
+                {t('sketch.booleans.flatten')}
               </Button>
             )}
           </div>
@@ -528,10 +531,10 @@ export function VectorNetworkSketchBar({
 
       {showVertexOrEdgeTools && (
         <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-vector-network-edit-tools>
-          <div className="text-[11px] font-semibold text-foreground">Vector Network</div>
+          <div className="text-[11px] font-semibold text-foreground">{t('sketch.vn.title')}</div>
           {vertexCornerHandles.length > 0 && (
             <div className="flex flex-wrap items-center gap-1" data-vertex-corner-radius-control>
-              <span className="text-[10px] text-muted-foreground">Corner R</span>
+              <span className="text-[10px] text-muted-foreground">{t('sketch.transform.cornerR')}</span>
               <Input
                 type="number"
                 step="0.5"
@@ -548,7 +551,7 @@ export function VectorNetworkSketchBar({
                 data-action="apply-vertex-corner-radius"
                 onClick={handleApplyCornerRadius}
               >
-                Round ({vertexCornerHandles.length})
+                {t('sketch.vn.round')} ({vertexCornerHandles.length})
               </Button>
               <Button
                 type="button"
@@ -558,7 +561,7 @@ export function VectorNetworkSketchBar({
                 title="Heal-Delete vertex and bridge adjacent edges (Shift+Delete)"
                 onClick={handleHealDelete}
               >
-                Heal-Del (⇧⌫)
+                {t('sketch.vn.healDel')}
               </Button>
             </div>
           )}
@@ -572,7 +575,7 @@ export function VectorNetworkSketchBar({
                 title="Direct Bend segment to circular Arc (⌘+Drag)"
                 onClick={() => handleDirectBend('arc')}
               >
-                Bend Arc (⌘)
+                {t('sketch.vn.bendArc')}
               </Button>
               <Button
                 type="button"
@@ -582,7 +585,7 @@ export function VectorNetworkSketchBar({
                 title="Direct Bend segment to Cubic Bézier (⌥+⌘+Drag)"
                 onClick={() => handleDirectBend('bezier')}
               >
-                Bézier (⌥⌘)
+                {t('sketch.vn.bezier')}
               </Button>
               <Button
                 type="button"
@@ -592,7 +595,7 @@ export function VectorNetworkSketchBar({
                 title="Insert shared branch vertex on segment"
                 onClick={handleMidEdgeSplit}
               >
-                Split Edge
+                {t('sketch.vn.splitEdge')}
               </Button>
             </div>
           )}

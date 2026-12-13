@@ -10,6 +10,9 @@ import {
   SHAPE_FLYOUT_TOOLS,
   type FloatingConstraintAction,
 } from '../sketch/figmaSketchUi3';
+import { resolveSketchContextHintKey } from '../sketch/sketchUxV2';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 
 export interface FigmaSketchDockProps {
   readonly sketch: SketchState;
@@ -17,6 +20,10 @@ export interface FigmaSketchDockProps {
   readonly snapStep: number;
   readonly symmetryAxis: SymmetryAxis;
   readonly canFlatten: boolean;
+  readonly selectedCount?: number;
+  readonly isPathEditing?: boolean;
+  readonly toolLocked?: boolean;
+  readonly onToggleToolLocked?: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
@@ -28,15 +35,36 @@ export interface FigmaSketchDockProps {
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
 }
 
-const SHAPE_SHORT_LABELS: Partial<Record<SketchTool, string>> = {
-  rectangle: 'Rect',
-  circle: 'Circle',
-  arc: 'Arc',
-  carc: 'Ctr Arc',
-  slot: 'Slot',
-  polygon: 'Polygon',
-  text: 'Text',
-};
+const SHAPE_SHORT_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
+  rectangle: 'sketch.shape.rectShort',
+  circle: 'sketch.shape.circle',
+  arc: 'sketch.shape.arcShort',
+  carc: 'sketch.shape.carcShort',
+  slot: 'sketch.shape.slot',
+  polygon: 'sketch.shape.polygonShort',
+  text: 'sketch.shape.text',
+});
+
+const SHAPE_MENU_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
+  rectangle: 'sketch.shape.rectangle',
+  circle: 'sketch.shape.circle',
+  arc: 'sketch.shape.arc',
+  carc: 'sketch.shape.carc',
+  slot: 'sketch.shape.slot',
+  polygon: 'sketch.shape.polygon',
+  text: 'sketch.shape.text',
+});
+
+const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
+  trim: 'sketch.modify.trim',
+  extend: 'sketch.modify.extend',
+  split: 'sketch.modify.split',
+  fillet: 'sketch.modify.fillet',
+  offset: 'sketch.modify.offset',
+  mirror: 'sketch.modify.mirror',
+  construction: 'sketch.modify.construction',
+  clear: 'sketch.modify.clear',
+});
 
 function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
   if (cur === 'off') return 'y';
@@ -56,6 +84,10 @@ export function FigmaSketchDock({
   snapStep,
   symmetryAxis,
   canFlatten,
+  selectedCount = 0,
+  isPathEditing = false,
+  toolLocked = false,
+  onToggleToolLocked,
   onSelectSketchTool,
   onChangeCanvasMode,
   onChangeSymmetryAxis,
@@ -66,6 +98,7 @@ export function FigmaSketchDock({
   onFlatten,
   onApplyFloatingConstraint,
 }: FigmaSketchDockProps) {
+  const t = useStudioT();
   const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | null>(null);
   const dockRef = useRef<HTMLDivElement | null>(null);
 
@@ -74,6 +107,12 @@ export function FigmaSketchDock({
   const multiConstraints = inspectorCtx.kind === 'multi'
     ? resolveValidConstraintsForSelection(sketch)
     : [];
+  const contextHint = t(resolveSketchContextHintKey({
+    tool: sketch.tool,
+    canvasVectorMode: activeCanvasMode,
+    selectedCount,
+    isPathEditing,
+  }));
 
   useEffect(() => {
     if (!openFlyout) return;
@@ -94,14 +133,13 @@ export function FigmaSketchDock({
     };
   }, [openFlyout]);
 
-  const activeShapeLabel = activeSlot === 'shapes'
-    ? (SHAPE_SHORT_LABELS[sketch.tool] ?? 'Shapes')
-    : 'Shapes';
+  const shapeShortKey = activeSlot === 'shapes' ? SHAPE_SHORT_KEYS[sketch.tool] : undefined;
+  const activeShapeLabel = shapeShortKey ? t(shapeShortKey) : t('sketch.dock.shapes');
 
   return (
     <div
       ref={dockRef}
-      className="figma-sketch-dock-wrap pointer-events-none flex flex-col items-center gap-2"
+      className="figma-sketch-dock-wrap pointer-events-none flex flex-col items-center gap-1"
       data-figma-sketch-dock-wrap="true"
     >
       {/* Shapr3D-Style Floating Constraint Pill (multi-entity selection only — cleared above bottom Views bar, #94, #113) */}
@@ -113,7 +151,7 @@ export function FigmaSketchDock({
           data-floating-constraint-pill="true"
         >
           <span className="px-1.5 text-[10px] font-medium text-muted-foreground">
-            {inspectorCtx.picked.length} selected
+            {t('sketch.dock.selectedCount', { count: inspectorCtx.picked.length })}
           </span>
           {multiConstraints.map(action => (
             <Button
@@ -132,6 +170,16 @@ export function FigmaSketchDock({
           ))}
         </div>
       )}
+
+      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117 — 0px overlap with dock & Views bar) */}
+      <div
+        className="pointer-events-none max-w-full truncate rounded-full border border-border/55 bg-popover/78 px-3 py-0.5 text-[10.5px] font-normal tracking-tight text-muted-foreground shadow-sm backdrop-blur-md"
+        role="status"
+        aria-live="polite"
+        data-sketch-hint-bar="true"
+      >
+        {contextHint}
+      </div>
 
       {/* 7-Slot Figma UI3 Floating Tool Dock */}
       <div
@@ -157,7 +205,7 @@ export function FigmaSketchDock({
             onChangeCanvasMode(activeCanvasMode === 'select' ? null : 'select');
           }}
         >
-          Select <span className="ml-1 text-[10px] opacity-65">V</span>
+          {t('sketch.dock.select')} <span className="ml-1 text-[10px] opacity-65">V</span>
         </Button>
 
         {/* Slot 2: Pen (P) */}
@@ -175,7 +223,7 @@ export function FigmaSketchDock({
             onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
           }}
         >
-          Pen <span className="ml-1 text-[10px] opacity-65">P</span>
+          {t('sketch.dock.pen')} <span className="ml-1 text-[10px] opacity-65">P</span>
         </Button>
 
         {/* Slot 3: Shapes Flyout (R / O / A + Trace Image) */}
@@ -214,7 +262,7 @@ export function FigmaSketchDock({
                     onSelectSketchTool(item.tool);
                   }}
                 >
-                  <span>{item.label}</span>
+                  <span>{SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}</span>
                   {item.shortcut && <span className="font-mono text-[10px] text-muted-foreground">{item.shortcut}</span>}
                 </Button>
               ))}
@@ -230,7 +278,7 @@ export function FigmaSketchDock({
                   onTriggerTraceImage();
                 }}
               >
-                <span>Trace Image…</span>
+                <span>{t('sketch.shape.traceImage')}</span>
                 <span className="font-mono text-[10px] opacity-75">⌘V</span>
               </Button>
             </div>
@@ -252,7 +300,7 @@ export function FigmaSketchDock({
             onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
           }}
         >
-          Bend <span className="ml-1 text-[10px] opacity-65">⌘</span>
+          {t('sketch.dock.bend')} <span className="ml-1 text-[10px] opacity-65">⌘</span>
         </Button>
 
         {/* Slot 5: Paint Bucket (B) */}
@@ -270,7 +318,7 @@ export function FigmaSketchDock({
             onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
           }}
         >
-          Bucket <span className="ml-1 text-[10px] opacity-65">B</span>
+          {t('sketch.dock.bucket')} <span className="ml-1 text-[10px] opacity-65">B</span>
         </Button>
 
         {/* Slot 6: Dimension (D) */}
@@ -288,7 +336,7 @@ export function FigmaSketchDock({
             onSelectSketchTool('dimension');
           }}
         >
-          Dim <span className="ml-1 text-[10px] opacity-65">D</span>
+          {t('sketch.dock.dim')} <span className="ml-1 text-[10px] opacity-65">D</span>
         </Button>
 
         {/* Slot 7: Modify Flyout (T / F / X) */}
@@ -304,7 +352,7 @@ export function FigmaSketchDock({
             title="Trim (T), Extend, Split, Fillet/Corner (F), Offset, Mirror, Construction (X)"
             onClick={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
           >
-            Modify <span className="ml-0.5 text-[10px] opacity-75">▾</span>
+            {t('sketch.dock.modify')} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
           </Button>
           {openFlyout === 'modify' && (
             <div
@@ -346,7 +394,7 @@ export function FigmaSketchDock({
                     onSelectSketchTool(item.id);
                   }}
                 >
-                  <span>{item.label}</span>
+                  <span>{MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}</span>
                   {item.shortcut && <span className="font-mono text-[10px] text-muted-foreground">{item.shortcut}</span>}
                 </Button>
               ))}
@@ -366,7 +414,7 @@ export function FigmaSketchDock({
           title="Place a reference tracing photo (PNG / JPG / WebP / SVG) on the active sketch plane, or press ⌘V"
           onClick={onTriggerTraceImage}
         >
-          Trace
+          {t('sketch.dock.trace')}
         </Button>
 
         {/* Live Symmetry Mirror Axis Toggle (Off | Y | X — #101) */}
@@ -381,8 +429,24 @@ export function FigmaSketchDock({
           title="Live mirror symmetry for Pen tracing: Off → Mirror Y (Left/Right) → Mirror X (Top/Bottom)"
           onClick={() => onChangeSymmetryAxis(nextSymmetryAxis(symmetryAxis))}
         >
-          Sym {symmetryAxis === 'off' ? 'Off' : symmetryAxis.toUpperCase()}
+          {t('sketch.dock.sym')} {symmetryAxis === 'off' ? t('sketch.dock.off') : symmetryAxis.toUpperCase()}
         </Button>
+
+        {/* Compact Lock-Tool Toggle for Continuous Primitive Drawing (#117) */}
+        {onToggleToolLocked && (
+          <Button
+            type="button"
+            size="xs"
+            variant={toolLocked ? 'secondary' : 'ghost'}
+            className="h-7 rounded-lg px-2 text-[10.5px] font-medium"
+            data-sketch-tool-lock="true"
+            aria-pressed={toolLocked}
+            title={t('sketch.dock.lockToolTip')}
+            onClick={onToggleToolLocked}
+          >
+            {toolLocked ? '🔒' : '🔓'} {t('sketch.dock.lockTool')}
+          </Button>
+        )}
 
         {/* Compact Snap Step Toggle */}
         <Button
@@ -394,7 +458,7 @@ export function FigmaSketchDock({
           title="Cycle sketch grid snap step"
           onClick={onCycleSnapStep}
         >
-          Snap {snapStep > 0 ? `${snapStep}mm` : 'Off'}
+          {t('sketch.dock.snap')} {snapStep > 0 ? `${snapStep}mm` : t('sketch.dock.off')}
         </Button>
 
         {/* Conditional 1-click Flatten when 2+ closed regions exist */}
@@ -408,7 +472,7 @@ export function FigmaSketchDock({
             title="Flatten overlapping closed profiles into clean Vector Network contours"
             onClick={onFlatten}
           >
-            Flatten
+            {t('sketch.dock.flatten')}
           </Button>
         )}
       </div>

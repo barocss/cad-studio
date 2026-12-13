@@ -1894,6 +1894,15 @@
   z-index: 9;
 }
 
+/* Offset 3D Smart Face / Smart Edge pill cleanly to the right of 1-Up / 2-Up / 4-Up Quad (0px overlap — #117) */
+.smart-direct-pill {
+  position: absolute;
+  top: calc(var(--chrome-top, 166px) + 10px);
+  left: calc(14px + var(--strip-w, 0px) + 216px);
+  max-width: calc(100% - 340px);
+  white-space: nowrap;
+}
+
 .viewport .quad-viewport-grid {
   position: absolute;
   top: calc(var(--chrome-top, 166px) + 44px);
@@ -1977,20 +1986,20 @@
   box-sizing: border-box;
 }
 
-/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock (#94) */
+/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #117) */
 .studio.ia-3panel .viewport .figma-sketch-dock-wrap {
   position: absolute;
-  bottom: 14px;
+  bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 8;
   max-width: calc(100% - 24px);
 }
 
-/* Float multi-selection constraint pill cleanly above the 62px-elevated bottom Views bar (14 + 94 = 108px, 0px overlap — #113) */
+/* Float multi-selection constraint pill cleanly above the elevated bottom Views bar (10 + 112 = 122px, 0px overlap — #113, #117) */
 .studio.ia-3panel .viewport .figma-floating-constraint-pill {
   position: absolute;
-  bottom: 94px;
+  bottom: 112px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
@@ -2006,13 +2015,13 @@
   min-width: 26px;
 }
 
-/* Keep bottom-right view controls out of the way of the centered Figma UI3 Floating Sketch Dock */
+/* Keep bottom view controls cleanly above the Floating Sketch Dock + 1-line Hint Strip (0px overlap — #117) */
 .studio.ia-3panel.sketching-ui3 .corner-right {
-  bottom: 62px;
+  bottom: 84px;
 }
 
 .studio.ia-3panel.sketching-ui3 .corner-left {
-  bottom: 62px;
+  bottom: 84px;
 }
 
 /* Top-center Bend / Corner readout pill inside .viewport (never overlaps bottom Display / Iso views bar — #95) */

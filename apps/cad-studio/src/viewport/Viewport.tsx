@@ -245,6 +245,11 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
     readonly onCommitSketchHistory?: (before: SketchState, after: SketchState) => void;
     readonly onNotify?: (title: string, hint?: string) => void;
+    readonly toolLocked?: boolean;
+    readonly onToggleToolLocked?: () => void;
+    readonly instantSizingIndex?: number | null;
+    readonly onClearInstantSizing?: () => void;
+    readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void;
   };
   /** A box drawn dashed round what is picked (or the part), with its size. */
   boundsBox?: { min: Vec3; max: Vec3; label: string } | null;
@@ -2025,6 +2030,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           symmetryAxis={props.canvasVectorNetwork.symmetryAxis}
           selectedShapeIndices={props.canvasVectorNetwork.selectedShapeIndices}
           onChangeSelectedShapes={props.canvasVectorNetwork.onChangeSelectedShapes}
+          toolLocked={props.canvasVectorNetwork.toolLocked}
+          onToggleToolLocked={props.canvasVectorNetwork.onToggleToolLocked}
+          instantSizingIndex={props.canvasVectorNetwork.instantSizingIndex}
+          onClearInstantSizing={props.canvasVectorNetwork.onClearInstantSizing}
           spacePanActive={props.spacePanActive}
           parameters={props.sketchParameters}
           onChangeMode={props.canvasVectorNetwork.onChangeMode}

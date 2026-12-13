@@ -523,12 +523,58 @@ export function buildCarveSolidDoc(
     max: [maxX, maxY, maxZ],
   };
 
-  let nextDoc = doc;
+  // Replace any trailing prior Carve chain built from the same slot signature so re-clicking
+  // `Carve 2/3-View Solid` updates in-place instead of appending duplicate bodies (#117).
+  const slotSig = slots
+    .map(s => s.info.nodeIndex)
+    .sort((a, b) => a - b)
+    .join('_');
+  const carvePrefix = `carve_${slotSig}_`;
+  let baseNodes = doc.nodes;
+  let trimStart = baseNodes.length;
+  while (trimStart > 0) {
+    const candidate = baseNodes[trimStart - 1];
+    const id = candidate?.id ?? '';
+    if (id.startsWith(carvePrefix)) {
+      trimStart -= 1;
+      continue;
+    }
+    break;
+  }
+  if (trimStart < baseNodes.length) {
+    baseNodes = baseNodes.slice(0, trimStart);
+  } else {
+    // Also detect legacy untagged trailing carve chains referencing the exact same slot sketch indices
+    const slotSet = new Set(slots.map(s => s.info.nodeIndex));
+    let idx = baseNodes.length - 1;
+    if (idx >= 0 && baseNodes[idx]?.kind === 'fillet') idx -= 1;
+    let isectCount = 0;
+    while (idx >= 0 && baseNodes[idx]?.kind === 'intersect') {
+      isectCount += 1;
+      idx -= 1;
+    }
+    const matchedExtrudeSketches = new Set<number>();
+    while (idx >= 0 && baseNodes[idx]?.kind === 'extrude') {
+      const skIdx = (baseNodes[idx] as Extract<StudioDocNode, { kind: 'extrude' }>).sketch;
+      if (typeof skIdx === 'number' && slotSet.has(skIdx)) {
+        matchedExtrudeSketches.add(skIdx);
+        idx -= 1;
+      } else {
+        break;
+      }
+    }
+    if (isectCount >= 1 && matchedExtrudeSketches.size === slotSet.size) {
+      baseNodes = baseNodes.slice(0, idx + 1);
+    }
+  }
+
+  let nextDoc: StudioDoc = baseNodes === doc.nodes ? doc : { ...doc, nodes: baseNodes };
   const extrudeNodeIndices: number[] = [];
   for (const { info } of slots) {
     const span = extrudeSpanAlongNormal(info.plane, combinedBounds, margin);
     const extIdx = nextDoc.nodes.length;
     nextDoc = withNode(nextDoc, {
+      id: `${carvePrefix}ext_${info.nodeIndex}`,
       kind: 'extrude',
       sketch: info.nodeIndex,
       from: span.from,
@@ -540,6 +586,7 @@ export function buildCarveSolidDoc(
   // Intersect View 1 ∩ View 2
   let carvedNodeIndex = nextDoc.nodes.length;
   nextDoc = withNode(nextDoc, {
+    id: `${carvePrefix}isect_1`,
     kind: 'intersect',
     left: { node: extrudeNodeIndices[0], side: 'solid' },
     right: { node: extrudeNodeIndices[1], side: 'solid' },
@@ -550,6 +597,7 @@ export function buildCarveSolidDoc(
     const prevIdx = carvedNodeIndex;
     carvedNodeIndex = nextDoc.nodes.length;
     nextDoc = withNode(nextDoc, {
+      id: `${carvePrefix}isect_2`,
       kind: 'intersect',
       left: { node: prevIdx, side: 'solid' },
       right: { node: extrudeNodeIndices[2], side: 'solid' },
@@ -613,6 +661,7 @@ export function buildCarveSolidDoc(
   for (const edges of candidateSets) {
     const finalIdx = nextDoc.nodes.length;
     const candidateDoc = withNode(nextDoc, {
+      id: `${carvePrefix}fillet`,
       kind: 'fillet',
       parent: { node: carvedNodeIndex, side: 'solid' },
       edges: [...edges],
