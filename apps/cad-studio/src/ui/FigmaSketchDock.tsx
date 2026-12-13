@@ -104,10 +104,10 @@ export function FigmaSketchDock({
       className="figma-sketch-dock-wrap pointer-events-none flex flex-col items-center gap-2"
       data-figma-sketch-dock-wrap="true"
     >
-      {/* Shapr3D-Style Floating Constraint Pill (multi-entity selection only — #94) */}
+      {/* Shapr3D-Style Floating Constraint Pill (multi-entity selection only — cleared above bottom Views bar, #94, #113) */}
       {multiConstraints.length > 0 && (
         <div
-          className="pointer-events-auto flex items-center gap-1 rounded-full border border-border/90 bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-md"
+          className="figma-floating-constraint-pill pointer-events-auto flex items-center gap-1 rounded-full border border-border/90 bg-popover/95 px-2 py-1 shadow-lg backdrop-blur-md"
           role="toolbar"
           aria-label="Valid geometric constraints for selection"
           data-floating-constraint-pill="true"

@@ -137,6 +137,13 @@ function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolea
   });
 }
 
+function sameDoneList(a: readonly SketchShape[] | undefined, b: readonly SketchShape[] | undefined): boolean {
+  if (a === b) return true;
+  const la = a ?? [];
+  const lb = b ?? [];
+  return la.length === lb.length && la.every((shape, i) => shape === lb[i]);
+}
+
 function matches(expected: SketchStep, current: SketchStep): boolean {
   if (expected.kind === 'outline') {
     if ((expected.shape.kind === 'bezier' || expected.shape.kind === 'equation-curve') && current.kind === 'draft'
@@ -154,7 +161,7 @@ function matches(expected: SketchStep, current: SketchStep): boolean {
     || expected.association !== current.association || expected.associationDetached !== current.associationDetached) return false;
   if (sameSelectionPartition(expected, current)) return true;
   if (expected.activeOutlineIndex !== current.activeOutlineIndex) return false;
-  if (expected.shape === current.shape && expected.done === current.done) return true;
+  if (expected.shape === current.shape && sameDoneList(expected.done, current.done)) return true;
   const active = activateNewRectangle(expected, current.tool);
   if (active && current.shape && canonical(active.shape) === canonical(current.shape)
     && active.done.length === current.done?.length

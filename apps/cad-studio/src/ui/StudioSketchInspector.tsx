@@ -24,6 +24,7 @@ interface Props {
   sketch: SketchState;
   canvasVectorMode?: Panel['canvasVectorMode'];
   onChangeCanvasVectorMode?: Panel['onChangeCanvasVectorMode'];
+  onReplaceSketch?: Panel['onReplaceSketch'];
   document: { shown: StudioDoc; live: RefObject<StudioDoc> };
   draft: Pick<ReturnType<typeof useSketchDraftHistory>, 'coordinateFeedback' | 'sketchIssue' | 'renderedSketch' |
     'liveShape' | 'updateShape' | 'setActiveOutline'> & {
@@ -55,7 +56,7 @@ interface Props {
 }
 
 /** Compose the active Sketch panel and bind edits to its current draft. */
-export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvasVectorMode, document, draft, constraints, tools, edit }: Props) {
+export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvasVectorMode, onReplaceSketch, document, draft, constraints, tools, edit }: Props) {
   const doc = document.shown;
   const { coordinateFeedback, sketchIssue, renderedSketch, liveShape, generation, pickerGeneration,
     updateShape, setActiveOutline, setSketch, finishError } = draft;
@@ -117,6 +118,7 @@ export function StudioSketchInspector({ sketch, canvasVectorMode, onChangeCanvas
       if (coordinate && (!ownsPanelEdit() || edit.recoverCoordinate(coordinate))) return;
       updateShape(shape, false, origin?.kind ?? 'panel', coordinate);
     }}
+    onReplaceSketch={onReplaceSketch}
     onDrivingDimension={(source, field, edge, value) => !ownsPanelEdit() || edit.recoverDimension(source, field, edge, value)}
     onPlace={sketch.editNode === undefined ? edit.place : undefined}
     onUi={patch => setSketch(current => current && { ...current, ...patch })}

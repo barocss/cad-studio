@@ -1987,6 +1987,16 @@
   max-width: calc(100% - 24px);
 }
 
+/* Float multi-selection constraint pill cleanly above the 62px-elevated bottom Views bar (14 + 94 = 108px, 0px overlap — #113) */
+.studio.ia-3panel .viewport .figma-floating-constraint-pill {
+  position: absolute;
+  bottom: 94px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 12;
+  white-space: nowrap;
+}
+
 .studio.ia-3panel.sketching-ui3 .topbar {
   height: 40px;
 }

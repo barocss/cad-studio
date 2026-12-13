@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { P2, Polygon, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import {
   applyCanvasDirectBend,
+  applyFloatingConstraintToSketch,
   applyInlineSegmentDimension,
   clickCanvasPaintBucket,
   collectActiveCanvasCornerHandles,
@@ -14,12 +15,15 @@ import {
   getPenRubberBandPreview,
   getVisibleTangentHandles,
   healDeleteVectorNetworkSegment,
+  isVertexDoubleTap,
   moveVectorNetworkVertex,
   parseInlineDimensionFormula,
   penDragHandleOnPlacedVertex,
   penEndChain,
   penPlaceVertexWithSymmetry,
+  resolveCmdSegmentGesture,
   splitVectorNetworkSegmentAtT,
+  toggleSelectionId,
   toggleVertexSmoothSharp,
   unifySketchVectorNetwork,
   type CanvasBendFeedback,
@@ -28,6 +32,7 @@ import {
   type CanvasVectorTool,
   type PenSmartGuide,
   type SymmetryAxis,
+  type VertexTapSample,
 } from '../sketch/canvasVectorNetwork';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import {
@@ -103,6 +108,13 @@ type DragState =
   | { readonly kind: 'tangent'; readonly segmentId: string; readonly end: 'start' | 'end' }
   | { readonly kind: 'vertex'; readonly vertexId: string }
   | { readonly kind: 'bend'; readonly segmentId: string; readonly altKey: boolean }
+  | {
+      readonly kind: 'cmd-segment';
+      readonly segmentId: string;
+      readonly startClient: readonly [number, number];
+      readonly startWorld: P2;
+      readonly altKey: boolean;
+    }
   | {
       readonly kind: 'corner';
       readonly target: CanvasCornerTarget;
@@ -310,6 +322,8 @@ export function CanvasVectorNetworkOverlay({
   latestSketchRef.current = sketch;
   const dragStartSketchRef = useRef<SketchState | null>(null);
   const dragStateRef = useRef<DragState | null>(null);
+  const lastVertexTapRef = useRef<VertexTapSample | null>(null);
+  const lastVertexToggleAtRef = useRef<number>(0);
   const selfCommitRef = useRef(false);
   const clipboardRef = useRef<readonly SketchShape[]>([]);
   const lastStepDeltaRef = useRef<StepRepeatDelta | null>(null);
@@ -384,14 +398,15 @@ export function CanvasVectorNetworkOverlay({
     }
   }, [activeMode, sketch]);
 
-  // Clear Bend / Corner feedback immediately whenever switching tools/modes (#95 live QA polish)
+  // Clear Bend / Corner feedback & Pen rubberband immediately whenever switching tools/modes (#95, #113)
   useEffect(() => {
     setBendFeedback(null);
     setCornerReadout(null);
-    if (activeMode !== 'pen' && networkRef.current.activeVertexId !== null) {
+    if (activeMode !== 'pen' && (networkRef.current.activeVertexId !== null || networkRef.current.mirroredActiveVertexId != null)) {
       const ended = penEndChain(networkRef.current);
       networkRef.current = ended;
       setNetwork(ended);
+      setHoverWorld(null);
     }
     if (activeMode === null) {
       setHoverWorld(null);
@@ -462,13 +477,22 @@ export function CanvasVectorNetworkOverlay({
         return synced;
       }, { transient: true });
       setContextMenu(null);
-      // Guard non-vertex parametric shapes from entering an empty 0-handle Path Edit Mode (#111 / #346 GAP 5I)
+      // Guard non-vertex parametric shapes from entering an empty 0-handle Path Edit Mode (#111 / #346 GAP 5I / #113 2.9)
       if (targetShape.kind === 'text') {
         setPathEditTarget(null);
-        const textInput = document.querySelector<HTMLInputElement>('input[aria-label="Text"], input[placeholder*="text" i]');
-        if (textInput) {
-          textInput.focus();
-          textInput.select();
+        const focusTextInput = () => {
+          const textInput = document.querySelector<HTMLInputElement>(
+            'input[aria-label="Sketch text"], input[aria-label="Text"], input[placeholder*="text" i]',
+          );
+          if (textInput) {
+            textInput.focus();
+            textInput.select();
+            return true;
+          }
+          return false;
+        };
+        if (!focusTextInput() && typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => { focusTextInput(); });
         }
         onNotify?.('Edit Text in Inspector', 'Type text content or use Explode Text to convert to paths');
         return;
@@ -714,10 +738,11 @@ export function CanvasVectorNetworkOverlay({
           exitPathEditMode();
           return;
         }
-        if (activeMode === 'pen' && networkRef.current.activeVertexId !== null) {
+        if (activeMode === 'pen' && (networkRef.current.activeVertexId !== null || networkRef.current.mirroredActiveVertexId != null)) {
           const ended = penEndChain(networkRef.current);
           networkRef.current = ended;
           setNetwork(ended);
+          setHoverWorld(null);
           dragStateRef.current = null;
           setIsDragging(false);
           return;
@@ -864,9 +889,15 @@ export function CanvasVectorNetworkOverlay({
 
   const handleApplyFloatingConstraint = useCallback(
     (action: FloatingConstraintAction) => {
-      onNotify?.(`Constraint: ${action.label}`, action.hint);
+      const res = applyFloatingConstraintToSketch(sketch, action.id);
+      if (!res.ok) {
+        onNotify?.(`Constraint: ${action.label}`, res.reason);
+        return;
+      }
+      onUpdateSketch(() => res.next);
+      onNotify?.(`Applied ${action.label}`, res.summary);
     },
-    [onNotify],
+    [onNotify, onUpdateSketch, sketch],
   );
 
   const beginCapture = (event: React.PointerEvent<Element>) => {
@@ -1148,6 +1179,23 @@ export function CanvasVectorNetworkOverlay({
         return;
       }
 
+      if (drag.kind === 'cmd-segment') {
+        if (resolveCmdSegmentGesture(drag.startClient, [event.clientX, event.clientY], 4) === 'bend') {
+          const nextDrag: DragState = { kind: 'bend', segmentId: drag.segmentId, altKey: drag.altKey || event.altKey };
+          dragStateRef.current = nextDrag;
+          const bent = applyCanvasDirectBend(networkRef.current, drag.segmentId, pt, {
+            altKey: nextDrag.altKey,
+          });
+          if (bent.ok) {
+            networkRef.current = bent.next;
+            setNetwork(bent.next);
+            setBendFeedback(bent.feedback);
+            commitNetworkToSketch(bent.next, true);
+          }
+        }
+        return;
+      }
+
       if (drag.kind === 'bend') {
         const bent = applyCanvasDirectBend(networkRef.current, drag.segmentId, pt, {
           altKey: drag.altKey || event.altKey,
@@ -1344,6 +1392,21 @@ export function CanvasVectorNetworkOverlay({
           drag.kind === 'corner'
         ) {
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+        } else if (drag.kind === 'cmd-segment') {
+          // Released with < 4px movement -> true ⌘+Click exact curve split (#113 / 4.4)
+          const seg = networkRef.current.segments.find(s => s.id === drag.segmentId);
+          if (seg) {
+            const hit = findClosestPointOnNetworkSegment(networkRef.current, seg, drag.startWorld);
+            if (hit && hit.t > 0.05 && hit.t < 0.95) {
+              const split = splitVectorNetworkSegmentAtT(networkRef.current, seg.id, hit.t);
+              if (split.ok) {
+                networkRef.current = split.next;
+                setNetwork(split.next);
+                commitNetworkToSketch(split.next);
+                onNotify?.('Inserted vertex on curve', `Exact ${seg.kind} split`);
+              }
+            }
+          }
         } else if (drag.kind === 'marquee') {
           setMarqueeRect(null);
         } else if (drag.kind !== 'shape-move') {
@@ -1365,7 +1428,7 @@ export function CanvasVectorNetworkOverlay({
         }
       }
     },
-    [commitNetworkToSketch, onCommitSketchHistory],
+    [commitNetworkToSketch, onCommitSketchHistory, onNotify],
   );
 
   const handleCommitInlineDim = useCallback(() => {
@@ -1611,31 +1674,43 @@ export function CanvasVectorNetworkOverlay({
                       });
                       return;
                     }
-                    // ⌘+Click on any segment in Select mode -> exact midpoint/curve vertex insertion (#101)
-                    if (activeMode === 'select' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+                    // ⌘+Drag = Direct Bend, ⌘+Click (< 4px) = Insert Split Vertex (#113 / 4.4)
+                    if ((isPathEditing || activeMode === 'select') && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
                       const clickPt = unproject(e.clientX, e.clientY);
                       if (clickPt) {
-                        const hit = findClosestPointOnNetworkSegment(networkRef.current, seg, clickPt);
-                        if (hit && hit.t > 0.05 && hit.t < 0.95) {
-                          e.stopPropagation();
-                          const split = splitVectorNetworkSegmentAtT(networkRef.current, seg.id, hit.t);
-                          if (split.ok) {
-                            networkRef.current = split.next;
-                            setNetwork(split.next);
-                            commitNetworkToSketch(split.next);
-                            onNotify?.('Inserted vertex on curve', `Exact ${seg.kind} split`);
-                            return;
-                          }
-                        }
+                        e.stopPropagation();
+                        dragStateRef.current = {
+                          kind: 'cmd-segment',
+                          segmentId: seg.id,
+                          startClient: [e.clientX, e.clientY],
+                          startWorld: clickPt,
+                          altKey: e.altKey,
+                        };
+                        beginCapture(e);
+                        return;
                       }
                     }
                     if (activeMode === 'bend' || e.metaKey || e.ctrlKey) {
                       e.stopPropagation();
                       dragStateRef.current = { kind: 'bend', segmentId: seg.id, altKey: e.altKey };
                       beginCapture(e);
-                    } else if (activeMode === 'select') {
-                      // Record segment selection (for Delete heal-cut) while allowing shape select + drag-move on SVG (#103)
-                      setNetwork(prev => ({ ...prev, selectedSegmentIds: [seg.id] }));
+                    } else if (activeMode === 'select' || isPathEditing) {
+                      // Record segment selection (Shift+Click accumulates multi-selection for constraints — #113 / 6.2)
+                      if (isPathEditing) e.stopPropagation();
+                      const nextSegIds = toggleSelectionId(networkRef.current.selectedSegmentIds, seg.id, e.shiftKey);
+                      const nextNet: CanvasVectorNetwork = { ...networkRef.current, selectedSegmentIds: nextSegIds };
+                      networkRef.current = nextNet;
+                      setNetwork(nextNet);
+                      if (isPathEditing) {
+                        const segIdxList = nextSegIds
+                          .map(id => pathEditVisibleSegments.findIndex(item => item.id === id))
+                          .filter(idx => idx >= 0);
+                        selfCommitRef.current = true;
+                        onUpdateSketch(prev => prev && {
+                          ...prev,
+                          picked: segIdxList.map(i => ({ kind: 'edge' as const, i })),
+                        }, { transient: true });
+                      }
                     }
                   }}
                 />
@@ -1746,13 +1821,50 @@ export function CanvasVectorNetworkOverlay({
                 onPointerDown={e => {
                   if (spacePanActive || e.button !== 0 || !isPathEditing) return;
                   e.stopPropagation();
-                  setNetwork(prev => ({ ...prev, selectedVertexIds: [v.id] }));
+                  // Reliable timestamp + distance double-tap detector (pointer capture suppresses native dblclick — #113 / 4.3)
+                  const tap: VertexTapSample = {
+                    vertexId: v.id,
+                    timeMs: performance.now(),
+                    clientX: e.clientX,
+                    clientY: e.clientY,
+                  };
+                  if (!e.shiftKey && isVertexDoubleTap(lastVertexTapRef.current, tap, 350, 6)) {
+                    lastVertexTapRef.current = null;
+                    lastVertexToggleAtRef.current = tap.timeMs;
+                    const toggled = toggleVertexSmoothSharp(networkRef.current, v.id);
+                    networkRef.current = toggled.next;
+                    setNetwork(toggled.next);
+                    commitNetworkToSketch(toggled.next);
+                    onNotify?.(
+                      toggled.mode === 'smooth' ? 'Vertex set to Smooth Bézier' : 'Vertex set to Sharp Cusp',
+                      'Double-click any vertex to toggle Smooth ↔ Sharp',
+                    );
+                    return;
+                  }
+                  lastVertexTapRef.current = tap;
+                  const nextVertIds = toggleSelectionId(networkRef.current.selectedVertexIds, v.id, e.shiftKey);
+                  const nextNet: CanvasVectorNetwork = { ...networkRef.current, selectedVertexIds: nextVertIds };
+                  networkRef.current = nextNet;
+                  setNetwork(nextNet);
+                  if (e.shiftKey) {
+                    const ptIdxList = nextVertIds
+                      .map(id => pathEditVisibleVertices.findIndex(item => item.id === id))
+                      .filter(idx => idx >= 0);
+                    selfCommitRef.current = true;
+                    onUpdateSketch(prev => prev && {
+                      ...prev,
+                      picked: ptIdxList.map(i => ({ kind: 'point' as const, i })),
+                    }, { transient: true });
+                    return;
+                  }
                   dragStateRef.current = { kind: 'vertex', vertexId: v.id };
                   beginCapture(e);
                 }}
                 onDoubleClick={e => {
                   if (spacePanActive || !isPathEditing) return;
                   e.stopPropagation();
+                  if (performance.now() - lastVertexToggleAtRef.current < 400) return;
+                  lastVertexToggleAtRef.current = performance.now();
                   const toggled = toggleVertexSmoothSharp(networkRef.current, v.id);
                   networkRef.current = toggled.next;
                   setNetwork(toggled.next);

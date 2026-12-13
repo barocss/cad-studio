@@ -124,7 +124,7 @@ export interface SketchBooleanResult {
 }
 
 const EPS = 1e-6;
-const MIN_REGION_AREA_MM2 = 1e-3;
+const MIN_REGION_AREA_MM2 = 0.05;
 const MIN_RADIUS_MM = 0.25;
 const CIRCLE_SAMPLES = 48;
 

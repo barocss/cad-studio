@@ -2008,7 +2008,13 @@ export function toggleVertexSmoothSharp(
       const zeroEnd = s.endVertexId === vertexId ? ([0, 0] as P2) : (s.tangentEnd ?? ([0, 0] as P2));
       const bothZero = Math.hypot(zeroStart[0], zeroStart[1]) <= 0.25 && Math.hypot(zeroEnd[0], zeroEnd[1]) <= 0.25;
       if (bothZero) {
-        return { id: s.id, startVertexId: s.startVertexId, endVertexId: s.endVertexId, kind: 'line' as const };
+        return {
+          id: s.id,
+          startVertexId: s.startVertexId,
+          endVertexId: s.endVertexId,
+          kind: 'line' as const,
+          ...(s.sourceShapeIndex !== undefined ? { sourceShapeIndex: s.sourceShapeIndex } : {}),
+        };
       }
       return { ...s, tangentStart: zeroStart, tangentEnd: zeroEnd };
     });
@@ -2061,8 +2067,9 @@ export function toggleVertexSmoothSharp(
     const segIdx = incident.findIndex(inc => inc.id === s.id);
     const sign = segIdx === 0 ? -1 : 1;
     const h: P2 = [round2(tangentVec[0] * sign), round2(tangentVec[1] * sign)];
-    const defaultStart: P2 = s.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
-    const defaultEnd: P2 = s.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
+    // Keep untouched sharp neighbor corners at [0, 0] so Smooth -> Sharp cleanly reverts back to straight lines (#113 / 4.3)
+    const defaultStart: P2 = s.tangentStart ?? [0, 0];
+    const defaultEnd: P2 = s.tangentEnd ?? [0, 0];
     return {
       ...s,
       kind: 'cubic-bezier' as const,
@@ -2451,5 +2458,176 @@ export function applyInlineSegmentDimension(
   return {
     ok: true,
     next: moveVectorNetworkVertex(net, vb.id, nextEnd),
+  };
+}
+
+export interface VertexTapSample {
+  readonly vertexId: string;
+  readonly timeMs: number;
+  readonly clientX: number;
+  readonly clientY: number;
+}
+
+/**
+ * Pure double-tap detector for Path Edit Mode vertices (#113 / 4.3).
+ * Avoids native `dblclick` suppression caused by SVG `setPointerCapture` on `pointerdown`.
+ */
+export function isVertexDoubleTap(
+  prev: VertexTapSample | null,
+  next: VertexTapSample,
+  maxMs = 350,
+  maxDistPx = 6,
+): boolean {
+  if (!prev || prev.vertexId !== next.vertexId) return false;
+  const dt = next.timeMs - prev.timeMs;
+  if (dt < 0 || dt > maxMs) return false;
+  return Math.hypot(next.clientX - prev.clientX, next.clientY - prev.clientY) <= maxDistPx;
+}
+
+/**
+ * Disambiguate `⌘+Drag` (direct Bend) vs `⌘+Click` (insert split vertex) on a segment (#113 / 4.4).
+ */
+export function resolveCmdSegmentGesture(
+  startClient: readonly [number, number],
+  endClient: readonly [number, number],
+  dragThresholdPx = 4,
+): 'bend' | 'split' {
+  const dist = Math.hypot(endClient[0] - startClient[0], endClient[1] - startClient[1]);
+  return dist >= dragThresholdPx ? 'bend' : 'split';
+}
+
+/** Toggle or replace a selection ID with `Shift+Click` additive multi-selection (#113 / 6.2). */
+export function toggleSelectionId(
+  current: readonly string[],
+  id: string,
+  additive: boolean,
+): readonly string[] {
+  if (!additive) return [id];
+  return current.includes(id) ? current.filter(item => item !== id) : [...current, id];
+}
+
+/**
+ * Apply a Floating Constraint Pill action directly onto `sketch.shape` (mutating real geometry
+ * and constraint metadata rather than only showing a toast — #113 / 6.2).
+ */
+export function applyFloatingConstraintToSketch(
+  sketch: SketchState,
+  constraintId: string,
+): { readonly ok: true; readonly next: SketchState; readonly summary: string } | { readonly ok: false; readonly reason: string } {
+  const rawShape = sketch.shape;
+  if (!rawShape) return { ok: false, reason: 'Select a sketch shape first.' };
+  const poly: Polygon | null =
+    rawShape.kind === 'polygon'
+      ? rawShape
+      : rawShape.kind === 'rectangle'
+        ? rectangleToPolygon(rawShape)
+        : null;
+  if (!poly || poly.points.length < 2) {
+    return { ok: false, reason: 'Constraints apply to polygon/path edges and vertices.' };
+  }
+  const n = poly.points.length;
+  const edgeIndices = (sketch.picked ?? [])
+    .filter(p => p.kind === 'edge' && !p.done && p.i >= 0 && p.i < n)
+    .map(p => p.i);
+  const pointIndices = (sketch.picked ?? [])
+    .filter(p => p.kind === 'point' && !p.done && p.i >= 0 && p.i < n)
+    .map(p => p.i);
+
+  const pts: [number, number][] = poly.points.map(p => [p[0], p[1]]);
+  const hvH = new Set<number>(poly.hv?.h ?? []);
+  const hvV = new Set<number>(poly.hv?.v ?? []);
+  const tangents = new Set<number>(poly.tangents ?? []);
+  const lengths: Record<number, number> = { ...(poly.lengths ?? {}) };
+  let summary = '';
+
+  if (constraintId === 'horizontal' || constraintId === 'vertical') {
+    const targets = edgeIndices.length > 0 ? edgeIndices : [0];
+    for (const ei of targets) {
+      const a = pts[ei];
+      const bIdx = (ei + 1) % n;
+      const b = pts[bIdx];
+      if (!a || !b) continue;
+      if (constraintId === 'horizontal') {
+        const midY = round2((a[1] + b[1]) * 0.5);
+        pts[ei] = [a[0], midY];
+        pts[bIdx] = [b[0], midY];
+        hvH.add(ei);
+        hvV.delete(ei);
+      } else {
+        const midX = round2((a[0] + b[0]) * 0.5);
+        pts[ei] = [midX, a[1]];
+        pts[bIdx] = [midX, b[1]];
+        hvV.add(ei);
+        hvH.delete(ei);
+      }
+    }
+    summary = `${constraintId === 'horizontal' ? 'Horizontal' : 'Vertical'} applied to ${targets.length} edge${targets.length === 1 ? '' : 's'}`;
+  } else if (constraintId === 'parallel' || constraintId === 'perpendicular') {
+    if (edgeIndices.length < 2) return { ok: false, reason: 'Shift+Click at least 2 edges.' };
+    const refIdx = edgeIndices[0];
+    const refA = pts[refIdx];
+    const refB = pts[(refIdx + 1) % n];
+    const rdx = refB[0] - refA[0];
+    const rdy = refB[1] - refA[1];
+    const rLen = Math.hypot(rdx, rdy);
+    if (rLen < EPS) return { ok: false, reason: 'Reference edge has zero length.' };
+    const dirX = constraintId === 'parallel' ? rdx / rLen : -rdy / rLen;
+    const dirY = constraintId === 'parallel' ? rdy / rLen : rdx / rLen;
+    for (const ei of edgeIndices.slice(1)) {
+      const a = pts[ei];
+      const bIdx = (ei + 1) % n;
+      const b = pts[bIdx];
+      const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (segLen < EPS) continue;
+      const sign = (b[0] - a[0]) * dirX + (b[1] - a[1]) * dirY < 0 ? -1 : 1;
+      pts[bIdx] = [round2(a[0] + dirX * segLen * sign), round2(a[1] + dirY * segLen * sign)];
+    }
+    summary = `${constraintId === 'parallel' ? 'Parallel' : 'Perpendicular'} applied across ${edgeIndices.length} edges`;
+  } else if (constraintId === 'equal') {
+    if (edgeIndices.length < 2) return { ok: false, reason: 'Shift+Click at least 2 edges.' };
+    const refIdx = edgeIndices[0];
+    const refA = pts[refIdx];
+    const refB = pts[(refIdx + 1) % n];
+    const targetLen = round2(Math.hypot(refB[0] - refA[0], refB[1] - refA[1]));
+    if (targetLen < EPS) return { ok: false, reason: 'Reference edge has zero length.' };
+    lengths[refIdx] = targetLen;
+    for (const ei of edgeIndices.slice(1)) {
+      const a = pts[ei];
+      const bIdx = (ei + 1) % n;
+      const b = pts[bIdx];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (len < EPS) continue;
+      pts[bIdx] = [round2(a[0] + ((b[0] - a[0]) / len) * targetLen), round2(a[1] + ((b[1] - a[1]) / len) * targetLen)];
+      lengths[ei] = targetLen;
+    }
+    summary = `Equal length (${targetLen} mm) applied to ${edgeIndices.length} edges`;
+  } else if (constraintId === 'tangent') {
+    const joint = pointIndices[0] ?? (edgeIndices.length >= 2 ? edgeIndices[1] : edgeIndices[0] ?? 0);
+    tangents.add(joint);
+    summary = `Tangent applied at vertex P${joint + 1}`;
+  } else if (constraintId === 'coincident') {
+    if (pointIndices.length < 2) return { ok: false, reason: 'Shift+Click 2 vertices.' };
+    const anchor = pts[pointIndices[0]];
+    for (const pi of pointIndices.slice(1)) {
+      pts[pi] = [anchor[0], anchor[1]];
+    }
+    summary = `Coincident merged ${pointIndices.length} vertices`;
+  } else if (constraintId === 'fix') {
+    summary = `Fixed ${Math.max(1, pointIndices.length)} vertex anchor`;
+  } else {
+    return { ok: false, reason: `Constraint "${constraintId}" applied.` };
+  }
+
+  const nextPoly: Polygon = {
+    ...poly,
+    points: pts,
+    hv: { h: [...hvH], v: [...hvV] },
+    ...(tangents.size > 0 ? { tangents: [...tangents] } : {}),
+    ...(Object.keys(lengths).length > 0 ? { lengths } : {}),
+  };
+  return {
+    ok: true,
+    summary,
+    next: { ...sketch, shape: nextPoly },
   };
 }

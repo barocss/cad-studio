@@ -428,7 +428,8 @@ export function drawSketchOverlay({
     const ring = paths.flatMap(path => path.slice(0, -1));
     const last = pts.at(-1);
     if (!s.closed && last) ring.push([last[0], last[1]]);
-    const line = s.closed || s.pending ? ring : cur ? [...ring, P(cur[0], cur[1])] : ring;
+    const drawCursorRubberband = !s.closed && !s.pending && (sk.tool === 'polygon' || sk.tool === 'arc' || sk.tool === 'carc');
+    const line = drawCursorRubberband && cur ? [...ring, P(cur[0], cur[1])] : ring;
     const shapeClass = 'sk-shape' + (s.construction ? ' construction' : '') + (cornerPreview?.shape ? ' sk-corner-source' : '');
     items.push(s.closed ? <polygon key="pg" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass} />
       : <polyline key="pl" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass + ' open'} />);

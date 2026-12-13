@@ -191,6 +191,7 @@ export function StudioInspectorColumn({
             sketch={sketch}
             canvasVectorMode={canvasVectorMode}
             onChangeCanvasVectorMode={onChangeCanvasVectorMode}
+            onReplaceSketch={next => (onUpdateFigmaSketch ?? setSketch)(() => next)}
             document={{ shown: doc, live: docNow }}
             constraints={constraintInspection}
             draft={{

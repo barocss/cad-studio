@@ -115,6 +115,7 @@ export interface KeyboardBindings {
     invalidateProjection: () => void;
     cancelAssembly?: () => void;
     cancelSectionFacePick: (repeat: boolean) => boolean;
+    cancelArmedCommand?: () => boolean;
   };
   spacePan?: {
     enabled: boolean;
@@ -320,6 +321,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     else if (escape.cancelAssembly) escape.cancelAssembly();
     else if (measurement.active) measurement.clear();
     else if (escape.cancelSectionFacePick(event.repeat)) event.preventDefault();
+    else if (escape.cancelArmedCommand?.()) event.preventDefault();
     else model.clearSelection();
     return;
   }

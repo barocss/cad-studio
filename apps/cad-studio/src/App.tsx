@@ -349,10 +349,10 @@ function StudioShell() {
       }
       sketchLiveRef.current = next;
       sketchSession.liveShape.current = next.shape;
+      setSketch(next);
       if (prev && !opts?.transient) {
         sketchSession.recordSketchDraft(prev, next);
       }
-      setSketch(next);
     },
     [setSketch, sketchSession],
   );
