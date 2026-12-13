@@ -44,6 +44,7 @@ const ReferenceCanvasPanel = lazy(() => import('../../ui/ReferenceCanvasPanel').
 const StepAssemblyCheckPanel = lazy(() => import('../../ui/StepAssemblyCheckPanel').then(m => ({ default: m.StepAssemblyCheckPanel })));
 const SkeletonPanel = lazy(() => import('../../ui/SkeletonPanel').then(m => ({ default: m.SkeletonPanel })));
 const StudioSketchInspector = lazy(() => import('../../ui/StudioSketchInspector').then(m => ({ default: m.StudioSketchInspector })));
+const FigmaSketchTransformPanel = lazy(() => import('../../ui/FigmaSketchTransformPanel').then(m => ({ default: m.FigmaSketchTransformPanel })));
 const VariantsPanel = lazy(() => import('../../ui/VariantsPanel').then(m => ({ default: m.VariantsPanel })));
 const RenderPanel = lazy(() => import('../../ui/RenderPanel').then(m => ({ default: m.RenderPanel })));
 const AssemblySdkInspectorSection = lazy(() =>
@@ -55,7 +56,19 @@ const AssemblySdkInspectorSection = lazy(() =>
  * Uses `resolveInspectorSurface` so only the active selection editor, workspace panel,
  * or command HUD renders at a time — eliminating stacked vertical scroll walls.
  */
-export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: StudioSessionController; showSecondaryTools?: boolean }) {
+export function StudioInspectorColumn({
+  c,
+  showSecondaryTools = true,
+  figmaSketchSelection = [],
+  onChangeFigmaSketchSelection,
+  onFigmaSketchNotify,
+}: {
+  c: StudioSessionController;
+  showSecondaryTools?: boolean;
+  figmaSketchSelection?: readonly number[];
+  onChangeFigmaSketchSelection?: (indices: readonly number[]) => void;
+  onFigmaSketchNotify?: (title: string, hint?: string) => void;
+}) {
   const {
     doc, docNow, evaluated, evaluatedRef, bodies, bodiesRef, fresh, busy, massReady,
     fileName, docGeneration, workerSession, workerSessionNow, markerNow, inPlaceNow, shownVariant,
@@ -157,6 +170,15 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
 
         {surface === 'sketch' && sketch && (
           <>
+          {figmaSketchSelection.length > 0 && onChangeFigmaSketchSelection && (
+            <FigmaSketchTransformPanel
+              sketch={sketch}
+              selectedShapeIndices={figmaSketchSelection}
+              onUpdateSketch={setSketch}
+              onChangeSelection={onChangeFigmaSketchSelection}
+              onNotify={onFigmaSketchNotify}
+            />
+          )}
           <StudioSketchInspector
             sketch={sketch}
             document={{ shown: doc, live: docNow }}

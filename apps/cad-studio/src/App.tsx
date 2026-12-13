@@ -216,6 +216,7 @@ function StudioShell() {
   }), [sketchSession.twoPointSnap.input, sketchSession.arcExtensionSnap.input, crossingBodies, placedSketchSnaps, objectSnapKinds]);
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
+  const [figmaSelectedShapeIndices, setFigmaSelectedShapeIndices] = useState<readonly number[]>([]);
   const vnToastTimerRef = useRef<number | null>(null);
   const clearCanvasVnToast = useCallback(() => {
     if (vnToastTimerRef.current !== null && typeof window !== 'undefined') {
@@ -229,6 +230,7 @@ function StudioShell() {
     if (!sketch) {
       setCanvasVectorMode(null);
       setSketchSymmetryAxis('off');
+      setFigmaSelectedShapeIndices([]);
       clearCanvasVnToast();
     }
   }, [sketch, clearCanvasVnToast]);
@@ -328,6 +330,8 @@ function StudioShell() {
     activeMode: canvasVectorMode,
     snapStep,
     symmetryAxis: sketchSymmetryAxis,
+    selectedShapeIndices: figmaSelectedShapeIndices,
+    onChangeSelectedShapes: setFigmaSelectedShapeIndices,
     onChangeMode: setCanvasVectorMode,
     onChangeSymmetryAxis: setSketchSymmetryAxis,
     onTriggerTraceImage: triggerSketchTraceImage,
@@ -337,7 +341,7 @@ function StudioShell() {
     onCycleSnapStep: cycleSnapStep,
     onUpdateSketch: setSketch,
     onNotify: notifyCanvasVectorNetwork,
-  }), [canvasVectorMode, cycleSnapStep, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, setSketch, sketchSymmetryAxis, snapStep, toggleSketchConstruction, triggerSketchTraceImage]);
+  }), [canvasVectorMode, cycleSnapStep, figmaSelectedShapeIndices, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, setSketch, sketchSymmetryAxis, snapStep, toggleSketchConstruction, triggerSketchTraceImage]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1109,7 +1113,13 @@ function StudioShell() {
             />
           </Suspense>
         ) : activeDockTab === 'inspect' ? (
-          <StudioInspectorColumn c={stageController} showSecondaryTools={!showDockTabs} />
+          <StudioInspectorColumn
+            c={stageController}
+            showSecondaryTools={!showDockTabs}
+            figmaSketchSelection={figmaSelectedShapeIndices}
+            onChangeFigmaSketchSelection={setFigmaSelectedShapeIndices}
+            onFigmaSketchNotify={notifyCanvasVectorNetwork}
+          />
         ) : activeDockTab === 'display' ? (
           <>
             {showCompactPreview && (

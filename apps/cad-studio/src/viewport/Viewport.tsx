@@ -233,6 +233,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly activeMode: CanvasVectorTool | null;
     readonly snapStep: number;
     readonly symmetryAxis: SymmetryAxis;
+    readonly selectedShapeIndices: readonly number[];
+    readonly onChangeSelectedShapes: (indices: readonly number[]) => void;
     readonly onChangeMode: (next: CanvasVectorTool | null) => void;
     readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
     readonly onTriggerTraceImage: () => void;
@@ -2013,6 +2015,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           activeMode={props.canvasVectorNetwork.activeMode}
           snapStep={props.canvasVectorNetwork.snapStep}
           symmetryAxis={props.canvasVectorNetwork.symmetryAxis}
+          selectedShapeIndices={props.canvasVectorNetwork.selectedShapeIndices}
+          onChangeSelectedShapes={props.canvasVectorNetwork.onChangeSelectedShapes}
           spacePanActive={props.spacePanActive}
           parameters={props.sketchParameters}
           onChangeMode={props.canvasVectorNetwork.onChangeMode}
@@ -2031,6 +2035,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
             return [x, y] as const;
           }}
           unproject={(clientX, clientY) => input.sketchPointFromClient({ clientX, clientY }, sk.plane)}
+          onWheelPassthrough={event => input.canvasHandlers.onWheel(event as unknown as React.WheelEvent<HTMLCanvasElement>)}
         />
       </Suspense>
     ) : null;

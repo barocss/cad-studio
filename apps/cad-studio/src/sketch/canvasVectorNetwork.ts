@@ -65,6 +65,8 @@ export interface CanvasVectorNetwork {
   readonly vertices: readonly VectorNetworkVertex[];
   readonly segments: readonly VectorNetworkSegment[];
   readonly activeVertexId: string | null;
+  /** Independent active vertex for the live symmetry-mirrored Pen chain (#103). */
+  readonly mirroredActiveVertexId?: string | null;
   /** Outgoing cubic Bézier handle pulled on `activeVertexId` while dragging in Pen mode. */
   readonly pendingOutHandle?: P2 | null;
   /** Non-network native shapes (e.g. `circle`, `slot`, `ellipse`, `spline`, `text`, `band`) preserved on round-trip. */
@@ -493,6 +495,7 @@ export function penEndChain(net: CanvasVectorNetwork): CanvasVectorNetwork {
   return {
     ...net,
     activeVertexId: null,
+    mirroredActiveVertexId: null,
     pendingOutHandle: null,
   };
 }
@@ -1628,7 +1631,19 @@ export function toggleVertexSmoothSharp(
   if (!vert) return { next: net, mode: 'sharp' };
 
   const incident = net.segments.filter(s => s.startVertexId === vertexId || s.endVertexId === vertexId);
-  const hasSmoothBezier = vert.tangentSymmetry === 'mirror' && incident.some(s => s.kind === 'cubic-bezier');
+  const hasNonZeroBezierHandle = incident.some(s => {
+    if (s.kind !== 'cubic-bezier') return false;
+    if (s.startVertexId === vertexId && s.tangentStart && Math.hypot(s.tangentStart[0], s.tangentStart[1]) > 0.25) {
+      return true;
+    }
+    if (s.endVertexId === vertexId && s.tangentEnd && Math.hypot(s.tangentEnd[0], s.tangentEnd[1]) > 0.25) {
+      return true;
+    }
+    return false;
+  });
+  const hasSmoothBezier =
+    hasNonZeroBezierHandle ||
+    (vert.tangentSymmetry === 'mirror' && incident.some(s => s.kind === 'cubic-bezier'));
 
   if (hasSmoothBezier) {
     // Toggle Smooth -> Sharp cusp corner
@@ -1640,7 +1655,7 @@ export function toggleVertexSmoothSharp(
       if (s.startVertexId !== vertexId && s.endVertexId !== vertexId) return s;
       const zeroStart = s.startVertexId === vertexId ? ([0, 0] as P2) : (s.tangentStart ?? ([0, 0] as P2));
       const zeroEnd = s.endVertexId === vertexId ? ([0, 0] as P2) : (s.tangentEnd ?? ([0, 0] as P2));
-      const bothZero = Math.hypot(zeroStart[0], zeroStart[1]) < EPS && Math.hypot(zeroEnd[0], zeroEnd[1]) < EPS;
+      const bothZero = Math.hypot(zeroStart[0], zeroStart[1]) <= 0.25 && Math.hypot(zeroEnd[0], zeroEnd[1]) <= 0.25;
       if (bothZero) {
         return { id: s.id, startVertexId: s.startVertexId, endVertexId: s.endVertexId, kind: 'line' as const };
       }
@@ -1744,11 +1759,37 @@ export function penPlaceVertexWithSymmetry(
         : point;
 
   const prevActiveId = net.activeVertexId;
+  const prevMirroredActiveId = net.mirroredActiveVertexId ?? null;
   const primary = penPlaceVertex(net, snappedPt, dragHandleOut, modifiers, snapTol);
 
-  // Mirror newly created segment across axis (skip if both endpoints lie directly on the axis)
+  // When starting a brand-new chain (after Escape / closed loop), spawn an independent mirrored start vertex
+  // so subsequent open strokes (e.g. tiger whiskers) never stitch back to a prior closed contour (#103).
   if (!primary.createdSegmentId || !prevActiveId) {
-    return primary;
+    const placedVert = primary.next.vertices.find(v => v.id === primary.placedVertexId);
+    if (!placedVert) return primary;
+    const mStart = mirrorPointAcrossAxis([placedVert.x, placedVert.y], axis);
+    const onAxisStart = Math.hypot(mStart[0] - placedVert.x, mStart[1] - placedVert.y) <= 0.05;
+    if (onAxisStart) {
+      return {
+        ...primary,
+        next: { ...primary.next, mirroredActiveVertexId: placedVert.id },
+      };
+    }
+    const counter = primary.next.nextIdCounter;
+    const mId = `v${counter}`;
+    const nextVertices = [
+      ...primary.next.vertices,
+      { id: mId, x: mStart[0], y: mStart[1], tangentSymmetry: placedVert.tangentSymmetry },
+    ];
+    return {
+      ...primary,
+      next: {
+        ...primary.next,
+        vertices: nextVertices,
+        mirroredActiveVertexId: mId,
+        nextIdCounter: counter + 1,
+      },
+    };
   }
   const seg = primary.next.segments.find(s => s.id === primary.createdSegmentId);
   const va = primary.next.vertices.find(v => v.id === seg?.startVertexId);
@@ -1759,23 +1800,45 @@ export function penPlaceVertexWithSymmetry(
   const mB = mirrorPointAcrossAxis([vb.x, vb.y], axis);
   const onAxisA = Math.hypot(mA[0] - va.x, mA[1] - va.y) <= 0.05;
   const onAxisB = Math.hypot(mB[0] - vb.x, mB[1] - vb.y) <= 0.05;
-  if (onAxisA && onAxisB) return primary;
+  if (onAxisA && onAxisB) {
+    return {
+      ...primary,
+      next: { ...primary.next, mirroredActiveVertexId: vb.id },
+    };
+  }
 
   let counter = primary.next.nextIdCounter;
   const vertices = [...primary.next.vertices];
   const segments = [...primary.next.segments];
 
-  const findOrAddMirrored = (pt: P2, symmetry: TangentSymmetryMode): string => {
-    for (const v of vertices) {
-      if (Math.hypot(v.x - pt[0], v.y - pt[1]) <= 0.05) return v.id;
-    }
+  const createMirroredVertex = (pt: P2, symmetry: TangentSymmetryMode): string => {
     const id = `v${counter++}`;
     vertices.push({ id, x: pt[0], y: pt[1], tangentSymmetry: symmetry });
     return id;
   };
 
-  const mStartId = onAxisA ? va.id : findOrAddMirrored(mA, va.tangentSymmetry);
-  const mEndId = onAxisB ? vb.id : findOrAddMirrored(mB, vb.tangentSymmetry);
+  const findMirroredInCurrentChain = (pt: P2): string | null => {
+    for (const v of vertices) {
+      if (v.id === va.id || v.id === vb.id) continue;
+      if (Math.hypot(v.x - pt[0], v.y - pt[1]) <= 0.05) return v.id;
+    }
+    return null;
+  };
+
+  const validPrevMirrored =
+    prevMirroredActiveId && vertices.some(v => v.id === prevMirroredActiveId)
+      ? prevMirroredActiveId
+      : null;
+
+  const mStartId = onAxisA
+    ? va.id
+    : validPrevMirrored ?? createMirroredVertex(mA, va.tangentSymmetry);
+
+  const mEndId = onAxisB
+    ? vb.id
+    : primary.closedLoop
+      ? (findMirroredInCurrentChain(mB) ?? createMirroredVertex(mB, vb.tangentSymmetry))
+      : createMirroredVertex(mB, vb.tangentSymmetry);
 
   const mirrorVec = (v?: P2): P2 | undefined => {
     if (!v) return undefined;
@@ -1794,16 +1857,18 @@ export function penPlaceVertexWithSymmetry(
 
   // If the new vertex welded onto the symmetry axis after starting from off-axis, loop is now symmetric-closed!
   const weldedOnAxis = onAxisB && !onAxisA;
+  const chainClosed = primary.closedLoop || weldedOnAxis;
 
   return {
     ...primary,
-    closedLoop: primary.closedLoop || weldedOnAxis,
+    closedLoop: chainClosed,
     next: {
       ...primary.next,
       vertices,
       segments,
-      activeVertexId: weldedOnAxis ? null : primary.next.activeVertexId,
-      pendingOutHandle: weldedOnAxis ? null : primary.next.pendingOutHandle,
+      activeVertexId: chainClosed ? null : primary.next.activeVertexId,
+      mirroredActiveVertexId: chainClosed ? null : mEndId,
+      pendingOutHandle: chainClosed ? null : primary.next.pendingOutHandle,
       nextIdCounter: counter,
     },
   };

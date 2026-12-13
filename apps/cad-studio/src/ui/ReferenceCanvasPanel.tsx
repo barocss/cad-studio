@@ -24,7 +24,7 @@ export function ReferenceCanvasPanel({
 }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const {
-    canvases, selected, setSelectedId, planeChoices, planeKeyFor,
+    canvases, selected, setSelectedId, isLocked, toggleLocked, planeChoices, planeKeyFor,
     calibrating, traceSession, addFromFile, previewPatch, commitPatch, commitDraftIfAny,
     setHidden, remove, setPlaneChoice, detachPlane, startCalibration, cancelCalibration,
     setCalibrationTargetText, applyCalibration, openTrace, closeTrace,
@@ -33,6 +33,7 @@ export function ReferenceCanvasPanel({
 
   const activeCanvas = selected ?? (inSketch ? canvases[0] ?? null : null);
   if (!activeCanvas) return null;
+  const canvasLocked = isLocked(activeCanvas.id);
 
   const isCalibratingThis = calibrating?.canvasId === activeCanvas.id;
   const isTracingThis = traceSession?.canvasId === activeCanvas.id;
@@ -199,6 +200,47 @@ export function ReferenceCanvasPanel({
               }}
             />
           </label>
+        </div>
+      )}
+
+      {inSketch && (
+        <div className="flex items-end gap-1.5 text-xs">
+          <label className="flex flex-1 flex-col gap-0.5">
+            <span className="text-[10.5px] text-muted-foreground">Width (mm)</span>
+            <Input
+              type="number"
+              aria-label="Reference image width mm"
+              data-canvas-sketch-width="true"
+              className="h-7 font-mono text-xs"
+              step={1}
+              min={1}
+              value={Number(widthMm.toFixed(1))}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.stopPropagation();
+              }}
+              onChange={e => {
+                const nextW = Number(e.target.value);
+                if (Number.isFinite(nextW) && nextW > 0 && activeCanvas.widthPx > 0) {
+                  commitPatch(activeCanvas.id, { scale: nextW / activeCanvas.widthPx });
+                }
+              }}
+            />
+          </label>
+          <Button
+            type="button"
+            size="sm"
+            variant={canvasLocked ? 'secondary' : 'outline'}
+            className="h-7 px-2 text-xs"
+            aria-pressed={canvasLocked}
+            aria-label={canvasLocked ? 'Unlock reference canvas' : 'Lock reference canvas'}
+            data-canvas-lock-toggle="true"
+            title={canvasLocked ? 'Click-through locked (click to unlock for move/resize)' : 'Unlocked (click to lock for click-through tracing)'}
+            onClick={() => toggleLocked(activeCanvas.id)}
+          >
+            <Icon name={canvasLocked ? 'lock' : 'lock_open'} small />
+            {canvasLocked ? 'Locked' : 'Unlocked'}
+          </Button>
         </div>
       )}
 
