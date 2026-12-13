@@ -59,6 +59,13 @@ import { buildConstructionPlaneVisuals } from './viewport/constructionPlanes';
 import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
+import {
+  autoMatchCarveSlots,
+  CARVE_SLOT_META,
+  sketchPlaneFromNode,
+  type CarveSlotConfig,
+  type CarveViewSlotId,
+} from './app/carveSolidModel';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
@@ -73,6 +80,7 @@ const ModelExportDialogs = lazy(() => import('./files/ModelExportDialogs').then(
 const StepExportPanel = lazy(() => import('./files/StepExportPanel').then(m => ({ default: m.StepExportPanel })));
 const ProposalBrowser = lazy(() => import('./ui/ProposalBrowser').then(m => ({ default: m.ProposalBrowser })));
 const QuickFitModeView = lazy(() => import('./ui/QuickFitModeView').then(m => ({ default: m.QuickFitModeView })));
+const CarveViewsPanel = lazy(() => import('./ui/CarveViewsPanel').then(m => ({ default: m.CarveViewsPanel })));
 const RouteBundlePanel = lazy(() => import('./ui/RouteBundlePanel').then(m => ({ default: m.RouteBundlePanel })));
 const VariantExplorerOverlay = lazy(() => import('./ui/VariantExplorerOverlay').then(m => ({ default: m.VariantExplorerOverlay })));
 const VariantParameterScrubber = lazy(() => import('./ui/VariantParameterScrubber').then(m => ({ default: m.VariantParameterScrubber })));
@@ -218,6 +226,95 @@ function StudioShell() {
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
   const [figmaSelectedShapeIndices, setFigmaSelectedShapeIndices] = useState<readonly number[]>([]);
+  const [carvePanelOpen, setCarvePanelOpen] = useState(false);
+  const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
+  const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);
+  const prevSketchForCarveRef = useRef<SketchState | null>(sketch);
+
+  // Auto-attach newly finished directional sketch to its pending Carve Solid slot (#115)
+  useEffect(() => {
+    const wasSketching = prevSketchForCarveRef.current !== null;
+    prevSketchForCarveRef.current = sketch;
+    if (!wasSketching || sketch !== null) return;
+    const pending = pendingCarveSlotRef.current;
+    if (!pending) return;
+    pendingCarveSlotRef.current = null;
+    let newSketchIdx: number | null = null;
+    for (let i = doc.nodes.length - 1; i >= pending.prevNodeCount; i--) {
+      if (doc.nodes[i]?.kind === 'sketch') {
+        newSketchIdx = i;
+        break;
+      }
+    }
+    if (newSketchIdx !== null) {
+      setCarveSlots(prev => {
+        if (pending.slot === 'front-xz') return { ...prev, frontSketchIndex: newSketchIdx };
+        if (pending.slot === 'side-yz') return { ...prev, sideSketchIndex: newSketchIdx };
+        return { ...prev, topSketchIndex: newSketchIdx };
+      });
+    }
+    setCarvePanelOpen(true);
+    layout.setDockCollapsed(false);
+  }, [doc.nodes, layout, sketch]);
+
+  const handleOpenCarveSolid = useCallback(() => {
+    setCarvePanelOpen(open => {
+      const next = !open;
+      if (next) {
+        if (routePanelOpen) {
+          discardRouteRef.current();
+          setRoutePanelOpen(false);
+        }
+        setCarveSlots(prev => {
+          const auto = autoMatchCarveSlots(doc);
+          return {
+            frontSketchIndex: prev.frontSketchIndex !== null && doc.nodes[prev.frontSketchIndex]?.kind === 'sketch'
+              ? prev.frontSketchIndex
+              : auto.frontSketchIndex,
+            sideSketchIndex: prev.sideSketchIndex !== null && doc.nodes[prev.sideSketchIndex]?.kind === 'sketch'
+              ? prev.sideSketchIndex
+              : auto.sideSketchIndex,
+            topSketchIndex: prev.topSketchIndex !== null && doc.nodes[prev.topSketchIndex]?.kind === 'sketch'
+              ? prev.topSketchIndex
+              : auto.topSketchIndex,
+            softFilletRadius: prev.softFilletRadius,
+          };
+        });
+        layout.setDockCollapsed(false);
+        if (!dockDocked) layout.setDockSheet(true);
+      }
+      return next;
+    });
+  }, [discardRouteRef, doc, dockDocked, layout, routePanelOpen, setRoutePanelOpen]);
+
+  const handleStartCarveSketchOnPlane = useCallback((slot: CarveViewSlotId) => {
+    const meta = CARVE_SLOT_META[slot];
+    const plane = sketchPlaneFromNode({
+      kind: 'sketch',
+      profile: 'rectangle',
+      min: [0, 0],
+      max: [1, 1],
+      plane: meta.docPlane,
+    });
+    pendingCarveSlotRef.current = { slot, prevNodeCount: doc.nodes.length };
+    setCarvePanelOpen(false);
+    setSketch({
+      plane,
+      anchor: { kind: meta.anchorKind, offset: 0 },
+      tool: 'rectangle',
+      shape: null,
+      done: [],
+      picked: [],
+      editDim: null,
+    });
+    viewport.current?.frameSketch([-55, -40], [55, 55], plane);
+  }, [doc.nodes.length, setSketch, viewport]);
+
+  const handleEditCarveSketch = useCallback((nodeIndex: number) => {
+    if (doc.nodes[nodeIndex]?.kind !== 'sketch') return;
+    setCarvePanelOpen(false);
+    sketchSession.sketchActions.editSketch(nodeIndex);
+  }, [doc.nodes, sketchSession.sketchActions]);
   const vnToastTimerRef = useRef<number | null>(null);
   const clearCanvasVnToast = useCallback(() => {
     if (vnToastTimerRef.current !== null && typeof window !== 'undefined') {
@@ -1035,6 +1132,10 @@ function StudioShell() {
                   setAnalysis(mode);
                 },
               }}
+              carveAction={{
+                active: carvePanelOpen && !sketch && !active,
+                onOpen: handleOpenCarveSolid,
+              }}
               assembleActions={{
                 stepsActive: c.stepsShown,
                 openSteps: () => {
@@ -1142,6 +1243,19 @@ function StudioShell() {
               onCancel={discardRoute}
               onDetach={detachRoute}
               onClose={() => { discardRouteRef.current(); setRoutePanelOpen(false); }}
+            />
+          </Suspense>
+        ) : carvePanelOpen && !sketch && !active ? (
+          <Suspense fallback={null}>
+            <CarveViewsPanel
+              doc={doc}
+              slots={carveSlots}
+              onChangeSlots={setCarveSlots}
+              onStartSketchOnPlane={handleStartCarveSketchOnPlane}
+              onEditSketchNode={handleEditCarveSketch}
+              onCommitDoc={nextDoc => commit(nextDoc)}
+              onNotify={notifyCanvasVectorNetwork}
+              onClose={() => setCarvePanelOpen(false)}
             />
           </Suspense>
         ) : activeDockTab === 'inspect' ? (

@@ -27,6 +27,7 @@ const EN_MESSAGES = {
   'cmd.revolve': 'Revolve',
   'cmd.sweep': 'Sweep',
   'cmd.loft': 'Loft',
+  'cmd.carve': 'Carve',
   'cmd.fillet': 'Fillet',
   'cmd.chamfer': 'Chamfer',
   'cmd.shell': 'Shell',
@@ -91,6 +92,7 @@ const EN_MESSAGES = {
   // Tooltips
   'tooltip.sketch': 'Create or edit a 2D parametric sketch on a planar face or datum plane.',
   'tooltip.extrude': 'Add or remove solid volume by extruding a closed sketch profile.',
+  'tooltip.carve': 'Carve a 3D solid by intersecting 2 or 3 orthogonal directional sketches (Front XZ ∩ Side YZ ∩ Top XY).',
   'tooltip.fillet': 'Round sharp edges with a constant or variable tangent radius.',
   'tooltip.shell': 'Hollow a solid body by removing selected faces and offsetting walls.',
   'tooltip.export': 'Export the active part or assembly as STEP, DXF, STL, or 3MF.',
@@ -139,6 +141,7 @@ const KO_MESSAGES: Record<StudioI18nKey, string> = {
   'cmd.revolve': '회전',
   'cmd.sweep': '스윕',
   'cmd.loft': '로프트',
+  'cmd.carve': '조각',
   'cmd.fillet': '필렛',
   'cmd.chamfer': '모따기',
   'cmd.shell': '쉘',
@@ -203,6 +206,7 @@ const KO_MESSAGES: Record<StudioI18nKey, string> = {
   // Tooltips
   'tooltip.sketch': '평면 또는 기준면 위에 2D 파라메트릭 스케치를 생성하거나 편집합니다.',
   'tooltip.extrude': '닫힌 스케치 프로파일을 돌출하여 솔리드 형상을 추가하거나 절단합니다.',
+  'tooltip.carve': '정면(XZ)·측면(YZ)·평면(XY) 2~3방향 실루엣 스케치를 교차해 하나의 3D 솔리드를 조각합니다.',
   'tooltip.fillet': '선택한 모서리에 일정 또는 가변 반경의 둥근 필렛을 적용합니다.',
   'tooltip.shell': '선택한 면을 제거하고 균일한 벽 두께로 솔리드 내부를 비웁니다.',
   'tooltip.export': '현재 파트 또는 어셈블리를 STEP, DXF, STL, 3MF 형식으로 내보냅니다.',

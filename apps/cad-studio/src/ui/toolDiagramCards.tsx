@@ -6,6 +6,7 @@ export type ToolDiagramId =
   | 'revolve'
   | 'sweep'
   | 'loft'
+  | 'carve'
   | 'fillet'
   | 'chamfer'
   | 'shell'
@@ -65,6 +66,13 @@ export const TOOL_DIAGRAM_CARDS: readonly ToolDiagramCardSpec[] = [
     aliases: ['loft', 'lofted boss', 'blend'],
     steps: ['Select 2+ cross-section profiles', 'Optionally add guide rails', 'Set start/end tangency'],
     caption: 'Smooth blend across profiles',
+  },
+  {
+    id: 'carve',
+    label: 'Carve Solid',
+    aliases: ['carve', 'carve solid', 'silhouette carve', 'multi-view carve', '조각', '다방향 조각'],
+    steps: ['Sketch Front (XZ) & Side (YZ) silhouettes', 'Optionally add Top (XY) planform', 'Intersect into live parametric 3D solid'],
+    caption: 'Front ∩ Side ∩ Top → 3D carved solid',
   },
   {
     id: 'fillet',
@@ -324,6 +332,23 @@ export function ToolDiagramSvg({ id }: { id: ToolDiagramId }) {
           <rect x="22" y="10" width="76" height="24" rx="2" className="stroke-muted-foreground fill-muted/20" strokeWidth="1.2" />
           <line x1="60" y1="5" x2="60" y2="39" className="stroke-accent" strokeWidth="1.6" strokeDasharray="3 2" />
           <rect x="22" y="10" width="38" height="24" rx="2" className="stroke-accent fill-accent/15" strokeWidth="1.3" />
+        </svg>
+      );
+    case 'carve':
+      return (
+        <svg viewBox="0 0 120 44" className="w-full h-11" fill="none" aria-hidden="true">
+          {/* Front XZ silhouette */}
+          <path d="M10 31 H34 C33 21 28 14 22 14 C16 14 11 21 10 31 Z" className="stroke-muted-foreground fill-muted/25" strokeWidth="1.2" />
+          <text x="22" y="39" textAnchor="middle" className="fill-muted-foreground text-[6px]">XZ</text>
+          {/* Intersect glyph */}
+          <text x="41" y="25" textAnchor="middle" className="fill-accent text-[9px] font-semibold">∩</text>
+          {/* Side YZ silhouette */}
+          <path d="M48 31 H68 C67 22 63 14 58 14 C53 14 49 22 48 31 Z" className="stroke-muted-foreground fill-muted/25" strokeWidth="1.2" />
+          <text x="58" y="39" textAnchor="middle" className="fill-muted-foreground text-[6px]">YZ</text>
+          {/* Arrow -> Carved 3D Solid */}
+          <path d="M74 22 H83 M80 19 L83 22 L80 25" className="stroke-accent" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M90 30 Q91 16 101 13 Q111 16 112 30 Q101 34 90 30 Z" className="stroke-accent fill-accent/25" strokeWidth="1.4" />
+          <path d="M92 24 Q101 20 110 24" className="stroke-accent/70" strokeWidth="1" strokeDasharray="2 2" />
         </svg>
       );
   }
