@@ -230,7 +230,7 @@ export function StudioStageOverlays({
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return;
       }
-      if (help || palette || drawing || rendering) return;
+      if (sketch || help || palette || drawing || rendering || event.defaultPrevented) return;
       event.preventDefault();
       setSKeyCursor({ ...pointerPosRef.current });
       setSKeyBarOpen((open) => !open);
@@ -241,7 +241,7 @@ export function StudioStageOverlays({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [drawing, help, palette, rendering]);
+  }, [drawing, help, palette, rendering, sketch]);
 
   const sKeyContextMode = useMemo(
     () => resolveSKeyContextMode({

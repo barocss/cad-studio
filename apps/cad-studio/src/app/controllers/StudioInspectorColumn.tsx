@@ -5,6 +5,7 @@ import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey } from '@barocss/cad-model/app';
 import type { Appearance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
+import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
 import { commands, selectedBodies } from '@barocss/cad-model/app/commands';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';
@@ -64,6 +65,8 @@ export function StudioInspectorColumn({
   onChangeFigmaSketchSelection,
   onUpdateFigmaSketch,
   onFigmaSketchNotify,
+  canvasVectorMode,
+  onChangeCanvasVectorMode,
 }: {
   c: StudioSessionController;
   showSecondaryTools?: boolean;
@@ -71,6 +74,8 @@ export function StudioInspectorColumn({
   onChangeFigmaSketchSelection?: (indices: readonly number[]) => void;
   onUpdateFigmaSketch?: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean }) => void;
   onFigmaSketchNotify?: (title: string, hint?: string) => void;
+  canvasVectorMode?: CanvasVectorTool | null;
+  onChangeCanvasVectorMode?: (mode: CanvasVectorTool | null) => void;
 }) {
   const {
     doc, docNow, evaluated, evaluatedRef, bodies, bodiesRef, fresh, busy, massReady,
@@ -184,6 +189,8 @@ export function StudioInspectorColumn({
           )}
           <StudioSketchInspector
             sketch={sketch}
+            canvasVectorMode={canvasVectorMode}
+            onChangeCanvasVectorMode={onChangeCanvasVectorMode}
             document={{ shown: doc, live: docNow }}
             constraints={constraintInspection}
             draft={{

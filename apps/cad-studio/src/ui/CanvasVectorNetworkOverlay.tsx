@@ -157,6 +157,19 @@ type DragState =
       readonly cardinalIndex: 0 | 1 | 2 | 3;
       readonly circle: Extract<SketchShape, { kind: 'circle' }>;
       readonly baseShapes: readonly SketchShape[];
+    }
+  | {
+      readonly kind: 'slot-end';
+      readonly shapeIndex: number;
+      readonly end: 'a' | 'b';
+      readonly slot: Extract<SketchShape, { kind: 'slot' }>;
+      readonly baseShapes: readonly SketchShape[];
+    }
+  | {
+      readonly kind: 'slot-radius';
+      readonly shapeIndex: number;
+      readonly slot: Extract<SketchShape, { kind: 'slot' }>;
+      readonly baseShapes: readonly SketchShape[];
     };
 
 const TRANSFORM_HANDLE_CURSOR: Readonly<Record<TransformHandleId, string>> = Object.freeze({
@@ -313,6 +326,7 @@ export function CanvasVectorNetworkOverlay({
   const isPathEditing = isSelectDirect && pathEditTarget !== null && pathEditTarget >= 0 && pathEditTarget < shapes.length;
   const pathEditShape = isPathEditing ? shapes[pathEditTarget] : null;
   const pathEditCircle = pathEditShape?.kind === 'circle' ? pathEditShape : null;
+  const pathEditSlot = pathEditShape?.kind === 'slot' ? pathEditShape : null;
 
   // Exit Path Edit Mode cleanly if user switches away from Select or deletes target shape (#108)
   useEffect(() => {
@@ -435,6 +449,7 @@ export function CanvasVectorNetworkOverlay({
   const enterPathEditMode = useCallback(
     (index: number) => {
       if (index < 0 || index >= shapes.length) return;
+      const targetShape = shapes[index];
       if (activeMode !== 'select') {
         onSelectSketchTool('select');
         onChangeMode('select');
@@ -446,10 +461,26 @@ export function CanvasVectorNetworkOverlay({
         latestSketchRef.current = synced;
         return synced;
       }, { transient: true });
-      setPathEditTarget(index);
       setContextMenu(null);
+      // Guard non-vertex parametric shapes from entering an empty 0-handle Path Edit Mode (#111 / #346 GAP 5I)
+      if (targetShape.kind === 'text') {
+        setPathEditTarget(null);
+        const textInput = document.querySelector<HTMLInputElement>('input[aria-label="Text"], input[placeholder*="text" i]');
+        if (textInput) {
+          textInput.focus();
+          textInput.select();
+        }
+        onNotify?.('Edit Text in Inspector', 'Type text content or use Explode Text to convert to paths');
+        return;
+      }
+      if (targetShape.kind === 'equation-curve') {
+        setPathEditTarget(null);
+        onNotify?.('Edit Equation Curve in Inspector', 'Adjust x(t), y(t) or y(x) expression in the right panel');
+        return;
+      }
+      setPathEditTarget(index);
     },
-    [activeMode, onChangeMode, onChangeSelectedShapes, onSelectSketchTool, onUpdateSketch, shapes],
+    [activeMode, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes],
   );
 
   const exitPathEditMode = useCallback(() => {
@@ -457,6 +488,15 @@ export function CanvasVectorNetworkOverlay({
     setBendFeedback(null);
     setCornerReadout(null);
     setContextMenu(null);
+    if (networkRef.current.selectedVertexIds.length > 0 || networkRef.current.selectedSegmentIds.length > 0) {
+      const cleared: CanvasVectorNetwork = {
+        ...networkRef.current,
+        selectedVertexIds: [],
+        selectedSegmentIds: [],
+      };
+      networkRef.current = cleared;
+      setNetwork(cleared);
+    }
   }, []);
 
   const handleCopySelected = useCallback(() => {
@@ -729,16 +769,42 @@ export function CanvasVectorNetworkOverlay({
   // Compute cyan corner-radius dots ONLY for the exact live pathEditTarget shape (NEVER orphan/stale dots — #340)
   const cornerData = useMemo(
     () =>
-      isPathEditing && pathEditTarget !== null && !pathEditCircle
+      isPathEditing && pathEditTarget !== null && !pathEditCircle && !pathEditSlot
         ? collectActiveCanvasCornerHandles(sketch, undefined, pathEditTarget)
         : null,
-    [isPathEditing, pathEditCircle, pathEditTarget, sketch],
+    [isPathEditing, pathEditCircle, pathEditSlot, pathEditTarget, sketch],
   );
 
-  const tangentHandles = useMemo(
-    () => getVisibleTangentHandles(network),
-    [network],
-  );
+  // Strictly scope Path Edit Mode's rendered segments, vertices & tangent handles to pathEditTarget (#111 / #346 P1-REMNANT-1)
+  const pathEditVisibleSegments = useMemo(() => {
+    if (!isPathEditing || pathEditTarget === null) return network.segments;
+    if (pathEditCircle || pathEditSlot) return [];
+    const scoped = network.segments.filter(
+      seg => seg.sourceShapeIndex === undefined || seg.sourceShapeIndex === pathEditTarget,
+    );
+    return scoped;
+  }, [isPathEditing, network.segments, pathEditCircle, pathEditSlot, pathEditTarget]);
+
+  const pathEditVisibleVertices = useMemo(() => {
+    if (!isPathEditing || pathEditTarget === null) return network.vertices;
+    if (pathEditCircle || pathEditSlot) return [];
+    const segVertIds = new Set<string>();
+    for (const seg of pathEditVisibleSegments) {
+      segVertIds.add(seg.startVertexId);
+      segVertIds.add(seg.endVertexId);
+    }
+    return network.vertices.filter(
+      v => segVertIds.has(v.id) || v.sourceShapeIndex === pathEditTarget,
+    );
+  }, [isPathEditing, network.vertices, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
+
+  const tangentHandles = useMemo(() => {
+    const all = getVisibleTangentHandles(network);
+    if (!isPathEditing || pathEditTarget === null) return all;
+    if (pathEditCircle || pathEditSlot) return [];
+    const segIds = new Set(pathEditVisibleSegments.map(s => s.id));
+    return all.filter(h => segIds.has(h.segmentId));
+  }, [isPathEditing, network, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
 
   // Figma Smart Alignment & Tangent Inference Guides (#95)
   const smartGuidesResult = useMemo(() => {
@@ -1124,6 +1190,31 @@ export function CanvasVectorNetworkOverlay({
         return;
       }
 
+      if (drag.kind === 'slot-end') {
+        const updatedSlot: Extract<SketchShape, { kind: 'slot' }> =
+          drag.end === 'a'
+            ? { ...drag.slot, a: [Math.round(pt[0] * 100) / 100, Math.round(pt[1] * 100) / 100] }
+            : { ...drag.slot, b: [Math.round(pt[0] * 100) / 100, Math.round(pt[1] * 100) / 100] };
+        const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updatedSlot : sh));
+        applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
+        return;
+      }
+
+      if (drag.kind === 'slot-radius') {
+        const ax = drag.slot.a[0], ay = drag.slot.a[1];
+        const bx = drag.slot.b[0], by = drag.slot.b[1];
+        const dx = bx - ax, dy = by - ay;
+        const len2 = dx * dx + dy * dy;
+        const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / len2)) : 0;
+        const projX = ax + dx * t;
+        const projY = ay + dy * t;
+        const nextR = Math.max(0.5, Math.round(Math.hypot(pt[0] - projX, pt[1] - projY) * 100) / 100);
+        const updatedSlot: Extract<SketchShape, { kind: 'slot' }> = { ...drag.slot, r: nextR };
+        const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updatedSlot : sh));
+        applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
+        return;
+      }
+
       if (drag.kind === 'shape-move') {
         const rawDx = pt[0] - drag.startPt[0];
         const rawDy = pt[1] - drag.startPt[1];
@@ -1245,7 +1336,13 @@ export function CanvasVectorNetworkOverlay({
             if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
           }
           setActiveRotationDeg(null);
-        } else if (drag.kind === 'circle-center' || drag.kind === 'circle-cardinal' || drag.kind === 'corner') {
+        } else if (
+          drag.kind === 'circle-center' ||
+          drag.kind === 'circle-cardinal' ||
+          drag.kind === 'slot-end' ||
+          drag.kind === 'slot-radius' ||
+          drag.kind === 'corner'
+        ) {
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'marquee') {
           setMarqueeRect(null);
@@ -1256,6 +1353,8 @@ export function CanvasVectorNetworkOverlay({
         dragStartSketchRef.current = null;
         dragStateRef.current = null;
         setDragSnapGuides([]);
+        setBendFeedback(null);
+        setCornerReadout(null);
         setIsDragging(false);
         try {
           if (svgRef.current?.hasPointerCapture(event.pointerId)) {
@@ -1330,7 +1429,11 @@ export function CanvasVectorNetworkOverlay({
           <span className="inline-block h-2 w-2 rounded-full bg-sky-400" />
           <span className="font-medium text-foreground">Editing Path</span>
           <span className="text-[11px] text-muted-foreground">
-            {pathEditCircle ? 'Drag cardinal nodes to deform · Esc exits' : 'Drag vertices · ⌘+Drag bends · Double-click vertex smooth/sharp'}
+            {pathEditCircle
+              ? 'Drag cardinal nodes to deform · Esc exits'
+              : pathEditSlot
+                ? 'Drag slot endpoints or outer radius handle · Esc exits'
+                : 'Drag vertices · ⌘+Drag bends · Double-click vertex smooth/sharp'}
           </span>
           <Button
             type="button"
@@ -1470,8 +1573,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Interactive Segment Hit Targets — shown in Path Edit Mode, Bend, Pen, or Dimension (#108) */}
-          {(isPathEditing || activeMode === 'bend' || activeMode === 'pen' || isDimensionMode) && network.segments.map(seg => {
+          {/* Interactive Segment Hit Targets — shown in Path Edit Mode (scoped to target shape), Bend, Pen, or Dimension (#108, #111) */}
+          {(isPathEditing || activeMode === 'bend' || activeMode === 'pen' || isDimensionMode) && pathEditVisibleSegments.map(seg => {
             const d = segmentToProjectedPath(network, seg, project);
             if (!d) return null;
             const isSelected = network.selectedSegmentIds.includes(seg.id);
@@ -1617,8 +1720,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Vector Network Vertices — Path Edit Mode / Pen / Bend (Double-click toggles Smooth ↔ Sharp — #101, #108) */}
-          {(isPathEditing || activeMode === 'pen' || activeMode === 'bend') && !isDimensionMode && !pathEditCircle && network.vertices.map(v => {
+          {/* Vector Network Vertices — Path Edit Mode (scoped to target shape) / Pen / Bend (Double-click toggles Smooth ↔ Sharp — #101, #108, #111) */}
+          {(isPathEditing || activeMode === 'pen' || activeMode === 'bend') && !isDimensionMode && !pathEditCircle && !pathEditSlot && pathEditVisibleVertices.map(v => {
             const [vx, vy] = project([v.x, v.y]);
             const isSelected = network.selectedVertexIds.includes(v.id);
             const isActivePenNode = activeMode === 'pen' && network.activeVertexId === v.id;
@@ -1730,8 +1833,78 @@ export function CanvasVectorNetworkOverlay({
             );
           })()}
 
+          {/* Slot Path Edit Mode: 2 Center Endpoints + Outer Radius Handle (#111 / #346 GAP 5I) */}
+          {isPathEditing && pathEditSlot && pathEditTarget !== null && (() => {
+            const pA = project(pathEditSlot.a);
+            const pB = project(pathEditSlot.b);
+            const dx = pathEditSlot.b[0] - pathEditSlot.a[0];
+            const dy = pathEditSlot.b[1] - pathEditSlot.a[1];
+            const len = Math.hypot(dx, dy) || 1;
+            const nx = -dy / len;
+            const ny = dx / len;
+            const midWorld: P2 = [(pathEditSlot.a[0] + pathEditSlot.b[0]) * 0.5, (pathEditSlot.a[1] + pathEditSlot.b[1]) * 0.5];
+            const radWorld: P2 = [midWorld[0] + nx * pathEditSlot.r, midWorld[1] + ny * pathEditSlot.r];
+            const pMid = project(midWorld);
+            const pRad = project(radWorld);
+            return (
+              <g data-slot-path-edit="true">
+                <line x1={pA[0]} y1={pA[1]} x2={pB[0]} y2={pB[1]} stroke="#3b82f6" strokeWidth="1.25" strokeDasharray="4 3" className="pointer-events-none" />
+                <line x1={pMid[0]} y1={pMid[1]} x2={pRad[0]} y2={pRad[1]} stroke="#06b6d4" strokeWidth="1.25" className="pointer-events-none" />
+                {(['a', 'b'] as const).map(endKey => {
+                  const pt = endKey === 'a' ? pA : pB;
+                  return (
+                    <circle
+                      key={`slot-${endKey}`}
+                      cx={pt[0]}
+                      cy={pt[1]}
+                      r="4.75"
+                      fill="#ffffff"
+                      stroke="#3b82f6"
+                      strokeWidth="1.75"
+                      className="pointer-events-auto cursor-move"
+                      data-slot-end-handle={endKey}
+                      onPointerDown={ev => {
+                        if (ev.button !== 0 || spacePanActive) return;
+                        ev.stopPropagation();
+                        dragStateRef.current = {
+                          kind: 'slot-end',
+                          shapeIndex: pathEditTarget,
+                          end: endKey,
+                          slot: pathEditSlot,
+                          baseShapes: shapes,
+                        };
+                        beginCapture(ev);
+                      }}
+                    />
+                  );
+                })}
+                <circle
+                  cx={pRad[0]}
+                  cy={pRad[1]}
+                  r="4.75"
+                  fill="#06b6d4"
+                  stroke="#ffffff"
+                  strokeWidth="1.5"
+                  className="pointer-events-auto cursor-ns-resize"
+                  data-slot-radius-handle="true"
+                  onPointerDown={ev => {
+                    if (ev.button !== 0 || spacePanActive) return;
+                    ev.stopPropagation();
+                    dragStateRef.current = {
+                      kind: 'slot-radius',
+                      shapeIndex: pathEditTarget,
+                      slot: pathEditSlot,
+                      baseShapes: shapes,
+                    };
+                    beginCapture(ev);
+                  }}
+                />
+              </g>
+            );
+          })()}
+
           {/* On-Canvas Cyan Circular Corner-Radius Dot Handles — strictly gated to active Path Edit Mode & exact target shape (#108, #340) */}
-          {isPathEditing && !pathEditCircle && !spacePanActive && (!isDragging || dragStateRef.current?.kind === 'corner') && cornerData?.handles.map(handle => {
+          {isPathEditing && !pathEditCircle && !pathEditSlot && !spacePanActive && (!isDragging || dragStateRef.current?.kind === 'corner') && cornerData?.handles.map(handle => {
             const [hx, hy] = project(handle.handlePosition);
             return (
               <circle

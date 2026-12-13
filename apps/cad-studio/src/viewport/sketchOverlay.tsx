@@ -32,7 +32,11 @@ import { draftEllipse, ellipseAxis, ellipseSamples, type EllipseDraft } from './
 import { closedSplineOf, splineHandleGeometry } from './splineHandles';
 import { orthographicSketchScale, projectSketchCircle, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import { projectedBezier } from './projectedBezier';
-import type { SketchLengthLabelLayout } from './sketchLengthLabelLayout';
+import {
+  classifySmoothPolygonCurveVertices,
+  createScreenLabelCuller,
+  type SketchLengthLabelLayout,
+} from './sketchLengthLabelLayout';
 import { collectSketchRegions, computeDissolvedSharedWalls, computeVertexCornerHandles } from '../sketch/vectorNetworkSketch';
 
 function coversSegment(box: ScreenBox, a: readonly number[], b: readonly number[]): boolean {
@@ -135,6 +139,7 @@ export function drawSketchOverlay({
     for (let v = v0; v <= v1; v += step) seg([u0, v], [u1, v], 'gv' + v, v === 0);
   }
   const outlineLabels: ScreenBox[] = [];
+  const labelCuller = createScreenLabelCuller(28, 4);
   const referenceAnchors = new Map<string, [number, number]>();
   const labelBox = (x: number, y: number): ScreenBox => ({ x: x - 26, y: y - 11, width: 52, height: 22 });
   const label = (x: number, y: number, text: string, key: string, openInline = false, targetShape?: SketchShape) => {
@@ -144,7 +149,10 @@ export function drawSketchOverlay({
     const displayText = boundExpr ? `${boundExpr} = ${text}` : text;
     const width = (key === 'diameter' || boundExpr) ? Math.max(52, displayText.length * 8 + 8) : 52;
     const box = { ...labelBox(x, y), x: x - width / 2, width };
-    if (!key.startsWith('live')) outlineLabels.push(box);
+    if (!key.startsWith('live')) {
+      outlineLabels.push(box);
+      labelCuller.reserve(box);
+    }
     return <g key={'d' + key} className={key.startsWith('live') ? 'dim live' : 'dim'} data-dim={key} data-dim-ref-source={key.startsWith('live') ? undefined : 'sk-dim:' + key} onPointerDown={e => {
       if (key.startsWith('live')) return;
       e.stopPropagation(); e.preventDefault();
@@ -157,16 +165,30 @@ export function drawSketchOverlay({
       }}>
       <rect {...box} rx={4} className="dim-chip" /><text x={x} y={y + 4} textAnchor="middle" className="dim-text">{displayText}</text></g>;
   };
-  const lengthLabel = (x: number, y: number, text: string, key: string, points: readonly (readonly number[])[], shape: Polygon) => {
-    const overlaps = (box: ScreenBox) => outlineLabels.some(other => box.x < other.x + other.width && other.x < box.x + box.width
-      && box.y < other.y + other.height && other.y < box.y + box.height);
+  const lengthLabel = (
+    x: number,
+    y: number,
+    text: string,
+    key: string,
+    points: readonly (readonly number[])[],
+    shape: Polygon,
+    segmentLengthPx?: number,
+    forceShow = false,
+  ): ReactNode => {
+    if (!forceShow && segmentLengthPx !== undefined && segmentLengthPx < 28) return null;
+    const overlaps = (box: ScreenBox) =>
+      labelCuller.collides(box)
+      || outlineLabels.some(other => box.x < other.x + other.width && other.x < box.x + box.width
+        && box.y < other.y + other.height && other.y < box.y + box.height);
     const blocked = (box: ScreenBox) => points.some((point, i) =>
       !shape.bulges?.[i] && coversSegment(box, point, points[(i + 1) % points.length]));
     const offsets = [20, -20, 44, -44, 68, -68];
-    const offset = offsets.find(offset => {
+    const chosenOffset = offsets.find(offset => {
       const box = labelBox(x, y + offset);
       return box.y >= 0 && box.y + box.height <= h && !overlaps(box) && !blocked(box);
-    }) ?? 20;
+    });
+    if (chosenOffset === undefined && !forceShow) return null;
+    const offset = chosenOffset ?? 20;
     const centerY = y + offset;
     if (offset !== 20) {
       referenceAnchors.set(key, [x, centerY]);
@@ -306,16 +328,24 @@ export function drawSketchOverlay({
     all.forEach((d, i) => { const on = !!d.ids?.[0] && !!sk.bandPicks?.includes(d.ids[0]), pts = on || i === hover ? outline(d) : ''; if (pts) items.push(<polygon key={'bp' + i} points={pts} className={on ? 'sk-band-pick' : 'sk-band-hover'} />); });
   }
   const s = shape;
+  // In Figma Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
+  // and Path-Edit white/blue vertices, so suppress redundant legacy CAD dots/auto-chips (#111 / #346).
+  const figmaSelectMode = sk.tool === 'select';
   if (s?.kind === 'rectangle') {
     const [x0, x1] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])], [y0, y1] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
     const pts = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
     items.push(<polygon key="r" points={pts.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} />);
-    pts.forEach((p, i) => items.push(<circle key={'rp' + i} cx={p[0]} cy={p[1]} r={3} className="sk-point" />));
-    if (x1 > x0 && y1 > y0) { glyph([x0, y0], [x1, y0], 'b'); glyph([x1, y0], [x1, y1], 'r'); }
+    if (!figmaSelectMode) {
+      pts.forEach((p, i) => items.push(<circle key={'rp' + i} cx={p[0]} cy={p[1]} r={3} className="sk-point" />));
+      if (x1 > x0 && y1 > y0) { glyph([x0, y0], [x1, y0], 'b'); glyph([x1, y0], [x1, y1], 'r'); }
+    }
     const top = P((x0 + x1) / 2, y0), side = P(x1, (y0 + y1) / 2);
     const widthAt: [number, number] = [top[0], top[1] + 20];
     const heightAt: [number, number] = [side[0] + 36, side[1]];
-    items.push(label(widthAt[0], widthAt[1], String(x1 - x0), 'width', false, s), label(heightAt[0], heightAt[1], String(y1 - y0), 'height', false, s));
+    const showRectW = !figmaSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
+    const showRectH = !figmaSelectMode || sk.editDim === 'height' || Boolean(s.expressions?.height ?? s.dimHints?.height);
+    if (showRectW) items.push(label(widthAt[0], widthAt[1], String(x1 - x0), 'width', false, s));
+    if (showRectH) items.push(label(heightAt[0], heightAt[1], String(y1 - y0), 'height', false, s));
     if (sk.shape === s && (sk.editDim === 'width' || sk.editDim === 'height') && dimensionArea) {
       const dimKey = sk.editDim;
       const isWidth = dimKey === 'width';
@@ -336,11 +366,17 @@ export function drawSketchOverlay({
     if (sk.tool === 'dimension' && draft.hover?.kind === 'active-circle' && draft.hover.outline === s) {
       items.push(<polygon key="active-circle-hover" points={points} className="sk-pick-edge hover" />);
     }
-    const cc = P(s.c[0], s.c[1]); items.push(<circle key="cc" cx={cc[0]} cy={cc[1]} r={3} className="sk-point" />);
+    const cc = P(s.c[0], s.c[1]);
     const e = P(s.c[0] + s.r, s.c[1]);
     const at: [number, number] = [(cc[0] + e[0]) / 2, (cc[1] + e[1]) / 2 - 16];
-    items.push(<line key="rl" x1={cc[0]} y1={cc[1]} x2={e[0]} y2={e[1]} className="sk-guide" />,
-      label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', sk.tool === 'dimension', s));
+    const hasDiamExpr = Boolean(s.expressions?.diameter ?? s.dimHints?.diameter ?? s.expressions?.radius ?? s.dimHints?.radius);
+    if (!figmaSelectMode) {
+      items.push(<circle key="cc" cx={cc[0]} cy={cc[1]} r={3} className="sk-point" />,
+        <line key="rl" x1={cc[0]} y1={cc[1]} x2={e[0]} y2={e[1]} className="sk-guide" />);
+    }
+    if (!figmaSelectMode || sk.editDim === 'diameter' || hasDiamExpr) {
+      items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', sk.tool === 'dimension', s));
+    }
     if (sk.tool === 'dimension' && sk.shape === s && sk.editDim === 'diameter' && dimensionArea) {
       const initialExpr = s.expressions?.diameter ?? s.dimHints?.diameter ?? (s.expressions?.radius ? `(${s.expressions.radius}) * 2` : s.dimHints?.radius ? `(${s.dimHints.radius}) * 2` : null);
       const rawTrim = initialExpr?.trim() ?? '';
@@ -355,11 +391,13 @@ export function drawSketchOverlay({
     items.push(s.r > 0 ? <polygon key="sl" points={ring.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} />
       : <polyline key="sl" points={ring.map(p => p[0] + ',' + p[1]).join(' ')} className="sk-shape open" />);
     const a = P(s.a[0], s.a[1]), b = P(s.b[0], s.b[1]);
-    items.push(<line key="slc" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="sk-guide" />,
-      <circle key="sa" cx={a[0]} cy={a[1]} r={3} className="sk-point" />, <circle key="sb" cx={b[0]} cy={b[1]} r={3} className="sk-point" />);
-    const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
-    if (l > 0) items.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 18, fmtLen(l), 'slot-length', false, s));
-    if (s.r > 0) { const e = P(s.b[0], s.b[1] + s.r); items.push(label(e[0] + 34, e[1], 'W ' + fmtLen(s.r * 2), 'slot-width', false, s)); }
+    if (!figmaSelectMode) {
+      items.push(<line key="slc" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="sk-guide" />,
+        <circle key="sa" cx={a[0]} cy={a[1]} r={3} className="sk-point" />, <circle key="sb" cx={b[0]} cy={b[1]} r={3} className="sk-point" />);
+      const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+      if (l > 0) items.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 18, fmtLen(l), 'slot-length', false, s));
+      if (s.r > 0) { const e = P(s.b[0], s.b[1] + s.r); items.push(label(e[0] + 34, e[1], 'W ' + fmtLen(s.r * 2), 'slot-width', false, s)); }
+    }
   } else if (s?.kind === 'bezier') {
     items.push(...bezierMarks('bz', s.poles, P, false, cam.ortho));
   } else if (s?.kind === 'equation-curve') {
@@ -413,26 +451,49 @@ export function drawSketchOverlay({
     const underIndex = items.length;
     const ell = isSettled(s) && !!s.ellipse && ellipseMatches(s); // (An ellipse's 96 tiny arcs get no radius labels or centre dots; its centre and axis ends are marked instead.)
     const dense = !ell && isDenseSketchOutline(s.points.length);
+    const smoothCurveInfo = !ell && !dense ? classifySmoothPolygonCurveVertices(s) : null;
     if (ell) [s.ellipse!.center, ...[0, 1, 2, 3].map(k => s.points[k * s.points.length / 4])].forEach((q, i) => { const p = P(q[0], q[1]); items.push(<circle key={'ep' + i} cx={p[0]} cy={p[1]} r={3.5} className="sk-point" />); });
-    else if (!dense) pts.forEach((p, i) => items.push(<circle key={'p' + i} cx={p[0]} cy={p[1]} r={3.5} className="sk-point" />));
+    else if (!dense && !figmaSelectMode) pts.forEach((p, i) => {
+      if (smoothCurveInfo?.interiorVertices.has(i)) return;
+      items.push(<circle key={'p' + i} cx={p[0]} cy={p[1]} r={3.5} className="sk-point" />);
+    });
     const csp = closedSplineOf(s); // (D353: handles only on a closed spline, whose radius chips are hidden so they do not cover them)
     if (csp) items.push(...splineHandleMarks(csp, P));
-    if (!dense) (s.tangents ?? []).forEach(j => { const p = pts[j]; if (p) items.push(<g key={'tg' + j}><rect x={p[0] + 6} y={p[1] - 22} width={16} height={15} rx={3} className="cons-chip" /><text x={p[0] + 14} y={p[1] - 11} textAnchor="middle" className="cons-text">T</text></g>); });
+    if (!dense && !figmaSelectMode) (s.tangents ?? []).forEach(j => {
+      if (smoothCurveInfo?.interiorVertices.has(j)) return;
+      const p = pts[j];
+      if (p) items.push(<g key={'tg' + j}><rect x={p[0] + 6} y={p[1] - 22} width={16} height={15} rx={3} className="cons-chip" /><text x={p[0] + 14} y={p[1] - 11} textAnchor="middle" className="cons-text">T</text></g>);
+    });
+    const hoveredEdgeIdx = draft.hover && 'kind' in draft.hover && draft.hover.kind === 'edge' && !draft.hover.done ? draft.hover.i : -1;
     const n = s.points.length;
     for (let i = 0; i < (s.closed ? n : n - 1); i++) {
       const a = s.points[i], b = s.points[(i + 1) % n], bulge = s.bulges?.[i] ?? 0;
+      const pa = pts[i], pb = pts[(i + 1) % n];
+      const segPx = pa && pb ? Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) : 0;
+      const isCurveSubEdge = Boolean(smoothCurveInfo?.curveArcEdges.has(i));
       if (bulge) {
+        if (isCurveSubEdge) continue;
         const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2, m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
-        const cc = P(arc.center[0], arc.center[1]); if (!ell && !dense) items.push(<circle key={'ac' + i} cx={cc[0]} cy={cc[1]} r={2} className="sk-point" />);
-        if (s.closed && !s.pending && !csp && !ell && !dense && !driving.has('rad' + i)) items.push(label(m[0], m[1] - 18, 'R' + fmtLen(arc.radius), 'rad' + i));
+        const cc = P(arc.center[0], arc.center[1]); if (!ell && !dense && !figmaSelectMode) items.push(<circle key={'ac' + i} cx={cc[0]} cy={cc[1]} r={2} className="sk-point" />);
+        const radKey = 'rad' + i;
+        const forceRad = hoveredEdgeIdx === i || sk.editDim === radKey;
+        if (s.closed && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!figmaSelectMode || forceRad)) {
+          const radBox = labelBox(m[0], m[1] - 18);
+          if (labelCuller.tryPlace(radBox, segPx, forceRad)) {
+            items.push(label(m[0], m[1] - 18, 'R' + fmtLen(arc.radius), radKey));
+          }
+        }
         if (!dense && (s.equalRadii ?? []).some(p => p.includes(i))) items.push(<g key={'eq' + i}><rect x={m[0] + 30} y={m[1] - 26} width={16} height={15} rx={3} className="cons-chip" /><text x={m[0] + 38} y={m[1] - 15} textAnchor="middle" className="cons-text">=</text></g>);
         if (!dense && (s.concentric ?? []).some(p => p.includes(i))) items.push(<circle key={'oc' + i} cx={cc[0]} cy={cc[1]} r={6} className="sk-guide" fill="none" />);
         continue;
       }
-      if (!dense) glyph(a, b, 'p' + i, i);
-      if (s.closed && !s.pending && !dense && !driving.has('len' + i)) {
+      if (!dense && !isCurveSubEdge && !figmaSelectMode) glyph(a, b, 'p' + i, i);
+      const lenKey = 'len' + i;
+      const forceLen = hoveredEdgeIdx === i || sk.editDim === lenKey;
+      if (s.closed && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!figmaSelectMode || forceLen)) {
         const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-        items.push(lengthLabel(m[0], m[1], fmtLen(Math.hypot(b[0] - a[0], b[1] - a[1])), 'len' + i, pts, s));
+        const chipNode = lengthLabel(m[0], m[1], fmtLen(Math.hypot(b[0] - a[0], b[1] - a[1])), lenKey, pts, s, segPx, forceLen);
+        if (chipNode) items.push(chipNode);
       }
     }
     if (!s.closed && !s.pending && cur && n) {

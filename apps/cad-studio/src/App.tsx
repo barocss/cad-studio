@@ -1152,6 +1152,8 @@ function StudioShell() {
             onChangeFigmaSketchSelection={setFigmaSelectedShapeIndices}
             onUpdateFigmaSketch={updateSketchWithHistory}
             onFigmaSketchNotify={notifyCanvasVectorNetwork}
+            canvasVectorMode={canvasVectorMode}
+            onChangeCanvasVectorMode={setCanvasVectorMode}
           />
         ) : activeDockTab === 'display' ? (
           <>
