@@ -2173,6 +2173,13 @@ export function useStudioSessionController() {
       invalidateProjection: () => { projectionRequest.current++; },
       cancelAssembly: assembly.draft ? assembly.cancel : undefined,
       cancelSectionFacePick: repeat => sectionVertexActions.current.escape(repeat) || cancelSectionFacePick(repeat),
+      cancelArmedCommand: () => {
+        if (!notice?.inputPick) return false;
+        armedPickNoticeRef.current = null;
+        setToast(null);
+        setPickFilter('all');
+        return true;
+      },
     },
   });
 
