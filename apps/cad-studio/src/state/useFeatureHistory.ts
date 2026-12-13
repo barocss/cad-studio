@@ -12,17 +12,24 @@ import { emptySel } from '../app/studioConstants';
 import { findLockedSelectedBodies } from '../app/multiBodyActions';
 import type { EngineClient } from '../engine/client';
 interface FeatureHistoryOptions {
-  model: { doc: StudioDoc; marker: number | null; bodies: BodyResult[]; selection: Selection };
+  model: { doc: StudioDoc; marker: number | null; bodies: BodyResult[]; selection: Selection; skeletonSelection?: readonly number[] };
   worker: { engine: EngineClient; nextRevision(): number };
   suppression: { evaluate(doc: StudioDoc): ReturnType<EngineClient['part']>; commit(doc: StudioDoc): boolean };
-  changes: { canChangeDocument(): boolean; captureOwner(): () => boolean; commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setEditNode?: (value: number | null) => void };
+  changes: {
+    canChangeDocument(): boolean;
+    captureOwner(): () => boolean;
+    commit(next: StudioDoc): boolean;
+    setSelection: Dispatch<SetStateAction<Selection>>;
+    setSkeletonSelection?: Dispatch<SetStateAction<number[]>>;
+    setEditNode?: (value: number | null) => void;
+  };
   onNotice(notice: FriendlyError, options?: { acceptedDocument: true }): void;
 }
 /** Feature history operations retain their original validation and central acceptance callbacks. */
 export function useFeatureHistory({ model, worker, suppression, changes, onNotice: setToast }: FeatureHistoryOptions) {
-  const { doc, marker, bodies, selection } = model;
+  const { doc, marker, bodies, selection, skeletonSelection } = model;
   const { engine, nextRevision } = worker;
-  const { canChangeDocument, captureOwner, commit, setSelection, setEditNode } = changes;
+  const { canChangeDocument, captureOwner, commit, setSelection, setSkeletonSelection, setEditNode } = changes;
   // Deleting a feature (with the sketches only it used): later features, mates and drawing dimensions follow.
   const deleteNode = (index: number, opener: HTMLElement | null = null) => {
     if (!canChangeDocument()) return;
@@ -40,6 +47,8 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       if (!e || !owns()) return;
       if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${label}: ${e.error.title}` }); return; }
       if (!commit(r.doc)) return;
+      setSelection(emptySel);
+      setSkeletonSelection?.([]);
       if (r.droppedDimensions) setToast({ title: `Removed ${r.droppedDimensions} drawing dimension${r.droppedDimensions > 1 ? 's' : ''}`, hint: `They measured ${label}. Undo restores them.`, detail: '' }, { acceptedDocument: true });
     });
   };
@@ -132,48 +141,75 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     engine.evaluate(prefixDoc(r.doc, r.doc.nodes.length), nextRevision()).then(e => {
       if (!e || !owns()) return;
       if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${label}: ${e.error.title}` }); return; }
-      commit(r.doc);
+      if (!commit(r.doc)) return;
+      setSelection(emptySel);
+      setSkeletonSelection?.([]);
+    });
+  };
+  /** Delete one or more bodies directly (e.g. Left Model Tree row Delete button or multi-body Delete), with lock guard & Cmd+Z Undo (#154). */
+  const deleteBodies = (bodyIndices: readonly number[]) => {
+    if (!canChangeDocument()) return;
+    if (marker !== null) { setToast({ title: 'Roll forward to delete', hint: 'Features are deleted from the whole history: roll forward to the end first.', detail: '' }); return; }
+    const uniqueTargets = [...new Set(bodyIndices.filter(k => k >= 0 && k < bodies.length))];
+    if (!uniqueTargets.length) return;
+    const lockedBodies = findLockedSelectedBodies(doc, bodies, uniqueTargets);
+    if (lockedBodies.length > 0) {
+      const names = lockedBodies.map(item => item.name).join(', ');
+      setToast({
+        title: lockedBodies.length === 1 ? 'Body is locked' : `${lockedBodies.length} selected bodies are locked`,
+        hint: `Unlock ${names} before deleting.`,
+        detail: '',
+      });
+      return;
+    }
+    const nodes = doc.nodes;
+    const indices = [...new Set(uniqueTargets.flatMap(k => (bodies[k] ? bodyNodes(nodes, refOf(bodies[k]).node) : [])))];
+    if (!indices.length) return;
+    const what = uniqueTargets.length === 1 ? 'the body' : `${uniqueTargets.length} bodies`;
+    const r = deleteFeatures(doc, indices);
+    if ('error' in r) { setToast({ title: `Cannot delete ${what}`, hint: r.error, detail: '' }); return; }
+    const owns = captureOwner();
+    engine.evaluate(prefixDoc(r.doc, r.doc.nodes.length), nextRevision()).then(e => {
+      if (!e || !owns()) return;
+      if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${what}: ${e.error.title}` }); return; }
+      if (!commit(r.doc)) return;
+      setSelection(emptySel);
+      if (r.droppedDimensions) setToast({ title: `Removed ${r.droppedDimensions} drawing dimension${r.droppedDimensions > 1 ? 's' : ''}`, hint: `They measured ${what}. Undo restores them.`, detail: '' }, { acceptedDocument: true });
     });
   };
   /**
-   * Delete (the key): picked sketches; a picked face or edge of a feature added to a body (a hole, a
+   * Delete (the key): picked sketches; picked 3D skeletons; a picked face or edge of a feature added to a body (a hole, a
    * fillet …) takes that feature; picked bodies, or a face of what a body was first made as, take the body
    * with all it was built from.
    */
   const deleteSelection = () => {
     if (!canChangeDocument()) return;
     if (marker !== null) { setToast({ title: 'Roll forward to delete', hint: 'Features are deleted from the whole history: roll forward to the end first.', detail: '' }); return; }
-    const nodes = doc.nodes, body = (k: number) => bodies[k] ? bodyNodes(nodes, refOf(bodies[k]).node) : [];
+    if (selection.sketches?.length === 1) {
+      deleteNode(selection.sketches[0], null);
+      return;
+    }
+    if (selection.bodies.length) {
+      deleteBodies(selection.bodies);
+      return;
+    }
+    if (skeletonSelection?.length === 1 && !selection.sketches?.length && !selection.faces.length && !selection.edges.length) {
+      deleteNode(skeletonSelection[0], null);
+      return;
+    }
+    const nodes = doc.nodes;
     let indices: number[] = [], what = '';
-    if (selection.sketches?.length) { indices = selection.sketches; what = indices.length === 1 ? `Sketch ${indices[0] + 1}` : `${indices.length} sketches`; }
-    else if (selection.bodies.length) {
-      const lockedBodies = findLockedSelectedBodies(doc, bodies, selection.bodies);
-      if (lockedBodies.length > 0) {
-        const names = lockedBodies.map(item => item.name).join(', ');
-        setToast({
-          title: lockedBodies.length === 1 ? 'Body is locked' : `${lockedBodies.length} selected bodies are locked`,
-          hint: `Unlock ${names} before deleting.`,
-          detail: '',
-        });
-        return;
-      }
-      indices = [...new Set(selection.bodies.flatMap(body))];
-      what = selection.bodies.length === 1 ? 'the body' : `${selection.bodies.length} bodies`;
+    if (selection.sketches?.length) { indices = selection.sketches; what = `${indices.length} sketches`; }
+    else if (skeletonSelection?.length && !selection.faces.length && !selection.edges.length) {
+      indices = [...skeletonSelection];
+      what = `${indices.length} 3D sketches`;
     }
     else if (selection.faces.length || selection.edges.length) {
       const owner = featureOfPick(selection, bodies, nodes), k = (selection.faces[0] ?? selection.edges[0]).body;
       const base = owner !== null && parentsOf(nodes[owner]).every(p => nodes[p] && isSketchNode(nodes[p]));
       if (owner === null || base) {
-        const lockedBodies = findLockedSelectedBodies(doc, bodies, [k]);
-        if (lockedBodies.length > 0) {
-          setToast({
-            title: 'Body is locked',
-            hint: `Unlock ${lockedBodies[0].name} before deleting.`,
-            detail: '',
-          });
-          return;
-        }
-        indices = body(k); what = 'the body';
+        deleteBodies([k]);
+        return;
       } else { indices = [owner]; what = featureLabel(nodes[owner], owner, nodes); }
     }
     if (!indices.length) return;
@@ -183,7 +219,9 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
     engine.evaluate(prefixDoc(r.doc, r.doc.nodes.length), nextRevision()).then(e => {
       if (!e || !owns()) return;
       if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${what}: ${e.error.title}` }); return; }
-      if (!commit(r.doc)) return; setSelection(emptySel);
+      if (!commit(r.doc)) return;
+      setSelection(emptySel);
+      setSkeletonSelection?.([]);
       if (r.droppedDimensions) setToast({ title: `Removed ${r.droppedDimensions} drawing dimension${r.droppedDimensions > 1 ? 's' : ''}`, hint: `They measured ${what}. Undo restores them.`, detail: '' }, { acceptedDocument: true });
     });
   };
@@ -219,5 +257,5 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       setEditNode?.(null);
     });
   };
-  return { deleteNode, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection };
+  return { deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection };
 }

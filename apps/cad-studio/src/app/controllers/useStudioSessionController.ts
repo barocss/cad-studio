@@ -1585,7 +1585,7 @@ export function useStudioSessionController() {
   const undoNow = useRef(doUndo); undoNow.current = doUndo;
 
   const featureHistory = useFeatureHistory({
-    model: { doc, marker, bodies, selection }, worker: { engine, nextRevision: () => revision.current++ },
+    model: { doc, marker, bodies, selection, skeletonSelection: skeletonSel }, worker: { engine, nextRevision: () => revision.current++ },
     suppression: {
       commit: next => commit(next, false),
       evaluate: next => {
@@ -1594,14 +1594,14 @@ export function useStudioSessionController() {
       },
     },
     changes: {
-      canChangeDocument, commit, setSelection, setEditNode, captureOwner: () => {
+      canChangeDocument, commit, setSelection, setSkeletonSelection: setSkeletonSel, setEditNode, captureOwner: () => {
         const open = openIntent.current;
         return () => openIntent.current === open && ownsEvaluatedSource() && shownDocNow.current === shownDoc;
       },
     },
     onNotice: (message, options) => setToast(options?.acceptedDocument ? { ...message, documentSource: { doc: docNow.current } } : message),
   });
-  const { deleteNode, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection } = featureHistory;
+  const { deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection } = featureHistory;
   const sketchSection = sectionSketchAction({
     section: { current: sectionRef, live: sectionLive, value: section, exact: sectionExact, exactShown: sectionExactShown, hasExclusions: !!excludedSectionInstances.length },
     model: { doc, evaluated, bodies, ready: fresh && !busy, ownsEvaluation: ownsEvaluatedSource, canChangeDocument },
@@ -4047,7 +4047,7 @@ export function useStudioSessionController() {
     sketchSession, referenceCanvases, constraintInspection, usesNativeCrossings, crossingBodies, placedSketchSnaps, sketchGhost,
     editNode, setEditNode, nodeEditorDraft, reportNodeEditorDraft, openFromHistory, closeHistoryEditor,
     openHistoryFeature, readFeatureTransitionDraft, historyControls, historyLayout,
-    deleteNode, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection,
+    deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection,
     workspaceModeExit, requestWorkspace, requestSketchWorkspace,
     project, versionsVisible, compareBase, setCompareBase, compareOverlay, editChangeDiff, evaluateVersion, checkpointReview,
     versionActions, candidateReview, candidateAvailable, hideCandidatePreview, toggleCandidatePreview,

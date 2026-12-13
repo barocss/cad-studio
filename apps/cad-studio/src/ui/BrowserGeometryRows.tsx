@@ -5,6 +5,7 @@ import { featureLabel } from '@barocss/cad-model/doc';
 import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
+import { ToolIconButton } from '@/components/ui/tool-button';
 import { emptySel } from '../app/studioConstants';
 import { Icon } from './atoms';
 
@@ -48,10 +49,11 @@ export interface SkeletonBrowserRowsProps {
   onPick(index: number, additive: boolean): void;
   onToggleHidden(key: string): void;
   onEdit?(index: number): void;
+  onDelete?(index: number, opener: HTMLElement | null): void;
 }
 
 /** One skeleton row of the Model tree. */
-export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit }: Omit<SkeletonBrowserRowsProps, 'items'> & { item: SkeletonBrowserRow }) {
+export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, onDelete }: Omit<SkeletonBrowserRowsProps, 'items'> & { item: SkeletonBrowserRow }) {
   const active = selected?.includes(item.index) ? ' sel' : '';
   const hiddenClass = item.hidden ? ' hidden-obj' : '';
   return <div className={'ol-row' + active + hiddenClass}>
@@ -75,6 +77,23 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit }: 
       <Icon name="cad-sketch3d" small />
       <span className="ol-label">{item.name}</span>
     </button>
+    {onDelete && (
+      <ToolIconButton
+        size="tiny"
+        className="ol-del"
+        data-tree-delete="skeleton"
+        data-skeleton-delete={item.index}
+        aria-label={`Delete ${item.name}`}
+        data-tip={`Delete ${item.name}`}
+        title={`Delete ${item.name}`}
+        onClick={event => {
+          event.stopPropagation();
+          onDelete(item.index, event.currentTarget);
+        }}
+      >
+        <Icon name="delete" small className="size-4" />
+      </ToolIconButton>
+    )}
   </div>;
 }
 
@@ -91,25 +110,51 @@ export interface SketchBrowserRowsProps {
   selected?: readonly number[];
   highlightedIndices?: readonly number[];
   onPick(index: number, additive: boolean): void;
+  onDelete?(index: number, opener: HTMLElement | null): void;
 }
 
 /** One free sketch row of the Model tree. */
-export function SketchRow({ index, selected, readers, onPick }: { index: number; selected?: readonly number[]; readers: ReadonlySet<number>; onPick(index: number, additive: boolean): void }) {
+export function SketchRow({ index, selected, readers, onPick, onDelete }: {
+  index: number;
+  selected?: readonly number[];
+  readers: ReadonlySet<number>;
+  onPick(index: number, additive: boolean): void;
+  onDelete?(index: number, opener: HTMLElement | null): void;
+}) {
   const active = selected?.includes(index) ? ' sel' : '';
   const isReader = readers.has(index);
   const cls = active + (isReader ? ' param-reader-highlight' : '');
   return <div className={'ol-row' + cls}>
     <span className="ol-eye"><Icon name="cad-sketch" small /></span>
-    <button data-node-index={index} data-param-reader={isReader ? 'true' : undefined} className={'ol' + cls} onClick={event => onPick(index, event.shiftKey)}>Sketch {index + 1}</button>
+    <button data-node-index={index} data-param-reader={isReader ? 'true' : undefined} className={'ol' + cls} onClick={event => onPick(index, event.shiftKey)}>
+      <span className="ol-label">Sketch {index + 1}</span>
+    </button>
+    {onDelete && (
+      <ToolIconButton
+        size="tiny"
+        className="ol-del"
+        data-tree-delete="sketch"
+        data-sketch-delete={index}
+        aria-label={`Delete Sketch ${index + 1}`}
+        data-tip={`Delete Sketch ${index + 1}`}
+        title={`Delete Sketch ${index + 1}`}
+        onClick={event => {
+          event.stopPropagation();
+          onDelete(index, event.currentTarget);
+        }}
+      >
+        <Icon name="delete" small className="size-4" />
+      </ToolIconButton>
+    )}
   </div>;
 }
 
-export function SketchBrowserRows({ indices, selected, highlightedIndices, onPick }: SketchBrowserRowsProps) {
+export function SketchBrowserRows({ indices, selected, highlightedIndices, onPick, onDelete }: SketchBrowserRowsProps) {
   if (!indices.length) return null;
   const readerSet = new Set(highlightedIndices ?? []);
   return <>
     <div className="ol-head">Sketches</div>
-    {indices.map(index => <SketchRow key={'s' + index} index={index} selected={selected} readers={readerSet} onPick={onPick} />)}
+    {indices.map(index => <SketchRow key={'s' + index} index={index} selected={selected} readers={readerSet} onPick={onPick} onDelete={onDelete} />)}
   </>;
 }
 
@@ -127,21 +172,43 @@ export interface DirectBrowserRowsProps {
 /** One direct curve / surface row of the Model tree. */
 export function DirectRow({ doc, object, selected, actions }: DirectBrowserRowsProps & { object: DirectGeometry['objects'][number] }) {
   const direct = doc.direct!;
-  return <button className={'ol direct' + (selected.includes(object.id) ? ' sel' : '') + (object.hidden ? ' hidden-obj' : '')}
-    title={object.hidden ? 'Hidden: click to show' : object.name}
-    onClick={event => {
-      const { id } = object;
-      if (actions.retarget({ path: id })) return;
-      if (object.hidden) {
-        actions.commit({ ...direct, objects: direct.objects.map(item => item.id === id ? { ...item, hidden: false } : item) }, [id]);
-        return;
-      }
-      const additive = event.shiftKey;
-      const keepProfile = !additive && typeof sweepPath(doc, [id]) !== 'string';
-      actions.selectModel(previous => keepProfile && previous.sketches?.length === 1 && !previous.profileRegions?.indices.length
-        ? { ...emptySel, sketches: previous.sketches } : emptySel);
-      actions.selectGeometry(previous => additive ? (previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]) : [id]);
-    }}><Icon name={object.hidden ? 'visibility_off' : 'gesture'} small />{object.name}</button>;
+  const isSel = selected.includes(object.id);
+  const cls = (isSel ? ' sel' : '') + (object.hidden ? ' hidden-obj' : '');
+  return <div className={'ol-row' + cls}>
+    <button className={'ol direct' + cls}
+      title={object.hidden ? 'Hidden: click to show' : object.name}
+      onClick={event => {
+        const { id } = object;
+        if (actions.retarget({ path: id })) return;
+        if (object.hidden) {
+          actions.commit({ ...direct, objects: direct.objects.map(item => item.id === id ? { ...item, hidden: false } : item) }, [id]);
+          return;
+        }
+        const additive = event.shiftKey;
+        const keepProfile = !additive && typeof sweepPath(doc, [id]) !== 'string';
+        actions.selectModel(previous => keepProfile && previous.sketches?.length === 1 && !previous.profileRegions?.indices.length
+          ? { ...emptySel, sketches: previous.sketches } : emptySel);
+        actions.selectGeometry(previous => additive ? (previous.includes(id) ? previous.filter(item => item !== id) : [...previous, id]) : [id]);
+      }}><Icon name={object.hidden ? 'visibility_off' : 'gesture'} small /><span className="ol-label">{object.name}</span></button>
+    <ToolIconButton
+      size="tiny"
+      className="ol-del"
+      data-tree-delete="direct"
+      data-direct-delete={object.id}
+      aria-label={`Delete ${object.name}`}
+      data-tip={`Delete ${object.name}`}
+      title={`Delete ${object.name}`}
+      onClick={event => {
+        event.stopPropagation();
+        actions.commit(
+          { ...direct, objects: direct.objects.filter(item => item.id !== object.id) },
+          selected.filter(id => id !== object.id),
+        );
+      }}
+    >
+      <Icon name="delete" small className="size-4" />
+    </ToolIconButton>
+  </div>;
 }
 
 export function DirectBrowserRows(props: DirectBrowserRowsProps) {

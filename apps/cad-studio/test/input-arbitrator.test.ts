@@ -146,26 +146,38 @@ describe('5-Layer StudioInputArbitrator & data-focus-scope isolation', () => {
     assert.equal(classifyFocusedWidget(makeStubElement({ tagName: 'canvas', scope: 'viewport' })), 'none');
   });
 
-  it('Layer 0 & Layer 2: blocks Delete, Backspace, Arrows, and Cmd+D in Inspector inputs, sliders, buttons & tree rows', () => {
+  it('Layer 0 & Layer 2: blocks Delete, Backspace, Arrows, and Cmd+D in Inspector/Chat/Versions/Timeline & tree rename inputs, while allowing Delete/Backspace on model-tree rows (#154)', () => {
     const inspectorInput = makeStubElement({ tagName: 'input', type: 'number', scope: 'inspector' });
     const inspectorSlider = makeStubElement({ tagName: 'div', role: 'slider', scope: 'inspector' });
     const inspectorButton = makeStubElement({ tagName: 'button', scope: 'inspector' });
     const treeRow = makeStubElement({ tagName: 'div', role: 'treeitem', scope: 'model-tree' });
+    const treeRowButton = makeStubElement({ tagName: 'button', scope: 'model-tree' });
+    const treeRenameInput = makeStubElement({ tagName: 'input', type: 'text', scope: 'model-tree' });
     const chatInput = makeStubElement({ tagName: 'textarea', scope: 'chat' });
     const versionsInput = makeStubElement({ tagName: 'input', type: 'text', scope: 'versions' });
     const timelineSlider = makeStubElement({ tagName: 'input', type: 'range', scope: 'timeline' });
 
     const ctx = { mode: 'modeling' as const, dialogBlocked: false, paletteOpen: false };
 
-    for (const target of [inspectorInput, inspectorSlider, inspectorButton, treeRow, chatInput, versionsInput, timelineSlider]) {
+    for (const target of [inspectorInput, inspectorSlider, inspectorButton, treeRenameInput, chatInput, versionsInput, timelineSlider]) {
       assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('Delete', target), ctx).action, 'block-native');
       assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('Backspace', target), ctx).action, 'block-native');
       assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ArrowDown', target), ctx).action, 'block-native');
       assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', target, { metaKey: true }), ctx).action, 'block-native');
     }
 
+    // Issue #154: Non-text model-tree row items/buttons allow Delete & Backspace for `model.deleteSelection`,
+    // while Arrow navigation and Cmd+D stay isolated inside the tree.
+    for (const target of [treeRow, treeRowButton]) {
+      assert.deepEqual(arbitrateStudioKeyEvent(makeKeyEvent('Delete', target), ctx), { action: 'dispatch-viewport', scope: 'model-tree' });
+      assert.deepEqual(arbitrateStudioKeyEvent(makeKeyEvent('Backspace', target), ctx), { action: 'dispatch-viewport', scope: 'model-tree' });
+      assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('ArrowDown', target), ctx).action, 'block-native');
+      assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('d', target, { metaKey: true }), ctx).action, 'block-native');
+    }
+
     // Native text undo (Cmd+Z) stays blocked in text inputs, while non-text tree/inspector controls allow document Cmd+Z
     assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('z', inspectorInput, { metaKey: true }), ctx).action, 'block-native');
+    assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('z', treeRenameInput, { metaKey: true }), ctx).action, 'block-native');
     assert.equal(arbitrateStudioKeyEvent(makeKeyEvent('z', treeRow, { metaKey: true }), ctx).action, 'dispatch-viewport');
     assert.equal(resolveFocusScope(treeRow), 'model-tree');
     assert.equal(resolveFocusScope(makeStubElement({ tagName: 'div', inModelTree: true })), 'model-tree');

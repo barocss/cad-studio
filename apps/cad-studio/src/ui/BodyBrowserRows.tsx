@@ -28,6 +28,7 @@ export interface BodyBrowserRowsProps {
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>): void;
     openBodyMenu?(event: MouseEvent<HTMLButtonElement>, bodyIndices: readonly number[], title: string): void;
     deleteSelection?(): void;
+    deleteBody?(bodyIndex: number): void;
     rememberFocus: PointerEventHandler<HTMLButtonElement>; editRepair(index: number): Promise<void> };
 }
 /**
@@ -39,7 +40,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
   const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
   const expanded = useOptionalSelectionSelector(s => s.expanded, expandedProp);
-  const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, editFeature, openBodyMenu, rememberFocus, editRepair } = changes;
+  const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, editFeature, openBodyMenu, deleteBody, rememberFocus, editRepair } = changes;
   const meshBadges = (bodyIndex: number, body: BodyResult, steps: readonly number[]) => {
     const index = [refOf(body).node, ...steps].find(step => evaluated.nodes[step]?.kind === 'mesh');
     if (index === undefined) return null;
@@ -154,6 +155,24 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
           <span className="ol-label">{name}{last ? <span className="muted"> · {last}</span> : null}</span></button>}
       {opacityPct !== null && <span className="ol-opacity" title="Body opacity">{opacityPct}%</span>}
       {meshBadges(i, b, steps)}
+      {deleteBody && renaming !== b.key && (
+        <ToolIconButton
+          size="tiny"
+          className="ol-del"
+          data-tree-delete="body"
+          data-body-delete={b.key}
+          disabled={locked}
+          aria-label={`Delete ${name}`}
+          data-tip={locked ? `Unlock ${name} before deleting` : `Delete ${name}`}
+          title={locked ? `Unlock ${name} before deleting` : `Delete ${name}`}
+          onClick={event => {
+            event.stopPropagation();
+            if (!locked) deleteBody(i);
+          }}
+        >
+          <Icon name="delete" small className="size-4" />
+        </ToolIconButton>
+      )}
     </div>
   };
 

@@ -61,7 +61,7 @@ export function StudioLeftPanel({
     parameterActions, drivenState, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven, editChangeDiff,
     versionsVisible, project, makeVersion, compareBase, setCompareBase,
     evaluateVersion, checkpointReview, versionActions, cancelLocalCandidateReview, hideCandidatePreview,
-    candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteSelection,
+    candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteNode, deleteBodies, deleteSelection,
   } = c;
 
   const instances = doc.instances;
@@ -218,16 +218,24 @@ export function StudioLeftPanel({
                 editRepair,
                 editFeature: browserActions.editFeature,
                 deleteSelection,
+                deleteBody: bodyIndex => deleteBodies([bodyIndex]),
                 openBodyMenu: (event, bodyIndices, title) => setMenu({ at: { x: event.clientX, y: event.clientY }, selection: { faces: [], edges: [], bodies: [...bodyIndices] }, title }),
               },
             },
-            sketches: { indices: freeSketches, selected: selection.sketches, highlightedIndices: highlightedReaders?.nodeIndices, onPick: pickProfile },
+            sketches: {
+              indices: freeSketches,
+              selected: selection.sketches,
+              highlightedIndices: highlightedReaders?.nodeIndices,
+              onPick: pickProfile,
+              onDelete: (index, opener) => deleteNode(index, opener),
+            },
             skeletons: {
               items: skeletonItems,
               selected: skeletonSel,
               onPick: pickSkeleton,
               onToggleHidden: toggleSkeletonHidden,
               onEdit: openSkeletonEditor,
+              onDelete: (index, opener) => deleteNode(index, opener),
             },
             instances: {
               selection: instanceSel,
