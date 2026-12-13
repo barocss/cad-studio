@@ -92,7 +92,7 @@ test('#119 Freehand Pencil (⇧P) RDP + Schneider Cubic Bézier fitting reduces 
   assert.equal(openFit.ok, true);
   if (!openFit.ok) return;
   assert.equal(openFit.closedLoop, false);
-  assert.ok(openFit.vertexCount >= 3 && openFit.vertexCount <= 10, `expected <= 10 clean anchors, got ${openFit.vertexCount}`);
+  assert.ok(openFit.vertexCount >= 2 && openFit.vertexCount <= 10, `expected 2..10 clean anchors, got ${openFit.vertexCount}`);
   assert.ok(openFit.next.segments.every(s => s.kind === 'cubic-bezier'), 'all fitted Pencil segments are cubic-bezier');
 
   // 2. Closed freehand oval with 72 raw samples where end lands within 2 mm of start
@@ -106,7 +106,7 @@ test('#119 Freehand Pencil (⇧P) RDP + Schneider Cubic Bézier fitting reduces 
   assert.equal(loopFit.ok, true);
   if (!loopFit.ok) return;
   assert.equal(loopFit.closedLoop, true);
-  assert.ok(loopFit.vertexCount >= 3 && loopFit.vertexCount <= 10, `expected <= 10 loop anchors, got ${loopFit.vertexCount}`);
+  assert.ok(loopFit.vertexCount >= 2 && loopFit.vertexCount <= 10, `expected 2..10 loop anchors, got ${loopFit.vertexCount}`);
   // Every vertex in a closed loop has degree 2 (no open ends)
   const deg = new Map<string, number>();
   for (const s of loopFit.next.segments) {

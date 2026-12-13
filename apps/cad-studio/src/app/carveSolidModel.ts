@@ -431,38 +431,9 @@ export function autoAlignCarveSketches(
   };
 }
 
-function extrudeSpanAlongNormal(
-  plane: Plane,
-  combinedBounds: Bounds3D,
-  marginMm: number,
-): { readonly from: number; readonly height: number } {
-  const corners: readonly [number, number, number][] = [
-    [combinedBounds.min[0], combinedBounds.min[1], combinedBounds.min[2]],
-    [combinedBounds.max[0], combinedBounds.min[1], combinedBounds.min[2]],
-    [combinedBounds.min[0], combinedBounds.max[1], combinedBounds.min[2]],
-    [combinedBounds.max[0], combinedBounds.max[1], combinedBounds.min[2]],
-    [combinedBounds.min[0], combinedBounds.min[1], combinedBounds.max[2]],
-    [combinedBounds.max[0], combinedBounds.min[1], combinedBounds.max[2]],
-    [combinedBounds.min[0], combinedBounds.max[1], combinedBounds.max[2]],
-    [combinedBounds.max[0], combinedBounds.max[1], combinedBounds.max[2]],
-  ];
-  let minN = Infinity;
-  let maxN = -Infinity;
-  const [ox, oy, oz] = plane.origin;
-  const [nx, ny, nz] = plane.normal;
-  for (const [x, y, z] of corners) {
-    const proj = (x - ox) * nx + (y - oy) * ny + (z - oz) * nz;
-    if (proj < minN) minN = proj;
-    if (proj > maxN) maxN = proj;
-  }
-  const from = round2(minN - marginMm);
-  const height = round2(Math.max(10, maxN - minN + marginMm * 2));
-  return { from, height };
-}
-
 /**
- * Synthesize real parametric `extrude` + `intersect` (+ optional `fillet`) nodes for 2–3
- * directional sketches and verify watertight B-Rep evaluation via `evaluatePart()`.
+ * Synthesize a single first-class parametric `carve-views` B-Rep feature (@barocss/cad-model v0.5.1 #3561)
+ * for 2–3 directional sketches and verify watertight B-Rep evaluation via `evaluatePart()`.
  */
 export function buildCarveSolidDoc(
   doc: StudioDoc,
@@ -505,25 +476,7 @@ export function buildCarveSolidDoc(
     };
   }
 
-  // Combined 3D bounding box across all assigned sketches
-  let minX = Infinity, minY = Infinity, minZ = Infinity;
-  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-  for (const { info } of slots) {
-    minX = Math.min(minX, info.bounds3D.min[0]);
-    minY = Math.min(minY, info.bounds3D.min[1]);
-    minZ = Math.min(minZ, info.bounds3D.min[2]);
-    maxX = Math.max(maxX, info.bounds3D.max[0]);
-    maxY = Math.max(maxY, info.bounds3D.max[1]);
-    maxZ = Math.max(maxZ, info.bounds3D.max[2]);
-  }
-  const maxSpan = Math.max(maxX - minX, maxY - minY, maxZ - minZ, 20);
-  const margin = round2(Math.max(12, maxSpan * 0.25));
-  const combinedBounds: Bounds3D = {
-    min: [minX, minY, minZ],
-    max: [maxX, maxY, maxZ],
-  };
-
-  // Replace any trailing prior Carve chain built from the same slot signature so re-clicking
+  // Replace any trailing prior Carve node/chain built from the same slot signature so re-clicking
   // `Carve 2/3-View Solid` updates in-place instead of appending duplicate bodies (#117).
   const slotSig = slots
     .map(s => s.info.nodeIndex)
@@ -568,41 +521,40 @@ export function buildCarveSolidDoc(
     }
   }
 
-  let nextDoc: StudioDoc = baseNodes === doc.nodes ? doc : { ...doc, nodes: baseNodes };
-  const extrudeNodeIndices: number[] = [];
-  for (const { info } of slots) {
-    const span = extrudeSpanAlongNormal(info.plane, combinedBounds, margin);
-    const extIdx = nextDoc.nodes.length;
-    nextDoc = withNode(nextDoc, {
-      id: `${carvePrefix}ext_${info.nodeIndex}`,
-      kind: 'extrude',
-      sketch: info.nodeIndex,
-      from: span.from,
-      height: span.height,
+  const nextBaseDoc: StudioDoc = baseNodes === doc.nodes ? doc : { ...doc, nodes: baseNodes };
+  const viewIndices = slots.map(({ info }) => info.nodeIndex);
+  const radius = round2(Math.max(0, Math.min(5, config.softFilletRadius || 0)));
+
+  // Native parametric `carve-views` node (@barocss/cad-model v0.5.1 #3561):
+  // Single first-class B-Rep feature replacing manual extrude + intersect + fillet chains!
+  const carvedNodeIndex = nextBaseDoc.nodes.length;
+  const wantFillet = radius >= 0.05;
+  if (wantFillet) {
+    const filletedDoc = withNode(nextBaseDoc, {
+      id: `${carvePrefix}views`,
+      kind: 'carve-views',
+      views: viewIndices,
+      softFilletRadius: radius,
     });
-    extrudeNodeIndices.push(extIdx);
+    const evF = evaluatePart(filletedDoc, 0);
+    if (evF.ok && evF.bodies.length > 0) {
+      return {
+        ok: true,
+        doc: filletedDoc,
+        carvedNodeIndex,
+        finalNodeIndex: carvedNodeIndex,
+        body: evF.bodies[evF.bodies.length - 1],
+        filletApplied: true,
+        filletNote: `Soft-Carve rounded ridge edges at R${radius} mm`,
+      };
+    }
   }
 
-  // Intersect View 1 ∩ View 2
-  let carvedNodeIndex = nextDoc.nodes.length;
-  nextDoc = withNode(nextDoc, {
-    id: `${carvePrefix}isect_1`,
-    kind: 'intersect',
-    left: { node: extrudeNodeIndices[0], side: 'solid' },
-    right: { node: extrudeNodeIndices[1], side: 'solid' },
+  const nextDoc = withNode(nextBaseDoc, {
+    id: `${carvePrefix}views`,
+    kind: 'carve-views',
+    views: viewIndices,
   });
-
-  // Intersect (View 1 ∩ View 2) ∩ View 3 when Top XY is also provided
-  if (extrudeNodeIndices.length >= 3) {
-    const prevIdx = carvedNodeIndex;
-    carvedNodeIndex = nextDoc.nodes.length;
-    nextDoc = withNode(nextDoc, {
-      id: `${carvePrefix}isect_2`,
-      kind: 'intersect',
-      left: { node: prevIdx, side: 'solid' },
-      right: { node: extrudeNodeIndices[2], side: 'solid' },
-    });
-  }
 
   const baseEval = evaluatePart(nextDoc, 0);
   if (!baseEval.ok || baseEval.bodies.length === 0) {
@@ -615,74 +567,6 @@ export function buildCarveSolidDoc(
   }
 
   const baseBody = baseEval.bodies[baseEval.bodies.length - 1];
-  const radius = round2(Math.max(0, Math.min(5, config.softFilletRadius || 0)));
-  if (radius < 0.05) {
-    return {
-      ok: true,
-      doc: nextDoc,
-      carvedNodeIndex,
-      finalNodeIndex: carvedNodeIndex,
-      body: baseBody,
-      filletApplied: false,
-      filletNote: null,
-    };
-  }
-
-  // Soft-Carve Edge Rounding: try rounding carved ridge edges with graceful fallback if R exceeds local geometry
-  const allEdgeNames = (baseBody.mesh.edges ?? [])
-    .map(e => e.names?.[0])
-    .filter((name): name is string => Boolean(name));
-  if (allEdgeNames.length === 0) {
-    return {
-      ok: true,
-      doc: nextDoc,
-      carvedNodeIndex,
-      finalNodeIndex: carvedNodeIndex,
-      body: baseBody,
-      filletApplied: false,
-      filletNote: 'No sharp ridge edges found for Soft-Carve fillet.',
-    };
-  }
-
-  // Prioritize intersection ridge edges (edges joining two distinct extrude features) first, then all edges
-  const ridgeEdges = allEdgeNames.filter(name => {
-    const parts = name.split('|');
-    if (parts.length !== 2) return false;
-    const fA = parts[0].split('.')[0];
-    const fB = parts[1].split('.')[0];
-    return fA !== fB;
-  });
-  const candidateSets: readonly (readonly string[])[] = [
-    ...(ridgeEdges.length > 0 ? [ridgeEdges] : []),
-    allEdgeNames,
-    ...(ridgeEdges.length > 4 ? [ridgeEdges.slice(0, 4)] : []),
-  ];
-
-  for (const edges of candidateSets) {
-    const finalIdx = nextDoc.nodes.length;
-    const candidateDoc = withNode(nextDoc, {
-      id: `${carvePrefix}fillet`,
-      kind: 'fillet',
-      parent: { node: carvedNodeIndex, side: 'solid' },
-      edges: [...edges],
-      radius,
-      overflow: 'auto',
-      rollOver: true,
-    });
-    const evF = evaluatePart(candidateDoc, 0);
-    if (evF.ok && evF.bodies.length > 0) {
-      return {
-        ok: true,
-        doc: candidateDoc,
-        carvedNodeIndex,
-        finalNodeIndex: finalIdx,
-        body: evF.bodies[evF.bodies.length - 1],
-        filletApplied: true,
-        filletNote: `Rounded ${edges.length} ridge edge${edges.length === 1 ? '' : 's'} at R${radius} mm`,
-      };
-    }
-  }
-
   return {
     ok: true,
     doc: nextDoc,
@@ -690,7 +574,9 @@ export function buildCarveSolidDoc(
     finalNodeIndex: carvedNodeIndex,
     body: baseBody,
     filletApplied: false,
-    filletNote: `Soft-Carve R${radius} mm exceeded local ridge clearance — kept crisp carved solid (try smaller R).`,
+    filletNote: wantFillet
+      ? `Soft-Carve R${radius} mm exceeded local ridge clearance — kept crisp carved solid (try smaller R).`
+      : null,
   };
 }
 
