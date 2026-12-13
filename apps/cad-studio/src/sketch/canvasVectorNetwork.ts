@@ -104,6 +104,32 @@ export type CanvasCornerTarget =
   | { readonly kind: 'shape' }
   | { readonly kind: 'done'; readonly index: number };
 
+export type SymmetryAxis = 'off' | 'x' | 'y';
+
+export type SmartGuideKind = 'horizontal' | 'vertical' | 'perpendicular' | 'tangent' | 'midpoint' | 'align-x' | 'align-y';
+
+export interface PenSmartGuide {
+  readonly kind: SmartGuideKind;
+  readonly from: P2;
+  readonly to: P2;
+  readonly badge: string;
+}
+
+export interface PenSmartGuideResult {
+  readonly snappedPoint: P2;
+  readonly guides: readonly PenSmartGuide[];
+}
+
+export interface InlineDimensionParseResult {
+  readonly ok: true;
+  readonly value: number;
+  readonly expression: string | null;
+}
+
+export type InlineDimensionParseOutcome =
+  | InlineDimensionParseResult
+  | { readonly ok: false; readonly reason: string };
+
 export interface CanvasBendFeedback {
   readonly segmentId: string;
   readonly kind: 'arc' | 'cubic-bezier';
@@ -1402,4 +1428,612 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     });
   }
   return shapes;
+}
+
+// ---------------------------------------------------------------------------
+// Issues #95 & #101 — Complex Organic Tracing & Phase 4 Ergonomics
+// ---------------------------------------------------------------------------
+
+/** Evaluate a Cubic Bézier curve at parameter `t in [0, 1]`. */
+export function evaluateCubicBezier2D(p0: P2, c1: P2, c2: P2, p3: P2, t: number): P2 {
+  const mt = 1 - t;
+  return [
+    mt * mt * mt * p0[0] + 3 * mt * mt * t * c1[0] + 3 * mt * t * t * c2[0] + t * t * t * p3[0],
+    mt * mt * mt * p0[1] + 3 * mt * mt * t * c1[1] + 3 * mt * t * t * c2[1] + t * t * t * p3[1],
+  ];
+}
+
+/**
+ * Exact De Casteljau subdivision of a Cubic Bézier curve at parameter `t in (0, 1)`,
+ * preserving exact curve shape (`< 1e-6 mm` error) across both child cubic segments (#101).
+ */
+export function splitCubicBezierDeCasteljau(
+  p0: P2,
+  c1: P2,
+  c2: P2,
+  p3: P2,
+  t: number,
+): {
+  readonly point: P2;
+  readonly left: readonly [P2, P2, P2, P2];
+  readonly right: readonly [P2, P2, P2, P2];
+} {
+  const lerp = (a: P2, b: P2): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const q0 = lerp(p0, c1);
+  const q1 = lerp(c1, c2);
+  const q2 = lerp(c2, p3);
+  const r0 = lerp(q0, q1);
+  const r1 = lerp(q1, q2);
+  const s = lerp(r0, r1);
+  return {
+    point: s,
+    left: [p0, q0, r0, s],
+    right: [s, r1, q2, p3],
+  };
+}
+
+/**
+ * Insert a vertex along ANY existing `line`, `arc`, or `cubic-bezier` segment at parameter `t in (0.02, 0.98)`:
+ * - `line`: linear split
+ * - `arc`: exact circular-arc bulge split (`tan(sweep * t / 4)` & `tan(sweep * (1 - t) / 4)`)
+ * - `cubic-bezier`: exact De Casteljau split preserving exact organic curve silhouette (#101)
+ */
+export function splitVectorNetworkSegmentAtT(
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  t: number,
+): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly insertedVertexId: string } | { readonly ok: false; readonly reason: string } {
+  const segIndex = net.segments.findIndex(s => s.id === segmentId);
+  if (segIndex < 0) return { ok: false, reason: 'Segment not found.' };
+  const seg = net.segments[segIndex];
+  const va = findVertex(net, seg.startVertexId);
+  const vb = findVertex(net, seg.endVertexId);
+  if (!va || !vb) return { ok: false, reason: 'Segment endpoints missing.' };
+  const clampedT = Math.max(0.02, Math.min(0.98, t));
+
+  let counter = net.nextIdCounter;
+  const insertedVertexId = `v${counter++}`;
+  const vertices = [...net.vertices];
+  const segments = [...net.segments];
+
+  if (seg.kind === 'cubic-bezier') {
+    const p0: P2 = [va.x, va.y];
+    const p3: P2 = [vb.x, vb.y];
+    const ts = seg.tangentStart ?? [(vb.x - va.x) / 3, (vb.y - va.y) / 3];
+    const te = seg.tangentEnd ?? [(va.x - vb.x) / 3, (va.y - vb.y) / 3];
+    const c1: P2 = [p0[0] + ts[0], p0[1] + ts[1]];
+    const c2: P2 = [p3[0] + te[0], p3[1] + te[1]];
+    const sub = splitCubicBezierDeCasteljau(p0, c1, c2, p3, clampedT);
+    const midPt: P2 = [round2(sub.point[0]), round2(sub.point[1])];
+    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'mirror' });
+    const leftSeg: VectorNetworkSegment = {
+      id: `s${counter++}`,
+      startVertexId: seg.startVertexId,
+      endVertexId: insertedVertexId,
+      kind: 'cubic-bezier',
+      tangentStart: [round2(sub.left[1][0] - p0[0]), round2(sub.left[1][1] - p0[1])],
+      tangentEnd: [round2(sub.left[2][0] - midPt[0]), round2(sub.left[2][1] - midPt[1])],
+    };
+    const rightSeg: VectorNetworkSegment = {
+      id: `s${counter++}`,
+      startVertexId: insertedVertexId,
+      endVertexId: seg.endVertexId,
+      kind: 'cubic-bezier',
+      tangentStart: [round2(sub.right[1][0] - midPt[0]), round2(sub.right[1][1] - midPt[1])],
+      tangentEnd: [round2(sub.right[2][0] - p3[0]), round2(sub.right[2][1] - p3[1])],
+    };
+    segments.splice(segIndex, 1, leftSeg, rightSeg);
+  } else if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
+    const sweep = 4 * Math.atan(seg.bulge);
+    const dx = vb.x - va.x;
+    const dy = vb.y - va.y;
+    const chord = Math.hypot(dx, dy);
+    const halfSweep = sweep * 0.5;
+    const radius = chord / (2 * Math.abs(Math.sin(halfSweep)));
+    const mx = (va.x + vb.x) * 0.5;
+    const my = (va.y + vb.y) * 0.5;
+    const nx = -dy / chord;
+    const ny = dx / chord;
+    const offset = (chord * 0.5) / Math.tan(halfSweep);
+    const cx = mx + nx * offset;
+    const cy = my + ny * offset;
+    const a0 = Math.atan2(va.y - cy, va.x - cx);
+    const midAng = a0 + sweep * clampedT;
+    const midPt: P2 = [round2(cx + Math.cos(midAng) * radius), round2(cy + Math.sin(midAng) * radius)];
+    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'independent' });
+    segments.splice(
+      segIndex,
+      1,
+      { id: `s${counter++}`, startVertexId: seg.startVertexId, endVertexId: insertedVertexId, kind: 'arc', bulge: Math.tan((sweep * clampedT) / 4) },
+      { id: `s${counter++}`, startVertexId: insertedVertexId, endVertexId: seg.endVertexId, kind: 'arc', bulge: Math.tan((sweep * (1 - clampedT)) / 4) },
+    );
+  } else {
+    const midPt: P2 = [round2(va.x + (vb.x - va.x) * clampedT), round2(va.y + (vb.y - va.y) * clampedT)];
+    vertices.push({ id: insertedVertexId, x: midPt[0], y: midPt[1], tangentSymmetry: 'independent' });
+    segments.splice(
+      segIndex,
+      1,
+      { id: `s${counter++}`, startVertexId: seg.startVertexId, endVertexId: insertedVertexId, kind: 'line' },
+      { id: `s${counter++}`, startVertexId: insertedVertexId, endVertexId: seg.endVertexId, kind: 'line' },
+    );
+  }
+
+  return {
+    ok: true,
+    insertedVertexId,
+    next: {
+      ...net,
+      vertices,
+      segments,
+      selectedVertexIds: [insertedVertexId],
+      nextIdCounter: counter,
+    },
+  };
+}
+
+/**
+ * Find closest parameter `t` on a segment (supporting `line`, `arc`, and `cubic-bezier`)
+ * for camera-projected curve midpoint vertex insertion (`⌘+Click` or `Pen` click on curve).
+ */
+export function findClosestPointOnNetworkSegment(
+  net: CanvasVectorNetwork,
+  seg: VectorNetworkSegment,
+  worldPt: P2,
+): { readonly t: number; readonly dist: number; readonly point: P2 } | null {
+  const va = findVertex(net, seg.startVertexId);
+  const vb = findVertex(net, seg.endVertexId);
+  if (!va || !vb) return null;
+  if (seg.kind === 'line') {
+    const hit = projectPointOnSegment(worldPt, [va.x, va.y], [vb.x, vb.y]);
+    return { t: hit.t, dist: hit.dist, point: hit.proj };
+  }
+  if (seg.kind === 'cubic-bezier') {
+    const p0: P2 = [va.x, va.y];
+    const p3: P2 = [vb.x, vb.y];
+    const ts = seg.tangentStart ?? [(vb.x - va.x) / 3, (vb.y - va.y) / 3];
+    const te = seg.tangentEnd ?? [(va.x - vb.x) / 3, (va.y - vb.y) / 3];
+    const c1: P2 = [p0[0] + ts[0], p0[1] + ts[1]];
+    const c2: P2 = [p3[0] + te[0], p3[1] + te[1]];
+    let bestT = 0.5;
+    let bestDist = Infinity;
+    let bestPt: P2 = p0;
+    const samples = 24;
+    for (let i = 1; i < samples; i++) {
+      const t = i / samples;
+      const pt = evaluateCubicBezier2D(p0, c1, c2, p3, t);
+      const d = Math.hypot(pt[0] - worldPt[0], pt[1] - worldPt[1]);
+      if (d < bestDist) {
+        bestDist = d;
+        bestT = t;
+        bestPt = pt;
+      }
+    }
+    return { t: bestT, dist: bestDist, point: bestPt };
+  }
+  // Arc fallback via midpoint chord sample
+  const hit = projectPointOnSegment(worldPt, [va.x, va.y], [vb.x, vb.y]);
+  return { t: hit.t, dist: hit.dist, point: hit.proj };
+}
+
+/**
+ * Double-click any vertex in `Select (V)` to toggle cleanly between:
+ * - **Smooth mirrored Cubic Bézier** (C1 tangent handles along neighbor chord)
+ * - **Sharp cusp corner** (straightened incident handles, ideal for tiger ear tips / stripe points!) (#101)
+ */
+export function toggleVertexSmoothSharp(
+  net: CanvasVectorNetwork,
+  vertexId: string,
+): { readonly next: CanvasVectorNetwork; readonly mode: 'smooth' | 'sharp' } {
+  const vert = findVertex(net, vertexId);
+  if (!vert) return { next: net, mode: 'sharp' };
+
+  const incident = net.segments.filter(s => s.startVertexId === vertexId || s.endVertexId === vertexId);
+  const hasSmoothBezier = vert.tangentSymmetry === 'mirror' && incident.some(s => s.kind === 'cubic-bezier');
+
+  if (hasSmoothBezier) {
+    // Toggle Smooth -> Sharp cusp corner
+    const nextVertices = net.vertices.map(v =>
+      v.id === vertexId ? { ...v, tangentSymmetry: 'independent' as const } : v,
+    );
+    const nextSegments = net.segments.map(s => {
+      if (s.kind !== 'cubic-bezier') return s;
+      if (s.startVertexId !== vertexId && s.endVertexId !== vertexId) return s;
+      const zeroStart = s.startVertexId === vertexId ? ([0, 0] as P2) : (s.tangentStart ?? ([0, 0] as P2));
+      const zeroEnd = s.endVertexId === vertexId ? ([0, 0] as P2) : (s.tangentEnd ?? ([0, 0] as P2));
+      const bothZero = Math.hypot(zeroStart[0], zeroStart[1]) < EPS && Math.hypot(zeroEnd[0], zeroEnd[1]) < EPS;
+      if (bothZero) {
+        return { id: s.id, startVertexId: s.startVertexId, endVertexId: s.endVertexId, kind: 'line' as const };
+      }
+      return { ...s, tangentStart: zeroStart, tangentEnd: zeroEnd };
+    });
+    return {
+      mode: 'sharp',
+      next: { ...net, vertices: nextVertices, segments: nextSegments, selectedVertexIds: [vertexId] },
+    };
+  }
+
+  // Toggle Sharp -> Smooth mirrored Cubic Bézier
+  // Compute natural tangent direction from incoming/outgoing neighbor chord
+  const neighbors: VectorNetworkVertex[] = [];
+  for (const s of incident) {
+    const otherId = s.startVertexId === vertexId ? s.endVertexId : s.startVertexId;
+    const other = findVertex(net, otherId);
+    if (other) neighbors.push(other);
+  }
+  let dirX = 1;
+  let dirY = 0;
+  let handleLen = 8;
+  if (neighbors.length >= 2) {
+    const dx = neighbors[1].x - neighbors[0].x;
+    const dy = neighbors[1].y - neighbors[0].y;
+    const chord = Math.hypot(dx, dy);
+    if (chord > EPS) {
+      dirX = dx / chord;
+      dirY = dy / chord;
+      handleLen = Math.max(3, Math.min(20, chord * 0.25));
+    }
+  } else if (neighbors.length === 1) {
+    const dx = vert.x - neighbors[0].x;
+    const dy = vert.y - neighbors[0].y;
+    const len = Math.hypot(dx, dy);
+    if (len > EPS) {
+      dirX = dx / len;
+      dirY = dy / len;
+      handleLen = Math.max(3, Math.min(18, len * 0.3));
+    }
+  }
+  const tangentVec: P2 = [round2(dirX * handleLen), round2(dirY * handleLen)];
+
+  const nextVertices = net.vertices.map(v =>
+    v.id === vertexId ? { ...v, tangentSymmetry: 'mirror' as const } : v,
+  );
+  const nextSegments = net.segments.map((s) => {
+    if (s.startVertexId !== vertexId && s.endVertexId !== vertexId) return s;
+    const va = findVertex(net, s.startVertexId);
+    const vb = findVertex(net, s.endVertexId);
+    if (!va || !vb) return s;
+    const segIdx = incident.findIndex(inc => inc.id === s.id);
+    const sign = segIdx === 0 ? -1 : 1;
+    const h: P2 = [round2(tangentVec[0] * sign), round2(tangentVec[1] * sign)];
+    const defaultStart: P2 = s.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
+    const defaultEnd: P2 = s.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
+    return {
+      ...s,
+      kind: 'cubic-bezier' as const,
+      bulge: undefined,
+      tangentStart: s.startVertexId === vertexId ? h : defaultStart,
+      tangentEnd: s.endVertexId === vertexId ? h : defaultEnd,
+    };
+  });
+
+  return {
+    mode: 'smooth',
+    next: { ...net, vertices: nextVertices, segments: nextSegments, selectedVertexIds: [vertexId] },
+  };
+}
+
+/** Mirror a 2D point across the active sketch symmetry axis (`y` = vertical X=0 mirror, `x` = horizontal Y=0 mirror). */
+export function mirrorPointAcrossAxis(pt: P2, axis: SymmetryAxis): P2 {
+  if (axis === 'y') return [round2(-pt[0]), round2(pt[1])];
+  if (axis === 'x') return [round2(pt[0]), round2(-pt[1])];
+  return pt;
+}
+
+/**
+ * Mirror a `Pen (P)` vertex/segment placement live across the active symmetry axis (`x` or `y`),
+ * welding points that land within `snapTol` of the symmetry centerline (`x=0` or `y=0`) cleanly
+ * so symmetric organic silhouettes (e.g. tiger head!) form a single watertight closed contour (#101).
+ */
+export function penPlaceVertexWithSymmetry(
+  net: CanvasVectorNetwork,
+  point: P2,
+  axis: SymmetryAxis,
+  dragHandleOut?: P2 | null,
+  modifiers: ModifierFlags = {},
+  snapTol = 2.5,
+): ReturnType<typeof penPlaceVertex> {
+  if (axis === 'off') {
+    return penPlaceVertex(net, point, dragHandleOut, modifiers, snapTol);
+  }
+  // Snap point onto the symmetry axis if within snapTol (centerline welding!)
+  const snappedPt: P2 =
+    axis === 'y' && Math.abs(point[0]) <= snapTol
+      ? [0, round2(point[1])]
+      : axis === 'x' && Math.abs(point[1]) <= snapTol
+        ? [round2(point[0]), 0]
+        : point;
+
+  const prevActiveId = net.activeVertexId;
+  const primary = penPlaceVertex(net, snappedPt, dragHandleOut, modifiers, snapTol);
+
+  // Mirror newly created segment across axis (skip if both endpoints lie directly on the axis)
+  if (!primary.createdSegmentId || !prevActiveId) {
+    return primary;
+  }
+  const seg = primary.next.segments.find(s => s.id === primary.createdSegmentId);
+  const va = primary.next.vertices.find(v => v.id === seg?.startVertexId);
+  const vb = primary.next.vertices.find(v => v.id === seg?.endVertexId);
+  if (!seg || !va || !vb) return primary;
+
+  const mA = mirrorPointAcrossAxis([va.x, va.y], axis);
+  const mB = mirrorPointAcrossAxis([vb.x, vb.y], axis);
+  const onAxisA = Math.hypot(mA[0] - va.x, mA[1] - va.y) <= 0.05;
+  const onAxisB = Math.hypot(mB[0] - vb.x, mB[1] - vb.y) <= 0.05;
+  if (onAxisA && onAxisB) return primary;
+
+  let counter = primary.next.nextIdCounter;
+  const vertices = [...primary.next.vertices];
+  const segments = [...primary.next.segments];
+
+  const findOrAddMirrored = (pt: P2, symmetry: TangentSymmetryMode): string => {
+    for (const v of vertices) {
+      if (Math.hypot(v.x - pt[0], v.y - pt[1]) <= 0.05) return v.id;
+    }
+    const id = `v${counter++}`;
+    vertices.push({ id, x: pt[0], y: pt[1], tangentSymmetry: symmetry });
+    return id;
+  };
+
+  const mStartId = onAxisA ? va.id : findOrAddMirrored(mA, va.tangentSymmetry);
+  const mEndId = onAxisB ? vb.id : findOrAddMirrored(mB, vb.tangentSymmetry);
+
+  const mirrorVec = (v?: P2): P2 | undefined => {
+    if (!v) return undefined;
+    return axis === 'y' ? [round2(-v[0]), round2(v[1])] : [round2(v[0]), round2(-v[1])];
+  };
+
+  segments.push({
+    id: `s${counter++}`,
+    startVertexId: mStartId,
+    endVertexId: mEndId,
+    kind: seg.kind,
+    ...(seg.bulge !== undefined ? { bulge: -seg.bulge } : {}),
+    ...(seg.tangentStart ? { tangentStart: mirrorVec(seg.tangentStart) } : {}),
+    ...(seg.tangentEnd ? { tangentEnd: mirrorVec(seg.tangentEnd) } : {}),
+  });
+
+  // If the new vertex welded onto the symmetry axis after starting from off-axis, loop is now symmetric-closed!
+  const weldedOnAxis = onAxisB && !onAxisA;
+
+  return {
+    ...primary,
+    closedLoop: primary.closedLoop || weldedOnAxis,
+    next: {
+      ...primary.next,
+      vertices,
+      segments,
+      activeVertexId: weldedOnAxis ? null : primary.next.activeVertexId,
+      pendingOutHandle: weldedOnAxis ? null : primary.next.pendingOutHandle,
+      nextIdCounter: counter,
+    },
+  };
+}
+
+/**
+ * Figma-style Smart Alignment & Tangent Inference Guides (#95):
+ * Detects and snaps to Horizontal (`H`), Vertical (`V`), Perpendicular (`⊥`), Tangent (`⌒`),
+ * Midpoint (`Mid`), and Existing Vertex X/Y alignment while drawing with `Pen (P)` or dragging vertices.
+ * Holding `⌘` (`suppress: true`) temporarily disables snapping for freehand organic tracing.
+ */
+export function computePenSmartGuides(
+  net: CanvasVectorNetwork,
+  cursorWorld: P2,
+  activeVertexId: string | null,
+  snapTol = 2.0,
+  suppress = false,
+): PenSmartGuideResult {
+  if (suppress) return { snappedPoint: cursorWorld, guides: [] };
+  const guides: PenSmartGuide[] = [];
+  let sx = cursorWorld[0];
+  let sy = cursorWorld[1];
+
+  // 1. Horizontal (H) / Vertical (V) / Perpendicular (⊥) / Tangent (⌒) from activeVertexId
+  const activeVert = activeVertexId ? findVertex(net, activeVertexId) : undefined;
+  if (activeVert) {
+    const dx = sx - activeVert.x;
+    const dy = sy - activeVert.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > snapTol) {
+      if (Math.abs(dy) <= snapTol) {
+        sy = activeVert.y;
+        guides.push({ kind: 'horizontal', from: [activeVert.x, activeVert.y], to: [sx, sy], badge: 'H' });
+      } else if (Math.abs(dx) <= snapTol) {
+        sx = activeVert.x;
+        guides.push({ kind: 'vertical', from: [activeVert.x, activeVert.y], to: [sx, sy], badge: 'V' });
+      } else {
+        // Check incoming segment for Tangent (⌒) or Perpendicular (⊥) inference
+        const inc = net.segments.find(s => s.endVertexId === activeVert.id || s.startVertexId === activeVert.id);
+        if (inc) {
+          const otherId = inc.startVertexId === activeVert.id ? inc.endVertexId : inc.startVertexId;
+          const other = findVertex(net, otherId);
+          if (other) {
+            const tx = activeVert.x - other.x;
+            const ty = activeVert.y - other.y;
+            const tLen = Math.hypot(tx, ty);
+            if (tLen > EPS) {
+              const ux = tx / tLen;
+              const uy = ty / tLen;
+              const along = dx * ux + dy * uy;
+              const perpDist = Math.abs(dx * -uy + dy * ux);
+              const tangDist = Math.abs(along);
+              if (perpDist <= snapTol && along > 0) {
+                sx = round2(activeVert.x + ux * along);
+                sy = round2(activeVert.y + uy * along);
+                guides.push({ kind: 'tangent', from: [activeVert.x, activeVert.y], to: [sx, sy], badge: '⌒' });
+              } else if (tangDist <= snapTol) {
+                const perpSigned = dx * -uy + dy * ux;
+                sx = round2(activeVert.x + -uy * perpSigned);
+                sy = round2(activeVert.y + ux * perpSigned);
+                guides.push({ kind: 'perpendicular', from: [activeVert.x, activeVert.y], to: [sx, sy], badge: '⊥' });
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Existing vertex X / Y alignment inference
+  for (const v of net.vertices) {
+    if (v.id === activeVertexId) continue;
+    if (Math.abs(sx - v.x) <= snapTol && !guides.some(g => g.kind === 'vertical' || g.kind === 'align-x')) {
+      sx = v.x;
+      guides.push({ kind: 'align-x', from: [v.x, v.y], to: [sx, sy], badge: 'X' });
+    }
+    if (Math.abs(sy - v.y) <= snapTol && !guides.some(g => g.kind === 'horizontal' || g.kind === 'align-y')) {
+      sy = v.y;
+      guides.push({ kind: 'align-y', from: [v.x, v.y], to: [sx, sy], badge: 'Y' });
+    }
+    if (guides.length >= 2) break;
+  }
+
+  // 3. Segment Midpoint snap
+  if (guides.length === 0) {
+    for (const seg of net.segments) {
+      const va = findVertex(net, seg.startVertexId);
+      const vb = findVertex(net, seg.endVertexId);
+      if (!va || !vb) continue;
+      const mx = (va.x + vb.x) * 0.5;
+      const my = (va.y + vb.y) * 0.5;
+      if (Math.hypot(sx - mx, sy - my) <= snapTol) {
+        sx = round2(mx);
+        sy = round2(my);
+        guides.push({ kind: 'midpoint', from: [va.x, va.y], to: [sx, sy], badge: 'Mid' });
+        break;
+      }
+    }
+  }
+
+  return {
+    snappedPoint: [round2(sx), round2(sy)],
+    guides,
+  };
+}
+
+/**
+ * Pure numeric & parametric formula parser for Inline On-Canvas Dimension Input (`D`) (#95):
+ * Supports plain positive numbers (`64`, `12.5`) and parametric expressions (`=Width/2`, `=64/2 + 4`, `=R*2`).
+ * Safe recursive-descent evaluator (zero `eval` / `Function`!).
+ */
+export function parseInlineDimensionFormula(
+  raw: string,
+  parameters: Readonly<Record<string, number>> = {},
+): InlineDimensionParseOutcome {
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: false, reason: 'Enter a positive dimension value or formula.' };
+  const isFormula = trimmed.startsWith('=');
+  const expr = isFormula ? trimmed.slice(1).trim() : trimmed;
+  if (!expr) return { ok: false, reason: 'Formula is empty.' };
+
+  // Tokenize numbers, identifiers, operators + - * / ( )
+  const tokens: string[] = [];
+  let i = 0;
+  while (i < expr.length) {
+    const ch = expr[i];
+    if (/\s/.test(ch)) {
+      i++;
+      continue;
+    }
+    if ('+-*/()'.includes(ch)) {
+      tokens.push(ch);
+      i++;
+      continue;
+    }
+    if (/[0-9.]/.test(ch)) {
+      let num = '';
+      while (i < expr.length && /[0-9.]/.test(expr[i])) num += expr[i++];
+      tokens.push(num);
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      let ident = '';
+      while (i < expr.length && /[A-Za-z0-9_]/.test(expr[i])) ident += expr[i++];
+      tokens.push(ident);
+      continue;
+    }
+    return { ok: false, reason: `Unexpected character "${ch}" in dimension.` };
+  }
+
+  let pos = 0;
+  const parseExpr = (): number => {
+    let val = parseTerm();
+    while (pos < tokens.length && (tokens[pos] === '+' || tokens[pos] === '-')) {
+      const op = tokens[pos++];
+      const rhs = parseTerm();
+      val = op === '+' ? val + rhs : val - rhs;
+    }
+    return val;
+  };
+  const parseTerm = (): number => {
+    let val = parseFactor();
+    while (pos < tokens.length && (tokens[pos] === '*' || tokens[pos] === '/')) {
+      const op = tokens[pos++];
+      const rhs = parseFactor();
+      if (op === '/' && Math.abs(rhs) < 1e-12) throw new Error('Division by zero in dimension formula.');
+      val = op === '*' ? val * rhs : val / rhs;
+    }
+    return val;
+  };
+  const parseFactor = (): number => {
+    if (pos >= tokens.length) throw new Error('Incomplete dimension formula.');
+    const tok = tokens[pos++];
+    if (tok === '-') return -parseFactor();
+    if (tok === '+') return parseFactor();
+    if (tok === '(') {
+      const inner = parseExpr();
+      if (tokens[pos++] !== ')') throw new Error('Missing closing parenthesis.');
+      return inner;
+    }
+    if (/^[0-9.]+$/.test(tok)) {
+      const n = Number(tok);
+      if (!Number.isFinite(n)) throw new Error(`Invalid number "${tok}".`);
+      return n;
+    }
+    // Parameter lookup (case-insensitive fallback)
+    if (tok in parameters && Number.isFinite(parameters[tok])) return parameters[tok];
+    const matchKey = Object.keys(parameters).find(k => k.toLowerCase() === tok.toLowerCase());
+    if (matchKey && Number.isFinite(parameters[matchKey])) return parameters[matchKey];
+    throw new Error(`Unknown parameter "${tok}".`);
+  };
+
+  try {
+    const value = parseExpr();
+    if (pos < tokens.length) return { ok: false, reason: `Unexpected token "${tokens[pos]}".` };
+    if (!Number.isFinite(value) || value <= 0) {
+      return { ok: false, reason: 'Dimension must evaluate to a positive number.' };
+    }
+    return { ok: true, value: round2(value), expression: isFormula ? expr : null };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'Invalid dimension formula.' };
+  }
+}
+
+/**
+ * Apply a driving length to a straight Vector Network segment by scaling its end vertex
+ * along its direction vector (used by Inline Canvas Dimension Input `D` — #95).
+ */
+export function applyInlineSegmentDimension(
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  targetLengthMm: number,
+): { readonly ok: true; readonly next: CanvasVectorNetwork } | { readonly ok: false; readonly reason: string } {
+  if (!Number.isFinite(targetLengthMm) || targetLengthMm <= 0) {
+    return { ok: false, reason: 'Target length must be positive.' };
+  }
+  const seg = net.segments.find(s => s.id === segmentId);
+  if (!seg) return { ok: false, reason: 'Segment not found.' };
+  const va = findVertex(net, seg.startVertexId);
+  const vb = findVertex(net, seg.endVertexId);
+  if (!va || !vb) return { ok: false, reason: 'Segment endpoints missing.' };
+  const dx = vb.x - va.x;
+  const dy = vb.y - va.y;
+  const curLen = Math.hypot(dx, dy);
+  if (curLen < EPS) return { ok: false, reason: 'Cannot dimension a zero-length segment.' };
+  const ux = dx / curLen;
+  const uy = dy / curLen;
+  const nextEnd: P2 = [round2(va.x + ux * targetLengthMm), round2(va.y + uy * targetLengthMm)];
+  return {
+    ok: true,
+    next: moveVectorNetworkVertex(net, vb.id, nextEnd),
+  };
 }

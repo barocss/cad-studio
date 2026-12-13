@@ -96,13 +96,38 @@ export interface ImportedCanvasFile {
   readonly heightPx: number;
 }
 
-/** Read a dropped/picked PNG, JPEG, or SVG File into the blob store and measure its intrinsic pixel dimensions. */
-export async function importReferenceCanvasFile(file: File): Promise<ImportedCanvasFile> {
-  const mimeType = canvasMimeFromFile(file.name, file.type);
-  if (!mimeType) {
-    throw new Error(`Unsupported file "${file.name}". Drop a PNG, JPEG, or SVG image.`);
+/** True if a file is a supported Reference Canvas image (PNG, JPEG, WebP, or SVG). */
+export function isSupportedReferenceImageFile(name: string, type: string): boolean {
+  if (canvasMimeFromFile(name, type) !== null) return true;
+  const lowerType = (type || '').toLowerCase();
+  const lowerName = (name || '').toLowerCase();
+  return lowerType === 'image/webp' || lowerName.endsWith('.webp');
+}
+
+async function transcodeWebpToPngBytes(file: File): Promise<Uint8Array> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = makeOffscreenCanvas(bitmap.width, bitmap.height);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('2D canvas context unavailable for WebP conversion.');
+    ctx.drawImage(bitmap, 0, 0);
+    const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('Failed to encode WebP reference image as PNG.');
+    return new Uint8Array(await blob.arrayBuffer());
+  } finally {
+    bitmap.close();
   }
-  const bytes = new Uint8Array(await file.arrayBuffer());
+}
+
+/** Read a dropped/picked/pasted PNG, JPEG, WebP, or SVG File into the blob store and measure its intrinsic pixel dimensions. */
+export async function importReferenceCanvasFile(file: File): Promise<ImportedCanvasFile> {
+  const directMime = canvasMimeFromFile(file.name, file.type);
+  const isWebp = !directMime && isSupportedReferenceImageFile(file.name, file.type);
+  if (!directMime && !isWebp) {
+    throw new Error(`Unsupported file "${file.name}". Drop a PNG, JPEG, WebP, or SVG image.`);
+  }
+  const mimeType: CanvasMimeType = directMime ?? 'image/png';
+  const bytes = isWebp ? await transcodeWebpToPngBytes(file) : new Uint8Array(await file.arrayBuffer());
   const hash = await putBlob(bytes);
   const raster = await loadCanvasRaster(hash, bytes, mimeType);
   return {
