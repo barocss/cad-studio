@@ -1,4 +1,4 @@
-import { memo, useCallback, useMemo, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
@@ -31,6 +31,8 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
   const [expanded, setExpanded] = useState(false);
   const [csvText, setCsvText] = useState<string>(SAMPLE_CSV_LOOKUP);
   const [cacheTick, setCacheTick] = useState(0);
+
+  useEffect(() => sharedOpfsGeometryCache.subscribe(() => setCacheTick((t) => t + 1)), []);
 
   const paramDimensions = useMemo(() => {
     const map: Record<string, PhysicalDimension> = {};
@@ -152,9 +154,9 @@ export const ParametersEquationExtras = memo(function ParametersEquationExtras({
           </div>
 
           <div className="flex items-center justify-between gap-2 border-t border-[var(--line-soft)] pt-1.5 text-[10px] text-[var(--muted)]">
-            <span className="font-mono">
+            <span className="font-mono" data-opfs-cache-stats="true">
               Cache ({cacheStats.backend.toUpperCase()}): {cacheStats.entryCount} entries ·{' '}
-              {(cacheStats.totalBytes / (1024 * 1024)).toFixed(2)} MB
+              {(cacheStats.totalBytes / (1024 * 1024)).toFixed(2)} MB · {cacheStats.hits}H/{cacheStats.misses}M
               {cacheStats.lastReadMs !== null ? ` · ${cacheStats.lastReadMs}ms` : ''}
             </span>
             <Button size="xs" variant="ghost" className="h-5 px-1.5 text-[10px]" onClick={() => { void handleClearCache(); }}>

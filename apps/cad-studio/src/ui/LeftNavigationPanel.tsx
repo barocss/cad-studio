@@ -3,7 +3,15 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { LEFT_PANEL_TABS, type LeftPanelTab } from '../app/workspaceIa';
 import { onBlockRender } from '../devRenders';
 import { LEFT_PANEL_WIDTH, LEFT_STRIP } from '../layout/useLayout';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
+
+const LEFT_TAB_I18N_KEY: Readonly<Record<LeftPanelTab, StudioI18nKey>> = Object.freeze({
+  tree: 'nav.tree',
+  specs: 'nav.specs',
+  versions: 'nav.versions',
+});
 
 export interface LeftNavigationPanelProps {
   ref?: Ref<HTMLElement>;
@@ -37,6 +45,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   specsContent,
   versionsContent,
 }: LeftNavigationPanelProps) {
+  const t = useStudioT();
   if (hidden) return null;
 
   if (!open) {
@@ -52,8 +61,8 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
           <ToolIconButton
             key={item.id}
             state={tab === item.id ? 'on' : 'idle'}
-            aria-label={`Open ${item.label}`}
-            data-tip={item.label}
+            aria-label={`Open ${t(LEFT_TAB_I18N_KEY[item.id])}`}
+            data-tip={t(LEFT_TAB_I18N_KEY[item.id])}
             onClick={() => {
               onSelectTab(item.id);
               onToggle();
@@ -92,7 +101,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
                   onClick={() => onSelectTab(item.id)}
                 >
                   <Icon name={item.icon} small />
-                  <span>{item.label}</span>
+                  <span>{t(LEFT_TAB_I18N_KEY[item.id])}</span>
                   {badge !== null && badge !== undefined && badge !== 0 && badge !== '' && (
                     <span className="left-nav-badge">{badge}</span>
                   )}

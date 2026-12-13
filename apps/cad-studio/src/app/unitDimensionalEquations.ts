@@ -80,11 +80,16 @@ function unitSuffixToDimension(suffix: string): PhysicalDimension | null {
     case 'm':
     case 'in':
     case 'inch':
+    case 'ft':
       return 'length';
     case 'deg':
     case 'rad':
+    case '°':
       return 'angle';
     case 'mm2':
+    case 'mm²':
+    case 'cm2':
+    case 'in2':
       return 'area';
     default:
       return null;
@@ -110,9 +115,23 @@ function tokenizeEquation(expr: string): Token[] {
       while (end < expr.length && /[0-9.]/.test(expr[end])) end += 1;
       const num = Number(expr.slice(i, end));
       let uEnd = end;
-      while (uEnd < expr.length && /[a-zA-Z0-9]/.test(expr[uEnd])) uEnd += 1;
-      const suffix = expr.slice(end, uEnd);
-      const unit = suffix ? unitSuffixToDimension(suffix) : null;
+      while (uEnd < expr.length && /[a-zA-Z0-9°²³]/.test(expr[uEnd])) uEnd += 1;
+      const immediateSuffix = expr.slice(end, uEnd);
+      let unit: PhysicalDimension | null = immediateSuffix ? unitSuffixToDimension(immediateSuffix) : null;
+      if (!immediateSuffix) {
+        // Support space-separated units like `10 mm + 5 deg` (#87)
+        let ws = end;
+        while (ws < expr.length && (expr[ws] === ' ' || expr[ws] === '\t')) ws += 1;
+        if (ws > end && ws < expr.length && /[a-zA-Z°]/.test(expr[ws])) {
+          let suEnd = ws;
+          while (suEnd < expr.length && /[a-zA-Z0-9°²³]/.test(expr[suEnd])) suEnd += 1;
+          const spacedUnit = unitSuffixToDimension(expr.slice(ws, suEnd));
+          if (spacedUnit) {
+            unit = spacedUnit;
+            uEnd = suEnd;
+          }
+        }
+      }
       tokens.push({ kind: 'num', value: num, unit });
       i = uEnd;
       continue;

@@ -1,45 +1,20 @@
 /*
- * Self-hosted / local-first font declarations for BaroCSS CAD Studio (#56).
+ * Self-hosted / local-first font declarations for BaroCSS CAD Studio (#56, #88).
  * Zero external network calls (replaces fonts.googleapis.com / fonts.gstatic.com).
- * Uses locally installed IBM Plex faces when present and falls back cleanly to
- * the OS sans/monospace UI stack when running 100% offline.
+ * Loads bundled self-hosted .woff2 variable fonts from /fonts/ with local IBM Plex fallbacks.
  */
 @font-face {
   font-family: 'IBM Plex Sans';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 600;
   font-display: swap;
-  src: local('IBM Plex Sans'), local('IBMPlexSans-Regular');
-}
-
-@font-face {
-  font-family: 'IBM Plex Sans';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: local('IBM Plex Sans Medium'), local('IBMPlexSans-Medium');
-}
-
-@font-face {
-  font-family: 'IBM Plex Sans';
-  font-style: normal;
-  font-weight: 600;
-  font-display: swap;
-  src: local('IBM Plex Sans SemiBold'), local('IBMPlexSans-SemiBold');
+  src: local('IBM Plex Sans'), local('IBMPlexSans-Regular'), url('/fonts/barocss-sans.woff2') format('woff2');
 }
 
 @font-face {
   font-family: 'IBM Plex Mono';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 600;
   font-display: swap;
-  src: local('IBM Plex Mono'), local('IBMPlexMono-Regular');
-}
-
-@font-face {
-  font-family: 'IBM Plex Mono';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: local('IBM Plex Mono Medium'), local('IBMPlexMono-Medium');
+  src: local('IBM Plex Mono'), local('IBMPlexMono-Regular'), url('/fonts/barocss-mono.woff2') format('woff2');
 }

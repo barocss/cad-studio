@@ -53,6 +53,47 @@ import type { SketchState, SketchTool } from '../viewport/Viewport';
 import { Icon, Kbd } from './atoms';
 import { commandIconName } from './commandIcons';
 import { CommandButtons, ToolButton, commandStates } from './ToolButton';
+import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+
+const DOMAIN_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nKey>>> = Object.freeze({
+  solid: 'ribbon.solid',
+  surface: 'ribbon.surface',
+  sheet: 'ribbon.sheet',
+  mesh: 'ribbon.mesh',
+  parts: 'ribbon.parts',
+  inspect: 'ribbon.inspect',
+});
+
+const CMD_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  sketch: 'cmd.sketch',
+  extrude: 'cmd.extrude',
+  revolve: 'cmd.revolve',
+  'sweep-curve': 'cmd.sweep',
+  sweep: 'cmd.sweep',
+  loft: 'cmd.loft',
+  fillet: 'cmd.fillet',
+  chamfer: 'cmd.chamfer',
+  shell: 'cmd.shell',
+  hole: 'cmd.hole',
+  mirror: 'cmd.mirror',
+  pattern: 'cmd.pattern',
+  draft: 'cmd.draft',
+  boolean: 'cmd.boolean',
+  combine: 'cmd.boolean',
+  offset: 'cmd.offset',
+  rib: 'cmd.rib',
+  section: 'cmd.section',
+  measure: 'cmd.measure',
+  mate: 'cmd.mate',
+  explode: 'cmd.explode',
+  interference: 'cmd.interference',
+});
+
+function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {
+  const key = CMD_I18N_KEY[c.id];
+  return key ? t(key) : ribbonShortLabel(c);
+}
 
 const SKETCH_LAUNCH_FEATURE_IDS = ['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve'] as const;
 const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
@@ -285,6 +326,7 @@ function SplitToolButton({
   toolDragEnd,
 }: SplitToolButtonProps & { stacked?: boolean }) {
   const anchorRef = useRef<HTMLDivElement>(null);
+  const t = useStudioT();
   const { primary, items } = resolveSplitCommands(spec);
   if (!primary) return null;
   const isOpen = openMenu === spec.id;
@@ -303,7 +345,7 @@ function SplitToolButton({
         showLabel={showPrimaryLabel}
         stacked={stacked}
         unlocked={unlocked}
-        displayLabel={stacked ? ribbonShortLabel(primary) : undefined}
+        displayLabel={stacked ? localizedRibbonLabel(primary, t) : undefined}
         focusHelp={!!help}
         helpText={help?.description}
         onStart={onStartPrimary}
@@ -608,6 +650,7 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
 }
 
 function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis'>) {
+  const t = useStudioT();
   const [activeDomain, setActiveDomain] = useState<DesignRibbonDomainId>(initialDomain);
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [scrollState, setScrollState] = useState<{ readonly canLeft: boolean; readonly canRight: boolean }>(INITIAL_RIBBON_SCROLL_STATE);
@@ -800,7 +843,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
         on={activeId === c.id}
         stacked
         unlocked={unlockedIds.has(c.id)}
-        displayLabel={ribbonShortLabel(c)}
+        displayLabel={localizedRibbonLabel(c, t)}
         {...handlers}
       />
     );
@@ -850,6 +893,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
       <div className="ribbon-domain-tabs" role="tablist" aria-label="Design domains">
         {domains.map(tab => {
           const selected = tab.id === effectiveDomain;
+          const domainKey = DOMAIN_I18N_KEY[tab.id];
+          const domainLabel = domainKey ? t(domainKey) : tab.label;
           return (
             <button
               key={tab.id}
@@ -858,7 +903,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               aria-selected={selected}
               data-domain-tab={tab.id}
               className={'ribbon-domain-tab' + (selected ? ' active' : '')}
-              data-tip={tab.label}
+              data-tip={domainLabel}
               data-tip-desc={tab.hint}
               onClick={() => {
                 setActiveDomain(tab.id);
@@ -866,7 +911,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 command.onClearPickNotice?.();
               }}
             >
-              {tab.label}
+              {domainLabel}
             </button>
           );
         })}
