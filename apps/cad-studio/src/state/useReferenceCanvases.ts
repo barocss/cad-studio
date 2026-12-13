@@ -2,7 +2,6 @@ import { createElement, useCallback, useEffect, useMemo, useRef, useState, type 
 import {
   bodyNodeOf,
   calibrateDocCanvas,
-  canvasMimeFromFile,
   canvasPlaneToWorld,
   canvasRayOnPlane,
   createDocCanvas,
@@ -38,7 +37,7 @@ import {
   type TraceImageInput,
 } from '@barocss/cad-model/sketch';
 import type { StudioNotice } from '../app/studioNotice';
-import { importReferenceCanvasFile, loadCanvasRaster } from '../viewport/canvasImageLoader';
+import { importReferenceCanvasFile, isSupportedReferenceImageFile, loadCanvasRaster } from '../viewport/canvasImageLoader';
 import type { ToolView, ViewportTool } from '../viewport/Viewport';
 import type { CanvasVisual } from '../viewport/viewportSceneShared';
 
@@ -495,6 +494,7 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
       const base = override?.plane
         ? { plane: override.plane, planeRef: override.planeRef, planeKind: override.planeKind ?? (override.planeRef !== undefined ? 'construction' : 'xy') }
         : defaultPlacement();
+      const inSketch = Boolean(sketch);
       const canvas = createDocCanvas({
         name: imported.name,
         blob: imported.blob,
@@ -505,7 +505,8 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
         ...(base.planeRef !== undefined ? { planeRef: base.planeRef } : {}),
         planeKind: base.planeKind,
         targetMaxExtentMm: DEFAULT_CANVAS_EXTENT_MM,
-        opacity: 0.75,
+        opacity: inSketch ? 0.45 : 0.75,
+        ...(inSketch ? { locked: true } : {}),
       }, currentDoc.canvases ?? []);
       const next = withCanvas(currentDoc, canvas);
       if (!commit(next, true)) return null;
@@ -530,10 +531,10 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
   }, [canChangeDocument, commit, defaultPlacement, dismissQuickstart, docNow, setToast]);
 
   const dropFilesOnViewport = useCallback((files: readonly File[]) => {
-    const supported = files.filter(f => canvasMimeFromFile(f.name, f.type) !== null);
+    const supported = files.filter(f => isSupportedReferenceImageFile(f.name, f.type));
     if (!supported.length) {
       if (files.length) {
-        setToast({ title: 'Unsupported reference image', hint: 'Drop a PNG, JPEG, or SVG image file to place a Reference Canvas.', detail: '' });
+        setToast({ title: 'Unsupported reference image', hint: 'Drop a PNG, JPEG, WebP, or SVG image file to place a Reference Canvas.', detail: '' });
       }
       return;
     }

@@ -226,8 +226,27 @@ export function StudioInspectorColumn({ c, showSecondaryTools = true }: { c: Stu
               },
             }}
           />
-          {referenceCanvases.canvases.length > 0 && (
+          {referenceCanvases.canvases.length > 0 ? (
             <ReferenceCanvasPanel controller={referenceCanvases} inSketch />
+          ) : (
+            <aside className="card props" aria-label="Trace reference image" data-sketch-trace-image-cta="true">
+              <div className="card-title">REFERENCE IMAGE</div>
+              <p className="muted small">Place a tracing photo on the active sketch plane (45% opacity, click-through locked) or press ⌘V to paste.</p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                data-sketch-inspector-trace-btn="true"
+                onClick={() => {
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent('barocss:sketch-trace-image'));
+                  }
+                }}
+              >
+                Trace Image (PNG / JPG / WebP / SVG)
+              </Button>
+            </aside>
           )}
           </>
         )}

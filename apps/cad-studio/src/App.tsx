@@ -28,7 +28,7 @@ import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
-import type { CanvasVectorTool } from './sketch/canvasVectorNetwork';
+import type { CanvasVectorTool, SymmetryAxis } from './sketch/canvasVectorNetwork';
 import { computeSketchTreeAutoCollapseTransition } from './sketch/figmaSketchUi3';
 import { TooltipLayer } from './ui/Tooltip';
 import './ui/workspace-ia.css';
@@ -202,6 +202,7 @@ function StudioShell() {
     objectKinds: objectSnapKinds,
   }), [sketchSession.twoPointSnap.input, sketchSession.arcExtensionSnap.input, crossingBodies, placedSketchSnaps, objectSnapKinds]);
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
+  const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
   const vnToastTimerRef = useRef<number | null>(null);
   const clearCanvasVnToast = useCallback(() => {
     if (vnToastTimerRef.current !== null && typeof window !== 'undefined') {
@@ -214,9 +215,52 @@ function StudioShell() {
   useEffect(() => {
     if (!sketch) {
       setCanvasVectorMode(null);
+      setSketchSymmetryAxis('off');
       clearCanvasVnToast();
     }
   }, [sketch, clearCanvasVnToast]);
+
+  const triggerSketchTraceImage = useCallback(() => {
+    if (typeof document === 'undefined') return;
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.accept = '.png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml';
+    picker.onchange = () => {
+      const file = picker.files?.[0];
+      if (file) void referenceCanvases.addFromFile(file);
+    };
+    picker.click();
+  }, [referenceCanvases]);
+
+  // Listen for Inspector 1-click Trace CTA + ⌘V / Ctrl+V clipboard image paste inside Sketch Mode (#101)
+  useEffect(() => {
+    if (!sketch || typeof window === 'undefined') return;
+    const onCustomTrigger = () => triggerSketchTraceImage();
+    const onPaste = (event: ClipboardEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+        return;
+      }
+      const items = event.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            event.preventDefault();
+            void referenceCanvases.addFromFile(file);
+            return;
+          }
+        }
+      }
+    };
+    window.addEventListener('barocss:sketch-trace-image', onCustomTrigger);
+    window.addEventListener('paste', onPaste);
+    return () => {
+      window.removeEventListener('barocss:sketch-trace-image', onCustomTrigger);
+      window.removeEventListener('paste', onPaste);
+    };
+  }, [referenceCanvases, sketch, triggerSketchTraceImage]);
 
   const prevSketchToolRef = useRef(sketch?.tool ?? null);
   useEffect(() => {
@@ -270,14 +314,17 @@ function StudioShell() {
   const canvasVectorNetworkProps = useMemo(() => ({
     activeMode: canvasVectorMode,
     snapStep,
+    symmetryAxis: sketchSymmetryAxis,
     onChangeMode: setCanvasVectorMode,
+    onChangeSymmetryAxis: setSketchSymmetryAxis,
+    onTriggerTraceImage: triggerSketchTraceImage,
     onSelectSketchTool: selectSketchTool,
     onToggleConstruction: toggleSketchConstruction,
     onClearProfile: handleClearSketchProfile,
     onCycleSnapStep: cycleSnapStep,
     onUpdateSketch: setSketch,
     onNotify: notifyCanvasVectorNetwork,
-  }), [canvasVectorMode, cycleSnapStep, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, setSketch, snapStep, toggleSketchConstruction]);
+  }), [canvasVectorMode, cycleSnapStep, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, setSketch, sketchSymmetryAxis, snapStep, toggleSketchConstruction, triggerSketchTraceImage]);
 
   const boundsBox = useMemo(() => {
     if (!fresh || !showBox) return null;

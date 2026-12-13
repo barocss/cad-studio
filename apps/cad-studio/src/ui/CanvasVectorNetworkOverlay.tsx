@@ -2,34 +2,49 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { P2, Polygon, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import {
   applyCanvasDirectBend,
+  applyInlineSegmentDimension,
   clickCanvasPaintBucket,
   collectActiveCanvasCornerHandles,
   commitCornerRadiusDrag,
+  computePenSmartGuides,
   dragBezierTangentHandle,
   evaluateCanvasPaintBucketHover,
   exportVectorNetworkToSketchShapes,
+  findClosestPointOnNetworkSegment,
   getPenRubberBandPreview,
   getVisibleTangentHandles,
   healDeleteVectorNetworkSegment,
   moveVectorNetworkVertex,
+  parseInlineDimensionFormula,
   penDragHandleOnPlacedVertex,
   penEndChain,
-  penPlaceVertex,
+  penPlaceVertexWithSymmetry,
+  splitVectorNetworkSegmentAtT,
+  toggleVertexSmoothSharp,
   unifySketchVectorNetwork,
   type CanvasBendFeedback,
   type CanvasCornerTarget,
   type CanvasVectorNetwork,
   type CanvasVectorTool,
+  type PenSmartGuide,
+  type SymmetryAxis,
 } from '../sketch/canvasVectorNetwork';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import type { FloatingConstraintAction } from '../sketch/figmaSketchUi3';
+import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import { FigmaSketchDock } from './FigmaSketchDock';
 
 export interface CanvasVectorNetworkOverlayProps {
   readonly sketch: SketchState;
   readonly activeMode: CanvasVectorTool | null;
   readonly snapStep: number;
+  readonly symmetryAxis: SymmetryAxis;
+  readonly spacePanActive?: boolean;
+  readonly parameters?: Readonly<Record<string, number>>;
   readonly onChangeMode: (next: CanvasVectorTool | null) => void;
+  readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
+  readonly onTriggerTraceImage: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
   readonly onToggleConstruction: () => void;
   readonly onClearProfile: () => void;
@@ -64,6 +79,13 @@ type DragState =
       readonly vertex: P2;
       readonly maxRadius: number;
     };
+
+interface InlineDimEditorState {
+  readonly segmentId: string;
+  readonly worldAnchor: P2;
+  readonly value: string;
+  readonly error: string | null;
+}
 
 function ringToProjectedPoints(ring: readonly P2[], project: (pt: P2) => readonly [number, number]): string {
   return ring
@@ -127,13 +149,18 @@ function segmentToProjectedPath(
 }
 
 /**
- * Camera-Projected Unified Vector Network Overlay + Bottom-Center 7-Slot Figma UI3 Dock (#83, #89, #90, #93, #94).
+ * Camera-Projected Unified Vector Network Overlay + Bottom-Center 7-Slot Figma UI3 Dock (#83, #89, #90, #93, #94, #95, #101).
  */
 export function CanvasVectorNetworkOverlay({
   sketch,
   activeMode,
   snapStep,
+  symmetryAxis,
+  spacePanActive = false,
+  parameters = {},
   onChangeMode,
+  onChangeSymmetryAxis,
+  onTriggerTraceImage,
   onSelectSketchTool,
   onToggleConstruction,
   onClearProfile,
@@ -147,14 +174,15 @@ export function CanvasVectorNetworkOverlay({
 }: CanvasVectorNetworkOverlayProps) {
   const [network, setNetwork] = useState<CanvasVectorNetwork>(() => unifySketchVectorNetwork(sketch).network);
   const [hoverWorld, setHoverWorld] = useState<P2 | null>(null);
+  const [suppressGuides, setSuppressGuides] = useState(false);
   const [bendFeedback, setBendFeedback] = useState<CanvasBendFeedback | null>(null);
   const [cornerReadout, setCornerReadout] = useState<string | null>(null);
+  const [inlineDim, setInlineDim] = useState<InlineDimEditorState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const networkRef = useRef(network);
   networkRef.current = network;
   const dragStateRef = useRef<DragState | null>(null);
-  // Skip one hydration cycle right after our own commit so lossless Bézier handles stay live
   const selfCommitRef = useRef(false);
 
   // Camera-scale-aware snap tolerance (~14 CSS px in sketch-plane mm, min 2.5 mm for reliable loop welding)
@@ -167,7 +195,6 @@ export function CanvasVectorNetworkOverlay({
     return Math.max(2.5, Math.min(28, mmPerPx * 14));
   }, [project]);
 
-  // Keep unified graph hydrated from SketchState whenever user is not mid-drag / mid-pen-chain / self-committing
   useEffect(() => {
     if (selfCommitRef.current) {
       selfCommitRef.current = false;
@@ -180,18 +207,26 @@ export function CanvasVectorNetworkOverlay({
     }
   }, [activeMode, sketch]);
 
+  // Clear Bend / Corner feedback immediately whenever switching tools/modes (#95 live QA polish)
   useEffect(() => {
+    setBendFeedback(null);
+    setCornerReadout(null);
     if (activeMode !== 'pen' && networkRef.current.activeVertexId !== null) {
       const ended = penEndChain(networkRef.current);
       networkRef.current = ended;
       setNetwork(ended);
     }
     if (activeMode === null) {
-      setBendFeedback(null);
-      setCornerReadout(null);
       setHoverWorld(null);
     }
-  }, [activeMode]);
+  }, [activeMode, sketch.tool]);
+
+  // Close inline dimension popover when leaving Dimension mode
+  useEffect(() => {
+    if (sketch.tool !== 'dimension' && inlineDim) {
+      setInlineDim(null);
+    }
+  }, [inlineDim, sketch.tool]);
 
   const commitNetworkToSketch = useCallback(
     (nextNet: CanvasVectorNetwork) => {
@@ -212,10 +247,7 @@ export function CanvasVectorNetworkOverlay({
     [onUpdateSketch],
   );
 
-  // Capture-phase shortcuts:
-  // - `V` Select / Handles & Corners, `P` Pen, `B` Paint Bucket
-  // - `Delete`/`Backspace` Figma Heal-Delete on selected segment (`Shift+Delete` raw cut)
-  // - `Esc` ends ONLY open Pen chain -> 2nd `Esc` returns to Select (NEVER exits Sketch Mode!)
+  // Capture-phase shortcuts: V Select, P Pen, B Paint Bucket, Delete/Backspace Heal-Delete, Esc chain-end
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
@@ -264,9 +296,13 @@ export function CanvasVectorNetworkOverlay({
         }
         return;
       }
-      if (event.key === 'Escape' && activeMode !== null) {
+      if (event.key === 'Escape' && (activeMode !== null || inlineDim !== null)) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        if (inlineDim) {
+          setInlineDim(null);
+          return;
+        }
         if (activeMode === 'pen' && networkRef.current.activeVertexId !== null) {
           const ended = penEndChain(networkRef.current);
           networkRef.current = ended;
@@ -285,7 +321,7 @@ export function CanvasVectorNetworkOverlay({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [activeMode, commitNetworkToSketch, onChangeMode, onNotify, onSelectSketchTool]);
+  }, [activeMode, commitNetworkToSketch, inlineDim, onChangeMode, onNotify, onSelectSketchTool]);
 
   const paintHover = useMemo(
     () => evaluateCanvasPaintBucketHover(sketch, activeMode === 'paint-bucket' ? hoverWorld : null),
@@ -302,9 +338,21 @@ export function CanvasVectorNetworkOverlay({
     [network],
   );
 
+  // Figma Smart Alignment & Tangent Inference Guides (#95)
+  const smartGuidesResult = useMemo(() => {
+    if (!hoverWorld || isDragging || (activeMode !== 'pen' && activeMode !== 'select')) {
+      return { snappedPoint: hoverWorld, guides: [] as readonly PenSmartGuide[] };
+    }
+    const activeId = activeMode === 'pen' ? network.activeVertexId : null;
+    const res = computePenSmartGuides(network, hoverWorld, activeId, snapTolMm * 0.6, suppressGuides);
+    return { snappedPoint: res.snappedPoint, guides: res.guides };
+  }, [activeMode, hoverWorld, isDragging, network, snapTolMm, suppressGuides]);
+
   const penPreview = useMemo(
-    () => (activeMode === 'pen' && !isDragging ? getPenRubberBandPreview(network, hoverWorld, snapTolMm) : null),
-    [activeMode, hoverWorld, isDragging, network, snapTolMm],
+    () => (activeMode === 'pen' && !isDragging
+      ? getPenRubberBandPreview(network, smartGuidesResult.snappedPoint ?? hoverWorld, snapTolMm)
+      : null),
+    [activeMode, hoverWorld, isDragging, network, smartGuidesResult.snappedPoint, snapTolMm],
   );
 
   const closedShapeIndices = useMemo(() => {
@@ -364,7 +412,7 @@ export function CanvasVectorNetworkOverlay({
 
   const handleSvgPointerDown = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
-      if (event.button !== 0) return;
+      if (spacePanActive || event.button !== 0) return;
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
 
@@ -383,9 +431,39 @@ export function CanvasVectorNetworkOverlay({
 
       if (activeMode === 'pen') {
         event.stopPropagation();
-        const placed = penPlaceVertex(
+        const guidedPt = event.metaKey
+          ? pt
+          : computePenSmartGuides(networkRef.current, pt, networkRef.current.activeVertexId, snapTolMm * 0.6, false).snappedPoint;
+
+        // Check if clicking on an existing Cubic Bézier or Arc midpoint to insert an exact split vertex (#101)
+        const nearVertex = networkRef.current.vertices.some(
+          v => Math.hypot(v.x - guidedPt[0], v.y - guidedPt[1]) <= snapTolMm,
+        );
+        if (!nearVertex && networkRef.current.activeVertexId === null) {
+          for (const seg of networkRef.current.segments) {
+            if (seg.kind === 'line') continue;
+            const hit = findClosestPointOnNetworkSegment(networkRef.current, seg, guidedPt);
+            if (hit && hit.dist <= snapTolMm && hit.t > 0.06 && hit.t < 0.94) {
+              const split = splitVectorNetworkSegmentAtT(networkRef.current, seg.id, hit.t);
+              if (split.ok) {
+                const nextNet: CanvasVectorNetwork = {
+                  ...split.next,
+                  activeVertexId: split.insertedVertexId,
+                };
+                networkRef.current = nextNet;
+                setNetwork(nextNet);
+                commitNetworkToSketch(nextNet);
+                onNotify?.('Inserted curve vertex', `Exact ${seg.kind === 'cubic-bezier' ? 'De Casteljau' : 'Arc'} split`);
+                return;
+              }
+            }
+          }
+        }
+
+        const placed = penPlaceVertexWithSymmetry(
           networkRef.current,
-          pt,
+          guidedPt,
+          symmetryAxis,
           null,
           { shiftKey: event.shiftKey, altKey: event.altKey },
           snapTolMm,
@@ -400,7 +478,7 @@ export function CanvasVectorNetworkOverlay({
         const placedVert = placed.next.vertices.find(v => v.id === placed.placedVertexId);
         dragStateRef.current = {
           kind: 'pen-drag',
-          anchor: placedVert ? [placedVert.x, placedVert.y] : pt,
+          anchor: placedVert ? [placedVert.x, placedVert.y] : guidedPt,
           placedVertexId: placed.placedVertexId,
           createdSegmentId: placed.createdSegmentId,
           dragged: false,
@@ -408,14 +486,16 @@ export function CanvasVectorNetworkOverlay({
         beginCapture(event);
       }
     },
-    [activeMode, commitNetworkToSketch, onNotify, onUpdateSketch, sketch, snapTolMm, unproject],
+    [activeMode, commitNetworkToSketch, onNotify, onUpdateSketch, sketch, snapTolMm, spacePanActive, symmetryAxis, unproject],
   );
 
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
+      if (spacePanActive) return;
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
       setHoverWorld(pt);
+      setSuppressGuides(event.metaKey);
 
       const drag = dragStateRef.current;
       if (!drag) return;
@@ -451,7 +531,10 @@ export function CanvasVectorNetworkOverlay({
       }
 
       if (drag.kind === 'vertex') {
-        const nextNet = moveVectorNetworkVertex(networkRef.current, drag.vertexId, pt);
+        const guidedPt = event.metaKey
+          ? pt
+          : computePenSmartGuides(networkRef.current, pt, drag.vertexId, snapTolMm * 0.5, false).snappedPoint;
+        const nextNet = moveVectorNetworkVertex(networkRef.current, drag.vertexId, guidedPt);
         networkRef.current = nextNet;
         setNetwork(nextNet);
         commitNetworkToSketch(nextNet);
@@ -483,7 +566,7 @@ export function CanvasVectorNetworkOverlay({
         });
       }
     },
-    [commitNetworkToSketch, onUpdateSketch, snapTolMm, unproject],
+    [commitNetworkToSketch, onUpdateSketch, snapTolMm, spacePanActive, unproject],
   );
 
   const handleSvgPointerUp = useCallback(
@@ -507,18 +590,54 @@ export function CanvasVectorNetworkOverlay({
     [commitNetworkToSketch],
   );
 
-  const svgCapturesBackground = activeMode === 'pen' || activeMode === 'paint-bucket' || isDragging;
+  const handleCommitInlineDim = useCallback(() => {
+    if (!inlineDim) return;
+    const parsed = parseInlineDimensionFormula(inlineDim.value, parameters);
+    if (!parsed.ok) {
+      setInlineDim(prev => (prev ? { ...prev, error: parsed.reason } : null));
+      return;
+    }
+    const applied = applyInlineSegmentDimension(networkRef.current, inlineDim.segmentId, parsed.value);
+    if (!applied.ok) {
+      setInlineDim(prev => (prev ? { ...prev, error: applied.reason } : null));
+      return;
+    }
+    networkRef.current = applied.next;
+    setNetwork(applied.next);
+    commitNetworkToSketch(applied.next);
+    setInlineDim(null);
+    onNotify?.(
+      `Dimension set: ${parsed.value} mm`,
+      parsed.expression ? `Evaluated from =${parsed.expression}` : 'Segment length updated',
+    );
+  }, [commitNetworkToSketch, inlineDim, onNotify, parameters]);
+
+  const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
+  const showInteractiveSvg = (activeMode !== null || isDimensionMode || symmetryAxis !== 'off') && width > 0 && height > 0;
+  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'paint-bucket' || isDragging);
+  const topHudReadout = bendFeedback?.readout ?? cornerReadout ?? null;
   const liveCursorHudText = bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
+  const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
 
   return (
     <div
       className="canvas-vn-viewport-layer pointer-events-none absolute inset-0 overflow-hidden"
       data-canvas-vector-network
-      data-active-tool={activeMode ?? 'idle'}
+      data-active-tool={activeMode ?? (isDimensionMode ? 'dimension' : 'idle')}
+      data-symmetry-axis={symmetryAxis}
     >
+      {/* Top-Center Bend / Corner Readout Pill — never overlaps bottom Display/Iso views bar (#95) */}
+      {topHudReadout && (
+        <div className="canvas-vn-top-hud pointer-events-none" data-canvas-vn-top-hud="true">
+          <Badge variant="secondary" className="shadow-md">
+            {topHudReadout}
+          </Badge>
+        </div>
+      )}
+
       {/* Camera-Projected Interactive Vector Network SVG — 1:1 aligned to 3D viewport canvas */}
-      {activeMode !== null && width > 0 && height > 0 && (
+      {showInteractiveSvg && (
         <svg
           ref={svgRef}
           width={width}
@@ -538,6 +657,52 @@ export function CanvasVectorNetworkOverlay({
               <line x1="0" y1="0" x2="0" y2="8" stroke="currentColor" strokeOpacity="0.72" strokeWidth="1.75" />
             </pattern>
           </defs>
+
+          {/* Live Symmetry Mirror Centerline Axis (#101) */}
+          {symmetryAxis !== 'off' && (() => {
+            const pA = symmetryAxis === 'y' ? project([0, -250]) : project([-250, 0]);
+            const pB = symmetryAxis === 'y' ? project([0, 250]) : project([250, 0]);
+            return (
+              <g className="pointer-events-none" data-vn-symmetry-axis={symmetryAxis}>
+                <line
+                  x1={pA[0]}
+                  y1={pA[1]}
+                  x2={pB[0]}
+                  y2={pB[1]}
+                  stroke="#ec4899"
+                  strokeWidth="1.5"
+                  strokeDasharray="8 5"
+                  strokeOpacity="0.85"
+                />
+              </g>
+            );
+          })()}
+
+          {/* Figma Smart Alignment & Tangent Inference Guides (#95) */}
+          {!spacePanActive && smartGuidesResult.guides.map((g, idx) => {
+            const [x0, y0] = project(g.from);
+            const [x1, y1] = project(g.to);
+            const mx = (x0 + x1) * 0.5;
+            const my = (y0 + y1) * 0.5;
+            return (
+              <g key={`guide-${g.kind}-${idx}`} className="pointer-events-none" data-vn-smart-guide={g.kind}>
+                <line
+                  x1={x0}
+                  y1={y0}
+                  x2={x1}
+                  y2={y1}
+                  stroke="#f472b6"
+                  strokeWidth="1.25"
+                  strokeDasharray="4 3"
+                  strokeOpacity="0.9"
+                />
+                <rect x={mx - 11} y={my - 9} width={22} height={16} rx={4} fill="#831843" fillOpacity="0.9" />
+                <text x={mx} y={my + 2.5} textAnchor="middle" fill="#fbcfe8" fontSize="9.5" fontWeight="600">
+                  {g.badge}
+                </text>
+              </g>
+            );
+          })}
 
           {/* Direct Canvas Paint Bucket Regions */}
           {activeMode === 'paint-bucket' && paintHover.regions.map(region => {
@@ -578,11 +743,13 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Interactive Segment Hit Targets + Accent Highlights */}
-          {activeMode !== 'paint-bucket' && network.segments.map(seg => {
+          {/* Interactive Segment Hit Targets (Bend / Select / ⌘+Click Curve Split / Dim D Inline Input) */}
+          {(activeMode === 'select' || activeMode === 'bend' || activeMode === 'pen' || isDimensionMode) && network.segments.map(seg => {
             const d = segmentToProjectedPath(network, seg, project);
             if (!d) return null;
             const isSelected = network.selectedSegmentIds.includes(seg.id);
+            const va = network.vertices.find(v => v.id === seg.startVertexId);
+            const vb = network.vertices.find(v => v.id === seg.endVertexId);
             return (
               <g key={seg.id}>
                 <path
@@ -590,11 +757,48 @@ export function CanvasVectorNetworkOverlay({
                   fill="none"
                   stroke="transparent"
                   strokeWidth={14}
-                  className={activeMode === 'bend' ? 'pointer-events-auto cursor-grab' : 'pointer-events-auto cursor-pointer'}
+                  className={
+                    spacePanActive
+                      ? 'pointer-events-none'
+                      : activeMode === 'bend'
+                        ? 'pointer-events-auto cursor-grab'
+                        : isDimensionMode
+                          ? 'pointer-events-auto cursor-text'
+                          : 'pointer-events-auto cursor-pointer'
+                  }
                   data-vn-segment={seg.id}
                   data-vn-segment-kind={seg.kind}
                   onPointerDown={e => {
-                    if (e.button !== 0 || activeMode === 'pen') return;
+                    if (spacePanActive || e.button !== 0 || activeMode === 'pen') return;
+                    if (isDimensionMode && va && vb) {
+                      e.stopPropagation();
+                      const len = Math.hypot(vb.x - va.x, vb.y - va.y);
+                      setInlineDim({
+                        segmentId: seg.id,
+                        worldAnchor: [(va.x + vb.x) * 0.5, (va.y + vb.y) * 0.5],
+                        value: String(Math.round(len * 100) / 100),
+                        error: null,
+                      });
+                      return;
+                    }
+                    // ⌘+Click on any segment in Select mode -> exact midpoint/curve vertex insertion (#101)
+                    if (activeMode === 'select' && (e.metaKey || e.ctrlKey) && !e.shiftKey) {
+                      const clickPt = unproject(e.clientX, e.clientY);
+                      if (clickPt) {
+                        const hit = findClosestPointOnNetworkSegment(networkRef.current, seg, clickPt);
+                        if (hit && hit.t > 0.05 && hit.t < 0.95) {
+                          e.stopPropagation();
+                          const split = splitVectorNetworkSegmentAtT(networkRef.current, seg.id, hit.t);
+                          if (split.ok) {
+                            networkRef.current = split.next;
+                            setNetwork(split.next);
+                            commitNetworkToSketch(split.next);
+                            onNotify?.('Inserted vertex on curve', `Exact ${seg.kind} split`);
+                            return;
+                          }
+                        }
+                      }
+                    }
                     if (activeMode === 'bend' || e.metaKey || e.ctrlKey) {
                       e.stopPropagation();
                       dragStateRef.current = { kind: 'bend', segmentId: seg.id, altKey: e.altKey };
@@ -655,7 +859,7 @@ export function CanvasVectorNetworkOverlay({
           })()}
 
           {/* Interactive Cubic Bézier Diamond Tangent Handles */}
-          {activeMode !== 'paint-bucket' && tangentHandles.map(h => {
+          {activeMode !== 'paint-bucket' && !isDimensionMode && tangentHandles.map(h => {
             const [ax, ay] = project(h.anchor);
             const [hx, hy] = project(h.handle);
             return (
@@ -674,9 +878,9 @@ export function CanvasVectorNetworkOverlay({
                   fill="currentColor"
                   stroke="white"
                   strokeWidth="1.25"
-                  className="pointer-events-auto cursor-grab text-sky-400"
+                  className={spacePanActive ? 'pointer-events-none text-sky-400' : 'pointer-events-auto cursor-grab text-sky-400'}
                   onPointerDown={e => {
-                    if (e.button !== 0 || h.end === 'pending-out') return;
+                    if (spacePanActive || e.button !== 0 || h.end === 'pending-out') return;
                     e.stopPropagation();
                     dragStateRef.current = { kind: 'tangent', segmentId: h.segmentId, end: h.end };
                     beginCapture(e);
@@ -686,8 +890,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })}
 
-          {/* Vector Network Vertices */}
-          {activeMode !== 'paint-bucket' && network.vertices.map(v => {
+          {/* Vector Network Vertices (Double-click in Select toggles Smooth ↔ Sharp — #101) */}
+          {activeMode !== 'paint-bucket' && !isDimensionMode && network.vertices.map(v => {
             const [vx, vy] = project([v.x, v.y]);
             const isSelected = network.selectedVertexIds.includes(v.id);
             const isActivePenNode = activeMode === 'pen' && network.activeVertexId === v.id;
@@ -701,26 +905,39 @@ export function CanvasVectorNetworkOverlay({
                 stroke="white"
                 strokeWidth="1.5"
                 className={
-                  activeMode === 'select'
+                  !spacePanActive && activeMode === 'select'
                     ? 'pointer-events-auto cursor-move text-sky-400'
                     : isActivePenNode
                       ? 'pointer-events-none text-emerald-400'
                       : 'pointer-events-none text-sky-300'
                 }
                 data-vn-vertex={v.id}
+                data-vn-vertex-symmetry={v.tangentSymmetry}
                 onPointerDown={e => {
-                  if (e.button !== 0 || activeMode !== 'select') return;
+                  if (spacePanActive || e.button !== 0 || activeMode !== 'select') return;
                   e.stopPropagation();
                   setNetwork(prev => ({ ...prev, selectedVertexIds: [v.id] }));
                   dragStateRef.current = { kind: 'vertex', vertexId: v.id };
                   beginCapture(e);
+                }}
+                onDoubleClick={e => {
+                  if (spacePanActive || activeMode !== 'select') return;
+                  e.stopPropagation();
+                  const toggled = toggleVertexSmoothSharp(networkRef.current, v.id);
+                  networkRef.current = toggled.next;
+                  setNetwork(toggled.next);
+                  commitNetworkToSketch(toggled.next);
+                  onNotify?.(
+                    toggled.mode === 'smooth' ? 'Vertex set to Smooth Bézier' : 'Vertex set to Sharp Cusp',
+                    'Double-click any vertex to toggle Smooth ↔ Sharp',
+                  );
                 }}
               />
             );
           })}
 
           {/* On-Canvas Cyan Circular Corner-Radius Dot Handles */}
-          {activeMode === 'select' && cornerData?.handles.map(handle => {
+          {activeMode === 'select' && !spacePanActive && cornerData?.handles.map(handle => {
             const [hx, hy] = project(handle.handlePosition);
             return (
               <circle
@@ -774,15 +991,55 @@ export function CanvasVectorNetworkOverlay({
         </svg>
       )}
 
-      {/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock (#94) */}
+      {/* Inline On-Canvas Dimension Numeric / Formula Input (Dim D — #95, with Korean/CJK IME guard) */}
+      {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (
+        <div
+          className="inline-canvas-dim-popover pointer-events-auto rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
+          style={{ left: `${inlineDimScreen[0]}px`, top: `${Math.max(56, inlineDimScreen[1] - 10)}px` }}
+          data-inline-canvas-dim-popover="true"
+        >
+          <div className="flex items-center gap-1">
+            <Input
+              autoFocus
+              value={inlineDim.value}
+              aria-label="Inline driving dimension (mm or =formula)"
+              placeholder="64 or =Width/2"
+              className="h-7 w-28 font-mono text-xs"
+              data-inline-canvas-dim-input="true"
+              onChange={e => setInlineDim(prev => (prev ? { ...prev, value: e.target.value, error: null } : null))}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleCommitInlineDim();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setInlineDim(null);
+                }
+              }}
+            />
+            <span className="text-[10.5px] text-muted-foreground">mm</span>
+          </div>
+          {inlineDim.error && (
+            <div className="mt-1 text-[10px] text-destructive" role="alert">
+              {inlineDim.error}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock (#94, #101) */}
       <FigmaSketchDock
         sketch={sketch}
         activeCanvasMode={activeMode}
         snapStep={snapStep}
+        symmetryAxis={symmetryAxis}
         canFlatten={closedShapeIndices.length >= 2}
-        liveReadout={bendFeedback?.readout ?? cornerReadout ?? null}
         onSelectSketchTool={onSelectSketchTool}
         onChangeCanvasMode={onChangeMode}
+        onChangeSymmetryAxis={onChangeSymmetryAxis}
+        onTriggerTraceImage={onTriggerTraceImage}
         onToggleConstruction={onToggleConstruction}
         onClearProfile={onClearProfile}
         onCycleSnapStep={onCycleSnapStep}

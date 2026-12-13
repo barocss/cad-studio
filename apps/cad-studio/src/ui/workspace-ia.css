@@ -1970,6 +1970,24 @@
   bottom: 62px;
 }
 
+/* Top-center Bend / Corner readout pill inside .viewport (never overlaps bottom Display / Iso views bar — #95) */
+.studio.ia-3panel .viewport .canvas-vn-top-hud {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  white-space: nowrap;
+}
+
+/* Inline on-canvas dimension numeric/formula input popover (Dim D — #95) */
+.studio.ia-3panel .viewport .inline-canvas-dim-popover {
+  position: absolute;
+  z-index: 10;
+  transform: translate(-50%, -100%);
+}
+
+
 
 
 

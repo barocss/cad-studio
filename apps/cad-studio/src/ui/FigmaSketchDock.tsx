@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import {
   classifySketchInspectorContext,
   MODIFY_FLYOUT_TOOLS,
@@ -16,10 +15,12 @@ export interface FigmaSketchDockProps {
   readonly sketch: SketchState;
   readonly activeCanvasMode: CanvasVectorTool | null;
   readonly snapStep: number;
+  readonly symmetryAxis: SymmetryAxis;
   readonly canFlatten: boolean;
-  readonly liveReadout?: string | null;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
+  readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
+  readonly onTriggerTraceImage: () => void;
   readonly onToggleConstruction: () => void;
   readonly onClearProfile: () => void;
   readonly onCycleSnapStep: () => void;
@@ -37,20 +38,28 @@ const SHAPE_SHORT_LABELS: Partial<Record<SketchTool, string>> = {
   text: 'Text',
 };
 
+function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
+  if (cur === 'off') return 'y';
+  if (cur === 'y') return 'x';
+  return 'off';
+}
+
 /**
- * Bottom-Center 7-Slot Figma UI3 Floating Tool Dock + Shapr3D Multi-Selection Floating Constraint Pill (#94).
+ * Bottom-Center 7-Slot Figma UI3 Floating Tool Dock + Shapr3D Multi-Selection Floating Constraint Pill (#94, #95, #101).
  *
- * Strictly ONE tool slot is highlighted at a time. Replaces the legacy 26-button Sketch Ribbon so
- * 2D Sketch Mode delivers ~84% clean interactive WebGPU canvas area.
+ * Strictly ONE tool slot is highlighted at a time. Includes 1-click Trace Image entry and
+ * Live Symmetry Axis mirror toggle (`Off` / `Y` left-right / `X` top-bottom) for complex organic tracing.
  */
 export function FigmaSketchDock({
   sketch,
   activeCanvasMode,
   snapStep,
+  symmetryAxis,
   canFlatten,
-  liveReadout,
   onSelectSketchTool,
   onChangeCanvasMode,
+  onChangeSymmetryAxis,
+  onTriggerTraceImage,
   onToggleConstruction,
   onClearProfile,
   onCycleSnapStep,
@@ -124,13 +133,6 @@ export function FigmaSketchDock({
         </div>
       )}
 
-      {/* Live readout pill (Bend R / Corner R / Paint Bucket area) */}
-      {liveReadout && (
-        <Badge variant="secondary" className="pointer-events-none shadow-sm" data-sketch-dock-readout>
-          {liveReadout}
-        </Badge>
-      )}
-
       {/* 7-Slot Figma UI3 Floating Tool Dock */}
       <div
         className="figma-sketch-dock pointer-events-auto relative flex items-center gap-1 rounded-2xl border border-border/90 bg-popover/95 px-2 py-1.5 shadow-2xl backdrop-blur-md"
@@ -148,7 +150,7 @@ export function FigmaSketchDock({
           data-sketch-dock-tool="select"
           data-canvas-vn-tool="select"
           aria-pressed={activeSlot === 'select'}
-          title="Select, drag vertices, Bézier handles & cyan corner-radius dots (V)"
+          title="Select, drag vertices, double-click vertex for Smooth ↔ Sharp, ⌘+Click curve to split (V)"
           onClick={() => {
             setOpenFlyout(null);
             onSelectSketchTool('select');
@@ -167,7 +169,7 @@ export function FigmaSketchDock({
           data-sketch-dock-tool="pen"
           data-canvas-vn-tool="pen"
           aria-pressed={activeSlot === 'pen'}
-          title="Pen tool: click for corners, click+drag for Cubic Bézier handles, click existing vertex to weld/branch (P)"
+          title="Pen tool: click for corners, click+drag for Cubic Bézier handles, Space+drag to pan mid-chain (P)"
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
@@ -176,7 +178,7 @@ export function FigmaSketchDock({
           Pen <span className="ml-1 text-[10px] opacity-65">P</span>
         </Button>
 
-        {/* Slot 3: Shapes Flyout (R / O / A) */}
+        {/* Slot 3: Shapes Flyout (R / O / A + Trace Image) */}
         <div className="relative">
           <Button
             type="button"
@@ -186,14 +188,14 @@ export function FigmaSketchDock({
             data-sketch-dock-tool="shapes"
             aria-pressed={activeSlot === 'shapes'}
             aria-expanded={openFlyout === 'shapes'}
-            title="Exact parametric shapes: Rectangle (R), Circle (O), Arc (A), Slot, Polygon, Text"
+            title="Exact parametric shapes: Rectangle (R), Circle (O), Arc (A), Slot, Polygon, Text & Trace Image"
             onClick={() => setOpenFlyout(cur => (cur === 'shapes' ? null : 'shapes'))}
           >
             {activeShapeLabel} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
           </Button>
           {openFlyout === 'shapes' && (
             <div
-              className="absolute bottom-11 left-0 z-50 w-44 rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
+              className="absolute bottom-11 left-0 z-50 w-48 rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
               role="menu"
               aria-label="Sketch shapes"
               data-sketch-dock-flyout="shapes"
@@ -216,6 +218,21 @@ export function FigmaSketchDock({
                   {item.shortcut && <span className="font-mono text-[10px] text-muted-foreground">{item.shortcut}</span>}
                 </Button>
               ))}
+              <div className="my-1 border-t border-border/60" />
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="w-full justify-between px-2.5 text-xs text-sky-400"
+                data-sketch-trace-image-menu="true"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onTriggerTraceImage();
+                }}
+              >
+                <span>Trace Image…</span>
+                <span className="font-mono text-[10px] opacity-75">⌘V</span>
+              </Button>
             </div>
           )}
         </div>
@@ -264,7 +281,7 @@ export function FigmaSketchDock({
           className="h-8 rounded-xl px-2.5 text-xs font-medium"
           data-sketch-dock-tool="dimension"
           aria-pressed={activeSlot === 'dimension'}
-          title="Place driving length, radius, diameter, or angle dimension (D)"
+          title="Click any segment for inline numeric or formula (=Width/2) driving dimension (D)"
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(null);
@@ -338,6 +355,34 @@ export function FigmaSketchDock({
         </div>
 
         <span className="mx-0.5 h-5 w-px bg-border/80" aria-hidden="true" />
+
+        {/* 1-Click Trace Image Underlay (#101) */}
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="h-7 rounded-lg px-2 text-[11px] font-medium"
+          data-sketch-trace-image-btn="true"
+          title="Place a reference tracing photo (PNG / JPG / WebP / SVG) on the active sketch plane, or press ⌘V"
+          onClick={onTriggerTraceImage}
+        >
+          Trace
+        </Button>
+
+        {/* Live Symmetry Mirror Axis Toggle (Off | Y | X — #101) */}
+        <Button
+          type="button"
+          size="xs"
+          variant={symmetryAxis !== 'off' ? 'secondary' : 'ghost'}
+          className="h-7 rounded-lg px-2 font-mono text-[10.5px]"
+          data-sketch-symmetry-toggle="true"
+          data-symmetry-axis={symmetryAxis}
+          aria-pressed={symmetryAxis !== 'off'}
+          title="Live mirror symmetry for Pen tracing: Off → Mirror Y (Left/Right) → Mirror X (Top/Bottom)"
+          onClick={() => onChangeSymmetryAxis(nextSymmetryAxis(symmetryAxis))}
+        >
+          Sym {symmetryAxis === 'off' ? 'Off' : symmetryAxis.toUpperCase()}
+        </Button>
 
         {/* Compact Snap Step Toggle */}
         <Button

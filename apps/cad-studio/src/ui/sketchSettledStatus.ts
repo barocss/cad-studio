@@ -65,7 +65,7 @@ function classifyShapeProfile(
  * and constraint/DOF status for the Sketch Inspector badge strip and quick-Extrude CTA.
  */
 export function sketchProfileSummary(
-  sketch: Pick<SketchState, 'shape' | 'done' | 'band'>,
+  sketch: Pick<SketchState, 'shape' | 'done' | 'band'> & Partial<Pick<SketchState, 'selectedRegionIds'>>,
   solved: SolveResult | null,
   parameters: Readonly<Record<string, number>> = EMPTY_PARAMETERS,
 ): SketchProfileSummary {
@@ -153,14 +153,21 @@ export function sketchProfileSummary(
     constraintTone = 'muted';
   }
 
+  const hasActiveRegions = (sketch.selectedRegionIds?.length ?? 0) > 0;
+  const readyToExtrude = closedProfiles > 0 || hasActiveRegions;
+  const effectiveProfileLabel = closedProfiles > 0 && openEnds > 0
+    ? `Closed profile ready (${closedProfiles}) · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+    : profileLabel;
+  const effectiveProfileTone: SketchBadgeTone = readyToExtrude ? 'ok' : profileTone;
+
   return {
     closedProfiles,
     openEnds,
-    profileLabel,
-    profileTone,
+    profileLabel: effectiveProfileLabel,
+    profileTone: effectiveProfileTone,
     constraintLabel,
     constraintTone,
-    readyToExtrude: closedProfiles > 0 && openEnds === 0,
+    readyToExtrude,
   };
 }
 

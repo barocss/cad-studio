@@ -48,7 +48,7 @@ export function ReferenceCanvasPanel({
           <input
             ref={fileInput}
             type="file"
-            accept=".png,.jpg,.jpeg,.svg,image/png,image/jpeg,image/svg+xml"
+            accept=".png,.jpg,.jpeg,.webp,.svg,image/png,image/jpeg,image/webp,image/svg+xml"
             className="sr-only"
             aria-label="Replace or add reference canvas image"
             onChange={e => {

@@ -74,7 +74,7 @@ import type { CageValidation } from '@barocss/cad';
 import type { Analysis } from './analysis';
 import { recordCanvas } from './recordVideo';
 import { drawSketchOverlay, fmtLen, type SketchBandCache } from './sketchOverlay';
-import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 
 const CanvasVectorNetworkOverlay = lazy(() =>
   import('../ui/CanvasVectorNetworkOverlay').then(m => ({ default: m.CanvasVectorNetworkOverlay })),
@@ -218,11 +218,14 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   frameSize?: number;
   /** Corners picked (shown as rings). */
   pickedVertices?: { body: number; at: Vec3 }[];
-  /** Camera-projected Figma Vector Network overlay + bottom-center UI3 Sketch Dock (#83/#90/#93/#94). */
+  /** Camera-projected Figma Vector Network overlay + bottom-center UI3 Sketch Dock (#83/#90/#93/#94/#95/#101). */
   canvasVectorNetwork?: {
     readonly activeMode: CanvasVectorTool | null;
     readonly snapStep: number;
+    readonly symmetryAxis: SymmetryAxis;
     readonly onChangeMode: (next: CanvasVectorTool | null) => void;
+    readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
+    readonly onTriggerTraceImage: () => void;
     readonly onSelectSketchTool: (tool: SketchState['tool']) => void;
     readonly onToggleConstruction: () => void;
     readonly onClearProfile: () => void;
@@ -1858,7 +1861,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           sketch={sk}
           activeMode={props.canvasVectorNetwork.activeMode}
           snapStep={props.canvasVectorNetwork.snapStep}
+          symmetryAxis={props.canvasVectorNetwork.symmetryAxis}
+          spacePanActive={props.spacePanActive}
+          parameters={props.sketchParameters}
           onChangeMode={props.canvasVectorNetwork.onChangeMode}
+          onChangeSymmetryAxis={props.canvasVectorNetwork.onChangeSymmetryAxis}
+          onTriggerTraceImage={props.canvasVectorNetwork.onTriggerTraceImage}
           onSelectSketchTool={props.canvasVectorNetwork.onSelectSketchTool}
           onToggleConstruction={props.canvasVectorNetwork.onToggleConstruction}
           onClearProfile={props.canvasVectorNetwork.onClearProfile}
