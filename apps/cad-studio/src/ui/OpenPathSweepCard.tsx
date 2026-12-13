@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,6 +92,42 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
       ? initialMeta.sectionSketch
       : (closedProfileOptions[0]?.index ?? null),
   );
+
+  // Issue #157: Sync local draft inputs cleanly when underlying sweep metadata changes (Apply, Path Edit, Cmd+Z Undo)
+  // while keeping OpenPathSweepCard stably mounted (zero unmount/remount flicker or scroll jump).
+  const metaProfileKind = initialMeta?.profileKind;
+  const metaDiameterMm = initialMeta?.diameterMm;
+  const metaWallMm = initialMeta?.wallMm;
+  const metaWidthMm = initialMeta?.widthMm;
+  const metaHeightMm = initialMeta?.heightMm;
+  const metaTwistDeg = initialMeta?.twistDeg;
+  const metaScaleFactor = initialMeta?.scaleFactor;
+  const metaFrameLawMode = initialMeta?.frameLawMode;
+  const metaSectionSketch = initialMeta?.sectionSketch;
+  useEffect(() => {
+    if (!metaProfileKind) return;
+    setProfileKind(metaProfileKind);
+    if (metaDiameterMm !== undefined) setDiameterDraft(String(metaDiameterMm));
+    if (metaWallMm !== undefined) setWallDraft(String(metaWallMm));
+    if (metaWidthMm !== undefined) setWidthDraft(String(metaWidthMm));
+    if (metaHeightMm !== undefined) setHeightDraft(String(metaHeightMm));
+    if (metaTwistDeg !== undefined) setTwistDraft(String(metaTwistDeg));
+    if (metaScaleFactor !== undefined) setScaleDraft(String(metaScaleFactor));
+    if (metaFrameLawMode !== undefined) setFrameLawMode(metaFrameLawMode);
+    if (metaProfileKind === 'existing-sketch' && metaSectionSketch !== undefined) {
+      setPickedSketchIdx(metaSectionSketch);
+    }
+  }, [
+    metaProfileKind,
+    metaDiameterMm,
+    metaWallMm,
+    metaWidthMm,
+    metaHeightMm,
+    metaTwistDeg,
+    metaScaleFactor,
+    metaFrameLawMode,
+    metaSectionSketch,
+  ]);
 
   const allowExistingSketchTab = (mode === 'sketch-node' || mode === 'live-edit') && closedProfileOptions.length > 0;
   const activeKind: OpenPathProfileKind =

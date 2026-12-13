@@ -219,9 +219,9 @@ export function StudioInspectorColumn({
                 return (
                   <OpenPathSweepCard
                     key={
-                      editMeta
-                        ? `embedded-edit-${c.embeddedSweepSession.kind === 'edit' ? c.embeddedSweepSession.sweepIndex : 'new'}-${editMeta.profileKind}-${editMeta.diameterMm}-${editMeta.wallMm}-${editMeta.widthMm}-${editMeta.heightMm}`
-                        : `embedded-create-${c.embeddedSweepSession.kind === 'create' ? c.embeddedSweepSession.defaultProfileKind : 'circle'}`
+                      c.embeddedSweepSession.kind === 'edit'
+                        ? `embedded-edit-${c.embeddedSweepSession.sweepIndex}`
+                        : `embedded-create-${c.embeddedSweepSession.defaultProfileKind}`
                     }
                     mode="sketch-draft"
                     defaultProfileKind={c.embeddedSweepSession.kind === 'create' ? c.embeddedSweepSession.defaultProfileKind : 'circle'}
@@ -239,7 +239,7 @@ export function StudioInspectorColumn({
             if (linkedSweep && hasSweepableShapeInSketchState(sketch)) {
               return (
                 <OpenPathSweepCard
-                  key={`draft-linked-sweep-${linkedSweep.sweepIndex}-${linkedSweep.meta.profileKind}-${linkedSweep.meta.diameterMm}-${linkedSweep.meta.wallMm}-${linkedSweep.meta.widthMm}-${linkedSweep.meta.heightMm}`}
+                  key={`draft-linked-sweep-${linkedSweep.sweepIndex}`}
                   mode="sketch-draft"
                   initialMeta={linkedSweep.meta}
                   onCreateSweep={c.launchOpenPathSweepFromSketch}
@@ -825,7 +825,7 @@ export function StudioInspectorColumn({
               return (
                 <div className="px-2.5 pt-2">
                   <OpenPathSweepCard
-                    key={`live-sweep-${sweepIndex}-${meta.profileKind}-${meta.diameterMm}-${meta.wallMm}-${meta.widthMm}-${meta.heightMm}-${meta.twistDeg}-${meta.scaleFactor}-${meta.frameLawMode}-${meta.pathSketch ?? 'emb'}`}
+                    key={`live-sweep-${sweepIndex}`}
                     mode="live-edit"
                     initialMeta={meta}
                     isPathClosed={isSweepPathClosed(doc, meta)}
