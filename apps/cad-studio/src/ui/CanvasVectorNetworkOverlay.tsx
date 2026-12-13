@@ -30,6 +30,28 @@ import {
   type SymmetryAxis,
 } from '../sketch/canvasVectorNetwork';
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
+import {
+  applyShapesToSketch,
+  cloneSelectedShapes,
+  computeAltRedlineGuides,
+  computeScaledBox,
+  computeSelectionBounds,
+  computeShapeBounds,
+  deleteSelectedShapes,
+  duplicateStepRepeatShapes,
+  flipSelectedShapes,
+  formatSelectionDimensionLabel,
+  getSketchShapes,
+  hitTestSketchShape,
+  rotateSelectedShapes,
+  scaleSelectedShapes,
+  selectShapesInMarquee,
+  snapRotationAngleDeg,
+  translateSelectedShapes,
+  type Bounds2D,
+  type StepRepeatDelta,
+  type TransformHandleId,
+} from '../sketch/figma2dTransform';
 import type { FloatingConstraintAction } from '../sketch/figmaSketchUi3';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -42,6 +64,8 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly symmetryAxis: SymmetryAxis;
   readonly spacePanActive?: boolean;
   readonly parameters?: Readonly<Record<string, number>>;
+  readonly selectedShapeIndices: readonly number[];
+  readonly onChangeSelectedShapes: (indices: readonly number[]) => void;
   readonly onChangeMode: (next: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
@@ -58,6 +82,8 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly project: (pt: P2) => readonly [number, number];
   /** Camera unprojection: client pointer [clientX, clientY] -> 2D sketch-plane mm. */
   readonly unproject: (clientX: number, clientY: number) => P2 | null;
+  /** Optional wheel passthrough so canvas zoom works seamlessly over interactive sketch tools. */
+  readonly onWheelPassthrough?: (event: React.WheelEvent<SVGSVGElement>) => void;
 }
 
 type DragState =
@@ -78,7 +104,63 @@ type DragState =
       readonly vertexIndex: number;
       readonly vertex: P2;
       readonly maxRadius: number;
+    }
+  | {
+      readonly kind: 'shape-move';
+      readonly startPt: P2;
+      readonly baseShapes: readonly SketchShape[];
+      readonly movingIndices: readonly number[];
+      readonly altDuplicated: boolean;
+      readonly moved: boolean;
+      readonly lastDx: number;
+      readonly lastDy: number;
+    }
+  | {
+      readonly kind: 'marquee';
+      readonly startPt: P2;
+      readonly currentPt: P2;
+      readonly additive: boolean;
+      readonly baseSelection: readonly number[];
+    }
+  | {
+      readonly kind: 'shape-scale';
+      readonly handle: TransformHandleId;
+      readonly baseBox: Bounds2D;
+      readonly baseShapes: readonly SketchShape[];
+      readonly indices: readonly number[];
+      readonly lastScaleX: number;
+      readonly lastScaleY: number;
+    }
+  | {
+      readonly kind: 'shape-rotate';
+      readonly center: P2;
+      readonly startAngleDeg: number;
+      readonly currentDeltaDeg: number;
+      readonly baseShapes: readonly SketchShape[];
+      readonly indices: readonly number[];
     };
+
+const TRANSFORM_HANDLE_CURSOR: Readonly<Record<TransformHandleId, string>> = Object.freeze({
+  nw: 'cursor-nwse-resize',
+  n: 'cursor-ns-resize',
+  ne: 'cursor-nesw-resize',
+  e: 'cursor-ew-resize',
+  se: 'cursor-nwse-resize',
+  s: 'cursor-ns-resize',
+  sw: 'cursor-nesw-resize',
+  w: 'cursor-ew-resize',
+});
+
+const ORIGIN_BOX: Bounds2D = Object.freeze({
+  minX: 0,
+  minY: 0,
+  maxX: 0,
+  maxY: 0,
+  cx: 0,
+  cy: 0,
+  width: 0,
+  height: 0,
+});
 
 interface InlineDimEditorState {
   readonly segmentId: string;
@@ -158,6 +240,8 @@ export function CanvasVectorNetworkOverlay({
   symmetryAxis,
   spacePanActive = false,
   parameters = {},
+  selectedShapeIndices,
+  onChangeSelectedShapes,
   onChangeMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
@@ -171,6 +255,7 @@ export function CanvasVectorNetworkOverlay({
   height,
   project,
   unproject,
+  onWheelPassthrough,
 }: CanvasVectorNetworkOverlayProps) {
   const [network, setNetwork] = useState<CanvasVectorNetwork>(() => unifySketchVectorNetwork(sketch).network);
   const [hoverWorld, setHoverWorld] = useState<P2 | null>(null);
@@ -179,11 +264,41 @@ export function CanvasVectorNetworkOverlay({
   const [cornerReadout, setCornerReadout] = useState<string | null>(null);
   const [inlineDim, setInlineDim] = useState<InlineDimEditorState | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [altHeld, setAltHeld] = useState(false);
+  const [activeRotationDeg, setActiveRotationDeg] = useState<number | null>(null);
+  const [marqueeRect, setMarqueeRect] = useState<{ readonly a: P2; readonly b: P2 } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const networkRef = useRef(network);
   networkRef.current = network;
   const dragStateRef = useRef<DragState | null>(null);
   const selfCommitRef = useRef(false);
+  const clipboardRef = useRef<readonly SketchShape[]>([]);
+  const lastStepDeltaRef = useRef<StepRepeatDelta | null>(null);
+  const shapes = useMemo(() => getSketchShapes(sketch), [sketch]);
+  const validSelectedIndices = useMemo(
+    () => selectedShapeIndices.filter(i => i >= 0 && i < shapes.length),
+    [selectedShapeIndices, shapes.length],
+  );
+  const selectionBounds = useMemo(
+    () => computeSelectionBounds(shapes, validSelectedIndices),
+    [shapes, validSelectedIndices],
+  );
+  const isSelectDirect = !spacePanActive && (activeMode === 'select' || (activeMode === null && sketch.tool === 'select'));
+
+  // Track Alt key for Figma Red-Line hover distance guides (#103)
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => { if (e.key === 'Alt') setAltHeld(true); };
+    const onUp = (e: KeyboardEvent) => { if (e.key === 'Alt') setAltHeld(false); };
+    const onBlur = () => setAltHeld(false);
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
 
   // Camera-scale-aware snap tolerance (~14 CSS px in sketch-plane mm, min 2.5 mm for reliable loop welding)
   const snapTolMm = useMemo(() => {
@@ -247,16 +362,97 @@ export function CanvasVectorNetworkOverlay({
     [onUpdateSketch],
   );
 
-  // Capture-phase shortcuts: V Select, P Pen, B Paint Bucket, Delete/Backspace Heal-Delete, Esc chain-end
+  // Capture-phase shortcuts: V Select, P Pen, B Paint Bucket, ⌘C/⌘V/⌘D, Arrow Nudge, ⇧H/⇧V Flip, Delete, Esc (#103)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
         return;
       }
       const lower = event.key.toLowerCase();
+      const mod = event.metaKey || event.ctrlKey;
+
+      // ⌘C / ⌘V / ⌘D — Copy, Paste, and Step-and-Repeat Duplicate (#103)
+      if (mod && !event.altKey && isSelectDirect) {
+        if (lower === 'c' && validSelectedIndices.length > 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          clipboardRef.current = validSelectedIndices
+            .map(i => shapes[i])
+            .filter((s): s is SketchShape => Boolean(s))
+            .map(s => structuredClone(s));
+          onNotify?.(
+            `Copied ${clipboardRef.current.length} shape${clipboardRef.current.length === 1 ? '' : 's'}`,
+            'Press ⌘V to paste or ⌘D to step-repeat',
+          );
+          return;
+        }
+        if (lower === 'v' && clipboardRef.current.length > 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const base = shapes;
+          const appended: SketchShape[] = [...base];
+          const newIndices: number[] = [];
+          for (const clip of clipboardRef.current) {
+            const pasted = cloneSelectedShapes([clip], [0], 10, -10).shapes[1];
+            if (pasted) {
+              newIndices.push(appended.length);
+              appended.push(pasted);
+            }
+          }
+          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, appended) : prev));
+          onChangeSelectedShapes(newIndices);
+          lastStepDeltaRef.current = { kind: 'move', dx: 10, dy: -10 };
+          onNotify?.(`Pasted ${newIndices.length} shape${newIndices.length === 1 ? '' : 's'}`, '+10, -10 mm offset');
+          return;
+        }
+        if (lower === 'd' && validSelectedIndices.length > 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const dup = duplicateStepRepeatShapes(shapes, validSelectedIndices, lastStepDeltaRef.current);
+          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, dup.shapes) : prev));
+          onChangeSelectedShapes(dup.newIndices);
+          onNotify?.(
+            `Duplicated ${dup.newIndices.length} shape${dup.newIndices.length === 1 ? '' : 's'}`,
+            lastStepDeltaRef.current ? 'Step-and-repeat applied' : '+10, -10 mm offset',
+          );
+          return;
+        }
+      }
+
+      if (mod || event.altKey) return;
+
+      // Shift+H / Shift+V — Flip Horizontal / Vertical (#103)
+      if (event.shiftKey && isSelectDirect && validSelectedIndices.length > 0) {
+        if (lower === 'h' || lower === 'v') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const axis = lower === 'h' ? 'horizontal' : 'vertical';
+          const flipped = flipSelectedShapes(shapes, validSelectedIndices, axis);
+          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, flipped) : prev));
+          onNotify?.(axis === 'horizontal' ? 'Flipped horizontally' : 'Flipped vertically');
+          return;
+        }
+      }
+
+      // Arrow Keys — Nudge selected shape(s) by snapStep (1 mm) or 10 mm with Shift (#103)
+      if (
+        isSelectDirect &&
+        validSelectedIndices.length > 0 &&
+        (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+      ) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const step = event.shiftKey ? 10 : Math.max(1, snapStep);
+        const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
+        const dy = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0;
+        const nudged = translateSelectedShapes(shapes, validSelectedIndices, dx, dy);
+        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, nudged) : prev));
+        lastStepDeltaRef.current = { kind: 'move', dx, dy };
+        return;
+      }
+
       if (!event.shiftKey && lower === 'v') {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -276,7 +472,16 @@ export function CanvasVectorNetworkOverlay({
         onChangeMode(activeMode === 'pen' ? null : 'pen');
         return;
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && activeMode === 'select') {
+      if ((event.key === 'Delete' || event.key === 'Backspace') && isSelectDirect) {
+        if (validSelectedIndices.length > 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const remaining = deleteSelectedShapes(shapes, validSelectedIndices);
+          onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, remaining) : prev));
+          onChangeSelectedShapes([]);
+          onNotify?.(`Deleted ${validSelectedIndices.length} shape${validSelectedIndices.length === 1 ? '' : 's'}`);
+          return;
+        }
         const selSegId = networkRef.current.selectedSegmentIds[0];
         if (selSegId) {
           event.preventDefault();
@@ -296,7 +501,7 @@ export function CanvasVectorNetworkOverlay({
         }
         return;
       }
-      if (event.key === 'Escape' && (activeMode !== null || inlineDim !== null)) {
+      if (event.key === 'Escape' && (activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (inlineDim) {
@@ -311,6 +516,10 @@ export function CanvasVectorNetworkOverlay({
           setIsDragging(false);
           return;
         }
+        if (validSelectedIndices.length > 0) {
+          onChangeSelectedShapes([]);
+          return;
+        }
         onChangeMode(null);
         onSelectSketchTool('select');
         setBendFeedback(null);
@@ -321,7 +530,20 @@ export function CanvasVectorNetworkOverlay({
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [activeMode, commitNetworkToSketch, inlineDim, onChangeMode, onNotify, onSelectSketchTool]);
+  }, [
+    activeMode,
+    commitNetworkToSketch,
+    inlineDim,
+    isSelectDirect,
+    onChangeMode,
+    onChangeSelectedShapes,
+    onNotify,
+    onSelectSketchTool,
+    onUpdateSketch,
+    shapes,
+    snapStep,
+    validSelectedIndices,
+  ]);
 
   const paintHover = useMemo(
     () => evaluateCanvasPaintBucketHover(sketch, activeMode === 'paint-bucket' ? hoverWorld : null),
@@ -484,9 +706,71 @@ export function CanvasVectorNetworkOverlay({
           dragged: false,
         };
         beginCapture(event);
+        return;
+      }
+
+      // Universal Figma Select (V): Click any shape (fill or stroke) to select & drag-move, Shift+Click multi-select, or Marquee on empty canvas (#103)
+      if (isSelectDirect) {
+        event.stopPropagation();
+        const hitIdx = hitTestSketchShape(shapes, pt, snapTolMm * 0.75);
+        if (hitIdx !== null) {
+          let nextSel: number[];
+          if (event.shiftKey) {
+            nextSel = validSelectedIndices.includes(hitIdx)
+              ? validSelectedIndices.filter(i => i !== hitIdx)
+              : [...validSelectedIndices, hitIdx];
+            onChangeSelectedShapes(nextSel);
+          } else if (validSelectedIndices.includes(hitIdx)) {
+            nextSel = [...validSelectedIndices];
+          } else {
+            nextSel = [hitIdx];
+            onChangeSelectedShapes(nextSel);
+          }
+          if (nextSel.length > 0) {
+            dragStateRef.current = {
+              kind: 'shape-move',
+              startPt: pt,
+              baseShapes: shapes,
+              movingIndices: nextSel,
+              altDuplicated: false,
+              moved: false,
+              lastDx: 0,
+              lastDy: 0,
+            };
+            beginCapture(event);
+          }
+          return;
+        }
+        // Empty canvas drag -> Marquee Box Selection
+        if (!event.shiftKey && validSelectedIndices.length > 0) {
+          onChangeSelectedShapes([]);
+        }
+        setMarqueeRect({ a: pt, b: pt });
+        dragStateRef.current = {
+          kind: 'marquee',
+          startPt: pt,
+          currentPt: pt,
+          additive: event.shiftKey,
+          baseSelection: event.shiftKey ? validSelectedIndices : [],
+        };
+        beginCapture(event);
       }
     },
-    [activeMode, commitNetworkToSketch, onNotify, onUpdateSketch, sketch, snapTolMm, spacePanActive, symmetryAxis, unproject],
+    [
+      activeMode,
+      commitNetworkToSketch,
+      isSelectDirect,
+      onChangeSelectedShapes,
+      onNotify,
+      onUpdateSketch,
+      shapes,
+      sketch,
+      snapTolMm,
+      spacePanActive,
+      symmetryAxis,
+      unproject,
+      validSelectedIndices,
+    ],
   );
 
   const handleSvgPointerMove = useCallback(
@@ -564,16 +848,89 @@ export function CanvasVectorNetworkOverlay({
           setCornerReadout(res.readout);
           return res.next;
         });
+        return;
+      }
+
+      if (drag.kind === 'shape-move') {
+        const dx = pt[0] - drag.startPt[0];
+        const dy = pt[1] - drag.startPt[1];
+        if (!drag.moved && Math.hypot(dx, dy) < 0.35) return;
+        let baseShapes = drag.baseShapes;
+        let movingIndices = drag.movingIndices;
+        let altDuplicated = drag.altDuplicated;
+        if (event.altKey && !altDuplicated) {
+          const cloned = cloneSelectedShapes(baseShapes, movingIndices, 0, 0);
+          baseShapes = cloned.shapes;
+          movingIndices = cloned.newIndices;
+          altDuplicated = true;
+          onChangeSelectedShapes(movingIndices);
+          onNotify?.(`Alt+Drag duplicated ${movingIndices.length} shape${movingIndices.length === 1 ? '' : 's'}`);
+        }
+        dragStateRef.current = {
+          ...drag,
+          baseShapes,
+          movingIndices,
+          altDuplicated,
+          moved: true,
+          lastDx: dx,
+          lastDy: dy,
+        };
+        const translated = translateSelectedShapes(baseShapes, movingIndices, dx, dy);
+        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, translated) : prev));
+        return;
+      }
+
+      if (drag.kind === 'marquee') {
+        dragStateRef.current = { ...drag, currentPt: pt };
+        setMarqueeRect({ a: drag.startPt, b: pt });
+        const hit = selectShapesInMarquee(shapes, drag.startPt, pt);
+        const merged = drag.additive ? [...new Set([...drag.baseSelection, ...hit])] : hit;
+        onChangeSelectedShapes(merged);
+        return;
+      }
+
+      if (drag.kind === 'shape-scale') {
+        const singleCircle = drag.indices.length === 1 && drag.baseShapes[drag.indices[0]]?.kind === 'circle';
+        const nextBox = computeScaledBox(drag.baseBox, drag.handle, pt, {
+          lockAspect: event.shiftKey || singleCircle,
+          fromCenter: event.altKey,
+        });
+        const scaleX = drag.baseBox.width > 1e-4 ? nextBox.width / drag.baseBox.width : 1;
+        const scaleY = drag.baseBox.height > 1e-4 ? nextBox.height / drag.baseBox.height : 1;
+        dragStateRef.current = { ...drag, lastScaleX: scaleX, lastScaleY: scaleY };
+        const scaled = scaleSelectedShapes(drag.baseShapes, drag.indices, drag.baseBox, nextBox);
+        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, scaled) : prev));
+        return;
+      }
+
+      if (drag.kind === 'shape-rotate') {
+        const curAngleDeg = (Math.atan2(pt[1] - drag.center[1], pt[0] - drag.center[0]) * 180) / Math.PI;
+        const deltaDeg = snapRotationAngleDeg(curAngleDeg - drag.startAngleDeg, event.shiftKey);
+        dragStateRef.current = { ...drag, currentDeltaDeg: deltaDeg };
+        setActiveRotationDeg(deltaDeg);
+        const rotated = rotateSelectedShapes(drag.baseShapes, drag.indices, drag.center, deltaDeg);
+        onUpdateSketch(prev => (prev ? applyShapesToSketch(prev, rotated) : prev));
       }
     },
-    [commitNetworkToSketch, onUpdateSketch, snapTolMm, spacePanActive, unproject],
+    [commitNetworkToSketch, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapTolMm, spacePanActive, unproject],
   );
 
   const handleSvgPointerUp = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
-      if (dragStateRef.current) {
-        const kind = dragStateRef.current.kind;
-        if (kind !== 'corner') {
+      const drag = dragStateRef.current;
+      if (drag) {
+        if (drag.kind === 'shape-move' && drag.moved) {
+          lastStepDeltaRef.current = { kind: 'move', dx: drag.lastDx, dy: drag.lastDy };
+        } else if (drag.kind === 'shape-scale') {
+          lastStepDeltaRef.current = { kind: 'scale', scaleX: drag.lastScaleX, scaleY: drag.lastScaleY };
+        } else if (drag.kind === 'shape-rotate') {
+          if (Math.abs(drag.currentDeltaDeg) > 1e-3) {
+            lastStepDeltaRef.current = { kind: 'rotate', angleDeg: drag.currentDeltaDeg };
+          }
+          setActiveRotationDeg(null);
+        } else if (drag.kind === 'marquee') {
+          setMarqueeRect(null);
+        } else if (drag.kind !== 'corner' && drag.kind !== 'shape-move') {
           commitNetworkToSketch(networkRef.current);
         }
         dragStateRef.current = null;
@@ -613,10 +970,24 @@ export function CanvasVectorNetworkOverlay({
   }, [commitNetworkToSketch, inlineDim, onNotify, parameters]);
 
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
-  const showInteractiveSvg = (activeMode !== null || isDimensionMode || symmetryAxis !== 'off') && width > 0 && height > 0;
-  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'paint-bucket' || isDragging);
-  const topHudReadout = bendFeedback?.readout ?? cornerReadout ?? null;
-  const liveCursorHudText = bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
+  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off') && width > 0 && height > 0;
+  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'paint-bucket' || isSelectDirect || isDragging);
+  const redlineGuides = useMemo(() => {
+    if (!isSelectDirect || !altHeld || isDragging || !selectionBounds || !hoverWorld) return [];
+    const hoverIdx = hitTestSketchShape(shapes, hoverWorld, snapTolMm * 0.75);
+    if (hoverIdx !== null && validSelectedIndices.includes(hoverIdx)) return [];
+    const targetBox = hoverIdx !== null ? computeShapeBounds(shapes[hoverIdx]) : ORIGIN_BOX;
+    if (!targetBox) return [];
+    return computeAltRedlineGuides(selectionBounds, targetBox);
+  }, [altHeld, hoverWorld, isDragging, isSelectDirect, selectionBounds, shapes, snapTolMm, validSelectedIndices]);
+  const topHudReadout =
+    activeRotationDeg !== null
+      ? `∠ ${activeRotationDeg.toFixed(1)}°`
+      : bendFeedback?.readout ?? cornerReadout ?? null;
+  const liveCursorHudText =
+    activeRotationDeg !== null
+      ? `∠ ${activeRotationDeg.toFixed(1)}°`
+      : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
   const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
 
@@ -642,9 +1013,11 @@ export function CanvasVectorNetworkOverlay({
           ref={svgRef}
           width={width}
           height={height}
-          className={`absolute inset-0 select-none ${svgCapturesBackground ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'}`}
+          className={`absolute inset-0 select-none ${svgCapturesBackground ? (isSelectDirect ? 'pointer-events-auto cursor-default' : 'pointer-events-auto cursor-crosshair') : 'pointer-events-none'}`}
           data-canvas-vn-svg
           data-camera-projected="true"
+          onContextMenu={e => e.preventDefault()}
+          onWheel={onWheelPassthrough}
           onPointerDown={handleSvgPointerDown}
           onPointerMove={handleSvgPointerMove}
           onPointerUp={handleSvgPointerUp}
@@ -804,7 +1177,7 @@ export function CanvasVectorNetworkOverlay({
                       dragStateRef.current = { kind: 'bend', segmentId: seg.id, altKey: e.altKey };
                       beginCapture(e);
                     } else if (activeMode === 'select') {
-                      e.stopPropagation();
+                      // Record segment selection (for Delete heal-cut) while allowing shape select + drag-move on SVG (#103)
                       setNetwork(prev => ({ ...prev, selectedSegmentIds: [seg.id] }));
                     }
                   }}
@@ -966,6 +1339,198 @@ export function CanvasVectorNetworkOverlay({
               />
             );
           })}
+
+          {/* Figma Blue Marquee Multi-Select Box (#103) */}
+          {marqueeRect && (() => {
+            const p0 = project(marqueeRect.a);
+            const p1 = project(marqueeRect.b);
+            const x = Math.min(p0[0], p1[0]);
+            const y = Math.min(p0[1], p1[1]);
+            const mw = Math.abs(p1[0] - p0[0]);
+            const mh = Math.abs(p1[1] - p0[1]);
+            return (
+              <rect
+                x={x}
+                y={y}
+                width={mw}
+                height={mh}
+                fill="rgba(59, 130, 246, 0.12)"
+                stroke="#3b82f6"
+                strokeWidth="1.25"
+                className="pointer-events-none"
+                data-figma-marquee="true"
+              />
+            );
+          })()}
+
+          {/* Figma Alt-Hover Red-Line Distance Guides (#103) */}
+          {redlineGuides.map((g, idx) => {
+            const p0 = project(g.from);
+            const p1 = project(g.to);
+            const mx = (p0[0] + p1[0]) * 0.5;
+            const my = (p0[1] + p1[1]) * 0.5;
+            const pillW = Math.max(54, g.label.length * 7.2 + 12);
+            return (
+              <g key={`redline-${g.kind}-${idx}`} className="pointer-events-none" data-figma-redline={g.kind}>
+                <line
+                  x1={p0[0]}
+                  y1={p0[1]}
+                  x2={p1[0]}
+                  y2={p1[1]}
+                  stroke="#f43f5e"
+                  strokeWidth="1.5"
+                  strokeDasharray="4 2.5"
+                />
+                <circle cx={p0[0]} cy={p0[1]} r="2.5" fill="#f43f5e" />
+                <circle cx={p1[0]} cy={p1[1]} r="2.5" fill="#f43f5e" />
+                <rect x={mx - pillW * 0.5} y={my - 9} width={pillW} height={17} rx={4} fill="#e11d48" />
+                <text x={mx} y={my + 2.5} textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="600" fontFamily="IBM Plex Mono, monospace">
+                  {g.label}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Figma 8-Handle Transform Bounding Box + Top-Center Rotation Knob + W×H / Ø Badge (#103) */}
+          {isSelectDirect && selectionBounds && validSelectedIndices.length > 0 && (() => {
+            const b = selectionBounds;
+            const nw = project([b.minX, b.maxY]);
+            const n = project([b.cx, b.maxY]);
+            const ne = project([b.maxX, b.maxY]);
+            const e = project([b.maxX, b.cy]);
+            const se = project([b.maxX, b.minY]);
+            const s = project([b.cx, b.minY]);
+            const sw = project([b.minX, b.minY]);
+            const w = project([b.minX, b.cy]);
+            const allPts = [nw, n, ne, e, se, s, sw, w];
+            if (!allPts.every(p => Number.isFinite(p[0]) && Number.isFinite(p[1]))) return null;
+
+            // Outward unit normal pointing away from the bottom toward the top edge for the rotate lollipop
+            const upDx = n[0] - s[0];
+            const upDy = n[1] - s[1];
+            const upLen = Math.hypot(upDx, upDy) || 1;
+            const ux = upDx / upLen;
+            const uy = upDy / upLen;
+            const rotKnobX = n[0] + ux * 20;
+            const rotKnobY = n[1] + uy * 20;
+            const badgeX = s[0] - ux * 18;
+            const badgeY = s[1] - uy * 18;
+            const dimLabel = formatSelectionDimensionLabel(shapes, validSelectedIndices, b, activeRotationDeg);
+            const badgeW = Math.max(66, dimLabel.length * 6.8 + 14);
+
+            const handles: readonly { readonly id: TransformHandleId; readonly pt: readonly [number, number] }[] = [
+              { id: 'nw', pt: nw },
+              { id: 'n', pt: n },
+              { id: 'ne', pt: ne },
+              { id: 'e', pt: e },
+              { id: 'se', pt: se },
+              { id: 's', pt: s },
+              { id: 'sw', pt: sw },
+              { id: 'w', pt: w },
+            ];
+
+            return (
+              <g data-figma-transform-box="true" data-selected-count={String(validSelectedIndices.length)}>
+                <polygon
+                  points={`${nw[0].toFixed(1)},${nw[1].toFixed(1)} ${ne[0].toFixed(1)},${ne[1].toFixed(1)} ${se[0].toFixed(1)},${se[1].toFixed(1)} ${sw[0].toFixed(1)},${sw[1].toFixed(1)}`}
+                  fill="rgba(59, 130, 246, 0.06)"
+                  stroke="#3b82f6"
+                  strokeWidth="1.5"
+                  className="pointer-events-none"
+                />
+                {/* Rotation Stem + Lollipop Handle */}
+                <line
+                  x1={n[0]}
+                  y1={n[1]}
+                  x2={rotKnobX}
+                  y2={rotKnobY}
+                  stroke="#3b82f6"
+                  strokeWidth="1.35"
+                  className="pointer-events-none"
+                />
+                <circle
+                  cx={rotKnobX}
+                  cy={rotKnobY}
+                  r="5.2"
+                  fill="#ffffff"
+                  stroke="#3b82f6"
+                  strokeWidth="1.75"
+                  className="pointer-events-auto cursor-grab"
+                  data-figma-rotate-handle="true"
+                  onPointerDown={ev => {
+                    if (ev.button !== 0 || spacePanActive) return;
+                    ev.stopPropagation();
+                    const p = unproject(ev.clientX, ev.clientY);
+                    if (!p) return;
+                    const center: P2 = [b.cx, b.cy];
+                    const startAngleDeg = (Math.atan2(p[1] - center[1], p[0] - center[0]) * 180) / Math.PI;
+                    dragStateRef.current = {
+                      kind: 'shape-rotate',
+                      center,
+                      startAngleDeg,
+                      currentDeltaDeg: 0,
+                      baseShapes: shapes,
+                      indices: validSelectedIndices,
+                    };
+                    setActiveRotationDeg(0);
+                    beginCapture(ev);
+                  }}
+                />
+                {/* 8 Corner + Edge Square Scale Handles */}
+                {handles.map(h => (
+                  <rect
+                    key={h.id}
+                    x={h.pt[0] - 4}
+                    y={h.pt[1] - 4}
+                    width={8}
+                    height={8}
+                    rx={1.2}
+                    fill="#ffffff"
+                    stroke="#3b82f6"
+                    strokeWidth="1.5"
+                    className={`pointer-events-auto ${TRANSFORM_HANDLE_CURSOR[h.id]}`}
+                    data-figma-handle={h.id}
+                    onPointerDown={ev => {
+                      if (ev.button !== 0 || spacePanActive) return;
+                      ev.stopPropagation();
+                      dragStateRef.current = {
+                        kind: 'shape-scale',
+                        handle: h.id,
+                        baseBox: b,
+                        baseShapes: shapes,
+                        indices: validSelectedIndices,
+                        lastScaleX: 1,
+                        lastScaleY: 1,
+                      };
+                      beginCapture(ev);
+                    }}
+                  />
+                ))}
+                {/* Live Figma Blue W × H / Ø / ∠ Badge */}
+                <g className="pointer-events-none" data-figma-dim-badge="true">
+                  <rect
+                    x={badgeX - badgeW * 0.5}
+                    y={badgeY - 9}
+                    width={badgeW}
+                    height={18}
+                    rx={4}
+                    fill="#2563eb"
+                  />
+                  <text
+                    x={badgeX}
+                    y={badgeY + 3}
+                    textAnchor="middle"
+                    fill="#ffffff"
+                    fontSize="10.5"
+                    fontWeight="600"
+                    fontFamily="IBM Plex Mono, monospace"
+                  >
+                    {dimLabel}
+                  </text>
+                </g>
+              </g>
+            );
+          })()}
 
           {/* Live Cursor HUD Readout */}
           {liveCursorHudText && liveCursorScreen && liveCursorScreen.every(Number.isFinite) && (

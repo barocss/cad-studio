@@ -391,6 +391,7 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
 
   const canvases = doc.canvases ?? [];
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [lockedIds, setLockedIds] = useState<ReadonlySet<string>>(() => new Set());
   const [calibrating, setCalibrating] = useState<CanvasCalibrationState | null>(null);
   const [traceSession, setTraceSession] = useState<CanvasTraceSessionState | null>(null);
   const [draftTransform, setDraftTransform] = useState<{ canvasId: string; doc: StudioDoc; patch: CanvasPatch } | null>(null);
@@ -510,6 +511,13 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
       }, currentDoc.canvases ?? []);
       const next = withCanvas(currentDoc, canvas);
       if (!commit(next, true)) return null;
+      if (inSketch) {
+        setLockedIds(prev => {
+          const nextSet = new Set(prev);
+          nextSet.add(canvas.id);
+          return nextSet;
+        });
+      }
       dismissQuickstart?.();
       setSelectedId(canvas.id);
       setCalibrating(null);
@@ -959,11 +967,23 @@ export function useReferenceCanvases(params: UseReferenceCanvasesParams) {
   const planeKeyFor = useCallback((canvas: DocCanvas): string =>
     canvasPlaneKeyFor(canvas, selectedFaceChoice), [selectedFaceChoice]);
 
+  const isLocked = useCallback((id: string) => lockedIds.has(id), [lockedIds]);
+  const toggleLocked = useCallback((id: string) => {
+    setLockedIds(prev => {
+      const nextSet = new Set(prev);
+      if (nextSet.has(id)) nextSet.delete(id);
+      else nextSet.add(id);
+      return nextSet;
+    });
+  }, []);
+
   return {
     canvases,
     selectedId,
     setSelectedId,
     selected: effectiveSelected,
+    isLocked,
+    toggleLocked,
     planeChoices,
     planeKeyFor,
     resolveCanvasPlane,

@@ -1,0 +1,968 @@
+import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+
+/**
+ * Pure Figma-Grade 2D Direct-Manipulation Engine for Sketch Mode (Issue #103).
+ *
+ * Supports ALL native `SketchShape` variants (`circle`, `rectangle`, `polygon`,
+ * `slot`, `bezier`, `equation-curve`, `text`) while preserving exact analytic CAD
+ * geometry underneath (e.g. resizing a `Circle` updates its exact radius `r` without
+ * polygonizing).
+ */
+
+export interface Bounds2D {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+  readonly cx: number;
+  readonly cy: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export type TransformHandleId = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+export type AlignMode = 'left' | 'center-h' | 'right' | 'top' | 'center-v' | 'bottom';
+
+export type DistributeAxis = 'horizontal' | 'vertical';
+
+export interface RedlineDistanceGuide {
+  readonly kind: 'gap-x' | 'gap-y' | 'align-x' | 'align-y';
+  readonly from: P2;
+  readonly to: P2;
+  readonly distanceMm: number;
+  readonly label: string;
+}
+
+export interface StepRepeatDelta {
+  readonly kind: 'move' | 'rotate' | 'scale';
+  readonly dx?: number;
+  readonly dy?: number;
+  readonly angleDeg?: number;
+  readonly scaleX?: number;
+  readonly scaleY?: number;
+}
+
+const EPS = 1e-6;
+const MIN_DIM_MM = 0.5;
+const ROTATION_SNAP_DEG = 15;
+
+function round2(v: number): number {
+  const r = Math.round(v * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function makeBounds(minX: number, minY: number, maxX: number, maxY: number): Bounds2D {
+  const x0 = Math.min(minX, maxX);
+  const x1 = Math.max(minX, maxX);
+  const y0 = Math.min(minY, maxY);
+  const y1 = Math.max(minY, maxY);
+  return {
+    minX: round2(x0),
+    minY: round2(y0),
+    maxX: round2(x1),
+    maxY: round2(y1),
+    cx: round2((x0 + x1) * 0.5),
+    cy: round2((y0 + y1) * 0.5),
+    width: round2(x1 - x0),
+    height: round2(y1 - y0),
+  };
+}
+
+/** Canonical ordered list of all shapes in a `SketchState` (`done` followed by active `shape`). */
+export function getSketchShapes(sketch: SketchState): readonly SketchShape[] {
+  const list: SketchShape[] = [...(sketch.done ?? [])];
+  if (sketch.shape) list.push(sketch.shape);
+  return list;
+}
+
+/** Write an updated ordered shape array cleanly back onto `SketchState`. */
+export function applyShapesToSketch(sketch: SketchState, shapes: readonly SketchShape[]): SketchState {
+  if (shapes.length === 0) {
+    return { ...sketch, shape: null, done: [] };
+  }
+  return {
+    ...sketch,
+    done: shapes.slice(0, -1),
+    shape: shapes[shapes.length - 1],
+  };
+}
+
+/** Compute the exact 2D axis-aligned bounding box of any `SketchShape`. */
+export function computeShapeBounds(shape: SketchShape): Bounds2D | null {
+  switch (shape.kind) {
+    case 'circle':
+      return makeBounds(
+        shape.c[0] - shape.r,
+        shape.c[1] - shape.r,
+        shape.c[0] + shape.r,
+        shape.c[1] + shape.r,
+      );
+    case 'rectangle':
+      return makeBounds(shape.a[0], shape.a[1], shape.b[0], shape.b[1]);
+    case 'slot': {
+      const minX = Math.min(shape.a[0], shape.b[0]) - shape.r;
+      const maxX = Math.max(shape.a[0], shape.b[0]) + shape.r;
+      const minY = Math.min(shape.a[1], shape.b[1]) - shape.r;
+      const maxY = Math.max(shape.a[1], shape.b[1]) + shape.r;
+      return makeBounds(minX, minY, maxX, maxY);
+    }
+    case 'polygon': {
+      if (shape.points.length === 0) return null;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      const include = (x: number, y: number) => {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      };
+      for (const [x, y] of shape.points) include(x, y);
+      // Expand for arc bulge sagitta when bulges are present
+      if (shape.bulges) {
+        const n = shape.points.length;
+        const count = shape.closed ? n : n - 1;
+        for (let i = 0; i < count; i++) {
+          const b = shape.bulges[i] ?? 0;
+          if (Math.abs(b) < 1e-4) continue;
+          const a = shape.points[i];
+          const c = shape.points[(i + 1) % n];
+          const dx = c[0] - a[0];
+          const dy = c[1] - a[1];
+          const chord = Math.hypot(dx, dy);
+          if (chord < EPS) continue;
+          const sag = Math.abs(b) * chord * 0.5;
+          const nx = (-dy / chord) * (b >= 0 ? -1 : 1);
+          const ny = (dx / chord) * (b >= 0 ? -1 : 1);
+          include((a[0] + c[0]) * 0.5 + nx * sag, (a[1] + c[1]) * 0.5 + ny * sag);
+        }
+      }
+      if (shape.circles) {
+        for (const hole of shape.circles) {
+          include(hole.c[0] - hole.r, hole.c[1] - hole.r);
+          include(hole.c[0] + hole.r, hole.c[1] + hole.r);
+        }
+      }
+      return Number.isFinite(minX) ? makeBounds(minX, minY, maxX, maxY) : null;
+    }
+    case 'bezier': {
+      if (shape.poles.length === 0) return null;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const [x, y] of shape.poles) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      return Number.isFinite(minX) ? makeBounds(minX, minY, maxX, maxY) : null;
+    }
+    case 'text': {
+      const estW = Math.max(shape.size, shape.text.length * shape.size * 0.62);
+      const estH = Math.max(2, shape.size);
+      return makeBounds(shape.at[0], shape.at[1], shape.at[0] + estW, shape.at[1] + estH);
+    }
+    case 'equation-curve': {
+      const x0 = shape.xMin ?? -20;
+      const x1 = shape.xMax ?? 20;
+      return makeBounds(x0, -20, x1, 20);
+    }
+    default:
+      return null;
+  }
+}
+
+/** Union bounding box across all valid selected shape indices. */
+export function computeSelectionBounds(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+): Bounds2D | null {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const idx of selectedIndices) {
+    const sh = shapes[idx];
+    if (!sh) continue;
+    const b = computeShapeBounds(sh);
+    if (!b) continue;
+    if (b.minX < minX) minX = b.minX;
+    if (b.minY < minY) minY = b.minY;
+    if (b.maxX > maxX) maxX = b.maxX;
+    if (b.maxY > maxY) maxY = b.maxY;
+  }
+  return Number.isFinite(minX) ? makeBounds(minX, minY, maxX, maxY) : null;
+}
+
+function distToSegment(p: P2, a: P2, b: P2): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len2 = dx * dx + dy * dy;
+  if (len2 < EPS) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2));
+  return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+}
+
+function pointInPolygon(p: P2, pts: readonly [number, number][]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const xi = pts[i][0];
+    const yi = pts[i][1];
+    const xj = pts[j][0];
+    const yj = pts[j][1];
+    const intersect = yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi + 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function sampleBezierPoint(poles: readonly [number, number][], t: number): P2 {
+  let pts: P2[] = poles.map(p => [p[0], p[1]]);
+  while (pts.length > 1) {
+    const next: P2[] = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      next.push([
+        pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t,
+        pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t,
+      ]);
+    }
+    pts = next;
+  }
+  return pts[0];
+}
+
+/** Hit-test any sketch shape by fill OR stroke (returns top-most hit index, or null). */
+export function hitTestSketchShape(
+  shapes: readonly SketchShape[],
+  point: P2,
+  tolMm = 3.0,
+): number | null {
+  // Check top-most (last) to bottom-most (first)
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const sh = shapes[i];
+    if (!sh) continue;
+    switch (sh.kind) {
+      case 'circle': {
+        const d = Math.hypot(point[0] - sh.c[0], point[1] - sh.c[1]);
+        if (d <= sh.r + tolMm) return i;
+        break;
+      }
+      case 'rectangle': {
+        const b = computeShapeBounds(sh);
+        if (
+          b &&
+          point[0] >= b.minX - tolMm &&
+          point[0] <= b.maxX + tolMm &&
+          point[1] >= b.minY - tolMm &&
+          point[1] <= b.maxY + tolMm
+        ) {
+          return i;
+        }
+        break;
+      }
+      case 'slot': {
+        if (distToSegment(point, sh.a, sh.b) <= sh.r + tolMm) return i;
+        break;
+      }
+      case 'polygon': {
+        const n = sh.points.length;
+        if (n === 0) break;
+        const segCount = sh.closed ? n : n - 1;
+        for (let k = 0; k < segCount; k++) {
+          if (distToSegment(point, sh.points[k], sh.points[(k + 1) % n]) <= tolMm) return i;
+        }
+        if (sh.closed && n >= 3 && pointInPolygon(point, sh.points)) return i;
+        break;
+      }
+      case 'bezier': {
+        if (sh.poles.length < 2) break;
+        const steps = 20;
+        let prev = sampleBezierPoint(sh.poles, 0);
+        for (let s = 1; s <= steps; s++) {
+          const cur = sampleBezierPoint(sh.poles, s / steps);
+          if (distToSegment(point, prev, cur) <= tolMm) return i;
+          prev = cur;
+        }
+        break;
+      }
+      case 'text':
+      case 'equation-curve': {
+        const b = computeShapeBounds(sh);
+        if (
+          b &&
+          point[0] >= b.minX - tolMm &&
+          point[0] <= b.maxX + tolMm &&
+          point[1] >= b.minY - tolMm &&
+          point[1] <= b.maxY + tolMm
+        ) {
+          return i;
+        }
+        break;
+      }
+    }
+  }
+  return null;
+}
+
+/** Marquee box selection: selects every shape whose bounding box intersects `[a, b]`. */
+export function selectShapesInMarquee(
+  shapes: readonly SketchShape[],
+  a: P2,
+  b: P2,
+): number[] {
+  const m = makeBounds(a[0], a[1], b[0], b[1]);
+  const out: number[] = [];
+  for (let i = 0; i < shapes.length; i++) {
+    const sb = computeShapeBounds(shapes[i]);
+    if (!sb) continue;
+    const intersects =
+      sb.maxX >= m.minX &&
+      sb.minX <= m.maxX &&
+      sb.maxY >= m.minY &&
+      sb.minY <= m.maxY;
+    if (intersects) out.push(i);
+  }
+  return out;
+}
+
+/** Translate any `SketchShape` cleanly by `(dx, dy)` in mm. */
+export function translateShape(shape: SketchShape, dx: number, dy: number): SketchShape {
+  if (Math.abs(dx) < EPS && Math.abs(dy) < EPS) return shape;
+  const move = (p: readonly [number, number]): [number, number] => [round2(p[0] + dx), round2(p[1] + dy)];
+  switch (shape.kind) {
+    case 'circle':
+      return { ...shape, c: move(shape.c) };
+    case 'rectangle':
+      return { ...shape, a: move(shape.a), b: move(shape.b) };
+    case 'slot':
+      return { ...shape, a: move(shape.a), b: move(shape.b) };
+    case 'polygon':
+      return {
+        ...shape,
+        points: shape.points.map(move),
+        ...(shape.circles ? { circles: shape.circles.map(c => ({ ...c, c: move(c.c) })) } : {}),
+        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(move) } } : {}),
+        ...(shape.ellipse ? { ellipse: { ...shape.ellipse, center: move(shape.ellipse.center) } } : {}),
+      };
+    case 'bezier':
+      return { ...shape, poles: shape.poles.map(move) };
+    case 'text':
+      return { ...shape, at: move(shape.at) };
+    default:
+      return shape;
+  }
+}
+
+export function translateSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  dx: number,
+  dy: number,
+): SketchShape[] {
+  const selSet = new Set(selectedIndices);
+  return shapes.map((sh, i) => (selSet.has(i) ? translateShape(sh, dx, dy) : sh));
+}
+
+/**
+ * Compute the new bounding box during an 8-handle Figma resize drag,
+ * supporting `Shift` (aspect-ratio lock) and `Alt` (symmetric scale from center).
+ */
+export function computeScaledBox(
+  baseBox: Bounds2D,
+  handle: TransformHandleId,
+  cursor: P2,
+  opts: { readonly lockAspect?: boolean; readonly fromCenter?: boolean } = {},
+): Bounds2D {
+  const affectsW = handle.includes('w');
+  const affectsE = handle.includes('e');
+  const affectsN = handle.includes('n');
+  const affectsS = handle.includes('s');
+
+  let minX = baseBox.minX;
+  let maxX = baseBox.maxX;
+  let minY = baseBox.minY;
+  let maxY = baseBox.maxY;
+
+  if (opts.fromCenter) {
+    if (affectsW || affectsE) {
+      const halfW = Math.max(MIN_DIM_MM * 0.5, Math.abs(cursor[0] - baseBox.cx));
+      minX = baseBox.cx - halfW;
+      maxX = baseBox.cx + halfW;
+    }
+    if (affectsN || affectsS) {
+      const halfH = Math.max(MIN_DIM_MM * 0.5, Math.abs(cursor[1] - baseBox.cy));
+      minY = baseBox.cy - halfH;
+      maxY = baseBox.cy + halfH;
+    }
+  } else {
+    if (affectsW) minX = Math.min(cursor[0], baseBox.maxX - MIN_DIM_MM);
+    if (affectsE) maxX = Math.max(cursor[0], baseBox.minX + MIN_DIM_MM);
+    if (affectsS) minY = Math.min(cursor[1], baseBox.maxY - MIN_DIM_MM);
+    if (affectsN) maxY = Math.max(cursor[1], baseBox.minY + MIN_DIM_MM);
+  }
+
+  const isCorner = (affectsW || affectsE) && (affectsN || affectsS);
+  if (opts.lockAspect && isCorner && baseBox.width > EPS && baseBox.height > EPS) {
+    const aspect = baseBox.width / baseBox.height;
+    let nextW = Math.max(MIN_DIM_MM, maxX - minX);
+    let nextH = Math.max(MIN_DIM_MM, maxY - minY);
+    if (nextW / nextH > aspect) {
+      nextH = Math.max(MIN_DIM_MM, nextW / aspect);
+    } else {
+      nextW = Math.max(MIN_DIM_MM, nextH * aspect);
+    }
+    if (opts.fromCenter) {
+      minX = baseBox.cx - nextW * 0.5;
+      maxX = baseBox.cx + nextW * 0.5;
+      minY = baseBox.cy - nextH * 0.5;
+      maxY = baseBox.cy + nextH * 0.5;
+    } else {
+      if (affectsW) minX = maxX - nextW;
+      else maxX = minX + nextW;
+      if (affectsS) minY = maxY - nextH;
+      else maxY = minY + nextH;
+    }
+  }
+
+  return makeBounds(minX, minY, maxX, maxY);
+}
+
+/**
+ * Scale a single `SketchShape` from `baseBox` into `nextBox`.
+ * Preserves exact analytic `Circle` radius `r` (NEVER polygonizes!).
+ */
+export function scaleShapeFromBox(
+  shape: SketchShape,
+  baseBox: Bounds2D,
+  nextBox: Bounds2D,
+): SketchShape {
+  const sx = baseBox.width > EPS ? nextBox.width / baseBox.width : 1;
+  const sy = baseBox.height > EPS ? nextBox.height / baseBox.height : 1;
+  const mapPt = (p: readonly [number, number]): [number, number] => [
+    round2(nextBox.minX + (baseBox.width > EPS ? ((p[0] - baseBox.minX) / baseBox.width) * nextBox.width : 0)),
+    round2(nextBox.minY + (baseBox.height > EPS ? ((p[1] - baseBox.minY) / baseBox.height) * nextBox.height : 0)),
+  ];
+
+  switch (shape.kind) {
+    case 'circle': {
+      const wChanged = Math.abs(nextBox.width - baseBox.width) > 1e-4;
+      const hChanged = Math.abs(nextBox.height - baseBox.height) > 1e-4;
+      const scaleFactor =
+        wChanged && !hChanged ? sx : hChanged && !wChanged ? sy : (sx + sy) * 0.5;
+      const nextR = Math.max(0.25, round2(shape.r * scaleFactor));
+      return {
+        ...shape,
+        c: mapPt(shape.c),
+        r: nextR,
+        expressions: undefined,
+      };
+    }
+    case 'rectangle':
+      return {
+        ...shape,
+        a: mapPt(shape.a),
+        b: mapPt(shape.b),
+        expressions: undefined,
+      };
+    case 'slot': {
+      const sAvg = (sx + sy) * 0.5;
+      return {
+        ...shape,
+        a: mapPt(shape.a),
+        b: mapPt(shape.b),
+        r: Math.max(0.25, round2(shape.r * sAvg)),
+        expressions: undefined,
+      };
+    }
+    case 'polygon': {
+      const sAvg = (sx + sy) * 0.5;
+      return {
+        ...shape,
+        points: shape.points.map(mapPt),
+        lengths: undefined,
+        radii: undefined,
+        expressions: undefined,
+        ...(shape.circles
+          ? { circles: shape.circles.map(c => ({ ...c, c: mapPt(c.c), r: Math.max(0.25, round2(c.r * sAvg)) })) }
+          : {}),
+        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(mapPt) } } : {}),
+        ...(shape.ellipse
+          ? {
+              ellipse: {
+                ...shape.ellipse,
+                center: mapPt(shape.ellipse.center),
+                rx: Math.max(0.25, round2(shape.ellipse.rx * sx)),
+                ry: Math.max(0.25, round2(shape.ellipse.ry * sy)),
+              },
+            }
+          : {}),
+      };
+    }
+    case 'bezier':
+      return { ...shape, poles: shape.poles.map(mapPt) };
+    case 'text':
+      return { ...shape, at: mapPt(shape.at), size: Math.max(1, round2(shape.size * ((sx + sy) * 0.5))) };
+    default:
+      return shape;
+  }
+}
+
+export function scaleSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  baseBox: Bounds2D,
+  nextBox: Bounds2D,
+): SketchShape[] {
+  const selSet = new Set(selectedIndices);
+  return shapes.map((sh, i) => (selSet.has(i) ? scaleShapeFromBox(sh, baseBox, nextBox) : sh));
+}
+
+/** Snap rotation angle to `15°` increments when `Shift` is held. */
+export function snapRotationAngleDeg(rawDeg: number, shiftKey: boolean): number {
+  if (!shiftKey) return round2(rawDeg);
+  return Math.round(rawDeg / ROTATION_SNAP_DEG) * ROTATION_SNAP_DEG;
+}
+
+function rotatePoint(p: readonly [number, number], center: P2, cosA: number, sinA: number): [number, number] {
+  const dx = p[0] - center[0];
+  const dy = p[1] - center[1];
+  return [
+    round2(center[0] + dx * cosA - dy * sinA),
+    round2(center[1] + dx * sinA + dy * cosA),
+  ];
+}
+
+/** Rotate any `SketchShape` by `angleDeg` around `center`. */
+export function rotateShapeAround(shape: SketchShape, center: P2, angleDeg: number): SketchShape {
+  if (Math.abs(angleDeg) < 1e-4) return shape;
+  const rad = (angleDeg * Math.PI) / 180;
+  const cosA = Math.cos(rad);
+  const sinA = Math.sin(rad);
+  const rot = (p: readonly [number, number]) => rotatePoint(p, center, cosA, sinA);
+  const isRightAngle = Math.abs(((angleDeg % 90) + 90) % 90) < 0.01;
+
+  switch (shape.kind) {
+    case 'circle':
+      return { ...shape, c: rot(shape.c) };
+    case 'rectangle': {
+      const b = computeShapeBounds(shape);
+      if (!b) return shape;
+      const corners: [number, number][] = [
+        [b.minX, b.minY],
+        [b.maxX, b.minY],
+        [b.maxX, b.maxY],
+        [b.minX, b.maxY],
+      ];
+      if (isRightAngle) {
+        const rotated = corners.map(rot);
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const [x, y] of rotated) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+        return { ...shape, a: [minX, minY], b: [maxX, maxY], expressions: undefined };
+      }
+      return {
+        kind: 'polygon',
+        points: corners.map(rot),
+        closed: true,
+        ...(shape.construction ? { construction: true } : {}),
+      };
+    }
+    case 'slot':
+      return { ...shape, a: rot(shape.a), b: rot(shape.b) };
+    case 'polygon':
+      return {
+        ...shape,
+        points: shape.points.map(rot),
+        ...(isRightAngle ? {} : { hv: undefined }),
+        ...(shape.circles ? { circles: shape.circles.map(c => ({ ...c, c: rot(c.c) })) } : {}),
+        ...(shape.spline ? { spline: { ...shape.spline, fit: shape.spline.fit.map(rot) } } : {}),
+        ...(shape.ellipse
+          ? {
+              ellipse: {
+                ...shape.ellipse,
+                center: rot(shape.ellipse.center),
+                angle: round2(shape.ellipse.angle + angleDeg),
+              },
+            }
+          : {}),
+      };
+    case 'bezier':
+      return { ...shape, poles: shape.poles.map(rot) };
+    case 'text':
+      return { ...shape, at: rot(shape.at), angle: round2((shape.angle ?? 0) + angleDeg) };
+    default:
+      return shape;
+  }
+}
+
+export function rotateSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  center: P2,
+  angleDeg: number,
+): SketchShape[] {
+  const selSet = new Set(selectedIndices);
+  return shapes.map((sh, i) => (selSet.has(i) ? rotateShapeAround(sh, center, angleDeg) : sh));
+}
+
+/** Flip selected shape(s) horizontally (`⇧H`) or vertically (`⇧V`) across selection center. */
+export function flipSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  axis: 'horizontal' | 'vertical',
+): SketchShape[] {
+  const box = computeSelectionBounds(shapes, selectedIndices);
+  if (!box) return [...shapes];
+  const selSet = new Set(selectedIndices);
+  const flipPt = (p: readonly [number, number]): [number, number] =>
+    axis === 'horizontal'
+      ? [round2(2 * box.cx - p[0]), p[1]]
+      : [p[0], round2(2 * box.cy - p[1])];
+
+  return shapes.map((sh, i) => {
+    if (!selSet.has(i)) return sh;
+    switch (sh.kind) {
+      case 'circle':
+        return { ...sh, c: flipPt(sh.c) };
+      case 'rectangle': {
+        const a = flipPt(sh.a);
+        const b = flipPt(sh.b);
+        return {
+          ...sh,
+          a: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+          b: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+        };
+      }
+      case 'slot':
+        return { ...sh, a: flipPt(sh.a), b: flipPt(sh.b) };
+      case 'polygon':
+        return {
+          ...sh,
+          points: sh.points.map(flipPt),
+          ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
+          ...(sh.circles ? { circles: sh.circles.map(c => ({ ...c, c: flipPt(c.c) })) } : {}),
+          ...(sh.spline ? { spline: { ...sh.spline, fit: sh.spline.fit.map(flipPt) } } : {}),
+          ...(sh.ellipse ? { ellipse: { ...sh.ellipse, center: flipPt(sh.ellipse.center), angle: round2(-sh.ellipse.angle) } } : {}),
+        };
+      case 'bezier':
+        return { ...sh, poles: sh.poles.map(flipPt) };
+      case 'text':
+        return { ...sh, at: flipPt(sh.at) };
+      default:
+        return sh;
+    }
+  });
+}
+
+/** Deep-clone selected shapes translated by `(dx, dy)` and return appended indices. */
+export function cloneSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  dx = 0,
+  dy = 0,
+): { readonly shapes: SketchShape[]; readonly newIndices: number[] } {
+  const next = [...shapes];
+  const newIndices: number[] = [];
+  for (const idx of selectedIndices) {
+    const sh = shapes[idx];
+    if (!sh) continue;
+    const cloned = translateShape(structuredClone(sh), dx, dy);
+    newIndices.push(next.length);
+    next.push(cloned);
+  }
+  return { shapes: next, newIndices };
+}
+
+/** Clone selected shapes and apply a saved Figma Step-and-Repeat delta (`⌘D`). */
+export function duplicateStepRepeatShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  lastDelta: StepRepeatDelta | null,
+): { readonly shapes: SketchShape[]; readonly newIndices: number[] } {
+  if (!lastDelta || lastDelta.kind === 'move') {
+    const dx = lastDelta?.dx ?? 10;
+    const dy = lastDelta?.dy ?? -10;
+    return cloneSelectedShapes(shapes, selectedIndices, dx, dy);
+  }
+  const cloned = cloneSelectedShapes(shapes, selectedIndices, 0, 0);
+  const box = computeSelectionBounds(cloned.shapes, cloned.newIndices);
+  if (!box) return cloned;
+  if (lastDelta.kind === 'rotate' && lastDelta.angleDeg) {
+    return {
+      shapes: rotateSelectedShapes(cloned.shapes, cloned.newIndices, [box.cx, box.cy], lastDelta.angleDeg),
+      newIndices: cloned.newIndices,
+    };
+  }
+  if (lastDelta.kind === 'scale') {
+    const sx = lastDelta.scaleX ?? 1;
+    const sy = lastDelta.scaleY ?? 1;
+    const nextW = Math.max(MIN_DIM_MM, box.width * sx);
+    const nextH = Math.max(MIN_DIM_MM, box.height * sy);
+    const nextBox = makeBounds(
+      box.cx - nextW * 0.5,
+      box.cy - nextH * 0.5,
+      box.cx + nextW * 0.5,
+      box.cy + nextH * 0.5,
+    );
+    return {
+      shapes: scaleSelectedShapes(cloned.shapes, cloned.newIndices, box, nextBox),
+      newIndices: cloned.newIndices,
+    };
+  }
+  return cloned;
+}
+
+/** Remove all selected shapes cleanly from the shape list. */
+export function deleteSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+): SketchShape[] {
+  const selSet = new Set(selectedIndices);
+  return shapes.filter((_, i) => !selSet.has(i));
+}
+
+/** Align `>= 2` selected shapes along 6 Figma alignment axes. */
+export function alignSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  mode: AlignMode,
+): SketchShape[] {
+  if (selectedIndices.length < 2) return [...shapes];
+  const groupBox = computeSelectionBounds(shapes, selectedIndices);
+  if (!groupBox) return [...shapes];
+  const selSet = new Set(selectedIndices);
+
+  return shapes.map((sh, i) => {
+    if (!selSet.has(i)) return sh;
+    const b = computeShapeBounds(sh);
+    if (!b) return sh;
+    let dx = 0;
+    let dy = 0;
+    switch (mode) {
+      case 'left':
+        dx = groupBox.minX - b.minX;
+        break;
+      case 'center-h':
+        dx = groupBox.cx - b.cx;
+        break;
+      case 'right':
+        dx = groupBox.maxX - b.maxX;
+        break;
+      case 'top':
+        dy = groupBox.maxY - b.maxY;
+        break;
+      case 'center-v':
+        dy = groupBox.cy - b.cy;
+        break;
+      case 'bottom':
+        dy = groupBox.minY - b.minY;
+        break;
+    }
+    return translateShape(sh, dx, dy);
+  });
+}
+
+/** Distribute `>= 3` selected shapes with equal edge-to-edge gaps along X or Y. */
+export function distributeSelectedShapes(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  axis: DistributeAxis,
+): SketchShape[] {
+  if (selectedIndices.length < 3) return [...shapes];
+  const items = selectedIndices
+    .map(index => {
+      const sh = shapes[index];
+      const box = sh ? computeShapeBounds(sh) : null;
+      return sh && box ? { index, box } : null;
+    })
+    .filter((v): v is { index: number; box: Bounds2D } => v !== null);
+  if (items.length < 3) return [...shapes];
+
+  items.sort((a, b) => (axis === 'horizontal' ? a.box.minX - b.box.minX : a.box.minY - b.box.minY));
+
+  const first = items[0].box;
+  const last = items[items.length - 1].box;
+  const totalSpan = axis === 'horizontal' ? last.maxX - first.minX : last.maxY - first.minY;
+  const sumSizes = items.reduce((acc, it) => acc + (axis === 'horizontal' ? it.box.width : it.box.height), 0);
+  const gap = (totalSpan - sumSizes) / (items.length - 1);
+
+  const deltaByIndex = new Map<number, P2>();
+  let cursor = axis === 'horizontal' ? first.minX : first.minY;
+  for (const item of items) {
+    if (axis === 'horizontal') {
+      deltaByIndex.set(item.index, [cursor - item.box.minX, 0]);
+      cursor += item.box.width + gap;
+    } else {
+      deltaByIndex.set(item.index, [0, cursor - item.box.minY]);
+      cursor += item.box.height + gap;
+    }
+  }
+
+  return shapes.map((sh, i) => {
+    const d = deltaByIndex.get(i);
+    return d ? translateShape(sh, d[0], d[1]) : sh;
+  });
+}
+
+/** Apply numeric Transform Inspector edits (`x`, `y`, `width`, `height`, `rotationDeg`) directly. */
+export function applyNumericBoxTransform(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  patch: {
+    readonly cx?: number;
+    readonly cy?: number;
+    readonly width?: number;
+    readonly height?: number;
+    readonly rotationDeg?: number;
+  },
+): SketchShape[] {
+  const baseBox = computeSelectionBounds(shapes, selectedIndices);
+  if (!baseBox) return [...shapes];
+  let next = [...shapes];
+
+  if (patch.cx !== undefined || patch.cy !== undefined) {
+    const dx = patch.cx !== undefined ? patch.cx - baseBox.cx : 0;
+    const dy = patch.cy !== undefined ? patch.cy - baseBox.cy : 0;
+    next = translateSelectedShapes(next, selectedIndices, dx, dy);
+  }
+
+  if (patch.width !== undefined || patch.height !== undefined) {
+    const curBox = computeSelectionBounds(next, selectedIndices) ?? baseBox;
+    const w = patch.width !== undefined ? Math.max(MIN_DIM_MM, patch.width) : curBox.width;
+    const h = patch.height !== undefined ? Math.max(MIN_DIM_MM, patch.height) : curBox.height;
+    const nextBox = makeBounds(
+      curBox.cx - w * 0.5,
+      curBox.cy - h * 0.5,
+      curBox.cx + w * 0.5,
+      curBox.cy + h * 0.5,
+    );
+    next = scaleSelectedShapes(next, selectedIndices, curBox, nextBox);
+  }
+
+  if (patch.rotationDeg !== undefined && Math.abs(patch.rotationDeg) > 1e-4) {
+    const curBox = computeSelectionBounds(next, selectedIndices) ?? baseBox;
+    next = rotateSelectedShapes(next, selectedIndices, [curBox.cx, curBox.cy], patch.rotationDeg);
+  }
+
+  return next;
+}
+
+/**
+ * Compute Figma-style `Alt` hover Red-Line Distance Guides between a selected bounding box
+ * and a hovered target bounding box (or sketch origin `[0, 0]`).
+ */
+export function computeAltRedlineGuides(
+  selectedBox: Bounds2D,
+  targetBox: Bounds2D,
+): readonly RedlineDistanceGuide[] {
+  const guides: RedlineDistanceGuide[] = [];
+
+  // Horizontal edge-to-edge gap (if separated in X)
+  if (selectedBox.maxX < targetBox.minX - 0.05) {
+    const dist = round2(targetBox.minX - selectedBox.maxX);
+    const yMid = round2(
+      Math.max(Math.min(selectedBox.cy, targetBox.maxY), targetBox.minY),
+    );
+    guides.push({
+      kind: 'gap-x',
+      from: [selectedBox.maxX, yMid],
+      to: [targetBox.minX, yMid],
+      distanceMm: dist,
+      label: `${dist} mm`,
+    });
+  } else if (targetBox.maxX < selectedBox.minX - 0.05) {
+    const dist = round2(selectedBox.minX - targetBox.maxX);
+    const yMid = round2(
+      Math.max(Math.min(selectedBox.cy, targetBox.maxY), targetBox.minY),
+    );
+    guides.push({
+      kind: 'gap-x',
+      from: [targetBox.maxX, yMid],
+      to: [selectedBox.minX, yMid],
+      distanceMm: dist,
+      label: `${dist} mm`,
+    });
+  } else {
+    // Overlapping in X -> show center-to-center ΔX if nonzero
+    const dx = round2(Math.abs(targetBox.cx - selectedBox.cx));
+    if (dx > 0.05) {
+      guides.push({
+        kind: 'align-x',
+        from: [selectedBox.cx, selectedBox.cy],
+        to: [targetBox.cx, selectedBox.cy],
+        distanceMm: dx,
+        label: `ΔX ${dx} mm`,
+      });
+    }
+  }
+
+  // Vertical edge-to-edge gap (if separated in Y)
+  if (selectedBox.maxY < targetBox.minY - 0.05) {
+    const dist = round2(targetBox.minY - selectedBox.maxY);
+    const xMid = round2(
+      Math.max(Math.min(selectedBox.cx, targetBox.maxX), targetBox.minX),
+    );
+    guides.push({
+      kind: 'gap-y',
+      from: [xMid, selectedBox.maxY],
+      to: [xMid, targetBox.minY],
+      distanceMm: dist,
+      label: `${dist} mm`,
+    });
+  } else if (targetBox.maxY < selectedBox.minY - 0.05) {
+    const dist = round2(selectedBox.minY - targetBox.maxY);
+    const xMid = round2(
+      Math.max(Math.min(selectedBox.cx, targetBox.maxX), targetBox.minX),
+    );
+    guides.push({
+      kind: 'gap-y',
+      from: [xMid, targetBox.maxY],
+      to: [xMid, selectedBox.minY],
+      distanceMm: dist,
+      label: `${dist} mm`,
+    });
+  } else {
+    const dy = round2(Math.abs(targetBox.cy - selectedBox.cy));
+    if (dy > 0.05) {
+      guides.push({
+        kind: 'align-y',
+        from: [selectedBox.cx, selectedBox.cy],
+        to: [selectedBox.cx, targetBox.cy],
+        distanceMm: dy,
+        label: `ΔY ${dy} mm`,
+      });
+    }
+  }
+
+  return guides;
+}
+
+/** Crisp Figma blue dimension badge label (`Ø 32.0 mm`, `W × H mm`, or `∠ 45.0°`). */
+export function formatSelectionDimensionLabel(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  box: Bounds2D,
+  activeRotationDeg: number | null = null,
+): string {
+  if (activeRotationDeg !== null) {
+    return `∠ ${activeRotationDeg.toFixed(1)}°`;
+  }
+  if (selectedIndices.length === 1) {
+    const single = shapes[selectedIndices[0]];
+    if (single?.kind === 'circle') {
+      return `Ø ${(single.r * 2).toFixed(1)} mm`;
+    }
+  }
+  return `${box.width.toFixed(1)} × ${box.height.toFixed(1)} mm`;
+}
