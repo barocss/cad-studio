@@ -19,6 +19,7 @@ import { hasFilletInteriorProblem } from './filletInteriorInput';
 import { boxDimensions, type BoxDimensions } from './boxPresets';
 import { canUseHolePresets } from './holePresets';
 import { hasActiveHudExpressionDraft, withHudExpressionDraft } from './hudExpressionDraft';
+import { DIRECT_INVERSE_MODE_KEY } from './directEditInverseBridge';
 
 interface Options {
   commandDoc: StudioDoc;
@@ -89,7 +90,7 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       clearRepeat();
     }
     if ((current.cmd.id === 'mirror' && key === 'pickPlane') || (current.cmd.id === 'split' && ['axis', 'nx', 'ny', 'nz', 'at'].includes(key))) setToast(notice => notice?.inputPick === current.cmd ? null : notice);
-    if (key === 'offsetMode' || current.cmd.id === 'split' || current.cmd.id === 'distribute' || (current.cmd.id === 'mirror' && key === 'pickPlane')
+    if (key === 'offsetMode' || key === DIRECT_INVERSE_MODE_KEY || current.cmd.id === 'split' || current.cmd.id === 'distribute' || (current.cmd.id === 'mirror' && key === 'pickPlane')
       || (current.cmd.id === 'place-on-face' && (key === 'clampToFace' || key === 'flip'))
       || (current.cmd.id === 'extrude' && (key === 'region'
       || (key === 'depth' && (isExtrudeToFace(current.cmd.id, current.values) || value === 'to-face'))))) {

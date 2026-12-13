@@ -72,8 +72,13 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
             }
             aria-pressed={isParametric}
             data-direct-inverse-mode="parametric"
+            onMouseDown={e => e.preventDefault()}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-            onClick={() => onSelectMode(DIRECT_INVERSE_MODE_KEY, 'parametric')}
+            onClick={e => {
+              e.preventDefault();
+              e.stopPropagation();
+              onSelectMode(DIRECT_INVERSE_MODE_KEY, 'parametric');
+            }}
           >
             {t('directEdit.inverse.modeParametric')}
           </Button>
@@ -89,8 +94,13 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
             }
             aria-pressed={!isParametric}
             data-direct-inverse-mode="direct-offset"
+            onMouseDown={e => e.preventDefault()}
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-            onClick={() => onSelectMode(DIRECT_INVERSE_MODE_KEY, 'direct-offset')}
+            onClick={e => {
+              e.preventDefault();
+              e.stopPropagation();
+              onSelectMode(DIRECT_INVERSE_MODE_KEY, 'direct-offset');
+            }}
           >
             {t('directEdit.inverse.modeDirect')}
           </Button>
