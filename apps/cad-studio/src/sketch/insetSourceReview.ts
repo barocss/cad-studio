@@ -1,4 +1,3 @@
-import { insetRelinkReadiness } from '@barocss/cad-model/app/associativeInsetRelink';
 import { bodyName } from '@barocss/cad-model/app/bodies';
 import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
 import { bodyLookRef } from '@barocss/cad-model/app/lookKey';
@@ -40,8 +39,6 @@ export function createInsetSourceReview({ model, owner, preview, changes }: Inse
   const sketch = doc.nodes[index];
   if (sketch?.kind !== 'sketch' || !sketch.association) return {};
   const { association, on: target } = sketch;
-  const { problem } = insetRelinkReadiness(doc, index);
-  if (problem) return { problem };
 
   function referenceLabel(key: string, id: string, ref?: BodyRef) {
     const body = ctx.bodies.find(candidate => candidate.key === key);
@@ -71,32 +68,37 @@ export function createInsetSourceReview({ model, owner, preview, changes }: Inse
       && owner.doc.current === doc && owner.evaluated.current === evaluated && owner.footprint.current.selection === selection
       && owner.footprint.current.editor === editNode && owner.footprint.current.insetReady && !owner.commandRunning();
     const source = association.source;
-    preview.cancelNativeReview();
-    preview.start({
-      labels: {
-        before: referenceLabel(bodyKeyFor(doc.nodes, source.node, source.side), association.face, source),
-        after: referenceLabel(pick.bodyKey, pick.face.name),
-        target: referenceLabel(bodyKeyFor(doc.nodes, target.node, target.side), featureId(doc.nodes, target.node), target),
-      },
-      current,
-      read: () => preview.engine.previewInsetRelink(doc, index,
-        { bodyKey: pick.bodyKey, faceId: pick.face.id, faceName: pick.face.name }, preview.nextRevision()),
-      refuse: reply => {
-        if (reply.field === 'insetMM') refuse('The inset closes on this face. Select a wider planar face and retry.', reply.error);
-        else refuse(reply.error);
-      },
-      returnFocus: () => requestAnimationFrame(() => {
-        if (current() && opener.isConnected && !opener.disabled && document.activeElement === document.body) opener.focus();
-      }),
-      apply: ({ association: updated }) => {
-        if (!current() || !changes.canChangeDocument()) return;
-        const nodes = doc.nodes.map((node, i) => i === index ? { ...sketch, association: updated } : node);
-        const next = { ...doc, nodes };
-        if (!changes.commit(next)) return;
-        requestAnimationFrame(() => {
-          if (owner.doc.current === next && document.activeElement === document.body) changes.focusHistory(editNode);
-        });
-      },
+    void import('@barocss/cad-model/app/associativeInsetRelink').then(({ insetRelinkReadiness }) => {
+      if (!current()) return;
+      const { problem } = insetRelinkReadiness(doc, index);
+      if (problem) { refuse(problem); return; }
+      preview.cancelNativeReview();
+      preview.start({
+        labels: {
+          before: referenceLabel(bodyKeyFor(doc.nodes, source.node, source.side), association.face, source),
+          after: referenceLabel(pick.bodyKey, pick.face.name),
+          target: referenceLabel(bodyKeyFor(doc.nodes, target.node, target.side), featureId(doc.nodes, target.node), target),
+        },
+        current,
+        read: () => preview.engine.previewInsetRelink(doc, index,
+          { bodyKey: pick.bodyKey, faceId: pick.face.id, faceName: pick.face.name }, preview.nextRevision()),
+        refuse: reply => {
+          if (reply.field === 'insetMM') refuse('The inset closes on this face. Select a wider planar face and retry.', reply.error);
+          else refuse(reply.error);
+        },
+        returnFocus: () => requestAnimationFrame(() => {
+          if (current() && opener.isConnected && !opener.disabled && document.activeElement === document.body) opener.focus();
+        }),
+        apply: ({ association: updated }) => {
+          if (!current() || !changes.canChangeDocument()) return;
+          const nodes = doc.nodes.map((node, i) => i === index ? { ...sketch, association: updated } : node);
+          const next = { ...doc, nodes };
+          if (!changes.commit(next)) return;
+          requestAnimationFrame(() => {
+            if (owner.doc.current === next && document.activeElement === document.body) changes.focusHistory(editNode);
+          });
+        },
+      });
     });
   } };
 }

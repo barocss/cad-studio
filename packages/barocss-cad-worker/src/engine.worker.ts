@@ -9,28 +9,20 @@ import { MeshSender } from '@barocss/cad-model/engine/meshWire';
 import { bodyKeyOf, currentFaceEndDistance, partSnapshot, resolveAssociativeSketch } from '@barocss/cad-model/engine/part';
 import { prefixDoc } from '@barocss/cad-model/engine/doc';
 import { validateRoundedInsetDocument } from '@barocss/cad-model/sketch/internal/roundedInsetRecipe';
-import { relinkAssociativeInset } from '@barocss/cad-model/app/associativeInsetRelink';
+import type { relinkAssociativeInset } from '@barocss/cad-model/app/associativeInsetRelink';
 import { isRefusal } from '@barocss/cad-model/engine/refusal';
 import { planeOf, profileRings } from '@barocss/cad-model/app/profiles';
 import { toLocal } from '@barocss/cad-model/sketch/plane';
 import { readEdgeContinuity, type ContinuityRequest } from '@barocss/cad-model/engine/edgeContinuity';
 import { nativeMidpointPlane, type NativeMidpointFace } from '@barocss/cad-model/app/nativeMidpointPlane';
 import { projectMaterialFootprint } from '@barocss/cad-model/engine/materialFootprint';
-import { projectViews } from '@barocss/cad-model/drawing/project';
-import { sectionsCut } from '@barocss/cad-model/drawing/section';
-import { detailLetter, isDetailRef, type DimView, type DrawingSection, type DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { fixRound, fixRoundsOutcome, fixRoundsStart, type DrawingFix, type DrawingIssue } from '@barocss/cad-model/drawing/issues';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
-import { drawingInputs } from '@barocss/cad-model/chat/drawing';
+import type { DimView, DrawingSection, DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingFix, DrawingIssue } from '@barocss/cad-model/drawing/issues';
 import { WireReceiver, type WireDoc } from '@barocss/cad-model/engine/wireDoc';
 import { receiveStepMetadata, type StepMetadata } from './stepMetadata';
-import { mouldView } from './mouldView';
-import { proposalDiffFor } from '@barocss/cad-model/chat/proposalDiff';
-import { proposalIsStale } from '@barocss/cad-model/chat/proposals';
-import { racetrackAccessProposal, reviewedRacetrackAccessEvidence } from '@barocss/cad-model/chat/racetrackAccessProposalReview';
-import { requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
-import { proposalDrawingCallouts } from './proposalDrawingCallouts';
-import { runRobotSweep, runRobotWorkspace, type RobotSweepInput, type RobotWorkspaceInput } from './robotTasks';
+import type { mouldView } from './mouldView';
+import type { proposalDiffFor } from '@barocss/cad-model/chat/proposalDiff';
+import type { RobotSweepInput, RobotWorkspaceInput } from './robotTasks';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
 import { CadOperationAbortError, checkOutput, diagnoseMesh, inspectStepPresentationLosses, isAbortError, massPropertiesOf, repairMesh, stepMeshes, stepSizeProblem, stepTessellatedChars, type CadOperationProgress, type MeshRepairSteps } from '@barocss/cad';
@@ -53,7 +45,13 @@ export interface DrawingAutoFixResult {
   left: DrawingIssue[];
 }
 
-function runDrawingAutoFix(doc: StudioDoc, options: DrawingAutoFixOptions): DrawingAutoFixResult | { error: string } {
+async function runDrawingAutoFix(doc: StudioDoc, options: DrawingAutoFixOptions): Promise<DrawingAutoFixResult | { error: string }> {
+  const [{ detailLetter, isDetailRef }, { fixRound, fixRoundsOutcome, fixRoundsStart }, { forSheet, mergeSheet }, { drawingInputs }] = await Promise.all([
+    import('@barocss/cad-model/drawing/types'),
+    import('@barocss/cad-model/drawing/issues'),
+    import('@barocss/cad-model/drawing/sheets'),
+    import('@barocss/cad-model/chat/drawing'),
+  ]);
   const { wholeSettings, sheetIndex, protectedDetails, allowAutoDimension } = options;
   const protectedLetters = new Set(protectedDetails);
   const protectedView = (view: DimView | undefined) => !!view && isDetailRef(view) && protectedLetters.has(detailLetter(view));
@@ -215,12 +213,18 @@ if (typeof self !== 'undefined') {
       }
       if (eventData.type === 'robotSweep') {
         const { id, input } = eventData;
-        try { post({ id, sweep: runRobotSweep(input) }); } catch (e) { post({ id, error: e instanceof Error ? e.message : String(e) }); }
+        try {
+          const { runRobotSweep } = await import('./robotTasks');
+          post({ id, sweep: runRobotSweep(input) });
+        } catch (e) { post({ id, error: e instanceof Error ? e.message : String(e) }); }
         return;
       }
       if (eventData.type === 'robotWorkspace') {
         const { id, input } = eventData;
-        try { post({ id, workspace: runRobotWorkspace(input) }); } catch (e) { post({ id, error: e instanceof Error ? e.message : String(e) }); }
+        try {
+          const { runRobotWorkspace } = await import('./robotTasks');
+          post({ id, workspace: runRobotWorkspace(input) });
+        } catch (e) { post({ id, error: e instanceof Error ? e.message : String(e) }); }
         return;
       }
       if (eventData.type === 'stepMeshes') {
@@ -281,7 +285,7 @@ if (typeof self !== 'undefined') {
       const request = { ...eventData, doc };
       if (request.type === 'drawingAutoFix') {
         try {
-          const autoFix = runDrawingAutoFix(doc, request.options);
+          const autoFix = await runDrawingAutoFix(doc, request.options);
           if ('error' in autoFix) post({ id: request.id, error: autoFix.error });
           else post({ id: request.id, autoFix });
         } catch (error) {
@@ -291,7 +295,8 @@ if (typeof self !== 'undefined') {
       }
       if (request.type === 'insetRelink') {
         try {
-          const candidate = relinkAssociativeInset(doc, request.index, request.pick);
+          const { relinkAssociativeInset: relinkInset } = await import('@barocss/cad-model/app/associativeInsetRelink');
+          const candidate = relinkInset(doc, request.index, request.pick);
           const evaluated = evaluatePart(candidate.doc, request.revision, 8, 'check');
           if (!evaluated.ok) { post({ id: request.id, error: evaluated.error.detail || evaluated.error.hint || evaluated.error.title }); return; }
           const volume = evaluated.bodies.find(body => body.key === candidate.outputKey)?.volume;
@@ -392,18 +397,25 @@ if (typeof self !== 'undefined') {
         (self as unknown as Worker).postMessage({ id: request.id, result: out.result, nativeMass }, out.transfer);
         if (deferred && 'nativeSource' in request) queueMasses(result, request.nativeSource);
       } else if (request.type === 'mould') {
+        const { mouldView: computeMouldView } = await import('./mouldView');
         const part = evaluateDoc(request.doc, request.revision);
         let view: ReturnType<typeof mouldView> = null, why: string | null = null;
-        try { view = part.ok ? mouldView({ ...request.doc, mould: request.mould }, part.bodies, request.halves) : null; } catch (e) { why = e instanceof Error ? e.message : String(e); }
+        try { view = part.ok ? computeMouldView({ ...request.doc, mould: request.mould }, part.bodies, request.halves) : null; } catch (e) { why = e instanceof Error ? e.message : String(e); }
         const halves = view?.halves, out = meshesOut.pack('mould', { ok: true, revision: request.revision, wallTime: 0, bodies: halves ? [...halves.plus, ...halves.minus] : [] });
         (self as unknown as Worker).postMessage({ id: request.id, result: out.result, mould: view && { pull: view.pull, loops: view.loops, why: view.why, plus: halves?.plus.length ?? 0, halves: !!halves }, why: why ?? (part.ok ? null : 'the part does not evaluate') }, out.transfer);
       } else if (request.type === 'proposalDiff') {
+        const [{ proposalDiffFor: computeProposalDiff }, { proposalIsStale }, { racetrackAccessProposal, reviewedRacetrackAccessEvidence }, { requirementEvidenceRevision }] = await Promise.all([
+          import('@barocss/cad-model/chat/proposalDiff'),
+          import('@barocss/cad-model/chat/proposals'),
+          import('@barocss/cad-model/chat/racetrackAccessProposalReview'),
+          import('@barocss/cad-model/util/digest'),
+        ]);
         const a = evaluatePart(request.doc, request.revision, 8, 'read'), b = evaluatePart(proposed!, request.revision, 8, 'agent');
         if (!a.ok || !b.ok) { (self as unknown as Worker).postMessage({ id: request.id, diff: null, why: 'a side does not build' }); return; }
         let d: ReturnType<typeof proposalDiffFor> | null = null, why: string | null = null;
         let stockRemovedMM3: number | undefined;
         try {
-          d = proposalDiffFor(request.key, { doc, bodies: a.bodies }, { doc: proposed!, bodies: b.bodies });
+          d = computeProposalDiff(request.key, { doc, bodies: a.bodies }, { doc: proposed!, bodies: b.bodies });
           if (request.review && !proposalIsStale(request.review, requirementEvidenceRevision(doc))) {
             const access = racetrackAccessProposal(doc, request.review);
             if (access) stockRemovedMM3 = reviewedRacetrackAccessEvidence(doc, proposed!, access)?.racetrackAccess.volume.removed;
@@ -416,11 +428,17 @@ if (typeof self !== 'undefined') {
           ...(stockRemovedMM3 === undefined ? {} : { stockRemovedMM3 }),
         }, why }, out.transfer);
       } else if (request.type === 'proposalDrawingCallouts') {
-        try { post({ id: request.id, callouts: proposalDrawingCallouts(doc, proposed!) }); }
-        catch (e) { post({ id: request.id, callouts: { error: e instanceof Error ? e.message : String(e) } }); }
+        try {
+          const { proposalDrawingCallouts } = await import('./proposalDrawingCallouts');
+          post({ id: request.id, callouts: proposalDrawingCallouts(doc, proposed!) });
+        } catch (e) { post({ id: request.id, callouts: { error: e instanceof Error ? e.message : String(e) } }); }
       } else if (request.type === 'volumes') {
         (self as unknown as Worker).postMessage({ id: request.id, volumes: evaluateVolumes(request.doc, 'probe', request.intersection) });
       } else if (request.type === 'drawing') {
+        const [{ projectViews }, { sectionsCut }] = await Promise.all([
+          import('@barocss/cad-model/drawing/project'),
+          import('@barocss/cad-model/drawing/section'),
+        ]);
         const made = !!request.options?.made, body = request.options?.body;
         const r = body && request.options?.sections?.length ? { error: 'Selected-body drawings do not support sections.' } : brepsFor(request.doc, { made, ...(body ? { body } : {}) });
         const drawing = 'error' in r ? { ok: false as const, error: r.error } : projectViews(r.breps, r.prefixes, request.options);
