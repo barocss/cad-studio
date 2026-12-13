@@ -384,7 +384,15 @@ export function CanvasVectorNetworkOverlay({
     }
   }, [activeMode, sketch.tool]);
 
-  // Close inline dimension popover when leaving Dimension mode
+  // Clear all transient edit remnants whenever selection clears or tool changes (#340)
+  useEffect(() => {
+    if (validSelectedIndices.length === 0 && !isPathEditing) {
+      setBendFeedback(null);
+      setCornerReadout(null);
+      setDragSnapGuides([]);
+      setActiveRotationDeg(null);
+    }
+  }, [isPathEditing, validSelectedIndices.length]);
   useEffect(() => {
     if (sketch.tool !== 'dimension' && inlineDim) {
       setInlineDim(null);
@@ -718,9 +726,13 @@ export function CanvasVectorNetworkOverlay({
     [activeMode, hoverWorld, sketch],
   );
 
+  // Compute cyan corner-radius dots ONLY for the exact live pathEditTarget shape (NEVER orphan/stale dots — #340)
   const cornerData = useMemo(
-    () => collectActiveCanvasCornerHandles(sketch),
-    [sketch],
+    () =>
+      isPathEditing && pathEditTarget !== null && !pathEditCircle
+        ? collectActiveCanvasCornerHandles(sketch, undefined, pathEditTarget)
+        : null,
+    [isPathEditing, pathEditCircle, pathEditTarget, sketch],
   );
 
   const tangentHandles = useMemo(
@@ -1718,8 +1730,8 @@ export function CanvasVectorNetworkOverlay({
             );
           })()}
 
-          {/* On-Canvas Cyan Circular Corner-Radius Dot Handles — Path Edit Mode only (#108) */}
-          {isPathEditing && !pathEditCircle && !spacePanActive && cornerData?.handles.map(handle => {
+          {/* On-Canvas Cyan Circular Corner-Radius Dot Handles — strictly gated to active Path Edit Mode & exact target shape (#108, #340) */}
+          {isPathEditing && !pathEditCircle && !spacePanActive && (!isDragging || dragStateRef.current?.kind === 'corner') && cornerData?.handles.map(handle => {
             const [hx, hy] = project(handle.handlePosition);
             return (
               <circle

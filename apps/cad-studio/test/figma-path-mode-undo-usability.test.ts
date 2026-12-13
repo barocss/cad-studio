@@ -203,6 +203,38 @@ test('collectActiveCanvasCornerHandles skips dense smooth curve tessellation ver
   assert.equal(res?.handles.length ?? 0, 0, 'smooth tessellation vertices (> 165°) get 0 cyan corner dots');
 });
 
+test('Zero orphan cyan corner-radius dots when unselected or after moving & rotating a rectangle (#340)', () => {
+  const rect: SketchShape = { kind: 'rectangle', a: [0, 0], b: [40, 20] };
+  const initialSk = makeSketch([rect]);
+
+  // 1. When targetShapeIndex is null (unselected / Object Mode), returns null (0 orphan dots!)
+  assert.equal(
+    collectActiveCanvasCornerHandles(initialSk, undefined, null),
+    null,
+    'unselected / Object Mode must never emit orphan cyan corner dots',
+  );
+
+  // 2. Move rectangle by (+120, +80) and rotate by 45° (far away from original [0..40, 0..20])
+  const movedShapes = translateSelectedShapes(getSketchShapes(initialSk), [0], 120, 80);
+  const movedBox = computeShapeBounds(movedShapes[0])!;
+  const rotatedShapes = rotateSelectedShapes(movedShapes, [0], [movedBox.cx, movedBox.cy], 45);
+  const rotatedSk = applyShapesToSketch({ ...initialSk, picked: [{ kind: 'point', i: 0 }] as SketchState['picked'] }, rotatedShapes, 0);
+
+  // Stale sketch.picked must be cleared so sketchOverlay.tsx never leaves orphan vn-corner-* dots
+  assert.deepEqual(rotatedSk.picked, [], 'applyShapesToSketch clears stale picked vertices');
+
+  // 3. When Path Edit Mode targets the moved+rotated shape (index 0), all 4 corner dots strictly track
+  // the new transformed coordinates (x > 100, y > 60) with ZERO dots lingering at old [0..40, 0..20]!
+  const after = collectActiveCanvasCornerHandles(rotatedSk, undefined, 0);
+  assert.ok(after && after.handles.length === 4, 'moved+rotated rectangle exposes 4 live corner dots in Path Edit Mode');
+  for (const hd of after.handles) {
+    assert.ok(
+      hd.handlePosition[0] > 100 && hd.handlePosition[1] > 60,
+      `corner dot (${hd.handlePosition[0]}, ${hd.handlePosition[1]}) must track new moved+rotated coords, never old [0..40, 0..20]`,
+    );
+  }
+});
+
 test('Escape inside focused HUD / HandleValueBox cancels active 3D command while inspector input stays blur-to-viewport (#109)', () => {
   const mkInput = (containerSelector: string) => ({
     tagName: 'INPUT',

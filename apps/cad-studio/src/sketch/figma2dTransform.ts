@@ -171,7 +171,7 @@ export function applyShapesToSketch(
   activeIndex?: number,
 ): SketchState {
   if (shapes.length === 0) {
-    return { ...sketch, shape: null, done: [], activeOutlineIndex: undefined };
+    return { ...sketch, shape: null, done: [], activeOutlineIndex: undefined, picked: [], editDim: null };
   }
   const idx = activeIndex !== undefined
     ? Math.max(0, Math.min(shapes.length - 1, activeIndex))
@@ -184,6 +184,8 @@ export function applyShapesToSketch(
     done,
     shape: shapes[idx],
     activeOutlineIndex: idx === shapes.length - 1 ? undefined : idx,
+    picked: [],
+    editDim: null,
   };
 }
 
