@@ -695,5 +695,22 @@
   "pluginLab.clearReportsBtn": "기록 비우기",
   "pluginLab.manifoldLabel": "매니폴드",
   "pluginLab.shadowEmptyHint": "연산을 고르고 섀도 비교 실행을 누르면 실시간 ΔV, Δfaces, 매니폴드, 실행 시간 리포트가 표시됩니다.",
-  "pluginLab.shadowCompletedToast": "섀도 비교 ({op}): {verdict}"
+  "pluginLab.shadowCompletedToast": "섀도 비교 ({op}): {verdict}",
+
+  "pill.action.quickDraw": "빠른 면 드로잉",
+  "quickDraw.barAria": "모델리스 면 위 빠른 드로잉 도구",
+  "quickDraw.title": "빠른 드로잉",
+  "quickDraw.pillTip": "3D 원근 화면에서 바로 도형을 그립니다 (R 사각형 · C 원 · L 선 · N 정면 정렬)",
+  "quickDraw.toolsAria": "빠른 드로잉 도형 선택",
+  "quickDraw.toolRect": "사각형 (R)",
+  "quickDraw.toolCircle": "원 (C)",
+  "quickDraw.toolLine": "선 (L)",
+  "quickDraw.lookNormal": "정면 보기 (N)",
+  "quickDraw.cancel": "빠른 드로잉 취소",
+  "quickDraw.drawHint": "3D 면 위에 바로 도형을 그리세요 · 원할 때 N 키로 평면 정면 정렬이 가능합니다",
+  "quickDraw.heightLabel": "깊이",
+  "quickDraw.extrudeJoin": "돌출 합치기",
+  "quickDraw.extrudeCut": "돌출 컷",
+  "quickDraw.revolve": "90° 회전",
+  "quickDraw.dragHandle": "3D 핸들"
 }

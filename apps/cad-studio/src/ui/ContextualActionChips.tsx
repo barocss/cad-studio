@@ -18,6 +18,8 @@ export interface ContextualActionChipsProps {
   skeletonSelection?: readonly number[];
   onStart(command: Command, event?: MouseEvent<HTMLButtonElement>): void;
   onStartSketch?(event: MouseEvent<HTMLButtonElement>): void;
+  onQuickDrawOnFace?(): void;
+  canQuickDrawOnFace?: boolean;
   onAskAi?(): void;
   onEdgePipe?(): void;
   onEdgeSweep?(): void;
@@ -106,6 +108,8 @@ export function ContextualActionChips({
   skeletonSelection,
   onStart,
   onStartSketch,
+  onQuickDrawOnFace,
+  canQuickDrawOnFace,
   onAskAi,
   onEdgePipe,
   onEdgeSweep,
@@ -218,6 +222,24 @@ export function ContextualActionChips({
         <span className="context-pill-entity" data-selection-pill-badge={entityState}>
           {t(ENTITY_LABEL_I18N[entityState])}
         </span>
+      )}
+
+      {/* Wave 4 S3 (#186): Modeless On-Plane Ephemeral Sketch on selected planar 3D face */}
+      {entityState === 'face' && canQuickDrawOnFace && onQuickDrawOnFace && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="context-chip"
+          data-chip-id="quick-draw-on-face"
+          data-quick-draw-trigger="true"
+          title={t('quickDraw.pillTip')}
+          onClick={onQuickDrawOnFace}
+        >
+          <Icon name="cad-sketch" small />
+          <span>{t('pill.action.quickDraw')}</span>
+          <ShortcutKeys keys="R" />
+        </Button>
       )}
 
       {chips.map(({ command, label }) => {

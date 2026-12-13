@@ -218,6 +218,15 @@ import {
 } from '../tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { featureLabel } from '@barocss/cad-model/doc';
+import {
+  buildAtomicQuickDrawSolidDoc,
+  canQuickDrawOnSelection,
+  hasClosedQuickDrawShape,
+  launchModelessQuickDraw,
+  mapKeyToQuickDrawTool,
+  type QuickDrawSolidAction,
+  type QuickDrawTool,
+} from '../../sketch/modelessQuickDraw';
 import { curvePatternInputKey, directCommandDocument } from '../directCurveCandidate';
 import { createDocumentReplacement } from '../documentReplacement';
 import { openAccepted } from '../editInPlace';
@@ -1347,6 +1356,100 @@ export function useStudioSessionController() {
     sketchSession.sketchActions.fitActiveSketch();
   }, [sketchSession.sketchActions]);
 
+  // Wave 4 S3 (#186): Modeless On-Plane Ephemeral Sketch state + live 3D extrusion preview + 1-step Undo commit
+  const [quickDrawSession, setQuickDrawSession] = useState<{
+    readonly faceLabel: string;
+    readonly heightMm: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!sketch && quickDrawSession) {
+      setQuickDrawSession(null);
+      setPreviewBodies(null);
+    }
+  }, [sketch, quickDrawSession]);
+  const quickDrawHasClosedProfile = useMemo(
+    () => (quickDrawSession && sketch ? hasClosedQuickDrawShape(sketch) : false),
+    [quickDrawSession, sketch],
+  );
+  const canStartQuickDraw = useMemo(
+    () => workspace === 'Design' && !sketch && !active && !rendering && !drawing && !section && fresh && !busy && canQuickDrawOnSelection(ctx),
+    [workspace, sketch, active, rendering, drawing, section, fresh, busy, ctx],
+  );
+  const startQuickDrawOnFace = useCallback((tool: QuickDrawTool = 'rectangle'): boolean => {
+    if (!canStartQuickDraw) return false;
+    const launched = launchModelessQuickDraw(docNow.current, ctx, tool);
+    if (!launched.ok) {
+      setToast({ title: 'Quick Draw unavailable', hint: launched.reason, detail: '' });
+      return false;
+    }
+    discardFeatureDraft();
+    setEditNode(null);
+    setPreviewBodies(null);
+    // Deliberately keep 3D perspective camera (no forced frameSketch); user can press N to snap normal-to-plane.
+    setSketch(launched.sketch);
+    setQuickDrawSession({ faceLabel: launched.faceLabel, heightMm: 10 });
+    return true;
+  }, [canStartQuickDraw, ctx, discardFeatureDraft, setEditNode, setPreviewBodies, setSketch, setToast]);
+
+  // Live 3D translucent extrusion preview while a closed profile is ready in Modeless Quick Draw
+  useEffect(() => {
+    if (!quickDrawSession || !sketch || !quickDrawHasClosedProfile) return;
+    let cancelled = false;
+    const built = buildAtomicQuickDrawSolidDoc(docNow.current, bodiesRef.current, sketch, {
+      kind: 'extrude',
+      op: sketch.base ? 'join' : 'new',
+      height: quickDrawSession.heightMm,
+    });
+    if (!built.ok) return;
+    const rev = revision.current++;
+    void engine.preview(built.doc, rev).then(reply => {
+      if (cancelled || !reply?.ok) return;
+      setPreviewBodies(reply.bodies);
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [quickDrawSession, sketch, quickDrawHasClosedProfile, engine]);
+
+  const commitQuickDrawSolid = useCallback((action: QuickDrawSolidAction): boolean => {
+    const activeSketch = sketchNowRef.current;
+    if (!activeSketch || !canChangeDocument()) return false;
+    const built = buildAtomicQuickDrawSolidDoc(docNow.current, bodiesRef.current, activeSketch, action);
+    if (!built.ok) {
+      setToast({ title: 'Could not build 3D solid', hint: built.error, detail: '' });
+      return false;
+    }
+    commitRef.current(built.doc);
+    setSketch(null);
+    setQuickDrawSession(null);
+    setPreviewBodies(null);
+    setSelection(emptySel);
+    return true;
+  }, [canChangeDocument, setPreviewBodies, setSelection, setSketch, setToast]);
+
+  const launchQuickDrawDragHandle = useCallback(() => {
+    const extrudeCmd = commands.find(cmd => cmd.id === 'extrude');
+    if (!extrudeCmd) return;
+    setQuickDrawSession(null);
+    setPreviewBodies(null);
+    sketchSession.sketchActions.finishSketch({
+      onFinished: outcome => {
+        if (!outcome.empty && outcome.sketchIndex !== undefined) {
+          setPendingSketchLaunch({
+            cmd: extrudeCmd,
+            empty: false,
+            expectedDoc: outcome.nextDoc,
+            sketchIndex: outcome.sketchIndex,
+          });
+        }
+      },
+    });
+  }, [sketchSession.sketchActions]);
+
+  const cancelQuickDraw = useCallback(() => {
+    setSketch(null);
+    setQuickDrawSession(null);
+    setPreviewBodies(null);
+  }, [setSketch]);
+
   const selectSketchTool = useCallback((tool: SketchTool) => {
     setSketch(s => (s ? switchTool(s, tool) : s));
     if (isTrackableSketchTool(tool)) {
@@ -2298,6 +2401,12 @@ export function useStudioSessionController() {
     },
     cageKey: cageInputActive ? event => cageEd.onKey(event, keymapPreferences.preferences) : undefined,
     skeletonKey: sketch3dInputActive ? event => skel.onKey(event, (readFeature, close) => workspaceModeExit.switchWhenReady(close, { readFeature }), keymapPreferences.preferences) : undefined,
+    quickDrawKey: canStartQuickDraw ? event => {
+      const tool = mapKeyToQuickDrawTool(event.code, event.key);
+      if (!tool) return false;
+      event.preventDefault();
+      return startQuickDrawOnFace(tool);
+    } : undefined,
     placeOnFaceKey: event => placeOnFaceKeyRef.current?.(event) ?? false,
     hiddenUnderCursor: {
       peek: on => viewActionsRef.current.peekFromKeyboard(on),
@@ -4477,6 +4586,18 @@ export function useStudioSessionController() {
       hoverCandidate: hoverTnpCandidate,
       rebindCandidate: rebindTnpCandidate,
       dismiss: dismissTnpReview,
+    },
+    quickDraw: {
+      session: quickDrawSession,
+      canStart: canStartQuickDraw,
+      hasClosedProfile: quickDrawHasClosedProfile,
+      start: startQuickDrawOnFace,
+      setHeight: (heightMm: number) => setQuickDrawSession(prev => (prev ? { ...prev, heightMm } : prev)),
+      selectTool: (tool: QuickDrawTool) => selectSketchTool(tool),
+      lookNormal: lookAtSketchPlane,
+      commitSolid: commitQuickDrawSolid,
+      launchDragHandle: launchQuickDrawDragHandle,
+      cancel: cancelQuickDraw,
     },
     discardDirectCandidateRef, bearingEditScope, ownsEvaluatedSource, nativeVertexReady,
     inspection, viewDisplay, effectiveDisplayMode, displayScopeReason, isolationSelection, isolationReason,
