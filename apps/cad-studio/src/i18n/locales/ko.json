@@ -247,10 +247,10 @@
 
   "sketch.vn.title": "벡터 네트워크",
   "sketch.vn.round": "둥글기",
-  "sketch.vn.bendArc": "원호 굽히기 (⌘)",
-  "sketch.vn.bezier": "베지어 (⌥⌘)",
+  "sketch.vn.bendArc": "원호 굽히기",
+  "sketch.vn.bezier": "베지어",
   "sketch.vn.splitEdge": "변 분할",
-  "sketch.vn.healDel": "점 정리 삭제 (⇧⌫)",
+  "sketch.vn.healDel": "점 정리 삭제",
 
   "sketch.panel.title": "스케치",
   "sketch.panel.onFace": "면 위",
@@ -313,6 +313,11 @@
   "sketch.outline.capFlat": "평면 끝",
   "sketch.outline.joinRound": "둥근 모서리",
   "sketch.outline.joinMiter": "각진 모서리",
+  "sketch.outline.capLabel": "끝 모양",
+  "sketch.outline.joinLabel": "모서리",
+  "sketch.outline.roundShort": "둥근",
+  "sketch.outline.flatShort": "평면",
+  "sketch.outline.miterShort": "각진",
   "sketch.outline.apply": "닫힌 벽면으로 변환",
 
   "sketch.pathEdit.hintDefault": "점 드래그 · 선 더블클릭 점 추가 · ⌘+드래그 곡선 굽히기",

@@ -1,4 +1,4 @@
-import { Kbd as StudioKbd } from '@/components/ui/kbd';
+import { Kbd as StudioKbd, ShortcutKeys as StudioShortcutKeys, type ShortcutKeysProps } from '@/components/ui/kbd';
 import { CAD_ICONS, CadIcon } from './cadIcons';
 import { commandIconName } from './commandIcons';
 import { UI_ICONS } from './uiIcons';
@@ -15,6 +15,10 @@ export function Icon({ name, small, className }: { name: string; small?: boolean
 }
 
 export function Kbd({ children, className }: { children: ReactNode; className?: string }) {
-  const base = 'kbd h-[22px] px-[7px] text-[12px] font-semibold text-foreground bg-[var(--studio-surface-active)] border-[var(--studio-border-strong)]';
+  const base = 'kbd h-[22px] min-w-[22px] px-[7px] font-sans text-[12px] font-semibold text-foreground bg-[var(--studio-surface-active)] border-[var(--studio-border-strong)]';
   return <StudioKbd className={className ? `${base} ${className}` : base}>{children}</StudioKbd>;
+}
+
+export function ShortcutKeys(props: ShortcutKeysProps) {
+  return <StudioShortcutKeys {...props} />;
 }

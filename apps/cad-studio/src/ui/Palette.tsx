@@ -12,7 +12,7 @@ import {
   getModelCommandShortcutLabel,
   type KeymapPreferences,
 } from '../app/commands/keymap';
-import { Icon, Kbd } from './atoms';
+import { Icon, ShortcutKeys } from './atoms';
 
 /** `extra`: the studio's own commands, after the model's (G17's 3D sketch). (G12f: shadcn's Command — cmdk's keyboard
  *  selection — in its Dialog; the list ranked by paletteList, not cmdk's filter. Typing changes only the palette's state.) */
@@ -35,7 +35,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}
       <Command shouldFilter={false} loop onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}>
         <label className="palette-input"><Icon name="search" small /><span className="sr">Search commands</span>
-          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder="Type a command…  hole, chamfer, pattern" /><Kbd>Esc</Kbd></label>
+          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder="Type a command…  hole, chamfer, pattern" /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
           {reason && <div id={reasonId} className="px-2 py-2 text-xs text-muted-foreground" role="status">{reason}</div>}
           {list.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground" role="status">No matching commands.</div>}
@@ -55,7 +55,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                 <span className="pack-pill">{packMeta.shortLabel}</span>
               )}
               {!blocked && !a.ok && <span className="pl-reason">{a.reason}</span>}
-              <span className="grow" />{(() => { const sc = getModelCommandShortcutLabel(c.id, c.shortcut, keymap); return sc ? <Kbd>{sc}</Kbd> : null; })()}
+              <span className="grow" />{(() => { const sc = getModelCommandShortcutLabel(c.id, c.shortcut, keymap); return sc ? <ShortcutKeys keys={sc} /> : null; })()}
             </CommandItem>); })}
         </CommandList>
       </Command>

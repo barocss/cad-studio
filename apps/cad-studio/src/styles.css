@@ -14,7 +14,7 @@ button { font: inherit; color: inherit; }
 .muted { color: var(--muted); }
 .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 .grow { flex-grow: 1; }
-.kbd { display: inline-flex; align-items: center; height: 22px; padding: 0 7px; border-radius: 5px; border: 1px solid var(--studio-border-strong, var(--line)); background: var(--studio-surface-active, var(--ui-secondary)); font: 600 12px var(--mono); color: var(--studio-ink, var(--text)); }
+.kbd { display: inline-flex; align-items: center; justify-content: center; height: 20px; min-width: 20px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--studio-border-strong, var(--line)); background: var(--studio-surface-active, var(--ui-secondary)); font: 500 11.5px/1 var(--sans); color: var(--studio-ink-secondary, var(--text-2)); }
 
 .studio {
   position: relative;

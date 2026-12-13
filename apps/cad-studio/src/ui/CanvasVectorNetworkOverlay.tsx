@@ -101,6 +101,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ShortcutKeys } from '@/components/ui/kbd';
 import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
@@ -1352,7 +1353,7 @@ export function CanvasVectorNetworkOverlay({
   );
 
   const closedShapeIndices = useMemo(() => {
-    const allShapes = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+    const allShapes = getSketchShapes(sketch);
     const indices: number[] = [];
     allShapes.forEach((sh, idx) => {
       if (sh.construction) return;
@@ -1366,7 +1367,7 @@ export function CanvasVectorNetworkOverlay({
       }
     });
     return indices;
-  }, [sketch.done, sketch.shape]);
+  }, [sketch]);
 
   const handleFlatten = useCallback(() => {
     if (closedShapeIndices.length < 2) return;
@@ -3647,7 +3648,7 @@ export function CanvasVectorNetworkOverlay({
               }}
             >
               <span>{isPathEditing ? t('sketch.ctx.exitPath') : t('sketch.ctx.editPath')}</span>
-              <span className="font-mono text-[12px] text-muted-foreground">{isPathEditing ? 'Esc' : 'Enter'}</span>
+              <ShortcutKeys keys={isPathEditing ? 'Esc' : 'Enter'} />
             </Button>
           )}
           <Button
@@ -3660,7 +3661,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleJoinSelection(false); }}
           >
             <span>{t('sketch.ctx.join')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⌘J</span>
+            <ShortcutKeys keys="⌘J" />
           </Button>
           <Button
             type="button"
@@ -3672,7 +3673,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleJoinSelection(true); }}
           >
             <span>{t('sketch.ctx.smoothJoin')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⇧⌘J</span>
+            <ShortcutKeys keys="⇧⌘J" />
           </Button>
           {isPathEditing && network.selectedVertexIds.length > 0 && (
             <Button
@@ -3685,7 +3686,7 @@ export function CanvasVectorNetworkOverlay({
               onClick={() => { setContextMenu(null); handleHealDeleteSelectedVertices(); }}
             >
               <span>{t('sketch.ctx.healDeleteVertex')}</span>
-              <span className="font-mono text-[12px] text-muted-foreground">⇧⌫</span>
+              <ShortcutKeys keys="⇧⌫" />
             </Button>
           )}
           <div className="my-0.5 h-px bg-border/60" />
@@ -3700,7 +3701,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleDuplicateSelected(); }}
           >
             <span>{t('sketch.ctx.duplicate')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⌘D</span>
+            <ShortcutKeys keys="⌘D" />
           </Button>
           <Button
             type="button"
@@ -3713,7 +3714,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleCopySelected(); }}
           >
             <span>{t('sketch.ctx.copy')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⌘C</span>
+            <ShortcutKeys keys="⌘C" />
           </Button>
           <Button
             type="button"
@@ -3726,7 +3727,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handlePasteClipboard(); }}
           >
             <span>{t('sketch.ctx.paste')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⌘V</span>
+            <ShortcutKeys keys="⌘V" />
           </Button>
           <div className="my-0.5 h-px bg-border/60" />
           <Button
@@ -3740,7 +3741,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleFlipSelected('horizontal'); }}
           >
             <span>{t('sketch.ctx.flipH')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⇧H</span>
+            <ShortcutKeys keys="⇧H" />
           </Button>
           <Button
             type="button"
@@ -3753,7 +3754,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleFlipSelected('vertical'); }}
           >
             <span>{t('sketch.ctx.flipV')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⇧V</span>
+            <ShortcutKeys keys="⇧V" />
           </Button>
           <Button
             type="button"
@@ -3766,7 +3767,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleOutlineStrokeSelected(); }}
           >
             <span>{t('sketch.ctx.outlineStroke')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⇧⌘O</span>
+            <ShortcutKeys keys="⇧⌘O" />
           </Button>
           <Button
             type="button"
@@ -3783,7 +3784,7 @@ export function CanvasVectorNetworkOverlay({
             }}
           >
             <span>{t('sketch.ctx.scale')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">K</span>
+            <ShortcutKeys keys="K" />
           </Button>
           <Button
             type="button"
@@ -3796,7 +3797,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleToggleSelectedConstruction(); }}
           >
             <span>{t('sketch.ctx.toggleConstruction')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">X</span>
+            <ShortcutKeys keys="X" />
           </Button>
           <div className="my-0.5 h-px bg-border/60" />
           <Button
@@ -3810,7 +3811,7 @@ export function CanvasVectorNetworkOverlay({
             onClick={() => { setContextMenu(null); handleDeleteSelected(); }}
           >
             <span>{t('sketch.ctx.delete')}</span>
-            <span className="font-mono text-[12px] text-muted-foreground">⌫</span>
+            <ShortcutKeys keys="⌫" />
           </Button>
         </div>
       )}

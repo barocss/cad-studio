@@ -15,6 +15,7 @@ import {
   type SketchState,
   type VectorNetwork as SdkVectorNetwork,
 } from '@barocss/cad-model/sketch';
+import { getSketchShapes } from './sketch2dTransform';
 import {
   applyVertexCornerRadius,
   bendSegmentToCircularArc,
@@ -831,7 +832,7 @@ export function evaluateCanvasPaintBucketHover(
   if (!sketch) {
     return { regions: [], hoveredRegion: null, selectedRegionIds: [], dissolvedWalls: [], hoverReadout: null };
   }
-  const shapes: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+  const shapes: SketchShape[] = [...getSketchShapes(sketch)];
   const regions = collectSketchRegions(shapes);
   const selectedRegionIds = sketch.selectedRegionIds ?? [];
   const dissolvedWalls = computeDissolvedSharedWalls(regions, selectedRegionIds);
@@ -858,7 +859,7 @@ export function clickCanvasPaintBucket(
   worldPt: P2,
   shiftKey = false,
 ): { readonly next: SketchState; readonly result: PaintBucketToggleResult; readonly region: VectorNetworkRegion } | null {
-  const shapes: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+  const shapes: SketchShape[] = [...getSketchShapes(sketch)];
   const regions = collectSketchRegions(shapes);
   const hit = hitTestSketchRegion(regions, worldPt);
   if (!hit) return null;
@@ -1230,7 +1231,7 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
   if (!sketch) return net;
   // Match `getSketchShapes(sketch)` canonical order (`[...done, shape]`) so `sourceShapeIndex`,
   // `preservedShapeIndices`, `SketchLayersPanel`, and `pathEditTarget` stay 1:1 aligned (#126).
-  const shapes: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+  const shapes: SketchShape[] = [...getSketchShapes(sketch)];
   const vertices: VectorNetworkVertex[] = [];
   const segments: VectorNetworkSegment[] = [];
   const preservedShapes: SketchShape[] = [];
