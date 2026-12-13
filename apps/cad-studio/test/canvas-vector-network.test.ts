@@ -14,13 +14,21 @@ import {
   exportVectorNetworkToSketchShapes,
   getPenRubberBandPreview,
   getVisibleTangentHandles,
+  healDeleteVectorNetworkSegment,
   importSketchToVectorNetwork,
   moveVectorNetworkVertex,
   penDragHandleOnPlacedVertex,
   penEndChain,
   penPlaceVertex,
+  unifySketchVectorNetwork,
   vertexDegree,
 } from '../src/sketch/canvasVectorNetwork';
+import {
+  classifySketchInspectorContext,
+  computeSketchTreeAutoCollapseTransition,
+  resolveActiveSketchDockSlot,
+  resolveValidConstraintsForSelection,
+} from '../src/sketch/figmaSketchUi3';
 import {
   applyVertexCornerRadius,
   collectSketchRegions,
@@ -403,5 +411,165 @@ describe('Issue #72 — Canvas-First Figma Vector Network & PR #71 Bug Fixes', (
     assert.equal(quadSrc.includes('fixed top-14'), false, 'QuadViewportOverlay must not overlap SubD Ribbon tab');
     assert.equal(collabSrc.includes('fixed top-12 right-4'), false, 'CollabRoomBar must not overlap Ribbon right utility');
     assert.equal(tabsSrc.includes('fixed bottom-1'), false, 'DocumentTabStrip must not overlap FeatureHistoryBar');
+  });
+
+  it('Issue #93 (Live Bug Fix): Pen (P) 3-click triangle & closed Bézier loop weld cleanly (3 vertices, 0 open ends, 1 Paint Bucket region)', () => {
+    // 1. Straight 3-click Pen triangle
+    let tri = createEmptyCanvasVectorNetwork('pen');
+    tri = penPlaceVertex(tri, [0, 0]).next;
+    tri = penPlaceVertex(tri, [40, 0]).next;
+    tri = penPlaceVertex(tri, [20, 30]).next;
+    const closedTri = penPlaceVertex(tri, [0.4, 0.2], null, {}, 2.5);
+    assert.equal(closedTri.closedLoop, true, 'clicking near v1 must close the loop');
+    assert.equal(closedTri.next.vertices.length, 3, 'welding back to v1 must produce exactly 3 vertices (0 duplicates)');
+    assert.equal(closedTri.next.segments.length, 3);
+
+    const triShapes = exportVectorNetworkToSketchShapes(closedTri.next);
+    assert.equal(triShapes.length, 1);
+    assert.equal(triShapes[0].kind, 'polygon');
+    if (triShapes[0].kind === 'polygon') {
+      assert.equal(triShapes[0].closed, true, 'exported Pen triangle must be closed (0 open ends)');
+      assert.equal(triShapes[0].points.length, 3);
+    }
+    const triSketch = makeSketchState(triShapes);
+    const triRegions = collectSketchRegions(triShapes);
+    assert.equal(triRegions.length, 1, 'closed Pen triangle must yield 1 Paint Bucket region');
+    assert.ok(triRegions[0].area > 500);
+    const triCorners = collectActiveCanvasCornerHandles(triSketch);
+    assert.ok(triCorners && triCorners.handles.length === 3, 'closed Pen triangle must expose 3 corner-radius handles');
+
+    // 2. Closed Cubic Bézier Pen loop
+    let bez = createEmptyCanvasVectorNetwork('pen');
+    bez = penPlaceVertex(bez, [0, 0]).next;
+    const b2 = penPlaceVertex(bez, [50, 0]);
+    bez = penDragHandleOnPlacedVertex(b2.next, b2.placedVertexId, b2.createdSegmentId, [10, 15]);
+    const b3 = penPlaceVertex(bez, [25, 40]);
+    bez = penDragHandleOnPlacedVertex(b3.next, b3.placedVertexId, b3.createdSegmentId, [-15, 0]);
+    const closedBez = penPlaceVertex(bez, [0.2, 0.1], null, {}, 2.5);
+    assert.equal(closedBez.closedLoop, true);
+    assert.equal(closedBez.next.vertices.length, 3, 'closed Bézier loop must weld to 3 vertices');
+    const bezShapes = exportVectorNetworkToSketchShapes(closedBez.next);
+    assert.equal(bezShapes.length, 1);
+    assert.equal(bezShapes[0].kind, 'polygon');
+    if (bezShapes[0].kind === 'polygon') {
+      assert.equal(bezShapes[0].closed, true, 'closed Bézier loop must export as closed contour (0 open ends)');
+    }
+    assert.equal(collectSketchRegions(bezShapes).length, 1, 'closed Bézier loop must yield 1 Paint Bucket region');
+
+    // 3. Open-contour-only Bézier sketch: Top Bar DOF and Right Dock DOF agree cleanly
+    const openBezSketch = makeSketchState([
+      { kind: 'bezier', poles: [[0, 0], [10, 15], [30, 15], [40, 0]] },
+    ]);
+    const openTop = computeRibbonSketchDofSummary(openBezSketch);
+    const openDock = computeSketchDofReport(openBezSketch);
+    assert.ok(openDock && openTop.dof === openDock.dof && openTop.dof > 0);
+  });
+
+  it('Issue #93: Unified Vector Network splits Rect+Circle intersections (preserving exact Circle) and supports Figma Heal-Delete', () => {
+    const sketch = makeSketchState([
+      { kind: 'rectangle', a: [-20, -20], b: [20, 20] },
+      { kind: 'circle', c: [20, 0], r: 12 },
+    ]);
+    const unified = unifySketchVectorNetwork(sketch);
+    assert.ok(unified.splitCount >= 2, `expected Rect right edge to split at exact Circle crossings, got ${unified.splitCount}`);
+    assert.ok(
+      unified.network.preservedShapes?.some(s => s.kind === 'circle'),
+      'exact analytic Circle must be preserved (never tessellated)',
+    );
+
+    // Adjacent 2-cell rectangle sharing interior wall -> Heal-Delete removes interior wall & merges seam vertices
+    const twoCells = makeSketchState([
+      { kind: 'rectangle', a: [0, 0], b: [40, 20] },
+      { kind: 'rectangle', a: [40, 0], b: [80, 20] },
+    ]);
+    const net2 = importSketchToVectorNetwork(twoCells);
+    // Find shared interior vertical wall at x=40 (between (40,0) and (40,20))
+    const sharedWall = net2.segments.find(seg => {
+      const va = net2.vertices.find(v => v.id === seg.startVertexId);
+      const vb = net2.vertices.find(v => v.id === seg.endVertexId);
+      return va && vb && va.x === 40 && vb.x === 40;
+    });
+    assert.ok(sharedWall, 'must detect shared interior wall at x=40');
+    // Remove duplicate overlapping wall segment if two rects both emitted (40,0)-(40,20)
+    const dedupedNet = {
+      ...net2,
+      segments: net2.segments.filter((seg, idx, arr) => {
+        const key = [seg.startVertexId, seg.endVertexId].sort().join(':');
+        return arr.findIndex(o => [o.startVertexId, o.endVertexId].sort().join(':') === key) === idx;
+      }),
+    };
+    const healed = healDeleteVectorNetworkSegment(dedupedNet, sharedWall.id, false);
+    assert.equal(healed.ok, true);
+    if (healed.ok) {
+      assert.equal(healed.healedVertices.length, 2, 'Heal-Delete must heal both collinear seam vertices at x=40');
+      assert.equal(healed.next.vertices.length, 4, 'merged outer rectangle must have cleanly healed 4 corner vertices');
+      assert.equal(healed.next.segments.length, 4);
+    }
+  });
+
+  it('Issue #94: Figma UI3 7-Slot Dock tool exclusivity, Auto-Collapse Tree restore, and Progressive Inspector context switching', () => {
+    // 1. Strictly ONE active dock slot at a time
+    assert.equal(resolveActiveSketchDockSlot('rectangle', null), 'shapes');
+    assert.equal(resolveActiveSketchDockSlot('rectangle', 'pen'), 'pen');
+    assert.equal(resolveActiveSketchDockSlot('rectangle', 'bend'), 'bend');
+    assert.equal(resolveActiveSketchDockSlot('rectangle', 'paint-bucket'), 'paint-bucket');
+    assert.equal(resolveActiveSketchDockSlot('dimension', null), 'dimension');
+    assert.equal(resolveActiveSketchDockSlot('trim', null), 'modify');
+    assert.equal(resolveActiveSketchDockSlot('select', null), 'select');
+
+    // 2. Auto-Collapse Left Model Tree on Sketch Entry & Restore on Exit
+    const enter = computeSketchTreeAutoCollapseTransition({
+      wasSketching: false,
+      isSketching: true,
+      currentBrowserOpen: true,
+      savedBrowserOpen: null,
+    });
+    assert.equal(enter.nextBrowserOpen, false, 'entering Sketch must auto-collapse Left Tree');
+    assert.equal(enter.nextSavedBrowserOpen, true, 'must remember prior open state');
+
+    const exit = computeSketchTreeAutoCollapseTransition({
+      wasSketching: true,
+      isSketching: false,
+      currentBrowserOpen: false,
+      savedBrowserOpen: enter.nextSavedBrowserOpen,
+    });
+    assert.equal(exit.nextBrowserOpen, true, 'exiting Sketch must restore prior Left Tree state');
+    assert.equal(exit.nextSavedBrowserOpen, null);
+
+    // 3. Progressive Disclosure Inspector contexts & valid Floating Constraint Pill filtering
+    const basePoly: Polygon = {
+      kind: 'polygon',
+      points: [[0, 0], [50, 0], [50, 30], [0, 30]],
+      bulges: [0, 0.3, 0, 0],
+      closed: true,
+      pending: false,
+    };
+    const idleSketch = makeSketchState([basePoly]);
+    assert.equal(classifySketchInspectorContext(idleSketch).kind, 'idle');
+    assert.equal(resolveValidConstraintsForSelection(idleSketch).length, 0);
+
+    const vertSketch = { ...idleSketch, picked: [{ kind: 'point' as const, i: 0 }] };
+    assert.equal(classifySketchInspectorContext(vertSketch).kind, 'vertex');
+
+    const lineEdgeSketch = { ...idleSketch, picked: [{ kind: 'edge' as const, i: 0 }] };
+    assert.equal(classifySketchInspectorContext(lineEdgeSketch).kind, 'edge');
+    assert.deepEqual(
+      resolveValidConstraintsForSelection(lineEdgeSketch).map(c => c.id),
+      ['horizontal', 'vertical', 'fix'],
+    );
+
+    const arcEdgeSketch = { ...idleSketch, picked: [{ kind: 'edge' as const, i: 1 }] };
+    assert.deepEqual(
+      resolveValidConstraintsForSelection(arcEdgeSketch).map(c => c.id),
+      ['fix'],
+    );
+
+    const multiLinesSketch = {
+      ...idleSketch,
+      picked: [{ kind: 'edge' as const, i: 0 }, { kind: 'edge' as const, i: 2 }],
+    };
+    assert.equal(classifySketchInspectorContext(multiLinesSketch).kind, 'multi');
+    assert.ok(resolveValidConstraintsForSelection(multiLinesSketch).some(c => c.id === 'parallel'));
+    assert.ok(resolveValidConstraintsForSelection(multiLinesSketch).some(c => c.id === 'perpendicular'));
   });
 });

@@ -1,0 +1,229 @@
+import type { SketchPick, SketchState, SketchTool } from '@barocss/cad-model/sketch';
+import type { CanvasVectorTool } from './canvasVectorNetwork';
+
+/**
+ * Pure state/logic helpers for the Figma UI3 × Shapr3D 2D Sketch Chrome Overhaul (Issue #94):
+ * - 7-Slot Bottom-Center Floating Tool Dock exclusivity
+ * - Auto-Collapse Left Model Tree on Sketch Entry & Restore on Exit
+ * - Progressive Disclosure Right Inspector context classification (`idle` / `vertex` / `edge` / `multi`)
+ * - Cursor-adjacent Floating Constraint Pill valid constraint filtering
+ */
+
+export type SketchDockSlotId =
+  | 'select'
+  | 'pen'
+  | 'shapes'
+  | 'bend'
+  | 'paint-bucket'
+  | 'dimension'
+  | 'modify';
+
+export type SketchInspectorContextKind = 'idle' | 'vertex' | 'edge' | 'multi';
+
+export interface FloatingConstraintAction {
+  readonly id:
+    | 'horizontal'
+    | 'vertical'
+    | 'fix'
+    | 'parallel'
+    | 'perpendicular'
+    | 'equal'
+    | 'tangent'
+    | 'coincident'
+    | 'symmetric'
+    | 'angle'
+    | 'distance';
+  readonly label: string;
+  readonly shortLabel: string;
+  readonly glyph: string;
+  readonly hint: string;
+}
+
+export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
+  Object.freeze({ tool: 'rectangle', label: 'Rectangle', shortcut: 'R' }),
+  Object.freeze({ tool: 'circle', label: 'Circle', shortcut: 'O' }),
+  Object.freeze({ tool: 'arc', label: 'Arc (3-Pt)', shortcut: 'A' }),
+  Object.freeze({ tool: 'carc', label: 'Center Arc' }),
+  Object.freeze({ tool: 'slot', label: 'Slot' }),
+  Object.freeze({ tool: 'polygon', label: 'Polygon / Line', shortcut: 'L' }),
+  Object.freeze({ tool: 'text', label: 'Text' }),
+]);
+
+export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' | 'offset' | 'mirror' | 'construction' | 'clear'; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
+  Object.freeze({ id: 'trim', label: 'Trim', shortcut: 'T' }),
+  Object.freeze({ id: 'extend', label: 'Extend' }),
+  Object.freeze({ id: 'split', label: 'Split' }),
+  Object.freeze({ id: 'fillet', label: 'Fillet / Corner', shortcut: 'F' }),
+  Object.freeze({ id: 'offset', label: 'Offset', shortcut: 'O' }),
+  Object.freeze({ id: 'mirror', label: 'Mirror' }),
+  Object.freeze({ id: 'construction', label: 'Construction', shortcut: 'X' }),
+  Object.freeze({ id: 'clear', label: 'Clear profile' }),
+]);
+
+const SHAPE_TOOL_SET = new Set<SketchTool>([
+  'rectangle',
+  'circle',
+  'arc',
+  'carc',
+  'slot',
+  'polygon',
+  'ellipse',
+  'spline',
+  'bezier',
+  'equation-curve',
+  'text',
+  'band',
+]);
+
+const MODIFY_TOOL_SET = new Set<SketchTool>(['trim', 'extend', 'split']);
+
+/**
+ * Strictly maps the active Sketch tool + Vector Network mode to EXACTLY ONE
+ * of the 7 Figma UI3 Floating Tool Dock slots.
+ */
+export function resolveActiveSketchDockSlot(
+  sketchTool: SketchTool,
+  canvasVectorMode: CanvasVectorTool | null,
+): SketchDockSlotId {
+  if (canvasVectorMode === 'pen') return 'pen';
+  if (canvasVectorMode === 'bend') return 'bend';
+  if (canvasVectorMode === 'paint-bucket') return 'paint-bucket';
+  if (canvasVectorMode === 'select') return 'select';
+  if (sketchTool === 'dimension') return 'dimension';
+  if (MODIFY_TOOL_SET.has(sketchTool)) return 'modify';
+  if (SHAPE_TOOL_SET.has(sketchTool)) return 'shapes';
+  return 'select';
+}
+
+/**
+ * Classify the Right Sketch Inspector into one of 4 progressive-disclosure modes
+ * based on the current sketch selection (`sketch.picked`):
+ * - `idle`: 0 selected -> Regions, 2D Booleans (if >=2 closed regions), collapsed Sketch Settings
+ * - `vertex`: 1 vertex selected -> X/Y, live Corner Radius (R), Tangent Mode
+ * - `edge`: 1 edge selected -> Length/Radius, Geometry, Construction (X), single-edge H/V/Fix
+ * - `multi`: 2+ entities selected -> Cursor-adjacent Floating Constraint Pill
+ */
+export function classifySketchInspectorContext(sketch: SketchState | null): {
+  readonly kind: SketchInspectorContextKind;
+  readonly picked: readonly SketchPick[];
+  readonly vertexIndex: number | null;
+  readonly edgeIndex: number | null;
+} {
+  const picked = sketch?.picked ?? [];
+  if (picked.length === 0) {
+    return { kind: 'idle', picked, vertexIndex: null, edgeIndex: null };
+  }
+  if (picked.length === 1) {
+    const first = picked[0];
+    if (first.kind === 'point') {
+      return { kind: 'vertex', picked, vertexIndex: first.i, edgeIndex: null };
+    }
+    if (first.kind === 'edge') {
+      return { kind: 'edge', picked, vertexIndex: null, edgeIndex: first.i };
+    }
+  }
+  return { kind: 'multi', picked, vertexIndex: null, edgeIndex: null };
+}
+
+const SINGLE_EDGE_CONSTRAINTS: readonly FloatingConstraintAction[] = Object.freeze([
+  Object.freeze({ id: 'horizontal', label: 'Horizontal', shortLabel: 'H', glyph: '―', hint: 'Lock line horizontal' }),
+  Object.freeze({ id: 'vertical', label: 'Vertical', shortLabel: 'V', glyph: '│', hint: 'Lock line vertical' }),
+  Object.freeze({ id: 'fix', label: 'Fix', shortLabel: 'Fix', glyph: '⚓', hint: 'Anchor geometry in place' }),
+]);
+
+const MULTI_EDGE_LINE_CONSTRAINTS: readonly FloatingConstraintAction[] = Object.freeze([
+  Object.freeze({ id: 'parallel', label: 'Parallel', shortLabel: 'Parallel', glyph: '∥', hint: 'Keep selected segments parallel' }),
+  Object.freeze({ id: 'perpendicular', label: 'Perpendicular', shortLabel: 'Perp', glyph: '⊥', hint: 'Lock selected segments at 90°' }),
+  Object.freeze({ id: 'equal', label: 'Equal', shortLabel: 'Equal', glyph: '=', hint: 'Constrain lengths or radii equal' }),
+  Object.freeze({ id: 'angle', label: 'Angle', shortLabel: 'Angle', glyph: '∠', hint: 'Lock angle between segments' }),
+  Object.freeze({ id: 'distance', label: 'Distance', shortLabel: 'Dist', glyph: '↔', hint: 'Lock spacing between entities' }),
+]);
+
+const ARC_OR_CIRCLE_PAIR_CONSTRAINTS: readonly FloatingConstraintAction[] = Object.freeze([
+  Object.freeze({ id: 'tangent', label: 'Tangent', shortLabel: 'Tangent', glyph: '⏣', hint: 'Make curve smooth tangent' }),
+  Object.freeze({ id: 'equal', label: 'Equal Radius', shortLabel: 'Equal', glyph: '=', hint: 'Match radii' }),
+  Object.freeze({ id: 'coincident', label: 'Concentric / Coincident', shortLabel: 'Coinc', glyph: '⊙', hint: 'Share center or endpoint' }),
+  Object.freeze({ id: 'distance', label: 'Distance', shortLabel: 'Dist', glyph: '↔', hint: 'Lock center distance' }),
+]);
+
+const MULTI_POINT_CONSTRAINTS: readonly FloatingConstraintAction[] = Object.freeze([
+  Object.freeze({ id: 'coincident', label: 'Coincident', shortLabel: 'Coinc', glyph: '⊙', hint: 'Merge/lock endpoints together' }),
+  Object.freeze({ id: 'horizontal', label: 'Horizontal Align', shortLabel: 'H', glyph: '―', hint: 'Align points horizontally' }),
+  Object.freeze({ id: 'vertical', label: 'Vertical Align', shortLabel: 'V', glyph: '│', hint: 'Align points vertically' }),
+  Object.freeze({ id: 'symmetric', label: 'Symmetric', shortLabel: 'Sym', glyph: '⫰', hint: 'Mirror symmetrically' }),
+  Object.freeze({ id: 'distance', label: 'Distance', shortLabel: 'Dist', glyph: '↔', hint: 'Lock point-to-point distance' }),
+]);
+
+/**
+ * Filter constraint actions to ONLY those geometrically valid for the active selection
+ * (used by both the Edge Inspector and the Shapr3D-style cursor-adjacent Floating Constraint Pill).
+ */
+export function resolveValidConstraintsForSelection(sketch: SketchState | null): readonly FloatingConstraintAction[] {
+  const ctx = classifySketchInspectorContext(sketch);
+  if (ctx.kind === 'idle' || ctx.kind === 'vertex') return [];
+  if (ctx.kind === 'edge') {
+    const poly = sketch?.shape?.kind === 'polygon' ? sketch.shape : null;
+    const isArc = Boolean(poly && ctx.edgeIndex !== null && Math.abs(poly.bulges?.[ctx.edgeIndex] ?? 0) > 1e-5);
+    if (isArc) {
+      return SINGLE_EDGE_CONSTRAINTS.filter(c => c.id === 'fix');
+    }
+    return SINGLE_EDGE_CONSTRAINTS;
+  }
+
+  const hasCircle = ctx.picked.some(p => p.kind === 'circle');
+  const points = ctx.picked.filter(p => p.kind === 'point');
+  const edges = ctx.picked.filter(p => p.kind === 'edge');
+  const poly = sketch?.shape?.kind === 'polygon' ? sketch.shape : null;
+  const hasArcEdge = Boolean(
+    poly && edges.some(e => Math.abs(poly.bulges?.[e.i] ?? 0) > 1e-5),
+  );
+
+  if (hasCircle || hasArcEdge) {
+    return ARC_OR_CIRCLE_PAIR_CONSTRAINTS;
+  }
+  if (points.length >= 2 && edges.length === 0) {
+    return MULTI_POINT_CONSTRAINTS;
+  }
+  if (edges.length >= 2) {
+    return MULTI_EDGE_LINE_CONSTRAINTS;
+  }
+  // Mixed point + edge
+  return [
+    MULTI_POINT_CONSTRAINTS[0], // Coincident
+    MULTI_POINT_CONSTRAINTS[4], // Distance
+    MULTI_POINT_CONSTRAINTS[3], // Symmetric
+  ];
+}
+
+/**
+ * Pure state transition for Auto-Collapsing the Left Model Tree on Sketch Entry
+ * and restoring the user's previous open/collapsed state on Sketch Exit (#94).
+ */
+export function computeSketchTreeAutoCollapseTransition(input: {
+  readonly wasSketching: boolean;
+  readonly isSketching: boolean;
+  readonly currentBrowserOpen: boolean;
+  readonly savedBrowserOpen: boolean | null;
+}): {
+  readonly nextBrowserOpen: boolean | null;
+  readonly nextSavedBrowserOpen: boolean | null;
+} {
+  if (!input.wasSketching && input.isSketching) {
+    // Entering Sketch Mode: remember prior state and collapse Left Tree to free 260px canvas width
+    return {
+      nextBrowserOpen: false,
+      nextSavedBrowserOpen: input.currentBrowserOpen,
+    };
+  }
+  if (input.wasSketching && !input.isSketching) {
+    // Exiting Sketch Mode: restore previous open/collapsed state
+    return {
+      nextBrowserOpen: input.savedBrowserOpen ?? input.currentBrowserOpen,
+      nextSavedBrowserOpen: null,
+    };
+  }
+  return {
+    nextBrowserOpen: null,
+    nextSavedBrowserOpen: input.savedBrowserOpen,
+  };
+}

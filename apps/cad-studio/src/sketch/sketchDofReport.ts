@@ -295,6 +295,20 @@ export function buildSketchDofReport({
         conflictIds: EMPTY_STRINGS,
       });
     }
+    // Open contours (open polyline / cubic Bézier): return a unified under-constrained DOF report
+    // so Top Bar DOF and Right Dock DOF agree identically even on open paths (#93).
+    if (shape.kind === 'bezier' || (shape.kind === 'polygon' && (!shape.closed || shape.pending))) {
+      const count = shape.kind === 'bezier' ? shape.poles.length : Math.max(1, shape.points.length);
+      const openDof = Math.max(2, count * 2);
+      return Object.freeze({
+        status: 'under-constrained',
+        dof: openDof,
+        redundantCount: 0,
+        summaryLabel: `Under-constrained · ${openDof} DOF`,
+        items: EMPTY_ITEMS,
+        conflictIds: EMPTY_STRINGS,
+      });
+    }
     return null;
   }
 

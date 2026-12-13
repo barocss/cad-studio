@@ -1942,15 +1942,34 @@
   box-sizing: border-box;
 }
 
-/* Camera-projected Vector Network mode bar docked strictly inside .viewport below Sketch Ribbon */
-.studio.ia-3panel .viewport .canvas-vn-mode-bar {
+/* Bottom-Center 7-Slot Figma UI3 Floating Sketch Tool Dock (#94) */
+.studio.ia-3panel .viewport .figma-sketch-dock-wrap {
   position: absolute;
-  top: calc(var(--chrome-top, 132px) + 10px);
+  bottom: 14px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 6;
-  white-space: nowrap;
+  z-index: 8;
+  max-width: calc(100% - 24px);
 }
+
+.studio.ia-3panel.sketching-ui3 .topbar {
+  height: 40px;
+}
+
+.studio.ia-3panel.sketching-ui3 .sketch-tree-peek-btn {
+  padding-inline: 6px;
+  min-width: 26px;
+}
+
+/* Keep bottom-right view controls out of the way of the centered Figma UI3 Floating Sketch Dock */
+.studio.ia-3panel.sketching-ui3 .corner-right {
+  bottom: 62px;
+}
+
+.studio.ia-3panel.sketching-ui3 .corner-left {
+  bottom: 62px;
+}
+
 
 
 

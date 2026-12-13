@@ -32,6 +32,8 @@ export interface StudioTopBarProps {
     active?: StudioWorkspace;
     sketchPlane?: string;
     sketchDof?: RibbonSketchDofSummary | null;
+    treePeekOpen?: boolean;
+    onToggleTreePeek?(): void;
     rendering: boolean;
     drawing: boolean;
     sketchButton: Ref<HTMLButtonElement>;
@@ -80,12 +82,13 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
   const [exportOpen, setExportOpen] = useState(false);
+  const [dofPopoverOpen, setDofPopoverOpen] = useState(false);
   const { sketchPlane, rendering, drawing, focus } = workspace;
   const activeKeymap = useActiveKeymap();
   const lookAtKeyLabel = getShortcutLabel('sketch.lookAt', activeKeymap) || 'N';
   const activeWorkspace: StudioWorkspace = workspace.active ?? (rendering ? 'Render' : drawing ? 'Draw' : 'Design');
   const sketching = sketchPlane !== undefined;
-  const hideModelTools = activeWorkspace === 'Render' || activeWorkspace === 'Draw';
+  const hideModelTools = sketching || activeWorkspace === 'Render' || activeWorkspace === 'Draw';
   const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
 
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
@@ -104,44 +107,86 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         />
       )}
     </div>
-    {health && <DesignHealthPill {...health} />}
-    {mcpLive?.active && <McpLiveBadge {...mcpLive} />}
+    {!sketching && health && <DesignHealthPill {...health} />}
+    {!sketching && mcpLive?.active && <McpLiveBadge {...mcpLive} />}
     <div className="grow" />
-    <div className="mode" role="group" aria-label="Workspace" data-workspace-mode={activeWorkspace}>
-      {STUDIO_WORKSPACES.map(ws => {
-        const isCurrent = activeWorkspace === ws.id;
-        return (
-          <Button
-            key={ws.id}
-            size="sm"
-            variant={isCurrent ? 'default' : 'ghost'}
-            className={isCurrent ? (sketching && ws.id === 'Design' ? 'on sketching' : 'on') : ''}
-            aria-pressed={isCurrent}
-            data-workspace-btn={ws.id}
-            title={ws.tip}
-            onPointerDown={focus.remember}
-            onClick={event => workspace.requestMode(ws.id, event)}
-          >
-            {ws.label}
-          </Button>
-        );
-      })}
-    </div>
+    {!sketching && (
+      <div className="mode" role="group" aria-label="Workspace" data-workspace-mode={activeWorkspace}>
+        {STUDIO_WORKSPACES.map(ws => {
+          const isCurrent = activeWorkspace === ws.id;
+          return (
+            <Button
+              key={ws.id}
+              size="sm"
+              variant={isCurrent ? 'default' : 'ghost'}
+              className={isCurrent ? 'on' : ''}
+              aria-pressed={isCurrent}
+              data-workspace-btn={ws.id}
+              title={ws.tip}
+              onPointerDown={focus.remember}
+              onClick={event => workspace.requestMode(ws.id, event)}
+            >
+              {ws.label}
+            </Button>
+          );
+        })}
+      </div>
+    )}
     {sketching && (
-      <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus>
-        <Icon name="draw" small />
-        <span>Sketch · {sketchPlane}</span>
-        {workspace.sketchDof && (
-          <span
-            className={`sketch-dof-pill sketch-dof-${workspace.sketchDof.tone}`}
-            data-sketch-dof-pill="true"
-            data-sketch-dof-tone={workspace.sketchDof.tone}
-            data-sketch-dof-count={workspace.sketchDof.dof}
-            title={`Sketch solver status: ${workspace.sketchDof.label} (${workspace.sketchDof.entityCount} entities)`}
+      <div className="sketch-focus-pill" role="status" aria-label={`Sketching on ${sketchPlane}`} data-sketch-focus data-figma-sketch-topbar="true">
+        {workspace.onToggleTreePeek && (
+          <Button
+            variant={workspace.treePeekOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            className="sketch-tree-peek-btn"
+            data-sketch-tree-peek="true"
+            aria-label={workspace.treePeekOpen ? 'Hide Model Tree' : 'Peek Model Tree'}
+            aria-pressed={Boolean(workspace.treePeekOpen)}
+            title="Toggle Model Tree navigator"
+            onClick={workspace.onToggleTreePeek}
           >
-            <span className="sketch-dof-dot" aria-hidden="true" />
-            <span>{workspace.sketchDof.label}</span>
-          </span>
+            <span aria-hidden="true" className="text-[13px] leading-none">≡</span>
+          </Button>
+        )}
+        <Icon name="draw" small />
+        <span>← Sketch ({sketchPlane})</span>
+        {workspace.sketchDof && (
+          <div className="relative inline-flex items-center">
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className={`sketch-dof-pill sketch-dof-${workspace.sketchDof.tone}`}
+              data-sketch-dof-pill="true"
+              data-sketch-dof-tone={workspace.sketchDof.tone}
+              data-sketch-dof-count={workspace.sketchDof.dof}
+              aria-expanded={dofPopoverOpen}
+              title={`Sketch solver status: ${workspace.sketchDof.label} (${workspace.sketchDof.entityCount} entities)`}
+              onClick={() => setDofPopoverOpen(o => !o)}
+            >
+              <span className="sketch-dof-dot" aria-hidden="true" />
+              <span>{workspace.sketchDof.label}</span>
+              <span className="ml-0.5 opacity-70" aria-hidden="true">▾</span>
+            </Button>
+            {dofPopoverOpen && (
+              <div
+                className="sketch-dof-popover fixed top-11 left-1/2 z-50 w-64 -translate-x-1/2 rounded-lg border border-border bg-popover/95 p-2.5 text-xs shadow-xl backdrop-blur-md"
+                role="dialog"
+                aria-label="Sketch Solver Status"
+                data-sketch-dof-popover="true"
+              >
+                <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
+                  <span className="font-semibold text-foreground">GCS Sketch Solver</span>
+                  <Button type="button" variant="ghost" size="xs" aria-label="Close solver status" onClick={() => setDofPopoverOpen(false)}>✕</Button>
+                </div>
+                <div className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
+                  <div>Status: <strong className="text-foreground">{workspace.sketchDof.label}</strong></div>
+                  <div>Active entities: <strong className="text-foreground">{workspace.sketchDof.entityCount}</strong></div>
+                  <div>Remaining DOF: <strong className="text-foreground">{workspace.sketchDof.dof}</strong></div>
+                </div>
+              </div>
+            )}
+          </div>
         )}
         {workspace.lookAtSketch && (
           <Button
@@ -155,6 +200,19 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             <Icon name="filter_center_focus" small />Look At <Kbd>{lookAtKeyLabel}</Kbd>
           </Button>
         )}
+        {workspace.finishAndExtrude && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="sketch-quick-extrude"
+            data-sketch-quick-extrude
+            disabled={workspace.finishBlocked || !workspace.closedProfileReady}
+            title={workspace.closedProfileReady ? 'Finish sketch and immediately extrude the closed profile (E)' : 'Close a sketch profile to Extrude (E)'}
+            onClick={workspace.finishAndExtrude}
+          >
+            <Icon name="cad-extrude" small />Extrude <Kbd>E</Kbd>
+          </Button>
+        )}
         <Button
           variant="default"
           size="sm"
@@ -162,7 +220,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           disabled={workspace.finishBlocked}
           onClick={workspace.finishSketch}
         >
-          <Icon name="check" small />Finish <Kbd className="bg-white/20! border-white/35! text-white!">⏎</Kbd>
+          <Icon name="check" small />Finish <Kbd className="bg-white/20! border-white/35! text-white!">⌘⏎</Kbd>
         </Button>
         {(workspace.selectedEdgeCount ?? 0) > 0 && workspace.extrudeSelectedEdges && (
           <>
@@ -189,19 +247,6 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               <Icon name="cad-thin-extrude" small />Edge Thin
             </Button>
           </>
-        )}
-        {workspace.closedProfileReady && workspace.finishAndExtrude && (
-          <Button
-            variant="secondary"
-            size="sm"
-            className="sketch-quick-extrude"
-            data-sketch-quick-extrude
-            disabled={workspace.finishBlocked}
-            title="Finish sketch and immediately extrude the closed profile"
-            onClick={workspace.finishAndExtrude}
-          >
-            <Icon name="cad-extrude" small />Extrude <Kbd>E</Kbd>
-          </Button>
         )}
         {workspace.cancelSketch && (
           <Button variant="ghost" size="sm" className="sketch-exit-btn" onClick={workspace.cancelSketch} aria-label="Exit sketch">

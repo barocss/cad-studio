@@ -29,6 +29,7 @@ import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
 import type { CanvasVectorTool } from './sketch/canvasVectorNetwork';
+import { computeSketchTreeAutoCollapseTransition } from './sketch/figmaSketchUi3';
 import { TooltipLayer } from './ui/Tooltip';
 import './ui/workspace-ia.css';
 import { SceneViewport } from './viewport/SceneViewport';
@@ -97,9 +98,9 @@ function StudioShell() {
     peekHiddenActive, peekHitStore, setPeekHit, hiddenCursorInstances, restoreHiddenTarget, docGhostBodies, bodyOpacities, viewportGhost,
     sectionClip, sectionVertex, viewportSelection, sectionHatchLines, scalarMaps, mapHoverOwner, setMapHover, hoverBodyStore,
     mouldShown, isoclines, proposalOverlay, compareOverlay, editChangeDiff, placeSkip, onSpot, placeOnFace,
-    bodyColors, bodyMaterials, bodyLookKeys, faceColors, hiddenBodies, snapStep, contactStop, crossingBodies, placedSketchSnaps,
+    bodyColors, bodyMaterials, bodyLookKeys, faceColors, hiddenBodies, snapStep, cycleSnapStep, contactStop, crossingBodies, placedSketchSnaps,
     objectSnapKinds, onCursor, showBox, measurementReadouts,
-    ctx, variants, startTool, toolDragStart, toolDragEnd, browserOpen, commit,
+    ctx, variants, startTool, toolDragStart, toolDragEnd, browserOpen, setBrowserOpen, toggleBrowser, commit,
     filletEndpointLocations, changeHudValue, setHudExpressionDraft, changeFillet, removeFilletEdge, locateFilletEdge,
     uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, applyHud, cancel,
     cancelLocalCandidateReview, cancelNativeReview, stepAsk, routeViewDoc, routePhase,
@@ -249,12 +250,34 @@ function StudioShell() {
     sketchSession.sketchActions.clearSketchProfile();
   }, [clearCanvasVnToast, sketchSession.sketchActions]);
 
+  const wasSketchingRef = useRef(Boolean(sketch));
+  const savedBrowserOpenBeforeSketchRef = useRef<boolean | null>(null);
+  useEffect(() => {
+    const isSketching = Boolean(sketch);
+    const transition = computeSketchTreeAutoCollapseTransition({
+      wasSketching: wasSketchingRef.current,
+      isSketching,
+      currentBrowserOpen: browserOpen,
+      savedBrowserOpen: savedBrowserOpenBeforeSketchRef.current,
+    });
+    wasSketchingRef.current = isSketching;
+    savedBrowserOpenBeforeSketchRef.current = transition.nextSavedBrowserOpen;
+    if (transition.nextBrowserOpen !== null && transition.nextBrowserOpen !== browserOpen) {
+      setBrowserOpen(transition.nextBrowserOpen);
+    }
+  }, [sketch, browserOpen, setBrowserOpen]);
+
   const canvasVectorNetworkProps = useMemo(() => ({
     activeMode: canvasVectorMode,
+    snapStep,
     onChangeMode: setCanvasVectorMode,
+    onSelectSketchTool: selectSketchTool,
+    onToggleConstruction: toggleSketchConstruction,
+    onClearProfile: handleClearSketchProfile,
+    onCycleSnapStep: cycleSnapStep,
     onUpdateSketch: setSketch,
     onNotify: notifyCanvasVectorNetwork,
-  }), [canvasVectorMode, notifyCanvasVectorNetwork, setSketch]);
+  }), [canvasVectorMode, cycleSnapStep, handleClearSketchProfile, notifyCanvasVectorNetwork, selectSketchTool, setSketch, snapStep, toggleSketchConstruction]);
 
   const boundsBox = useMemo(() => {
     if (!fresh || !showBox) return null;
@@ -630,7 +653,7 @@ function StudioShell() {
 
   return (
     <div
-      className={'studio ia-3panel has-command-ribbon' + (historyLayout.visible ? ' has-history' : '') + (!sketch ? ' has-doc-tabs' : '') + (historyLayout.row.stacked ? ' history-stacked' : '') + (historyLayout.row.cramped ? ' stage-cramped' : '')}
+      className={'studio ia-3panel has-command-ribbon' + (sketch ? ' sketching-ui3' : '') + (historyLayout.visible ? ' has-history' : '') + (!sketch ? ' has-doc-tabs' : '') + (historyLayout.row.stacked ? ' history-stacked' : '') + (historyLayout.row.cramped ? ' stage-cramped' : '')}
       data-cad-workspace={workspace}
       data-cad-dock-tab={activeDockTab}
       style={{
@@ -638,9 +661,9 @@ function StudioShell() {
         '--strip-w': '0px',
         '--dock-strip-w': dockEdge + 'px',
         '--chat-col-w': '0px',
-        '--topbar-h': '38px',
-        '--ribbon-h': rendering || drawing ? '0px' : sketch ? '94px' : workspace === 'Design' ? '128px' : '48px',
-        '--chrome-top': rendering || drawing ? '38px' : sketch ? '132px' : workspace === 'Design' ? '166px' : '86px',
+        '--topbar-h': sketch ? '40px' : '38px',
+        '--ribbon-h': rendering || drawing || sketch ? '0px' : workspace === 'Design' ? '128px' : '48px',
+        '--chrome-top': rendering || drawing ? '38px' : sketch ? '40px' : workspace === 'Design' ? '166px' : '86px',
         '--rail-w': '0px',
       } as CSSProperties}
     >
@@ -661,6 +684,8 @@ function StudioShell() {
             active: workspace,
             sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
             sketchDof: sketch ? computeRibbonSketchDofSummary(sketch) : null,
+            treePeekOpen: browserOpen,
+            onToggleTreePeek: toggleBrowser,
             rendering,
             drawing,
             sketchButton: sketchModeButton,
@@ -748,7 +773,7 @@ function StudioShell() {
         {viewportElement}
         <TooltipLayer />
         <Profiler id="toolbar" onRender={onBlockRender}>
-          <nav className={'card toolbar command-ribbon' + (sketch ? ' sketch-toolbar' : ' model-toolbar')} aria-label="Tools" hidden={rendering || drawing}>
+          <nav className={'card toolbar command-ribbon' + (sketch ? ' sketch-toolbar' : ' model-toolbar')} aria-label="Tools" hidden={rendering || drawing || !!sketch}>
             <ModelTools
               workspace={workspace}
               sketch={sketch}

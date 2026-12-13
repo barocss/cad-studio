@@ -4,6 +4,7 @@ import {
   createVectorNetwork,
   detectVectorNetworkRegions,
   dragNetworkVertex,
+  healDeleteNetworkVertex,
   incidentNetworkEdges,
   splitNetworkEdge,
   vertexDegree as sdkVertexDegree,
@@ -861,8 +862,9 @@ export function commitCornerRadiusDrag(
 
 /**
  * Hydrate a `CanvasVectorNetwork` from the active `SketchState` (polygons, rectangles, beziers),
- * while preserving non-network native shapes (`circle`, `slot`, `ellipse`, `spline`, `text`, `band`)
- * so round-tripping never drops circles or other exact CAD primitives (#83).
+ * welding coincident vertices (`<= 0.05 mm`) so closed loops and multi-curve junctions never
+ * produce duplicate unmerged vertices, while preserving exact analytic `circle`/`slot`/etc.
+ * shapes on round-trip (#83, #93).
  */
 export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasVectorNetwork {
   let net = createEmptyCanvasVectorNetwork('select');
@@ -872,17 +874,27 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
   const segments: VectorNetworkSegment[] = [];
   const preservedShapes: SketchShape[] = [];
   let counter = 1;
+  const WELD_TOL = 0.05;
+
+  const findOrAddVertex = (x: number, y: number, symmetry: TangentSymmetryMode = 'independent'): string => {
+    const rx = round2(x);
+    const ry = round2(y);
+    for (const v of vertices) {
+      if (Math.hypot(v.x - rx, v.y - ry) <= WELD_TOL) {
+        return v.id;
+      }
+    }
+    const id = `v${counter++}`;
+    vertices.push({ id, x: rx, y: ry, tangentSymmetry: symmetry });
+    return id;
+  };
 
   for (const shape of shapes) {
     if (shape.construction) continue;
     if (shape.kind === 'bezier' && shape.poles.length === 4) {
       const [p0, c1, c2, p3] = shape.poles;
-      const v0Id = `v${counter++}`;
-      const v1Id = `v${counter++}`;
-      vertices.push(
-        { id: v0Id, x: round2(p0[0]), y: round2(p0[1]), tangentSymmetry: 'mirror' },
-        { id: v1Id, x: round2(p3[0]), y: round2(p3[1]), tangentSymmetry: 'mirror' },
-      );
+      const v0Id = findOrAddVertex(p0[0], p0[1], 'mirror');
+      const v1Id = findOrAddVertex(p3[0], p3[1], 'mirror');
       segments.push({
         id: `s${counter++}`,
         startVertexId: v0Id,
@@ -894,25 +906,23 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
     } else if (shape.kind === 'polygon' || shape.kind === 'rectangle') {
       const poly = shape.kind === 'rectangle' ? rectangleToPolygon(shape) : shape;
       if (poly.points.length < 2) continue;
-      const vIds: string[] = [];
-      for (const pt of poly.points) {
-        const id = `v${counter++}`;
-        vIds.push(id);
-        vertices.push({ id, x: round2(pt[0]), y: round2(pt[1]), tangentSymmetry: 'independent' });
-      }
+      const vIds: string[] = poly.points.map(pt => findOrAddVertex(pt[0], pt[1], 'independent'));
       const edgeCount = poly.closed ? poly.points.length : poly.points.length - 1;
       for (let i = 0; i < edgeCount; i++) {
+        const aId = vIds[i];
+        const bId = vIds[(i + 1) % vIds.length];
+        if (aId === bId) continue;
         const bulge = poly.bulges?.[i] ?? 0;
         segments.push({
           id: `s${counter++}`,
-          startVertexId: vIds[i],
-          endVertexId: vIds[(i + 1) % vIds.length],
+          startVertexId: aId,
+          endVertexId: bId,
           kind: Math.abs(bulge) > EPS ? 'arc' : 'line',
           ...(Math.abs(bulge) > EPS ? { bulge } : {}),
         });
       }
     } else {
-      // Preserve Circle, Slot, Ellipse, Spline, Text, Band, Equation curves without loss (#83)
+      // Preserve exact analytic Circle, Slot, Ellipse, Spline, Text, Band, Equation curves (#83, #93)
       preservedShapes.push(shape);
     }
   }
@@ -920,18 +930,429 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
   return net;
 }
 
+function lineSegmentIntersectionT(a: P2, b: P2, c: P2, d: P2): { t: number; u: number; point: P2 } | null {
+  const rX = b[0] - a[0];
+  const rY = b[1] - a[1];
+  const sX = d[0] - c[0];
+  const sY = d[1] - c[1];
+  const denom = rX * sY - rY * sX;
+  if (Math.abs(denom) < 1e-8) return null;
+  const qpX = c[0] - a[0];
+  const qpY = c[1] - a[1];
+  const t = (qpX * sY - qpY * sX) / denom;
+  const u = (qpX * rY - qpY * rX) / denom;
+  if (t <= 0.01 || t >= 0.99 || u <= 0.01 || u >= 0.99) return null;
+  return { t, u, point: [round2(a[0] + t * rX), round2(a[1] + t * rY)] };
+}
+
+function lineCircleIntersectionTs(a: P2, b: P2, center: P2, radius: number): { t: number; point: P2 }[] {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const fx = a[0] - center[0];
+  const fy = a[1] - center[1];
+  const A = dx * dx + dy * dy;
+  if (A < EPS) return [];
+  const B = 2 * (fx * dx + fy * dy);
+  const C = fx * fx + fy * fy - radius * radius;
+  const disc = B * B - 4 * A * C;
+  if (disc <= 1e-8) return [];
+  const sqrtD = Math.sqrt(disc);
+  const out: { t: number; point: P2 }[] = [];
+  for (const t of [(-B - sqrtD) / (2 * A), (-B + sqrtD) / (2 * A)]) {
+    if (t > 0.01 && t < 0.99) {
+      out.push({ t, point: [round2(a[0] + t * dx), round2(a[1] + t * dy)] });
+    }
+  }
+  return out;
+}
+
 /**
- * Export a `CanvasVectorNetwork` back to native `SketchShape[]` (`bezier` + `polygon` chains
- * + any preserved native `circle`/`slot`/etc. shapes) so edits commit cleanly to `SketchState`
- * and extrude directly in 3D.
+ * Unified Parametric Vector Network Graph with real-time implicit intersection splitting (#93):
+ * - Combines `Rect`, `Circle`, `Polygon`, `Arc`, `Slot`, `Bezier`, and `Pen` into ONE graph.
+ * - Preserves exact analytic `Circle` / `Arc` / `Cubic Bézier` definitions (zero polyline tessellation).
+ * - Automatically splits crossing straight segments and segments crossing exact `Circle` boundaries
+ *   at shared vertices via `@barocss/cad-model/sketch` `splitNetworkEdge` so every enclosed cell is
+ *   immediately clickable with Paint Bucket (`B`) and rubber-band draggable.
+ */
+export function unifySketchVectorNetwork(sketch: SketchState | null): {
+  readonly network: CanvasVectorNetwork;
+  readonly splitCount: number;
+  readonly intersectionVertices: readonly P2[];
+} {
+  const base = importSketchToVectorNetwork(sketch);
+  if (base.segments.length === 0) {
+    return { network: base, splitCount: 0, intersectionVertices: [] };
+  }
+
+  let counter = base.nextIdCounter;
+  const vertices: VectorNetworkVertex[] = [...base.vertices];
+  const vertById = new Map(vertices.map(v => [v.id, v]));
+  const WELD_TOL = 0.05;
+
+  const findOrAddVert = (pt: P2): string => {
+    for (const v of vertices) {
+      if (Math.hypot(v.x - pt[0], v.y - pt[1]) <= WELD_TOL) return v.id;
+    }
+    const id = `v${counter++}`;
+    const v: VectorNetworkVertex = { id, x: round2(pt[0]), y: round2(pt[1]), tangentSymmetry: 'independent' };
+    vertices.push(v);
+    vertById.set(id, v);
+    return id;
+  };
+
+  // Collect exact analytic circles from preservedShapes for Line-Circle implicit splitting
+  const analyticCircles = (base.preservedShapes ?? []).filter(
+    (s): s is Extract<SketchShape, { kind: 'circle' }> => s.kind === 'circle' && !s.construction,
+  );
+
+  // Collect split parameters t in (0.01, 0.99) per line segment
+  const splitsBySeg = new Map<string, { t: number; point: P2 }[]>();
+  const recordSplit = (segId: string, t: number, point: P2) => {
+    const list = splitsBySeg.get(segId) ?? [];
+    if (!list.some(item => Math.abs(item.t - t) < 1e-3)) {
+      list.push({ t, point });
+      splitsBySeg.set(segId, list);
+    }
+  };
+
+  // 1. Line-Line intersections
+  for (let i = 0; i < base.segments.length; i++) {
+    const sA = base.segments[i];
+    if (sA.kind !== 'line') continue;
+    const va0 = vertById.get(sA.startVertexId);
+    const va1 = vertById.get(sA.endVertexId);
+    if (!va0 || !va1) continue;
+    for (let j = i + 1; j < base.segments.length; j++) {
+      const sB = base.segments[j];
+      if (sB.kind !== 'line') continue;
+      if (
+        sA.startVertexId === sB.startVertexId ||
+        sA.startVertexId === sB.endVertexId ||
+        sA.endVertexId === sB.startVertexId ||
+        sA.endVertexId === sB.endVertexId
+      ) {
+        continue;
+      }
+      const vb0 = vertById.get(sB.startVertexId);
+      const vb1 = vertById.get(sB.endVertexId);
+      if (!vb0 || !vb1) continue;
+      const hit = lineSegmentIntersectionT([va0.x, va0.y], [va1.x, va1.y], [vb0.x, vb0.y], [vb1.x, vb1.y]);
+      if (hit) {
+        recordSplit(sA.id, hit.t, hit.point);
+        recordSplit(sB.id, hit.u, hit.point);
+      }
+    }
+    // 2. Line-Circle intersections (analytic circle boundary split)
+    for (const circle of analyticCircles) {
+      const hits = lineCircleIntersectionTs([va0.x, va0.y], [va1.x, va1.y], [circle.c[0], circle.c[1]], circle.r);
+      for (const hit of hits) {
+        recordSplit(sA.id, hit.t, hit.point);
+      }
+    }
+  }
+
+  if (splitsBySeg.size === 0) {
+    return { network: base, splitCount: 0, intersectionVertices: [] };
+  }
+
+  const nextSegments: VectorNetworkSegment[] = [];
+  const intersectionVertices: P2[] = [];
+  let splitCount = 0;
+
+  for (const seg of base.segments) {
+    const hits = splitsBySeg.get(seg.id);
+    if (!hits || hits.length === 0) {
+      nextSegments.push(seg);
+      continue;
+    }
+    hits.sort((a, b) => a.t - b.t);
+    let prevVertId = seg.startVertexId;
+    for (const hit of hits) {
+      const jId = findOrAddVert(hit.point);
+      if (!intersectionVertices.some(p => Math.hypot(p[0] - hit.point[0], p[1] - hit.point[1]) <= WELD_TOL)) {
+        intersectionVertices.push(hit.point);
+      }
+      if (jId !== prevVertId) {
+        nextSegments.push({
+          id: `s${counter++}`,
+          startVertexId: prevVertId,
+          endVertexId: jId,
+          kind: 'line',
+        });
+        prevVertId = jId;
+        splitCount += 1;
+      }
+    }
+    if (prevVertId !== seg.endVertexId) {
+      nextSegments.push({
+        id: `s${counter++}`,
+        startVertexId: prevVertId,
+        endVertexId: seg.endVertexId,
+        kind: 'line',
+      });
+    }
+  }
+
+  return {
+    network: {
+      ...base,
+      vertices,
+      segments: nextSegments,
+      nextIdCounter: counter,
+    },
+    splitCount,
+    intersectionVertices,
+  };
+}
+
+/**
+ * Figma-style `Heal-Delete` on a Vector Network segment (#93):
+ * - Default (`forceRawCut: false`): deletes a shared interior wall between two adjacent regions,
+ *   merges the regions seamlessly while preserving the outer boundary, and heals redundant degree-2
+ *   collinear vertices via `@barocss/cad-model/sketch` `healDeleteNetworkVertex`.
+ * - `Shift+Delete` (`forceRawCut: true`): removes only the targeted segment without healing endpoints.
+ */
+export function healDeleteVectorNetworkSegment(
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  forceRawCut = false,
+): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly healedVertices: readonly string[] } | { readonly ok: false; readonly reason: string } {
+  const target = net.segments.find(s => s.id === segmentId);
+  if (!target) return { ok: false, reason: 'Segment not found.' };
+
+  let remainingSegments = net.segments.filter(s => s.id !== segmentId);
+  let remainingVertices = [...net.vertices];
+  const healedVertices: string[] = [];
+
+  if (!forceRawCut) {
+    // Check endpoints: if deleting this shared wall leaves a collinear degree-2 vertex, heal-merge it
+    const endpoints = [target.startVertexId, target.endVertexId];
+    for (const vid of endpoints) {
+      const incident = remainingSegments.filter(s => s.startVertexId === vid || s.endVertexId === vid);
+      if (incident.length === 0) {
+        remainingVertices = remainingVertices.filter(v => v.id !== vid);
+        healedVertices.push(vid);
+        continue;
+      }
+      if (incident.length === 2 && incident[0].kind === 'line' && incident[1].kind === 'line') {
+        const vCenter = remainingVertices.find(v => v.id === vid);
+        const otherA = incident[0].startVertexId === vid ? incident[0].endVertexId : incident[0].startVertexId;
+        const otherB = incident[1].startVertexId === vid ? incident[1].endVertexId : incident[1].startVertexId;
+        const vA = remainingVertices.find(v => v.id === otherA);
+        const vB = remainingVertices.find(v => v.id === otherB);
+        if (vCenter && vA && vB && otherA !== otherB) {
+          const ux = vA.x - vCenter.x;
+          const uy = vA.y - vCenter.y;
+          const vx = vB.x - vCenter.x;
+          const vy = vB.y - vCenter.y;
+          const lenU = Math.hypot(ux, uy);
+          const lenV = Math.hypot(vx, vy);
+          if (lenU > EPS && lenV > EPS) {
+            const cross = Math.abs((ux * vy - uy * vx) / (lenU * lenV));
+            const dot = (ux * vx + uy * vy) / (lenU * lenV);
+            // Collinear opposite directions -> heal-delete the degree-2 seam vertex via SDK
+            if (cross < 0.02 && dot < -0.95) {
+              const healed = healDeleteNetworkVertex(
+                toSdkVectorNetwork({ ...net, vertices: remainingVertices, segments: remainingSegments }),
+                vid,
+              );
+              if (healed.network.vertices.every(v => v.id !== vid)) {
+                remainingSegments = [
+                  ...remainingSegments.filter(s => s.id !== incident[0].id && s.id !== incident[1].id),
+                  {
+                    id: `s${net.nextIdCounter + healedVertices.length + 1}`,
+                    startVertexId: otherA,
+                    endVertexId: otherB,
+                    kind: 'line',
+                  },
+                ];
+                remainingVertices = remainingVertices.filter(v => v.id !== vid);
+                healedVertices.push(vid);
+              }
+            }
+          }
+        }
+      }
+    }
+  } else {
+    // Raw cut: prune completely isolated degree-0 vertices only
+    remainingVertices = remainingVertices.filter(v =>
+      remainingSegments.some(s => s.startVertexId === v.id || s.endVertexId === v.id),
+    );
+  }
+
+  return {
+    ok: true,
+    healedVertices,
+    next: {
+      ...net,
+      vertices: remainingVertices,
+      segments: remainingSegments,
+      selectedSegmentIds: net.selectedSegmentIds.filter(id => id !== segmentId),
+      selectedVertexIds: net.selectedVertexIds.filter(id => remainingVertices.some(v => v.id === id)),
+      nextIdCounter: net.nextIdCounter + healedVertices.length + 2,
+    },
+  };
+}
+
+function sampleCubicBezierInterior(p0: P2, c1: P2, c2: P2, p3: P2, steps = 12): [number, number][] {
+  const out: [number, number][] = [];
+  for (let i = 1; i < steps; i++) {
+    const t = i / steps;
+    const mt = 1 - t;
+    const x = mt * mt * mt * p0[0] + 3 * mt * mt * t * c1[0] + 3 * mt * t * t * c2[0] + t * t * t * p3[0];
+    const y = mt * mt * mt * p0[1] + 3 * mt * mt * t * c1[1] + 3 * mt * t * t * c2[1] + t * t * t * p3[1];
+    out.push([round2(x), round2(y)]);
+  }
+  return out;
+}
+
+/**
+ * Export a `CanvasVectorNetwork` back to native `SketchShape[]` (`polygon` closed loops + open
+ * `bezier`/`polygon` chains + preserved native `circle`/`slot`/etc. shapes) so edits commit
+ * cleanly to `SketchState` with ZERO open ends on closed loops (straight, arc, or cubic-bezier!)
+ * and extrude directly in 3D (#83, #90, #93).
  */
 export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): SketchShape[] {
   const shapes: SketchShape[] = [...(net.preservedShapes ?? [])];
   const vertMap = new Map(net.vertices.map(v => [v.id, v]));
-  const nonBezier = net.segments.filter(s => s.kind !== 'cubic-bezier');
+  const used = new Set<string>();
 
+  type OrientedEdge = {
+    readonly seg: VectorNetworkSegment;
+    readonly fromId: string;
+    readonly toId: string;
+    readonly reversed: boolean;
+  };
+
+  const findNextUnused = (vertexId: string, preferStartId?: string): OrientedEdge | null => {
+    // Prefer closing back to preferStartId if available
+    if (preferStartId) {
+      for (const s of net.segments) {
+        if (used.has(s.id)) continue;
+        if (s.startVertexId === vertexId && s.endVertexId === preferStartId) {
+          return { seg: s, fromId: vertexId, toId: preferStartId, reversed: false };
+        }
+        if (s.endVertexId === vertexId && s.startVertexId === preferStartId) {
+          return { seg: s, fromId: vertexId, toId: preferStartId, reversed: true };
+        }
+      }
+    }
+    for (const s of net.segments) {
+      if (used.has(s.id)) continue;
+      if (s.startVertexId === vertexId) {
+        return { seg: s, fromId: vertexId, toId: s.endVertexId, reversed: false };
+      }
+      if (s.endVertexId === vertexId) {
+        return { seg: s, fromId: vertexId, toId: s.startVertexId, reversed: true };
+      }
+    }
+    return null;
+  };
+
+  // Pass 1: Extract closed cycles (walk undirected graph, supporting Line + Arc + Cubic Bézier loops!)
+  for (const startSeg of net.segments) {
+    if (used.has(startSeg.id)) continue;
+    const vStart = vertMap.get(startSeg.startVertexId);
+    const vEnd = vertMap.get(startSeg.endVertexId);
+    if (!vStart || !vEnd) continue;
+
+    // Try walking a chain starting from startSeg
+    const chain: OrientedEdge[] = [{ seg: startSeg, fromId: startSeg.startVertexId, toId: startSeg.endVertexId, reversed: false }];
+    const localUsed = new Set<string>([startSeg.id]);
+    const originId = startSeg.startVertexId;
+    let headId = startSeg.endVertexId;
+    let closed = false;
+
+    while (chain.length < net.segments.length + 1) {
+      if (headId === originId && chain.length >= 2) {
+        closed = true;
+        break;
+      }
+      let next: OrientedEdge | null = null;
+      // Prefer closing back to originId once we have >= 2 edges
+      if (chain.length >= 2) {
+        for (const s of net.segments) {
+          if (used.has(s.id) || localUsed.has(s.id)) continue;
+          if (s.startVertexId === headId && s.endVertexId === originId) {
+            next = { seg: s, fromId: headId, toId: originId, reversed: false };
+            break;
+          }
+          if (s.endVertexId === headId && s.startVertexId === originId) {
+            next = { seg: s, fromId: headId, toId: originId, reversed: true };
+            break;
+          }
+        }
+      }
+      if (!next) {
+        for (const s of net.segments) {
+          if (used.has(s.id) || localUsed.has(s.id)) continue;
+          if (s.startVertexId === headId) {
+            next = { seg: s, fromId: headId, toId: s.endVertexId, reversed: false };
+            break;
+          }
+          if (s.endVertexId === headId) {
+            next = { seg: s, fromId: headId, toId: s.startVertexId, reversed: true };
+            break;
+          }
+        }
+      }
+      if (!next) break;
+      localUsed.add(next.seg.id);
+      chain.push(next);
+      headId = next.toId;
+    }
+
+    if (closed) {
+      for (const item of chain) used.add(item.seg.id);
+      const pts: [number, number][] = [];
+      const bulges: number[] = [];
+      for (const item of chain) {
+        const va = vertMap.get(item.fromId);
+        const vb = vertMap.get(item.toId);
+        if (!va || !vb) continue;
+        pts.push([va.x, va.y]);
+        if (item.seg.kind === 'cubic-bezier') {
+          const rawStart = item.seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
+          const rawEnd = item.seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
+          const ts = item.reversed ? rawEnd : rawStart;
+          const te = item.reversed ? rawStart : rawEnd;
+          const interior = sampleCubicBezierInterior(
+            [va.x, va.y],
+            [va.x + ts[0], va.y + ts[1]],
+            [vb.x + te[0], vb.y + te[1]],
+            [vb.x, vb.y],
+            12,
+          );
+          bulges.push(0);
+          for (const samplePt of interior) {
+            pts.push(samplePt);
+            bulges.push(0);
+          }
+        } else if (item.seg.kind === 'arc') {
+          const b = item.seg.bulge ?? 0;
+          bulges.push(item.reversed ? -b : b);
+        } else {
+          bulges.push(0);
+        }
+      }
+      if (pts.length >= 3) {
+        const hasBulge = bulges.some(b => Math.abs(b) > EPS);
+        shapes.push({
+          kind: 'polygon',
+          points: pts,
+          ...(hasBulge ? { bulges } : {}),
+          closed: true,
+          pending: false,
+        });
+      }
+    }
+  }
+
+  // Pass 2: Export remaining open cubic-bezier segments as native `bezier` shapes
   for (const seg of net.segments) {
-    if (seg.kind !== 'cubic-bezier') continue;
+    if (used.has(seg.id) || seg.kind !== 'cubic-bezier') continue;
+    used.add(seg.id);
     const va = vertMap.get(seg.startVertexId);
     const vb = vertMap.get(seg.endVertexId);
     if (!va || !vb) continue;
@@ -948,9 +1369,8 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     });
   }
 
-  // Chain contiguous line/arc segments into open or closed Polygon shapes
-  const used = new Set<string>();
-  for (const startSeg of nonBezier) {
+  // Pass 3: Chain remaining open line/arc segments into open Polygons
+  for (const startSeg of net.segments) {
     if (used.has(startSeg.id)) continue;
     used.add(startSeg.id);
     const vStart = vertMap.get(startSeg.startVertexId);
@@ -959,30 +1379,25 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
     const pts: [number, number][] = [[vStart.x, vStart.y], [vEnd.x, vEnd.y]];
     const bulges: number[] = [startSeg.kind === 'arc' ? (startSeg.bulge ?? 0) : 0];
     let headId = startSeg.endVertexId;
-    const originId = startSeg.startVertexId;
-    let closed = false;
 
     while (true) {
-      const nextSeg = nonBezier.find(s => !used.has(s.id) && s.startVertexId === headId);
-      if (!nextSeg) break;
-      used.add(nextSeg.id);
-      bulges.push(nextSeg.kind === 'arc' ? (nextSeg.bulge ?? 0) : 0);
-      if (nextSeg.endVertexId === originId) {
-        closed = true;
-        break;
-      }
-      const vNext = vertMap.get(nextSeg.endVertexId);
+      const next = findNextUnused(headId);
+      if (!next || next.seg.kind === 'cubic-bezier') break;
+      used.add(next.seg.id);
+      const b = next.seg.kind === 'arc' ? (next.seg.bulge ?? 0) : 0;
+      bulges.push(next.reversed ? -b : b);
+      const vNext = vertMap.get(next.toId);
       if (!vNext) break;
       pts.push([vNext.x, vNext.y]);
-      headId = nextSeg.endVertexId;
+      headId = next.toId;
     }
 
     const hasBulge = bulges.some(b => Math.abs(b) > EPS);
     shapes.push({
       kind: 'polygon',
       points: pts,
-      ...(hasBulge ? { bulges: closed ? bulges : [...bulges, 0] } : {}),
-      closed,
+      ...(hasBulge ? { bulges: [...bulges, 0] } : {}),
+      closed: false,
       pending: false,
     });
   }
