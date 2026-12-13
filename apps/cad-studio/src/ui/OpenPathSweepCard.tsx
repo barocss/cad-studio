@@ -56,6 +56,7 @@ export interface OpenPathSweepCardProps {
   readonly onEditPathSketch?: () => void;
   readonly onEditSectionSketch?: () => void;
   readonly onDetachPath?: () => void;
+  readonly onLiftTo3DPath?: () => void;
 }
 
 /**
@@ -75,6 +76,7 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   onEditPathSketch,
   onEditSectionSketch,
   onDetachPath,
+  onLiftTo3DPath,
 }: OpenPathSweepCardProps) {
   const t = useStudioT();
   const [profileKind, setProfileKind] = useState<OpenPathProfileKind>(
@@ -224,12 +226,15 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     }
   };
 
-  const isLinkedSketch = initialMeta != null && initialMeta.pathSketch !== null;
+  const is3DPath = initialMeta != null && initialMeta.pathSkeleton !== null && initialMeta.pathSkeleton !== undefined;
+  const isLinkedSketch = !is3DPath && initialMeta != null && initialMeta.pathSketch !== null;
   const badgeText =
     mode === 'live-edit' && initialMeta
-      ? isLinkedSketch
-        ? t('sketch.sweepBridge.badgeLinked')
-        : t('sketch.sweepBridge.badgeEmbedded')
+      ? is3DPath
+        ? t('sketch.sweepBridge.badge3dPath')
+        : isLinkedSketch
+          ? t('sketch.sweepBridge.badgeLinked')
+          : t('sketch.sweepBridge.badgeEmbedded')
       : t('sketch.sweepBridge.badge');
 
   return (
@@ -243,7 +248,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
           <PipeSweepIcon />
           <span>{mode === 'live-edit' || initialMeta ? t('sketch.sweepBridge.liveTitle') : t('sketch.sweepBridge.title')}</span>
         </span>
-        <Badge variant="secondary" className="text-[11px]" data-open-path-sweep-ownership={isLinkedSketch ? 'linked' : 'embedded'}>
+        <Badge
+          variant="secondary"
+          className="text-[11px]"
+          data-open-path-sweep-ownership={is3DPath ? 'skeleton-3d' : isLinkedSketch ? 'linked' : 'embedded'}
+        >
           {badgeText}
         </Badge>
       </div>
@@ -551,6 +560,19 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
               </Button>
             )}
           </div>
+        )}
+
+        {mode === 'live-edit' && !is3DPath && onLiftTo3DPath && (
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="h-[28px] w-full rounded-md text-[12px] font-medium"
+            data-open-path-sweep-lift-3d="true"
+            onClick={onLiftTo3DPath}
+          >
+            {t('sketch.sweepBridge.liftTo3d')}
+          </Button>
         )}
 
         {mode === 'live-edit' && isLinkedSketch && onDetachPath && (

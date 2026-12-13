@@ -1,0 +1,292 @@
+import { memo, useEffect, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ShortcutKeys } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { SkeletonEditor, SkeletonMode } from '../skeleton/useSkeletonEditor';
+import type { WorkPlane } from '../skeleton/skeletonTool';
+
+const ACTIVE_PILL =
+  'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
+const IDLE_PILL =
+  'border border-transparent bg-transparent text-muted-foreground hover:bg-secondary/70 hover:text-foreground font-medium';
+
+function SelectIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M5 3.5L15 10.2L10.3 11.4L8.4 16L5 3.5Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function Pen3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M4 15.5L8.5 6.5L15.5 4.5L13.5 11.5L4 15.5Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+      <circle cx="10.2" cy="9.8" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Bend3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M4 14.5C6 5.5 14 5.5 16 14.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="4" cy="14.5" r="1.8" fill="currentColor" />
+      <circle cx="16" cy="14.5" r="1.8" fill="currentColor" />
+      <circle cx="10" cy="7.5" r="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function Fillet3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M4.5 15.5V10.5C4.5 7.2 7.2 4.5 10.5 4.5H15.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <path d="M4.5 7.5V4.5H7.5" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" opacity="0.55" />
+    </svg>
+  );
+}
+
+function Pipe3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <circle cx="5.2" cy="14.2" r="2.7" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M5.2 14.2C8.5 14.2 8.5 5.8 14.8 5.8" stroke="currentColor" strokeWidth="3.4" strokeOpacity="0.28" strokeLinecap="round" />
+      <path d="M5.2 14.2C8.5 14.2 8.5 5.8 14.8 5.8" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+const PLANES: readonly WorkPlane[] = Object.freeze(['xy', 'xz', 'yz']);
+
+/**
+ * Code-split (`React.lazy`) 3D Sketch Floating Tool Dock (#144):
+ * Bottom-center ergonomic floating toolbar matching 2D `SketchToolDock` polish
+ * (12–13px+ typography, `<ShortcutKeys>`, shadcn `<Button>`/`<Input>`, 100% EN/KO i18n).
+ */
+export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
+  editor,
+}: {
+  readonly editor: SkeletonEditor;
+}) {
+  const t = useStudioT();
+  const s = editor.session;
+  const [filletDraft, setFilletDraft] = useState(String(editor.filletRadiusMm));
+  useEffect(() => {
+    setFilletDraft(String(editor.filletRadiusMm));
+  }, [editor.filletRadiusMm]);
+  if (!s) return null;
+
+  const modes: readonly {
+    readonly id: SkeletonMode;
+    readonly label: string;
+    readonly shortcut: string;
+    readonly icon: React.ReactNode;
+  }[] = [
+    { id: 'select', label: t('sketch3d.tool.select'), shortcut: 'V', icon: <SelectIcon /> },
+    { id: 'draw', label: t('sketch3d.tool.pen'), shortcut: 'P', icon: <Pen3DIcon /> },
+    { id: 'bend', label: t('sketch3d.tool.bend'), shortcut: 'B', icon: <Bend3DIcon /> },
+    { id: 'fillet', label: t('sketch3d.tool.fillet'), shortcut: 'F', icon: <Fillet3DIcon /> },
+  ];
+
+  const hintKey =
+    editor.mode === 'draw'
+      ? 'sketch3d.hint.draw'
+      : editor.mode === 'bend'
+        ? 'sketch3d.hint.bend'
+        : editor.mode === 'fillet'
+          ? 'sketch3d.hint.fillet'
+          : 'sketch3d.hint.select';
+
+  const nextPlane = (): WorkPlane =>
+    editor.plane === 'xy' ? 'xz' : editor.plane === 'xz' ? 'yz' : 'xy';
+
+  const commitFilletRadius = (raw: string) => {
+    setFilletDraft(raw);
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0.1) {
+      editor.setFilletRadiusMm(Math.round(parsed * 100) / 100);
+    }
+  };
+
+  const d = editor.diagnosis;
+  const solve = d && !('error' in d) ? d.solve : null;
+  const canApply = !editor.invalidConstraintInput && solve?.status !== 'conflict' && !(d && 'error' in d);
+  const canSweep = canApply && s.draft.segments.length > 0;
+
+  return (
+    <div
+      className="pointer-events-none fixed inset-x-0 bottom-[62px] z-[18] flex flex-col items-center gap-1.5 px-3"
+      data-skeleton-floating-dock="true"
+    >
+      <div
+        className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-xl border border-border/80 bg-card/95 px-2 py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        role="toolbar"
+        aria-label={t('sketch3d.title')}
+      >
+        <div className="flex items-center gap-0.5" role="group" aria-label="3D Sketch Tools">
+          {modes.map(item => {
+            const active = editor.mode === item.id;
+            return (
+              <Button
+                key={item.id}
+                type="button"
+                variant="ghost"
+                size="sm"
+                aria-pressed={active}
+                data-sketch3d-tool={item.id}
+                className={`h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                onClick={() => editor.setMode(item.id)}
+              >
+                {item.icon}
+                <span>{item.label}</span>
+                <ShortcutKeys keys={item.shortcut} className="ml-0.5 opacity-80" />
+              </Button>
+            );
+          })}
+        </div>
+
+        <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
+
+        {/* Workplane (Tab cycles XY / XZ / YZ) */}
+        <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('sketch3d.workplane')}>
+          {PLANES.map(pl => {
+            const active = editor.plane === pl;
+            return (
+              <Button
+                key={pl}
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-pressed={active}
+                data-sketch3d-plane={pl}
+                className={`h-7 rounded-md px-2 text-[12px] uppercase ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                onClick={() => editor.setPlane(pl)}
+              >
+                {pl}
+              </Button>
+            );
+          })}
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="h-7 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            title={`${t('sketch3d.workplane')} (Tab)`}
+            onClick={() => editor.setPlane(nextPlane())}
+          >
+            <ShortcutKeys keys="Tab" />
+          </Button>
+        </div>
+
+        {/* Axis lock (X / Y / Z) */}
+        <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="group" aria-label={t('sketch3d.axis')}>
+          {(['x', 'y', 'z'] as const).map(ax => {
+            const active = editor.axis === ax;
+            return (
+              <Button
+                key={ax}
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-pressed={active}
+                data-sketch3d-axis={ax}
+                className={`h-7 w-7 rounded-md p-0 text-[12px] font-semibold uppercase ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                onClick={() => editor.setAxis(active ? null : ax)}
+              >
+                {ax}
+              </Button>
+            );
+          })}
+        </div>
+
+        {/* Contextual Bend target toggle */}
+        {editor.mode === 'bend' && (
+          <>
+            <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
+            <div className="flex items-center gap-0.5 rounded-lg border border-border/70 bg-background/70 p-0.5" role="radiogroup" aria-label={t('sketch3d.tool.bend')}>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                role="radio"
+                aria-checked={editor.bendKind === 'arc'}
+                data-sketch3d-bend-kind="arc"
+                className={`h-7 rounded-md px-2 text-[12px] ${editor.bendKind === 'arc' ? ACTIVE_PILL : IDLE_PILL}`}
+                onClick={() => editor.setBendKind('arc')}
+              >
+                {t('sketch3d.bendMode.arc')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                role="radio"
+                aria-checked={editor.bendKind === 'cubic-bezier'}
+                data-sketch3d-bend-kind="cubic-bezier"
+                className={`h-7 rounded-md px-2 text-[12px] ${editor.bendKind === 'cubic-bezier' ? ACTIVE_PILL : IDLE_PILL}`}
+                onClick={() => editor.setBendKind('cubic-bezier')}
+              >
+                {t('sketch3d.bendMode.bezier')}
+              </Button>
+            </div>
+          </>
+        )}
+
+        {/* Contextual 3D Corner Fillet radius input */}
+        {editor.mode === 'fillet' && (
+          <>
+            <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
+            <label className="flex h-8 items-center gap-1.5 rounded-lg border border-border/70 bg-background/80 px-2 text-[12px]">
+              <span className="text-muted-foreground">{t('sketch3d.filletRadius')}</span>
+              <Input
+                type="text"
+                inputMode="decimal"
+                aria-label={t('sketch3d.filletRadius')}
+                data-sketch3d-fillet-radius="true"
+                value={filletDraft}
+                className="h-6 w-12 border-0 bg-transparent px-0 text-right font-mono text-[12.5px] shadow-none focus-visible:ring-0"
+                onChange={e => commitFilletRadius(e.target.value)}
+                onKeyDown={e => e.stopPropagation()}
+              />
+              <span className="text-[11px] text-muted-foreground">mm</span>
+            </label>
+          </>
+        )}
+
+        <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
+
+        {/* 1-Click Pipe & Finish */}
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={!canSweep}
+          data-sketch3d-create-pipe="true"
+          className="h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium"
+          onClick={() => editor.finishAsSweep({ profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
+        >
+          <Pipe3DIcon />
+          <span>{t('sketch3d.sweepPipe')}</span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          disabled={!canApply}
+          data-sketch3d-finish="true"
+          className="h-8 rounded-lg px-3 text-[12.5px] font-semibold"
+          onClick={editor.apply}
+        >
+          {t('sketch3d.finish')}
+        </Button>
+      </div>
+
+      <div className="pointer-events-none rounded-full border border-border/60 bg-background/85 px-3 py-1 text-[12px] text-muted-foreground shadow-sm backdrop-blur-sm">
+        {t(hintKey)}
+      </div>
+    </div>
+  );
+});

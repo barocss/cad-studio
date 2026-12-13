@@ -104,6 +104,7 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
+const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -1451,6 +1452,11 @@ export function StudioStageOverlays({
             onDeletePin={handleDeleteReviewPin}
             onJumpToPinCamera={onJumpToPinCamera}
           />
+        </Suspense>
+      )}
+      {skel.session && (
+        <Suspense fallback={null}>
+          <SkeletonFloatingDock editor={skel} />
         </Suspense>
       )}
       <StudioNoticeStack
