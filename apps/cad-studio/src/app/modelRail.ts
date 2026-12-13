@@ -14,6 +14,8 @@ const hole = findCmd('hole');
 const fillet = findCmd('fillet');
 const chamfer = findCmd('chamfer');
 const offsetFace = findCmd('offset-face');
+const deleteFace = commands.find(command => command.id === 'delete-face');
+const splitBody = commands.find(command => command.id === 'split');
 const shell = findCmd('shell');
 const mirror = findCmd('mirror');
 const move = findCmd('move');
@@ -160,6 +162,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
       if (b0?.mesh.faces[faces[0].face]?.kind === 'plane' && b0?.mesh.faces[faces[1].face]?.kind === 'plane') {
         pushIfAvailable(midplane, 'Midplane');
       }
+      pushIfAvailable(deleteFace, 'Delete Face');
     }
     pushIfAvailable(loft, 'Loft');
     if (chips.length) return chips;
@@ -172,7 +175,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
   }
   const pickedBodies = selectedBodies(ctx.selection);
 
-  // Single face selected -> Extrude, Revolve, Offset Face, Shell, Hole, Sketch on Face (+ Tangent plane on curved faces)
+  // Single face selected -> Extrude, Revolve, Offset Face, Shell, Hole, Sketch on Face, Delete Face (Heal), Split by Face (#175)
   if (!edges.length && !bodies.length && faces.length === 1) {
     const face = faces[0];
     const body = ctx.bodies[face.body];
@@ -184,6 +187,8 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     pushIfAvailable(shell, 'Shell');
     pushIfAvailable(hole, 'Hole');
     pushIfAvailable(sketch, 'Sketch on Face');
+    pushIfAvailable(deleteFace, 'Delete Face');
+    if (mf.kind === 'plane') pushIfAvailable(splitBody, 'Split by Face');
     if (mf.kind === 'curved') pushIfAvailable(tangentPlane, 'Tangent plane');
     return chips;
   }
@@ -244,7 +249,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
 }
 
 const SKETCH_PRIORITY_IDS: readonly string[] = ['extrude', 'revolve', 'loft', 'sweep-curve'];
-const FACE_PRIORITY_IDS: readonly string[] = ['sketch', 'extrude', 'revolve', 'hole', 'shell', 'offset-face', 'offset-plane', 'draft', 'tangent-plane'];
+const FACE_PRIORITY_IDS: readonly string[] = ['sketch', 'extrude', 'revolve', 'hole', 'shell', 'offset-face', 'delete-face', 'split', 'offset-plane', 'draft', 'tangent-plane'];
 const EDGE_PRIORITY_IDS: readonly string[] = ['fillet', 'chamfer', 'ruled-surface', 'plane-along-path'];
 const TWO_BODY_PRIORITY_IDS: readonly string[] = ['union', 'difference', 'intersect', 'align', 'interference'];
 const ONE_BODY_PRIORITY_IDS: readonly string[] = ['move', 'mirror', 'linear-pattern', 'circular-pattern', 'shell', 'rotate', 'scale'];
