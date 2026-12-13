@@ -1,4 +1,5 @@
 import { commands, type Command } from '@barocss/cad-model/app';
+import { resolveStudioCommand } from './directFaceRevolve';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
@@ -553,7 +554,7 @@ const STUDIO_EXTRA_COMMANDS: readonly Command[] = [
 ];
 
 const COMMAND_BY_ID = new Map<string, Command>([
-  ...commands.map(c => [c.id, c] as const),
+  ...commands.map(c => [c.id, resolveStudioCommand(c)] as const),
   ...STUDIO_EXTRA_COMMANDS.map(c => [c.id, c] as const),
 ]);
 

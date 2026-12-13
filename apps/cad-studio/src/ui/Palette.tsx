@@ -1,4 +1,5 @@
 import { filletPaletteRows, filletType, FILLET_TYPES } from '../app/filletFamily';
+import { withStudioCommands } from '../app/directFaceRevolve';
 import { DOMAIN_PACKS, domainPackForCommand, type DomainPackId } from '../app/workspaceIa';
 import { commandIconName } from './commandIcons';
 import { useId, useMemo, useRef, useState } from 'react';
@@ -26,7 +27,10 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
   const [q, setQ] = useState('');
   const input = useRef<HTMLInputElement>(null), reasonId = useId();
   const reason = paletteExecutionReason(execution);
-  const all = useMemo(() => extra?.length ? [...commands, ...extra] : commands, [extra]);
+  const all = useMemo(() => {
+    const base = withStudioCommands(commands);
+    return extra?.length ? [...base, ...extra] : base;
+  }, [extra]);
   const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch), q, ctx), [q, ctx, all, autoFinishSketch]);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="card palette top-[18vh] translate-y-0" overlayClassName="palette-backdrop bg-black/25"

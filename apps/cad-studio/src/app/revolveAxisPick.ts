@@ -21,7 +21,8 @@ const edgeFaces = (mesh: DisplayMesh, edge: DisplayEdge) => edge.faces.map(i => 
 function joinSource(active: Active, shown: BodyResult): BodyRef | undefined {
   if (active.cmd.id !== 'revolve' || active.values.op !== 'join' || shown.ref?.side !== 'solid') return;
   const candidate = active.cmd.build?.(active.ctx, active.values);
-  if (!candidate || candidate.nodes.length !== active.ctx.doc.nodes.length + 2) return;
+  const delta = candidate ? candidate.nodes.length - active.ctx.doc.nodes.length : 0;
+  if (!candidate || (delta !== 2 && delta !== 3)) return;
   const index = candidate.nodes.length - 1, union = candidate.nodes[index];
   if (union.kind === 'union' && union.right.node === index - 1 && union.right.side === 'solid'
     && candidate.nodes[index - 1].kind === 'revolve' && union.left.node < active.ctx.doc.nodes.length

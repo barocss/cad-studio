@@ -1,8 +1,9 @@
 import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { FILLET_LAUNCHER } from './filletFamily';
+import { resolveStudioCommand } from './directFaceRevolve';
 import { isStudioCommandQualified } from './studioCapabilityGate';
 
-const findCmd = (id: string) => commands.find(command => command.id === id)!;
+const findCmd = (id: string) => resolveStudioCommand(commands.find(command => command.id === id)!);
 
 const sketch = findCmd('sketch');
 const extrude = findCmd('extrude');
@@ -173,6 +174,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
     if (!body || !mf) return EMPTY_CHIPS;
     pushIfAvailable(sketch, 'Sketch on Face');
     pushIfAvailable(extrude, 'Extrude');
+    if (mf.kind === 'plane') pushIfAvailable(revolve, 'Revolve');
     pushIfAvailable(hole, 'Hole');
     pushIfAvailable(shell, 'Shell');
     pushIfAvailable(offsetFace, 'Offset Face');
@@ -241,7 +243,7 @@ export function contextualActionChips(ctx: Ctx, current: boolean): ContextualAct
 }
 
 const SKETCH_PRIORITY_IDS: readonly string[] = ['extrude', 'revolve', 'loft', 'sweep-curve'];
-const FACE_PRIORITY_IDS: readonly string[] = ['sketch', 'extrude', 'hole', 'shell', 'offset-face', 'offset-plane', 'draft', 'tangent-plane'];
+const FACE_PRIORITY_IDS: readonly string[] = ['sketch', 'extrude', 'revolve', 'hole', 'shell', 'offset-face', 'offset-plane', 'draft', 'tangent-plane'];
 const EDGE_PRIORITY_IDS: readonly string[] = ['fillet', 'chamfer', 'ruled-surface', 'plane-along-path'];
 const TWO_BODY_PRIORITY_IDS: readonly string[] = ['union', 'difference', 'intersect', 'align', 'interference'];
 const ONE_BODY_PRIORITY_IDS: readonly string[] = ['move', 'mirror', 'linear-pattern', 'circular-pattern', 'shell', 'rotate', 'scale'];
