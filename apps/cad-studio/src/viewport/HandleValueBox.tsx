@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import type { VisibleBox } from './GizmoMarks';
 
-// Shapr3D / Plasticity-class cursor-anchored inline gizmo dimension input:
-// Appears beside the active 3D handle during drag and immediately after click/release so users can type
-// an exact dimension (e.g. `12.5` + Enter) without moving their eyes to the HUD; Esc cancels cleanly.
+// Cursor-anchored inline gizmo dimension input:
+// Hidden while actively dragging (live drag readout pill near the arrow already shows the value; #160)
+// and parked cleanly beside the handle on click/release so users can type an exact dimension
+// (e.g. `12.5` + Enter) without moving their eyes to the HUD; Esc cancels cleanly.
 
 interface Props {
   label: string; value: number; unit: string;
@@ -114,19 +115,10 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
     inputRef.current?.select();
   }, [autoFocus, dragging]);
 
-  // Allow typing digits directly mid-drag (Plasticity / Shapr3D workflow) to focus and seed the inline box.
+  // Issue #160: While dragging === true, the live drag readout pill next to the arrow already shows
+  // the real-time value — hide HandleValueBox cleanly so it never chases the cursor or blocks geometry.
   useEffect(() => {
-    if (!dragging) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey) return;
-      if (!isInlineNumericTriggerKey(event.key)) return;
-      if (document.activeElement === inputRef.current) return;
-      event.preventDefault();
-      setDraft(event.key);
-      inputRef.current?.focus();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    if (dragging) setDraft(null);
   }, [dragging]);
 
   const rounded = Math.round(value * 1e4) / 1e4;
@@ -143,6 +135,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
   if (dragging && lockedQuadrantRef.current === null) {
     lockedQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
   }
+  if (dragging) return null;
   const commit = () => {
     if (draft === null) return;
     const v = Number(draft);
