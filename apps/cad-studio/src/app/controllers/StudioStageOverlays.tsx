@@ -854,9 +854,51 @@ export function StudioStageOverlays({
         <ContextualActionChips
           ctx={ctx}
           current={fresh && !busy && !variants.showing && !instanceSel.length}
+          skeletonSelection={c.skeletonSel}
           onStart={cmd => start(cmd)}
           onStartSketch={requestSketchWorkspace}
           onAskAi={() => attachSelectionToAi()}
+          onEdgePipe={() => {
+            c.createSweepFromSelectedEdges({ profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+          }}
+          onEdgeSweep={() => {
+            c.createSweepFromSelectedEdges({ profileKind: 'rectangle', widthMm: 8, heightMm: 6 });
+          }}
+          canEditSourceEdgeSketch={Boolean(c.edgeSourceSketch)}
+          onEditSourceEdgeSketch={() => {
+            c.editSelectedEdgeSourceSketch();
+          }}
+          canCopyEdgeCurve={Boolean(
+            selection.edges.length > 0 &&
+            selection.edges.every(e => {
+              const ed = bodies[e.body]?.mesh.edges[e.edge];
+              return Boolean(ed && (ed.nativeJoint || ed.straight || ed.nativeCircle));
+            }),
+          )}
+          onCopyEdgeCurve={() => {
+            void c.sketchSession.sketchActions.edgesToCurves();
+          }}
+          onCurvePipe={target => {
+            if (target.kind === 'skeleton') {
+              c.createSweepFrom3DSkeleton(target.index, { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+            } else {
+              c.createOpenPathSweepFromDocSketch(target.index, { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+            }
+          }}
+          onCurveSweep={target => {
+            if (target.kind === 'skeleton') {
+              c.createSweepFrom3DSkeleton(target.index, { profileKind: 'rectangle', widthMm: 8, heightMm: 6 });
+            } else {
+              c.createOpenPathSweepFromDocSketch(target.index, { profileKind: 'rectangle', widthMm: 8, heightMm: 6 });
+            }
+          }}
+          onEditCurvePath={target => {
+            if (target.kind === 'skeleton') {
+              c.openSkeletonEditor(target.index);
+            } else {
+              c.sketchSession.sketchActions.editSketch(target.index, doc, { enterPathEdit: true });
+            }
+          }}
           isolation={{
             canIsolate: !!(isolationSelection?.length || isolationBodySelection?.length),
             active: !!(isolatedInstances?.length || isolatedBodyKeys?.length),
