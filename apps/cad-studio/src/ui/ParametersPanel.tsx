@@ -44,6 +44,12 @@ import { Input } from '@/components/ui/input';
 import { Slider } from '@/components/ui/slider';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
+import {
+  inferParameterDimension,
+  typecheckDimensionalEquation,
+  type PhysicalDimension,
+} from '../app/unitDimensionalEquations';
+import { ParametersEquationExtras } from './ParametersEquationExtras';
 const without = <T,>(o: Record<string, T>, key: string): Record<string, T> =>
   Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
 
@@ -391,6 +397,16 @@ export function ParametersPanel({
       setExprDraft(d => without(d, name));
       setFormulaErrors(errs => without(errs, name));
       return;
+    }
+    if (normalized) {
+      const dimMap: Record<string, PhysicalDimension> = {};
+      for (const k of Object.keys(params)) dimMap[k] = inferParameterDimension(k);
+      const dimCheck = typecheckDimensionalEquation(normalized, dimMap);
+      if (!dimCheck.ok) {
+        setFormulaErrors(errs => ({ ...errs, [name]: dimCheck.error }));
+        onError(dimCheck.error);
+        return;
+      }
     }
     try {
       const next = setParameterExpression(doc, name, normalized, { drivenValues: evaluatedDriven.values });
@@ -1194,6 +1210,32 @@ export function ParametersPanel({
           </div>
         </>
       )}
+      <ParametersEquationExtras
+        params={params}
+        exprs={exprs}
+        featureCounts={Object.fromEntries(Object.entries(usedBy).map(([k, report]) => [k, report.all.length]))}
+        onSelectParameter={(paramName) => setActiveParam(paramName)}
+        onApplyCsvPatch={(patch) => {
+          try {
+            const existingPatch: Record<string, number> = {};
+            const newPatch: Record<string, number> = {};
+            for (const [k, v] of Object.entries(patch)) {
+              if (k in params) existingPatch[k] = v;
+              else newPatch[k] = v;
+            }
+            let nextDoc = doc;
+            if (Object.keys(newPatch).length > 0) {
+              nextDoc = addParameters(nextDoc, newPatch);
+            }
+            if (Object.keys(existingPatch).length > 0) {
+              nextDoc = withParameters(nextDoc, existingPatch, { drivenValues: evaluatedDriven.values });
+            }
+            set(exprSyncFields(nextDoc));
+          } catch (error) {
+            onError(cleanErrorMessage(error));
+          }
+        }}
+      />
     </aside>
   );
 }
