@@ -37,13 +37,24 @@ test('origin preference strictly defaults off; storage read/write failures remai
   assert.equal(writeWheelZoomPreference(denied, true), false);
   assert.equal(writeWheelZoomPreference(() => ({ setItem: denied }), true), false);
 });
-test('only unmodified wheel changes direction with identical exponential speed', () => {
+test('only unmodified wheel changes direction with responsive exponential speed, pinch boost, precision alt & deltaMode scaling (#128)', () => {
   for (const deltaY of [-100, 0, 100]) {
-    assert.equal(wheelZoomFactor({ deltaY }), Math.exp(deltaY * .0015));
-    assert.equal(wheelZoomFactor({ deltaY }, true), Math.exp(-deltaY * .0015));
-    for (const key of ['ctrlKey', 'metaKey', 'altKey', 'shiftKey'])
-      assert.equal(wheelZoomFactor({ deltaY, [key]: true }, true), Math.exp(deltaY * .0015));
+    assert.equal(wheelZoomFactor({ deltaY }), Math.exp(deltaY * 0.0038));
+    assert.equal(wheelZoomFactor({ deltaY }, true), Math.exp(-deltaY * 0.0038));
+    assert.equal(wheelZoomFactor({ deltaY, ctrlKey: true }, true), Math.exp(deltaY * 0.011));
+    assert.equal(wheelZoomFactor({ deltaY, metaKey: true }, true), Math.exp(deltaY * 0.0038));
+    assert.equal(wheelZoomFactor({ deltaY, shiftKey: true }, true), Math.exp(deltaY * 0.0038));
+    assert.ok(Math.abs(wheelZoomFactor({ deltaY, altKey: true }, true) - Math.exp(deltaY * 0.0038 * 0.35)) < 1e-12);
+    assert.ok(Math.abs(wheelZoomFactor({ deltaY, ctrlKey: true, altKey: true }, true) - Math.exp(deltaY * 0.011 * 0.35)) < 1e-12);
   }
+  // Discrete mouse line mode (deltaMode=1 -> ×24) & page mode (deltaMode=2 -> ×240, clamped at ±240)
+  assert.equal(wheelZoomFactor({ deltaY: 3, deltaMode: 1 }), Math.exp(72 * 0.0038));
+  assert.equal(wheelZoomFactor({ deltaY: -3, deltaMode: 1 }), Math.exp(-72 * 0.0038));
+  assert.equal(wheelZoomFactor({ deltaY: 2, deltaMode: 2 }), Math.exp(240 * 0.0038));
+  assert.equal(wheelZoomFactor({ deltaY: -2, deltaMode: 2 }), Math.exp(-240 * 0.0038));
+  // Clamp huge pixel deltas to [-240, 240]
+  assert.equal(wheelZoomFactor({ deltaY: 10000 }), Math.exp(240 * 0.0038));
+  assert.equal(wheelZoomFactor({ deltaY: -10000 }), Math.exp(-240 * 0.0038));
 });
 test('actual wheel handler reads latest preference, retaining cursor anchor, projection and modified gestures', () => {
   for (const ortho of [false, true]) {
@@ -52,7 +63,7 @@ test('actual wheel handler reads latest preference, retaining cursor anchor, pro
     const wheel = (reverse: boolean, ctrlKey = false) => {
       r.props.reverseWheelZoom = reverse;
       r.handlers.onWheel({ ...event, ctrlKey });
-      expected.zoom(Math.exp(100 * .0015 * (reverse && !ctrlKey ? -1 : 1)), .3, .2);
+      expected.zoom(wheelZoomFactor({ deltaY: 100, ctrlKey }, reverse), .3, .2);
       assert.equal(r.camera.distance, expected.distance);
       r.camera.target.forEach((v, i) => assert.ok(Math.abs(v - expected.target[i]) < 1e-10));
       assert.equal(r.camera.ortho, ortho); assert.equal(r.camera.fovY, expected.fovY);
@@ -65,7 +76,7 @@ test('Model/Sketch scope excludes render and all manufacturing preview states wi
   for (let mask = 0; mask < 16; mask++) {
     const available = modelWheelZoomAvailable(!!(mask & 1), !!(mask & 2), !!(mask & 4), !!(mask & 8));
     assert.equal(available, mask === 0);
-    assert.equal(wheelZoomFactor({ deltaY: 100 }, available ? true : undefined), Math.exp(mask === 0 ? -.15 : .15));
+    assert.equal(wheelZoomFactor({ deltaY: 100 }, available ? true : undefined), Math.exp(mask === 0 ? -0.38 : 0.38));
   }
 });
 
@@ -80,7 +91,7 @@ test('real wheel consumer keeps off-center anchors at tiny scale and both clamps
       const h = distance * Math.tan(c.fovY / 2);
       const point = c.target.map((v, i) => v + h * (.3 * right[i] + .2 * up[i]));
       r.handlers.onWheel({ clientX: 65, clientY: 40, deltaY } as Parameters<typeof r.handlers.onWheel>[0]);
-      assert.equal(c.distance, Math.max(.001, Math.min(20000, distance * Math.exp(deltaY * .0015 * (reverse ? -1 : 1)))));
+      assert.equal(c.distance, Math.max(.001, Math.min(20000, distance * wheelZoomFactor({ deltaY }, reverse))));
       // Independent target-plane projection, not the product camera projector or zoom helper.
       const offset = point.map((v, i) => v - c.target[i]), half = c.distance * Math.tan(c.fovY / 2);
       const x = offset.reduce((a, v, i) => a + v * right[i], 0) / half;

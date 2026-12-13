@@ -311,7 +311,7 @@ test('#118 Wave A JSON locale parity (en.json / ko.json) & zero inline third-par
   assert.equal((koJson as Record<string, string>)['sketch.tangent.independent'], '독립');
   assert.equal((koJson as Record<string, string>)['sketch.tangent.angle'], '각도 대칭');
   assert.equal((koJson as Record<string, string>)['sketch.tangent.mirror'], '완전 대칭');
-  assert.equal((koJson as Record<string, string>)['sketch.modify.join'], '경로 연결 (⌘J)');
+  assert.equal((koJson as Record<string, string>)['sketch.modify.join'], '경로 연결');
 
   // Ensure zero occurrences of forbidden third-party brand identifier in src/ui/ and src/sketch/
   const rootSrc = path.resolve(process.cwd(), 'src');

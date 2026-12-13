@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import {
   classifySketchInspectorContext,
+  MODIFY_FLYOUT_SECTIONS,
   MODIFY_FLYOUT_TOOLS,
   resolveActiveSketchDockSlot,
+  resolveModifyDockLabelKey,
   resolveValidConstraintsForSelection,
   SHAPE_FLYOUT_TOOLS,
   type FloatingConstraintAction,
+  type ModifyInlinePillKind,
 } from '../sketch/sketchToolDockModel';
 import { resolveSketchContextHintKey } from '../sketch/sketchUxV2';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -34,6 +38,9 @@ export interface SketchToolDockProps {
   readonly onFlatten: () => void;
   readonly onJoinSelection?: (smooth?: boolean) => void;
   readonly onOutlineStroke?: () => void;
+  readonly onRequestFilletPathEdit?: () => void;
+  readonly onApplyModifyOffset?: (signedDistanceMm: number) => void;
+  readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
 }
 
@@ -103,13 +110,20 @@ export function SketchToolDock({
   onFlatten,
   onJoinSelection,
   onOutlineStroke,
+  onRequestFilletPathEdit,
+  onApplyModifyOffset,
+  onApplyModifyMirror,
   onApplyFloatingConstraint,
 }: SketchToolDockProps) {
   const t = useStudioT();
   const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | null>(null);
+  const [activeModifyPill, setActiveModifyPill] = useState<ModifyInlinePillKind>(null);
+  const [offsetDistInput, setOffsetDistInput] = useState('2');
+  const [offsetDir, setOffsetDir] = useState<'outward' | 'inward'>('outward');
   const dockRef = useRef<HTMLDivElement | null>(null);
 
-  const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode);
+  const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
+  const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
   const inspectorCtx = classifySketchInspectorContext(sketch);
   const multiConstraints = inspectorCtx.kind === 'multi'
     ? resolveValidConstraintsForSelection(sketch)
@@ -122,7 +136,7 @@ export function SketchToolDock({
   }));
 
   useEffect(() => {
-    if (!openFlyout) return;
+    if (!openFlyout && !activeModifyPill) return;
     const onPointerDown = (event: PointerEvent) => {
       if (dockRef.current && event.target instanceof Node && dockRef.current.contains(event.target)) {
         return;
@@ -130,7 +144,10 @@ export function SketchToolDock({
       setOpenFlyout(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpenFlyout(null);
+      if (event.key === 'Escape') {
+        setOpenFlyout(null);
+        setActiveModifyPill(null);
+      }
     };
     window.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown);
@@ -138,7 +155,14 @@ export function SketchToolDock({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [openFlyout]);
+  }, [activeModifyPill, openFlyout]);
+
+  const handleApplyOffsetSubmit = () => {
+    const raw = Number.parseFloat(offsetDistInput);
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    const signed = offsetDir === 'inward' ? -Math.abs(raw) : Math.abs(raw);
+    onApplyModifyOffset?.(signed);
+  };
 
   const shapeShortKey = activeSlot === 'shapes' ? SHAPE_SHORT_KEYS[sketch.tool] : undefined;
   const activeShapeLabel = shapeShortKey ? t(shapeShortKey) : t('sketch.dock.shapes');
@@ -175,6 +199,139 @@ export function SketchToolDock({
               <span>{action.shortLabel}</span>
             </Button>
           ))}
+        </div>
+      )}
+
+      {/* Inline Modify Action Pill (Offset / Mirror — #128, cleared above bottom Views bar with zero overlap) */}
+      {activeModifyPill === 'offset' && (
+        <div
+          className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.offset')}
+          data-sketch-modify-pill="offset"
+        >
+          <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.modify.pill.distance')}</span>
+          <Input
+            type="number"
+            min="0.1"
+            step="0.5"
+            value={offsetDistInput}
+            onChange={e => setOffsetDistInput(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleApplyOffsetSubmit();
+              }
+            }}
+            className="h-[28px] w-16 px-2 text-center font-mono text-[13px]"
+            aria-label={t('sketch.modify.pill.distance')}
+            data-sketch-offset-distance-input="true"
+          />
+          <span className="font-mono text-[12px] text-muted-foreground">mm</span>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          <Button
+            type="button"
+            size="xs"
+            variant={offsetDir === 'outward' ? 'secondary' : 'ghost'}
+            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            data-sketch-offset-dir="outward"
+            onClick={() => setOffsetDir('outward')}
+          >
+            {t('sketch.modify.pill.outward')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant={offsetDir === 'inward' ? 'secondary' : 'ghost'}
+            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            data-sketch-offset-dir="inward"
+            onClick={() => setOffsetDir('inward')}
+          >
+            {t('sketch.modify.pill.inward')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
+            data-sketch-offset-apply="true"
+            onClick={handleApplyOffsetSubmit}
+          >
+            {t('sketch.modify.pill.apply')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-modify-pill-close="true"
+            onClick={() => setActiveModifyPill(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+
+      {activeModifyPill === 'mirror' && (
+        <div
+          className="pointer-events-auto mb-12 flex items-center gap-1 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.mirror')}
+          data-sketch-modify-pill="mirror"
+        >
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            data-sketch-mirror-action="mirror-h"
+            onClick={() => onApplyModifyMirror?.('mirror-h')}
+          >
+            {t('sketch.modify.pill.mirrorH')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            data-sketch-mirror-action="mirror-v"
+            onClick={() => onApplyModifyMirror?.('mirror-v')}
+          >
+            {t('sketch.modify.pill.mirrorV')}
+          </Button>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            data-sketch-mirror-action="flip-h"
+            onClick={() => onApplyModifyMirror?.('flip-h')}
+          >
+            {t('sketch.modify.pill.flipH')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            data-sketch-mirror-action="flip-v"
+            onClick={() => onApplyModifyMirror?.('flip-v')}
+          >
+            {t('sketch.modify.pill.flipV')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-modify-pill-close="true"
+            onClick={() => setActiveModifyPill(null)}
+          >
+            ×
+          </Button>
         </div>
       )}
 
@@ -377,7 +534,7 @@ export function SketchToolDock({
           {t('sketch.dock.dim')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">D</span>
         </Button>
 
-        {/* Slot 7: Modify Flyout (T / F / X) */}
+        {/* Slot 7: Modify Flyout (T / F / X — 3 self-explanatory sections, zero dead buttons, dynamic dock label #128) */}
         <div className="relative">
           <Button
             type="button"
@@ -387,68 +544,121 @@ export function SketchToolDock({
             data-sketch-dock-tool="modify"
             aria-pressed={activeSlot === 'modify'}
             aria-expanded={openFlyout === 'modify'}
-            title="Trim (T), Extend, Split, Fillet/Corner (F), Offset, Mirror, Construction (X)"
+            title="Trim (T), Extend, Split, Fillet/Corner (F), Offset, Mirror, Join (⌘J), Scale (K), Construction (X)"
             onClick={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
           >
-            {t('sketch.dock.modify')} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
+            {modifyDockLabel} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
           </Button>
           {openFlyout === 'modify' && (
             <div
-              className="absolute bottom-11 right-0 z-50 w-44 rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
+              className="absolute bottom-11 right-0 z-50 w-[310px] rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
               role="menu"
               aria-label="Sketch modify tools"
               data-sketch-dock-flyout="modify"
             >
-              {MODIFY_FLYOUT_TOOLS.map(item => (
-                <Button
-                  key={item.id}
-                  type="button"
-                  size="xs"
-                  variant={item.id === 'construction' && sketch.construct ? 'secondary' : 'ghost'}
-                  className="w-full justify-between px-3 py-1.5 h-[32px] text-[13px]"
-                  data-sketch-modify-item={item.id}
-                  onClick={() => {
-                    setOpenFlyout(null);
-                    if (item.id === 'construction') {
-                      onToggleConstruction();
-                      return;
-                    }
-                    if (item.id === 'join') {
-                      onJoinSelection?.(false);
-                      return;
-                    }
-                    if (item.id === 'outline-stroke') {
-                      onOutlineStroke?.();
-                      return;
-                    }
-                    if (item.id === 'scale') {
-                      onSelectSketchTool('select');
-                      onChangeCanvasMode(activeCanvasMode === 'scale' ? 'select' : 'scale');
-                      return;
-                    }
-                    if (item.id === 'clear') {
-                      onChangeCanvasMode(null);
-                      onClearProfile();
-                      return;
-                    }
-                    if (item.id === 'fillet') {
-                      onSelectSketchTool('select');
-                      onChangeCanvasMode('select');
-                      return;
-                    }
-                    if (item.id === 'offset' || item.id === 'mirror') {
-                      onSelectSketchTool('select');
-                      onChangeCanvasMode(null);
-                      return;
-                    }
-                    onChangeCanvasMode(null);
-                    onSelectSketchTool(item.id);
-                  }}
-                >
-                  <span>{MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}</span>
-                  {item.shortcut && <span className="font-mono text-[12px] text-muted-foreground">{item.shortcut}</span>}
-                </Button>
-              ))}
+              {MODIFY_FLYOUT_SECTIONS.map((section, sectionIdx) => {
+                const sectionItems = MODIFY_FLYOUT_TOOLS.filter(it => it.section === section.id);
+                return (
+                  <div key={section.id} data-sketch-modify-section={section.id}>
+                    {sectionIdx > 0 && <div className="my-1 border-t border-border/60" />}
+                    <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/85">
+                      {t(section.titleKey as StudioMessageKey)}
+                    </div>
+                    <div className="space-y-0.5">
+                      {sectionItems.map(item => {
+                        const isActiveItem =
+                          (item.id === 'construction' && Boolean(sketch.construct))
+                          || (item.id === 'scale' && activeCanvasMode === 'scale')
+                          || (item.id === 'offset' && activeModifyPill === 'offset')
+                          || (item.id === 'mirror' && activeModifyPill === 'mirror')
+                          || ((item.id === 'trim' || item.id === 'extend' || item.id === 'split') && sketch.tool === item.id);
+                        return (
+                          <div key={item.id}>
+                            {item.destructive && <div className="my-1 border-t border-border/60" />}
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant={isActiveItem ? 'secondary' : 'ghost'}
+                              className={`h-auto w-full flex-col items-stretch gap-0.5 whitespace-normal rounded-lg px-2.5 py-1.5 text-left ${
+                                item.destructive ? 'text-destructive hover:bg-destructive/10 hover:text-destructive' : ''
+                              }`}
+                              data-sketch-modify-item={item.id}
+                              onClick={() => {
+                                setOpenFlyout(null);
+                                if (item.id === 'construction') {
+                                  setActiveModifyPill(null);
+                                  onToggleConstruction();
+                                  return;
+                                }
+                                if (item.id === 'join') {
+                                  setActiveModifyPill(null);
+                                  onJoinSelection?.(false);
+                                  return;
+                                }
+                                if (item.id === 'outline-stroke') {
+                                  setActiveModifyPill(null);
+                                  onOutlineStroke?.();
+                                  return;
+                                }
+                                if (item.id === 'scale') {
+                                  setActiveModifyPill(null);
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode(activeCanvasMode === 'scale' ? 'select' : 'scale');
+                                  return;
+                                }
+                                if (item.id === 'clear') {
+                                  setActiveModifyPill(null);
+                                  onChangeCanvasMode(null);
+                                  onClearProfile();
+                                  return;
+                                }
+                                if (item.id === 'fillet') {
+                                  setActiveModifyPill(null);
+                                  if (onRequestFilletPathEdit) {
+                                    onRequestFilletPathEdit();
+                                  } else {
+                                    onSelectSketchTool('select');
+                                    onChangeCanvasMode('select');
+                                  }
+                                  return;
+                                }
+                                if (item.id === 'offset') {
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode('select');
+                                  setActiveModifyPill(cur => (cur === 'offset' ? null : 'offset'));
+                                  return;
+                                }
+                                if (item.id === 'mirror') {
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode('select');
+                                  setActiveModifyPill(cur => (cur === 'mirror' ? null : 'mirror'));
+                                  return;
+                                }
+                                setActiveModifyPill(null);
+                                onChangeCanvasMode(null);
+                                onSelectSketchTool(item.id);
+                              }}
+                            >
+                              <div className="flex w-full items-center justify-between gap-2">
+                                <span className="text-[13px] font-medium leading-tight">
+                                  {MODIFY_MENU_KEYS[item.id] ? t(MODIFY_MENU_KEYS[item.id]) : item.label}
+                                </span>
+                                <span className="flex shrink-0 items-center gap-1.5 font-mono text-[12px] text-muted-foreground">
+                                  {isActiveItem && <span className="font-sans font-semibold text-sky-400" aria-hidden="true">✓</span>}
+                                  {item.shortcut && <span>{item.shortcut}</span>}
+                                </span>
+                              </div>
+                              <span className={`text-[12px] font-normal leading-snug ${item.destructive ? 'text-destructive/80' : 'text-muted-foreground'}`}>
+                                {t(item.descKey as StudioMessageKey)}
+                              </span>
+                            </Button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </div>

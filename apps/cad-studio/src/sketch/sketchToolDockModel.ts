@@ -49,18 +49,48 @@ export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly 
   Object.freeze({ tool: 'text', label: 'Text' }),
 ]);
 
-export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' | 'offset' | 'mirror' | 'join' | 'outline-stroke' | 'scale' | 'construction' | 'clear'; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
-  Object.freeze({ id: 'trim', label: 'Trim', shortcut: 'T' }),
-  Object.freeze({ id: 'extend', label: 'Extend' }),
-  Object.freeze({ id: 'split', label: 'Split' }),
-  Object.freeze({ id: 'fillet', label: 'Fillet / Corner', shortcut: 'F' }),
-  Object.freeze({ id: 'offset', label: 'Offset' }),
-  Object.freeze({ id: 'mirror', label: 'Mirror' }),
-  Object.freeze({ id: 'join', label: 'Join', shortcut: '⌘J' }),
-  Object.freeze({ id: 'outline-stroke', label: 'Outline Stroke', shortcut: '⇧⌘O' }),
-  Object.freeze({ id: 'scale', label: 'Scale (Proportional)', shortcut: 'K' }),
-  Object.freeze({ id: 'construction', label: 'Construction', shortcut: 'X' }),
-  Object.freeze({ id: 'clear', label: 'Clear profile' }),
+export type ModifyFlyoutItemId =
+  | SketchTool
+  | 'fillet'
+  | 'offset'
+  | 'mirror'
+  | 'join'
+  | 'outline-stroke'
+  | 'scale'
+  | 'construction'
+  | 'clear';
+
+export type ModifyFlyoutSectionId = 'line' | 'transform' | 'properties';
+
+export type ModifyInlinePillKind = 'offset' | 'mirror' | null;
+
+export interface ModifyFlyoutToolItem {
+  readonly id: ModifyFlyoutItemId;
+  readonly section: ModifyFlyoutSectionId;
+  readonly label: string;
+  readonly descKey: string;
+  readonly shortcut?: string;
+  readonly destructive?: boolean;
+}
+
+export const MODIFY_FLYOUT_TOOLS: readonly ModifyFlyoutToolItem[] = Object.freeze([
+  Object.freeze({ id: 'trim', section: 'line', label: 'Trim', descKey: 'sketch.modify.desc.trim', shortcut: 'T' }),
+  Object.freeze({ id: 'extend', section: 'line', label: 'Extend', descKey: 'sketch.modify.desc.extend' }),
+  Object.freeze({ id: 'split', section: 'line', label: 'Split', descKey: 'sketch.modify.desc.split' }),
+  Object.freeze({ id: 'fillet', section: 'transform', label: 'Fillet / Corner', descKey: 'sketch.modify.desc.fillet', shortcut: 'F' }),
+  Object.freeze({ id: 'offset', section: 'transform', label: 'Offset', descKey: 'sketch.modify.desc.offset' }),
+  Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror' }),
+  Object.freeze({ id: 'join', section: 'transform', label: 'Join', descKey: 'sketch.modify.desc.join', shortcut: '⌘J' }),
+  Object.freeze({ id: 'outline-stroke', section: 'transform', label: 'Outline Stroke', descKey: 'sketch.modify.desc.outlineStroke', shortcut: '⇧⌘O' }),
+  Object.freeze({ id: 'scale', section: 'transform', label: 'Scale', descKey: 'sketch.modify.desc.scale', shortcut: 'K' }),
+  Object.freeze({ id: 'construction', section: 'properties', label: 'Construction', descKey: 'sketch.modify.desc.construction', shortcut: 'X' }),
+  Object.freeze({ id: 'clear', section: 'properties', label: 'Clear sketch', descKey: 'sketch.modify.desc.clear', destructive: true }),
+]);
+
+export const MODIFY_FLYOUT_SECTIONS: readonly { readonly id: ModifyFlyoutSectionId; readonly titleKey: string }[] = Object.freeze([
+  Object.freeze({ id: 'line', titleKey: 'sketch.modify.sectionLine' }),
+  Object.freeze({ id: 'transform', titleKey: 'sketch.modify.sectionTransform' }),
+  Object.freeze({ id: 'properties', titleKey: 'sketch.modify.sectionProperties' }),
 ]);
 
 const SHAPE_TOOL_SET = new Set<SketchTool>([
@@ -82,20 +112,38 @@ const MODIFY_TOOL_SET = new Set<SketchTool>(['trim', 'extend', 'split']);
 
 /**
  * Strictly maps the active Sketch tool + Vector Network mode to EXACTLY ONE
- * of the 7 2D Sketch Tool Dock slots.
+ * of the 7 2D Sketch Tool Dock slots (#94, #128).
  */
 export function resolveActiveSketchDockSlot(
   sketchTool: SketchTool,
   canvasVectorMode: CanvasVectorTool | null,
+  activeModifyPill: ModifyInlinePillKind = null,
 ): SketchDockSlotId {
+  if (activeModifyPill !== null) return 'modify';
   if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') return 'pen';
   if (canvasVectorMode === 'bend') return 'bend';
   if (canvasVectorMode === 'paint-bucket') return 'paint-bucket';
-  if (canvasVectorMode === 'select' || canvasVectorMode === 'scale') return 'select';
+  if (canvasVectorMode === 'scale') return 'modify';
+  if (canvasVectorMode === 'select') return 'select';
   if (sketchTool === 'dimension') return 'dimension';
   if (MODIFY_TOOL_SET.has(sketchTool)) return 'modify';
   if (SHAPE_TOOL_SET.has(sketchTool)) return 'shapes';
   return 'select';
+}
+
+/** Resolve dynamic Slot 7 (`Modify ▾`) label key when a Modify sub-tool or inline pill is active (#128). */
+export function resolveModifyDockLabelKey(
+  sketchTool: SketchTool,
+  canvasVectorMode: CanvasVectorTool | null,
+  activeModifyPill: ModifyInlinePillKind = null,
+): string {
+  if (activeModifyPill === 'offset') return 'sketch.modify.offset';
+  if (activeModifyPill === 'mirror') return 'sketch.modify.mirror';
+  if (canvasVectorMode === 'scale') return 'sketch.dock.scale';
+  if (sketchTool === 'trim') return 'sketch.modify.trim';
+  if (sketchTool === 'extend') return 'sketch.modify.extend';
+  if (sketchTool === 'split') return 'sketch.modify.split';
+  return 'sketch.dock.modify';
 }
 
 /**

@@ -1,4 +1,5 @@
 import { captureNoteTarget, resolveNoteLeader } from '@barocss/cad-model/drawing/noteTargets';
+import { wheelZoomFactor } from '../viewport/wheelZoomPreference';
 import { nextStandaloneFrameId } from './drawing/frameIdentity';
 import { commitDetailPaperDrag, detailPaperDragAt } from './drawing/detailPaperDrag';
 import {
@@ -2083,7 +2084,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   };
   const onWheel = (e: React.WheelEvent) => {
     const q = sheetPoint(e.clientX, e.clientY); if (!q) return;
-    const k = Math.exp(e.deltaY * 0.0015), [x, y, w, h] = viewBox, nw = Math.min(W * 4, Math.max(20, w * k)), f = nw / w;
+    const k = wheelZoomFactor(e), [x, y, w, h] = viewBox, nw = Math.min(W * 4, Math.max(20, w * k)), f = nw / w;
     setBox([q[0] - (q[0] - x) * f, q[1] - (q[1] - y) * f, nw, h * f]);
   };
 
