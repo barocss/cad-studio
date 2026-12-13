@@ -191,6 +191,81 @@ export function promoteCircleToFourArcPolygon(
 }
 
 /**
+ * Promote a parametric `Slot` into its exact 4-vertex closed CCW `Polygon`
+ * (2 straight sides + 2 outward semicircular ends with `bulges: [0, 1, 0, 1]`)
+ * when entering Path Edit Mode (#127).
+ */
+export function slotToEditablePolygon(
+  slot: Extract<SketchShape, { kind: 'slot' }>,
+): Extract<SketchShape, { kind: 'polygon' }> {
+  const dx = slot.b[0] - slot.a[0];
+  const dy = slot.b[1] - slot.a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  const r = slot.r;
+  return {
+    kind: 'polygon',
+    points: [
+      [round2(slot.a[0] - nx * r), round2(slot.a[1] - ny * r)],
+      [round2(slot.b[0] - nx * r), round2(slot.b[1] - ny * r)],
+      [round2(slot.b[0] + nx * r), round2(slot.b[1] + ny * r)],
+      [round2(slot.a[0] + nx * r), round2(slot.a[1] + ny * r)],
+    ],
+    bulges: [0, 1, 0, 1],
+    closed: true,
+    pending: false,
+    ...(slot.construction ? { construction: true } : {}),
+  };
+}
+
+/** Update a parametric `Slot`'s center-to-center length symmetrically along its axis (#127). */
+export function applySlotLengthDimension(
+  slot: Extract<SketchShape, { kind: 'slot' }>,
+  nextLengthMm: number,
+): Extract<SketchShape, { kind: 'slot' }> {
+  const targetLen = Math.max(0.5, nextLengthMm);
+  const dx = slot.b[0] - slot.a[0];
+  const dy = slot.b[1] - slot.a[1];
+  const curLen = Math.hypot(dx, dy);
+  const ux = curLen > EPS ? dx / curLen : 1;
+  const uy = curLen > EPS ? dy / curLen : 0;
+  const mx = (slot.a[0] + slot.b[0]) * 0.5;
+  const my = (slot.a[1] + slot.b[1]) * 0.5;
+  const half = targetLen * 0.5;
+  return {
+    ...slot,
+    a: [round2(mx - ux * half), round2(my - uy * half)],
+    b: [round2(mx + ux * half), round2(my + uy * half)],
+    expressions: undefined,
+  };
+}
+
+/** Update a parametric `Slot`'s endcap radius `r` (#127). */
+export function applySlotRadiusDimension(
+  slot: Extract<SketchShape, { kind: 'slot' }>,
+  nextRadiusMm: number,
+): Extract<SketchShape, { kind: 'slot' }> {
+  return {
+    ...slot,
+    r: Math.max(0.25, round2(nextRadiusMm)),
+    expressions: undefined,
+  };
+}
+
+/** Update a parametric `Circle`'s diameter (`r = diameter / 2`, #127). */
+export function applyCircleDiameterDimension(
+  circle: Extract<SketchShape, { kind: 'circle' }>,
+  nextDiameterMm: number,
+): Extract<SketchShape, { kind: 'circle' }> {
+  return {
+    ...circle,
+    r: Math.max(0.25, round2(nextDiameterMm * 0.5)),
+    expressions: undefined,
+  };
+}
+
+/**
  * Canonical ordered list of all shapes in a `SketchState`, matching `draftShapeOrder`
  * so `activeOutlineIndex` stays 1:1 with both `TRANSFORM` and lower `SKETCH` Inspector (#108).
  */

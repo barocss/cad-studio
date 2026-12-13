@@ -197,14 +197,14 @@ function NumCell({
     if (Number.isFinite(n)) onCommit(n);
   };
   return (
-    <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
-      <span className="w-3.5 shrink-0 font-mono text-muted-foreground">{label}</span>
+    <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 text-[12px]">
+      <span className="w-4 shrink-0 font-mono text-muted-foreground">{label}</span>
       <Input
         type="number"
         step="any"
         aria-label={ariaLabel}
         value={shown}
-        className="h-5 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+        className="h-5 border-0 bg-transparent px-0.5 font-mono text-[13px] shadow-none focus-visible:ring-0"
         onChange={e => setDraft({ base: formatted, text: e.target.value })}
         onBlur={commit}
         onKeyDown={e => {
@@ -448,7 +448,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
     >
       <div className="card-title flex items-center justify-between gap-2">
         <span>{t('sketch.transform.title')}</span>
-        <Badge variant="secondary" className="text-[10px]">
+        <Badge variant="secondary" className="text-[12px]">
           {countLabel}
         </Badge>
       </div>
@@ -458,7 +458,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
           className="flex flex-col gap-1 border-b border-border/60 pb-2"
           data-sketch-align-bar="true"
         >
-          <span className="text-[10px] font-medium text-muted-foreground">{t('sketch.transform.alignDistribute')}</span>
+          <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.transform.alignDistribute')}</span>
           <div className="grid grid-cols-6 gap-1">
             {ALIGN_ACTIONS.map(action => (
               <Button
@@ -481,7 +481,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               type="button"
               size="xs"
               variant="outline"
-              className="h-6 text-[10.5px]"
+              className="h-[30px] text-[12px]"
               disabled={validIndices.length < 3}
               data-sketch-distribute="horizontal"
               onClick={() => handleDistribute('horizontal')}
@@ -492,7 +492,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               type="button"
               size="xs"
               variant="outline"
-              className="h-6 text-[10.5px]"
+              className="h-[30px] text-[12px]"
               disabled={validIndices.length < 3}
               data-sketch-distribute="vertical"
               onClick={() => handleDistribute('vertical')}
@@ -505,7 +505,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               type="button"
               size="xs"
               variant="secondary"
-              className="h-[32px] w-full gap-1.5 rounded-md text-xs font-medium"
+              className="h-[32px] w-full gap-1.5 rounded-md text-[13px] font-medium"
               data-sketch-tidy-up="true"
               onClick={handleTidyUp}
             >
@@ -562,14 +562,14 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
       <div className="flex flex-col gap-1">
         <div className={cornerRadiusValue !== null ? 'grid grid-cols-2 gap-1.5' : 'flex flex-col'}>
-          <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
+          <label className="flex items-center gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 text-[12px]">
             <span className="shrink-0 font-mono text-muted-foreground">∠°</span>
             <Input
               type="number"
               step={15}
               aria-label="Rotate selection degrees"
               value={angleDraft}
-              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[13px] shadow-none focus-visible:ring-0"
               onChange={e => setAngleDraft(e.target.value)}
               onBlur={commitAngle}
               onKeyDown={e => {
@@ -599,14 +599,14 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             data-corner-smoothing-control="true"
           >
             <div className="flex items-center justify-between gap-1.5">
-              <span className="text-[10px] font-medium text-muted-foreground">
+              <span className="text-[12px] font-medium text-muted-foreground">
                 {t('sketch.transform.smoothing')} · <span className="font-mono text-foreground">{activeSmoothingPct}%</span>
               </span>
               <Button
                 type="button"
                 size="xs"
                 variant={activeSmoothingPct === 60 ? 'secondary' : 'outline'}
-                className="h-5 rounded px-1.5 font-mono text-[10px]"
+                className="h-[24px] rounded px-2 font-mono text-[12px]"
                 data-corner-smoothing-preset="60"
                 onClick={() => handleCornerSmoothingChange(60)}
               >
@@ -626,7 +626,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
         )}
         {/* Proportional Scale (K) compact factor row (#119) */}
         <div className="flex items-center gap-1" data-sketch-scale-bar="true">
-          <label className="flex flex-1 items-center gap-1 rounded border border-border/60 bg-background/60 px-1.5 py-0.5 text-[10.5px]">
+          <label className="flex flex-1 items-center gap-1 rounded border border-border/60 bg-background/60 px-2 py-1 text-[12px]">
             <span className="shrink-0 font-mono text-muted-foreground">{t('sketch.transform.scaleFactor')} ×</span>
             <Input
               type="number"
@@ -635,7 +635,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               max={50}
               aria-label={t('sketch.modify.scale')}
               value={scaleDraft}
-              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[11px] shadow-none focus-visible:ring-0"
+              className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[13px] shadow-none focus-visible:ring-0"
               data-sketch-scale-input="true"
               onChange={e => setScaleDraft(e.target.value)}
               onKeyDown={e => {
@@ -652,7 +652,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             type="button"
             size="xs"
             variant="outline"
-            className="h-7 gap-1 rounded-md px-2 text-[11px]"
+            className="h-[30px] gap-1 rounded-md px-2.5 text-[12.5px]"
             data-sketch-scale-apply="true"
             onClick={handleApplyProportionalScale}
           >
@@ -748,7 +748,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             type="button"
             size="xs"
             variant="outline"
-            className="h-6 px-1 text-[10.5px]"
+            className="h-[30px] px-1 text-[12px]"
             aria-label="Flip Horizontal (Shift+H)"
             title="Flip Horizontal (⇧H)"
             data-sketch-flip="horizontal"
@@ -760,7 +760,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             type="button"
             size="xs"
             variant="outline"
-            className="h-6 px-1 text-[10.5px]"
+            className="h-[30px] px-1 text-[12px]"
             aria-label="Flip Vertical (Shift+V)"
             title="Flip Vertical (⇧V)"
             data-sketch-flip="vertical"
@@ -772,7 +772,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             type="button"
             size="xs"
             variant="secondary"
-            className="h-6 px-1 text-[10.5px]"
+            className="h-[30px] px-1 text-[12px]"
             aria-label="Duplicate selection (Cmd+D)"
             title="Duplicate (⌘D)"
             data-sketch-duplicate="true"

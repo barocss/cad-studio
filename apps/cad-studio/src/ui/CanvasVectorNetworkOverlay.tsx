@@ -56,7 +56,10 @@ import {
 import { flattenSketchBooleanGroup } from '../sketch/vectorNetworkSketch';
 import {
   activateSelectedShapeInSketch,
+  applyCircleDiameterDimension,
   applyShapesToSketch,
+  applySlotLengthDimension,
+  applySlotRadiusDimension,
   cloneSelectedShapes,
   computeAltRedlineGuides,
   computeScaledBox,
@@ -73,6 +76,7 @@ import {
   rotateSelectedShapes,
   scaleSelectedShapes,
   selectShapesInMarquee,
+  slotToEditablePolygon,
   snapRotationAngleDeg,
   translateSelectedShapes,
   type Bounds2D,
@@ -102,6 +106,7 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly spacePanActive?: boolean;
   readonly parameters?: Readonly<Record<string, number>>;
   readonly selectedShapeIndices: readonly number[];
+  readonly hoveredShapeIndex?: number | null;
   readonly onChangeSelectedShapes: (indices: readonly number[]) => void;
   readonly toolLocked?: boolean;
   readonly onToggleToolLocked?: () => void;
@@ -261,12 +266,35 @@ const ORIGIN_BOX: Bounds2D = Object.freeze({
   height: 0,
 });
 
-interface InlineDimEditorState {
-  readonly segmentId: string;
-  readonly worldAnchor: P2;
-  readonly value: string;
-  readonly error: string | null;
-}
+type InlineDimEditorState =
+  | {
+      readonly kind: 'segment';
+      readonly segmentId: string;
+      readonly worldAnchor: P2;
+      readonly value: string;
+      readonly error: string | null;
+    }
+  | {
+      readonly kind: 'slot-length';
+      readonly shapeIndex: number;
+      readonly worldAnchor: P2;
+      readonly value: string;
+      readonly error: string | null;
+    }
+  | {
+      readonly kind: 'slot-radius';
+      readonly shapeIndex: number;
+      readonly worldAnchor: P2;
+      readonly value: string;
+      readonly error: string | null;
+    }
+  | {
+      readonly kind: 'circle-diameter';
+      readonly shapeIndex: number;
+      readonly worldAnchor: P2;
+      readonly value: string;
+      readonly error: string | null;
+    };
 
 function ringToProjectedPoints(ring: readonly P2[], project: (pt: P2) => readonly [number, number]): string {
   return ring
@@ -340,6 +368,7 @@ export function CanvasVectorNetworkOverlay({
   spacePanActive = false,
   parameters = {},
   selectedShapeIndices,
+  hoveredShapeIndex = null,
   onChangeSelectedShapes,
   toolLocked = false,
   onToggleToolLocked,
@@ -647,9 +676,19 @@ export function CanvasVectorNetworkOverlay({
         onNotify?.('Edit Equation Curve in Inspector', 'Adjust x(t), y(t) or y(x) expression in the right panel');
         return;
       }
+      // Convert parametric Slot into exact 4-vertex / 4-segment CCW polygon (2 lines + 2 semicircles)
+      // on Path Edit entry with full 2D Undo so ⌘Z restores the original parametric Slot (#127)!
+      if (targetShape.kind === 'slot') {
+        const promoted = slotToEditablePolygon(targetShape);
+        const nextShapes = shapes.map((sh, i) => (i === index ? promoted : sh));
+        applyShapesUpdate(nextShapes, { activeIndex: index });
+        setPathEditTarget(index);
+        onNotify?.('Slot converted to editable path', '4 vertices & 2 arc ends · ⌘Z restores parametric Slot');
+        return;
+      }
       setPathEditTarget(index);
     },
-    [activeMode, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes],
+    [activeMode, applyShapesUpdate, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes],
   );
 
   const exitPathEditMode = useCallback(() => {
@@ -814,6 +853,7 @@ export function CanvasVectorNetworkOverlay({
   );
 
   // Sync 3-Mode Tangent Handle Mirroring from Right Inspector Vertex Panel (#118)
+  // and Path Edit request from Left Sketch Elements List double-click (#126)
   useEffect(() => {
     const onSetTangent = (event: Event) => {
       const mode = (event as CustomEvent<{ mode?: TangentSymmetryMode }>).detail?.mode;
@@ -821,9 +861,19 @@ export function CanvasVectorNetworkOverlay({
         handleSetSelectedVertexTangentMode(mode);
       }
     };
+    const onEnterPathEdit = (event: Event) => {
+      const idx = (event as CustomEvent<{ index?: number }>).detail?.index;
+      if (typeof idx === 'number') {
+        enterPathEditMode(idx);
+      }
+    };
     window.addEventListener('barocss:sketch-set-tangent-symmetry', onSetTangent);
-    return () => window.removeEventListener('barocss:sketch-set-tangent-symmetry', onSetTangent);
-  }, [handleSetSelectedVertexTangentMode]);
+    window.addEventListener('barocss:sketch-enter-path-edit', onEnterPathEdit);
+    return () => {
+      window.removeEventListener('barocss:sketch-set-tangent-symmetry', onSetTangent);
+      window.removeEventListener('barocss:sketch-enter-path-edit', onEnterPathEdit);
+    };
+  }, [enterPathEditMode, handleSetSelectedVertexTangentMode]);
 
   const handleDeleteSelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;
@@ -1932,6 +1982,41 @@ export function CanvasVectorNetworkOverlay({
       setInlineDim(prev => (prev ? { ...prev, error: parsed.reason } : null));
       return;
     }
+    if (inlineDim.kind === 'slot-length' || inlineDim.kind === 'slot-radius') {
+      const target = shapes[inlineDim.shapeIndex];
+      if (!target || target.kind !== 'slot') {
+        setInlineDim(null);
+        return;
+      }
+      const updated =
+        inlineDim.kind === 'slot-length'
+          ? applySlotLengthDimension(target, parsed.value)
+          : applySlotRadiusDimension(target, parsed.value);
+      const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
+      applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
+      setInlineDim(null);
+      onNotify?.(
+        inlineDim.kind === 'slot-length' ? `Slot length: ${parsed.value} mm` : `Slot radius: R ${parsed.value} mm`,
+        parsed.expression ? `Evaluated from =${parsed.expression}` : undefined,
+      );
+      return;
+    }
+    if (inlineDim.kind === 'circle-diameter') {
+      const target = shapes[inlineDim.shapeIndex];
+      if (!target || target.kind !== 'circle') {
+        setInlineDim(null);
+        return;
+      }
+      const updated = applyCircleDiameterDimension(target, parsed.value);
+      const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
+      applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
+      setInlineDim(null);
+      onNotify?.(
+        `Circle diameter: Ø ${parsed.value} mm`,
+        parsed.expression ? `Evaluated from =${parsed.expression}` : undefined,
+      );
+      return;
+    }
     const applied = applyInlineSegmentDimension(networkRef.current, inlineDim.segmentId, parsed.value);
     if (!applied.ok) {
       setInlineDim(prev => (prev ? { ...prev, error: applied.reason } : null));
@@ -1945,7 +2030,7 @@ export function CanvasVectorNetworkOverlay({
       `Dimension set: ${parsed.value} mm`,
       parsed.expression ? `Evaluated from =${parsed.expression}` : 'Segment length updated',
     );
-  }, [commitNetworkToSketch, inlineDim, onNotify, parameters]);
+  }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onNotify, parameters, shapes]);
 
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
   const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off') && width > 0 && height > 0;
@@ -2010,14 +2095,14 @@ export function CanvasVectorNetworkOverlay({
       data-path-edit-mode={isPathEditing ? 'true' : 'false'}
       data-symmetry-axis={symmetryAxis}
     >
-      {/* Top-Center Path Edit Mode Banner (`Editing Path · [Done]` — #108) */}
+      {/* Top-Center Path Edit Mode Banner (`Editing Path · [Done]` — #108, #375 13px KO/EN) */}
       {isPathEditing && (
         <div
-          className="canvas-vn-top-hud pointer-events-auto flex items-center gap-2 rounded-full border border-sky-400/60 bg-popover/95 px-3 py-1 text-xs shadow-lg backdrop-blur-md"
+          className="canvas-vn-top-hud pointer-events-auto flex items-center gap-2 rounded-full border border-sky-400/60 bg-popover/95 px-3.5 py-1.5 text-[13px] shadow-lg backdrop-blur-md"
           data-path-edit-banner="true"
         >
-          <span className="inline-block h-2 w-2 rounded-full bg-sky-400" />
-          <span className="font-medium text-foreground">{t('sketch.panel.editingPath')}</span>
+          <span className="inline-block h-2.5 w-2.5 rounded-full bg-sky-400" />
+          <span className="font-semibold text-foreground">{t('sketch.panel.editingPath')}</span>
           {activePathVertex ? (
             <div className="flex items-center gap-1" data-path-edit-tangent-modes="true">
               {(['independent', 'angle', 'mirror'] as const).map(mode => (
@@ -2026,7 +2111,7 @@ export function CanvasVectorNetworkOverlay({
                   type="button"
                   size="xs"
                   variant={activePathVertex.tangentSymmetry === mode ? 'secondary' : 'ghost'}
-                  className="h-5 rounded-full px-2 text-[10.5px]"
+                  className="h-[26px] rounded-full px-2.5 text-[12px] font-medium"
                   aria-pressed={activePathVertex.tangentSymmetry === mode}
                   data-vertex-tangent-mode={mode}
                   onClick={() => handleSetSelectedVertexTangentMode(mode)}
@@ -2036,19 +2121,19 @@ export function CanvasVectorNetworkOverlay({
               ))}
             </div>
           ) : (
-            <span className="text-[11px] text-muted-foreground">
+            <span className="text-[12px] text-muted-foreground">
               {pathEditCircle
-                ? 'Drag cardinal nodes to deform · Esc exits'
+                ? t('sketch.pathEdit.hintCircle')
                 : pathEditSlot
-                  ? 'Drag slot endpoints or outer radius handle · Esc exits'
-                  : 'Drag vertices · Double-click path to add point · ⌘+Drag bends'}
+                  ? t('sketch.pathEdit.hintSlot')
+                  : t('sketch.pathEdit.hintDefault')}
             </span>
           )}
           <Button
             type="button"
             size="xs"
             variant="default"
-            className="h-5 rounded-full px-2.5 text-[11px]"
+            className="h-[26px] rounded-full px-3 text-[12px] font-medium"
             data-path-edit-done="true"
             onClick={exitPathEditMode}
           >
@@ -2230,6 +2315,7 @@ export function CanvasVectorNetworkOverlay({
                       e.stopPropagation();
                       const len = Math.hypot(vb.x - va.x, vb.y - va.y);
                       setInlineDim({
+                        kind: 'segment',
                         segmentId: seg.id,
                         worldAnchor: [(va.x + vb.x) * 0.5, (va.y + vb.y) * 0.5],
                         value: String(Math.round(len * 100) / 100),
@@ -2295,6 +2381,146 @@ export function CanvasVectorNetworkOverlay({
               </g>
             );
           })}
+
+          {/* Dimension (D) Interactive Hit Targets for Parametric Slots (Length + Radius) & Circles (Diameter) (#127) */}
+          {isDimensionMode && !spacePanActive && shapes.map((sh, shapeIdx) => {
+            if (sh.kind === 'slot') {
+              const dx = sh.b[0] - sh.a[0];
+              const dy = sh.b[1] - sh.a[1];
+              const len = Math.hypot(dx, dy) || 1;
+              const ux = dx / len;
+              const uy = dy / len;
+              const nx = -uy;
+              const ny = ux;
+              const r = sh.r;
+              const p0: P2 = [sh.a[0] - nx * r, sh.a[1] - ny * r];
+              const p1: P2 = [sh.b[0] - nx * r, sh.b[1] - ny * r];
+              const p2: P2 = [sh.b[0] + nx * r, sh.b[1] + ny * r];
+              const p3: P2 = [sh.a[0] + nx * r, sh.a[1] + ny * r];
+              const [x0, y0] = project(p0);
+              const [x1, y1] = project(p1);
+              const [x2, y2] = project(p2);
+              const [x3, y3] = project(p3);
+              if (![x0, y0, x1, y1, x2, y2, x3, y3].every(Number.isFinite)) return null;
+              const sampleEndArc = (center: readonly [number, number], baseAng: number): string => {
+                const pts: string[] = [];
+                for (let k = 0; k <= 12; k++) {
+                  const ang = baseAng + (Math.PI * k) / 12;
+                  const [px, py] = project([center[0] + Math.cos(ang) * r, center[1] + Math.sin(ang) * r]);
+                  pts.push(`${k === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`);
+                }
+                return pts.join(' ');
+              };
+              const baseAngle = Math.atan2(dy, dx);
+              const arcBPath = sampleEndArc(sh.b, baseAngle - Math.PI * 0.5);
+              const arcAPath = sampleEndArc(sh.a, baseAngle + Math.PI * 0.5);
+              const openLenDim = (e: React.PointerEvent, midWorld: P2) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                setInlineDim({
+                  kind: 'slot-length',
+                  shapeIndex: shapeIdx,
+                  worldAnchor: midWorld,
+                  value: String(Math.round(len * 100) / 100),
+                  error: null,
+                });
+              };
+              const openRadDim = (e: React.PointerEvent, anchorWorld: P2) => {
+                if (e.button !== 0) return;
+                e.stopPropagation();
+                setInlineDim({
+                  kind: 'slot-radius',
+                  shapeIndex: shapeIdx,
+                  worldAnchor: anchorWorld,
+                  value: String(Math.round(r * 100) / 100),
+                  error: null,
+                });
+              };
+              return (
+                <g key={`dim-slot-${shapeIdx}`}>
+                  <line
+                    x1={x0} y1={y0} x2={x1} y2={y1}
+                    stroke="transparent" strokeWidth={14}
+                    className="pointer-events-auto cursor-text"
+                    data-dim-slot-length={String(shapeIdx)}
+                    onPointerDown={e => openLenDim(e, [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5])}
+                  />
+                  <line
+                    x1={x2} y1={y2} x2={x3} y2={y3}
+                    stroke="transparent" strokeWidth={14}
+                    className="pointer-events-auto cursor-text"
+                    data-dim-slot-length={String(shapeIdx)}
+                    onPointerDown={e => openLenDim(e, [(p2[0] + p3[0]) * 0.5, (p2[1] + p3[1]) * 0.5])}
+                  />
+                  <path
+                    d={arcBPath} fill="none" stroke="transparent" strokeWidth={14}
+                    className="pointer-events-auto cursor-text"
+                    data-dim-slot-radius={String(shapeIdx)}
+                    onPointerDown={e => openRadDim(e, [sh.b[0] + ux * r, sh.b[1] + uy * r])}
+                  />
+                  <path
+                    d={arcAPath} fill="none" stroke="transparent" strokeWidth={14}
+                    className="pointer-events-auto cursor-text"
+                    data-dim-slot-radius={String(shapeIdx)}
+                    onPointerDown={e => openRadDim(e, [sh.a[0] - ux * r, sh.a[1] - uy * r])}
+                  />
+                </g>
+              );
+            }
+            if (sh.kind === 'circle') {
+              const [cxPx, cyPx] = project([sh.c[0], sh.c[1]]);
+              const [exPx, eyPx] = project([sh.c[0] + sh.r, sh.c[1]]);
+              const rPx = Math.hypot(exPx - cxPx, eyPx - cyPx);
+              if (!Number.isFinite(cxPx) || !Number.isFinite(cyPx) || !Number.isFinite(rPx) || rPx < 2) return null;
+              return (
+                <circle
+                  key={`dim-circle-${shapeIdx}`}
+                  cx={cxPx}
+                  cy={cyPx}
+                  r={rPx}
+                  fill="none"
+                  stroke="transparent"
+                  strokeWidth={14}
+                  className="pointer-events-auto cursor-text"
+                  data-dim-circle-diameter={String(shapeIdx)}
+                  onPointerDown={e => {
+                    if (e.button !== 0) return;
+                    e.stopPropagation();
+                    setInlineDim({
+                      kind: 'circle-diameter',
+                      shapeIndex: shapeIdx,
+                      worldAnchor: [sh.c[0] + sh.r * 0.7, sh.c[1] + sh.r * 0.7],
+                      value: String(Math.round(sh.r * 2 * 100) / 100),
+                      error: null,
+                    });
+                  }}
+                />
+              );
+            }
+            return null;
+          })}
+
+          {/* Soft Hover Highlight for Left Sketch Elements List Row Hover (#126) */}
+          {hoveredShapeIndex !== null && hoveredShapeIndex >= 0 && hoveredShapeIndex < shapes.length && (() => {
+            const hb = computeShapeBounds(shapes[hoveredShapeIndex]);
+            if (!hb) return null;
+            const p0 = project([hb.minX, hb.maxY]);
+            const p1 = project([hb.maxX, hb.maxY]);
+            const p2 = project([hb.maxX, hb.minY]);
+            const p3 = project([hb.minX, hb.minY]);
+            if (![p0[0], p0[1], p1[0], p1[1], p2[0], p2[1], p3[0], p3[1]].every(Number.isFinite)) return null;
+            return (
+              <polygon
+                points={`${p0[0].toFixed(1)},${p0[1].toFixed(1)} ${p1[0].toFixed(1)},${p1[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)} ${p3[0].toFixed(1)},${p3[1].toFixed(1)}`}
+                fill="rgba(56, 189, 248, 0.1)"
+                stroke="#38bdf8"
+                strokeWidth="2"
+                strokeDasharray="6 4"
+                className="pointer-events-none"
+                data-sketch-layer-hover-highlight={String(hoveredShapeIndex)}
+              />
+            );
+          })()}
 
           {/* Freehand Pencil Tool (⇧P) Live Ink Stroke Preview (#119) */}
           {pencilPreviewPoints && pencilPreviewPoints.length >= 2 && (() => {
@@ -3222,7 +3448,7 @@ export function CanvasVectorNetworkOverlay({
           role="menu"
           aria-label="2D Sketch shape actions"
           data-sketch-context-menu="true"
-          className="pointer-events-auto absolute z-20 flex w-48 flex-col gap-0.5 rounded-lg border border-border bg-popover/95 p-1 text-xs shadow-xl backdrop-blur-md"
+          className="pointer-events-auto absolute z-20 flex w-56 flex-col gap-0.5 rounded-lg border border-border bg-popover/95 p-1.5 text-[13px] shadow-xl backdrop-blur-md"
           style={{ left: `${contextMenu.x}px`, top: `${contextMenu.y}px` }}
           onPointerDown={e => e.stopPropagation()}
           onContextMenu={e => e.preventDefault()}
@@ -3233,7 +3459,7 @@ export function CanvasVectorNetworkOverlay({
               role="menuitem"
               variant="ghost"
               size="xs"
-              className="h-7 w-full justify-between px-2 text-xs font-normal"
+              className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
               data-sketch-ctx-action={isPathEditing ? 'exit-path' : 'edit-path'}
               onClick={() => {
                 if (isPathEditing) exitPathEditMode();
@@ -3241,7 +3467,7 @@ export function CanvasVectorNetworkOverlay({
               }}
             >
               <span>{isPathEditing ? t('sketch.ctx.exitPath') : t('sketch.ctx.editPath')}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">{isPathEditing ? 'Esc' : 'Enter'}</span>
+              <span className="font-mono text-[12px] text-muted-foreground">{isPathEditing ? 'Esc' : 'Enter'}</span>
             </Button>
           )}
           <Button
@@ -3249,24 +3475,24 @@ export function CanvasVectorNetworkOverlay({
             role="menuitem"
             variant="ghost"
             size="xs"
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="join"
             onClick={() => { setContextMenu(null); handleJoinSelection(false); }}
           >
             <span>{t('sketch.ctx.join')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⌘J</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⌘J</span>
           </Button>
           <Button
             type="button"
             role="menuitem"
             variant="ghost"
             size="xs"
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="smooth-join"
             onClick={() => { setContextMenu(null); handleJoinSelection(true); }}
           >
             <span>{t('sketch.ctx.smoothJoin')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⇧⌘J</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⇧⌘J</span>
           </Button>
           {isPathEditing && network.selectedVertexIds.length > 0 && (
             <Button
@@ -3274,12 +3500,12 @@ export function CanvasVectorNetworkOverlay({
               role="menuitem"
               variant="ghost"
               size="xs"
-              className="h-7 w-full justify-between px-2 text-xs font-normal"
+              className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
               data-sketch-ctx-action="heal-delete-vertex"
               onClick={() => { setContextMenu(null); handleHealDeleteSelectedVertices(); }}
             >
               <span>{t('sketch.ctx.healDeleteVertex')}</span>
-              <span className="font-mono text-[10px] text-muted-foreground">⇧⌫</span>
+              <span className="font-mono text-[12px] text-muted-foreground">⇧⌫</span>
             </Button>
           )}
           <div className="my-0.5 h-px bg-border/60" />
@@ -3289,12 +3515,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="duplicate"
             onClick={() => { setContextMenu(null); handleDuplicateSelected(); }}
           >
             <span>{t('sketch.ctx.duplicate')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⌘D</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⌘D</span>
           </Button>
           <Button
             type="button"
@@ -3302,12 +3528,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="copy"
             onClick={() => { setContextMenu(null); handleCopySelected(); }}
           >
             <span>{t('sketch.ctx.copy')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⌘C</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⌘C</span>
           </Button>
           <Button
             type="button"
@@ -3315,12 +3541,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={clipboardRef.current.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="paste"
             onClick={() => { setContextMenu(null); handlePasteClipboard(); }}
           >
             <span>{t('sketch.ctx.paste')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⌘V</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⌘V</span>
           </Button>
           <div className="my-0.5 h-px bg-border/60" />
           <Button
@@ -3329,12 +3555,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="flip-h"
             onClick={() => { setContextMenu(null); handleFlipSelected('horizontal'); }}
           >
             <span>{t('sketch.ctx.flipH')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⇧H</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⇧H</span>
           </Button>
           <Button
             type="button"
@@ -3342,12 +3568,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="flip-v"
             onClick={() => { setContextMenu(null); handleFlipSelected('vertical'); }}
           >
             <span>{t('sketch.ctx.flipV')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⇧V</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⇧V</span>
           </Button>
           <Button
             type="button"
@@ -3355,12 +3581,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="outline-stroke"
             onClick={() => { setContextMenu(null); handleOutlineStrokeSelected(); }}
           >
             <span>{t('sketch.ctx.outlineStroke')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⇧⌘O</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⇧⌘O</span>
           </Button>
           <Button
             type="button"
@@ -3368,7 +3594,7 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="scale"
             onClick={() => {
               setContextMenu(null);
@@ -3377,7 +3603,7 @@ export function CanvasVectorNetworkOverlay({
             }}
           >
             <span>{t('sketch.ctx.scale')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">K</span>
+            <span className="font-mono text-[12px] text-muted-foreground">K</span>
           </Button>
           <Button
             type="button"
@@ -3385,12 +3611,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal"
             data-sketch-ctx-action="toggle-construction"
             onClick={() => { setContextMenu(null); handleToggleSelectedConstruction(); }}
           >
             <span>{t('sketch.ctx.toggleConstruction')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">X</span>
+            <span className="font-mono text-[12px] text-muted-foreground">X</span>
           </Button>
           <div className="my-0.5 h-px bg-border/60" />
           <Button
@@ -3399,12 +3625,12 @@ export function CanvasVectorNetworkOverlay({
             variant="ghost"
             size="xs"
             disabled={validSelectedIndices.length === 0}
-            className="h-7 w-full justify-between px-2 text-xs font-normal text-destructive hover:text-destructive"
+            className="h-[32px] w-full justify-between px-3 py-1.5 text-[13px] font-normal text-destructive hover:text-destructive"
             data-sketch-ctx-action="delete"
             onClick={() => { setContextMenu(null); handleDeleteSelected(); }}
           >
             <span>{t('sketch.ctx.delete')}</span>
-            <span className="font-mono text-[10px] text-muted-foreground">⌫</span>
+            <span className="font-mono text-[12px] text-muted-foreground">⌫</span>
           </Button>
         </div>
       )}

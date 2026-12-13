@@ -232,6 +232,7 @@ function StudioShell() {
   const [sketchToolLocked, setSketchToolLocked] = useState(false);
   const [instantSizingShapeIndex, setInstantSizingShapeIndex] = useState<number | null>(null);
   const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
+  const [hoveredSketchShapeIndex, setHoveredSketchShapeIndex] = useState<number | null>(null);
   const [carvePanelOpen, setCarvePanelOpen] = useState(false);
   const [carveSlots, setCarveSlots] = useState<CarveSlotConfig>(() => autoMatchCarveSlots(doc));
   const pendingCarveSlotRef = useRef<{ readonly slot: CarveViewSlotId; readonly prevNodeCount: number } | null>(null);
@@ -335,6 +336,7 @@ function StudioShell() {
       setCanvasVectorMode(null);
       setSketchSymmetryAxis('off');
       setSelectedSketchShapeIndices([]);
+      setHoveredSketchShapeIndex(null);
       clearCanvasVnToast();
     }
   }, [sketch, clearCanvasVnToast]);
@@ -529,11 +531,34 @@ function StudioShell() {
     setInstantSizingShapeIndex(null);
   }, []);
 
+  const handleRequestSketchPathEdit = useCallback((index: number) => {
+    setSelectedSketchShapeIndices([index]);
+    selectSketchTool('select');
+    setCanvasVectorMode('select');
+    window.dispatchEvent(new CustomEvent('barocss:sketch-enter-path-edit', { detail: { index } }));
+  }, [selectSketchTool]);
+
+  const sketchElementCount = useMemo(
+    () => (sketch ? getSketchShapes(sketch).length + referenceCanvases.canvases.length : 0),
+    [referenceCanvases.canvases.length, sketch],
+  );
+
+  const sketchLayersProps = useMemo(() => ({
+    selectedShapeIndices: selectedSketchShapeIndices,
+    hoveredShapeIndex: hoveredSketchShapeIndex,
+    onChangeSelectedShapes: setSelectedSketchShapeIndices,
+    onHoverShape: setHoveredSketchShapeIndex,
+    onRequestPathEdit: handleRequestSketchPathEdit,
+    onUpdateSketch: updateSketchWithHistory,
+    onNotify: notifyCanvasVectorNetwork,
+  }), [handleRequestSketchPathEdit, hoveredSketchShapeIndex, notifyCanvasVectorNetwork, selectedSketchShapeIndices, updateSketchWithHistory]);
+
   const canvasVectorNetworkProps = useMemo(() => ({
     activeMode: canvasVectorMode,
     snapStep,
     symmetryAxis: sketchSymmetryAxis,
     selectedShapeIndices: selectedSketchShapeIndices,
+    hoveredShapeIndex: hoveredSketchShapeIndex,
     onChangeSelectedShapes: setSelectedSketchShapeIndices,
     onChangeMode: setCanvasVectorMode,
     onChangeSymmetryAxis: setSketchSymmetryAxis,
@@ -550,7 +575,7 @@ function StudioShell() {
     instantSizingIndex: instantSizingShapeIndex,
     onClearInstantSizing: handleClearInstantSizing,
     onPrimitiveFinished: handleSketchPrimitiveFinished,
-  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [canvasVectorMode, commitSketchHistory, cycleSnapStep, hoveredSketchShapeIndex, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1046,6 +1071,7 @@ function StudioShell() {
             active: workspace,
             sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
             sketchDof: sketch ? computeRibbonSketchDofSummary(sketch) : null,
+            sketchElementCount,
             treePeekOpen: browserOpen,
             onToggleTreePeek: toggleBrowser,
             rendering,
@@ -1129,7 +1155,7 @@ function StudioShell() {
         />
       </Profiler>
 
-      <StudioLeftPanel c={c} />
+      <StudioLeftPanel c={c} sketchLayers={sketchLayersProps} />
 
       <div className="stage">
         {viewportElement}

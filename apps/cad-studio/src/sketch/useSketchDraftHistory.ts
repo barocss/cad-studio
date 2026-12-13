@@ -69,7 +69,10 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     setSketchIssue(reason ? { reason, ...(classification ? { classification } : {}) } : null), []);
   // The last shape handed to the sketch, ahead of React's batched re-render (rapid pointer events).
   const liveShape = useRef<SketchShape | null>(null);
-  useEffect(() => { liveShape.current = sketch?.shape ?? null; }, [sketch?.shape]);
+  useEffect(() => {
+    liveShape.current = sketch?.shape ?? null;
+    queuedSketchHistory.current = null;
+  }, [sketch]);
   /** Every profile edit (viewport or panel) is settled against its constraints before it is shown. */
   // A new shape keeps the current one beside it when that one is closed (one profile of several loops).
   const [sketchHistory] = useState(createDraftHistory);

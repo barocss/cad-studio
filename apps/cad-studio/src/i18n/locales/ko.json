@@ -313,5 +313,24 @@
   "sketch.outline.capFlat": "평면 끝",
   "sketch.outline.joinRound": "둥근 모서리",
   "sketch.outline.joinMiter": "각진 모서리",
-  "sketch.outline.apply": "닫힌 벽면으로 변환"
+  "sketch.outline.apply": "닫힌 벽면으로 변환",
+
+  "sketch.pathEdit.hintDefault": "점 드래그 · 선 더블클릭 점 추가 · ⌘+드래그 곡선 굽히기",
+  "sketch.pathEdit.hintCircle": "기준점을 드래그해 변형 · Esc 종료",
+  "sketch.pathEdit.hintSlot": "슬롯 끝점 또는 외곽 반지름 핸들 드래그 · Esc 종료",
+
+  "sketch.layers.title": "스케치 요소",
+  "sketch.layers.modelTree": "모델 트리",
+  "sketch.layers.badge": "요소 {count}",
+  "sketch.layers.closedGroup": "닫힌 도형",
+  "sketch.layers.openGroup": "열린 패스 · 보조선",
+  "sketch.layers.refsGroup": "참조 이미지",
+  "sketch.layers.empty": "스케치 평면에 도형이나 패스를 그리면 여기에 표시됩니다.",
+  "sketch.layers.itemArc": "3점 호",
+  "sketch.layers.itemPath": "패스",
+  "sketch.layers.itemCurve": "곡선",
+  "sketch.layers.ptsSummary": "{count}점",
+  "sketch.layers.toggleConstruction": "보조선 전환 (X)",
+  "sketch.layers.deleteItem": "요소 삭제",
+  "sketch.layers.doubleClickHint": "클릭 선택 · Shift 다중선택 · 더블클릭 점 편집"
 }

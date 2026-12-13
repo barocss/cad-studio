@@ -109,32 +109,47 @@ function samePlacementOwner(a: SketchShape, b: SketchShape): boolean {
       (a as unknown as Record<string, unknown>)[key], (b as unknown as Record<string, unknown>)[key]));
 }
 
-/** Selection may repartition the same authored outlines between shape and done. Never compare
- * order-insensitively or accept a new geometry owner merely because its numbers happen to match. */
+function sameAuthoredShapeInSelect(expectedShape: SketchShape, currentShape: SketchShape): boolean {
+  if (expectedShape === currentShape) return true;
+  // startPicking's only shape conversion: the exact rectangle outline, including side IDs.
+  if (expectedShape.kind === 'rectangle') {
+    const outline = rectangleOutline(expectedShape);
+    return !!outline && canonical(outline) === canonical(currentShape);
+  }
+  if (currentShape.kind === 'rectangle') {
+    const outline = rectangleOutline(currentShape);
+    return !!outline && canonical(outline) === canonical(expectedShape);
+  }
+  // A tool may park a polygon with an explicit pending:false without changing any nested owner.
+  if (expectedShape.kind !== 'polygon' || currentShape.kind !== 'polygon' || expectedShape.pending || currentShape.pending) return false;
+  const keys = Object.keys(expectedShape).filter(key => key !== 'pending');
+  return keys.length === Object.keys(currentShape).filter(key => key !== 'pending').length
+    && keys.every(key => Object.hasOwn(currentShape, key) && Object.is(
+      (expectedShape as unknown as Record<string, unknown>)[key], (currentShape as unknown as Record<string, unknown>)[key]));
+}
+
+/** Selection may repartition the same authored outlines between shape and done (including startPicking's
+ * shape/done swap on multi-shape select). Never accept cloned/mutated geometry owners. */
 function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolean {
   // Placement selection parks the same authored owners before the next placement.
   if (current.tool !== 'select' && current.tool !== 'dimension' && current.tool !== 'rectangle' && current.tool !== 'circle' && current.tool !== 'slot' && current.tool !== 'ellipse' && current.tool !== 'carc' && current.tool !== 'polygon') return false;
-  if (expected.shape === current.shape && expected.activeOutlineIndex === current.activeOutlineIndex) return false;
   const a = sketchCutInputs(expected).shapes, b = sketchCutInputs(current).shapes;
   if (a.length !== b.length) return false;
-  if (current.tool === 'rectangle' || current.tool === 'circle' || current.tool === 'slot' || current.tool === 'ellipse' || current.tool === 'carc' || current.tool === 'polygon')
+  if (current.tool === 'rectangle' || current.tool === 'circle' || current.tool === 'slot' || current.tool === 'ellipse' || current.tool === 'carc' || current.tool === 'polygon') {
+    if (expected.shape === current.shape && expected.activeOutlineIndex === current.activeOutlineIndex) return false;
     return placementPartition(expected) && placementPartition(current)
       && a.every((shape, index) => samePlacementOwner(shape, b[index]));
-  return a.every((shape, index) => {
-    const other = b[index];
-    if (shape === other) return true;
-    // startPicking's only shape conversion: the exact rectangle outline, including side IDs.
-    if (shape.kind === 'rectangle') {
-      const outline = rectangleOutline(shape);
-      return !!outline && canonical(outline) === canonical(other);
-    }
-    // A tool may park a polygon with an explicit pending:false without changing any nested owner.
-    if (shape.kind !== 'polygon' || other.kind !== 'polygon' || shape.pending || other.pending) return false;
-    const keys = Object.keys(shape).filter(key => key !== 'pending');
-    return keys.length === Object.keys(other).filter(key => key !== 'pending').length
-      && keys.every(key => Object.hasOwn(other, key) && Object.is(
-        (shape as unknown as Record<string, unknown>)[key], (other as unknown as Record<string, unknown>)[key]));
-  });
+  }
+  // Fast path: identical index order (e.g. activateSelectedShapeInSketch)
+  if (a.every((shape, index) => sameAuthoredShapeInSelect(shape, b[index]))) return true;
+  // Exact 1-to-1 authored-instance bijection when startPicking rotated shape <-> done on tool switch to Select (#127)
+  const used = new Set<number>();
+  for (const shape of a) {
+    const matchIdx = b.findIndex((other, idx) => !used.has(idx) && sameAuthoredShapeInSelect(shape, other));
+    if (matchIdx < 0) return false;
+    used.add(matchIdx);
+  }
+  return true;
 }
 
 function sameDoneList(a: readonly SketchShape[] | undefined, b: readonly SketchShape[] | undefined): boolean {

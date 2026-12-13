@@ -861,18 +861,247 @@ export function bendSegmentToCubicBezier(
 // Per-Vertex Live Corner Radius Handles
 // ---------------------------------------------------------------------------
 
-/**
- * Compute Inner circular corner-radius handles for 1+ selected polygon vertices.
- */
-function rotateVec2(x: number, y: number, rad: number): P2 {
-  const c = Math.cos(rad);
-  const s = Math.sin(rad);
-  return [x * c - y * s, x * s + y * c];
+const TWO_PI = Math.PI * 2;
+const G1_TANGENT_COS_THRESHOLD = -0.995; // within ~5.7° of 180° -> already G1 smooth
+
+function unitAwayTangentAtCorner(
+  a: P2,
+  b: P2,
+  bulge: number,
+  atEnd: 'start' | 'end',
+): P2 | null {
+  if (Math.abs(bulge) > 1e-5) {
+    const arc = arcOf(a, b, bulge);
+    if (arc && Number.isFinite(arc.radius) && arc.radius > 1e-5) {
+      const sign = arc.sweep >= 0 ? 1 : -1;
+      const theta = atEnd === 'start' ? arc.start : arc.start + arc.sweep;
+      // Forward unit tangent along a -> b at theta is sign * [-sin(theta), cos(theta)].
+      // Away from corner: at start -> +forward; at end -> -forward.
+      const dir = atEnd === 'start' ? sign : -sign;
+      return [-Math.sin(theta) * dir, Math.cos(theta) * dir];
+    }
+  }
+  const dx = atEnd === 'start' ? b[0] - a[0] : a[0] - b[0];
+  const dy = atEnd === 'start' ? b[1] - a[1] : a[1] - b[1];
+  const len = Math.hypot(dx, dy);
+  return len > 1e-6 ? [dx / len, dy / len] : null;
+}
+
+/** Signed sweep from `fromAngle` to `toAngle` following the sign of `arcSweep`. */
+function directedSweepDelta(fromAngle: number, toAngle: number, arcSweep: number): number {
+  if (arcSweep >= 0) {
+    return ((toAngle - fromAngle) % TWO_PI + TWO_PI) % TWO_PI;
+  }
+  return -(((fromAngle - toAngle) % TWO_PI + TWO_PI) % TWO_PI);
+}
+
+interface ArcFilletSolution {
+  readonly center: P2;
+  readonly pIn: P2;
+  readonly pOut: P2;
+  readonly filletBulge: number;
+  readonly remBulge1: number;
+  readonly remBulge2: number;
 }
 
 /**
- * Compute Inner circular corner-radius handles for 1+ selected polygon vertices,
- * including vertices adjacent to circular Arcs (bulge != 0) using exact curve tangents (Issue #72 Bug #4).
+ * Solve exact 2D analytic Line-Arc, Arc-Line, or Arc-Arc tangent fillet circle of radius `r`
+ * at polygon vertex `curr` between incoming segment `(prev -> curr, prevBulge)` and outgoing
+ * segment `(curr -> next, nextBulge)` (#127).
+ */
+function solveAnalyticArcCornerFillet(
+  prev: P2,
+  curr: P2,
+  next: P2,
+  prevBulge: number,
+  nextBulge: number,
+  r: number,
+): ArcFilletSolution | null {
+  if (!Number.isFinite(r) || r < 0.05) return null;
+  const u1 = unitAwayTangentAtCorner(prev, curr, prevBulge, 'end');
+  const u2 = unitAwayTangentAtCorner(curr, next, nextBulge, 'start');
+  if (!u1 || !u2) return null;
+
+  const dot12 = u1[0] * u2[0] + u1[1] * u2[1];
+  if (dot12 <= G1_TANGENT_COS_THRESHOLD || dot12 >= 0.999) return null;
+
+  // Incoming forward direction tIn = -u1, outgoing forward direction tOut = u2
+  const tInX = -u1[0], tInY = -u1[1];
+  const tOutX = u2[0], tOutY = u2[1];
+  const turnCross = tInX * tOutY - tInY * tOutX;
+  if (Math.abs(turnCross) < 1e-5) return null;
+
+  const leftTurn = turnCross > 0;
+  // Interior unit normals pointing into the turn interior (same side as u1 + u2)
+  const n1: P2 = leftTurn ? [-tInY, tInX] : [tInY, -tInX];
+  const n2: P2 = leftTurn ? [-tOutY, tOutX] : [tOutY, -tOutX];
+  const bx = u1[0] + u2[0], by = u1[1] + u2[1];
+  const bLen = Math.hypot(bx, by) || 1;
+  const bisector: P2 = [bx / bLen, by / bLen];
+
+  const isArc1 = Math.abs(prevBulge) > 1e-5;
+  const isArc2 = Math.abs(nextBulge) > 1e-5;
+  const arc1 = isArc1 ? arcOf(prev, curr, prevBulge) : null;
+  const arc2 = isArc2 ? arcOf(curr, next, nextBulge) : null;
+  if (isArc1 && !arc1) return null;
+  if (isArc2 && !arc2) return null;
+
+  const len1 = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
+  const len2 = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
+
+  // Offset circle radius for an arc edge: internal tangency (R - r) if n points inward toward center,
+  // external tangency (R + r) if n points outward away from center.
+  const offsetArcRadius = (arc: NonNullable<ReturnType<typeof arcOf>>, n: P2): number | null => {
+    const rx = curr[0] - arc.center[0];
+    const ry = curr[1] - arc.center[1];
+    const rLen = Math.hypot(rx, ry) || 1;
+    const dotNR = (n[0] * rx + n[1] * ry) / rLen;
+    const rt = dotNR < 0 ? arc.radius - r : arc.radius + r;
+    return rt > 1e-4 ? rt : null;
+  };
+
+  // Collect candidate fillet centers `C_f` from exact offset locus intersections
+  const candidates: P2[] = [];
+
+  if (!arc1 && arc2) {
+    // Line (prev -> curr) + Arc (curr -> next)
+    const rt = offsetArcRadius(arc2, n2);
+    if (rt === null) return null;
+    const p0x = curr[0] + n1[0] * r;
+    const p0y = curr[1] + n1[1] * r;
+    const mx = p0x - arc2.center[0];
+    const my = p0y - arc2.center[1];
+    const bCoef = 2 * (mx * u1[0] + my * u1[1]);
+    const cCoef = mx * mx + my * my - rt * rt;
+    const disc = bCoef * bCoef - 4 * cCoef;
+    if (disc < 0) return null;
+    const sq = Math.sqrt(disc);
+    for (const t of [(-bCoef - sq) * 0.5, (-bCoef + sq) * 0.5]) {
+      if (t > 1e-4 && t < len1 * 0.94) {
+        candidates.push([p0x + u1[0] * t, p0y + u1[1] * t]);
+      }
+    }
+  } else if (arc1 && !arc2) {
+    // Arc (prev -> curr) + Line (curr -> next)
+    const rt = offsetArcRadius(arc1, n1);
+    if (rt === null) return null;
+    const p0x = curr[0] + n2[0] * r;
+    const p0y = curr[1] + n2[1] * r;
+    const mx = p0x - arc1.center[0];
+    const my = p0y - arc1.center[1];
+    const bCoef = 2 * (mx * u2[0] + my * u2[1]);
+    const cCoef = mx * mx + my * my - rt * rt;
+    const disc = bCoef * bCoef - 4 * cCoef;
+    if (disc < 0) return null;
+    const sq = Math.sqrt(disc);
+    for (const t of [(-bCoef - sq) * 0.5, (-bCoef + sq) * 0.5]) {
+      if (t > 1e-4 && t < len2 * 0.94) {
+        candidates.push([p0x + u2[0] * t, p0y + u2[1] * t]);
+      }
+    }
+  } else if (arc1 && arc2) {
+    // Arc + Arc exact two-circle intersection
+    const r1 = offsetArcRadius(arc1, n1);
+    const r2 = offsetArcRadius(arc2, n2);
+    if (r1 === null || r2 === null) return null;
+    const dx = arc2.center[0] - arc1.center[0];
+    const dy = arc2.center[1] - arc1.center[1];
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-6 || d > r1 + r2 - 1e-6 || d < Math.abs(r1 - r2) + 1e-6) return null;
+    const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
+    const h2 = r1 * r1 - a * a;
+    if (h2 < 0) return null;
+    const h = Math.sqrt(h2);
+    const xm = arc1.center[0] + (a * dx) / d;
+    const ym = arc1.center[1] + (a * dy) / d;
+    const rx = (-dy * h) / d;
+    const ry = (dx * h) / d;
+    candidates.push([xm + rx, ym + ry], [xm - rx, ym - ry]);
+  } else {
+    return null;
+  }
+
+  let best: { sol: ArcFilletSolution; score: number } | null = null;
+  const idealCenter: P2 = [curr[0] + bisector[0] * r, curr[1] + bisector[1] * r];
+
+  for (const cf of candidates) {
+    // Project `cf` onto incoming segment (prev -> curr) to get exact pIn
+    let pIn: P2;
+    let remBulge1 = 0;
+    if (arc1) {
+      const vx = cf[0] - arc1.center[0];
+      const vy = cf[1] - arc1.center[1];
+      const vLen = Math.hypot(vx, vy);
+      if (vLen < 1e-6) continue;
+      pIn = [arc1.center[0] + (vx / vLen) * arc1.radius, arc1.center[1] + (vy / vLen) * arc1.radius];
+      const angPrev = arc1.start;
+      const angPin = Math.atan2(pIn[1] - arc1.center[1], pIn[0] - arc1.center[0]);
+      const remSweep1 = directedSweepDelta(angPrev, angPin, arc1.sweep);
+      const frac1 = Math.abs(remSweep1) / Math.abs(arc1.sweep);
+      if (!(frac1 > 0.04 && frac1 < 0.99)) continue;
+      remBulge1 = Math.tan(remSweep1 * 0.25);
+    } else {
+      const tProj = (cf[0] - curr[0]) * u1[0] + (cf[1] - curr[1]) * u1[1];
+      if (!(tProj > 1e-3 && tProj < len1 * 0.94)) continue;
+      pIn = [curr[0] + u1[0] * tProj, curr[1] + u1[1] * tProj];
+    }
+
+    // Project `cf` onto outgoing segment (curr -> next) to get exact pOut
+    let pOut: P2;
+    let remBulge2 = 0;
+    if (arc2) {
+      const vx = cf[0] - arc2.center[0];
+      const vy = cf[1] - arc2.center[1];
+      const vLen = Math.hypot(vx, vy);
+      if (vLen < 1e-6) continue;
+      pOut = [arc2.center[0] + (vx / vLen) * arc2.radius, arc2.center[1] + (vy / vLen) * arc2.radius];
+      const angPout = Math.atan2(pOut[1] - arc2.center[1], pOut[0] - arc2.center[0]);
+      const angNext = arc2.start + arc2.sweep;
+      const remSweep2 = directedSweepDelta(angPout, angNext, arc2.sweep);
+      const frac2 = Math.abs(remSweep2) / Math.abs(arc2.sweep);
+      if (!(frac2 > 0.04 && frac2 < 0.99)) continue;
+      remBulge2 = Math.tan(remSweep2 * 0.25);
+    } else {
+      const tProj = (cf[0] - curr[0]) * u2[0] + (cf[1] - curr[1]) * u2[1];
+      if (!(tProj > 1e-3 && tProj < len2 * 0.94)) continue;
+      pOut = [curr[0] + u2[0] * tProj, curr[1] + u2[1] * tProj];
+    }
+
+    // Verify tangency distance to both pIn and pOut matches r within tolerance
+    if (Math.abs(Math.hypot(pIn[0] - cf[0], pIn[1] - cf[1]) - r) > 0.08) continue;
+    if (Math.abs(Math.hypot(pOut[0] - cf[0], pOut[1] - cf[1]) - r) > 0.08) continue;
+
+    // Exact fillet arc sweep from pIn -> pOut around cf matching turn orientation
+    const angIn = Math.atan2(pIn[1] - cf[1], pIn[0] - cf[0]);
+    const angOut = Math.atan2(pOut[1] - cf[1], pOut[0] - cf[0]);
+    const filletSweep = leftTurn
+      ? ((angOut - angIn) % TWO_PI + TWO_PI) % TWO_PI
+      : -(((angIn - angOut) % TWO_PI + TWO_PI) % TWO_PI);
+    if (Math.abs(filletSweep) < 1e-3 || Math.abs(filletSweep) > Math.PI * 1.1) continue;
+
+    const score = Math.hypot(cf[0] - idealCenter[0], cf[1] - idealCenter[1]);
+    if (!best || score < best.score) {
+      best = {
+        score,
+        sol: {
+          center: cf,
+          pIn: [round2(pIn[0]), round2(pIn[1])],
+          pOut: [round2(pOut[0]), round2(pOut[1])],
+          filletBulge: Math.tan(filletSweep * 0.25),
+          remBulge1,
+          remBulge2,
+        },
+      };
+    }
+  }
+
+  return best?.sol ?? null;
+}
+
+/**
+ * Compute on-canvas corner radius handles for selected vertices of a closed polygon,
+ * including vertices adjacent to circular Arcs (bulge != 0) using exact kernel `arcOf` tangents (#72, #127).
+ * Skips G1-smooth tangent junctions (`dot(u1, u2) <= -0.995`) so smooth rounded corners never spawn duplicate dots!
  */
 export function computeVertexCornerHandles(
   poly: Polygon,
@@ -890,23 +1119,19 @@ export function computeVertexCornerHandles(
     const prev = poly.points[prevIdx] as P2;
     const curr = poly.points[idx] as P2;
     const next = poly.points[nextIdx] as P2;
-    const v1x = prev[0] - curr[0];
-    const v1y = prev[1] - curr[1];
-    const v2x = next[0] - curr[0];
-    const v2y = next[1] - curr[1];
-    const l1 = Math.hypot(v1x, v1y);
-    const l2 = Math.hypot(v2x, v2y);
+    const l1 = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
+    const l2 = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
     if (l1 < 1 || l2 < 1) continue;
-    const [u1x, u1y] = prevBulge !== 0
-      ? rotateVec2(v1x / l1, v1y / l1, 2 * Math.atan(prevBulge))
-      : [v1x / l1, v1y / l1];
-    const [u2x, u2y] = nextBulge !== 0
-      ? rotateVec2(v2x / l2, v2y / l2, -2 * Math.atan(nextBulge))
-      : [v2x / l2, v2y / l2];
-    const dot = Math.max(-0.999, Math.min(0.999, u1x * u2x + u1y * u2y));
+    const u1 = unitAwayTangentAtCorner(prev, curr, prevBulge, 'end');
+    const u2 = unitAwayTangentAtCorner(curr, next, nextBulge, 'start');
+    if (!u1 || !u2) continue;
+    const rawDot = u1[0] * u2[0] + u1[1] * u2[1];
+    // Skip G1-smooth tangent junctions (within ~5.7° of 180°) — no bogus duplicate cyan dots! (#127)
+    if (rawDot <= G1_TANGENT_COS_THRESHOLD || rawDot >= 0.999) continue;
+    const dot = Math.max(-0.999, Math.min(0.999, rawDot));
     const halfAngle = Math.acos(dot) * 0.5;
-    const bx = u1x + u2x;
-    const by = u1y + u2y;
+    const bx = u1[0] + u2[0];
+    const by = u1[1] + u2[1];
     const bLen = Math.hypot(bx, by);
     if (bLen < EPS) continue;
     const bisector: P2 = [bx / bLen, by / bLen];
@@ -936,38 +1161,37 @@ function roundCornerAdjacentToArc(poly: Polygon, idx: number, radius: number): P
   const prev = poly.points[prevIdx] as P2;
   const curr = poly.points[idx] as P2;
   const next = poly.points[nextIdx] as P2;
-  const v1x = prev[0] - curr[0];
-  const v1y = prev[1] - curr[1];
-  const v2x = next[0] - curr[0];
-  const v2y = next[1] - curr[1];
-  const l1 = Math.hypot(v1x, v1y);
-  const l2 = Math.hypot(v2x, v2y);
-  if (l1 < 1 || l2 < 1) return null;
-  const [u1x, u1y] = prevBulge !== 0 ? rotateVec2(v1x / l1, v1y / l1, 2 * Math.atan(prevBulge)) : [v1x / l1, v1y / l1];
-  const [u2x, u2y] = nextBulge !== 0 ? rotateVec2(v2x / l2, v2y / l2, -2 * Math.atan(nextBulge)) : [v2x / l2, v2y / l2];
-  const dot = Math.max(-0.999, Math.min(0.999, u1x * u2x + u1y * u2y));
-  const halfAngle = Math.acos(dot) * 0.5;
-  const tanHalf = Math.tan(halfAngle);
-  if (tanHalf < 1e-3) return null;
-  const setback = Math.min(Math.min(l1, l2) * 0.42, radius / tanHalf);
-  const frac1 = Math.min(0.45, setback / l1);
-  const frac2 = Math.min(0.45, setback / l2);
-  const pIn: [number, number] = [round2(curr[0] + v1x * frac1), round2(curr[1] + v1y * frac1)];
-  const pOut: [number, number] = [round2(curr[0] + v2x * frac2), round2(curr[1] + v2y * frac2)];
-  const cross = u1x * u2y - u1y * u2x;
-  const sweep = Math.PI - 2 * halfAngle;
-  const filletBulge = Math.tan(sweep * 0.25) * (cross >= 0 ? -1 : 1);
+
+  let sol = solveAnalyticArcCornerFillet(prev, curr, next, prevBulge, nextBulge, radius);
+  if (!sol) {
+    // Clamp radius smoothly to max geometrically valid tangent radius via binary search so drags never spike
+    let lo = MIN_RADIUS_MM;
+    let hi = radius;
+    let best: ArcFilletSolution | null = null;
+    for (let iter = 0; iter < 12; iter++) {
+      const mid = (lo + hi) * 0.5;
+      const cand = solveAnalyticArcCornerFillet(prev, curr, next, prevBulge, nextBulge, mid);
+      if (cand) {
+        best = cand;
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    sol = best;
+  }
+  if (!sol) return null;
 
   const nextPoints: [number, number][] = [];
   const nextBulges: number[] = [];
   const origBulges = poly.bulges ?? poly.points.map(() => 0);
   for (let i = 0; i < n; i++) {
     if (i === idx) {
-      nextPoints.push(pIn, pOut);
-      nextBulges.push(filletBulge, nextBulge * (1 - frac2));
+      nextPoints.push([sol.pIn[0], sol.pIn[1]], [sol.pOut[0], sol.pOut[1]]);
+      nextBulges.push(sol.filletBulge, sol.remBulge2);
     } else {
       nextPoints.push([poly.points[i][0], poly.points[i][1]]);
-      nextBulges.push(i === prevIdx ? origBulges[i] * (1 - frac1) : origBulges[i]);
+      nextBulges.push(i === prevIdx ? sol.remBulge1 : origBulges[i]);
     }
   }
   return {

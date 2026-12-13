@@ -313,5 +313,24 @@
   "sketch.outline.capFlat": "Flat Cap",
   "sketch.outline.joinRound": "Round Join",
   "sketch.outline.joinMiter": "Miter Join",
-  "sketch.outline.apply": "Convert to Closed Wall"
+  "sketch.outline.apply": "Convert to Closed Wall",
+
+  "sketch.pathEdit.hintDefault": "Drag vertices · Double-click path to add point · ⌘+Drag bends",
+  "sketch.pathEdit.hintCircle": "Drag cardinal nodes to deform · Esc exits",
+  "sketch.pathEdit.hintSlot": "Drag slot endpoints or outer radius handle · Esc exits",
+
+  "sketch.layers.title": "Sketch Elements",
+  "sketch.layers.modelTree": "Model Tree",
+  "sketch.layers.badge": "Items {count}",
+  "sketch.layers.closedGroup": "Closed Shapes",
+  "sketch.layers.openGroup": "Open Paths & Guides",
+  "sketch.layers.refsGroup": "Reference Images",
+  "sketch.layers.empty": "Draw shapes or paths on the sketch plane to see them here.",
+  "sketch.layers.itemArc": "3-Pt Arc",
+  "sketch.layers.itemPath": "Path",
+  "sketch.layers.itemCurve": "Curve",
+  "sketch.layers.ptsSummary": "{count} pts",
+  "sketch.layers.toggleConstruction": "Toggle Construction (X)",
+  "sketch.layers.deleteItem": "Delete element",
+  "sketch.layers.doubleClickHint": "Click to select · Shift+Click multi · Double-click edit path"
 }
