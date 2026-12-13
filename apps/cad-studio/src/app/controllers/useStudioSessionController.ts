@@ -1014,12 +1014,12 @@ export function useStudioSessionController() {
           label: studioT(locale, 'directEdit.inverse.switchToDirect'),
           run: () => {
             setToast(null);
-            commit(directAlt.doc);
+            commitRef.current(directAlt.doc);
           },
         },
       } : {}),
     });
-  }, [commit, setToast]);
+  }, [setToast]);
   const { discardFeatureDraft, apply, uploadFont } = useStudioCommandApply({
     command: { activeStore, activeCommand: active?.cmd, commandApply, bearingRootCurrent, commandDoc },
     model: { doc, evaluated, docNow, evaluatedRef, markerNow, acceptanceScope, fresh, busy, massReady, canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate },
@@ -4008,11 +4008,15 @@ export function useStudioSessionController() {
     restore: { replace: replaceDoc, clearComparison: () => setCompareBase(null), setDirty, fit: () => viewport.current?.fit() },
     commit,
   });
-  const { applyHoleOptions, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud } = createCommandHudActions({
+  const { applyHoleOptions, applyBoxPreset, changeHudValue: rawChangeHudValue, setHudExpressionDraft, applyHud } = createCommandHudActions({
     commandDoc, activeStore, canChangeDocument, apply,
     preview: { retire: commandPreview.retire, typed: () => { lastTyped.current = Date.now(); handleDrag.current = null; }, publishValues: values => { hudValues.current = values; } },
     pending: commandApply, onNotice: setToast,
   });
+  const changeHudValue: typeof rawChangeHudValue = (...args) => {
+    smartAutoCommitRef.current = null;
+    rawChangeHudValue(...args);
+  };
 
   useEffect(() => {
     const pending = smartAutoCommitRef.current;
