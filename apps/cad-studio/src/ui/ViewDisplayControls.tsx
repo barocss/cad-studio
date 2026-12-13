@@ -317,26 +317,38 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
         {/* (The previews' toggles stacked above the row, at its right: never over the history bar or the timeline.) */}
         {displayOpen && <div className="previews" role="group" aria-label="Previews">
         {/* (G21's display mode and isolate, in the column too: the Views row stays as narrow as the history bar assumes.) */}
-        <div className="card views display display-popover" role="group" aria-label="Display">
-          <div className="display-popover-tabs" role="tablist" aria-label="Display sections">
-            <button
+        <div className="card views display display-popover flex flex-col flex-nowrap items-stretch gap-2.5 p-2.5" role="group" aria-label="Display">
+          <div className="display-popover-tabs shrink-0 grid grid-cols-2 gap-1 p-1 rounded-lg border border-border bg-background/80" role="tablist" aria-label="Display sections">
+            <Button
               type="button"
+              variant={displayTab === 'viewport' ? 'default' : 'ghost'}
+              size="sm"
               role="tab"
               aria-selected={displayTab === 'viewport'}
-              className={`display-popover-tab${displayTab === 'viewport' ? ' active' : ''}`}
+              className={`display-popover-tab h-7 w-full rounded-md border-0 text-xs shadow-none ${
+                displayTab === 'viewport'
+                  ? 'active bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-xs'
+                  : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground font-medium'
+              }`}
               onClick={() => setDisplayTab('viewport')}
             >
               Viewport
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant={displayTab === 'preferences' ? 'default' : 'ghost'}
+              size="sm"
               role="tab"
               aria-selected={displayTab === 'preferences'}
-              className={`display-popover-tab${displayTab === 'preferences' ? ' active' : ''}`}
+              className={`display-popover-tab h-7 w-full rounded-md border-0 text-xs shadow-none ${
+                displayTab === 'preferences'
+                  ? 'active bg-primary text-primary-foreground hover:bg-primary/90 font-semibold shadow-xs'
+                  : 'bg-transparent text-muted-foreground hover:bg-accent hover:text-foreground font-medium'
+              }`}
               onClick={() => setDisplayTab('preferences')}
             >
               Preferences
-            </button>
+            </Button>
           </div>
           <div className="display-popover-body" role="tabpanel" aria-label={displayTab === 'viewport' ? 'Viewport display' : 'Display preferences'}>
             {displayTab === 'viewport' ? (
