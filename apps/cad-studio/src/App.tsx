@@ -492,7 +492,7 @@ function StudioShell() {
   // via keyboard shortcut (R / O / A / L / D / T) so the newly selected tool owns pointer input immediately (#118, #366).
   const activeSketchTool = sketch?.tool ?? null;
   useEffect(() => {
-    if (activeSketchTool && activeSketchTool !== 'select' && canvasVectorMode === 'select') {
+    if (activeSketchTool && activeSketchTool !== 'select' && (canvasVectorMode === 'select' || canvasVectorMode === 'scale')) {
       setCanvasVectorMode(null);
     }
   }, [activeSketchTool, canvasVectorMode]);

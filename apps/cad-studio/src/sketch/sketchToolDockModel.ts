@@ -49,7 +49,7 @@ export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly 
   Object.freeze({ tool: 'text', label: 'Text' }),
 ]);
 
-export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' | 'offset' | 'mirror' | 'join' | 'construction' | 'clear'; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
+export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' | 'offset' | 'mirror' | 'join' | 'outline-stroke' | 'scale' | 'construction' | 'clear'; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
   Object.freeze({ id: 'trim', label: 'Trim', shortcut: 'T' }),
   Object.freeze({ id: 'extend', label: 'Extend' }),
   Object.freeze({ id: 'split', label: 'Split' }),
@@ -57,6 +57,8 @@ export const MODIFY_FLYOUT_TOOLS: readonly { readonly id: SketchTool | 'fillet' 
   Object.freeze({ id: 'offset', label: 'Offset' }),
   Object.freeze({ id: 'mirror', label: 'Mirror' }),
   Object.freeze({ id: 'join', label: 'Join', shortcut: '⌘J' }),
+  Object.freeze({ id: 'outline-stroke', label: 'Outline Stroke', shortcut: '⇧⌘O' }),
+  Object.freeze({ id: 'scale', label: 'Scale (Proportional)', shortcut: 'K' }),
   Object.freeze({ id: 'construction', label: 'Construction', shortcut: 'X' }),
   Object.freeze({ id: 'clear', label: 'Clear profile' }),
 ]);
@@ -86,10 +88,10 @@ export function resolveActiveSketchDockSlot(
   sketchTool: SketchTool,
   canvasVectorMode: CanvasVectorTool | null,
 ): SketchDockSlotId {
-  if (canvasVectorMode === 'pen') return 'pen';
+  if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') return 'pen';
   if (canvasVectorMode === 'bend') return 'bend';
   if (canvasVectorMode === 'paint-bucket') return 'paint-bucket';
-  if (canvasVectorMode === 'select') return 'select';
+  if (canvasVectorMode === 'select' || canvasVectorMode === 'scale') return 'select';
   if (sketchTool === 'dimension') return 'dimension';
   if (MODIFY_TOOL_SET.has(sketchTool)) return 'modify';
   if (SHAPE_TOOL_SET.has(sketchTool)) return 'shapes';
@@ -157,7 +159,7 @@ const MULTI_POINT_CONSTRAINTS: readonly FloatingConstraintAction[] = Object.free
 
 /**
  * Filter constraint actions to ONLY those geometrically valid for the active selection
- * (used by both the Edge Inspector and the Shapr3D-style cursor-adjacent Floating Constraint Pill).
+ * (used by both the Edge Inspector and the cursor-adjacent Floating Constraint Pill).
  */
 export function resolveValidConstraintsForSelection(sketch: SketchState | null): readonly FloatingConstraintAction[] {
   const ctx = classifySketchInspectorContext(sketch);

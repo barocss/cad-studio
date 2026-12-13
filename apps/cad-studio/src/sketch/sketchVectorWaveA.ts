@@ -1,4 +1,4 @@
-import type { P2, SketchState } from '@barocss/cad-model/sketch';
+import { trimAt, trimPreview, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import {
   evaluateCubicBezier2D,
   exportVectorNetworkToSketchShapes,
@@ -12,6 +12,7 @@ import {
   type VectorNetworkSegment,
   type VectorNetworkVertex,
 } from './canvasVectorNetwork';
+import { sampleBulgeArcPoints } from './sketch2dTransform';
 import { collectSketchRegions, hitTestSketchRegion } from './vectorNetworkSketch';
 
 /**
@@ -193,6 +194,7 @@ export function insertMidPathVertexOnSegment(
       ...split.next,
       vertices: nextVertices,
       segments: nextSegments,
+      ...(net.preservedShapes ? { preservedShapes: net.preservedShapes } : {}),
       activeVertexId: null,
       selectedVertexIds: [split.insertedVertexId],
     },
@@ -514,6 +516,49 @@ export function deleteAndHealNetworkVertices(
   };
 }
 
+/**
+ * Plain `Delete` / `Backspace` on selected vertex(es) in Path Edit Mode (#373):
+ * Removes ONLY the selected vertex(es) and their directly incident segments, leaving
+ * all remaining edges & vertices intact as an open path (NEVER deleting the whole shape!).
+ */
+export function deleteNetworkVerticesRaw(
+  net: CanvasVectorNetwork,
+  vertexIds: readonly string[],
+): {
+  readonly ok: true;
+  readonly next: CanvasVectorNetwork;
+  readonly deletedVertexCount: number;
+  readonly deletedSegmentCount: number;
+} | { readonly ok: false; readonly reason: string } {
+  const targetSet = new Set(vertexIds.filter(id => net.vertices.some(v => v.id === id)));
+  if (targetSet.size === 0) {
+    return { ok: false, reason: 'Select at least one vertex to delete.' };
+  }
+  const remainingSegments = net.segments.filter(
+    s => !targetSet.has(s.startVertexId) && !targetSet.has(s.endVertexId),
+  );
+  const deletedSegmentCount = net.segments.length - remainingSegments.length;
+  const referencedVerts = new Set<string>();
+  for (const s of remainingSegments) {
+    referencedVerts.add(s.startVertexId);
+    referencedVerts.add(s.endVertexId);
+  }
+  const remainingVertices = net.vertices.filter(v => !targetSet.has(v.id) && referencedVerts.has(v.id));
+  return {
+    ok: true,
+    deletedVertexCount: targetSet.size,
+    deletedSegmentCount,
+    next: {
+      ...net,
+      vertices: remainingVertices,
+      segments: remainingSegments,
+      selectedVertexIds: [],
+      selectedSegmentIds: [],
+      activeVertexId: null,
+    },
+  };
+}
+
 /** 2D segment-segment intersection test for Scissor Swipe Trim. */
 function segmentsIntersect2D(a: P2, b: P2, c: P2, d: P2): boolean {
   const ccw = (p1: P2, p2: P2, p3: P2) => (p3[1] - p1[1]) * (p2[0] - p1[0]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
@@ -577,6 +622,131 @@ export function scissorSwipeTrimVectorNetwork(
     return { ok: false, reason: 'Crossed segments could not be trimmed.' };
   }
   return { ok: true, next: cur, trimmedSegmentIds: trimmed };
+}
+
+function segmentIntersectionPoint2D(a: P2, b: P2, c: P2, d: P2): P2 | null {
+  const rx = b[0] - a[0], ry = b[1] - a[1];
+  const sx = d[0] - c[0], sy = d[1] - c[1];
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) < 1e-9) return null;
+  const qpx = c[0] - a[0], qpy = c[1] - a[1];
+  const t = (qpx * sy - qpy * sx) / denom;
+  const u = (qpx * ry - qpy * rx) / denom;
+  if (t >= 0 && t <= 1 && u > 0.01 && u < 0.99) {
+    return [a[0] + rx * t, a[1] + ry * t];
+  }
+  return null;
+}
+
+function shapeToSampledSegments(shape: SketchShape): P2[][] {
+  if (shape.kind === 'rectangle') {
+    const [ax, ay] = shape.a, [bx, by] = shape.b;
+    return [
+      [[ax, ay], [bx, ay]],
+      [[bx, ay], [bx, by]],
+      [[bx, by], [ax, by]],
+      [[ax, by], [ax, ay]],
+    ];
+  }
+  if (shape.kind === 'polygon' && shape.points.length >= 2) {
+    const out: P2[][] = [];
+    const n = shape.points.length;
+    const count = shape.closed ? n : n - 1;
+    for (let i = 0; i < count; i++) {
+      const p0: P2 = [shape.points[i][0], shape.points[i][1]];
+      const p1: P2 = [shape.points[(i + 1) % n][0], shape.points[(i + 1) % n][1]];
+      const bulge = shape.bulges?.[i] ?? 0;
+      out.push(Math.abs(bulge) > 1e-4 ? sampleBulgeArcPoints(p0, p1, bulge, 16) : [p0, p1]);
+    }
+    return out;
+  }
+  if (shape.kind === 'circle') {
+    const pts: P2[] = [];
+    const steps = 32;
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      pts.push([shape.c[0] + Math.cos(ang) * shape.r, shape.c[1] + Math.sin(ang) * shape.r]);
+    }
+    return [pts];
+  }
+  return [];
+}
+
+/**
+ * Quick Scissor Swipe Trim on native `SketchShape[]` (including 1-boundary protruding tails,
+ * closed loops, and multi-tail swipes — #118, #370).
+ * Finds exact crossings along `swipeTrail` and trims each crossed interval cleanly via `trimAt`.
+ */
+export function scissorSwipeTrimSketchShapes(
+  shapes: readonly SketchShape[],
+  swipeTrail: readonly P2[],
+  protectedShapes?: ReadonlySet<SketchShape>,
+  tolMm = 0.75,
+): {
+  readonly ok: true;
+  readonly shapes: SketchShape[];
+  readonly intervals: readonly (readonly [P2, P2])[];
+  readonly trimmedCount: number;
+} | { readonly ok: false; readonly reason: string } {
+  if (swipeTrail.length < 2) {
+    return { ok: false, reason: 'Swipe across at least one segment to trim.' };
+  }
+
+  // Collect ordered crossing points along swipeTrail
+  const crossings: P2[] = [];
+  for (let i = 0; i < swipeTrail.length - 1; i++) {
+    const sa = swipeTrail[i];
+    const sb = swipeTrail[i + 1];
+    if (Math.hypot(sb[0] - sa[0], sb[1] - sa[1]) < 1e-5) continue;
+    const stepHits: { t: number; pt: P2 }[] = [];
+    for (const sh of shapes) {
+      if (protectedShapes?.has(sh)) continue;
+      for (const poly of shapeToSampledSegments(sh)) {
+        for (let k = 0; k < poly.length - 1; k++) {
+          const hit = segmentIntersectionPoint2D(sa, sb, poly[k], poly[k + 1]);
+          if (hit) {
+            const segLen = Math.hypot(sb[0] - sa[0], sb[1] - sa[1]) || 1;
+            const t = Math.hypot(hit[0] - sa[0], hit[1] - sa[1]) / segLen;
+            stepHits.push({ t, pt: hit });
+          }
+        }
+      }
+    }
+    stepHits.sort((a, b) => a.t - b.t);
+    for (const h of stepHits) {
+      if (!crossings.some(prev => Math.hypot(prev[0] - h.pt[0], prev[1] - h.pt[1]) < 0.2)) {
+        crossings.push(h.pt);
+      }
+    }
+  }
+
+  if (crossings.length === 0) {
+    return { ok: false, reason: 'No sketch segments crossed by swipe.' };
+  }
+
+  let draft: SketchShape[] = shapes.map(x =>
+    x.kind === 'polygon' && !protectedShapes?.has(x) ? { ...x, pending: false } : x,
+  );
+  const intervals: [P2, P2][] = [];
+  let trimmedCount = 0;
+
+  for (const pt of crossings) {
+    const preview = trimPreview(draft, pt, tolMm, protectedShapes, protectedShapes);
+    const res = trimAt(draft, pt, tolMm, protectedShapes, undefined, protectedShapes);
+    if ('error' in res) continue;
+    draft = res.shapes;
+    trimmedCount += 1;
+    if (preview && preview.length >= 2) {
+      intervals.push([preview[0], preview[preview.length - 1]]);
+    } else {
+      intervals.push([pt, pt]);
+    }
+  }
+
+  if (trimmedCount === 0) {
+    return { ok: false, reason: 'Crossed segments have no cutting boundary to trim against.' };
+  }
+  return { ok: true, shapes: draft, intervals, trimmedCount };
 }
 
 /**

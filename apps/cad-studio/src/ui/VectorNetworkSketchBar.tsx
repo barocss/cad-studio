@@ -34,47 +34,47 @@ export interface VectorNetworkSketchBarProps {
   onDirectRegionExtrude?(regionIds: readonly string[]): void;
 }
 
-/** Crisp 16×16 geometric Venn SVG icons for 2D Boolean action buttons (#367). */
+/** Bold 18×18 (`size-[18px]`) geometric Venn SVG icons for 2D Boolean buttons (#367, #371). */
 function BooleanVennIcon({ op }: { readonly op: SketchBooleanOp }) {
   if (op === 'union') {
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
-        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
-        <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+        <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
+        <circle cx="12.8" cy="7.4" r="5.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
       </svg>
     );
   }
   if (op === 'subtract') {
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
-        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.35" />
-        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2 1.5" />
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+        <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.38" stroke="currentColor" strokeWidth="1.75" />
+        <circle cx="12.8" cy="7.4" r="5.2" stroke="currentColor" strokeWidth="1.65" strokeDasharray="2.5 1.8" />
       </svg>
     );
   }
   if (op === 'intersect') {
     return (
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
-        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
-        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
-        <path d="M6.2 5.2 A4.1 4.1 0 0 0 9.5 10.1 L9.5 5.2 Z" fill="currentColor" fillOpacity="0.7" />
+      <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+        <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.6" />
+        <circle cx="12.8" cy="7.4" r="5.2" stroke="currentColor" strokeOpacity="0.6" strokeWidth="1.6" />
+        <path d="M7.6 6.8 A5.2 5.2 0 0 0 11.5 12.6 L11.5 6.8 Z" fill="currentColor" fillOpacity="0.82" />
       </svg>
     );
   }
   return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
-      <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
-      <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
-      <rect x="6.5" y="5.5" width="2.8" height="3.8" rx="0.6" fill="var(--bg, #0f172a)" />
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+      <rect x="2" y="6.5" width="9.5" height="9.5" rx="1.6" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="12.8" cy="7.4" r="5.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.75" />
+      <rect x="8.1" y="7.1" width="3.3" height="4.8" rx="0.7" fill="var(--bg, #0f172a)" />
     </svg>
   );
 }
 
 function PaintBucketIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
-      <path d="M3 8.5L7.8 3.7L12.3 8.2L7.5 13L3 8.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
-      <path d="M13 10.2C13 10.2 14.3 11.7 14.3 12.6C14.3 13.3 13.7 13.9 13 13.9C12.3 13.9 11.7 13.3 11.7 12.6C11.7 11.7 13 10.2 13 10.2Z" fill="currentColor" />
+    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className="size-[18px] shrink-0">
+      <path d="M3 10.6L9.4 4.2L15.4 10.2L9 16.6L3 10.6Z" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+      <path d="M16.2 12.6C16.2 12.6 18 14.6 18 15.8C18 16.8 17.2 17.6 16.2 17.6C15.2 17.6 14.4 16.8 14.4 15.8C14.4 14.6 16.2 12.6 16.2 12.6Z" fill="currentColor" />
     </svg>
   );
 }
@@ -424,7 +424,7 @@ export function VectorNetworkSketchBar({
                 type="button"
                 variant={paintBucketActive ? 'default' : 'outline'}
                 size="xs"
-                className="h-7 gap-1 rounded-md px-2 text-[11px] font-medium"
+                className="h-[32px] gap-1.5 rounded-md px-2.5 text-xs font-medium"
                 data-action="toggle-paint-bucket"
                 aria-pressed={paintBucketActive}
                 title="Paint Bucket Region Toggle (B) · Shift+Click to merge · Alt+Click wall to dissolve"
@@ -437,7 +437,7 @@ export function VectorNetworkSketchBar({
                 type="button"
                 variant="outline"
                 size="xs"
-                className="h-7 rounded-md px-2 text-[11px] font-medium"
+                className="h-8 rounded-md px-2 text-xs font-medium"
                 data-action="select-all-regions"
                 onClick={() => onUi?.({ selectedRegionIds: regions.map(r => r.id) })}
               >
@@ -557,7 +557,7 @@ export function VectorNetworkSketchBar({
                   type="button"
                   variant={isActive ? 'default' : 'outline'}
                   size="xs"
-                  className={`h-8 justify-start gap-2 rounded-md px-2.5 text-xs font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
+                  className={`h-[36px] justify-start gap-2 rounded-md px-2.5 text-xs font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
                   aria-pressed={isActive}
                   data-sketch-boolean={op}
                   title={title}

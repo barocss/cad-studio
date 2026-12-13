@@ -43,6 +43,7 @@ import { bodyEntirelyBehindEye } from './boxSelectionDepth';
 import type { OrbitCamera } from './camera';
 import { ellipseClick, type EllipseDraft } from './ellipseDraft';
 import { DragTrimStroke, type DragTrimOwner, type DragTrimPlan } from './dragTrimStroke';
+import { scissorSwipeTrimSketchShapes } from '../sketch/sketchVectorWaveA';
 import { dragAbout, dragAlong, dragIn, dragPlane, dragScale, dragTurn, GIZMO_PX, hitTest, snapTo, type FeatureHandle, type GizmoCancelReason, type GizmoHit, type Projector, type TransformGizmo } from './gizmo';
 import { pmiPick, type PmiTextBounds } from './pmiGeometry';
 import type { ScalarMap } from './scalarMaps';
@@ -478,6 +479,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const sketchDraft = useRef<SketchOverlayDraft>({ cursor: null });
   const sketchHoverPointer = useRef<{ clientX: number; clientY: number } | null>(null);
   const [trimStroke] = useState(() => new DragTrimStroke());
+  const trimSwipePoints = useRef<[number, number][]>([]);
   const pointerFrame = () => {
     const cam = camera.current, rect = canvas.current!.getBoundingClientRect();
     return [...cam.target, cam.distance, cam.yaw, cam.pitch, cam.fovY, cam.ortho,
@@ -1465,8 +1467,13 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const trim = e.button === 0 ? trimOwner(e) : null;
     if (trim) {
       const point = sketchPoint(x, y, w, h, trim.sketch.plane);
-      if (point) trimStroke.begin(trim, e.pointerId, pointerFrame(), [x, y], point);
-      else trimStroke.ignore(e.pointerId);
+      if (point) {
+        trimSwipePoints.current = [point];
+        trimStroke.begin(trim, e.pointerId, pointerFrame(), [x, y], point);
+      } else {
+        trimSwipePoints.current = [];
+        trimStroke.ignore(e.pointerId);
+      }
     }
     // (D353: a down on a closed spline's handle end or fit point arms a drag; a release before it starts is the ordinary click.)
     const sk1 = propsRef.current.sketch, sd = e.button === 0 && !e.altKey && sk1?.tool === 'select' ? closedSplineOf(liveShape.current) : null;
@@ -1653,7 +1660,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       || d.circleChord.frame !== pointerFrame())) d.moved = true;
     if (trimStroke.owns(e.pointerId)) {
       const owner = e.buttons === 1 ? trimOwner(e) : null;
-      if (trimStroke.advance(e.pointerId, owner, pointerFrame(), [x, y], owner && sketchPoint(x, y, w, h, owner.sketch.plane), trimRail(e.clientX - x, e.clientY - y))) {
+      const movePt = owner && sketchPoint(x, y, w, h, owner.sketch.plane);
+      if (movePt) trimSwipePoints.current.push(movePt);
+      if (trimStroke.advance(e.pointerId, owner, pointerFrame(), [x, y], movePt, trimRail(e.clientX - x, e.clientY - y))) {
         sketchDraft.current.trim = null;
         request();
         return;
@@ -1894,10 +1903,28 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     if (trimStroke.owns(e.pointerId)) {
       const { x, y, w, h } = local(e), owner = e.button === 0 ? trimOwner(e) : null;
-      const result = trimStroke.release(e.pointerId, owner, pointerFrame(), [x, y], owner && sketchPoint(x, y, w, h, owner.sketch.plane), trimRail(e.clientX - x, e.clientY - y));
+      const upPt = owner && sketchPoint(x, y, w, h, owner.sketch.plane);
+      if (upPt) trimSwipePoints.current.push(upPt);
+      const swipeCopy = [...trimSwipePoints.current];
+      trimSwipePoints.current = [];
+      const result = trimStroke.release(e.pointerId, owner, pointerFrame(), [x, y], upPt, trimRail(e.clientX - x, e.clientY - y));
       if (result.kind !== 'click') {
         sketchDraft.current.trim = null;
-        if (result.kind === 'plan') propsRef.current.dragTrim?.apply(result.owner, result.plan);
+        if (result.kind === 'plan') {
+          if ('error' in result.plan && swipeCopy.length >= 2) {
+            const { shapes: cutShapes, protectedShapes } = sketchCutInputs(result.owner.sketch);
+            const fallback = scissorSwipeTrimSketchShapes(cutShapes, swipeCopy, protectedShapes);
+            if (fallback.ok) {
+              propsRef.current.dragTrim?.apply(result.owner, {
+                shapes: fallback.shapes,
+                intervals: fallback.intervals,
+              });
+              request();
+              return;
+            }
+          }
+          propsRef.current.dragTrim?.apply(result.owner, result.plan);
+        }
         request();
         return;
       }
