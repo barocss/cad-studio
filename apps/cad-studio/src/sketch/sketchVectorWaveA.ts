@@ -1,0 +1,734 @@
+import type { P2, SketchState } from '@barocss/cad-model/sketch';
+import {
+  evaluateCubicBezier2D,
+  exportVectorNetworkToSketchShapes,
+  findClosestPointOnNetworkSegment,
+  healDeleteVectorNetworkSegment,
+  incidentSegments,
+  splitVectorNetworkSegmentAtT,
+  vertexDegree,
+  type CanvasVectorNetwork,
+  type TangentSymmetryMode,
+  type VectorNetworkSegment,
+  type VectorNetworkVertex,
+} from './canvasVectorNetwork';
+import { collectSketchRegions, hitTestSketchRegion } from './vectorNetworkSketch';
+
+/**
+ * Pure Vector Network Core Wave A Operations (#118):
+ * 1. Mid-path vertex insertion on ANY segment (`line`, `arc`, `cubic-bezier`) with exact curve sampling
+ * 2. Open-endpoint drag Auto-Weld + `Join Selection (⌘J)` + `Smooth Join`
+ * 3. `Delete & Heal Vertex (⇧⌫)` keeping closed loops & curvature continuous
+ * 4. Quick `Scissor Swipe Trim` crossing multiple tails/interior walls in one atomic stroke
+ * 5. `Paint Bucket (B)` fill retention after interior wall merge + `Alt+Click` wall dissolve
+ * 6. 3-Mode Tangent Handle Mirroring (`independent` / `angle` / `mirror`)
+ */
+
+const EPS = 1e-6;
+
+function round2(v: number): number {
+  const r = Math.round(v * 100) / 100;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function findVertex(net: CanvasVectorNetwork, id: string): VectorNetworkVertex | undefined {
+  return net.vertices.find(v => v.id === id);
+}
+
+/** Sample points along a bulged circular arc segment for accurate closest-point & swipe-intersection tests. */
+function sampleSegmentPoints(net: CanvasVectorNetwork, seg: VectorNetworkSegment, steps = 20): P2[] {
+  const va = findVertex(net, seg.startVertexId);
+  const vb = findVertex(net, seg.endVertexId);
+  if (!va || !vb) return [];
+  const p0: P2 = [va.x, va.y];
+  const p3: P2 = [vb.x, vb.y];
+
+  if (seg.kind === 'cubic-bezier') {
+    const ts = seg.tangentStart ?? [(vb.x - va.x) / 3, (vb.y - va.y) / 3];
+    const te = seg.tangentEnd ?? [(va.x - vb.x) / 3, (va.y - vb.y) / 3];
+    const c1: P2 = [p0[0] + ts[0], p0[1] + ts[1]];
+    const c2: P2 = [p3[0] + te[0], p3[1] + te[1]];
+    const pts: P2[] = [];
+    for (let i = 0; i <= steps; i++) {
+      pts.push(evaluateCubicBezier2D(p0, c1, c2, p3, i / steps));
+    }
+    return pts;
+  }
+
+  if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
+    const dx = vb.x - va.x;
+    const dy = vb.y - va.y;
+    const chord = Math.hypot(dx, dy);
+    if (chord > EPS) {
+      const sweep = 4 * Math.atan(seg.bulge);
+      const halfSweep = sweep * 0.5;
+      const sinHalf = Math.sin(halfSweep);
+      if (Math.abs(sinHalf) > EPS) {
+        const radius = chord / (2 * Math.abs(sinHalf));
+        const mx = (va.x + vb.x) * 0.5;
+        const my = (va.y + vb.y) * 0.5;
+        const nx = -dy / chord;
+        const ny = dx / chord;
+        const offset = (chord * 0.5) / Math.tan(halfSweep);
+        const cx = mx + nx * offset;
+        const cy = my + ny * offset;
+        const a0 = Math.atan2(va.y - cy, va.x - cx);
+        const pts: P2[] = [];
+        for (let i = 0; i <= steps; i++) {
+          const ang = a0 + (sweep * i) / steps;
+          pts.push([cx + Math.cos(ang) * radius, cy + Math.sin(ang) * radius]);
+        }
+        return pts;
+      }
+    }
+  }
+
+  return [p0, p3];
+}
+
+/** Exact closest parameter `t ∈ (0, 1)` on any segment (`line`, `arc`, or `cubic-bezier`). */
+export function findExactClosestPointOnSegment(
+  net: CanvasVectorNetwork,
+  seg: VectorNetworkSegment,
+  worldPt: P2,
+): { readonly t: number; readonly dist: number; readonly point: P2 } | null {
+  if (seg.kind === 'arc' && seg.bulge && Math.abs(seg.bulge) > EPS) {
+    const pts = sampleSegmentPoints(net, seg, 28);
+    if (pts.length >= 2) {
+      let bestDist = Infinity;
+      let bestT = 0.5;
+      let bestPt: P2 = pts[0];
+      const n = pts.length - 1;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const b = pts[i + 1];
+        const dx = b[0] - a[0];
+        const dy = b[1] - a[1];
+        const len2 = dx * dx + dy * dy;
+        const u = len2 > EPS ? Math.max(0, Math.min(1, ((worldPt[0] - a[0]) * dx + (worldPt[1] - a[1]) * dy) / len2)) : 0;
+        const px = a[0] + dx * u;
+        const py = a[1] + dy * u;
+        const d = Math.hypot(worldPt[0] - px, worldPt[1] - py);
+        if (d < bestDist) {
+          bestDist = d;
+          bestT = (i + u) / n;
+          bestPt = [px, py];
+        }
+      }
+      return { t: bestT, dist: bestDist, point: bestPt };
+    }
+  }
+  return findClosestPointOnNetworkSegment(net, seg, worldPt);
+}
+
+export interface MidPathInsertTarget {
+  readonly segmentId: string;
+  readonly segmentKind: VectorNetworkSegment['kind'];
+  readonly t: number;
+  readonly point: P2;
+  readonly dist: number;
+}
+
+/**
+ * Find the closest mid-path vertex insertion preview target on ANY segment (`line`, `arc`, `cubic-bezier`)
+ * when cursor is not already hovering over an existing vertex.
+ */
+export function findMidPathInsertTarget(
+  net: CanvasVectorNetwork,
+  worldPt: P2,
+  snapTolMm: number,
+  candidateSegments?: readonly VectorNetworkSegment[],
+): MidPathInsertTarget | null {
+  const vertexGuard = snapTolMm * 0.75;
+  for (const v of net.vertices) {
+    if (Math.hypot(v.x - worldPt[0], v.y - worldPt[1]) <= vertexGuard) {
+      return null;
+    }
+  }
+  const segs = candidateSegments ?? net.segments;
+  let best: MidPathInsertTarget | null = null;
+  for (const seg of segs) {
+    const hit = findExactClosestPointOnSegment(net, seg, worldPt);
+    if (!hit || hit.dist > snapTolMm || hit.t <= 0.05 || hit.t >= 0.95) continue;
+    if (!best || hit.dist < best.dist) {
+      best = {
+        segmentId: seg.id,
+        segmentKind: seg.kind,
+        t: hit.t,
+        point: [round2(hit.point[0]), round2(hit.point[1])],
+        dist: hit.dist,
+      };
+    }
+  }
+  return best;
+}
+
+/**
+ * Insert a mid-path vertex on ANY segment (`line`, `arc`, `cubic-bezier`) cleanly without
+ * locking into an unwanted trailing Pen branch chain (`activeVertexId: null`).
+ */
+export function insertMidPathVertexOnSegment(
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  t: number,
+): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly insertedVertexId: string } | { readonly ok: false; readonly reason: string } {
+  const split = splitVectorNetworkSegmentAtT(net, segmentId, t);
+  if (!split.ok) return split;
+  const srcSeg = net.segments.find(s => s.id === segmentId);
+  const sourceShapeIndex = srcSeg?.sourceShapeIndex;
+  const nextVertices = sourceShapeIndex !== undefined
+    ? split.next.vertices.map(v => (v.id === split.insertedVertexId ? { ...v, sourceShapeIndex } : v))
+    : split.next.vertices;
+  const nextSegments = sourceShapeIndex !== undefined
+    ? split.next.segments.map(s =>
+        s.startVertexId === split.insertedVertexId || s.endVertexId === split.insertedVertexId
+          ? { ...s, sourceShapeIndex }
+          : s,
+      )
+    : split.next.segments;
+  return {
+    ok: true,
+    insertedVertexId: split.insertedVertexId,
+    next: {
+      ...split.next,
+      vertices: nextVertices,
+      segments: nextSegments,
+      activeVertexId: null,
+      selectedVertexIds: [split.insertedVertexId],
+    },
+  };
+}
+
+export interface OpenEndpointWeldTarget {
+  readonly targetVertexId: string;
+  readonly point: P2;
+  readonly dist: number;
+}
+
+/**
+ * Detect when a dragged open endpoint vertex (`degree === 1`) enters weld snap distance of
+ * another open endpoint vertex (`degree === 1`).
+ */
+export function findOpenEndpointWeldTarget(
+  net: CanvasVectorNetwork,
+  draggedVertexId: string,
+  worldPt: P2,
+  snapTolMm: number,
+): OpenEndpointWeldTarget | null {
+  if (vertexDegree(net, draggedVertexId) !== 1) return null;
+  let best: OpenEndpointWeldTarget | null = null;
+  for (const v of net.vertices) {
+    if (v.id === draggedVertexId) continue;
+    if (vertexDegree(net, v.id) !== 1) continue;
+    // Do not collapse a standalone 1-segment line onto itself
+    const directOnly =
+      net.segments.length === 1 &&
+      ((net.segments[0].startVertexId === draggedVertexId && net.segments[0].endVertexId === v.id) ||
+        (net.segments[0].endVertexId === draggedVertexId && net.segments[0].startVertexId === v.id));
+    if (directOnly) continue;
+    const d = Math.hypot(v.x - worldPt[0], v.y - worldPt[1]);
+    if (d <= snapTolMm && (!best || d < best.dist)) {
+      best = { targetVertexId: v.id, point: [v.x, v.y], dist: d };
+    }
+  }
+  return best;
+}
+
+/**
+ * Weld two open endpoints into 1 shared vertex (`0` duplicate vertices), closing/joining the path cleanly.
+ */
+export function weldOpenEndpoints(
+  net: CanvasVectorNetwork,
+  movingVertexId: string,
+  targetVertexId: string,
+): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly weldedVertexId: string } | { readonly ok: false; readonly reason: string } {
+  if (movingVertexId === targetVertexId) {
+    return { ok: false, reason: 'Cannot weld a vertex to itself.' };
+  }
+  const moving = findVertex(net, movingVertexId);
+  const target = findVertex(net, targetVertexId);
+  if (!moving || !target) {
+    return { ok: false, reason: 'Weld endpoint vertex not found.' };
+  }
+
+  const rewiredSegments = net.segments
+    .map(seg => {
+      const startVertexId = seg.startVertexId === movingVertexId ? targetVertexId : seg.startVertexId;
+      const endVertexId = seg.endVertexId === movingVertexId ? targetVertexId : seg.endVertexId;
+      if (startVertexId === seg.startVertexId && endVertexId === seg.endVertexId) return seg;
+      return { ...seg, startVertexId, endVertexId };
+    })
+    .filter(seg => seg.startVertexId !== seg.endVertexId);
+
+  const remainingVertices = net.vertices.filter(v => v.id !== movingVertexId);
+
+  return {
+    ok: true,
+    weldedVertexId: targetVertexId,
+    next: {
+      ...net,
+      vertices: remainingVertices,
+      segments: rewiredSegments,
+      activeVertexId: null,
+      selectedVertexIds: [targetVertexId],
+      selectedSegmentIds: [],
+    },
+  };
+}
+
+/** Compute the outward continuation tangent vector leaving an open endpoint vertex (`degree === 1`). */
+function openEndpointOutwardTangent(net: CanvasVectorNetwork, vertexId: string): P2 {
+  const inc = incidentSegments(net, vertexId);
+  const v = findVertex(net, vertexId);
+  if (!v || inc.length === 0) return [1, 0];
+  const seg = inc[0];
+  const otherId = seg.startVertexId === vertexId ? seg.endVertexId : seg.startVertexId;
+  const other = findVertex(net, otherId);
+  if (!other) return [1, 0];
+
+  if (seg.kind === 'cubic-bezier') {
+    const h = seg.startVertexId === vertexId ? seg.tangentStart : seg.tangentEnd;
+    if (h && Math.hypot(h[0], h[1]) > EPS) {
+      const len = Math.hypot(h[0], h[1]);
+      return [-h[0] / len, -h[1] / len];
+    }
+  }
+  const dx = v.x - other.x;
+  const dy = v.y - other.y;
+  const len = Math.hypot(dx, dy);
+  return len > EPS ? [dx / len, dy / len] : [1, 0];
+}
+
+/**
+ * `Join Selection (⌘J)` and `Smooth Join`:
+ * Connects 2 open endpoints (selected explicitly OR nearest open pair across open chains)
+ * via weld (if within `weldTolMm`), straight segment, or smooth G1 Cubic Bézier (`smooth: true`).
+ */
+export function joinVectorNetworkSelection(
+  net: CanvasVectorNetwork,
+  opts: { readonly smooth?: boolean; readonly weldTolMm?: number } = {},
+): {
+  readonly ok: true;
+  readonly next: CanvasVectorNetwork;
+  readonly joinedKind: 'weld' | 'line' | 'cubic-bezier';
+  readonly endpointIds: readonly [string, string];
+} | { readonly ok: false; readonly reason: string } {
+  const { smooth = false, weldTolMm = 1.0 } = opts;
+
+  const selectedOpen = net.selectedVertexIds.filter(id => vertexDegree(net, id) === 1);
+  let pair: [string, string] | null = null;
+
+  if (selectedOpen.length >= 2) {
+    pair = [selectedOpen[0], selectedOpen[1]];
+  } else {
+    const allOpen = net.vertices.filter(v => vertexDegree(net, v.id) === 1);
+    if (allOpen.length < 2) {
+      return { ok: false, reason: 'Select 2 open endpoints or have at least 2 open ends to Join.' };
+    }
+    let bestDist = Infinity;
+    for (let i = 0; i < allOpen.length; i++) {
+      for (let j = i + 1; j < allOpen.length; j++) {
+        const a = allOpen[i];
+        const b = allOpen[j];
+        // Prefer joining endpoints from distinct shapes when available
+        const sameSingleSeg =
+          net.segments.length === 1 &&
+          ((net.segments[0].startVertexId === a.id && net.segments[0].endVertexId === b.id) ||
+            (net.segments[0].endVertexId === a.id && net.segments[0].startVertexId === b.id));
+        if (sameSingleSeg) continue;
+        const d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < bestDist) {
+          bestDist = d;
+          pair = [a.id, b.id];
+        }
+      }
+    }
+  }
+
+  if (!pair) {
+    return { ok: false, reason: 'Need at least 2 distinct open endpoints to Join.' };
+  }
+
+  const va = findVertex(net, pair[0]);
+  const vb = findVertex(net, pair[1]);
+  if (!va || !vb) return { ok: false, reason: 'Open endpoint vertices missing.' };
+
+  const dist = Math.hypot(vb.x - va.x, vb.y - va.y);
+  if (dist <= weldTolMm) {
+    const welded = weldOpenEndpoints(net, pair[0], pair[1]);
+    if (!welded.ok) return welded;
+    return { ok: true, next: welded.next, joinedKind: 'weld', endpointIds: pair };
+  }
+
+  const segId = `s${net.nextIdCounter}`;
+  let newSeg: VectorNetworkSegment;
+  let nextVertices = net.vertices;
+
+  if (smooth) {
+    const dirA = openEndpointOutwardTangent(net, va.id);
+    const dirB = openEndpointOutwardTangent(net, vb.id);
+    const handleLen = Math.max(2, dist * 0.33);
+    newSeg = {
+      id: segId,
+      startVertexId: va.id,
+      endVertexId: vb.id,
+      kind: 'cubic-bezier',
+      tangentStart: [round2(dirA[0] * handleLen), round2(dirA[1] * handleLen)],
+      tangentEnd: [round2(dirB[0] * handleLen), round2(dirB[1] * handleLen)],
+      ...(va.sourceShapeIndex !== undefined ? { sourceShapeIndex: va.sourceShapeIndex } : {}),
+    };
+    nextVertices = net.vertices.map(v =>
+      v.id === va.id || v.id === vb.id ? { ...v, tangentSymmetry: 'angle' as const } : v,
+    );
+  } else {
+    newSeg = {
+      id: segId,
+      startVertexId: va.id,
+      endVertexId: vb.id,
+      kind: 'line',
+      ...(va.sourceShapeIndex !== undefined ? { sourceShapeIndex: va.sourceShapeIndex } : {}),
+    };
+  }
+
+  return {
+    ok: true,
+    joinedKind: newSeg.kind === 'cubic-bezier' ? 'cubic-bezier' : 'line',
+    endpointIds: pair,
+    next: {
+      ...net,
+      vertices: nextVertices,
+      segments: [...net.segments, newSeg],
+      activeVertexId: null,
+      selectedVertexIds: [],
+      selectedSegmentIds: [segId],
+      nextIdCounter: net.nextIdCounter + 1,
+    },
+  };
+}
+
+/**
+ * `Delete & Heal Vertex (⇧⌫ / Shift+Backspace / Shift+Delete)`:
+ * Deletes 1+ interior vertices (`degree === 2`) while healing/refitting a continuous segment
+ * across neighboring vertices (smooth Cubic Bézier if either incident segment is curved, else Line),
+ * keeping closed loops intact and smooth!
+ */
+export function deleteAndHealNetworkVertices(
+  net: CanvasVectorNetwork,
+  vertexIds: readonly string[],
+): { readonly ok: true; readonly next: CanvasVectorNetwork; readonly healedCount: number } | { readonly ok: false; readonly reason: string } {
+  if (vertexIds.length === 0) {
+    return { ok: false, reason: 'Select at least one vertex to Delete & Heal.' };
+  }
+
+  let vertices = [...net.vertices];
+  let segments = [...net.segments];
+  let counter = net.nextIdCounter;
+  let healedCount = 0;
+
+  for (const vid of vertexIds) {
+    const vCenter = vertices.find(v => v.id === vid);
+    if (!vCenter) continue;
+    const inc = segments.filter(s => s.startVertexId === vid || s.endVertexId === vid);
+
+    if (inc.length === 1) {
+      // Open endpoint: remove endpoint + its dangling segment
+      segments = segments.filter(s => s.id !== inc[0].id);
+      vertices = vertices.filter(v => v.id !== vid);
+      healedCount += 1;
+      continue;
+    }
+
+    if (inc.length !== 2) continue;
+
+    const [segA, segB] = inc;
+    const otherA = segA.startVertexId === vid ? segA.endVertexId : segA.startVertexId;
+    const otherB = segB.startVertexId === vid ? segB.endVertexId : segB.startVertexId;
+    if (otherA === otherB) continue;
+    // Prevent collapsing a 2-vertex loop below valid closed contour
+    const otherCount = vertices.length - 1;
+    if (otherCount < 2) continue;
+
+    const vA = vertices.find(v => v.id === otherA);
+    const vB = vertices.find(v => v.id === otherB);
+    if (!vA || !vB) continue;
+
+    const isCurved = segA.kind !== 'line' || segB.kind !== 'line';
+    const bridgedId = `s${counter++}`;
+    let bridged: VectorNetworkSegment;
+
+    if (isCurved) {
+      const chordAB = Math.hypot(vB.x - vA.x, vB.y - vA.y);
+      const lenA = Math.hypot(vCenter.x - vA.x, vCenter.y - vA.y);
+      const lenB = Math.hypot(vB.x - vCenter.x, vB.y - vCenter.y);
+      const scaleA = lenA > EPS ? Math.min(2.2, Math.max(1.0, chordAB / lenA)) : 1.25;
+      const scaleB = lenB > EPS ? Math.min(2.2, Math.max(1.0, chordAB / lenB)) : 1.25;
+
+      const rawTa: P2 =
+        segA.kind === 'cubic-bezier'
+          ? (segA.startVertexId === otherA ? segA.tangentStart : segA.tangentEnd) ?? [(vCenter.x - vA.x) / 3, (vCenter.y - vA.y) / 3]
+          : [(vCenter.x - vA.x) * 0.45, (vCenter.y - vA.y) * 0.45];
+      const rawTb: P2 =
+        segB.kind === 'cubic-bezier'
+          ? (segB.startVertexId === otherB ? segB.tangentStart : segB.tangentEnd) ?? [(vCenter.x - vB.x) / 3, (vCenter.y - vB.y) / 3]
+          : [(vCenter.x - vB.x) * 0.45, (vCenter.y - vB.y) * 0.45];
+
+      bridged = {
+        id: bridgedId,
+        startVertexId: otherA,
+        endVertexId: otherB,
+        kind: 'cubic-bezier',
+        tangentStart: [round2(rawTa[0] * scaleA), round2(rawTa[1] * scaleA)],
+        tangentEnd: [round2(rawTb[0] * scaleB), round2(rawTb[1] * scaleB)],
+        ...(vCenter.sourceShapeIndex !== undefined ? { sourceShapeIndex: vCenter.sourceShapeIndex } : {}),
+      };
+    } else {
+      bridged = {
+        id: bridgedId,
+        startVertexId: otherA,
+        endVertexId: otherB,
+        kind: 'line',
+        ...(vCenter.sourceShapeIndex !== undefined ? { sourceShapeIndex: vCenter.sourceShapeIndex } : {}),
+      };
+    }
+
+    segments = [...segments.filter(s => s.id !== segA.id && s.id !== segB.id), bridged];
+    vertices = vertices.filter(v => v.id !== vid);
+    healedCount += 1;
+  }
+
+  if (healedCount === 0) {
+    return { ok: false, reason: 'Selected vertex cannot be heal-deleted (needs degree 1 or 2).' };
+  }
+
+  return {
+    ok: true,
+    healedCount,
+    next: {
+      ...net,
+      vertices,
+      segments,
+      selectedVertexIds: [],
+      selectedSegmentIds: [],
+      nextIdCounter: counter,
+    },
+  };
+}
+
+/** 2D segment-segment intersection test for Scissor Swipe Trim. */
+function segmentsIntersect2D(a: P2, b: P2, c: P2, d: P2): boolean {
+  const ccw = (p1: P2, p2: P2, p3: P2) => (p3[1] - p1[1]) * (p2[0] - p1[0]) - (p2[1] - p1[1]) * (p3[0] - p1[0]);
+  const d1 = ccw(a, b, c);
+  const d2 = ccw(a, b, d);
+  const d3 = ccw(c, d, a);
+  const d4 = ccw(c, d, b);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true;
+  }
+  return false;
+}
+
+function polylineIntersectsPolyline(a: readonly P2[], b: readonly P2[]): boolean {
+  for (let i = 0; i < a.length - 1; i++) {
+    for (let j = 0; j < b.length - 1; j++) {
+      if (segmentsIntersect2D(a[i], a[i + 1], b[j], b[j + 1])) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Quick `Scissor Swipe Trim`:
+ * Swiping across 1+ protruding tails or interior walls in a single continuous stroke
+ * trims every crossed Vector Network segment atomically (1 Undo step on pointerUp).
+ */
+export function scissorSwipeTrimVectorNetwork(
+  net: CanvasVectorNetwork,
+  swipeTrail: readonly P2[],
+): {
+  readonly ok: true;
+  readonly next: CanvasVectorNetwork;
+  readonly trimmedSegmentIds: readonly string[];
+} | { readonly ok: false; readonly reason: string } {
+  if (swipeTrail.length < 2) {
+    return { ok: false, reason: 'Swipe across at least one segment to trim.' };
+  }
+  const hitIds: string[] = [];
+  for (const seg of net.segments) {
+    const pts = sampleSegmentPoints(net, seg, seg.kind === 'line' ? 1 : 16);
+    if (pts.length >= 2 && polylineIntersectsPolyline(swipeTrail, pts)) {
+      hitIds.push(seg.id);
+    }
+  }
+  if (hitIds.length === 0) {
+    return { ok: false, reason: 'No segments crossed by scissor swipe.' };
+  }
+
+  let cur = net;
+  const trimmed: string[] = [];
+  for (const segId of hitIds) {
+    if (!cur.segments.some(s => s.id === segId)) continue;
+    const res = healDeleteVectorNetworkSegment(cur, segId, false);
+    if (res.ok) {
+      cur = res.next;
+      trimmed.push(segId);
+    }
+  }
+  if (trimmed.length === 0) {
+    return { ok: false, reason: 'Crossed segments could not be trimmed.' };
+  }
+  return { ok: true, next: cur, trimmedSegmentIds: trimmed };
+}
+
+/**
+ * `Paint Bucket (B)` Fill Retention after Interior Wall `Heal-Delete`:
+ * Keeps merged/widened regions selected & highlighted whenever a shared interior wall
+ * adjacent to an active region is dissolved!
+ */
+export function healDeleteSegmentWithRegionRetention(
+  sketch: SketchState,
+  net: CanvasVectorNetwork,
+  segmentId: string,
+  forceRawCut = false,
+): {
+  readonly ok: true;
+  readonly nextNet: CanvasVectorNetwork;
+  readonly nextSketch: SketchState;
+  readonly retainedRegionIds: readonly string[];
+  readonly healedVertices: readonly string[];
+} | { readonly ok: false; readonly reason: string } {
+  const prevShapes = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+  const prevRegions = collectSketchRegions(prevShapes);
+  const prevSelectedSet = new Set(sketch.selectedRegionIds ?? []);
+  const activeCentroids = prevRegions
+    .filter(r => prevSelectedSet.has(r.id))
+    .map(r => r.centroid);
+
+  const deleted = healDeleteVectorNetworkSegment(net, segmentId, forceRawCut);
+  if (!deleted.ok) return deleted;
+
+  const exported = exportVectorNetworkToSketchShapes(deleted.next);
+  const constructionShapes = [
+    ...(sketch.done ?? []).filter(s => s.construction),
+    ...(sketch.shape?.construction ? [sketch.shape] : []),
+  ];
+  const nextAllShapes = [...constructionShapes, ...exported];
+  const nextRegions = collectSketchRegions(nextAllShapes);
+
+  const retained = new Set<string>();
+  for (const c of activeCentroids) {
+    const hit = hitTestSketchRegion(nextRegions, c);
+    if (hit) retained.add(hit.id);
+  }
+  // If user dissolved an interior wall with no prior selection (e.g. Alt+Click in Bucket mode), highlight the resulting merged region
+  if (retained.size === 0 && activeCentroids.length === 0 && nextRegions.length > 0) {
+    const va = findVertex(net, net.segments.find(s => s.id === segmentId)?.startVertexId ?? '');
+    const vb = findVertex(net, net.segments.find(s => s.id === segmentId)?.endVertexId ?? '');
+    if (va && vb) {
+      const mid: P2 = [(va.x + vb.x) * 0.5, (va.y + vb.y) * 0.5];
+      const hit = hitTestSketchRegion(nextRegions, mid);
+      if (hit) retained.add(hit.id);
+    }
+  }
+
+  const primary = exported.length > 0 ? exported[exported.length - 1] : null;
+  const done = [...constructionShapes, ...exported.slice(0, -1)];
+  const retainedRegionIds = [...retained];
+
+  const nextSketch: SketchState = {
+    ...sketch,
+    shape: primary,
+    done,
+    activeOutlineIndex: undefined,
+    selectedRegionIds: retainedRegionIds.length > 0 ? retainedRegionIds : undefined,
+  };
+
+  return {
+    ok: true,
+    nextNet: deleted.next,
+    nextSketch,
+    retainedRegionIds,
+    healedVertices: deleted.healedVertices,
+  };
+}
+
+/**
+ * Quick `Alt+Click` Wall Dissolve in `Paint Bucket (B)` mode:
+ * Finds the nearest interior dividing wall under the cursor, dissolves it via `Heal-Delete`,
+ * and widens/retains the active filled region in 1 click!
+ */
+export function altClickBucketDissolveWall(
+  sketch: SketchState,
+  net: CanvasVectorNetwork,
+  worldPt: P2,
+  snapTolMm: number,
+): ReturnType<typeof healDeleteSegmentWithRegionRetention> {
+  let bestSeg: VectorNetworkSegment | null = null;
+  let bestDist = Infinity;
+  for (const seg of net.segments) {
+    const hit = findExactClosestPointOnSegment(net, seg, worldPt);
+    if (hit && hit.dist <= snapTolMm && hit.dist < bestDist) {
+      bestDist = hit.dist;
+      bestSeg = seg;
+    }
+  }
+  if (!bestSeg) {
+    return { ok: false, reason: 'Alt+Click directly on a dividing wall to dissolve it.' };
+  }
+  return healDeleteSegmentWithRegionRetention(sketch, net, bestSeg.id, false);
+}
+
+/**
+ * Set 3-mode Tangent Handle Mirroring (`independent` | `angle` | `mirror`) on a vertex
+ * and immediately harmonize paired Cubic Bézier tangent handles when switching to `angle` or `mirror`.
+ */
+export function setVertexTangentSymmetry(
+  net: CanvasVectorNetwork,
+  vertexId: string,
+  mode: TangentSymmetryMode,
+): CanvasVectorNetwork {
+  const vert = findVertex(net, vertexId);
+  if (!vert) return net;
+
+  const nextVertices = net.vertices.map(v =>
+    v.id === vertexId ? { ...v, tangentSymmetry: mode } : v,
+  );
+
+  if (mode === 'independent') {
+    return { ...net, vertices: nextVertices };
+  }
+
+  // Harmonize the two incident cubic-bezier handles across `vertexId`
+  const bezInc = net.segments.filter(
+    s => s.kind === 'cubic-bezier' && (s.startVertexId === vertexId || s.endVertexId === vertexId),
+  );
+  if (bezInc.length < 2) {
+    return { ...net, vertices: nextVertices };
+  }
+
+  const refSeg = bezInc[0];
+  const refVec = refSeg.startVertexId === vertexId ? refSeg.tangentStart : refSeg.tangentEnd;
+  if (!refVec) return { ...net, vertices: nextVertices };
+  const refLen = Math.hypot(refVec[0], refVec[1]);
+  if (refLen < EPS) return { ...net, vertices: nextVertices };
+
+  const oppSeg = bezInc[1];
+  const oppVec = oppSeg.startVertexId === vertexId ? oppSeg.tangentStart : oppSeg.tangentEnd;
+  const oppLen = mode === 'angle' && oppVec && Math.hypot(oppVec[0], oppVec[1]) > EPS
+    ? Math.hypot(oppVec[0], oppVec[1])
+    : refLen;
+  const scale = oppLen / refLen;
+  const alignedOpp: P2 = [round2(-refVec[0] * scale), round2(-refVec[1] * scale)];
+
+  const nextSegments = net.segments.map(s => {
+    if (s.id !== oppSeg.id) return s;
+    return s.startVertexId === vertexId
+      ? { ...s, tangentStart: alignedOpp }
+      : { ...s, tangentEnd: alignedOpp };
+  });
+
+  return {
+    ...net,
+    vertices: nextVertices,
+    segments: nextSegments,
+  };
+}

@@ -34,6 +34,51 @@ export interface VectorNetworkSketchBarProps {
   onDirectRegionExtrude?(regionIds: readonly string[]): void;
 }
 
+/** Crisp 16×16 geometric Venn SVG icons for 2D Boolean action buttons (#367). */
+function BooleanVennIcon({ op }: { readonly op: SketchBooleanOp }) {
+  if (op === 'union') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
+        <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.35" />
+      </svg>
+    );
+  }
+  if (op === 'subtract') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.32" stroke="currentColor" strokeWidth="1.35" />
+        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeWidth="1.25" strokeDasharray="2 1.5" />
+      </svg>
+    );
+  }
+  if (op === 'intersect') {
+    return (
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+        <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
+        <circle cx="10.2" cy="6.2" r="4.1" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.2" />
+        <path d="M6.2 5.2 A4.1 4.1 0 0 0 9.5 10.1 L9.5 5.2 Z" fill="currentColor" fillOpacity="0.7" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+      <rect x="2" y="5" width="7.5" height="7.5" rx="1.2" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
+      <circle cx="10.2" cy="6.2" r="4.1" fill="currentColor" fillOpacity="0.28" stroke="currentColor" strokeWidth="1.3" />
+      <rect x="6.5" y="5.5" width="2.8" height="3.8" rx="0.6" fill="var(--bg, #0f172a)" />
+    </svg>
+  );
+}
+
+function PaintBucketIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0">
+      <path d="M3 8.5L7.8 3.7L12.3 8.2L7.5 13L3 8.5Z" stroke="currentColor" strokeWidth="1.35" strokeLinejoin="round" />
+      <path d="M13 10.2C13 10.2 14.3 11.7 14.3 12.6C14.3 13.3 13.7 13.9 13 13.9C12.3 13.9 11.7 13.3 11.7 12.6C11.7 11.7 13 10.2 13 10.2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
 const BOOLEAN_OPS: readonly { op: SketchBooleanOp; labelKey: StudioI18nKey; title: string }[] = Object.freeze([
   { op: 'union', labelKey: 'sketch.booleans.union', title: 'Combine 2+ closed shapes into one live region' },
   { op: 'subtract', labelKey: 'sketch.booleans.subtract', title: 'Cut overlapping shapes from the base shape' },
@@ -379,17 +424,20 @@ export function VectorNetworkSketchBar({
                 type="button"
                 variant={paintBucketActive ? 'default' : 'outline'}
                 size="xs"
+                className="h-7 gap-1 rounded-md px-2 text-[11px] font-medium"
                 data-action="toggle-paint-bucket"
                 aria-pressed={paintBucketActive}
-                title="Paint Bucket Region Toggle (B) · Shift+Click to merge adjacent regions"
+                title="Paint Bucket Region Toggle (B) · Shift+Click to merge · Alt+Click wall to dissolve"
                 onClick={togglePaintBucketMode}
               >
-                {t('sketch.regions.bucket')}
+                <PaintBucketIcon />
+                <span>{t('sketch.regions.bucket')}</span>
               </Button>
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
+                className="h-7 rounded-md px-2 text-[11px] font-medium"
                 data-action="select-all-regions"
                 onClick={() => onUi?.({ selectedRegionIds: regions.map(r => r.id) })}
               >
@@ -400,6 +448,7 @@ export function VectorNetworkSketchBar({
                   type="button"
                   variant="outline"
                   size="xs"
+                  className="h-7 rounded-md px-2 text-[11px] font-medium"
                   data-action="clear-selected-regions"
                   onClick={() => onUi?.({ selectedRegionIds: undefined })}
                 >
@@ -409,21 +458,26 @@ export function VectorNetworkSketchBar({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1">
+          <div className="grid grid-cols-2 gap-1.5">
             {regions.map((region, idx) => {
               const selected = activeRegionIds.has(region.id);
               return (
                 <Button
                   key={region.id}
                   type="button"
-                  variant={selected ? 'default' : 'ghost'}
+                  variant={selected ? 'secondary' : 'outline'}
                   size="xs"
+                  className={`h-7 justify-start gap-1.5 rounded-md px-2 text-[11px] font-medium ${selected ? 'border-sky-500/70 bg-sky-500/15 text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
                   data-region-id={region.id}
                   aria-pressed={selected}
                   title={`Click to toggle Solid/Hole · Shift+Click to dissolve shared walls · Sources: ${region.sourceEntityIds.join(', ')}`}
                   onClick={event => handleToggleRegion(region.id, event.shiftKey)}
                 >
-                  R{idx + 1} · {Math.round(region.area)} mm²
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-2.5 w-2.5 shrink-0 rounded-full ${selected ? 'bg-sky-400' : 'border border-muted-foreground/70 bg-transparent'}`}
+                  />
+                  <span className="truncate font-mono text-[10.5px]">R{idx + 1} · {Math.round(region.area)} mm²</span>
                 </Button>
               );
             })}
@@ -485,45 +539,64 @@ export function VectorNetworkSketchBar({
       )}
 
       {showBooleans && (
-        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-1.5" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
+        <div className="flex flex-col gap-1.5 border-t border-border/50 pt-2" data-sketch-boolean-toolbar role="group" aria-label="2D Sketch Booleans">
           <div className="flex items-center justify-between text-[11px]">
             <span className="font-semibold text-foreground">{t('sketch.booleans.title')}</span>
             {liveBooleanGroup && (
-              <span className="text-[10px] text-primary" data-live-boolean-op={liveBooleanGroup.op}>
+              <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-medium text-primary" data-live-boolean-op={liveBooleanGroup.op}>
                 Live · {liveBooleanGroup.op}
               </span>
             )}
           </div>
-          <div className="flex flex-wrap gap-1">
-            {BOOLEAN_OPS.map(({ op, labelKey, title }) => (
-              <Button
-                key={op}
-                type="button"
-                variant={liveBooleanGroup?.op === op ? 'default' : 'outline'}
-                size="xs"
-                data-sketch-boolean={op}
-                title={title}
-                onClick={() => handleStartBoolean(op)}
-              >
-                {t(labelKey)}
-              </Button>
-            ))}
-            {liveBooleanGroup && (
+          <div className="grid grid-cols-2 gap-1.5">
+            {BOOLEAN_OPS.map(({ op, labelKey, title }) => {
+              const isActive = liveBooleanGroup?.op === op;
+              return (
+                <Button
+                  key={op}
+                  type="button"
+                  variant={isActive ? 'default' : 'outline'}
+                  size="xs"
+                  className={`h-8 justify-start gap-2 rounded-md px-2.5 text-xs font-medium ${isActive ? 'shadow-sm' : 'bg-background/60 hover:bg-accent/70'}`}
+                  aria-pressed={isActive}
+                  data-sketch-boolean={op}
+                  title={title}
+                  onClick={() => handleStartBoolean(op)}
+                >
+                  <BooleanVennIcon op={op} />
+                  <span>{t(labelKey)}</span>
+                </Button>
+              );
+            })}
+          </div>
+          {liveBooleanGroup && (
+            <div className="grid grid-cols-3 gap-1.5 pt-0.5">
               <Button
                 type="button"
                 variant="default"
                 size="xs"
+                className="col-span-2 h-8 rounded-md text-xs font-semibold"
                 data-sketch-boolean-flatten="true"
                 title="Flatten live boolean group to a clean single-contour Vector Network"
                 onClick={handleFlattenBoolean}
               >
-                {t('sketch.booleans.flatten')}
+                {t('sketch.booleans.confirmFlatten')}
               </Button>
-            )}
-          </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                className="h-8 rounded-md text-xs"
+                data-sketch-boolean-cancel="true"
+                onClick={() => { setLiveBooleanGroup(null); setStatusMessage(null); }}
+              >
+                {t('common.cancel')}
+              </Button>
+            </div>
+          )}
           {liveBooleanPreview && liveBooleanPreview.ok && (
             <div className="text-[10px] text-muted-foreground" data-boolean-preview-area={String(Math.round(liveBooleanPreview.area))}>
-              Preview: {Math.round(liveBooleanPreview.area)} mm² · {liveBooleanPreview.loops.length} loop{liveBooleanPreview.loops.length === 1 ? '' : 's'} (source dimensions remain editable)
+              Preview: {Math.round(liveBooleanPreview.area)} mm² · {liveBooleanPreview.loops.length} loop{liveBooleanPreview.loops.length === 1 ? '' : 's'}
             </div>
           )}
         </div>

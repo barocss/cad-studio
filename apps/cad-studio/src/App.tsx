@@ -4,7 +4,7 @@ import { setBlobStore } from '@barocss/cad-model/engine/blobs';
 import { boundsOf } from '@barocss/cad-model/engine/bounds';
 import { fmt, prefixDoc } from '@barocss/cad-model/engine/doc';
 import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
-import type { SketchState } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { planeLabel } from '@barocss/cad-model/sketch/plane';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
@@ -59,8 +59,8 @@ import { buildConstructionPlaneVisuals } from './viewport/constructionPlanes';
 import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
+import { getSketchShapes } from './sketch/sketch2dTransform';
 import {
-  resolveNewlyDrawnShapeIndex,
   resolvePostDrawSketchTransition,
 } from './sketch/sketchUxV2';
 import {
@@ -460,6 +460,43 @@ function StudioShell() {
     [setSketch, sketchSession],
   );
 
+  const pendingPostDrawRef = useRef<{
+    readonly selectNewest: boolean;
+    readonly allowInstantSizing: boolean;
+    readonly drawnShape: SketchShape | null;
+  } | null>(null);
+
+  // Resolve the newly drawn shape index AFTER React commits the finalized sketch.
+  // Note: `startPicking(..., 'select')` moves `sketch.shape` into `sketch.done` when multiple
+  // shapes exist, so we match the captured `drawnShape` object reference rather than assuming
+  // `allShapes.length - 1` (#366).
+  useEffect(() => {
+    const pending = pendingPostDrawRef.current;
+    if (!pending || !sketch) return;
+    const allShapes = getSketchShapes(sketch);
+    if (allShapes.length === 0) return;
+    pendingPostDrawRef.current = null;
+    const matchedIdx = pending.drawnShape ? allShapes.indexOf(pending.drawnShape) : -1;
+    const newestIdx = matchedIdx >= 0 ? matchedIdx : allShapes.length - 1;
+    if (pending.selectNewest) {
+      setSelectedSketchShapeIndices([newestIdx]);
+    }
+    if (pending.allowInstantSizing) {
+      setInstantSizingShapeIndex(newestIdx);
+    } else {
+      setInstantSizingShapeIndex(null);
+    }
+  }, [sketch]);
+
+  // Clear `canvasVectorMode === 'select'` whenever `sketch.tool` switches to a draw/modify/dim tool
+  // via keyboard shortcut (R / O / A / L / D / T) so the newly selected tool owns pointer input immediately (#118, #366).
+  const activeSketchTool = sketch?.tool ?? null;
+  useEffect(() => {
+    if (activeSketchTool && activeSketchTool !== 'select' && canvasVectorMode === 'select') {
+      setCanvasVectorMode(null);
+    }
+  }, [activeSketchTool, canvasVectorMode]);
+
   const handleSketchPrimitiveFinished = useCallback(
     (origin: string, shiftKey: boolean) => {
       const curSketch = sketchLiveRef.current;
@@ -471,21 +508,17 @@ function StudioShell() {
         shiftKey,
         toolLocked: sketchToolLocked,
       });
-      const newIdx = resolveNewlyDrawnShapeIndex(curSketch);
+      pendingPostDrawRef.current = {
+        selectNewest: transition.shouldReturnToSelect,
+        allowInstantSizing: transition.allowInstantSizing,
+        drawnShape: sketchSession.liveShape.current,
+      };
       if (transition.shouldReturnToSelect) {
         selectSketchTool('select');
         setCanvasVectorMode('select');
-        if (newIdx !== null) {
-          setSelectedSketchShapeIndices([newIdx]);
-        }
-      }
-      if (transition.allowInstantSizing && newIdx !== null) {
-        setInstantSizingShapeIndex(newIdx);
-      } else {
-        setInstantSizingShapeIndex(null);
       }
     },
-    [canvasVectorMode, selectSketchTool, sketchToolLocked],
+    [canvasVectorMode, selectSketchTool, sketchSession.liveShape, sketchToolLocked],
   );
 
   const handleToggleSketchToolLocked = useCallback(() => {

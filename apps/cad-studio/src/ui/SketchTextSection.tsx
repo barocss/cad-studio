@@ -11,6 +11,7 @@ import { FontUpload } from '../app/fontUpload';
 import { DEFAULT_SKETCH_FONT_NAME, loadDefaultSketchFont } from '../app/defaultSketchFont';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { InfoTip } from './InfoTip';
 import { FIELD, NUM } from './panelStyles';
 
@@ -219,12 +220,13 @@ export function SketchTextSection({
     }
   };
 
+  const t = useStudioT();
   const shapeError = active ? sketchTextShapeError(active) : null;
 
   return (
     <section aria-label="Sketch text">
       <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>
-        SKETCH TEXT{' '}
+        {t('sketch.text.title')}{' '}
         <InfoTip
           title="Sketch Text"
           desc="Click the canvas to place the text anchor, choose a .ttf font, then run Explode text to convert glyphs into editable closed curves."
@@ -233,11 +235,11 @@ export function SketchTextSection({
       </div>
 
       <label className={FIELD}>
-        <span>Text</span>
+        <span>{t('sketch.text.text')}</span>
         <Input
           type="text"
           aria-label="Sketch text"
-          placeholder="Enter text…"
+          placeholder={t('sketch.text.placeholder')}
           value={textDraft}
           onKeyDown={stopEnter}
           onChange={e => {
@@ -249,7 +251,7 @@ export function SketchTextSection({
       </label>
 
       <label className={FIELD} htmlFor={fontInputId}>
-        <span>Font (.ttf)</span>
+        <span>{t('sketch.text.font')}</span>
         <span className="flex flex-col gap-1 min-w-0 flex-1">
           <input
             id={fontInputId}
@@ -270,7 +272,7 @@ export function SketchTextSection({
       </label>
 
       <div className="pts" role="group" aria-label="Text placement" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
-        <span>Size</span>
+        <span>{t('sketch.text.size')}</span>
         <NumberTextField
           label="Text size"
           value={size}
@@ -278,35 +280,35 @@ export function SketchTextSection({
           unit="mm"
           onCommit={v => { setSize(v); emitShape({ size: v }); }}
         />
-        <span>Anchor X</span>
+        <span>{t('sketch.text.anchorX')}</span>
         <NumberTextField
           label="Anchor X"
           value={at[0]}
           unit="mm"
           onCommit={v => { const next: [number, number] = [v, at[1]]; setAt(next); emitShape({ at: next }); }}
         />
-        <span>Anchor Y</span>
+        <span>{t('sketch.text.anchorY')}</span>
         <NumberTextField
           label="Anchor Y"
           value={at[1]}
           unit="mm"
           onCommit={v => { const next: [number, number] = [at[0], v]; setAt(next); emitShape({ at: next }); }}
         />
-        <span>Angle</span>
+        <span>{t('sketch.text.angle')}</span>
         <NumberTextField
           label="Text angle"
           value={angle}
           unit="°"
           onCommit={v => { setAngle(v); emitShape({ angle: v }); }}
         />
-        <span>Tracking</span>
+        <span>{t('sketch.text.tracking')}</span>
         <NumberTextField
           label="Text tracking"
           value={tracking}
           unit="mm"
           onCommit={v => { setTracking(v); emitShape({ tracking: v }); }}
         />
-        <span>Tol</span>
+        <span>{t('sketch.text.tol')}</span>
         <NumberTextField
           label="Curve tolerance"
           value={tolerance}
@@ -329,7 +331,7 @@ export function SketchTextSection({
             disabled={!font || !textDraft.trim()}
             onClick={() => emitShape({}, true)}
           >
-            Place text
+            {t('sketch.text.place')}
           </Button>
         )}
         {active && onAddAnother && (
@@ -340,7 +342,7 @@ export function SketchTextSection({
             aria-label="Add another text"
             onClick={() => onAddAnother(active)}
           >
-            Add another
+            {t('sketch.text.addAnother')}
           </Button>
         )}
         {hasText && onExplodeText && (
@@ -353,7 +355,7 @@ export function SketchTextSection({
             data-tip-desc="Convert sketch text into editable closed curves (lines, arcs, and cubic splines)"
             onClick={onExplodeText}
           >
-            Explode text
+            {t('sketch.text.explode')}
           </Button>
         )}
       </div>

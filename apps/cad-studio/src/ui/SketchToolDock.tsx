@@ -32,6 +32,7 @@ export interface SketchToolDockProps {
   readonly onClearProfile: () => void;
   readonly onCycleSnapStep: () => void;
   readonly onFlatten: () => void;
+  readonly onJoinSelection?: (smooth?: boolean) => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
 }
 
@@ -62,6 +63,7 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   fillet: 'sketch.modify.fillet',
   offset: 'sketch.modify.offset',
   mirror: 'sketch.modify.mirror',
+  join: 'sketch.modify.join',
   construction: 'sketch.modify.construction',
   clear: 'sketch.modify.clear',
 });
@@ -96,6 +98,7 @@ export function SketchToolDock({
   onClearProfile,
   onCycleSnapStep,
   onFlatten,
+  onJoinSelection,
   onApplyFloatingConstraint,
 }: SketchToolDockProps) {
   const t = useStudioT();
@@ -373,6 +376,10 @@ export function SketchToolDock({
                     setOpenFlyout(null);
                     if (item.id === 'construction') {
                       onToggleConstruction();
+                      return;
+                    }
+                    if (item.id === 'join') {
+                      onJoinSelection?.(false);
                       return;
                     }
                     if (item.id === 'clear') {
