@@ -52,7 +52,13 @@ export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRe
     {children}
     {notice && <div className="toast card" role="alert">
       <Icon name="info" className="accent" />
-      <div>
+      <div
+        className={notice.action ? 'cursor-pointer' : undefined}
+        onClick={notice.action ? event => {
+          if ((event.target as HTMLElement | null)?.closest('button, a, summary')) return;
+          notice.action?.run();
+        } : undefined}
+      >
         <div className="toast-title">{safeTitle}</div>
         <div className="toast-hint">{safeHint}</div>
         {waveADiag && (

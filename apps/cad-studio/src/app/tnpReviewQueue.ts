@@ -11,8 +11,14 @@ export interface TnpReviewQueueItem extends TnpRematchReviewItem {
 export interface TnpRematchCheckResult {
   readonly doc: StudioDoc;
   readonly autoHealedCount: number;
+  readonly autoHealedItems: readonly TnpReviewQueueItem[];
   readonly reviewItems: readonly TnpReviewQueueItem[];
+  readonly allItems: readonly TnpReviewQueueItem[];
   readonly error?: string;
+}
+
+function itemIdOf(item: Pick<TnpRematchReviewItem, 'node' | 'kind' | 'originalRef'>): string {
+  return `${item.node}:${item.kind}:${item.originalRef}`;
 }
 
 /** Filters `rematchNames` receipts down to actionable `needs-review` / `unrecoverable` items with top-3 candidates. */
@@ -24,7 +30,7 @@ export function collectNeedsReviewItems(
   const out: TnpReviewQueueItem[] = [];
   for (const item of queue) {
     if (item.status !== 'needs-review' && item.status !== 'unrecoverable') continue;
-    const id = `${item.node}:${item.kind}:${item.originalRef}`;
+    const id = itemIdOf(item);
     if (seen.has(id)) continue;
     seen.add(id);
     out.push({
@@ -36,7 +42,111 @@ export function collectNeedsReviewItems(
   return out;
 }
 
-/** Runs `TopoKey v2` `rematchNames` and partitions auto-healed edits vs 1-click review items. */
+/** Filters `rematchNames` receipts down to `auto-healed` items for per-item review/accept/revert (#199). */
+export function collectAutoHealedItems(
+  queue?: readonly TnpRematchReviewItem[],
+): readonly TnpReviewQueueItem[] {
+  if (!queue?.length) return [];
+  const seen = new Set<string>();
+  const out: TnpReviewQueueItem[] = [];
+  for (const item of queue) {
+    if (item.status !== 'auto-healed' || !item.resolvedRef) continue;
+    const id = itemIdOf(item);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({
+      ...item,
+      id,
+      candidates: item.candidates.slice(0, MAX_TNP_REVIEW_CANDIDATES),
+    });
+  }
+  return out;
+}
+
+/** Combines actionable `needs-review`/`unrecoverable` items first, followed by `auto-healed` items (#199). */
+export function collectAllTnpReviewItems(
+  queue?: readonly TnpRematchReviewItem[],
+): readonly TnpReviewQueueItem[] {
+  const needs = collectNeedsReviewItems(queue);
+  const autoHealed = collectAutoHealedItems(queue);
+  if (!needs.length) return autoHealed;
+  if (!autoHealed.length) return needs;
+  const seen = new Set(needs.map(item => item.id));
+  return [...needs, ...autoHealed.filter(item => !seen.has(item.id))];
+}
+
+function guessRefKind(node: ModelNode | undefined, refName: string): 'face' | 'edge' {
+  if (node && (node.kind === 'fillet' || node.kind === 'chamfer')) return 'edge';
+  if (/\.e\d+$|^e\d+$|edge/i.test(refName)) return 'edge';
+  return 'face';
+}
+
+/**
+ * Ensures every auto-healed item preserves its pre-accept `{ [resolvedRef]: originalRef }` entry
+ * inside `doc.nodes[node].rematched` so re-evaluations keep the revertible receipt intact (#199).
+ */
+export function preserveAutoHealedRematchReceipts(
+  doc: StudioDoc,
+  autoHealedItems: readonly TnpReviewQueueItem[],
+): StudioDoc {
+  if (!autoHealedItems.length) return doc;
+  let mutated = false;
+  const nextNodes = doc.nodes.slice();
+  for (const item of autoHealedItems) {
+    if (item.status !== 'auto-healed' || !item.resolvedRef || item.resolvedRef === item.originalRef) continue;
+    const existing = nextNodes[item.node];
+    if (!existing) continue;
+    if (existing.rematched?.[item.resolvedRef] === item.originalRef) continue;
+    nextNodes[item.node] = {
+      ...existing,
+      rematched: {
+        ...(existing.rematched ?? {}),
+        [item.resolvedRef]: item.originalRef,
+      },
+    } as ModelNode;
+    mutated = true;
+  }
+  return mutated ? { ...doc, nodes: nextNodes } : doc;
+}
+
+/**
+ * Reconstructs pending (unaccepted) `auto-healed` items from `doc.nodes[*].rematched`
+ * so pre-accept state survives re-evaluations and can always be inspected or reverted (#199).
+ */
+export function extractPendingAutoHealedItemsFromDoc(
+  doc: StudioDoc,
+): readonly TnpReviewQueueItem[] {
+  const out: TnpReviewQueueItem[] = [];
+  const seen = new Set<string>();
+  for (let nodeIndex = 0; nodeIndex < doc.nodes.length; nodeIndex++) {
+    const node = doc.nodes[nodeIndex];
+    const map = node?.rematched;
+    if (!map) continue;
+    for (const [resolvedRef, originalRef] of Object.entries(map)) {
+      if (!resolvedRef || !originalRef || resolvedRef === originalRef) continue;
+      const kind = guessRefKind(node, resolvedRef);
+      const id = `${nodeIndex}:${kind}:${originalRef}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push({
+        id,
+        node: nodeIndex,
+        kind,
+        originalRef,
+        status: 'auto-healed',
+        resolvedRef,
+        layer: 'L3-topokey-v2',
+        confidence: 1,
+        margin: 1,
+        candidates: [resolvedRef],
+        reason: 'Preserved from document rematch receipt',
+      });
+    }
+  }
+  return out;
+}
+
+/** Runs `TopoKey v2` `rematchNames` and partitions auto-healed edits vs 1-click review items (#183, #199). */
 export async function runTnpRematchCheck(
   prevDoc: StudioDoc,
   nextDoc: StudioDoc,
@@ -48,14 +158,42 @@ export async function runTnpRematchCheck(
     return {
       doc: nextDoc,
       autoHealedCount: 0,
+      autoHealedItems: [],
       reviewItems,
+      allItems: reviewItems,
       error: res.error,
     };
   }
+  const fromQueue = collectAutoHealedItems(res.tnpReviewQueue);
+  const seenAuto = new Set(fromQueue.map(item => `${item.node}:${item.originalRef}`));
+  const synthesized: TnpReviewQueueItem[] = [...fromQueue];
+  for (const ch of res.changes) {
+    const key = `${ch.node}:${ch.from}`;
+    if (seenAuto.has(key) || !ch.to || ch.to === ch.from) continue;
+    seenAuto.add(key);
+    const kind = guessRefKind(res.doc.nodes[ch.node], ch.to);
+    synthesized.push({
+      id: `${ch.node}:${kind}:${ch.from}`,
+      node: ch.node,
+      kind,
+      originalRef: ch.from,
+      status: 'auto-healed',
+      resolvedRef: ch.to,
+      layer: 'legacy-sig',
+      confidence: 1,
+      margin: 1,
+      candidates: [ch.to],
+      reason: 'Signature rematch',
+    });
+  }
+  const preservedDoc = preserveAutoHealedRematchReceipts(res.doc, synthesized);
+  const allItems = [...reviewItems, ...synthesized];
   return {
-    doc: res.doc,
-    autoHealedCount: res.changes.length,
+    doc: preservedDoc,
+    autoHealedCount: synthesized.length || res.changes.length,
+    autoHealedItems: synthesized,
     reviewItems,
+    allItems,
   };
 }
 
@@ -115,25 +253,44 @@ function replaceRefInRecord(
   return { next: changed ? copy : obj, changed };
 }
 
+function withoutRematchedEntry(
+  existing: ModelNode,
+  resolvedRef: string | null | undefined,
+): Record<string, string> | undefined {
+  if (!existing.rematched || !resolvedRef || !(resolvedRef in existing.rematched)) {
+    return existing.rematched;
+  }
+  const copy = { ...existing.rematched };
+  delete copy[resolvedRef];
+  return Object.keys(copy).length > 0 ? copy : undefined;
+}
+
 /**
- * Immutably rebinds a single `needs-review` TNP reference (`item.originalRef` → `candidateRef`)
- * on `doc.nodes[item.node]`, recording the rematch receipt and clearing any `held` flag.
+ * Immutably rebinds a TNP reference onto `candidateRef` on `doc.nodes[item.node]`.
+ * Works for both `needs-review` (from `originalRef`) and `auto-healed` re-pick (from `resolvedRef`),
+ * preserving `rematched[candidateRef] = item.originalRef` and clearing any `held` flag (#183, #199).
  */
 export function applyTnpCandidateRebind(
   doc: StudioDoc,
-  item: Pick<TnpRematchReviewItem, 'node' | 'originalRef'>,
+  item: Pick<TnpRematchReviewItem, 'node' | 'originalRef'> & Partial<Pick<TnpRematchReviewItem, 'status' | 'resolvedRef'>>,
   candidateRef: string,
 ): StudioDoc {
   const existing = doc.nodes[item.node];
-  if (!existing || !candidateRef || candidateRef === item.originalRef) return doc;
+  if (!existing || !candidateRef) return doc;
+  const currentRef = item.status === 'auto-healed' && item.resolvedRef ? item.resolvedRef : item.originalRef;
+  if (candidateRef === currentRef) return doc;
   const raw = existing as unknown as Record<string, unknown>;
-  const { next, changed } = replaceRefInRecord(raw, item.originalRef, candidateRef);
-  if (!changed) return doc;
+  const primary = replaceRefInRecord(raw, currentRef, candidateRef);
+  const fallback = !primary.changed && currentRef !== item.originalRef
+    ? replaceRefInRecord(raw, item.originalRef, candidateRef)
+    : primary;
+  if (!fallback.changed) return doc;
 
+  const baseRematched = withoutRematchedEntry(existing, item.resolvedRef);
   const updated: Record<string, unknown> = {
-    ...next,
+    ...fallback.next,
     rematched: {
-      ...(existing.rematched ?? {}),
+      ...(baseRematched ?? {}),
       [candidateRef]: item.originalRef,
     },
   };
@@ -141,6 +298,54 @@ export function applyTnpCandidateRebind(
     delete updated.held;
     delete updated.suppressed;
   }
+
+  const nextNodes = doc.nodes.map((node, index) =>
+    index === item.node ? (updated as unknown as ModelNode) : node,
+  );
+  return { ...doc, nodes: nextNodes };
+}
+
+/**
+ * Accepts an `auto-healed` binding by clearing its pending receipt in `node.rematched`
+ * while keeping the auto-healed `resolvedRef` on the feature (#199).
+ */
+export function acceptAutoHealedItem(
+  doc: StudioDoc,
+  item: Pick<TnpRematchReviewItem, 'node' | 'originalRef' | 'resolvedRef'>,
+): StudioDoc {
+  const existing = doc.nodes[item.node];
+  if (!existing || !item.resolvedRef || !existing.rematched || !(item.resolvedRef in existing.rematched)) {
+    return doc;
+  }
+  const nextRematched = withoutRematchedEntry(existing, item.resolvedRef);
+  const updated: Record<string, unknown> = { ...(existing as unknown as Record<string, unknown>) };
+  if (nextRematched) updated.rematched = nextRematched;
+  else delete updated.rematched;
+
+  const nextNodes = doc.nodes.map((node, index) =>
+    index === item.node ? (updated as unknown as ModelNode) : node,
+  );
+  return { ...doc, nodes: nextNodes };
+}
+
+/**
+ * Reverts an `auto-healed` binding back to `item.originalRef` on `doc.nodes[item.node]`
+ * and removes the pending receipt from `node.rematched` (#199).
+ */
+export function revertAutoHealedItem(
+  doc: StudioDoc,
+  item: Pick<TnpRematchReviewItem, 'node' | 'originalRef' | 'resolvedRef'>,
+): StudioDoc {
+  const existing = doc.nodes[item.node];
+  if (!existing || !item.resolvedRef || item.resolvedRef === item.originalRef) return doc;
+  const raw = existing as unknown as Record<string, unknown>;
+  const { next, changed } = replaceRefInRecord(raw, item.resolvedRef, item.originalRef);
+  if (!changed) return doc;
+
+  const nextRematched = withoutRematchedEntry(existing, item.resolvedRef);
+  const updated: Record<string, unknown> = { ...next };
+  if (nextRematched) updated.rematched = nextRematched;
+  else delete updated.rematched;
 
   const nextNodes = doc.nodes.map((node, index) =>
     index === item.node ? (updated as unknown as ModelNode) : node,
