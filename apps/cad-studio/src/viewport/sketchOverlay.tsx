@@ -809,10 +809,33 @@ export function drawSketchOverlay({
     const [cx, cy] = P(...hover.anchor.point);
     items.push(<circle key="parked-shape-anchor" data-sketch-entity="point:parked-shape" cx={cx} cy={cy} r={6.5} className="sk-pick-point hover" />);
   }
-  // Cross-Shape Smart Dimension (`D`) anchor dot, live CAD witness preview & active inline editor (#2b)
+  // Cross-Shape Smart Dimension (`D`) anchor highlight (edge segment or center/vertex dot), live CAD witness preview & active inline editor (#2b / #323)
   if (sk.tool === 'dimension' && draft.crossDimAnchor) {
-    const [ax, ay] = P(...draft.crossDimAnchor.point);
-    items.push(<circle key="cross-dim-anchor" data-cross-dim-anchor="true" cx={ax} cy={ay} r={6.5} className="sk-pick-point" />);
+    const anchor = draft.crossDimAnchor;
+    if (anchor.kind === 'edge' && anchor.edgeA && anchor.edgeB) {
+      const [x1, y1] = P(...anchor.edgeA);
+      const [x2, y2] = P(...anchor.edgeB);
+      const [mx, my] = P(...anchor.point);
+      items.push(
+        <g key="cross-dim-anchor" data-cross-dim-anchor="true" data-cross-dim-anchor-kind="edge" pointerEvents="none">
+          <line x1={x1} y1={y1} x2={x2} y2={y2} className="sk-pick-edge" />
+          <circle cx={mx} cy={my} r={4.5} className="sk-pick-point" />
+        </g>,
+      );
+    } else {
+      const [ax, ay] = P(...anchor.point);
+      items.push(
+        <circle
+          key="cross-dim-anchor"
+          data-cross-dim-anchor="true"
+          data-cross-dim-anchor-kind={anchor.kind}
+          cx={ax}
+          cy={ay}
+          r={6.5}
+          className="sk-pick-point"
+        />,
+      );
+    }
   }
   const renderCrossMeasureSpan = (m: CrossShapeMeasure, keyPrefix: string, isPreview: boolean) => {
     const pFrom = P(...m.from), pTo = P(...m.to);

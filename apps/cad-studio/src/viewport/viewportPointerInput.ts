@@ -69,12 +69,12 @@ import {
 } from '../sketch/precisionDrawInput';
 import { orthographicSketchScale, pickSketchViewport, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import {
-  encodeCrossShapeDimKey,
   pickCrossShapeAnchor,
+  resolveCrossShapeAnchor,
   resolveCrossShapeMeasure,
+  stepCrossShapeDimensionClick,
   type CrossShapeAnchor,
 } from './crossShapeDimension';
-import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
@@ -507,6 +507,9 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     sketchDraft.current.crossDimAnchor = null;
     sketchDraft.current.crossDimHover = null;
   }, []);
+  useEffect(() => {
+    if (sketch?.tool !== 'dimension') clearCrossDim();
+  }, [sketch?.tool, clearCrossDim]);
   const precisionDraft = useRef<PrecisionDrawState | null>(null);
   const rawSketchCursor = useRef<[number, number] | null>(null);
   const clearPrecisionDraft = useCallback(() => {
@@ -2011,12 +2014,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         const hit = sketchHit(sk, s, x, y);
         sketchDraft.current.hover = hit;
         if (sk.tool === 'dimension' && crossDimFirstAnchor.current) {
-          const first = crossDimFirstAnchor.current;
-          const hoverAnchor = pickCrossShapeAnchor(sk, sketchProject(sk.plane), x, y);
-          sketchDraft.current.crossDimAnchor = first;
-          sketchDraft.current.crossDimHover = hoverAnchor && hoverAnchor.shapeIndex !== first.shapeIndex
-            ? resolveCrossShapeMeasure(first, hoverAnchor, p)
-            : null;
+          const rawFirst = crossDimFirstAnchor.current;
+          const first = resolveCrossShapeAnchor(sk, rawFirst.shapeIndex, rawFirst.kind, rawFirst.subIndex);
+          if (!first) {
+            clearCrossDim();
+          } else {
+            crossDimFirstAnchor.current = first;
+            const hoverAnchor = pickCrossShapeAnchor(sk, sketchProject(sk.plane), x, y, undefined, undefined, { includeCircleRim: true });
+            sketchDraft.current.crossDimAnchor = first;
+            sketchDraft.current.crossDimHover = hoverAnchor && hoverAnchor.shapeIndex !== first.shapeIndex
+              ? resolveCrossShapeMeasure(first, hoverAnchor, p)
+              : null;
+          }
         } else if (sketchDraft.current.crossDimHover || sketchDraft.current.crossDimAnchor) {
           clearCrossDim();
         }
@@ -2377,26 +2386,40 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const s = liveShape.current;
       if (picking(sk)) {
         if (sk.tool === 'dimension') {
-          const anchor = pickCrossShapeAnchor(sk, sketchProject(sk.plane), x, y);
-          if (crossDimFirstAnchor.current) {
-            const first = crossDimFirstAnchor.current;
-            if (anchor && anchor.shapeIndex !== first.shapeIndex) {
-              const measure = resolveCrossShapeMeasure(first, anchor, p);
-              clearCrossDim();
-              if (measure) {
-                propsRef.current.onDimEdit?.(encodeCrossShapeDimKey(measure));
-                request();
-                return;
-              }
-            }
-            clearCrossDim();
-          } else if (anchor?.kind === 'center' && getSketchShapes(sk).length >= 2) {
-            crossDimFirstAnchor.current = anchor;
-            sketchDraft.current.crossDimAnchor = anchor;
+          const anchor = pickCrossShapeAnchor(
+            sk,
+            sketchProject(sk.plane),
+            x,
+            y,
+            undefined,
+            undefined,
+            { includeCircleRim: crossDimFirstAnchor.current !== null },
+          );
+          const action = stepCrossShapeDimensionClick({
+            sketch: sk,
+            firstAnchor: crossDimFirstAnchor.current,
+            clickedAnchor: anchor,
+            cursorWorld: p,
+          });
+          if (action.kind === 'arm') {
+            crossDimFirstAnchor.current = action.anchor;
+            sketchDraft.current.crossDimAnchor = action.anchor;
             sketchDraft.current.crossDimHover = null;
             request();
             return;
           }
+          if (action.kind === 'open-cross-dim' || action.kind === 'open-single-dim') {
+            clearCrossDim();
+            propsRef.current.onDimEdit?.(action.dimKey);
+            request();
+            return;
+          }
+          if (action.kind === 'cancel') {
+            clearCrossDim();
+            request();
+            return;
+          }
+          clearCrossDim();
         }
         propsRef.current.onSketchPick?.(sketchHit(sk, s, x, y), e.shiftKey);
         return;
