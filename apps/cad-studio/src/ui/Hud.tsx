@@ -559,7 +559,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               onClick={() => {
                 const next = active.values.orientation === 'coplanar' ? 'flush' : 'coplanar';
                 onChange('orientation', next, active);
-              }}>Flip</Button>
+              }}>{t('hud.align.flip')}</Button>
           </>
         )}
         {active.cmd.id === 'mirror' && <Button variant="ghost" aria-pressed={pickingMirrorPlane}
@@ -580,8 +580,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         <span className="grow" />
         {/* Keep native button activation from also reaching the window's Apply shortcut. */}
         {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>{t('hud.retainingRing.viewPreview')}</Button>}
-        <Button variant="secondary" onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={onCancel}>Cancel</Button>
-        <Button variant="default" disabled={applyShownBlocked} onClick={() => { if (!applyBlocked) onApply(active); }}>Apply</Button>
+        <Button variant="secondary" onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={onCancel}>{t('common.cancel')}</Button>
+        <Button variant="default" disabled={applyShownBlocked} onClick={() => { if (!applyBlocked) onApply(active); }}>{t('common.apply')}</Button>
       </div>
     </div>
   );

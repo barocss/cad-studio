@@ -72,7 +72,7 @@ interface PrintFaceUiStatus {
   readonly warningDetail?: string;
 }
 
-function describePrintFaceStatus(
+export function describePrintFaceStatus(
   placement: PrintFaceGroupAssessment | null,
   bodyKey: string,
   faceName: string,
@@ -88,7 +88,7 @@ function describePrintFaceStatus(
       conflict: false,
       badgeText: pendingText,
       buttonText: pendingText,
-      bodySummary: `${faceName} (pending recalculation)`,
+      bodySummary: tr('inspector.printFace.summaryPending', `${faceName} (pending recalculation)`, { face: faceName }),
     };
   }
   if (!placement || placement.status === 'seated' || placement.status === 'none') {
@@ -107,7 +107,7 @@ function describePrintFaceStatus(
       conflict: true,
       badgeText: tr('inspector.printFace.groupConflict', 'Group conflict'),
       buttonText: tr('inspector.printFace.conflict', 'Conflict'),
-      bodySummary: `${faceName} (conflict — not seated)`,
+      bodySummary: tr('inspector.printFace.summaryConflict', `${faceName} (conflict — not seated)`, { face: faceName }),
       warningDetail: placement.message,
     };
   }
@@ -118,22 +118,26 @@ function describePrintFaceStatus(
       conflict: false,
       badgeText: invalidText,
       buttonText: invalidText,
-      bodySummary: `${faceName} (invalid — not seated)`,
+      bodySummary: tr('inspector.printFace.summaryInvalid', `${faceName} (invalid — not seated)`, { face: faceName }),
       warningDetail: placement.message,
     };
   }
   if (entry && !entry.seated) {
     const gap = formatPrintMm(entry.faceBedZ);
     const blockers = entry.obstructions
-      .map(o => `${o.selfObstruction ? `${o.bodyName} (self)` : o.bodyName} (${formatPrintMm(o.protrusionMm)} mm)`)
+      .map(o => `${o.selfObstruction ? tr('inspector.printFace.selfObstruction', `${o.bodyName} (self)`, { body: o.bodyName }) : o.bodyName} (${formatPrintMm(o.protrusionMm)} mm)`)
       .join(', ');
     return {
       seated: false,
       conflict: false,
       badgeText: tr('inspector.printFace.obstructedGap', `Obstructed (+${gap} mm)`, { gap }),
       buttonText: tr('inspector.printFace.obstructed', 'Obstructed'),
-      bodySummary: `${faceName} (group dir only; +${gap} mm above Z=0)`,
-      warningDetail: `Group oriented, but ${faceName} cannot contact Z=0 bed: obstructed by ${blockers}.`,
+      bodySummary: tr('inspector.printFace.summaryObstructed', `${faceName} (group dir only; +${gap} mm above Z=0)`, { face: faceName, gap }),
+      warningDetail: tr(
+        'inspector.printFace.warningObstructed',
+        `Group oriented, but ${faceName} cannot contact Z=0 bed: obstructed by ${blockers}.`,
+        { face: faceName, blockers },
+      ),
     };
   }
   return {
