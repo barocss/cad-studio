@@ -8,6 +8,7 @@
 import type { Command, Ctx } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
+import { probeClass1ParametricInverse } from './directEditInverseBridge';
 import { editBearingRows } from '@barocss/cad-model/engine';
 import { editConnectorRows } from '@barocss/cad-model/engine';
 import { editDriveRows } from '@barocss/cad-model/engine';
@@ -168,6 +169,9 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
     return { ok: true };
   }
   if ((cmd.id === 'fillet' || cmd.id === 'chamfer') && resolveBodyWideEdgeSelection(ctx)) {
+    return { ok: true };
+  }
+  if (cmd.id === 'offset-face' && probeClass1ParametricInverse(ctx)) {
     return { ok: true };
   }
   return cmd.available(ctx);

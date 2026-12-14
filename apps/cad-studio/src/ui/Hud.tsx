@@ -167,7 +167,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : null;
   const cutSource = isCutPattern(active.cmd.id) ? cutPatternSourceLabel(active.ctx.doc.nodes,
     active.ctx.rectangularCutSource?.node ?? selectedCutPatternSource(active.ctx)) : null;
-  const directInverse = (active.cmd.id === 'offset-face' || active.cmd.id === 'transform-face')
+  const directInverse = (active.cmd.id === 'offset-face' || active.cmd.id === 'transform-face' || active.cmd.id === 'fillet')
     ? resolveStudioDirectEditInverse(active.cmd.id, active.ctx, active.values, { allowZeroProbe: true })
     : null;
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>

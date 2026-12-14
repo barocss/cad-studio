@@ -1136,6 +1136,21 @@ export function StudioStageOverlays({
                 <span className="font-semibold text-[var(--fg)]">Resize Ø</span>
                 <span className="text-[var(--muted)]">{primary.hint}</span>
               </>
+            ) : primary.kind === 'fillet-radius' ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
+                <span className="text-[var(--muted)]">{primary.hint}</span>
+              </>
+            ) : primary.kind === 'revolve-angle' ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
+                <span className="text-[var(--muted)]">{primary.hint}</span>
+              </>
+            ) : primary.kind === 'sweep-resize' ? (
+              <>
+                <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
+                <span className="text-[var(--muted)]">{primary.hint}</span>
+              </>
             ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
               <>
                 <span className="font-semibold text-[var(--fg)]">Smart Face</span>

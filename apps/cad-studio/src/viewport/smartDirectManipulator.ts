@@ -1,11 +1,15 @@
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { isStudioCommandQualified } from '../app/studioCapabilityGate';
+import { probeClass1ParametricInverse } from '../app/directEditInverseBridge';
 
 export type SmartDirectActionKind =
   | 'face-push-pull'
   | 'face-extrude'
   | 'cylinder-resize'
+  | 'fillet-radius'
+  | 'revolve-angle'
+  | 'sweep-resize'
   | 'edge-fillet'
   | 'edge-chamfer'
   | 'edge-slide-face';
@@ -294,11 +298,8 @@ export function resolveSmartDirectHandles(
     const targetSelection: Selection = { faces: [pick], edges: [], bodies: [] };
     const targetCtx: Ctx = { ...ctx, selection: targetSelection };
 
-    // 1A. Cylindrical Face -> Radial Resize Handle
+    // 1A. Cylindrical Face -> Fillet Blend Radius (+0) OR Radial Cylinder/Hole Resize Handle
     if (face.exact?.kind === 'cylinder' && Number.isFinite(face.exact.r) && face.exact.r > 0) {
-      // Never show a broken Resize Cylinder arrow on a Fillet blend face (lets idleEdit show the real Fillet radius handle).
-      if (isLikelyFilletOrBlendFace(ctx, pick.body, face)) return EMPTY_SPECS;
-
       const cyl = face.exact;
       const axis = unitVec(cyl.a);
       if (!axis) return EMPTY_SPECS;
@@ -322,6 +323,70 @@ export function resolveSmartDirectHandles(
       const r = Math.round(cyl.r * 1000) / 1000;
       const anchor = addScaled(axisPt, radial, r);
       const isBore = cyl.out === -1;
+
+      // Fillet blend face -> Class 1 parametric inverse (`Fillet.radius`, +0 history nodes, #196).
+      if (isLikelyFilletOrBlendFace(ctx, pick.body, face)) {
+        const filletInverse = probeClass1ParametricInverse(targetCtx, 0.5);
+        if (filletInverse?.parametricCandidate && filletInverse.parametricCandidate.parameterKey === 'radius') {
+          const baseR = filletInverse.parametricCandidate.previousValue ?? r;
+          const maxShrink = Math.max(0.25, baseR - MIN_POSITIVE_MM);
+          const dragDir = unitVec(face.normal) ?? radial;
+          const at: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
+          return Object.freeze([
+            Object.freeze({
+              id: 'smart:fillet-radius',
+              kind: 'fillet-radius',
+              commandId: 'offset-face',
+              valueKey: 'd',
+              at,
+              dir: dragDir,
+              label: `Edit ${filletInverse.targetLabel}`,
+              initialValue: 0,
+              baseRadius: baseR,
+              min: -maxShrink,
+              step: 0.25,
+              unit: 'mm',
+              accent: 'fillet',
+              targetSelection,
+              hint: `Drag to edit ${filletInverse.targetLabel} (+0 history)`,
+            }),
+          ]);
+        }
+        return EMPTY_SPECS;
+      }
+
+      // Sweep/Pipe cylindrical wall -> Class 1 parametric inverse (+0 history nodes, #196).
+      const cylInverse = hasLiveDoc(ctx) ? probeClass1ParametricInverse(targetCtx, isBore ? -0.5 : 0.5) : null;
+      const cylTargetNode = cylInverse?.parametricCandidate
+        ? ctx.doc.nodes[cylInverse.parametricCandidate.targetNodeIndex]
+        : null;
+      const isSweepWall = Boolean(
+        cylInverse?.parametricCandidate
+        && (cylTargetNode?.kind === 'sweep-curve' || cylInverse.parametricCandidate.labelKey === 'directEdit.inverse.sweepPipeRadius'),
+      );
+      if (isSweepWall && cylInverse?.parametricCandidate) {
+        const baseR = cylInverse.parametricCandidate.previousValue ?? r;
+        const maxShrink = Math.max(0.25, baseR - MIN_POSITIVE_MM);
+        return Object.freeze([
+          Object.freeze({
+            id: 'smart:sweep-resize',
+            kind: 'sweep-resize',
+            commandId: 'offset-face',
+            valueKey: 'd',
+            at: anchor,
+            dir: radial,
+            label: `Edit ${cylInverse.targetLabel}`,
+            initialValue: 0,
+            baseRadius: baseR,
+            min: -maxShrink,
+            step: 0.5,
+            unit: 'mm',
+            accent: 'direct',
+            targetSelection,
+            hint: `Drag to resize swept section (${cylInverse.targetLabel}, +0 history)`,
+          }),
+        ]);
+      }
 
       // Prefer native radial `offset-face` on live docs (works on standalone Cylinders AND Hole bores without refusal).
       if (hasLiveDoc(ctx) && canOffsetFace(targetCtx, isBore)) {
@@ -384,12 +449,44 @@ export function resolveSmartDirectHandles(
       return EMPTY_SPECS;
     }
 
-    // 1B. Planar Face -> Bidirectional Extrude/Cut (default) OR Qualified Offset Face (1-click toggle / Shift+drag)
+    // 1B. Planar Face -> Revolve End-Cap (+0 deg) OR Bidirectional Extrude/Cut / Class 1 Offset (+0)
     if (isPlanarFace(face)) {
       const normal = faceNormal(face);
       if (!normal) return EMPTY_SPECS;
       const at: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
-      const offsetOk = canOffsetFace(targetCtx);
+      const planarInverse = hasLiveDoc(ctx) ? probeClass1ParametricInverse(targetCtx, 1) : null;
+
+      // Revolve end-cap face -> Class 1 `Revolve.angle` (+0 history nodes, #196).
+      if (planarInverse?.parametricCandidate?.parameterKey === 'angle' && planarInverse.parametricCandidate.unit === 'deg') {
+        const prevAngle = planarInverse.parametricCandidate.previousValue ?? 180;
+        const minDelta = -(prevAngle - 1);
+        const maxDelta = 360 - prevAngle;
+        return Object.freeze([
+          Object.freeze({
+            id: 'smart:revolve-angle',
+            kind: 'revolve-angle',
+            commandId: 'offset-face',
+            valueKey: 'd',
+            at,
+            dir: normal,
+            label: `Edit ${planarInverse.targetLabel}`,
+            initialValue: 0,
+            min: minDelta,
+            max: maxDelta,
+            step: 5,
+            scale: 2,
+            unit: 'deg',
+            accent: 'direct',
+            targetSelection,
+            hint: `Drag to adjust ${planarInverse.targetLabel} (+0 history)`,
+          }),
+        ]);
+      }
+
+      // Check Class 1 parametric inverse BEFORE raw `offset-face` refusal so holed+filleted top faces
+      // (`Extrude.height`) and Sketch side walls (`Sketch.max.x` / `points[...]`) always qualify (#196).
+      const hasClass1Inverse = Boolean(planarInverse?.parametricCandidate);
+      const offsetOk = hasClass1Inverse || canOffsetFace(targetCtx);
       const extrudeOk = canExtrudeFace(targetCtx, normal);
 
       const useOffset = facePrimaryMode === 'offset' ? offsetOk : !extrudeOk;
@@ -411,7 +508,9 @@ export function resolveSmartDirectHandles(
             accent: 'direct',
             targetSelection,
             hint: offsetOk
-              ? 'Drag outward to join · inward to cut · Shift+drag: Offset face'
+              ? hasClass1Inverse
+                ? `Drag outward to join · inward to cut · Shift+drag: ${planarInverse!.targetLabel} (+0)`
+                : 'Drag outward to join · inward to cut · Shift+drag: Offset face'
               : 'Drag outward to Extrude (Join) · Drag inward to Cut',
           }),
         ]);
@@ -427,20 +526,57 @@ export function resolveSmartDirectHandles(
             valueKey: 'd',
             at,
             dir: normal,
-            label: 'Offset Face',
+            label: hasClass1Inverse ? `Edit ${planarInverse!.targetLabel}` : 'Offset Face',
             initialValue: 0,
             step: 0.5,
             unit: 'mm',
             accent: 'direct',
             targetSelection,
-            hint: extrudeOk
-              ? 'Drag to Offset face · Shift+drag: Extrude / Cut'
-              : 'Drag to Offset face',
+            hint: hasClass1Inverse
+              ? `Drag to edit ${planarInverse!.targetLabel} (+0 history)${extrudeOk ? ' · Shift+drag: Extrude / Cut' : ''}`
+              : extrudeOk
+                ? 'Drag to Offset face · Shift+drag: Extrude / Cut'
+                : 'Drag to Offset face',
           }),
         ]);
       }
 
       return EMPTY_SPECS;
+    }
+
+    // 1C. Non-Planar / Curved Parametric Inverse Faces (e.g. Swept NURBS/Pipe wall, Toroidal Fillet blend, #196)
+    if (hasLiveDoc(ctx)) {
+      const curvedInverse = probeClass1ParametricInverse(targetCtx, 0.5);
+      if (curvedInverse?.parametricCandidate) {
+        const dragDir = unitVec(face.normal);
+        if (dragDir) {
+          const cand = curvedInverse.parametricCandidate;
+          const isFillet = ctx.doc.nodes[cand.targetNodeIndex]?.kind === 'fillet';
+          const isAngle = cand.unit === 'deg' || cand.parameterKey === 'angle';
+          const baseVal = cand.previousValue ?? 1;
+          const maxShrink = Math.max(0.25, baseVal - MIN_POSITIVE_MM);
+          const at: Vec3 = [face.centroid[0], face.centroid[1], face.centroid[2]];
+          return Object.freeze([
+            Object.freeze({
+              id: isFillet ? 'smart:fillet-radius' : isAngle ? 'smart:revolve-angle' : 'smart:sweep-resize',
+              kind: isFillet ? 'fillet-radius' : isAngle ? 'revolve-angle' : 'sweep-resize',
+              commandId: 'offset-face',
+              valueKey: 'd',
+              at,
+              dir: dragDir,
+              label: `Edit ${curvedInverse.targetLabel}`,
+              initialValue: 0,
+              ...(isFillet || !isAngle ? { baseRadius: baseVal, min: -maxShrink } : { min: -(baseVal - 1), max: 360 - baseVal }),
+              step: isAngle ? 5 : isFillet ? 0.25 : 0.5,
+              ...(isAngle ? { scale: 2 } : {}),
+              unit: cand.unit,
+              accent: isFillet ? 'fillet' : 'direct',
+              targetSelection,
+              hint: `Drag to edit ${curvedInverse.targetLabel} (+0 history)`,
+            }),
+          ]);
+        }
+      }
     }
 
     return EMPTY_SPECS;

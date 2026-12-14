@@ -8,6 +8,7 @@
 import { commands, type Command, type Ctx } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
+import { probeClass1ParametricInverse } from './directEditInverseBridge';
 
 const MAX_PROBE_NODES = 24;
 const MAX_PROBE_FACES = 80;
@@ -134,8 +135,6 @@ export function isStudioCommandQualified(
   if (!hasLiveDoc(ctx)) {
     return cmd.available(ctx).ok;
   }
-  if (!cmd.available(ctx).ok) return false;
-  if (!isWithinProbeBudget(ctx)) return passesFastGuard(cmd.id, ctx);
 
   const pickPoint = cmd.id === 'hole' ? ctx.pick : undefined;
   const pickKey = pickPoint
@@ -145,6 +144,37 @@ export function isStudioCommandQualified(
   const cache = getDocCache(ctx.doc);
   const hit = cache.get(key);
   if (hit !== undefined) return hit;
+
+  // Run Class 1 parametric inverse (+0 nodes) BEFORE raw `offset-face` multi-loop/curved refusal (#196)
+  // so holed+filleted top faces (Extrude.height), Fillet blend faces (Fillet.radius), Revolve end-caps
+  // (Revolve.angle), Sweep/Pipe walls, and Sketch side walls qualify cleanly.
+  if (cmd.id === 'offset-face' && ctx.selection.faces.length === 1) {
+    const rawDelta = Number(options?.valueOverrides?.d ?? 1);
+    const probeDelta = Number.isFinite(rawDelta) && Math.abs(rawDelta) >= 1e-4 ? rawDelta : 1;
+    const inverse = probeClass1ParametricInverse(ctx, probeDelta);
+    if (inverse?.parametricCandidate) {
+      if (!isWithinProbeBudget(ctx)) {
+        cache.set(key, true);
+        return true;
+      }
+      ensureBaseDocWarmed(ctx, cache);
+      try {
+        const ev = evaluateDoc(inverse.parametricCandidate.doc, 0, pickBodyQuality(ctx));
+        if (ev.ok) {
+          cache.set(key, true);
+          return true;
+        }
+      } catch {
+        // Fall through to standard offset-face qualification.
+      }
+    }
+  }
+
+  if (!cmd.available(ctx).ok) {
+    cache.set(key, false);
+    return false;
+  }
+  if (!isWithinProbeBudget(ctx)) return passesFastGuard(cmd.id, ctx);
 
   ensureBaseDocWarmed(ctx, cache);
   if (!passesFastGuard(cmd.id, ctx)) {

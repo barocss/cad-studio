@@ -4,6 +4,7 @@ import {
   resolveDirectEditInverse,
   type Ctx,
   type InverseEditCandidate,
+  type InverseEditClass,
   type InverseEditResolution,
   type Values,
 } from '@barocss/cad-model/app';
@@ -16,6 +17,7 @@ export type DirectInverseMode = 'parametric' | 'direct-offset';
 
 export interface StudioDirectInverseState {
   readonly resolution: InverseEditResolution;
+  readonly classification: InverseEditClass;
   readonly activeMode: DirectInverseMode;
   readonly activeCandidate: InverseEditCandidate;
   readonly parametricCandidate: InverseEditCandidate | null;
@@ -23,6 +25,7 @@ export interface StudioDirectInverseState {
   readonly canToggle: boolean;
   readonly doc: StudioDoc;
   readonly targetLabel: string;
+  readonly unit: 'mm' | 'deg';
   readonly isProbeOnly: boolean;
 }
 
@@ -76,16 +79,25 @@ function resolveSignedFaceDelta(
     return { delta, faceName: face.name, bodyIdx: pick.body };
   }
 
+  if (cmdId === 'fillet') {
+    const targetRadius = Number(values.radius);
+    if (!Number.isFinite(targetRadius)) return null;
+    const cyl = face.exact?.kind === 'cylinder' ? face.exact : null;
+    if (!cyl || !Number.isFinite(cyl.r)) return null;
+    return { delta: targetRadius - cyl.r, faceName: face.name, bodyIdx: pick.body };
+  }
+
   return null;
 }
 
 /**
- * Resolves a direct 3D face/wall/cylinder manipulation into Class 1/2/3 via
- * `@barocss/cad-model`'s `resolveDirectEditInverse` (#183).
+ * Resolves a direct 3D face/wall/cylinder/fillet/revolve/sweep manipulation into Class 1/2/3 via
+ * `@barocss/cad-model`'s `resolveDirectEditInverse` (#183, #196).
  *
  * - Defaults to Class 1 parametric inverse (`+0` history nodes) whenever an exact upstream
- *   parameter owns the target face, while also retaining the `Direct Offset (+1)` candidate
- *   so the user can toggle in 1 click from the HUD chip.
+ *   parameter owns the target face (`Extrude.height`, `Sketch.*`, `Hole.radius`, `Fillet.radius`,
+ *   `Revolve.angle`, `Sweep` section radius/width), while retaining the `Direct Offset (+1)`
+ *   candidate when available so the user can toggle in 1 click from the HUD chip.
  * - When `allowZeroProbe` is true and the current delta is `0`, probes with a tiny `1 mm`
  *   virtual delta purely so the HUD displays the resolved target badge immediately on open.
  */
@@ -144,7 +156,7 @@ export function resolveStudioDirectEditInverse(
           });
         }
       } catch {
-        // Keep parametric-only when direct offset is unavailable.
+        // Keep parametric-only when direct offset is unavailable (e.g. Fillet blend, Revolve cap, Sweep wall).
       }
     }
   }
@@ -158,6 +170,7 @@ export function resolveStudioDirectEditInverse(
 
   return Object.freeze({
     resolution,
+    classification: resolution.classification,
     activeMode,
     activeCandidate,
     parametricCandidate,
@@ -165,14 +178,30 @@ export function resolveStudioDirectEditInverse(
     canToggle: parametricCandidate !== null && directCandidate !== null,
     doc: activeCandidate.doc,
     targetLabel: formatInverseParamTarget(ctx.doc, activeCandidate),
+    unit: activeCandidate.unit,
     isProbeOnly: isZero,
   });
 }
 
 /**
+ * Probes whether the currently selected single 3D face resolves to a Class 1 (`+0` history)
+ * upstream parametric inverse (Extrude height, Sketch wall, Hole radius, Fillet radius,
+ * Revolve angle, or Sweep/Pipe wall) BEFORE raw `offset-face` can refuse multi-loop/curved faces (#196).
+ */
+export function probeClass1ParametricInverse(
+  ctx: Ctx,
+  probeDelta = 1,
+): StudioDirectInverseState | null {
+  if (!ctx.doc?.nodes?.length || ctx.selection.faces.length !== 1) return null;
+  const res = resolveStudioDirectEditInverse('offset-face', ctx, { d: probeDelta }, { allowZeroProbe: true });
+  if (!res?.parametricCandidate) return null;
+  return res;
+}
+
+/**
  * Unified command candidate doc builder shared by live preview (`useCommandPreview`) and commit
  * (`useStudioCommandApply`) so Direct ↔ Parametric inverse resolution and 1-click toggle stay 100%
- * synchronized between preview and accepted document (#183).
+ * synchronized between preview and accepted document (#183, #196).
  */
 export function buildStudioCommandDoc(
   active: Pick<Active, 'cmd' | 'ctx' | 'values'>,

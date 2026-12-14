@@ -311,7 +311,7 @@ test('Stage 2 (live kernel): pre-qualified handles prevent refusals on Dome, Fil
   } as unknown as Ctx);
   assert.equal(domePatchHandles.length, 0);
 
-  // 2. Box + Fillet: Fillet blend face emits 0 bogus resize-cylinder handles; planar faces fall back to Extrude/Cut
+  // 2. Box + Fillet: Fillet blend face emits the Class 1 `fillet-radius` handle (+0, #196), NEVER a bogus `cylinder-resize` handle
   const filCtx = { doc: boxDoc, bodies: boxEv.bodies, selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] }, direct: [] } as unknown as Ctx;
   const filletDoc = cmd('fillet').build(filCtx, { ...cmd('fillet').defaults!(filCtx), radius: 3 });
   const filletEv = evaluateDoc(filletDoc);
@@ -325,7 +325,9 @@ test('Stage 2 (live kernel): pre-qualified handles prevent refusals on Dome, Fil
     selection: { faces: [{ body: 0, face: blendIdx }], edges: [], bodies: [] },
     direct: [],
   } as unknown as Ctx);
-  assert.equal(blendHandles.length, 0);
+  assert.equal(blendHandles.length, 1);
+  assert.equal(blendHandles[0].kind, 'fillet-radius');
+  assert.equal(blendHandles[0].id, 'smart:fillet-radius');
 
   // 3. Standalone Cylinder: outer wall uses radial `offset-face` (`d`, scale 1) which actually succeeds in kernel
   const cylDoc = cmd('cylinder').build(emptyCtx, { ...cmd('cylinder').defaults!(emptyCtx), diameter: 30, h: 30 });
