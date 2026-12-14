@@ -17,10 +17,12 @@ import {
   resolveFluentTopologySelection,
   type FluentSelectorKind,
 } from '../app/fluentTopologySelectors';
+import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import type { ViewportMenu } from '../viewport/useViewportPicking';
 import type { ViewportHandle } from '../viewport/Viewport';
 import type { SelectOtherCandidate } from '../viewport/selectOther';
-import { ContextMenu } from './ContextMenu';
+import { ContextMenu, detectContextEntity, type MenuAction } from './ContextMenu';
+
 interface ViewContextMenuProps {
   model: { doc: StudioDoc; bodies: BodyResult[]; ctx: Ctx; placed?: ReadonlyMap<string, PlacedMeasureSource>; placedMeasureContextReady(): boolean; canRotateAtEdge(): boolean };
   menu: ViewportMenu | null;
@@ -35,7 +37,23 @@ interface ViewContextMenuProps {
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
   changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: null): void };
 }
+
+function localizeMenuTitle(t: StudioTranslateFn, rawTitle: string): string {
+  switch (rawTitle.trim().toUpperCase()) {
+    case 'FACE': return t('ctxMenu.title.face');
+    case 'EDGE': return t('ctxMenu.title.edge');
+    case 'VERTEX': return t('ctxMenu.title.vertex');
+    case 'BODY': return t('ctxMenu.title.body');
+    case 'BODIES': return t('ctxMenu.title.bodies');
+    case 'SKETCH': return t('ctxMenu.title.sketch');
+    case 'VIEW':
+    case 'VIEWPORT': return t('ctxMenu.title.view');
+    default: return rawTitle;
+  }
+}
+
 export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAttachSelectionToAi, onShowHiddenUnderCursor, onOpenSelectOther, onEditInPlace, onPrintFace, isolation, changes }: ViewContextMenuProps) {
+  const t = useStudioT();
   const { doc, bodies, ctx, placed } = model;
   const { commit, start, deleteSelection, exportSelectedStep, exportSelectedStl, setSelection, setMeasure, setEditNode } = changes;
   const source = menu?.measureSource;
@@ -50,105 +68,253 @@ export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAtt
     : undefined;
   const canPrintFace = Boolean(onPrintFace && !menu?.viewOnly && isPlanarPrintFaceCandidate(pickedFace));
   const edgeRotation = menu?.title === 'EDGE' && target && model.canRotateAtEdge() ? edgeRotationValues(ctx, target) : undefined;
-  const startMeasure = (target: MeasureTarget) => {
-    if (target.occurrence && !model.placedMeasureContextReady()) return;
-    setMeasure([target]);
+  const startMeasure = (nextTarget: MeasureTarget) => {
+    if (nextTarget.occurrence && !model.placedMeasureContextReady()) return;
+    setMeasure([nextTarget]);
     setSelection(emptySel);
     setEditNode(null);
   };
-  return <>      {menu && <ContextMenu at={menu.at} title={menu.title} commands={!menu.viewOnly} ctx={{ ...ctx, selection: menu.selection }} onClose={() => setMenu(null)}
-        onRun={c => { setMenu(null); start(c); }}
-        actions={[
-          ...(menu.instanceId && onEditInPlace ? [{ label: 'Edit in place', icon: 'edit', run: () => {
-            const id = menu.instanceId!;
-            setMenu(null);
-            onEditInPlace(id);
-          } }] : []),
-          ...(onAskAi ? [{ label: 'Ask AI here…', icon: 'chat', shortcut: '⌘K', run: () => {
-            const current = menu;
-            setMenu(null);
-            onAskAi(current);
-          } }] : []),
-          ...(onAttachSelectionToAi ? [{ label: 'Attach to AI Chat', icon: 'chat', shortcut: '⇧⌘L', run: () => {
-            const current = menu;
-            setMenu(null);
-            onAttachSelectionToAi(current);
-          } }] : []),
-          ...(onOpenSelectOther && menu.selectOtherCandidates?.length ? [{ label: 'Select Other…', icon: 'layers', shortcut: 'Hold', run: () => {
-            const at = menu.at;
-            const list = menu.selectOtherCandidates!;
-            setMenu(null);
-            onOpenSelectOther(at, list);
-          } }] : []),
-          ...(edgeRotation ? [{ label: 'Rotate about edge', icon: 'cad-rotate', run: () => {
-            setMenu(null);
-            if (model.canRotateAtEdge()) start(rotateCommand, edgeRotation);
-          } }] : []),
-          ...(canPrintFace ? [{ label: 'Print Face (Z=0)', icon: 'print', shortcut: 'Ctrl+B', run: () => {
-            setMenu(null);
-            onPrintFace!();
-          } }] : []),
-          { label: 'Frame all', icon: 'fit_screen', shortcut: 'F', run: () => viewport.current?.fit() },
-          { label: 'Isometric view', icon: 'view_in_ar', run: () => viewport.current?.setView('iso') },
-          { label: 'Top view', icon: 'crop_square', run: () => viewport.current?.setView('top') },
-          ...(target ? [{ label: 'Measure from here', icon: 'cad-measure', shortcut: '⇧M', run: () => startMeasure(target) }] : []),
-          ...(!menu.viewOnly && bodies.length > 0 ? (() => {
-            const runSelector = (kind: FluentSelectorKind) => {
-              setMenu(null);
-              const res = resolveFluentTopologySelection(kind, doc, bodies, menu.selection);
-              if (res.count > 0) setSelection(res.selection);
-            };
-            const selectorItems: { label: string; icon: string; run: () => void }[] = [
-              { label: 'Select Convex Edges', icon: 'cad-chamfer', run: () => runSelector('select-convex-edges') },
-              { label: 'Select Concave Edges', icon: 'cad-fillet', run: () => runSelector('select-concave-edges') },
-              { label: 'Select Cylindrical Bores', icon: 'cad-hole', run: () => runSelector('select-cylindrical-bores') },
-            ];
-            if (menu.selection.edges.length > 0) {
-              selectorItems.push({ label: 'Select Tangent Chain', icon: 'cad-edge', run: () => runSelector('select-tangent-chain') });
-            }
-            if (pickedFace?.kind === 'plane') {
-              selectorItems.push({ label: 'Select Coplanar Faces', icon: 'cad-offset-face', run: () => runSelector('select-coplanar-faces') });
-            }
-            return selectorItems;
-          })() : []),
-          ...(!menu.viewOnly ? (() => {
-            // On a body: show/hide, lock/unlock, ghost, isolate, export selected, delete; with something hidden: show everything again.
-            const picked = selectedBodies(menu.selection).filter(i => bodies[i]), anyHidden = bodies.some(b => lookOf(doc, b).hidden), anyGhost = bodies.some(b => lookOf(doc, b).ghost);
-            const allPickedHidden = picked.length > 0 && picked.every(i => Boolean(lookOf(doc, bodies[i]).hidden));
-            const allPickedLocked = picked.length > 0 && picked.every(i => isBodyLocked(doc, bodies[i]));
-            const hideAll = (keep: (i: number) => boolean) => commit(bodies.reduce((d, b, i) => withLook(d, b, { hidden: !keep(i) }), doc));
-            const toggleGhostPicked = () => commit(picked.reduce((d, i) => withLook(d, bodies[i], { ghost: !lookOf(doc, bodies[i]).ghost }), doc));
-            return [
-              ...(picked.length ? [
-                {
-                  label: allPickedHidden
-                    ? (picked.length > 1 ? `Show ${picked.length} bodies` : 'Show body')
-                    : (picked.length > 1 ? `Hide ${picked.length} bodies` : 'Hide body'),
-                  icon: allPickedHidden ? 'visibility' : 'visibility_off',
-                  run: () => {
-                    const nextHidden = !allPickedHidden;
-                    if (!commit(applyBulkBodyVisibility(doc, bodies, picked, nextHidden))) return;
-                    if (nextHidden) setSelection(emptySel);
-                  },
-                },
-                {
-                  label: allPickedLocked
-                    ? (picked.length > 1 ? `Unlock ${picked.length} bodies` : 'Unlock body')
-                    : (picked.length > 1 ? `Lock ${picked.length} bodies` : 'Lock body'),
-                  icon: allPickedLocked ? 'lock_open' : 'lock',
-                  run: () => { commit(applyBulkBodyLock(doc, bodies, picked, !allPickedLocked)); },
-                },
-                { label: picked.every(i => lookOf(doc, bodies[i]).ghost) ? 'Disable ghost' : 'Ghost pass-through', icon: 'ghost', run: toggleGhostPicked },
-                ...(isolation && isolation.canIsolate ? [{ label: isolation.active ? 'Restore view' : 'Isolate selection', icon: 'filter_center_focus', run: isolation.toggle }] : []),
-                { label: 'Show only this', icon: 'filter_center_focus', run: () => hideAll(i => picked.includes(i)) },
-                ...(exportSelectedStep ? [{ label: picked.length > 1 ? `Export ${picked.length} bodies as STEP` : 'Export body as STEP', icon: 'download', run: () => exportSelectedStep(picked) }] : []),
-                ...(exportSelectedStl ? [{ label: picked.length > 1 ? `Export ${picked.length} bodies as STL` : 'Export body as STL', icon: 'download', run: () => exportSelectedStl(picked) }] : []),
-                { label: picked.length > 1 ? `Delete ${picked.length} bodies` : 'Delete', icon: 'delete', shortcut: 'Del', run: () => deleteSelection() },
-              ] : []),
-              ...((anyHidden || anyGhost) && onShowHiddenUnderCursor ? [{ label: 'Show hidden under cursor', icon: 'visibility', shortcut: 'Alt+H', run: onShowHiddenUnderCursor }] : []),
-              ...(anyHidden ? [{ label: 'Show all bodies', icon: 'visibility', run: () => hideAll(() => true) }] : []),
-            ];
-          })() : []),
-          { label: 'Clear selection', icon: 'deselect', shortcut: 'Esc', run: () => setSelection(emptySel) },
-        ]} />}</>;
+
+  if (!menu) return null;
+
+  const menuCtx: Ctx = { ...ctx, selection: menu.selection };
+  const entity = detectContextEntity(menuCtx);
+  const isEmptyContext = entity === 'empty';
+  const isBodyContext = entity === 'one-body' || entity === 'multi-body';
+  const isEdgeContext = entity === 'edge';
+  const isVertexContext = entity === 'vertex';
+  const isSketchContext = entity === 'sketch';
+  const isFaceContext = entity === 'planar-face' || entity === 'curved-face';
+
+  const actions: MenuAction[] = [
+    ...(menu.instanceId && onEditInPlace ? [{
+      label: t('ctxMenu.action.editInPlace'),
+      icon: 'edit',
+      tier: 'primary' as const,
+      run: () => {
+        const id = menu.instanceId!;
+        setMenu(null);
+        onEditInPlace(id);
+      },
+    }] : []),
+    ...(edgeRotation ? [{
+      label: t('ctxMenu.action.rotateAboutEdge'),
+      icon: 'cad-rotate',
+      tier: isEdgeContext ? 'primary' as const : 'secondary' as const,
+      run: () => {
+        setMenu(null);
+        if (model.canRotateAtEdge()) start(rotateCommand, edgeRotation);
+      },
+    }] : []),
+    ...(target ? [{
+      label: t('ctxMenu.action.measureFromHere'),
+      icon: 'cad-measure',
+      shortcut: '⇧M',
+      tier: (isFaceContext || isEdgeContext || isVertexContext) ? 'primary' as const : 'secondary' as const,
+      run: () => startMeasure(target),
+    }] : []),
+    ...(onAskAi ? [{
+      label: t('ctxMenu.action.askAiHere'),
+      icon: 'chat',
+      shortcut: '⌘K',
+      tier: isEmptyContext ? 'primary' as const : 'secondary' as const,
+      run: () => {
+        const current = menu;
+        setMenu(null);
+        onAskAi(current);
+      },
+    }] : []),
+    ...(onAttachSelectionToAi ? [{
+      label: t('ctxMenu.action.attachToAiChat'),
+      icon: 'chat',
+      shortcut: '⇧⌘L',
+      tier: 'secondary' as const,
+      run: () => {
+        const current = menu;
+        setMenu(null);
+        onAttachSelectionToAi(current);
+      },
+    }] : []),
+    ...(onOpenSelectOther && menu.selectOtherCandidates?.length ? [{
+      label: t('ctxMenu.action.selectOther'),
+      icon: 'layers',
+      shortcut: 'Hold',
+      tier: 'secondary' as const,
+      run: () => {
+        const at = menu.at;
+        const list = menu.selectOtherCandidates!;
+        setMenu(null);
+        onOpenSelectOther(at, list);
+      },
+    }] : []),
+    ...(canPrintFace ? [{
+      label: t('ctxMenu.action.printFace'),
+      icon: 'print',
+      shortcut: 'Ctrl+B',
+      tier: 'secondary' as const,
+      run: () => {
+        setMenu(null);
+        onPrintFace!();
+      },
+    }] : []),
+    {
+      label: t('ctxMenu.action.frameAll'),
+      icon: 'fit_screen',
+      shortcut: 'F',
+      tier: (isEmptyContext || isVertexContext || isSketchContext) ? 'primary' as const : 'secondary' as const,
+      run: () => viewport.current?.fit(),
+    },
+    {
+      label: t('ctxMenu.action.isometricView'),
+      icon: 'view_in_ar',
+      tier: isEmptyContext ? 'primary' as const : 'secondary' as const,
+      run: () => viewport.current?.setView('iso'),
+    },
+    {
+      label: t('ctxMenu.action.topView'),
+      icon: 'crop_square',
+      tier: isEmptyContext ? 'primary' as const : 'secondary' as const,
+      run: () => viewport.current?.setView('top'),
+    },
+    ...(!menu.viewOnly && bodies.length > 0 ? (() => {
+      const runSelector = (kind: FluentSelectorKind) => {
+        setMenu(null);
+        const res = resolveFluentTopologySelection(kind, doc, bodies, menu.selection);
+        if (res.count > 0) setSelection(res.selection);
+      };
+      const selectorItems: MenuAction[] = [];
+      if (menu.selection.edges.length > 0) {
+        selectorItems.push({
+          label: t('ctxMenu.action.selectTangentChain'),
+          icon: 'cad-edge',
+          tier: isEdgeContext ? 'primary' : 'secondary',
+          run: () => runSelector('select-tangent-chain'),
+        });
+      }
+      if (pickedFace?.kind === 'plane') {
+        selectorItems.push({
+          label: t('ctxMenu.action.selectCoplanarFaces'),
+          icon: 'cad-offset-face',
+          tier: 'secondary',
+          run: () => runSelector('select-coplanar-faces'),
+        });
+      }
+      selectorItems.push(
+        { label: t('ctxMenu.action.selectConvexEdges'), icon: 'cad-chamfer', tier: 'secondary', run: () => runSelector('select-convex-edges') },
+        { label: t('ctxMenu.action.selectConcaveEdges'), icon: 'cad-fillet', tier: 'secondary', run: () => runSelector('select-concave-edges') },
+        { label: t('ctxMenu.action.selectCylindricalBores'), icon: 'cad-hole', tier: 'secondary', run: () => runSelector('select-cylindrical-bores') },
+      );
+      return selectorItems;
+    })() : []),
+    ...(!menu.viewOnly ? (() => {
+      const pickedIndices = selectedBodies(menu.selection).filter(i => bodies[i]);
+      const anyHidden = bodies.some(b => lookOf(doc, b).hidden);
+      const anyGhost = bodies.some(b => lookOf(doc, b).ghost);
+      const allPickedHidden = pickedIndices.length > 0 && pickedIndices.every(i => Boolean(lookOf(doc, bodies[i]).hidden));
+      const allPickedLocked = pickedIndices.length > 0 && pickedIndices.every(i => isBodyLocked(doc, bodies[i]));
+      const hideAll = (keep: (i: number) => boolean) => commit(bodies.reduce((d, b, i) => withLook(d, b, { hidden: !keep(i) }), doc));
+      const toggleGhostPicked = () => commit(pickedIndices.reduce((d, i) => withLook(d, bodies[i], { ghost: !lookOf(doc, bodies[i]).ghost }), doc));
+      const count = pickedIndices.length;
+      const bodyPrimary: 'primary' | 'secondary' = isBodyContext ? 'primary' : 'secondary';
+      const hasIsolate = Boolean(isolation && isolation.canIsolate);
+      return [
+        ...(count > 0 ? [
+          {
+            label: allPickedHidden
+              ? (count > 1 ? t('ctxMenu.action.showBodies', { count }) : t('ctxMenu.action.showBody'))
+              : (count > 1 ? t('ctxMenu.action.hideBodies', { count }) : t('ctxMenu.action.hideBody')),
+            icon: allPickedHidden ? 'visibility' : 'visibility_off',
+            tier: bodyPrimary,
+            run: () => {
+              const nextHidden = !allPickedHidden;
+              if (!commit(applyBulkBodyVisibility(doc, bodies, pickedIndices, nextHidden))) return;
+              if (nextHidden) setSelection(emptySel);
+            },
+          },
+          ...(hasIsolate ? [{
+            label: isolation!.active ? t('ctxMenu.action.restoreView') : t('ctxMenu.action.isolateSelection'),
+            icon: 'filter_center_focus',
+            tier: bodyPrimary,
+            run: isolation!.toggle,
+          }] : [{
+            label: t('ctxMenu.action.showOnlyThis'),
+            icon: 'filter_center_focus',
+            tier: bodyPrimary,
+            run: () => hideAll(i => pickedIndices.includes(i)),
+          }]),
+          ...(hasIsolate ? [{
+            label: t('ctxMenu.action.showOnlyThis'),
+            icon: 'filter_center_focus',
+            tier: 'secondary' as const,
+            run: () => hideAll(i => pickedIndices.includes(i)),
+          }] : []),
+          {
+            label: count > 1 ? t('ctxMenu.action.deleteBodies', { count }) : t('ctxMenu.action.delete'),
+            icon: 'delete',
+            shortcut: 'Del',
+            tier: (isBodyContext || isSketchContext) ? 'primary' as const : 'secondary' as const,
+            run: () => deleteSelection(),
+          },
+          {
+            label: allPickedLocked
+              ? (count > 1 ? t('ctxMenu.action.unlockBodies', { count }) : t('ctxMenu.action.unlockBody'))
+              : (count > 1 ? t('ctxMenu.action.lockBodies', { count }) : t('ctxMenu.action.lockBody')),
+            icon: allPickedLocked ? 'lock_open' : 'lock',
+            tier: 'secondary' as const,
+            run: () => { commit(applyBulkBodyLock(doc, bodies, pickedIndices, !allPickedLocked)); },
+          },
+          {
+            label: pickedIndices.every(i => lookOf(doc, bodies[i]).ghost) ? t('ctxMenu.action.disableGhost') : t('ctxMenu.action.ghostPassThrough'),
+            icon: 'ghost',
+            tier: 'secondary' as const,
+            run: toggleGhostPicked,
+          },
+          ...(exportSelectedStep ? [{
+            label: count > 1 ? t('ctxMenu.action.exportBodiesStep', { count }) : t('ctxMenu.action.exportBodyStep'),
+            icon: 'download',
+            tier: 'secondary' as const,
+            run: () => exportSelectedStep(pickedIndices),
+          }] : []),
+          ...(exportSelectedStl ? [{
+            label: count > 1 ? t('ctxMenu.action.exportBodiesStl', { count }) : t('ctxMenu.action.exportBodyStl'),
+            icon: 'download',
+            tier: 'secondary' as const,
+            run: () => exportSelectedStl(pickedIndices),
+          }] : []),
+        ] : []),
+        ...((anyHidden || anyGhost) && onShowHiddenUnderCursor ? [{
+          label: t('ctxMenu.action.showHiddenUnderCursor'),
+          icon: 'visibility',
+          shortcut: 'Alt+H',
+          tier: 'secondary' as const,
+          run: onShowHiddenUnderCursor,
+        }] : []),
+        ...(anyHidden ? [{
+          label: t('ctxMenu.action.showAllBodies'),
+          icon: 'visibility',
+          tier: isEmptyContext ? 'primary' as const : 'secondary' as const,
+          run: () => hideAll(() => true),
+        }] : []),
+      ];
+    })() : []),
+    {
+      label: t('ctxMenu.action.clearSelection'),
+      icon: 'deselect',
+      shortcut: 'Esc',
+      tier: (isVertexContext || isSketchContext) ? 'primary' as const : 'secondary' as const,
+      run: () => setSelection(emptySel),
+    },
+  ];
+
+  return (
+    <ContextMenu
+      at={menu.at}
+      title={localizeMenuTitle(t, menu.title)}
+      commands={!menu.viewOnly}
+      ctx={menuCtx}
+      onClose={() => setMenu(null)}
+      onRun={c => { setMenu(null); start(c); }}
+      actions={actions}
+    />
+  );
 }

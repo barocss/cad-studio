@@ -1365,9 +1365,10 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 /* (G12f: the menus are shadcn's DropdownMenu — Radix places them; a right-click's is anchored at the click.) */
 .menu-anchor { position: fixed; width: 0; height: 0; pointer-events: none; }
 .ctx-menu { width: 224px; display: flex; flex-direction: column; }
+.ctx-submenu { width: 232px; max-height: 360px; overflow-y: auto; }
 .ctx-title { padding: 6px 8px 2px; margin: 0; }
 .ctx-item { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 4px; background: transparent; color: var(--text-2); text-align: left; cursor: pointer; }
-.ctx-item:hover, .ctx-item:focus { background: #34363b; color: var(--text); outline: none; }
+.ctx-item:hover, .ctx-item:focus, .ctx-sub-trigger[data-state='open'] { background: #34363b; color: var(--text); outline: none; }
 .ctx-sep { height: 1px; background: var(--line); margin: 4px 6px; }
 .vp-overlay .dim { pointer-events: all; cursor: pointer; }
 .vp-overlay .dim:hover .dim-chip { fill: #2a2416; }
@@ -1386,7 +1387,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
 :root[data-theme='light'] .doc-tab, :root[data-theme='light'] .mode, :root[data-theme='light'] .chip, :root[data-theme='light'] .hs, :root[data-theme='light'] .status, :root[data-theme='light'] .history-groups-btn, :root[data-theme='light'] .history-jump-issue-btn { background: var(--ui-secondary); }
 :root[data-theme='light'] .history-groups-btn:hover, :root[data-theme='light'] .history-groups-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
 :root[data-theme='light'] .mode button.on { background: var(--accent); color: var(--accent-ink); }
-:root[data-theme='light'] .tool:hover:not(:disabled), :root[data-theme='light'] .ol:hover, :root[data-theme='light'] .views button:hover, :root[data-theme='light'] .ctx-item:hover, :root[data-theme='light'] .select-other-item:hover, :root[data-theme='light'] .select-other-item.hot, :root[data-theme='light'] .palette-list .pl-item[data-selected='true'] { background: var(--ui-hover); }
+:root[data-theme='light'] .tool:hover:not(:disabled), :root[data-theme='light'] .ol:hover, :root[data-theme='light'] .views button:hover, :root[data-theme='light'] .ctx-item:hover, :root[data-theme='light'] .ctx-sub-trigger[data-state='open'], :root[data-theme='light'] .select-other-item:hover, :root[data-theme='light'] .select-other-item.hot, :root[data-theme='light'] .palette-list .pl-item[data-selected='true'] { background: var(--ui-hover); }
 :root[data-theme='light'] .ol.sel { background: var(--accent-soft); color: var(--accent-text); }
 :root[data-theme='light'] .hs.edit { background: var(--accent-soft); color: var(--accent-text); }
 :root[data-theme='light'] .kv b { color: var(--text); }
