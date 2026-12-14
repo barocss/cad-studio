@@ -207,6 +207,8 @@ export function useStudioSketchSession(params: UseStudioSketchSessionParams) {
       updateShape,
       trimSketch: sketchActions.trimSketch,
       autoScaleOnFirstDimension: autoScaleSketchOnFirstDimension.enabled,
+      recordSketchDraft,
+      setActiveOutline,
     }),
     onSketchContextMenu: (at: { x: number; y: number }, point: [number, number] | null) => {
       if (sketch) setSketchMenu({ at, point });

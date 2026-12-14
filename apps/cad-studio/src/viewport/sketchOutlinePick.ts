@@ -6,12 +6,25 @@ import { arcOf, sampleSegment, type P2 } from '@barocss/cad-model/sketch/profile
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import { canActivateDraftOutline } from '../app/sketchControls';
 import { pickOpenPolygon } from '../sketch/deleteSketchSelection';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
+import { canActivateAnyDraftShape, pickCrossShapeAnchor, type CrossShapeAnchor } from './crossShapeDimension';
 import type { OrbitCamera } from './camera';
 
 type ClosedOutline = Extract<SketchShape, { kind: 'rectangle' | 'polygon' }>;
 type Circle = Extract<SketchShape, { kind: 'circle' }>;
 export type ParkedOutlinePoint = { kind: 'parked-outline-point'; outline: ClosedOutline; point: [number, number] };
-export type SketchViewportPick = SketchPick | ParkedOutlinePoint | { kind: 'active-circle'; outline: Circle };
+export type ParkedShapePick = {
+  kind: 'parked-shape';
+  shapeIndex: number;
+  shape: SketchShape;
+  editDim?: string | null;
+  anchor?: CrossShapeAnchor;
+};
+export type SketchViewportPick =
+  | SketchPick
+  | ParkedOutlinePoint
+  | ParkedShapePick
+  | { kind: 'active-circle'; outline: Circle };
 
 const ARC_TOLERANCE_CSS = 0.25;
 const ARC_MAX_SEGMENTS = 512;
@@ -78,6 +91,34 @@ export function pickSketchViewport(sketch: SketchState, shape: SketchShape | nul
   if (active) return active;
   if (sketch.tool === 'dimension' && shape?.kind === 'circle' && hitsCircleRim(shape, project, x, y)) {
     return { kind: 'active-circle', outline: shape };
+  }
+  // Check any non-construction shape in `sk.done` (circle rim, center, corner, straight edge)
+  // so clicking settled shapes in Select / Dimension mode seamlessly activates or cross-dimensions them (#2b).
+  const allShapes = getSketchShapes(sketch);
+  const doneSet = new Set(sketch.done ?? []);
+  const anchor = pickCrossShapeAnchor(sketch, project, x, y);
+  if (anchor) {
+    const targetShape = allShapes[anchor.shapeIndex];
+    if (targetShape && doneSet.has(targetShape) && canActivateAnyDraftShape(targetShape)) {
+      return {
+        kind: 'parked-shape',
+        shapeIndex: anchor.shapeIndex,
+        shape: targetShape,
+        anchor,
+      };
+    }
+  }
+  for (let idx = 0; idx < allShapes.length; idx++) {
+    const candidate = allShapes[idx];
+    if (!doneSet.has(candidate) || !canActivateAnyDraftShape(candidate)) continue;
+    if (candidate.kind === 'circle' && hitsCircleRim(candidate, project, x, y)) {
+      return {
+        kind: 'parked-shape',
+        shapeIndex: idx,
+        shape: candidate,
+        editDim: sketch.tool === 'dimension' ? 'diameter' : null,
+      };
+    }
   }
   let best: ParkedOutlinePoint | null = null;
   let distance = 9;
