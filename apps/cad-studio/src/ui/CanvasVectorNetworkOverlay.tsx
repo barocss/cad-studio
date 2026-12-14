@@ -149,6 +149,16 @@ import {
   TOPOLOGY_ERGONOMICS_CONSTANTS,
 } from '../sketch/sketchNodeTopology';
 import { SketchToolDock } from './SketchToolDock';
+import type { ModifyInlinePillKind } from '../sketch/sketchToolDockModel';
+import {
+  DEFAULT_SKETCH_FILLET_RADIUS_MM,
+  collectFilletableSketchCorners,
+  evaluateInteractiveCornerFillet,
+  findFilletCornerTarget,
+  findFilletSegmentHit,
+  resolveFilletCornerFromTwoSegments,
+  type FilletSegmentHit,
+} from '../sketch/sketchCornerFillet';
 
 export interface CanvasVectorNetworkOverlayProps {
   readonly sketch: SketchState;
@@ -493,6 +503,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [network, setNetwork] = useState<CanvasVectorNetwork>(() => unifySketchVectorNetwork(sketch).network);
   const [hoverWorld, setHoverWorld] = useState<P2 | null>(null);
   const [suppressGuides, setSuppressGuides] = useState(false);
+  const [filletRadiusMm, setFilletRadiusMm] = useState<number>(DEFAULT_SKETCH_FILLET_RADIUS_MM);
+  const [filletFirstSegment, setFilletFirstSegment] = useState<FilletSegmentHit | null>(null);
+  const [requestedModifyPill, setRequestedModifyPill] = useState<ModifyInlinePillKind>(null);
+  const clearRequestedModifyPill = useCallback(() => setRequestedModifyPill(null), []);
+
+  useEffect(() => {
+    if (activeMode !== 'fillet' && filletFirstSegment !== null) {
+      setFilletFirstSegment(null);
+    }
+  }, [activeMode, filletFirstSegment]);
   const [bendFeedback, setBendFeedback] = useState<CanvasBendFeedback | null>(null);
   const [cornerReadout, setCornerReadout] = useState<string | null>(null);
   const [inlineDim, setInlineDim] = useState<InlineDimEditorState | null>(null);
@@ -903,25 +923,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, t, validSelectedIndices]);
 
   const handleRequestFilletPathEdit = useCallback(() => {
-    const candidateIdx =
-      validSelectedIndices.find(i => {
-        const sh = shapes[i];
-        return sh && (sh.kind === 'polygon' || sh.kind === 'rectangle' || sh.kind === 'slot');
-      })
-      ?? (() => {
-        for (let i = shapes.length - 1; i >= 0; i--) {
-          const sh = shapes[i];
-          if (sh.kind === 'polygon' || sh.kind === 'rectangle' || sh.kind === 'slot') return i;
-        }
-        return -1;
-      })();
-    if (candidateIdx < 0) {
+    const corners = collectFilletableSketchCorners(latestSketchRef.current);
+    if (corners.length === 0) {
       onNotify?.(t('sketch.modify.toast.filletNeedShape'), t('sketch.modify.toast.filletNeedShapeDesc'));
       return;
     }
-    enterPathEditMode(candidateIdx);
-    onNotify?.(t('sketch.modify.toast.filletReady'), t('sketch.modify.toast.filletReadyDesc'));
-  }, [enterPathEditMode, onNotify, shapes, t, validSelectedIndices]);
+    setPathEditTarget(null);
+    setFilletFirstSegment(null);
+    onSelectSketchTool('select');
+    onChangeMode('fillet');
+    onNotify?.(t('sketch.modify.toast.filletReady'), `R${filletRadiusMm} mm`);
+  }, [filletRadiusMm, onChangeMode, onNotify, onSelectSketchTool, t]);
 
   const handleApplyModifyOffset = useCallback(
     (signedDistanceMm: number) => {
@@ -1337,20 +1349,34 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
 
-      // Canonical IME-safe vector overlay modes (V Select, P Pen, ⇧P Pencil, B Paint Bucket, K Scale)
+      // Canonical IME-safe vector overlay modes (V Select, P Pen, ⇧P Pencil, B Paint Bucket, K Scale, F 2D Corner Fillet)
       if (action.kind === 'mode') {
         event.preventDefault();
         event.stopImmediatePropagation();
         setPathEditTarget(null);
+        setRequestedModifyPill(null);
+        setFilletFirstSegment(null);
         if (action.mode === 'select') {
           onSelectSketchTool('select');
           onChangeMode('select');
-        } else if (action.mode === 'scale') {
+        } else if (action.mode === 'scale' || action.mode === 'fillet') {
           onSelectSketchTool('select');
-          onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
+          onChangeMode(activeMode === action.mode ? 'select' : action.mode);
         } else {
           onChangeMode(activeMode === action.mode ? null : action.mode);
         }
+        return;
+      }
+
+      // Canonical IME-safe Modify pills (O Offset, M Mirror)
+      if (action.kind === 'modify') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setPathEditTarget(null);
+        setFilletFirstSegment(null);
+        onSelectSketchTool('select');
+        onChangeMode('select');
+        setRequestedModifyPill(action.action);
         return;
       }
 
@@ -1479,6 +1505,15 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           setIsDragging(false);
           return;
         }
+        if (activeMode === 'fillet' && filletFirstSegment !== null) {
+          setFilletFirstSegment(null);
+          return;
+        }
+        if (activeMode === 'fillet') {
+          onChangeMode('select');
+          onSelectSketchTool('select');
+          return;
+        }
         if (validSelectedIndices.length > 0) {
           onChangeSelectedShapes([]);
           return;
@@ -1527,6 +1562,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onToggleExtrudePreview,
     onUpdateSketch,
     extrudePreview?.open,
+    filletFirstSegment,
     shapes,
     sketch.tool,
     snapStep,
@@ -1860,6 +1896,45 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           }
         }, TOUCH_ERGONOMICS_CONSTANTS.longPressMs);
         longPressTimerRef.current = { timer, startClient: [downX, downY] };
+      }
+
+      if (activeMode === 'fillet') {
+        event.stopPropagation();
+        const currentSketch = latestSketchRef.current;
+        const cornerTol = Math.max(hitTolMm * 1.4, 2.5);
+        const directCorner = findFilletCornerTarget(currentSketch, pt, cornerTol);
+        if (directCorner) {
+          const res = evaluateInteractiveCornerFillet(currentSketch, directCorner, filletRadiusMm);
+          setFilletFirstSegment(null);
+          if (res.ok) {
+            applyShapesUpdate(res.nextShapes);
+            onNotify?.(t('sketch.modify.fillet'), res.readout);
+          } else {
+            onNotify?.(t('sketch.modify.fillet'), res.reason);
+          }
+          return;
+        }
+        const segHit = findFilletSegmentHit(currentSketch, pt, cornerTol);
+        if (segHit) {
+          if (filletFirstSegment) {
+            const pairCorner = resolveFilletCornerFromTwoSegments(currentSketch, filletFirstSegment, segHit);
+            if (pairCorner) {
+              const res = evaluateInteractiveCornerFillet(currentSketch, pairCorner, filletRadiusMm);
+              setFilletFirstSegment(null);
+              if (res.ok) {
+                applyShapesUpdate(res.nextShapes);
+                onNotify?.(t('sketch.modify.fillet'), res.readout);
+              } else {
+                onNotify?.(t('sketch.modify.fillet'), res.reason);
+              }
+              return;
+            }
+          }
+          setFilletFirstSegment(segHit);
+        } else {
+          setFilletFirstSegment(null);
+        }
+        return;
       }
 
       if (activeMode === 'paint-bucket') {
@@ -2730,7 +2805,24 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => window.removeEventListener('pointermove', onMove);
   }, [activeMode, hasAlwaysOnRegionShade, isSelectDirect, spacePanActive, unproject]);
-  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'paint-bucket' || isSelectDirect || isDragging);
+  const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'paint-bucket' || activeMode === 'fillet' || isSelectDirect || isDragging);
+  const filletCorners = useMemo(
+    () => (activeMode === 'fillet' ? collectFilletableSketchCorners(sketch) : []),
+    [activeMode, sketch],
+  );
+  const filletHoverPreview = useMemo(() => {
+    if (activeMode !== 'fillet' || !hoverWorld) return null;
+    const cornerTol = Math.max(snapTolMm * 1.4, 2.5);
+    let target = findFilletCornerTarget(sketch, hoverWorld, cornerTol);
+    if (!target && filletFirstSegment) {
+      const hoverSeg = findFilletSegmentHit(sketch, hoverWorld, cornerTol);
+      if (hoverSeg) {
+        target = resolveFilletCornerFromTwoSegments(sketch, filletFirstSegment, hoverSeg);
+      }
+    }
+    if (!target) return null;
+    return evaluateInteractiveCornerFillet(sketch, target, filletRadiusMm);
+  }, [activeMode, filletFirstSegment, filletRadiusMm, hoverWorld, sketch, snapTolMm]);
   const smartGapGroup = useMemo(
     () => (isSelectDirect && !isPathEditing && validSelectedIndices.length >= 2 ? detectSmartGapHandles(shapes, validSelectedIndices) : null),
     [isPathEditing, isSelectDirect, shapes, validSelectedIndices],
@@ -2758,7 +2850,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         ? `${activeScaleFactor.toFixed(2)}×`
         : activeRotationDeg !== null
           ? `∠ ${activeRotationDeg.toFixed(1)}°`
-          : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
+          : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'fillet' && filletHoverPreview ? (filletHoverPreview.ok ? `R ${filletRadiusMm} mm` : filletHoverPreview.reason) : null) ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
   const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
   // Live Hover `+` Preview Dot for effortless mid-path point insertion / Pen Split & Connect (#97, #118)
@@ -3139,6 +3231,59 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                   />
                 );
               })}
+            </g>
+          )}
+
+          {/* Interactive 2D Corner Fillet (`F`) — corner targets & exact analytic tangent-arc preview (UX Overhaul #3) */}
+          {activeMode === 'fillet' && (
+            <g data-sketch-fillet-layer="true" pointerEvents="none">
+              {filletCorners.map(corner => {
+                const sp = project(corner.point);
+                const isTarget =
+                  filletHoverPreview !== null
+                  && filletHoverPreview.target.shapeIndex === corner.shapeIndex
+                  && filletHoverPreview.target.vertexIndex === corner.vertexIndex;
+                return (
+                  <circle
+                    key={`fc-${corner.shapeIndex}-${corner.vertexIndex}`}
+                    cx={sp[0]}
+                    cy={sp[1]}
+                    r={isTarget ? 7 : 4.5}
+                    fill={isTarget ? 'rgba(59, 130, 246, 0.28)' : 'rgba(125, 180, 255, 0.16)'}
+                    stroke={isTarget ? (filletHoverPreview?.ok ? '#7db4ff' : '#f87171') : '#7db4ff'}
+                    strokeWidth={isTarget ? 2 : 1.25}
+                    data-sketch-fillet-corner={`${corner.shapeIndex}:${corner.vertexIndex}`}
+                    data-sketch-fillet-corner-target={isTarget ? 'true' : undefined}
+                  />
+                );
+              })}
+              {filletHoverPreview?.ok && filletHoverPreview.arc && filletHoverPreview.arc.sampledPoints.length >= 2 && (() => {
+                const arc = filletHoverPreview.arc;
+                const ptsStr = arc.sampledPoints
+                  .map(p => {
+                    const sp = project(p);
+                    return `${sp[0].toFixed(1)},${sp[1].toFixed(1)}`;
+                  })
+                  .join(' ');
+                const spStart = project(arc.start);
+                const spEnd = project(arc.end);
+                const spCenter = project(arc.center);
+                return (
+                  <g data-sketch-fillet-preview="true">
+                    <polyline
+                      points={ptsStr}
+                      fill="none"
+                      stroke="#7db4ff"
+                      strokeWidth={2.75}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <circle cx={spStart[0]} cy={spStart[1]} r={3} fill="#7db4ff" />
+                    <circle cx={spEnd[0]} cy={spEnd[1]} r={3} fill="#7db4ff" />
+                    <circle cx={spCenter[0]} cy={spCenter[1]} r={2} fill="rgba(125, 180, 255, 0.7)" />
+                  </g>
+                );
+              })()}
             </g>
           )}
 
@@ -5026,6 +5171,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onOutlineStroke={handleOutlineStrokeSelected}
         onSliceSelection={handleSliceSelected}
         onRequestFilletPathEdit={handleRequestFilletPathEdit}
+        filletRadiusMm={filletRadiusMm}
+        onChangeFilletRadiusMm={setFilletRadiusMm}
+        requestedModifyPill={requestedModifyPill}
+        onClearRequestedModifyPill={clearRequestedModifyPill}
         onApplyModifyOffset={handleApplyModifyOffset}
         onApplyModifyMirror={handleApplyModifyMirror}
         onApplyFloatingConstraint={handleApplyFloatingConstraint}

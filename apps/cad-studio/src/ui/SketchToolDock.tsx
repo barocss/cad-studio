@@ -51,6 +51,10 @@ export interface SketchToolDockProps {
   readonly onOutlineStroke?: () => void;
   readonly onSliceSelection?: () => void;
   readonly onRequestFilletPathEdit?: () => void;
+  readonly filletRadiusMm?: number;
+  readonly onChangeFilletRadiusMm?: (radiusMm: number) => void;
+  readonly requestedModifyPill?: ModifyInlinePillKind;
+  readonly onClearRequestedModifyPill?: () => void;
   readonly onApplyModifyOffset?: (signedDistanceMm: number) => void;
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
@@ -140,6 +144,10 @@ export function SketchToolDock({
   onOutlineStroke,
   onSliceSelection,
   onRequestFilletPathEdit,
+  filletRadiusMm = 4,
+  onChangeFilletRadiusMm,
+  requestedModifyPill = null,
+  onClearRequestedModifyPill,
   onApplyModifyOffset,
   onApplyModifyMirror,
   onApplyFloatingConstraint,
@@ -153,7 +161,26 @@ export function SketchToolDock({
   const [activeModifyPill, setActiveModifyPill] = useState<ModifyInlinePillKind>(null);
   const [offsetDistInput, setOffsetDistInput] = useState('2');
   const [offsetDir, setOffsetDir] = useState<'outward' | 'inward'>('outward');
+  const [filletRadiusInput, setFilletRadiusInput] = useState(String(filletRadiusMm));
   const dockRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setFilletRadiusInput(String(filletRadiusMm));
+  }, [filletRadiusMm]);
+
+  useEffect(() => {
+    if (requestedModifyPill !== null) {
+      setOpenFlyout(null);
+      setActiveModifyPill(cur => (cur === requestedModifyPill ? null : requestedModifyPill));
+      onClearRequestedModifyPill?.();
+    }
+  }, [onClearRequestedModifyPill, requestedModifyPill]);
+
+  useEffect(() => {
+    if (activeCanvasMode === 'fillet' && activeModifyPill !== null) {
+      setActiveModifyPill(null);
+    }
+  }, [activeCanvasMode, activeModifyPill]);
 
   const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
   const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
@@ -330,6 +357,75 @@ export function SketchToolDock({
               })}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Interactive 2D Corner Fillet Radius Pill (`F` shortcut — UX Overhaul #3) */}
+      {activeCanvasMode === 'fillet' && (
+        <div
+          className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.fillet')}
+          data-sketch-fillet-pill="true"
+        >
+          <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.constraints.radius')}</span>
+          <Input
+            type="number"
+            min="0.25"
+            step="0.5"
+            value={filletRadiusInput}
+            onChange={e => {
+              const raw = e.target.value;
+              setFilletRadiusInput(raw);
+              const parsed = Number.parseFloat(raw);
+              if (Number.isFinite(parsed) && parsed >= 0.25) {
+                onChangeFilletRadiusMm?.(parsed);
+              }
+            }}
+            className="h-[28px] w-16 px-2 text-center font-mono text-[13px]"
+            aria-label={t('sketch.constraints.radius')}
+            data-sketch-fillet-radius-input="true"
+          />
+          <span className="font-mono text-[12px] text-muted-foreground">mm</span>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          {[2, 4, 6, 10].map(preset => {
+            const activePreset = Math.abs(filletRadiusMm - preset) < 1e-4;
+            return (
+              <Button
+                key={preset}
+                type="button"
+                size="xs"
+                variant="outline"
+                aria-pressed={activePreset}
+                className={`h-[26px] rounded-full px-2 font-mono text-[12px] ${
+                  activePreset
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : 'border-border/70 text-muted-foreground hover:text-foreground'
+                }`}
+                data-sketch-fillet-preset={String(preset)}
+                onClick={() => {
+                  setFilletRadiusInput(String(preset));
+                  onChangeFilletRadiusMm?.(preset);
+                }}
+              >
+                R{preset}
+              </Button>
+            );
+          })}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-fillet-pill-close="true"
+            onClick={() => {
+              onSelectSketchTool('select');
+              onChangeCanvasMode('select');
+            }}
+          >
+            ×
+          </Button>
         </div>
       )}
 
@@ -708,6 +804,7 @@ export function SketchToolDock({
                       {sectionItems.map(item => {
                         const isActiveItem =
                           (item.id === 'construction' && Boolean(sketch.construct))
+                          || (item.id === 'fillet' && activeCanvasMode === 'fillet')
                           || (item.id === 'scale' && activeCanvasMode === 'scale')
                           || (item.id === 'offset' && activeModifyPill === 'offset')
                           || (item.id === 'mirror' && activeModifyPill === 'mirror')

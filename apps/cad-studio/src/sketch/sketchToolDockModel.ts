@@ -41,10 +41,10 @@ export interface FloatingConstraintAction {
 
 export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
   Object.freeze({ tool: 'rectangle', label: 'Rectangle', shortcut: 'R' }),
-  Object.freeze({ tool: 'circle', label: 'Circle', shortcut: 'O' }),
+  Object.freeze({ tool: 'circle', label: 'Circle', shortcut: 'C' }),
   Object.freeze({ tool: 'arc', label: 'Arc (3-Pt)', shortcut: 'A' }),
-  Object.freeze({ tool: 'carc', label: 'Center Arc' }),
-  Object.freeze({ tool: 'slot', label: 'Slot' }),
+  Object.freeze({ tool: 'carc', label: 'Center Arc', shortcut: 'Q' }),
+  Object.freeze({ tool: 'slot', label: 'Slot', shortcut: '⇧O' }),
   Object.freeze({ tool: 'polygon', label: 'Polygon / Line', shortcut: 'L' }),
   Object.freeze({ tool: 'text', label: 'Text' }),
 ]);
@@ -76,11 +76,11 @@ export interface ModifyFlyoutToolItem {
 
 export const MODIFY_FLYOUT_TOOLS: readonly ModifyFlyoutToolItem[] = Object.freeze([
   Object.freeze({ id: 'trim', section: 'line', label: 'Trim', descKey: 'sketch.modify.desc.trim', shortcut: 'T' }),
-  Object.freeze({ id: 'extend', section: 'line', label: 'Extend', descKey: 'sketch.modify.desc.extend' }),
-  Object.freeze({ id: 'split', section: 'line', label: 'Split', descKey: 'sketch.modify.desc.split' }),
+  Object.freeze({ id: 'extend', section: 'line', label: 'Extend', descKey: 'sketch.modify.desc.extend', shortcut: 'E' }),
+  Object.freeze({ id: 'split', section: 'line', label: 'Split', descKey: 'sketch.modify.desc.split', shortcut: '⇧K' }),
   Object.freeze({ id: 'fillet', section: 'transform', label: 'Fillet / Corner', descKey: 'sketch.modify.desc.fillet', shortcut: 'F' }),
-  Object.freeze({ id: 'offset', section: 'transform', label: 'Offset', descKey: 'sketch.modify.desc.offset' }),
-  Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror' }),
+  Object.freeze({ id: 'offset', section: 'transform', label: 'Offset', descKey: 'sketch.modify.desc.offset', shortcut: 'O' }),
+  Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror', shortcut: 'M' }),
   Object.freeze({ id: 'join', section: 'transform', label: 'Join', descKey: 'sketch.modify.desc.join', shortcut: '⌘J' }),
   Object.freeze({ id: 'outline-stroke', section: 'transform', label: 'Outline Stroke', descKey: 'sketch.modify.desc.outlineStroke', shortcut: '⇧⌘O' }),
   Object.freeze({ id: 'slice', section: 'transform', label: 'Slice', descKey: 'sketch.modify.desc.slice', shortcut: '⇧⌘X' }),
@@ -125,7 +125,7 @@ export function resolveActiveSketchDockSlot(
   if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') return 'pen';
   if (canvasVectorMode === 'bend') return 'bend';
   if (canvasVectorMode === 'paint-bucket') return 'paint-bucket';
-  if (canvasVectorMode === 'scale') return 'modify';
+  if (canvasVectorMode === 'scale' || canvasVectorMode === 'fillet') return 'modify';
   if (canvasVectorMode === 'select') return 'select';
   if (sketchTool === 'dimension') return 'dimension';
   if (MODIFY_TOOL_SET.has(sketchTool)) return 'modify';
@@ -141,6 +141,7 @@ export function resolveModifyDockLabelKey(
 ): string {
   if (activeModifyPill === 'offset') return 'sketch.modify.offset';
   if (activeModifyPill === 'mirror') return 'sketch.modify.mirror';
+  if (canvasVectorMode === 'fillet') return 'sketch.modify.fillet';
   if (canvasVectorMode === 'scale') return 'sketch.dock.scale';
   if (sketchTool === 'trim') return 'sketch.modify.trim';
   if (sketchTool === 'extend') return 'sketch.modify.extend';

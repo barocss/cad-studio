@@ -16,6 +16,7 @@
     "select.invert": ["Shift+Alt+I"],
     "select.sharpEdges": ["Shift+Alt+S"],
     "general.openPalette": ["S", "Space", "Shift+Mod+K"],
-    "feature.sketch": ["Shift+S"]
+    "feature.sketch": ["Shift+S"],
+    "sketch.tool.select": ["S"]
   }
 }

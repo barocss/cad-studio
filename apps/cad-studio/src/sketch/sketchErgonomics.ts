@@ -28,6 +28,8 @@ export const CANONICAL_SKETCH_SHORTCUTS: readonly CanonicalSketchShortcutEntry[]
   Object.freeze({ id: 'circle', keys: 'C', labelKey: 'help.sketch.circle', category: 'draw' }),
   Object.freeze({ id: 'rectangle', keys: 'R', labelKey: 'help.sketch.rectangle', category: 'draw' }),
   Object.freeze({ id: 'dimension', keys: 'D', labelKey: 'help.sketch.dimension', category: 'modify' }),
+  Object.freeze({ id: 'fillet', keys: 'F', labelKey: 'sketch.modify.fillet', category: 'modify' }),
+  Object.freeze({ id: 'offset', keys: 'O', labelKey: 'sketch.modify.offset', category: 'modify' }),
   Object.freeze({ id: 'trim', keys: 'T', labelKey: 'help.sketch.trim', category: 'modify' }),
   Object.freeze({ id: 'extend', keys: 'E', labelKey: 'help.sketch.extend', category: 'modify' }),
   Object.freeze({ id: 'mirror', keys: 'M', labelKey: 'help.sketch.mirror', category: 'modify' }),
@@ -36,6 +38,7 @@ export const CANONICAL_SKETCH_SHORTCUTS: readonly CanonicalSketchShortcutEntry[]
   Object.freeze({ id: 'nudgeCoarse', keys: 'Shift+↑', labelKey: 'help.sketch.nudgeCoarse', category: 'edit' }),
   Object.freeze({ id: 'nudgeFine', keys: 'Alt+↑', labelKey: 'help.sketch.nudgeFine', category: 'edit' }),
   Object.freeze({ id: 'join', keys: 'Mod+J', labelKey: 'help.sketch.join', category: 'edit' }),
+  Object.freeze({ id: 'finishSketch', keys: 'Mod+Enter', labelKey: 'topbar.finish', category: 'edit' }),
   Object.freeze({ id: 'finishAndExtrude', keys: 'Shift+E', labelKey: 'help.sketch.finishAndExtrude', category: 'edit' }),
   Object.freeze({ id: 'extrudePreview', keys: 'Shift+Mod+E', labelKey: 'help.sketch.extrudePreview', category: 'edit' }),
   Object.freeze({ id: 'undo', keys: 'Mod+Z', labelKey: 'help.sketch.undo', category: 'edit' }),
@@ -70,7 +73,8 @@ export interface KeyboardEventLike {
 }
 
 export type SketchPhysicalKeyAction =
-  | { readonly kind: 'mode'; readonly mode: 'select' | 'pen' | 'pencil' | 'paint-bucket' | 'scale' }
+  | { readonly kind: 'mode'; readonly mode: 'select' | 'pen' | 'pencil' | 'paint-bucket' | 'scale' | 'fillet' }
+  | { readonly kind: 'modify'; readonly action: 'offset' | 'mirror' }
   | { readonly kind: 'tool'; readonly tool: 'polygon' | 'arc' | 'carc' | 'circle' | 'rectangle' | 'dimension' | 'trim' | 'extend' | 'band' }
   | { readonly kind: 'construction' }
   | { readonly kind: 'join'; readonly smooth: boolean }
@@ -100,6 +104,7 @@ const CODE_TO_LETTER: Readonly<Record<string, string>> = Object.freeze({
   KeyC: 'c',
   KeyD: 'd',
   KeyE: 'e',
+  KeyF: 'f',
   KeyH: 'h',
   KeyJ: 'j',
   KeyK: 'k',
@@ -185,6 +190,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
   if (shift) {
     if (letter === 'e') return { kind: 'finish-and-extrude' };
     if (letter === 'p') return { kind: 'mode', mode: 'pencil' };
+    if (letter === 'm') return { kind: 'tool', tool: 'band' };
     if (letter === 'h') return { kind: 'flip', axis: 'horizontal' };
     if (letter === 'v') return { kind: 'flip', axis: 'vertical' };
     return null;
@@ -196,6 +202,9 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     case 'p': return { kind: 'mode', mode: 'pen' };
     case 'b': return { kind: 'mode', mode: 'paint-bucket' };
     case 'k': return { kind: 'mode', mode: 'scale' };
+    case 'f': return { kind: 'mode', mode: 'fillet' };
+    case 'o': return { kind: 'modify', action: 'offset' };
+    case 'm': return { kind: 'modify', action: 'mirror' };
     case 'l': return { kind: 'tool', tool: 'polygon' };
     case 'a': return { kind: 'tool', tool: 'arc' };
     case 'q': return { kind: 'tool', tool: 'carc' };
@@ -204,7 +213,6 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     case 'd': return { kind: 'tool', tool: 'dimension' };
     case 't': return { kind: 'tool', tool: 'trim' };
     case 'e': return { kind: 'tool', tool: 'extend' };
-    case 'm': return { kind: 'tool', tool: 'band' };
     case 'x': return { kind: 'construction' };
     default: return null;
   }
