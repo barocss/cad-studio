@@ -10,6 +10,7 @@ import { commands, selectedBodies } from '@barocss/cad-model/app/commands';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';
 import { onBlockRender } from '../../devRenders';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
 import { BomPanel } from '../../ui/BomPanel';
@@ -438,7 +439,7 @@ export function StudioInspectorColumn({
               lookDisabled={instanceRender.mode === 'disabled' && !selectedBodies(selection).length}
               note={instanceRender.nested ? 'A part inside a sub-assembly is styled through its sub-assembly: select the sub-assembly.' : undefined}
               onError={m => {
-                if (docNow.current === doc) setToast({ title: 'Could not use that image', hint: m, detail: '', documentSource: { doc } });
+                if (docNow.current === doc) setToast({ title: studioT(loadStudioLocale(), 'toast.cannotUseImage'), hint: m, detail: '', documentSource: { doc } });
               }}
               available={viewport.current?.backend === 'webgpu'}
               geometryReady={renderGeometryReady}
@@ -601,7 +602,7 @@ export function StudioInspectorColumn({
             doc={doc}
             variants={variants}
             onCommit={next => commit(next, false)}
-            onError={hint => setToast({ title: 'Variants: refused', hint, detail: '' })}
+            onError={hint => setToast({ title: studioT(loadStudioLocale(), 'toast.variantsRefused'), hint, detail: '' })}
             onClose={() => setVariantsOpen(false)}
           />
         )}
@@ -678,7 +679,7 @@ export function StudioInspectorColumn({
             assembly={assembly}
             instances={doc.instances}
             instance={singleTop(instanceSel)}
-            onRefused={why => setToast({ title: 'The mate was refused', hint: why, detail: '' })}
+            onRefused={why => setToast({ title: studioT(loadStudioLocale(), 'toast.mateRefused'), hint: why, detail: '' })}
           />
         )}
 
@@ -724,7 +725,7 @@ export function StudioInspectorColumn({
                 assembly={assembly}
                 instances={doc.instances}
                 instance={singleTop(instanceSel)}
-                onRefused={why => setToast({ title: 'The mate was refused', hint: why, detail: '' })}
+                onRefused={why => setToast({ title: studioT(loadStudioLocale(), 'toast.mateRefused'), hint: why, detail: '' })}
               />
             )}
             <NamedSectionViews sectionViews={sectionViews} />

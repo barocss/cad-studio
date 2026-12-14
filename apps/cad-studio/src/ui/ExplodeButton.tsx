@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Icon } from './atoms';
 import { useStoreValue, type ValueStore } from '../state/valueStore';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export function explodePercentOf(factor: number): number {
   if (!Number.isFinite(factor) || factor <= 0) return 0;
@@ -17,6 +18,7 @@ export function explodeFactorFromPercent(percent: number): number {
  * and adds a continuous 0%–100% slider right beside it for smooth real-time assembly inspection.
  */
 export function ExplodeButton({ store }: { store: ValueStore<number> }) {
+  const t = useStudioT();
   const explode = useStoreValue(store);
   const pct = explodePercentOf(explode);
   const sliderValue = Math.min(100, pct);
@@ -27,8 +29,8 @@ export function ExplodeButton({ store }: { store: ValueStore<number> }) {
         variant={explode ? 'default' : 'secondary'}
         className={'chip snap' + (explode ? ' on' : '')}
         aria-label="Explode"
-        data-tip="Exploded view"
-        data-tip-desc="Spread the parts out from the middle to see how they go together (display only): click for more, then off"
+        data-tip={t('explode.tip')}
+        data-tip-desc={t('explode.tipDesc')}
         onClick={() => store.set(e => [0, 0.5, 1, 2][([0, 0.5, 1, 2].indexOf(e) + 1) % 4])}
       >
         <Icon name="open_with" small />

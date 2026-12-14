@@ -1,4 +1,5 @@
 import { clearProfileIdentity, prepareClearedProfile } from './clearedProfileIdentity';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { hasAutoExtrudableRegion, reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
 import { getSketchShapes } from './sketch2dTransform';
 import {
@@ -158,7 +159,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       if (s.kind === 'text') return sketchTextShapeError(s);
       return null;
     }).find(Boolean);
-    if (refused) { setToast({ title: 'Cannot make curves', hint: refused, detail: '' }); return; }
+    if (refused) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotMakeCurves'), hint: refused, detail: '' }); return; }
     const curves = shapes.flatMap((s, idx) => s.kind === 'circle' ? [circleCurve(P, s.c, s.r)]
       : s.kind === 'rectangle' ? [outlineCurve(P, [s.a, [s.b[0], s.a[1]], s.b, [s.a[0], s.b[1]]], undefined, true)]
         : s.kind === 'bezier' ? (wellFormedBezier(s) ? [bezierCurve(P, s.poles)] : [])
@@ -178,14 +179,22 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         : s.kind === 'polygon' && s.ellipse && s.closed && ellipseMatches(s) ? [ellipseCurve(P, s.ellipse)]
         : s.kind === 'slot' ? (() => { const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) || 1, n: [number, number] = [-(s.b[1] - s.a[1]) / l * s.r, (s.b[0] - s.a[0]) / l * s.r]; return [outlineCurve(P, [[s.a[0] - n[0], s.a[1] - n[1]], [s.b[0] - n[0], s.b[1] - n[1]], [s.b[0] + n[0], s.b[1] + n[1]], [s.a[0] + n[0], s.a[1] + n[1]]], [0, 1, 0, 1], true)]; })()
           : s.points.length >= 2 ? [outlineCurve(P, s.points, s.bulges, s.closed)] : []);
-    if (!curves.length) { setToast({ title: 'Nothing to make curves of', hint: 'Draw lines, arcs, circles or Bézier curves in the sketch first.', detail: '' }); return; }
-    if (curves.length > 64) { setToast({ title: 'Too many shapes', hint: 'Make curves of at most 64 outlines at a time.', detail: '' }); return; }
+    if (!curves.length) {
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sketchToast.nothingForCurvesTitle'), hint: studioT(locale, 'sketchToast.nothingForCurvesHint'), detail: '' });
+      return;
+    }
+    if (curves.length > 64) {
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sketchToast.tooManyShapesTitle'), hint: studioT(locale, 'sketchToast.tooManyShapesHint'), detail: '' });
+      return;
+    }
     const { importSource } = await loadDirect();
     const made = (doc.direct?.objects ?? []).filter(o => o.name.startsWith('Sketch curve')).length;
     // (The source refuses what it cannot hold, e.g. coordinates beyond 1e6 mm: a message, not an unhandled rejection.)
     let next: DirectGeometry;
     try { next = importSource(doc.direct ?? emptyDirect(), curvesSource('sketch', curves), `Sketch curve ${made + 1}`); }
-    catch (error) { setToast({ title: 'Cannot make curves', hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
+    catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotMakeCurves'), hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
     if (!commitDirect(next, next.objects.slice(doc.direct?.objects.length ?? 0).map(o => o.id))) return;
     setSketch(null);
   };
@@ -194,7 +203,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !ownsSketch()) return false;
     const result = explodeSketchDraftText(sketch);
     if ('error' in result) {
-      setToast({ title: 'Cannot explode text', hint: result.error, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotExplodeText'), hint: result.error, detail: '' });
       return false;
     }
     commitDraft(sketch, { ...detachSketchLink(result.state), tool: 'select', picked: [], editDim: null });
@@ -225,7 +234,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       if (!owns()) return;
       commitDirect(next, next.objects.slice(doc.direct?.objects.length ?? 0).map(o => o.id));
     } catch (error) {
-      if (owns()) setToast({ title: 'Cannot copy this edge', hint: error instanceof Error ? error.message : String(error), detail: '' });
+      if (owns()) setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotCopyEdge'), hint: error instanceof Error ? error.message : String(error), detail: '' });
     }
   };
   const ownsSketch = () => docNow.current === doc && sketchGeneration.current === sketchRenderGeneration;
@@ -234,7 +243,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (next.offsets?.length && next.offsets === before.offsets && next !== before && !next.band) {
       const synced = syncSketchOffsets(draftShapeOrder(next), next.offsets, doc.parameters, { pruneMissingSources: true, skipProfileCheck: true });
       if (!synced.ok) {
-        setToast({ title: 'Cannot update associative offset', hint: offsetRecoveryMessage(synced.error), detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotUpdateOffset'), hint: offsetRecoveryMessage(synced.error), detail: '' });
         return;
       }
       if (!next.shape) {
@@ -463,7 +472,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
   };
   const dragTrim = (source: DragTrimOwner, plan: DragTrimPlan) => {
     if (source.sketch !== sketch || source.doc !== doc || source.scope !== acceptanceScope || !ownsSketch()) return;
-    if ('error' in plan) { setToast({ title: 'Could not trim the stroke', hint: plan.error, detail: '' }); return; }
+    if ('error' in plan) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimStroke'), hint: plan.error, detail: '' }); return; }
     if (plan.intervals.length) replaceDraftShapes(source.sketch, plan.shapes);
   };
   /** Trims, extends or splits the piece of the sketch at `at` (plane mm); open pieces meeting end to end join. */
@@ -473,7 +482,15 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const ready = shapes.map(x => x.kind === 'polygon' && !protectedShapes?.has(x) ? { ...x, pending: false } : x);
     const r = op === 'trim' ? trimAt(ready, at, tol, protectedShapes, undefined, protectedShapes)
       : (op === 'extend' ? extendAt : splitAt)(ready, at, tol, protectedShapes);
-    if ('error' in r) { setToast({ title: op === 'trim' ? 'Nothing to trim there' : op === 'extend' ? 'Nothing to extend there' : 'Nothing to split there', hint: r.error, detail: '' }); return; }
+    if ('error' in r) {
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, op === 'trim' ? 'sketchToast.nothingToTrim' : op === 'extend' ? 'sketchToast.nothingToExtend' : 'sketchToast.nothingToSplit'),
+        hint: r.error,
+        detail: '',
+      });
+      return;
+    }
     replaceDraftShapes(sketch, r.shapes);
   };
   const trimSelectedEdge = (active: SketchState) => {
@@ -483,7 +500,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const { shapes, protectedShapes } = sketchCutInputs(active);
     const restriction = directTrimRestriction(active);
     if (restriction) {
-      setToast({ title: 'Cannot trim the highlighted line', hint: restriction, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimLine'), hint: restriction, detail: '' });
       return false;
     }
     const shape = shapes.indexOf(active.shape), side = pick.i;
@@ -492,7 +509,8 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const at: [number, number] = [(first[0] + last[0]) / 2, (first[1] + last[1]) / 2];
     const result = trimAt(shapes, at, 1e-6, protectedShapes, { shape, side }, protectedShapes);
     if ('error' in result) {
-      setToast({ title: 'Cannot trim the highlighted line', hint: 'A crossing splits the line at its midpoint. Use Trim and click the part to remove.', detail: '' });
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sketchToast.cannotTrimLine'), hint: studioT(locale, 'sketchToast.trimMidpointHint'), detail: '' });
       return false;
     }
     replaceDraftShapes(sketch, result.shapes);
@@ -502,7 +520,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
   const makeSketchBand = (offset: number, width?: number) => {
     if (!sketch || !ownsSketch()) return;
     const r = bandMake(sketch, offset, width);
-    if ('error' in r) { setToast({ title: 'Cannot make the band', hint: r.error, detail: '' }); return; }
+    if ('error' in r) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotMakeBand'), hint: r.error, detail: '' }); return; }
     commitDraft(sketch, r.state);
   };
   const editSketchBand = (patch: Parameters<typeof bandEdit>[1]) => {
@@ -521,24 +539,30 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const stored = sourceDoc.nodes[index];
     if (stored?.kind === 'rounded-rectangle-inset'
       || (sourceDoc.nodes[1]?.kind === 'rounded-rectangle-inset' && index === sourceDoc.nodes[1].sourceSketch)) {
-      setToast({ title: 'Rounded inset is read-only', hint: 'Open another part to edit it.', detail: '' });
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sketchToast.roundedInsetReadOnlyTitle'), hint: studioT(locale, 'sketchToast.roundedInsetReadOnlyHint'), detail: '' });
       return;
     }
-    if (stored?.kind === 'driven-sketch') { setToast({ title: 'Cannot edit sketch', hint: 'Unbind the line length before editing this sketch.', detail: '' }); return; }
+    if (stored?.kind === 'driven-sketch') {
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'toast.cannotEditSketch'), hint: studioT(locale, 'toast.unbindLineLengthHint'), detail: '' });
+      return;
+    }
     if (stored?.kind !== 'sketch') return;
     if (sourceDoc.nodes.some(node => node.kind === 'region-extrude' && node.sketch === index)) {
-      setToast({ title: 'Region source is locked', hint: 'Remove the region extrusion before editing its source sketch.', detail: '' });
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sketchToast.regionLockedTitle'), hint: studioT(locale, 'sketchToast.regionLockedHint'), detail: '' });
       return;
     }
     let node: SketchNode;
     try {
       node = stored.association !== undefined ? resolveAssociativeSketch(sourceDoc, index) : currentPocketSketch(sourceDoc, index);
     }
-    catch (error) { setToast({ title: 'Cannot open linked sketch', hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
+    catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotOpenLinked'), hint: error instanceof Error ? error.message : String(error), detail: '' }); return; }
     // Bound dimensions open as the parameters' current values; a missing parameter refuses the reopen.
     let reopened: ReturnType<typeof sketchShapes>;
     try { reopened = sketchShapes(node, sourceDoc.parameters); }
-    catch (error) { setToast({ title: 'Cannot open sketch', hint: error instanceof Error ? error.message.replace(/^\[[A-Z_]+\] /, '') : String(error), detail: '' }); return; }
+    catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotOpen'), hint: error instanceof Error ? error.message.replace(/^\[[A-Z_]+\] /, '') : String(error), detail: '' }); return; }
     const { shape, done, positional } = reopened;
     let plane: SketchPlane = node.plane ? { origin: [...node.plane.origin], normal: [...node.plane.normal], xAxis: [...node.plane.xAxis] } : xyPlane();
     let constructionAnchor: SketchAnchor | undefined;
@@ -567,7 +591,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         plane = evaluateConstructionPlaneNode(sourceDoc, node.planeRef, undefined, brepMap).plane;
         constructionAnchor = { kind: 'construction', offset: 0, planeRef: node.planeRef, constructionPlane: plane };
       } catch (error) {
-        setToast({ title: 'Cannot open sketch', hint: error instanceof Error ? error.message : String(error), detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotOpen'), hint: error instanceof Error ? error.message : String(error), detail: '' });
         return;
       }
     }
@@ -605,7 +629,11 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const source = sketch?.anchor?.face?.linkSource;
     if (!sketch || !source || !ownsSketch()) return;
     if (!Number.isFinite(insetMM) || insetMM <= 0) return 'Enter an Offset distance greater than zero.';
-    if (sketch.shape || sketch.done?.length) { setToast({ title: 'Cannot link face outline', hint: 'Start with an empty sketch. Existing shapes are preserved.', detail: '' }); return; }
+    if (sketch.shape || sketch.done?.length) {
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sketchToast.cannotLinkFaceTitle'), hint: studioT(locale, 'sketchToast.cannotLinkFaceHint'), detail: '' });
+      return;
+    }
     try {
       const association = { ...source, insetMM }, index = doc.nodes.length;
       const candidate = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [1, 1], association } as SketchNode);
@@ -615,7 +643,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     } catch (error) {
       if (isRefusal(error, 'BAD_REFERENCE') && error.details?.field === 'insetMM' && typeof error.details.reason === 'string')
         return `${error.details.reason.replace(/: use a smaller one\.$/, '.')} Enter a smaller Offset distance and try again.`;
-      setToast({ title: 'Cannot link face outline', hint: error instanceof Error ? error.message : String(error), detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotLinkFaceTitle'), hint: error instanceof Error ? error.message : String(error), detail: '' });
     }
   };
   function currentSketchSource() {
@@ -632,7 +660,9 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       return;
     }
     if (sketch?.editNode !== undefined && (doc.nodes[sketch.editNode]?.kind === 'driven-sketch' || docNow.current.nodes[sketch.editNode]?.kind === 'driven-sketch')) {
-      setToast({ title: 'Cannot edit sketch', hint: 'Unbind the line length before editing this sketch.', detail: '' }); return;
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'toast.cannotEditSketch'), hint: studioT(locale, 'toast.unbindLineLengthHint'), detail: '' });
+      return;
     }
     if (!sketch || (!sketch.shape && !sketch.done?.length)) {
       setSketch(null);
@@ -826,15 +856,14 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
           setSelection(sel);
           options.onFinished({ empty: false, nextDoc: committed, sketchIndex: at, nextSelection: sel });
         } else if (syncedSweeps.updatedCount > 0) {
+          const locale = loadStudioLocale();
           setSelection(sel);
           setToast({
-            title: syncedSweeps.kind === 'section'
-              ? '3D Sweep rebuilt from section sketch'
-              : '3D Sweep rebuilt from path sketch',
-            hint: 'Edit the path or section anytime to keep refining.',
+            title: studioT(locale, syncedSweeps.kind === 'section' ? 'sketchToast.sweepRebuiltSection' : 'sketchToast.sweepRebuiltPath'),
+            hint: studioT(locale, 'sketchToast.sweepRefineHint'),
             detail: '',
             action: {
-              label: syncedSweeps.kind === 'section' ? 'Edit Section' : 'Edit Path',
+              label: syncedSweeps.kind === 'section' ? studioT(locale, 'sessionToast.editSketchAction') : studioT(locale, 'sessionToast.editPathAction'),
               run: () => {
                 setToast(null);
                 editSketch(at, docNow.current, { enterPathEdit: syncedSweeps.kind !== 'section' });
@@ -874,13 +903,14 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !canChangeDocument()) return false;
     const extracted = extractSelectedSketchEdges(sketch.shape, sketch.picked);
     if (!extracted.ok) {
-      setToast({ title: 'Select sketch edge(s)', hint: extracted.reason, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.selectSketchEdges'), hint: extracted.reason, detail: '' });
       return false;
     }
     if (extracted.chains.length > 1) {
+      const locale = loadStudioLocale();
       setToast({
-        title: 'Disconnected edges selected',
-        hint: 'Select 1 edge or a connected chain of adjacent edges to extrude as a surface or thin wall.',
+        title: studioT(locale, 'sketchToast.disconnectedEdgesTitle'),
+        hint: studioT(locale, 'sketchToast.disconnectedEdgesHint'),
         detail: '',
       });
       return false;
@@ -890,9 +920,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       allowOpen: isOpenShape,
       onFinished: outcome => {
         if (outcome.empty || outcome.sketchIndex === undefined) {
+          const locale = loadStudioLocale();
           setToast({
-            title: kind === 'surface-extrude' ? 'Cannot extrude edge surface' : 'Cannot thin-extrude edge',
-            hint: 'Finish the sketch profile before extruding selected edges.',
+            title: studioT(locale, kind === 'surface-extrude' ? 'sketchToast.cannotExtrudeEdgeSurface' : 'sketchToast.cannotThinExtrudeEdge'),
+            hint: studioT(locale, 'sketchToast.finishProfileBeforeEdgeExtrude'),
             detail: '',
           });
           return;

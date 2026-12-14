@@ -4,6 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Icon } from './atoms';
 import { formatContactStopBadge } from '../viewport/gizmoContactStop';
 import type { ContactStopController } from '../viewport/useContactStopController';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 function keepToggleKeys(event: KeyboardEvent<HTMLButtonElement>) {
   if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
@@ -14,6 +15,7 @@ function keepToggleKeys(event: KeyboardEvent<HTMLButtonElement>) {
  * and setting minimum clearance margin (mm).
  */
 export function ContactStopToolbarChip({ controller }: { controller: ContactStopController }) {
+  const t = useStudioT();
   const { enabled, clearanceMm, toggle, setClearanceMm } = controller;
   const onClearanceChange = (event: ChangeEvent<HTMLInputElement>) => {
     const raw = event.currentTarget.value;
@@ -28,8 +30,8 @@ export function ContactStopToolbarChip({ controller }: { controller: ContactStop
         aria-label="Contact Stop"
         aria-pressed={enabled}
         data-contact-stop={enabled ? 'on' : 'off'}
-        data-tip="Contact Stop"
-        data-tip-desc="Stop gizmo drag cleanly on contact with scene walls/bodies without interpenetration"
+        data-tip={t('contactStop.tip')}
+        data-tip-desc={t('contactStop.tipDesc')}
         onKeyDown={keepToggleKeys}
         onClick={toggle}
       >

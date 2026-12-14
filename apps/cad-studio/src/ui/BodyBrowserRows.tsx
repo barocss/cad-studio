@@ -220,7 +220,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       <button className="ol-caret" aria-label={isExpanded ? `Collapse group ${group}` : `Expand group ${group}`} aria-expanded={isExpanded} onClick={() => setGroupOpen(group, !isExpanded)}>
         <Icon name={isExpanded ? 'expand_more' : 'chevron_right'} small />
       </button>
-      <button className="ol-eye" aria-label={allHidden ? `Show group ${group}` : `Hide group ${group}`} data-tip={allHidden ? 'Show group' : 'Hide group'} onClick={toggleGroupHidden}>
+      <button className="ol-eye" aria-label={allHidden ? `Show group ${group}` : `Hide group ${group}`} data-tip={allHidden ? t('tree.group.showTip') : t('tree.group.hideTip')} onClick={toggleGroupHidden}>
         <Icon name={allHidden ? 'visibility_off' : 'visibility'} small />
       </button>
       <button className={'ol ol-group-btn' + (anySelected ? ' sel' : '')} onClick={pickGroup} onDoubleClick={() => setGroupOpen(group, !isExpanded)} title={`${group} (${bodyIndices.length}) — Click to select group, double-click to toggle`}>

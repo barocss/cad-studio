@@ -562,9 +562,10 @@ export function useStudioSessionController() {
       if (kept === 'ok') { recoveryOff.current = null; return; }
       if (recoveryOff.current === targetFileName) return;
       recoveryOff.current = targetFileName;
+      const locale = loadStudioLocale();
       setToast(kept === 'too-large'
-        ? { title: 'Crash recovery is off for this document', hint: 'It is too large for this browser\'s storage, so no recovery copy is kept. Save to keep your work.', detail: '' }
-        : { title: 'No recovery copy', hint: 'This browser does not keep one (private browsing, or its storage is full). Save to keep your work.', detail: '' });
+        ? { title: studioT(locale, 'sessionToast.recoveryTooLargeTitle'), hint: studioT(locale, 'sessionToast.recoveryTooLargeHint'), detail: '' }
+        : { title: studioT(locale, 'sessionToast.noRecoveryTitle'), hint: studioT(locale, 'sessionToast.noRecoveryHint'), detail: '' });
     });
   }, [recoveryOff, setToast]);
   useEffect(() => {
@@ -791,7 +792,7 @@ export function useStudioSessionController() {
   const commitPrintPreview = useCallback((patch: PrintPreviewPatch) => {
     if (!canChangeDocument()) return;
     try { const next = withPrintPreviewSettings(doc, patch); pushUndo(); if (!setDoc(next)) return; setDirty(true); }
-    catch (error) { setToast({ title: 'Print settings not changed', hint: error instanceof Error ? error.message : String(error), detail: '' }); }
+    catch (error) { setToast({ title: studioT(loadStudioLocale(), 'sessionToast.printSettingsUnchanged'), hint: error instanceof Error ? error.message : String(error), detail: '' }); }
   }, [doc, marker, acceptanceScope]);
   const commitInspectionViews = useCallback((nextViews: readonly InspectionView[]): boolean => {
     if (!canChangeDocument()) return false;
@@ -802,7 +803,7 @@ export function useStudioSessionController() {
       setDirty(true);
       return true;
     } catch (error) {
-      setToast({ title: 'Inspection views not changed', hint: error instanceof Error ? error.message : String(error), detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sessionToast.inspectionViewsUnchanged'), hint: error instanceof Error ? error.message : String(error), detail: '' });
       return false;
     }
   }, [doc, marker, acceptanceScope]);
@@ -815,7 +816,7 @@ export function useStudioSessionController() {
       setDirty(true);
       return true;
     } catch (error) {
-      setToast({ title: 'Section views not changed', hint: error instanceof Error ? error.message : String(error), detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sectionViewsUnchanged'), hint: error instanceof Error ? error.message : String(error), detail: '' });
       return false;
     }
   }, [doc, marker, acceptanceScope]);
@@ -1292,14 +1293,15 @@ export function useStudioSessionController() {
         },
         onLoadStarterCatalog: (kind, retryCommand) => {
           const res = loadStarterCatalogKind(docNow.current, kind);
+          const locale = loadStudioLocale();
           if ('error' in res) {
-            setToast({ title: 'Could not load starter rows', hint: res.error, detail: '' });
+            setToast({ title: studioT(locale, 'sessionToast.starterRowsFailed'), hint: res.error, detail: '' });
             return;
           }
           commit(res.doc);
           setToast({
-            title: `Loaded ${STARTER_CATALOG_LABELS[kind]}`,
-            hint: `Starter estimates added to Library — click ${retryCommand.label} again (or select its target) to continue.`,
+            title: studioT(locale, 'sessionToast.starterLoadedTitle', { label: STARTER_CATALOG_LABELS[kind] }),
+            hint: studioT(locale, 'sessionToast.starterLoadedHint', { cmd: retryCommand.label }),
             detail: '',
             inputPick: retryCommand,
           });
@@ -2326,10 +2328,14 @@ export function useStudioSessionController() {
 
   const exportSketchDxf = (index: number) => {
     const n = doc.nodes[index];
-    if (n?.kind === 'driven-sketch') { setToast({ title: 'Could not write the DXF', hint: 'Unbind the line length before exporting this sketch.', detail: '' }); return; }
+    if (n?.kind === 'driven-sketch') {
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sessionToast.dxfFailedTitle'), hint: studioT(locale, 'sessionToast.dxfUnbindHint'), detail: '' });
+      return;
+    }
     if (n?.kind !== 'sketch') return;
     try { downloadBytes(sketchDxf(n, doc.parameters).bytes, `${fileName}-sketch-${index + 1}.dxf`, 'image/vnd.dxf'); }
-    catch (e) { setToast({ title: 'Could not write the DXF', hint: e instanceof Error ? e.message : String(e), detail: '' }); }
+    catch (e) { setToast({ title: studioT(loadStudioLocale(), 'sessionToast.dxfFailedTitle'), hint: e instanceof Error ? e.message : String(e), detail: '' }); }
   };
   const explodeTextNode = (index: number) => {
     if (!canChangeDocument()) return;
@@ -2337,14 +2343,17 @@ export function useStudioSessionController() {
       const result = explodeTextNodeInDoc(doc, index);
       if (!commit(result.doc)) return;
       setSelection({ ...emptySel, sketches: [result.sketchIndex] });
+      const locale = loadStudioLocale();
       setToast({
-        title: 'Exploded text to curves',
-        hint: `${result.explodedShapesCount} editable contour${result.explodedShapesCount === 1 ? '' : 's'} created.`,
+        title: studioT(locale, 'sessionToast.textExplodedTitle'),
+        hint: result.explodedShapesCount === 1
+          ? studioT(locale, 'sessionToast.textExplodedHintOne')
+          : studioT(locale, 'sessionToast.textExplodedHintMany', { count: result.explodedShapesCount }),
         detail: '',
       });
     } catch (e) {
       setToast({
-        title: 'Cannot explode text',
+        title: studioT(loadStudioLocale(), 'sketchToast.cannotExplodeText'),
         hint: isRefusal(e) ? e.message : e instanceof Error ? e.message : String(e),
         detail: '',
       });
@@ -2483,12 +2492,13 @@ export function useStudioSessionController() {
     if (!canChangeDocument()) return false;
     const face = body.mesh.faces[faceIndex];
     if (!face) {
-      setToast({ title: 'Print Face', hint: 'Select a planar face first (Ctrl+B).', detail: '' });
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sessionToast.printFaceTitle'), hint: studioT(locale, 'sessionToast.printFaceSelectPlanarHint'), detail: '' });
       return false;
     }
     const result = setBodyPrintFace(doc, body, face);
     if ('error' in result) {
-      setToast({ title: 'Print Face requires a planar face', hint: result.error, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sessionToast.printFaceRequiresPlanarTitle'), hint: result.error, detail: '' });
       return false;
     }
     pushUndo();
@@ -2505,27 +2515,31 @@ export function useStudioSessionController() {
       const blockerText = placement.obstructions
         .map(o => `${o.selfObstruction ? `${o.bodyName} (self)` : o.bodyName} (+${formatPrintMm(o.protrusionMm)} mm)`)
         .join(', ');
+      const locale = loadStudioLocale();
       setToast({
-        title: `Print Face obstructed · ${bodyName(result.doc, body)}`,
-        hint: `Group oriented, but ${face.name} floats ${gap} mm above Z=0 bed (obstructed by ${blockerText}).`,
+        title: studioT(locale, 'sessionToast.printFaceObstructedTitle', { body: bodyName(result.doc, body) }),
+        hint: studioT(locale, 'sessionToast.printFaceObstructedHint', { face: face.name, gap, blockers: blockerText }),
         detail: placement.message ?? '',
       });
     } else if (placement.status === 'conflict') {
+      const locale = loadStudioLocale();
       setToast({
-        title: `Print Face conflict · ${bodyName(result.doc, body)}`,
-        hint: 'Grouped bodies have conflicting Print Face directions and cannot seat together on Z=0.',
+        title: studioT(locale, 'sessionToast.printFaceConflictTitle', { body: bodyName(result.doc, body) }),
+        hint: studioT(locale, 'sessionToast.printFaceConflictHint'),
         detail: placement.message ?? '',
       });
     } else if (placement.status === 'invalid') {
+      const locale = loadStudioLocale();
       setToast({
-        title: `Print Face warning · ${bodyName(result.doc, body)}`,
-        hint: placement.message ?? 'Selected Print Face could not be resolved cleanly.',
+        title: studioT(locale, 'sessionToast.printFaceWarningTitle', { body: bodyName(result.doc, body) }),
+        hint: placement.message ?? studioT(locale, 'sessionToast.printFaceWarningHint'),
         detail: '',
       });
     } else {
+      const locale = loadStudioLocale();
       setToast({
-        title: `Print Face set · ${bodyName(result.doc, body)}`,
-        hint: `${face.name} placed flat onto Z=0 print bed (Ctrl+Z to undo).`,
+        title: studioT(locale, 'sessionToast.printFaceSetTitle', { body: bodyName(result.doc, body) }),
+        hint: studioT(locale, 'sessionToast.printFaceSetHint', { face: face.name }),
         detail: '',
       });
     }
@@ -2536,7 +2550,8 @@ export function useStudioSessionController() {
     const picked = selection.faces[0];
     const body = picked ? bodies[picked.body] : undefined;
     if (!picked || !body) {
-      setToast({ title: 'Print Face (Ctrl+B)', hint: 'Pick a planar face on a solid or body to orient it flat on the Z=0 print bed.', detail: '' });
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sessionToast.printFaceShortcutTitle'), hint: studioT(locale, 'sessionToast.printFacePickPlanarHint'), detail: '' });
       return false;
     }
     return applyPrintFace(body, picked.face);
@@ -2548,7 +2563,12 @@ export function useStudioSessionController() {
     pushUndo();
     if (!setDoc(next)) return false;
     setDirty(true);
-    setToast({ title: 'Print Face reset', hint: body ? `Cleared Print Face on ${bodyName(doc, body)}.` : 'Restored default build orientation.', detail: '' });
+    const locale = loadStudioLocale();
+    setToast({
+      title: studioT(locale, 'sessionToast.printFaceResetTitle'),
+      hint: body ? studioT(locale, 'sessionToast.printFaceResetBodyHint', { body: bodyName(doc, body) }) : studioT(locale, 'sessionToast.printFaceResetDefaultHint'),
+      detail: '',
+    });
     return true;
   }, [canChangeDocument, doc, pushUndo, setDirty, setDoc, setToast]);
 
@@ -2924,7 +2944,8 @@ export function useStudioSessionController() {
       if (!canChangeDocument()) return;
       const nextDoc: StudioDoc = { ...doc, drivenDimensions: { ...(doc.drivenDimensions ?? {}), [name]: spec } };
       if (commit(nextDoc, false)) {
-        setToast({ title: `Driven dimension ${name} saved`, hint: 'Use =name or the ƒ selector in feature expressions.', detail: '' });
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'sessionToast.drivenDimSavedTitle', { name }), hint: studioT(locale, 'sessionToast.drivenDimSavedHint'), detail: '' });
       }
     },
     onSendMeasurementToAi: attachment => attachChatAttachments([attachment]),
@@ -3020,12 +3041,12 @@ export function useStudioSessionController() {
         }
         setMateDistancePreview(null);
         const why = assembly.edit(id, { distance: value });
-        if (why) setToast({ title: 'The mate was refused', hint: why, detail: '' });
+        if (why) setToast({ title: studioT(loadStudioLocale(), 'toast.mateRefused'), hint: why, detail: '' });
       },
       onType: (id, value) => {
         setMateDistancePreview(null);
         const why = assembly.edit(id, { distance: value });
-        if (why) setToast({ title: 'The mate was refused', hint: why, detail: '' });
+        if (why) setToast({ title: studioT(loadStudioLocale(), 'toast.mateRefused'), hint: why, detail: '' });
       },
     });
   }, [
@@ -3426,7 +3447,8 @@ export function useStudioSessionController() {
   const restoreHiddenUnderCursor = useCallback(() => {
     const hit = viewport.current?.findHiddenUnderCursor() ?? null;
     if (!hit) {
-      setToast({ title: 'No hidden or ghost body under cursor', hint: 'Hover over a hidden or ghost part and press Alt+H.', detail: '' });
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'sessionToast.noHiddenUnderCursorTitle'), hint: studioT(locale, 'sessionToast.noHiddenUnderCursorHint'), detail: '' });
       return;
     }
     restoreHiddenTarget(hit);
@@ -3612,7 +3634,10 @@ export function useStudioSessionController() {
     },
     isolation: {
       ids: isolatedInstances, setIds: setIsolatedInstances, hasActiveMode: () => !!(activeStore.get() || shownVariant.current),
-      onInputBlocked: () => setToast({ title: 'Isolation unchanged', hint: 'Press Tab or click outside the current field before adding a part. Its draft has been kept.', detail: '' }),
+      onInputBlocked: () => {
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'sessionToast.isolationUnchangedTitle'), hint: studioT(locale, 'sessionToast.isolationUnchangedHint'), detail: '' });
+      },
     },
     isCurrent: () => docNow.current === doc && evaluatedRef.current === evaluated && openIntent.current === bodyRevealOpenIntent &&
       workerSessionNow.current === workerSession && !project.opening() && !dragCmd.current,
@@ -3681,9 +3706,10 @@ export function useStudioSessionController() {
         bodies: bodyIndices,
         ...(isFreeSketch && readerNodeIndex !== undefined ? { sketches: [readerNodeIndex] } : {}),
       });
+      const locale = loadStudioLocale();
       setToast({
-        title: `${parameterName} used by ${usage.label}`,
-        hint: `Field${usage.fields.length > 1 ? 's' : ''}: ${usage.fields.join(', ')}`,
+        title: studioT(locale, 'sessionToast.paramUsedByTitle', { param: parameterName, label: usage.label }),
+        hint: studioT(locale, usage.fields.length > 1 ? 'sessionToast.paramFieldsMany' : 'sessionToast.paramFieldsOne', { fields: usage.fields.join(', ') }),
         detail: '',
       });
       return;
@@ -3692,9 +3718,10 @@ export function useStudioSessionController() {
       setDirectSel([]);
       setSelection(emptySel);
       setInstanceSel([...instIds]);
+      const locale = loadStudioLocale();
       setToast({
-        title: `${parameterName} used by ${usage.label}`,
-        hint: `Field${usage.fields.length > 1 ? 's' : ''}: ${usage.fields.join(', ')}`,
+        title: studioT(locale, 'sessionToast.paramUsedByTitle', { param: parameterName, label: usage.label }),
+        hint: studioT(locale, usage.fields.length > 1 ? 'sessionToast.paramFieldsMany' : 'sessionToast.paramFieldsOne', { fields: usage.fields.join(', ') }),
         detail: '',
       });
       return;
@@ -3702,9 +3729,10 @@ export function useStudioSessionController() {
     if (readerNodeIndex !== undefined) {
       setEditNode(readerNodeIndex);
     } else {
+      const locale = loadStudioLocale();
       setToast({
-        title: `${parameterName} used by ${usage.label}`,
-        hint: `Field${usage.fields.length > 1 ? 's' : ''}: ${usage.fields.join(', ')}`,
+        title: studioT(locale, 'sessionToast.paramUsedByTitle', { param: parameterName, label: usage.label }),
+        hint: studioT(locale, usage.fields.length > 1 ? 'sessionToast.paramFieldsMany' : 'sessionToast.paramFieldsOne', { fields: usage.fields.join(', ') }),
         detail: '',
       });
     }
@@ -3736,9 +3764,10 @@ export function useStudioSessionController() {
       freeSketchIndices.length ? `${freeSketchIndices.length} sketch${freeSketchIndices.length === 1 ? '' : 'es'}` : '',
       report.affectedInstanceIds.length ? `${report.affectedInstanceIds.length} instance${report.affectedInstanceIds.length === 1 ? '' : 's'}` : '',
     ].filter(Boolean);
+    const locale = loadStudioLocale();
     setToast({
-      title: `${report.parameter}: ${report.all.length} reader${report.all.length === 1 ? '' : 's'} selected`,
-      hint: summaryParts.join(', ') || `${report.affectedNodeIndices.length} feature${report.affectedNodeIndices.length === 1 ? '' : 's'} highlighted`,
+      title: studioT(locale, report.all.length === 1 ? 'sessionToast.paramReadersOne' : 'sessionToast.paramReadersMany', { param: report.parameter, count: report.all.length }),
+      hint: summaryParts.join(', ') || studioT(locale, report.affectedNodeIndices.length === 1 ? 'sessionToast.featuresHighlightedOne' : 'sessionToast.featuresHighlightedMany', { count: report.affectedNodeIndices.length }),
       detail: '',
     });
   }, [bodies, freeSketches, setDirectSel, setExpanded, setInstanceSel, setSelection, setToast]);
@@ -3848,7 +3877,7 @@ export function useStudioSessionController() {
       if (!canChangeDocument()) return false;
       const res = lift2DSweepPathTo3D(docNow.current, sweepIndex);
       if (!res.ok) {
-        setToast({ title: 'Cannot lift path to 3D', hint: res.reason, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotLiftPath3D'), hint: res.reason, detail: '' });
         return false;
       }
       setEditNode(null);
@@ -3941,7 +3970,7 @@ export function useStudioSessionController() {
     const faceCtx: Ctx = { ...ctx, doc: docNow.current, bodies: bodiesRef.current, selection: faceSel };
     const avail = holeCmd.available(faceCtx);
     if (!avail.ok) {
-      setToast({ title: 'Hole not started', hint: avail.reason, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sessionToast.holeNotStarted'), hint: avail.reason, detail: '' });
       return false;
     }
     setSelection(faceSel);
@@ -4056,18 +4085,19 @@ export function useStudioSessionController() {
       if (!canChangeDocument()) return false;
       const built = build3DSkeletonSweepDocument(docNow.current, skeletonIndex, opts);
       if (!built.ok) {
-        setToast({ title: 'Cannot create 3D Sweep', hint: built.reason, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotCreateSweep3D'), hint: built.reason, detail: '' });
         return false;
       }
       setEditNode(null);
       commit(built.nextDoc);
       setSelection(emptySel);
+      const locale = loadStudioLocale();
       setToast({
-        title: '3D Sweep created',
-        hint: 'Edit the 3D path or sweep properties anytime to parametrically rebuild.',
+        title: studioT(locale, 'sessionToast.sweep3DCreated'),
+        hint: studioT(locale, 'sessionToast.sweep3DRebuildHint'),
         detail: '',
         action: {
-          label: 'Edit 3D Path',
+          label: studioT(locale, 'pill.action.edit3DPath'),
           run: () => {
             setToast(null);
             skel.begin(skeletonIndex);
@@ -4126,7 +4156,8 @@ export function useStudioSessionController() {
         setEmbeddedSweepSession(null);
         setSketch(null);
         if (session.kind === 'create') {
-          setToast({ title: 'Empty sweep path discarded', hint: 'Draw a line, arc, curve, rectangle, or circle to create a 3D Sweep.', detail: '' });
+          const locale = loadStudioLocale();
+          setToast({ title: studioT(locale, 'sessionToast.emptySweepPathTitle'), hint: studioT(locale, 'sessionToast.emptySweepPathHint'), detail: '' });
         }
         return true;
       }
@@ -4167,7 +4198,7 @@ export function useStudioSessionController() {
         }
       }
       if (!built.ok) {
-        setToast({ title: '3D Sweep unavailable', hint: built.reason, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sweep3DUnavailable'), hint: built.reason, detail: '' });
         return true;
       }
       const targetDoc = built.nextDoc;
@@ -4192,12 +4223,13 @@ export function useStudioSessionController() {
         const createdBodyIdx = reply.bodies.findIndex(b => refOf(b).node === targetSweepIndex);
         setSelection(createdBodyIdx >= 0 ? { faces: [], edges: [], bodies: [createdBodyIdx] } : emptySel);
         setEditNode(null);
+        const locale = loadStudioLocale();
         setToast({
-          title: session.kind === 'create' ? '3D Sweep created' : '3D Sweep rebuilt from path',
-          hint: 'Edit the path or section anytime to parametrically rebuild.',
+          title: studioT(locale, session.kind === 'create' ? 'sessionToast.sweep3DCreated' : 'sessionToast.sweep3DRebuilt'),
+          hint: studioT(locale, 'sessionToast.sweep3DPathSectionHint'),
           detail: '',
           action: {
-            label: 'Edit Path',
+            label: studioT(locale, 'sessionToast.editPathAction'),
             run: () => {
               setToast(null);
               openEmbeddedSweepPathEditor(targetSweepIndex);
@@ -4217,18 +4249,19 @@ export function useStudioSessionController() {
       const currentDoc = docNow.current;
       const built = buildOpenPathSweepDocument(currentDoc, pathSketchIndex, opts);
       if (!built.ok) {
-        setToast({ title: '3D Sweep unavailable', hint: built.reason, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sweep3DUnavailable'), hint: built.reason, detail: '' });
         return false;
       }
       if (!commit(built.nextDoc, true, true, true)) return false;
       setSelection(emptySel);
       setEditNode(built.sweepNodeIndex);
+      const locale = loadStudioLocale();
       setToast({
-        title: '3D Sweep created',
-        hint: 'Edit the path or section anytime to parametrically rebuild.',
+        title: studioT(locale, 'sessionToast.sweep3DCreated'),
+        hint: studioT(locale, 'sessionToast.sweep3DPathSectionHint'),
         detail: '',
         action: {
-          label: 'Edit Path',
+          label: studioT(locale, 'sessionToast.editPathAction'),
           run: () => {
             setToast(null);
             openEmbeddedSweepPathEditor(built.sweepNodeIndex);
@@ -4283,7 +4316,7 @@ export function useStudioSessionController() {
       const currentDoc = docNow.current;
       const res = updateOpenPathSweepSection(currentDoc, sweepIndex, patch);
       if (!res.ok) {
-        setToast({ title: 'Cannot update sweep properties', hint: res.reason, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotUpdateSweepProps'), hint: res.reason, detail: '' });
         return false;
       }
       const evalRev = revision.current++;
@@ -4309,7 +4342,7 @@ export function useStudioSessionController() {
           const carried = carrySelection(sel, prevBodies, reply.bodies);
           return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
         });
-        setToast({ title: 'Sweep properties updated', hint: '', detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sweepPropsUpdated'), hint: '', detail: '' });
       });
       return true;
     },
@@ -4321,15 +4354,16 @@ export function useStudioSessionController() {
       if (!canChangeDocument()) return false;
       const res = detachSweepToEmbeddedPath(docNow.current, sweepIndex);
       if (!res.ok) {
-        setToast({ title: 'Cannot detach sweep path', hint: res.reason, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotDetachSweepPath'), hint: res.reason, detail: '' });
         return false;
       }
       const wasEditingSweep = editNodeNow.current === sweepIndex;
       if (!commit(res.nextDoc, true, false, true)) return false;
       if (wasEditingSweep) setEditNode(sweepIndex);
+      const locale = loadStudioLocale();
       setToast({
-        title: 'Detached into independent path',
-        hint: 'This Sweep now owns its path directly without affecting the original sketch.',
+        title: studioT(locale, 'sessionToast.detachedSweepPathTitle'),
+        hint: studioT(locale, 'sessionToast.detachedSweepPathHint'),
         detail: '',
       });
       return true;
@@ -4377,21 +4411,27 @@ export function useStudioSessionController() {
     }
     const launched = startRef.current(pending.cmd, pending.initial);
     if (pending.empty) {
+      const locale = loadStudioLocale();
       setToast({
-        title: 'Empty sketch discarded',
-        hint: launched ? `${pending.cmd.label} started.` : `${pending.cmd.label} was not started without a profile or face.`,
+        title: studioT(locale, 'sessionToast.emptySketchDiscardedTitle'),
+        hint: studioT(locale, launched ? 'sessionToast.cmdStartedHint' : 'sessionToast.cmdNotStartedNoProfileHint', { label: pending.cmd.label }),
         detail: '',
       });
       return;
     }
     if (pending.sketchIndex !== undefined) {
       const idx = pending.sketchIndex;
+      const locale = loadStudioLocale();
       setToast({
-        title: launched ? `Sketch ${idx + 1} auto-finished · ${pending.cmd.label}` : `Sketch ${idx + 1} auto-finished`,
-        hint: launched ? 'Jump straight back to edit the sketch anytime.' : `${pending.cmd.label} needs an additional section or selection.`,
+        title: launched
+          ? studioT(locale, 'sessionToast.sketchAutoFinishedWithCmd', { index: idx + 1, label: pending.cmd.label })
+          : studioT(locale, 'sessionToast.sketchAutoFinished', { index: idx + 1 }),
+        hint: launched
+          ? studioT(locale, 'sessionToast.sketchAutoFinishedHint')
+          : studioT(locale, 'sessionToast.sketchNeedsMoreHint', { label: pending.cmd.label }),
         detail: '',
         action: {
-          label: 'Edit Sketch',
+          label: studioT(locale, 'sessionToast.editSketchAction'),
           run: () => {
             setToast(null);
             cancel();
@@ -4449,7 +4489,7 @@ export function useStudioSessionController() {
     if (!current || current.cmd !== owner.cmd || current.ctx !== owner.ctx || current.cmd.id !== 'hole' || !canChangeDocument()) return;
     const res = loadStarterCatalogKind(docNow.current, 'fastener-sizes');
     if ('error' in res) {
-      setToast({ title: 'Could not load starter rows', hint: res.error, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sessionToast.starterRowsFailed'), hint: res.error, detail: '' });
       return;
     }
     commandApply.clearApply();
@@ -4564,21 +4604,23 @@ export function useStudioSessionController() {
   const copyQuickFitShareLink = useCallback((): boolean => {
     const shareUrl = buildQuickFitShareUrl(window.location.href, quickFitPreset, docNow.current.parameters);
     if (!shareUrl) {
+      const locale = loadStudioLocale();
       setToast({
-        title: 'Share link unavailable',
-        hint: 'Preset links only. Export .bcad or STEP to share this part.',
+        title: studioT(locale, 'sessionToast.shareUnavailableTitle'),
+        hint: studioT(locale, 'sessionToast.shareUnavailableHint'),
         detail: '',
       });
       return false;
     }
     if (navigator.clipboard?.writeText) {
       void navigator.clipboard.writeText(shareUrl).then(() => {
-        setToast({ title: 'Share link copied', hint: 'Quick-Fit URL copied to clipboard.', detail: '' });
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'sessionToast.shareCopiedTitle'), hint: studioT(locale, 'sessionToast.shareCopiedHint'), detail: '' });
       }).catch(() => {
-        setToast({ title: 'Quick-Fit URL', hint: shareUrl, detail: '' });
+        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.quickFitUrlTitle'), hint: shareUrl, detail: '' });
       });
     } else {
-      setToast({ title: 'Quick-Fit URL', hint: shareUrl, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sessionToast.quickFitUrlTitle'), hint: shareUrl, detail: '' });
     }
     return true;
   }, [docNow, quickFitPreset, setToast]);
@@ -4677,9 +4719,16 @@ export function useStudioSessionController() {
         truncated ? `${truncated} object ID${truncated === 1 ? '' : 's'} truncated to 8-character IGES directory labels.` : null,
         `Unsupported / omitted: ${report.unsupported.join(', ')}, feature history and B-rep solids.`,
       ];
-      setToast({ title: `IGES written: ${report.objects.length} entit${report.objects.length === 1 ? 'y' : 'ies'}`, hint: hints.filter(Boolean).join(' '), detail: '' });
+      const locale = loadStudioLocale();
+      setToast({
+        title: report.objects.length === 1
+          ? studioT(locale, 'sessionToast.igesWrittenOne')
+          : studioT(locale, 'sessionToast.igesWrittenMany', { count: report.objects.length }),
+        hint: hints.filter(Boolean).join(' '),
+        detail: '',
+      });
     }
-    catch (e) { setToast({ title: 'Could not write IGES', hint: e instanceof Error ? e.message : String(e), detail: '' }); }
+    catch (e) { setToast({ title: studioT(loadStudioLocale(), 'sessionToast.igesFailedTitle'), hint: e instanceof Error ? e.message : String(e), detail: '' }); }
   };
   const routeAvailable = !!doc.routeBundles?.length || (doc.direct?.objects.filter(object => {
     try { return !!D && D.geometryOf(doc.direct!, object).kind === 'curve'; } catch { return false; }

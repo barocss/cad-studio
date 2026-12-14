@@ -698,7 +698,7 @@ export function SketchToolDock({
           data-sketch-dock-tool="select"
           data-canvas-vn-tool={activeCanvasMode === 'scale' ? 'scale' : 'select'}
           aria-pressed={activeSlot === 'select'}
-          title="Select, drag vertices, double-click vertex for Smooth ↔ Sharp, ⌘+Click curve to split (V) · Scale (K)"
+          title={t('sketch.dock.selectTip')}
           onClick={() => {
             setOpenFlyout(null);
             onSelectSketchTool('select');
@@ -725,7 +725,7 @@ export function SketchToolDock({
           data-sketch-dock-tool="pen"
           data-canvas-vn-tool={activeCanvasMode === 'pencil' ? 'pencil' : 'pen'}
           aria-pressed={activeSlot === 'pen'}
-          title="Pen tool (P): click for corners, click+drag for Cubic Bézier handles · Freehand Pencil (⇧P)"
+          title={t('sketch.dock.penTip')}
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
@@ -752,7 +752,7 @@ export function SketchToolDock({
             data-sketch-dock-tool="shapes"
             aria-pressed={activeSlot === 'shapes'}
             aria-expanded={openFlyout === 'shapes'}
-            title="Exact parametric shapes: Rectangle (R), Circle (O), Arc (A), Slot, Polygon, Text & Trace Image"
+            title={t('sketch.dock.shapesTip')}
             onClick={() => setOpenFlyout(cur => (cur === 'shapes' ? null : 'shapes'))}
           >
             {activeShapeLabel} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
@@ -834,7 +834,7 @@ export function SketchToolDock({
           data-sketch-dock-tool="bend"
           data-canvas-vn-tool="bend"
           aria-pressed={activeSlot === 'bend'}
-          title="Bend any edge into an exact Circular Arc (⌘+Drag) or Cubic Bézier (⌥+⌘+Drag)"
+          title={t('sketch.dock.bendTip')}
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
@@ -852,7 +852,7 @@ export function SketchToolDock({
           data-sketch-dock-tool="paint-bucket"
           data-canvas-vn-tool="paint-bucket"
           aria-pressed={activeSlot === 'paint-bucket'}
-          title="Toggle enclosed cells between Active Solid Profile & Hole / Excluded; Shift+Click merges regions (B)"
+          title={t('sketch.dock.bucketTip')}
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
@@ -869,7 +869,7 @@ export function SketchToolDock({
           className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
           data-sketch-dock-tool="dimension"
           aria-pressed={activeSlot === 'dimension'}
-          title="Click any segment for inline numeric or formula (=Width/2) driving dimension (D)"
+          title={t('sketch.dock.dimTip')}
           onClick={() => {
             setOpenFlyout(null);
             onChangeCanvasMode(null);
@@ -889,7 +889,7 @@ export function SketchToolDock({
             data-sketch-dock-tool="modify"
             aria-pressed={activeSlot === 'modify'}
             aria-expanded={openFlyout === 'modify'}
-            title="Trim (T), Extend, Split, Fillet/Corner (F), Offset, Mirror, Join (⌘J), Scale (K), Construction (X)"
+            title={t('sketch.dock.modifyTip')}
             onClick={() => setOpenFlyout(cur => (cur === 'modify' ? null : 'modify'))}
           >
             {modifyDockLabel} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
@@ -1031,7 +1031,7 @@ export function SketchToolDock({
           variant="ghost"
           className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
           data-sketch-trace-image-btn="true"
-          title="Place a reference tracing photo (PNG / JPG / WebP / SVG) on the active sketch plane, or press ⌘V"
+          title={t('sketch.dock.traceTip')}
           onClick={onTriggerTraceImage}
         >
           {t('sketch.dock.trace')}
@@ -1046,7 +1046,7 @@ export function SketchToolDock({
           data-sketch-symmetry-toggle="true"
           data-symmetry-axis={symmetryAxis}
           aria-pressed={symmetryAxis !== 'off'}
-          title="Live mirror symmetry for Pen tracing: Off → Mirror Y (Left/Right) → Mirror X (Top/Bottom)"
+          title={t('sketch.dock.symTip')}
           onClick={() => onChangeSymmetryAxis(nextSymmetryAxis(symmetryAxis))}
         >
           {t('sketch.dock.sym')} {symmetryAxis === 'off' ? t('sketch.dock.off') : symmetryAxis.toUpperCase()}
@@ -1097,7 +1097,7 @@ export function SketchToolDock({
           variant={snapStep > 0 ? 'secondary' : 'ghost'}
           className="h-[32px] rounded-lg px-1.5 font-mono text-[12.5px]"
           data-sketch-dock-snap="true"
-          title="Cycle sketch grid snap step"
+          title={t('sketch.dock.snapTip')}
           onClick={onCycleSnapStep}
         >
           {t('sketch.dock.snap')} {snapStep > 0 ? `${snapStep}mm` : t('sketch.dock.off')}
@@ -1111,7 +1111,7 @@ export function SketchToolDock({
             variant="secondary"
             className="h-[32px] rounded-lg px-1.5 text-[12.5px] font-medium"
             data-canvas-vn-flatten="true"
-            title="Flatten overlapping closed profiles into clean Vector Network contours"
+            title={t('sketch.dock.flattenTip')}
             onClick={onFlatten}
           >
             {t('sketch.dock.flatten')}

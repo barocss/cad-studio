@@ -351,8 +351,8 @@ export function SketchTextSection({
             variant="secondary"
             size="xs"
             aria-label="Explode text"
-            data-tip="Explode text"
-            data-tip-desc="Convert sketch text into editable closed curves (lines, arcs, and cubic splines)"
+            data-tip={t('sketch.outline.explodeTextTip')}
+            data-tip-desc={t('sketch.outline.explodeTextShortDesc')}
             onClick={onExplodeText}
           >
             {t('sketch.text.explode')}

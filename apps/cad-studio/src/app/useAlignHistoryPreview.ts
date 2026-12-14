@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
 import { failedFeatureText, type FeatureFailure } from './failedFeature';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type Scope = { doc: StudioDoc; index: number | null; enabled: boolean; workerSession: number };
 type Preview = { kind: 'pending' } | { kind: 'ready'; bodies: BodyResult[] } | { kind: 'error'; error: FeatureFailure };
@@ -32,12 +33,16 @@ export function useAlignHistoryPreview({ doc, index, enabled, workerSession }: S
         if (reply.ok) {
           setState({ scope: owner, result: { kind: 'ready', bodies: reply.bodies } });
         } else {
+          const locale = loadStudioLocale();
           const failedFeature = failedFeatureText(reply.error.feature, candidate.nodes, doc.nodes);
           const error = reply.error.title === 'The kernel could not build this'
-            ? { ...reply.error, hint: 'Change the Align settings or reset this edit.' } : reply.error;
+            ? { ...reply.error, hint: studioT(locale, 'alignPreview.failedHint') } : reply.error;
           refuse({ ...error, failedFeature });
         }
-      }, () => refuse({ title: 'Align preview could not finish', hint: 'Change the Align settings or reset this edit.', detail: '' }));
+      }, () => {
+        const locale = loadStudioLocale();
+        refuse({ title: studioT(locale, 'alignPreview.failedTitle'), hint: studioT(locale, 'alignPreview.failedHint'), detail: '' });
+      });
     }, 150);
     return () => {
       current = false;

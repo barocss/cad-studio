@@ -396,17 +396,19 @@ function SplitToolButton({
 }
 
 function InspectButtons({ bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, variantsOpen, setVariantsOpen, showDev }: ModelToolsProps['panels'] & { showDev: boolean }) {
+  const t = useStudioT();
   return <>
-    <ToolIconButton state={bomOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="BOM" data-tip="Bill of materials" data-tip-desc="Parts and purchase list"
+    <ToolIconButton state={bomOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="BOM" data-tip={t('ribbon.bomTip')} data-tip-desc={t('ribbon.bomDesc')}
       onClick={() => setBomOpen(v => !v)}><Icon name="cad-bom" small /><span>BOM</span></ToolIconButton>
-    {showDev && <ToolIconButton state={rebuildOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Rebuild" data-tip="Rebuild" data-tip-desc="Rebuild timings and kernel calls"
-      onClick={() => { setBomOpen(false); setRebuildOpen(v => !v); }}><Icon name="cad-rebuild" small /><span>Rebuild</span></ToolIconButton>}
-    <ToolIconButton state={variantsOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Variants" data-tip="Variants" data-tip-desc="Assembly variants"
-      onClick={() => setVariantsOpen(v => !v)}><Icon name="tune" small /><span>Variants</span></ToolIconButton>
+    {showDev && <ToolIconButton state={rebuildOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Rebuild" data-tip={t('ribbon.rebuildTip')} data-tip-desc={t('ribbon.rebuildDesc')}
+      onClick={() => { setBomOpen(false); setRebuildOpen(v => !v); }}><Icon name="cad-rebuild" small /><span>{t('ribbon.rebuildTip')}</span></ToolIconButton>}
+    <ToolIconButton state={variantsOpen ? 'on' : 'idle'} className="model-command justify-start px-1.5" aria-label="Variants" data-tip={t('ribbon.variantsTip')} data-tip-desc={t('ribbon.variantsDesc')}
+      onClick={() => setVariantsOpen(v => !v)}><Icon name="tune" small /><span>{t('ribbon.variantsTip')}</span></ToolIconButton>
   </>;
 }
 
 function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'variantsLauncher'>) {
+  const t = useStudioT();
   if (!variantsLauncher?.visible) return null;
   return (
     <ToolIconButton
@@ -414,13 +416,13 @@ function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'varia
       className="model-group-trigger ribbon-variants-btn"
       aria-label="Explore design variants"
       aria-pressed={variantsLauncher.open}
-      data-tip="Variants"
+      data-tip={t('ribbon.variantsTip')}
       data-tip-key="⌥V"
-      data-tip-desc="Explore parametric design variants side by side"
+      data-tip-desc={t('ribbon.variantsExploreDesc')}
       onClick={variantsLauncher.onOpen}
     >
       <Icon name="hub" small />
-      <span>Variants</span>
+      <span>{t('ribbon.variantsTip')}</span>
       <Kbd>⌥V</Kbd>
     </ToolIconButton>
   );
@@ -437,6 +439,7 @@ function WorkspaceCommandScrollStrip({
   readonly label: string;
   readonly children: ReactNode;
 }) {
+  const t = useStudioT();
   const rowRef = useRef<HTMLDivElement>(null);
   const [scrollState, setScrollState] = useState<{ readonly canLeft: boolean; readonly canRight: boolean }>(INITIAL_RIBBON_SCROLL_STATE);
   const syncScroll = useCallback(() => {
@@ -474,7 +477,7 @@ function WorkspaceCommandScrollStrip({
           size="xs"
           className="ribbon-scroll-btn ribbon-scroll-left h-full rounded-none"
           aria-label={`Scroll ${label.toLowerCase()} left`}
-          data-tip="Scroll tools left"
+          data-tip={t('ribbon.scrollLeftTip')}
           onClick={() => scrollByStep(-RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_left" small />
@@ -502,7 +505,7 @@ function WorkspaceCommandScrollStrip({
           size="xs"
           className="ribbon-scroll-btn ribbon-scroll-right h-full rounded-none"
           aria-label={`Scroll ${label.toLowerCase()} right`}
-          data-tip="Scroll tools right"
+          data-tip={t('ribbon.scrollRightTip')}
           onClick={() => scrollByStep(RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_right" small />
@@ -513,6 +516,7 @@ function WorkspaceCommandScrollStrip({
 }
 
 function SimulateCommandRail({ command, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'openPalette' | 'variantsLauncher'>) {
+  const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
   const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
   const railCommands = SIMULATE_RAIL_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
@@ -533,11 +537,11 @@ function SimulateCommandRail({ command, openPalette, variantsLauncher }: Pick<Mo
             className="model-group-trigger justify-between px-1.5"
             onClick={openPalette}
             aria-label="Command palette"
-            data-tip="Command palette"
+            data-tip={t('ribbon.paletteTip')}
             data-tip-key="⇧⌘K"
-            data-tip-desc="Search and run any modeling, assembly, or inspection command"
+            data-tip-desc={t('ribbon.paletteDesc')}
           >
-            <span>All tools</span><Kbd>⇧⌘K</Kbd>
+            <span>{t('ribbon.allTools')}</span><Kbd>⇧⌘K</Kbd>
           </ToolIconButton>
         )}
       </div>
@@ -546,6 +550,7 @@ function SimulateCommandRail({ command, openPalette, variantsLauncher }: Pick<Mo
 }
 
 function AssembleCommandRail({ command, panels, assembleActions, domainPacks, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'panels' | 'assembleActions' | 'domainPacks' | 'openPalette' | 'variantsLauncher'>) {
+  const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
   const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
   const railCommands = ASSEMBLE_RAIL_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
@@ -564,8 +569,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
               state={assembleActions.stepsActive ? 'on' : 'idle'}
               className="model-command justify-start"
               aria-label="Assembly steps"
-              data-tip="Assembly steps"
-              data-tip-desc="Build step-by-step assembly instructions, explode trails, and playback"
+              data-tip={t('ribbon.stepsTip')}
+              data-tip-desc={t('ribbon.stepsDesc')}
               onClick={assembleActions.openSteps}
             >
               <Icon name="list" small /><span>Steps</span>
@@ -574,8 +579,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
               state={assembleActions.clearanceActive ? 'on' : 'idle'}
               className="model-command justify-start"
               aria-label="Clearance preview"
-              data-tip="Clearance"
-              data-tip-desc="Inspect touching surfaces, near clearances, and overlaps between bodies"
+              data-tip={t('ribbon.clearanceTip')}
+              data-tip-desc={t('ribbon.clearanceDesc')}
               onClick={assembleActions.toggleClearance}
             >
               <Icon name="straighten" small /><span>Clearance</span>
@@ -586,8 +591,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
           state={panels.bomOpen ? 'on' : 'idle'}
           className="model-command justify-start"
           aria-label="Bill of materials"
-          data-tip="Bill of materials"
-          data-tip-desc="Inspect part quantities, mass rollup, and export purchase CSV"
+          data-tip={t('ribbon.bomTip')}
+          data-tip-desc={t('ribbon.bomFullDesc')}
           onClick={() => panels.setBomOpen(v => !v)}
         >
           <Icon name="cad-bom" small /><span>BOM</span>
@@ -597,8 +602,8 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             state={jointsActive && !panels.bomOpen ? 'on' : 'idle'}
             className="model-command justify-start"
             aria-label="Joints and kinematics"
-            data-tip="Joints & Kinematics"
-            data-tip-desc="Toggle assembly joints, URDF/MJCF tree, and kinematics inspector"
+            data-tip={t('ribbon.jointsTip')}
+            data-tip-desc={t('ribbon.jointsDesc')}
             onClick={() => {
               if (panels.bomOpen) {
                 panels.setBomOpen(false);
@@ -620,11 +625,11 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             className="model-group-trigger justify-between px-1.5"
             onClick={openPalette}
             aria-label="Command palette"
-            data-tip="Command palette"
+            data-tip={t('ribbon.paletteTip')}
             data-tip-key="⇧⌘K"
-            data-tip-desc="Search and run any modeling, assembly, or inspection command"
+            data-tip-desc={t('ribbon.paletteDesc')}
           >
-            <span>All tools</span><Kbd>⇧⌘K</Kbd>
+            <span>{t('ribbon.allTools')}</span><Kbd>⇧⌘K</Kbd>
           </ToolIconButton>
         )}
       </div>
@@ -633,6 +638,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
 }
 
 function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick<ModelToolsProps, 'command' | 'openPalette' | 'variantsLauncher'>) {
+  const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
   const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
   const railCommands = MANUFACTURE_RAIL_CMD_IDS.map(findCmd).filter((c): c is Command => !!c);
@@ -653,11 +659,11 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
             className="model-group-trigger justify-between px-1.5"
             onClick={openPalette}
             aria-label="Command palette"
-            data-tip="Command palette"
+            data-tip={t('ribbon.paletteTip')}
             data-tip-key="⇧⌘K"
-            data-tip-desc="Search and run any modeling, assembly, or inspection command"
+            data-tip-desc={t('ribbon.paletteDesc')}
           >
-            <span>All tools</span><Kbd>⇧⌘K</Kbd>
+            <span>{t('ribbon.allTools')}</span><Kbd>⇧⌘K</Kbd>
           </ToolIconButton>
         )}
       </div>
@@ -938,8 +944,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
       <div
         className={'ribbon-selection-chip' + (selectionContext.active ? ' active' : '')}
         data-selection-active={selectionContext.active ? '1' : '0'}
-        data-tip="Selection context"
-        data-tip-desc="Dimmed tools show the prerequisite badge they need (Sk, Face, Edge, 2+B, Lib) and unlock automatically when selected."
+        data-tip={t('ribbon.selCtxTip')}
+        data-tip-desc={t('ribbon.selCtxDesc')}
       >
         <span className="ribbon-selection-dot" aria-hidden="true" />
         <span>{selectionContext.label}</span>
@@ -971,7 +977,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
           type="button"
           className="ribbon-scroll-btn ribbon-scroll-left"
           aria-label="Scroll ribbon left"
-          data-tip="Scroll tools left"
+          data-tip={t('ribbon.scrollLeftTip')}
           onClick={() => scrollRibbonBy(-RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_left" small />
@@ -1045,7 +1051,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                   data-ribbon-carve="true"
                   aria-label={t('cmd.carve')}
                   aria-pressed={carveAction.active}
-                  data-tip="Carve"
+                  data-tip={t('cmd.carve')}
                   data-tip-desc={t('tooltip.carve')}
                   onClick={carveAction.onOpen}
                 >
@@ -1059,8 +1065,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                   className="model-group-trigger ribbon-tile ribbon-menu-tile"
                   aria-expanded={openMenu === 'primitives'}
                   aria-label="Primitives"
-                  data-tip="Primitives"
-                  data-tip-desc="Box, Cylinder, Sphere, Cone, Torus, Tube, Wedge, Prism, Text"
+                  data-tip={t('ribbon.primitivesTip')}
+                  data-tip-desc={t('ribbon.primitivesDesc')}
                   onClick={() => toggleMenu('primitives')}
                 >
                   <Icon name="cad-box" />
@@ -1072,7 +1078,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                   className="rail-sublist ribbon-dropdown ribbon-dropdown-grid"
                   ariaLabel="Primitives menu"
                 >
-                  <div className="ribbon-menu-section">Primitives &amp; Shapes</div>
+                  <div className="ribbon-menu-section">{t('ribbon.primitivesSection')}</div>
                   <div className="ribbon-menu-grid">
                     <CommandButtons list={SOLID_PRIMITIVE_CMDS} {...commandStates(SOLID_PRIMITIVE_CMDS, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
                   </div>
@@ -1201,8 +1207,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 className="model-group-trigger ribbon-tile ribbon-menu-tile"
                 aria-expanded={openMenu === 'pattern'}
                 aria-label="Pattern tools"
-                data-tip="Pattern & Mirror"
-                data-tip-desc="Mirror, Linear, Circular, Curve, and Fill patterns"
+                data-tip={t('ribbon.patternTip')}
+                data-tip-desc={t('ribbon.patternDesc')}
                 onClick={() => toggleMenu('pattern')}
               >
                 <Icon name="cad-pattern-linear" />
@@ -1214,7 +1220,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 className="rail-sublist ribbon-dropdown"
                 ariaLabel="Pattern tools menu"
               >
-                <div className="ribbon-menu-section">Pattern &amp; Mirror</div>
+                <div className="ribbon-menu-section">{t('ribbon.patternTip')}</div>
                 <CommandButtons list={patternCmds} {...commandStates(patternCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
               </RibbonFlyoutPortal>
             </div>
@@ -1225,12 +1231,12 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               className={'model-group-trigger ribbon-tile ribbon-menu-tile' + (unlockedIds.has(BOOLEAN_COMMANDS[0].id) ? ' ribbon-tile-unlocked' : '')}
               aria-expanded={booleanOpen}
               aria-label="Boolean"
-              data-tip="Boolean"
-              data-tip-desc="Union, Subtract, Intersect, Boundary fill, Assembly cut"
+              data-tip={t('ribbon.booleanTip')}
+              data-tip-desc={t('ribbon.booleanDesc')}
               data-tip-off={booleanPrereq ? booleanPrereq.reason : ''}
               data-tip-prereq={booleanPrereq ? booleanPrereq.pill : undefined}
               data-tip-ready={booleanAvail.ok ? '1' : undefined}
-              data-tip-cta={booleanPrereq ? 'Add or select 2+ bodies to combine' : undefined}
+              data-tip-cta={booleanPrereq ? t('ribbon.booleanCta') : undefined}
               onClick={() => toggleMenu('boolean')}
             >
               <Icon name="cad-union" />
@@ -1243,7 +1249,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               className="rail-sublist ribbon-dropdown"
               ariaLabel="Boolean operations"
             >
-              <div className="ribbon-menu-section">Combine Bodies</div>
+              <div className="ribbon-menu-section">{t('ribbon.combineSection')}</div>
               <CommandButtons list={booleanAllCmds} {...commandStates(booleanAllCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
             </RibbonFlyoutPortal>
           </div>
@@ -1273,8 +1279,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               state={isPlaneActive || openMenu === 'construct' ? 'on' : 'idle'}
               aria-expanded={openMenu === 'construct'}
               aria-label="Construction plane"
-              data-tip="Construct"
-              data-tip-desc="Offset, Along Path, Tangent, Angle, 3-Point, Midplane, Points, Axes & Reference Canvas"
+              data-tip={t('ribbon.constructTip')}
+              data-tip-desc={t('ribbon.constructDesc')}
               onClick={() => toggleMenu('construct')}
             >
               <Icon name="cad-sketch" />
@@ -1287,24 +1293,24 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               className="rail-sublist ribbon-dropdown"
               ariaLabel="Construction planes"
             >
-              <div className="ribbon-menu-section">Planes &amp; Datums</div>
+              <div className="ribbon-menu-section">{t('ribbon.planesSection')}</div>
               <CommandButtons list={CONSTRUCTION_PLANE_COMMANDS} {...commandStates(CONSTRUCTION_PLANE_COMMANDS, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
               {referenceCanvases && (
                 <>
-                  <div className="ribbon-menu-section">Reference</div>
+                  <div className="ribbon-menu-section">{t('ribbon.referenceSection')}</div>
                   <ToolIconButton
                     className="model-command justify-start px-1.5"
                     state={referenceCanvases.hasSelection ? 'on' : 'idle'}
                     aria-label="Reference Canvas"
-                    data-tip="Reference Canvas"
-                    data-tip-desc="Place a PNG, JPEG, or SVG image on a plane, calibrate scale, and trace into sketch"
+                    data-tip={t('ribbon.refCanvasTip')}
+                    data-tip-desc={t('ribbon.refCanvasDesc')}
                     onClick={() => {
                       setOpenMenu(null);
                       canvasInputRef.current?.click();
                     }}
                   >
                     <Icon name="image" small />
-                    <span className="tool-btn-label">Reference Canvas{referenceCanvases.count > 0 ? ` (${referenceCanvases.count})` : ''}</span>
+                    <span className="tool-btn-label">{t('ribbon.refCanvasTip')}{referenceCanvases.count > 0 ? ` (${referenceCanvases.count})` : ''}</span>
                   </ToolIconButton>
                 </>
               )}
@@ -1317,8 +1323,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               state={isInspectActive || openMenu === 'inspect' ? 'on' : 'idle'}
               aria-expanded={openMenu === 'inspect'}
               aria-label="Inspect tools"
-              data-tip="Inspect"
-              data-tip-desc="Measure, Interference, Fit class, Smart Selection, BOM"
+              data-tip={t('ribbon.inspectTip')}
+              data-tip-desc={t('ribbon.inspectDesc')}
               onClick={() => toggleMenu('inspect')}
             >
               <Icon name="straighten" />
@@ -1333,17 +1339,17 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
             >
               {inspectCmds.length > 0 && (
                 <>
-                  <div className="ribbon-menu-section">Measure &amp; Analyze</div>
+                  <div className="ribbon-menu-section">{t('ribbon.measureSection')}</div>
                   <CommandButtons list={inspectCmds} {...commandStates(inspectCmds, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
                 </>
               )}
               {surfaceAnalysis && (
                 <>
-                  <div className="ribbon-menu-section">Surface Analysis</div>
+                  <div className="ribbon-menu-section">{t('ribbon.surfaceAnalysisSection')}</div>
                   {([
-                    ['zebra', 'Zebra Stripes', 'Class-A reflection stripe continuity inspection'],
-                    ['curvature', 'Curvature Map', 'Mean, Gaussian, and principal curvature heatmap'],
-                    ['draft', 'Draft Angle', 'Mold pull-direction draft angle check'],
+                    ['zebra', t('ribbon.surfaceZebra'), t('ribbon.surfaceZebraDesc')],
+                    ['curvature', t('ribbon.surfaceCurvature'), t('ribbon.surfaceCurvatureDesc')],
+                    ['draft', t('ribbon.surfaceDraft'), t('ribbon.surfaceDraftDesc')],
                   ] as const).map(([mode, label, desc]) => (
                     <ToolIconButton
                       key={mode}
@@ -1364,7 +1370,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                   ))}
                 </>
               )}
-              <div className="ribbon-menu-section">Part Panels</div>
+              <div className="ribbon-menu-section">{t('ribbon.partPanelsSection')}</div>
               <InspectButtons
                 bomOpen={panels.bomOpen}
                 setBomOpen={v => { setOpenMenu(null); panels.setBomOpen(v); }}
@@ -1385,7 +1391,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
           type="button"
           className="ribbon-scroll-btn ribbon-scroll-right"
           aria-label="Scroll ribbon right"
-          data-tip="Scroll tools right"
+          data-tip={t('ribbon.scrollRightTip')}
           onClick={() => scrollRibbonBy(RIBBON_SCROLL_STEP_PX)}
         >
           <Icon name="chevron_right" small />
@@ -1407,6 +1413,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
 export const ModelTools = memo(function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
+  const translate = useStudioT();
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);
   const curvesAnchorRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -1499,8 +1506,8 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                   aria-label="More curves"
                   aria-expanded={curvesMenuOpen}
                   data-sketch-curves-flyout="true"
-                  data-tip="More curves"
-                  data-tip-desc="Ellipse, Spline, Bézier, Equation curve, Text & Band"
+                  data-tip={translate('ribbon.moreCurvesTip')}
+                  data-tip-desc={translate('ribbon.moreCurvesDesc')}
                   onClick={() => setCurvesMenuOpen(o => !o)}
                 >
                   <Icon name={toolById.get(activeCurveTool ?? 'spline')?.icon ?? 'gesture'} />
@@ -1515,7 +1522,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                   className="rail-sublist ribbon-dropdown"
                   ariaLabel="Sketch curve tools"
                 >
-                  <div className="ribbon-menu-section">Advanced Curves</div>
+                  <div className="ribbon-menu-section">{translate('ribbon.advancedCurvesSection')}</div>
                   {flyoutTools.map(toolId => {
                     const t = toolById.get(toolId);
                     if (!t) return null;
@@ -1549,11 +1556,11 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                 <ToolIconButton
                   className="sketch-ribbon-tile"
                   state={sketch.construct ? 'on' : 'idle'}
-                  data-tip="Construction"
+                  data-tip={translate('ribbon.constructionTip')}
                   data-tip-focus
                   aria-pressed={!!sketch.construct}
                   data-tip-key={getShortcutLabel('sketch.toggleConstruction', activeKeymap) ?? 'X'}
-                  data-tip-desc="Draw references: dashed shapes to snap to, not part of the profile"
+                  data-tip-desc={translate('ribbon.constructionDesc')}
                   aria-label="Construction"
                   onClick={() => (onToggleConstruction ? onToggleConstruction() : setSketch(s => s && { ...s, construct: !s.construct }))}
                 >
@@ -1564,21 +1571,21 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
                   <ToolIconButton
                     className="sketch-ribbon-tile"
                     state={sketch.hideConstruction ? 'on' : 'idle'}
-                    data-tip={sketch.hideConstruction ? 'Show construction' : 'Hide construction'}
-                    data-tip-desc="Hidden reference shapes stay with the sketch. They are excluded from snapping and Trim."
+                    data-tip={sketch.hideConstruction ? translate('ribbon.showConstruction') : translate('ribbon.hideConstruction')}
+                    data-tip-desc={translate('ribbon.hideConstructionDesc')}
                     aria-label={sketch.hideConstruction ? 'Show construction' : 'Hide construction'}
                     aria-pressed={!!sketch.hideConstruction}
-                    title={sketch.hideConstruction ? 'Show construction' : 'Hide construction'}
+                    title={sketch.hideConstruction ? translate('ribbon.showConstruction') : translate('ribbon.hideConstruction')}
                     onClick={() => setSketch(s => s && { ...s, hideConstruction: !s.hideConstruction })}
                   >
                     <Icon name={sketch.hideConstruction ? 'visibility_off' : 'visibility'} />
-                    <span className="tool-btn-label">{sketch.hideConstruction ? 'Show' : 'Hide'}</span>
+                    <span className="tool-btn-label">{sketch.hideConstruction ? translate('tree.row.show') : translate('tree.row.hide')}</span>
                   </ToolIconButton>
                 )}
                 <ToolIconButton
                   className="sketch-ribbon-tile"
-                  data-tip="Clear profile"
-                  data-tip-desc="Remove every shape drawn in this sketch"
+                  data-tip={translate('ribbon.clearProfileTip')}
+                  data-tip-desc={translate('ribbon.clearProfileDesc')}
                   aria-label="Clear profile"
                   onClick={clearSketchProfile}
                 >
@@ -1626,8 +1633,8 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
             <ToolIconButton
               key={cmd.id}
               className="sketch-ribbon-tile"
-              data-tip={`${cmd.label} (finishes sketch)`}
-              data-tip-desc="Auto-finish this sketch and start tool"
+              data-tip={translate('ribbon.finishSketchAndStart', { label: cmd.label })}
+              data-tip-desc={translate('ribbon.finishSketchAndStartDesc')}
               aria-label={cmd.label}
               onClick={() => command.startTool(cmd)}
             >

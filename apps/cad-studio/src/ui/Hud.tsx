@@ -240,7 +240,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const exprHintId = exprHint ? `hud-expr-hint-${field.key}` : undefined;
     let control: ReactNode;
     if (field.kind === 'choice') control = <NativeSelect className={FIELD} ref={ref} aria-label={field.label} data-key={field.key} data-kind="choice" value={String(value)} onChange={changeValue}
-      title={loftGuide ? 'Copies curve; source edits do not update Loft' : undefined}
+      title={loftGuide ? t('hud.loftGuideCopiesTip') : undefined}
       aria-invalid={guideError || shapeError ? true : undefined} aria-describedby={guideError ? guideErrorId : shapeError ? shapeErrorId : suggestionId}
       onKeyDown={independentOperation || (active.cmd.id === 'hole' && field.key === 'type') ? event => {
         if (independentOperation && (event.key === 'Enter' || event.key === ' ')) event.stopPropagation();
@@ -251,7 +251,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       </option>)}
     </NativeSelect>;
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={field.label} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
-    else if (field.kind === 'file') control = <span className="min-w-0"><Input className={FIELD} ref={ref} type="file" aria-label={field.label} data-key={field.key} accept={field.accept} disabled={!onFile} onChange={chooseFile} /><span className="muted small">{field.filename(value ?? '') ?? (active.upload === 'busy' ? 'Loading font…' : 'No file prepared')}</span></span>;
+    else if (field.kind === 'file') control = <span className="min-w-0"><Input className={FIELD} ref={ref} type="file" aria-label={field.label} data-key={field.key} accept={field.accept} disabled={!onFile} onChange={chooseFile} /><span className="muted small">{field.filename(value ?? '') ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}</span></span>;
     else {
       const docParams = mergedExtraParams ? { ...active.ctx.doc.parameters, ...mergedExtraParams } : active.ctx.doc.parameters;
       const paramNames = Object.keys(docParams);
@@ -321,7 +321,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             variant="ghost"
             size="xs"
             className="ml-0.5 h-5 shrink-0 px-1 font-mono text-[10px] text-primary hover:underline"
-            title={`Edit expression binding (${committedBinding})`}
+            title={t('hud.editExprBindingTip', { expr: committedBinding })}
             onClick={() => updateExprDraft(field.key, { text: committedBinding })}
           >
             ={committedBinding}
@@ -355,7 +355,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             })}
           </div>
         )}
-        {paramNames.length > 0 && <NativeSelect className="param-bind" aria-label={`${field.label} parameter`} data-tip="Use parameter" data-tip-desc="Fill or bind a parameter" value=""
+        {paramNames.length > 0 && <NativeSelect className="param-bind" aria-label={`${field.label} parameter`} data-tip={t('hud.useParameter')} data-tip-desc={t('hud.useParameterDesc')} value=""
           onChange={e => {
             const name = e.target.value;
             if (!name || !Object.hasOwn(docParams, name)) return;
@@ -373,7 +373,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {shapeError && <span className="col-span-2"><FeatureFailureNotice error={shapeError} id={shapeErrorId} /></span>}
       {collapseError && <span className="col-span-2"><FeatureFailureNotice error={collapseError} id={collapseId} /></span>}
       {guideError && <span className="hud-error col-span-2" id={guideErrorId} role="status">{guideError}</span>}
-      {suggestion && <span className="muted small col-span-2" id={suggestionId}>Suggested · {suggestion}</span>}
+      {suggestion && <span className="muted small col-span-2" id={suggestionId}>{t('hud.suggestedPrefix', { text: suggestion })}</span>}
     </label>;
   };
   const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length);
@@ -388,7 +388,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{active.fillet ? 'Fillet' : active.cmd.label}
         <span className="grow" /><span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span></div>
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
-        <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>Place</b><span>{active.placing ? 'Click ground or face to place' : 'Drag arrows to size'}</span></div></div>}
+        <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span>{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
       {active.cmd.steps && <div className="hud-steps">
         {active.cmd.steps(active.ctx, active.values).filter(step => {
           if (edgeScope && step.label === 'Edges') return false;
@@ -410,18 +410,18 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </div>;
         })}
       </div>}
-      {flangeFlatWarning && <div className="hud-error" role="status">No flat pattern for this Flange preview. The bend can still be applied. {flangeFlatWarning.reason}</div>}
+      {flangeFlatWarning && <div className="hud-error" role="status">{t('hud.flangeNoFlatWarning', { reason: flangeFlatWarning.reason })}</div>}
       {shapedSourceScope && (
-        <AuditDisclosure auditId="hud-fillet-scope-note" kind="scope" summary="Tangent scope unavailable">
-          <p className="cad-audit-item">This count describes the source selection, not the complete fillet scope. Exact tangent scope unavailable.</p>
+        <AuditDisclosure auditId="hud-fillet-scope-note" kind="scope" summary={t('hud.tangentScopeUnavailable')}>
+          <p className="cad-audit-item">{t('hud.tangentScopeNote')}</p>
         </AuditDisclosure>
       )}
       {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Original endpoint locations are unavailable for the current source.'}} />}
       {edgeScope && <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
-        <div className="field"><span>Picked native edges</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
+        <div className="field"><span>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
         {edgeScope.added
-          ? <div className="field"><span>Tangent edges added</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
-          : <p className="small muted">Exact tangent scope unavailable</p>}
+          ? <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
+          : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
 
       </div>}
       {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (() => {
@@ -472,11 +472,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
       {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
-        <div className="field"><span>Target</span><span>{view.extrudeResult.target}</span></div>
-        <div className="field"><span>Result</span><span>{view.extrudeResult.pieces}{view.extrudeResult.solid ? ' solid' : ''} piece{view.extrudeResult.pieces === 1 ? '' : 's'}</span></div>
+        <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{view.extrudeResult.target}</span></div>
+        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{view.extrudeResult.pieces}{view.extrudeResult.solid ? ' solid' : ''} piece{view.extrudeResult.pieces === 1 ? '' : 's'}</span></div>
       </div>}
       <div className="hud-fields">
-        {cutSource && <div className="field"><span>Cut source</span><span>{cutSource}</span></div>}
+        {cutSource && <div className="field"><span>{t('hud.cutSource')}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}
         {fields.map(renderField)}
         {((active.cmd.id === 'linear-pattern' && active.values.result !== 'separate' && active.values.distanceMode === 'span')
@@ -490,7 +490,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             <Button variant="secondary" size="xs" type="button"
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
               onClick={() => onLoadFastenerSizes(active)}>
-              Load sample fastener sizes
+              {t('hud.loadSampleFasteners')}
             </Button>
           </div>
         </div>
@@ -522,12 +522,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               onClick={() => placeOnFaceActions.spinBy(90)}>+90°</Button>
             <Button variant="ghost" size="xs" type="button" aria-pressed={active.values.flip === 'yes'}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-              onClick={() => placeOnFaceActions.toggleFlip()}>{active.values.flip === 'yes' ? 'Flipped' : 'Flip'}</Button>
+              onClick={() => placeOnFaceActions.toggleFlip()}>{active.values.flip === 'yes' ? t('hud.placeOnFaceFlipped') : t('hud.placeOnFaceFlip')}</Button>
             <Button variant="ghost" size="xs" type="button" aria-pressed={!!active.placing}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-              onClick={() => placeOnFaceActions.toggleTracking()}>{active.placing ? 'Dragging…' : 'Pick surface'}</Button>
+              onClick={() => placeOnFaceActions.toggleTracking()}>{active.placing ? t('hud.placeOnFaceDragging') : t('hud.placeOnFacePick')}</Button>
           </div>
-          <div className="small muted">R: +90° · F: Flip · C: Clamp · Alt+Scroll: Spin</div>
+          <div className="small muted">{t('hud.placeOnFaceShortcuts')}</div>
         </div>
       )}
       {selectionGuidance ? (

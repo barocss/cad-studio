@@ -1,4 +1,5 @@
 import { partialFlangeRadiusSourceHistoryEdit } from '@barocss/cad-model/app/partialFlangeRadiusSourceHistoryEdit';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { partialFlangeRadiusHistoryEdit } from '@barocss/cad-model/app/partialFlangeRadiusHistoryEdit';
 import { flangeReliefDimensionsHistoryEdit } from '@barocss/cad-model/app/flangeReliefDimensionsHistoryEdit';
 import { flangeWidthHistoryEdit } from '@barocss/cad-model/app/flangeWidthHistoryEdit';
@@ -73,7 +74,7 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
     bearingAssembly={{ root: doc, owner: 'base' }}
     readAlignTargets={doc.nodes[editNode]?.kind === 'align' ? editor.readAlignTargets : undefined}
     pendingLabel={inset.roundedPending ? 'Checking the rounded inset…' : doc.nodes[editNode]?.kind === 'fill-feature-pattern' ? 'Checking the fill cut pattern…' : 'Checking the path cut pattern…'}
-    onRefuse={m => setToast({ title: 'Cannot bind that value', hint: m, detail: '' })}
+    onRefuse={m => setToast({ title: studioT(loadStudioLocale(), 'toast.cannotBindValue'), hint: m, detail: '' })}
     onDetachInset={editNode === 2 && doc.nodes[1]?.kind === 'rounded-rectangle-inset' ? () => inset.detach() : undefined}
     insetSourceWidth={editNode === 2 && doc.nodes[1]?.kind === 'rounded-rectangle-inset' && doc.nodes[0]?.kind === 'sketch' ? roundedInsetSourceWidth(doc.nodes[0]) : undefined}
     insetRelinkProblem={inset.problem} onRelinkInset={inset.relink}
@@ -82,7 +83,11 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
       const n = doc.nodes[editNode], s = n?.kind === 'sketch' || n?.kind === 'driven-sketch' ? editNode : n && 'sketch' in n && typeof n.sketch === 'number' ? n.sketch : null;
       if (s === null || (doc.nodes[s]?.kind !== 'sketch' && doc.nodes[s]?.kind !== 'driven-sketch')) return undefined;
       return () => {
-        if (doc.nodes[s]?.kind === 'driven-sketch') { setToast({ title: 'Cannot edit sketch', hint: 'Unbind the line length before editing this sketch.', detail: '' }); return; }
+        if (doc.nodes[s]?.kind === 'driven-sketch') {
+          const locale = loadStudioLocale();
+          setToast({ title: studioT(locale, 'toast.cannotEditSketch'), hint: studioT(locale, 'toast.unbindLineLengthHint'), detail: '' });
+          return;
+        }
         editSketch(s);
       };
     })()} onReplaceAxis={replaceAxis}
@@ -126,7 +131,8 @@ export function HistoryFeatureEditor({ model, owner, commands, inset, editor, wo
     onPickEndFace={canEditSavedExtrudeEndFace(doc, editNode) ? () => {
       if (owner.document() !== doc || owner.evaluated() !== evaluated || owner.marker() !== null || owner.variant()
         || !fresh || busy || !canChangeDocument()) {
-        setToast({ title: 'End face not started', hint: 'Show the master at the latest History and wait for the model.', detail: '' });
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'toast.endFaceNotStarted'), hint: studioT(locale, 'toast.endFaceNotStartedHint'), detail: '' });
         return;
       }
       const cmd = editSavedExtrudeEndFaceCommand(commandDoc, editNode);

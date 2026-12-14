@@ -3,6 +3,7 @@ import { offsetsAt, type RenderCamera, type RenderSettings } from '@barocss/cad-
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import type { ViewportHandle } from './Viewport';
 import { downloadBytes } from '../ui/files';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { syncTurntableCamera, turntableDuration, type TurntableAppliedPose, type TurntableSyncState } from './turntableCamera';
 interface RenderPlaybackOptions {
   render: RenderSettings;
@@ -89,7 +90,7 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
       const FPS = 30, n = Math.ceil(seconds * FPS) + 1;
       const blob = await viewport.current.recordVideo(n, FPS, i => draw(Math.min(seconds, i / FPS)));
       downloadBytes(new Uint8Array(await blob.arrayBuffer()), name, 'video/webm');
-    } catch (e) { setToast({ title: 'Could not record a video', hint: e instanceof Error ? e.message : String(e), detail: '' }); }
+    } catch (e) { setToast({ title: studioT(loadStudioLocale(), 'render.recordFailedTitle'), hint: e instanceof Error ? e.message : String(e), detail: '' }); }
     finally { setVideoBusy(false); }
   };
   const exportRenderVideo = () => {
@@ -106,7 +107,10 @@ export function useRenderPlayback({ render, rendering, state, viewport, fileName
   const exportImage = async () => {
     const png = await viewport.current?.capture();
     if (png) downloadBytes(new Uint8Array(await png.arrayBuffer()), `${fileName}.png`, 'image/png');
-    else setToast({ title: 'Could not export an image', hint: 'Rendering needs a browser with WebGPU.', detail: '' });
+    else {
+      const locale = loadStudioLocale();
+      setToast({ title: studioT(locale, 'render.exportImageFailedTitle'), hint: studioT(locale, 'render.needsWebgpuHint'), detail: '' });
+    }
   };
 
   return { play, animatedAt, videoBusy, recordVideo, exportRenderVideo, exportImage };

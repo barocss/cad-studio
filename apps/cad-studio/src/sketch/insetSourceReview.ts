@@ -7,6 +7,7 @@ import { currentNativePlanePick } from '../app/midpointSketch';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';
 import type { useInsetRelink } from './useInsetRelink';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type Current<T> = { readonly current: T };
 
@@ -53,15 +54,16 @@ export function createInsetSourceReview({ model, owner, preview, changes }: Inse
 
   return { start(opener) {
     if (!target) return;
-    const refuse = (hint: string, detail = '') => changes.onNotice({ title: 'Inset source not replaced', hint, detail });
+    const locale = loadStudioLocale();
+    const refuse = (hint: string, detail = '') => changes.onNotice({ title: studioT(locale, 'insetRelink.notReplaced'), hint, detail });
     if (!owner.footprint.current.insetReady || owner.doc.current !== doc || !changes.canChangeDocument()) {
-      refuse('Return to the current part and wait for the model to finish.');
+      refuse(studioT(locale, 'insetRelink.waitModel'));
       return;
     }
     const { selection } = ctx, { faces, edges, bodies, sketches, vertices } = selection;
     const pick = faces.length === 1 && !edges.length && !bodies.length && !sketches?.length && !vertices?.length && !ctx.direct?.length
       ? currentNativePlanePick(ctx, faces[0], doc) : null;
-    if (!pick) { refuse('Select one visible native planar face from an earlier solid.'); return; }
+    if (!pick) { refuse(studioT(locale, 'insetRelink.pickPlanar')); return; }
     const open = owner.open.current, worker = owner.worker.current, work = owner.work.current;
     const current = () => owner.open.current === open && owner.worker.current === worker
       && owner.work.current.generation === work.generation && owner.work.current.scope === work.scope
@@ -83,7 +85,7 @@ export function createInsetSourceReview({ model, owner, preview, changes }: Inse
         read: () => preview.engine.previewInsetRelink(doc, index,
           { bodyKey: pick.bodyKey, faceId: pick.face.id, faceName: pick.face.name }, preview.nextRevision()),
         refuse: reply => {
-          if (reply.field === 'insetMM') refuse('The inset closes on this face. Select a wider planar face and retry.', reply.error);
+          if (reply.field === 'insetMM') refuse(studioT(loadStudioLocale(), 'insetRelink.closesOnFace'), reply.error);
           else refuse(reply.error);
         },
         returnFocus: () => requestAnimationFrame(() => {

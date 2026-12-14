@@ -1,6 +1,7 @@
 // The part's named parameters (H1 = 20 …), derived expressions, reverse "Used by" lookup,
 // expression-aware filter, optional batch Apply mode, and saved configurations.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { newParameterInput, type NewParameterInput } from './newParameterInput';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { expressionParameterNames } from '@barocss/cad-model/engine';
@@ -152,6 +153,7 @@ export function ParametersPanel({
   const [editingExpr, setEditingExpr] = useState<Record<string, boolean>>({});
   const [batchMode, setBatchMode] = useState(false);
   const [showSliders, setShowSliders] = useState(true);
+  const t = useStudioT();
   const [sliderDrafts, setSliderDrafts] = useState<Record<string, number>>({});
   const [lockedBounds, setLockedBounds] = useState<Record<string, ParameterSliderBounds>>({});
   const [initialSnapshot, setInitialSnapshot] = useState<Record<string, number>>(() => ({ ...params }));
@@ -981,7 +983,7 @@ export function ParametersPanel({
                   +{name}
                 </button>
               )}
-              <Button variant="ghost" size="xs" aria-label={`Delete ${name}`} data-tip="Delete" data-tip-desc="Its uses keep its value as a number" onClick={() => remove(name)}>
+              <Button variant="ghost" size="xs" aria-label={`Delete ${name}`} data-tip={t('params.deleteTip')} data-tip-desc={t('params.deleteDesc')} onClick={() => remove(name)}>
                 <Icon name="close" small />
               </Button>
               </div>
@@ -1141,7 +1143,7 @@ export function ParametersPanel({
                     {totalUses}×
                   </button>
                   {onDrivenChange && (
-                    <Button variant="ghost" size="xs" aria-label={`Delete ${entry.name}`} data-tip="Delete" data-tip-desc="Removes driven link; downstream uses keep its value" onClick={() => removeDriven(entry.name)}>
+                    <Button variant="ghost" size="xs" aria-label={`Delete ${entry.name}`} data-tip={t('params.deleteTip')} data-tip-desc={t('params.deleteDrivenDesc')} onClick={() => removeDriven(entry.name)}>
                       <Icon name="close" small />
                     </Button>
                   )}

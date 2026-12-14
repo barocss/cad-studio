@@ -7,6 +7,7 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { emptySel } from '../app/studioConstants';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 export interface ConstructionPlaneBrowserRowsProps {
@@ -54,6 +55,7 @@ export interface SkeletonBrowserRowsProps {
 
 /** One skeleton row of the Model tree. */
 export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, onDelete }: Omit<SkeletonBrowserRowsProps, 'items'> & { item: SkeletonBrowserRow }) {
+  const t = useStudioT();
   const active = selected?.includes(item.index) ? ' sel' : '';
   const hiddenClass = item.hidden ? ' hidden-obj' : '';
   return <div className={'ol-row' + active + hiddenClass}>
@@ -62,7 +64,7 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
       className="ol-eye"
       aria-label={item.hidden ? `Show ${item.name}` : `Hide ${item.name}`}
       aria-pressed={!!item.hidden}
-      data-tip={item.hidden ? 'Show' : 'Hide'}
+      data-tip={item.hidden ? t('tree.row.show') : t('tree.row.hide')}
       onClick={() => onToggleHidden(item.key)}
     >
       <Icon name={item.hidden ? 'visibility_off' : 'visibility'} small />
@@ -84,8 +86,8 @@ export function SkeletonRow({ item, selected, onPick, onToggleHidden, onEdit, on
         data-tree-delete="skeleton"
         data-skeleton-delete={item.index}
         aria-label={`Delete ${item.name}`}
-        data-tip={`Delete ${item.name}`}
-        title={`Delete ${item.name}`}
+        data-tip={t('tree.row.deleteItem', { name: item.name })}
+        title={t('tree.row.deleteItem', { name: item.name })}
         onClick={event => {
           event.stopPropagation();
           onDelete(item.index, event.currentTarget);
@@ -121,6 +123,7 @@ export function SketchRow({ index, selected, readers, onPick, onDelete }: {
   onPick(index: number, additive: boolean): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }) {
+  const t = useStudioT();
   const active = selected?.includes(index) ? ' sel' : '';
   const isReader = readers.has(index);
   const cls = active + (isReader ? ' param-reader-highlight' : '');
@@ -136,8 +139,8 @@ export function SketchRow({ index, selected, readers, onPick, onDelete }: {
         data-tree-delete="sketch"
         data-sketch-delete={index}
         aria-label={`Delete Sketch ${index + 1}`}
-        data-tip={`Delete Sketch ${index + 1}`}
-        title={`Delete Sketch ${index + 1}`}
+        data-tip={t('tree.row.deleteSketch', { index: index + 1 })}
+        title={t('tree.row.deleteSketch', { index: index + 1 })}
         onClick={event => {
           event.stopPropagation();
           onDelete(index, event.currentTarget);
@@ -171,6 +174,7 @@ export interface DirectBrowserRowsProps {
 
 /** One direct curve / surface row of the Model tree. */
 export function DirectRow({ doc, object, selected, actions }: DirectBrowserRowsProps & { object: DirectGeometry['objects'][number] }) {
+  const t = useStudioT();
   const direct = doc.direct!;
   const isSel = selected.includes(object.id);
   const cls = (isSel ? ' sel' : '') + (object.hidden ? ' hidden-obj' : '');
@@ -196,8 +200,8 @@ export function DirectRow({ doc, object, selected, actions }: DirectBrowserRowsP
       data-tree-delete="direct"
       data-direct-delete={object.id}
       aria-label={`Delete ${object.name}`}
-      data-tip={`Delete ${object.name}`}
-      title={`Delete ${object.name}`}
+      data-tip={t('tree.row.deleteItem', { name: object.name })}
+      title={t('tree.row.deleteItem', { name: object.name })}
       onClick={event => {
         event.stopPropagation();
         actions.commit(
