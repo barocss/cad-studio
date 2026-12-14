@@ -900,7 +900,26 @@ export async function loadAndRegisterStudioPlugin(
       if (hasOps) bridgeHandle.enforcer.assert('brep:write', 'plugin.register(operations)');
       if (hasCatalogs) bridgeHandle.enforcer.assert('catalog:read', 'plugin.register(catalogs)');
       if (hasDfm) bridgeHandle.enforcer.assert('dfm:evaluate', 'plugin.register(dfmRulePacks)');
-      const maybeDispose = candidate.register({ replace: true });
+
+      // Cleanly unregister ONLY the exact same pluginId on reload (never blindly pass replace: true
+      // which would allow remote/untrusted plugins to hijack core or third-party operations).
+      const candidateId = candidate.manifest?.id ?? entry.id;
+      if (CadPluginSdk.CadPluginRegistry.has(candidateId)) {
+        CadPluginSdk.CadPluginRegistry.unregister(candidateId);
+      }
+
+      if (hasOps) {
+        for (const op of candidate.operations) {
+          const existingOp = CadPluginSdk.PartOperationRegistry.get(op.kind);
+          if (existingOp && existingOp.domain !== candidateId) {
+            throw new Error(
+              `PLUGIN_OP_CONFLICT: Plugin "${candidateId}" cannot overwrite existing operation "${op.kind}" owned by "${existingOp.domain}".`,
+            );
+          }
+        }
+      }
+
+      const maybeDispose = candidate.register();
       if (typeof maybeDispose === 'function') pluginDispose = maybeDispose;
     } catch (err) {
       bridgeHandle.dispose();
