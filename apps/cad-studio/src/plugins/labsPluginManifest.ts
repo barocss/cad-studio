@@ -18,6 +18,11 @@ import {
   type LazyViewSpec,
 } from '@barocss/cad/plugin';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import {
+  KERNEL_QA_LAB_IDS,
+  KERNEL_QA_LAB_VIEWS_V3,
+  STUDIO_KERNEL_QA_LABS_PLUGIN_V3,
+} from '@barocss/studio-plugin-labs-kernel-qa';
 import type { VerificationLabId } from '../ui/verificationLabsSearchModel';
 
 export interface StudioLabViewComponentProps {
@@ -120,24 +125,7 @@ const CAE_SHOWCASE_LAB_IDS: readonly VerificationLabId[] = Object.freeze([
   'girders-cfs',
 ]);
 
-const KERNEL_QA_LAB_IDS: readonly VerificationLabId[] = Object.freeze([
-  'native-point-tangent',
-  'boolean-contact',
-  'nurbs-surface-join',
-  'direct-manipulation',
-  'exact-thicken',
-  'certified-predicates',
-  'non-manifold-boolean',
-  'kernel-throughput',
-  'profile-similarity',
-  'smooth-screw',
-  'step-named-ucs',
-  'step-healing',
-  'rigid-block',
-  'fit-coupon',
-  'hinge-cable',
-  'batch-fastener',
-]);
+const KERNEL_QA_LAB_ID_LIST: readonly VerificationLabId[] = KERNEL_QA_LAB_IDS;
 
 export const LABS_PLUGIN_PACK_MANIFESTS: readonly LabsPluginPackManifest[] = Object.freeze([
   Object.freeze({
@@ -169,12 +157,12 @@ export const LABS_PLUGIN_PACK_MANIFESTS: readonly LabsPluginPackManifest[] = Obj
   }),
   Object.freeze({
     id: 'barocss.studio.labs.kernel-qa' as const,
-    name: 'BaroCSS Dev Kernel QA Fixtures',
-    version: '0.5.10',
+    name: STUDIO_KERNEL_QA_LABS_PLUGIN_V3.name,
+    version: STUDIO_KERNEL_QA_LABS_PLUGIN_V3.version,
     tier: 'kernel-qa' as const,
     enabledByDefault: false,
-    description: '16 opt-in deterministic B-Rep kernel, NURBS, STEP healing, and qualification test fixtures.',
-    labIds: KERNEL_QA_LAB_IDS,
+    description: STUDIO_KERNEL_QA_LABS_PLUGIN_V3.description ?? '16 opt-in deterministic B-Rep kernel QA fixtures.',
+    labIds: KERNEL_QA_LAB_ID_LIST,
   }),
 ]);
 
@@ -394,63 +382,19 @@ export const STUDIO_LAB_VIEWS_V3: readonly LazyViewSpec[] = Object.freeze([
     import('../ui/AgentBenchmarkPanel').then(m => ({ default: m.AgentBenchmarkPanel })),
   ),
 
-  // Kernel & Geometry Qualification Labs (16)
-  labView('native-point-tangent', 'Native Point Tangent', 44, () =>
-    import('../ui/NativePointTangentPanel').then(m => ({ default: m.NativePointTangentPanel })),
-  ),
-  labView('boolean-contact', 'Boolean Contact', 45, () =>
-    import('../ui/BooleanContactPanel').then(m => ({ default: m.BooleanContactPanel })),
-  ),
-  labView('nurbs-surface-join', 'NURBS Surface Join', 46, () =>
-    import('../ui/NurbsSurfaceJoinPanel').then(m => ({ default: m.NurbsSurfaceJoinPanel })),
-  ),
-  labView('direct-manipulation', 'Direct Manipulation', 47, () =>
-    import('../ui/DirectManipulationPanel').then(m => ({ default: m.DirectManipulationPanel })),
-  ),
-  labView('exact-thicken', 'Exact Thicken', 48, () =>
-    import('../ui/ExactThickenPanel').then(m => ({ default: m.ExactThickenPanel })),
-  ),
-  labView('certified-predicates', 'Certified Predicates', 49, () =>
-    import('../ui/CertifiedPredicatesPanel').then(m => ({ default: m.CertifiedPredicatesPanel })),
-  ),
-  labView('non-manifold-boolean', 'Non-Manifold Boolean', 50, () =>
-    import('../ui/NonManifoldBooleanPanel').then(m => ({ default: m.NonManifoldBooleanPanel })),
-  ),
-  labView('kernel-throughput', 'Kernel Throughput', 51, () =>
-    import('../ui/KernelThroughputPanel').then(m => ({ default: m.KernelThroughputPanel })),
-  ),
-  labView('profile-similarity', 'Profile Similarity', 52, () =>
-    import('../ui/ProfileSimilarityPanel').then(m => ({ default: m.ProfileSimilarityPanel })),
-  ),
-  labView('smooth-screw', 'Smooth Screw', 53, () =>
-    import('../ui/SmoothScrewPanel').then(m => ({ default: m.SmoothScrewPanel })),
-  ),
-  labView('step-named-ucs', 'STEP Named UCS', 54, () =>
-    import('../ui/StepNamedUcsPanel').then(m => ({ default: m.StepNamedUcsPanel })),
-  ),
-  labView('step-healing', 'STEP Healing Diagnostics', 55, () =>
-    import('../ui/StepHealingDiagnosticsPanel').then(m => ({ default: m.StepHealingDiagnosticsPanel })),
-  ),
-  labView('rigid-block', 'Rigid Block', 56, () =>
-    import('../ui/RigidBlockPanel').then(m => ({ default: m.RigidBlockPanel })),
-  ),
-  labView('fit-coupon', 'Fit Coupon', 57, () =>
-    import('../ui/FitCouponPanel').then(m => ({ default: m.FitCouponPanel })),
-  ),
-  labView('hinge-cable', 'Hinge Cable', 58, () =>
-    import('../ui/HingeCablePanel').then(m => ({ default: m.HingeCablePanel })),
-  ),
-  labView('batch-fastener', 'Batch Fastener', 59, () =>
-    import('../ui/BatchFastenerPanel').then(m => ({ default: m.BatchFastenerPanel })),
-  ),
+  // Kernel & Geometry Qualification Labs (16 — externally hosted in `@barocss/studio-plugin-labs-kernel-qa`)
+  ...KERNEL_QA_LAB_VIEWS_V3,
 ]);
 
 const VIEW_BY_ID = new Map<string, LazyViewSpec>(STUDIO_LAB_VIEWS_V3.map(v => [v.id, v]));
 
 /** Four disjoint official `CadPluginV3` Lab Packs contributing all 59 lazy views under `channel: 'lab'`. */
 export const STUDIO_LAB_PACK_PLUGINS_V3: readonly Readonly<CadPluginV3>[] = Object.freeze(
-  LABS_PLUGIN_PACK_MANIFESTS.map(manifest =>
-    defineCadPluginV3({
+  LABS_PLUGIN_PACK_MANIFESTS.map(manifest => {
+    if (manifest.id === 'barocss.studio.labs.kernel-qa') {
+      return STUDIO_KERNEL_QA_LABS_PLUGIN_V3;
+    }
+    return defineCadPluginV3({
       apiVersion: PLUGIN_SPI_V3_VERSION,
       id: manifest.id,
       name: manifest.name,
@@ -465,8 +409,8 @@ export const STUDIO_LAB_PACK_PLUGINS_V3: readonly Readonly<CadPluginV3>[] = Obje
             .filter((spec): spec is LazyViewSpec => Boolean(spec)),
         ),
       },
-    }),
-  ),
+    });
+  }),
 );
 
 /**

@@ -9,9 +9,13 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_SPI_V3_VERSION } from '@barocss/cad/plugin';
+import {
+  KERNEL_QA_LAB_VIEWS_V3,
+  STUDIO_KERNEL_QA_LABS_PLUGIN_V3,
+} from '@barocss/studio-plugin-labs-kernel-qa';
 import {
   DEFAULT_ENABLED_LAB_PACK_IDS,
   getLabPackId,
@@ -170,4 +174,55 @@ test('Stage 1A: Zero static Lab/cad-cae imports, dark-mode token hygiene, 100% E
   const trademarkRx = /\b(figma|solidworks|fusion360|shapr|plasticity)\b/i;
   assert.equal(trademarkRx.test(manifestSrc), false, 'Zero third-party trademarks in labsPluginManifest.ts');
   assert.equal(trademarkRx.test(drawerSrc), false, 'Zero third-party trademarks in VerificationLabsDrawer.tsx');
+});
+
+test('Stage 1B-1: All 16 Dev Kernel QA Fixtures are physically extracted into @barocss/studio-plugin-labs-kernel-qa and load lazily', async () => {
+  const pkgRoot = path.resolve(STUDIO_SRC, '../../../packages/studio-plugin-labs-kernel-qa/src');
+  const extractedPanels = [
+    'NativePointTangentPanel.tsx',
+    'BooleanContactPanel.tsx',
+    'NurbsSurfaceJoinPanel.tsx',
+    'DirectManipulationPanel.tsx',
+    'ExactThickenPanel.tsx',
+    'CertifiedPredicatesPanel.tsx',
+    'NonManifoldBooleanPanel.tsx',
+    'KernelThroughputPanel.tsx',
+    'ProfileSimilarityPanel.tsx',
+    'SmoothScrewPanel.tsx',
+    'StepNamedUcsPanel.tsx',
+    'StepHealingDiagnosticsPanel.tsx',
+    'RigidBlockPanel.tsx',
+    'FitCouponPanel.tsx',
+    'HingeCablePanel.tsx',
+    'BatchFastenerPanel.tsx',
+  ] as const;
+
+  for (const panel of extractedPanels) {
+    assert.equal(
+      existsSync(path.join(STUDIO_SRC, 'ui', panel)),
+      false,
+      `Extracted fixture panel "${panel}" must no longer exist in apps/cad-studio/src/ui/`,
+    );
+    assert.equal(
+      existsSync(path.join(pkgRoot, 'panels', panel)),
+      true,
+      `Extracted fixture panel "${panel}" must exist in packages/studio-plugin-labs-kernel-qa/src/panels/`,
+    );
+  }
+  assert.equal(existsSync(path.join(STUDIO_SRC, 'app/kernelLabDemos.ts')), false);
+  assert.equal(existsSync(path.join(STUDIO_SRC, 'ui/classASeamAuditModel.ts')), false);
+  assert.equal(existsSync(path.join(pkgRoot, 'kernelLabDemos.ts')), true);
+  assert.equal(existsSync(path.join(pkgRoot, 'classASeamAuditModel.ts')), true);
+
+  assert.equal(STUDIO_KERNEL_QA_LABS_PLUGIN_V3.id, 'barocss.studio.labs.kernel-qa');
+  assert.equal(KERNEL_QA_LAB_VIEWS_V3.length, 16);
+
+  const pkgEntrySrc = readFileSync(path.join(pkgRoot, 'index.ts'), 'utf8');
+  assert.doesNotMatch(pkgEntrySrc, /^import\s+.*Panel['"]/m, 'Plugin pack entry must never statically import fixture panels');
+
+  // Verify lazy dynamic import() resolves cleanly to a React component
+  const sampleView = KERNEL_QA_LAB_VIEWS_V3.find(v => v.id === 'rigid-block');
+  assert.ok(sampleView);
+  const loaded = (await sampleView.load()) as { default?: unknown };
+  assert.equal(typeof loaded.default, 'function', 'Lazy-loaded fixture panel must resolve to a React component');
 });

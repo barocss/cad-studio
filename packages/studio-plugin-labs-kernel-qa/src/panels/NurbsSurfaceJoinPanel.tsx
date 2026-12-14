@@ -7,16 +7,16 @@ import {
   runStudioNurbsSewRefusalAudit,
   type StudioNurbsSewRefusalAudit,
 } from '@barocss/cad-model/app';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { Badge } from '@barocss/studio-ui/badge';
+import { Button } from '@barocss/studio-ui/button';
 import {
   DockTab,
   DockTabs,
   InspectorSection,
   MetricCard,
   MetricGrid,
-} from '@/components/ui/inspector';
-import { evaluateStudioClassASeamAudit } from './classASeamAuditModel';
+} from '@barocss/studio-ui/inspector';
+import { evaluateStudioClassASeamAudit } from '../classASeamAuditModel';
 
 interface NurbsSurfaceJoinPanelProps {
   readonly doc: StudioDoc;

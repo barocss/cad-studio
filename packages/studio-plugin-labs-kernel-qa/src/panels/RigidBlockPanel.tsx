@@ -8,9 +8,9 @@ import {
   ungroupSketchRigidBlock,
   type SketchRigidBlockPreviewResult,
 } from '@barocss/cad-model/sketch';
-import { buildRigidBlockDemoDoc } from '../app/kernelLabDemos';
+import { buildRigidBlockDemoDoc } from '../kernelLabDemos';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 export interface RigidBlockPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

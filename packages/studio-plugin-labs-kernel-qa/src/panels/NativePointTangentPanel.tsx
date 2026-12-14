@@ -10,7 +10,7 @@ import {
 } from '@barocss/cad-model/app';
 import type { SurfaceBoundary } from '@barocss/cad';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 
 export interface NativePointTangentPanelProps {
   doc: StudioDoc;

@@ -35,6 +35,7 @@ const SEARCH_ROOTS = Object.freeze([
   'apps/casual-studio/src',
   'packages/barocss-cad-worker/src',
   'packages/barocss-studio-ui/src',
+  'packages/studio-plugin-labs-kernel-qa/src',
 ]);
 
 function walkSource(dir, out = []) {
