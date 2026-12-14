@@ -68,6 +68,13 @@ import {
   type PrecisionDrawState,
 } from '../sketch/precisionDrawInput';
 import { orthographicSketchScale, pickSketchViewport, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
+import {
+  encodeCrossShapeDimKey,
+  pickCrossShapeAnchor,
+  resolveCrossShapeMeasure,
+  type CrossShapeAnchor,
+} from './crossShapeDimension';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { advanceSketchPointPress, edgeDragOutline, hitCircleHandle, hitRectangleCorner, hitRectangleEdge, outlineCornerPoint, pointDragOutline, type SketchPointPress } from './sketchPointDrag';
 import { defaultSlotRadius, isSketchDragDrawTool, shouldBeginSketchDragDraw, type SketchDragDrawState } from './sketchDragDraw';
 import { closedSplineOf, draggedSpline, sameSplineDef, splineDragStarted, splineHandleHit, type SplineHandleHit } from './splineHandles';
@@ -181,6 +188,7 @@ export interface ViewportPointerProps {
   onSketchTextPlace?(at: [number, number]): void;
   /** Select / Dimension tool clicks on the outline (null: empty space); opening and committing the dimension editor. */
   onSketchPick?(hit: SketchViewportPick | null, additive: boolean): void;
+  onDimEdit?(key: string | null): void;
   /** Marquee box selection in Sketch Select mode. */
   onSketchBoxPick?(picks: readonly SketchPick[], additive: boolean): void;
   /** Band tool clicks: the index (in done, then the current shape) of the closed shape under the pointer, or null. */
@@ -493,6 +501,12 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   /** The grid step (mm) points snap to: the studio's setting (0: off, to a micrometre). */
   const snap = (v: number) => { const st = propsRef.current.snapStep ?? 1; return st > 0 ? Math.round(Math.round(v / st) * st * 1000) / 1000 : Math.round(v * 1000) / 1000; };
   const sketchDraft = useRef<SketchOverlayDraft>({ cursor: null });
+  const crossDimFirstAnchor = useRef<CrossShapeAnchor | null>(null);
+  const clearCrossDim = useCallback(() => {
+    crossDimFirstAnchor.current = null;
+    sketchDraft.current.crossDimAnchor = null;
+    sketchDraft.current.crossDimHover = null;
+  }, []);
   const precisionDraft = useRef<PrecisionDrawState | null>(null);
   const rawSketchCursor = useRef<[number, number] | null>(null);
   const clearPrecisionDraft = useCallback(() => {
@@ -860,6 +874,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         selectBandRail(null);
         if (!e.repeat) trimEscaped = cancelDragTrim();
         if (trimEscaped) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+        if (crossDimFirstAnchor.current) { clearCrossDim(); requestRef.current(); e.stopImmediatePropagation(); e.preventDefault(); return; }
       }
       if (drag.current.mode !== 'spline' && !drag.current.splineArm) return;
       e.stopImmediatePropagation();
@@ -980,6 +995,12 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       window.removeEventListener('keyup', onAltKey);
     };
   }, [Boolean(sketch), canvas, propsRef, requestRef]);
+  useEffect(() => {
+    if (!sketch || sketch.tool !== 'dimension') {
+      clearCrossDim();
+    }
+  }, [clearCrossDim, sketch]);
+
   // Precision numeric/expression input while drawing in 2D Sketch (#201):
   // Digits/formulas lock the active dimension, Tab cycles fields (length<->angle, width<->height),
   // Enter commits driving dimensions, Esc unlocks/returns to free drawing.
@@ -1989,6 +2010,16 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (picking(sk)) {
         const hit = sketchHit(sk, s, x, y);
         sketchDraft.current.hover = hit;
+        if (sk.tool === 'dimension' && crossDimFirstAnchor.current) {
+          const first = crossDimFirstAnchor.current;
+          const hoverAnchor = pickCrossShapeAnchor(sk, sketchProject(sk.plane), x, y);
+          sketchDraft.current.crossDimAnchor = first;
+          sketchDraft.current.crossDimHover = hoverAnchor && hoverAnchor.shapeIndex !== first.shapeIndex
+            ? resolveCrossShapeMeasure(first, hoverAnchor, p)
+            : null;
+        } else if (sketchDraft.current.crossDimHover || sketchDraft.current.crossDimAnchor) {
+          clearCrossDim();
+        }
         if (!d.mode && sk.tool === 'select' && e.buttons === 0) {
           const spline = closedSplineOf(s);
           const handle = spline && splineHandleHit(spline, sketchProject(sk.plane), x, y);
@@ -2344,7 +2375,32 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const c: [number, number] = target?.at ?? [snap(p[0]), snap(p[1])];
       if (guide?.stage === 'guide') snaps?.extension.consume(sk);
       const s = liveShape.current;
-      if (picking(sk)) { propsRef.current.onSketchPick?.(sketchHit(sk, s, x, y), e.shiftKey); return; }
+      if (picking(sk)) {
+        if (sk.tool === 'dimension') {
+          const anchor = pickCrossShapeAnchor(sk, sketchProject(sk.plane), x, y);
+          if (crossDimFirstAnchor.current) {
+            const first = crossDimFirstAnchor.current;
+            if (anchor && anchor.shapeIndex !== first.shapeIndex) {
+              const measure = resolveCrossShapeMeasure(first, anchor, p);
+              clearCrossDim();
+              if (measure) {
+                propsRef.current.onDimEdit?.(encodeCrossShapeDimKey(measure));
+                request();
+                return;
+              }
+            }
+            clearCrossDim();
+          } else if (anchor?.kind === 'center' && getSketchShapes(sk).length >= 2) {
+            crossDimFirstAnchor.current = anchor;
+            sketchDraft.current.crossDimAnchor = anchor;
+            sketchDraft.current.crossDimHover = null;
+            request();
+            return;
+          }
+        }
+        propsRef.current.onSketchPick?.(sketchHit(sk, s, x, y), e.shiftKey);
+        return;
+      }
       if (banding(sk)) { propsRef.current.onSketchBandPick?.(pickShapeAt(bandShapes(sk), sketchProject(sk.plane), x, y)); return; }
       if (cutting(sk)) {
         const input = propsRef.current.pathGap, gap = input?.read(sk);

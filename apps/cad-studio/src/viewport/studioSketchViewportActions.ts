@@ -25,6 +25,17 @@ import { matchesStoredTriangle } from '../sketch/fixedTriangleEditor';
 import type { SceneSketchActions } from './SceneViewport';
 import { resolveFilletPointCoordinate } from './sketchPointDrag';
 import { normalizePolygonDimKey } from './sketchDimensionGeometry';
+import {
+  activateDraftShapeInPlace,
+  applyCrossShapeDimension,
+  encodeCrossShapeDimKey,
+  isCrossShapeDimKey,
+  resolveCrossShapeAnchor,
+  resolveCrossShapeMeasure,
+  resolveCrossShapeMeasureFromKey,
+  type CrossShapeAnchor,
+} from './crossShapeDimension';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
 
 const outlinePickIssues = {
   dimension: 'Pick two points on the same outline to add a distance constraint.',
@@ -119,6 +130,8 @@ interface SketchViewportInputs {
   updateShape: SceneSketchActions['onSketchShape'];
   trimSketch: NonNullable<SceneSketchActions['onSketchTrim']>;
   autoScaleOnFirstDimension?: boolean;
+  recordSketchDraft?: (before: SketchState, after: SketchState) => void;
+  setActiveOutline?: (next: SketchState) => void;
 }
 
 /** Authoring may recover only the stored, literal main outline of a single XY sketch. */
@@ -135,7 +148,7 @@ function canRecoverLength(sketch: SketchState | null, opened: ReopenedSketchSour
 }
 
 /** Viewport gestures use Studio's existing sketch state and shape history. */
-export function studioSketchViewportActions({ liveShape, sketch, currentSketchSource, setSketch, setSketchError, offerEllipseAxes, clearOutlinePickIssue, updateCircleDiameter, setConstraintConflict, updateShape, trimSketch, autoScaleOnFirstDimension = true }: SketchViewportInputs): SceneSketchActions & {
+export function studioSketchViewportActions({ liveShape, sketch, currentSketchSource, setSketch, setSketchError, offerEllipseAxes, clearOutlinePickIssue, updateCircleDiameter, setConstraintConflict, updateShape, trimSketch, autoScaleOnFirstDimension = true, recordSketchDraft, setActiveOutline }: SketchViewportInputs): SceneSketchActions & {
   recoverPanelDimension(source: Polygon, field: 'lengths' | 'radii', edge: number, value: number): boolean;
   recoverPanelCoordinate(intent: CoordinateIntent): boolean;
 } {
@@ -305,17 +318,55 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
         }
         return;
       }
-      if (hit?.kind === 'parked-outline-point') {
-        if (!sketch || source !== sketch.shape || !sketch.done?.includes(hit.outline)) return;
-        if (sketch.tool === 'dimension' && sketch.picked?.some(pick => pick.kind === 'point')) {
-          setSketchError(outlinePickIssues.dimension);
-          return;
+      if (hit?.kind === 'parked-shape' || hit?.kind === 'parked-outline-point') {
+        if (!sketch || source !== sketch.shape) return;
+        const allShapes = getSketchShapes(sketch);
+        const targetShapeIndex = hit.kind === 'parked-shape'
+          ? hit.shapeIndex
+          : allShapes.indexOf(hit.outline);
+        if (targetShapeIndex < 0) return;
+
+        // Cross-shape Dimension (`D`) pairing when 1 anchor was already picked on the active shape!
+        if (sketch.tool === 'dimension' && sketch.picked?.length === 1) {
+          const activeShapeIdx = sketch.shape ? allShapes.indexOf(sketch.shape) : -1;
+          const firstPick = sketch.picked[0];
+          const anchorA: CrossShapeAnchor | null = activeShapeIdx >= 0 && firstPick && !firstPick.done
+            ? (firstPick.kind === 'point'
+                ? resolveCrossShapeAnchor(sketch, activeShapeIdx, 'vertex', firstPick.i)
+                : firstPick.kind === 'edge'
+                  ? resolveCrossShapeAnchor(sketch, activeShapeIdx, 'edge', firstPick.i)
+                  : null)
+            : null;
+          const anchorB: CrossShapeAnchor | null = hit.kind === 'parked-shape'
+            ? (hit.anchor ?? resolveCrossShapeAnchor(sketch, targetShapeIndex, 'center', 0))
+            : (() => {
+                const outline = hit.outline;
+                if (outline.kind === 'polygon') {
+                  const vi = outline.points.findIndex(p => Math.hypot(p[0] - hit.point[0], p[1] - hit.point[1]) < 1e-4);
+                  return vi >= 0 ? resolveCrossShapeAnchor(sketch, targetShapeIndex, 'vertex', vi) : null;
+                }
+                return resolveCrossShapeAnchor(sketch, targetShapeIndex, 'vertex', 0);
+              })();
+          if (anchorA && anchorB && anchorA.shapeIndex !== anchorB.shapeIndex) {
+            const measure = resolveCrossShapeMeasure(anchorA, anchorB);
+            if (measure) {
+              clearOutlinePickIssue();
+              const xKey = encodeCrossShapeDimKey(measure);
+              setSketch(current => current === sketch ? { ...current, picked: [], editDim: xKey } : current);
+              return;
+            }
+          }
         }
-        if (sketch.tool === 'select' && additive && sketch.picked?.length) {
-          setSketchError(outlinePickIssues.select);
-          return;
+
+        // Otherwise seamlessly activate the clicked `sk.done` shape in-place without clearing draftHistory!
+        const nextEditDim = hit.kind === 'parked-shape' ? (hit.editDim ?? null) : null;
+        const activated = activateDraftShapeInPlace(sketch, targetShapeIndex, nextEditDim);
+        if (activated) {
+          clearOutlinePickIssue();
+          liveShape.current = activated.shape;
+          if (setActiveOutline) setActiveOutline(activated);
+          else setSketch(activated);
         }
-        setSketchError(outlinePickIssues.inactive);
         return;
       }
       clearOutlinePickIssue();
@@ -368,12 +419,54 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
     },
     onDimEdit: editDim => {
       if (editDim === null && liveShape.current?.kind === 'circle' && liveShape.current !== sketch?.shape) return;
+      // 1-click badge activation on a settled shape in `sk.done` (`done:<shapeIndex>:<dimKey>`)
+      if (typeof editDim === 'string' && editDim.startsWith('done:') && sketch) {
+        const parts = editDim.slice('done:'.length).split(':');
+        const idx = Number(parts[0]);
+        const rawKey = parts.slice(1).join(':');
+        if (Number.isSafeInteger(idx) && idx >= 0 && rawKey) {
+          const allShapes = getSketchShapes(sketch);
+          const target = allShapes[idx];
+          const normalizedKey = target?.kind === 'polygon' ? normalizePolygonDimKey(target, rawKey) : rawKey;
+          const activated = activateDraftShapeInPlace(sketch, idx, normalizedKey);
+          if (activated) {
+            clearOutlinePickIssue();
+            liveShape.current = activated.shape;
+            if (setActiveOutline) setActiveOutline(activated);
+            else setSketch(activated);
+            return;
+          }
+        }
+      }
+      if (isCrossShapeDimKey(editDim)) {
+        clearOutlinePickIssue();
+        setSketch(cur => cur && { ...cur, picked: [], editDim });
+        return;
+      }
       const normalized = editDim && liveShape.current?.kind === 'polygon'
         ? normalizePolygonDimKey(liveShape.current, editDim)
         : editDim;
       setSketch(sketch => sketch && { ...sketch, editDim: normalized });
     },
     onDimCommit(key, value, source, meta) {
+      if (isCrossShapeDimKey(key)) {
+        if (!sketch) return;
+        const measure = resolveCrossShapeMeasureFromKey(sketch, key);
+        if (!measure) {
+          setSketch(cur => cur && { ...cur, editDim: null });
+          return;
+        }
+        const applied = applyCrossShapeDimension(sketch, measure, value);
+        if (!applied.ok) {
+          setSketchError(applied.reason);
+          setSketch(cur => cur && { ...cur, editDim: null });
+          return;
+        }
+        liveShape.current = applied.nextSketch.shape;
+        recordSketchDraft?.(sketch, applied.nextSketch);
+        setSketch(applied.nextSketch);
+        return;
+      }
       if (liveShape.current !== source) return;
       const hasMetaChange = !!(meta?.assignment || meta?.expr !== undefined || meta?.usedPromotions?.length);
       if (source.kind === 'slot') {

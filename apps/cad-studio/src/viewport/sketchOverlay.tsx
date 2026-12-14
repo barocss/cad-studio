@@ -46,6 +46,12 @@ import {
   computeLinearSpanGeometry,
   normalizePolygonDimKey,
 } from './sketchDimensionGeometry';
+import {
+  isCrossShapeDimKey,
+  resolveCrossShapeMeasureFromKey,
+  type CrossShapeAnchor,
+  type CrossShapeMeasure,
+} from './crossShapeDimension';
 import { collectSketchRegions, computeDissolvedSharedWalls, computeVertexCornerHandles } from '../sketch/vectorNetworkSketch';
 
 function coversSegment(box: ScreenBox, a: readonly number[], b: readonly number[]): boolean {
@@ -75,6 +81,8 @@ export interface SketchOverlayDraft {
   trim?: { kind: 'trim' | 'extend' | 'split'; points: P2[]; owner: SketchState; gap?: PathGapDraft; ends?: [P2, P2] } | null;
   dragReadout?: { at: P2; text: string; blocked?: boolean } | null;
   precision?: PrecisionDrawOverlayState | null;
+  crossDimAnchor?: CrossShapeAnchor | null;
+  crossDimHover?: CrossShapeMeasure | null;
 }
 
 export interface CentreArcDraft {
@@ -236,8 +244,37 @@ export function drawSketchOverlay({
   };
   // Shapes finished earlier in this sketch (regions and holes of one profile).
   // (Open pieces — a trimmed shape's rest — as lines with their ends.)
+  // Keep driving/key dimension chips visible on settled shapes so users can 1-click activate & edit (#2b).
+  const canonicalShapes = getSketchShapes(sk);
+  const doneChip = (x: number, y: number, text: string, dimKey: string, key: string, shapeIdx: number, segPx: number, dataAttr = 'data-done-dim') => {
+    const box = labelBox(x, y);
+    if (!labelCuller.tryPlace(box, segPx, false)) return null;
+    const wPill = Math.max(44, text.length * 7 + 14);
+    const onActivate = (e: { stopPropagation(): void; preventDefault(): void }) => {
+      e.stopPropagation();
+      e.preventDefault();
+      if (hasActiveExpressionEditor()) {
+        dimensions.onDimClick?.(dimKey, canonicalShapes[shapeIdx]);
+        return;
+      }
+      if (shapeIdx >= 0) dimensions.onDimEdit?.(`done:${shapeIdx}:${dimKey}`);
+    };
+    return (
+      <g
+        key={key}
+        className="dim done-dim"
+        {...{ [dataAttr]: dimKey }}
+        data-done-shape-index={shapeIdx >= 0 ? String(shapeIdx) : undefined}
+        onPointerDown={onActivate}
+      >
+        <rect x={x - wPill / 2} y={y - 10} width={wPill} height={20} rx={4} className="dim-chip" />
+        <text x={x} y={y + 4} textAnchor="middle" className="dim-text">{text}</text>
+      </g>
+    );
+  };
   (sk.done ?? []).forEach((d, i) => {
     if (sk.hideConstruction && d.construction) return;
+    const shapeIdx = canonicalShapes.indexOf(d);
     const cls = 'sk-shape done' + (d.construction ? ' construction' : '');
     if (d.kind === 'bezier') { items.push(...bezierMarks('done' + i, d.poles, P, true, cam.ortho)); return; }
     if (d.kind === 'equation-curve') {
@@ -271,36 +308,89 @@ export function drawSketchOverlay({
             const cc = P(arc.center[0], arc.center[1]);
             const leader = computeArcRadialLeader(cc, m, 28);
             const text = 'R' + fmtLen(d.radii?.[seg] ?? arc.radius);
-            const box = labelBox(leader.pillAt[0], leader.pillAt[1]);
-            if (labelCuller.tryPlace(box, segPx, false)) {
+            const chipEl = doneChip(leader.pillAt[0], leader.pillAt[1], text, `rad${seg}`, `done-open-rad-${i}-${seg}`, shapeIdx, segPx, 'data-open-done-dim');
+            if (chipEl) {
               items.push(
-                <g key={`done-open-rad-${i}-${seg}`} data-open-done-dim={`rad${seg}`} pointerEvents="none">
-                  <line x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />
-                  <path d={leader.arrowPath} className="dim-arrow" />
-                  <rect x={leader.pillAt[0] - 24} y={leader.pillAt[1] - 10} width={48} height={20} rx={4} className="dim-chip" />
-                  <text x={leader.pillAt[0]} y={leader.pillAt[1] + 4} textAnchor="middle" className="dim-text">{text}</text>
-                </g>,
+                <line key={`done-open-radl-${i}-${seg}`} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
+                <path key={`done-open-rada-${i}-${seg}`} d={leader.arrowPath} className="dim-arrow" />,
+                chipEl,
               );
             }
           } else {
             const lenVal = d.lengths?.[seg] ?? Math.hypot(b[0] - a[0], b[1] - a[1]);
             if (lenVal > 1e-4) {
               const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-              const text = fmtLen(lenVal);
-              const box = labelBox(m[0], m[1]);
-              if (labelCuller.tryPlace(box, segPx, false)) {
-                items.push(
-                  <g key={`done-open-len-${i}-${seg}`} data-open-done-dim={`len${seg}`} pointerEvents="none">
-                    <rect x={m[0] - 24} y={m[1] - 10} width={48} height={20} rx={4} className="dim-chip" />
-                    <text x={m[0]} y={m[1] + 4} textAnchor="middle" className="dim-text">{text}</text>
-                  </g>,
-                );
-              }
+              const chipEl = doneChip(m[0], m[1], fmtLen(lenVal), `len${seg}`, `done-open-len-${i}-${seg}`, shapeIdx, segPx, 'data-open-done-dim');
+              if (chipEl) items.push(chipEl);
             }
           }
         }
       }
-    } else items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
+      return;
+    }
+    items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
+    if (d.construction) return;
+    if (d.kind === 'rectangle') {
+      const [x0, x1] = [Math.min(d.a[0], d.b[0]), Math.max(d.a[0], d.b[0])];
+      const [y0, y1] = [Math.min(d.a[1], d.b[1]), Math.max(d.a[1], d.b[1])];
+      const wVal = x1 - x0, hVal = y1 - y0;
+      if (wVal > 1e-4 && hVal > 1e-4) {
+        const p00 = P(x0, y0), p10 = P(x1, y0), p11 = P(x1, y1);
+        const wPx = Math.hypot(p10[0] - p00[0], p10[1] - p00[1]);
+        const hPx = Math.hypot(p11[0] - p10[0], p11[1] - p10[1]);
+        const wPos = P((x0 + x1) / 2, y0);
+        const hPos = P(x1, (y0 + y1) / 2);
+        const wChip = doneChip(wPos[0], wPos[1] + 18, fmtLen(wVal), 'width', `done-rect-w-${i}`, shapeIdx, wPx);
+        const hChip = doneChip(hPos[0] + 28, hPos[1], fmtLen(hVal), 'height', `done-rect-h-${i}`, shapeIdx, hPx);
+        if (wChip) items.push(wChip);
+        if (hChip) items.push(hChip);
+      }
+    } else if (d.kind === 'circle' && d.r > 1e-4) {
+      const c = P(d.c[0], d.c[1]), rim = P(d.c[0] + d.r, d.c[1]);
+      items.push(<circle key={`done-cc-${i}`} cx={c[0]} cy={c[1]} r={3} className="sk-point" />);
+      const dChip = doneChip(rim[0] + 26, rim[1] - 10, 'Ø' + fmtLen(2 * d.r), 'diameter', `done-circ-d-${i}`, shapeIdx, Math.hypot(rim[0] - c[0], rim[1] - c[1]) * 2);
+      if (dChip) items.push(dChip);
+    } else if (d.kind === 'slot' && d.r > 1e-4) {
+      const pa = P(d.a[0], d.a[1]), pb = P(d.b[0], d.b[1]);
+      items.push(
+        <circle key={`done-sa-${i}`} cx={pa[0]} cy={pa[1]} r={3} className="sk-point" />,
+        <circle key={`done-sb-${i}`} cx={pb[0]} cy={pb[1]} r={3} className="sk-point" />,
+      );
+      const sl = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]);
+      if (sl > 1e-4) {
+        const lChip = doneChip((pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2 - 18, fmtLen(sl), 'slot-length', `done-slot-l-${i}`, shapeIdx, Math.hypot(pb[0] - pa[0], pb[1] - pa[1]));
+        if (lChip) items.push(lChip);
+      }
+      const wChip = doneChip(pb[0] + 28, pb[1] + 12, 'W ' + fmtLen(2 * d.r), 'slot-width', `done-slot-w-${i}`, shapeIdx, 40);
+      if (wChip) items.push(wChip);
+    } else if (d.kind === 'polygon' && d.closed && !d.ellipse && !isDenseSketchOutline(d.points.length)) {
+      const dn = d.points.length;
+      const donePts = d.points.map(q => P(q[0], q[1]));
+      for (let seg = 0; seg < dn; seg++) {
+        const a = d.points[seg], b = d.points[(seg + 1) % dn], bulge = d.bulges?.[seg] ?? 0;
+        const pa = donePts[seg], pb = donePts[(seg + 1) % dn];
+        const segPx = pa && pb ? Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) : 0;
+        if (bulge) {
+          const hasDriving = d.radii?.[seg] !== undefined;
+          if (!hasDriving && sk.tool !== 'dimension') continue;
+          const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2;
+          const m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
+          const cc = P(arc.center[0], arc.center[1]);
+          const leader = computeArcRadialLeader(cc, m, 28);
+          const chipEl = doneChip(leader.pillAt[0], leader.pillAt[1], 'R' + fmtLen(d.radii?.[seg] ?? arc.radius), `rad${seg}`, `done-poly-rad-${i}-${seg}`, shapeIdx, segPx);
+          if (chipEl) items.push(chipEl);
+        } else {
+          const hasDriving = d.lengths?.[seg] !== undefined;
+          if (!hasDriving && sk.tool !== 'dimension') continue;
+          const lenVal = d.lengths?.[seg] ?? Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (lenVal > 1e-4) {
+            const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+            const chipEl = doneChip(m[0], m[1], fmtLen(lenVal), `len${seg}`, `done-poly-len-${i}-${seg}`, shapeIdx, segPx);
+            if (chipEl) items.push(chipEl);
+          }
+        }
+      }
+    }
   });
   // #65 Paint Bucket active regions hatching + dissolved internal walls preview
   // #198 Modeless Quick Draw auto-highlights enclosed regions as soon as any loop closes
@@ -690,7 +780,7 @@ export function drawSketchOverlay({
     if (isSettled(s)) {
       const marks = sketchMarks({ shape: s, view: { width: w, height: h }, dimensionArea, outlineLabels, referenceAnchors, rail, done: sk.done,
         project: P, outlinePath: index => paths[index], picked: sk.picked ?? [], inspected,
-        hover: picking && draft.hover?.kind !== 'parked-outline-point' && draft.hover?.kind !== 'active-circle' ? draft.hover ?? null : null,
+        hover: picking && draft.hover?.kind !== 'parked-outline-point' && draft.hover?.kind !== 'parked-shape' && draft.hover?.kind !== 'active-circle' ? draft.hover ?? null : null,
         editDim: sk.editDim, lengthLabelLayout, canDragLengthLabels: picking,
         doc, extraParameters, extraExpressions,
         onDimClick: dimensions.onDimClick, onDimEdit: dimensions.onDimEdit, onDimCommit: dimensions.onDimCommit, onRemoveConstraint: dimensions.onRemoveConstraint });
@@ -714,6 +804,81 @@ export function drawSketchOverlay({
   if (picking && hover?.kind === 'parked-outline-point' && sk.done?.includes(hover.outline)) {
     const [cx, cy] = P(...hover.point);
     items.push(<circle key="parked-outline-point" data-sketch-entity="point:parked" cx={cx} cy={cy} r={7} className="sk-pick-point hover" />);
+  }
+  if (picking && hover?.kind === 'parked-shape' && hover.anchor) {
+    const [cx, cy] = P(...hover.anchor.point);
+    items.push(<circle key="parked-shape-anchor" data-sketch-entity="point:parked-shape" cx={cx} cy={cy} r={6.5} className="sk-pick-point hover" />);
+  }
+  // Cross-Shape Smart Dimension (`D`) anchor dot, live CAD witness preview & active inline editor (#2b)
+  if (sk.tool === 'dimension' && draft.crossDimAnchor) {
+    const [ax, ay] = P(...draft.crossDimAnchor.point);
+    items.push(<circle key="cross-dim-anchor" data-cross-dim-anchor="true" cx={ax} cy={ay} r={6.5} className="sk-pick-point" />);
+  }
+  const renderCrossMeasureSpan = (m: CrossShapeMeasure, keyPrefix: string, isPreview: boolean) => {
+    const pFrom = P(...m.from), pTo = P(...m.to);
+    const wFrom = P(...m.witnessFrom), wTo = P(...m.witnessTo);
+    const centroid: [number, number] = [(wFrom[0] + wTo[0]) / 2, (wFrom[1] + wTo[1]) / 2];
+    const span = computeLinearSpanGeometry(wFrom, wTo, centroid, 26, [pFrom, pTo]);
+    const text = `${m.prefix}${fmtLen(m.value)} mm`;
+    const pillW = Math.max(54, text.length * 7.2 + 14);
+    items.push(
+      <g
+        key={keyPrefix}
+        data-cross-dim-preview={isPreview ? 'true' : undefined}
+        data-cross-dim-active={!isPreview ? 'true' : undefined}
+        data-cross-dim-mode={m.mode}
+        pointerEvents="none"
+      >
+        <line data-dim-extension="xdim" x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />
+        <line data-dim-extension="xdim" x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />
+        <line data-dim-line="xdim" x1={span.line[0][0]} y1={span.line[0][1]} x2={span.line[1][0]} y2={span.line[1][1]} className="dim-line" />
+        <path data-dim-span-arrow="xdim" d={span.arrow1Path} className="dim-arrow" />
+        <path data-dim-span-arrow="xdim" d={span.arrow2Path} className="dim-arrow" />
+        {isPreview && (
+          <>
+            <rect x={span.pillAt[0] - pillW / 2} y={span.pillAt[1] - 10} width={pillW} height={20} rx={4} className="dim-chip" />
+            <text x={span.pillAt[0]} y={span.pillAt[1] + 4} textAnchor="middle" className="dim-text">{text}</text>
+          </>
+        )}
+      </g>,
+    );
+    return span;
+  };
+  if (sk.tool === 'dimension' && draft.crossDimHover && !isCrossShapeDimKey(sk.editDim)) {
+    renderCrossMeasureSpan(draft.crossDimHover, 'cross-dim-hover-span', true);
+  }
+  if (isCrossShapeDimKey(sk.editDim) && dimensionArea) {
+    const activeCross = resolveCrossShapeMeasureFromKey(sk, sk.editDim);
+    if (activeCross) {
+      const span = renderCrossMeasureSpan(activeCross, 'cross-dim-active-span', false);
+      const xKey = sk.editDim;
+      const candidate = s ?? canonicalShapes[activeCross.movableShapeIndex];
+      const dimSource = candidate && (candidate.kind === 'rectangle' || candidate.kind === 'circle' || candidate.kind === 'slot' || candidate.kind === 'polygon')
+        ? candidate
+        : canonicalShapes.find(
+            (sh): sh is Extract<SketchShape, { kind: 'rectangle' | 'circle' | 'slot' | 'polygon' }> =>
+              sh.kind === 'rectangle' || sh.kind === 'circle' || sh.kind === 'slot' || sh.kind === 'polygon',
+          );
+      if (dimSource) {
+        editor = (
+          <InlineSketchDimension
+            key={xKey}
+            at={span.pillAt}
+            area={dimensionArea}
+            label={activeCross.prefix ? `${activeCross.prefix.trim()} Distance` : 'Distance'}
+            value={Math.round(activeCross.value * 1000) / 1000}
+            driving
+            arc={false}
+            sourceId={'sk-dim:' + xKey}
+            doc={doc}
+            extraParameters={extraParameters}
+            extraExpressions={extraExpressions}
+            onConfirm={(v, meta) => dimensions.onDimCommit?.(xKey, v, dimSource, meta)}
+            onClose={() => dimensions.onDimEdit?.(null)}
+          />
+        );
+      }
+    }
   }
   // The Bézier tool's control points so far, and (from the second) the curve they make with the cursor as the next one.
   if (sk.tool === 'bezier' && bezierPoles.length) {
