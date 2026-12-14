@@ -120,7 +120,7 @@ export const STUDIO_KERNEL_QA_LABS_PLUGIN_V3: Readonly<CadPluginV3> = defineCadP
   apiVersion: PLUGIN_SPI_V3_VERSION,
   id: KERNEL_QA_PLUGIN_PACK_ID,
   name: 'BaroCSS Dev Kernel QA Fixtures',
-  version: '0.5.12',
+  version: '0.5.13',
   channel: 'lab',
   description: '16 opt-in deterministic B-Rep kernel, NURBS, STEP healing, and qualification test fixtures.',
   author: 'BaroCSS',
