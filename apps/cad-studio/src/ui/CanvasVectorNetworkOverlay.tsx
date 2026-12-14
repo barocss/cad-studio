@@ -125,6 +125,10 @@ import {
   TOUCH_ERGONOMICS_CONSTANTS,
   type TouchLoupeState,
 } from '../sketch/sketchErgonomics';
+import type {
+  SketchDiagnosticRepairAction,
+  SketchDiagnosticsReport,
+} from '../sketch/sketchDiagnostics';
 import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
@@ -146,6 +150,10 @@ export interface CanvasVectorNetworkOverlayProps {
   /** Auto-enter Path Edit Mode for this shape index upon sketch reopen (e.g. Sweep Edit Path Sketch — #151). */
   readonly autoPathEditTarget?: number | null;
   readonly onConsumeAutoPathEdit?: () => void;
+  /** Explainable 2D Sketch diagnostics & 1-click repair hooks (#99). */
+  readonly diagnostics?: SketchDiagnosticsReport | null;
+  readonly focusedDiagnosticId?: string | null;
+  readonly onApplyDiagnosticRepair?: (repair: SketchDiagnosticRepairAction) => void;
   readonly onChangeMode: (next: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
@@ -424,6 +432,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   onClearInstantSizing,
   autoPathEditTarget = null,
   onConsumeAutoPathEdit,
+  diagnostics = null,
+  focusedDiagnosticId = null,
+  onApplyDiagnosticRepair,
   onChangeMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
@@ -2548,7 +2559,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onNotify, parameters, shapes]);
 
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
-  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off') && width > 0 && height > 0;
+  const hasDiagnosticMarkers = Boolean(diagnostics && diagnostics.totalIssueCount > 0);
+  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off' || hasDiagnosticMarkers) && width > 0 && height > 0;
   const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'paint-bucket' || isSelectDirect || isDragging);
   const smartGapGroup = useMemo(
     () => (isSelectDirect && !isPathEditing && validSelectedIndices.length >= 2 ? detectSmartGapHandles(shapes, validSelectedIndices) : null),
@@ -3946,6 +3958,136 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               </text>
             </g>
           )}
+          {/* Explainable 2D Sketch Diagnostic Canvas Markers (#99):
+              - Micro-gaps / Open endpoints: orange rings + dashed micro-gap guide + clickable distance pill
+              - Self-intersections: red/amber × crossing markers (clickable 1-click split)
+              - Duplicate overlapping segments: purple/violet highlight stroke (clickable 1-click remove) */}
+          {diagnostics && diagnostics.issues.length > 0 && (
+            <g data-sketch-diagnostic-markers="true">
+              {diagnostics.issues.map(issue => {
+                const isFocused = focusedDiagnosticId === issue.id;
+                const [sx, sy] = project(issue.point);
+                if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+
+                if (issue.kind === 'micro-gap' && issue.pointB) {
+                  const [bx, by] = project(issue.pointB);
+                  if (!Number.isFinite(bx) || !Number.isFinite(by)) return null;
+                  const mx = (sx + bx) * 0.5;
+                  const my = (sy + by) * 0.5;
+                  const gapLabel = `${(issue.distanceMm ?? 0).toFixed(2)} mm`;
+                  const pillW = Math.max(54, gapLabel.length * 6.5 + 14);
+                  return (
+                    <g
+                      key={issue.id}
+                      data-sketch-diag-marker="micro-gap"
+                      data-sketch-diag-id={issue.id}
+                      className={onApplyDiagnosticRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+                      onPointerDown={e => {
+                        if (!onApplyDiagnosticRepair || e.button !== 0) return;
+                        e.stopPropagation();
+                        onApplyDiagnosticRepair(issue.primaryRepair);
+                      }}
+                    >
+                      {isFocused && (
+                        <circle cx={mx} cy={my} r={22} fill="rgba(249, 115, 22, 0.16)" stroke="#fb923c" strokeWidth="2" strokeDasharray="4 3" />
+                      )}
+                      <line x1={sx} y1={sy} x2={bx} y2={by} stroke="#f97316" strokeWidth="2" strokeDasharray="4 3" />
+                      <circle cx={sx} cy={sy} r={6.5} fill="rgba(249, 115, 22, 0.22)" stroke="#f97316" strokeWidth="2.2" />
+                      <circle cx={bx} cy={by} r={6.5} fill="rgba(249, 115, 22, 0.22)" stroke="#f97316" strokeWidth="2.2" />
+                      <rect x={mx - pillW * 0.5} y={my - 26} width={pillW} height={18} rx={5} fill="#c2410c" stroke="#fdba74" strokeWidth="1" />
+                      <text
+                        x={mx}
+                        y={my - 13.5}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="10.5"
+                        fontWeight="600"
+                        fontFamily="IBM Plex Mono, monospace"
+                      >
+                        {gapLabel}
+                      </text>
+                    </g>
+                  );
+                }
+
+                if (issue.kind === 'open-endpoint') {
+                  const ptB = issue.pointB ? project(issue.pointB) : null;
+                  return (
+                    <g
+                      key={issue.id}
+                      data-sketch-diag-marker="open-endpoint"
+                      data-sketch-diag-id={issue.id}
+                      className="pointer-events-none"
+                    >
+                      {isFocused && (
+                        <circle cx={sx} cy={sy} r={18} fill="rgba(249, 115, 22, 0.16)" stroke="#fb923c" strokeWidth="2" strokeDasharray="4 3" />
+                      )}
+                      <circle cx={sx} cy={sy} r={6.5} fill="rgba(249, 115, 22, 0.2)" stroke="#f97316" strokeWidth="2.2" />
+                      {ptB && Number.isFinite(ptB[0]) && Number.isFinite(ptB[1]) && (
+                        <circle cx={ptB[0]} cy={ptB[1]} r={6.5} fill="rgba(249, 115, 22, 0.2)" stroke="#f97316" strokeWidth="2.2" />
+                      )}
+                    </g>
+                  );
+                }
+
+                if (issue.kind === 'self-intersection') {
+                  return (
+                    <g
+                      key={issue.id}
+                      data-sketch-diag-marker="self-intersection"
+                      data-sketch-diag-id={issue.id}
+                      className={onApplyDiagnosticRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+                      onPointerDown={e => {
+                        if (!onApplyDiagnosticRepair || e.button !== 0) return;
+                        e.stopPropagation();
+                        onApplyDiagnosticRepair(issue.primaryRepair);
+                      }}
+                    >
+                      {isFocused && (
+                        <circle cx={sx} cy={sy} r={20} fill="rgba(239, 68, 68, 0.18)" stroke="#f87171" strokeWidth="2" strokeDasharray="4 3" />
+                      )}
+                      <circle cx={sx} cy={sy} r={10} fill="rgba(239, 68, 68, 0.22)" stroke="#f59e0b" strokeWidth="1.75" />
+                      <line x1={sx - 5} y1={sy - 5} x2={sx + 5} y2={sy + 5} stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round" />
+                      <line x1={sx + 5} y1={sy - 5} x2={sx - 5} y2={sy + 5} stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round" />
+                    </g>
+                  );
+                }
+
+                if (issue.kind === 'duplicate-segment' && issue.pointB) {
+                  const [bx, by] = project(issue.pointB);
+                  if (!Number.isFinite(bx) || !Number.isFinite(by)) return null;
+                  return (
+                    <g
+                      key={issue.id}
+                      data-sketch-diag-marker="duplicate-segment"
+                      data-sketch-diag-id={issue.id}
+                      className={onApplyDiagnosticRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+                      onPointerDown={e => {
+                        if (!onApplyDiagnosticRepair || e.button !== 0) return;
+                        e.stopPropagation();
+                        onApplyDiagnosticRepair(issue.primaryRepair);
+                      }}
+                    >
+                      <line
+                        x1={sx}
+                        y1={sy}
+                        x2={bx}
+                        y2={by}
+                        stroke="#a855f7"
+                        strokeWidth={isFocused ? '6' : '4.5'}
+                        strokeDasharray="7 4"
+                        strokeLinecap="round"
+                        strokeOpacity="0.88"
+                      />
+                    </g>
+                  );
+                }
+
+                return null;
+              })}
+            </g>
+          )}
+
           {/* Offset Touch / Pen Magnifier Loupe during vertex drags (#203) */}
           {touchLoupe?.visible && (() => {
             const { cx, cy, radius, worldPt, coordLabel, snapped } = touchLoupe;
