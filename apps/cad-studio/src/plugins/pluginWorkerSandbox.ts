@@ -248,8 +248,8 @@ __listen('message', async (event) => {
   }
   if (msg.type === 'invoke-operation') {
     try {
-      if (!__granted.has('brep:write') && !__granted.has('brep:read')) {
-        throw new Error(\`[PLUGIN_CAPABILITY_DENIED] Plugin "\${__pluginId}" lacks brep:read/brep:write permission\`);
+      if (!__granted.has('brep:write')) {
+        throw new Error(\`PLUGIN_CAPABILITY_DENIED: Plugin "\${__pluginId}" lacks required permission "brep:write" to execute B-Rep operations\`);
       }
       const ops = Array.isArray(__loadedPlugin?.operations) ? __loadedPlugin.operations : [];
       const op = ops.find((o) => o.kind === msg.operationKind) ?? ops[0];
@@ -275,6 +275,59 @@ __listen('message', async (event) => {
         type: 'operation-result',
         ok: true,
         payload: out,
+      });
+    } catch (err) {
+      __post({
+        protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        requestId: msg.requestId,
+        type: 'operation-result',
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return;
+  }
+  if (msg.type === 'invoke-catalog') {
+    try {
+      if (!__granted.has('catalog:read')) {
+        throw new Error(\`PLUGIN_CAPABILITY_DENIED: Plugin "\${__pluginId}" lacks required permission "catalog:read" to inspect catalogs\`);
+      }
+      const catalogs = Array.isArray(__loadedPlugin?.profileCatalogs) ? __loadedPlugin.profileCatalogs : [];
+      __post({
+        protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        requestId: msg.requestId,
+        type: 'operation-result',
+        ok: true,
+        payload: catalogs.map((c) => ({ id: c.id, name: c.name })),
+      });
+    } catch (err) {
+      __post({
+        protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        requestId: msg.requestId,
+        type: 'operation-result',
+        ok: false,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    return;
+  }
+  if (msg.type === 'invoke-dfm') {
+    try {
+      if (!__granted.has('dfm:evaluate')) {
+        throw new Error(\`PLUGIN_CAPABILITY_DENIED: Plugin "\${__pluginId}" lacks required permission "dfm:evaluate" to run DFM rule packs\`);
+      }
+      const packs = Array.isArray(__loadedPlugin?.dfmRulePacks) ? __loadedPlugin.dfmRulePacks : [];
+      const pack = packs[0];
+      if (!pack || typeof pack.evaluate !== 'function') {
+        throw new Error('No DFM rule pack exported by isolated plugin');
+      }
+      const findings = await pack.evaluate(msg.params || {});
+      __post({
+        protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        requestId: msg.requestId,
+        type: 'operation-result',
+        ok: true,
+        payload: findings,
       });
     } catch (err) {
       __post({
