@@ -1,11 +1,34 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ComponentType, type LazyExoticComponent } from 'react';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, FlaskConical, Search, X } from 'lucide-react';
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+  type LazyExoticComponent,
+} from 'react';
+import { createPortal } from 'react-dom';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  FlaskConical,
+  ListFilter,
+  Maximize2,
+  PanelRightClose,
+  Search,
+  X,
+} from 'lucide-react';
 import type { LazyViewSpec } from '@barocss/cad/plugin';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
+import { ShortcutKeys } from '@/components/ui/kbd';
 import { PanelCard } from '@/components/ui/panel';
 import {
   getStudioPluginChannels,
@@ -17,25 +40,39 @@ import {
 } from '../plugins/studioPluginHostV3';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
+  countVerificationLabsByCategory,
+  countVerificationLabsByScope,
   filterVerificationLabs,
   getVerificationLabIndexInCategory,
+  loadLabsWorkbenchMode,
+  saveLabsWorkbenchMode,
   stepVerificationLabInCategory,
   VERIFICATION_LAB_CATEGORIES,
   VERIFICATION_LAB_CATEGORY_LABELS,
   VERIFICATION_LAB_ENTRIES,
+  VERIFICATION_LAB_SCOPE_META_MAP,
+  VERIFICATION_LAB_SCOPES,
+  type LabsWorkbenchMode,
   type VerificationLabCategory,
+  type VerificationLabCategoryFilter,
   type VerificationLabCategoryId,
   type VerificationLabEntry,
   type VerificationLabId,
+  type VerificationLabScope,
+  type VerificationLabScopeFilter,
+  type VerificationLabSummaryKey,
 } from './verificationLabsSearchModel';
 
 export {
   VERIFICATION_LAB_CATEGORIES,
   VERIFICATION_LAB_ENTRIES,
+  VERIFICATION_LAB_SCOPES,
+  type LabsWorkbenchMode,
   type VerificationLabCategory,
   type VerificationLabCategoryId,
   type VerificationLabEntry,
   type VerificationLabId,
+  type VerificationLabScope,
 };
 
 const LAZY_VIEW_CACHE = new Map<string, LazyExoticComponent<ComponentType<StudioLabViewComponentProps>>>();
@@ -58,22 +95,29 @@ export interface VerificationLabsDrawerProps {
 }
 
 /**
- * Unified `CadPluginV3`-backed Verification Labs Drawer (#184 Wave 3 S2):
- * Resolves all 59 CAE, FEA, Manufacturing, AI, and Kernel qualification views dynamically from
- * `studioPluginHostV3.listViews('inspector')` (`channel: 'lab'`), keeping cold-boot at 0 KB of Labs.
+ * Unified `CadPluginV3`-backed Verification Labs Workbench:
+ * - Resolves all 59 CAE, FEA, Manufacturing, AI, and Kernel qualification views dynamically from
+ *   `studioPluginHostV3.listViews('inspector')` (`channel: 'lab'`), keeping cold-boot at 0 KB of Labs.
+ * - Toggles seamlessly between Side-by-Side 3D Drawer (~460px) and Wide 2-Column Workbench (~1120px)
+ *   with persisted layout preference, Escape collapse, scope badges, and EN/KO 1-line summaries.
  */
 export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: VerificationLabsDrawerProps) {
   const t = useStudioT();
   const [open, setOpen] = useState(defaultOpen);
+  const [mode, setMode] = useState<LabsWorkbenchMode>(() => loadLabsWorkbenchMode());
   const [category, setCategory] = useState<VerificationLabCategoryId>('domain');
+  const [workbenchCategory, setWorkbenchCategory] = useState<VerificationLabCategoryFilter>('all');
+  const [scopeFilter, setScopeFilter] = useState<VerificationLabScopeFilter>('all');
   const [activeLab, setActiveLab] = useState<VerificationLabId>('assembly-kinematics');
   const [comboOpen, setComboOpen] = useState(false);
+  const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
   const [hostTick, setHostTick] = useState(0);
 
   const comboRef = useRef<HTMLDivElement | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const workbenchSearchRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => subscribeStudioPluginHostV3(() => setHostTick(v => v + 1)), []);
 
@@ -93,17 +137,41 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
     return studioPluginHostV3.isChannelEnabled('lab');
   }, [hostTick]);
 
+  const isWorkbench = open && labChannelEnabled && mode === 'workbench';
+
+  const setPersistedMode = useCallback((next: LabsWorkbenchMode) => {
+    setMode(next);
+    saveLabsWorkbenchMode(next);
+    setComboOpen(false);
+    setMobileDirectoryOpen(false);
+  }, []);
+
+  const resolveSummary = useCallback((summaryKey: VerificationLabSummaryKey) => t(summaryKey), [t]);
+
   const activeEntry = useMemo(
     () => VERIFICATION_LAB_ENTRIES.find(e => e.id === activeLab) ?? VERIFICATION_LAB_ENTRIES[0],
     [activeLab],
   );
-  const filtered = useMemo(
-    () => filterVerificationLabs(searchQuery, category),
-    [searchQuery, category],
+
+  const drawerFiltered = useMemo(
+    () => filterVerificationLabs(searchQuery, category, scopeFilter, resolveSummary),
+    [searchQuery, category, scopeFilter, resolveSummary],
   );
+
+  const workbenchFiltered = useMemo(
+    () => filterVerificationLabs(searchQuery, workbenchCategory, scopeFilter, resolveSummary),
+    [searchQuery, workbenchCategory, scopeFilter, resolveSummary],
+  );
+
+  const scopeCountsAll = useMemo(() => countVerificationLabsByScope('all'), []);
+  const categoryCountsForScope = useMemo(
+    () => countVerificationLabsByCategory(scopeFilter),
+    [scopeFilter],
+  );
+
   const position = useMemo(
-    () => getVerificationLabIndexInCategory(activeLab, category),
-    [activeLab, category],
+    () => getVerificationLabIndexInCategory(activeLab, isWorkbench ? workbenchCategory : category, scopeFilter),
+    [activeLab, isWorkbench, workbenchCategory, category, scopeFilter],
   );
 
   useEffect(() => {
@@ -123,30 +191,86 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
   }, [comboOpen]);
 
   useEffect(() => {
+    if (!isWorkbench) return;
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape' || ev.code === 'Escape') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        setPersistedMode('drawer');
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [isWorkbench, setPersistedMode]);
+
+  useEffect(() => {
     setHighlightIdx(0);
-  }, [searchQuery, category]);
+  }, [searchQuery, category, scopeFilter]);
 
   const selectCategory = (nextCat: VerificationLabCategoryId) => {
     setCategory(nextCat);
-    const first = VERIFICATION_LAB_ENTRIES.find(e => e.category === nextCat);
-    if (first) setActiveLab(first.id);
+    const matchingInCat = VERIFICATION_LAB_ENTRIES.find(
+      e => e.category === nextCat && (scopeFilter === 'all' || e.scope === scopeFilter),
+    );
+    if (matchingInCat) {
+      setActiveLab(matchingInCat.id);
+    } else {
+      const firstInCat = VERIFICATION_LAB_ENTRIES.find(e => e.category === nextCat);
+      if (firstInCat) {
+        setScopeFilter('all');
+        setActiveLab(firstInCat.id);
+      }
+    }
     setSearchQuery('');
+  };
+
+  const selectScope = (nextScope: VerificationLabScopeFilter) => {
+    setScopeFilter(nextScope);
+    if (nextScope === 'all') return;
+    if (isWorkbench) {
+      const catPool = VERIFICATION_LAB_ENTRIES.filter(
+        e => e.scope === nextScope && (workbenchCategory === 'all' || e.category === workbenchCategory),
+      );
+      if (catPool.length === 0) {
+        setWorkbenchCategory('all');
+      }
+      if (activeEntry.scope !== nextScope) {
+        const first = catPool[0] ?? VERIFICATION_LAB_ENTRIES.find(e => e.scope === nextScope);
+        if (first) {
+          setActiveLab(first.id);
+          setCategory(first.category);
+        }
+      }
+    } else {
+      const catPool = VERIFICATION_LAB_ENTRIES.filter(e => e.scope === nextScope && e.category === category);
+      const target = catPool[0] ?? VERIFICATION_LAB_ENTRIES.find(e => e.scope === nextScope);
+      if (target) {
+        if (target.category !== category) setCategory(target.category);
+        if (activeEntry.scope !== nextScope) setActiveLab(target.id);
+      }
+    }
   };
 
   const pickLab = (entry: VerificationLabEntry) => {
     setActiveLab(entry.id);
     if (entry.category !== category) setCategory(entry.category);
-    setSearchQuery('');
     setComboOpen(false);
+    setMobileDirectoryOpen(false);
   };
 
   const stepLab = (delta: -1 | 1) => {
-    const next = stepVerificationLabInCategory(activeLab, category, delta);
+    const next = stepVerificationLabInCategory(
+      activeLab,
+      isWorkbench ? workbenchCategory : category,
+      delta,
+      scopeFilter,
+    );
     setActiveLab(next.id);
+    if (next.category !== category) setCategory(next.category);
   };
 
   const handleSearchKeyDown = (ev: React.KeyboardEvent<HTMLInputElement>) => {
-    const list = filtered.entries;
+    const list = drawerFiltered.entries;
     if (ev.key === 'ArrowDown') {
       ev.preventDefault();
       if (list.length > 0) setHighlightIdx(i => (i + 1) % list.length);
@@ -169,241 +293,664 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
     ? (next: StudioDoc) => onCommit(next, false)
     : onCommit;
 
-  return (
+  const activeScopeMeta = VERIFICATION_LAB_SCOPE_META_MAP[activeEntry.scope];
+
+  const renderScopeBadge = (scope: VerificationLabScope, compact = false) => {
+    const meta = VERIFICATION_LAB_SCOPE_META_MAP[scope];
+    return (
+      <span
+        className={`labs-scope-badge ${compact ? 'labs-scope-badge-compact' : ''}`}
+        data-scope={scope}
+        title={t(meta.hintKey)}
+      >
+        {t(meta.labelKey)}
+      </span>
+    );
+  };
+
+  const renderScopeFilterBar = (compact = false) => (
     <div
-      className={
-        defaultOpen
-          ? 'block px-3 py-2.5'
-          : open
-            ? 'block mt-2 border-t border-[var(--line-soft)] px-3 py-2.5'
-            : 'block mt-2 border-t border-[var(--line-soft)] px-3 py-2'
-      }
-      data-verification-labs-drawer="true"
-      data-plugin-v3-views={enabledInspectorViews.length}
+      className={`labs-scope-filter-bar ${compact ? 'labs-scope-filter-bar-compact' : ''}`}
+      role="group"
+      aria-label={t('labsWorkbench.scopeFilterAria')}
+      data-labs-scope-bar="true"
     >
-      <div className="block-title flex items-center justify-between gap-1.5 text-[12px] font-semibold tracking-[0.04em] text-muted-foreground">
-        <span className="inline-flex items-center gap-1.5">
-          <FlaskConical className="size-3.5 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
-          <span>VERIFICATION LABS · {enabledInspectorViews.length}</span>
-          <Badge variant="outline" className="h-4 px-1 font-mono text-[10px]">
-            SPI v3
-          </Badge>
-        </span>
-        {!defaultOpen && (
+      <Button
+        type="button"
+        size="xs"
+        variant="outline"
+        data-labs-scope-chip="all"
+        data-active={scopeFilter === 'all' ? 'true' : 'false'}
+        aria-pressed={scopeFilter === 'all'}
+        onClick={() => selectScope('all')}
+        className={`labs-filter-chip ${
+          scopeFilter === 'all'
+            ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
+            : 'border-border/80 bg-transparent text-foreground/80 hover:border-border hover:text-foreground'
+        }`}
+      >
+        <span>{t('labsWorkbench.scopeAll')}</span>
+        <span className="labs-chip-count">{scopeCountsAll.all}</span>
+      </Button>
+      {VERIFICATION_LAB_SCOPES.map(meta => {
+        const active = scopeFilter === meta.id;
+        return (
           <Button
+            key={meta.id}
             type="button"
             size="xs"
-            variant={open ? 'secondary' : 'outline'}
-            data-verification-labs-toggle="true"
-            onClick={() => setOpen(v => !v)}
+            variant="outline"
+            data-labs-scope-chip={meta.id}
+            data-active={active ? 'true' : 'false'}
+            aria-pressed={active}
+            title={t(meta.hintKey)}
+            onClick={() => selectScope(meta.id)}
+            className={`labs-filter-chip ${
+              active
+                ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
+                : 'border-border/80 bg-transparent text-foreground/80 hover:border-border hover:text-foreground'
+            }`}
           >
-            {open ? 'Hide Labs' : `Open (${enabledInspectorViews.length})`}
+            <span>{t(meta.labelKey)}</span>
+            <span className="labs-chip-count">{scopeCountsAll[meta.id]}</span>
           </Button>
-        )}
-      </div>
+        );
+      })}
+    </div>
+  );
 
-      {open && !labChannelEnabled && (
-        <PanelCard variant="inset" className="mt-2 flex flex-col gap-2 p-3" data-lab-channel-disabled="true">
-          <p className="m-0 text-[12.5px] leading-snug text-muted-foreground">
-            {t('pluginLab.labChannelDisabledHint')}
-          </p>
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            className="self-start border border-primary/60 text-[12px] font-medium text-foreground"
-            data-enable-lab-channel-btn="true"
-            onClick={() => setStudioPluginChannels([...getStudioPluginChannels(), 'lab'])}
-          >
-            {t('pluginLab.enableLabChannelBtn')}
-          </Button>
-        </PanelCard>
+  const renderActiveLabContent = () => (
+    <Suspense fallback={<div className="labs-workbench-loading">{t('labsWorkbench.loadingLab')}</div>}>
+      {ActiveLabComponent ? (
+        <ActiveLabComponent doc={doc} onCommit={effectiveCommit} />
+      ) : (
+        <div className="labs-workbench-loading">{t('labsWorkbench.unavailableLab')}</div>
       )}
+    </Suspense>
+  );
 
-      {open && labChannelEnabled && (
-        <div className="mt-2 flex flex-col gap-2">
-          {/* Category Rail (4-group quick filter) */}
-          <DockTabs aria-label="Verification Lab Categories">
-            {VERIFICATION_LAB_CATEGORIES.map(cat => (
-              <DockTab
-                key={cat.id}
-                active={category === cat.id}
-                cadTabId={`lab-cat-${cat.id}`}
-                className="px-1 text-[12px]"
-                onClick={() => selectCategory(cat.id)}
-              >
-                {cat.label}
-              </DockTab>
-            ))}
-          </DockTabs>
+  const workbenchPortal = isWorkbench && typeof document !== 'undefined'
+    ? createPortal(
+        <div
+          className="labs-workbench-backdrop"
+          data-labs-workbench-overlay="true"
+          onMouseDown={(ev) => {
+            if (ev.target === ev.currentTarget) setPersistedMode('drawer');
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('labsWorkbench.title')}
+            className="labs-workbench labs-workbench-shell"
+            data-labs-workbench="true"
+            data-labs-mode="workbench"
+            data-plugin-v3-views={enabledInspectorViews.length}
+          >
+            {/* Top Workbench Header */}
+            <header className="labs-workbench-header">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <FlaskConical className="size-5 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
+                <h2 className="m-0 truncate text-[16px] font-semibold tracking-tight text-foreground">
+                  {t('labsWorkbench.title')} · {enabledInspectorViews.length}
+                </h2>
+                <Badge variant="outline" className="h-5 shrink-0 px-1.5 font-mono text-[11px]">
+                  SPI v3
+                </Badge>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-labs-mobile-dir-toggle="true"
+                  aria-expanded={mobileDirectoryOpen}
+                  onClick={() => setMobileDirectoryOpen(v => !v)}
+                  className="labs-mobile-dir-btn gap-1.5 text-[13px]"
+                >
+                  <ListFilter className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t('labsWorkbench.directoryToggle', { count: workbenchFiltered.entries.length })}</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  data-labs-mode-toggle="true"
+                  data-labs-dock-btn="true"
+                  title={t('labsWorkbench.dockTip')}
+                  onClick={() => setPersistedMode('drawer')}
+                  className="gap-2 border-primary/50 bg-primary/10 px-3 text-[13px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/20"
+                >
+                  <PanelRightClose className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t('labsWorkbench.dockBtn')}</span>
+                  <ShortcutKeys keys="Esc" />
+                </Button>
+              </div>
+            </header>
 
-          {/* Compact Searchable Combobox Select + Prev/Next Step Controls */}
-          <div ref={comboRef} className="relative" data-verification-lab-combobox="true">
-            <div className="flex items-center gap-1">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                role="combobox"
-                aria-expanded={comboOpen}
-                aria-haspopup="listbox"
-                aria-controls="verification-labs-listbox"
-                data-lab-combobox-trigger="true"
-                onClick={() => setComboOpen(v => !v)}
-                className="h-7 min-w-0 flex-1 justify-between gap-1.5 px-2 text-left text-[12px] font-medium"
+            {/* 2-Column Workbench Body */}
+            <div className="labs-workbench-body">
+              {/* Left 280px Searchable Category & Scope Directory */}
+              <aside
+                className={`labs-workbench-sidebar ${mobileDirectoryOpen ? 'is-mobile-open' : ''}`}
+                aria-label={t('labsWorkbench.directoryTitle')}
+                data-labs-directory="true"
               >
-                <span className="flex min-w-0 items-center gap-1.5">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <span className="truncate">{activeEntry.label}</span>
-                </span>
-                <span className="flex shrink-0 items-center gap-1">
-                  <span className="font-mono text-[11px] text-muted-foreground">
-                    {position.index}/{position.total}
-                  </span>
-                  <ChevronDown
-                    className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${comboOpen ? 'rotate-180' : ''}`}
-                  />
-                </span>
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                aria-label="Previous lab"
-                title="Previous lab in category"
-                data-lab-step-prev="true"
-                onClick={() => stepLab(-1)}
-                className="h-7 w-6 shrink-0 px-0"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                aria-label="Next lab"
-                title="Next lab in category"
-                data-lab-step-next="true"
-                onClick={() => stepLab(1)}
-                className="h-7 w-6 shrink-0 px-0"
-              >
-                <ChevronRight className="h-3.5 w-3.5" />
-              </Button>
-            </div>
+                <div className="labs-workbench-sidebar-controls">
+                  {/* Search input */}
+                  <div className="labs-search-field">
+                    <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                      ref={workbenchSearchRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      placeholder={t('labsWorkbench.searchPlaceholder', { count: VERIFICATION_LAB_ENTRIES.length })}
+                      aria-label={t('labsWorkbench.searchAria')}
+                      data-labs-workbench-search="true"
+                      className="h-9 border-0 bg-transparent px-1 text-[13px] shadow-none focus-visible:ring-0"
+                    />
+                    {searchQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={t('labsWorkbench.clearSearchAria')}
+                        onClick={() => {
+                          setSearchQuery('');
+                          workbenchSearchRef.current?.focus();
+                        }}
+                        className="size-6 shrink-0 px-0 text-muted-foreground"
+                      >
+                        <X className="size-4" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
 
-            {comboOpen && (
-              <div
-                className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-md border border-[var(--line-soft)] bg-popover shadow-lg"
-                data-lab-combobox-popover="true"
-              >
-                <div className="flex items-center gap-1 border-b border-[var(--line-soft)] px-2 py-1.5">
-                  <Search className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                  <Input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={e => setSearchQuery(e.target.value)}
-                    onKeyDown={handleSearchKeyDown}
-                    placeholder={`Search all ${VERIFICATION_LAB_ENTRIES.length} labs…`}
-                    aria-label="Search verification labs"
-                    data-lab-combobox-search="true"
-                    className="h-6 border-0 bg-transparent px-1 text-[12px] shadow-none focus-visible:ring-0"
-                  />
-                  {searchQuery && (
+                  {/* Scope Filter Chips */}
+                  {renderScopeFilterBar(false)}
+
+                  {/* Category Filter Pills */}
+                  <div
+                    className="labs-category-pills"
+                    role="group"
+                    aria-label={t('labsWorkbench.categoryFilterAria')}
+                    data-labs-category-bar="true"
+                  >
                     <Button
                       type="button"
-                      variant="ghost"
                       size="xs"
-                      aria-label="Clear lab search"
-                      onClick={() => {
-                        setSearchQuery('');
-                        searchInputRef.current?.focus();
-                      }}
-                      className="h-5 w-5 shrink-0 px-0 text-muted-foreground"
+                      variant="outline"
+                      data-labs-cat-chip="all"
+                      aria-pressed={workbenchCategory === 'all'}
+                      onClick={() => setWorkbenchCategory('all')}
+                      className={`labs-filter-chip ${
+                        workbenchCategory === 'all'
+                          ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
+                          : 'border-border/70 bg-transparent text-foreground/80'
+                      }`}
                     >
-                      <X className="h-3 w-3" />
+                      <span>{t('labsWorkbench.categoryAll')}</span>
+                      <span className="labs-chip-count">{categoryCountsForScope.all}</span>
                     </Button>
-                  )}
+                    {VERIFICATION_LAB_CATEGORIES.map(cat => {
+                      const active = workbenchCategory === cat.id;
+                      const count = categoryCountsForScope[cat.id];
+                      return (
+                        <Button
+                          key={cat.id}
+                          type="button"
+                          size="xs"
+                          variant="outline"
+                          data-labs-cat-chip={cat.id}
+                          aria-pressed={active}
+                          disabled={count === 0}
+                          onClick={() => setWorkbenchCategory(cat.id)}
+                          className={`labs-filter-chip ${
+                            active
+                              ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
+                              : 'border-border/70 bg-transparent text-foreground/80'
+                          }`}
+                        >
+                          <span>{cat.label}</span>
+                          <span className="labs-chip-count">{count}</span>
+                        </Button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                <div className="flex items-center justify-between border-b border-[var(--line-soft)] bg-muted/20 px-2 py-1 text-[11px] text-muted-foreground">
-                  <span>
-                    {filtered.isGlobalSearch
-                      ? `All ${VERIFICATION_LAB_ENTRIES.length} labs · ${filtered.entries.length} match${filtered.entries.length === 1 ? '' : 'es'}`
-                      : `${VERIFICATION_LAB_CATEGORY_LABELS[category]} (${filtered.entries.length}) · type to search all`}
-                  </span>
-                  <span className="font-mono text-[10px]">↑↓ ↵</span>
-                </div>
-
-                <div
-                  id="verification-labs-listbox"
-                  role="listbox"
-                  aria-label="Verification Labs"
-                  className="max-h-64 overflow-y-auto p-1"
-                >
-                  {filtered.entries.length === 0 ? (
-                    <div className="px-2 py-4 text-center text-[12px] text-muted-foreground">
-                      No labs match &ldquo;{searchQuery.trim()}&rdquo;
+                {/* Scrollable 59-Lab Directory List */}
+                <div className="labs-workbench-list" role="listbox" aria-label={t('labsWorkbench.directoryTitle')}>
+                  {workbenchFiltered.entries.length === 0 ? (
+                    <div className="flex flex-col items-center gap-2 px-3 py-6 text-center text-[13px] text-muted-foreground">
+                      <span>
+                        {searchQuery.trim()
+                          ? t('labsWorkbench.noMatches', { query: searchQuery.trim() })
+                          : t('labsWorkbench.noMatchesFiltered')}
+                      </span>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        onClick={() => {
+                          setSearchQuery('');
+                          setScopeFilter('all');
+                          setWorkbenchCategory('all');
+                        }}
+                      >
+                        {t('labsWorkbench.resetFilters')}
+                      </Button>
                     </div>
                   ) : (
-                    filtered.entries.map((entry, idx) => {
+                    workbenchFiltered.entries.map(entry => {
                       const selected = entry.id === activeLab;
-                      const highlighted = idx === highlightIdx;
                       return (
                         <Button
                           key={entry.id}
                           type="button"
                           variant="ghost"
-                          size="xs"
                           role="option"
                           aria-selected={selected}
-                          data-lab-option={entry.id}
-                          onMouseEnter={() => setHighlightIdx(idx)}
+                          data-lab-directory-item={entry.id}
+                          data-lab-scope={entry.scope}
                           onClick={() => pickLab(entry)}
-                          className={`h-7 w-full justify-between gap-1.5 rounded px-2 text-left text-[12px] font-normal ${
-                            selected
-                              ? 'bg-primary/15 font-medium text-foreground'
-                              : highlighted
-                                ? 'bg-muted/50 text-foreground'
-                                : 'text-foreground/90'
-                          }`}
+                          className={`labs-directory-card ${selected ? 'is-selected' : ''}`}
                         >
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <Check
-                              className={`h-3 w-3 shrink-0 text-primary ${selected ? 'opacity-100' : 'opacity-0'}`}
-                            />
-                            <span className="truncate">{entry.label}</span>
-                          </span>
-                          {filtered.isGlobalSearch && (
-                            <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-[10px]">
-                              {VERIFICATION_LAB_CATEGORY_LABELS[entry.category]}
-                            </Badge>
-                          )}
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate text-[13px] font-semibold text-foreground">
+                              {entry.label}
+                            </span>
+                            {renderScopeBadge(entry.scope, true)}
+                          </div>
+                          <p className="m-0 line-clamp-2 w-full whitespace-normal text-left text-[12px] leading-snug font-normal text-muted-foreground">
+                            {t(entry.summaryKey)}
+                          </p>
                         </Button>
                       );
                     })
                   )}
                 </div>
-              </div>
+              </aside>
+
+              {/* Right Spacious Active Lab Inspector (~800px) */}
+              <main className="labs-workbench-main" data-active-verification-lab={activeLab}>
+                <div className="labs-active-hero">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="m-0 text-[16px] font-semibold text-foreground">
+                        {activeEntry.label}
+                      </h3>
+                      {renderScopeBadge(activeEntry.scope)}
+                      <Badge variant="outline" className="h-5 px-2 font-mono text-[11px] text-muted-foreground">
+                        {VERIFICATION_LAB_CATEGORY_LABELS[activeEntry.category]}
+                      </Badge>
+                    </div>
+                    <p className="m-0 mt-1 text-[13px] leading-relaxed text-muted-foreground">
+                      {t(activeEntry.summaryKey)}
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono text-[12px] text-muted-foreground tabular-nums">
+                      {position.index}/{position.total}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={t('labsWorkbench.prevLab')}
+                      title={t('labsWorkbench.prevLab')}
+                      data-lab-step-prev="true"
+                      onClick={() => stepLab(-1)}
+                      className="size-8 px-0"
+                    >
+                      <ChevronLeft className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={t('labsWorkbench.nextLab')}
+                      title={t('labsWorkbench.nextLab')}
+                      data-lab-step-next="true"
+                      onClick={() => stepLab(1)}
+                      className="size-8 px-0"
+                    >
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="labs-workbench-stage">
+                  {renderActiveLabContent()}
+                </div>
+              </main>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <>
+      <div
+        className={
+          defaultOpen
+            ? 'labs-workbench block px-3 py-2.5'
+            : open
+              ? 'labs-workbench block mt-2 border-t border-[var(--line-soft)] px-3 py-2.5'
+              : 'labs-workbench block mt-2 border-t border-[var(--line-soft)] px-3 py-2'
+        }
+        data-verification-labs-drawer="true"
+        data-labs-workbench="true"
+        data-labs-mode={isWorkbench ? 'workbench' : 'drawer'}
+        data-plugin-v3-views={enabledInspectorViews.length}
+      >
+        <div className="block-title flex items-center justify-between gap-2 text-[13px] font-semibold tracking-[0.02em] text-foreground">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
+            <FlaskConical className="size-4 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
+            <span className="truncate">{t('labsWorkbench.title')} · {enabledInspectorViews.length}</span>
+            <Badge variant="outline" className="h-5 shrink-0 px-1.5 font-mono text-[10.5px]">
+              SPI v3
+            </Badge>
+          </span>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {open && labChannelEnabled && (
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-labs-mode-toggle="true"
+                data-labs-expand-btn="true"
+                title={isWorkbench ? t('labsWorkbench.dockTip') : t('labsWorkbench.expandTip')}
+                onClick={() => setPersistedMode(isWorkbench ? 'drawer' : 'workbench')}
+                className="h-7 gap-1.5 border-primary/50 bg-primary/10 px-2.5 text-[12px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/20"
+              >
+                {isWorkbench ? (
+                  <PanelRightClose className="size-4 shrink-0" aria-hidden="true" />
+                ) : (
+                  <Maximize2 className="size-4 shrink-0" aria-hidden="true" />
+                )}
+                <span>{isWorkbench ? t('labsWorkbench.dockBtn') : t('labsWorkbench.expandBtn')}</span>
+              </Button>
+            )}
+            {!defaultOpen && (
+              <Button
+                type="button"
+                size="xs"
+                variant={open ? 'secondary' : 'outline'}
+                data-verification-labs-toggle="true"
+                onClick={() => setOpen(v => !v)}
+              >
+                {open ? 'Hide Labs' : `Open (${enabledInspectorViews.length})`}
+              </Button>
             )}
           </div>
+        </div>
 
-          {/* Single Active Lab View loaded lazily via CadPluginHostV3 */}
+        {open && !labChannelEnabled && (
+          <PanelCard variant="inset" className="mt-2.5 flex flex-col gap-2.5 p-3" data-lab-channel-disabled="true">
+            <p className="m-0 text-[13px] leading-snug text-muted-foreground">
+              {t('pluginLab.labChannelDisabledHint')}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="self-start border border-primary/60 text-[13px] font-medium text-foreground"
+              data-enable-lab-channel-btn="true"
+              onClick={() => setStudioPluginChannels([...getStudioPluginChannels(), 'lab'])}
+            >
+              {t('pluginLab.enableLabChannelBtn')}
+            </Button>
+          </PanelCard>
+        )}
+
+        {open && labChannelEnabled && isWorkbench && (
           <PanelCard
             variant="inset"
-            data-active-verification-lab={activeLab}
-            className="break-words"
+            className="mt-2.5 flex flex-col gap-2.5 p-3.5"
+            data-labs-expanded-placeholder="true"
           >
-            <Suspense fallback={<div className="muted small">Loading lab…</div>}>
-              {ActiveLabComponent ? (
-                <ActiveLabComponent doc={doc} onCommit={effectiveCommit} />
-              ) : (
-                <div className="muted small">Lab view unavailable in current plugin channel.</div>
-              )}
-            </Suspense>
+            <div className="flex items-center gap-2 text-[13.5px] font-semibold text-foreground">
+              <Maximize2 className="size-4 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
+              <span>{t('labsWorkbench.expandedBannerTitle')}</span>
+            </div>
+            <p className="m-0 text-[13px] leading-relaxed text-muted-foreground">
+              {t('labsWorkbench.expandedBannerHint')}
+            </p>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => setPersistedMode('drawer')}
+              className="self-start gap-2 border-primary/50 bg-primary/10 text-[13px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/20"
+            >
+              <PanelRightClose className="size-4 shrink-0" aria-hidden="true" />
+              <span>{t('labsWorkbench.dockBtn')}</span>
+              <ShortcutKeys keys="Esc" />
+            </Button>
           </PanelCard>
-        </div>
-      )}
-    </div>
+        )}
+
+        {open && labChannelEnabled && !isWorkbench && (
+          <div className="mt-2.5 flex flex-col gap-2.5">
+            {/* Scope Filter Chips */}
+            {renderScopeFilterBar(true)}
+
+            {/* Category Rail (4-group quick filter) */}
+            <DockTabs aria-label="Verification Lab Categories">
+              {VERIFICATION_LAB_CATEGORIES.map(cat => (
+                <DockTab
+                  key={cat.id}
+                  active={category === cat.id}
+                  cadTabId={`lab-cat-${cat.id}`}
+                  className="px-1.5 text-[12.5px]"
+                  onClick={() => selectCategory(cat.id)}
+                >
+                  {cat.label}
+                </DockTab>
+              ))}
+            </DockTabs>
+
+            {/* Searchable Combobox Select + Prev/Next Step Controls */}
+            <div ref={comboRef} className="relative" data-verification-lab-combobox="true">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  role="combobox"
+                  aria-expanded={comboOpen}
+                  aria-haspopup="listbox"
+                  aria-controls="verification-labs-listbox"
+                  data-lab-combobox-trigger="true"
+                  onClick={() => setComboOpen(v => !v)}
+                  className="h-9 min-w-0 flex-1 justify-between gap-2 px-2.5 text-left text-[13px] font-medium"
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <span className="truncate">{activeEntry.label}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    {renderScopeBadge(activeEntry.scope, true)}
+                    <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                      {position.index}/{position.total}
+                    </span>
+                    <ChevronDown
+                      className={`size-4 text-muted-foreground transition-transform ${comboOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </span>
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={t('labsWorkbench.prevLab')}
+                  title={t('labsWorkbench.prevLab')}
+                  data-lab-step-prev="true"
+                  onClick={() => stepLab(-1)}
+                  className="size-9 shrink-0 px-0"
+                >
+                  <ChevronLeft className="size-4" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  aria-label={t('labsWorkbench.nextLab')}
+                  title={t('labsWorkbench.nextLab')}
+                  data-lab-step-next="true"
+                  onClick={() => stepLab(1)}
+                  className="size-9 shrink-0 px-0"
+                >
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Button>
+              </div>
+
+              {comboOpen && (
+                <div
+                  className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-lg border border-[var(--line-soft)] bg-popover shadow-xl"
+                  data-lab-combobox-popover="true"
+                >
+                  <div className="flex items-center gap-1.5 border-b border-[var(--line-soft)] px-2.5 py-2">
+                    <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <Input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={e => setSearchQuery(e.target.value)}
+                      onKeyDown={handleSearchKeyDown}
+                      placeholder={t('labsWorkbench.searchPlaceholder', { count: VERIFICATION_LAB_ENTRIES.length })}
+                      aria-label={t('labsWorkbench.searchAria')}
+                      data-lab-combobox-search="true"
+                      className="h-7 border-0 bg-transparent px-1 text-[13px] shadow-none focus-visible:ring-0"
+                    />
+                    {searchQuery && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        aria-label={t('labsWorkbench.clearSearchAria')}
+                        onClick={() => {
+                          setSearchQuery('');
+                          searchInputRef.current?.focus();
+                        }}
+                        className="size-6 shrink-0 px-0 text-muted-foreground"
+                      >
+                        <X className="size-3.5" aria-hidden="true" />
+                      </Button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between border-b border-[var(--line-soft)] bg-muted/20 px-2.5 py-1.5 text-[12px] text-muted-foreground">
+                    <span>
+                      {drawerFiltered.isGlobalSearch
+                        ? t('labsWorkbench.matchSummaryGlobal', {
+                            total: VERIFICATION_LAB_ENTRIES.length,
+                            matches: drawerFiltered.entries.length,
+                          })
+                        : t('labsWorkbench.matchSummaryCategory', {
+                            category: VERIFICATION_LAB_CATEGORY_LABELS[category],
+                            matches: drawerFiltered.entries.length,
+                          })}
+                    </span>
+                    <span className="font-mono text-[11px]">↑↓ ↵</span>
+                  </div>
+
+                  <div
+                    id="verification-labs-listbox"
+                    role="listbox"
+                    aria-label={t('labsWorkbench.title')}
+                    className="max-h-72 overflow-y-auto p-1.5"
+                  >
+                    {drawerFiltered.entries.length === 0 ? (
+                      <div className="px-2.5 py-4 text-center text-[13px] text-muted-foreground">
+                        {searchQuery.trim()
+                          ? t('labsWorkbench.noMatches', { query: searchQuery.trim() })
+                          : t('labsWorkbench.noMatchesFiltered')}
+                      </div>
+                    ) : (
+                      drawerFiltered.entries.map((entry, idx) => {
+                        const selected = entry.id === activeLab;
+                        const highlighted = idx === highlightIdx;
+                        return (
+                          <Button
+                            key={entry.id}
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            role="option"
+                            aria-selected={selected}
+                            data-lab-option={entry.id}
+                            data-lab-scope={entry.scope}
+                            onMouseEnter={() => setHighlightIdx(idx)}
+                            onClick={() => pickLab(entry)}
+                            className={`h-auto w-full flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left font-normal ${
+                              selected
+                                ? 'bg-primary/15 text-foreground'
+                                : highlighted
+                                  ? 'bg-muted/50 text-foreground'
+                                  : 'text-foreground/90'
+                            }`}
+                          >
+                            <span className="flex w-full items-center justify-between gap-1.5">
+                              <span className="flex min-w-0 items-center gap-1.5">
+                                <Check
+                                  className={`size-3.5 shrink-0 text-primary ${selected ? 'opacity-100' : 'opacity-0'}`}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate text-[13px] font-medium">{entry.label}</span>
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1">
+                                {renderScopeBadge(entry.scope, true)}
+                                {drawerFiltered.isGlobalSearch && (
+                                  <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-[10px]">
+                                    {VERIFICATION_LAB_CATEGORY_LABELS[entry.category]}
+                                  </Badge>
+                                )}
+                              </span>
+                            </span>
+                            <span className="line-clamp-1 w-full pl-5 text-[12px] text-muted-foreground">
+                              {t(entry.summaryKey)}
+                            </span>
+                          </Button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Active Lab Scope + 1-Line Summary Strip */}
+            <div className="labs-drawer-summary-strip" data-active-lab-scope={activeEntry.scope}>
+              <div className="flex items-center justify-between gap-2">
+                {renderScopeBadge(activeEntry.scope)}
+                <span className="truncate text-[12px] text-muted-foreground" title={t(activeScopeMeta.hintKey)}>
+                  {t(activeScopeMeta.hintKey)}
+                </span>
+              </div>
+              <p className="m-0 text-[12.5px] leading-snug text-foreground/90">
+                {t(activeEntry.summaryKey)}
+              </p>
+            </div>
+
+            {/* Single Active Lab View loaded lazily via CadPluginHostV3 */}
+            <PanelCard
+              variant="inset"
+              data-active-verification-lab={activeLab}
+              className="labs-workbench-stage break-words p-3"
+            >
+              {renderActiveLabContent()}
+            </PanelCard>
+          </div>
+        )}
+      </div>
+
+      {workbenchPortal}
+    </>
   );
 }
