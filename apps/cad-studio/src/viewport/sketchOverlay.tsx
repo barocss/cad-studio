@@ -34,6 +34,8 @@ import { closedSplineOf, splineHandleGeometry } from './splineHandles';
 import { orthographicSketchScale, projectSketchCircle, projectSketchEdge, type SketchViewportPick } from './sketchOutlinePick';
 import { projectedBezier } from './projectedBezier';
 import { formatLiveDrawSizeLabel } from '../sketch/sketchUxV2';
+import type { PrecisionDrawOverlayState } from '../sketch/precisionDrawInput';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import {
   classifySmoothPolygonCurveVertices,
   createScreenLabelCuller,
@@ -67,6 +69,7 @@ export interface SketchOverlayDraft {
   extension?: boolean;
   trim?: { kind: 'trim' | 'extend' | 'split'; points: P2[]; owner: SketchState; gap?: PathGapDraft; ends?: [P2, P2] } | null;
   dragReadout?: { at: P2; text: string; blocked?: boolean } | null;
+  precision?: PrecisionDrawOverlayState | null;
 }
 
 export interface CentreArcDraft {
@@ -501,9 +504,23 @@ export function drawSketchOverlay({
     }
     if (!s.closed && !s.pending && cur && n) {
       const last = s.points[n - 1];
-      if (cur[0] === last[0] || cur[1] === last[1]) glyph(last, cur, 'live');
-      const len = Math.hypot(cur[0] - last[0], cur[1] - last[1]); const m = P((cur[0] + last[0]) / 2, (cur[1] + last[1]) / 2);
-      if (len > 0) items.push(label(m[0], m[1] + 20, (Math.round(len * 10) / 10).toString(), 'live-len'));
+      if (!draft.precision?.hasTypingOrLock && (cur[0] === last[0] || cur[1] === last[1])) glyph(last, cur, 'live');
+      const dx = cur[0] - last[0];
+      const dy = cur[1] - last[1];
+      const len = Math.hypot(dx, dy);
+      const angleDeg = len > 1e-9 ? Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10 : 0;
+      const m = P((cur[0] + last[0]) / 2, (cur[1] + last[1]) / 2);
+      if (len > 0) {
+        const text = `${Math.round(len * 10) / 10} mm · ${angleDeg}°`;
+        const wChip = Math.max(88, text.length * 7.2 + 12);
+        const box = { x: m[0] - wChip / 2, y: m[1] + 9, width: wChip, height: 22 };
+        items.push(
+          <g key="dlive-len-angle" className="dim live" data-dim="live-len-angle" data-sketch-live-dim="line">
+            <rect {...box} rx={4} className="dim-chip" />
+            <text x={m[0]} y={m[1] + 24} textAnchor="middle" className="dim-text">{text}</text>
+          </g>,
+        );
+      }
     }
     if (isSettled(s)) {
       const marks = sketchMarks({ shape: s, view: { width: w, height: h }, dimensionArea, outlineLabels, referenceAnchors, rail, done: sk.done,
@@ -576,7 +593,16 @@ export function drawSketchOverlay({
       items.push(<polyline key="ca-arc" points={arc.map(p => p[0] + ',' + p[1]).join(' ')} className="sk-shape open" />,
         <line key="ca-a" x1={C[0]} y1={C[1]} x2={A[0]} y2={A[1]} className="sk-guide" />, <line key="ca-e" x1={C[0]} y1={C[1]} x2={E[0]} y2={E[1]} className="sk-guide" />,
         <circle key="ca-ap" cx={A[0]} cy={A[1]} r={3.5} className="sk-point" />);
-      if (Math.abs(ca.sweep) > 1e-3) items.push(label(E[0] + 30, E[1] - 14, (Math.round(Math.abs(ca.sweep) * 1800 / Math.PI) / 10) + '°', 'live-carc-a'));
+      if (Math.abs(ca.sweep) > 1e-3) {
+        const arcText = `R${fmtLen(r)} · ${Math.round(Math.abs(ca.sweep) * 1800 / Math.PI) / 10}°`;
+        const wChip = Math.max(86, arcText.length * 7.2 + 12);
+        items.push(
+          <g key="dlive-carc-ra" className="dim live" data-dim="live-carc-a" data-sketch-live-dim="arc">
+            <rect x={E[0] + 10} y={E[1] - 25} width={wChip} height={22} rx={4} className="dim-chip" />
+            <text x={E[0] + 10 + wChip / 2} y={E[1] - 10} textAnchor="middle" className="dim-text">{arcText}</text>
+          </g>,
+        );
+      }
     }
   }
   if (circleChord) items.push(<CircleChordMarks key="circle-chord" draft={circleChord} project={P} />);
@@ -707,6 +733,72 @@ export function drawSketchOverlay({
       : sn.kind === 'centre' ? <circle cx={p[0]} cy={p[1]} r={r} /> : <polygon points={`${p[0]},${p[1] - r - 1} ${p[0] + r + 1},${p[1]} ${p[0]},${p[1] + r + 1} ${p[0] - r - 1},${p[1]}`} />;
     const occurrence = 'occurrenceId' in sn && typeof sn.occurrenceId === 'string' ? sn.occurrenceId : undefined;
     items.push(<g key="osnap" className="sk-osnap" data-snap-occurrence={occurrence}>{mark}<text x={p[0] + 11} y={p[1] - 9}>{draft.extension ? 'Extension' : ({ end: 'End', mid: 'Middle', centre: 'Centre', quadrant: 'Quadrant', origin: 'Origin', calculated: 'Calculated', crossing: 'Crossing' } as const)[sn.kind]}</text></g>);
+  }
+  if (draft.precision && draft.precision.hasTypingOrLock && draft.cursor) {
+    const locale = loadStudioLocale();
+    const anchor = P(draft.cursor[0], draft.cursor[1]);
+    const fieldLabel = (key: string): string => {
+      switch (key) {
+        case 'length': return studioT(locale, 'sketchPrecision.length');
+        case 'angle': return studioT(locale, 'sketchPrecision.angle');
+        case 'width': return studioT(locale, 'sketchPrecision.width');
+        case 'height': return studioT(locale, 'sketchPrecision.height');
+        case 'diameter': return studioT(locale, 'sketchPrecision.diameter');
+        case 'radius': return studioT(locale, 'sketchPrecision.radius');
+        case 'sweep': return studioT(locale, 'sketchPrecision.sweep');
+        default: return key;
+      }
+    };
+    const estimateWidth = (text: string, fontSize: number): number => {
+      let width = 0;
+      for (const ch of text) width += ch.charCodeAt(0) > 127 ? fontSize * 1.05 : fontSize * 0.64;
+      return width;
+    };
+    const parts = draft.precision.fields.map(f => {
+      const unitSuffix = f.unit === 'deg' ? '°' : ' mm';
+      const displayVal = f.buffer !== null
+        ? `${f.buffer}${/[a-zA-Z°]$/.test(f.buffer.trim()) ? '' : unitSuffix}`
+        : `${Math.round(f.value * 100) / 100}${unitSuffix}`;
+      const prefix = f.locked ? '🔒 ' : '';
+      return `${prefix}${fieldLabel(f.key)}: ${displayVal}`;
+    });
+    const summaryText = parts.join('   ·   ');
+    const hintText = draft.precision.error ?? studioT(locale, 'sketchPrecision.hintTabEnterEsc');
+    const boxW = Math.max(
+      248,
+      Math.min(
+        Math.max(248, w - 32),
+        Math.ceil(Math.max(estimateWidth(summaryText, 12.5), estimateWidth(hintText, 12)) + 28),
+      ),
+    );
+    const boxH = 50;
+    const px = Math.max(16, Math.min(w - boxW - 16, anchor[0] + 18));
+    const py = Math.max(68, Math.min(h - boxH - 16, anchor[1] - boxH - 12));
+    items.push(
+      <g
+        key="sketch-precision-hud"
+        data-sketch-precision-hud="true"
+        data-sketch-precision-mode={draft.precision.mode}
+        pointerEvents="none"
+      >
+        <rect
+          x={px}
+          y={py}
+          width={boxW}
+          height={boxH}
+          rx={7}
+          fill="rgba(18, 22, 31, 0.96)"
+          stroke={draft.precision.error ? '#f87171' : '#7db4ff'}
+          strokeWidth={1.5}
+        />
+        <text x={px + 12} y={py + 21} fill="#e6edf7" fontSize={12.5} fontWeight={600} fontFamily="var(--mono, monospace)">
+          {summaryText}
+        </text>
+        <text x={px + 12} y={py + 40} fill={draft.precision.error ? '#fca5a5' : '#cbd5e1'} fontSize={12}>
+          {hintText}
+        </text>
+      </g>,
+    );
   }
   return editor;
 }
