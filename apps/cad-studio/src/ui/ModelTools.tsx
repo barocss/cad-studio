@@ -1377,7 +1377,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
             </RibbonFlyoutPortal>
           </div>
         </div>
-        <div className="ribbon-group-footer">Construct</div>
+        <div className="ribbon-group-footer">{t('ribbon.group.construct')}</div>
       </div>
       </div>
       {scrollState.canRight && (

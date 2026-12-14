@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,58 @@ import {
   type FeatureHeroParam,
   type FeatureHeroSummary,
 } from './featureHeroModel';
+
+export interface HeroParamKeyEventLike {
+  readonly key: string;
+  readonly currentTarget: { readonly value: string; blur(): void };
+  stopPropagation(): void;
+  preventDefault(): void;
+}
+
+export interface HeroParamBlurEventLike {
+  readonly currentTarget: { readonly value: string };
+}
+
+/**
+ * Coordinates keyboard commit/cancel (`Enter` / `Escape`) with synchronous `blur()`
+ * so `onBlur` never fires a duplicate commit on `Enter` or an accidental commit on `Escape` (#321).
+ */
+export function createHeroParamBlurHandlers({
+  skipNextBlurRef,
+  commitDraft,
+  cancelDraft,
+}: {
+  readonly skipNextBlurRef: { current: boolean };
+  readonly commitDraft: (raw: string) => void;
+  readonly cancelDraft: () => void;
+}) {
+  return {
+    resetSkip() {
+      skipNextBlurRef.current = false;
+    },
+    onKeyDown(e: HeroParamKeyEventLike) {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        skipNextBlurRef.current = true;
+        commitDraft(e.currentTarget.value);
+        e.currentTarget.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        skipNextBlurRef.current = true;
+        cancelDraft();
+        e.currentTarget.blur();
+      }
+    },
+    onBlur(e: HeroParamBlurEventLike) {
+      if (skipNextBlurRef.current) {
+        skipNextBlurRef.current = false;
+        return;
+      }
+      commitDraft(e.currentTarget.value);
+    },
+  };
+}
 
 export interface FeatureHeroCardProps {
   readonly doc: StudioDoc;
@@ -44,6 +96,7 @@ function HeroParamInput({
   const formatted = fmt(param.value);
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const skipNextBlurRef = useRef(false);
   const label = t(param.labelKey);
 
   const commitDraft = (raw: string) => {
@@ -78,6 +131,15 @@ function HeroParamInput({
       });
     }
   };
+
+  const handlers = createHeroParamBlurHandlers({
+    skipNextBlurRef,
+    commitDraft,
+    cancelDraft: () => {
+      setDraft(null);
+      setError(null);
+    },
+  });
 
   if (!param.editable) {
     return (
@@ -114,22 +176,14 @@ function HeroParamInput({
         data-hero-param-input={param.key}
         className="h-7 px-2 font-mono text-xs"
         value={draft ?? formatted}
+        onFocus={() => handlers.resetSkip()}
         onChange={e => {
+          handlers.resetSkip();
           setDraft(e.target.value);
           if (error) setError(null);
         }}
-        onKeyDown={e => {
-          e.stopPropagation();
-          if (e.key === 'Enter') {
-            commitDraft(e.currentTarget.value);
-            e.currentTarget.blur();
-          } else if (e.key === 'Escape') {
-            setDraft(null);
-            setError(null);
-            e.currentTarget.blur();
-          }
-        }}
-        onBlur={e => commitDraft(e.currentTarget.value)}
+        onKeyDown={e => handlers.onKeyDown(e)}
+        onBlur={e => handlers.onBlur(e)}
       />
       {error && (
         <span className="text-[11px] text-destructive" role="alert">
