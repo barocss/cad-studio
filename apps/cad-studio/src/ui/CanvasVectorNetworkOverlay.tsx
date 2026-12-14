@@ -1486,9 +1486,17 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     setConstraintConflict(null);
   }, [sketch.picked]);
 
+  const adaptiveSelectionContext = useMemo(() => ({
+    selectedShapeIndices: validSelectedIndices,
+    isPathEditing,
+    pathEditShapeIndex: pathEditTarget,
+    pathEditVertexCount: network.selectedVertexIds.length,
+    pathEditSegmentCount: network.selectedSegmentIds.length,
+  }), [isPathEditing, network.selectedSegmentIds.length, network.selectedVertexIds.length, pathEditTarget, validSelectedIndices]);
+
   const handleApplyAdaptiveConstraint = useCallback(
     (constraintId: AdaptiveConstraintId) => {
-      const res = applyAdaptiveConstraintWithConflictCheck(sketch, constraintId);
+      const res = applyAdaptiveConstraintWithConflictCheck(sketch, constraintId, adaptiveSelectionContext);
       if (!res.ok) {
         setConstraintConflict({
           reason: res.reason,
@@ -1503,7 +1511,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       onUpdateSketch(() => res.next);
       onNotify?.(`Applied ${constraintId}`, res.summary);
     },
-    [onNotify, onUpdateSketch, sketch, t],
+    [adaptiveSelectionContext, onNotify, onUpdateSketch, sketch, t],
   );
 
   const handleApplyConstraintAlternative = useCallback(
@@ -4112,7 +4120,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         symmetryAxis={symmetryAxis}
         canFlatten={closedShapeIndices.length >= 2}
         selectedCount={validSelectedIndices.length}
+        selectedShapeIndices={validSelectedIndices}
         isPathEditing={isPathEditing}
+        pathEditShapeIndex={pathEditTarget}
+        pathEditVertexCount={network.selectedVertexIds.length}
+        pathEditSegmentCount={network.selectedSegmentIds.length}
         toolLocked={toolLocked}
         onToggleToolLocked={onToggleToolLocked}
         onSelectSketchTool={onSelectSketchTool}

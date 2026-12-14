@@ -5,7 +5,6 @@ import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import {
-  classifySketchInspectorContext,
   MODIFY_FLYOUT_SECTIONS,
   MODIFY_FLYOUT_TOOLS,
   resolveActiveSketchDockSlot,
@@ -31,7 +30,11 @@ export interface SketchToolDockProps {
   readonly symmetryAxis: SymmetryAxis;
   readonly canFlatten: boolean;
   readonly selectedCount?: number;
+  readonly selectedShapeIndices?: readonly number[];
   readonly isPathEditing?: boolean;
+  readonly pathEditShapeIndex?: number | null;
+  readonly pathEditVertexCount?: number;
+  readonly pathEditSegmentCount?: number;
   readonly toolLocked?: boolean;
   readonly onToggleToolLocked?: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
@@ -114,7 +117,11 @@ export function SketchToolDock({
   symmetryAxis,
   canFlatten,
   selectedCount = 0,
+  selectedShapeIndices,
   isPathEditing = false,
+  pathEditShapeIndex = null,
+  pathEditVertexCount = 0,
+  pathEditSegmentCount = 0,
   toolLocked = false,
   onToggleToolLocked,
   onSelectSketchTool,
@@ -146,8 +153,13 @@ export function SketchToolDock({
 
   const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
   const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
-  const inspectorCtx = classifySketchInspectorContext(sketch);
-  const adaptiveConstraints = evaluateAdaptiveConstraintsForSelection(sketch);
+  const adaptiveConstraints = evaluateAdaptiveConstraintsForSelection(sketch, {
+    selectedShapeIndices,
+    isPathEditing,
+    pathEditShapeIndex,
+    pathEditVertexCount,
+    pathEditSegmentCount,
+  });
   const contextHint = t(resolveSketchContextHintKey({
     tool: sketch.tool,
     canvasVectorMode: activeCanvasMode,
@@ -193,124 +205,127 @@ export function SketchToolDock({
       className="sketch-tool-dock-wrap pointer-events-none flex w-full flex-col items-center gap-1 px-2"
       data-sketch-tool-dock-wrap="true"
     >
-      {/* Constraint Conflict Refusal Banner (#202): lists conflicting set + 1-click alternative */}
-      {constraintConflict && (
-        <div
-          role="alert"
-          data-constraint-conflict-banner="true"
-          data-conflict-count={String(constraintConflict.conflictIds.length)}
-          className="pointer-events-auto flex max-w-[min(92vw,780px)] flex-wrap items-center gap-2 rounded-lg border border-red-500/60 bg-[var(--studio-surface)]/98 px-3 py-2 text-[12px] shadow-xl backdrop-blur-md"
-        >
-          <span className="font-semibold text-red-400" aria-hidden="true">⚠</span>
-          <span className="font-semibold text-red-300">{t('sketch.constraint.conflictTitle')}</span>
-          <span className="text-muted-foreground">{constraintConflict.reason}</span>
-          {constraintConflict.conflictLabels.length > 0 && (
-            <span
-              data-constraint-conflict-set="true"
-              className="rounded border border-red-500/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[11px] text-red-200"
+      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202), cleared cleanly above Views bar */}
+      {(constraintConflict || adaptiveConstraints.hasSelection) && (
+        <div className="sketch-floating-constraint-pill pointer-events-none flex flex-col items-center gap-1.5">
+          {constraintConflict && (
+            <div
+              role="alert"
+              data-constraint-conflict-banner="true"
+              data-conflict-count={String(constraintConflict.conflictIds.length)}
+              className="pointer-events-auto flex max-w-[min(92vw,780px)] flex-wrap items-center gap-2 rounded-lg border border-red-500/60 bg-[var(--studio-surface)]/98 px-3 py-2 text-[12px] shadow-xl backdrop-blur-md"
             >
-              {t('sketch.constraint.conflictSetLabel')} {constraintConflict.conflictLabels.join(', ')}
-            </span>
-          )}
-          <Button
-            type="button"
-            size="xs"
-            variant="secondary"
-            data-constraint-conflict-alternative="true"
-            className="h-7 border border-primary/60 px-2.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
-            onClick={() => onApplyConstraintAlternative?.(constraintConflict.alternative)}
-          >
-            {t(constraintConflict.alternative.labelKey)}
-          </Button>
-          <Button
-            type="button"
-            size="xs"
-            variant="ghost"
-            data-constraint-conflict-dismiss="true"
-            className="h-7 px-2 text-[12px] text-muted-foreground"
-            onClick={() => onDismissConstraintConflict?.()}
-          >
-            {t('sketch.constraint.dismissConflict')}
-          </Button>
-        </div>
-      )}
-
-      {/* Adaptive Constraint Context Bar (#202): shows valid constraints active + invalid ones disabled with reasons */}
-      {adaptiveConstraints.hasSelection && (
-        <div
-          className="sketch-floating-constraint-pill pointer-events-auto flex max-w-[min(94vw,860px)] flex-wrap items-center gap-1 rounded-xl border border-border/90 bg-popover/95 px-2.5 py-1.5 shadow-lg backdrop-blur-md"
-          role="toolbar"
-          aria-label={t('sketch.constraint.barAria')}
-          data-floating-constraint-pill="true"
-          data-adaptive-constraint-bar="true"
-          data-enabled-constraint-count={String(adaptiveConstraints.enabledItems.length)}
-        >
-          <span className="px-1.5 text-[12px] font-medium text-muted-foreground">
-            {t('sketch.dock.selectedCount', { count: inspectorCtx.picked.length })}
-          </span>
-          {adaptiveConstraints.enabledItems.map(item => (
-            <Button
-              key={item.id}
-              type="button"
-              size="xs"
-              variant={item.alreadyApplied ? 'secondary' : 'ghost'}
-              className={
-                'h-7 gap-1 rounded-full px-2.5 text-[12px] font-medium ' +
-                (item.alreadyApplied
-                  ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
-                  : 'text-foreground hover:border-primary/50 hover:bg-primary/10')
-              }
-              title={t(item.labelKey)}
-              data-floating-constraint={item.id}
-              data-constraint-item={item.id}
-              data-constraint-enabled="true"
-              aria-pressed={Boolean(item.alreadyApplied)}
-              onClick={() => {
-                if (onApplyAdaptiveConstraint) {
-                  onApplyAdaptiveConstraint(item.id);
-                } else {
-                  onApplyFloatingConstraint?.({
-                    id: item.id as FloatingConstraintAction['id'],
-                    label: t(item.labelKey),
-                    shortLabel: t(item.shortLabelKey),
-                    glyph: item.glyph,
-                    hint: t(item.labelKey),
-                  });
-                }
-              }}
-            >
-              <span aria-hidden="true">{item.glyph}</span>
-              <span>{t(item.shortLabelKey)}</span>
-            </Button>
-          ))}
-          {adaptiveConstraints.disabledItems.length > 0 && (
-            <span className="mx-0.5 h-4 w-px bg-border/70" aria-hidden="true" />
-          )}
-          {adaptiveConstraints.disabledItems.map(item => {
-            const reasonText = item.disabledReasonKey ? t(item.disabledReasonKey) : '';
-            return (
-              <span
-                key={item.id}
-                title={reasonText}
-                data-constraint-item={item.id}
-                data-constraint-enabled="false"
-                data-constraint-reason={reasonText}
-                className="inline-flex"
+              <span className="font-semibold text-red-400" aria-hidden="true">⚠</span>
+              <span className="font-semibold text-red-300">{t('sketch.constraint.conflictTitle')}</span>
+              <span className="text-muted-foreground">{constraintConflict.reason}</span>
+              {constraintConflict.conflictLabels.length > 0 && (
+                <span
+                  data-constraint-conflict-set="true"
+                  className="rounded border border-red-500/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[11px] text-red-200"
+                >
+                  {t('sketch.constraint.conflictSetLabel')} {constraintConflict.conflictLabels.join(', ')}
+                </span>
+              )}
+              <Button
+                type="button"
+                size="xs"
+                variant="secondary"
+                data-constraint-conflict-alternative="true"
+                className="h-7 border border-primary/60 px-2.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
+                onClick={() => onApplyConstraintAlternative?.(constraintConflict.alternative)}
               >
+                {t(constraintConflict.alternative.labelKey)}
+              </Button>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                data-constraint-conflict-dismiss="true"
+                className="h-7 px-2 text-[12px] text-muted-foreground"
+                onClick={() => onDismissConstraintConflict?.()}
+              >
+                {t('sketch.constraint.dismissConflict')}
+              </Button>
+            </div>
+          )}
+
+          {adaptiveConstraints.hasSelection && (
+            <div
+              className="pointer-events-auto flex max-w-[min(94vw,860px)] flex-wrap items-center gap-1 rounded-xl border border-border/90 bg-popover/95 px-2.5 py-1.5 shadow-lg backdrop-blur-md"
+              role="toolbar"
+              aria-label={t('sketch.constraint.barAria')}
+              data-floating-constraint-pill="true"
+              data-adaptive-constraint-bar="true"
+              data-enabled-constraint-count={String(adaptiveConstraints.enabledItems.length)}
+            >
+              <span className="px-1.5 text-[12px] font-medium text-muted-foreground">
+                {t('sketch.dock.selectedCount', { count: adaptiveConstraints.pickedCount })}
+              </span>
+              {adaptiveConstraints.enabledItems.map(item => (
                 <Button
+                  key={item.id}
                   type="button"
                   size="xs"
-                  variant="ghost"
-                  disabled
-                  className="h-7 gap-1 rounded-full px-2 text-[12px] text-muted-foreground/55 opacity-60"
-                  aria-label={`${t(item.labelKey)} — ${reasonText}`}
+                  variant={item.alreadyApplied ? 'secondary' : 'ghost'}
+                  className={
+                    'h-7 gap-1 rounded-full px-2.5 text-[12px] font-medium ' +
+                    (item.alreadyApplied
+                      ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
+                      : 'text-foreground hover:border-primary/50 hover:bg-primary/10')
+                  }
+                  title={t(item.labelKey)}
+                  data-floating-constraint={item.id}
+                  data-constraint-item={item.id}
+                  data-constraint-enabled="true"
+                  aria-pressed={Boolean(item.alreadyApplied)}
+                  onClick={() => {
+                    if (onApplyAdaptiveConstraint) {
+                      onApplyAdaptiveConstraint(item.id);
+                    } else {
+                      onApplyFloatingConstraint?.({
+                        id: item.id as FloatingConstraintAction['id'],
+                        label: t(item.labelKey),
+                        shortLabel: t(item.shortLabelKey),
+                        glyph: item.glyph,
+                        hint: t(item.labelKey),
+                      });
+                    }
+                  }}
                 >
                   <span aria-hidden="true">{item.glyph}</span>
                   <span>{t(item.shortLabelKey)}</span>
                 </Button>
-              </span>
-            );
-          })}
+              ))}
+              {adaptiveConstraints.disabledItems.length > 0 && (
+                <span className="mx-0.5 h-4 w-px bg-border/70" aria-hidden="true" />
+              )}
+              {adaptiveConstraints.disabledItems.map(item => {
+                const reasonText = item.disabledReasonKey ? t(item.disabledReasonKey) : '';
+                return (
+                  <span
+                    key={item.id}
+                    title={reasonText}
+                    data-constraint-item={item.id}
+                    data-constraint-enabled="false"
+                    data-constraint-reason={reasonText}
+                    className="inline-flex"
+                  >
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      disabled
+                      className="h-7 gap-1 rounded-full px-2 text-[12px] text-muted-foreground/55 opacity-60"
+                      aria-label={`${t(item.labelKey)} — ${reasonText}`}
+                    >
+                      <span aria-hidden="true">{item.glyph}</span>
+                      <span>{t(item.shortLabelKey)}</span>
+                    </Button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
 
