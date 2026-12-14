@@ -69,6 +69,7 @@ import {
 } from './studioPluginHost';
 import {
   adaptLoadedThirdPartyPluginToV3,
+  capContributionChannels,
   clearPendingPluginInstallProposals,
   dismissPendingPluginInstallProposal,
   findMarketplaceEntryForNodeRequest,
@@ -625,10 +626,12 @@ export function registerLocalDevPluginV3(
     validated.channel === 'lab' || validated.channel === 'experimental'
       ? validated.channel
       : 'experimental';
-  const normalized =
-    cappedChannel === validated.channel
-      ? validated
-      : defineCadPluginV3({ ...validated, channel: cappedChannel });
+  const cappedContributes = capContributionChannels(validated.contributes, cappedChannel);
+  const normalized = defineCadPluginV3({
+    ...validated,
+    channel: cappedChannel,
+    contributes: cappedContributes,
+  });
 
   studioPluginHostV3.register(normalized);
   const existing = devPluginRecords.get(normalized.id);
