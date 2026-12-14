@@ -1056,6 +1056,10 @@
   "topbar.lookAtTip": "Align camera square to the sketch plane ({key})",
   "dock.closeAria": "Close the dock",
   "dock.openAria": "Open the dock",
+  "dock.inspectorTip": "Inspector",
+  "dock.inspectorTipDesc": "Show or hide the right Inspector & Properties dock",
+  "quickDraw.unavailableTitle": "Quick Draw unavailable",
+  "quickDraw.solidFailedTitle": "Could not build 3D solid",
 
   "skeyBar.dialogAria": "Context Shortcut Bar",
   "skeyBar.tabTools": "Tools",

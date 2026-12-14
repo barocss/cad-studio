@@ -268,12 +268,17 @@ function withoutRematchedEntry(
 /**
  * Immutably rebinds a TNP reference onto `candidateRef` on `doc.nodes[item.node]`.
  * Works for both `needs-review` (from `originalRef`) and `auto-healed` re-pick (from `resolvedRef`),
- * preserving `rematched[candidateRef] = item.originalRef` and clearing any `held` flag (#183, #199).
+ * clearing any `held` flag (#183, #199).
+ *
+ * By default (`clearPendingReceipt = true`, #279), an explicit user rebind/re-pick clears any
+ * pending `node.rematched` receipt so `extractPendingAutoHealedItemsFromDoc` does not immediately
+ * re-open the popover as an unaccepted `auto-healed` item and a single `⌘Z` cleanly reverts it.
  */
 export function applyTnpCandidateRebind(
   doc: StudioDoc,
   item: Pick<TnpRematchReviewItem, 'node' | 'originalRef'> & Partial<Pick<TnpRematchReviewItem, 'status' | 'resolvedRef'>>,
   candidateRef: string,
+  options?: { readonly clearPendingReceipt?: boolean },
 ): StudioDoc {
   const existing = doc.nodes[item.node];
   if (!existing || !candidateRef) return doc;
@@ -286,14 +291,18 @@ export function applyTnpCandidateRebind(
     : primary;
   if (!fallback.changed) return doc;
 
+  const clearPendingReceipt = options?.clearPendingReceipt !== false;
   const baseRematched = withoutRematchedEntry(existing, item.resolvedRef);
-  const updated: Record<string, unknown> = {
-    ...fallback.next,
-    rematched: {
+  const updated: Record<string, unknown> = { ...fallback.next };
+  if (clearPendingReceipt) {
+    if (baseRematched) updated.rematched = baseRematched;
+    else delete updated.rematched;
+  } else {
+    updated.rematched = {
       ...(baseRematched ?? {}),
       [candidateRef]: item.originalRef,
-    },
-  };
+    };
+  }
   if (existing.held) {
     delete updated.held;
     delete updated.suppressed;

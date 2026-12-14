@@ -82,6 +82,7 @@ interface DynamicPluginSdkBridge {
     revokeCorpusCertification: (id: string) => unknown;
     clearReports: () => unknown;
     importReportsJson: (raw: string) => unknown;
+    evaluatePromotionGate: (id: string, opts?: unknown) => unknown;
   };
   PartOperationRegistry: {
     define: (spec: unknown) => { kind: string; register: (opts?: { replace?: boolean }) => unknown };
@@ -178,6 +179,11 @@ test('#270 (2): brep:read allows read queries only; brep:write enforces catalog/
   assert.ok(Array.isArray(roSdk.GlobalKernelOpShadowHarness.listCandidates()));
   assert.ok(Array.isArray(roSdk.GlobalKernelOpShadowHarness.getReports()));
   assertDenied(() => roSdk.GlobalKernelOpShadowHarness.clearReports(), 'brep:write', 'brep:read cannot clearReports');
+  assertDenied(
+    () => roSdk.GlobalKernelOpShadowHarness.evaluatePromotionGate('cand-1'),
+    'brep:write',
+    '#280: brep:read cannot call evaluatePromotionGate because certifyOnPromote mutates certifiedCandidates',
+  );
 
   // Plugin A registers an operation legitimately with brep:write
   const pluginA = createCapabilityGatedSdkBridge('plugin.alpha', ['brep:write']);

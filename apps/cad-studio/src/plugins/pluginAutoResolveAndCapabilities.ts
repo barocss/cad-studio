@@ -212,7 +212,6 @@ const SHADOW_HARNESS_READ_METHODS: ReadonlySet<string> = new Set([
   'getReports',
   'exportReportsJson',
   'summarizeCandidate',
-  'evaluatePromotionGate',
 ]);
 
 const CAD_PLUGIN_REGISTRY_READ_METHODS: ReadonlySet<string> = new Set([

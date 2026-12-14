@@ -65,7 +65,7 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           {needsReviewCount > 0 ? (
-            <AlertTriangle className="size-4 shrink-0 text-amber-400" aria-hidden="true" />
+            <AlertTriangle className="size-4 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
           ) : (
             <CheckCircle2 className="size-4 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
           )}
@@ -145,7 +145,7 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
                     className={
                       isAutoHealed
                         ? 'shrink-0 border-primary/60 bg-primary/15 px-1.5 py-0 text-[10.5px] font-semibold text-[var(--studio-accent-text)]'
-                        : 'shrink-0 border-amber-400/60 bg-amber-500/15 px-1.5 py-0 text-[10.5px] font-semibold text-amber-300'
+                        : 'shrink-0 border-amber-600/40 dark:border-amber-400/60 bg-amber-500/15 px-1.5 py-0 text-[10.5px] font-semibold text-amber-700 dark:text-amber-300'
                     }
                   >
                     {isAutoHealed ? t('tnpReview.statusAutoHealed') : t('tnpReview.statusNeedsReview')}
@@ -277,7 +277,7 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
                     </div>
                   ) : (
                     <div className="flex items-center justify-between gap-2">
-                      <p className="m-0 text-[12px] text-amber-400">
+                      <p className="m-0 text-[12px] text-amber-700 dark:text-amber-400">
                         {t('tnpReview.noCandidates')}
                       </p>
                       {onOpenFeatureForRepick && (

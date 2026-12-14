@@ -1056,6 +1056,10 @@
   "topbar.lookAtTip": "카메라를 스케치 평면에 수직으로 정렬 ({key})",
   "dock.closeAria": "독 닫기",
   "dock.openAria": "독 열기",
+  "dock.inspectorTip": "인스펙터",
+  "dock.inspectorTipDesc": "우측 인스펙터 및 속성 도크 표시 또는 숨기기",
+  "quickDraw.unavailableTitle": "빠른 드로잉 사용 불가",
+  "quickDraw.solidFailedTitle": "3D 솔리드를 생성할 수 없습니다",
 
   "skeyBar.dialogAria": "컨텍스트 단축키 바",
   "skeyBar.tabTools": "도구",
