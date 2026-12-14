@@ -2,6 +2,7 @@ import type { Vec3 } from '@barocss/cad-model/engine';
 import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { isStudioCommandQualified } from '../app/studioCapabilityGate';
 import { probeClass1ParametricInverse } from '../app/directEditInverseBridge';
+import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 
 export type SmartDirectActionKind =
   | 'face-push-pull'
@@ -283,6 +284,8 @@ export function resolveSmartDirectHandles(
   edgePrimaryMode: SmartEdgePrimaryMode = 'fillet',
   facePrimaryMode: SmartFacePrimaryMode = 'extrude',
 ): readonly SmartDirectHandleSpec[] {
+  const locale = loadStudioLocale();
+  const tr = (key: StudioMessageKey, params?: Record<string, string | number>) => studioT(locale, key, params);
   const { selection, bodies } = ctx;
   if (selection.bodies.length > 0 || selection.sketches?.length || selection.vertices?.length) {
     return EMPTY_SPECS;
@@ -340,7 +343,7 @@ export function resolveSmartDirectHandles(
               valueKey: 'd',
               at,
               dir: dragDir,
-              label: `Edit ${filletInverse.targetLabel}`,
+              label: tr('smartDirect.label.editTarget', { target: filletInverse.targetLabel }),
               initialValue: 0,
               baseRadius: baseR,
               min: -maxShrink,
@@ -348,7 +351,7 @@ export function resolveSmartDirectHandles(
               unit: 'mm',
               accent: 'fillet',
               targetSelection,
-              hint: `Drag to edit ${filletInverse.targetLabel} (+0 history)`,
+              hint: tr('smartDirect.hint.editTargetHistory0', { target: filletInverse.targetLabel }),
             }),
           ]);
         }
@@ -375,7 +378,7 @@ export function resolveSmartDirectHandles(
             valueKey: 'd',
             at: anchor,
             dir: radial,
-            label: `Edit ${cylInverse.targetLabel}`,
+            label: tr('smartDirect.label.editTarget', { target: cylInverse.targetLabel }),
             initialValue: 0,
             baseRadius: baseR,
             min: -maxShrink,
@@ -383,7 +386,7 @@ export function resolveSmartDirectHandles(
             unit: 'mm',
             accent: 'direct',
             targetSelection,
-            hint: `Drag to resize swept section (${cylInverse.targetLabel}, +0 history)`,
+            hint: tr('smartDirect.hint.resizeSweptSection', { target: cylInverse.targetLabel }),
           }),
         ]);
       }
@@ -399,7 +402,7 @@ export function resolveSmartDirectHandles(
             valueKey: 'd',
             at: anchor,
             dir: radial,
-            label: isBore ? 'Resize Bore Radius' : 'Resize Cylinder Radius',
+            label: isBore ? tr('smartDirect.label.resizeBoreRadius') : tr('smartDirect.label.resizeCylinderRadius'),
             initialValue: 0,
             baseRadius: r,
             isBore,
@@ -413,8 +416,8 @@ export function resolveSmartDirectHandles(
             accent: 'direct',
             targetSelection,
             hint: isBore
-              ? 'Drag outward to widen bore · Drag inward to tighten'
-              : 'Drag outward to expand radius · Drag inward to shrink',
+              ? tr('smartDirect.hint.boreRadius')
+              : tr('smartDirect.hint.cylinderRadius'),
           }),
         ]);
       }
@@ -432,7 +435,7 @@ export function resolveSmartDirectHandles(
             valueKey: 'radius',
             at: anchor,
             dir: radial,
-            label: isBore ? 'Resize Bore Radius' : 'Resize Cylinder Radius',
+            label: isBore ? tr('smartDirect.label.resizeBoreRadius') : tr('smartDirect.label.resizeCylinderRadius'),
             initialValue: r,
             baseRadius: r,
             isBore,
@@ -441,7 +444,7 @@ export function resolveSmartDirectHandles(
             unit: 'mm',
             accent: 'direct',
             targetSelection,
-            hint: 'Drag to resize radius live · Click to type exact radius',
+            hint: tr('smartDirect.hint.resizeRadiusLive'),
           }),
         ]);
       }
@@ -469,7 +472,7 @@ export function resolveSmartDirectHandles(
             valueKey: 'd',
             at,
             dir: normal,
-            label: `Edit ${planarInverse.targetLabel}`,
+            label: tr('smartDirect.label.editTarget', { target: planarInverse.targetLabel }),
             initialValue: 0,
             min: minDelta,
             max: maxDelta,
@@ -478,7 +481,7 @@ export function resolveSmartDirectHandles(
             unit: 'deg',
             accent: 'direct',
             targetSelection,
-            hint: `Drag to adjust ${planarInverse.targetLabel} (+0 history)`,
+            hint: tr('smartDirect.hint.adjustTargetHistory0', { target: planarInverse.targetLabel }),
           }),
         ]);
       }
@@ -501,7 +504,7 @@ export function resolveSmartDirectHandles(
             valueKey: 'h',
             at,
             dir: normal,
-            label: 'Extrude / Cut Face',
+            label: tr('smartDirect.label.extrudeCutFace'),
             initialValue: 0,
             step: 0.5,
             unit: 'mm',
@@ -509,9 +512,9 @@ export function resolveSmartDirectHandles(
             targetSelection,
             hint: offsetOk
               ? hasClass1Inverse
-                ? `Drag outward to join · inward to cut · Shift+drag: ${planarInverse!.targetLabel} (+0)`
-                : 'Drag outward to join · inward to cut · Shift+drag: Offset face'
-              : 'Drag outward to Extrude (Join) · Drag inward to Cut',
+                ? tr('smartDirect.hint.extrudeShiftTarget', { target: planarInverse!.targetLabel })
+                : tr('smartDirect.hint.extrudeShiftOffset')
+              : tr('smartDirect.hint.extrudeJoinCut'),
           }),
         ]);
       }
@@ -526,17 +529,21 @@ export function resolveSmartDirectHandles(
             valueKey: 'd',
             at,
             dir: normal,
-            label: hasClass1Inverse ? `Edit ${planarInverse!.targetLabel}` : 'Offset Face',
+            label: hasClass1Inverse
+              ? tr('smartDirect.label.editTarget', { target: planarInverse!.targetLabel })
+              : tr('smartDirect.label.offsetFace'),
             initialValue: 0,
             step: 0.5,
             unit: 'mm',
             accent: 'direct',
             targetSelection,
             hint: hasClass1Inverse
-              ? `Drag to edit ${planarInverse!.targetLabel} (+0 history)${extrudeOk ? ' · Shift+drag: Extrude / Cut' : ''}`
+              ? extrudeOk
+                ? tr('smartDirect.hint.editTargetShiftExtrude', { target: planarInverse!.targetLabel })
+                : tr('smartDirect.hint.editTargetHistory0', { target: planarInverse!.targetLabel })
               : extrudeOk
-                ? 'Drag to Offset face · Shift+drag: Extrude / Cut'
-                : 'Drag to Offset face',
+                ? tr('smartDirect.hint.offsetShiftExtrude')
+                : tr('smartDirect.hint.offsetFace'),
           }),
         ]);
       }
@@ -564,7 +571,7 @@ export function resolveSmartDirectHandles(
               valueKey: 'd',
               at,
               dir: dragDir,
-              label: `Edit ${curvedInverse.targetLabel}`,
+              label: tr('smartDirect.label.editTarget', { target: curvedInverse.targetLabel }),
               initialValue: 0,
               ...(isFillet || !isAngle ? { baseRadius: baseVal, min: -maxShrink } : { min: -(baseVal - 1), max: 360 - baseVal }),
               step: isAngle ? 5 : isFillet ? 0.25 : 0.5,
@@ -572,7 +579,7 @@ export function resolveSmartDirectHandles(
               unit: cand.unit,
               accent: isFillet ? 'fillet' : 'direct',
               targetSelection,
-              hint: `Drag to edit ${curvedInverse.targetLabel} (+0 history)`,
+              hint: tr('smartDirect.hint.editTargetHistory0', { target: curvedInverse.targetLabel }),
             }),
           ]);
         }
@@ -627,7 +634,7 @@ export function resolveSmartDirectHandles(
         valueKey: wantChamfer ? 'distance' : 'radius',
         at: mid,
         dir: bisector,
-        label: wantChamfer ? 'Chamfer Edge' : 'Fillet Edge',
+        label: wantChamfer ? tr('smartDirect.label.chamferEdge') : tr('smartDirect.label.filletEdge'),
         initialValue: 0,
         min: 0,
         step: 0.5,
@@ -635,10 +642,10 @@ export function resolveSmartDirectHandles(
         accent: 'fillet',
         targetSelection: edgeSelection,
         hint: wantChamfer
-          ? 'Drag inward to Chamfer edge'
+          ? tr('smartDirect.hint.chamferEdge')
           : shiftToChamfer
-            ? 'Drag inward to Fillet · Hold Shift + drag to Chamfer'
-            : 'Drag inward to Fillet edge',
+            ? tr('smartDirect.hint.filletEdgeShiftChamfer')
+            : tr('smartDirect.hint.filletEdge'),
       }));
     }
 
@@ -661,13 +668,13 @@ export function resolveSmartDirectHandles(
             valueKey: 'd',
             at: mid,
             dir: slideDir,
-            label: 'Slide Adjacent Face',
+            label: tr('smartDirect.label.slideAdjacentFace'),
             initialValue: 0,
             step: 0.5,
             unit: 'mm',
             accent: 'slide',
             targetSelection: slideSel,
-            hint: 'Drag along face to slide opposing wall directly',
+            hint: tr('smartDirect.hint.slideAdjacentFace'),
           }));
           break;
         }
@@ -678,4 +685,46 @@ export function resolveSmartDirectHandles(
   }
 
   return EMPTY_SPECS;
+}
+
+/** Formats the live 3D drag chip readout for a Smart Direct handle in the active Studio locale (#336). */
+export function formatSmartDirectDragLabel(
+  spec: Pick<SmartDirectHandleSpec, 'kind' | 'commandId' | 'baseRadius' | 'isBore'>,
+  v: number,
+  locale: StudioLocale = loadStudioLocale(),
+): string {
+  const rounded = Math.round(v * 100) / 100;
+  if (spec.kind === 'cylinder-resize') {
+    const radius = spec.commandId === 'offset-face' && spec.baseRadius !== undefined
+      ? Math.max(0.25, Math.round((spec.isBore ? spec.baseRadius - v : spec.baseRadius + v) * 100) / 100)
+      : rounded;
+    const dia = Math.round(radius * 200) / 100;
+    return `R ${radius} mm (Ø ${dia})`;
+  }
+  if (spec.kind === 'fillet-radius') {
+    const radius = spec.baseRadius !== undefined
+      ? Math.max(0.25, Math.round((spec.baseRadius + v) * 100) / 100)
+      : rounded;
+    return `R ${radius} mm`;
+  }
+  if (spec.kind === 'revolve-angle') {
+    return `${rounded > 0 ? '+' : ''}${rounded}°`;
+  }
+  if (spec.kind === 'sweep-resize') {
+    if (spec.baseRadius !== undefined) {
+      const radius = Math.max(0.25, Math.round((spec.baseRadius + v) * 100) / 100);
+      const dia = Math.round(radius * 200) / 100;
+      return `R ${radius} mm (Ø ${dia})`;
+    }
+    return `${rounded > 0 ? '+' : ''}${rounded} mm`;
+  }
+  if (spec.kind === 'face-extrude') {
+    if (Math.abs(rounded) < 1e-4) return '0 mm';
+    return rounded > 0
+      ? studioT(locale, 'smartDirect.drag.join', { mm: rounded })
+      : studioT(locale, 'smartDirect.drag.cut', { mm: Math.abs(rounded) });
+  }
+  if (spec.kind === 'edge-fillet') return `R ${rounded} mm`;
+  if (spec.kind === 'edge-chamfer') return `C ${rounded} mm`;
+  return `${rounded > 0 ? '+' : ''}${rounded} mm`;
 }

@@ -187,11 +187,13 @@ import type { SectionPick } from '../../viewport/useSectionSelection';
 import { useSectionState } from '../../viewport/useSectionState';
 import { useStudioHistoryHandles } from '../../viewport/useStudioHistoryHandles';
 import {
+  formatSmartDirectDragLabel,
   V02_DIRECT_MANIPULATION_DRIVER,
   type SmartDirectHandleSpec,
   type SmartEdgePrimaryMode,
   type SmartFacePrimaryMode,
 } from '../../viewport/smartDirectManipulator';
+import { useStudioLocale } from '../../i18n/StudioLocaleContext';
 import { snapHandleValue } from '../../viewport/useCommandGizmos';
 import type { FeatureHandle } from '../../viewport/gizmo';
 import { useStudioSectionDisplay, useStudioSectionVertex } from '../../viewport/useStudioSectionViewport';
@@ -341,6 +343,7 @@ import { useStudioSketchSession } from './useStudioSketchSession';
  * Replaces the 2,200-line `App.tsx` hook/ref monolith while keeping every invariant intact.
  */
 export function useStudioSessionController() {
+  const studioLocale = useStudioLocale();
   const { store, docState, selState, viewState, cmdState, aiState, actions, setSketch: setSketchRaw } = useStudioDomainSlices();
   const tokens = store.document.tokens;
   const cmdRefs = store.command.refs;
@@ -3031,6 +3034,7 @@ export function useStudioSessionController() {
     doc, mateDistancePreview, setToast,
   ]);
   const smartDirectSpecs: readonly SmartDirectHandleSpec[] = useMemo(() => {
+    void studioLocale;
     if (
       active || sketch || section || rendering || drawing || assembly.draft || instDrag
       || previewMode !== 'none' || cageEd.session || skel.session || inPlace
@@ -3043,7 +3047,7 @@ export function useStudioSessionController() {
   }, [
     active, sketch, section, rendering, drawing, assembly.draft, instDrag,
     previewMode, cageEd.session, skel.session, inPlace, fresh, busy, editNode,
-    workspace, marker, variants.showing, measure, ctx, smartEdgeMode, smartFaceMode,
+    workspace, marker, variants.showing, measure, ctx, smartEdgeMode, smartFaceMode, studioLocale,
   ]);
 
   const smartDirectHandles: FeatureHandle[] = useMemo(() => {
@@ -3077,40 +3081,7 @@ export function useStudioSessionController() {
         accent: spec.accent,
         hint: spec.hint,
         toValue,
-        format: (v: number) => {
-          const rounded = Math.round(v * 100) / 100;
-          if (spec.kind === 'cylinder-resize') {
-            const radius = spec.commandId === 'offset-face' && spec.baseRadius !== undefined
-              ? Math.max(0.25, Math.round((spec.isBore ? spec.baseRadius - v : spec.baseRadius + v) * 100) / 100)
-              : rounded;
-            const dia = Math.round(radius * 200) / 100;
-            return `R ${radius} mm (Ø ${dia})`;
-          }
-          if (spec.kind === 'fillet-radius') {
-            const radius = spec.baseRadius !== undefined
-              ? Math.max(0.25, Math.round((spec.baseRadius + v) * 100) / 100)
-              : rounded;
-            return `R ${radius} mm`;
-          }
-          if (spec.kind === 'revolve-angle') {
-            return `${rounded > 0 ? '+' : ''}${rounded}°`;
-          }
-          if (spec.kind === 'sweep-resize') {
-            if (spec.baseRadius !== undefined) {
-              const radius = Math.max(0.25, Math.round((spec.baseRadius + v) * 100) / 100);
-              const dia = Math.round(radius * 200) / 100;
-              return `R ${radius} mm (Ø ${dia})`;
-            }
-            return `${rounded > 0 ? '+' : ''}${rounded} mm`;
-          }
-          if (spec.kind === 'face-extrude') {
-            if (Math.abs(rounded) < 1e-4) return '0 mm';
-            return rounded > 0 ? `Join +${rounded} mm` : `Cut ${Math.abs(rounded)} mm`;
-          }
-          if (spec.kind === 'edge-fillet') return `R ${rounded} mm`;
-          if (spec.kind === 'edge-chamfer') return `C ${rounded} mm`;
-          return `${rounded > 0 ? '+' : ''}${rounded} mm`;
-        },
+        format: (v: number) => formatSmartDirectDragLabel(spec, v, studioLocale),
         onCancelDrag: () => {
           smartAutoCommitRef.current = null;
           cancel();
@@ -3152,7 +3123,7 @@ export function useStudioSessionController() {
         },
       }];
     });
-  }, [smartDirectSpecs, snapStep, ctx, cancel, setActive]);
+  }, [smartDirectSpecs, snapStep, ctx, cancel, setActive, studioLocale]);
 
   const handles = useMemo(
     () => (smartDirectHandles.length

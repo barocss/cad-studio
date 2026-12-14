@@ -13,7 +13,7 @@ import type { MeasurePick } from '@barocss/cad-model/app/measure';
 import type { useAssembly } from '../assembly/useAssembly';
 import type { ExtrudeEndHit } from '../app/extrudeEndFace';
 import type { Active } from '../app/commandState';
-import { retargetActiveProfileSelection } from '../app/commandFirstProfile';
+import { resolveActiveProfilePick } from '../app/commandFirstProfile';
 import { emptySel } from '../app/studioConstants';
 import type { createValueStore } from '../state/valueStore';
 import { planeFromFace, type Section } from './sectionView';
@@ -219,8 +219,6 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
   const onPickProfile = useCallback((id: number | null, additive: boolean, region?: number) => {
     if (meshCirclePick?.current?.({})) return;
     if (id === null || retargetSweep({ profile: id })) return;
-    if (region !== undefined || (typeof sweepPath(doc, directSel) === 'string' && !directSel.every(id => id.startsWith('proj:')))) setDirectSel([]);
-    setInstanceSel([]);
     const computeNext = (prev: Selection): Selection => {
       const list = prev.sketches ?? [];
       if (region !== undefined && (!additive || !list.length || (list.length === 1 && list[0] === id))) {
@@ -231,14 +229,14 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       return { ...emptySel, sketches: additive ? (list.includes(id) ? list.filter(x => x !== id) : [...list, id]) : [id] };
     };
     const activeNow = activeStore.get();
-    if (activeNow) {
-      const nextSel = computeNext(activeNow.ctx.selection);
-      const retargeted = retargetActiveProfileSelection(activeNow, nextSel);
-      if (retargeted) {
-        setSelection(nextSel);
-        setActive(cur => (cur === activeNow ? retargeted : cur));
-        return;
-      }
+    const resolution = resolveActiveProfilePick(activeNow, computeNext);
+    if (resolution.kind === 'reject') return;
+    if (region !== undefined || (typeof sweepPath(doc, directSel) === 'string' && !directSel.every(id => id.startsWith('proj:')))) setDirectSel([]);
+    setInstanceSel([]);
+    if (resolution.kind === 'retarget') {
+      setSelection(resolution.selection);
+      setActive(cur => (cur === activeNow ? resolution.active : cur));
+      return;
     }
     setSelection(computeNext);
   }, [meshCirclePick, activeStore, setActive, doc, directSel, retargetSweep]);
