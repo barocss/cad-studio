@@ -986,5 +986,20 @@
   "layout.resizeRightDock": "Resize right inspector dock",
   "layout.resizeRightDockTip": "Drag to resize inspector · Double-click to reset width",
   "layout.resizeLeftPanel": "Resize left navigation panel",
-  "layout.resizeLeftPanelTip": "Drag to resize navigator · Double-click to reset width"
+  "layout.resizeLeftPanelTip": "Drag to resize navigator · Double-click to reset width",
+
+  "viewport.viewsGroup": "Views",
+  "viewport.display": "Display",
+  "viewport.displayAndPreviews": "Display and previews",
+  "viewport.displayTip": "Display mode and isolation",
+  "viewport.viewIso": "Iso",
+  "viewport.viewTop": "Top",
+  "viewport.viewFront": "Front",
+  "viewport.viewRight": "Right",
+  "viewport.pickAll": "Pick all",
+  "viewport.pickFaces": "Faces",
+  "viewport.pickEdges": "Edges",
+  "viewport.pickBodies": "Bodies",
+  "viewport.select": "Select",
+  "viewport.lasso": "Lasso"
 }

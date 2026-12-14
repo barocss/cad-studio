@@ -15,6 +15,7 @@ import { SECTION_SPAN_UNAVAILABLE } from '../viewport/sectionSpan';
 import type { MapSourceScope } from '../viewport/mapSourceScope';
 import type { MapKind, ScalarMap } from '../viewport/scalarMaps';
 import type { ValueStore } from '../state/valueStore';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { InfoTip } from './InfoTip';
 import { ExplodeButton } from './ExplodeButton';
@@ -218,6 +219,7 @@ export interface ViewDisplayControlsProps {
 
 /** The existing corner view/display controls; all state and viewport ownership remain in App. */
 export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, display, view, section: sectionState, analysis: analysisState, picking, explodeStore }: ViewDisplayControlsProps) {
+  const t = useStudioT();
   const { displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason,
     displayModeReason, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
     isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden } = display;
@@ -317,7 +319,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
         {/* (The previews' toggles stacked above the row, at its right: never over the history bar or the timeline.) */}
         {displayOpen && <div className="previews" role="group" aria-label="Previews">
         {/* (G21's display mode and isolate, in the column too: the Views row stays as narrow as the history bar assumes.) */}
-        <div className="card views display display-popover flex flex-col flex-nowrap items-stretch gap-2.5 p-2.5" role="group" aria-label="Display">
+        <div className="card views display display-popover flex flex-col flex-nowrap items-stretch gap-2.5 p-2.5" role="group" aria-label={t('viewport.display')}>
           <div className="display-popover-tabs shrink-0 grid grid-cols-2 gap-1 p-1 rounded-lg border border-border bg-background/80" role="tablist" aria-label="Display sections">
             <Button
               type="button"
@@ -575,10 +577,17 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
     {sectionProblem?.doc === doc && <span className="muted small" role="status">{sectionProblem.reason}</span>}
         </div>
         <div className="corner-right-strip" data-corner-right-strip="true">
-        <div className="card views [&>button]:h-[32px] [&>button]:text-[12.5px] [&>button]:px-2" role="group" aria-label="Views">
-          <Button size="sm" variant={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'default' : 'ghost'} aria-label="Display and previews" aria-expanded={displayOpen} className={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'on' : ''}
-            title="Display mode and isolation" onClick={() => setDisplayOpen(o => { if (!o) { setSelectOpen(false); setToolsOpen(false); } return !o; })}>Display</Button>
-          {(['iso', 'top', 'front', 'right'] as const).map(v => <Button size="sm" variant="ghost" key={v} onClick={() => viewport.current?.setView(v)}>{v === 'iso' ? 'Iso' : v[0].toUpperCase() + v.slice(1)}</Button>)}
+        <div className="card views [&>button]:h-[32px] [&>button]:text-[12.5px] [&>button]:px-2" role="group" aria-label={t('viewport.viewsGroup')}>
+          <Button size="sm" variant={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'default' : 'ghost'} aria-label={t('viewport.displayAndPreviews')} aria-expanded={displayOpen} className={displayOpen || isIsolated || peekHiddenActive || displayMode !== 'shaded-with-edges' ? 'on' : ''}
+            title={t('viewport.displayTip')} onClick={() => setDisplayOpen(o => { if (!o) { setSelectOpen(false); setToolsOpen(false); } return !o; })}>{t('viewport.display')}</Button>
+          {([
+            ['iso', 'viewport.viewIso'],
+            ['top', 'viewport.viewTop'],
+            ['front', 'viewport.viewFront'],
+            ['right', 'viewport.viewRight'],
+          ] as const).map(([v, labelKey]) => (
+            <Button size="sm" variant="ghost" key={v} onClick={() => viewport.current?.setView(v)}>{t(labelKey)}</Button>
+          ))}
           {sketching && <Button size="sm" variant="ghost" aria-label="Normal to sketch" title="Normal to sketch"
             onClick={() => viewport.current?.faceActiveSketch()}><Icon name="filter_center_focus" small /></Button>}
           {sketching && fitActiveSketch && <Button size="sm" variant="ghost" aria-label="Look at and fit sketch" title="Look at & fit sketch plane (N)"
@@ -589,7 +598,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
             <Icon name="cad-split" small /></Button>
 
           <Button size="sm" variant={ortho ? 'default' : 'ghost'} aria-pressed={ortho} className={ortho ? 'on' : ''}
-            onKeyDown={keepViewToggleKeys} onClick={() => viewport.current?.toggleOrtho()}>Ortho</Button>
+            onKeyDown={keepViewToggleKeys} onClick={() => viewport.current?.toggleOrtho()}>{t('viewport.ortho')}</Button>
           {(!rendering || viewBackend === 'webgl2') && <Button size="sm" variant={aoActive ? 'default' : 'ghost'}
             aria-pressed={aoActive} disabled={!aoAvailable} className={aoActive ? 'on' : ''}
             title={aoAvailable ? 'Ambient occlusion' : 'Requires shaded view'}
@@ -600,7 +609,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
         {!sketching && (
           <Button size="sm" variant="secondary" className="chip snap" aria-label="Selection filter" data-tip="Selection filter" data-tip-desc="Cycle pick filter (All / Faces / Edges / Bodies)"
             onClick={cyclePickFilter}>
-            <Icon name="ads_click" small />{({ all: 'Pick all', face: 'Faces', edge: 'Edges', body: 'Bodies' } as const)[pickFilter]}</Button>
+            <Icon name="ads_click" small />{t(({ all: 'viewport.pickAll', face: 'viewport.pickFaces', edge: 'viewport.pickEdges', body: 'viewport.pickBodies' } as const)[pickFilter])}</Button>
         )}
         {!sketching && setDragSelectMode && selectionCtx && (
           <Button
@@ -615,7 +624,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
             onClick={() => setSelectOpen(o => { if (!o) { setDisplayOpen(false); setToolsOpen(false); } return !o; })}
           >
             <Icon name={dragSelectMode === 'lasso' ? 'lasso_select' : 'select_box'} small />
-            {dragSelectMode === 'lasso' ? 'Lasso' : 'Select'}
+            {dragSelectMode === 'lasso' ? t('viewport.lasso') : t('viewport.select')}
           </Button>
         )}
         <Button

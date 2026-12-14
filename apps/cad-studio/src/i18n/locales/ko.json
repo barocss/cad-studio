@@ -986,5 +986,20 @@
   "layout.resizeRightDock": "오른쪽 인스펙터 패널 너비 조절",
   "layout.resizeRightDockTip": "드래그하여 너비 조절 · 더블 클릭으로 기본 너비 복원",
   "layout.resizeLeftPanel": "왼쪽 탐색 패널 너비 조절",
-  "layout.resizeLeftPanelTip": "드래그하여 너비 조절 · 더블 클릭으로 기본 너비 복원"
+  "layout.resizeLeftPanelTip": "드래그하여 너비 조절 · 더블 클릭으로 기본 너비 복원",
+
+  "viewport.viewsGroup": "뷰",
+  "viewport.display": "표시",
+  "viewport.displayAndPreviews": "표시 및 미리보기",
+  "viewport.displayTip": "표시 모드 및 격리 보기",
+  "viewport.viewIso": "등각",
+  "viewport.viewTop": "윗면",
+  "viewport.viewFront": "정면",
+  "viewport.viewRight": "우측",
+  "viewport.pickAll": "전체 선택",
+  "viewport.pickFaces": "면",
+  "viewport.pickEdges": "모서리",
+  "viewport.pickBodies": "바디",
+  "viewport.select": "선택",
+  "viewport.lasso": "올가미"
 }
