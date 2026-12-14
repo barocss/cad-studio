@@ -126,7 +126,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
         aria-haspopup="dialog"
         aria-expanded={open}
         data-health-status={report.status}
-        data-tip="Design health"
+        data-tip={t('topbar.designHealthTip')}
         data-tip-desc={summaryLabel}
         onClick={() => setOpen(value => !value)}
       >

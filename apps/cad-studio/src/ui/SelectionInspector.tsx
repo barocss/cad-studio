@@ -214,7 +214,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         )}
         {selection.vertices?.length ? (<>
           <div className="card-title">{t('inspector.selection.vertexHeader', { label: selection.vertices.length === 1 ? t('inspector.vertex.point') : t('inspector.vertex.points', { count: selection.vertices.length }) })}</div>
-          {selection.vertices.map((v, k) => <div key={k} className="kv">{selection.vertices!.length > 1 ? `Point ${k + 1}` : 'X Y Z'} <b>{v.at.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b></div>)}
+          {selection.vertices.map((v, k) => <div key={k} className="kv">{selection.vertices!.length > 1 ? t('inspector.vertex.pointIndex', { index: k + 1 }) : 'X Y Z'} <b>{v.at.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b></div>)}
           {vertexExtrude && <Button variant="outline" size="xs" disabled={vertexExtrude.disabled} onClick={vertexExtrude.open}>{t('inspector.vertex.editExtrude')}</Button>}
           {matchBoxDimensions?.width && <Button variant="outline" size="xs" onClick={matchBoxDimensions.width}>{t('inspector.vertex.matchWidth')}</Button>}
           {matchBoxDimensions?.depth && <Button variant="outline" size="xs" onClick={matchBoxDimensions.depth}>{t('inspector.vertex.matchDepth')}</Button>}
@@ -228,7 +228,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             </div>
           )}
           {selection.vertices.length === 2 && (() => { const [a, b] = selection.vertices!.map(v => v.at), d = [0, 1, 2].map(k => b[k] - a[k]); return <>
-            <div className="kv">Distance <b>{fmt(Math.round(Math.hypot(d[0], d[1], d[2]) * 1000) / 1000)} mm</b></div>
+            <div className="kv">{t('inspector.vertex.distance')} <b>{fmt(Math.round(Math.hypot(d[0], d[1], d[2]) * 1000) / 1000)} mm</b></div>
             <div className="kv">ΔX ΔY ΔZ <b>{d.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b></div>
             {(changes.vertex3DLine || changes.vertex3DPipe) && (
               <div className="kv">
@@ -313,8 +313,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         variant="outline" size="xs"
                         aria-label="Set face as Print Face"
                         disabled={!planar || !fresh || busy}
-                        data-tip="Print Face (Ctrl+B)"
-                        data-tip-desc={planar ? 'Orient this planar face flat onto Z=0 print bed' : 'Requires a planar face'}
+                        data-tip={t('inspector.printFace.tipTitle')}
+                        data-tip-desc={planar ? t('inspector.printFace.tipPlanar') : t('inspector.printFace.tipNonPlanar')}
                         onClick={() => changes.printFace!.apply(sel1.body!, selection.faces[0].face)}
                       >
                         {pfStatus ? pfStatus.buttonText : t('inspector.printFace.setZ0')}
@@ -392,7 +392,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const box = nativeBoundsOf(selBodies);
             return <div className="selection-mass-summary">
               <MassSummarySection scope="selection" summary={selMass} bodies={bodies} onSelectBody={selectBodyIndex} />
-              {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>Bounds <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ' (mesh)' : ''}</b></div>}
+              {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>{t('inspector.body.bounds')} <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></div>}
             </div>;
           })()}
           {selBodies.length > 1 ? (
@@ -414,18 +414,18 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
               const pcUnits = bodyUnitProvenance(doc, b), pcRef = b.ref ? `n${b.ref.node}.${b.ref.side}` : b.key;
               return <div key={b.key}>
-                <label className="kv">Name <Input className="kv-input" aria-label="Name" key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
+                <label className="kv">{t('inspector.body.name')} <Input className="kv-input" aria-label="Name" key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
                   onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== bodyName(doc, b)) commit(withLook(doc, b, { name: v })); }} /></label>
-                <label className="kv">Visible <Checkbox checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
-                <label className="kv" title="Translucent pass-through">Ghost <Checkbox aria-label="Ghost pass-through" checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
-                <label className="kv">Opacity <span className="kv-opacity">
+                <label className="kv">{t('inspector.body.visible')} <Checkbox checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
+                <label className="kv" title={t('tree.ghostPassThrough')}>{t('inspector.body.ghost')} <Checkbox aria-label="Ghost pass-through" checked={!!look.ghost} onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))} /></label>
+                <label className="kv">{t('inspector.body.opacity')} <span className="kv-opacity">
                   <Slider aria-label="Body opacity" min={10} max={100} step={1} value={opacityPct}
                     onChange={e => { const pct = Number(e.currentTarget.value); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }} />
                   <span className="mono">{opacityPct}%</span>
                 </span></label>
-                <label className="kv"><span>Bounds <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ' (mesh)' : ''}</b></span><span className="kv-check"><Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} /> box</span></label>
-                <div className="kv" aria-label="Body topology">Type <b>{bodyTopologyLabel(b)}</b></div>
+                <label className="kv"><span>{t('inspector.body.bounds')} <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></span><span className="kv-check"><Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} /> {t('inspector.body.box')}</span></label>
+                <div className="kv" aria-label="Body topology">{t('inspector.body.type')} <b>{bodyTopologyLabel(b)}</b></div>
                 <div className="kv" aria-label="Body identity">{t('inspector.diag.identity')} <b>{b.key} · {pcRef}</b></div>
                 <div className="kv" aria-label="Body units">{t('inspector.diag.units')} <b>{pcUnits.summary}</b></div>
                 <PointCloudInspector doc={doc} body={b} commit={commit} onFit={fitBounds} />
@@ -436,7 +436,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const massState = classifyBodyMass(doc, b, density.density);
             const idProv = bodyIdentityProvenance(doc, b, material);
             const opacityPct = Math.round((look.opacity ?? 1) * 100);
-            const boundsStr = `${quantityText(max[0] - min[0])} × ${quantityText(max[1] - min[1])} × ${quantityText(max[2] - min[2])} mm${bb.basis === 'display mesh' ? ' (mesh)' : ''}`;
+            const boundsStr = `${quantityText(max[0] - min[0])} × ${quantityText(max[1] - min[1])} × ${quantityText(max[2] - min[2])} mm${bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}`;
             const massVal = massState.status === 'pending'
               ? '…'
               : massState.status === 'included'

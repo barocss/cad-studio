@@ -1,9 +1,7 @@
 import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction, type MouseEvent, type PointerEventHandler } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureLabel } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { selectedBodies, refOf, type Selection } from '@barocss/cad-model/app/commands';
-import { bodyName, bodySteps, lastFeature, lookOf, withLook } from '@barocss/cad-model/app/bodies';
+import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyName, bodySteps, lastFeature, lookOf, refOf, selectedBodies, withLook, type Selection } from '@barocss/cad-model/app';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import {
   applyBulkBodyLock,
@@ -14,6 +12,7 @@ import {
   withBodyLocked,
 } from '../app/multiBodyActions';
 import { emptySel } from '../app/studioConstants';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { useOptionalSelectionSelector } from '../state/store';
 import { iconFor } from './featureIcon';
 import { Icon } from './atoms';
@@ -51,6 +50,7 @@ export function formatTreeBodyDisplayName(rawName: string): string {
 }
 
 export function useBodyRowRenderers({ model, selection, rows, changes, registerBodyRow }: BodyBrowserRowsProps) {
+  const t = useStudioT();
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
   const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
   const expanded = useOptionalSelectionSelector(s => s.expanded, expandedProp);
@@ -139,16 +139,16 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     };
     return <div className={'ol-row' + (sel ? ' sel' : '') + (hasHighlightedStep ? ' has-param-reader' : '') + (look.hidden ? ' hidden-obj' : '') + (look.ghost ? ' ghost-obj' : '') + (locked ? ' locked-obj' : '')} data-body-locked={locked ? 'true' : undefined} onMouseEnter={() => setRowHover(i)} onMouseLeave={() => setRowHover(h => h === i ? null : h)}>
       <button className="ol-caret" aria-label={open ? 'Hide its features' : 'Show its features'} disabled={steps.length < 2} onClick={() => setOpen(b.key, !open)}><Icon name={open ? 'expand_more' : 'chevron_right'} small /></button>
-      <button className="ol-eye" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? 'Show' : 'Hide'}
+      <button className="ol-eye" aria-label={look.hidden ? 'Show body' : 'Hide body'} data-tip={look.hidden ? t('tree.show') : t('tree.hide')}
         onClick={toggleVisibility}><Icon name={look.hidden ? 'visibility_off' : 'visibility'} small /></button>
-      <button className={'ol-eye' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? 'Disable ghost' : 'Ghost pass-through'}
+      <button className={'ol-eye' + (look.ghost ? ' on' : '')} aria-label={look.ghost ? `Disable ghost on ${name}` : `Ghost pass-through ${name}`} aria-pressed={!!look.ghost} data-tip={look.ghost ? t('tree.disableGhost') : t('tree.ghostPassThrough')}
         onClick={() => commitVisibility(withLook(doc, b, { ghost: !look.ghost }))}><Icon name="ghost" small /></button>
       <ToolIconButton
         size="tiny"
         className={'ol-eye' + (locked ? ' on' : '')}
         aria-label={locked ? `Unlock ${name}` : `Lock ${name}`}
         aria-pressed={locked}
-        data-tip={locked ? 'Unlock body' : 'Lock body'}
+        data-tip={locked ? t('tree.unlockBody') : t('tree.lockBody')}
         onClick={toggleLock}
       >
         <Icon name={locked ? 'lock' : 'lock_open'} small />
@@ -165,11 +165,11 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             setInstanceSel([]);
             const targetBodies = resolveTreeBodyContextSelection(selectedBodies(selection), i);
             setSelection({ faces: [], edges: [], bodies: [...targetBodies] });
-            const menuTitle = targetBodies.length > 1 ? `${targetBodies.length} BODIES` : name.toUpperCase();
+            const menuTitle = targetBodies.length > 1 ? t('tree.bodiesMenuTitle', { count: targetBodies.length }) : name.toUpperCase();
             openBodyMenu(e, targetBodies, menuTitle);
-          } : undefined} title={`${fullLabel}${locked ? ' [locked]' : ''} — Click to select, Shift/Cmd-click for multi-select, double-click to rename`}>
+          } : undefined} title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}>
           <span className="ol-label">{displayName}{showLast ? <span className="muted"> · {last}</span> : null}</span></button>}
-      {opacityPct !== null && <span className="ol-opacity" title="Body opacity">{opacityPct}%</span>}
+      {opacityPct !== null && <span className="ol-opacity" title={t('tree.bodyOpacity')}>{opacityPct}%</span>}
       {meshBadges(i, b, steps)}
       {deleteBody && renaming !== b.key && (
         <ToolIconButton
@@ -179,8 +179,8 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
           data-body-delete={b.key}
           disabled={locked}
           aria-label={`Delete ${name}`}
-          data-tip={locked ? `Unlock ${name} before deleting` : `Delete ${name}`}
-          title={locked ? `Unlock ${name} before deleting` : `Delete ${name}`}
+          data-tip={locked ? t('tree.unlockBeforeDeleteTip', { name }) : t('tree.deleteBodyTip', { name })}
+          title={locked ? t('tree.unlockBeforeDeleteTip', { name }) : t('tree.deleteBodyTip', { name })}
           onClick={event => {
             event.stopPropagation();
             if (!locked) deleteBody(i);
@@ -232,6 +232,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   };
 
   return {
+    bodiesHeadLabel: t('tree.bodiesSection'),
     renderGroup: renderGroupRow,
     renderBody: (i: number) => renderBodyRow(bodies[i], i),
     renderStep,
@@ -252,7 +253,7 @@ export type BodyRowRenderers = ReturnType<typeof useBodyRowRenderers>;
 /** Render a flattened body / body-group / body-step / bodies-head row. */
 export function renderBodyTreeRow(r: BodyRowRenderers, row: ModelTreeRow) {
   const { data } = row;
-  if (data.kind === 'head') return <div className="ol-head">Bodies</div>;
+  if (data.kind === 'head') return <div className="ol-head">{r.bodiesHeadLabel}</div>;
   if (data.kind === 'body-group') return r.renderGroup(data.group, data.bodyIndices, !!row.expanded);
   if (data.kind === 'body') return r.renderBody(data.bodyIndex);
   if (data.kind === 'body-step') return r.renderStep(data.bodyIndex, data.node);
