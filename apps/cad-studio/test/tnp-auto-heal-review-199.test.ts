@@ -147,13 +147,23 @@ test('#199 auto-heal preserves rematched receipt across re-evaluation, and suppo
   assert.deepEqual(acceptedNode.edges, [rematchedEdge], 'Accept must keep auto-healed reference');
   assert.equal(acceptedNode.rematched, undefined, 'Accept must clear pending rematched receipt');
 
-  // 5. 1-click Re-pick switches from resolvedRef to alt candidate while preserving originalRef in rematched
+  // 5. 1-click Re-pick switches from resolvedRef to alt candidate and clears pending rematched receipt (#279)
   const altRef = `${origEdge}.alt1`;
   const repicked = applyTnpCandidateRebind(healedDoc, autoItem, altRef);
   const repickedNode = repicked.nodes[filletNodeIndex] as unknown as { edges: string[]; rematched?: Record<string, string> };
   assert.deepEqual(repickedNode.edges, [altRef], 'Re-pick must rebind from resolvedRef to chosen alt candidate');
-  assert.equal(repickedNode.rematched?.[altRef], origEdge, 'Re-pick must preserve originalRef in rematched map');
-  assert.equal(repickedNode.rematched?.[rematchedEdge], undefined, 'Re-pick must replace old auto-healed key');
+  assert.equal(repickedNode.rematched, undefined, 'Explicit manual Re-pick must clear pending rematched receipt (#279)');
+  assert.deepEqual(
+    extractPendingAutoHealedItemsFromDoc(repicked),
+    [],
+    'Manual Re-pick must not re-surface as pending auto-healed item (#279)',
+  );
+
+  // Opt-in { clearPendingReceipt: false } preserves originalRef in rematched map when needed
+  const repickedWithReceipt = applyTnpCandidateRebind(healedDoc, autoItem, altRef, { clearPendingReceipt: false });
+  const repickedWithReceiptNode = repickedWithReceipt.nodes[filletNodeIndex] as unknown as { rematched?: Record<string, string> };
+  assert.equal(repickedWithReceiptNode.rematched?.[altRef], origEdge);
+  assert.equal(repickedWithReceiptNode.rematched?.[rematchedEdge], undefined);
 
   // 6. Real runTnpRematchCheck returns structured autoHealedItems & allItems cleanly on real kernel eval
   const liveCheck = await runTnpRematchCheck(prevDoc, nextDoc, async prefix => evaluateDoc(prefix, 2));
@@ -173,6 +183,7 @@ test('#199 TnpReviewPopover UI markers, dark-mode token safety, and 100% EN/KO i
     assert.ok(popover.includes(marker), `TnpReviewPopover must render ${marker}`);
   }
   assert.equal(/\b(?:text|border|fill|stroke)-accent\b/.test(popover), false, 'Never use dark hover token *-accent');
+  assert.equal(/(?<!dark:)text-amber-(?:300|400)\b/.test(popover), false, '#278: Never use unprefixed light-unfriendly text-amber-300/400');
   assert.equal(/<button\b/.test(popover), false, 'Use shadcn Button instead of raw <button>');
 
   const en = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;

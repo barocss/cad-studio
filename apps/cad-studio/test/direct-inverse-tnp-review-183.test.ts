@@ -164,9 +164,21 @@ test('#183 TopoKey v2 TNP Review Queue filters needs-review items, caps top-3 ca
   assert.notEqual(rebound, docWithOffset, 'returns new immutable doc for 1-step Undo');
   const updated = rebound.nodes[targetIdx] as unknown as Record<string, unknown>;
   assert.equal(updated.face, faces[1].name);
-  assert.deepEqual(updated.rematched, { [faces[1].name]: 'f_old_missing' });
+  assert.equal(updated.rematched, undefined, 'explicit manual rebind clears pending rematched receipt (#279)');
   assert.equal(updated.held, undefined, 'clears held flag after explicit user rebind');
   assert.equal(updated.suppressed, undefined, 'clears suppressed flag after explicit user rebind');
+
+  // Explicit { clearPendingReceipt: false } still preserves audit receipt when requested
+  const reboundWithReceipt = applyTnpCandidateRebind(
+    docWithOffset,
+    { node: targetIdx, originalRef: 'f_old_missing' },
+    faces[1].name,
+    { clearPendingReceipt: false },
+  );
+  assert.deepEqual(
+    (reboundWithReceipt.nodes[targetIdx] as unknown as Record<string, unknown>).rematched,
+    { [faces[1].name]: 'f_old_missing' },
+  );
 });
 
 test('#183 DirectInverseHudChip and TnpReviewPopover follow dark-mode token safety, shadcn Button, and 100% EN/KO parity', () => {

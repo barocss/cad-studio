@@ -120,6 +120,7 @@ import {
   computeTouchLoupeState,
   formatNudgeReadout,
   nudgeVectorNetworkVertices,
+  resolveSelectedPolygonPointIndices,
   resolveSketchPhysicalKeyAction,
   TOUCH_ERGONOMICS_CONSTANTS,
   type TouchLoupeState,
@@ -1257,9 +1258,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           event.preventDefault();
           event.stopImmediatePropagation();
           const selVertIds = networkRef.current.selectedVertexIds;
+          const nudgeTargetShapes =
+            pathEditTarget !== null && pathEditTarget >= 0 && pathEditTarget < shapes.length
+              ? [pathEditTarget]
+              : validSelectedIndices;
+          const selectedPointIndices = resolveSelectedPolygonPointIndices(
+            latestSketchRef.current,
+            networkRef.current,
+            selVertIds,
+            nudgeTargetShapes,
+          );
           const lock = checkConstrainedNudgeLock(latestSketchRef.current, {
             isPathEditing: true,
-            selectedShapeIndices: validSelectedIndices,
+            selectedShapeIndices: nudgeTargetShapes,
+            selectedPointIndices,
           });
           if (lock.blocked) {
             const blockedKind = lock.constraintKind ?? 'fixed';

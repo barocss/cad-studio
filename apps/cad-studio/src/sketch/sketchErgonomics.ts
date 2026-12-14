@@ -252,6 +252,54 @@ export interface ConstrainedNudgeCheck {
 }
 
 /**
+ * Maps selected `CanvasVectorNetwork` vertex IDs back to 0-based polygon point indices
+ * on the target shape(s) so Path Edit arrow-key nudge only blocks vertices that actually
+ * carry a `fix` constraint (#276).
+ */
+export function resolveSelectedPolygonPointIndices(
+  sketch: SketchState,
+  net: CanvasVectorNetwork,
+  selectedVertexIds: readonly string[],
+  targetShapeIndices: readonly number[],
+  tolMm = 0.1,
+): readonly number[] {
+  if (selectedVertexIds.length === 0) return [];
+  const ordered = getSketchShapes(sketch);
+  if (ordered.length === 0) return [];
+
+  const indices = targetShapeIndices.length > 0
+    ? targetShapeIndices
+    : sketch.shape
+      ? [sketch.activeOutlineIndex ?? (sketch.done?.length ?? 0)]
+      : [];
+
+  const vertById = new Map(net.vertices.map(v => [v.id, v]));
+  const matched = new Set<number>();
+
+  for (const vid of selectedVertexIds) {
+    const v = vertById.get(vid);
+    if (!v) continue;
+    for (const shapeIdx of indices) {
+      const shape = ordered[shapeIdx];
+      if (!shape || shape.kind !== 'polygon') continue;
+      let bestIdx = -1;
+      let bestDist = tolMm;
+      for (let pi = 0; pi < shape.points.length; pi++) {
+        const pt = shape.points[pi];
+        if (!pt) continue;
+        const d = Math.hypot(pt[0] - v.x, pt[1] - v.y);
+        if (d <= bestDist) {
+          bestDist = d;
+          bestIdx = pi;
+        }
+      }
+      if (bestIdx >= 0) matched.add(bestIdx);
+    }
+  }
+  return [...matched].sort((a, b) => a - b);
+}
+
+/**
  * Checks whether the current selection is locked by a `fix` rule on any selected polygon
  * so Arrow-Key Nudge refuses to silently override pinned geometry and gives explicit feedback.
  */

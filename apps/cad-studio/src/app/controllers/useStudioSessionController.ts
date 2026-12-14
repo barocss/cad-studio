@@ -1542,15 +1542,22 @@ export function useStudioSessionController() {
     }).catch(() => {});
   }, [engine, setPreviewBodies]);
 
+  const quickDrawPreviewActiveRef = useRef(false);
+
   const startQuickDrawOnFace = useCallback((tool: QuickDrawTool = 'rectangle'): boolean => {
     if (!canStartQuickDraw) return false;
     const launched = launchModelessQuickDraw(docNow.current, ctx, tool);
     if (!launched.ok) {
-      setToast({ title: 'Quick Draw unavailable', hint: launched.reason, detail: '' });
+      setToast({
+        title: studioT(loadStudioLocale(), 'quickDraw.unavailableTitle'),
+        hint: launched.reason,
+        detail: '',
+      });
       return false;
     }
     discardFeatureDraft();
     setEditNode(null);
+    quickDrawPreviewActiveRef.current = false;
     clearPreviewBodies();
     // Deliberately keep 3D perspective camera (no forced frameSketch); user can press N to snap normal-to-plane.
     setSketch(launched.sketch);
@@ -1558,18 +1565,31 @@ export function useStudioSessionController() {
     return true;
   }, [canStartQuickDraw, clearPreviewBodies, ctx, discardFeatureDraft, setEditNode, setSketch, setToast]);
 
-  // Live 3D translucent extrusion preview while a closed profile is ready in Modeless Quick Draw
+  // Live 3D translucent extrusion preview while a closed profile is ready in Modeless Quick Draw (#275)
   useEffect(() => {
-    if (!quickDrawSession || !sketch || !quickDrawHasClosedProfile) return;
+    if (!quickDrawSession || !sketch || !quickDrawHasClosedProfile) {
+      if (quickDrawPreviewActiveRef.current) {
+        quickDrawPreviewActiveRef.current = false;
+        clearPreviewBodies();
+      }
+      return;
+    }
     let cancelled = false;
     const built = buildAtomicQuickDrawSolidDoc(docNow.current, bodiesRef.current, sketch, {
       kind: 'extrude',
       op: sketch.base ? 'join' : 'new',
       height: quickDrawSession.heightMm,
     });
-    if (!built.ok) return;
+    if (!built.ok) {
+      if (quickDrawPreviewActiveRef.current) {
+        quickDrawPreviewActiveRef.current = false;
+        clearPreviewBodies();
+      }
+      return;
+    }
     const gate = previewGateRef.current;
     if (!gate) return;
+    quickDrawPreviewActiveRef.current = true;
     const seq = gate.nextSeq();
     const rev = revision.current++;
     void engine.preview(built.doc, rev).then(reply => {
@@ -1580,19 +1600,24 @@ export function useStudioSessionController() {
       cancelled = true;
       gate.invalidate();
     };
-  }, [quickDrawSession, sketch, quickDrawHasClosedProfile, engine]);
+  }, [quickDrawSession, sketch, quickDrawHasClosedProfile, engine, clearPreviewBodies]);
 
   const commitQuickDrawSolid = useCallback((action: QuickDrawSolidAction): boolean => {
     const activeSketch = sketchNowRef.current;
     if (!activeSketch || !canChangeDocument()) return false;
     const built = buildAtomicQuickDrawSolidDoc(docNow.current, bodiesRef.current, activeSketch, action);
     if (!built.ok) {
-      setToast({ title: 'Could not build 3D solid', hint: built.error, detail: '' });
+      setToast({
+        title: studioT(loadStudioLocale(), 'quickDraw.solidFailedTitle'),
+        hint: built.error,
+        detail: '',
+      });
       return false;
     }
     commitRef.current(built.doc);
     setSketch(null);
     setQuickDrawSession(null);
+    quickDrawPreviewActiveRef.current = false;
     clearPreviewBodies();
     setSelection(emptySel);
     return true;
@@ -1602,6 +1627,7 @@ export function useStudioSessionController() {
     const extrudeCmd = commands.find(cmd => cmd.id === 'extrude');
     if (!extrudeCmd) return;
     setQuickDrawSession(null);
+    quickDrawPreviewActiveRef.current = false;
     clearPreviewBodies();
     sketchSession.sketchActions.finishSketch({
       onFinished: outcome => {
@@ -1615,7 +1641,7 @@ export function useStudioSessionController() {
         }
       },
     });
-  }, [sketchSession.sketchActions]);
+  }, [clearPreviewBodies, sketchSession.sketchActions]);
 
   const promoteQuickDrawToFull2D = useCallback(() => {
     const activeSketch = sketchNowRef.current;
@@ -1623,7 +1649,8 @@ export function useStudioSessionController() {
     const promoted = promoteQuickDrawToFullSketch(activeSketch);
     setSketch(promoted.sketch);
     setQuickDrawSession(null);
-    setPreviewBodies(null);
+    quickDrawPreviewActiveRef.current = false;
+    clearPreviewBodies();
     lookAtSketchPlane();
     const locale = loadStudioLocale();
     setToast({
@@ -1631,13 +1658,14 @@ export function useStudioSessionController() {
       hint: studioT(locale, 'quickDraw.promotedToastHint', { count: String(promoted.shapeCount) }),
       detail: '',
     });
-  }, [lookAtSketchPlane, setPreviewBodies, setSketch, setToast]);
+  }, [clearPreviewBodies, lookAtSketchPlane, setSketch, setToast]);
 
   const cancelQuickDraw = useCallback(() => {
     setSketch(null);
     setQuickDrawSession(null);
-    setPreviewBodies(null);
-  }, [setSketch]);
+    quickDrawPreviewActiveRef.current = false;
+    clearPreviewBodies();
+  }, [clearPreviewBodies, setSketch]);
 
   const selectSketchTool = useCallback((tool: SketchTool) => {
     setSketch(s => (s ? switchTool(s, tool) : s));
