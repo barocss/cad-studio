@@ -13,7 +13,6 @@
  *      produce real B-Rep solids, and inserts them cleanly into `StudioDoc` (`kind: 'import'`).
  *   5. Parses `?installPlugin=<id>` deep links from `https://cad-plugins.barocss.com/`.
  */
-import * as CadSdk from '@barocss/cad';
 import { evaluateCadPart, exportStep, outputOf, transformBrep, type Brep } from '@barocss/cad';
 import * as CadPluginSdk from '@barocss/cad/plugin';
 import type {
@@ -39,7 +38,9 @@ import {
   type IsolatedPluginWorkerHandle,
 } from './pluginWorkerSandbox';
 import {
+  PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY,
   PluginCapabilityDeniedError,
+  consumeOneTimePluginBridge,
   createCapabilityGatedSdkBridge,
   createStudioCapabilityEnforcer,
   requiredCapabilityForSdkSymbol,
@@ -58,7 +59,9 @@ export {
   isValidSha384Sri,
   spawnDedicatedPluginWorker,
   type IsolatedPluginWorkerHandle,
+  PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY,
   PluginCapabilityDeniedError,
+  consumeOneTimePluginBridge,
   createCapabilityGatedSdkBridge,
   createStudioCapabilityEnforcer,
   requiredCapabilityForSdkSymbol,
@@ -681,31 +684,29 @@ export async function verifyPluginBundleSecurity(
  * bare-specifier resolution while strictly enforcing declared permissions (`#197`).
  */
 export function rewriteBareSdkImportsForHost(sourceText: string, bridgeSlotKey?: string): string {
-  const HOST_REF = bridgeSlotKey
-    ? `globalThis.__BAROCSS_CAD_PLUGIN_BRIDGES__[${JSON.stringify(bridgeSlotKey)}]`
-    : 'globalThis.__BAROCSS_CAD_PLUGIN_SDK__';
-  return sourceText
+  const HOST_REF = bridgeSlotKey ? '__barocssHostBridge' : 'globalThis.__BAROCSS_CAD_PLUGIN_SDK__';
+  let rewrittenImports = 0;
+  const body = sourceText
     .replace(
       /import\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from\s*["'](@barocss\/cad(?:\/plugin)?)["']\s*;?/g,
-      (_m, alias: string, spec: string) => `const ${alias} = ${HOST_REF}[${JSON.stringify(spec)}];`,
+      (_m, alias: string, spec: string) => {
+        rewrittenImports += 1;
+        return `const ${alias} = ${HOST_REF}[${JSON.stringify(spec)}];`;
+      },
     )
     .replace(
       /import\s*\{([^}]+)\}\s*from\s*["'](@barocss\/cad(?:\/plugin)?)["']\s*;?/g,
       (_m, bindings: string, spec: string) => {
+        rewrittenImports += 1;
         const mapped = bindings.replace(/\bas\b/g, ':');
         return `const {${mapped}} = ${HOST_REF}[${JSON.stringify(spec)}];`;
       },
     );
-}
-
-function ensureFrozenHostSdkBridge(): void {
-  const g = globalThis as Record<string, unknown>;
-  if (!g.__BAROCSS_CAD_PLUGIN_SDK__) {
-    g.__BAROCSS_CAD_PLUGIN_SDK__ = Object.freeze({
-      '@barocss/cad': Object.freeze({ ...CadSdk }),
-      '@barocss/cad/plugin': Object.freeze({ ...CadPluginSdk }),
-    });
+  if (bridgeSlotKey && rewrittenImports > 0) {
+    const consumePrelude = `const __barocssHostBridge = globalThis[Symbol.for(${JSON.stringify(PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY)})](${JSON.stringify(bridgeSlotKey)});\n`;
+    return consumePrelude + body;
   }
+  return body;
 }
 
 /** Extracts declarative `PluginParamsRecord` from a loaded plugin descriptor or registry metadata. */
@@ -873,8 +874,7 @@ export async function loadAndRegisterStudioPlugin(
   }
 
   // Headless Node test/SSR fallback where browser `Worker` API is unavailable:
-  // Bind this plugin exclusively to its own capability-gated SDK bridge (#197).
-  ensureFrozenHostSdkBridge();
+  // Bind this plugin exclusively to its own one-time Symbol-token capability-gated SDK bridge (#197).
   const bridgeHandle = createCapabilityGatedSdkBridge(entry.id, permissions);
   bridgeHandle.installOnGlobal();
   const rewritten = rewriteBareSdkImportsForHost(sourceText, bridgeHandle.slotKey);
@@ -882,9 +882,9 @@ export async function loadAndRegisterStudioPlugin(
   let mod: Record<string, unknown>;
   try {
     mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
-  } catch (err) {
+  } finally {
+    // Always consume/dispose one-time token right after module evaluation (zero lingering global handles).
     bridgeHandle.dispose();
-    throw err;
   }
 
   const candidate = (mod.default ?? null) as DefinedCadPlugin | null;
@@ -898,8 +898,14 @@ export async function loadAndRegisterStudioPlugin(
     const hasDfm = Array.isArray(candidate.dfmRulePacks) && candidate.dfmRulePacks.length > 0;
     try {
       if (hasOps) bridgeHandle.enforcer.assert('brep:write', 'plugin.register(operations)');
-      if (hasCatalogs) bridgeHandle.enforcer.assert('catalog:read', 'plugin.register(catalogs)');
-      if (hasDfm) bridgeHandle.enforcer.assert('dfm:evaluate', 'plugin.register(dfmRulePacks)');
+      if (hasCatalogs) {
+        bridgeHandle.enforcer.assert('catalog:read', 'plugin.register(catalogs)');
+        bridgeHandle.enforcer.assert('brep:write', 'plugin.register(catalogs)');
+      }
+      if (hasDfm) {
+        bridgeHandle.enforcer.assert('dfm:evaluate', 'plugin.register(dfmRulePacks)');
+        bridgeHandle.enforcer.assert('brep:write', 'plugin.register(dfmRulePacks)');
+      }
 
       // Cleanly unregister ONLY the exact same pluginId on reload (never blindly pass replace: true
       // which would allow remote/untrusted plugins to hijack core or third-party operations).

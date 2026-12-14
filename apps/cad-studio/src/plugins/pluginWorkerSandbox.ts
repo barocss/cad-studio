@@ -33,6 +33,8 @@ export const SHADOWED_WORKER_GLOBALS: readonly string[] = Object.freeze([
   'Worker',
   'SharedWorker',
   'FileSystemSyncAccessHandle',
+  'WebTransport',
+  'RTCPeerConnection',
 ]);
 
 const SRI_SHA384_RE = /^sha384-[A-Za-z0-9+/]{64}$/;
@@ -184,6 +186,35 @@ export function createStudioWorkerHardeningPrelude(options: PluginWorkerBootstra
       __deny(__name, 'host/network/storage global is blocked inside isolated plugin Worker');
     });
   }
+
+  if (typeof globalThis.navigator === 'object' && globalThis.navigator !== null) {
+    const __blockedSendBeacon = function barocssBlockedSendBeacon() {
+      __deny('navigator.sendBeacon', 'network beacon exfiltration is blocked inside isolated plugin Worker');
+    };
+    Object.freeze(__blockedSendBeacon);
+    const __lockBeacon = (target) => {
+      Object.defineProperty(target, 'sendBeacon', {
+        configurable: false,
+        enumerable: false,
+        get: () => __blockedSendBeacon,
+        set() {
+          __deny('navigator.sendBeacon', 'cannot overwrite sandboxed navigator.sendBeacon');
+        },
+      });
+    };
+    try {
+      __lockBeacon(globalThis.navigator);
+    } catch {
+      try {
+        const __navProto = Object.getPrototypeOf(globalThis.navigator);
+        if (__navProto && 'sendBeacon' in __navProto) {
+          __lockBeacon(__navProto);
+        }
+      } catch {
+        // ignore non-configurable host navigator
+      }
+    }
+  }
 })();`;
 }
 
@@ -252,7 +283,10 @@ __listen('message', async (event) => {
         throw new Error(\`PLUGIN_CAPABILITY_DENIED: Plugin "\${__pluginId}" lacks required permission "brep:write" to execute B-Rep operations\`);
       }
       const ops = Array.isArray(__loadedPlugin?.operations) ? __loadedPlugin.operations : [];
-      const op = ops.find((o) => o.kind === msg.operationKind) ?? ops[0];
+      const op =
+        typeof msg.operationKind === 'string' && msg.operationKind.length > 0
+          ? ops.find((o) => o.kind === msg.operationKind)
+          : undefined;
       if (!op || typeof op.handler !== 'function') {
         throw new Error(\`Operation "\${String(msg.operationKind)}" not found in isolated plugin\`);
       }
