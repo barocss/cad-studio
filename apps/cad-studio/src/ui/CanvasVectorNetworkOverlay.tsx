@@ -1033,11 +1033,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       return res.shape;
     });
     if (converted === 0) {
-      onNotify?.(t('sketch.outline.title'), 'Select an open path (Line, Arc, Pen, Pencil, or Bézier)');
+      onNotify?.(t('sketch.outline.title'), t('sketch.outline.selectOpenPath'));
       return;
     }
     applyShapesUpdate(nextShapes);
-    onNotify?.(t('sketch.outline.title'), `${converted} closed wall · ${lastArea} mm²`);
+    onNotify?.(t('sketch.outline.title'), t('sketch.outline.doneDesc', { count: converted, area: lastArea }));
   }, [applyShapesUpdate, onNotify, shapes, t, validSelectedIndices]);
 
   const handleSliceSelected = useCallback(() => {
@@ -1065,15 +1065,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     if (selVerts.length === 0) return false;
     const res = deleteAndHealNetworkVertices(networkRef.current, selVerts);
     if (!res.ok) {
-      onNotify?.('Delete & Heal Vertex', res.reason);
+      onNotify?.(t('sketch.healVertex.title'), res.reason);
       return false;
     }
     networkRef.current = res.next;
     setNetwork(res.next);
     commitNetworkToSketch(res.next);
-    onNotify?.(`Heal-deleted ${res.healedCount} vertex${res.healedCount === 1 ? '' : 'es'}`, 'Continuous curve preserved');
+    onNotify?.(
+      res.healedCount === 1
+        ? t('sketch.healVertex.doneOne')
+        : t('sketch.healVertex.doneMany', { count: res.healedCount }),
+      t('sketch.healVertex.doneDesc'),
+    );
     return true;
-  }, [commitNetworkToSketch, onNotify]);
+  }, [commitNetworkToSketch, onNotify, t]);
 
   const handleSetSelectedVertexTangentMode = useCallback(
     (mode: TangentSymmetryMode) => {
@@ -1125,8 +1130,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     applyShapesUpdate(remaining);
     onChangeSelectedShapes([]);
     setPathEditTarget(null);
-    onNotify?.(`Deleted ${validSelectedIndices.length} shape${validSelectedIndices.length === 1 ? '' : 's'}`);
-  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, validSelectedIndices]);
+    onNotify?.(
+      validSelectedIndices.length === 1
+        ? t('sketch.deleteShapes.doneOne')
+        : t('sketch.deleteShapes.doneMany', { count: validSelectedIndices.length }),
+    );
+  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices]);
 
   // Dismiss & blur any open instant post-draw sizing pill whenever switching away from Select tool (#201)
   useEffect(() => {

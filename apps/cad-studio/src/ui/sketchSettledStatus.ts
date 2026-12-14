@@ -1,4 +1,5 @@
 import { openChainGuidance } from '../app/sketchOpenGuidance';
+import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 import { hasAutoExtrudableRegion } from '../sketch/sketchUxV2';
 import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
 import type { SolveResult } from '@barocss/cad-model/sketch/profile';
@@ -69,7 +70,9 @@ export function sketchProfileSummary(
   sketch: Pick<SketchState, 'shape' | 'done' | 'band'> & Partial<Pick<SketchState, 'selectedRegionIds'>>,
   solved: SolveResult | null,
   parameters: Readonly<Record<string, number>> = EMPTY_PARAMETERS,
+  locale: StudioLocale = loadStudioLocale(),
 ): SketchProfileSummary {
+  const tr = (key: StudioMessageKey, params?: Record<string, string | number>) => studioT(locale, key, params);
   const shapes: SketchShape[] = [
     ...(sketch.done ?? EMPTY_SHAPES),
     ...(sketch.shape ? [sketch.shape] : []),
@@ -93,64 +96,68 @@ export function sketchProfileSummary(
   let profileLabel: string;
   let profileTone: SketchBadgeTone;
   if (closedProfiles > 0 && openEnds === 0) {
-    profileLabel = `Closed profile ready (${closedProfiles})`;
+    profileLabel = tr('sketch.summary.closedProfileReady', { count: closedProfiles });
     profileTone = 'ok';
   } else if (openEnds > 0) {
     profileLabel = closedProfiles > 0
-      ? `${closedProfiles} closed · ${openEnds} open ends`
-      : `Open contour (${openEnds} open ends)`;
+      ? tr('sketch.summary.closedAndOpenEnds', { closed: closedProfiles, open: openEnds })
+      : tr('sketch.summary.openContour', { open: openEnds });
     profileTone = 'warn';
   } else {
-    profileLabel = 'Draw a profile';
+    profileLabel = tr('sketch.summary.drawProfile');
     profileTone = 'muted';
   }
 
   let constraintLabel: string | null = null;
   let constraintTone: SketchBadgeTone = 'muted';
+  let isFullyConstrained = false;
   const active = sketch.shape;
   if (validBand) {
-    constraintLabel = 'Band profile';
+    constraintLabel = tr('sketch.summary.bandProfile');
     constraintTone = 'ok';
   } else if (active) {
     if (active.kind === 'polygon') {
       if (active.closed && !active.pending) {
         if (active.ellipse && ellipseMatches(active)) {
-          constraintLabel = 'Ellipse';
+          constraintLabel = tr('sketch.summary.ellipse');
           constraintTone = 'ok';
         } else if (solved) {
           if (!solved.ok) {
             if (/too many points|64 segments/i.test(solved.reason ?? '')) {
-              constraintLabel = 'Complex outline (64+ seg)';
+              constraintLabel = tr('sketch.summary.complexOutline');
               constraintTone = 'muted';
             } else {
-              constraintLabel = 'Constraint conflict';
+              constraintLabel = tr('sketch.summary.constraintConflict');
               constraintTone = 'error';
             }
           } else {
             const extra = redundancy(solved);
             if (extra > 0) {
-              constraintLabel = `Over-constrained (${extra} redundant)`;
+              constraintLabel = tr('sketch.summary.overConstrained', { count: extra });
               constraintTone = 'error';
             } else if (solved.dof === 0) {
-              constraintLabel = 'Fully constrained';
+              constraintLabel = tr('sketch.summary.fullyConstrained');
               constraintTone = 'ok';
+              isFullyConstrained = true;
             } else {
-              constraintLabel = `Under-constrained (${solved.dof} DOF)`;
+              constraintLabel = tr('sketch.summary.underConstrained', { dof: solved.dof });
               constraintTone = 'warn';
             }
           }
         } else {
-          constraintLabel = 'Fully constrained';
+          constraintLabel = tr('sketch.summary.fullyConstrained');
           constraintTone = 'ok';
+          isFullyConstrained = true;
         }
       }
     } else if (active.kind === 'rectangle' || active.kind === 'circle' || active.kind === 'slot') {
-      constraintLabel = 'Fully constrained';
+      constraintLabel = tr('sketch.summary.fullyConstrained');
       constraintTone = 'ok';
+      isFullyConstrained = true;
     }
   }
-  if (openEnds > 0 && constraintLabel === 'Fully constrained') {
-    constraintLabel = 'Active shape constrained';
+  if (openEnds > 0 && isFullyConstrained) {
+    constraintLabel = tr('sketch.summary.activeShapeConstrained');
     constraintTone = 'muted';
   }
 
@@ -159,11 +166,20 @@ export function sketchProfileSummary(
   const readyToExtrude = closedProfiles > 0 || hasActiveRegions || hasDetectedRegions;
   const effectiveProfileLabel =
     hasActiveRegions && openEnds > 0
-      ? `Region ready (${sketch.selectedRegionIds?.length ?? 1}) · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+      ? tr(
+          openEnds === 1 ? 'sketch.summary.regionReadyOpenGuidesOne' : 'sketch.summary.regionReadyOpenGuidesMany',
+          { count: sketch.selectedRegionIds?.length ?? 1, open: openEnds },
+        )
       : closedProfiles > 0 && openEnds > 0
-        ? `Closed profile ready (${closedProfiles}) · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+        ? tr(
+            openEnds === 1 ? 'sketch.summary.closedReadyOpenGuidesOne' : 'sketch.summary.closedReadyOpenGuidesMany',
+            { count: closedProfiles, open: openEnds },
+          )
         : hasDetectedRegions && openEnds > 0
-          ? `Enclosed region ready · ${openEnds} open guide${openEnds === 1 ? '' : 's'}`
+          ? tr(
+              openEnds === 1 ? 'sketch.summary.enclosedReadyOpenGuidesOne' : 'sketch.summary.enclosedReadyOpenGuidesMany',
+              { open: openEnds },
+            )
           : profileLabel;
   const effectiveProfileTone: SketchBadgeTone = readyToExtrude ? 'ok' : profileTone;
 
