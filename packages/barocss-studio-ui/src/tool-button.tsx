@@ -3,13 +3,13 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from './utils';
 
 const toolButtonVariants = cva(
-  'tool inline-flex items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-[color:var(--text-2)] cursor-pointer transition-[background-color,border-color,color] duration-120 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-default disabled:opacity-45',
+  'tool inline-flex items-center justify-center rounded-md border border-transparent bg-transparent p-0 text-[color:var(--text-2)] cursor-pointer transition-[background-color,border-color,color,opacity] duration-120 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-35',
   {
     variants: {
       state: {
         idle: '',
         on: 'on bg-primary text-primary-foreground hover:bg-[var(--studio-accent-hover)] hover:text-primary-foreground',
-        off: 'off opacity-55',
+        off: 'off opacity-75',
       },
       size: { default: '', tiny: 'tiny' },
     },

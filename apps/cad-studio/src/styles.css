@@ -568,9 +568,9 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
 
 .tool { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--text-2); cursor: pointer; transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease; }
 .tool:hover:not(:disabled) { background: var(--ui-hover); color: var(--text); }
-.tool:disabled { opacity: 0.42; cursor: default; }
+.tool:disabled { opacity: 0.35; cursor: not-allowed; }
 .tool.on { background: var(--accent); color: var(--accent-ink); }
-.tool.off { opacity: 0.55; }
+.tool.off { opacity: 0.75; }
 .tool.tiny { width: 24px; height: 24px; }
 .toolbar { position: absolute; top: 50px; left: calc(12px + var(--strip-w, 0px)); min-width: 44px; box-sizing: border-box; padding: 4px; display: flex; flex-direction: column; align-items: center; gap: 2px; z-index: 2; max-height: calc(100vh - 110px); overflow-y: auto; scrollbar-width: none; }
 .toolbar.sketch-toolbar { min-width: 82px; padding: 6px 5px; align-items: stretch; }
