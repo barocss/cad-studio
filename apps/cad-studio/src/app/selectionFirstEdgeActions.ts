@@ -22,6 +22,7 @@ import {
   type OpenPathSweepOptions,
 } from '../sketch/openPathSweepBridge';
 import { build3DSkeletonSweepDocument } from '../skeleton/skeletonCurveBridge';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type V3 = [number, number, number];
 type DisplayEdge = BodyResult['mesh']['edges'][number];
@@ -349,7 +350,7 @@ export function buildSweepFromSelectedEdges(
   opts: OpenPathSweepOptions,
 ): EdgeSweepResult {
   if (!edges.length) {
-    return { ok: false, reason: 'Select one or more 3D edges first.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'edgeAction.err.selectEdgesFirst') };
   }
 
   const pieces: ExtractedEdgePiece[] = [];
@@ -360,7 +361,7 @@ export function buildSweepFromSelectedEdges(
     if (piece) pieces.push(piece);
   }
   if (pieces.length === 0) {
-    return { ok: false, reason: 'Could not extract a valid curve from the selected edge(s).' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'edgeAction.err.extractCurveFailed') };
   }
 
   // Case 1: Single full circular edge (e.g. hole rim or cylinder cap rim) -> exact analytic Circle path
@@ -394,7 +395,7 @@ export function buildSweepFromSelectedEdges(
   if (!chain) {
     return {
       ok: false,
-      reason: 'Selected edges must form a single connected path (touching end-to-end).',
+      reason: studioT(loadStudioLocale(), 'edgeAction.err.mustBeConnected'),
     };
   }
 

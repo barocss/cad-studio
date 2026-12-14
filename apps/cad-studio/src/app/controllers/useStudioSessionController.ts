@@ -3869,9 +3869,10 @@ export function useStudioSessionController() {
   const createSweepFromSelectedEdges = useCallback(
     (opts: OpenPathSweepOptions): boolean => {
       if (!canChangeDocument()) return false;
+      const locale = loadStudioLocale();
       const built = buildSweepFromSelectedEdges(docNow.current, bodiesRef.current, selection.edges, opts);
       if (!built.ok) {
-        setToast({ title: 'Could not sweep selected edge(s)', hint: built.reason, detail: '' });
+        setToast({ title: studioT(locale, 'edgeAction.pipeFailedTitle'), hint: built.reason, detail: '' });
         return false;
       }
       setEditNode(null);
@@ -3880,12 +3881,12 @@ export function useStudioSessionController() {
       commit(built.nextDoc);
       setSelection(emptySel);
       setToast({
-        title: 'Edge Pipe / Sweep Created',
-        hint: 'Standalone sweep solid built from selected 3D edge(s). Edit its path or section anytime.',
+        title: studioT(locale, 'edgeAction.pipeCreatedTitle'),
+        hint: studioT(locale, 'edgeAction.pipeCreatedHint'),
         detail: '',
         action: built.is3DPath && built.skeletonNodeIndex !== null
           ? {
-              label: 'Edit 3D Path',
+              label: studioT(locale, 'pill.action.edit3DPath'),
               run: () => {
                 setToast(null);
                 skel.begin(built.skeletonNodeIndex!);
