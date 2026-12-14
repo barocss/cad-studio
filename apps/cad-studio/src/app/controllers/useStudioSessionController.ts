@@ -210,7 +210,10 @@ import { sameMeshes, samePlacement, withMasses } from '../bodyResults';
 import { createCommandHudActions } from '../commandHudActions';
 import { createCommandReferencePicking } from '../commandReferencePicking';
 import type { Active } from '../commandState';
-import type { StudioDirectInverseState } from '../directEditInverseBridge';
+import {
+  probeClass1ParametricInverse,
+  type StudioDirectInverseState,
+} from '../directEditInverseBridge';
 import {
   acceptAutoHealedItem,
   applyTnpCandidateRebind,
@@ -2895,7 +2898,8 @@ export function useStudioSessionController() {
       const baseCmd = commands.find(item => item.id === spec.commandId);
       if (!baseCmd) return [];
       const baseTargetCtx: Ctx = { ...ctx, selection: spec.targetSelection };
-      if (!baseCmd.available(baseTargetCtx).ok) return [];
+      const inverseQualified = spec.commandId === 'offset-face' && Boolean(probeClass1ParametricInverse(baseTargetCtx));
+      if (!baseCmd.available(baseTargetCtx).ok && !inverseQualified) return [];
       const handleStep = spec.step || stepBase;
       const toValue = (start: number, mm: number) => snapHandleValue(
         start,
@@ -2927,6 +2931,23 @@ export function useStudioSessionController() {
             const dia = Math.round(radius * 200) / 100;
             return `R ${radius} mm (Ø ${dia})`;
           }
+          if (spec.kind === 'fillet-radius') {
+            const radius = spec.baseRadius !== undefined
+              ? Math.max(0.25, Math.round((spec.baseRadius + v) * 100) / 100)
+              : rounded;
+            return `R ${radius} mm`;
+          }
+          if (spec.kind === 'revolve-angle') {
+            return `${rounded > 0 ? '+' : ''}${rounded}°`;
+          }
+          if (spec.kind === 'sweep-resize') {
+            if (spec.baseRadius !== undefined) {
+              const radius = Math.max(0.25, Math.round((spec.baseRadius + v) * 100) / 100);
+              const dia = Math.round(radius * 200) / 100;
+              return `R ${radius} mm (Ø ${dia})`;
+            }
+            return `${rounded > 0 ? '+' : ''}${rounded} mm`;
+          }
           if (spec.kind === 'face-extrude') {
             if (Math.abs(rounded) < 1e-4) return '0 mm';
             return rounded > 0 ? `Join +${rounded} mm` : `Cut ${Math.abs(rounded)} mm`;
@@ -2944,7 +2965,8 @@ export function useStudioSessionController() {
           const cmd = commands.find(item => item.id === resolved.commandId);
           if (!cmd) return;
           const targetCtx: Ctx = { ...ctx, selection: resolved.targetSelection };
-          if (!cmd.available(targetCtx).ok) return;
+          const canRunInverse = cmd.id === 'offset-face' && Boolean(probeClass1ParametricInverse(targetCtx));
+          if (!cmd.available(targetCtx).ok && !canRunInverse) return;
 
           if (resolved.isNoOp) {
             smartAutoCommitRef.current = null;

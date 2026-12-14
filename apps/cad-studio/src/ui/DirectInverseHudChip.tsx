@@ -13,10 +13,19 @@ interface DirectInverseHudChipProps {
   readonly onSelectMode: (key: typeof DIRECT_INVERSE_MODE_KEY, mode: DirectInverseMode) => void;
 }
 
+const KNOWN_REASON_KEYS = new Set([
+  'directEdit.inverse.reason.exactParametric',
+  'directEdit.inverse.reason.sharedSketch',
+  'directEdit.inverse.reason.multiFeatureEdge',
+  'directEdit.inverse.reason.dualIntent',
+  'directEdit.inverse.reason.directFallback',
+]);
+
 /**
- * Non-intrusive HUD badge & 1-click toggle chip for Wave 2 S1 (#183):
- * Shows the resolved Class 1 upstream parametric target (e.g. `Extrude.height (+0)`)
- * and lets the user toggle to `Direct Offset (+1)` in one click without adding history bloat.
+ * Non-intrusive HUD badge & 1-click toggle chip for Wave 2 S1 (#183) & #196:
+ * Shows the resolved Class 1/2 upstream parametric target (`Extrude.height`, `Sketch.max.x`,
+ * `Hole.radius`, `Fillet.radius`, `Revolve.angle`, `Sweep.radius`, `+0` nodes) and consistent
+ * Class 2/3 fallback explanations, letting the user toggle to `Direct Offset (+1)` in one click.
  */
 export const DirectInverseHudChip = memo(function DirectInverseHudChip({
   inverse,
@@ -24,22 +33,35 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
 }: DirectInverseHudChipProps) {
   const t = useStudioT();
   const isParametric = inverse.activeMode === 'parametric';
+  const isClass3Fallback = inverse.classification === 'DIRECT_DELTA_FALLBACK';
   const badgeText = isParametric
     ? t('directEdit.inverse.badgeParametric', { target: inverse.targetLabel })
     : t('directEdit.inverse.badgeDirect');
+
+  const reasonKey = inverse.resolution.reasonKey;
+  const fallbackNote = !isParametric || inverse.classification === 'MULTI_CANDIDATE_INTENT'
+    ? (KNOWN_REASON_KEYS.has(reasonKey)
+        ? t(reasonKey as Parameters<typeof t>[0])
+        : (isClass3Fallback ? t('directEdit.inverse.reason.directFallback') : inverse.resolution.reason))
+    : null;
 
   return (
     <div
       className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-muted/25 px-2.5 py-2"
       data-direct-inverse-chip="true"
       data-direct-inverse-active={inverse.activeMode}
+      data-direct-inverse-class={inverse.classification}
       data-direct-inverse-target={inverse.targetLabel}
     >
       <div className="flex items-center justify-between gap-2">
         <span
           className={
             'inline-flex min-w-0 items-center gap-1.5 text-[12px] font-medium ' +
-            (isParametric ? 'text-[var(--studio-accent-text)]' : 'text-foreground')
+            (isParametric
+              ? 'text-[var(--studio-accent-text)]'
+              : isClass3Fallback
+                ? 'text-amber-300'
+                : 'text-foreground')
           }
         >
           {isParametric ? (
@@ -53,6 +75,15 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
           {isParametric ? '+0' : '+1'}
         </span>
       </div>
+
+      {fallbackNote && (
+        <p
+          className="m-0 text-[11.5px] leading-snug text-muted-foreground"
+          data-direct-inverse-reason={reasonKey}
+        >
+          {fallbackNote}
+        </p>
+      )}
 
       {inverse.canToggle && (
         <div
