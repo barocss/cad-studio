@@ -544,7 +544,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton
         className="inspector-nav-btn"
         state="idle"
-        aria-label={inspector.open ? 'Close the dock' : 'Open the dock'}
+        aria-label={inspector.open ? t('dock.closeAria') : t('dock.openAria')}
         aria-pressed={inspector.open}
         data-tip="Inspector"
         data-tip-desc="Show or hide the right Inspector & Properties dock"

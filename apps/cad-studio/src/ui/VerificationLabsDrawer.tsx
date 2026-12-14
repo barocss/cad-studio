@@ -187,6 +187,10 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
     () => countVerificationLabsByScope('all', enabledPacks),
     [enabledPacks],
   );
+  const categoryCountsAll = useMemo(
+    () => countVerificationLabsByCategory('all', enabledPacks),
+    [enabledPacks],
+  );
   const categoryCountsForScope = useMemo(
     () => countVerificationLabsByCategory(scopeFilter, enabledPacks),
     [scopeFilter, enabledPacks],
@@ -653,7 +657,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                           variant="outline"
                           data-labs-cat-chip={cat.id}
                           aria-pressed={active}
-                          disabled={count === 0 && !canAutoEnableKernel}
+                          disabled={categoryCountsAll[cat.id] === 0 && !canAutoEnableKernel}
                           onClick={() => selectWorkbenchCategory(cat.id)}
                           className={`labs-filter-chip ${
                             active

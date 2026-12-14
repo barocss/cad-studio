@@ -2,20 +2,18 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Kbd } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import {
   clampCursorBarPosition,
   filterSKeyActions,
-  SKEY_CONTEXT_LABELS,
   type SKeyActionItem,
   type SKeyContextMode,
 } from '../app/sKeyShortcutBar';
-import {
-  DISPLAY_STATE_MODE_LABELS,
-  summarizeDisplayState,
-  summarizeSelectionSet,
-  type DisplayStatePreset,
-  type DisplayStateRenderMode,
-  type NamedSelectionSet,
+import type {
+  DisplayStatePreset,
+  DisplayStateRenderMode,
+  NamedSelectionSet,
 } from '../app/selectionSetsAndDisplayStates';
 
 export type SKeyBarTab = 'commands' | 'selection-sets' | 'display-states';
@@ -38,12 +36,29 @@ export interface SKeyShortcutBarProps {
   onClose: () => void;
 }
 
-const DISPLAY_MODES: readonly DisplayStateRenderMode[] = [
+const DISPLAY_MODES: readonly DisplayStateRenderMode[] = Object.freeze([
   'shaded-edges',
   'shaded',
   'wireframe',
   'xray',
-];
+]);
+
+const SKEY_CONTEXT_I18N_KEYS: Readonly<Record<SKeyContextMode, StudioI18nKey>> = Object.freeze({
+  sketch: 'skeyBar.context.sketch',
+  face: 'skeyBar.context.face',
+  edge: 'skeyBar.context.edge',
+  body: 'skeyBar.context.body',
+  assembly: 'skeyBar.context.assembly',
+  empty: 'skeyBar.context.empty',
+});
+
+const DISPLAY_MODE_I18N_KEYS: Readonly<Record<DisplayStateRenderMode, StudioI18nKey>> = Object.freeze({
+  shaded: 'skeyBar.displayMode.shaded',
+  'shaded-edges': 'skeyBar.displayMode.shaded-edges',
+  wireframe: 'skeyBar.displayMode.wireframe',
+  'hidden-removed': 'skeyBar.displayMode.hidden-removed',
+  xray: 'skeyBar.displayMode.xray',
+});
 
 export function SKeyShortcutBar({
   open,
@@ -62,6 +77,7 @@ export function SKeyShortcutBar({
   onDeleteDisplayState,
   onClose,
 }: SKeyShortcutBarProps) {
+  const t = useStudioT();
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<SKeyBarTab>('commands');
@@ -155,11 +171,42 @@ export function SKeyShortcutBar({
     setNewDisplayName('');
   };
 
+  const formatSelectionSetSummary = (set: NamedSelectionSet): string => {
+    const parts: string[] = [];
+    if (set.edges.length > 0) {
+      parts.push(t(set.edges.length === 1 ? 'skeyBar.summary.edge' : 'skeyBar.summary.edges', { count: set.edges.length }));
+    }
+    if (set.faces.length > 0) {
+      parts.push(t(set.faces.length === 1 ? 'skeyBar.summary.face' : 'skeyBar.summary.faces', { count: set.faces.length }));
+    }
+    if (set.bodies.length > 0) {
+      parts.push(t(set.bodies.length === 1 ? 'skeyBar.summary.body' : 'skeyBar.summary.bodies', { count: set.bodies.length }));
+    }
+    if (set.instances.length > 0) {
+      parts.push(t(set.instances.length === 1 ? 'skeyBar.summary.instance' : 'skeyBar.summary.instances', { count: set.instances.length }));
+    }
+    return parts.length > 0 ? parts.join(' · ') : t('skeyBar.summary.empty');
+  };
+
+  const formatDisplayStateSummary = (state: DisplayStatePreset): string => {
+    const parts: string[] = [t(DISPLAY_MODE_I18N_KEYS[state.renderMode])];
+    const hiddenCount = state.bodyOverrides.filter((b) => b.hidden).length;
+    const ghostCount = state.bodyOverrides.filter((b) => b.ghost).length;
+    const coloredCount = state.bodyOverrides.filter((b) => Boolean(b.color)).length;
+    if (state.isolatedBodyKeys.length > 0) {
+      parts.push(t('skeyBar.summary.isolated', { count: state.isolatedBodyKeys.length }));
+    }
+    if (hiddenCount > 0) parts.push(t('skeyBar.summary.hidden', { count: hiddenCount }));
+    if (ghostCount > 0) parts.push(t('skeyBar.summary.ghost', { count: ghostCount }));
+    if (coloredCount > 0) parts.push(t('skeyBar.summary.colored', { count: coloredCount }));
+    return parts.join(' · ');
+  };
+
   return (
     <div
       ref={containerRef}
       role="dialog"
-      aria-label="Context Shortcut Bar"
+      aria-label={t('skeyBar.dialogAria')}
       data-testid="skey-shortcut-bar"
       data-skey-context={contextMode}
       className="fixed z-[75] w-[336px] max-w-[calc(100vw-24px)] rounded-lg border border-border bg-popover/95 text-popover-foreground shadow-2xl backdrop-blur-md"
@@ -167,8 +214,8 @@ export function SKeyShortcutBar({
       <div className="flex items-center justify-between gap-2 border-b border-border/70 px-2.5 py-1.5">
         <div className="flex items-center gap-1.5">
           <Kbd>S</Kbd>
-          <span className="text-[11px] font-semibold text-foreground">
-            {SKEY_CONTEXT_LABELS[contextMode]}
+          <span className="text-[12px] font-semibold text-foreground" data-skey-context-label="true">
+            {t(SKEY_CONTEXT_I18N_KEYS[contextMode])}
           </span>
         </div>
         <div className="flex items-center gap-1">
@@ -176,25 +223,28 @@ export function SKeyShortcutBar({
             type="button"
             variant={tab === 'commands' ? 'secondary' : 'ghost'}
             size="xs"
+            data-skey-tab="commands"
             onClick={() => setTab('commands')}
           >
-            Tools
+            {t('skeyBar.tabTools')}
           </Button>
           <Button
             type="button"
             variant={tab === 'selection-sets' ? 'secondary' : 'ghost'}
             size="xs"
+            data-skey-tab="selection-sets"
             onClick={() => setTab('selection-sets')}
           >
-            Sets ({selectionSets.length})
+            {t('skeyBar.tabSets', { count: selectionSets.length })}
           </Button>
           <Button
             type="button"
             variant={tab === 'display-states' ? 'secondary' : 'ghost'}
             size="xs"
+            data-skey-tab="display-states"
             onClick={() => setTab('display-states')}
           >
-            Display ({displayStates.length})
+            {t('skeyBar.tabDisplay', { count: displayStates.length })}
           </Button>
         </div>
       </div>
@@ -206,13 +256,13 @@ export function SKeyShortcutBar({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleSearchKeyDown}
-            placeholder="Type to search commands…"
-            aria-label="Search context commands"
+            placeholder={t('skeyBar.searchPlaceholder')}
+            aria-label={t('skeyBar.searchAria')}
             className="h-7 text-xs"
           />
           {actions.length === 0 ? (
             <div className="py-3 text-center text-xs text-muted-foreground">
-              No matching commands
+              {t('skeyBar.noMatchingCommands')}
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-1">
@@ -248,8 +298,8 @@ export function SKeyShortcutBar({
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') handleCreateSelectionSet();
               }}
-              placeholder={hasActiveSelection ? 'e.g. Top Cover 24x M3 Edges' : 'Select faces, edges, or bodies first'}
-              aria-label="New selection set name"
+              placeholder={hasActiveSelection ? t('skeyBar.setPlaceholderActive') : t('skeyBar.setPlaceholderEmpty')}
+              aria-label={t('skeyBar.newSetNameAria')}
               className="h-7 text-xs"
             />
             <Button
@@ -259,12 +309,12 @@ export function SKeyShortcutBar({
               disabled={!hasActiveSelection}
               onClick={handleCreateSelectionSet}
             >
-              Save
+              {t('skeyBar.save')}
             </Button>
           </div>
           {selectionSets.length === 0 ? (
-            <div className="py-3 text-center text-[11px] text-muted-foreground">
-              No saved selection sets yet. Pick geometry and click Save.
+            <div className="py-3 text-center text-[12px] text-muted-foreground">
+              {t('skeyBar.noSelectionSets')}
             </div>
           ) : (
             <ul className="space-y-1 max-h-48 overflow-y-auto">
@@ -287,8 +337,8 @@ export function SKeyShortcutBar({
                       <span className="block truncate text-xs font-medium text-foreground">
                         {set.name}
                       </span>
-                      <span className="block text-[10px] text-muted-foreground">
-                        {summarizeSelectionSet(set)}
+                      <span className="block text-[11px] text-muted-foreground">
+                        {formatSelectionSetSummary(set)}
                       </span>
                     </span>
                   </Button>
@@ -296,7 +346,7 @@ export function SKeyShortcutBar({
                     type="button"
                     variant="ghost"
                     size="xs"
-                    aria-label={`Delete selection set ${set.name}`}
+                    aria-label={t('skeyBar.deleteSetAria', { name: set.name })}
                     onClick={() => onDeleteSelectionSet(set.id)}
                   >
                     ✕
@@ -318,8 +368,8 @@ export function SKeyShortcutBar({
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 if (e.key === 'Enter') handleCreateDisplayState();
               }}
-              placeholder="e.g. Housing Ghost + PCB"
-              aria-label="New display state name"
+              placeholder={t('skeyBar.displayPlaceholder')}
+              aria-label={t('skeyBar.newDisplayNameAria')}
               className="h-7 text-xs"
             />
             <Button
@@ -328,7 +378,7 @@ export function SKeyShortcutBar({
               size="xs"
               onClick={handleCreateDisplayState}
             >
-              Save
+              {t('skeyBar.save')}
             </Button>
           </div>
           <div className="flex flex-wrap gap-1">
@@ -338,15 +388,16 @@ export function SKeyShortcutBar({
                 type="button"
                 variant={newDisplayMode === mode ? 'secondary' : 'outline'}
                 size="xs"
+                data-skey-display-mode={mode}
                 onClick={() => setNewDisplayMode(mode)}
               >
-                {DISPLAY_STATE_MODE_LABELS[mode]}
+                {t(DISPLAY_MODE_I18N_KEYS[mode])}
               </Button>
             ))}
           </div>
           {displayStates.length === 0 ? (
-            <div className="py-2 text-center text-[11px] text-muted-foreground">
-              Save independent visibility, wireframe &amp; color presets.
+            <div className="py-2 text-center text-[12px] text-muted-foreground">
+              {t('skeyBar.noDisplayStates')}
             </div>
           ) : (
             <ul className="space-y-1 max-h-44 overflow-y-auto">
@@ -357,7 +408,7 @@ export function SKeyShortcutBar({
                     key={state.id}
                     className={
                       isActive
-                        ? 'flex items-center justify-between gap-1 rounded border border-accent bg-accent/10 px-2 py-1'
+                        ? 'flex items-center justify-between gap-1 rounded border border-primary bg-primary/15 px-2 py-1'
                         : 'flex items-center justify-between gap-1 rounded border border-border/60 bg-muted/25 px-2 py-1'
                     }
                   >
@@ -375,8 +426,8 @@ export function SKeyShortcutBar({
                         <span className="block truncate text-xs font-medium text-foreground">
                           {state.name}
                         </span>
-                        <span className="block text-[10px] text-muted-foreground">
-                          {summarizeDisplayState(state)}
+                        <span className="block text-[11px] text-muted-foreground">
+                          {formatDisplayStateSummary(state)}
                         </span>
                       </span>
                     </Button>
@@ -384,7 +435,7 @@ export function SKeyShortcutBar({
                       type="button"
                       variant="ghost"
                       size="xs"
-                      aria-label={`Delete display state ${state.name}`}
+                      aria-label={t('skeyBar.deleteDisplayAria', { name: state.name })}
                       onClick={() => onDeleteDisplayState(state.id)}
                     >
                       ✕
