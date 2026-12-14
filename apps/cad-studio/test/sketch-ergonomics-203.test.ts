@@ -83,7 +83,15 @@ test('Canonical 2D Sketch shortcuts resolve identically under EN and Korean IME 
   );
   assert.deepEqual(
     resolveSketchPhysicalKeyAction({ key: 'ㅡ', code: 'KeyM' }),
-    { kind: 'tool', tool: 'band' },
+    { kind: 'modify', action: 'mirror' },
+  );
+  assert.deepEqual(
+    resolveSketchPhysicalKeyAction({ key: 'ㄹ', code: 'KeyF' }),
+    { kind: 'mode', mode: 'fillet' },
+  );
+  assert.deepEqual(
+    resolveSketchPhysicalKeyAction({ key: 'ㅐ', code: 'KeyO' }),
+    { kind: 'modify', action: 'offset' },
   );
   assert.deepEqual(
     resolveSketchPhysicalKeyAction({ key: 'ㅌ', code: 'KeyX' }),

@@ -39,20 +39,13 @@ function makeSketch(shapes: readonly SketchShape[], activeIndex?: number): Sketc
   return applyShapesToSketch(base, shapes, activeIndex);
 }
 
-test('O keymap resolves strictly to sketch.tool.circle (not slot) and Shift+O maps to slot (#108)', () => {
-  const matchO = resolveKeyEventToCommand(
-    { key: 'o', code: 'KeyO', shiftKey: false, ctrlKey: false, altKey: false, metaKey: false },
-    { mode: 'sketch', selectionKinds: ['sketch-entity'], activeCommand: false },
-    DEFAULT_KEYMAP_PREFERENCES,
-  );
-  assert.equal(matchO, 'sketch.tool.circle', 'O must activate Circle, not Slot');
-
+test('C keymap resolves strictly to sketch.tool.circle, Shift+O maps to slot, and O is reserved for Offset (UX Overhaul #3)', () => {
   const matchC = resolveKeyEventToCommand(
     { key: 'c', code: 'KeyC', shiftKey: false, ctrlKey: false, altKey: false, metaKey: false },
     { mode: 'sketch', selectionKinds: ['sketch-entity'], activeCommand: false },
     DEFAULT_KEYMAP_PREFERENCES,
   );
-  assert.equal(matchC, 'sketch.tool.circle', 'C continues to activate Circle');
+  assert.equal(matchC, 'sketch.tool.circle', 'C must activate Circle');
 
   const matchShiftO = resolveKeyEventToCommand(
     { key: 'O', code: 'KeyO', shiftKey: true, ctrlKey: false, altKey: false, metaKey: false },

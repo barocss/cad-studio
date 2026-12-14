@@ -1,0 +1,306 @@
+import { arcOf, sampleOutline, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { getSketchShapes } from './sketch2dTransform';
+import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
+
+/**
+ * Pure analytic 2D Sketch Corner Fillet engine (UX Overhaul #3 — `F` shortcut):
+ * - Enumerates sharp corner vertices across Rectangles (auto-promoted to 4-vertex closed polygons)
+ *   and closed/open Polygons using canonical `getSketchShapes(sketch)` order.
+ * - Supports both 1-click vertex hover/apply AND 2-segment click-pair corner resolution.
+ * - Delegates fillet math strictly to exact analytic `applyVertexCornerRadius` (`roundCorner` +
+ *   `roundCornerAdjacentToArc`, exact circular arc `bulge = tan(sweep/4)` — zero polyline approximation).
+ */
+
+export const DEFAULT_SKETCH_FILLET_RADIUS_MM = 4;
+
+export interface FilletCornerTarget {
+  readonly shapeIndex: number;
+  readonly vertexIndex: number;
+  readonly point: P2;
+  readonly isRectangle: boolean;
+}
+
+export interface FilletSegmentHit {
+  readonly shapeIndex: number;
+  readonly edgeIndex: number;
+  readonly startVertex: number;
+  readonly endVertex: number;
+  readonly distance: number;
+}
+
+export interface FilletArcPreview {
+  readonly center: P2;
+  readonly radius: number;
+  readonly start: P2;
+  readonly end: P2;
+  readonly bulge: number;
+  readonly sampledPoints: readonly P2[];
+}
+
+export type InteractiveCornerFilletResult =
+  | {
+      readonly ok: true;
+      readonly target: FilletCornerTarget;
+      readonly radius: number;
+      readonly updatedShape: Polygon;
+      readonly nextShapes: readonly SketchShape[];
+      readonly readout: string;
+      readonly arc: FilletArcPreview | null;
+    }
+  | {
+      readonly ok: false;
+      readonly target: FilletCornerTarget;
+      readonly radius: number;
+      readonly reason: string;
+    };
+
+const EPS = 1e-6;
+
+function promoteToPolygon(shape: SketchShape): { readonly poly: Polygon; readonly isRectangle: boolean } | null {
+  if (shape.construction) return null;
+  if (shape.kind === 'rectangle') {
+    const w = Math.abs(shape.b[0] - shape.a[0]);
+    const h = Math.abs(shape.b[1] - shape.a[1]);
+    if (!(w > EPS && h > EPS)) return null;
+    return { poly: rectangleToPolygon(shape), isRectangle: true };
+  }
+  if (shape.kind === 'polygon' && !shape.pending && !shape.ellipse && shape.points.length >= 3) {
+    return { poly: shape, isRectangle: false };
+  }
+  return null;
+}
+
+function edgeTangentAt(poly: Polygon, edgeIndex: number, atEnd: boolean): P2 | null {
+  const n = poly.points.length;
+  const a = poly.points[edgeIndex];
+  const b = poly.points[(edgeIndex + 1) % n];
+  const bulge = poly.bulges?.[edgeIndex] ?? 0;
+  if (Math.abs(bulge) > EPS) {
+    const arc = arcOf(a, b, bulge);
+    if (!Number.isFinite(arc.radius) || arc.radius <= EPS) return null;
+    const angle = atEnd ? arc.start + arc.sweep : arc.start;
+    const sign = arc.sweep >= 0 ? 1 : -1;
+    return [-sign * Math.sin(angle), sign * Math.cos(angle)];
+  }
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  if (!(len > EPS)) return null;
+  return [dx / len, dy / len];
+}
+
+function isCornerVertexFilletable(poly: Polygon, vertexIndex: number): boolean {
+  const n = poly.points.length;
+  if (n < 3) return false;
+  if (!poly.closed && (vertexIndex <= 0 || vertexIndex >= n - 1)) return false;
+  const prevEdge = (vertexIndex - 1 + n) % n;
+  const nextEdge = vertexIndex;
+  const tIn = edgeTangentAt(poly, prevEdge, true);
+  const tOut = edgeTangentAt(poly, nextEdge, false);
+  if (!tIn || !tOut) return false;
+  // Smooth tangent join (collinear or tangent arc transition): skip as already smooth
+  const dot = tIn[0] * tOut[0] + tIn[1] * tOut[1];
+  return dot < 1 - 1e-3 && dot > -1 + 1e-3;
+}
+
+/** Collects every filletable corner vertex across all non-construction Rectangles and Polygons in canonical order. */
+export function collectFilletableSketchCorners(sketch: SketchState): readonly FilletCornerTarget[] {
+  const shapes = getSketchShapes(sketch);
+  const out: FilletCornerTarget[] = [];
+  shapes.forEach((shape, shapeIndex) => {
+    const promoted = promoteToPolygon(shape);
+    if (!promoted) return;
+    const { poly, isRectangle } = promoted;
+    const n = poly.points.length;
+    const startIdx = poly.closed ? 0 : 1;
+    const endIdx = poly.closed ? n : n - 1;
+    for (let vi = startIdx; vi < endIdx; vi++) {
+      if (!isCornerVertexFilletable(poly, vi)) continue;
+      const pt = poly.points[vi];
+      out.push({
+        shapeIndex,
+        vertexIndex: vi,
+        point: [pt[0], pt[1]],
+        isRectangle,
+      });
+    }
+  });
+  return out;
+}
+
+/** Hit-tests the nearest filletable corner vertex within `worldTol` mm. */
+export function findFilletCornerTarget(
+  sketch: SketchState,
+  worldPoint: P2,
+  worldTol: number,
+): FilletCornerTarget | null {
+  const corners = collectFilletableSketchCorners(sketch);
+  let best: FilletCornerTarget | null = null;
+  let bestDist = worldTol;
+  for (const c of corners) {
+    const d = Math.hypot(c.point[0] - worldPoint[0], c.point[1] - worldPoint[1]);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = c;
+    }
+  }
+  return best;
+}
+
+function pointToSegmentDist(p: P2, a: P2, b: P2): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const l2 = dx * dx + dy * dy;
+  if (l2 <= EPS) return Math.hypot(p[0] - a[0], p[1] - a[1]);
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+  return Math.hypot(p[0] - (a[0] + dx * t), p[1] - (a[1] + dy * t));
+}
+
+/** Hit-tests the nearest polygon/rectangle edge within `worldTol` mm for two-segment corner fillet selection. */
+export function findFilletSegmentHit(
+  sketch: SketchState,
+  worldPoint: P2,
+  worldTol: number,
+): FilletSegmentHit | null {
+  const shapes = getSketchShapes(sketch);
+  let best: FilletSegmentHit | null = null;
+  let bestDist = worldTol;
+  shapes.forEach((shape, shapeIndex) => {
+    const promoted = promoteToPolygon(shape);
+    if (!promoted) return;
+    const { poly } = promoted;
+    const n = poly.points.length;
+    const edgeCount = poly.closed ? n : n - 1;
+    for (let ei = 0; ei < edgeCount; ei++) {
+      const a = poly.points[ei];
+      const b = poly.points[(ei + 1) % n];
+      const bulge = poly.bulges?.[ei] ?? 0;
+      let d: number;
+      if (Math.abs(bulge) > EPS) {
+        const arc = arcOf(a, b, bulge);
+        const ang = Math.atan2(worldPoint[1] - arc.center[1], worldPoint[0] - arc.center[0]);
+        let rel = ang - arc.start;
+        if (arc.sweep > 0) {
+          rel = ((rel % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+          d = rel <= arc.sweep + 0.05
+            ? Math.abs(Math.hypot(worldPoint[0] - arc.center[0], worldPoint[1] - arc.center[1]) - arc.radius)
+            : Math.min(Math.hypot(worldPoint[0] - a[0], worldPoint[1] - a[1]), Math.hypot(worldPoint[0] - b[0], worldPoint[1] - b[1]));
+        } else {
+          rel = ((rel % (2 * Math.PI)) - 2 * Math.PI) % (2 * Math.PI);
+          d = rel >= arc.sweep - 0.05
+            ? Math.abs(Math.hypot(worldPoint[0] - arc.center[0], worldPoint[1] - arc.center[1]) - arc.radius)
+            : Math.min(Math.hypot(worldPoint[0] - a[0], worldPoint[1] - a[1]), Math.hypot(worldPoint[0] - b[0], worldPoint[1] - b[1]));
+        }
+      } else {
+        d = pointToSegmentDist(worldPoint, a, b);
+      }
+      if (d <= bestDist) {
+        bestDist = d;
+        best = {
+          shapeIndex,
+          edgeIndex: ei,
+          startVertex: ei,
+          endVertex: (ei + 1) % n,
+          distance: d,
+        };
+      }
+    }
+  });
+  return best;
+}
+
+/** Resolves the shared filletable corner vertex when the user selects two meeting segments on the same shape. */
+export function resolveFilletCornerFromTwoSegments(
+  sketch: SketchState,
+  segA: FilletSegmentHit,
+  segB: FilletSegmentHit,
+): FilletCornerTarget | null {
+  if (segA.shapeIndex !== segB.shapeIndex || segA.edgeIndex === segB.edgeIndex) return null;
+  let sharedVertex: number | null = null;
+  if (segA.endVertex === segB.startVertex || segA.endVertex === segB.endVertex) {
+    sharedVertex = segA.endVertex;
+  } else if (segA.startVertex === segB.startVertex || segA.startVertex === segB.endVertex) {
+    sharedVertex = segA.startVertex;
+  }
+  if (sharedVertex === null) return null;
+  const shapes = getSketchShapes(sketch);
+  const shape = shapes[segA.shapeIndex];
+  if (!shape) return null;
+  const promoted = promoteToPolygon(shape);
+  if (!promoted || !isCornerVertexFilletable(promoted.poly, sharedVertex)) return null;
+  const pt = promoted.poly.points[sharedVertex];
+  return {
+    shapeIndex: segA.shapeIndex,
+    vertexIndex: sharedVertex,
+    point: [pt[0], pt[1]],
+    isRectangle: promoted.isRectangle,
+  };
+}
+
+function extractInsertedFilletArc(after: Polygon, cornerPoint: P2): FilletArcPreview | null {
+  const n = after.points.length;
+  const edgeCount = after.closed ? n : n - 1;
+  let bestArc: FilletArcPreview | null = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < edgeCount; i++) {
+    const bulge = after.bulges?.[i] ?? 0;
+    if (Math.abs(bulge) <= EPS) continue;
+    const a = after.points[i];
+    const b = after.points[(i + 1) % n];
+    const arc = arcOf(a, b, bulge);
+    if (!Number.isFinite(arc.radius) || arc.radius <= EPS) continue;
+    const midAngle = arc.start + arc.sweep / 2;
+    const midPt: P2 = [
+      arc.center[0] + arc.radius * Math.cos(midAngle),
+      arc.center[1] + arc.radius * Math.sin(midAngle),
+    ];
+    const dist = Math.hypot(midPt[0] - cornerPoint[0], midPt[1] - cornerPoint[1]);
+    if (dist < bestDist) {
+      bestDist = dist;
+      const sampled = sampleOutline([a, b], [bulge, 0], false).map(p => [p[0], p[1]] as P2);
+      bestArc = {
+        center: [arc.center[0], arc.center[1]],
+        radius: arc.radius,
+        start: [a[0], a[1]],
+        end: [b[0], b[1]],
+        bulge,
+        sampledPoints: sampled,
+      };
+    }
+  }
+  return bestArc;
+}
+
+/**
+ * Evaluates (for live preview or click commit) an exact analytic 2D corner fillet on `target`
+ * with radius `radius` mm. Auto-promotes Rectangles to 4-vertex closed Polygons with exact circular arcs.
+ */
+export function evaluateInteractiveCornerFillet(
+  sketch: SketchState,
+  target: FilletCornerTarget,
+  radius: number,
+): InteractiveCornerFilletResult {
+  const shapes = getSketchShapes(sketch);
+  const source = shapes[target.shapeIndex];
+  if (!source) {
+    return { ok: false, target, radius, reason: 'Target shape no longer exists in sketch.' };
+  }
+  const promoted = promoteToPolygon(source);
+  if (!promoted) {
+    return { ok: false, target, radius, reason: 'Only Rectangle and Polygon corners can be filleted.' };
+  }
+  const applied = applyVertexCornerRadius(promoted.poly, [target.vertexIndex], radius);
+  if (!applied.ok) {
+    return { ok: false, target, radius, reason: applied.reason };
+  }
+  const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? applied.shape : s));
+  return {
+    ok: true,
+    target,
+    radius,
+    updatedShape: applied.shape,
+    nextShapes,
+    readout: applied.readout,
+    arc: extractInsertedFilletArc(applied.shape, target.point),
+  };
+}

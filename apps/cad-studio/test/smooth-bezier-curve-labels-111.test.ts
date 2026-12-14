@@ -209,11 +209,11 @@ test('#346/#347 computes rotated Text bounds from true preview outlines (GAP 5M)
   assert.ok(b90.height > b90.width, `expected 90° rotated text height (${b90.height}) > width (${b90.width})`);
 });
 
-test('#346/#347 removes colliding O shortcut from Modify Offset while keeping O exclusively on Circle (P1-KEY-2)', () => {
+test('#346/#347 + Overhaul #3 keeps Circle on C and Offset on O with zero shortcut collision', () => {
   const circleItem = SHAPE_FLYOUT_TOOLS.find(t => t.tool === 'circle');
   const offsetItem = MODIFY_FLYOUT_TOOLS.find(t => t.id === 'offset');
-  assert.equal(circleItem?.shortcut, 'O');
-  assert.equal(offsetItem?.shortcut, undefined);
+  assert.equal(circleItem?.shortcut, 'C');
+  assert.equal(offsetItem?.shortcut, 'O');
 });
 
 test('#346/#347 tags imported vertices and segments with exact sourceShapeIndex for strict Path Edit scoping (P1-REMNANT-1)', () => {
