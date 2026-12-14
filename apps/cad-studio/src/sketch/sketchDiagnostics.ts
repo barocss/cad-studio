@@ -34,6 +34,7 @@ import {
 } from './canvasVectorNetwork';
 import { insertMidPathVertexOnSegment } from './sketchVectorWaveA';
 import { hasAutoExtrudableRegion } from './sketchUxV2';
+import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
 
 export const SKETCH_DIAGNOSTICS_CONSTANTS = Object.freeze({
   microGapMaxMm: 2.0,
@@ -106,9 +107,9 @@ export interface SketchDiagnosticIssue {
   readonly labelVars?: Readonly<Record<string, string | number>>;
   readonly detailText: string;
   readonly bounds: SketchZoomBounds2D;
-  readonly primaryRepair: SketchDiagnosticRepairAction;
+  readonly primaryRepair?: SketchDiagnosticRepairAction;
   readonly secondaryRepair?: SketchDiagnosticRepairAction;
-  readonly repairLabelKey: string;
+  readonly repairLabelKey?: string;
   readonly secondaryRepairLabelKey?: string;
 }
 
@@ -731,7 +732,7 @@ export function analyzeSketchDiagnostics(
     }
 
     const canCloseSelf = endInfo.pointCount >= 3 || endInfo.hasBulge;
-    const repair: SketchDiagnosticRepairAction = canCloseSelf
+    const repair: SketchDiagnosticRepairAction | undefined = canCloseSelf
       ? { kind: 'close-chain', shapeIndex: endInfo.shapeIndex }
       : pairOther
         ? {
@@ -743,7 +744,7 @@ export function analyzeSketchDiagnostics(
             midpoint: [(endInfo.point[0] + pairOther.point[0]) * 0.5, (endInfo.point[1] + pairOther.point[1]) * 0.5],
             distanceMm: Math.round(dist2(endInfo.point, pairOther.point) * 100) / 100,
           }
-        : { kind: 'close-chain', shapeIndex: endInfo.shapeIndex };
+        : undefined;
 
     openEndpoints.push({
       id: `open-end:${endInfo.shapeIndex}`,
@@ -756,8 +757,12 @@ export function analyzeSketchDiagnostics(
       labelVars: { gap: gapMm.toFixed(1) },
       detailText: `${gapMm.toFixed(1)} mm`,
       bounds: zoomBoxForPair(endInfo.point, endInfo.otherPoint),
-      primaryRepair: repair,
-      repairLabelKey: canCloseSelf ? 'sketch.diag.repairClose' : 'sketch.diag.repairMerge',
+      ...(repair
+        ? {
+            primaryRepair: repair,
+            repairLabelKey: canCloseSelf ? 'sketch.diag.repairClose' : 'sketch.diag.repairMerge',
+          }
+        : {}),
     });
   }
 
@@ -774,6 +779,14 @@ export function analyzeSketchDiagnostics(
         dupShapeReported.add(j);
         const pt: P2 = b.kind === 'circle' ? [b.c[0], b.c[1]] : b.kind === 'rectangle' ? [(b.a[0] + b.b[0]) * 0.5, (b.a[1] + b.b[1]) * 0.5] : b.kind === 'slot' ? [b.a[0], b.a[1]] : [0, 0];
         const ptB: P2 = b.kind === 'circle' ? [b.c[0] + b.r, b.c[1]] : b.kind === 'rectangle' ? [b.b[0], b.b[1]] : b.kind === 'slot' ? [b.b[0], b.b[1]] : pt;
+        const primitiveKey: StudioMessageKey | null =
+          b.kind === 'circle'
+            ? 'sketch.diag.primitive.circle'
+            : b.kind === 'rectangle'
+              ? 'sketch.diag.primitive.rectangle'
+              : b.kind === 'slot'
+                ? 'sketch.diag.primitive.slot'
+                : null;
         duplicateSegments.push({
           id: `dup-shape:${i}-${j}`,
           kind: 'duplicate-segment',
@@ -781,7 +794,7 @@ export function analyzeSketchDiagnostics(
           point: pt,
           pointB: ptB,
           labelKey: 'sketch.diag.duplicateLabel',
-          detailText: `${b.kind}`,
+          detailText: primitiveKey ? studioT(loadStudioLocale(), primitiveKey) : `${b.kind}`,
           bounds: zoomBoxForPair(pt, ptB),
           primaryRepair: {
             kind: 'remove-duplicate',
@@ -1054,13 +1067,14 @@ export function applySketchDiagnosticRepair(
   sketch: SketchState,
   repair: SketchDiagnosticRepairAction,
 ): SketchDiagnosticRepairResult {
+  const errReason = (key: StudioMessageKey) => studioT(loadStudioLocale(), key);
   const shapes = getSketchShapes(sketch);
 
   if (repair.kind === 'merge-gap') {
     const shA = shapes[repair.shapeIndexA];
     const shB = shapes[repair.shapeIndexB];
     if (!shA || shA.kind !== 'polygon' || !shB || shB.kind !== 'polygon') {
-      return { ok: false, reason: 'Open endpoint shape no longer exists.' };
+      return { ok: false, reason: errReason('sketch.diag.err.openEndpointMissing') };
     }
 
     // Same chain: snap start & end together to midpoint and close the loop cleanly!
@@ -1069,7 +1083,7 @@ export function applySketchDiagnosticRepair(
       const rawBulges = shA.bulges ? [...shA.bulges] : Array(pts.length).fill(0);
       const hasBulge = rawBulges.some(b => Math.abs(b) > 1e-5);
       if (pts.length < 3 && !hasBulge) {
-        return { ok: false, reason: 'A single straight line needs at least 3 vertices to close.' };
+        return { ok: false, reason: errReason('sketch.diag.err.lineNeedsThreeVertices') };
       }
       // Collapse last vertex onto first at exact midpoint when >= 3 points, closing the micro-gap
       let nextPts: P2[];
@@ -1157,11 +1171,11 @@ export function applySketchDiagnosticRepair(
   if (repair.kind === 'close-chain') {
     const sh = shapes[repair.shapeIndex];
     if (!sh || sh.kind !== 'polygon' || sh.closed) {
-      return { ok: false, reason: 'Chain is already closed or missing.' };
+      return { ok: false, reason: errReason('sketch.diag.err.chainClosedOrMissing') };
     }
     const hasBulge = Boolean(sh.bulges?.some(b => Math.abs(b) > 1e-5));
     if (sh.points.length < 3 && !hasBulge) {
-      return { ok: false, reason: 'Add at least one more point before closing a straight segment.' };
+      return { ok: false, reason: errReason('sketch.diag.err.addPointBeforeClose') };
     }
     const bulges = sh.bulges ? [...sh.bulges] : undefined;
     if (bulges) {
@@ -1186,22 +1200,22 @@ export function applySketchDiagnosticRepair(
     const matchA = findMatchingNetworkSegment(net, repair.segAStart, repair.segAEnd);
     const matchB = findMatchingNetworkSegment(net, repair.segBStart, repair.segBEnd);
     if (!matchA || !matchB) {
-      return { ok: false, reason: 'Could not locate intersecting segments.' };
+      return { ok: false, reason: errReason('sketch.diag.err.intersectingSegmentsNotFound') };
     }
     const tA = matchA.reversed ? 1 - repair.tA : repair.tA;
     const splitA = insertMidPathVertexOnSegment(net, matchA.segId, tA);
     if (!splitA.ok) {
-      return { ok: false, reason: 'Failed to split first intersecting segment.' };
+      return { ok: false, reason: errReason('sketch.diag.err.splitFirstFailed') };
     }
     net = splitA.next;
     const matchBAfter = findMatchingNetworkSegment(net, repair.segBStart, repair.segBEnd);
     if (!matchBAfter) {
-      return { ok: false, reason: 'Failed to locate second intersecting segment after first split.' };
+      return { ok: false, reason: errReason('sketch.diag.err.locateSecondAfterSplitFailed') };
     }
     const tB = matchBAfter.reversed ? 1 - repair.tB : repair.tB;
     const splitB = insertMidPathVertexOnSegment(net, matchBAfter.segId, tB);
     if (!splitB.ok) {
-      return { ok: false, reason: 'Failed to split second intersecting segment.' };
+      return { ok: false, reason: errReason('sketch.diag.err.splitSecondFailed') };
     }
     net = weldTwoNetworkVertices(splitB.next, splitA.insertedVertexId, splitB.insertedVertexId, repair.point);
     const exported = exportVectorNetworkToSketchShapes(net);
@@ -1215,7 +1229,7 @@ export function applySketchDiagnosticRepair(
   if (repair.kind === 'remove-duplicate') {
     if (repair.removeWholeShape) {
       if (repair.duplicateShapeIndex < 0 || repair.duplicateShapeIndex >= shapes.length) {
-        return { ok: false, reason: 'Duplicate shape no longer exists.' };
+        return { ok: false, reason: errReason('sketch.diag.err.duplicateShapeMissing') };
       }
       const remaining = shapes.filter((_, idx) => idx !== repair.duplicateShapeIndex);
       return {
@@ -1254,13 +1268,13 @@ export function applySketchDiagnosticRepair(
         };
       }
     }
-    return { ok: false, reason: 'Duplicate segment not found.' };
+    return { ok: false, reason: errReason('sketch.diag.err.duplicateSegmentNotFound') };
   }
 
   if (repair.kind === 'remove-conflict-constraint') {
     const removed = removeConstraintGlyphFromSketch(sketch, repair.constraintId);
     if (!removed.ok) {
-      return { ok: false, reason: 'Conflicting constraint not found.' };
+      return { ok: false, reason: errReason('sketch.diag.err.conflictConstraintNotFound') };
     }
     return {
       ok: true,
@@ -1295,5 +1309,5 @@ export function applySketchDiagnosticRepair(
     return { ok: false, reason: alt.reason };
   }
 
-  return { ok: false, reason: 'Unsupported repair action.' };
+  return { ok: false, reason: errReason('sketch.diag.err.unsupportedRepair') };
 }

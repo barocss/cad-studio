@@ -606,6 +606,7 @@ function StudioShell() {
     const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
     const regions = eligible.length > 0 ? detectSketchRegions(eligible) : [];
     const shared = { dofReport, regions };
+    void t;
     return {
       health: computeSketchHealthSummary(geometrySketch, shared),
       diagnostics: analyzeSketchDiagnostics(geometrySketch, shared),
@@ -622,6 +623,7 @@ function StudioShell() {
     sketchMainIds,
     sketchBand,
     sketchHideConstruction,
+    t,
   ]);
   const sketchHealth = sketchAnalysis.health;
   const sketchDiagnostics = sketchAnalysis.diagnostics;

@@ -4,9 +4,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { commands } from '@barocss/cad-model/app';
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { xyPlane } from '@barocss/cad-model/sketch';
+import { applyCrossShapeDimension } from '../src/viewport/crossShapeDimension';
 import {
   applyFeatureHeroParamEdit,
   resolveContextPrimaryActions,
@@ -110,11 +112,55 @@ test('UX Overhaul #4: 1-click Feature Hero resolves driving params, applies immu
     null,
   );
 
-  // 4. Context-exact primary actions (<= 4) for planar face, edge, and 2 bodies
+  // 4. Context-exact primary actions (<= 4) for planar face, curved face (#341), edge, and 2 bodies
   const planarFaceIdx = bodies[0].mesh.faces.findIndex(f => f.kind === 'plane');
   assert.ok(planarFaceIdx >= 0);
   const faceActions = resolveContextPrimaryActions({ faces: [{ body: 0, face: planarFaceIdx }], edges: [], bodies: [] }, bodies);
   assert.deepEqual(faceActions.map(a => a.id), ['sketch', 'extrude', 'hole', 'shell']);
+
+  const curvedFaceIdx = bodies[0].mesh.faces.findIndex(f => f.kind !== 'plane');
+  assert.ok(curvedFaceIdx >= 0, 'holed box must expose a cylindrical curved face');
+  const curvedActions = resolveContextPrimaryActions({ faces: [{ body: 0, face: curvedFaceIdx }], edges: [], bodies: [] }, bodies);
+  assert.deepEqual(curvedActions.map(a => a.id), ['hole', 'shell', 'offset-face']);
+  assert.equal(curvedActions.find(a => a.id === 'offset-face')?.labelKey, 'inspector.action.offsetFace');
+  assert.ok(commands.some(c => c.id === 'offset-face'), 'offset-face command must exist in cad-model commands');
+
+  // #342: Cross-shape dimension KO refusal + SelectionInspector arc segment hint KO i18n
+  withMockLocale('ko', () => {
+    const dummySketch = {
+      plane: xyPlane(),
+      tool: 'dimension' as const,
+      shape: { kind: 'rectangle' as const, a: [0, 0] as [number, number], b: [20, 20] as [number, number] },
+      done: [],
+      picked: [],
+      editDim: null,
+    };
+    const dummyMeasure = {
+      mode: 'perp' as const,
+      anchorA: { kind: 'edge' as const, shapeIndex: 0, subIndex: 0, point: [10, 0] as [number, number] },
+      anchorB: { kind: 'center' as const, shapeIndex: 1, subIndex: 0, point: [10, 10] as [number, number] },
+      movableShapeIndex: 1,
+      fixedShapeIndex: 0,
+      from: [10, 0] as [number, number],
+      to: [10, 10] as [number, number],
+      witnessFrom: [10, 0] as [number, number],
+      witnessTo: [10, 10] as [number, number],
+      value: 10,
+      moveDir: [0, 1] as [number, number],
+      prefix: '',
+    };
+    const badDist = applyCrossShapeDimension(dummySketch, dummyMeasure, -5);
+    assert.equal(badDist.ok, false);
+    if (!badDist.ok) assert.equal(badDist.reason, '거리는 0 이상의 유한한 숫자여야 합니다.');
+
+    const missingShape = applyCrossShapeDimension(dummySketch, dummyMeasure, 15);
+    assert.equal(missingShape.ok, false);
+    if (!missingShape.ok) assert.equal(missingShape.reason, '대상 도형이 스케치에 더 이상 존재하지 않습니다.');
+  });
+  assert.equal(
+    studioT('ko', 'inspector.edge.arcSegmentHint'),
+    '선택한 원호 구간 · 표시된 값은 전체 원본 곡선이 아닌 이 모서리 기준입니다.',
+  );
 
   const edgeActions = resolveContextPrimaryActions({ faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] }, bodies);
   assert.deepEqual(edgeActions.map(a => a.id), ['fillet', 'chamfer', 'edge-pipe', 'select-edge-loop']);

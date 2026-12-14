@@ -1884,5 +1884,25 @@
   "sketch.healVertex.title": "정점 삭제 및 연결 복구",
   "sketch.healVertex.doneOne": "정점 1개 삭제 후 곡선 연결 복구",
   "sketch.healVertex.doneMany": "정점 {count}개 삭제 후 곡선 연결 복구",
-  "sketch.healVertex.doneDesc": "연속 곡선이 유지되었습니다"
+  "sketch.healVertex.doneDesc": "연속 곡선이 유지되었습니다",
+
+  "sketch.crossDim.errInvalidDistance": "거리는 0 이상의 유한한 숫자여야 합니다.",
+  "sketch.crossDim.errTargetMissing": "대상 도형이 스케치에 더 이상 존재하지 않습니다.",
+  "inspector.edge.arcSegmentHint": "선택한 원호 구간 · 표시된 값은 전체 원본 곡선이 아닌 이 모서리 기준입니다.",
+
+  "sketch.diag.primitive.circle": "원",
+  "sketch.diag.primitive.rectangle": "사각형",
+  "sketch.diag.primitive.slot": "슬롯",
+  "sketch.diag.err.openEndpointMissing": "열린 끝점 도형이 더 이상 존재하지 않습니다.",
+  "sketch.diag.err.lineNeedsThreeVertices": "단일 직선을 닫으려면 정점이 3개 이상 필요합니다.",
+  "sketch.diag.err.chainClosedOrMissing": "체인이 이미 닫혀 있거나 존재하지 않습니다.",
+  "sketch.diag.err.addPointBeforeClose": "직선 세그먼트를 닫기 전에 점을 1개 이상 더 추가하세요.",
+  "sketch.diag.err.intersectingSegmentsNotFound": "교차하는 세그먼트를 찾을 수 없습니다.",
+  "sketch.diag.err.splitFirstFailed": "첫 번째 교차 세그먼트 분할에 실패했습니다.",
+  "sketch.diag.err.locateSecondAfterSplitFailed": "첫 번째 분할 후 두 번째 교차 세그먼트를 찾을 수 없습니다.",
+  "sketch.diag.err.splitSecondFailed": "두 번째 교차 세그먼트 분할에 실패했습니다.",
+  "sketch.diag.err.duplicateShapeMissing": "중복 도형이 더 이상 존재하지 않습니다.",
+  "sketch.diag.err.duplicateSegmentNotFound": "중복 세그먼트를 찾을 수 없습니다.",
+  "sketch.diag.err.conflictConstraintNotFound": "충돌하는 구속을 찾을 수 없습니다.",
+  "sketch.diag.err.unsupportedRepair": "지원되지 않는 복구 작업입니다."
 }
