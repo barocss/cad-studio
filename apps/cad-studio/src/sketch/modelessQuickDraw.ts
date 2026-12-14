@@ -34,6 +34,52 @@ export const QUICK_DRAW_TOOLS: readonly QuickDrawTool[] = Object.freeze([
   'carc',
 ]);
 
+export const QUICK_DRAW_MIN_HEIGHT_MM = 0.1;
+
+/**
+ * Parses a live Quick Draw height input draft.
+ * Returns the finite numeric height when valid (`>= 0.1 mm`), or `null` when empty / non-finite / below min.
+ */
+export function parseQuickDrawHeightDraft(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < QUICK_DRAW_MIN_HEIGHT_MM) return null;
+  return parsed;
+}
+
+/**
+ * Restores an empty or invalid Quick Draw height draft on blur back to the authoritative `heightMm`.
+ */
+export function resolveQuickDrawHeightOnBlur(raw: string, fallbackHeightMm: number): string {
+  const parsed = parseQuickDrawHeightDraft(raw);
+  if (parsed !== null) return raw.trim();
+  const safeFallback =
+    Number.isFinite(fallbackHeightMm) && fallbackHeightMm >= QUICK_DRAW_MIN_HEIGHT_MM
+      ? fallbackHeightMm
+      : QUICK_DRAW_MIN_HEIGHT_MM;
+  return String(safeFallback);
+}
+
+/**
+ * Synchronizes `heightDraft` when the external `heightMm` prop changes,
+ * preserving active typing (e.g. `"10."` or `"0.50"`) when the draft already equals `heightMm`.
+ */
+export function syncQuickDrawHeightDraft(
+  currentDraft: string,
+  nextHeightMm: number,
+  isFocused: boolean,
+): string {
+  if (!Number.isFinite(nextHeightMm) || nextHeightMm < QUICK_DRAW_MIN_HEIGHT_MM) {
+    return currentDraft;
+  }
+  const parsedDraft = parseQuickDrawHeightDraft(currentDraft);
+  if (isFocused && parsedDraft !== null && Math.abs(parsedDraft - nextHeightMm) < 1e-9) {
+    return currentDraft;
+  }
+  return String(nextHeightMm);
+}
+
 export type QuickDrawSolidAction =
   | { readonly kind: 'extrude'; readonly op: 'join' | 'cut' | 'new'; readonly height: number }
   | { readonly kind: 'revolve'; readonly op: 'join' | 'cut' | 'new'; readonly angleDeg: number };

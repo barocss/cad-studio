@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   ArrowDownToLine,
   ArrowUpFromLine,
@@ -16,7 +16,13 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import type { QuickDrawTool } from '../sketch/modelessQuickDraw';
+import {
+  parseQuickDrawHeightDraft,
+  QUICK_DRAW_MIN_HEIGHT_MM,
+  resolveQuickDrawHeightOnBlur,
+  syncQuickDrawHeightDraft,
+  type QuickDrawTool,
+} from '../sketch/modelessQuickDraw';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 interface ModelessQuickDrawBarProps {
@@ -63,13 +69,26 @@ export const ModelessQuickDrawBar = memo(function ModelessQuickDrawBar({
 }: ModelessQuickDrawBarProps) {
   const t = useStudioT();
   const [heightDraft, setHeightDraft] = useState(String(heightMm));
+  const heightFocusedRef = useRef(false);
+
+  useEffect(() => {
+    setHeightDraft(prev => syncQuickDrawHeightDraft(prev, heightMm, heightFocusedRef.current));
+  }, [heightMm]);
+
+  const parsedHeightDraft = parseQuickDrawHeightDraft(heightDraft);
+  const isHeightDraftInvalid = parsedHeightDraft === null;
 
   const handleHeightChange = (raw: string) => {
     setHeightDraft(raw);
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed >= 0.1) {
+    const parsed = parseQuickDrawHeightDraft(raw);
+    if (parsed !== null) {
       onChangeHeight(parsed);
     }
+  };
+
+  const handleHeightBlur = () => {
+    heightFocusedRef.current = false;
+    setHeightDraft(prev => resolveQuickDrawHeightOnBlur(prev, heightMm));
   };
 
   const toolClass = (tool: QuickDrawTool) =>
@@ -219,12 +238,19 @@ export const ModelessQuickDrawBar = memo(function ModelessQuickDrawBar({
             <span>{t('quickDraw.heightLabel')}</span>
             <Input
               type="number"
-              min={0.5}
-              step={1}
+              min={QUICK_DRAW_MIN_HEIGHT_MM}
+              step={0.1}
               value={heightDraft}
               aria-label={t('quickDraw.heightLabel')}
+              aria-invalid={isHeightDraftInvalid || undefined}
               data-quick-draw-height="true"
-              className="h-7! w-16 px-1.5! text-right text-[12px]! [font-family:var(--mono)]"
+              className={`h-7! w-16 px-1.5! text-right text-[12px]! [font-family:var(--mono)] ${
+                isHeightDraftInvalid ? 'border-destructive focus-visible:ring-destructive' : ''
+              }`}
+              onFocus={() => {
+                heightFocusedRef.current = true;
+              }}
+              onBlur={handleHeightBlur}
               onChange={e => handleHeightChange(e.target.value)}
             />
             <span className="text-[11px] [font-family:var(--mono)]">mm</span>
@@ -233,6 +259,7 @@ export const ModelessQuickDrawBar = memo(function ModelessQuickDrawBar({
             type="button"
             size="xs"
             variant="default"
+            disabled={isHeightDraftInvalid}
             data-quick-draw-join="true"
             className="h-7 gap-1 px-2.5 text-[12px]"
             onClick={onExtrudeJoin}
@@ -244,6 +271,7 @@ export const ModelessQuickDrawBar = memo(function ModelessQuickDrawBar({
             type="button"
             size="xs"
             variant="secondary"
+            disabled={isHeightDraftInvalid}
             data-quick-draw-cut="true"
             className="h-7 gap-1 border border-primary/50 px-2.5 text-[12px]"
             onClick={onExtrudeCut}

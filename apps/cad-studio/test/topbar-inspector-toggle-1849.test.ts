@@ -13,7 +13,7 @@ test('#1988 StudioTopBar inspector toggle stays neutral (no permanent yellow acc
   const snippet = src.slice(idx, idx + 320);
   assert.match(snippet, /state="idle"/, 'inspector toggle must use neutral idle state instead of permanent yellow accent');
   assert.match(snippet, /aria-pressed=\{inspector\.open\}/, 'inspector toggle keeps aria-pressed state');
-  assert.match(snippet, /aria-label=\{inspector\.open \? 'Close the dock' : 'Open the dock'\}/);
+  assert.match(snippet, /aria-label=\{inspector\.open \? t\('dock\.closeAria'\) : t\('dock\.openAria'\)\}/);
 });
 
 test('#1849 Dock with hideStrip eliminates the wasted 44px .dock-strip column and anchors sheet flush to chat edge', () => {

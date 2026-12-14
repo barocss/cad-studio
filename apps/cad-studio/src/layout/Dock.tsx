@@ -117,7 +117,7 @@ export function Dock({
   }
   return <>
     <div className="dock-strip" style={{ width: CHAT_STRIP }}>
-      <button className={'tool' + (sheet ? ' on' : '')} aria-label={sheet ? 'Close the dock' : 'Open the dock'} title={sheet ? 'Close the dock' : 'The Browser, the inspector and the panels'} onClick={() => onSheet(!sheet)}>
+      <button className={'tool' + (sheet ? ' on' : '')} aria-label={sheet ? t('dock.closeAria') : t('dock.openAria')} title={sheet ? t('dock.closeAria') : t('dock.openAria')} onClick={() => onSheet(!sheet)}>
         <Icon name={sheet ? 'right_panel_close' : 'right_panel_open'} /></button>
     </div>
     {sheet && <aside className="dock sheet" data-focus-scope="inspector" style={{ width, right: CHAT_STRIP + sheetRightOffset }} aria-label="Dock">{body}</aside>}
