@@ -18,6 +18,7 @@ import {
   type DisplayMesh,
   type Vec3,
 } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import type { MeasureTarget } from '../app/measureTargets';
 import { measureQuantityText } from '../ui/quantityText';
@@ -351,7 +352,7 @@ export function buildMeasureOverlay({
       a: measured.a,
       b: measured.b,
       valueMm,
-      label: `${approximate ? '≈' : ''}${measureQuantityText(measured.distance, 2)} mm`,
+      label: `${approximate ? '≈' : ''}${measureQuantityText(valueMm, 2)} mm`,
       drivable: drivePlan ? Object.freeze({ currentMm: drivePlan.currentMm }) : undefined,
     });
   }
@@ -374,7 +375,7 @@ export function applyParallelFaceDriveOffset(
   targetMm: number,
 ): ParallelFaceDriveResult {
   if (!Number.isFinite(targetMm) || targetMm <= 1e-3) {
-    return { ok: false, error: 'Enter a positive distance greater than 0 mm.' };
+    return { ok: false, error: studioT(loadStudioLocale(), 'measure.driveErrorPositive') };
   }
   const deltaMag = targetMm - plan.currentMm;
   if (Math.abs(deltaMag) < 1e-6) {
@@ -383,7 +384,7 @@ export function applyParallelFaceDriveOffset(
 
   const offsetCmd = commands.find(c => c.id === 'offset-face');
   const candidates: readonly ParallelFaceDriveTarget[] = [plan.primary, plan.fallback];
-  let lastError = 'Could not offset either parallel face to that distance.';
+  let lastError = studioT(loadStudioLocale(), 'measure.driveErrorFailed');
 
   for (const candidate of candidates) {
     const body = bodies[candidate.body];

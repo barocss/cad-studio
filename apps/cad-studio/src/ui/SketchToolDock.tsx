@@ -219,13 +219,13 @@ export function SketchToolDock({
               data-conflict-count={String(constraintConflict.conflictIds.length)}
               className="pointer-events-auto flex max-w-[min(92vw,780px)] flex-wrap items-center gap-2 rounded-lg border border-red-500/60 bg-[var(--studio-surface)]/98 px-3 py-2 text-[12px] shadow-xl backdrop-blur-md"
             >
-              <span className="font-semibold text-red-400" aria-hidden="true">⚠</span>
-              <span className="font-semibold text-red-300">{t('sketch.constraint.conflictTitle')}</span>
+              <span className="font-semibold text-red-600 dark:text-red-400" aria-hidden="true">⚠</span>
+              <span className="font-semibold text-red-800 dark:text-red-300">{t('sketch.constraint.conflictTitle')}</span>
               <span className="text-muted-foreground">{constraintConflict.reason}</span>
               {constraintConflict.conflictLabels.length > 0 && (
                 <span
                   data-constraint-conflict-set="true"
-                  className="rounded border border-red-500/40 bg-red-500/15 px-1.5 py-0.5 font-mono text-[11px] text-red-200"
+                  className="rounded border border-red-500/40 bg-red-500/10 dark:bg-red-500/15 px-1.5 py-0.5 font-mono text-[11px] text-red-700 dark:text-red-200"
                 >
                   {t('sketch.constraint.conflictSetLabel')} {constraintConflict.conflictLabels.join(', ')}
                 </span>

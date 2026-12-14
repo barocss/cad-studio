@@ -1733,7 +1733,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
       setConstraintConflict(null);
       onUpdateSketch(() => res.next);
-      onNotify?.(`Applied ${constraintId}`, res.summary);
+      const constraintName = t(`sketch.constraint.${constraintId}` as Parameters<typeof t>[0]);
+      onNotify?.(t('sketch.constraint.appliedTitle', { name: constraintName }), res.summary);
     },
     [adaptiveSelectionContext, onNotify, onUpdateSketch, sketch, t],
   );

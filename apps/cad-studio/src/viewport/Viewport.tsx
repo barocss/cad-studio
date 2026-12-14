@@ -1876,14 +1876,14 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
             const commitDrive = (rawDraft: string) => {
               const parsed = Number(rawDraft.trim());
               if (!Number.isFinite(parsed) || parsed <= 1e-3) {
-                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: 'Enter a positive mm value.' });
+                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: studioT('measure.driveErrorPositive') });
                 return;
               }
               const res = driveHandler(parsed);
               if ('ok' in res && res.ok) {
                 setMeasureDriveEdit(null);
               } else {
-                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: 'error' in res ? res.error : 'Offset failed.' });
+                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: 'error' in res ? res.error : studioT('measure.driveErrorFailed') });
               }
             };
             measureDriveControl = editing ? (

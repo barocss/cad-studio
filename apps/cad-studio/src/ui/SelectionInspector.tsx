@@ -1,7 +1,7 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { selectedFaceGeometry } from './selectedFaceGeometry';
 import { bodyTopologyLabel, nativeBoundaryLabel } from './bodyTopologyLabel';
-import { memo, useId, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { Children, memo, useId, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   assessDocumentPrintFacePlacement,
@@ -37,12 +37,13 @@ import { cadContractAttrs } from './cadContract';
 import { classifyBodyMass, summarizeGroupMass } from './massSummary';
 import { MassSummarySection, massSummaryBadge } from './MassSummarySection';
 import { quantityText } from './quantityText';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 interface SelectionInspectorProps {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[]; fresh: boolean; busy: boolean; massReady: boolean };
   selection: Selection;
   materialSettings: { material: string; setMaterial: Dispatch<SetStateAction<string>> };
   display: { showBox: boolean; setShowBox: Dispatch<SetStateAction<boolean>>; inertiaAt: 'centre' | 'origin'; setInertiaAt: Dispatch<SetStateAction<'centre' | 'origin'>> };
-  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void };
+  changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void };
   /** 3MF / print placement grouping mode; defaults to component group when omitted. */
   printObjectsMode?: 'body' | 'component';
   children: ReactNode;
@@ -126,7 +127,9 @@ function describePrintFaceStatus(
 
 /** Properties of the accepted selection; document adoption and feature editing stay in App. */
 export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, children }: SelectionInspectorProps) {
+  const t = useStudioT();
   const faceScopeId = useId();
+  const hasActiveChild = Children.toArray(children).some(Boolean);
   const { doc, evaluated, bodies, fresh, busy, massReady } = model;
   const printPending = !fresh || busy;
   const printFacePlacement = !printPending && bodies.some(b => bodyPrintFace(doc, b))
@@ -159,17 +162,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     : null;
   return <aside className="card props" aria-label="Selection">
         {selection.vertices?.length ? (<>
-          <div className="card-title">SELECTION · {selection.vertices.length === 1 ? 'POINT' : `${selection.vertices.length} POINTS`}</div>
+          <div className="card-title">SELECTION · {selection.vertices.length === 1 ? t('inspector.vertex.point') : t('inspector.vertex.points', { count: selection.vertices.length })}</div>
           {selection.vertices.map((v, k) => <div key={k} className="kv">{selection.vertices!.length > 1 ? `Point ${k + 1}` : 'X Y Z'} <b>{v.at.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b></div>)}
-          {vertexExtrude && <Button variant="outline" size="xs" disabled={vertexExtrude.disabled} onClick={vertexExtrude.open}>Edit Extrude</Button>}
-          {matchBoxDimensions?.width && <Button variant="outline" size="xs" onClick={matchBoxDimensions.width}>Match Box Width</Button>}
-          {matchBoxDimensions?.depth && <Button variant="outline" size="xs" onClick={matchBoxDimensions.depth}>Match Box Depth</Button>}
-          {matchBoxDimensions?.height && <Button variant="outline" size="xs" onClick={matchBoxDimensions.height}>Match Box Height</Button>}
+          {vertexExtrude && <Button variant="outline" size="xs" disabled={vertexExtrude.disabled} onClick={vertexExtrude.open}>{t('inspector.vertex.editExtrude')}</Button>}
+          {matchBoxDimensions?.width && <Button variant="outline" size="xs" onClick={matchBoxDimensions.width}>{t('inspector.vertex.matchWidth')}</Button>}
+          {matchBoxDimensions?.depth && <Button variant="outline" size="xs" onClick={matchBoxDimensions.depth}>{t('inspector.vertex.matchDepth')}</Button>}
+          {matchBoxDimensions?.height && <Button variant="outline" size="xs" onClick={matchBoxDimensions.height}>{t('inspector.vertex.matchHeight')}</Button>}
           {selection.vertices.length === 1 && (changes.vertexStart3DSketch || changes.vertexHole) && (
             <div className="kv">
               <span className="cad-scope-row flex flex-wrap gap-1.5">
-                {changes.vertexStart3DSketch && <Button variant="default" size="xs" onClick={() => changes.vertexStart3DSketch!()}>Start 3D Sketch</Button>}
-                {changes.vertexHole && <Button variant="secondary" size="xs" onClick={() => changes.vertexHole!()}>Hole</Button>}
+                {changes.vertexStart3DSketch && <Button variant="default" size="xs" onClick={() => changes.vertexStart3DSketch!()}>{t('inspector.vertex.start3DSketch')}</Button>}
+                {changes.vertexHole && <Button variant="secondary" size="xs" onClick={() => changes.vertexHole!()}>{t('inspector.vertex.hole')}</Button>}
               </span>
             </div>
           )}
@@ -179,15 +182,15 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             {(changes.vertex3DLine || changes.vertex3DPipe) && (
               <div className="kv">
                 <span className="cad-scope-row flex flex-wrap gap-1.5">
-                  {changes.vertex3DLine && <Button variant="outline" size="xs" onClick={() => changes.vertex3DLine!()}>3D Line</Button>}
-                  {changes.vertex3DPipe && <Button variant="default" size="xs" onClick={() => changes.vertex3DPipe!()}>3D Pipe Ø8</Button>}
+                  {changes.vertex3DLine && <Button variant="outline" size="xs" onClick={() => changes.vertex3DLine!()}>{t('inspector.vertex.line3D')}</Button>}
+                  {changes.vertex3DPipe && <Button variant="default" size="xs" onClick={() => changes.vertex3DPipe!()}>{t('inspector.vertex.pipe3D')}</Button>}
                 </span>
               </div>
             )}
           </>; })()}
           {selection.vertices.length === 3 && changes.vertexThreePointPlaneSketch && (
             <div className="kv">
-              <Button variant="default" size="xs" onClick={() => changes.vertexThreePointPlaneSketch!()}>3-Point Plane + Sketch</Button>
+              <Button variant="default" size="xs" onClick={() => changes.vertexThreePointPlaneSketch!()}>{t('inspector.vertex.threePointPlaneSketch')}</Button>
             </div>
           )}
           {scanCloudBody && !selBodies.length && <PointCloudInspector doc={doc} body={scanCloudBody} commit={commit} onFit={fitBounds} />}
@@ -603,34 +606,74 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         {!sel1 && !selBodies.length && !selection.vertices?.length && bodies.length > 0 && fresh && singlePointCloud && (
           <PointCloudInspector doc={doc} body={singlePointCloud} commit={commit} onFit={fitBounds} />
         )}
+        {!sel1 && !selBodies.length && !selection.vertices?.length && bodies.length === 0 && !hasActiveChild && (
+          <div className="insp-body part-summary" data-empty-doc-inspector="true">
+            <div className="insp-row-head">
+              <span className="insp-group-title">{t('inspector.emptyDocTitle')}</span>
+            </div>
+            <EmptyState
+              compact
+              description={t('inspector.emptyDocDesc')}
+            />
+            {changes.onStartSketch && (
+              <div className="pt-1">
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  className="w-full"
+                  data-empty-doc-start-sketch="true"
+                  onClick={() => changes.onStartSketch!()}
+                >
+                  {t('inspector.startSketchCta')}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
         {!sel1 && !selBodies.length && bodies.length > 0 && fresh && partMass && !singlePointCloud && (() => {
           const box = nativeBoundsOf(bodies);
-          const partBoundsStr = `${[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm${box.basis === 'display mesh' ? ' (mesh)' : ''}`;
+          const partBoundsStr = `${[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm${box.basis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}`;
+          const totalVolumeMm3 = bodies.reduce(
+            (sum, b) => (b.volume !== null && Number.isFinite(b.volume) && b.volume > 0 ? sum + b.volume : sum),
+            0,
+          );
+          const partVolumeStr = totalVolumeMm3 > 0
+            ? `${quantityText(totalVolumeMm3, fmt(Math.round(totalVolumeMm3)))} mm³`
+            : '—';
           return (
-            <div className="insp-body part-summary">
+            <div className="insp-body part-summary" data-part-overview="true">
               <div className="insp-row-head">
-                <span className="insp-group-title">Part Overview</span>
-                <span className="insp-pill">{bodies.length} {bodies.length === 1 ? 'body' : 'bodies'}</span>
+                <span className="insp-group-title">{t('inspector.partOverview')}</span>
+                <span className="insp-pill">
+                  {bodies.length === 1
+                    ? t('inspector.bodyCountOne')
+                    : t('inspector.bodyCountMany', { count: bodies.length })}
+                </span>
               </div>
               {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{partBadge.label}</span>}
               {partMass.kind === 'complete' && partMass.properties ? (
                 <div className="insp-metrics">
                   <div className="insp-metric">
-                    <span className="insp-metric-label">Mass</span>
+                    <span className="insp-metric-label">{t('inspector.mass')}</span>
                     <b className="insp-metric-val">{quantityText(partMass.properties.mass, fmt(Math.round(partMass.properties.mass * 10) / 10))} g</b>
                   </div>
+                  <div className="insp-metric" data-part-overview-volume="true">
+                    <span className="insp-metric-label">{t('inspector.volume')}</span>
+                    <b className="insp-metric-val">{partVolumeStr}</b>
+                  </div>
                   <div className="insp-metric insp-metric-wide">
-                    <span className="insp-metric-label">COM (mm)</span>
+                    <span className="insp-metric-label">{t('inspector.comMm')}</span>
                     <b className="insp-metric-val">{partMass.properties.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')}</b>
                   </div>
                   <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>
                     <div className="min-w-0">
-                      <span className="insp-metric-label block">Bounds</span>
+                      <span className="insp-metric-label block">{t('inspector.bounds')}</span>
                       <b className="insp-metric-val">{partBoundsStr}</b>
                     </div>
                     <label className={'insp-toggle-pill insp-toggle-pill-sm' + (showBox ? ' on' : '')}>
                       <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
-                      <span>Box</span>
+                      <span>{t('inspector.box')}</span>
                     </label>
                   </div>
                 </div>
@@ -640,21 +683,23 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   {partMass.kind !== 'pending' && (
                     <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>
                       <div className="min-w-0">
-                        <span className="insp-metric-label block">Bounds</span>
+                        <span className="insp-metric-label block">{t('inspector.bounds')}</span>
                         <b className="insp-metric-val">{partBoundsStr}</b>
                       </div>
                       <label className={'insp-toggle-pill insp-toggle-pill-sm' + (showBox ? ' on' : '')}>
                         <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
-                        <span>Box</span>
+                        <span>{t('inspector.box')}</span>
                       </label>
                     </div>
                   )}
                 </>
               )}
-              <EmptyState
-                compact
-                description="Select a body, face, or edge in the viewport or tree to inspect appearance, material, and geometry."
-              />
+              {!hasActiveChild && (
+                <EmptyState
+                  compact
+                  description={t('inspector.emptySelectionDesc')}
+                />
+              )}
             </div>
           );
         })()}

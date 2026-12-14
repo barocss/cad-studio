@@ -13,6 +13,7 @@ import type { MeasurePickFilter } from '../ui/measurePickHint';
 import type { MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
 import { useMeshCircleMeasurement, type MeshCircleHit, type MeshCircleMode } from './useMeshCircleMeasurement';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import {
   applyParallelFaceDriveOffset,
   buildMeasureOverlay,
@@ -158,7 +159,7 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         if (!applied.ok) return { error: applied.error };
         if (applied.unchanged) return { ok: true };
         const committed = onDriveParallelFace(applied.doc, targetMm);
-        return committed ? { ok: true } : { error: 'Document is currently locked.' };
+        return committed ? { ok: true } : { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
       }
     : undefined;
   const measureOverlay: MeasureOverlay | null = measure

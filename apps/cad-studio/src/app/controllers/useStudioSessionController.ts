@@ -3932,8 +3932,9 @@ export function useStudioSessionController() {
     const verts = selection.vertices;
     if (!verts || verts.length !== 2 || !canChangeDocument()) return false;
     const built = build3DLineFromTwoVertices(docNow.current, verts[0].at, verts[1].at);
+    const locale = loadStudioLocale();
     if (!built.ok) {
-      setToast({ title: 'Could not create 3D Line', hint: built.reason, detail: '' });
+      setToast({ title: studioT(locale, 'inspector.vertex.lineFailed'), hint: built.reason, detail: '' });
       return false;
     }
     setEditNode(null);
@@ -3942,11 +3943,11 @@ export function useStudioSessionController() {
     commit(built.nextDoc);
     setSelection(emptySel);
     setToast({
-      title: `3D Line Created (${built.lengthMm} mm)`,
-      hint: 'Click Edit 3D Path to bend, extend, or sweep this 3D segment.',
+      title: studioT(locale, 'inspector.vertex.lineCreated', { length: built.lengthMm }),
+      hint: studioT(locale, 'inspector.vertex.lineCreatedHint'),
       detail: '',
       action: {
-        label: 'Edit 3D Path',
+        label: studioT(locale, 'inspector.vertex.edit3DPath'),
         run: () => {
           setToast(null);
           skel.begin(built.skeletonNodeIndex);
@@ -3959,13 +3960,14 @@ export function useStudioSessionController() {
   const create3DPipeFromSelectedVertices = useCallback((): boolean => {
     const verts = selection.vertices;
     if (!verts || verts.length !== 2 || !canChangeDocument()) return false;
+    const locale = loadStudioLocale();
     const built = build3DPipeFromTwoVertices(docNow.current, verts[0].at, verts[1].at, {
       profileKind: 'circle',
       diameterMm: 8,
       wallMm: 0,
     });
     if (!built.ok) {
-      setToast({ title: 'Could not create 3D Pipe', hint: built.reason, detail: '' });
+      setToast({ title: studioT(locale, 'inspector.vertex.pipeFailed'), hint: built.reason, detail: '' });
       return false;
     }
     setEditNode(null);
@@ -3974,8 +3976,8 @@ export function useStudioSessionController() {
     commit(built.nextDoc);
     setSelection(emptySel);
     setToast({
-      title: `3D Pipe Ø8 Created (${built.lengthMm} mm)`,
-      hint: 'Standalone sweep solid built between the 2 picked 3D vertices.',
+      title: studioT(locale, 'inspector.vertex.pipeCreated', { length: built.lengthMm }),
+      hint: studioT(locale, 'inspector.vertex.pipeCreatedHint'),
       detail: '',
     });
     return true;
@@ -3984,9 +3986,10 @@ export function useStudioSessionController() {
   const measureSelectedVerticesDistance = useCallback((): boolean => {
     const verts = selection.vertices;
     if (!verts || verts.length !== 2) return false;
+    const locale = loadStudioLocale();
     const m = measureTwoVertices(verts[0].at, verts[1].at);
     setToast({
-      title: `Distance: ${m.distanceMm} mm`,
+      title: `${studioT(locale, 'measure.distance')}: ${m.distanceMm} mm`,
       hint: `ΔX ${m.dx} mm · ΔY ${m.dy} mm · ΔZ ${m.dz} mm`,
       detail: '',
     });
@@ -3996,9 +3999,10 @@ export function useStudioSessionController() {
   const createThreePointPlaneAndSketch = useCallback((): boolean => {
     const verts = selection.vertices;
     if (!verts || verts.length !== 3 || !canChangeDocument()) return false;
+    const locale = loadStudioLocale();
     const built = buildThreePointPlaneFromVertices(docNow.current, verts[0].at, verts[1].at, verts[2].at);
     if (!built.ok) {
-      setToast({ title: 'Could not create 3-Point Plane', hint: built.reason, detail: '' });
+      setToast({ title: studioT(locale, 'inspector.vertex.planeFailed'), hint: built.reason, detail: '' });
       return false;
     }
     setEditNode(null);
