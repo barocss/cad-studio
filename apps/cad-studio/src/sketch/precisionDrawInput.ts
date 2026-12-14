@@ -588,3 +588,83 @@ export function buildPrecisionOverlayState(
     error: state.error,
   });
 }
+
+/**
+ * Locks any pending typed buffer into `locks` before committing on pointer click/release.
+ * Returns `null` when no active precision input exists or the typed buffer is not a valid finite value.
+ */
+export function lockPrecisionDraftForCommit(
+  state: PrecisionDrawState | null | undefined,
+  parameters: Readonly<Record<string, number>> = {},
+): PrecisionDrawState | null {
+  if (!state || !hasActivePrecisionInput(state)) return null;
+  const locked = lockCurrentBuffer(state, parameters);
+  if (!locked.ok) return null;
+  return Object.keys(locked.state.locks).length > 0 ? locked.state : null;
+}
+
+export type PrecisionClickCommitResult =
+  | { readonly kind: 'line'; readonly shape: Extract<SketchShape, { kind: 'polygon' }>; readonly cursor: P2 }
+  | { readonly kind: 'rectangle'; readonly shape: Extract<SketchShape, { kind: 'rectangle' }>; readonly cursor: P2 }
+  | { readonly kind: 'circle'; readonly shape: Extract<SketchShape, { kind: 'circle' }> }
+  | { readonly kind: 'arc-radius'; readonly startPoint: P2; readonly radius: number }
+  | { readonly kind: 'arc-sweep'; readonly endPoint: P2; readonly sweepRad: number; readonly radius: number; readonly bulge: number };
+
+export interface PrecisionClickCommitInput {
+  readonly mode: PrecisionDrawMode;
+  readonly state: PrecisionDrawState | null | undefined;
+  readonly rawCursor: P2;
+  readonly shape: SketchShape | null;
+  readonly parameters?: Readonly<Record<string, number>>;
+  readonly centreArc?: { readonly c: P2; readonly a?: P2; readonly sweep: number } | null;
+}
+
+/**
+ * Resolves a left-click or drag-release commit when the user typed precision dimensions
+ * (`50`, `80 Tab 40`, `2*w+5mm`) while drawing. Returns `null` when no precision input is active.
+ */
+export function resolvePrecisionClickCommit(input: PrecisionClickCommitInput): PrecisionClickCommitResult | null {
+  const { mode, state, rawCursor, shape, parameters = {}, centreArc } = input;
+  if (!state || state.mode !== mode) return null;
+  const committed = lockPrecisionDraftForCommit(state, parameters);
+  if (!committed) return null;
+
+  if (mode === 'line' && shape?.kind === 'polygon' && !shape.closed && shape.points.length >= 1) {
+    const origin = shape.points[shape.points.length - 1];
+    const constrained = constrainPointByPrecisionLine(origin, rawCursor, committed);
+    const nextPoly = applyPrecisionCommitToLinePolygon(shape, origin, constrained.point, committed);
+    return { kind: 'line', shape: nextPoly, cursor: constrained.point };
+  }
+
+  if (mode === 'rectangle' && shape?.kind === 'rectangle') {
+    const nextRect = applyPrecisionCommitToRectangle(shape, rawCursor, committed);
+    return { kind: 'rectangle', shape: nextRect, cursor: nextRect.b };
+  }
+
+  if (mode === 'circle' && shape?.kind === 'circle') {
+    const nextCircle = applyPrecisionCommitToCircle(shape, rawCursor, committed);
+    return { kind: 'circle', shape: nextCircle };
+  }
+
+  if (mode === 'arc-radius' && centreArc && !centreArc.a) {
+    const constrained = constrainCentreArcByPrecision(centreArc.c, undefined, 0, rawCursor, committed);
+    return { kind: 'arc-radius', startPoint: constrained.startPoint, radius: constrained.radius };
+  }
+
+  if (mode === 'arc-sweep' && centreArc?.a) {
+    const constrained = constrainCentreArcByPrecision(centreArc.c, centreArc.a, centreArc.sweep || 1, rawCursor, committed);
+    const sw = Math.abs(constrained.sweepRad);
+    if (!(sw > 1e-3 && sw < 2 * Math.PI - 1e-3)) return null;
+    const rawBulge = Math.tan(constrained.sweepRad / 4);
+    const bulge = sw === Math.PI / 2 ? rawBulge : Math.round(rawBulge * 1e9) / 1e9;
+    return {
+      kind: 'arc-sweep',
+      endPoint: constrained.endPoint,
+      sweepRad: constrained.sweepRad,
+      radius: constrained.radius,
+      bulge,
+    };
+  }
+
+  return null;
+}

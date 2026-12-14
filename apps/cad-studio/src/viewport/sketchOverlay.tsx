@@ -259,6 +259,47 @@ export function drawSketchOverlay({
     if (d.kind === 'polygon' && !d.closed) {
       items.push(<polyline key={'done' + i} points={sampleOutline(d.points, d.bulges, false).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls + ' open'} />);
       for (const [k, q] of [d.points[0], d.points[d.points.length - 1]].entries()) { const p = P(q[0], q[1]); items.push(<circle key={'de' + i + '.' + k} cx={p[0]} cy={p[1]} r={3} className="sk-end" />); }
+      if (!d.construction && d.points.length >= 2 && !isDenseSketchOutline(d.points.length)) {
+        const donePts = d.points.map(q => P(q[0], q[1]));
+        for (let seg = 0; seg < d.points.length - 1; seg++) {
+          const a = d.points[seg], b = d.points[seg + 1], bulge = d.bulges?.[seg] ?? 0;
+          const pa = donePts[seg], pb = donePts[seg + 1];
+          const segPx = pa && pb ? Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) : 0;
+          if (bulge) {
+            const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2;
+            const m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
+            const cc = P(arc.center[0], arc.center[1]);
+            const leader = computeArcRadialLeader(cc, m, 28);
+            const text = 'R' + fmtLen(d.radii?.[seg] ?? arc.radius);
+            const box = labelBox(leader.pillAt[0], leader.pillAt[1]);
+            if (labelCuller.tryPlace(box, segPx, false)) {
+              items.push(
+                <g key={`done-open-rad-${i}-${seg}`} data-open-done-dim={`rad${seg}`} pointerEvents="none">
+                  <line x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />
+                  <path d={leader.arrowPath} className="dim-arrow" />
+                  <rect x={leader.pillAt[0] - 24} y={leader.pillAt[1] - 10} width={48} height={20} rx={4} className="dim-chip" />
+                  <text x={leader.pillAt[0]} y={leader.pillAt[1] + 4} textAnchor="middle" className="dim-text">{text}</text>
+                </g>,
+              );
+            }
+          } else {
+            const lenVal = d.lengths?.[seg] ?? Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (lenVal > 1e-4) {
+              const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+              const text = fmtLen(lenVal);
+              const box = labelBox(m[0], m[1]);
+              if (labelCuller.tryPlace(box, segPx, false)) {
+                items.push(
+                  <g key={`done-open-len-${i}-${seg}`} data-open-done-dim={`len${seg}`} pointerEvents="none">
+                    <rect x={m[0] - 24} y={m[1] - 10} width={48} height={20} rx={4} className="dim-chip" />
+                    <text x={m[0]} y={m[1] + 4} textAnchor="middle" className="dim-text">{text}</text>
+                  </g>,
+                );
+              }
+            }
+          }
+        }
+      }
     } else items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
   });
   // #65 Paint Bucket active regions hatching + dissolved internal walls preview
@@ -577,7 +618,7 @@ export function drawSketchOverlay({
         const radKey = 'rad' + i;
         const isEditingRad = normalizedEditDim === radKey;
         const forceRad = hoveredEdgeIdx === i || isEditingRad;
-        if (s.closed && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || forceRad)) {
+        if ((s.closed || n >= 2) && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || !s.closed || forceRad)) {
           const leader = computeArcRadialLeader(cc, m, 30);
           referenceAnchors.set(radKey, [leader.pillAt[0], leader.pillAt[1]]);
           const radBox = labelBox(leader.pillAt[0], leader.pillAt[1]);
@@ -600,7 +641,7 @@ export function drawSketchOverlay({
       const lenKey = 'len' + i;
       const isEditingLen = normalizedEditDim === lenKey;
       const forceLen = hoveredEdgeIdx === i || isEditingLen;
-      if (s.closed && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || forceLen)) {
+      if ((s.closed || n >= 2) && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || !s.closed || forceLen)) {
         if (isEditingLen) {
           // Static pill hidden while InlineSketchDimension + SketchMarks witness/arrows are active (#299).
           continue;

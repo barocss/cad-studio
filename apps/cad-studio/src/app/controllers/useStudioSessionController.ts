@@ -68,6 +68,7 @@ import { processProfile } from '@barocss/cad-model/library/materials';
 import { resolveSketchDims, startPicking, xyPlane, type SketchState } from '@barocss/cad-model/sketch';
 import { sketchDxf } from '@barocss/cad-model/sketch/dxf';
 import { isCadOpenableFile } from '../../files/importedFilePredicates';
+import { finishActiveOpenSketchChain } from '../../sketch/sketchUxV2';
 import type { SketchTool } from '@barocss/cad-model/sketch';
 import type { Vec3 } from '@barocss/cad-model/engine';
 import { pickPlacedPart } from '../../assembly/groundSelection';
@@ -2613,6 +2614,14 @@ export function useStudioSessionController() {
     repeatCommand: { shortcut: repeatShortcutPref.shortcut, run: repeatLastCommand },
     sketch: {
       current: sketch, update: setSketch, switchTool: selectSketchTool, toggleConstruct: toggleSketchConstruction, lookAtPlane: lookAtSketchPlane, deleteSelection: sketchSession.deleteSketchSelection, hasInspectedConstraint: sketchSession.hasInspectedConstraint, finish: sketchSession.finishSketch,
+      finishOpenChain: () => {
+        const current = sketch;
+        const next = finishActiveOpenSketchChain(current);
+        if (!current || !next) return false;
+        sketchSession.recordSketchDraft(current, next);
+        setSketch(next);
+        return true;
+      },
       cancelAction: repeat => !!(sketchSession.circleChord.escape(repeat) || sketchSession.overlaidLines.close() || sketchSession.openEnds.hide() || sketchSession.twoPointSnap.cancel() || sketchSession.arcExtensionSnap.cancel() || sketchSession.pathGap.cancel()),
       applyAction: () => !!(sketchSession.circleChord.input.read(sketch) || sketchSession.twoPointSnap.input.read() || sketchSession.arcExtensionSnap.input.read(sketch) || sketchSession.pathGap.input.read(sketch)),
     },

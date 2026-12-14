@@ -63,6 +63,7 @@ import {
   constrainRectByPrecision,
   createPrecisionDrawState,
   hasActivePrecisionInput,
+  resolvePrecisionClickCommit,
   type PrecisionDrawMode,
   type PrecisionDrawState,
 } from '../sketch/precisionDrawInput';
@@ -988,6 +989,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       return;
     }
     const onPrecisionKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const targetEl = event.target as HTMLElement | null;
       if (targetEl && (targetEl.tagName === 'INPUT' || targetEl.tagName === 'TEXTAREA' || targetEl.tagName === 'SELECT' || targetEl.isContentEditable)) {
@@ -2247,21 +2249,31 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     if (e.button === 0 && d.sketchDragDraw?.started && propsRef.current.sketch) {
       const sk = propsRef.current.sketch;
+      const precisionState = precisionDraft.current;
+      const precisionLocked = hasActivePrecisionInput(precisionState);
       const p = sketchPoint(x, y, w, h, sk.plane);
-      const target = p ? sketchSnap(x, y, w, h, sk, p, { bypassAlignment: e.altKey }) : null;
+      const target = p ? sketchSnap(x, y, w, h, sk, p, { bypassAlignment: e.altKey || precisionLocked }) : null;
       const c: [number, number] | null = target?.at ?? (p ? [snap(p[0]), snap(p[1])] : null);
       const s = liveShape.current;
+      const params = propsRef.current.sketchParameters ?? {};
       drafting.current = false;
       sketchDraft.current.alignment = null;
+      clearPrecisionDraft();
       if (c) {
         if (propsRef.current.sketchAlignmentGuides !== false) {
           alignmentRegistry.current.register({ at: c, kind: sk.tool === 'circle' ? 'centre' : 'end' });
         }
         if (sk.tool === 'rectangle' && s?.kind === 'rectangle') {
-          emit({ ...s, b: c }, false, 'rectangle-finish');
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
+          emit(prec?.kind === 'rectangle' ? prec.shape : { ...s, b: c }, false, 'rectangle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
         } else if (sk.tool === 'circle' && s?.kind === 'circle') {
-          emit({ ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) }, false, 'circle-finish');
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'circle', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
+          emit(prec?.kind === 'circle' ? prec.shape : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) }, false, 'circle-finish');
           propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
         } else if (sk.tool === 'slot' && s?.kind === 'slot') {
           slotStage.current = 0;
@@ -2321,7 +2333,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (input && reference) { input.pick(referenceSnap(reference.points, sk.plane, x, y)); return; }
       const guide = snaps?.extension.read(sk);
       const p = sketchPoint(x, y, w, h, sk.plane); if (!p) return;
-      const target = picking(sk) ? null : sketchSnap(x, y, w, h, sk, p, { bypassAlignment: e.altKey });
+      const precisionState = precisionDraft.current;
+      const precisionLocked = hasActivePrecisionInput(precisionState);
+      const params = propsRef.current.sketchParameters ?? {};
+      const target = picking(sk) ? null : sketchSnap(x, y, w, h, sk, p, { bypassAlignment: e.altKey || precisionLocked });
       if (guide?.stage === 'end') {
         if (target?.terminal) snaps?.extension.arm(sk);
         return;
@@ -2388,45 +2403,85 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (sk.tool === 'carc') {
         const d = carc.current;
         if (!d) {
+          clearPrecisionDraft();
           carc.current = { c, sweep: 0, cursor: c };
           if (sketchDraft.current.snap?.kind === 'crossing') clearSketchSnap();
         }
-        else if (!d.a) { if (c[0] !== d.c[0] || c[1] !== d.c[1]) carc.current = { ...d, a: c, last: Math.atan2(c[1] - d.c[1], c[0] - d.c[0]), sweep: 0 }; }
-        else if (Math.abs(d.sweep) > 1e-3) {
-          // The end where clicked (on the circle at its angle), turned the way the pointer went round.
-          const a0 = Math.atan2(d.a[1] - d.c[1], d.a[0] - d.c[0]), t = Math.atan2(c[1] - d.c[1], c[0] - d.c[0]), sg = Math.sign(d.sweep);
-          let sw = ((sg * (t - a0)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
-          while (sw + 2 * Math.PI < Math.abs(d.sweep) + Math.PI) sw += 2 * Math.PI;
-          if (sw < 1e-3 || sw > 2 * Math.PI - 1e-3) { request(); return; }
-          d.sweep = sg * sw;
-          const pointerShift = e.shiftKey;
-          const arcEnd = carcEnd(d); carc.current = null;
-          sketchDraft.current.alignment = null;
-          // Keep the quarter-turn coefficient so Make curves can retain the exact circular arc.
-          const bulge = Math.tan(d.sweep / 4);
-          const storedBulge = sw === Math.PI / 2 ? bulge : Math.round(bulge * 1e9) / 1e9;
-          emit({ kind: 'polygon', points: [d.a, arcEnd], bulges: [storedBulge, 0], closed: false }, true, 'centre-arc-finish');
-          propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', pointerShift);
+        else if (!d.a) {
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'arc-radius', state: precisionState, rawCursor: c, shape: s, parameters: params, centreArc: d })
+            : null;
+          const startPt = prec?.kind === 'arc-radius' ? prec.startPoint : c;
+          clearPrecisionDraft();
+          if (startPt[0] !== d.c[0] || startPt[1] !== d.c[1]) {
+            carc.current = { ...d, a: startPt, last: Math.atan2(startPt[1] - d.c[1], startPt[0] - d.c[0]), sweep: 0, cursor: startPt };
+          }
+        }
+        else {
+          const prec = precisionLocked
+            ? resolvePrecisionClickCommit({ mode: 'arc-sweep', state: precisionState, rawCursor: c, shape: s, parameters: params, centreArc: d })
+            : null;
+          if (prec?.kind === 'arc-sweep') {
+            const pointerShift = e.shiftKey;
+            const arcStart = d.a;
+            carc.current = null;
+            sketchDraft.current.alignment = null;
+            clearPrecisionDraft();
+            emit({ kind: 'polygon', points: [arcStart, prec.endPoint], bulges: [prec.bulge, 0], closed: false, radii: { 0: prec.radius } }, true, 'centre-arc-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', pointerShift);
+          } else if (Math.abs(d.sweep) > 1e-3) {
+            // The end where clicked (on the circle at its angle), turned the way the pointer went round.
+            const a0 = Math.atan2(d.a[1] - d.c[1], d.a[0] - d.c[0]), t = Math.atan2(c[1] - d.c[1], c[0] - d.c[0]), sg = Math.sign(d.sweep);
+            let sw = ((sg * (t - a0)) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+            while (sw + 2 * Math.PI < Math.abs(d.sweep) + Math.PI) sw += 2 * Math.PI;
+            if (sw < 1e-3 || sw > 2 * Math.PI - 1e-3) { request(); return; }
+            d.sweep = sg * sw;
+            const pointerShift = e.shiftKey;
+            const arcEnd = carcEnd(d); carc.current = null;
+            sketchDraft.current.alignment = null;
+            clearPrecisionDraft();
+            // Keep the quarter-turn coefficient so Make curves can retain the exact circular arc.
+            const bulge = Math.tan(d.sweep / 4);
+            const storedBulge = sw === Math.PI / 2 ? bulge : Math.round(bulge * 1e9) / 1e9;
+            emit({ kind: 'polygon', points: [d.a, arcEnd], bulges: [storedBulge, 0], closed: false }, true, 'centre-arc-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('centre-arc-finish', pointerShift);
+          }
         }
         request(); return;
       }
       if (sk.tool === 'rectangle') {
         if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
-        else { drafting.current = false; sketchDraft.current.alignment = null; clearPrecisionDraft(); if (s && s.kind === 'rectangle') { emit({ ...s, b: c }, false, 'rectangle-finish'); propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey); } }
+        else {
+          const prec = precisionLocked && s?.kind === 'rectangle'
+            ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
+          drafting.current = false;
+          sketchDraft.current.alignment = null;
+          clearPrecisionDraft();
+          if (s && s.kind === 'rectangle') {
+            emit(prec?.kind === 'rectangle' ? prec.shape : { ...s, b: c }, false, 'rectangle-finish');
+            propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
+          }
+        }
       } else if (sk.tool === 'circle') {
         if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
         else {
+          const prec = precisionLocked && s?.kind === 'circle'
+            ? resolvePrecisionClickCommit({ mode: 'circle', state: precisionState, rawCursor: c, shape: s, parameters: params })
+            : null;
           drafting.current = false;
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
           if (s?.kind === 'circle') {
-            const r = circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment));
-            emit({ ...s, r }, false, 'circle-finish');
+            const nextCircle = prec?.kind === 'circle'
+              ? prec.shape
+              : { ...s, r: circleRadiusAt(s.c, c, !!(target?.snap || target?.alignment)) };
+            emit(nextCircle, false, 'circle-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('circle-finish', e.shiftKey);
           }
         }
       } else if (sk.tool === 'slot') {
-        if (!drafting.current) startSketchPrimitiveAt(sk, c);
+        if (!drafting.current) { clearPrecisionDraft(); startSketchPrimitiveAt(sk, c); }
         else if (slotStage.current === 1) {
           if (s?.kind === 'slot' && (c[0] !== s.a[0] || c[1] !== s.a[1])) {
             slotStage.current = 2;
@@ -2437,6 +2492,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           drafting.current = false;
           slotStage.current = 0;
           sketchDraft.current.alignment = null;
+          clearPrecisionDraft();
           if (s?.kind === 'slot') {
             const r = slotRadiusAt(s.a, s.b, c, !!(target?.snap || target?.alignment));
             emit({ ...s, r }, false, 'slot-finish');
@@ -2445,10 +2501,29 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
       } else {
         // Line (polygon) and arc tools share one open chain; an arc's bulge follows the cursor until the next click.
-        if (sk.tool === 'polygon' && !s && startSketchPrimitiveAt(sk, c)) return;
+        if (sk.tool === 'polygon' && !s && startSketchPrimitiveAt(sk, c)) { clearPrecisionDraft(); return; }
         const open = s && s.kind === 'polygon' && !s.closed ? s : null;
-        if (s?.kind === 'polygon' && s.pending) { sketchDraft.current.alignment = null; emit({ ...s, pending: false }, false, 'arc-finish'); propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('arc-finish', e.shiftKey); return; }
+        if (s?.kind === 'polygon' && s.pending) { sketchDraft.current.alignment = null; clearPrecisionDraft(); emit({ ...s, pending: false }, false, 'arc-finish'); propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('arc-finish', e.shiftKey); return; }
+        if (open && precisionLocked) {
+          const prec = resolvePrecisionClickCommit({ mode: 'line', state: precisionState, rawCursor: c, shape: open, parameters: params });
+          if (prec?.kind === 'line') {
+            sketchDraft.current.alignment = null;
+            clearPrecisionDraft();
+            sketchDraft.current.cursor = prec.cursor;
+            emit(prec.shape, false, 'line-point');
+            request();
+            return;
+          }
+        }
+        clearPrecisionDraft();
         const pts = open ? open.points : [], bulges = open?.bulges ?? pts.map(() => 0);
+        // Clicking the last placed vertex again (e.g. double-click) finishes the open chain cleanly while keeping Line armed.
+        if (open && pts.length >= 2 && Math.hypot(pts[pts.length - 1][0] - c[0], pts[pts.length - 1][1] - c[1]) < 1e-4) {
+          sketchDraft.current.alignment = null;
+          emit(null, true, 'line-point');
+          request();
+          return;
+        }
         const arc = sk.tool === 'arc' && pts.length > 0;
         const closing = pts.length >= 2 && pts[0][0] === c[0] && pts[0][1] === c[1];
         const origin = arc ? 'arc-start' : 'line-point';
@@ -2621,7 +2696,18 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   const onPointerCancel = (e: PointerEvent<HTMLCanvasElement>) => { clearHoldSelect(); cancelGestureRing(); cancelCameraDrag(); cancelSketchPress(e.pointerId); splineCancelOf(e.pointerId); cancelGizmo('pointercancel', e.pointerId); };
   const onLostPointerCapture = (e: PointerEvent<HTMLCanvasElement>) => { clearHoldSelect(); cancelGestureRing(); cancelCameraDrag(); cancelSketchPress(e.pointerId); splineCancelOf(e.pointerId); cancelGizmo('lostpointercapture', e.pointerId); };
   const onDoubleClick = (e: MouseEvent<HTMLCanvasElement>) => {
-    const p = propsRef.current, r = renderer.current; if (!r || p.sketch || p.placing) return;
+    const p = propsRef.current, r = renderer.current;
+    if (p.sketch && (p.sketch.tool === 'polygon' || p.sketch.tool === 'arc')) {
+      const s = liveShape.current;
+      if (s?.kind === 'polygon' && !s.closed && s.points.length >= 2) {
+        sketchDraft.current.alignment = null;
+        clearPrecisionDraft();
+        emit(null, true, 'line-point');
+        request();
+        return;
+      }
+    }
+    if (!r || p.sketch || p.placing) return;
     if (p.cage) {
       const { x, y, w, h } = local(e), hit = pickCage(p.cage.cage, q => camera.current.project(q as Vec3, w, h), x, y, 'edge', p.cage.pickDepth);
       if (hit) p.onPickCage?.(hit, e.shiftKey, e.altKey ? 'ring' : 'loop');

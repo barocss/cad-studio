@@ -12,6 +12,7 @@ import type { SketchState, SketchTool } from '@barocss/cad-model/sketch/types';
 import type { Active } from './commandState';
 import { matchesShortcutEvent } from './repeatCommand';
 import { TOOLS, switchTool } from './sketchControls';
+import { finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
 import {
   createCommandRegistry,
   getStudioCommand,
@@ -93,6 +94,7 @@ export interface KeyboardBindings {
     hasInspectedConstraint?: () => boolean;
     lookAtPlane?: () => void;
     finish: () => void;
+    finishOpenChain?: () => boolean;
     cancelAction: (repeat: boolean) => boolean;
     applyAction: () => boolean;
   };
@@ -311,6 +313,14 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     escape.invalidateProjection();
     if (dialog.paletteOpen) dialog.closePalette();
     else if (draft && !active && (draft.picked?.length || draft.editDim)) sketch.update(s => s && { ...s, picked: [], editDim: null });
+    else if (draft && !active && hasActiveOpenSketchChain(draft)) {
+      // Two-stage Esc in Line / Arc tool: 1st Esc finishes the active open chain into done
+      // while keeping Line/Arc armed so the user can immediately start a new chain; 2nd Esc exits to Select.
+      event.preventDefault();
+      if (!sketch.finishOpenChain?.()) {
+        sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
+      }
+    }
     else if (draft && !active && draft.tool !== 'select') {
       if (sketch.switchTool) sketch.switchTool('select');
       else sketch.update(s => s && { ...s, tool: 'select', picked: [], editDim: null });
@@ -338,6 +348,12 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
         // Issue #93: Plain Enter never accidentally exits Sketch — only ⌘+Enter / Ctrl+Enter finishes.
         event.preventDefault();
         sketch.finish();
+      } else if (hasActiveOpenSketchChain(draft) && draft.shape?.kind === 'polygon' && draft.shape.points.length >= 2) {
+        // Plain Enter on an active open Line/Arc chain finishes the chain while keeping the tool armed.
+        event.preventDefault();
+        if (!sketch.finishOpenChain?.()) {
+          sketch.update(s => finishActiveOpenSketchChain(s) ?? s);
+        }
       }
     } else if (active) {
       event.preventDefault();

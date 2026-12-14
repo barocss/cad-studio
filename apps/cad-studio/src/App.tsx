@@ -63,6 +63,7 @@ import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegrati
 import { shouldShowCompactPreview } from './app/workspaceIa';
 import { getSketchShapes } from './sketch/sketch2dTransform';
 import {
+  DEFAULT_SKETCH_TOOL_LOCKED,
   resolvePostDrawSketchTransition,
 } from './sketch/sketchUxV2';
 import {
@@ -255,7 +256,7 @@ function StudioShell() {
   }), [sketchSession.twoPointSnap.input, sketchSession.arcExtensionSnap.input, crossingBodies, placedSketchSnaps, objectSnapKinds]);
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
-  const [sketchToolLocked, setSketchToolLocked] = useState(false);
+  const [sketchToolLocked, setSketchToolLocked] = useState(DEFAULT_SKETCH_TOOL_LOCKED);
   const [requireFullyDefinedForExtrude, setRequireFullyDefinedForExtrude] = useState<boolean>(() =>
     loadRequireFullyDefinedSetting(),
   );
