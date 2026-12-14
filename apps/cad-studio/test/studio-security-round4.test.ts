@@ -163,6 +163,40 @@ test('Security Round 4 #3: Fail-closed channel resolution & zero ops[0] fallback
   });
   assert.equal(officialV2.channel, 'stable');
 
+  // #235: Non-official plugins (community & local-dev) declaring channel: 'stable' MUST NOT self-promote to 'stable'
+  for (const nonOfficialTrust of ['community', 'local-dev', undefined] as const) {
+    const v2ClaimingStable = adaptLoadedThirdPartyPluginToV3({
+      entry: { ...baseEntry, ...(nonOfficialTrust ? { trust: nonOfficialTrust } : {}) },
+      descriptor: {
+        channel: 'stable',
+        manifest: { channel: 'stable' },
+        operations: [{ kind: 'acme:box', handler: dummyHandler }],
+      },
+      requestedKind: 'acme:box',
+      enforcer,
+    });
+    assert.notEqual(v2ClaimingStable.channel, 'stable', `v2 ${String(nonOfficialTrust)} must not self-promote to stable`);
+    assert.equal(v2ClaimingStable.channel, 'experimental');
+
+    const v3ClaimingStable = adaptLoadedThirdPartyPluginToV3({
+      entry: { ...baseEntry, ...(nonOfficialTrust ? { trust: nonOfficialTrust } : {}) },
+      descriptor: {
+        apiVersion: 3,
+        id: baseEntry.id,
+        name: baseEntry.name,
+        version: baseEntry.version,
+        channel: 'stable',
+        contributes: {
+          nodes: [{ kind: 'acme:box', category: 'solid', isBodyRoot: true, evaluate: dummyHandler }],
+        },
+      },
+      requestedKind: 'acme:box',
+      enforcer,
+    });
+    assert.notEqual(v3ClaimingStable.channel, 'stable', `v3 ${String(nonOfficialTrust)} must not self-promote to stable`);
+    assert.equal(v3ClaimingStable.channel, 'experimental');
+  }
+
   // Undeclared requestedKind MUST fail closed (NO ops[0] fallback!)
   assert.throws(
     () =>
