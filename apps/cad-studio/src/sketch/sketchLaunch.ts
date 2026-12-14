@@ -1,15 +1,36 @@
-import { refOf, type Ctx } from '@barocss/cad-model/app/commands';
+import { refOf, type Ctx } from '@barocss/cad-model/app';
 import { faceProfile } from '@barocss/cad-model/app/faceProfile';
-import { constructionPlaneIndices, evaluateConstructionPlaneNode, evaluateDoc, partBreps, type BodyResult } from '@barocss/cad-model/engine';
-import { prefixDoc, type BodyRef, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { bodyNodeOf, featureId } from '@barocss/cad-model/engine/ids';
-import { toPartDocument } from '@barocss/cad-model/engine/part';
+import {
+  bodyNodeOf,
+  featureId,
+  prefixDoc,
+  type BodyRef,
+  type StudioDoc,
+} from '@barocss/cad-model/doc';
+import {
+  constructionPlaneIndices,
+  evaluateConstructionPlaneNode,
+  evaluateDoc,
+  partBreps,
+  toPartDocument,
+  type BodyResult,
+} from '@barocss/cad-model/engine';
 import { bindPocketFloor, canBindPocketFloor, type PocketFloorBinding } from '@barocss/cad-model/engine/pocketFloor';
-import { orderedVertexPlane, planeOfDisplayFace, standardPlane, xyPlane, type PlaneKind, type SketchPlane } from '@barocss/cad-model/sketch/plane';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
-import type { Make, SketchAnchor, SketchState } from '@barocss/cad-model/sketch/types';
+import {
+  orderedVertexPlane,
+  planeOfDisplayFace,
+  sketchShapes,
+  standardPlane,
+  xyPlane,
+  type Make,
+  type PlaneKind,
+  type SketchAnchor,
+  type SketchPlane,
+  type SketchState,
+} from '@barocss/cad-model/sketch';
 import { currentNativePlanePick } from '../app/midpointSketch';
 import { sketchRegion } from '../app/sketchControls';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { currentNativeVertexPoints } from '../viewport/vertexPick';
 
 function refuse(title: string, hint: string) {
@@ -25,10 +46,13 @@ export function resolveSketchLaunchVertices(doc: StudioDoc, { selection, bodies 
     && !selection.sketches?.length ? currentNativeVertexPoints(doc, bodies, picks) : null;
   const plane = points ? orderedVertexPlane(points) : null;
   if (plane) return { ok: true as const, plane };
-  const hint = mixedBodies ? 'Selected vertices belong to different bodies. Select three vertices on one body.'
-    : points ? 'Selected vertices are collinear or too close to define a plane. Select a vertex away from the line.'
-    : 'Select three distinct, non-collinear native vertices on the same current body.';
-  return refuse('Sketch plane not set', hint);
+  const locale = loadStudioLocale();
+  const hint = mixedBodies
+    ? studioT(locale, 'sketch.launch.mixedBodiesHint')
+    : points
+      ? studioT(locale, 'sketch.launch.collinearHint')
+      : studioT(locale, 'sketch.launch.threeVerticesHint');
+  return refuse(studioT(locale, 'sketch.launch.planeNotSetTitle'), hint);
 }
 
 export const ORIGIN_DATUM_PLANES: readonly {
@@ -113,14 +137,23 @@ function resolveLaunchConstructionPlane(doc: StudioDoc, planeRef: number | null 
 /** Prepare the starting sketch and the bounds used to frame its plane. */
 export function prepareSketchLaunch({ command, doc, ctx, hasPlacedSelection, vertexPlane, constructionPlaneRef, datumPlane }: SketchLaunch) {
   const { bodies, selection } = ctx;
+  const locale = loadStudioLocale();
   if (hasPlacedSelection && !selection.faces.length) {
-    return refuse('Placed face sketch unavailable', 'Use Edit part to sketch on a placed face, or clear the selection to start on XY.');
+    return refuse(
+      studioT(locale, 'sketch.launch.placedFaceTitle'),
+      studioT(locale, 'sketch.launch.placedFaceHint'),
+    );
   }
   const pick = selection.faces[0], face = pick && bodies[pick.body]?.mesh.faces[pick.face];
   const cp = !vertexPlane && !face && !datumPlane ? resolveLaunchConstructionPlane(doc, constructionPlaneRef) : null;
   const fallbackKind: PlaneKind = datumPlane ?? 'xy';
   const plane = vertexPlane ?? (face ? planeOfDisplayFace(face) : cp ? cp.plane : datumPlane ? standardPlane(datumPlane) : xyPlane());
-  if (!plane) return refuse('Can’t sketch on this face', 'Pick a flat face, or clear the selection to sketch on XY.');
+  if (!plane) {
+    return refuse(
+      studioT(locale, 'sketch.launch.cantSketchFaceTitle'),
+      studioT(locale, 'sketch.launch.cantSketchFaceHint'),
+    );
+  }
   const base = face ? refOf(bodies[pick.body]) : null;
   const make: Make | undefined = command === 'revolve' ? 'revolve-y' : command === 'pipe' ? 'pipe' : command === 'loft' ? 'loft' : undefined;
   const profile = face ? faceProfile(bodies[pick.body].mesh, pick.face) : null;
