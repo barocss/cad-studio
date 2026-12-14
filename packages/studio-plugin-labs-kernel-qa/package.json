@@ -1,6 +1,6 @@
 {
   "name": "@barocss/studio-plugin-labs-kernel-qa",
-  "version": "0.5.11",
+  "version": "0.5.12",
   "private": true,
   "type": "module",
   "sideEffects": false,
@@ -32,10 +32,10 @@
     }
   },
   "dependencies": {
-    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-0.5.11.tgz",
-    "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-cae-0.5.11.tgz",
-    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-interop-0.5.11.tgz",
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-model-0.5.11.tgz",
+    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.12/barocss-cad-0.5.12.tgz",
+    "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.5.12/barocss-cad-cae-0.5.12.tgz",
+    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.5.12/barocss-cad-interop-0.5.12.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.12/barocss-cad-model-0.5.12.tgz",
     "@barocss/studio-ui": "workspace:*"
   },
   "peerDependencies": {
