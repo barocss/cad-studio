@@ -32,9 +32,38 @@ export const SHADOWED_WORKER_GLOBALS: readonly string[] = Object.freeze([
   'BroadcastChannel',
   'Worker',
   'SharedWorker',
+  'StorageManager',
+  'LockManager',
+  'FileSystemHandle',
+  'FileSystemDirectoryHandle',
+  'FileSystemFileHandle',
+  'FileSystemWritableFileStream',
   'FileSystemSyncAccessHandle',
   'WebTransport',
   'RTCPeerConnection',
+]);
+
+export const BLOCKED_WORKER_NAVIGATOR_APIS: readonly string[] = Object.freeze([
+  'storage',
+  'locks',
+  'serviceWorker',
+  'usb',
+  'serial',
+  'hid',
+  'bluetooth',
+  'gpu',
+  'credentials',
+  'clipboard',
+  'mediaDevices',
+]);
+
+export const BLOCKED_WORKER_MESSAGING_GLOBALS: readonly string[] = Object.freeze([
+  'postMessage',
+  'addEventListener',
+  'removeEventListener',
+  'dispatchEvent',
+  'onmessage',
+  'onmessageerror',
 ]);
 
 const SRI_SHA384_RE = /^sha384-[A-Za-z0-9+/]{64}$/;
@@ -53,6 +82,25 @@ export interface PluginWorkerBootstrapOptions {
   readonly allowedFetchOrigins?: readonly string[];
   /** Optional serializable parameter defaults or metadata exposed to the isolated realm. */
   readonly metadata?: Readonly<Record<string, unknown>>;
+  /** Unpredictable per-worker session token authenticating host <-> bootstrap RPC frames (#297). */
+  readonly sessionToken?: string;
+}
+
+function generateCryptoToken(prefix: string): string {
+  const c = globalThis.crypto;
+  if (c && typeof c.randomUUID === 'function') {
+    return `${prefix}_${c.randomUUID()}`;
+  }
+  if (c && typeof c.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    c.getRandomValues(bytes);
+    let hex = '';
+    for (let i = 0; i < bytes.length; i++) {
+      hex += bytes[i]!.toString(16).padStart(2, '0');
+    }
+    return `${prefix}_${hex}`;
+  }
+  return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`;
 }
 
 export interface PluginWorkerInitOutcome {
@@ -243,30 +291,48 @@ export function createStudioWorkerHardeningPrelude(options: PluginWorkerBootstra
   }
 
   if (typeof globalThis.navigator === 'object' && globalThis.navigator !== null) {
+    const __navTargets = [];
+    let __cursor = globalThis.navigator;
+    while (__cursor && __cursor !== Object.prototype) {
+      __navTargets.push(__cursor);
+      __cursor = Object.getPrototypeOf(__cursor);
+    }
     const __blockedSendBeacon = function barocssBlockedSendBeacon() {
       __deny('navigator.sendBeacon', 'network beacon exfiltration is blocked inside isolated plugin Worker');
     };
     Object.freeze(__blockedSendBeacon);
-    const __lockBeacon = (target) => {
-      Object.defineProperty(target, 'sendBeacon', {
-        configurable: false,
-        enumerable: false,
-        get: () => __blockedSendBeacon,
-        set() {
-          __deny('navigator.sendBeacon', 'cannot overwrite sandboxed navigator.sendBeacon');
-        },
-      });
-    };
-    try {
-      __lockBeacon(globalThis.navigator);
-    } catch {
+    for (const __target of __navTargets) {
       try {
-        const __navProto = Object.getPrototypeOf(globalThis.navigator);
-        if (__navProto && 'sendBeacon' in __navProto) {
-          __lockBeacon(__navProto);
-        }
+        Object.defineProperty(__target, 'sendBeacon', {
+          configurable: false,
+          enumerable: false,
+          get: () => __blockedSendBeacon,
+          set() {
+            __deny('navigator.sendBeacon', 'cannot overwrite sandboxed navigator.sendBeacon');
+          },
+        });
       } catch {
-        // ignore non-configurable host navigator
+        // ignore non-configurable host navigator property
+      }
+    }
+
+    const __blockedNavApis = ${JSON.stringify(BLOCKED_WORKER_NAVIGATOR_APIS)};
+    for (const __navProp of __blockedNavApis) {
+      for (const __target of __navTargets) {
+        try {
+          Object.defineProperty(__target, __navProp, {
+            configurable: false,
+            enumerable: false,
+            get() {
+              __deny(\`navigator.\${__navProp}\`, 'storage/locks/device Web API is blocked inside isolated plugin Worker');
+            },
+            set() {
+              __deny(\`navigator.\${__navProp}\`, \`cannot overwrite sandboxed navigator.\${__navProp}\`);
+            },
+          });
+        } catch {
+          // ignore non-configurable host navigator property
+        }
       }
     }
   }
@@ -275,8 +341,10 @@ export function createStudioWorkerHardeningPrelude(options: PluginWorkerBootstra
 
 /**
  * Generates the dedicated module Web Worker bootstrap script wrapping an untrusted plugin ESM source.
- * Captures `postMessage` / `addEventListener` BEFORE locking down `globalThis`, then evaluates the
- * plugin inside a Blob module imported strictly inside the Worker realm (never the main window).
+ * Captures `postMessage` / `addEventListener` BEFORE locking down `globalThis`, then locks all
+ * global messaging hooks (`postMessage`, `addEventListener`, `removeEventListener`, `dispatchEvent`,
+ * `onmessage`, `onmessageerror`) and evaluates the plugin inside a Blob module strictly inside the
+ * Worker realm (never the main window).
  */
 export function buildPluginWorkerBootstrapScript(
   rewrittenPluginSource: string,
@@ -285,6 +353,7 @@ export function buildPluginWorkerBootstrapScript(
   const safePluginSource = rewriteBareSdkImportsForWorker(rewrittenPluginSource, options.pluginId);
   const hardening = createStudioWorkerHardeningPrelude(options);
   const grantedPermissions = Array.from(new Set(options.permissions));
+  const sessionToken = options.sessionToken ?? '';
 
   return `
 const __post = globalThis.postMessage.bind(globalThis);
@@ -293,6 +362,7 @@ const __URL = globalThis.URL;
 const __Blob = globalThis.Blob;
 const __granted = new Set(${JSON.stringify(grantedPermissions)});
 const __pluginId = ${JSON.stringify(options.pluginId)};
+const __sessionToken = ${JSON.stringify(sessionToken)};
 const __pluginSource = ${JSON.stringify(safePluginSource)};
 
 Object.defineProperty(globalThis, '__barocssWorkerPluginSdk', {
@@ -309,6 +379,46 @@ Object.defineProperty(globalThis, '__barocssWorkerPluginSdk', {
 });
 
 ${hardening}
+
+(() => {
+  const __denyRpc = (prop, detail) => {
+    const err = new Error(\`[PLUGIN_CAPABILITY_DENIED] Plugin "\${__pluginId}" blocked from "\${prop}": \${detail}\`);
+    err.code = 'PLUGIN_CAPABILITY_DENIED';
+    throw err;
+  };
+  const __blockedRpcGlobals = ${JSON.stringify(BLOCKED_WORKER_MESSAGING_GLOBALS)};
+  const __rpcTargets = [];
+  let __proto = globalThis;
+  while (__proto && __proto !== Object.prototype) {
+    __rpcTargets.push(__proto);
+    __proto = Object.getPrototypeOf(__proto);
+  }
+  for (const __prop of __blockedRpcGlobals) {
+    const __blockedFn = function barocssBlockedWorkerMessaging() {
+      __denyRpc(__prop, 'direct host Worker RPC channel access is blocked inside isolated plugin Worker');
+    };
+    Object.freeze(__blockedFn);
+    for (const __target of __rpcTargets) {
+      try {
+        Object.defineProperty(__target, __prop, {
+          configurable: false,
+          enumerable: false,
+          get() {
+            if (__prop === 'onmessage' || __prop === 'onmessageerror') {
+              __denyRpc(__prop, 'direct host Worker RPC channel access is blocked inside isolated plugin Worker');
+            }
+            return __blockedFn;
+          },
+          set() {
+            __denyRpc(__prop, \`cannot overwrite sandboxed Worker RPC global "\${__prop}"\`);
+          },
+        });
+      } catch {
+        // ignore non-configurable host global/prototype property
+      }
+    }
+  }
+})();
 
 let __loadedPlugin = null;
 let __loadedExports = null;
@@ -329,6 +439,7 @@ async function __boot() {
     : ops.filter((o) => o.mcp?.toolName).map((o) => String(o.mcp.toolName));
   __post({
     protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+    sessionToken: __sessionToken,
     type: 'ready',
     ok: true,
     pluginId: __pluginId,
@@ -340,10 +451,11 @@ async function __boot() {
 __listen('message', async (event) => {
   const msg = event?.data;
   if (!msg || typeof msg !== 'object' || msg.protocolVersion !== ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION}) return;
+  if (__sessionToken && msg.sessionToken !== __sessionToken) return;
   if (msg.type === 'dispose') {
     __loadedPlugin = null;
     __loadedExports = null;
-    __post({ protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION}, requestId: msg.requestId, type: 'disposed', ok: true });
+    __post({ protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION}, sessionToken: __sessionToken, requestId: msg.requestId, type: 'disposed', ok: true });
     return;
   }
   if (msg.type === 'invoke-operation') {
@@ -374,6 +486,7 @@ __listen('message', async (event) => {
       const out = typeof thunk === 'function' ? await thunk() : await thunk;
       __post({
         protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        sessionToken: __sessionToken,
         requestId: msg.requestId,
         type: 'operation-result',
         ok: true,
@@ -382,6 +495,7 @@ __listen('message', async (event) => {
     } catch (err) {
       __post({
         protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        sessionToken: __sessionToken,
         requestId: msg.requestId,
         type: 'operation-result',
         ok: false,
@@ -398,6 +512,7 @@ __listen('message', async (event) => {
       const catalogs = Array.isArray(__loadedPlugin?.profileCatalogs) ? __loadedPlugin.profileCatalogs : [];
       __post({
         protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        sessionToken: __sessionToken,
         requestId: msg.requestId,
         type: 'operation-result',
         ok: true,
@@ -406,6 +521,7 @@ __listen('message', async (event) => {
     } catch (err) {
       __post({
         protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        sessionToken: __sessionToken,
         requestId: msg.requestId,
         type: 'operation-result',
         ok: false,
@@ -427,6 +543,7 @@ __listen('message', async (event) => {
       const findings = await pack.evaluate(msg.params || {});
       __post({
         protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        sessionToken: __sessionToken,
         requestId: msg.requestId,
         type: 'operation-result',
         ok: true,
@@ -435,6 +552,7 @@ __listen('message', async (event) => {
     } catch (err) {
       __post({
         protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+        sessionToken: __sessionToken,
         requestId: msg.requestId,
         type: 'operation-result',
         ok: false,
@@ -447,6 +565,7 @@ __listen('message', async (event) => {
 __boot().catch((err) => {
   __post({
     protocolVersion: ${STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION},
+    sessionToken: __sessionToken,
     type: 'ready',
     ok: false,
     pluginId: __pluginId,
@@ -471,9 +590,11 @@ export async function spawnDedicatedPluginWorker(
     throw new Error('Dedicated Web Worker API is unavailable in this environment');
   }
   const allowedFetchOrigins = options.allowedFetchOrigins ?? extractStudioAllowedFetchOrigins(options.permissions);
+  const sessionToken = options.sessionToken ?? generateCryptoToken('sess');
   const workerSource = buildPluginWorkerBootstrapScript(rewrittenPluginSource, {
     ...options,
     allowedFetchOrigins,
+    sessionToken,
   });
   const workerBlob = new globalThis.Blob([workerSource], { type: 'text/javascript' });
   const workerUrl = globalThis.URL.createObjectURL(workerBlob);
@@ -483,6 +604,7 @@ export async function spawnDedicatedPluginWorker(
   });
 
   let seq = 0;
+  let readySettled = false;
   const pending = new Map<
     string,
     {
@@ -493,6 +615,8 @@ export async function spawnDedicatedPluginWorker(
 
   const init = await new Promise<PluginWorkerInitOutcome>((resolveInit) => {
     const timer = setTimeout(() => {
+      if (readySettled) return;
+      readySettled = true;
       worker.terminate();
       globalThis.URL.revokeObjectURL(workerUrl);
       resolveInit({
@@ -507,8 +631,16 @@ export async function spawnDedicatedPluginWorker(
 
     const onMessage = (event: MessageEvent): void => {
       const msg = event.data as Record<string, unknown> | null;
-      if (!msg || msg.protocolVersion !== STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION) return;
+      if (
+        !msg ||
+        msg.protocolVersion !== STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION ||
+        msg.sessionToken !== sessionToken
+      ) {
+        return;
+      }
       if (msg.type === 'ready') {
+        if (readySettled) return;
+        readySettled = true;
         clearTimeout(timer);
         globalThis.URL.revokeObjectURL(workerUrl);
         resolveInit({
@@ -536,6 +668,8 @@ export async function spawnDedicatedPluginWorker(
     };
 
     const onError = (event: ErrorEvent): void => {
+      if (readySettled) return;
+      readySettled = true;
       clearTimeout(timer);
       worker.terminate();
       globalThis.URL.revokeObjectURL(workerUrl);
@@ -573,7 +707,7 @@ export async function spawnDedicatedPluginWorker(
     callTimeoutMs = 5_000,
   ): Promise<{ readonly ok: boolean; readonly payload?: unknown; readonly error?: string }> =>
     new Promise((resolveCall) => {
-      const requestId = `req_${++seq}`;
+      const requestId = generateCryptoToken(`req_${++seq}`);
       const timer = setTimeout(() => {
         pending.delete(requestId);
         resolveCall({ ok: false, error: `Plugin operation "${operationKind}" timed out after ${callTimeoutMs} ms` });
@@ -581,6 +715,7 @@ export async function spawnDedicatedPluginWorker(
       pending.set(requestId, { resolve: resolveCall, timer });
       worker.postMessage({
         protocolVersion: STUDIO_PLUGIN_WORKER_PROTOCOL_VERSION,
+        sessionToken,
         requestId,
         type: 'invoke-operation',
         operationKind,
