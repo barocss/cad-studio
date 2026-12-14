@@ -1,16 +1,20 @@
 /**
- * Modeless On-Plane Ephemeral Sketch (#186 Wave 4 S3):
+ * Modeless On-Plane Ephemeral Sketch (#186 Wave 4 S3, #198):
  *
- * Lets users press R / C / L or click "Quick Draw on Face" on any selected planar 3D face
+ * Lets users press R / C / L / A / Q or click "Quick Draw on Face" on any selected planar 3D face
  * to arm a sketch plane directly in 3D perspective (with optional `N` normal-to-plane snap),
- * and immediately turn any completed closed shape into an atomic Extrude Join / Cut or Revolve
- * in ONE single `StudioDoc` commit (1-step `⌘Z` Undo reverts both sketch and solid).
+ * draw rectangles, circles, free polylines, 3-point arcs, or center arcs with automatic closed
+ * region detection + highlight, promote seamlessly to the full 2D precision sketch editor
+ * preserving the exact same sketch, or turn any closed region into an atomic Extrude Join / Cut
+ * or Revolve in ONE single `StudioDoc` commit (1-step `⌘Z` Undo reverts both sketch and solid).
  */
 import { commands, type Ctx } from '@barocss/cad-model/app';
 import { withNode, type ModelNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import {
+  detectSketchRegions,
   isDefaultPlane,
+  shapeOutline,
   withIds,
   type SketchShape,
   type SketchState,
@@ -18,13 +22,34 @@ import {
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { prepareSketchLaunch } from './sketchLaunch';
 import { getSketchShapes } from './sketch2dTransform';
-import { resolveSmartAutoRegionProfile } from './sketchUxV2';
+import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
 
-export type QuickDrawTool = 'rectangle' | 'circle' | 'polygon';
+export type QuickDrawTool = 'rectangle' | 'circle' | 'polygon' | 'arc' | 'carc';
+
+export const QUICK_DRAW_TOOLS: readonly QuickDrawTool[] = Object.freeze([
+  'rectangle',
+  'circle',
+  'polygon',
+  'arc',
+  'carc',
+]);
 
 export type QuickDrawSolidAction =
   | { readonly kind: 'extrude'; readonly op: 'join' | 'cut' | 'new'; readonly height: number }
   | { readonly kind: 'revolve'; readonly op: 'join' | 'cut' | 'new'; readonly angleDeg: number };
+
+export interface QuickDrawRegionInfo {
+  readonly id: string;
+  readonly areaMm2: number;
+  readonly centroid: readonly [number, number];
+}
+
+export interface QuickDrawRegionSummary {
+  readonly hasClosedProfile: boolean;
+  readonly regionCount: number;
+  readonly totalAreaMm2: number;
+  readonly regions: readonly QuickDrawRegionInfo[];
+}
 
 export interface ModelessQuickDrawLaunchResult {
   readonly ok: true;
@@ -39,7 +64,15 @@ export function mapKeyToQuickDrawTool(code: string, key: string): QuickDrawTool 
   if (code === 'KeyR' || lower === 'r') return 'rectangle';
   if (code === 'KeyC' || lower === 'c') return 'circle';
   if (code === 'KeyL' || lower === 'l') return 'polygon';
+  if (code === 'KeyA' || lower === 'a') return 'arc';
+  if (code === 'KeyQ' || lower === 'q') return 'carc';
   return null;
+}
+
+/** Normalizes any active `SketchState['tool']` to a supported Quick Draw toolbar highlight. */
+export function resolveQuickDrawToolbarTool(tool: SketchState['tool'] | undefined): QuickDrawTool {
+  if (tool === 'circle' || tool === 'polygon' || tool === 'arc' || tool === 'carc') return tool;
+  return 'rectangle';
 }
 
 /** True when exactly one planar 3D face is selected and ready for modeless on-plane drawing. */
@@ -104,11 +137,79 @@ function isClosedNonConstructionShape(shape: SketchShape): boolean {
   return false;
 }
 
-/** True as soon as the ephemeral sketch contains at least one closed, extrudable 2D profile. */
-export function hasClosedQuickDrawShape(sketch: SketchState | null): boolean {
-  if (!sketch) return false;
+const EMPTY_REGION_SUMMARY: QuickDrawRegionSummary = Object.freeze({
+  hasClosedProfile: false,
+  regionCount: 0,
+  totalAreaMm2: 0,
+  regions: Object.freeze([]),
+});
+
+/**
+ * Detects enclosed planar regions in a Modeless Quick Draw sketch, supporting:
+ * - Closed rectangles, circles, slots, polygons, and 2-vertex curved loops (half-moons)
+ * - Open line + arc + polyline segments whose endpoints close a loop (`detectSketchRegions`)
+ */
+export function analyzeQuickDrawRegions(sketch: SketchState | null): QuickDrawRegionSummary {
+  if (!sketch) return EMPTY_REGION_SUMMARY;
   const shapes = getSketchShapes(sketch);
-  return shapes.some(isClosedNonConstructionShape);
+  if (shapes.length === 0) return EMPTY_REGION_SUMMARY;
+  const eligible = shapes.filter(
+    s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve',
+  );
+  if (eligible.length === 0) return EMPTY_REGION_SUMMARY;
+
+  const detected = detectSketchRegions(eligible);
+  if (detected.length > 0) {
+    const regions: QuickDrawRegionInfo[] = detected
+      .map(r => ({
+        id: r.id,
+        areaMm2: Math.round(r.area * 10) / 10,
+        centroid: [r.centroid[0], r.centroid[1]] as const,
+      }))
+      .sort((a, b) => b.areaMm2 - a.areaMm2);
+    const totalAreaMm2 = Math.round(regions.reduce((sum, r) => sum + r.areaMm2, 0) * 10) / 10;
+    return {
+      hasClosedProfile: true,
+      regionCount: regions.length,
+      totalAreaMm2,
+      regions,
+    };
+  }
+
+  if (eligible.some(isClosedNonConstructionShape)) {
+    return {
+      hasClosedProfile: true,
+      regionCount: eligible.filter(isClosedNonConstructionShape).length,
+      totalAreaMm2: 0,
+      regions: EMPTY_REGION_SUMMARY.regions,
+    };
+  }
+  return EMPTY_REGION_SUMMARY;
+}
+
+/** True as soon as the ephemeral sketch contains at least one closed, extrudable 2D profile or detected region. */
+export function hasClosedQuickDrawShape(sketch: SketchState | null): boolean {
+  return analyzeQuickDrawRegions(sketch).hasClosedProfile;
+}
+
+/**
+ * Promotes an active Modeless Quick Draw sketch into the full 2D precision sketch editor,
+ * preserving every drawn shape (`done` + active `shape`), plane, parent `base`, `selectedRegionIds`,
+ * and `activeOutlineIndex` with zero geometry loss (#198).
+ */
+export function promoteQuickDrawToFullSketch(sketch: SketchState): {
+  readonly sketch: SketchState;
+  readonly shapeCount: number;
+} {
+  const shapes = getSketchShapes(sketch);
+  return {
+    sketch: {
+      ...sketch,
+      ...(sketch.done ? { done: [...sketch.done] } : {}),
+      ...(sketch.selectedRegionIds ? { selectedRegionIds: [...sketch.selectedRegionIds] } : {}),
+    },
+    shapeCount: shapes.length,
+  };
 }
 
 function sketchShapeBounds2D(shapes: readonly SketchShape[]): { minX: number; maxX: number; minY: number; maxY: number } | null {
@@ -129,8 +230,13 @@ function sketchShapeBounds2D(shapes: readonly SketchShape[]): { minX: number; ma
       const cx = Number(s.c[0]), cy = Number(s.c[1]), r = Math.abs(Number(s.r));
       visit(cx - r, cy - r);
       visit(cx + r, cy + r);
-    } else if (s.kind === 'polygon') {
-      for (const pt of s.points) visit(Number(pt[0]), Number(pt[1]));
+    } else {
+      const outline = shapeOutline(s);
+      if (outline.length > 0) {
+        for (const pt of outline) visit(Number(pt[0]), Number(pt[1]));
+      } else if (s.kind === 'polygon') {
+        for (const pt of s.points) visit(Number(pt[0]), Number(pt[1]));
+      }
     }
   }
   return Number.isFinite(minX) ? { minX, maxX, minY, maxY } : null;
@@ -148,12 +254,18 @@ export function buildAtomicQuickDrawSolidDoc(
 ): { readonly ok: true; readonly doc: StudioDoc; readonly sketchIndex: number }
  | { readonly ok: false; readonly error: string } {
   const rawShapes = getSketchShapes(sketch);
-  if (!rawShapes.some(isClosedNonConstructionShape)) {
-    return { ok: false, error: 'Draw a closed shape (rectangle, circle, or closed polygon) first.' };
+  const summary = analyzeQuickDrawRegions(sketch);
+  if (!summary.hasClosedProfile) {
+    return { ok: false, error: 'Draw a closed shape or enclosed polyline/arc loop first.' };
   }
   const shapes = withIds(rawShapes);
+  const reconciledRegionIds = reconcileSelectedRegionIds(
+    rawShapes,
+    shapes,
+    sketch.selectedRegionIds,
+  );
   const smart = resolveSmartAutoRegionProfile(shapes, doc.parameters, {
-    selectedRegionIds: sketch.selectedRegionIds,
+    selectedRegionIds: reconciledRegionIds,
   });
   if (!smart.ok) {
     return { ok: false, error: smart.error ?? 'Could not resolve closed profile from sketch.' };

@@ -225,11 +225,12 @@ import {
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { featureLabel } from '@barocss/cad-model/doc';
 import {
+  analyzeQuickDrawRegions,
   buildAtomicQuickDrawSolidDoc,
   canQuickDrawOnSelection,
-  hasClosedQuickDrawShape,
   launchModelessQuickDraw,
   mapKeyToQuickDrawTool,
+  promoteQuickDrawToFullSketch,
   type QuickDrawSolidAction,
   type QuickDrawTool,
 } from '../../sketch/modelessQuickDraw';
@@ -1504,10 +1505,11 @@ export function useStudioSessionController() {
       setPreviewBodies(null);
     }
   }, [sketch, quickDrawSession]);
-  const quickDrawHasClosedProfile = useMemo(
-    () => (quickDrawSession && sketch ? hasClosedQuickDrawShape(sketch) : false),
+  const quickDrawRegionSummary = useMemo(
+    () => (quickDrawSession && sketch ? analyzeQuickDrawRegions(sketch) : null),
     [quickDrawSession, sketch],
   );
+  const quickDrawHasClosedProfile = Boolean(quickDrawRegionSummary?.hasClosedProfile);
   const canStartQuickDraw = useMemo(
     () => workspace === 'Design' && !sketch && !active && !rendering && !drawing && !section && fresh && !busy && canQuickDrawOnSelection(ctx),
     [workspace, sketch, active, rendering, drawing, section, fresh, busy, ctx],
@@ -1580,6 +1582,22 @@ export function useStudioSessionController() {
       },
     });
   }, [sketchSession.sketchActions]);
+
+  const promoteQuickDrawToFull2D = useCallback(() => {
+    const activeSketch = sketchNowRef.current;
+    if (!activeSketch) return;
+    const promoted = promoteQuickDrawToFullSketch(activeSketch);
+    setSketch(promoted.sketch);
+    setQuickDrawSession(null);
+    setPreviewBodies(null);
+    lookAtSketchPlane();
+    const locale = loadStudioLocale();
+    setToast({
+      title: studioT(locale, 'quickDraw.promotedToastTitle'),
+      hint: studioT(locale, 'quickDraw.promotedToastHint', { count: String(promoted.shapeCount) }),
+      detail: '',
+    });
+  }, [lookAtSketchPlane, setPreviewBodies, setSketch, setToast]);
 
   const cancelQuickDraw = useCallback(() => {
     setSketch(null);
@@ -4752,10 +4770,13 @@ export function useStudioSessionController() {
       session: quickDrawSession,
       canStart: canStartQuickDraw,
       hasClosedProfile: quickDrawHasClosedProfile,
+      regionCount: quickDrawRegionSummary?.regionCount ?? 0,
+      totalAreaMm2: quickDrawRegionSummary?.totalAreaMm2 ?? 0,
       start: startQuickDrawOnFace,
       setHeight: (heightMm: number) => setQuickDrawSession(prev => (prev ? { ...prev, heightMm } : prev)),
       selectTool: (tool: QuickDrawTool) => selectSketchTool(tool),
       lookNormal: lookAtSketchPlane,
+      promoteToFullSketch: promoteQuickDrawToFull2D,
       commitSolid: commitQuickDrawSolid,
       launchDragHandle: launchQuickDrawDragHandle,
       cancel: cancelQuickDraw,

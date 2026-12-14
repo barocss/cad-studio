@@ -492,8 +492,11 @@ function StudioShell() {
   // via keyboard shortcut (R / O / A / L / D / T) so the newly selected tool owns pointer input immediately (#118, #366).
   const activeSketchTool = sketch?.tool ?? null;
   useEffect(() => {
-    if (activeSketchTool && activeSketchTool !== 'select' && (canvasVectorMode === 'select' || canvasVectorMode === 'scale')) {
-      setCanvasVectorMode(null);
+    if (activeSketchTool && activeSketchTool !== 'select') {
+      setInstantSizingShapeIndex(null);
+      if (canvasVectorMode === 'select' || canvasVectorMode === 'scale') {
+        setCanvasVectorMode(null);
+      }
     }
   }, [activeSketchTool, canvasVectorMode]);
 
@@ -702,6 +705,7 @@ function StudioShell() {
       bodyOpacities={bodyOpacities}
       sketch={sketch}
       sketchParameters={doc.parameters}
+      quickDrawActive={Boolean(c.quickDraw.session)}
       canvasVectorNetwork={canvasVectorNetworkProps}
       quadViewport={quadViewportProp}
       reviewPins={reviewPins}

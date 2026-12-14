@@ -1020,6 +1020,21 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onNotify?.(`Deleted ${validSelectedIndices.length} shape${validSelectedIndices.length === 1 ? '' : 's'}`);
   }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, validSelectedIndices]);
 
+  // Dismiss & blur any open instant post-draw sizing pill whenever switching away from Select tool (#201)
+  useEffect(() => {
+    if (sketch.tool !== 'select' || instantSizingIndex === null) {
+      if (instantSizeDraft !== null) {
+        setInstantSizeDraft(null);
+      }
+      if (document.activeElement === instantPrimaryRef.current) {
+        instantPrimaryRef.current?.blur();
+      }
+      if (document.activeElement === instantSecondaryRef.current) {
+        instantSecondaryRef.current?.blur();
+      }
+    }
+  }, [instantSizeDraft, instantSizingIndex, sketch.tool]);
+
   // Capture-phase shortcuts: V Select, P Pen, B Paint Bucket, ⌘C/⌘V/⌘D, Arrow Nudge, ⇧H/⇧V Flip, Delete, Esc (#103)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1032,7 +1047,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       const mod = event.metaKey || event.ctrlKey;
 
       // Instant post-draw numeric sizing (`40 Tab 24 Enter` / `32 Enter` right after Rect / Circle draw — #117)
-      if (!mod && !event.altKey && instantSizingIndex !== null && instantSizeDraft === null && /^[0-9]$/.test(event.key)) {
+      // Strictly gated to `select` tool so active drawing (`L`/`R`/`C`/`A`/`Q` precision draw #201) is never hijacked.
+      if (!mod && !event.altKey && sketch.tool === 'select' && instantSizingIndex !== null && instantSizeDraft === null && /^[0-9]$/.test(event.key)) {
         const targetShape = shapes[instantSizingIndex];
         if (targetShape && (targetShape.kind === 'rectangle' || targetShape.kind === 'circle')) {
           event.preventDefault();
