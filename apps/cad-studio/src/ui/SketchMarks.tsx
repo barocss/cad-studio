@@ -22,6 +22,7 @@ export interface MarkHandlers {
   onDimClick?(key: string, source?: SketchShape): void;
   onDimEdit?(key: string | null): void;
   onDimCommit?(key: string, value: number, source: Polygon | Extract<SketchShape, { kind: 'circle' | 'rectangle' }>, meta?: InlineSketchDimensionConfirmMeta): void;
+  onRemoveConstraint?(constraintId: string): void;
 }
 interface Args extends MarkHandlers { shape: Polygon; project: Project; outlinePath(index: number): readonly XY[]; view: { width: number; height: number }; dimensionArea?: ScreenBox; outlineLabels: readonly ScreenBox[]; referenceAnchors: ReadonlyMap<string, XY>; rail?: ScreenBox; picked: readonly SketchPick[]; inspected?: readonly SketchPick[]; hover: SketchPick | null; editDim: string | null | undefined;
   doc?: Pick<StudioDoc, 'parameters' | 'parameterExpressions' | 'drivenDimensions' | 'nodes'>;
@@ -47,7 +48,7 @@ export function drivingKeys(s: Polygon): Set<string> {
   return keys;
 }
 
-export function sketchMarks({ shape: s, project, outlinePath, view, dimensionArea, outlineLabels, referenceAnchors, rail, picked, inspected = [], hover, editDim, done = [], doc, extraParameters, extraExpressions, lengthLabelLayout, canDragLengthLabels, onDimClick, onDimEdit, onDimCommit }: Args): Marks {
+export function sketchMarks({ shape: s, project, outlinePath, view, dimensionArea, outlineLabels, referenceAnchors, rail, picked, inspected = [], hover, editDim, done = [], doc, extraParameters, extraExpressions, lengthLabelLayout, canDragLengthLabels, onDimClick, onDimEdit, onDimCommit, onRemoveConstraint }: Args): Marks {
   const n = s.points.length, P = (p: readonly number[]): XY => { const q = project(p[0], p[1]); return [q[0], q[1]]; };
   const pts = s.points.map(P), centroid: XY = [pts.reduce((a, p) => a + p[0], 0) / n, pts.reduce((a, p) => a + p[1], 0) / n];
   const svg: ReactNode[] = [], under: ReactNode[] = [], anchors = new Map(referenceAnchors);
@@ -299,55 +300,56 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
 
   // Glyphs of explicit constraints, stacked along each edge past its H/V chip.
   const stack = new Map<string, number>();
-  const glyphs: { preferred: XY; target: XY; text: string; key: string; title: string }[] = [];
-  const glyph = (preferred: XY, target: XY, text: string, key: string, title: string) =>
-    glyphs.push({ preferred, target, text, key, title });
+  const glyphs: { preferred: XY; target: XY; text: string; key: string; title: string; constraintId?: string }[] = [];
+  const glyph = (preferred: XY, target: XY, text: string, key: string, title: string, constraintId?: string) =>
+    glyphs.push({ preferred, target, text, key, title, constraintId });
   // Inside the edge, stepping along it upwards on screen: the edge's length label sits below its middle.
-  const onEdge = (i: number, text: string, key: string, title: string) => {
+  const onEdge = (i: number, text: string, key: string, title: string, constraintId?: string) => {
     const k = (stack.get('e' + i) ?? 0) + 1; stack.set('e' + i, k);
     const a = pts[i], b = pts[(i + 1) % n], u0 = unit(a, b), u: XY = u0[1] > 0 || (u0[1] === 0 && u0[0] < 0) ? [-u0[0], -u0[1]] : u0, o = outward(a, b), m = mid(i);
-    glyph(add(add(m, u, 22 * k), o, -20), m, text, key, title);
+    glyph(add(add(m, u, 22 * k), o, -20), m, text, key, title, constraintId);
   };
-  const onPoint = (i: number, text: string, key: string, title: string) => {
+  const onPoint = (i: number, text: string, key: string, title: string, constraintId?: string) => {
     const k = (stack.get('p' + i) ?? 0); stack.set('p' + i, k + 1);
-    const q = pts[i]; glyph([q[0] - 16 - 20 * k, q[1] + 16], q, text, key, title);
+    const q = pts[i]; glyph([q[0] - 16 - 20 * k, q[1] + 16], q, text, key, title, constraintId);
   };
-  const onCircle = (j: number, text: string, key: string, title: string) => {
+  const onCircle = (j: number, text: string, key: string, title: string, constraintId?: string) => {
     const c = s.circles?.[j]; if (!c) return;
     const k = (stack.get('c' + j) ?? 0); stack.set('c' + j, k + 1);
-    const q = P(c.c); glyph([q[0] - 16 - 20 * k, q[1] - 16], q, text, key, title);
+    const q = P(c.c); glyph([q[0] - 16 - 20 * k, q[1] - 16], q, text, key, title, constraintId);
   };
   (s.rules ?? []).forEach((r, k) => {
+    const ruleId = `rule:${k}`;
     if (r.kind === 'parallel' || r.kind === 'perpendicular' || r.kind === 'equal') {
       const sym = r.kind === 'parallel' ? '∥' : r.kind === 'perpendicular' ? '⊥' : '=';
       const edgeName = (index: number) => `${s.bulges?.[index] ? 'arc' : 'edge'} ${index + 1}`;
       const title = r.kind === 'perpendicular' && r.at === 'shared-endpoint'
         ? `Perpendicular at the shared endpoint of ${edgeName(r.a)} and ${edgeName(r.b)}`
         : `${r.kind[0].toUpperCase() + r.kind.slice(1)} edges ${r.a + 1} and ${r.b + 1}`;
-      onEdge(r.a, sym, `ga${k}`, title); onEdge(r.b, sym, `gb${k}`, title);
-    } else if (r.kind === 'fix') onPoint(r.point, '⚓', `gf${k}`, `Point ${r.point + 1} fixed`);
-    else if (r.kind === 'coincident') onPoint(r.point, '◎', `gc${k}`, `Point ${r.point + 1} on the centre of arc ${r.arc + 1}`);
+      onEdge(r.a, sym, `ga${k}`, title, ruleId); onEdge(r.b, sym, `gb${k}`, title, ruleId);
+    } else if (r.kind === 'fix') onPoint(r.point, '⚓', `gf${k}`, `Point ${r.point + 1} fixed`, ruleId);
+    else if (r.kind === 'coincident') onPoint(r.point, '◎', `gc${k}`, `Point ${r.point + 1} on the centre of arc ${r.arc + 1}`, ruleId);
     else if (r.kind === 'symmetric') {
       const title = `Points ${r.a + 1} and ${r.b + 1} symmetric about edge ${r.line + 1}`;
-      onPoint(r.a, '⟷', `gsa${k}`, title); onPoint(r.b, '⟷', `gsb${k}`, title); onEdge(r.line, '⟷', `gsl${k}`, title);
+      onPoint(r.a, '⟷', `gsa${k}`, title, ruleId); onPoint(r.b, '⟷', `gsb${k}`, title, ruleId); onEdge(r.line, '⟷', `gsl${k}`, title, ruleId);
     } else if (r.kind === 'csym') {
       const title = `Circles ${r.a + 1} and ${r.b + 1} symmetric about edge ${r.line + 1}`;
-      onCircle(r.a, '⟷', `gcsa${k}`, title); onCircle(r.b, '⟷', `gcsb${k}`, title); onEdge(r.line, '⟷', `gcsl${k}`, title);
+      onCircle(r.a, '⟷', `gcsa${k}`, title, ruleId); onCircle(r.b, '⟷', `gcsb${k}`, title, ruleId); onEdge(r.line, '⟷', `gcsl${k}`, title, ruleId);
     } else if (r.kind === 'cconc') {
       const title = `Concentric circles ${r.a + 1} and ${r.b + 1}`;
-      onCircle(r.a, '◎', `gcc${k}`, title);
+      onCircle(r.a, '◎', `gcc${k}`, title, ruleId);
     } else if (r.kind === 'carcconc') {
       const title = `Concentric arc ${r.arc + 1} and circle ${r.circle + 1}`;
-      onCircle(r.circle, '◎', `gac${k}`, title);
+      onCircle(r.circle, '◎', `gac${k}`, title, ruleId);
     } else if (r.kind === 'ctan') {
       const title = `Edge ${r.edge + 1} tangent to circle ${r.circle + 1}`;
-      onEdge(r.edge, '⌒', `gte${k}`, title); onCircle(r.circle, '⌒', `gtc${k}`, title);
+      onEdge(r.edge, '⌒', `gte${k}`, title, ruleId); onCircle(r.circle, '⌒', `gtc${k}`, title, ruleId);
     } else if (r.kind === 'actan') {
       const title = `Arc ${r.arc + 1} tangent to circle ${r.circle + 1}`;
-      onEdge(r.arc, '⌒', `gate${k}`, title); onCircle(r.circle, '⌒', `gatc${k}`, title);
+      onEdge(r.arc, '⌒', `gate${k}`, title, ruleId); onCircle(r.circle, '⌒', `gatc${k}`, title, ruleId);
     } else if (r.kind === 'cctan') {
       const title = `Circles ${r.a + 1} and ${r.b + 1} tangent`;
-      onCircle(r.a, '⌒', `gcta${k}`, title); onCircle(r.b, '⌒', `gctb${k}`, title);
+      onCircle(r.a, '⌒', `gcta${k}`, title, ruleId); onCircle(r.b, '⌒', `gctb${k}`, title, ruleId);
     }
   });
 
@@ -355,12 +357,24 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   const layout = placeConstraintMarksDetailed(glyphs.map(mark => mark.preferred), dimensionBoxes, view);
   const placements = layout.positions;
   const { width, height } = constraintMarkSize;
-  glyphs.forEach(({ preferred, target, text, key, title }, i) => {
+  glyphs.forEach(({ preferred, target, text, key, title, constraintId }, i) => {
     const [x, y] = placements[i];
     if (placements[i] !== preferred) under.push(<line key={key + '-leader'} x1={target[0]} y1={target[1]} x2={x} y2={y} className="cons-leader" />);
-    svg.push(<g key={key} className="cons-glyph"><title>{title}</title>
-      <rect x={x - width / 2} y={y - height / 2} width={width} height={height} rx={3} className="cons-chip" />
-      <text x={x} y={y + 4} textAnchor="middle" className="cons-text">{text}</text></g>);
+    const clickable = Boolean(constraintId && onRemoveConstraint);
+    svg.push(
+      <g
+        key={key}
+        className="cons-glyph"
+        data-constraint-glyph-id={constraintId}
+        style={clickable ? { cursor: 'pointer', pointerEvents: 'all' } : undefined}
+        onPointerDown={clickable ? e => { e.stopPropagation(); } : undefined}
+        onClick={clickable ? e => { e.stopPropagation(); onRemoveConstraint?.(constraintId!); } : undefined}
+      >
+        <title>{clickable ? `${title} · Click to delete` : title}</title>
+        <rect x={x - width / 2} y={y - height / 2} width={width} height={height} rx={3} className="cons-chip" />
+        <text x={x} y={y + 4} textAnchor="middle" className="cons-text">{text}</text>
+      </g>,
+    );
   });
 
   // The inline editor, over the dimension being edited.
