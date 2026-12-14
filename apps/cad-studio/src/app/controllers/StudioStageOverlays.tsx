@@ -6,6 +6,8 @@ import type { HiddenCursorHit } from '../../viewport/hiddenUnderCursor';
 import { refOf, selectedBodies } from '@barocss/cad-model/app/commands';
 import { defaultDrawing } from '@barocss/cad-model/drawing/types';
 import { featureLabel } from '@barocss/cad-model/engine/doc';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
+import type { SmartDirectHandleSpec, SmartEdgePrimaryMode, SmartFacePrimaryMode } from '../../viewport/smartDirectManipulator';
 import { onBlockRender } from '../../devRenders';
 import { ContextualActionChips } from '../../ui/ContextualActionChips';
 import { ViewportStatusBar } from '../../ui/ViewportStatusBar';
@@ -1095,116 +1097,15 @@ export function StudioStageOverlays({
           shortcutsDisabled={help || palette || spatialPinPrompt.open || !!active || !!sketch || rendering || drawing}
         />
       )}
-      {!rendering && !drawing && !active && !sketch && smartDirectSpecs.length > 0 && (() => {
-        const hasEdgeBisector = smartDirectSpecs.some(s => s.kind === 'edge-fillet' || s.kind === 'edge-chamfer');
-        const hasEdgeSlide = smartDirectSpecs.some(s => s.kind === 'edge-slide-face');
-        const primary = smartDirectSpecs[0];
-        return (
-          <div
-            className="smart-direct-pill pointer-events-auto z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
-            data-smart-direct-pill
-            data-smart-direct-kind={primary.kind}
-            role="toolbar"
-            aria-label="Smart Direct Manipulation"
-          >
-            {hasEdgeBisector ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">Smart Edge</span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Edge drag mode">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={smartEdgeMode === 'fillet' ? 'secondary' : 'ghost'}
-                    className="h-5 rounded-full px-2 text-[10px]"
-                    data-smart-edge-mode="fillet"
-                    aria-pressed={smartEdgeMode === 'fillet'}
-                    onClick={() => setSmartEdgeMode('fillet')}
-                  >
-                    Fillet
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={smartEdgeMode === 'chamfer' ? 'secondary' : 'ghost'}
-                    className="h-5 rounded-full px-2 text-[10px]"
-                    data-smart-edge-mode="chamfer"
-                    aria-pressed={smartEdgeMode === 'chamfer'}
-                    onClick={() => setSmartEdgeMode('chamfer')}
-                  >
-                    Chamfer
-                  </Button>
-                </span>
-                <span className="text-[var(--muted)]">
-                  Drag green arrow{hasEdgeSlide ? ' · Purple: slide face' : ''}
-                </span>
-              </>
-            ) : primary.kind === 'cylinder-resize' ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">Resize Ø</span>
-                <span className="text-[var(--muted)]">{primary.hint}</span>
-              </>
-            ) : primary.kind === 'fillet-radius' ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
-                <span className="text-[var(--muted)]">{primary.hint}</span>
-              </>
-            ) : primary.kind === 'revolve-angle' ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
-                <span className="text-[var(--muted)]">{primary.hint}</span>
-              </>
-            ) : primary.kind === 'sweep-resize' ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
-                <span className="text-[var(--muted)]">{primary.hint}</span>
-              </>
-            ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">Smart Face</span>
-                <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Face drag mode">
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={smartFaceMode === 'extrude' ? 'secondary' : 'ghost'}
-                    className="h-5 rounded-full px-2 text-[10px]"
-                    data-smart-face-mode="extrude"
-                    aria-pressed={smartFaceMode === 'extrude'}
-                    onClick={() => setSmartFaceMode('extrude')}
-                  >
-                    Extrude
-                  </Button>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant={smartFaceMode === 'offset' ? 'secondary' : 'ghost'}
-                    className="h-5 rounded-full px-2 text-[10px]"
-                    data-smart-face-mode="offset"
-                    aria-pressed={smartFaceMode === 'offset'}
-                    onClick={() => setSmartFaceMode('offset')}
-                  >
-                    Offset
-                  </Button>
-                </span>
-                <span className="text-[var(--muted)]">
-                  {smartFaceMode === 'extrude'
-                    ? 'Drag outward: Join · inward: Cut'
-                    : 'Drag to offset face · Shift: Extrude'}
-                </span>
-              </>
-            ) : primary.kind === 'face-extrude' ? (
-              <>
-                <span className="font-semibold text-[var(--fg)]">Extrude / Cut</span>
-                <span className="text-[var(--muted)]">Drag outward to join · Drag inward to cut</span>
-              </>
-            ) : (
-              <>
-                <span className="font-semibold text-[var(--fg)]">Offset Face</span>
-                <span className="text-[var(--muted)]">Drag arrow to offset face</span>
-              </>
-            )}
-          </div>
-        );
-      })()}
+      {!rendering && !drawing && !active && !sketch && smartDirectSpecs.length > 0 && (
+        <SmartDirectBanner
+          specs={smartDirectSpecs}
+          smartEdgeMode={smartEdgeMode}
+          setSmartEdgeMode={setSmartEdgeMode}
+          smartFaceMode={smartFaceMode}
+          setSmartFaceMode={setSmartFaceMode}
+        />
+      )}
       {!rendering && !drawing && !active && !sketch && (spatialPinPrompt.open || spatialPinPrompt.pins.length > 0) && (
         <Suspense fallback={null}>
           <SpatialPinPrompt
@@ -1641,5 +1542,122 @@ export function StudioStageOverlays({
         {cascade ? <Suspense fallback={null}><DeleteDependentsDialog request={cascade} doc={doc} onHoverNode={handleDependencyHover} onCancel={() => setCascade(null)} onDelete={deleteCascade} /></Suspense> : null}
       </StudioNoticeStack>
     </>
+  );
+}
+
+export interface SmartDirectBannerProps {
+  readonly specs: readonly SmartDirectHandleSpec[];
+  readonly smartEdgeMode: SmartEdgePrimaryMode;
+  readonly setSmartEdgeMode: (mode: SmartEdgePrimaryMode) => void;
+  readonly smartFaceMode: SmartFacePrimaryMode;
+  readonly setSmartFaceMode: (mode: SmartFacePrimaryMode) => void;
+}
+
+export function SmartDirectBanner({
+  specs,
+  smartEdgeMode,
+  setSmartEdgeMode,
+  smartFaceMode,
+  setSmartFaceMode,
+}: SmartDirectBannerProps) {
+  const t = useStudioT();
+  const primary = specs[0];
+  if (!primary) return null;
+  const hasEdgeBisector = specs.some(s => s.kind === 'edge-fillet' || s.kind === 'edge-chamfer');
+  const hasEdgeSlide = specs.some(s => s.kind === 'edge-slide-face');
+  return (
+    <div
+      className="smart-direct-pill pointer-events-auto z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
+      data-smart-direct-pill
+      data-smart-direct-kind={primary.kind}
+      role="toolbar"
+      aria-label="Smart Direct Manipulation"
+    >
+      {hasEdgeBisector ? (
+        <>
+          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.smartEdge')}</span>
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Edge drag mode">
+            <Button
+              type="button"
+              size="xs"
+              variant={smartEdgeMode === 'fillet' ? 'secondary' : 'ghost'}
+              className="h-5 rounded-full px-2 text-[10px]"
+              data-smart-edge-mode="fillet"
+              aria-pressed={smartEdgeMode === 'fillet'}
+              onClick={() => setSmartEdgeMode('fillet')}
+            >
+              {t('smartDirect.banner.fillet')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={smartEdgeMode === 'chamfer' ? 'secondary' : 'ghost'}
+              className="h-5 rounded-full px-2 text-[10px]"
+              data-smart-edge-mode="chamfer"
+              aria-pressed={smartEdgeMode === 'chamfer'}
+              onClick={() => setSmartEdgeMode('chamfer')}
+            >
+              {t('smartDirect.banner.chamfer')}
+            </Button>
+          </span>
+          <span className="text-[var(--muted)]">
+            {hasEdgeSlide ? t('smartDirect.banner.dragGreenArrowWithSlide') : t('smartDirect.banner.dragGreenArrow')}
+          </span>
+        </>
+      ) : primary.kind === 'cylinder-resize' ? (
+        <>
+          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.resizeDiameter')}</span>
+          <span className="text-[var(--muted)]">{primary.hint}</span>
+        </>
+      ) : primary.kind === 'fillet-radius' || primary.kind === 'revolve-angle' || primary.kind === 'sweep-resize' ? (
+        <>
+          <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
+          <span className="text-[var(--muted)]">{primary.hint}</span>
+        </>
+      ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
+        <>
+          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.smartFace')}</span>
+          <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Face drag mode">
+            <Button
+              type="button"
+              size="xs"
+              variant={smartFaceMode === 'extrude' ? 'secondary' : 'ghost'}
+              className="h-5 rounded-full px-2 text-[10px]"
+              data-smart-face-mode="extrude"
+              aria-pressed={smartFaceMode === 'extrude'}
+              onClick={() => setSmartFaceMode('extrude')}
+            >
+              {t('smartDirect.banner.extrude')}
+            </Button>
+            <Button
+              type="button"
+              size="xs"
+              variant={smartFaceMode === 'offset' ? 'secondary' : 'ghost'}
+              className="h-5 rounded-full px-2 text-[10px]"
+              data-smart-face-mode="offset"
+              aria-pressed={smartFaceMode === 'offset'}
+              onClick={() => setSmartFaceMode('offset')}
+            >
+              {t('smartDirect.banner.offset')}
+            </Button>
+          </span>
+          <span className="text-[var(--muted)]">
+            {smartFaceMode === 'extrude'
+              ? t('smartDirect.banner.faceExtrudeHint')
+              : t('smartDirect.banner.faceOffsetHint')}
+          </span>
+        </>
+      ) : primary.kind === 'face-extrude' ? (
+        <>
+          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.extrudeCutTitle')}</span>
+          <span className="text-[var(--muted)]">{t('smartDirect.banner.extrudeCutHint')}</span>
+        </>
+      ) : (
+        <>
+          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.offsetFaceTitle')}</span>
+          <span className="text-[var(--muted)]">{t('smartDirect.banner.offsetFaceHint')}</span>
+        </>
+      )}
+    </div>
   );
 }

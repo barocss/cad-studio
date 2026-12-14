@@ -5,9 +5,10 @@ import { resolve } from 'node:path';
 import { commands, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import type { Active } from '../src/app/commandState';
 import {
+  resolveActiveProfilePick,
   retargetActiveProfileSelection,
   shouldKeepProfilesVisibleForActiveCommand,
 } from '../src/app/commandFirstProfile';
@@ -41,16 +42,31 @@ function makeTwoBodyCtx(): Ctx {
 }
 
 test('Overhaul #5: profile-based commands keep 2D sketch profiles visible & live-retarget on click', () => {
-  for (const id of ['extrude', 'thin-extrude', 'surface-extrude', 'revolve', 'loft', 'sweep', 'pipe']) {
+  for (const id of [
+    'extrude',
+    'thin-extrude',
+    'surface-extrude',
+    'revolve',
+    'surface-revolve',
+    'loft',
+    'surface-loft',
+    'sweep',
+    'sweep-curve',
+    'surface-sweep',
+    'pipe',
+  ]) {
     assert.equal(shouldKeepProfilesVisibleForActiveCommand(id), true, `${id} must keep profiles visible`);
   }
   for (const id of ['fillet', 'chamfer', 'shell', 'difference', 'union', null, undefined]) {
     assert.equal(shouldKeepProfilesVisibleForActiveCommand(id), false, `${String(id)} should not keep profiles visible`);
   }
 
-  // Verify App.tsx wires shouldKeepProfilesVisibleForActiveCommand instead of hiding profiles unconditionally
+  // Verify App.tsx wires shouldKeepProfilesVisibleForActiveCommand and useViewportPicking guards rejected picks (#335)
   const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
   assert.match(appSrc, /shouldKeepProfilesVisibleForActiveCommand\(active\.cmd\.id\)/);
+  const pickingSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/useViewportPicking.ts'), 'utf8');
+  assert.match(pickingSrc, /resolveActiveProfilePick\(activeNow, computeNext\)/);
+  assert.match(pickingSrc, /if \(resolution\.kind === 'reject'\) return;/);
 
   // Build doc with 2 finished sketches and retarget an active Extrude HUD from sketch 0 to sketch 1
   let doc = emptyDoc();
@@ -73,6 +89,64 @@ test('Overhaul #5: profile-based commands keep 2D sketch profiles visible & live
   assert.deepEqual(retargeted.ctx.selection.sketches, [1]);
   assert.equal(retargeted.values.h, 42, 'user-edited extrusion height must be preserved across profile swap');
   assert.equal(retargeted.preview, 'busy');
+
+  // #335 Fix 1: sweep-curve keeps profiles visible and retargets cleanly when a valid path+profile exist
+  const baseSweepCmd = commands.find(c => c.id === 'sweep-curve')!;
+  assert.ok(baseSweepCmd, 'sweep-curve command must exist');
+  const sweepCmd = {
+    ...baseSweepCmd,
+    available: (c: Ctx) => (c.selection.sketches?.length === 1 && (c.direct?.length ?? 0) === 1
+      ? { ok: true as const }
+      : { ok: false as const, reason: 'Pick one closed profile and one path.' }),
+    defaults: () => ({}),
+  };
+  const sweepBaseDoc = withNode(
+    withNode(emptyDoc(), { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 5, plane: xyPlane(0) }),
+    { kind: 'sketch', profile: 'circle', center: [30, 0], radius: 6, plane: xyPlane(0) },
+  );
+  const sweepEv = evaluateDoc(sweepBaseDoc, 0);
+  assert.ok(sweepEv.ok);
+  const sweepCtx: Ctx = { doc: sweepBaseDoc, bodies: sweepEv.bodies, selection: { ...EMPTY_SEL, sketches: [0] }, direct: ['path-1'] };
+  const sweepActive: Active = {
+    cmd: sweepCmd,
+    ctx: sweepCtx,
+    values: {},
+    preview: 'ok',
+  };
+  const sweepRetarget = resolveActiveProfilePick(sweepActive, () => ({ ...EMPTY_SEL, sketches: [1] }));
+  assert.equal(sweepRetarget.kind, 'retarget', 'sweep-curve must retarget to another closed profile + path');
+  if (sweepRetarget.kind === 'retarget') {
+    assert.deepEqual(sweepRetarget.selection.sketches, [1]);
+    assert.deepEqual(sweepRetarget.active.ctx.selection.sketches, [1]);
+  }
+  const sweepReject = resolveActiveProfilePick(sweepActive, () => ({ ...EMPTY_SEL, sketches: [0, 1] }));
+  assert.equal(sweepReject.kind, 'reject', 'sweep-curve must reject multi-profile pick without diverging selection');
+
+  // #335 Fix 2: incompatible pick while a profile-visible command (e.g. Loft) is active MUST return 'reject'
+  // instead of falling through to mutate viewport selection out of sync with active.ctx.selection
+  const loftDoc = withNode(
+    withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20], plane: xyPlane(0) }),
+    { kind: 'sketch', profile: 'circle', center: [10, 10], radius: 8, plane: xyPlane(25) },
+  );
+  const loftEv = evaluateDoc(loftDoc, 0);
+  assert.ok(loftEv.ok);
+  const loftCmd = commands.find(c => c.id === 'loft')!;
+  const loftCtx: Ctx = { doc: loftDoc, bodies: loftEv.bodies, selection: { ...EMPTY_SEL, sketches: [0, 1] } };
+  assert.equal(loftCmd.available(loftCtx).ok, true);
+  const loftActive: Active = {
+    cmd: loftCmd,
+    ctx: loftCtx,
+    values: { ...(loftCmd.defaults?.(loftCtx) ?? {}) },
+    preview: 'ok',
+  };
+  // Clicking a single profile (non-additive) leaves only 1 sketch -> loft.available fails -> must reject cleanly
+  const loftReject = resolveActiveProfilePick(loftActive, () => ({ ...EMPTY_SEL, sketches: [0] }));
+  assert.equal(loftReject.kind, 'reject', 'incompatible single-profile pick while Loft is active must reject instead of diverging selection');
+  assert.deepEqual(loftActive.ctx.selection.sketches, [0, 1], 'active Loft selection must remain untouched');
+
+  // With no active command, profile click resolves to normal selection
+  const normalPick = resolveActiveProfilePick(null, () => ({ ...EMPTY_SEL, sketches: [1] }));
+  assert.equal(normalPick.kind, 'select');
 });
 
 test('Overhaul #5: Combine HUD supports Command-First launch, operation switching, viewport pick & Target/Tool swap', () => {

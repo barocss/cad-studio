@@ -558,9 +558,9 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       state={chat.open ? 'on' : 'idle'}
       aria-label="AI Copilot"
       aria-pressed={chat.open}
-      data-tip="AI Copilot"
+      data-tip={t('topbar.aiCopilotTip')}
       data-tip-key="⌘L"
-      data-tip-desc="Open or close the split AI Copilot pane"
+      data-tip-desc={t('topbar.aiCopilotTipDesc')}
       onClick={chat.toggle}
     >
       <Icon name="chat" small />
