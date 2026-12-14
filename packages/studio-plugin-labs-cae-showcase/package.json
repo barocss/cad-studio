@@ -24,13 +24,13 @@
     }
   },
   "dependencies": {
-    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-cad-0.5.17.tgz",
-    "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-cad-cae-0.5.17.tgz",
-    "@barocss/cad-frames": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-cad-frames-0.5.17.tgz",
-    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-cad-interop-0.5.17.tgz",
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-cad-model-0.5.17.tgz",
-    "@barocss/cad-parts": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-cad-parts-0.5.17.tgz",
-    "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.5.17/barocss-gpu-0.5.17.tgz",
+    "@barocss/cad": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-cad-0.5.18.tgz",
+    "@barocss/cad-cae": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-cad-cae-0.5.18.tgz",
+    "@barocss/cad-frames": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-cad-frames-0.5.18.tgz",
+    "@barocss/cad-interop": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-cad-interop-0.5.18.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-cad-model-0.5.18.tgz",
+    "@barocss/cad-parts": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-cad-parts-0.5.18.tgz",
+    "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.5.18/barocss-gpu-0.5.18.tgz",
     "@barocss/studio-ui": "workspace:*"
   },
   "peerDependencies": {
