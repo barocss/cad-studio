@@ -2139,6 +2139,51 @@
   transform: translate(-50%, -100%);
 }
 
+/* Touch Ergonomics: >= 44x44px hit targets for 2D Sketch tool dock & constraint pills on coarse pointers / mobile (#203) */
+@media (pointer: coarse), (max-width: 768px) {
+  .studio.ia-3panel .viewport .sketch-tool-dock-wrap {
+    max-width: 100%;
+    padding-inline: 6px;
+  }
+  .studio.ia-3panel .viewport [data-sketch-tool-dock="true"] {
+    max-width: 100%;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .studio.ia-3panel .viewport [data-sketch-tool-dock="true"]::-webkit-scrollbar {
+    display: none;
+  }
+  .studio.ia-3panel .viewport [data-sketch-tool-dock="true"] button,
+  .studio.ia-3panel .viewport [data-adaptive-constraint-bar="true"] button {
+    min-width: 44px;
+    min-height: 44px;
+    flex-shrink: 0;
+  }
+  .studio.ia-3panel .viewport [data-adaptive-constraint-bar="true"] {
+    max-width: 100%;
+    overflow-x: auto;
+    flex-wrap: nowrap;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .studio.ia-3panel .viewport [data-adaptive-constraint-bar="true"]::-webkit-scrollbar {
+    display: none;
+  }
+  /* Clear taller 44px mobile touch dock + hint bar cleanly with zero overlap (#203) */
+  .studio.ia-3panel.sketching-ui3 .corner-right {
+    bottom: 108px;
+  }
+  .studio.ia-3panel.sketching-ui3 .corner-left {
+    bottom: 158px;
+  }
+  .studio.ia-3panel.sketching-ui3 .viewport .sketch-floating-constraint-pill {
+    bottom: 158px;
+  }
+}
+
 
 
 
