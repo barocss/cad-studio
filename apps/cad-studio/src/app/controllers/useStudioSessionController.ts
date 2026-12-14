@@ -3280,6 +3280,14 @@ export function useStudioSessionController() {
     editorActive: !!(sketch || cageInputActive || skel.tool || active || regions.length),
     sectionClipped: !!sectionClip, hasInstances,
   });
+  const clearAnalysisOverlayForDisplayMode = useCallback(() => {
+    setAnalysis(null);
+    setMapKind(null);
+    setMapHover(null);
+    setMouldSpread(0);
+    setSimulationOverlayEnabled(false);
+    setPreviewMode(current => (current === 'analysis' ? 'none' : current));
+  }, [setAnalysis, setMapKind, setMapHover, setMouldSpread, setPreviewMode]);
   const { displayScopeReason, effectiveDisplayMode } = viewDisplay.controls;
   const isolationSelection = snapshotInstanceIsolation(hostsOf(instanceSel), instancesPlaced);
   const isolationBodySelection = useMemo(() => {
@@ -4851,7 +4859,7 @@ export function useStudioSessionController() {
       cancel: cancelQuickDraw,
     },
     discardDirectCandidateRef, bearingEditScope, ownsEvaluatedSource, nativeVertexReady,
-    inspection, viewDisplay, effectiveDisplayMode, displayScopeReason, isolationSelection, isolationReason,
+    inspection, viewDisplay, clearAnalysisOverlayForDisplayMode, effectiveDisplayMode, displayScopeReason, isolationSelection, isolationReason,
     animatedOffsets, bodyColors, bodyMaterials, bodyLookKeys, hiddenBodies, faceColors, placeSkip,
     scalarMaps, isoclines, mouldShown, mapLegend, mapUnavailableReason, mapNote, dfmSummary, mapScope, mapHoverOwner, mapHoverStore, setMapHover,
     simulationMode, setSimulationMode, simulationOutcome, simulationOverlayEnabled, setSimulationOverlayEnabled,

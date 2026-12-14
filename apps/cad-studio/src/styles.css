@@ -963,6 +963,13 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   color: var(--text);
   box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.35);
 }
+.views .display-shading-tile:disabled,
+.views .display-matcap-tile:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  pointer-events: none;
+  filter: saturate(0.4);
+}
 .display-matcap-sphere {
   width: 28px;
   height: 28px;

@@ -1053,6 +1053,8 @@
   "viewport.snapInspectAria": "Snap and inspection tools",
   "viewport.snapInspect": "Snap & Inspect",
   "viewport.snapInspectDesc": "Grid snap, Contact Stop, Surface analysis & WebGPU maps",
+  "viewport.analysisOverlayActiveNotice": "Analysis / Mould overlay active — pick a style to switch.",
+  "viewport.exitAnalysisOverlayBtn": "Exit Analysis / Mould",
   "topbar.lookAtTip": "Align camera square to the sketch plane ({key})",
   "dock.closeAria": "Close the dock",
   "dock.openAria": "Open the dock",

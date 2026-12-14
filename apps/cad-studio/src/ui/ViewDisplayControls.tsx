@@ -118,6 +118,8 @@ export interface ViewDisplayState {
   effectiveDisplayMode: DisplayMode;
   displayScopeReason?: string;
   displayModeReason?: string;
+  onlyAnalysisOverlayBlocked?: boolean;
+  onClearAnalysisOverlay?(): void;
   displayModeNotice?: string;
   clearDisplayModeFailure(): void;
   isolatedInstances: readonly string[] | undefined;
@@ -221,8 +223,17 @@ export interface ViewDisplayControlsProps {
 export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, display, view, section: sectionState, analysis: analysisState, picking, explodeStore }: ViewDisplayControlsProps) {
   const t = useStudioT();
   const { displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason,
-    displayModeReason, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
+    displayModeReason, onlyAnalysisOverlayBlocked, onClearAnalysisOverlay, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
     isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden } = display;
+  const canAutoClearOverlay = Boolean(onlyAnalysisOverlayBlocked && onClearAnalysisOverlay);
+  const shadingControlsDisabled = Boolean(displayScopeReason) && !canAutoClearOverlay;
+  const selectDisplayMode = (nextMode: DisplayMode) => {
+    if (canAutoClearOverlay) {
+      onClearAnalysisOverlay?.();
+    }
+    clearDisplayModeFailure();
+    setDisplayMode(nextMode);
+  };
   const isIsolated = !!(isolatedInstances?.length || isolatedBodyKeys?.length);
   const toggleIsolation = () => {
     if (isIsolated) {
@@ -355,13 +366,33 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
           <div className="display-popover-body" role="tabpanel" aria-label={displayTab === 'viewport' ? 'Viewport display' : 'Display preferences'}>
             {displayTab === 'viewport' ? (
               <>
+                {canAutoClearOverlay && (
+                  <div
+                    id="cad-display-mode-status"
+                    role="status"
+                    data-analysis-overlay-banner="true"
+                    className="flex items-center justify-between gap-2 rounded-md border border-primary/50 bg-primary/10 px-2 py-1.5 text-[12px] leading-snug text-foreground"
+                  >
+                    <span className="min-w-0 text-foreground/90">{t('viewport.analysisOverlayActiveNotice')}</span>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="outline"
+                      data-clear-analysis-overlay="true"
+                      className="h-6 shrink-0 border-primary/60 bg-background/80 px-2 text-[11.5px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/15"
+                      onClick={() => onClearAnalysisOverlay?.()}
+                    >
+                      {t('viewport.exitAnalysisOverlayBtn')}
+                    </Button>
+                  </div>
+                )}
                 <div className="display-section">
                   <div className="display-section-head">
                     <span className="display-section-title">Shading Style</span>
                     <label className="cad-display-control cad-display-control-compact"><span className="sr">CAD display mode</span>
-                      <NativeSelect aria-label="CAD display mode" aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={!!displayScopeReason}
-                        data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason}
-                        onChange={event => { clearDisplayModeFailure(); setDisplayMode(event.target.value as DisplayMode); }}>
+                      <NativeSelect aria-label="CAD display mode" aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
+                        data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason || canAutoClearOverlay}
+                        onChange={event => selectDisplayMode(event.target.value as DisplayMode)}>
                         {CAD_DISPLAY_MODES.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
                       </NativeSelect>
                     </label>
@@ -375,9 +406,9 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                           type="button"
                           className={`display-shading-tile${active ? ' active' : ''}`}
                           aria-pressed={active}
-                          disabled={!!displayScopeReason}
+                          disabled={shadingControlsDisabled}
                           title={tile.label}
-                          onClick={() => { clearDisplayModeFailure(); setDisplayMode(tile.value); }}
+                          onClick={() => selectDisplayMode(tile.value)}
                         >
                           <ShadingModeGlyph mode={tile.value} />
                           <span>{tile.short}</span>
@@ -400,9 +431,9 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                           type="button"
                           className={`display-matcap-tile${active ? ' active' : ''}`}
                           aria-pressed={active}
-                          disabled={!!displayScopeReason}
+                          disabled={shadingControlsDisabled}
                           title={swatch.label}
-                          onClick={() => { clearDisplayModeFailure(); setDisplayMode(swatch.value); }}
+                          onClick={() => selectDisplayMode(swatch.value)}
                         >
                           <span className={`display-matcap-sphere ${swatch.swatchClass}`} aria-hidden="true" />
                           <span>{swatch.short}</span>
@@ -411,7 +442,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                     })}
                   </div>
                   {/* (Why a mode cannot apply, said where the mode is chosen: never over the panels.) */}
-                  {displayModeNotice && <span id="cad-display-mode-status" className="cad-display-status" role="status">{displayModeNotice} Shaded with edges is active.</span>}
+                  {displayModeNotice && !canAutoClearOverlay && <span id="cad-display-mode-status" className="cad-display-status" role="status">{displayModeNotice} Shaded with edges is active.</span>}
                 </div>
                 <div className="display-section display-section-divider">
                   <div className="display-section-head">
