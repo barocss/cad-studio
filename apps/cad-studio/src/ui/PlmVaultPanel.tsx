@@ -4,7 +4,7 @@ import type {
   PlmPartRevision,
   RollupBomReport,
   WhereUsedImpactReport,
-} from '@barocss/cad';
+} from '@barocss/plugin-plm-streaming';
 import { Button } from '@/components/ui/button';
 import { Input as TextInput } from '@/components/ui/input';
 

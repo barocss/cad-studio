@@ -160,7 +160,7 @@ export const STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3: Readonly<CadPluginV3> = defineC
   apiVersion: PLUGIN_SPI_V3_VERSION,
   id: CAE_SHOWCASE_PLUGIN_PACK_ID,
   name: 'BaroCSS CAE & Multiphysics Showcase',
-  version: '0.5.14',
+  version: '0.5.15',
   channel: 'lab',
   description: '26 opt-in specialty domain, multiphysics, mechanical calculator, and GPU showcase workbenches.',
   author: 'BaroCSS',

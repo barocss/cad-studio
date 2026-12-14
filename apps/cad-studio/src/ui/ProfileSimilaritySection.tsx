@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import type { ProfileSimilarityMode } from '@barocss/cad';
+import type { ProfileSimilarityMode } from '@barocss/plugin-ai-diff';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { InspectorSection, MetricCard, MetricGrid } from '@/components/ui/inspector';

@@ -7,7 +7,8 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { dirname, join } from 'node:path';
 import { encodeStudioFile, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
-import type { EcoGateChecks, HlcTimestamp } from '@barocss/cad';
+import type { HlcTimestamp } from '@barocss/cad';
+import type { EcoGateChecks } from '@barocss/plugin-plm-streaming';
 import type { CloudShareAccess, PublishTeamPartInput, TeamLibrary, TeamLibraryPart } from '../src/storage/cloudStore';
 import { CollabRoomHub } from './collabRoomHub';
 import { OAuth21Server } from './oauth21Server';
