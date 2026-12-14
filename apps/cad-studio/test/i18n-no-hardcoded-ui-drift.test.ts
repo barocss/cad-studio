@@ -12,7 +12,15 @@ import koLocale from '../src/i18n/locales/ko.json';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import { formatSelectionContext } from '../src/app/commandPrereq';
 import { bodySelectionQuery } from '../src/app/bodySelectionQuery';
-import { emptyDoc } from '@barocss/cad-model/doc';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import { emptyDoc, starterDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { Ctx } from '@barocss/cad-model/app';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { createStudioHistoryControls } from '../src/state/studioHistoryControls';
+import { ModelTools } from '../src/ui/ModelTools';
+import { SelectionInspector } from '../src/ui/SelectionInspector';
 
 const SRC_ROOT = path.resolve(process.cwd(), 'src');
 
@@ -38,6 +46,9 @@ const DATA_TIP_GUARDED_FILES = [
   'ui/ContactStopControl.tsx',
   'ui/SketchTextSection.tsx',
   'ui/ParametersPanel.tsx',
+  'ui/ToolsTray.tsx',
+  'ui/TemplatePicker.tsx',
+  'ui/ToolButton.tsx',
 ] as const;
 
 /** Swept controllers/hooks/UI files locked to zero hardcoded English `setToast(...)`. */
@@ -312,4 +323,88 @@ test('i18n guard [6]: 100% EN/KO key parity, placeholder parity & KO runtime beh
   const queryKo = withMockLocale('ko', () => bodySelectionQuery(emptyDoc(), [], { name: '', material: { kind: 'any' } }));
   assert.equal(queryKo.reasonCode, 'empty-query');
   assert.equal(queryKo.reason, '이름 조건을 입력하거나 재질 조건을 선택하세요.');
+});
+
+test('i18n guard [7]: dynamic KO tooltips (Undo/Redo, Solid Ribbon, split carets) & Inspector Planar/Curved labels', () => {
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 0);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('evaluateDoc failed');
+  const ctx: Ctx = { doc, bodies: ev.bodies, selection: { faces: [], edges: [], bodies: [] } };
+
+  withMockLocale('ko', () => {
+    const emptyHist = createStudioHistoryControls({
+      document: { current: doc, undo: [], redo: [], replay: () => {} },
+      sketch: { editing: false, availability: null, replay: () => {} },
+      cage: null,
+      skeleton: null,
+    });
+    assert.equal(emptyHist.undo.text, '실행 취소할 항목 없음');
+    assert.equal(emptyHist.redo.text, '다시 실행할 항목 없음');
+
+    const ribbonHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ModelTools, {
+          workspace: 'Design',
+          sketch: null,
+          setSketch: () => {},
+          clearSketchProfile: () => {},
+          sketchWorkspace: { request: () => {}, rememberFocus: () => {} },
+          command: {
+            ctx,
+            current: true,
+            activeId: null,
+            startTool: () => {},
+            toolDragStart: () => {},
+            toolDragEnd: () => {},
+          },
+          panels: {
+            bomOpen: false,
+            setBomOpen: () => {},
+            rebuildOpen: false,
+            setRebuildOpen: () => {},
+            variantsOpen: false,
+            setVariantsOpen: () => {},
+          },
+        }),
+      ),
+    );
+    const tipMatches = [...ribbonHtml.matchAll(/data-tip="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(tipMatches.length >= 25, `expected >= 25 ribbon data-tips, got ${tipMatches.length}`);
+    const nonKoTips = tipMatches.filter(tip => !/[가-힣]/.test(tip));
+    assert.deepEqual(nonKoTips, [], `Non-Korean data-tip found in KO Design/Solid ribbon: ${nonKoTips.join(', ')}`);
+    assert.doesNotMatch(ribbonHtml, /data-tip="[^"]*options"/);
+    assert.match(ribbonHtml, /data-tip="스케치 옵션"/);
+    assert.match(ribbonHtml, /data-tip="돌출 옵션"/);
+    assert.match(ribbonHtml, /data-tip="면 오프셋"/);
+
+    // SelectionInspector planar face type renders '평면'
+    const planarFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane');
+    assert.ok(planarFaceIdx >= 0, 'expected planar face on starter body');
+    const faceHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SelectionInspector, {
+          model: { doc, evaluated: doc, bodies: ev.bodies, fresh: true, busy: false, massReady: true },
+          selection: { faces: [{ body: 0, face: planarFaceIdx }], edges: [], bodies: [] },
+          materialSettings: { material: 'steel', setMaterial: () => {} },
+          display: { showBox: false, setShowBox: () => {}, inertiaAt: 'centre', setInertiaAt: () => {} },
+          changes: {
+            commit: () => true,
+            setSelection: () => {},
+            edgesToCurves: () => {},
+            loadBendTable: async () => {},
+            setFlatView: () => {},
+            setCutListView: () => {},
+            separate: () => {},
+          },
+        }),
+      ),
+    );
+    assert.match(faceHtml, /<b>평면<\/b>/);
+    assert.doesNotMatch(faceHtml, /<b>Planar<\/b>/);
+  });
 });

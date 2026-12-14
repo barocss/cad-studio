@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Selection } from '@barocss/cad-model/app/commands';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { clearRecovery } from '../app/recovery';
@@ -82,7 +83,8 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     invalidateWork();
     undoEntry(entry, doc, marker);
     if (!entry.documentBoundary) {
-      onReplayNotice?.({ title: `Undone: ${action}`, hint: 'Press ⇧⌘Z to redo.', detail: '' });
+      const locale = loadStudioLocale();
+      onReplayNotice?.({ title: studioT(locale, 'history.undoneTitle', { action }), hint: studioT(locale, 'history.pressRedoHint'), detail: '' });
     }
   }, [undo, doc, marker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
 
@@ -97,18 +99,20 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     setRedo(stack => stack.slice(0, -1));
     restoreHistoryEntry(entry);
     if (!entry.documentBoundary) {
-      onReplayNotice?.({ title: `Redone: ${action}`, hint: 'Press ⌘Z to undo.', detail: '' });
+      const locale = loadStudioLocale();
+      onReplayNotice?.({ title: studioT(locale, 'history.redoneTitle', { action }), hint: studioT(locale, 'history.pressUndoHint'), detail: '' });
     }
   }, [redo, doc, marker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
 
   const cancelWork = () => {
     const entry = stop.take(current.current, stop.evaluated.current, undo.at(-1));
     if (entry === undefined) return;
+    const locale = loadStudioLocale();
     if (entry) {
       undoEntry(entry, current.current, currentMarker.current);
       if (!entry.documentIdentity) stop.markDirty();
-      stop.notice({ title: 'Stopped', hint: 'The computation was stopped and its change taken back.', detail: '' });
-    } else stop.notice({ title: 'Stopped', hint: 'The computation was stopped; no unrelated change was taken back.', detail: 'The document is unchanged. The view is not up to date.' });
+      stop.notice({ title: studioT(locale, 'history.stoppedTitle'), hint: studioT(locale, 'history.stoppedRevertedHint'), detail: '' });
+    } else stop.notice({ title: studioT(locale, 'history.stoppedTitle'), hint: studioT(locale, 'history.stoppedKeptHint'), detail: studioT(locale, 'history.stoppedKeptDetail') });
   };
 
   return {doUndo, doRedo, cancelWork};

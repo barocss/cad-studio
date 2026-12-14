@@ -170,6 +170,22 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
   };
   const sel1 = selection.faces[0] ? { kind: 'face' as const, body: bodies[selection.faces[0].body], face: bodies[selection.faces[0].body]?.mesh.faces[selection.faces[0].face] }
     : selection.edges[0] ? { kind: 'edge' as const, body: bodies[selection.edges[0].body], edge: bodies[selection.edges[0].body]?.mesh.edges[selection.edges[0].edge] } : null;
+  const localizeGeomLabel = (raw?: string): string | undefined => {
+    if (!raw) return raw;
+    const map: Readonly<Record<string, 'inspector.geom.planar' | 'inspector.geom.curved' | 'inspector.geom.unknown' | 'inspector.geom.line' | 'inspector.geom.straight' | 'inspector.geom.arc' | 'inspector.geom.circle' | 'inspector.geom.curve' | 'inspector.geom.spline'>> = {
+      Planar: 'inspector.geom.planar',
+      Curved: 'inspector.geom.curved',
+      Unknown: 'inspector.geom.unknown',
+      Line: 'inspector.geom.line',
+      Straight: 'inspector.geom.straight',
+      Arc: 'inspector.geom.arc',
+      Circle: 'inspector.geom.circle',
+      Curve: 'inspector.geom.curve',
+      Spline: 'inspector.geom.spline',
+    };
+    const key = Object.hasOwn(map, raw) ? map[raw] : undefined;
+    return key ? t(key) : raw;
+  };
   const faceGeometry = sel1?.kind === 'face' && sel1.face ? selectedFaceGeometry(sel1.face, fresh) : null;
   const { length: faces } = selection.faces;
   const { length: edges } = selection.edges;
@@ -263,11 +279,11 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const displayTarget = friendlyFace.startsWith(bodyLabel) ? friendlyFace : `${bodyLabel} · ${friendlyFace}`;
             return (
               <div id={faceScopeId} className="muted small" style={{ overflowWrap: 'anywhere' }} aria-label="Face property and colour target" title={`${bodyLabel} (${sel1.body.key}) · ${rawFace}`}>
-                Target: {displayTarget}{faces > 1 ? ' — first selected face only' : ''}
+                {t('inspector.face.targetPrefix', { target: displayTarget })}{faces > 1 ? t('inspector.face.firstSelectedOnly') : ''}
               </div>
             );
           })()}
-          <div className="kv">{t('inspector.face.type')} <b>{faceGeometry?.label}</b></div>
+          <div className="kv">{t('inspector.face.type')} <b>{localizeGeomLabel(faceGeometry?.label)}</b></div>
           {faceGeometry?.normal && <div className="kv">{t('inspector.face.normal')} <b>{faceGeometry.normal.map(v => String(Math.round(v * 1000) / 1000)).join(', ')}</b></div>}
           {(() => {
             const faceMeasured = measureItem(sel1.body.mesh, { body: selection.faces[0].body, face: selection.faces[0].face });
@@ -342,7 +358,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         </>) : sel1?.kind === 'edge' && sel1.edge ? (<>
           <div className="card-title">{t('inspector.edge.title')}</div>
           {(() => { const it = measureItem(sel1.body.mesh, { body: selection.edges[0].body, edge: selection.edges[0].edge }); return <>
-            <div className="kv">{t('inspector.face.type')} <b>{it.label}</b></div>
+            <div className="kv">{t('inspector.face.type')} <b>{localizeGeomLabel(it.label)}</b></div>
             {it.label === 'Arc' && <div className="hint">{t('inspector.edge.arcSegmentHint')}</div>}
             {it.length !== undefined && <div className="kv" aria-label="Edge length" title={it.lengthBasis === 'display mesh' ? t('inspector.edge.lengthBasisMesh') : it.lengthBasis === 'native' ? t('inspector.edge.lengthBasisNative') : undefined}>{t('inspector.edge.length')} <b>{quantityText(it.length, fmt(Math.round(it.length * 100) / 100))} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>}
             {it.radius !== undefined && <div className="kv">{t('inspector.face.radius')} <b>{quantityText(it.radius, fmt(Math.round(it.radius * 1000) / 1000))} mm</b></div>}

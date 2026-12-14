@@ -1,6 +1,7 @@
 import type { MouseEvent } from 'react';
 import { describeChange } from '@barocss/cad-model/app/bodies';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 interface HistoryAvailability { undo: boolean; redo: boolean }
 interface EditorHistory {
@@ -114,17 +115,32 @@ export function describeHistoryAction(before: StudioDoc, after: StudioDoc): stri
 }
 
 export function createStudioHistoryControls({ document, sketch, cage, skeleton }: HistoryControlsOptions) {
+  const locale = loadStudioLocale();
   const available = sketch.availability ?? cage?.availability ?? skeleton?.availability;
-  const draftLabel = cage ? 'cage edit' : skeleton ? '3D sketch edit' : sketch.editing ? 'sketch edit' : null;
+  const draftLabel = cage
+    ? studioT(locale, 'history.draft.cage')
+    : skeleton
+      ? studioT(locale, 'history.draft.sketch3d')
+      : sketch.editing
+        ? studioT(locale, 'history.draft.sketch')
+        : null;
   const undo = document.undo.at(-1), redo = document.redo.at(-1);
   return {
     undo: {
       disabled: available ? !available.undo : !undo,
-      text: draftLabel ? `Undo ${draftLabel}` : undo ? `Undo ${describeHistoryAction(undo.doc, document.current)}` : 'Nothing to undo',
+      text: draftLabel
+        ? studioT(locale, 'history.undoAction', { action: draftLabel })
+        : undo
+          ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current) })
+          : studioT(locale, 'history.nothingToUndo'),
     },
     redo: {
       disabled: available ? !available.redo : !redo,
-      text: draftLabel ? `Redo ${draftLabel}` : redo ? `Redo ${describeHistoryAction(document.current, redo.doc)}` : 'Nothing to redo',
+      text: draftLabel
+        ? studioT(locale, 'history.redoAction', { action: draftLabel })
+        : redo
+          ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc) })
+          : studioT(locale, 'history.nothingToRedo'),
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {
       const draft = cage ?? skeleton;
