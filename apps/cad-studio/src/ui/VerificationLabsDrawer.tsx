@@ -31,10 +31,16 @@ import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import { PanelCard } from '@/components/ui/panel';
 import {
+  getLabPackId,
   getStudioPluginChannels,
+  loadEnabledLabPacks,
+  OPTIONAL_LAB_PACK_IDS,
+  saveEnabledLabPacks,
   setStudioPluginChannels,
   studioPluginHostV3,
   subscribeStudioPluginHostV3,
+  toggleOptionalLabPack,
+  type LabsPluginPackId,
   type StudioLabViewComponentProps,
   type StudioLabViewModule,
 } from '../plugins/studioPluginHostV3';
@@ -43,7 +49,9 @@ import {
   countVerificationLabsByCategory,
   countVerificationLabsByScope,
   filterVerificationLabs,
+  findMatchingDisabledLabPacks,
   getVerificationLabIndexInCategory,
+  getVerificationLabsForPacks,
   loadLabsWorkbenchMode,
   saveLabsWorkbenchMode,
   stepVerificationLabInCategory,
@@ -105,10 +113,11 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
   const t = useStudioT();
   const [open, setOpen] = useState(defaultOpen);
   const [mode, setMode] = useState<LabsWorkbenchMode>(() => loadLabsWorkbenchMode());
+  const [enabledPacks, setEnabledPacks] = useState<readonly LabsPluginPackId[]>(() => loadEnabledLabPacks());
   const [category, setCategory] = useState<VerificationLabCategoryId>('domain');
   const [workbenchCategory, setWorkbenchCategory] = useState<VerificationLabCategoryFilter>('all');
   const [scopeFilter, setScopeFilter] = useState<VerificationLabScopeFilter>('all');
-  const [activeLab, setActiveLab] = useState<VerificationLabId>('assembly-kinematics');
+  const [activeLab, setActiveLab] = useState<VerificationLabId>('direct-modeling');
   const [comboOpen, setComboOpen] = useState(false);
   const [mobileDirectoryOpen, setMobileDirectoryOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -148,31 +157,81 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
 
   const resolveSummary = useCallback((summaryKey: VerificationLabSummaryKey) => t(summaryKey), [t]);
 
+  const enabledLabEntries = useMemo(
+    () => getVerificationLabsForPacks(enabledPacks),
+    [enabledPacks],
+  );
+
   const activeEntry = useMemo(
-    () => VERIFICATION_LAB_ENTRIES.find(e => e.id === activeLab) ?? VERIFICATION_LAB_ENTRIES[0],
-    [activeLab],
+    () => enabledLabEntries.find(e => e.id === activeLab) ?? enabledLabEntries[0] ?? VERIFICATION_LAB_ENTRIES[0],
+    [activeLab, enabledLabEntries],
   );
 
   const drawerFiltered = useMemo(
-    () => filterVerificationLabs(searchQuery, category, scopeFilter, resolveSummary),
-    [searchQuery, category, scopeFilter, resolveSummary],
+    () => filterVerificationLabs(searchQuery, category, scopeFilter, resolveSummary, enabledPacks),
+    [searchQuery, category, scopeFilter, resolveSummary, enabledPacks],
   );
 
   const workbenchFiltered = useMemo(
-    () => filterVerificationLabs(searchQuery, workbenchCategory, scopeFilter, resolveSummary),
-    [searchQuery, workbenchCategory, scopeFilter, resolveSummary],
+    () => filterVerificationLabs(searchQuery, workbenchCategory, scopeFilter, resolveSummary, enabledPacks),
+    [searchQuery, workbenchCategory, scopeFilter, resolveSummary, enabledPacks],
   );
 
-  const scopeCountsAll = useMemo(() => countVerificationLabsByScope('all'), []);
+  const disabledPackSearchHits = useMemo(
+    () => findMatchingDisabledLabPacks(searchQuery, enabledPacks, resolveSummary),
+    [searchQuery, enabledPacks, resolveSummary],
+  );
+
+  const scopeCountsAll = useMemo(
+    () => countVerificationLabsByScope('all', enabledPacks),
+    [enabledPacks],
+  );
   const categoryCountsForScope = useMemo(
-    () => countVerificationLabsByCategory(scopeFilter),
-    [scopeFilter],
+    () => countVerificationLabsByCategory(scopeFilter, enabledPacks),
+    [scopeFilter, enabledPacks],
   );
 
   const position = useMemo(
-    () => getVerificationLabIndexInCategory(activeLab, isWorkbench ? workbenchCategory : category, scopeFilter),
-    [activeLab, isWorkbench, workbenchCategory, category, scopeFilter],
+    () => getVerificationLabIndexInCategory(activeLab, isWorkbench ? workbenchCategory : category, scopeFilter, enabledPacks),
+    [activeLab, isWorkbench, workbenchCategory, category, scopeFilter, enabledPacks],
   );
+
+  const updateEnabledPacks = useCallback((nextPacks: readonly LabsPluginPackId[], preferredLab?: VerificationLabEntry) => {
+    setEnabledPacks(nextPacks);
+    saveEnabledLabPacks(nextPacks);
+    if (preferredLab) {
+      setActiveLab(preferredLab.id);
+      setCategory(preferredLab.category);
+      return;
+    }
+    const allowed = getVerificationLabsForPacks(nextPacks);
+    if (!allowed.some(e => e.id === activeLab)) {
+      const fallback = allowed[0] ?? VERIFICATION_LAB_ENTRIES[0];
+      setActiveLab(fallback.id);
+      setCategory(fallback.category);
+      setWorkbenchCategory('all');
+    }
+  }, [activeLab]);
+
+  const handleToggleOptionalPack = useCallback((packId: LabsPluginPackId) => {
+    const nextPacks = toggleOptionalLabPack(enabledPacks, packId);
+    const wasEnabled = enabledPacks.includes(packId);
+    if (!wasEnabled && packId === 'barocss.studio.labs.kernel-qa' && category === 'kernel') {
+      const firstKernel = getVerificationLabsForPacks(nextPacks).find(e => e.category === 'kernel');
+      updateEnabledPacks(nextPacks, firstKernel);
+      return;
+    }
+    updateEnabledPacks(nextPacks);
+  }, [category, enabledPacks, updateEnabledPacks]);
+
+  const handleActivatePackForSearchHit = useCallback((packId: LabsPluginPackId, lab: VerificationLabEntry) => {
+    const nextPacks = enabledPacks.includes(packId)
+      ? enabledPacks
+      : toggleOptionalLabPack(enabledPacks, packId);
+    updateEnabledPacks(nextPacks, lab);
+    setComboOpen(false);
+    setMobileDirectoryOpen(false);
+  }, [enabledPacks, updateEnabledPacks]);
 
   useEffect(() => {
     if (!comboOpen) return;
@@ -208,14 +267,21 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
   }, [searchQuery, category, scopeFilter]);
 
   const selectCategory = (nextCat: VerificationLabCategoryId) => {
+    let packsToUse = enabledPacks;
+    if (nextCat === 'kernel' && !packsToUse.includes('barocss.studio.labs.kernel-qa')) {
+      packsToUse = toggleOptionalLabPack(packsToUse, 'barocss.studio.labs.kernel-qa');
+      setEnabledPacks(packsToUse);
+      saveEnabledLabPacks(packsToUse);
+    }
+    const pool = getVerificationLabsForPacks(packsToUse);
     setCategory(nextCat);
-    const matchingInCat = VERIFICATION_LAB_ENTRIES.find(
+    const matchingInCat = pool.find(
       e => e.category === nextCat && (scopeFilter === 'all' || e.scope === scopeFilter),
     );
     if (matchingInCat) {
       setActiveLab(matchingInCat.id);
     } else {
-      const firstInCat = VERIFICATION_LAB_ENTRIES.find(e => e.category === nextCat);
+      const firstInCat = pool.find(e => e.category === nextCat);
       if (firstInCat) {
         setScopeFilter('all');
         setActiveLab(firstInCat.id);
@@ -228,22 +294,22 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
     setScopeFilter(nextScope);
     if (nextScope === 'all') return;
     if (isWorkbench) {
-      const catPool = VERIFICATION_LAB_ENTRIES.filter(
+      const catPool = enabledLabEntries.filter(
         e => e.scope === nextScope && (workbenchCategory === 'all' || e.category === workbenchCategory),
       );
       if (catPool.length === 0) {
         setWorkbenchCategory('all');
       }
       if (activeEntry.scope !== nextScope) {
-        const first = catPool[0] ?? VERIFICATION_LAB_ENTRIES.find(e => e.scope === nextScope);
+        const first = catPool[0] ?? enabledLabEntries.find(e => e.scope === nextScope);
         if (first) {
           setActiveLab(first.id);
           setCategory(first.category);
         }
       }
     } else {
-      const catPool = VERIFICATION_LAB_ENTRIES.filter(e => e.scope === nextScope && e.category === category);
-      const target = catPool[0] ?? VERIFICATION_LAB_ENTRIES.find(e => e.scope === nextScope);
+      const catPool = enabledLabEntries.filter(e => e.scope === nextScope && e.category === category);
+      const target = catPool[0] ?? enabledLabEntries.find(e => e.scope === nextScope);
       if (target) {
         if (target.category !== category) setCategory(target.category);
         if (activeEntry.scope !== nextScope) setActiveLab(target.id);
@@ -264,6 +330,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
       isWorkbench ? workbenchCategory : category,
       delta,
       scopeFilter,
+      enabledPacks,
     );
     setActiveLab(next.id);
     if (next.category !== category) setCategory(next.category);
@@ -305,6 +372,76 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
       >
         {t(meta.labelKey)}
       </span>
+    );
+  };
+
+  const renderPackToggleBar = () => (
+    <div
+      className="flex flex-wrap items-center gap-1.5"
+      role="group"
+      aria-label={t('labsWorkbench.packs.barAria')}
+      data-labs-pack-bar="true"
+    >
+      <span
+        className="inline-flex h-7 items-center rounded-md border border-border/70 bg-muted/30 px-2 text-[12px] font-medium text-muted-foreground"
+        title={t('labsWorkbench.packs.coreHint')}
+        data-labs-pack-baseline="true"
+      >
+        {t('labsWorkbench.packs.coreBadge', { count: 17 })}
+      </span>
+      {OPTIONAL_LAB_PACK_IDS.map(packId => {
+        const active = enabledPacks.includes(packId);
+        const isCae = packId === 'barocss.studio.labs.cae-showcase';
+        return (
+          <Button
+            key={packId}
+            type="button"
+            size="xs"
+            variant="outline"
+            data-labs-pack-toggle={packId}
+            data-active={active ? 'true' : 'false'}
+            aria-pressed={active}
+            title={t(isCae ? 'labsWorkbench.packs.caeShowcaseHint' : 'labsWorkbench.packs.kernelQaHint')}
+            onClick={() => handleToggleOptionalPack(packId)}
+            className={`h-7 gap-1 px-2 text-[12px] ${
+              active
+                ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
+                : 'border-border/80 bg-transparent font-medium text-foreground/80 hover:border-border hover:text-foreground'
+            }`}
+          >
+            {active && <Check className="size-3.5 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />}
+            <span>{t(isCae ? 'labsWorkbench.packs.caeShowcase' : 'labsWorkbench.packs.kernelQa')}</span>
+          </Button>
+        );
+      })}
+    </div>
+  );
+
+  const renderDisabledPackSearchPrompts = () => {
+    if (disabledPackSearchHits.length === 0) return null;
+    return (
+      <div className="mt-1.5 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-1.5" data-labs-disabled-pack-hits="true">
+        {disabledPackSearchHits.map(hit => {
+          const isCae = hit.packId === 'barocss.studio.labs.cae-showcase';
+          const packLabel = t(isCae ? 'labsWorkbench.packs.caeShowcase' : 'labsWorkbench.packs.kernelQa');
+          return (
+            <Button
+              key={hit.packId}
+              type="button"
+              size="xs"
+              variant="outline"
+              data-labs-enable-pack-hit={hit.packId}
+              onClick={() => handleActivatePackForSearchHit(hit.packId, hit.firstLab)}
+              className="h-auto w-full justify-between gap-2 border-primary/50 bg-primary/10 px-2.5 py-1.5 text-left text-[12px] font-medium text-[var(--studio-accent-text)] hover:bg-primary/20"
+            >
+              <span className="truncate">
+                {t('labsWorkbench.packs.enablePackForMatches', { pack: packLabel, count: hit.matchCount })}
+              </span>
+              <span className="shrink-0 font-mono text-[11px]">{hit.firstLab.label}</span>
+            </Button>
+          );
+        })}
+      </div>
     );
   };
 
@@ -392,7 +529,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
               <div className="flex min-w-0 items-center gap-2.5">
                 <FlaskConical className="size-5 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
                 <h2 className="m-0 truncate text-[16px] font-semibold tracking-tight text-foreground">
-                  {t('labsWorkbench.title')} · {enabledInspectorViews.length}
+                  {t('labsWorkbench.title')} · {enabledLabEntries.length}
                 </h2>
                 <Badge variant="outline" className="h-5 shrink-0 px-1.5 font-mono text-[11px]">
                   SPI v3
@@ -445,7 +582,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                       type="text"
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
-                      placeholder={t('labsWorkbench.searchPlaceholder', { count: VERIFICATION_LAB_ENTRIES.length })}
+                      placeholder={t('labsWorkbench.searchPlaceholder', { count: enabledLabEntries.length })}
                       aria-label={t('labsWorkbench.searchAria')}
                       data-labs-workbench-search="true"
                       className="h-9 border-0 bg-transparent px-1 text-[13px] shadow-none focus-visible:ring-0"
@@ -466,6 +603,9 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                       </Button>
                     )}
                   </div>
+
+                  {/* Official Lab Plugin Pack Toggles */}
+                  {renderPackToggleBar()}
 
                   {/* Scope Filter Chips */}
                   {renderScopeFilterBar(false)}
@@ -496,6 +636,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                     {VERIFICATION_LAB_CATEGORIES.map(cat => {
                       const active = workbenchCategory === cat.id;
                       const count = categoryCountsForScope[cat.id];
+                      const canAutoEnableKernel = cat.id === 'kernel' && !enabledPacks.includes('barocss.studio.labs.kernel-qa');
                       return (
                         <Button
                           key={cat.id}
@@ -504,8 +645,15 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                           variant="outline"
                           data-labs-cat-chip={cat.id}
                           aria-pressed={active}
-                          disabled={count === 0}
-                          onClick={() => setWorkbenchCategory(cat.id)}
+                          disabled={count === 0 && !canAutoEnableKernel}
+                          onClick={() => {
+                            if (canAutoEnableKernel) {
+                              const nextPacks = toggleOptionalLabPack(enabledPacks, 'barocss.studio.labs.kernel-qa');
+                              const firstKernel = getVerificationLabsForPacks(nextPacks).find(e => e.category === 'kernel');
+                              updateEnabledPacks(nextPacks, firstKernel);
+                            }
+                            setWorkbenchCategory(cat.id);
+                          }}
                           className={`labs-filter-chip ${
                             active
                               ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
@@ -513,7 +661,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                           }`}
                         >
                           <span>{cat.label}</span>
-                          <span className="labs-chip-count">{count}</span>
+                          <span className="labs-chip-count">{canAutoEnableKernel ? '+16' : count}</span>
                         </Button>
                       );
                     })}
@@ -554,6 +702,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                           aria-selected={selected}
                           data-lab-directory-item={entry.id}
                           data-lab-scope={entry.scope}
+                          data-lab-pack={getLabPackId(entry.id)}
                           onClick={() => pickLab(entry)}
                           className={`labs-directory-card ${selected ? 'is-selected' : ''}`}
                         >
@@ -570,6 +719,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                       );
                     })
                   )}
+                  {renderDisabledPackSearchPrompts()}
                 </div>
               </aside>
 
@@ -650,7 +800,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
         <div className="block-title flex items-center justify-between gap-2 text-[13px] font-semibold tracking-[0.02em] text-foreground">
           <span className="inline-flex min-w-0 items-center gap-1.5">
             <FlaskConical className="size-4 shrink-0 text-[var(--studio-accent-text)]" aria-hidden="true" />
-            <span className="truncate">{t('labsWorkbench.title')} · {enabledInspectorViews.length}</span>
+            <span className="truncate">{t('labsWorkbench.title')} · {enabledLabEntries.length}</span>
             <Badge variant="outline" className="h-5 shrink-0 px-1.5 font-mono text-[10.5px]">
               SPI v3
             </Badge>
@@ -683,7 +833,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                 data-verification-labs-toggle="true"
                 onClick={() => setOpen(v => !v)}
               >
-                {open ? 'Hide Labs' : `Open (${enabledInspectorViews.length})`}
+                {open ? 'Hide Labs' : `Open (${enabledLabEntries.length})`}
               </Button>
             )}
           </div>
@@ -736,6 +886,9 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
 
         {open && labChannelEnabled && !isWorkbench && (
           <div className="mt-2.5 flex flex-col gap-2.5">
+            {/* Official Lab Plugin Pack Toggles (Core + Extensions default; CAE & Kernel QA opt-in) */}
+            {renderPackToggleBar()}
+
             {/* Scope Filter Chips */}
             {renderScopeFilterBar(true)}
 
@@ -823,7 +976,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                       value={searchQuery}
                       onChange={e => setSearchQuery(e.target.value)}
                       onKeyDown={handleSearchKeyDown}
-                      placeholder={t('labsWorkbench.searchPlaceholder', { count: VERIFICATION_LAB_ENTRIES.length })}
+                      placeholder={t('labsWorkbench.searchPlaceholder', { count: enabledLabEntries.length })}
                       aria-label={t('labsWorkbench.searchAria')}
                       data-lab-combobox-search="true"
                       className="h-7 border-0 bg-transparent px-1 text-[13px] shadow-none focus-visible:ring-0"
@@ -849,7 +1002,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                     <span>
                       {drawerFiltered.isGlobalSearch
                         ? t('labsWorkbench.matchSummaryGlobal', {
-                            total: VERIFICATION_LAB_ENTRIES.length,
+                            total: enabledLabEntries.length,
                             matches: drawerFiltered.entries.length,
                           })
                         : t('labsWorkbench.matchSummaryCategory', {
@@ -920,6 +1073,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                         );
                       })
                     )}
+                    {renderDisabledPackSearchPrompts()}
                   </div>
                 </div>
               )}

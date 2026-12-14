@@ -1,3 +1,5 @@
+import { getLabPackId, type LabsPluginPackId } from '../plugins/labsPluginManifest';
+
 export type VerificationLabCategoryId = 'domain' | 'simulation' | 'ai-agents' | 'kernel';
 
 export type VerificationLabCategoryFilter = 'all' | VerificationLabCategoryId;
@@ -232,15 +234,61 @@ export interface FilteredVerificationLabs {
   readonly isGlobalSearch: boolean;
 }
 
+function entriesForEnabledPacks(
+  enabledPackIds?: readonly LabsPluginPackId[],
+): readonly VerificationLabEntry[] {
+  if (!enabledPackIds) return VERIFICATION_LAB_ENTRIES;
+  const packSet = new Set<LabsPluginPackId>(enabledPackIds);
+  return VERIFICATION_LAB_ENTRIES.filter((entry) => packSet.has(getLabPackId(entry.id)));
+}
+
+export function getVerificationLabsForPacks(
+  enabledPackIds?: readonly LabsPluginPackId[],
+): readonly VerificationLabEntry[] {
+  return entriesForEnabledPacks(enabledPackIds);
+}
+
+export interface DisabledPackSearchHit {
+  readonly packId: LabsPluginPackId;
+  readonly matchCount: number;
+  readonly firstLab: VerificationLabEntry;
+}
+
+export function findMatchingDisabledLabPacks(
+  query: string,
+  enabledPackIds: readonly LabsPluginPackId[],
+  resolveSummary?: (summaryKey: VerificationLabSummaryKey) => string,
+): readonly DisabledPackSearchHit[] {
+  const trimmed = query.trim().toLowerCase();
+  if (!trimmed) return [];
+  const enabledSet = new Set<LabsPluginPackId>(enabledPackIds);
+  const allMatches = filterVerificationLabs(query, 'all', 'all', resolveSummary).entries;
+  const grouped = new Map<LabsPluginPackId, { count: number; firstLab: VerificationLabEntry }>();
+  for (const entry of allMatches) {
+    const packId = getLabPackId(entry.id);
+    if (enabledSet.has(packId)) continue;
+    const prev = grouped.get(packId);
+    if (prev) prev.count += 1;
+    else grouped.set(packId, { count: 1, firstLab: entry });
+  }
+  return [...grouped.entries()].map(([packId, info]) => ({
+    packId,
+    matchCount: info.count,
+    firstLab: info.firstLab,
+  }));
+}
+
 export function filterVerificationLabs(
   query: string,
   category: VerificationLabCategoryFilter,
   scope: VerificationLabScopeFilter = 'all',
   resolveSummary?: (summaryKey: VerificationLabSummaryKey) => string,
+  enabledPackIds?: readonly LabsPluginPackId[],
 ): FilteredVerificationLabs {
+  const baseEntries = entriesForEnabledPacks(enabledPackIds);
   const scopePool = scope === 'all'
-    ? VERIFICATION_LAB_ENTRIES
-    : VERIFICATION_LAB_ENTRIES.filter((e) => e.scope === scope);
+    ? baseEntries
+    : baseEntries.filter((e) => e.scope === scope);
 
   const trimmed = query.trim().toLowerCase();
   if (!trimmed) {
@@ -296,10 +344,12 @@ export interface VerificationLabScopeCounts {
 
 export function countVerificationLabsByScope(
   category: VerificationLabCategoryFilter = 'all',
+  enabledPackIds?: readonly LabsPluginPackId[],
 ): VerificationLabScopeCounts {
+  const baseEntries = entriesForEnabledPacks(enabledPackIds);
   const pool = category === 'all'
-    ? VERIFICATION_LAB_ENTRIES
-    : VERIFICATION_LAB_ENTRIES.filter((e) => e.category === category);
+    ? baseEntries
+    : baseEntries.filter((e) => e.category === category);
   let liveModel = 0;
   let solver = 0;
   let fixture = 0;
@@ -326,10 +376,12 @@ export interface VerificationLabCategoryCounts {
 
 export function countVerificationLabsByCategory(
   scope: VerificationLabScopeFilter = 'all',
+  enabledPackIds?: readonly LabsPluginPackId[],
 ): VerificationLabCategoryCounts {
+  const baseEntries = entriesForEnabledPacks(enabledPackIds);
   const pool = scope === 'all'
-    ? VERIFICATION_LAB_ENTRIES
-    : VERIFICATION_LAB_ENTRIES.filter((e) => e.scope === scope);
+    ? baseEntries
+    : baseEntries.filter((e) => e.scope === scope);
   let domain = 0;
   let simulation = 0;
   let aiAgents = 0;
@@ -353,8 +405,9 @@ export function getVerificationLabIndexInCategory(
   labId: VerificationLabId,
   category: VerificationLabCategoryFilter,
   scope: VerificationLabScopeFilter = 'all',
+  enabledPackIds?: readonly LabsPluginPackId[],
 ): { readonly index: number; readonly total: number } {
-  const pool = VERIFICATION_LAB_ENTRIES.filter(
+  const pool = entriesForEnabledPacks(enabledPackIds).filter(
     (e) => (category === 'all' || e.category === category) && (scope === 'all' || e.scope === scope),
   );
   if (pool.length === 0) return { index: 0, total: 0 };
@@ -370,11 +423,13 @@ export function stepVerificationLabInCategory(
   category: VerificationLabCategoryFilter,
   delta: -1 | 1,
   scope: VerificationLabScopeFilter = 'all',
+  enabledPackIds?: readonly LabsPluginPackId[],
 ): VerificationLabEntry {
-  const pool = VERIFICATION_LAB_ENTRIES.filter(
+  const baseEntries = entriesForEnabledPacks(enabledPackIds);
+  const pool = baseEntries.filter(
     (e) => (category === 'all' || e.category === category) && (scope === 'all' || e.scope === scope),
   );
-  if (pool.length === 0) return VERIFICATION_LAB_ENTRIES[0];
+  if (pool.length === 0) return baseEntries[0] ?? VERIFICATION_LAB_ENTRIES[0];
   const idx = Math.max(
     0,
     pool.findIndex((e) => e.id === labId),

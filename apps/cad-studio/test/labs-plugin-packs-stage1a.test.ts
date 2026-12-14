@@ -1,0 +1,173 @@
+/**
+ * Unit tests for Labs Plugin Separation Stage 1A:
+ * - Disjoint 4-pack partition of all 59 Labs (10 Core + 7 Extensions + 26 CAE/Showcase + 16 Kernel QA = 59)
+ * - All 4 official pack IDs + backward-compatible `barocss.studio.labs` umbrella registered on
+ *   `studioPluginHostV3` AND protected inside `RESERVED_OFFICIAL_PLUGIN_IDS`
+ * - Default opt-in state shows lean Core + Extensions (17 Labs); toggling `cae-showcase` (+26 -> 43)
+ *   and `kernel-qa` (+16 -> 59) persists cleanly and surfaces disabled-pack search prompts
+ * - Zero static Lab / `@barocss/cad-cae` imports, dark-mode token hygiene, 100% EN/KO parity, zero trademarks
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { PLUGIN_SPI_V3_VERSION } from '@barocss/cad/plugin';
+import {
+  DEFAULT_ENABLED_LAB_PACK_IDS,
+  getLabPackId,
+  LABS_ENABLED_PACKS_STORAGE_KEY,
+  LABS_PLUGIN_PACK_MANIFEST_MAP,
+  LABS_PLUGIN_PACK_MANIFESTS,
+  loadEnabledLabPacks,
+  registerLocalDevPluginV3,
+  RESERVED_OFFICIAL_PLUGIN_IDS,
+  saveEnabledLabPacks,
+  STUDIO_LAB_PACK_PLUGINS_V3,
+  STUDIO_LAB_VIEWS_V3,
+  STUDIO_VERIFICATION_LABS_PLUGIN_V3,
+  studioPluginHostV3,
+  toggleOptionalLabPack,
+  unregisterLocalDevPluginV3,
+} from '../src/plugins/studioPluginHostV3';
+import {
+  countVerificationLabsByCategory,
+  countVerificationLabsByScope,
+  filterVerificationLabs,
+  findMatchingDisabledLabPacks,
+  getVerificationLabsForPacks,
+  VERIFICATION_LAB_ENTRIES,
+} from '../src/ui/verificationLabsSearchModel';
+import { findMissingI18nKeys, t as translate } from '../src/i18n/studioI18n';
+
+const STUDIO_SRC = path.resolve(import.meta.dirname, '../src');
+
+test('Stage 1A: 4 official Lab Plugin Packs form an exact disjoint partition of all 59 Labs (10 + 7 + 26 + 16)', () => {
+  assert.equal(LABS_PLUGIN_PACK_MANIFESTS.length, 4);
+  assert.equal(STUDIO_LAB_PACK_PLUGINS_V3.length, 4);
+
+  assert.equal(LABS_PLUGIN_PACK_MANIFEST_MAP['barocss.studio.labs.core'].labIds.length, 10);
+  assert.equal(LABS_PLUGIN_PACK_MANIFEST_MAP['barocss.studio.labs.extensions'].labIds.length, 7);
+  assert.equal(LABS_PLUGIN_PACK_MANIFEST_MAP['barocss.studio.labs.cae-showcase'].labIds.length, 26);
+  assert.equal(LABS_PLUGIN_PACK_MANIFEST_MAP['barocss.studio.labs.kernel-qa'].labIds.length, 16);
+
+  const seen = new Set<string>();
+  let totalViews = 0;
+  for (const packPlugin of STUDIO_LAB_PACK_PLUGINS_V3) {
+    assert.equal(packPlugin.apiVersion, PLUGIN_SPI_V3_VERSION);
+    assert.equal(packPlugin.channel, 'lab');
+    const views = packPlugin.contributes.views ?? [];
+    totalViews += views.length;
+    for (const v of views) {
+      assert.equal(seen.has(v.id), false, `Duplicate lab view "${v.id}" across packs`);
+      seen.add(v.id);
+    }
+  }
+  assert.equal(totalViews, 59);
+  assert.equal(seen.size, VERIFICATION_LAB_ENTRIES.length);
+  assert.equal(STUDIO_LAB_VIEWS_V3.length, 59);
+
+  for (const entry of VERIFICATION_LAB_ENTRIES) {
+    const packId = getLabPackId(entry.id);
+    assert.ok(LABS_PLUGIN_PACK_MANIFEST_MAP[packId], `Missing pack mapping for "${entry.id}"`);
+  }
+});
+
+test('Stage 1A: All 4 pack IDs and umbrella barocss.studio.labs are registered & locked in RESERVED_OFFICIAL_PLUGIN_IDS', () => {
+  const officialIds = [
+    STUDIO_VERIFICATION_LABS_PLUGIN_V3.id,
+    'barocss.studio.labs.core',
+    'barocss.studio.labs.extensions',
+    'barocss.studio.labs.cae-showcase',
+    'barocss.studio.labs.kernel-qa',
+  ];
+
+  for (const id of officialIds) {
+    assert.equal(RESERVED_OFFICIAL_PLUGIN_IDS.has(id), true, `Expected "${id}" in RESERVED_OFFICIAL_PLUGIN_IDS`);
+    assert.ok(studioPluginHostV3.getPlugin(id), `Expected "${id}" registered on studioPluginHostV3`);
+    assert.equal(unregisterLocalDevPluginV3(id), false, `Local dev unregistration must not remove "${id}"`);
+    assert.throws(
+      () =>
+        registerLocalDevPluginV3(
+          {
+            apiVersion: PLUGIN_SPI_V3_VERSION,
+            id,
+            name: 'Spoofed Pack',
+            version: '9.9.9',
+            channel: 'experimental',
+            contributes: {},
+          },
+          'http://127.0.0.1:4173/spoof.mjs',
+        ),
+      /PLUGIN_RESERVED_ID/,
+    );
+  }
+});
+
+test('Stage 1A: Default enabled packs show lean 17 Core+Extensions labs; opt-in toggles & disabled-pack search work cleanly', () => {
+  // Default = Core (10) + Extensions (7) = 17
+  const defaultLabs = getVerificationLabsForPacks(DEFAULT_ENABLED_LAB_PACK_IDS);
+  assert.equal(defaultLabs.length, 17);
+  assert.equal(countVerificationLabsByScope('all', DEFAULT_ENABLED_LAB_PACK_IDS).all, 17);
+  assert.equal(countVerificationLabsByCategory('all', DEFAULT_ENABLED_LAB_PACK_IDS).kernel, 0);
+
+  // Searching for "battery" while CAE & Showcase is off returns 0 active hits + 1 disabled-pack hit for cae-showcase
+  const activeBattery = filterVerificationLabs('battery', 'all', 'all', undefined, DEFAULT_ENABLED_LAB_PACK_IDS);
+  assert.equal(activeBattery.entries.length, 0);
+  const disabledBattery = findMatchingDisabledLabPacks('battery', DEFAULT_ENABLED_LAB_PACK_IDS);
+  assert.equal(disabledBattery.length, 1);
+  assert.equal(disabledBattery[0]?.packId, 'barocss.studio.labs.cae-showcase');
+  assert.equal(disabledBattery[0]?.firstLab.id, 'battery-hx-thermal');
+
+  // Toggle CAE & Showcase on -> 17 + 26 = 43 labs
+  const withCae = toggleOptionalLabPack(DEFAULT_ENABLED_LAB_PACK_IDS, 'barocss.studio.labs.cae-showcase');
+  assert.equal(getVerificationLabsForPacks(withCae).length, 43);
+  assert.equal(filterVerificationLabs('battery', 'all', 'all', undefined, withCae).entries.length >= 1, true);
+
+  // Toggle Kernel QA on -> 43 + 16 = 59 labs
+  const withAll = toggleOptionalLabPack(withCae, 'barocss.studio.labs.kernel-qa');
+  assert.equal(getVerificationLabsForPacks(withAll).length, 59);
+  assert.equal(countVerificationLabsByCategory('all', withAll).kernel, 16);
+
+  // Toggle CAE off -> 17 + 16 = 33 labs
+  const kernelOnlyOptIn = toggleOptionalLabPack(withAll, 'barocss.studio.labs.cae-showcase');
+  assert.equal(getVerificationLabsForPacks(kernelOnlyOptIn).length, 33);
+
+  // Storage persistence round-trip & failure safety
+  const mem = new Map<string, string>();
+  const fakeStorage = {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => { mem.set(k, v); },
+  };
+  assert.deepEqual(loadEnabledLabPacks(fakeStorage), DEFAULT_ENABLED_LAB_PACK_IDS);
+  saveEnabledLabPacks(withCae, fakeStorage);
+  assert.ok(mem.has(LABS_ENABLED_PACKS_STORAGE_KEY));
+  assert.deepEqual(loadEnabledLabPacks(fakeStorage), withCae);
+
+  const throwingStorage = {
+    getItem: () => { throw new Error('blocked'); },
+    setItem: () => { throw new Error('quota'); },
+  };
+  assert.deepEqual(loadEnabledLabPacks(throwingStorage), DEFAULT_ENABLED_LAB_PACK_IDS);
+  assert.doesNotThrow(() => saveEnabledLabPacks(withAll, throwingStorage));
+});
+
+test('Stage 1A: Zero static Lab/cad-cae imports, dark-mode token hygiene, 100% EN/KO i18n parity & zero trademarks', () => {
+  const manifestSrc = readFileSync(path.join(STUDIO_SRC, 'plugins/labsPluginManifest.ts'), 'utf8');
+  const drawerSrc = readFileSync(path.join(STUDIO_SRC, 'ui/VerificationLabsDrawer.tsx'), 'utf8');
+
+  assert.doesNotMatch(manifestSrc, /^import\s+.*LabPanel/m, 'labsPluginManifest must not statically import any LabPanel');
+  assert.doesNotMatch(manifestSrc, /^import\s+.*from\s+['"]@barocss\/cad-cae/m, 'labsPluginManifest must not statically import @barocss/cad-cae');
+  assert.doesNotMatch(drawerSrc, /<button\b/, 'VerificationLabsDrawer must use shadcn <Button>');
+  assert.doesNotMatch(drawerSrc, /text-accent\b|border-accent\b|fill-accent\b|stroke-accent\b/, 'Dark-mode token safety');
+
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true, `EN/KO parity failed: ${JSON.stringify(parity)}`);
+  assert.notEqual(translate('en', 'labsWorkbench.packs.caeShowcase'), 'labsWorkbench.packs.caeShowcase');
+  assert.notEqual(translate('ko', 'labsWorkbench.packs.caeShowcase'), 'labsWorkbench.packs.caeShowcase');
+  assert.notEqual(translate('en', 'labsWorkbench.packs.kernelQa'), 'labsWorkbench.packs.kernelQa');
+  assert.notEqual(translate('ko', 'labsWorkbench.packs.kernelQa'), 'labsWorkbench.packs.kernelQa');
+
+  const trademarkRx = /\b(figma|solidworks|fusion360|shapr|plasticity)\b/i;
+  assert.equal(trademarkRx.test(manifestSrc), false, 'Zero third-party trademarks in labsPluginManifest.ts');
+  assert.equal(trademarkRx.test(drawerSrc), false, 'Zero third-party trademarks in VerificationLabsDrawer.tsx');
+});
