@@ -865,7 +865,11 @@ export function drawSketchOverlay({
             key={xKey}
             at={span.pillAt}
             area={dimensionArea}
-            label={activeCross.prefix ? `${activeCross.prefix.trim()} Distance` : 'Distance'}
+            label={
+              activeCross.prefix
+                ? studioT(loadStudioLocale(), 'sketch.crossDim.axisDistance', { prefix: activeCross.prefix.trim() })
+                : studioT(loadStudioLocale(), 'sketch.crossDim.distance')
+            }
             value={Math.round(activeCross.value * 1000) / 1000}
             driving
             arc={false}

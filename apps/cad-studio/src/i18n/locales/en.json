@@ -1568,5 +1568,23 @@
   "dep.impactedListAria": "Impacted downstream features",
   "dep.alsoImpactedLabel": "Also impacted: ",
   "dep.cancelBtn": "Cancel",
-  "dep.confirmDeleteBtn": "Delete {count}"
+  "dep.confirmDeleteBtn": "Delete {count}",
+
+  "hud.combine.swapTargetTool": "⇄ Target / Tool",
+  "combine.op.union": "Union (Join)",
+  "combine.op.difference": "Subtract (Cut)",
+  "combine.op.intersect": "Intersect (Overlap)",
+  "combine.field.op": "Operation",
+  "combine.field.target": "Target body",
+  "combine.field.tool": "Tool body",
+  "combine.step.target": "Target",
+  "combine.step.tool": "Tool",
+  "combine.step.pickDifferent": "{name} (pick a different body)",
+
+  "sketch.planePicker.xy": "XY · Top",
+  "sketch.planePicker.xz": "XZ · Front",
+  "sketch.planePicker.yz": "YZ · Right",
+  "sketch3d.toolsAria": "3D Sketch Tools",
+  "sketch.crossDim.distance": "Distance",
+  "sketch.crossDim.axisDistance": "{prefix} Distance"
 }

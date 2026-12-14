@@ -8,6 +8,7 @@ import {
   type Values,
 } from '@barocss/cad-model/app';
 import { withNode, type ModelNode } from '@barocss/cad-model/doc';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export type CombineOperation = 'union' | 'difference' | 'intersect';
 
@@ -17,11 +18,14 @@ export function isCombineCommandId(id: string | null | undefined): id is Combine
   return typeof id === 'string' && COMBINE_IDS.has(id);
 }
 
-const COMBINE_OP_OPTIONS: readonly { value: CombineOperation; label: string }[] = [
-  { value: 'union', label: 'Union (Join)' },
-  { value: 'difference', label: 'Subtract (Cut)' },
-  { value: 'intersect', label: 'Intersect (Overlap)' },
-];
+function combineOpOptions(): { value: CombineOperation; label: string }[] {
+  const locale = loadStudioLocale();
+  return [
+    { value: 'union', label: studioT(locale, 'combine.op.union') },
+    { value: 'difference', label: studioT(locale, 'combine.op.difference') },
+    { value: 'intersect', label: studioT(locale, 'combine.op.intersect') },
+  ];
+}
 
 function parseBodyIndex(raw: unknown, max: number): number {
   const n = typeof raw === 'number' ? raw : Number(raw);
@@ -68,11 +72,12 @@ export function wrapCombineCommand(base: Command): Command {
         : { ok: false, reason: 'Create or keep at least two solid bodies to combine.' };
     },
     fields(ctx: Ctx): Field[] {
+      const locale = loadStudioLocale();
       const choices = bodyChoiceOptions(ctx);
       return [
-        { key: 'op', label: 'Operation', kind: 'choice', options: [...COMBINE_OP_OPTIONS] },
-        { key: 'target', label: 'Target body', kind: 'choice', options: choices },
-        { key: 'tool', label: 'Tool body', kind: 'choice', options: choices },
+        { key: 'op', label: studioT(locale, 'combine.field.op'), kind: 'choice', options: combineOpOptions() },
+        { key: 'target', label: studioT(locale, 'combine.field.target'), kind: 'choice', options: choices },
+        { key: 'tool', label: studioT(locale, 'combine.field.tool'), kind: 'choice', options: choices },
       ];
     },
     defaults(ctx: Ctx): Values {
@@ -84,14 +89,19 @@ export function wrapCombineCommand(base: Command): Command {
       };
     },
     steps(ctx: Ctx, values: Values) {
+      const locale = loadStudioLocale();
       const targetIdx = parseBodyIndex(values.target, ctx.bodies.length);
       const toolIdx = parseBodyIndex(values.tool, ctx.bodies.length);
       const same = targetIdx >= 0 && targetIdx === toolIdx;
-      const targetName = targetIdx >= 0 ? bodyName(ctx.doc, ctx.bodies[targetIdx]) : 'Click target body';
-      const toolName = toolIdx >= 0 ? bodyName(ctx.doc, ctx.bodies[toolIdx]) : 'Click tool body';
+      const targetName = targetIdx >= 0 ? bodyName(ctx.doc, ctx.bodies[targetIdx]) : studioT(locale, 'combine.field.target');
+      const toolName = toolIdx >= 0 ? bodyName(ctx.doc, ctx.bodies[toolIdx]) : studioT(locale, 'combine.field.tool');
       return [
-        { label: 'Target', text: targetName, done: targetIdx >= 0 },
-        { label: 'Tool', text: same ? `${toolName} (pick a different body)` : toolName, done: toolIdx >= 0 && !same },
+        { label: studioT(locale, 'combine.step.target'), text: targetName, done: targetIdx >= 0 },
+        {
+          label: studioT(locale, 'combine.step.tool'),
+          text: same ? studioT(locale, 'combine.step.pickDifferent', { name: toolName }) : toolName,
+          done: toolIdx >= 0 && !same,
+        },
       ];
     },
     onPick(ctx: Ctx, values: Values, hit) {
