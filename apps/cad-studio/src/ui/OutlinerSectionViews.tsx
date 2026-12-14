@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { MAX_SECTION_NAME_LENGTH } from '@barocss/cad-model/doc';
 import { formatSectionViewSummary } from '../app/namedSectionViews';
 import type { NamedSectionViewsController } from '../state/useNamedSectionViews';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 /** The section views' inline-editor state, owned by the tree so an editing row survives virtualization. */
@@ -35,9 +36,10 @@ interface SectionRowProps { sectionViews: NamedSectionViewsController; locked: b
 
 /** "Section Views" header with its add button. */
 export function SectionViewsHead({ sectionViews, locked, ui: { adding, setAdding } }: SectionRowProps) {
+  const t = useStudioT();
   return (
   <div className="ol-head">
-    <span>Section Views <span className="muted">{sectionViews.views.length}</span></span>
+    <span>{t('tree.sectionViews')} <span className="muted">{sectionViews.views.length}</span></span>
     {sectionViews.canCreate && !locked && (
       <button
         type="button"

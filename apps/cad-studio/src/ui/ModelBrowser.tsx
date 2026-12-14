@@ -24,6 +24,8 @@ import { flattenModelTree, type ModelTreeRow, type ModelTreeSection } from './mo
 import type { NamedSectionViewsController } from '../state/useNamedSectionViews';
 import type { ReferenceCanvasesController } from '../state/useReferenceCanvases';
 import { iconFor } from './featureIcon';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 import { resolveBrowserBodyReadout } from './studioBodyReadout';
 
@@ -52,6 +54,7 @@ interface ModelBrowserProps {
 }
 
 export function ModelBrowser({ ref, embedded = false, model, state, actions, geometry, sectionViews, referenceCanvases, children }: ModelBrowserProps) {
+  const t = useStudioT();
   const { doc, bodies, generation, fresh, busy, renderedInstanceBodyCount, instancesBusy } = model;
   const { open, toggle, blocked, onCollapse } = state;
   const { reveal, queryOwner, selectQueryMatches, isolationAction } = actions;
@@ -143,7 +146,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
         <section ref={ref} className="left-tree-panel" aria-label="Model tree">
           <div className="card-title">
             <span className="inline-flex items-center gap-1.5">
-              <span>BODIES</span>
+              <span>{t('tree.bodies')}</span>
               <span className="left-nav-badge" aria-busy={!readout.fresh}>{readout.fresh ? `${count}` : readout.busy ? '…' : 'stale'}</span>
             </span>
             <ToolIconButton size="tiny" aria-label="Show selection in Tree" title={blocked ?? BODY_REVEAL_SCOPE}
@@ -174,8 +177,12 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
 
 const NO_SKELETONS: readonly never[] = [];
 const NO_DIRECT: readonly never[] = [];
-const HEAD_LABELS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' | 'instances' | 'cuts'>, string> = {
-  bodies: 'Bodies', planes: 'Construction planes', sketches: 'Sketches', skeletons: 'Skeletons', direct: 'Curves and surfaces',
+const HEAD_LABEL_KEYS: Record<Exclude<ModelTreeSection, 'sections' | 'canvases' | 'instances' | 'cuts'>, StudioMessageKey> = {
+  bodies: 'tree.bodiesSection',
+  planes: 'tree.planes',
+  sketches: 'tree.sketches',
+  skeletons: 'tree.skeletons',
+  direct: 'tree.direct',
 };
 
 /**
@@ -189,6 +196,7 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
   label: string;
   hideBodiesHead?: boolean;
 }) {
+  const t = useStudioT();
   const { doc, bodies, fresh } = model;
   const body = useBodyRowRenderers({ model, registerBodyRow: reveal.register, ...geometry.bodies });
   const instances = doc.instances ?? NO_INSTANCES, cuts = doc.assemblyCuts ?? NO_CUTS;
@@ -216,12 +224,12 @@ function ModelTreeRows({ model, reveal, isolationAction, geometry, sectionViews,
     switch (data.kind) {
       case 'head':
         switch (data.section) {
-          case 'bodies': return hideBodiesHead ? null : <div className="ol-head">{HEAD_LABELS.bodies}</div>;
-          case 'instances': return <div className="ol-head">Instances <span className="muted">{data.count}</span></div>;
-          case 'cuts': return <div className="ol-head">Cuts <span className="muted">{data.count}</span></div>;
+          case 'bodies': return hideBodiesHead ? null : <div className="ol-head">{t(HEAD_LABEL_KEYS.bodies)}</div>;
+          case 'instances': return <div className="ol-head">{t('tree.instances')} <span className="muted">{data.count}</span></div>;
+          case 'cuts': return <div className="ol-head">{t('tree.cuts')} <span className="muted">{data.count}</span></div>;
           case 'sections': return sectionViews ? <SectionViewsHead sectionViews={sectionViews} locked={geometry.locked} ui={sectionUi} /> : null;
           case 'canvases': return referenceCanvases ? <CanvasesHead controller={referenceCanvases} locked={geometry.locked} /> : null;
-          default: return <div className="ol-head">{HEAD_LABELS[data.section]}</div>;
+          default: return <div className="ol-head">{t(HEAD_LABEL_KEYS[data.section])}</div>;
         }
       case 'body-group': case 'body': case 'body-step': return renderBodyTreeRow(body, row);
       case 'plane': return <ConstructionPlaneRow doc={doc} index={data.node} editNode={geometry.bodies.rows.editNode} locked={geometry.locked}

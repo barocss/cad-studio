@@ -61,8 +61,10 @@ const DOMAIN_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nK
   solid: 'ribbon.solid',
   surface: 'ribbon.surface',
   sheet: 'ribbon.sheet',
+  plastic: 'ribbon.plastic',
   mesh: 'ribbon.mesh',
   parts: 'ribbon.parts',
+  frames: 'ribbon.frames',
   inspect: 'ribbon.inspect',
 });
 
@@ -77,6 +79,13 @@ const CMD_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   chamfer: 'cmd.chamfer',
   shell: 'cmd.shell',
   hole: 'cmd.hole',
+  pipe: 'cmd.pipe',
+  split: 'cmd.split',
+  'offset-face': 'cmd.face',
+  'face-thread': 'cmd.thread',
+  'face-dome': 'cmd.dome',
+  'face-knurl': 'cmd.knurl',
+  move: 'cmd.move',
   mirror: 'cmd.mirror',
   pattern: 'cmd.pattern',
   draft: 'cmd.draft',
@@ -944,7 +953,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
             onClick={openPalette}
             aria-label="Command palette"
           >
-            <span>Search</span>
+            <span>{t('ribbon.search')}</span>
             <Kbd>⇧⌘K</Kbd>
           </ToolIconButton>
         )}
@@ -1055,7 +1064,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                   onClick={() => toggleMenu('primitives')}
                 >
                   <Icon name="cad-box" />
-                  <span className="tool-btn-label">Shapes <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+                  <span className="tool-btn-label">{t('ribbon.shapes')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
                 </ToolIconButton>
                 <RibbonFlyoutPortal
                   open={openMenu === 'primitives'}
@@ -1070,7 +1079,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 </RibbonFlyoutPortal>
               </div>
             </div>
-            <div className="ribbon-group-footer">Create</div>
+            <div className="ribbon-group-footer">{t('ribbon.group.create')}</div>
           </div>
 
           <div className="ribbon-group" role="group" aria-label="Modify commands">
@@ -1108,7 +1117,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               {SOLID_DOME_CMD && renderStackedTile(SOLID_DOME_CMD)}
               {SOLID_KNURL_CMD && renderStackedTile(SOLID_KNURL_CMD)}
             </div>
-            <div className="ribbon-group-footer">Modify</div>
+            <div className="ribbon-group-footer">{t('ribbon.group.modify')}</div>
           </div>
         </>
       )}
@@ -1197,7 +1206,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 onClick={() => toggleMenu('pattern')}
               >
                 <Icon name="cad-pattern-linear" />
-                <span className="tool-btn-label">Pattern <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+                <span className="tool-btn-label">{t('cmd.pattern')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
               </ToolIconButton>
               <RibbonFlyoutPortal
                 open={openMenu === 'pattern'}
@@ -1225,7 +1234,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               onClick={() => toggleMenu('boolean')}
             >
               <Icon name="cad-union" />
-              <span className="tool-btn-label">Combine <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+              <span className="tool-btn-label">{t('ribbon.combine')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
               {booleanPrereq && <span className="ribbon-prereq-badge" aria-hidden="true">{booleanPrereq.badge}</span>}
             </ToolIconButton>
             <RibbonFlyoutPortal
@@ -1239,7 +1248,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
             </RibbonFlyoutPortal>
           </div>
         </div>
-        <div className="ribbon-group-footer">Transform &amp; Bool</div>
+        <div className="ribbon-group-footer">{t('ribbon.group.transformBool')}</div>
       </div>
 
       <div className="ribbon-group" role="group" aria-label="Construct and Inspect" data-ribbon-shared="true">
@@ -1269,7 +1278,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               onClick={() => toggleMenu('construct')}
             >
               <Icon name="cad-sketch" />
-              <span className="tool-btn-label">Planes <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+              <span className="tool-btn-label">{t('ribbon.planes')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
             </ToolIconButton>
             <RibbonFlyoutPortal
               open={openMenu === 'construct'}
@@ -1313,7 +1322,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               onClick={() => toggleMenu('inspect')}
             >
               <Icon name="straighten" />
-              <span className="tool-btn-label">Inspect <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
+              <span className="tool-btn-label">{t('ribbon.inspect')} <Icon name="expand_more" small className="ribbon-tile-caret" /></span>
             </ToolIconButton>
             <RibbonFlyoutPortal
               open={openMenu === 'inspect'}

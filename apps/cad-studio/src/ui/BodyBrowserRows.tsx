@@ -36,6 +36,20 @@ export interface BodyBrowserRowsProps {
  * row are separate rows so a body with many steps virtualizes like any other list. Row state survives Browser
  * visibility changes in App.
  */
+/**
+ * Unwraps verbose `Base feature (<Inner Name>)` labels (e.g. `Base feature (Cavity Block (A-Side))`)
+ * for compact left-tree readability while preserving the full raw string in `title`.
+ */
+export function formatTreeBodyDisplayName(rawName: string): string {
+  const trimmed = rawName.trim();
+  const match = /^base\s+feature\s*\((.+)\)$/i.exec(trimmed);
+  if (match && match[1]) {
+    const inner = match[1].trim();
+    if (inner.length > 0) return inner;
+  }
+  return rawName;
+}
+
 export function useBodyRowRenderers({ model, selection, rows, changes, registerBodyRow }: BodyBrowserRowsProps) {
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
   const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
@@ -102,6 +116,8 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     const steps = bodySteps(evaluated.nodes, refOf(b).node), open = expandedSet.has(b.key);
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
     const name = bodyName(doc, b), last = lastFeature(doc, b);
+    const displayName = formatTreeBodyDisplayName(name);
+    const showLast = Boolean(last && last !== name && last !== displayName && formatTreeBodyDisplayName(last) !== displayName);
     const fullLabel = last ? `${name} · ${last}` : name;
     const opacityPct = look.opacity !== undefined && look.opacity < 1 ? Math.round(look.opacity * 100) : null;
     const toggleVisibility = () => {
@@ -152,7 +168,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             const menuTitle = targetBodies.length > 1 ? `${targetBodies.length} BODIES` : name.toUpperCase();
             openBodyMenu(e, targetBodies, menuTitle);
           } : undefined} title={`${fullLabel}${locked ? ' [locked]' : ''} — Click to select, Shift/Cmd-click for multi-select, double-click to rename`}>
-          <span className="ol-label">{name}{last ? <span className="muted"> · {last}</span> : null}</span></button>}
+          <span className="ol-label">{displayName}{showLast ? <span className="muted"> · {last}</span> : null}</span></button>}
       {opacityPct !== null && <span className="ol-opacity" title="Body opacity">{opacityPct}%</span>}
       {meshBadges(i, b, steps)}
       {deleteBody && renaming !== b.key && (

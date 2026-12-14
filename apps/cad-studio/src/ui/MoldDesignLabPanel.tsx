@@ -229,7 +229,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
 
       {tab === 'mold-cooling' ? (
         <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-2 gap-1" data-mold-submode-grid="true">
             <Button
               type="button"
               size="xs"
@@ -275,7 +275,7 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
             <ChatterEdmSection />
           ) : (
         <div className="flex flex-col gap-1.5">
-          <div className="grid grid-cols-4 gap-1">
+          <div className="grid grid-cols-2 gap-1" data-mold-view-grid="true">
             <Button
               type="button"
               size="xs"

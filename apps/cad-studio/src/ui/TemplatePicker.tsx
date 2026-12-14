@@ -11,6 +11,7 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { useExclusivePopover } from '../app/popoverBus';
 
@@ -44,6 +45,7 @@ export function TemplatePicker({
   inOverflow,
   onCloseOverflow,
 }: TemplatePickerProps) {
+  const t = useStudioT();
   const { templatesOpen, setTemplatesOpen, templateName, setTemplateName } = state;
 
   const originFocus = useRef<HTMLElement | null>(null);
@@ -79,7 +81,7 @@ export function TemplatePicker({
       }}
     >
       <Icon name="library_add" />
-      {!inOverflow && <span className="tool-label">Templates</span>}
+      {!inOverflow && <span className="tool-label">{t('topbar.templates')}</span>}
     </ToolIconButton>
   );
 

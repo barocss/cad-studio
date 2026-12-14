@@ -16,6 +16,7 @@ import type { MapSourceScope } from '../viewport/mapSourceScope';
 import type { MapKind, ScalarMap } from '../viewport/scalarMaps';
 import type { ValueStore } from '../state/valueStore';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 import { InfoTip } from './InfoTip';
 import { ExplodeButton } from './ExplodeButton';
@@ -33,25 +34,38 @@ type SectionProps = ComponentProps<typeof SectionBar>;
 type AnalysisMode = 'zebra' | 'draft' | 'curvature' | 'overhang' | null;
 type AnalysisMap = MapKind | 'parting' | 'halves' | null;
 
-const SHADING_STYLE_TILES: readonly { readonly value: DisplayMode; readonly short: string; readonly label: string }[] = [
-  { value: 'shaded-with-edges', short: 'Shaded', label: 'Shaded with edges' },
-  { value: 'technical', short: 'Tech', label: 'Technical (Gooch)' },
-  { value: 'x-ray', short: 'X-Ray', label: 'X-ray' },
-  { value: 'hidden-lines-removed', short: 'HLR', label: 'Hidden lines removed' },
-  { value: 'hidden-lines-dashed', short: 'Hidden', label: 'Hidden lines dashed' },
-  { value: 'wireframe', short: 'Wire', label: 'Wireframe' },
+const DISPLAY_MODE_I18N: Readonly<Record<DisplayMode, StudioMessageKey>> = Object.freeze({
+  'shaded-with-edges': 'viewport.display.mode.shaded-with-edges',
+  technical: 'viewport.display.mode.technical',
+  'x-ray': 'viewport.display.mode.x-ray',
+  'hidden-lines-removed': 'viewport.display.mode.hidden-lines-removed',
+  'hidden-lines-dashed': 'viewport.display.mode.hidden-lines-dashed',
+  wireframe: 'viewport.display.mode.wireframe',
+  'matcap-clay': 'viewport.display.mode.matcap-clay',
+  'matcap-steel': 'viewport.display.mode.matcap-steel',
+  'matcap-ceramic': 'viewport.display.mode.matcap-ceramic',
+  'matcap-anodized': 'viewport.display.mode.matcap-anodized',
+});
+
+const SHADING_STYLE_TILES: readonly { readonly value: DisplayMode; readonly shortKey: StudioMessageKey; readonly labelKey: StudioMessageKey }[] = [
+  { value: 'shaded-with-edges', shortKey: 'viewport.display.tile.shaded-with-edges', labelKey: 'viewport.display.mode.shaded-with-edges' },
+  { value: 'technical', shortKey: 'viewport.display.tile.technical', labelKey: 'viewport.display.mode.technical' },
+  { value: 'x-ray', shortKey: 'viewport.display.tile.x-ray', labelKey: 'viewport.display.mode.x-ray' },
+  { value: 'hidden-lines-removed', shortKey: 'viewport.display.tile.hidden-lines-removed', labelKey: 'viewport.display.mode.hidden-lines-removed' },
+  { value: 'hidden-lines-dashed', shortKey: 'viewport.display.tile.hidden-lines-dashed', labelKey: 'viewport.display.mode.hidden-lines-dashed' },
+  { value: 'wireframe', shortKey: 'viewport.display.tile.wireframe', labelKey: 'viewport.display.mode.wireframe' },
 ];
 
 const MATCAP_SWATCHES: readonly {
   readonly value: DisplayMode;
-  readonly short: string;
-  readonly label: string;
+  readonly shortKey: StudioMessageKey;
+  readonly labelKey: StudioMessageKey;
   readonly swatchClass: string;
 }[] = [
-  { value: 'matcap-clay', short: 'Clay', label: 'MatCap · Studio Clay', swatchClass: 'matcap-swatch-clay' },
-  { value: 'matcap-steel', short: 'Steel', label: 'MatCap · Brushed Steel', swatchClass: 'matcap-swatch-steel' },
-  { value: 'matcap-ceramic', short: 'Ceramic', label: 'MatCap · Ceramic White', swatchClass: 'matcap-swatch-ceramic' },
-  { value: 'matcap-anodized', short: 'Anodized', label: 'MatCap · Anodized Aluminum', swatchClass: 'matcap-swatch-anodized' },
+  { value: 'matcap-clay', shortKey: 'viewport.display.matcap.clay', labelKey: 'viewport.display.mode.matcap-clay', swatchClass: 'matcap-swatch-clay' },
+  { value: 'matcap-steel', shortKey: 'viewport.display.matcap.steel', labelKey: 'viewport.display.mode.matcap-steel', swatchClass: 'matcap-swatch-steel' },
+  { value: 'matcap-ceramic', shortKey: 'viewport.display.matcap.ceramic', labelKey: 'viewport.display.mode.matcap-ceramic', swatchClass: 'matcap-swatch-ceramic' },
+  { value: 'matcap-anodized', shortKey: 'viewport.display.matcap.anodized', labelKey: 'viewport.display.mode.matcap-anodized', swatchClass: 'matcap-swatch-anodized' },
 ];
 
 function ShadingModeGlyph({ mode }: { readonly mode: DisplayMode }) {
@@ -393,7 +407,11 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                       <NativeSelect aria-label={t('viewport.display.cadModeAria')} aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
                         data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason || canAutoClearOverlay}
                         onChange={event => selectDisplayMode(event.target.value as DisplayMode)}>
-                        {CAD_DISPLAY_MODES.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
+                        {CAD_DISPLAY_MODES.map(mode => (
+                          <option key={mode.value} value={mode.value}>
+                            {DISPLAY_MODE_I18N[mode.value] ? t(DISPLAY_MODE_I18N[mode.value]) : mode.label}
+                          </option>
+                        ))}
                       </NativeSelect>
                     </label>
                   </div>
@@ -407,11 +425,11 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                           className={`display-shading-tile${active ? ' active' : ''}`}
                           aria-pressed={active}
                           disabled={shadingControlsDisabled}
-                          title={tile.label}
+                          title={t(tile.labelKey)}
                           onClick={() => selectDisplayMode(tile.value)}
                         >
                           <ShadingModeGlyph mode={tile.value} />
-                          <span>{tile.short}</span>
+                          <span>{t(tile.shortKey)}</span>
                         </button>
                       );
                     })}
@@ -432,11 +450,11 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                           className={`display-matcap-tile${active ? ' active' : ''}`}
                           aria-pressed={active}
                           disabled={shadingControlsDisabled}
-                          title={swatch.label}
+                          title={t(swatch.labelKey)}
                           onClick={() => selectDisplayMode(swatch.value)}
                         >
                           <span className={`display-matcap-sphere ${swatch.swatchClass}`} aria-hidden="true" />
-                          <span>{swatch.short}</span>
+                          <span>{t(swatch.shortKey)}</span>
                         </button>
                       );
                     })}

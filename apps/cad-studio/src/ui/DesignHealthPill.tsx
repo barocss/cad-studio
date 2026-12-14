@@ -9,6 +9,7 @@ import {
 } from '../app/designHealth';
 import { Icon } from './atoms';
 import { useExclusivePopover } from '../app/popoverBus';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface DesignHealthPillProps {
   report: DesignHealthReport;
@@ -40,6 +41,7 @@ function summaryCaption(report: DesignHealthReport): string {
 }
 
 export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, onFixWithAi, state, defaultOpen = false }: DesignHealthPillProps) {
+  const t = useStudioT();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = state ? state.open : internalOpen;
   const setOpen = state ? state.setOpen : setInternalOpen;
@@ -96,7 +98,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
         data-tip-desc={summaryCaption(report)}
         onClick={() => setOpen(value => !value)}
       >
-        <span className="health-pill-text">{report.badgeText}</span>
+        <span className="health-pill-text">{report.badgeText === 'Checks' ? t('topbar.checks') : report.badgeText}</span>
       </button>
       {open && (
         <div
@@ -107,7 +109,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
         >
           <div className="health-head">
             <div className="health-head-copy">
-              <span className="card-title">DESIGN HEALTH</span>
+              <span className="card-title">{t('topbar.designHealth')}</span>
               <span className="muted health-summary">{summaryCaption(report)}</span>
             </div>
             <ToolIconButton
