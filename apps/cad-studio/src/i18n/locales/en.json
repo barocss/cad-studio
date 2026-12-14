@@ -873,5 +873,21 @@
   "sketch.extrudePreview.apply": "Apply Extrude",
   "sketch.extrudePreview.close": "Close Extrude Preview",
   "sketch.extrudePreview.appliedToast": "3D Extrude created ({depth} mm)",
-  "sketch.extrudePreview.appliedHint": "Selected regions preserved · ⌘Z undoes"
+  "sketch.extrudePreview.appliedHint": "Selected regions preserved · ⌘Z undoes",
+
+  "sketch.glyph.splitConnect": "Split & Connect",
+  "sketch.glyph.horizontal": "H",
+  "sketch.glyph.vertical": "V",
+  "sketch.glyph.mid": "Mid",
+  "sketch.glyph.center": "Center",
+  "sketch.glyph.onEdge": "On-Edge",
+  "sketch.glyph.intersection": "Intersection",
+  "sketch.glyph.perp": "Perp",
+  "sketch.glyph.tangent": "Tangent",
+  "sketch.topology.snapPausedAlt": "Snap paused (Alt)",
+  "sketch.topology.splitBranchStarted": "Split segment · branching from T-junction",
+  "sketch.topology.splitBranchConnected": "Split & connected at T-junction",
+  "sketch.topology.splitBranchHint": "Exact analytic split · ⌘Z undoes",
+  "sketch.topology.vertexBridged": "Bridged {count} vertex(es)",
+  "sketch.topology.vertexBridgedHint": "Neighbors reconnected cleanly · ⌘Z undoes"
 }

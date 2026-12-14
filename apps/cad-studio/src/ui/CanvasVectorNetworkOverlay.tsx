@@ -36,7 +36,6 @@ import {
 import {
   altClickBucketDissolveWall,
   deleteAndHealNetworkVertices,
-  deleteNetworkVerticesRaw,
   findExactClosestPointOnSegment,
   findMidPathInsertTarget,
   findOpenEndpointWeldTarget,
@@ -136,6 +135,14 @@ import {
   type InSketchExtrudeOp,
   type InSketchExtrudePreviewState,
 } from '../sketch/sketchRegionShade';
+import {
+  classifyVectorNetworkTopologyNodes,
+  isSnapSuppressedByModifier,
+  penSplitAndConnectSegment,
+  resolveNearCursorInferenceGlyphs,
+  smartDeleteSelectedVertices,
+  TOPOLOGY_ERGONOMICS_CONSTANTS,
+} from '../sketch/sketchNodeTopology';
 import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
@@ -1345,23 +1352,23 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           event.stopImmediatePropagation();
           const selVerts = networkRef.current.selectedVertexIds;
           if (selVerts.length > 0) {
-            if (action.shiftKey) {
-              handleHealDeleteSelectedVertices();
-              return;
-            }
-            const rawRes = deleteNetworkVerticesRaw(networkRef.current, selVerts);
-            if (rawRes.ok) {
-              networkRef.current = rawRes.next;
-              setNetwork(rawRes.next);
-              if (rawRes.next.segments.length > 0 || (rawRes.next.preservedShapes?.length ?? 0) > 0) {
-                commitNetworkToSketch(rawRes.next);
-                if (rawRes.next.segments.length === 0) setPathEditTarget(null);
+            const delRes = smartDeleteSelectedVertices(networkRef.current, selVerts, { rawCut: action.shiftKey });
+            if (delRes.ok) {
+              networkRef.current = delRes.next;
+              setNetwork(delRes.next);
+              if (delRes.next.segments.length > 0 || (delRes.next.preservedShapes?.length ?? 0) > 0) {
+                commitNetworkToSketch(delRes.next);
+                if (delRes.next.segments.length === 0) setPathEditTarget(null);
               } else {
                 handleDeleteSelected();
               }
               onNotify?.(
-                `Deleted ${rawRes.deletedVertexCount} vertex${rawRes.deletedVertexCount === 1 ? '' : 'es'}`,
-                'Remaining path preserved · ⌘Z to undo',
+                delRes.bridged
+                  ? t('sketch.topology.vertexBridged', { count: delRes.deletedCount })
+                  : `Deleted ${delRes.deletedCount} vertex${delRes.deletedCount === 1 ? '' : 'es'}`,
+                delRes.bridged
+                  ? t('sketch.topology.vertexBridgedHint')
+                  : 'Remaining path preserved · ⌘Z to undo',
               );
             }
             return;
@@ -1472,7 +1479,6 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     handleDeleteSelected,
     handleDuplicateSelected,
     handleFlipSelected,
-    handleHealDeleteSelectedVertices,
     handleJoinSelection,
     handleOutlineStrokeSelected,
     handlePasteClipboard,
@@ -1565,7 +1571,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     return all.filter(h => segIds.has(h.segmentId));
   }, [isPathEditing, network, pathEditCircle, pathEditSlot, pathEditTarget, pathEditVisibleSegments]);
 
-  // Smart Alignment & Tangent Inference Guides + Projected 3D Model Snaps (#95, #149)
+  const effectiveSuppressSnap = suppressGuides || altHeld;
+
+  // Smart Alignment & Tangent Inference Guides + Projected 3D Model Snaps (#95, #97, #149)
   const smartGuidesResult = useMemo(() => {
     if (!hoverWorld || isDragging || (activeMode !== 'pen' && activeMode !== 'select')) {
       return {
@@ -1578,9 +1586,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     const activeId = activeMode === 'pen' ? network.activeVertexId : null;
     const modelSnap =
       activeMode === 'pen'
-        ? snapPointToModelTargets(hoverWorld, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, suppressGuides)
+        ? snapPointToModelTargets(hoverWorld, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, effectiveSuppressSnap)
         : { point: hoverWorld, snapped: false, guides: [] as readonly SmartAlignmentGuide[], lockedPoints: [] as readonly ModelSnapTarget2D[] };
-    const res = computePenSmartGuides(network, modelSnap.point, activeId, snapTolMm * 0.6, suppressGuides);
+    const res = computePenSmartGuides(network, modelSnap.point, activeId, snapTolMm * 0.6, effectiveSuppressSnap);
     // Direct 3D point magnet takes precedence over loose 2D axis inference
     const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
     return {
@@ -1589,7 +1597,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       modelGuides: modelSnap.guides,
       lockedPoints: modelSnap.lockedPoints,
     };
-  }, [activeMode, hoverWorld, isDragging, modelSnapTargets, network, snapTolMm, suppressGuides]);
+  }, [activeMode, effectiveSuppressSnap, hoverWorld, isDragging, modelSnapTargets, network, snapTolMm]);
 
   const penPreview = useMemo(
     () => (activeMode === 'pen' && !isDragging
@@ -1848,23 +1856,29 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
       if (activeMode === 'pen') {
         event.stopPropagation();
-        const modelSnap = snapPointToModelTargets(pt, modelSnapTargets, hitTolMm * 0.55, hitTolMm * 0.45, event.metaKey);
-        const penSnap = event.metaKey
+        const snapOff = isSnapSuppressedByModifier({ altKey: event.altKey, metaKey: event.metaKey });
+        const modelSnap = snapPointToModelTargets(pt, modelSnapTargets, hitTolMm * 0.55, hitTolMm * 0.45, snapOff);
+        const penSnap = snapOff
           ? modelSnap.point
           : computePenSmartGuides(networkRef.current, modelSnap.point, networkRef.current.activeVertexId, hitTolMm * 0.6, false).snappedPoint;
-        const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
+        const hasDirectModelMagnet = !snapOff && modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
         const guidedPt = hasDirectModelMagnet ? modelSnap.point : penSnap;
 
-        // Effortless Mid-Path Point Insertion on ANY Segment (line, arc, cubic-bezier — #118)
-        if (networkRef.current.activeVertexId === null) {
+        // Pen Analytic Segment-Split & T-Junction Connect on ANY Segment (line, arc, cubic-bezier — #97, #118)
+        if (!snapOff) {
           const insertHit = findMidPathInsertTarget(networkRef.current, guidedPt, hitTolMm);
           if (insertHit) {
-            const split = insertMidPathVertexOnSegment(networkRef.current, insertHit.segmentId, insertHit.t);
-            if (split.ok) {
-              networkRef.current = split.next;
-              setNetwork(split.next);
-              commitNetworkToSketch(split.next);
-              onNotify?.('Inserted path point', `Exact ${insertHit.segmentKind} split`);
+            const splitConn = penSplitAndConnectSegment(networkRef.current, insertHit.segmentId, insertHit.t);
+            if (splitConn.ok) {
+              networkRef.current = splitConn.next;
+              setNetwork(splitConn.next);
+              commitNetworkToSketch(splitConn.next);
+              onNotify?.(
+                splitConn.mode === 'connected-t-junction'
+                  ? t('sketch.topology.splitBranchConnected')
+                  : t('sketch.topology.splitBranchStarted'),
+                t('sketch.topology.splitBranchHint'),
+              );
               return;
             }
           }
@@ -1876,7 +1890,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           symmetryAxis,
           null,
           { shiftKey: event.shiftKey, altKey: event.altKey },
-          hitTolMm,
+          snapOff ? 0 : hitTolMm,
         );
         networkRef.current = placed.next;
         setNetwork(placed.next);
@@ -2012,6 +2026,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       snapTolMm,
       spacePanActive,
       symmetryAxis,
+      t,
       unproject,
       validSelectedIndices,
     ],
@@ -2033,7 +2048,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
       setHoverWorld(pt);
-      setSuppressGuides(event.metaKey);
+      setSuppressGuides(isSnapSuppressedByModifier({ altKey: event.altKey, metaKey: event.metaKey }));
 
       const drag = dragStateRef.current;
       if (!drag) return;
@@ -2104,18 +2119,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         if (!step.moved) return;
         drag.moved = true;
         const rawTarget = step.target;
-        const weldHit = event.metaKey
+        const dragSnapOff = isSnapSuppressedByModifier({ altKey: event.altKey, metaKey: event.metaKey });
+        const weldHit = dragSnapOff
           ? null
           : findOpenEndpointWeldTarget(networkRef.current, drag.vertexId, rawTarget, snapTolMm);
         setWeldPreview(weldHit);
         const vertexGuideTolMm = Math.min(2.0, snapTolMm * 0.35);
         const modelSnap = weldHit
           ? { point: rawTarget, snapped: false, guides: [] as readonly SmartAlignmentGuide[], lockedPoints: [] as readonly ModelSnapTarget2D[] }
-          : snapPointToModelTargets(rawTarget, modelSnapTargets, snapTolMm * 0.55, vertexGuideTolMm, event.metaKey);
-        const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
+          : snapPointToModelTargets(rawTarget, modelSnapTargets, snapTolMm * 0.55, vertexGuideTolMm, dragSnapOff);
+        const hasDirectModelMagnet = !dragSnapOff && modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
         const guidedPt = weldHit
           ? weldHit.point
-          : event.metaKey
+          : dragSnapOff
             ? rawTarget
             : hasDirectModelMagnet
               ? modelSnap.point
@@ -2639,10 +2655,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     );
   }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onNotify, parameters, shapes]);
 
+  const topologySummary = useMemo(() => classifyVectorNetworkTopologyNodes(network), [network]);
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
   const hasDiagnosticMarkers = Boolean(diagnostics && diagnostics.totalIssueCount > 0);
   const hasAlwaysOnRegionShade = regionShadeEnabled && regionShadeEval.regions.length > 0;
-  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off' || hasDiagnosticMarkers || hasAlwaysOnRegionShade) && width > 0 && height > 0;
+  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off' || hasDiagnosticMarkers || hasAlwaysOnRegionShade || topologySummary.branchCount > 0) && width > 0 && height > 0;
 
   // Passive hover tracking for Always-On Region Shade area/perimeter readout even while drawing tools own canvas input (#98)
   useEffect(() => {
@@ -2689,17 +2706,33 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
   const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
-  // Live Hover `+` Preview Dot for effortless mid-path point insertion on ANY segment (#118)
+  // Live Hover `+` Preview Dot for effortless mid-path point insertion / Pen Split & Connect (#97, #118)
   const midPathInsertPreview = useMemo(() => {
-    if (isDragging || spacePanActive || !hoverWorld) return null;
-    if (activeMode === 'pen' && network.activeVertexId === null) {
+    if (isDragging || spacePanActive || !hoverWorld || effectiveSuppressSnap) return null;
+    if (activeMode === 'pen') {
       return findMidPathInsertTarget(network, hoverWorld, snapTolMm);
     }
     if (isPathEditing && !pathEditCircle && !pathEditSlot) {
       return findMidPathInsertTarget(network, hoverWorld, snapTolMm, pathEditVisibleSegments);
     }
     return null;
-  }, [activeMode, hoverWorld, isDragging, isPathEditing, network, pathEditCircle, pathEditSlot, pathEditVisibleSegments, snapTolMm, spacePanActive]);
+  }, [activeMode, effectiveSuppressSnap, hoverWorld, isDragging, isPathEditing, network, pathEditCircle, pathEditSlot, pathEditVisibleSegments, snapTolMm, spacePanActive]);
+
+  const cursorInferenceSummary = useMemo(
+    () =>
+      resolveNearCursorInferenceGlyphs({
+        hoverWorld: !isDragging && !spacePanActive ? hoverWorld : null,
+        net: network,
+        shapes,
+        smartGuides: smartGuidesResult.guides,
+        lockedModelSnaps: smartGuidesResult.lockedPoints,
+        midPathInsert: midPathInsertPreview,
+        isPenMode: activeMode === 'pen',
+        tolMm: snapTolMm,
+        suppressed: effectiveSuppressSnap,
+      }),
+    [activeMode, effectiveSuppressSnap, hoverWorld, isDragging, midPathInsertPreview, network, shapes, smartGuidesResult.guides, smartGuidesResult.lockedPoints, snapTolMm, spacePanActive],
+  );
   const activePathVertex = useMemo(() => {
     if (!isPathEditing || network.selectedVertexIds.length !== 1) return null;
     const vid = network.selectedVertexIds[0];
@@ -2866,6 +2899,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           >
             ×
           </Button>
+        </div>
+      )}
+
+      {/* Subtle Alt Snap Override HUD Badge (#97) */}
+      {altHeld && !nudgeReadout && !extrudePreview?.open && (
+        <div
+          className="canvas-vn-top-hud pointer-events-none"
+          style={isPathEditing ? { top: 54 } : undefined}
+          data-snap-paused-alt="true"
+        >
+          <Badge variant="secondary" className="border border-primary/50 text-[12px] shadow-md">
+            {t('sketch.topology.snapPausedAlt')}
+          </Badge>
         </div>
       )}
 
@@ -4247,6 +4293,88 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               </text>
             </g>
           )}
+          {/* Always-Visible Node Topology Markers (#97):
+              - Branch / T-Junction (degree >= 3): crisp diamond ◆ using dark-mode-safe blue (#7db4ff / #2563eb)
+              - Closed shared vertices (degree 2): subtle crisp filled circle on hover/active sketch */}
+          {!isPathEditing && topologySummary.nodes.length > 0 && (
+            <g className="pointer-events-none" data-sketch-topology-markers="true">
+              {topologySummary.nodes.map(node => {
+                const [nx, ny] = project([node.x, node.y]);
+                if (!Number.isFinite(nx) || !Number.isFinite(ny)) return null;
+                if (node.role === 'branch') {
+                  const s = TOPOLOGY_ERGONOMICS_CONSTANTS.branchDiamondHalfSizePx;
+                  const pts = `${nx.toFixed(1)},${(ny - s).toFixed(1)} ${(nx + s).toFixed(1)},${ny.toFixed(1)} ${nx.toFixed(1)},${(ny + s).toFixed(1)} ${(nx - s).toFixed(1)},${ny.toFixed(1)}`;
+                  return (
+                    <polygon
+                      key={`topo-branch-${node.vertexId}`}
+                      points={pts}
+                      fill="#2563eb"
+                      stroke="#7db4ff"
+                      strokeWidth="1.75"
+                      data-topology-node="branch"
+                      data-topology-degree={String(node.degree)}
+                    />
+                  );
+                }
+                if (node.role === 'shared' && (activeMode === 'pen' || Boolean(hoverWorld))) {
+                  return (
+                    <circle
+                      key={`topo-shared-${node.vertexId}`}
+                      cx={nx}
+                      cy={ny}
+                      r={TOPOLOGY_ERGONOMICS_CONSTANTS.sharedDotRadiusPx}
+                      fill="#e2e8f0"
+                      stroke="#3b82f6"
+                      strokeWidth="1.25"
+                      fillOpacity="0.88"
+                      data-topology-node="shared"
+                      data-topology-degree="2"
+                    />
+                  );
+                }
+                return null;
+              })}
+            </g>
+          )}
+
+          {/* Near-Cursor Crisp Inference Glyphs (H, V, Mid, Center, On-Edge, Intersection, Perp, Tangent, Split & Connect — #97) */}
+          {cursorInferenceSummary.glyphs.length > 0 && liveCursorScreen && liveCursorScreen.every(Number.isFinite) && (
+            <g className="pointer-events-none" data-cursor-inference-glyphs="true">
+              {cursorInferenceSummary.glyphs.map((glyph, idx) => {
+                const label = t(glyph.labelKey as Parameters<typeof t>[0]);
+                const text = glyph.symbol === label ? glyph.symbol : `${glyph.symbol} ${label}`;
+                const pillW = Math.max(36, text.length * 7.2 + 16);
+                const gx = Math.min(width - pillW - 10, liveCursorScreen[0] + 16);
+                const gy = Math.max(54, liveCursorScreen[1] + 14 + idx * 26);
+                return (
+                  <g key={`glyph-${glyph.kind}`} data-cursor-glyph={glyph.kind}>
+                    <rect
+                      x={gx}
+                      y={gy}
+                      width={pillW}
+                      height={22}
+                      rx={5}
+                      fill="rgba(15, 23, 42, 0.94)"
+                      stroke={glyph.color}
+                      strokeWidth="1.25"
+                    />
+                    <text
+                      x={gx + pillW * 0.5}
+                      y={gy + 15}
+                      textAnchor="middle"
+                      fill="#f8fafc"
+                      fontSize="12"
+                      fontWeight="600"
+                      fontFamily="system-ui, -apple-system, sans-serif"
+                    >
+                      {text}
+                    </text>
+                  </g>
+                );
+              })}
+            </g>
+          )}
+
           {/* Explainable 2D Sketch Diagnostic Canvas Markers (#99):
               - Micro-gaps / Open endpoints: orange rings + dashed micro-gap guide + clickable distance pill
               - Self-intersections: red/amber × crossing markers (clickable 1-click split)
@@ -4300,7 +4428,14 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                 }
 
                 if (issue.kind === 'open-endpoint') {
-                  const ptB = issue.pointB ? project(issue.pointB) : null;
+                  const isBranchPt = (pt: P2) =>
+                    topologySummary.nodes.some(
+                      n => n.role === 'branch' && Math.hypot(n.x - pt[0], n.y - pt[1]) <= 0.15,
+                    );
+                  const drawA = !isBranchPt(issue.point);
+                  const drawB = Boolean(issue.pointB && !isBranchPt(issue.pointB));
+                  if (!drawA && !drawB) return null;
+                  const ptB = drawB && issue.pointB ? project(issue.pointB) : null;
                   return (
                     <g
                       key={issue.id}
@@ -4308,10 +4443,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       data-sketch-diag-id={issue.id}
                       className="pointer-events-none"
                     >
-                      {isFocused && (
+                      {isFocused && drawA && (
                         <circle cx={sx} cy={sy} r={18} fill="rgba(249, 115, 22, 0.16)" stroke="#fb923c" strokeWidth="2" strokeDasharray="4 3" />
                       )}
-                      <circle cx={sx} cy={sy} r={6.5} fill="rgba(249, 115, 22, 0.2)" stroke="#f97316" strokeWidth="2.2" />
+                      {drawA && (
+                        <circle cx={sx} cy={sy} r={6.5} fill="rgba(249, 115, 22, 0.2)" stroke="#f97316" strokeWidth="2.2" />
+                      )}
                       {ptB && Number.isFinite(ptB[0]) && Number.isFinite(ptB[1]) && (
                         <circle cx={ptB[0]} cy={ptB[1]} r={6.5} fill="rgba(249, 115, 22, 0.2)" stroke="#f97316" strokeWidth="2.2" />
                       )}
