@@ -981,5 +981,10 @@
   "labsWorkbench.summary.rigid-block": "3-hole bolt-triad rigid sketch block DOF and rigid-body transform fixture.",
   "labsWorkbench.summary.fit-coupon": "3D-printed clearance-fit gauge and tolerance verification coupon fixture.",
   "labsWorkbench.summary.hinge-cable": "Print-in-place articulated hinge and cable-channel clearance qualification fixture.",
-  "labsWorkbench.summary.batch-fastener": "Parametric bolt, nut & washer hardware array generation qualification fixture."
+  "labsWorkbench.summary.batch-fastener": "Parametric bolt, nut & washer hardware array generation qualification fixture.",
+
+  "layout.resizeRightDock": "Resize right inspector dock",
+  "layout.resizeRightDockTip": "Drag to resize inspector · Double-click to reset width",
+  "layout.resizeLeftPanel": "Resize left navigation panel",
+  "layout.resizeLeftPanelTip": "Drag to resize navigator · Double-click to reset width"
 }

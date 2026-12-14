@@ -1,8 +1,16 @@
-import { memo, Profiler, type ReactNode, type Ref } from 'react';
+import {
+  memo,
+  Profiler,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+  type Ref,
+} from 'react';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { LEFT_PANEL_TABS, type LeftPanelTab } from '../app/workspaceIa';
 import { onBlockRender } from '../devRenders';
-import { LEFT_PANEL_WIDTH, LEFT_STRIP } from '../layout/useLayout';
+import { LEFT_PANEL_MAX, LEFT_PANEL_MIN, LEFT_PANEL_WIDTH, LEFT_STRIP } from '../layout/useLayout';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
@@ -18,6 +26,9 @@ export interface LeftNavigationPanelProps {
   open: boolean;
   tab: LeftPanelTab;
   hidden?: boolean;
+  width?: number;
+  onWidth?(width: number): void;
+  onResetWidth?(): void;
   badges?: Partial<Record<LeftPanelTab, number | string | null>>;
   onToggle(): void;
   onSelectTab(tab: LeftPanelTab): void;
@@ -28,7 +39,7 @@ export interface LeftNavigationPanelProps {
 }
 
 /**
- * Collapsible 260px Left Navigation Panel (#934):
+ * Collapsible & drag-resizable Left Navigation Panel (default 260px, range 200-440px):
  * Replaces the single scrolling right dock's stacked Browser/Specs/Versions pile
  * with 3 clean tabs: Tree, Specs, and Versions.
  */
@@ -37,6 +48,9 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   open,
   tab,
   hidden = false,
+  width = LEFT_PANEL_WIDTH,
+  onWidth,
+  onResetWidth,
   badges,
   onToggle,
   onSelectTab,
@@ -46,6 +60,8 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   versionsContent,
 }: LeftNavigationPanelProps) {
   const t = useStudioT();
+  const [resizing, setResizing] = useState(false);
+
   if (hidden) return null;
 
   if (!open) {
@@ -75,12 +91,51 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
     );
   }
 
+  const handleResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!onWidth || e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const x0 = e.clientX;
+    const w0 = width;
+    setResizing(true);
+    try { handle.setPointerCapture(e.pointerId); } catch { /* synthetic tests */ }
+    const onMove = (m: PointerEvent) => {
+      onWidth(w0 + (m.clientX - x0));
+    };
+    const cleanup = () => {
+      setResizing(false);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', cleanup);
+      handle.removeEventListener('pointercancel', cleanup);
+      handle.removeEventListener('lostpointercapture', cleanup);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', cleanup);
+    handle.addEventListener('pointercancel', cleanup);
+    handle.addEventListener('lostpointercapture', cleanup);
+  };
+
+  const handleResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!onWidth) return;
+    const step = e.shiftKey ? 48 : 16;
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      onWidth(width + step);
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onWidth(width - step);
+    } else if (e.key === 'Home' && onResetWidth) {
+      e.preventDefault();
+      onResetWidth();
+    }
+  };
+
   return (
     <Profiler id="left-nav" onRender={onBlockRender}>
       <aside
         ref={ref}
         className="left-nav"
-        style={{ width: LEFT_PANEL_WIDTH }}
+        style={{ width }}
         aria-label="Workspace navigator"
         data-left-panel="open"
         data-left-tab={tab}
@@ -123,11 +178,30 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
           </ToolIconButton>
         </div>
 
-        <div className="left-nav-scroll" role="tabpanel" aria-label={LEFT_PANEL_TABS.find(t => t.id === tab)?.label}>
+        <div className="left-nav-scroll" role="tabpanel" aria-label={LEFT_PANEL_TABS.find(item => item.id === tab)?.label}>
           {tab === 'tree' && treeContent}
           {tab === 'specs' && specsContent}
           {tab === 'versions' && versionsContent}
         </div>
+
+        {onWidth && (
+          <div
+            className="left-nav-resize"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label={t('layout.resizeLeftPanel')}
+            aria-valuenow={Math.round(width)}
+            aria-valuemin={LEFT_PANEL_MIN}
+            aria-valuemax={LEFT_PANEL_MAX}
+            title={t('layout.resizeLeftPanelTip')}
+            tabIndex={0}
+            data-left-nav-resize="true"
+            data-resizing={resizing ? 'true' : undefined}
+            onPointerDown={handleResizePointerDown}
+            onDoubleClick={() => onResetWidth?.()}
+            onKeyDown={handleResizeKeyDown}
+          />
+        )}
       </aside>
     </Profiler>
   );

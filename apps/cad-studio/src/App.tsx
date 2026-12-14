@@ -29,6 +29,7 @@ import { useStudioSessionController } from './app/controllers/useStudioSessionCo
 import { countRender, onBlockRender } from './devRenders';
 import { ChatColumn } from './layout/ChatColumn';
 import { Dock } from './layout/Dock';
+import { computeEffectiveDockWidth } from './layout/useLayout';
 import { PreviewSection } from './layout/PreviewSection';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { createStudioStore, StudioStoreProvider } from './state/store';
@@ -126,7 +127,7 @@ function StudioShell() {
     instanceSel, directSel, selBodies, workspace, rendering, drawing, sketch, setSketch, sketchModeButton,
     leftPanelTab, openLeftTab, showLeftTab, activeDomainPacks, toggleDomainPack,
     quickFitMode, quickFitPreset, enterQuickFit, exitQuickFit, selectQuickFitPreset, resetQuickFit, copyQuickFitShareLink, embedConfig,
-    active, activeStore, layout, chat, setChat, chatColumnShown, dockHidden, dockDocked, dockEdge, historyLeft, historyLayout, drivenState,
+    active, activeStore, layout, chat, setChat, chatColumnShown, dockHidden, dockDocked, historyLeft, historyLayout, drivenState,
     open, save, saveShared, insertPart, documentEntry, historyControls, requestWorkspace, requestSketchWorkspace,
     sketchSession, referenceCanvases, workspaceModeExit, libraryOpen, setLibraryOpen,
     routeAvailable, routePanelOpen, setRoutePanelOpen, routeContext, openRoute,
@@ -1247,10 +1248,16 @@ function StudioShell() {
     : dockTab === 'labs' && (workspace !== 'Design' || !c.showDeveloperLabs)
       ? 'inspect'
       : dockTab;
-  const effectiveDockWidth =
-    activeDockTab === 'labs' && layout.windowWidth >= 1024
-      ? Math.min(460, Math.max(layout.dockWidth, layout.windowWidth - 620))
-      : layout.dockWidth;
+  const desiredDockWidth = activeDockTab === 'labs' ? layout.labsDockWidth : layout.dockWidth;
+  const chatShownWidth = chatColumnShown ? layout.chatShown : 0;
+  const effectiveDockWidth = computeEffectiveDockWidth({
+    desiredWidth: desiredDockWidth,
+    windowWidth: layout.windowWidth,
+    leftPanelShownWidth: c.leftPanelWidth,
+    chatShownWidth,
+    docked: dockDocked,
+  });
+  const effectiveDockEdge = dockHidden || dockDocked ? 0 : (layout.dockSheet ? effectiveDockWidth : 0);
   const displayActiveCount =
     (previewMode !== 'none' ? 1 : 0) +
     (pmiEnabled ? 1 : 0) +
@@ -1264,7 +1271,7 @@ function StudioShell() {
       style={{
         '--history-left': historyLeft + 'px',
         '--strip-w': '0px',
-        '--dock-strip-w': dockEdge + 'px',
+        '--dock-strip-w': effectiveDockEdge + 'px',
         '--chat-col-w': '0px',
         '--topbar-h': sketch ? '40px' : '38px',
         '--ribbon-h': rendering || drawing || sketch ? '0px' : workspace === 'Design' ? '128px' : '48px',
@@ -1551,6 +1558,8 @@ function StudioShell() {
       {!dockHidden && (
       <Dock
         width={effectiveDockWidth}
+        onWidth={activeDockTab === 'labs' ? layout.setLabsDockWidth : layout.setDockWidth}
+        onResetWidth={activeDockTab === 'labs' ? layout.resetLabsDockWidth : layout.resetDockWidth}
         docked={dockDocked}
         collapsed={layout.dockCollapsed}
         sheet={layout.dockSheet}
