@@ -1,4 +1,4 @@
-import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { angleKey, distanceKey, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { applyShapesToSketch, getSketchShapes } from '../sketch/sketch2dTransform';
 
 /**
@@ -192,9 +192,14 @@ export function resolveCrossShapeAnchor(
   return null;
 }
 
+export interface PickCrossShapeAnchorOptions {
+  /** When true (e.g. second click/hover while anchor #1 is already armed), picking a circle's rim resolves to its center anchor. */
+  readonly includeCircleRim?: boolean;
+}
+
 /**
- * Picks the highest-priority anchor (Center > Corner/Vertex > Straight Edge) across ALL
- * non-construction shapes in `getSketchShapes(sketch)` at screen coordinates `(x, y)`.
+ * Picks the highest-priority anchor (Center > Corner/Vertex > Straight Edge > Optional Circle Rim)
+ * across ALL non-construction shapes in `getSketchShapes(sketch)` at screen coordinates `(x, y)`.
  */
 export function pickCrossShapeAnchor(
   sketch: SketchState,
@@ -203,6 +208,7 @@ export function pickCrossShapeAnchor(
   y: number,
   pointTolPx = 10,
   edgeTolPx = 7,
+  options?: PickCrossShapeAnchorOptions,
 ): CrossShapeAnchor | null {
   const shapes = getSketchShapes(sketch);
   let bestPoint: CrossShapeAnchor | null = null;
@@ -211,6 +217,9 @@ export function pickCrossShapeAnchor(
 
   let bestEdge: CrossShapeAnchor | null = null;
   let bestEdgeDist = edgeTolPx;
+
+  let bestRim: CrossShapeAnchor | null = null;
+  let bestRimDist = edgeTolPx;
 
   shapes.forEach((shape, shapeIndex) => {
     if (shape.construction) return;
@@ -226,7 +235,22 @@ export function pickCrossShapeAnchor(
     };
 
     if (shape.kind === 'circle') {
-      considerPoint({ kind: 'center', shapeIndex, subIndex: 0, point: [shape.c[0], shape.c[1]] }, 0);
+      const centerAnchor: CrossShapeAnchor = { kind: 'center', shapeIndex, subIndex: 0, point: [shape.c[0], shape.c[1]] };
+      considerPoint(centerAnchor, 0);
+      if (options?.includeCircleRim && shape.r > EPS) {
+        const segs = 36;
+        let prev = project(shape.c[0] + shape.r, shape.c[1]);
+        for (let i = 1; i <= segs; i++) {
+          const theta = (i * 2 * Math.PI) / segs;
+          const next = project(shape.c[0] + shape.r * Math.cos(theta), shape.c[1] + shape.r * Math.sin(theta));
+          const d = pointToSegmentDist2D([x, y], [prev[0], prev[1]], [next[0], next[1]]);
+          if (d < bestRimDist) {
+            bestRimDist = d;
+            bestRim = centerAnchor;
+          }
+          prev = next;
+        }
+      }
       return;
     }
 
@@ -291,7 +315,7 @@ export function pickCrossShapeAnchor(
     }
   });
 
-  return bestPoint ?? bestEdge;
+  return bestPoint ?? bestEdge ?? bestRim;
 }
 
 function projectPointOntoLine(p: P2, a: P2, b: P2): { readonly foot: P2; readonly dist: number; readonly normal: P2 } {
@@ -539,6 +563,158 @@ function translateShapePrecise(shape: SketchShape, dx: number, dy: number): Sket
     case 'equation-curve':
       return shape;
   }
+}
+
+export type CrossShapeDimClickAction =
+  | { readonly kind: 'arm'; readonly anchor: CrossShapeAnchor }
+  | { readonly kind: 'open-cross-dim'; readonly dimKey: string; readonly measure: CrossShapeMeasure }
+  | { readonly kind: 'open-single-dim'; readonly dimKey: string }
+  | { readonly kind: 'cancel' }
+  | { readonly kind: 'passthrough' };
+
+export function isSameCrossShapeAnchor(a: CrossShapeAnchor, b: CrossShapeAnchor): boolean {
+  return a.shapeIndex === b.shapeIndex && a.kind === b.kind && a.subIndex === b.subIndex;
+}
+
+function wrapShapeDimKey(sketch: SketchState, shapeIndex: number, rawKey: string): string | null {
+  const shape = getSketchShapes(sketch)[shapeIndex];
+  if (!shape || shape.construction) return null;
+  return shape === sketch.shape ? rawKey : `done:${shapeIndex}:${rawKey}`;
+}
+
+/**
+ * Resolves the single-shape driving dimension key (`width`, `height`, `len{i}`, or `done:<idx>:<key>`)
+ * for a straight-edge anchor so single-edge `D` clicking works cleanly alongside any-order cross-shape picking.
+ */
+export function resolveSingleEdgeDimKey(sketch: SketchState, anchor: CrossShapeAnchor): string | null {
+  if (anchor.kind !== 'edge') return null;
+  const shape = getSketchShapes(sketch)[anchor.shapeIndex];
+  if (!shape || shape.construction) return null;
+  if (shape.kind === 'rectangle') {
+    if (anchor.subIndex === 0 || anchor.subIndex === 2) return wrapShapeDimKey(sketch, anchor.shapeIndex, 'width');
+    if (anchor.subIndex === 1 || anchor.subIndex === 3) return wrapShapeDimKey(sketch, anchor.shapeIndex, 'height');
+    return null;
+  }
+  if (shape.kind === 'polygon' && !shape.pending && !shape.ellipse) {
+    const n = shape.points.length;
+    const edgeCount = shape.closed ? n : n - 1;
+    if (anchor.subIndex >= 0 && anchor.subIndex < edgeCount && Math.abs(shape.bulges?.[anchor.subIndex] ?? 0) <= EPS) {
+      return wrapShapeDimKey(sketch, anchor.shapeIndex, `len${anchor.subIndex}`);
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves a single-shape dimension key when the user clicks two distinct anchors on the SAME shape
+ * (e.g. opposite rectangle edges -> `width`/`height`, two polygon vertices -> `dist`, two polygon edges -> `ang`,
+ * two slot centers -> `slot-length`).
+ */
+export function resolveSameShapePairDimKey(
+  sketch: SketchState,
+  firstAnchor: CrossShapeAnchor,
+  secondAnchor: CrossShapeAnchor,
+): string | null {
+  if (firstAnchor.shapeIndex !== secondAnchor.shapeIndex || isSameCrossShapeAnchor(firstAnchor, secondAnchor)) {
+    return null;
+  }
+  const shape = getSketchShapes(sketch)[firstAnchor.shapeIndex];
+  if (!shape || shape.construction) return null;
+
+  if (shape.kind === 'rectangle') {
+    if (firstAnchor.kind === 'edge' && secondAnchor.kind === 'edge') {
+      const a = Math.min(firstAnchor.subIndex, secondAnchor.subIndex);
+      const b = Math.max(firstAnchor.subIndex, secondAnchor.subIndex);
+      if (a === 1 && b === 3) return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, 'width');
+      if (a === 0 && b === 2) return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, 'height');
+    }
+    if (firstAnchor.kind === 'vertex' && secondAnchor.kind === 'vertex') {
+      const a = Math.min(firstAnchor.subIndex, secondAnchor.subIndex);
+      const b = Math.max(firstAnchor.subIndex, secondAnchor.subIndex);
+      if ((a === 0 && b === 1) || (a === 2 && b === 3)) return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, 'width');
+      if ((a === 1 && b === 2) || (a === 0 && b === 3)) return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, 'height');
+    }
+    return null;
+  }
+
+  if (shape.kind === 'slot' && firstAnchor.kind === 'center' && secondAnchor.kind === 'center') {
+    return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, 'slot-length');
+  }
+
+  if (shape.kind === 'polygon' && !shape.pending && !shape.ellipse) {
+    if (firstAnchor.kind === 'vertex' && secondAnchor.kind === 'vertex') {
+      return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, distanceKey(shape, firstAnchor.subIndex, secondAnchor.subIndex));
+    }
+    if (firstAnchor.kind === 'edge' && secondAnchor.kind === 'edge') {
+      return wrapShapeDimKey(sketch, firstAnchor.shapeIndex, angleKey(firstAnchor.subIndex, secondAnchor.subIndex));
+    }
+  }
+  return null;
+}
+
+export interface StepCrossShapeDimensionClickInput {
+  readonly sketch: SketchState;
+  readonly firstAnchor: CrossShapeAnchor | null;
+  readonly clickedAnchor: CrossShapeAnchor | null;
+  readonly cursorWorld?: P2 | null;
+}
+
+/**
+ * Pure 2-stage CAD Smart Dimension (`D`) click reducer supporting ANY anchor order across multi-shape sketches
+ * (Edge -> Center, Center -> Edge, Parallel Edge -> Edge, Vertex -> Vertex, Vertex -> Edge, Center -> Center)
+ * while preserving clean single-edge/single-shape dimensioning (re-click edge or click empty space to place).
+ */
+export function stepCrossShapeDimensionClick({
+  sketch,
+  firstAnchor,
+  clickedAnchor,
+  cursorWorld,
+}: StepCrossShapeDimensionClickInput): CrossShapeDimClickAction {
+  if (sketch.tool !== 'dimension') return { kind: 'passthrough' };
+
+  if (firstAnchor) {
+    const resolvedFirst = resolveCrossShapeAnchor(
+      sketch,
+      firstAnchor.shapeIndex,
+      firstAnchor.kind,
+      firstAnchor.subIndex,
+    );
+    if (!resolvedFirst) {
+      return clickedAnchor ? { kind: 'arm', anchor: clickedAnchor } : { kind: 'cancel' };
+    }
+
+    // 2nd click on a DIFFERENT shape -> immediately open cross-shape driving dimension!
+    if (clickedAnchor && clickedAnchor.shapeIndex !== resolvedFirst.shapeIndex) {
+      const measure = resolveCrossShapeMeasure(resolvedFirst, clickedAnchor, cursorWorld);
+      if (measure) {
+        return { kind: 'open-cross-dim', dimKey: encodeCrossShapeDimKey(measure), measure };
+      }
+      return { kind: 'cancel' };
+    }
+
+    // 2nd click on the SAME edge OR empty space after arming an edge -> open single-shape edge dimension!
+    if (!clickedAnchor || isSameCrossShapeAnchor(resolvedFirst, clickedAnchor)) {
+      if (resolvedFirst.kind === 'edge') {
+        const singleKey = resolveSingleEdgeDimKey(sketch, resolvedFirst);
+        if (singleKey) return { kind: 'open-single-dim', dimKey: singleKey };
+        if (clickedAnchor) return { kind: 'passthrough' };
+      }
+      return { kind: 'cancel' };
+    }
+
+    // 2nd click on a DIFFERENT anchor of the SAME shape -> resolve same-shape pair or re-arm cleanly.
+    const pairKey = resolveSameShapePairDimKey(sketch, resolvedFirst, clickedAnchor);
+    if (pairKey) return { kind: 'open-single-dim', dimKey: pairKey };
+    return { kind: 'arm', anchor: clickedAnchor };
+  }
+
+  // No anchor armed yet: keep 1-shape sketches and legacy pre-picked states on direct passthrough.
+  const anchorableCount = getSketchShapes(sketch).filter(sh => !sh.construction && canActivateAnyDraftShape(sh)).length;
+  if (anchorableCount < 2) return { kind: 'passthrough' };
+  if ((sketch.picked?.length ?? 0) > 0) return { kind: 'passthrough' };
+  if (!clickedAnchor) return { kind: 'passthrough' };
+
+  return { kind: 'arm', anchor: clickedAnchor };
 }
 
 /**

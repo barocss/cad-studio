@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import { createElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
@@ -18,6 +20,8 @@ import {
   resolveCrossShapeAnchor,
   resolveCrossShapeMeasure,
   resolveCrossShapeMeasureFromKey,
+  resolveSingleEdgeDimKey,
+  stepCrossShapeDimensionClick,
 } from '../src/viewport/crossShapeDimension';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
@@ -360,4 +364,310 @@ test('Overhaul #2b (3): Cursor-quadrant ΔX / ΔY / Aligned point-to-point & par
   actions.onSketchPick?.({ kind: 'parked-outline-point', outline: polyB, point: [50, 0] }, false);
   assert.deepEqual(errors, [], 'Cross-outline D pick must NOT emit a same-outline refusal error');
   assert.ok(isCrossShapeDimKey(pickedSketch?.editDim), 'Cross-outline D pick must open xdim inline editor');
+});
+
+test('Studio #323 (1): Reverse-order Edge -> Circle Center & Edge -> Circle Rim 2-click cross-shape D flow + edge highlight + Undo/Redo', () => {
+  const rect: Extract<SketchShape, { kind: 'rectangle' }> = { kind: 'rectangle', a: [0, 0], b: [100, 60] };
+  const circle: Extract<SketchShape, { kind: 'circle' }> = { kind: 'circle', c: [22, 30], r: 6 };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: circle,
+    done: [rect],
+    picked: [],
+    editDim: null,
+  };
+
+  const cam = makeCam();
+  const project = (x: number, y: number): [number, number] => {
+    const p = cam.project([x, y, 0], 900, 700);
+    return [p[0], p[1]];
+  };
+
+  // Click 1: Rectangle left edge (x=0, y=30) FIRST (reverse order vs Circle -> Edge)
+  const [leftEdgeX, leftEdgeY] = project(0, 30);
+  const firstPicked = pickCrossShapeAnchor(sketch, project, leftEdgeX, leftEdgeY);
+  assert.equal(firstPicked?.kind, 'edge');
+  assert.equal(firstPicked?.shapeIndex, 0);
+  const step1 = stepCrossShapeDimensionClick({
+    sketch,
+    firstAnchor: null,
+    clickedAnchor: firstPicked,
+    cursorWorld: [0, 30],
+  });
+  assert.equal(step1.kind, 'arm', 'Clicking a straight edge first must arm cross-shape anchor #1');
+  if (step1.kind !== 'arm') return;
+
+  // Overlay renders unmistakable edge highlight for armed edge anchor
+  const armItems: ReactNode[] = [];
+  drawSketchOverlay({
+    sk: sketch,
+    shape: circle,
+    cam,
+    w: 900,
+    h: 700,
+    dimensionArea: { x: 0, y: 0, width: 900, height: 700 },
+    draft: { cursor: null, crossDimAnchor: step1.anchor, crossDimHover: null },
+    bezierPoles: [],
+    ellipse: null,
+    centreArc: null,
+    bandCache: { current: null },
+    picking: true,
+    cutting: false,
+    banding: false,
+    lengthLabelLayout: makeLengthLayout(),
+    items: armItems,
+  });
+  const armHtml = renderToStaticMarkup(createElement('svg', null, ...armItems));
+  assert.ok(armHtml.includes('data-cross-dim-anchor="true"'), 'Armed edge must render cross-dim-anchor marker');
+  assert.ok(armHtml.includes('data-cross-dim-anchor-kind="edge"'), 'Armed edge must expose edge anchor kind');
+  assert.ok(armHtml.includes('class="sk-pick-edge"'), 'Armed edge must highlight the edge segment');
+
+  // Click 2A: Circle center (22, 30) -> immediately opens xdim:perp (22 mm)
+  const [centerX, centerY] = project(22, 30);
+  const secondCenter = pickCrossShapeAnchor(sketch, project, centerX, centerY, undefined, undefined, { includeCircleRim: true });
+  const step2Center = stepCrossShapeDimensionClick({
+    sketch,
+    firstAnchor: step1.anchor,
+    clickedAnchor: secondCenter,
+    cursorWorld: [22, 30],
+  });
+  assert.equal(step2Center.kind, 'open-cross-dim');
+  if (step2Center.kind !== 'open-cross-dim') return;
+  assert.equal(step2Center.measure.mode, 'perp');
+  assert.ok(Math.abs(step2Center.measure.value - 22) < 1e-6);
+  assert.equal(step2Center.measure.movableShapeIndex, 1, 'Circle hole must be movable even when Rectangle edge was clicked first');
+  assert.equal(step2Center.measure.fixedShapeIndex, 0, 'Rectangle edge must stay anchored');
+
+  // Click 2B: Circle rim (28, 30) while edge is armed -> ALSO resolves to Circle center (22 mm)!
+  const [rimX, rimY] = project(28, 30);
+  const secondRim = pickCrossShapeAnchor(sketch, project, rimX, rimY, undefined, undefined, { includeCircleRim: true });
+  assert.equal(secondRim?.kind, 'center');
+  assert.equal(secondRim?.shapeIndex, 1);
+  const step2Rim = stepCrossShapeDimensionClick({
+    sketch,
+    firstAnchor: step1.anchor,
+    clickedAnchor: secondRim,
+    cursorWorld: [28, 30],
+  });
+  assert.equal(step2Rim.kind, 'open-cross-dim');
+  if (step2Rim.kind === 'open-cross-dim') {
+    assert.equal(step2Rim.dimKey, step2Center.dimKey);
+  }
+
+  // Commit 15 mm via studioSketchViewportActions -> moves Circle to (15, 30) + 1-step Undo/Redo
+  const doc = emptyDoc();
+  const history = createDraftHistory();
+  let currentSketch: SketchState | null = { ...sketch, editDim: step2Center.dimKey };
+  const liveShape = { current: sketch.shape };
+  const actions = studioSketchViewportActions({
+    liveShape,
+    sketch: currentSketch,
+    currentSketchSource: () => undefined,
+    setSketch: next => {
+      currentSketch = typeof next === 'function' ? next(currentSketch) : next;
+    },
+    recordSketchDraft: (before, after) => {
+      history.push(draftHistoryState(doc, before), draftHistoryState(doc, after));
+    },
+    setSketchError: () => undefined,
+    clearOutlinePickIssue: () => undefined,
+    updateCircleDiameter: () => undefined,
+    setConstraintConflict: () => undefined,
+    updateShape: () => undefined,
+    trimSketch: () => undefined,
+  });
+  actions.onDimCommit?.(step2Center.dimKey, 15, circle);
+  assert.ok(currentSketch);
+  const shapesAfter = getSketchShapes(currentSketch);
+  assert.deepEqual(shapesAfter[0], rect, 'Rectangle must stay anchored');
+  assert.deepEqual(shapesAfter[1].kind === 'circle' ? shapesAfter[1].c : null, [15, 30]);
+
+  const undoStep = history.undo(draftHistoryState(doc, currentSketch));
+  assert.ok(undoStep);
+  const undone = restoreDraftHistory(currentSketch, undoStep);
+  assert.deepEqual(undone.shape?.kind === 'circle' ? undone.shape.c : null, [22, 30]);
+  const redoStep = history.redo(draftHistoryState(doc, undone));
+  assert.ok(redoStep);
+  const redone = restoreDraftHistory(undone, redoStep);
+  assert.deepEqual(redone.shape?.kind === 'circle' ? redone.shape.c : null, [15, 30]);
+});
+
+test('Studio #323 (2): Parallel Rect A right edge -> Rect B left edge & Vertex -> Vertex any-order 2-click cross-shape D flow', () => {
+  const rA: Extract<SketchShape, { kind: 'rectangle' }> = { kind: 'rectangle', a: [0, 0], b: [40, 20] };
+  const rB: Extract<SketchShape, { kind: 'rectangle' }> = { kind: 'rectangle', a: [65, 0], b: [95, 20] };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: rA,
+    done: [rB],
+    picked: [],
+    editDim: null,
+  };
+
+  const cam = makeCam();
+  const project = (x: number, y: number): [number, number] => {
+    const p = cam.project([x, y, 0], 900, 700);
+    return [p[0], p[1]];
+  };
+
+  // Click 1: Rect A right edge (x=40, y=10)
+  const [eAx, eAy] = project(40, 10);
+  const anchorA = pickCrossShapeAnchor(sketch, project, eAx, eAy);
+  assert.equal(anchorA?.kind, 'edge');
+  assert.equal(anchorA?.shapeIndex, 1);
+  const step1 = stepCrossShapeDimensionClick({ sketch, firstAnchor: null, clickedAnchor: anchorA, cursorWorld: [40, 10] });
+  assert.equal(step1.kind, 'arm');
+  if (step1.kind !== 'arm') return;
+
+  // Click 2: Rect B left edge (x=65, y=10) -> opens xdim:perp (25 mm)
+  const [eBx, eBy] = project(65, 10);
+  const anchorB = pickCrossShapeAnchor(sketch, project, eBx, eBy, undefined, undefined, { includeCircleRim: true });
+  assert.equal(anchorB?.kind, 'edge');
+  assert.equal(anchorB?.shapeIndex, 0);
+  const step2 = stepCrossShapeDimensionClick({ sketch, firstAnchor: step1.anchor, clickedAnchor: anchorB, cursorWorld: [65, 10] });
+  assert.equal(step2.kind, 'open-cross-dim');
+  if (step2.kind !== 'open-cross-dim') return;
+  assert.equal(step2.measure.mode, 'perp');
+  assert.ok(Math.abs(step2.measure.value - 25) < 1e-6);
+
+  // Commit 10 mm -> Rect A shifts +15 mm so gap between x=55 and x=65 is exact 10 mm
+  const doc = emptyDoc();
+  const history = createDraftHistory();
+  let currentSketch: SketchState | null = { ...sketch, editDim: step2.dimKey };
+  const liveShape = { current: rA };
+  const actions = studioSketchViewportActions({
+    liveShape,
+    sketch: currentSketch,
+    currentSketchSource: () => undefined,
+    setSketch: next => {
+      currentSketch = typeof next === 'function' ? next(currentSketch) : next;
+    },
+    recordSketchDraft: (before, after) => {
+      history.push(draftHistoryState(doc, before), draftHistoryState(doc, after));
+    },
+    setSketchError: () => undefined,
+    clearOutlinePickIssue: () => undefined,
+    updateCircleDiameter: () => undefined,
+    setConstraintConflict: () => undefined,
+    updateShape: () => undefined,
+    trimSketch: () => undefined,
+  });
+  actions.onDimCommit?.(step2.dimKey, 10, rA);
+  assert.ok(currentSketch);
+  const nextShapes = getSketchShapes(currentSketch);
+  assert.deepEqual(nextShapes[0], rB, 'Rect B must remain anchored');
+  assert.equal(nextShapes[1].kind, 'rectangle');
+  if (nextShapes[1].kind === 'rectangle') {
+    assert.deepEqual(nextShapes[1].a, [15, 0]);
+    assert.deepEqual(nextShapes[1].b, [55, 20]);
+  }
+  const undoStep = history.undo(draftHistoryState(doc, currentSketch));
+  assert.ok(undoStep);
+  const undone = restoreDraftHistory(currentSketch, undoStep);
+  assert.deepEqual(undone.shape?.kind === 'rectangle' ? undone.shape.b : null, [40, 20]);
+
+  // Vertex -> Vertex cross-shape pick (Rect A top-right (40,20) -> Rect B bottom-left (65,0) with cursor above -> ΔX 25 mm)
+  const [vAx, vAy] = project(40, 20);
+  const [vBx, vBy] = project(65, 0);
+  const vAnchorA = pickCrossShapeAnchor(sketch, project, vAx, vAy);
+  const vAnchorB = pickCrossShapeAnchor(sketch, project, vBx, vBy);
+  assert.equal(vAnchorA?.kind, 'vertex');
+  assert.equal(vAnchorB?.kind, 'vertex');
+  const vStep1 = stepCrossShapeDimensionClick({ sketch, firstAnchor: null, clickedAnchor: vAnchorA, cursorWorld: [40, 20] });
+  assert.equal(vStep1.kind, 'arm');
+  if (vStep1.kind !== 'arm') return;
+  const vStep2 = stepCrossShapeDimensionClick({ sketch, firstAnchor: vStep1.anchor, clickedAnchor: vAnchorB, cursorWorld: [52, 45] });
+  assert.equal(vStep2.kind, 'open-cross-dim');
+  if (vStep2.kind === 'open-cross-dim') {
+    assert.equal(vStep2.measure.mode, 'dx');
+    assert.equal(vStep2.measure.value, 25);
+  }
+});
+
+test('Studio #323 (3): Preserves single-edge, single-shape, Circle rim 1-click diameter, same-shape pairs & viewportPointerInput wiring', () => {
+  const rect: Extract<SketchShape, { kind: 'rectangle' }> = { kind: 'rectangle', a: [0, 0], b: [100, 60] };
+  const circle: Extract<SketchShape, { kind: 'circle' }> = { kind: 'circle', c: [50, 30], r: 12 };
+  const poly: Polygon = { kind: 'polygon', points: [[0, 0], [30, 0], [30, 20], [0, 20]], closed: true };
+  const sketch: SketchState = {
+    plane: xyPlane(),
+    tool: 'dimension',
+    shape: circle,
+    done: [rect],
+    picked: [],
+    editDim: null,
+  };
+  const cam = makeCam();
+  const project = (x: number, y: number): [number, number] => {
+    const p = cam.project([x, y, 0], 900, 700);
+    return [p[0], p[1]];
+  };
+
+  // 1. Clicking Circle rim with NO anchor armed -> passthrough (opens diameter in 1 click!)
+  const [rimX, rimY] = project(62, 30);
+  const rimFirst = pickCrossShapeAnchor(sketch, project, rimX, rimY);
+  assert.equal(rimFirst, null, 'Circle rim must NOT arm cross-shape anchor on 1st click');
+  assert.equal(
+    stepCrossShapeDimensionClick({ sketch, firstAnchor: null, clickedAnchor: rimFirst, cursorWorld: [62, 30] }).kind,
+    'passthrough',
+  );
+
+  // 2. Clicking parked Rect bottom edge -> empty space (or re-clicking same edge) -> opens 'done:0:width'
+  const bottomEdge = resolveCrossShapeAnchor(sketch, 0, 'edge', 0)!;
+  assert.equal(resolveSingleEdgeDimKey(sketch, bottomEdge), 'done:0:width');
+  const armEdge = stepCrossShapeDimensionClick({ sketch, firstAnchor: null, clickedAnchor: bottomEdge });
+  assert.equal(armEdge.kind, 'arm');
+  if (armEdge.kind === 'arm') {
+    const placeEmpty = stepCrossShapeDimensionClick({ sketch, firstAnchor: armEdge.anchor, clickedAnchor: null });
+    assert.deepEqual(placeEmpty, { kind: 'open-single-dim', dimKey: 'done:0:width' });
+    const reclickSame = stepCrossShapeDimensionClick({ sketch, firstAnchor: armEdge.anchor, clickedAnchor: bottomEdge });
+    assert.deepEqual(reclickSame, { kind: 'open-single-dim', dimKey: 'done:0:width' });
+    // Opposite horizontal edge (top edge subIndex 2) on same Rect -> 'done:0:height'
+    const topEdge = resolveCrossShapeAnchor(sketch, 0, 'edge', 2)!;
+    const oppEdges = stepCrossShapeDimensionClick({ sketch, firstAnchor: armEdge.anchor, clickedAnchor: topEdge });
+    assert.deepEqual(oppEdges, { kind: 'open-single-dim', dimKey: 'done:0:height' });
+  }
+
+  // 3. Same-shape Polygon pairs (two vertices -> dist, two edges -> ang) & active edge -> len0
+  const polySketch: SketchState = { plane: xyPlane(), tool: 'dimension', shape: poly, done: [circle], picked: [], editDim: null };
+  const pV0 = resolveCrossShapeAnchor(polySketch, 1, 'vertex', 0)!;
+  const pV2 = resolveCrossShapeAnchor(polySketch, 1, 'vertex', 2)!;
+  const pPairV = stepCrossShapeDimensionClick({ sketch: polySketch, firstAnchor: pV0, clickedAnchor: pV2 });
+  assert.equal(pPairV.kind, 'open-single-dim');
+  if (pPairV.kind === 'open-single-dim') assert.ok(pPairV.dimKey.startsWith('dist'));
+
+  const pE0 = resolveCrossShapeAnchor(polySketch, 1, 'edge', 0)!;
+  const pE1 = resolveCrossShapeAnchor(polySketch, 1, 'edge', 1)!;
+  const pPairE = stepCrossShapeDimensionClick({ sketch: polySketch, firstAnchor: pE0, clickedAnchor: pE1 });
+  assert.equal(pPairE.kind, 'open-single-dim');
+  if (pPairE.kind === 'open-single-dim') assert.ok(pPairE.dimKey.startsWith('ang'));
+
+  const pSingleE = stepCrossShapeDimensionClick({ sketch: polySketch, firstAnchor: pE0, clickedAnchor: null });
+  assert.deepEqual(pSingleE, { kind: 'open-single-dim', dimKey: 'len0' });
+
+  // 4. Single-shape sketch (or 1 shape + 1 construction line) -> passthrough immediately
+  const constructionLine: Polygon = { kind: 'polygon', points: [[0, 0], [50, 0]], closed: false, construction: true };
+  const singleSketch: SketchState = { plane: xyPlane(), tool: 'dimension', shape: rect, done: [constructionLine], picked: [], editDim: null };
+  const singleEdge = resolveCrossShapeAnchor(singleSketch, 1, 'edge', 0)!;
+  assert.equal(
+    stepCrossShapeDimensionClick({ sketch: singleSketch, firstAnchor: null, clickedAnchor: singleEdge }).kind,
+    'passthrough',
+  );
+
+  // 5. Non-edge armed anchor + empty space click -> clean cancel
+  const circleCenter = resolveCrossShapeAnchor(sketch, 1, 'center', 0)!;
+  assert.deepEqual(
+    stepCrossShapeDimensionClick({ sketch, firstAnchor: circleCenter, clickedAnchor: null }),
+    { kind: 'cancel' },
+  );
+
+  // 6. Source-level invariant: viewportPointerInput.ts delegates D-mode clicks to stepCrossShapeDimensionClick without center-only gate
+  const pointerInputPath = path.resolve(import.meta.dirname, '../src/viewport/viewportPointerInput.ts');
+  const pointerInputSrc = fs.readFileSync(pointerInputPath, 'utf8');
+  assert.ok(pointerInputSrc.includes('stepCrossShapeDimensionClick('), 'viewportPointerInput.ts must route D clicks through stepCrossShapeDimensionClick');
+  assert.equal(
+    pointerInputSrc.includes("anchor?.kind === 'center'"),
+    false,
+    'viewportPointerInput.ts must NOT restrict cross-shape D first-anchor arming to circle centers only',
+  );
 });
