@@ -28,6 +28,27 @@ import type {
 } from '@barocss/cad/plugin';
 import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { snapshotOf } from '@barocss/cad-model/engine';
+import {
+  STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
+  STUDIO_PLUGIN_STATIC_SCAN_MODE,
+  buildPluginWorkerBootstrapScript,
+  createStudioWorkerHardeningPrelude,
+  extractStudioAllowedFetchOrigins,
+  isValidSha384Sri,
+  spawnDedicatedPluginWorker,
+  type IsolatedPluginWorkerHandle,
+} from './pluginWorkerSandbox';
+
+export {
+  STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
+  STUDIO_PLUGIN_STATIC_SCAN_MODE,
+  buildPluginWorkerBootstrapScript,
+  createStudioWorkerHardeningPrelude,
+  extractStudioAllowedFetchOrigins,
+  isValidSha384Sri,
+  spawnDedicatedPluginWorker,
+  type IsolatedPluginWorkerHandle,
+};
 
 export const DEFAULT_PLUGIN_REGISTRY_URL = 'https://cad-plugins.barocss.com/registry.json';
 export const PLUGIN_MARKETPLACE_SITE_URL = 'https://cad-plugins.barocss.com/';
@@ -142,6 +163,14 @@ export interface PersistedInstalledPlugin {
   readonly customUrl?: boolean;
 }
 
+export type PluginIntegrityStatus = 'sri-verified' | 'unsigned-local-dev' | 'missing-sri';
+
+export interface PluginIntegrityBadge {
+  readonly status: PluginIntegrityStatus;
+  readonly label: 'SHA-384 Verified (Worker Isolated)' | 'Unsigned Local Dev (Warning)' | 'Missing SHA-384 SRI (Blocked)';
+  readonly warning?: string;
+}
+
 export interface LoadedStudioPlugin {
   readonly id: string;
   readonly entry: PluginRegistryEntry;
@@ -149,6 +178,14 @@ export interface LoadedStudioPlugin {
   readonly moduleExports: Readonly<Record<string, unknown>>;
   readonly paramSchema: PluginParamsRecord;
   readonly verifiedSha384: string;
+  /** Cryptographic SRI status (`verified` for remote bundles; `unsigned-local-dev` only for loopback dev). */
+  readonly sriStatus: 'verified' | 'unsigned-local-dev';
+  /** Runtime execution boundary used for this plugin (`dedicated-worker` in browsers). */
+  readonly isolationMode: 'dedicated-worker' | 'isolated-host-eval';
+  /** Explicit warning notice for unsigned local-dev plugins or heuristic scan disclaimers. */
+  readonly warningNotice?: string;
+  /** Dedicated Web Worker handle when executing in browser Worker isolation. */
+  readonly workerHandle?: IsolatedPluginWorkerHandle;
   readonly dispose: () => void;
 }
 
@@ -158,14 +195,27 @@ export interface PluginCatalogInspection {
   readonly rows: readonly { readonly id: string; readonly label: string; readonly detail: string }[];
 }
 
-const FORBIDDEN_PLUGIN_CODE_PATTERNS: readonly { readonly label: string; readonly re: RegExp }[] = Object.freeze([
+/**
+ * Heuristic static lint patterns for Studio plugin bundles (#200).
+ *
+ * IMPORTANT: Static regex scanning is a heuristic warning layer ONLY — it is NOT a security
+ * boundary (computed property lookups and prototype chains can bypass regex). Actual isolation
+ * is enforced by mandatory SHA-384 SRI and dedicated Web Worker realm execution.
+ */
+const HEURISTIC_PLUGIN_LINT_PATTERNS: readonly { readonly label: string; readonly re: RegExp }[] = Object.freeze([
   Object.freeze({ label: 'window access', re: /\bwindow\b/ }),
   Object.freeze({ label: 'document access', re: /\bdocument\b/ }),
+  Object.freeze({ label: 'globalThis access', re: /\bglobalThis\b/ }),
+  Object.freeze({ label: 'self global access', re: /\bself\b/ }),
   Object.freeze({ label: 'localStorage access', re: /\blocalStorage\b/ }),
   Object.freeze({ label: 'sessionStorage access', re: /\bsessionStorage\b/ }),
   Object.freeze({ label: 'indexedDB access', re: /\bindexedDB\b/ }),
+  Object.freeze({ label: 'XMLHttpRequest access', re: /\bXMLHttpRequest\b/ }),
+  Object.freeze({ label: 'WebSocket access', re: /\bWebSocket\b/ }),
+  Object.freeze({ label: 'importScripts call', re: /\bimportScripts\b/ }),
   Object.freeze({ label: 'eval()', re: /\beval\s*\(/ }),
   Object.freeze({ label: 'new Function', re: /\bnew\s+Function\b/ }),
+  Object.freeze({ label: 'constructor chain', re: /\.constructor\s*(?:\.\s*constructor|\[\s*['"]constructor['"]\s*\])/ }),
 ]);
 
 const VALID_PLUGIN_ID_RE = /^[a-z0-9][a-z0-9._-]{1,63}$/i;
@@ -307,6 +357,35 @@ export function resolvePluginTrustBadge(entry: Pick<PluginRegistryEntry, 'verifi
     return Object.freeze({ tier: 'official', label: 'Official Verified' });
   }
   return Object.freeze({ tier: 'community', label: 'Community' });
+}
+
+/**
+ * Resolves explicit integrity & isolation badge for UI display (#200).
+ * Never claims static scan is a security guarantee; flags unsigned local-dev bundles with a warning
+ * and marks remote bundles lacking `sha384` as blocked.
+ */
+export function resolvePluginIntegrityBadge(
+  entry: Pick<PluginRegistryEntry, 'sha384' | 'trust' | 'resolvedBundleUrl' | 'cdnEntryUrl'>,
+): PluginIntegrityBadge {
+  if (isValidSha384Sri(entry.sha384)) {
+    return Object.freeze({
+      status: 'sri-verified',
+      label: 'SHA-384 Verified (Worker Isolated)',
+    });
+  }
+  const url = entry.resolvedBundleUrl ?? entry.cdnEntryUrl ?? '';
+  if (entry.trust === 'local-dev' && isAllowedLoopbackDevPluginUrl(url)) {
+    return Object.freeze({
+      status: 'unsigned-local-dev',
+      label: 'Unsigned Local Dev (Warning)',
+      warning: 'Unsigned loopback dev plugin — SHA-384 SRI skipped for local development only.',
+    });
+  }
+  return Object.freeze({
+    status: 'missing-sri',
+    label: 'Missing SHA-384 SRI (Blocked)',
+    warning: 'Remote plugins require a valid sha384-... SRI digest before execution.',
+  });
 }
 
 /** Builds a synthetic local-dev registry entry for a validated loopback ESM URL (`barocss-cad plugin dev`). */
@@ -471,33 +550,106 @@ export async function computeSha384Sri(bytes: Uint8Array): Promise<string> {
   return `sha384-${b64}`;
 }
 
+export interface VerifyPluginBundleOptions {
+  /** Permit missing `sha384` ONLY for explicit loopback `local-dev` bundles. Default: `false` (mandatory SRI). */
+  readonly allowUnsignedLocalDev?: boolean;
+  /** Declared manifest permissions (used to check undeclared `fetch()` in heuristic lint). */
+  readonly permissions?: readonly string[];
+}
+
+export type VerifyPluginBundleResult =
+  | {
+      readonly ok: true;
+      readonly actualSha384: string;
+      readonly sriStatus: 'verified' | 'unsigned-local-dev';
+      readonly staticScanMode: typeof STUDIO_PLUGIN_STATIC_SCAN_MODE;
+      readonly staticScanNotice: string;
+      readonly heuristicWarnings: readonly string[];
+    }
+  | {
+      readonly ok: false;
+      readonly code: 'MISSING_MANDATORY_SRI' | 'SRI_MISMATCH' | 'HEURISTIC_LINT_BLOCKED';
+      readonly reason: string;
+      readonly actualSha384: string;
+      readonly staticScanMode: typeof STUDIO_PLUGIN_STATIC_SCAN_MODE;
+      readonly staticScanNotice: string;
+      readonly heuristicWarnings: readonly string[];
+    };
+
 /**
- * Verifies exact `sha384-...` SRI integrity (when declared) and enforces static security scan
- * before any remote plugin bundle is allowed to execute.
+ * Verifies mandatory `sha384-...` Subresource Integrity (SRI) for all remote plugins (unsigned
+ * permitted ONLY when `allowUnsignedLocalDev: true` for loopback dev) and runs heuristic static
+ * lint warnings (explicitly NOT a security boundary — runtime isolation runs inside a dedicated Worker).
  */
 export async function verifyPluginBundleSecurity(
   rawBytes: Uint8Array,
   sourceText: string,
   expectedSha384?: string,
-): Promise<{ readonly ok: true; readonly actualSha384: string } | { readonly ok: false; readonly reason: string; readonly actualSha384: string }> {
+  options: VerifyPluginBundleOptions = {},
+): Promise<VerifyPluginBundleResult> {
   const actualSha384 = await computeSha384Sri(rawBytes);
-  if (expectedSha384 && expectedSha384.startsWith('sha384-') && actualSha384 !== expectedSha384) {
-    return {
-      ok: false,
-      actualSha384,
-      reason: `SHA-384 SRI mismatch: expected ${expectedSha384.slice(0, 22)}…, got ${actualSha384.slice(0, 22)}…. Bundle rejected.`,
-    };
-  }
-  for (const rule of FORBIDDEN_PLUGIN_CODE_PATTERNS) {
-    if (rule.re.test(sourceText)) {
+  const allowUnsigned = options.allowUnsignedLocalDev === true;
+  const hasExpected = typeof expectedSha384 === 'string' && expectedSha384.trim().length > 0;
+
+  if (!hasExpected) {
+    if (!allowUnsigned) {
       return {
         ok: false,
+        code: 'MISSING_MANDATORY_SRI',
         actualSha384,
-        reason: `Security policy blocked plugin bundle: forbidden ${rule.label} detected.`,
+        staticScanMode: STUDIO_PLUGIN_STATIC_SCAN_MODE,
+        staticScanNotice: STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
+        heuristicWarnings: [],
+        reason:
+          'Missing mandatory SHA-384 SRI digest for remote plugin bundle. Unsigned plugins are only permitted in Local Developer Mode (?devPlugin=http://127.0.0.1:...).',
+      };
+    }
+  } else {
+    const trimmedExpected = expectedSha384.trim();
+    if (!trimmedExpected.startsWith('sha384-') || actualSha384 !== trimmedExpected) {
+      return {
+        ok: false,
+        code: 'SRI_MISMATCH',
+        actualSha384,
+        staticScanMode: STUDIO_PLUGIN_STATIC_SCAN_MODE,
+        staticScanNotice: STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
+        heuristicWarnings: [],
+        reason: `SHA-384 SRI mismatch: expected ${trimmedExpected.slice(0, 22)}…, got ${actualSha384.slice(0, 22)}…. Bundle rejected.`,
       };
     }
   }
-  return { ok: true, actualSha384 };
+
+  const heuristicWarnings: string[] = [];
+  for (const rule of HEURISTIC_PLUGIN_LINT_PATTERNS) {
+    if (rule.re.test(sourceText)) {
+      heuristicWarnings.push(rule.label);
+    }
+  }
+  const hasDeclaredFetch = (options.permissions ?? []).some((p) => p.startsWith('catalog:fetch:'));
+  if (!hasDeclaredFetch && (/\bfetch\s*\(/.test(sourceText) || /\.\s*fetch\s*\(/.test(sourceText))) {
+    heuristicWarnings.push('undeclared fetch()');
+  }
+
+  if (heuristicWarnings.length > 0) {
+    return {
+      ok: false,
+      code: 'HEURISTIC_LINT_BLOCKED',
+      actualSha384,
+      staticScanMode: STUDIO_PLUGIN_STATIC_SCAN_MODE,
+      staticScanNotice: STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
+      heuristicWarnings,
+      reason: `Heuristic lint warning blocked plugin bundle: disallowed ${heuristicWarnings[0]} detected (runtime isolation is enforced in dedicated Worker).`,
+    };
+  }
+
+  return {
+    ok: true,
+    actualSha384,
+    sriStatus: hasExpected ? 'verified' : 'unsigned-local-dev',
+    staticScanMode: STUDIO_PLUGIN_STATIC_SCAN_MODE,
+    staticScanNotice: STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
+    heuristicWarnings,
+  };
 }
 
 /**
@@ -617,16 +769,21 @@ export function defaultValuesForPluginSchema(
   return out;
 }
 
-/** Fetches, verifies SHA-384 SRI & static security, imports, and registers a plugin bundle cleanly. */
+/**
+ * Fetches, enforces mandatory SHA-384 SRI (except explicit loopback `local-dev`), runs heuristic lint,
+ * and loads a plugin bundle inside a dedicated isolated Web Worker when available in browser hosts
+ * (never executing untrusted remote bundles via main-window `import(blobUrl)`).
+ */
 export async function loadAndRegisterStudioPlugin(
   entry: PluginRegistryEntry,
   fetchImpl: typeof fetch = globalThis.fetch,
-  options?: { readonly cacheBust?: boolean },
+  options?: { readonly cacheBust?: boolean; readonly workerTimeoutMs?: number },
 ): Promise<LoadedStudioPlugin> {
   const bundleUrl = entry.resolvedBundleUrl ?? entry.cdnEntryUrl;
   if (!bundleUrl) {
     throw new Error(`Plugin "${entry.id}" is a manifest-only external listing without a hosted ESM bundle URL.`);
   }
+  const isLocalDevLoopback = entry.trust === 'local-dev' && isAllowedLoopbackDevPluginUrl(bundleUrl);
   let requestUrl = bundleUrl;
   if (options?.cacheBust) {
     try {
@@ -645,27 +802,52 @@ export async function loadAndRegisterStudioPlugin(
   const rawBytes = new Uint8Array(rawBuffer);
   const sourceText = new TextDecoder().decode(rawBytes);
 
-  const check = await verifyPluginBundleSecurity(rawBytes, sourceText, entry.sha384);
+  const check = await verifyPluginBundleSecurity(rawBytes, sourceText, entry.sha384, {
+    allowUnsignedLocalDev: isLocalDevLoopback,
+    permissions: entry.permissions ?? [],
+  });
   if (!check.ok) {
     throw new Error(check.reason);
   }
 
+  const warningNotice =
+    check.sriStatus === 'unsigned-local-dev'
+      ? 'Unsigned Local Dev plugin (loopback only) — SHA-384 SRI check skipped for development.'
+      : undefined;
+
+  // Browser runtime boundary (#200): execute remote ESM bundles inside a dedicated isolated Web Worker
+  // (no window/document/localStorage/StudioDoc access, shadowed network/storage globals).
+  if (typeof globalThis.Worker === 'function' && typeof globalThis.Blob === 'function' && typeof globalThis.URL?.createObjectURL === 'function') {
+    const { handle } = await spawnDedicatedPluginWorker(
+      sourceText,
+      {
+        pluginId: entry.id,
+        permissions: entry.permissions ?? [],
+        allowedFetchOrigins: extractStudioAllowedFetchOrigins(entry.permissions ?? []),
+      },
+      options?.workerTimeoutMs ?? 5_000,
+    );
+    const paramSchema = extractPluginParamSchema(null, entry);
+    return {
+      id: entry.id,
+      entry,
+      descriptor: null,
+      moduleExports: Object.freeze({}),
+      paramSchema,
+      verifiedSha384: check.actualSha384,
+      sriStatus: check.sriStatus,
+      isolationMode: 'dedicated-worker',
+      ...(warningNotice ? { warningNotice } : {}),
+      workerHandle: handle,
+      dispose: () => handle.terminate(),
+    };
+  }
+
+  // Headless Node test/SSR fallback where browser `Worker` API is unavailable
   ensureFrozenHostSdkBridge();
   const rewritten = rewriteBareSdkImportsForHost(sourceText);
-
-  let mod: Record<string, unknown>;
-  if (typeof URL !== 'undefined' && typeof Blob !== 'undefined' && typeof URL.createObjectURL === 'function' && typeof globalThis.window !== 'undefined') {
-    const blob = new Blob([rewritten], { type: 'text/javascript' });
-    const blobUrl = URL.createObjectURL(blob);
-    try {
-      mod = (await import(/* @vite-ignore */ blobUrl)) as Record<string, unknown>;
-    } finally {
-      URL.revokeObjectURL(blobUrl);
-    }
-  } else {
-    const dataUrl = `data:text/javascript;base64,${Buffer.from(rewritten, 'utf8').toString('base64')}`;
-    mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
-  }
+  const dataUrl = `data:text/javascript;base64,${Buffer.from(rewritten, 'utf8').toString('base64')}`;
+  const mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
 
   const candidate = (mod.default ?? null) as DefinedCadPlugin | null;
   let dispose = () => {};
@@ -682,6 +864,9 @@ export async function loadAndRegisterStudioPlugin(
     moduleExports: Object.freeze({ ...mod }),
     paramSchema,
     verifiedSha384: check.actualSha384,
+    sriStatus: check.sriStatus,
+    isolationMode: 'isolated-host-eval',
+    ...(warningNotice ? { warningNotice } : {}),
     dispose,
   };
 }
@@ -843,6 +1028,40 @@ export function executeLoadedPluginIntoDoc(
     doc: nextDoc,
     partName,
     faceCount: finalBrep.faces.length,
+  };
+}
+
+/**
+ * Asynchronous counterpart to `executeLoadedPluginIntoDoc` that executes dedicated-Worker-isolated
+ * plugins over structured `postMessage` without touching the main window realm (#200).
+ */
+export async function executeLoadedPluginIntoDocAsync(
+  doc: StudioDoc,
+  loaded: LoadedStudioPlugin,
+  values: Readonly<Record<string, string | number | boolean>>,
+): Promise<{ readonly doc: StudioDoc; readonly partName: string; readonly faceCount: number }> {
+  if (!loaded.workerHandle) {
+    return executeLoadedPluginIntoDoc(doc, loaded, values);
+  }
+  const opKind = loaded.entry.kind || loaded.id;
+  const callRes = await loaded.workerHandle.invokeOperation(opKind, values);
+  if (!callRes.ok || !callRes.payload || typeof callRes.payload !== 'object') {
+    throw new Error(callRes.error || `Isolated Worker plugin "${loaded.id}" failed to execute.`);
+  }
+  const payload = callRes.payload as { readonly brep?: Brep; readonly step?: string; readonly faceCount?: number };
+  if (typeof payload.step === 'string' && payload.step.includes('ISO-10303-21')) {
+    const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: payload.step });
+    return { doc: nextDoc, partName: loaded.entry.name, faceCount: payload.faceCount ?? 0 };
+  }
+  if (!payload.brep) {
+    throw new Error(`Isolated Worker plugin "${loaded.id}" did not return a serializable B-Rep or STEP payload.`);
+  }
+  const step = exportStep(payload.brep, { name: loaded.entry.name });
+  const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step });
+  return {
+    doc: nextDoc,
+    partName: loaded.entry.name,
+    faceCount: payload.brep.faces.length,
   };
 }
 

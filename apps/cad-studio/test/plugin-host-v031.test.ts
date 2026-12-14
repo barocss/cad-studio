@@ -38,7 +38,9 @@ test('Plugin Host: parses ?installPlugin=<id>, verifies SHA-384 SRI & static sec
   if (!tampered.ok) assert.match(tampered.reason, /SHA-384 SRI mismatch/);
 
   const unsafeCode = 'export const x = window.location.href;';
-  const unsafeRes = await verifyPluginBundleSecurity(new TextEncoder().encode(unsafeCode), unsafeCode);
+  const unsafeBytes = new TextEncoder().encode(unsafeCode);
+  const unsafeSri = await computeSha384Sri(unsafeBytes);
+  const unsafeRes = await verifyPluginBundleSecurity(unsafeBytes, unsafeCode, unsafeSri);
   assert.equal(unsafeRes.ok, false);
   if (!unsafeRes.ok) assert.match(unsafeRes.reason, /window access/);
 
