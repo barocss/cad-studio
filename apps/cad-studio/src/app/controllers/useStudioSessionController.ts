@@ -1548,6 +1548,13 @@ export function useStudioSessionController() {
     return () => { cancelled = true; };
   }, [quickDrawSession, sketch, quickDrawHasClosedProfile, engine]);
 
+  const previewTransientDoc = useCallback((nextDoc: StudioDoc) => {
+    const rev = revision.current++;
+    void engine.preview(nextDoc, rev).then(reply => {
+      if (reply?.ok) setPreviewBodies(reply.bodies);
+    }).catch(() => {});
+  }, [engine, setPreviewBodies]);
+
   const commitQuickDrawSolid = useCallback((action: QuickDrawSolidAction): boolean => {
     const activeSketch = sketchNowRef.current;
     if (!activeSketch || !canChangeDocument()) return false;
@@ -4707,7 +4714,7 @@ export function useStudioSessionController() {
     snapStep, cycleSnapStep, contactStop, material, setMaterial,
     // Command, sketch, notices
     active, activeStore, setActive, sketch, setSketch, sketchGeneration, sketchModeButton,
-    previewBodies, setPreviewBodies, chatPreviewDoc, setChatPreviewDoc, cutDraft, historyMenu, setHistoryMenu,
+    previewBodies, setPreviewBodies, previewTransientDoc, chatPreviewDoc, setChatPreviewDoc, cutDraft, historyMenu, setHistoryMenu,
     objectSnapKinds, setObjectSnapKinds, toast, setToast, clearOwnedNotice,
     // Actions & controllers
     canChangeDocument, pushUndo, setDoc, commit, commitRender, commitPrintPreview, commitPrintDirection,

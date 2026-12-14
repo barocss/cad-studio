@@ -852,5 +852,26 @@
   "sketch.diag.repairedRemovedDuplicate": "중복 겹침 형상을 삭제했습니다",
   "sketch.diag.repairedRemovedConstraint": "충돌 구속조건을 삭제했습니다 ({label})",
   "sketch.diag.repairedConvertedDriven": "충돌 구속조건을 참조 치수로 변환했습니다",
-  "sketch.diag.undoHint": "진단 및 닫힌 영역이 즉시 갱신됨 · ⌘Z 실행 취소"
+  "sketch.diag.undoHint": "진단 및 닫힌 영역이 즉시 갱신됨 · ⌘Z 실행 취소",
+
+  "sketch.regionShade.toggleLabel": "영역 음영",
+  "sketch.regionShade.toggleTip": "닫힌 영역 반투명 음영 및 중첩 구멍 빗금 표시 전환",
+  "sketch.regionShade.bossBadge": "돌출",
+  "sketch.regionShade.holeBadge": "구멍",
+  "sketch.regionShade.degenerateBadge": "교차 경고",
+  "sketch.regionShade.toggledBoss": "영역을 돌출(보스)로 포함함",
+  "sketch.regionShade.toggledHole": "영역을 구멍(제외)으로 전환함",
+  "sketch.regionShade.toggledHint": "활성 {count}개 · {area} mm² · ⌘Z 실행 취소",
+  "sketch.extrudePreview.button": "바로 돌출",
+  "sketch.extrudePreview.buttonTip": "2D 스케치 안에서 실시간 3D 돌출 미리보기 열기 (⇧E)",
+  "sketch.extrudePreview.title": "돌출 미리보기",
+  "sketch.extrudePreview.depth": "깊이",
+  "sketch.extrudePreview.opNew": "새 바디",
+  "sketch.extrudePreview.opJoin": "합치기",
+  "sketch.extrudePreview.opCut": "컷",
+  "sketch.extrudePreview.symmetric": "양방향 대칭",
+  "sketch.extrudePreview.apply": "돌출 적용",
+  "sketch.extrudePreview.close": "돌출 미리보기 닫기",
+  "sketch.extrudePreview.appliedToast": "3D 돌출 생성 완료 ({depth} mm)",
+  "sketch.extrudePreview.appliedHint": "선택한 영역 유지됨 · ⌘Z 실행 취소"
 }

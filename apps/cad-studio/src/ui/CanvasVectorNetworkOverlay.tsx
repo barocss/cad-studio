@@ -129,6 +129,13 @@ import type {
   SketchDiagnosticRepairAction,
   SketchDiagnosticsReport,
 } from '../sketch/sketchDiagnostics';
+import {
+  classifySketchRegionsForShade,
+  formatRegionHoverLabel,
+  toggleSketchRegionBossHole,
+  type InSketchExtrudeOp,
+  type InSketchExtrudePreviewState,
+} from '../sketch/sketchRegionShade';
 import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
@@ -154,6 +161,14 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly diagnostics?: SketchDiagnosticsReport | null;
   readonly focusedDiagnosticId?: string | null;
   readonly onApplyDiagnosticRepair?: (repair: SketchDiagnosticRepairAction) => void;
+  /** Always-on translucent region shading & in-sketch quick extrude preview (#98). */
+  readonly regionShadeEnabled?: boolean;
+  readonly onToggleRegionShade?: () => void;
+  readonly extrudePreview?: InSketchExtrudePreviewState | null;
+  readonly onToggleExtrudePreview?: () => void;
+  readonly onChangeExtrudePreview?: (patch: Partial<InSketchExtrudePreviewState>) => void;
+  readonly onApplyExtrudePreview?: () => void;
+  readonly onCloseExtrudePreview?: () => void;
   readonly onChangeMode: (next: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
   readonly onTriggerTraceImage: () => void;
@@ -435,6 +450,13 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   diagnostics = null,
   focusedDiagnosticId = null,
   onApplyDiagnosticRepair,
+  regionShadeEnabled = true,
+  onToggleRegionShade,
+  extrudePreview = null,
+  onToggleExtrudePreview,
+  onChangeExtrudePreview,
+  onApplyExtrudePreview,
+  onCloseExtrudePreview,
   onChangeMode,
   onChangeSymmetryAxis,
   onTriggerTraceImage,
@@ -1136,6 +1158,23 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
       }
 
+      // Shift+E — Toggle In-Sketch Quick Extrude Preview when >= 1 closed region exists (IME-safe, zero conflict with E Extend — #98)
+      if (!mod && !event.altKey && event.shiftKey && (event.code === 'KeyE' || event.key.toLowerCase() === 'e')) {
+        if (onToggleExtrudePreview) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          onToggleExtrudePreview();
+          return;
+        }
+      }
+
+      if (event.key === 'Escape' && extrudePreview?.open && onCloseExtrudePreview) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        onCloseExtrudePreview();
+        return;
+      }
+
       const action = resolveSketchPhysicalKeyAction(event);
       if (!action) return;
 
@@ -1447,9 +1486,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onChangeMode,
     onChangeSelectedShapes,
     onClearInstantSizing,
+    onCloseExtrudePreview,
     onNotify,
     onSelectSketchTool,
+    onToggleExtrudePreview,
     onUpdateSketch,
+    extrudePreview?.open,
     shapes,
     sketch.tool,
     snapStep,
@@ -1461,6 +1503,27 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     () => evaluateCanvasPaintBucketHover(sketch, activeMode === 'paint-bucket' ? hoverWorld : null),
     [activeMode, hoverWorld, sketch],
   );
+
+  const regionShadeEval = useMemo(
+    () => classifySketchRegionsForShade(sketch, regionShadeEnabled || activeMode === 'paint-bucket' ? hoverWorld : null),
+    [activeMode, hoverWorld, regionShadeEnabled, sketch],
+  );
+
+  const handleToggleRegionBossHole = useCallback((regionId: string) => {
+    const toggled = toggleSketchRegionBossHole(latestSketchRef.current, regionId);
+    if (!toggled) return;
+    onUpdateSketch(() => {
+      latestSketchRef.current = toggled.next;
+      return toggled.next;
+    });
+    onNotify?.(
+      toggled.mode === 'solid' ? t('sketch.regionShade.toggledBoss') : t('sketch.regionShade.toggledHole'),
+      t('sketch.regionShade.toggledHint', {
+        count: toggled.activeCount,
+        area: toggled.totalAreaMm2.toFixed(1),
+      }),
+    );
+  }, [onNotify, onUpdateSketch, t]);
 
   // Compute cyan corner-radius dots ONLY for the exact live pathEditTarget shape (NEVER orphan/stale dots — #340)
   const cornerData = useMemo(
@@ -1755,12 +1818,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           }
           return;
         }
+        const shadeHit = classifySketchRegionsForShade(latestSketchRef.current, pt).hoveredRegion;
+        if (shadeHit) {
+          handleToggleRegionBossHole(shadeHit.id);
+          return;
+        }
         const toggled = clickCanvasPaintBucket(sketch, pt, event.shiftKey);
         if (toggled) {
           onUpdateSketch(() => toggled.next);
           onNotify?.(
-            toggled.result.mode === 'solid' ? 'Region active for Extrude' : 'Region set to Hole / Excluded',
-            `${toggled.result.selectedRegionIds.length} active · ${toggled.result.mergedArea.toFixed(1)} mm²`,
+            toggled.result.mode === 'solid' ? t('sketch.regionShade.toggledBoss') : t('sketch.regionShade.toggledHole'),
+            t('sketch.regionShade.toggledHint', {
+              count: toggled.result.selectedRegionIds.length,
+              area: toggled.result.mergedArea.toFixed(1),
+            }),
           );
         }
         return;
@@ -1832,6 +1903,14 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         if (isPathEditing) {
           // Clicking empty canvas in Path Edit Mode stays in Path Edit Mode (double-click empty / Esc / Done exits)
           return;
+        }
+        // Alt+Click inside any shaded closed region toggles Boss <-> Hole immediately in Select mode (#98)
+        if (event.altKey && regionShadeEnabled) {
+          const shadeHit = classifySketchRegionsForShade(latestSketchRef.current, pt).hoveredRegion;
+          if (shadeHit) {
+            handleToggleRegionBossHole(shadeHit.id);
+            return;
+          }
         }
         const hitIdx = hitTestSketchShape(
           shapes,
@@ -1915,6 +1994,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       commitNetworkToSketch,
       contextMenu,
       enterPathEditMode,
+      handleToggleRegionBossHole,
       instantSizingIndex,
       isPathEditing,
       isSelectDirect,
@@ -1926,6 +2006,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       onUpdateSketch,
       openSketchContextMenu,
       pxPerMm,
+      regionShadeEnabled,
       shapes,
       sketch,
       snapTolMm,
@@ -2560,7 +2641,23 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
   const hasDiagnosticMarkers = Boolean(diagnostics && diagnostics.totalIssueCount > 0);
-  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off' || hasDiagnosticMarkers) && width > 0 && height > 0;
+  const hasAlwaysOnRegionShade = regionShadeEnabled && regionShadeEval.regions.length > 0;
+  const showInteractiveSvg = (activeMode !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off' || hasDiagnosticMarkers || hasAlwaysOnRegionShade) && width > 0 && height > 0;
+
+  // Passive hover tracking for Always-On Region Shade area/perimeter readout even while drawing tools own canvas input (#98)
+  useEffect(() => {
+    if (!hasAlwaysOnRegionShade || activeMode !== null || isSelectDirect || spacePanActive) return;
+    const onMove = (ev: PointerEvent) => {
+      const rect = svgRef.current?.getBoundingClientRect();
+      if (!rect || ev.clientX < rect.left || ev.clientX > rect.right || ev.clientY < rect.top || ev.clientY > rect.bottom) {
+        return;
+      }
+      const pt = unproject(ev.clientX, ev.clientY);
+      if (pt) setHoverWorld(pt);
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onMove);
+  }, [activeMode, hasAlwaysOnRegionShade, isSelectDirect, spacePanActive, unproject]);
   const svgCapturesBackground = !spacePanActive && (activeMode === 'pen' || activeMode === 'pencil' || activeMode === 'paint-bucket' || isSelectDirect || isDragging);
   const smartGapGroup = useMemo(
     () => (isSelectDirect && !isPathEditing && validSelectedIndices.length >= 2 ? detectSmartGapHandles(shapes, validSelectedIndices) : null),
@@ -2669,6 +2766,109 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         </div>
       )}
 
+      {/* Inline In-Sketch Quick Extrude Preview Bar (#98 — Single-row Depth, New/Add/Cut, Symmetric, Apply) */}
+      {extrudePreview?.open && (
+        <div
+          className="canvas-vn-top-hud pointer-events-auto flex max-w-[calc(100%-24px)] flex-nowrap items-center gap-1.5 overflow-x-auto whitespace-nowrap rounded-xl border border-primary/60 bg-[var(--studio-surface)]/96 px-2.5 py-1 text-[12px] shadow-xl backdrop-blur-md"
+          style={isPathEditing ? { top: 92 } : undefined}
+          role="toolbar"
+          aria-label={t('sketch.extrudePreview.title')}
+          data-sketch-extrude-preview-bar="true"
+        >
+          <span className="shrink-0 font-semibold text-foreground">{t('sketch.extrudePreview.title')}</span>
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
+          <label className="flex shrink-0 items-center gap-1 text-[12px] text-muted-foreground">
+            <span>{t('sketch.extrudePreview.depth')}</span>
+            <Input
+              type="number"
+              min="0.1"
+              step="1"
+              value={String(extrudePreview.depthMm)}
+              onChange={e => {
+                const v = Number.parseFloat(e.target.value);
+                if (Number.isFinite(v) && v >= 0.1) onChangeExtrudePreview?.({ depthMm: v });
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  onApplyExtrudePreview?.();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  onCloseExtrudePreview?.();
+                }
+              }}
+              className="h-[26px] w-14 px-1.5 text-center font-mono text-[12.5px]"
+              aria-label={t('sketch.extrudePreview.depth')}
+              data-sketch-extrude-depth="true"
+            />
+            <span className="font-mono text-[12px]">mm</span>
+          </label>
+          <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
+          <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Operation">
+            {(['new', 'join', 'cut'] as readonly InSketchExtrudeOp[]).map(op => {
+              const isSelected = extrudePreview.op === op;
+              const labelKey = op === 'new' ? 'sketch.extrudePreview.opNew' : op === 'join' ? 'sketch.extrudePreview.opJoin' : 'sketch.extrudePreview.opCut';
+              return (
+                <Button
+                  key={op}
+                  type="button"
+                  size="xs"
+                  variant={isSelected ? 'secondary' : 'ghost'}
+                  aria-pressed={isSelected}
+                  data-sketch-extrude-op={op}
+                  className={
+                    'h-[26px] rounded-full px-2 text-[12px] font-medium ' +
+                    (isSelected
+                      ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
+                      : 'border border-transparent text-muted-foreground hover:text-foreground')
+                  }
+                  onClick={() => onChangeExtrudePreview?.({ op })}
+                >
+                  {t(labelKey)}
+                </Button>
+              );
+            })}
+          </div>
+          <Button
+            type="button"
+            size="xs"
+            variant={extrudePreview.symmetric ? 'secondary' : 'ghost'}
+            aria-pressed={extrudePreview.symmetric}
+            data-sketch-extrude-symmetric="true"
+            className={
+              'h-[26px] shrink-0 rounded-full px-2 text-[12px] font-medium ' +
+              (extrudePreview.symmetric
+                ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
+                : 'border border-border/70 text-muted-foreground hover:text-foreground')
+            }
+            onClick={() => onChangeExtrudePreview?.({ symmetric: !extrudePreview.symmetric })}
+          >
+            ⟷ {t('sketch.extrudePreview.symmetric')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            data-sketch-extrude-apply="true"
+            className="h-[26px] shrink-0 rounded-full px-2.5 text-[12px] font-semibold"
+            onClick={() => onApplyExtrudePreview?.()}
+          >
+            {t('sketch.extrudePreview.apply')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-label={t('sketch.extrudePreview.close')}
+            data-sketch-extrude-close="true"
+            className="h-[26px] w-[26px] shrink-0 rounded-full px-0 text-[13px] text-muted-foreground"
+            onClick={() => onCloseExtrudePreview?.()}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+
       {/* Top-Center Bend / Corner / Nudge Readout Pill — never overlaps bottom Display/Iso views bar (#95, #203) */}
       {nudgeReadout && (
         <div
@@ -2723,6 +2923,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             <pattern id="vn-hatch-hover" width="8" height="8" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
               <line x1="0" y1="0" x2="0" y2="8" stroke="currentColor" strokeOpacity="0.72" strokeWidth="1.75" />
             </pattern>
+            <pattern id="vn-region-hole-hatch" width="9" height="9" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="9" stroke="#94a3b8" strokeOpacity="0.42" strokeWidth="1.4" />
+            </pattern>
+            <pattern id="vn-region-degenerate-hatch" width="8" height="8" patternTransform="rotate(-45 0 0)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="8" stroke="#ef4444" strokeOpacity="0.55" strokeWidth="1.6" />
+            </pattern>
           </defs>
 
           {/* Live Symmetry Mirror Centerline Axis (#101) */}
@@ -2771,24 +2977,107 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })}
 
-          {/* Direct Canvas Paint Bucket Regions */}
-          {activeMode === 'paint-bucket' && paintHover.regions.map(region => {
-            const isSelected = paintHover.selectedRegionIds.includes(region.id);
-            const isHovered = paintHover.hoveredRegion?.id === region.id;
+          {/* Always-On Translucent Closed Region Shading + Nested Hole Hatch + Hover Area/Perimeter (#98) */}
+          {regionShadeEnabled && activeMode !== 'paint-bucket' && regionShadeEval.regions.length > 0 && (
+            <g className="pointer-events-none" data-sketch-region-shade-layer="true">
+              {regionShadeEval.regions.map(region => {
+                const isSolid = region.effectiveState === 'solid';
+                const fillValue = region.degenerate
+                  ? 'url(#vn-region-degenerate-hatch)'
+                  : isSolid
+                    ? (region.isHovered ? 'rgba(59, 130, 246, 0.28)' : 'rgba(59, 130, 246, 0.13)')
+                    : 'url(#vn-region-hole-hatch)';
+                const strokeColor = region.degenerate
+                  ? '#ef4444'
+                  : isSolid
+                    ? (region.isHovered ? '#7db4ff' : 'rgba(125, 180, 255, 0.45)')
+                    : (region.isHovered ? '#94a3b8' : 'rgba(148, 163, 184, 0.42)');
+                return (
+                  <polygon
+                    key={`shade-${region.id}`}
+                    points={ringToProjectedPoints(region.ring, project)}
+                    fill={fillValue}
+                    stroke={strokeColor}
+                    strokeWidth={region.isHovered ? 1.75 : 1}
+                    strokeDasharray={!isSolid ? '5 4' : undefined}
+                    data-shaded-region={region.id}
+                    data-shaded-region-state={region.effectiveState}
+                    data-shaded-region-nested-hole={region.isNestedHole ? 'true' : 'false'}
+                    data-shaded-region-degenerate={region.degenerate ? 'true' : 'false'}
+                  />
+                );
+              })}
+            </g>
+          )}
+
+          {/* Direct Canvas Paint Bucket Regions (unified Boss/Hole classification + nested hole hatch — #98) */}
+          {activeMode === 'paint-bucket' && regionShadeEval.regions.map(region => {
+            const isSolid = region.effectiveState === 'solid';
+            const fillValue = region.degenerate
+              ? 'url(#vn-region-degenerate-hatch)'
+              : region.isHovered
+                ? 'url(#vn-hatch-hover)'
+                : isSolid
+                  ? 'url(#vn-hatch-active)'
+                  : 'url(#vn-region-hole-hatch)';
             return (
               <polygon
                 key={region.id}
                 points={ringToProjectedPoints(region.ring, project)}
-                fill={isHovered ? 'url(#vn-hatch-hover)' : isSelected ? 'url(#vn-hatch-active)' : 'transparent'}
+                fill={fillValue}
                 stroke="currentColor"
-                strokeWidth={isHovered ? 2.25 : 1.25}
-                strokeDasharray={isSelected ? undefined : '5 4'}
-                className={isSelected ? 'text-sky-400' : isHovered ? 'text-emerald-400' : 'text-muted-foreground/60'}
+                strokeWidth={region.isHovered ? 2.25 : 1.25}
+                strokeDasharray={isSolid ? undefined : '5 4'}
+                className={region.degenerate ? 'text-red-400' : isSolid ? 'text-sky-400' : region.isHovered ? 'text-emerald-400' : 'text-slate-400/80'}
                 data-vn-region={region.id}
-                data-vn-region-state={isSelected ? 'solid' : 'hole'}
+                data-vn-region-state={region.effectiveState}
               />
             );
           })}
+
+          {/* Hover Analytic Area & Perimeter Floating Readout Badge (#98 — offset above centroid so handles stay crisp) */}
+          {(regionShadeEnabled || activeMode === 'paint-bucket') && regionShadeEval.hoveredRegion && !isDragging && (() => {
+            const reg = regionShadeEval.hoveredRegion;
+            const anchorPt = hoverWorld ?? reg.centroid;
+            const [rx, ry] = project(anchorPt);
+            if (!Number.isFinite(rx) || !Number.isFinite(ry)) return null;
+            const roleText = reg.degenerate
+              ? t('sketch.regionShade.degenerateBadge')
+              : reg.effectiveState === 'solid'
+                ? t('sketch.regionShade.bossBadge')
+                : t('sketch.regionShade.holeBadge');
+            const metricsText = formatRegionHoverLabel(reg.areaMm2, reg.perimeterMm);
+            const fullText = `${roleText} · ${metricsText}`;
+            const pillW = Math.max(132, fullText.length * 6.8 + 20);
+            const clampedX = Math.max(pillW * 0.5 + 10, Math.min(width - pillW * 0.5 - 10, rx));
+            const clampedY = Math.max(88, Math.min(height - 110, ry - 44));
+            const borderCol = reg.degenerate ? '#ef4444' : reg.effectiveState === 'solid' ? '#60a5fa' : '#94a3b8';
+            return (
+              <g className="pointer-events-none" data-region-hover-badge="true" data-region-hover-state={reg.effectiveState}>
+                <rect
+                  x={clampedX - pillW * 0.5}
+                  y={clampedY - 12}
+                  width={pillW}
+                  height={24}
+                  rx={6}
+                  fill="rgba(15, 23, 42, 0.92)"
+                  stroke={borderCol}
+                  strokeWidth="1.25"
+                />
+                <text
+                  x={clampedX}
+                  y={clampedY + 4}
+                  textAnchor="middle"
+                  fill="#f8fafc"
+                  fontSize="11.5"
+                  fontWeight="600"
+                  fontFamily="IBM Plex Mono, monospace"
+                >
+                  {fullText}
+                </text>
+              </g>
+            );
+          })()}
 
           {/* Dissolved Internal Walls Preview */}
           {activeMode === 'paint-bucket' && paintHover.dissolvedWalls.map(([a, b], idx) => {
@@ -4500,6 +4789,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         pathEditSegmentCount={network.selectedSegmentIds.length}
         toolLocked={toolLocked}
         onToggleToolLocked={onToggleToolLocked}
+        regionShadeEnabled={regionShadeEnabled}
+        onToggleRegionShade={onToggleRegionShade}
         onSelectSketchTool={onSelectSketchTool}
         onChangeCanvasMode={onChangeMode}
         onChangeSymmetryAxis={onChangeSymmetryAxis}

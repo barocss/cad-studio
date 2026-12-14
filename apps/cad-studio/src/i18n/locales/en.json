@@ -852,5 +852,26 @@
   "sketch.diag.repairedRemovedDuplicate": "Removed duplicate overlapping geometry",
   "sketch.diag.repairedRemovedConstraint": "Removed conflicting constraint ({label})",
   "sketch.diag.repairedConvertedDriven": "Converted conflicting constraint to driven dimension",
-  "sketch.diag.undoHint": "Diagnostics & regions updated · ⌘Z to undo"
+  "sketch.diag.undoHint": "Diagnostics & regions updated · ⌘Z to undo",
+
+  "sketch.regionShade.toggleLabel": "Shade",
+  "sketch.regionShade.toggleTip": "Toggle always-on translucent closed region shading & nested hole hatch",
+  "sketch.regionShade.bossBadge": "Boss",
+  "sketch.regionShade.holeBadge": "Hole",
+  "sketch.regionShade.degenerateBadge": "Crossing",
+  "sketch.regionShade.toggledBoss": "Region promoted to Boss",
+  "sketch.regionShade.toggledHole": "Region excluded as Hole",
+  "sketch.regionShade.toggledHint": "{count} active · {area} mm² · ⌘Z undoes",
+  "sketch.extrudePreview.button": "Quick Extrude",
+  "sketch.extrudePreview.buttonTip": "Preview live 3D extrusion right inside 2D Sketch (⇧E)",
+  "sketch.extrudePreview.title": "Extrude Preview",
+  "sketch.extrudePreview.depth": "Depth",
+  "sketch.extrudePreview.opNew": "New",
+  "sketch.extrudePreview.opJoin": "Add",
+  "sketch.extrudePreview.opCut": "Cut",
+  "sketch.extrudePreview.symmetric": "Symmetric",
+  "sketch.extrudePreview.apply": "Apply Extrude",
+  "sketch.extrudePreview.close": "Close Extrude Preview",
+  "sketch.extrudePreview.appliedToast": "3D Extrude created ({depth} mm)",
+  "sketch.extrudePreview.appliedHint": "Selected regions preserved · ⌘Z undoes"
 }
