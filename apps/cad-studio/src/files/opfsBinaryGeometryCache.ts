@@ -17,13 +17,25 @@ export interface OpfsCacheStats {
   readonly backend: 'opfs' | 'memory';
   readonly entryCount: number;
   readonly totalBytes: number;
+  readonly maxMemoryBytes: number;
+  readonly maxEntries: number;
+  readonly evictions: number;
   readonly lastReadMs: number | null;
   readonly hits: number;
   readonly misses: number;
 }
 
+export interface OpfsBinaryGeometryCacheOptions {
+  /** Maximum total payload bytes retained in the in-memory L1 LRU cache (default: 64 MiB). */
+  readonly maxMemoryBytes?: number;
+  /** Maximum number of entries retained in the in-memory L1 LRU cache (default: 64). */
+  readonly maxEntries?: number;
+}
+
 const CACHE_DIR_NAME = 'barocss-geometry-cache-v1';
-const MAGIC_HEADER = [0x42, 0x43, 0x41, 0x44, 0x31, 0x00, 0x00, 0x00] as const;
+const MAGIC_HEADER = Object.freeze([0x42, 0x43, 0x41, 0x44, 0x31, 0x00, 0x00, 0x00] as const);
+export const DEFAULT_OPFS_MAX_MEMORY_BYTES = 64 * 1024 * 1024;
+export const DEFAULT_OPFS_MAX_ENTRIES = 64;
 
 function sanitizeCacheKey(key: string): string {
   return key.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(0, 120) || 'default';
@@ -64,16 +76,24 @@ interface OpfsDirHandleLike {
     createWritable(): Promise<{ write(data: Uint8Array): Promise<void>; close(): Promise<void> }>;
     getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
   }>;
-  removeEntry(name: string): Promise<void>;
+  removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>;
+  keys?(): AsyncIterable<string>;
+  entries?(): AsyncIterable<[string, unknown]>;
 }
 
-async function resolveOpfsCacheDir(): Promise<OpfsDirHandleLike | null> {
+interface ResolvedOpfsHandles {
+  readonly root: OpfsDirHandleLike;
+  readonly dir: OpfsDirHandleLike;
+}
+
+async function resolveOpfsCacheHandles(): Promise<ResolvedOpfsHandles | null> {
   if (typeof navigator === 'undefined') return null;
   const storage = navigator.storage as unknown as { getDirectory?: () => Promise<OpfsDirHandleLike> } | undefined;
   if (!storage || typeof storage.getDirectory !== 'function') return null;
   try {
     const root = await storage.getDirectory();
-    return await root.getDirectoryHandle(CACHE_DIR_NAME, { create: true });
+    const dir = await root.getDirectoryHandle(CACHE_DIR_NAME, { create: true });
+    return { root, dir };
   } catch {
     return null;
   }
@@ -82,10 +102,87 @@ async function resolveOpfsCacheDir(): Promise<OpfsDirHandleLike | null> {
 export class OpfsBinaryGeometryCache {
   private readonly memoryStore = new Map<string, { data: Uint8Array; meta: OpfsCacheEntryMeta }>();
   private readonly listeners = new Set<() => void>();
+  private readonly maxMemoryBytes: number;
+  private readonly maxEntries: number;
+  private opfsHandlesPromise: Promise<ResolvedOpfsHandles | null> | null = null;
   private backend: 'opfs' | 'memory' = 'memory';
+  private memoryBytes = 0;
+  private evictions = 0;
   private lastReadMs: number | null = null;
   private hits = 0;
   private misses = 0;
+
+  constructor(options?: OpfsBinaryGeometryCacheOptions) {
+    const maxBytes = options?.maxMemoryBytes;
+    const maxCount = options?.maxEntries;
+    this.maxMemoryBytes = typeof maxBytes === 'number' && Number.isFinite(maxBytes) && maxBytes >= 0
+      ? Math.floor(maxBytes)
+      : DEFAULT_OPFS_MAX_MEMORY_BYTES;
+    this.maxEntries = typeof maxCount === 'number' && Number.isFinite(maxCount) && maxCount >= 0
+      ? Math.floor(maxCount)
+      : DEFAULT_OPFS_MAX_ENTRIES;
+  }
+
+  private getOpfsHandles(): Promise<ResolvedOpfsHandles | null> {
+    if (!this.opfsHandlesPromise) {
+      this.opfsHandlesPromise = resolveOpfsCacheHandles().then(handles => {
+        if (!handles) {
+          this.opfsHandlesPromise = null;
+        }
+        return handles;
+      });
+    }
+    return this.opfsHandlesPromise;
+  }
+
+  private deleteMemoryEntry(safeKey: string): boolean {
+    const existing = this.memoryStore.get(safeKey);
+    if (!existing) return false;
+    this.memoryStore.delete(safeKey);
+    this.memoryBytes = Math.max(0, this.memoryBytes - existing.data.byteLength);
+    return true;
+  }
+
+  private touchMemoryEntry(safeKey: string, entry: { data: Uint8Array; meta: OpfsCacheEntryMeta }): void {
+    this.memoryStore.delete(safeKey);
+    this.memoryStore.set(safeKey, entry);
+  }
+
+  private setMemoryEntry(
+    safeKey: string,
+    data: Uint8Array,
+    meta: OpfsCacheEntryMeta,
+    persistedToOpfs: boolean,
+  ): void {
+    this.deleteMemoryEntry(safeKey);
+
+    // When OPFS holds the persistent copy, never blow past the L1 memory budget with an oversized entry.
+    if (this.maxEntries === 0 || this.maxMemoryBytes === 0) {
+      return;
+    }
+    if (persistedToOpfs && data.byteLength > this.maxMemoryBytes) {
+      return;
+    }
+
+    this.memoryStore.set(safeKey, { data, meta });
+    this.memoryBytes += data.byteLength;
+    this.evictMemoryLru(safeKey);
+  }
+
+  private evictMemoryLru(keepKey?: string): void {
+    while (
+      this.memoryStore.size > 0
+      && (this.memoryBytes > this.maxMemoryBytes || this.memoryStore.size > this.maxEntries)
+    ) {
+      const oldestKey = this.memoryStore.keys().next().value;
+      if (oldestKey === undefined) break;
+      // In pure memory fallback mode, retain the just-written entry if it alone exceeds budget,
+      // while still evicting all older entries so heap stays bounded to at most 1 oversized item.
+      if (oldestKey === keepKey && this.memoryStore.size === 1) break;
+      this.deleteMemoryEntry(oldestKey);
+      this.evictions += 1;
+    }
+  }
 
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
@@ -118,20 +215,22 @@ export class OpfsBinaryGeometryCache {
       format,
     };
 
-    const opfsDir = await resolveOpfsCacheDir();
-    if (opfsDir) {
+    let persistedToOpfs = false;
+    const handles = await this.getOpfsHandles();
+    if (handles) {
       try {
-        const fh = await opfsDir.getFileHandle(safeKey, { create: true });
+        const fh = await handles.dir.getFileHandle(safeKey, { create: true });
         const writable = await fh.createWritable();
         await writable.write(envelope);
         await writable.close();
         this.backend = 'opfs';
+        persistedToOpfs = true;
       } catch {
         // Fall through to memory store
       }
     }
 
-    this.memoryStore.set(safeKey, { data: envelope, meta });
+    this.setMemoryEntry(safeKey, envelope, meta, persistedToOpfs);
     this.emit();
     return meta;
   }
@@ -142,6 +241,7 @@ export class OpfsBinaryGeometryCache {
 
     const inMem = this.memoryStore.get(safeKey);
     if (inMem) {
+      this.touchMemoryEntry(safeKey, inMem);
       const unpacked = unpackBinaryEnvelope(inMem.data);
       const t1 = typeof performance !== 'undefined' ? performance.now() : Date.now();
       this.lastReadMs = Number(Math.max(0.05, t1 - t0).toFixed(2));
@@ -151,10 +251,10 @@ export class OpfsBinaryGeometryCache {
       return unpacked;
     }
 
-    const opfsDir = await resolveOpfsCacheDir();
-    if (opfsDir) {
+    const handles = await this.getOpfsHandles();
+    if (handles) {
       try {
-        const fh = await opfsDir.getFileHandle(safeKey, { create: false });
+        const fh = await handles.dir.getFileHandle(safeKey, { create: false });
         const file = await fh.getFile();
         const raw = new Uint8Array(await file.arrayBuffer());
         const unpacked = unpackBinaryEnvelope(raw);
@@ -163,10 +263,12 @@ export class OpfsBinaryGeometryCache {
         this.lastReadMs = Number(Math.max(0.05, t1 - t0).toFixed(2));
         if (unpacked) {
           this.hits += 1;
-          this.memoryStore.set(safeKey, {
-            data: raw,
-            meta: { key: safeKey, byteLength: unpacked.byteLength, storedAtMs: Date.now(), format: 'mesh-bin' },
-          });
+          this.setMemoryEntry(
+            safeKey,
+            raw,
+            { key: safeKey, byteLength: unpacked.byteLength, storedAtMs: Date.now(), format: 'mesh-bin' },
+            true,
+          );
           this.emit();
           return unpacked;
         }
@@ -182,36 +284,72 @@ export class OpfsBinaryGeometryCache {
   async has(key: string): Promise<boolean> {
     const safeKey = sanitizeCacheKey(key);
     if (this.memoryStore.has(safeKey)) return true;
-    const hit = await this.get(safeKey);
-    return hit !== null;
+    const handles = await this.getOpfsHandles();
+    if (!handles) return false;
+    try {
+      await handles.dir.getFileHandle(safeKey, { create: false });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   async evict(key: string): Promise<void> {
     const safeKey = sanitizeCacheKey(key);
-    this.memoryStore.delete(safeKey);
-    const opfsDir = await resolveOpfsCacheDir();
-    if (opfsDir) {
+    this.deleteMemoryEntry(safeKey);
+    const handles = await this.getOpfsHandles();
+    if (handles) {
       try {
-        await opfsDir.removeEntry(safeKey);
+        await handles.dir.removeEntry(safeKey);
       } catch {
         // Ignore missing OPFS entry
       }
     }
+    this.emit();
   }
 
   async clear(): Promise<void> {
-    const keys = [...this.memoryStore.keys()];
+    const knownKeys = new Set(this.memoryStore.keys());
     this.memoryStore.clear();
+    this.memoryBytes = 0;
     this.hits = 0;
     this.misses = 0;
     this.lastReadMs = null;
-    const opfsDir = await resolveOpfsCacheDir();
-    if (opfsDir) {
-      for (const k of keys) {
-        try {
-          await opfsDir.removeEntry(k);
-        } catch {
-          // Ignore
+
+    const handles = await this.getOpfsHandles();
+    if (handles) {
+      let clearedViaRecursiveDir = false;
+      try {
+        await handles.root.removeEntry(CACHE_DIR_NAME, { recursive: true });
+        this.opfsHandlesPromise = null;
+        clearedViaRecursiveDir = true;
+      } catch {
+        // Fall back to enumerating every entry in the OPFS cache directory
+      }
+      if (!clearedViaRecursiveDir) {
+        if (typeof handles.dir.keys === 'function') {
+          try {
+            for await (const name of handles.dir.keys()) {
+              knownKeys.add(name);
+            }
+          } catch {
+            // Fall through to entries() / knownKeys
+          }
+        } else if (typeof handles.dir.entries === 'function') {
+          try {
+            for await (const [name] of handles.dir.entries()) {
+              knownKeys.add(name);
+            }
+          } catch {
+            // Fall through to knownKeys
+          }
+        }
+        for (const k of knownKeys) {
+          try {
+            await handles.dir.removeEntry(k);
+          } catch {
+            // Ignore missing entry
+          }
         }
       }
     }
@@ -227,6 +365,9 @@ export class OpfsBinaryGeometryCache {
       backend: this.backend,
       entryCount: this.memoryStore.size,
       totalBytes,
+      maxMemoryBytes: this.maxMemoryBytes,
+      maxEntries: this.maxEntries,
+      evictions: this.evictions,
       lastReadMs: this.lastReadMs,
       hits: this.hits,
       misses: this.misses,

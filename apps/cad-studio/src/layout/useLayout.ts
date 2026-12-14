@@ -52,6 +52,22 @@ export function canDockFit(windowWidth: number, chatColumnWidth: number, leftPan
   return windowWidth - chatColumnWidth - leftPanelShownWidth >= DOCK_MIN + DOCK_STAGE_MIN;
 }
 
+/** Computes the maximum allowed Right Inspector Dock width for the current viewport and sibling columns. */
+export function computeMaxDockWidth(opts: {
+  readonly windowWidth: number;
+  readonly leftPanelShownWidth: number;
+  readonly chatShownWidth: number;
+  readonly docked: boolean;
+}): number {
+  if (opts.docked) {
+    const maxForStage = Math.floor(opts.windowWidth - opts.leftPanelShownWidth - opts.chatShownWidth - DOCK_STAGE_MIN);
+    return Math.max(DOCK_MIN, Math.min(DOCK_MAX, maxForStage));
+  }
+  const sheetMargin = 16;
+  const maxForSheet = Math.floor(opts.windowWidth - opts.chatShownWidth - sheetMargin);
+  return Math.max(Math.min(DOCK_MIN, Math.max(200, maxForSheet)), Math.min(DOCK_MAX, maxForSheet));
+}
+
 /**
  * Computes the effective Right Inspector Dock width (CSS px), always clamped inside
  * `[DOCK_MIN, DOCK_MAX]` AND bounded by the available viewport width so the dock
@@ -65,24 +81,32 @@ export function computeEffectiveDockWidth(opts: {
   readonly docked: boolean;
 }): number {
   const desired = clampDockWidth(opts.desiredWidth);
-  if (opts.docked) {
-    const maxForStage = Math.floor(opts.windowWidth - opts.leftPanelShownWidth - opts.chatShownWidth - DOCK_STAGE_MIN);
-    const hardMax = Math.max(DOCK_MIN, Math.min(DOCK_MAX, maxForStage));
-    return Math.min(desired, hardMax);
-  }
-  const sheetMargin = 16;
-  const maxForSheet = Math.floor(opts.windowWidth - opts.chatShownWidth - sheetMargin);
-  const hardMax = Math.max(Math.min(DOCK_MIN, Math.max(200, maxForSheet)), Math.min(DOCK_MAX, maxForSheet));
+  const hardMax = computeMaxDockWidth(opts);
   return Math.min(desired, hardMax);
 }
 
-/** Computes the effective expanded Left Navigation Panel width, clamped so the stage stays usable. */
+/**
+ * Computes the maximum allowed expanded Left Navigation Panel width, reserving at least
+ * `DOCK_STAGE_MIN` (320px) for the central 3D viewport alongside any open AI Copilot column (#244).
+ */
+export function computeMaxLeftPanelWidth(opts: {
+  readonly windowWidth: number;
+  readonly chatShownWidth?: number;
+}): number {
+  const chatWidth = Math.max(0, opts.chatShownWidth ?? 0);
+  const maxForStage = Math.floor(opts.windowWidth - chatWidth - DOCK_STAGE_MIN);
+  const maxForWindow = Math.floor(opts.windowWidth - 420);
+  return Math.max(LEFT_PANEL_MIN, Math.min(LEFT_PANEL_MAX, maxForWindow, maxForStage));
+}
+
+/** Computes the effective expanded Left Navigation Panel width, clamped so the stage stays usable (#244). */
 export function computeEffectiveLeftPanelWidth(opts: {
   readonly desiredWidth: number;
   readonly windowWidth: number;
+  readonly chatShownWidth?: number;
 }): number {
   const desired = clampLeftPanelWidth(opts.desiredWidth);
-  const maxAllowed = Math.max(LEFT_PANEL_MIN, Math.min(LEFT_PANEL_MAX, Math.floor(opts.windowWidth - 420)));
+  const maxAllowed = computeMaxLeftPanelWidth(opts);
   return Math.min(desired, maxAllowed);
 }
 
@@ -147,7 +171,11 @@ export function useLayout() {
 
   // (The width shown: what was dragged, less what the centre needs — never under the column's least width.)
   const chatShown = Math.min(chatWidth, Math.max(CHAT_MIN, windowWidth - CENTRE_MIN));
-  const leftPanelShown = computeEffectiveLeftPanelWidth({ desiredWidth: leftPanelWidth, windowWidth });
+  const leftPanelShown = computeEffectiveLeftPanelWidth({
+    desiredWidth: leftPanelWidth,
+    windowWidth,
+    chatShownWidth: chatOpen ? chatShown : 0,
+  });
   const [dockSheet, setDockSheet] = useState(false);
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const dockDocked = (chatColumnWidth: number, leftShownWidth = 0) =>

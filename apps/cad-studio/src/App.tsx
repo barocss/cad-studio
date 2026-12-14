@@ -29,7 +29,7 @@ import { useStudioSessionController } from './app/controllers/useStudioSessionCo
 import { countRender, onBlockRender } from './devRenders';
 import { ChatColumn } from './layout/ChatColumn';
 import { Dock } from './layout/Dock';
-import { computeEffectiveDockWidth } from './layout/useLayout';
+import { computeEffectiveDockWidth, computeMaxDockWidth } from './layout/useLayout';
 import { PreviewSection } from './layout/PreviewSection';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { createStudioStore, StudioStoreProvider } from './state/store';
@@ -675,7 +675,11 @@ function StudioShell() {
       symmetric: extrudePreview.symmetric,
     });
     if (!built.ok) {
-      setToast({ title: t('sketch.extrudePreview.title'), hint: built.error, detail: '' });
+      setToast({
+        title: t('sketch.extrudePreview.title'),
+        hint: built.errorKey ? t(built.errorKey) : built.error,
+        detail: '',
+      });
       return;
     }
     wasExtrudePreviewActiveRef.current = false;
@@ -1326,6 +1330,12 @@ function StudioShell() {
       : dockTab;
   const desiredDockWidth = activeDockTab === 'labs' ? layout.labsDockWidth : layout.dockWidth;
   const chatShownWidth = chatColumnShown ? layout.chatShown : 0;
+  const maxAllowedDockWidth = computeMaxDockWidth({
+    windowWidth: layout.windowWidth,
+    leftPanelShownWidth: c.leftPanelWidth,
+    chatShownWidth,
+    docked: dockDocked,
+  });
   const effectiveDockWidth = computeEffectiveDockWidth({
     desiredWidth: desiredDockWidth,
     windowWidth: layout.windowWidth,
@@ -1634,6 +1644,7 @@ function StudioShell() {
       {!dockHidden && (
       <Dock
         width={effectiveDockWidth}
+        maxWidth={maxAllowedDockWidth}
         onWidth={activeDockTab === 'labs' ? layout.setLabsDockWidth : layout.setDockWidth}
         onResetWidth={activeDockTab === 'labs' ? layout.resetLabsDockWidth : layout.resetDockWidth}
         docked={dockDocked}

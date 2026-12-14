@@ -94,7 +94,13 @@ import { useModelExports } from '../../files/useModelExports';
 import { useStudioDocumentFiles } from '../../files/useStudioDocumentFiles';
 import { columnShown } from '../../layout/ChatColumn';
 import { type PreviewMode } from '../../layout/PreviewSection';
-import { CHAT_DEFAULT, LEFT_STRIP, useLayout } from '../../layout/useLayout';
+import {
+  CHAT_DEFAULT,
+  computeEffectiveLeftPanelWidth,
+  computeMaxLeftPanelWidth,
+  LEFT_STRIP,
+  useLayout,
+} from '../../layout/useLayout';
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
 import { build3DSkeletonSweepDocument, lift2DSweepPathTo3D } from '../../skeleton/skeletonCurveBridge';
 import { buildSweepFromSelectedEdges, resolveEdgeSourceSketch } from '../selectionFirstEdgeActions';
@@ -3120,10 +3126,17 @@ export function useStudioSessionController() {
   const versionsVisible = !inPlace && !rendering && !drawing && !sketch && !active;
   const openProposals = doc.proposals?.filter(p => p.status === 'open').length ?? 0, decidedProposals = (doc.proposals?.length ?? 0) - openProposals;
   const chatColumnShown = columnShown(chat, openProposals, decidedProposals, decidedShown);
+  const chatShownWidth = chatColumnShown ? layout.chatShown : 0;
   const leftPanelHidden = drawing;
-  const leftPanelWidth = leftPanelHidden ? 0 : (browserOpen ? layout.leftPanelShown : LEFT_STRIP);
+  const leftPanelMaxWidth = computeMaxLeftPanelWidth({ windowWidth: layout.windowWidth, chatShownWidth });
+  const leftPanelEffectiveWidth = computeEffectiveLeftPanelWidth({
+    desiredWidth: layout.leftPanelWidth,
+    windowWidth: layout.windowWidth,
+    chatShownWidth,
+  });
+  const leftPanelWidth = leftPanelHidden ? 0 : (browserOpen ? leftPanelEffectiveWidth : LEFT_STRIP);
   const dockHidden = drawing && !stepAsk && !routePanelOpen;
-  const dockDocked = !dockHidden && layout.dockDocked(chatColumnShown ? layout.chatShown : 0, leftPanelWidth);
+  const dockDocked = !dockHidden && layout.dockDocked(chatShownWidth, leftPanelWidth);
   dockDockedRef.current = dockDocked;
   useEffect(() => {
     if (!measurementFocus) return;
@@ -4714,7 +4727,7 @@ export function useStudioSessionController() {
     rowHoverStore, hoverBodyStore, setRowHover,
     renaming, setRenaming, expanded, setExpanded, selBodies,
     rendering, drawing, workspace, setWorkspace, leftPanelTab, setLeftPanelTab, openLeftTab, showLeftTab,
-    leftPanelWidth, leftPanelHidden, manufactureTab, selectManufactureTab,
+    leftPanelWidth, leftPanelEffectiveWidth, leftPanelMaxWidth, leftPanelHidden, manufactureTab, selectManufactureTab,
     activeDomainPacks, toggleDomainPack, activateDomainPack,
     quickFitMode, quickFitPreset, enterQuickFit, exitQuickFit, selectQuickFitPreset, resetQuickFit, copyQuickFitShareLink,
     time, setTime, playing, setPlaying, turnFrom, ortho, setOrtho, fov, setFov, ao, setAo,

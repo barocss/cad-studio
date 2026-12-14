@@ -140,7 +140,8 @@ export function StudioLeftPanel({
       open={browserOpen}
       tab={leftPanelTab}
       hidden={leftPanelHidden}
-      width={layout.leftPanelShown}
+      width={c.leftPanelEffectiveWidth}
+      maxWidth={c.leftPanelMaxWidth}
       onWidth={layout.setLeftPanelWidth}
       onResetWidth={layout.resetLeftPanelWidth}
       badges={badges}

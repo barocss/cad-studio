@@ -262,7 +262,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               >
                 <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
                   <span className="font-semibold text-[13px] text-foreground">{t('sketch.dof.solverTitle')}</span>
-                  <Button type="button" variant="ghost" size="xs" aria-label="Close solver status" onClick={() => setDofPopoverOpen(false)}>✕</Button>
+                  <Button type="button" variant="ghost" size="xs" aria-label={t('sketch.dof.closeSolverStatus')} onClick={() => setDofPopoverOpen(false)}>✕</Button>
                 </div>
                 <div className="mt-2 space-y-1 text-[12px] text-muted-foreground">
                   <div>{t('sketch.dof.statusLabel')} <strong className="text-foreground">{toneIcon} {localizedDofLabel}</strong></div>
@@ -279,7 +279,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                       {explainableSummary}
                     </div>
                   )}
-                  <div>Active entities: <strong className="text-foreground">{entityCount}</strong></div>
+                  <div>{t('sketch.dof.activeEntitiesLabel')} <strong className="text-foreground">{entityCount}</strong></div>
                 </div>
                 {diag && diag.issues.length > 0 && (
                   <div className="mt-2.5 border-t border-border/60 pt-2" data-sketch-diagnostics-list="true">
@@ -408,7 +408,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             size="sm"
             className="sketch-look-at-btn"
             data-sketch-look-at
-            title={`Align camera square to the sketch plane (${lookAtKeyLabel})`}
+            title={t('topbar.lookAtTip', { key: lookAtKeyLabel })}
             onClick={workspace.lookAtSketch}
           >
             <Icon name="filter_center_focus" small />{t('topbar.lookAt')} <ShortcutKeys keys={lookAtKeyLabel} />
@@ -448,7 +448,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             disabled={workspace.finishBlocked || !workspace.closedProfileReady}
             title={
               workspace.closedProfileReady
-                ? 'Finish sketch and immediately extrude the closed profile (E)'
+                ? t('sketch.extrudePreview.finishAndExtrudeTip')
                 : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
                   ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
                   : t('diag.openProfile')
