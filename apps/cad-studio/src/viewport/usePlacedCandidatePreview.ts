@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { StudioNotice } from '../app/studioNotice';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { TaskRunReviewRequest } from '../chat/taskRunOffer';
 import type { CandidateReview } from '../files/taskCandidateReview';
 import type { useScenePoses } from '../state/useScenePoses';
@@ -43,7 +44,7 @@ export function usePlacedCandidatePreview({
     const request = candidate?.review.localRun?.request;
     if (request && !candidate?.shown) {
       void reviewTaskRun(request, candidate?.review.companion?.localRun?.request).catch(error => setToast({
-        title: 'Could not review the worker candidate',
+        title: studioT(loadStudioLocale(), 'workerCandidate.reviewFailedTitle'),
         hint: error instanceof Error ? error.message : String(error),
         detail: '',
       }));

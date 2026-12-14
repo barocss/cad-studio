@@ -272,13 +272,13 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           {(() => {
             const faceMeasured = measureItem(sel1.body.mesh, { body: selection.faces[0].body, face: selection.faces[0].face });
             const faceArea = faceMeasured.area ?? sel1.face.area;
-            return <div className="kv" aria-label="Face area" title={faceMeasured.areaBasis === 'display mesh' ? 'Curved display mesh triangle sum' : faceMeasured.areaBasis === 'native' ? 'Exact native B-rep surface area' : undefined}>{t('inspector.face.area')} <b>{quantityText(faceArea, fmt(Math.round(faceArea * 100) / 100))} mm²{faceMeasured.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>;
+            return <div className="kv" aria-label="Face area" title={faceMeasured.areaBasis === 'display mesh' ? t('inspector.face.areaBasisMesh') : faceMeasured.areaBasis === 'native' ? t('inspector.face.areaBasisNative') : undefined}>{t('inspector.face.area')} <b>{quantityText(faceArea, fmt(Math.round(faceArea * 100) / 100))} mm²{faceMeasured.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>;
           })()}
           {sel1.face.radius !== undefined && <div className="kv">{t('inspector.face.radius')} <b>{fmt(Math.round(sel1.face.radius * 1000) / 1000)} mm</b></div>}
           {(() => { const b = bodies[selection.faces[0]?.body], name = sel1.face.name, faces = b ? lookOf(doc, b).faces ?? {} : {}, cur = faces[name];
             const set = (c?: string) => { if (!b) return; const next = { ...faces }; if (c) next[name] = c; else delete next[name]; commit(withLook(doc, b, { faces: Object.keys(next).length ? next : undefined })); };
             return b ? <div className="kv">{t('inspector.face.colour')} <span className="swatches" role="group" aria-label="Face colour" aria-describedby={faceScopeId}>
-              <button className={'swatch none' + (cur ? '' : ' on')} aria-label="No face colour" aria-describedby={faceScopeId} data-tip="The body's colour" onClick={() => set()} />
+              <button className={'swatch none' + (cur ? '' : ' on')} aria-label="No face colour" aria-describedby={faceScopeId} data-tip={t('inspector.face.bodyColourTip')} onClick={() => set()} />
               {BODY_COLOURS.map(c => <button key={c} className={'swatch' + (cur === c ? ' on' : '')} style={{ background: c }} aria-label={'Face colour ' + c} aria-describedby={faceScopeId} onClick={() => set(c)} />)}
             </span></div> : null; })()}
           {changes.printFace && sel1.body && (() => {
@@ -378,10 +378,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         </>) : null}
         {selBodies.length > 0 && !fresh && <>
           <div className="card-title" style={{ marginTop: sel1 ? 10 : 0 }}>
-            <span>BODY{selBodies.length > 1 ? ` · ${selBodies.length} selected` : ''}</span>
-            <span className={`mass-badge ${busy ? 'muted' : 'warn'}`}>{busy ? 'UPDATING' : 'STALE'}</span>
+            <span>{selBodies.length > 1 ? t('inspector.stale.bodyHeaderMany', { count: selBodies.length }) : t('inspector.stale.bodyHeader')}</span>
+            <span className={`mass-badge ${busy ? 'muted' : 'warn'}`}>{busy ? t('inspector.stale.updatingBadge') : t('inspector.stale.staleBadge')}</span>
           </div>
-          <div className="empty" aria-busy={busy || undefined} {...cadContractAttrs({ status: busy ? 'busy' : 'stale', scope: 'selection-mass' })}>{busy ? 'Updating…' : 'Model failed — fix or undo to inspect.'}</div>
+          <div className="empty" aria-busy={busy || undefined} {...cadContractAttrs({ status: busy ? 'busy' : 'stale', scope: 'selection-mass' })}>{busy ? t('inspector.stale.updating') : t('inspector.stale.modelFailed')}</div>
         </>}
         {selBodies.length > 0 && fresh && <>
           <div className="card-title" style={{ marginTop: sel1 ? 10 : 0 }}>
@@ -482,7 +482,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       />
                       <span>{t('inspector.body.visible')}</span>
                     </label>
-                    <label className={'insp-toggle-pill' + (look.ghost ? ' on' : '')} title="Translucent pass-through; stays in mass, BOM and mates">
+                    <label className={'insp-toggle-pill' + (look.ghost ? ' on' : '')} title={t('inspector.body.ghostTip')}>
                       <Checkbox
                         aria-label="Ghost pass-through"
                         checked={!!look.ghost}
@@ -503,7 +503,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <Icon name={locked ? 'lock' : 'lock_open'} small />
                       {locked ? t('inspector.body.locked') : t('inspector.body.lock')}
                     </Button>
-                    <label className={'insp-toggle-pill' + (showBox ? ' on' : '')} title="Show enclosing bounding box">
+                    <label className={'insp-toggle-pill' + (showBox ? ' on' : '')} title={t('inspector.body.showBoxTip')}>
                       <Checkbox
                         aria-label="Show the bounding box"
                         checked={showBox}
@@ -535,9 +535,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <div className="insp-swatch-row">
                       <span className="insp-label">{t('inspector.body.colour')}</span>
                       <span className="swatches" role="group" aria-label="Colour">
-                        <button className={'swatch none' + (look.color ? '' : ' on')} aria-label="No colour" data-tip="Default grey" onClick={() => commit(withLook(doc, b, { color: undefined }))} />
+                        <button className={'swatch none' + (look.color ? '' : ' on')} aria-label="No colour" data-tip={t('inspector.colour.defaultGrey')} onClick={() => commit(withLook(doc, b, { color: undefined }))} />
                         {BODY_COLOURS.map(c => <button key={c} className={'swatch' + (look.color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => commit(withLook(doc, b, { color: c }))} />)}
-                        <label className="swatch pick" data-tip="Any colour" style={look.color && !(BODY_COLOURS as readonly string[]).includes(look.color) ? { background: look.color } : undefined}>
+                        <label className="swatch pick" data-tip={t('inspector.colour.anyColour')} style={look.color && !(BODY_COLOURS as readonly string[]).includes(look.color) ? { background: look.color } : undefined}>
                           <input type="color" aria-label="Any colour" value={look.color ?? '#bcc0c7'} onChange={e => commit(withLook(doc, b, { color: e.target.value }))} />
                         </label>
                       </span>
@@ -566,7 +566,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <span
                       className="insp-density-tag"
                       aria-label="Material density"
-                      title={idProv.material.densitySource ? `Source: ${idProv.material.densitySource}${idProv.material.estimate ? ' (catalog estimate)' : ''}` : undefined}
+                      title={idProv.material.densitySource ? t('inspector.material.densitySource', { source: idProv.material.densitySource, estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '' }) : undefined}
                     >
                       {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : 'Unknown'}
                     </span>
@@ -580,12 +580,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         commit(withLook(doc, b, { material: id }));
                       }}
                     >
-                      {unresolved && <option disabled value={mat.unresolved ?? ''}>Unresolved · {mat.unresolved ?? 'Invalid ID'}</option>}
+                      {unresolved && <option disabled value={mat.unresolved ?? ''}>{t('inspector.material.unresolved', { id: mat.unresolved ?? 'Invalid ID' })}</option>}
                       {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
                     </NativeSelect>
                     {!unresolved && own.id !== material && (
-                      <Button type="button" size="xs" variant="secondary" onClick={() => setMaterial(own.id)} data-tip="Default material" data-tip-desc="Bodies without a material of their own use it">
-                        Default
+                      <Button type="button" size="xs" variant="secondary" onClick={() => setMaterial(own.id)} data-tip={t('inspector.material.defaultTip')} data-tip-desc={t('inspector.material.defaultDesc')}>
+                        {t('inspector.material.defaultBtn')}
                       </Button>
                     )}
                   </div>
@@ -599,7 +599,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <span className="insp-metric-label">{t('inspector.volume')}</span>
                       <b className="insp-metric-val" aria-label={b.volume === null && b.massRef !== undefined ? 'Mass pending' : undefined}>{volVal}</b>
                     </div>
-                    <div className="insp-metric" title={b.areaBasis === 'display mesh' ? 'From the display mesh: the kernel could not integrate this body' : 'Over the exact surfaces'}>
+                    <div className="insp-metric" title={b.areaBasis === 'display mesh' ? t('inspector.body.areaBasisMesh') : t('inspector.body.areaBasisExact')}>
                       <span className="insp-metric-label">{t('inspector.body.surface')}</span>
                       <b className="insp-metric-val">{quantityText(area, fmt(Math.round(area)))} mm²</b>
                     </div>
@@ -614,17 +614,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   </div>
 
                   {b.volume !== null && b.volumeBasis && (
-                    <div className="kv warn" aria-label="Volume basis" title="From display mesh (kernel could not integrate body)">
-                      From the mesh <b>± {b.volumeBasis.bound === null ? '?' : quantityText(b.volumeBasis.bound, fmt(Math.round(b.volumeBasis.bound * 10) / 10))} mm³</b>
+                    <div className="kv warn" aria-label="Volume basis" title={t('inspector.body.volumeBasisMeshTitle')}>
+                      {t('inspector.body.fromMesh')} <b>± {b.volumeBasis.bound === null ? '?' : quantityText(b.volumeBasis.bound, fmt(Math.round(b.volumeBasis.bound * 10) / 10))} mm³</b>
                     </div>
                   )}
-                  {b.sweepFit && <div className="kv" aria-label="Sweep sampled deviation">Sweep fit <b>{sig3(b.sweepFit.sampledDeviationMM)} / {sig3(b.sweepFit.fitTargetMM)} mm</b></div>}
-                  {b.filletFit && <div className="kv" aria-label="Fillet setback G1 fit" title={`Corner patches (${b.filletFit.poleGrid[0]}×${b.filletFit.poleGrid[1]} poles), boundary gap ${sig3(b.filletFit.maxEdgeGapMM)} mm`}>Fillet G1 <b>{sig3(b.filletFit.maxNormalDevDeg)}° / {sig3(b.filletFit.angularBoundDeg)}°</b></div>}
+                  {b.sweepFit && <div className="kv" aria-label="Sweep sampled deviation">{t('inspector.body.sweepFit')} <b>{sig3(b.sweepFit.sampledDeviationMM)} / {sig3(b.sweepFit.fitTargetMM)} mm</b></div>}
+                  {b.filletFit && <div className="kv" aria-label="Fillet setback G1 fit" title={t('inspector.body.filletG1Tip', { u: b.filletFit.poleGrid[0], v: b.filletFit.poleGrid[1], gap: sig3(b.filletFit.maxEdgeGapMM) })}>{t('inspector.body.filletG1')} <b>{sig3(b.filletFit.maxNormalDevDeg)}° / {sig3(b.filletFit.angularBoundDeg)}°</b></div>}
                   {threadInfo && (
                     <>
                       <div className="kv">Part <b>{fastenerName(made!.values, fastenerSizes)}</b></div>
                       <div className="kv">Thread <b>M{threadInfo.d}×{threadInfo.pitch} {threadInfo.hand} · {threadInfo.internal ? 'internal' : 'external'}</b></div>
-                      <div className="kv muted cad-scope-row"><span>Cosmetic thread</span><InfoTip title="Cosmetic thread" desc="No helical geometry; nominal sizes only. Verify before manufacture." auditId="cosmetic-thread-note" auditKind="disclaimer" /></div>
+                      <div className="kv muted cad-scope-row"><span>{t('inspector.body.cosmeticThread')}</span><InfoTip title={t('inspector.body.cosmeticThread')} desc={t('inspector.body.cosmeticThreadDesc')} auditId="cosmetic-thread-note" auditKind="disclaimer" /></div>
                     </>
                   )}
                   {bodyPf && pfStatus && (
@@ -639,10 +639,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </>
                   )}
                   {b.notes && b.notes.length > 0 && (!b.sheet || b.notes.length <= 1) && b.notes.map((n, k) => <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">{n.warning && <Icon name="warning" small />} {n.text}</div>)}
-                  {b.sheet && <div className="kv"><span>K <b>{b.sheet.bendTable ? `bend table ${b.sheet.bendTable}` : b.sheet.kFactor}</b></span><label className="ghost small" data-tip="Bend table" data-tip-desc="Load shop bend table (JSON) for sheet bends">Bend table…<input type="file" accept=".json,application/json" aria-label="Bend table file" style={{ display: 'none' }} onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void loadBendTable(b, file); }} /></label></div>}
-                  {b.flat && <div className="kv"><span>Flat pattern <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)}</b></span><Button type="button" size="xs" variant="secondary" aria-label="Show the flat pattern" data-tip="Flat pattern" data-tip-desc="Unfolded sheet with bend lines; export DXF" onClick={() => setFlatView(b.key)}>Flat</Button></div>}
-                  {b.cutPiece && <div className="kv"><span>Cut list <b>{fmt(Math.round(b.cutPiece.axisLength * 100) / 100)} mm</b></span><Button type="button" size="xs" variant="secondary" aria-label="Show the cut list" data-tip="Cut list" data-tip-desc="Grouped frame lengths, cuts, and CSV export" onClick={() => setCutListView(true)}>Cut list</Button></div>}
-                  {b.pieces && <div className="kv"><span>Pieces <b>{b.pieces}</b></span><Button type="button" size="xs" variant="secondary" aria-label="Separate the pieces" data-tip="Separate" data-tip-desc="Split disconnected pieces into own bodies" onClick={() => separate(b)}>Separate</Button></div>}
+                  {b.sheet && <div className="kv"><span>K <b>{b.sheet.bendTable ? `bend table ${b.sheet.bendTable}` : b.sheet.kFactor}</b></span><label className="ghost small" data-tip={t('inspector.body.bendTable')} data-tip-desc={t('inspector.body.bendTableDesc')}>{t('inspector.body.bendTableBtn')}<input type="file" accept=".json,application/json" aria-label="Bend table file" style={{ display: 'none' }} onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void loadBendTable(b, file); }} /></label></div>}
+                  {b.flat && <div className="kv"><span>{t('inspector.body.flatPattern')} <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)}</b></span><Button type="button" size="xs" variant="secondary" aria-label="Show the flat pattern" data-tip={t('inspector.body.flatPattern')} data-tip-desc={t('inspector.body.flatPatternDesc')} onClick={() => setFlatView(b.key)}>{t('inspector.body.flatPatternBtn')}</Button></div>}
+                  {b.cutPiece && <div className="kv"><span>{t('inspector.body.cutList')} <b>{fmt(Math.round(b.cutPiece.axisLength * 100) / 100)} mm</b></span><Button type="button" size="xs" variant="secondary" aria-label="Show the cut list" data-tip={t('inspector.body.cutList')} data-tip-desc={t('inspector.body.cutListDesc')} onClick={() => setCutListView(true)}>{t('inspector.body.cutList')}</Button></div>}
+                  {b.pieces && <div className="kv"><span>{t('inspector.body.pieces')} <b>{b.pieces}</b></span><Button type="button" size="xs" variant="secondary" aria-label="Separate the pieces" data-tip={t('inspector.body.separate')} data-tip-desc={t('inspector.body.separateDesc')} onClick={() => separate(b)}>{t('inspector.body.separate')}</Button></div>}
                 </div>
 
                 {/* Advanced Engineering & Diagnostics Accordions */}
@@ -668,7 +668,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   })()}
                   {b.sheet && b.notes && b.notes.length > 1 && (
                     <details className="insp-accordion body-inertia" data-sheet-notes onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-                      <summary>Sheet &amp; bend notes ({b.notes.length})</summary>
+                      <summary>{t('inspector.body.sheetBendNotes', { count: b.notes.length })}</summary>
                       <div className="insp-accordion-body">
                         {b.notes.map((n, k) => <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">{n.warning && <Icon name="warning" small />} {n.text}</div>)}
                       </div>
@@ -677,8 +677,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
                     <summary>{t('inspector.body.diagnostics')}</summary>
                     <div className="insp-accordion-body">
-                      <div className="kv" aria-label="Body identity" title={`Body key ${idProv.bodyKey}, feature ref ${idProv.featureRef}, look key ${idProv.lookKey}`}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
-                      <div className="kv" aria-label="Body units" title={`Applied system: ${idProv.units.appliedSystem}; source unit: ${idProv.units.sourceUnit}`}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
+                      <div className="kv" aria-label="Body identity" title={t('inspector.diag.identityTip', { bodyKey: idProv.bodyKey, featureRef: idProv.featureRef, lookKey: idProv.lookKey })}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
+                      <div className="kv" aria-label="Body units" title={t('inspector.diag.unitsTip', { applied: idProv.units.appliedSystem, source: idProv.units.sourceUnit })}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
                       <div className="kv muted" aria-label="Native boundaries">{nativeBoundaryLabel(b)}</div>
                       <div className="kv">{t('inspector.diag.meshFaces')} <b>{b.mesh.faces.length}</b></div>
                       <PointTest mesh={b.mesh} />
@@ -691,10 +691,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         {!sel1 && !selBodies.length && bodies.length > 0 && !fresh && (
           <div className="part-summary" {...cadContractAttrs({ status: busy ? 'busy' : 'stale', scope: 'part-mass' })}>
             <div className="card-title">
-              <span>PART · {bodies.length} {bodies.length === 1 ? 'body' : 'bodies'}</span>
+              <span>{bodies.length === 1 ? t('inspector.stale.partHeaderOne') : t('inspector.stale.partHeaderMany', { count: bodies.length })}</span>
               {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{partBadge.label}</span>}
             </div>
-            <div className="empty" aria-busy={busy || undefined}>{busy ? 'Updating…' : 'Model failed — fix or undo to inspect.'}</div>
+            <div className="empty" aria-busy={busy || undefined}>{busy ? t('inspector.stale.updating') : t('inspector.stale.modelFailed')}</div>
           </div>
         )}
         {!sel1 && !selBodies.length && !selection.vertices?.length && bodies.length > 0 && fresh && singlePointCloud && (

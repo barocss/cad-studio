@@ -6,6 +6,7 @@ import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import type { CurvatureCombControls } from '../app/useEdgeCurvature';
 import { EdgeCurvature } from './EdgeCurvature';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 const DirectPanel = lazy(() => import('./DirectPanel').then(m => ({ default: m.DirectPanel })));
 interface DirectInspectorProps {
   doc: StudioDoc;
@@ -23,7 +24,7 @@ export function DirectInspector({ doc, directSel, poleControls, onSelect, curveC
   const { commitDirect } = changes;
   if (!doc.direct) return null;
   return <Suspense fallback={null}><DirectPanel direct={doc.direct} selected={directSel} poleControls={poleControls}
-        onChange={commitDirect} onSelect={onSelect} onError={m => setToast({ title: 'The operation was refused', hint: m, detail: '' })}
+        onChange={commitDirect} onSelect={onSelect} onError={m => setToast({ title: studioT(loadStudioLocale(), 'toast.operationRefused'), hint: m, detail: '' })}
         onHide={ids => { commitDirect({ ...doc.direct!, objects: doc.direct!.objects.map(o => ids.includes(o.id) ? { ...o, hidden: true } : o) }, []); }}
         onThicken={onThicken}
         onSew={onSew}>{curveCurvature && <EdgeCurvature {...curveCurvature} kind="curve" />}</DirectPanel></Suspense>;

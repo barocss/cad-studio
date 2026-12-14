@@ -13,6 +13,7 @@ import { refuseOffsetPlanePick } from './offsetPlanePickFeedback';
 import { sourceExtrudeEndFace, type ExtrudeEndHit } from './extrudeEndFace';
 import { originalTransformFace } from './transformFacePick';
 import { sourceRevolveAxis, type RevolveAxisHit } from './revolveAxisPick';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export interface CommandPickScope { bodies: readonly BodyResult[]; hidden: ReadonlySet<number>; preview: boolean }
 interface Options {
@@ -44,11 +45,12 @@ export function createCommandReferencePicking({ model, command, selection, onNot
       ? sourceExtrudeEndFace(current, scope.bodies, hit) : null;
     const picked = face && current.cmd.onPick?.(current.ctx, current.values, { face, edge: null });
     if (!picked || typeof picked.error === 'string') {
-      const hint = typeof picked?.error === 'string' ? picked.error : 'Pick one original planar face of a current solid.';
+      const locale = loadStudioLocale();
+      const hint = typeof picked?.error === 'string' ? picked.error : studioT(locale, 'refPick.endFaceHint');
       if (planeEdit) {
         retire();
         setActive(active => active === current ? refuseOffsetPlanePick(active, hint) : active);
-      } else setToast({ title: 'End face not selected', hint, detail: '' });
+      } else setToast({ title: studioT(locale, 'refPick.endFaceNotSelected'), hint, detail: '' });
       return true;
     }
     retire();
@@ -72,10 +74,16 @@ export function createCommandReferencePicking({ model, command, selection, onNot
       ? originalTransformFace(current.ctx, doc, scope.bodies, hit, split || mirror) : null;
     const picked = face && current.cmd.onPick?.(current.ctx, current.values, { face, edge: null });
     if (!picked || typeof picked.error === 'string') {
+      const locale = loadStudioLocale();
       const hint = typeof picked?.error === 'string' ? picked.error
-        : mirror ? (current.values.pickPlane === 'yes' ? 'Click an original planar face normal to X, Y or Z, not an edge or vertex. Cancel plane pick restores the previous preview.' : 'Use Pick plane and click an original planar face normal to X, Y or Z.')
-        : split ? 'Pick an original planar face normal to X, Y or Z. For a tilted plane, choose Any direction and enter its Normal X/Y/Z and At values.' : 'Pick a planar, cylindrical, or conical face on another body.';
-      setToast({ title: `${current.cmd.label} ${split || mirror ? 'plane' : 'target'} not selected`, hint, detail: '', inputPick: current.cmd });
+        : mirror ? (current.values.pickPlane === 'yes' ? studioT(locale, 'refPick.mirrorPickPlaneHint') : studioT(locale, 'refPick.mirrorDefaultHint'))
+        : split ? studioT(locale, 'refPick.splitHint') : studioT(locale, 'refPick.alignHint');
+      setToast({
+        title: studioT(locale, split || mirror ? 'refPick.planeNotSelected' : 'refPick.targetNotSelected', { label: current.cmd.label }),
+        hint,
+        detail: '',
+        inputPick: current.cmd,
+      });
       return true;
     }
     setToast(notice => notice?.inputPick === current.cmd ? null : notice);
@@ -99,7 +107,13 @@ export function createCommandReferencePicking({ model, command, selection, onNot
       ? sourceRevolveAxis(current, scope.bodies, hit, ownsPreview, scope.preview) : null;
     const picked = edge && current.cmd.onPick?.(current.ctx, current.values, { face: null, edge });
     if (!picked || typeof picked.error === 'string') {
-      setToast({ title: 'Axis not selected', hint: typeof picked?.error === 'string' ? picked.error : 'Pick one original straight edge in the sketch plane.', detail: '', inputPick: current.cmd });
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'refPick.axisNotSelected'),
+        hint: typeof picked?.error === 'string' ? picked.error : studioT(locale, 'refPick.axisHint'),
+        detail: '',
+        inputPick: current.cmd,
+      });
       return true;
     }
     setToast(notice => notice?.inputPick === current.cmd ? null : notice);
@@ -117,7 +131,7 @@ export function createCommandReferencePicking({ model, command, selection, onNot
     }
     const next = retargetSweep(current.ctx, input);
     if ('error' in next) {
-      setToast({ title: 'Sweep input not changed', hint: next.error, detail: '', inputPick: current.cmd });
+      setToast({ title: studioT(loadStudioLocale(), 'refPick.sweepInputUnchanged'), hint: next.error, detail: '', inputPick: current.cmd });
       return true;
     }
     setToast(notice => notice?.inputPick === current.cmd ? null : notice);

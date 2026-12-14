@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type Keybo
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useExclusivePopover } from '../app/popoverBus';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 export interface ExportMenuExchange {
@@ -160,6 +161,7 @@ function enabledMenuButtons(container: HTMLElement | null): HTMLButtonElement[] 
 }
 
 export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, onCloseOverflow }: ExportMenuProps) {
+  const t = useStudioT();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = state ? state.open : internalOpen;
   const setOpen = state ? state.setOpen : setInternalOpen;
@@ -230,8 +232,8 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
     aria-label="Export"
     aria-haspopup="menu"
     aria-expanded={open}
-    data-tip="Export"
-    data-tip-desc="Export STL, 3MF, STEP, IGES or robot packages"
+    data-tip={t('export.tip')}
+    data-tip-desc={t('export.tipDesc')}
     onKeyDown={event => {
       if (!inOverflow && event.key === 'ArrowDown') {
         event.preventDefault();

@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface SketchOffsetCreateInput {
   distance: string | number;
@@ -274,6 +275,7 @@ export function SketchOutlineTools({
     if (message) offsetInput.current?.focus();
   };
 
+  const t = useStudioT();
   const activeOffsets = sketch.offsets ?? [];
 
   return <>
@@ -281,8 +283,8 @@ export function SketchOutlineTools({
         <div className="card-title" style={{ marginTop: 10 }}>FACE</div>
         {sketch.anchor?.face?.linkSourceHint && <p>{sketch.anchor.face.linkSourceHint}</p>}
         <div className="sk-offset">
-          <Button variant="ghost" aria-label="Use the face outline" data-tip="Use its outline" data-tip-desc="The face's edges (outline and holes) as shapes of this sketch" onClick={() => onUseOutline(false)}>Use its outline</Button>
-          <Button variant="ghost" aria-label="Face outline as references" data-tip="As references" data-tip-desc="The face's edges as construction shapes: snapped to, not part of the profile" onClick={() => onUseOutline(true)}>As references</Button>
+          <Button variant="ghost" aria-label="Use the face outline" data-tip={t('sketch.outline.useTip')} data-tip-desc={t('sketch.outline.useDesc')} onClick={() => onUseOutline(false)}>{t('sketch.outline.useTip')}</Button>
+          <Button variant="ghost" aria-label="Face outline as references" data-tip={t('sketch.outline.refTip')} data-tip-desc={t('sketch.outline.refDesc')} onClick={() => onUseOutline(true)}>{t('sketch.outline.refTip')}</Button>
         </div>
       </>}
       {canLinkInset && <><Button type="button" variant="ghost" data-sketch-action onClick={linkInset}>Link face outline + inset</Button><p>Uses Offset distance below as the inward inset (mm).</p></>}
@@ -309,8 +311,8 @@ export function SketchOutlineTools({
                 if (canLinkInset && !event.repeat) linkInset();
               }}
               onChange={e => { setOffsetBy(e.target.value); setInsetRefusal(null); setOffsetRefusal(null); }} /><em>mm</em></span>
-            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset outward" data-tip="Offset out" data-tip-focus data-tip-desc={`A copy of Outline ${activeTarget.index + 1} this far outside it (the ring between them is the profile)`} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('out')}>Out</Button>}
-            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset inward" data-tip="Offset in" data-tip-focus data-tip-desc={`A copy of Outline ${activeTarget.index + 1} this far inside it (a wall)`} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('in')}>In</Button>}
+            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset outward" data-tip={t('sketch.outline.offsetOutTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetOutDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('out')}>Out</Button>}
+            {activeTarget && <Button variant="outline" size="xs" aria-label="Offset inward" data-tip={t('sketch.outline.offsetInTip')} data-tip-focus data-tip-desc={t('sketch.outline.offsetInDesc', { index: activeTarget.index + 1 })} disabled={invalidMagnitude || invalidInstances} onClick={() => applyOffset('in')}>In</Button>}
           </div>
           {activeTarget && <div className="sk-offset mt-1 gap-1.5 flex-wrap items-center">
             <span className="num">
@@ -365,11 +367,11 @@ export function SketchOutlineTools({
       </>}
       {hasSketchText && onExplodeText && <>
         <div className="card-title" style={{ marginTop: 10 }}>TEXT</div>
-        <Button variant="secondary" size="sm" className="w-full" aria-label="Explode text to curves" data-tip="Explode text" data-tip-focus data-tip-desc="Convert sketch text entities into editable closed curves (outer contours and holes)" onClick={onExplodeText}>Explode text to curves</Button>
+        <Button variant="secondary" size="sm" className="w-full" aria-label="Explode text to curves" data-tip={t('sketch.outline.explodeTextTip')} data-tip-focus data-tip-desc={t('sketch.outline.explodeTextDesc')} onClick={onExplodeText}>Explode text to curves</Button>
       </>}
       {onToCurves && <>
         <div className="card-title" style={{ marginTop: 12 }}>CURVES</div>
-        <Button variant="secondary" size="sm" className="w-full" aria-label="Make curves" data-tip="Make curves" data-tip-focus data-tip-desc={MAKE_CURVES_HELP} onClick={onToCurves}>Make curves of the sketch</Button>
+        <Button variant="secondary" size="sm" className="w-full" aria-label="Make curves" data-tip={t('sketch.outline.makeCurvesTip')} data-tip-focus data-tip-desc={MAKE_CURVES_HELP} onClick={onToCurves}>Make curves of the sketch</Button>
       </>}
     </>;
 }

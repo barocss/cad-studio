@@ -6,6 +6,7 @@ import type {
 } from '@barocss/cad-model/mfg';
 import type { HealthCheckItem } from './designHealth';
 import type { StudioNotice } from './studioNotice';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export interface QuickFixResolution {
   readonly ok: boolean;
@@ -132,17 +133,18 @@ export async function executeHealthQuickFix({
     ? await resolvePins(doc, bodies)
     : mfg.extractDfmSpatialPins(doc, bodies, await mfg.printability(doc, bodies, async () => null));
 
+  const locale = loadStudioLocale();
   const matched = resolveHealthQuickFixProposal(item, pins, currentRevision);
   if (!matched.ok || !matched.proposal) {
     const reason = matched.reason ?? NO_DETERMINISTIC_FIX_REASON;
-    setToast({ title: 'No deterministic quick fix', hint: reason, detail: '' });
+    setToast({ title: studioT(locale, 'healthFix.noFixTitle'), hint: reason, detail: '' });
     return { ok: false, committed: false, reason };
   }
 
   const applied = mfg.applyDfmFixProposal(doc, matched.proposal);
   if (!applied.ok) {
-    const reason = applied.reason ?? 'Quick fix could not be applied.';
-    setToast({ title: 'Quick fix refused', hint: reason, detail: '' });
+    const reason = applied.reason ?? studioT(locale, 'healthFix.couldNotApply');
+    setToast({ title: studioT(locale, 'healthFix.refusedTitle'), hint: reason, detail: '' });
     return { ok: false, committed: false, reason };
   }
 
@@ -152,6 +154,6 @@ export async function executeHealthQuickFix({
     return BUSY_OR_LOCKED_RESULT;
   }
 
-  setToast({ title: 'Quick fix applied', hint: matched.proposal.label, detail: '' });
+  setToast({ title: studioT(locale, 'healthFix.appliedTitle'), hint: matched.proposal.label, detail: '' });
   return { ok: true, committed: true, proposalLabel: matched.proposal.label };
 }

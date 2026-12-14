@@ -9,6 +9,7 @@ import {
   type SetStateAction,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -116,7 +117,7 @@ export function TemplateGalleryModal({
     onClose(false);
     onCloseOverflow?.();
     void robotSampleFile(sample).then(open, e => setToast({
-      title: 'Could not open the sample',
+      title: studioT(loadStudioLocale(), 'toast.cannotOpenSample'),
       hint: e instanceof Error ? e.message : String(e),
       detail: '',
     }));
@@ -362,10 +363,11 @@ export function TemplateGalleryModal({
               aria-label="Save as a template"
               disabled={!templateName.trim()}
               onClick={() => {
+                const locale = loadStudioLocale();
                 if (saveTemplate(templateName.trim(), doc)) {
-                  setToast({ title: 'Template saved', hint: `“${templateName.trim()}” is in Templates, in this browser.`, detail: '' });
+                  setToast({ title: studioT(locale, 'toast.templateSavedTitle'), hint: studioT(locale, 'toast.templateSavedHint', { name: templateName.trim() }), detail: '' });
                 } else {
-                  setToast({ title: 'Could not save the template', hint: fontTemplateProblem(doc) ?? 'This browser would not keep it (private mode or no room).', detail: '' });
+                  setToast({ title: studioT(locale, 'toast.templateSaveFailedTitle'), hint: fontTemplateProblem(doc) ?? studioT(locale, 'toast.templateSaveStorageHint'), detail: '' });
                 }
                 setTemplateName('');
                 setSavedRevision(v => v + 1);

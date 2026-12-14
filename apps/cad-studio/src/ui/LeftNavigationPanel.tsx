@@ -172,7 +172,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
             size="tiny"
             data-reference-return
             aria-label="Collapse left panel"
-            data-tip="Collapse panel"
+            data-tip={t('leftNav.collapsePanelTip')}
             onClick={() => {
               onCollapse?.();
               onToggle();

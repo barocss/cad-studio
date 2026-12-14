@@ -105,26 +105,31 @@ export interface SelectionContextSummary {
 }
 
 /** Summarize the current viewport selection & domain readiness for the ribbon context chip. */
-export function formatSelectionContext(selection: Selection, readyCount: number, totalCount: number): SelectionContextSummary {
+export function formatSelectionContext(
+  selection: Selection,
+  readyCount: number,
+  totalCount: number,
+  locale: StudioLocale = loadStudioLocale(),
+): SelectionContextSummary {
   const parts: string[] = [];
   const faces = selection.faces.length;
   const edges = selection.edges.length;
   const bodies = selection.bodies.length;
   const sketches = selection.sketches?.length ?? 0;
   const vertices = selection.vertices?.length ?? 0;
-  if (faces > 0) parts.push(`${faces} ${faces === 1 ? 'face' : 'faces'}`);
-  if (edges > 0) parts.push(`${edges} ${edges === 1 ? 'edge' : 'edges'}`);
-  if (bodies > 0) parts.push(`${bodies} ${bodies === 1 ? 'body' : 'bodies'}`);
-  if (sketches > 0) parts.push(`${sketches} ${sketches === 1 ? 'sketch' : 'sketches'}`);
-  if (vertices > 0) parts.push(`${vertices} ${vertices === 1 ? 'vertex' : 'vertices'}`);
+  if (faces > 0) parts.push(faces === 1 ? studioT(locale, 'selCtx.faceOne') : studioT(locale, 'selCtx.faceMany', { count: faces }));
+  if (edges > 0) parts.push(edges === 1 ? studioT(locale, 'selCtx.edgeOne') : studioT(locale, 'selCtx.edgeMany', { count: edges }));
+  if (bodies > 0) parts.push(bodies === 1 ? studioT(locale, 'selCtx.bodyOne') : studioT(locale, 'selCtx.bodyMany', { count: bodies }));
+  if (sketches > 0) parts.push(sketches === 1 ? studioT(locale, 'selCtx.sketchOne') : studioT(locale, 'selCtx.sketchMany', { count: sketches }));
+  if (vertices > 0) parts.push(vertices === 1 ? studioT(locale, 'selCtx.vertexOne') : studioT(locale, 'selCtx.vertexMany', { count: vertices }));
   if (parts.length === 0) {
     return {
-      label: `No selection · ${readyCount}/${totalCount} ready`,
+      label: studioT(locale, 'selCtx.noSelection', { ready: readyCount, total: totalCount }),
       active: false,
     };
   }
   return {
-    label: `${parts.join(', ')} · ${readyCount}/${totalCount} ready`,
+    label: studioT(locale, 'selCtx.selected', { parts: parts.join(', '), ready: readyCount, total: totalCount }),
     active: true,
   };
 }

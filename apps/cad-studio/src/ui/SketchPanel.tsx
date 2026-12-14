@@ -1653,6 +1653,7 @@ function EllipseSection({ s, def, onShape, onError }: { s: Polygon; def: Ellipse
 }
 /** B1: the Band tool's picks and Make band (offset and width as typed), or the made band's Offset / Width (Enter or blur) with Remove band; a refusal in red. */
 function BandSection({ sketch, make, edit, remove }: { sketch: SketchState } & NonNullable<Parameters<typeof SketchPanel>[0]['onBand']>) {
+  const t = useStudioT();
   const [offset, setOffset] = useState('0'), [width, setWidth] = useState('');
   const band = sketch.band, picks = sketch.bandPicks?.length ?? 0;
   const live = useMemo(() => band ? liveBand(sketch) : null, [sketch.done, sketch.shape, band]);
@@ -1665,7 +1666,7 @@ function BandSection({ sketch, make, edit, remove }: { sketch: SketchState } & N
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }} onChange={e => setOffset(e.target.value)} /><em>mm</em></span></label>
     <label className={FIELD}><span>Width</span><span className={NUM}><Input aria-label="Band width" type="number" step="any" min={0} placeholder="filled" value={width}
       onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); } }} onChange={e => setWidth(e.target.value)} /><em>mm</em></span></label>
-    <Button type="button" variant="ghost" aria-label="Make band" disabled={picks < 2} data-tip="Make band" data-tip-desc="Wrap picked shapes (empty width = filled)" onClick={() => make(num(offset) ?? 0, width.trim() === '' ? undefined : num(width) ?? undefined)}>Make band</Button>
+    <Button type="button" variant="ghost" aria-label="Make band" disabled={picks < 2} data-tip={t('sketch.band.makeTip')} data-tip-desc={t('sketch.band.makeDesc')} onClick={() => make(num(offset) ?? 0, width.trim() === '' ? undefined : num(width) ?? undefined)}>{t('sketch.band.makeTip')}</Button>
   </>;
   return <>
     <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>BAND · {band.sources.length} sources <InfoTip title="Band" desc="Enter applies; empty width fills; bound values edit in History." auditId="sketch-band-edit-help" /></div>
@@ -1674,6 +1675,6 @@ function BandSection({ sketch, make, edit, remove }: { sketch: SketchState } & N
       <span>Width mm</span><DraftInput label="Band width" placeholder="filled" value={typeof band.width === 'number' ? String(round(band.width)) : ''} onCommit={t => edit({ width: t.trim() === '' ? null : num(t) })} />
     </div>
     {why && <p className="sk-band-err" role="alert">{why}</p>}
-    <Button type="button" variant="ghost" aria-label="Remove band" data-tip="Remove band" data-tip-desc="Remove band; sources stay as construction" onClick={remove}>Remove band</Button>
+    <Button type="button" variant="ghost" aria-label="Remove band" data-tip={t('sketch.band.removeTip')} data-tip-desc={t('sketch.band.removeDesc')} onClick={remove}>{t('sketch.band.removeTip')}</Button>
   </>;
 }

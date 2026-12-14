@@ -125,7 +125,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   return <header className={sketching ? 'topbar is-sketching' : 'topbar'}>
     <span className="brand"><Icon name="deployed_code" className="accent" />barocss</span>
     <div className="doc-tab" data-dirty={file.dirty ? 'true' : 'false'}>
-      <label className="doc-tab-label"><span className="sr">File name</span>
+      <label className="doc-tab-label"><span className="sr">{t('topbar.fileNameSr')}</span>
         <input value={file.name} onChange={event => file.rename(event.target.value)} size={Math.max(8, file.name.length)} />
       </label>
       {file.dirty && (
@@ -133,7 +133,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           className="dot"
           role="status"
           aria-label="Unsaved changes"
-          title="Unsaved changes"
+          title={t('topbar.unsavedChanges')}
           data-dirty-indicator="true"
         />
       )}
@@ -173,7 +173,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             data-sketch-tree-peek="true"
             aria-label={workspace.treePeekOpen ? 'Hide Model Tree' : 'Peek Model Tree'}
             aria-pressed={Boolean(workspace.treePeekOpen)}
-            title="Toggle Model Tree navigator"
+            title={t('topbar.toggleTreeNavTip')}
             onClick={workspace.onToggleTreePeek}
           >
             <span aria-hidden="true" className="text-[13px] leading-none">≡</span>
@@ -478,10 +478,10 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               className="sketch-quick-extrude"
               data-sketch-extrude-edge="surface"
               disabled={workspace.finishBlocked}
-              title="Extract selected edge(s) and extrude a zero-thickness sheet surface"
+              title={t('topbar.edgeSurfaceTip')}
               onClick={() => workspace.extrudeSelectedEdges?.('surface-extrude')}
             >
-              <Icon name="cad-surface-extrude" small />Edge Surface
+              <Icon name="cad-surface-extrude" small />{t('topbar.edgeSurface')}
             </Button>
             <Button
               variant="secondary"
@@ -489,10 +489,10 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               className="sketch-quick-extrude"
               data-sketch-extrude-edge="thin"
               disabled={workspace.finishBlocked}
-              title="Extract selected edge(s) and extrude a thin solid wall"
+              title={t('topbar.edgeThinTip')}
               onClick={() => workspace.extrudeSelectedEdges?.('thin-extrude')}
             >
-              <Icon name="cad-thin-extrude" small />Edge Thin
+              <Icon name="cad-thin-extrude" small />{t('topbar.edgeThin')}
             </Button>
           </>
         )}
@@ -513,33 +513,33 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool3" className="tool-group-start" aria-label="New part" data-tip={t('topbar.new')} onPointerDown={focus.remember}
         onClick={file.newPart}><Icon name="add_box" /></ToolIconButton>,
       <TemplatePicker key="tool4" {...template} state={{ templatesOpen, setTemplatesOpen, templateName, setTemplateName }} open={file.open} />,
-      quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label="Quick-Fit Configure" data-tip="Quick-Fit"
-        data-tip-desc="Fit-to-dimensions parameter configurator" onClick={quickFit.enter} hidden={hideModelTools}><Icon name="tune" /></ToolIconButton>,
+      quickFit && <ToolIconButton key="tool-quickfit" state={quickFit.active ? 'on' : 'idle'} aria-label="Quick-Fit Configure" data-tip={t('topbar.quickFitTip')}
+        data-tip-desc={t('topbar.quickFitDesc')} onClick={quickFit.enter} hidden={hideModelTools}><Icon name="tune" /></ToolIconButton>,
       <ToolIconButton key="tool5" state={library.open ? 'on' : 'idle'} aria-label="Library" data-tip={t('topbar.library')}
-        data-tip-desc="Catalogue parts from libraries"
+        data-tip-desc={t('topbar.libraryDesc')}
         onClick={library.toggle} hidden={hideModelTools}><Icon name="menu_book" /></ToolIconButton>,
       plugins && <ToolIconButton key="tool-plugins" state={plugins.open ? 'on' : 'idle'} aria-label="Plugins" data-tip={t('topbar.plugins')}
-        data-tip-desc="Plugin Marketplace & Schema-Driven Host (cad-plugins.barocss.com)"
+        data-tip-desc={t('topbar.pluginsDesc')}
         data-open-plugins="true"
         onClick={plugins.toggle} hidden={hideModelTools}><Icon name="extension" /></ToolIconButton>,
       <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip={t('topbar.parameters')}
-        data-tip-desc="Named parameters and configurations"
+        data-tip-desc={t('topbar.parametersDesc')}
         onClick={parameters.toggle} hidden={hideModelTools}><Icon name="function" /></ToolIconButton>,
-      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-tip={t('file.open')} data-tip-desc="Open .bcad, STEP, STL, OBJ, IGES, KiCad PCB, DXF, DWG"
+      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-tip={t('file.open')} data-tip-desc={t('topbar.openDesc')}
         onPointerDown={focus.remember} onClick={event => { fileOpenFocus.current = focus.take(event); fileInput.current?.click(); }}>
         <Icon name="folder_open" />
       </ToolIconButton>,
       <ToolIconButton key="tool8" aria-label="Save" data-tip={t('file.save')} data-tip-key="⌘S" data-tip-desc={file.saveHint}
         onClick={file.save}><Icon name="save" /></ToolIconButton>,
       <ToolIconButton key="tool8b" state={versions.open ? 'on' : 'idle'} aria-label="Project and versions" data-tip={t('topbar.versions')}
-        data-tip-desc="Project folder, branches, and history"
+        data-tip-desc={t('topbar.versionsDesc')}
         onClick={versions.toggle} hidden={hideModelTools}><Icon name="history" /></ToolIconButton>,
       <ExportMenu key="tool9" exchange={exchange} state={{ open: exportOpen, setOpen: setExportOpen }} />,
-      route && <ToolIconButton key="route-bundle" state={route.open ? 'on' : 'idle'} aria-label="Route bundle" data-tip="Route bundle"
-        data-tip-desc="Link two curve control points and copied sweeps" disabled={route.disabled} onClick={route.show}>
+      route && <ToolIconButton key="route-bundle" state={route.open ? 'on' : 'idle'} aria-label="Route bundle" data-tip={t('topbar.routeBundle')}
+        data-tip-desc={t('topbar.routeBundleDesc')} disabled={route.disabled} onClick={route.show}>
         <Icon name="conversion_path" />
       </ToolIconButton>,
-      <ToolIconButton key="tool13" aria-label="Insert part" data-tip="Insert part" data-tip-desc="Place another part (.bcad) as an instance"
+      <ToolIconButton key="tool13" aria-label="Insert part" data-tip={t('topbar.insertPart')} data-tip-desc={t('topbar.insertPartDesc')}
         onClick={() => partInput.current?.click()}><Icon name="add_to_photos" /></ToolIconButton>,
     ]} />
     <div id="studio-topbar-collab-slot" className="topbar-collab-slot" />

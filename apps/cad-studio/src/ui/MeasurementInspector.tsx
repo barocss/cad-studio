@@ -60,13 +60,14 @@ function CopyMeasureButton({
   copiedKey: string | null;
   onCopy(key: string, text: string): void;
 }) {
+  const t = useStudioT();
   const copied = copiedKey === id;
   return (
     <ToolIconButton
       size="tiny"
       className="ml-1 shrink-0"
       aria-label={copied ? `Copied ${label}` : `Copy ${label} (${value})`}
-      data-tip={copied ? `Copied ${value}` : `Copy ${value}`}
+      data-tip={copied ? t('measure.copiedValueTip', { value }) : t('measure.copyValueTip', { value })}
       data-measure-copy={id}
       data-measure-copy-value={value}
       data-measure-copied={copied ? 'true' : undefined}

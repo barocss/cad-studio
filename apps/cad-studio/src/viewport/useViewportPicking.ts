@@ -1,4 +1,5 @@
 import type { MeshCircleHit } from '../app/useMeshCircleMeasurement';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { RevolveAxisHit } from '../app/revolveAxisPick';
 import { useCallback, type Dispatch, type SetStateAction, type RefObject } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
@@ -92,7 +93,10 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       const i = sectionFacePickRef.current, target = sectionPickRef.current(hit);
       const f = target.face && scene.bodies[target.face.body]?.mesh.faces[target.face.face];
       if (f && f.kind === 'plane') { const q = planeFromFace(f, sectionBoxRef.current); setSection(sc => sc && { ...sc, planes: sc.planes.map((p, j) => j === i ? q : p) }); setSectionFacePick(null); }
-      else setToast({ title: 'Not a flat face', hint: 'A section plane is taken from a flat face.', detail: '' });
+      else {
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'pick.notFlatFaceTitle'), hint: studioT(locale, 'pick.notFlatFaceHint'), detail: '' });
+      }
       return;
     }
     if (hit.instance?.includes('/') && !activeStore.get() && !measure && !sectionRef.current) {
@@ -130,7 +134,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
         instanceFace: validInstance ? (hit.instanceFace ?? null) : null,
       });
       if (!r) return;
-      if ('error' in r && typeof r.error === 'string' && Object.keys(r).length === 1) { setToast({ title: `${cur.cmd.label}: not that one`, hint: r.error, detail: '' }); return; }
+      if ('error' in r && typeof r.error === 'string' && Object.keys(r).length === 1) { setToast({ title: studioT(loadStudioLocale(), 'pick.notThatOneTitle', { label: cur.cmd.label }), hint: r.error, detail: '' }); return; }
       setActive(a => a && { ...a, values: r as Values, preview: 'busy' }); return;
     }
     const addMeasurement = (target: MeasureTarget, root: readonly BodyResult[]) => {
@@ -148,7 +152,8 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     if (measure && validInstance && !assembly.draft) {
       const target = hit.instanceFace && capturePlacedMeasureFace(hit.instanceFace, doc, measureInstances.current.get(hit.instance!));
       if (!target) {
-        setToast({ title: 'Placed face unavailable', hint: 'Select a face on a visible part at its accepted placement.', detail: '' });
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'pick.placedFaceUnavailableTitle'), hint: studioT(locale, 'pick.placedFaceUnavailableHint'), detail: '' });
         return;
       }
       addMeasurement(target, scene.bodies);
@@ -156,7 +161,10 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     }
     if (validInstance && !hit.instanceFace) {
       setPick(null); setInstanceSel([hit.instance!]); setSelection(emptySel); setDirectSel([]);
-      if (hit.instanceCap) setToast({ title: 'Instance selected', hint: 'The section cap selects this instance. Use an original face for face operations.', detail: '' });
+      if (hit.instanceCap) {
+        const locale = loadStudioLocale();
+        setToast({ title: studioT(locale, 'pick.instanceSelectedTitle'), hint: studioT(locale, 'pick.instanceSelectedHint'), detail: '' });
+      }
       return; // A generated cap or unknown face never enters native mate-face picking.
     }
     if (assembly.pick(hit)) return;

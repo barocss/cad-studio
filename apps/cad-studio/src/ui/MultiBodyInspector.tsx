@@ -15,6 +15,7 @@ import {
   summarizeMultiBodySelection,
 } from '../app/multiBodyActions';
 import { emptySel } from '../app/studioConstants';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 export interface MultiBodyInspectorProps {
@@ -46,6 +47,7 @@ export function MultiBodyInspector({
   onExportSelectedStep,
   onExportSelectedStl,
 }: MultiBodyInspectorProps) {
+  const t = useStudioT();
   const summary = summarizeMultiBodySelection(doc, bodies, selectedIndices, defaultMaterialId);
   if (summary.count < 2) return null;
 
@@ -174,7 +176,7 @@ export function MultiBodyInspector({
               size="xs"
               className={'swatch none p-0 h-4 w-4 min-w-0' + (!mixedColor && !sharedColor ? ' on' : '')}
               aria-label="Reset colour on all selected bodies"
-              data-tip="Default grey"
+              data-tip={t('inspector.colour.defaultGrey')}
               onClick={() => commit(applyBulkBodyColor(doc, bodies, indices, undefined))}
             />
             {BODY_COLOURS.map(c => (

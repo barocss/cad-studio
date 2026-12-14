@@ -585,7 +585,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
       <div className="card viewport-tools-popover" role="dialog" aria-label="Snap and inspection tools">
         <div className="viewport-tools-row">
           <span className="viewport-tools-label">Snap &amp; Units</span>
-          <Button size="sm" variant="secondary" className="chip snap" aria-label="Grid snap" data-tip="Grid snap" data-tip-desc="Cycle grid snap step (1, 0.5, 0.1, 5, 10 mm, off)"
+          <Button size="sm" variant="secondary" className="chip snap" aria-label="Grid snap" data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
             onClick={cycleSnapStep}>
             <Icon name="adjust" small />{snapStep ? `Grid ${fmt(snapStep)} mm` : 'Grid off'}
           </Button>
@@ -594,26 +594,26 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
         </div>
         {!rendering && (
           <div className="viewport-tools-row">
-            <span className="viewport-tools-label">Inspect</span>
-            <Button size="sm" variant={analysis === 'zebra' ? 'default' : 'ghost'} aria-label="Zebra stripes" className={analysis === 'zebra' ? 'on' : ''} data-tip="Zebra stripes"
-              data-tip-desc="Class-A reflection stripe continuity inspection"
+            <span className="viewport-tools-label">{t('ribbon.inspectTip')}</span>
+            <Button size="sm" variant={analysis === 'zebra' ? 'default' : 'ghost'} aria-label="Zebra stripes" className={analysis === 'zebra' ? 'on' : ''} data-tip={t('view.zebraTip')}
+              data-tip-desc={t('view.zebraDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'zebra' ? null : 'zebra'); }}>
               Zebra
             </Button>
-            <Button size="sm" variant={analysis === 'curvature' ? 'default' : 'ghost'} aria-label="Curvature map" className={analysis === 'curvature' ? 'on' : ''} data-tip="Curvature map"
-              data-tip-desc="Mean / Gaussian / Principal surface curvature heatmap"
+            <Button size="sm" variant={analysis === 'curvature' ? 'default' : 'ghost'} aria-label="Curvature map" className={analysis === 'curvature' ? 'on' : ''} data-tip={t('view.curvatureTip')}
+              data-tip-desc={t('view.curvatureDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'curvature' ? null : 'curvature'); }}>
               Curv
             </Button>
-            <Button size="sm" variant={analysis === 'draft' || analysis === 'overhang' ? 'default' : 'ghost'} aria-label="Surface analysis" className={analysis === 'draft' || analysis === 'overhang' ? 'on' : ''} data-tip={analysis === 'draft' ? 'Draft angle' : analysis === 'overhang' ? 'Overhang' : 'Draft & Overhang'}
-              data-tip-desc="Toggle Draft angle or Print Overhang inspection"
+            <Button size="sm" variant={analysis === 'draft' || analysis === 'overhang' ? 'default' : 'ghost'} aria-label="Surface analysis" className={analysis === 'draft' || analysis === 'overhang' ? 'on' : ''} data-tip={analysis === 'draft' ? t('view.draftTip') : analysis === 'overhang' ? t('view.overhangTip') : t('view.draftOverhangTip')}
+              data-tip-desc={t('view.draftOverhangDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'draft' ? (printing ? 'overhang' : null) : a === 'overhang' ? null : 'draft'); }}>
               {analysis === 'overhang' ? 'Overhang' : 'Draft'}
             </Button>
             {viewBackend === 'webgl2' ? (
-              <Button size="sm" variant="ghost" aria-label="Analysis map" disabled data-tip="Analysis map" data-tip-desc="Maps require WebGPU (browser is on WebGL2)">Maps</Button>
+              <Button size="sm" variant="ghost" aria-label="Analysis map" disabled data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapWebglDesc')}>Maps</Button>
             ) : (
-              <Button size="sm" variant={mapKind ? 'default' : 'ghost'} aria-label="Analysis map" className={mapKind ? 'on' : ''} data-tip="Analysis map" data-tip-desc="Cycle: Thickness · Draft · Access · Mould · Off"
+              <Button size="sm" variant={mapKind ? 'default' : 'ghost'} aria-label="Analysis map" className={mapKind ? 'on' : ''} data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapCycleDesc')}
                 onClick={() => { setMapHover(null); setMouldSpread(0); const pull = !!doc.mould?.pull; setMapKind(k => k === null ? 'thickness' : k === 'thickness' ? (pull ? 'draft' : 'access') : k === 'draft' ? 'access' : k === 'access' ? (pull ? 'parting' : null) : k === 'parting' ? 'halves' : null); }}>
                 {mapKind === 'thickness' ? 'Thickness' : mapKind === 'draft' ? 'Draft' : mapKind === 'access' ? 'Access' : mapKind === 'parting' ? 'Parting' : mapKind === 'halves' ? 'Halves' : 'Maps'}
               </Button>
