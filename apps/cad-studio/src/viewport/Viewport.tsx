@@ -231,6 +231,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   frameSize?: number;
   /** Corners picked (shown as rings). */
   pickedVertices?: { body: number; at: Vec3 }[];
+  /** True when Modeless Quick Draw is active on a 3D planar face (#198) so closed regions highlight immediately. */
+  quickDrawActive?: boolean;
   /** Camera-projected Vector Network overlay + bottom-center 2D Sketch Tool Dock (#83/#90/#93/#94/#95/#101). */
   canvasVectorNetwork?: {
     readonly activeMode: CanvasVectorTool | null;
@@ -1670,6 +1672,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         }
         return { extraParameters, extraExpressions };
       })(),
+      quickDrawActive: Boolean(props.quickDrawActive),
       lengthLabelLayout, items,
       dimensions: { onDimClick: props.onDimClick, onDimEdit: props.onDimEdit, onDimCommit: props.onDimCommit },
     }) : null;

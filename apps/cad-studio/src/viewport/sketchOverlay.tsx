@@ -119,13 +119,14 @@ interface SketchOverlayInputs {
   doc?: Pick<StudioDoc, 'parameters' | 'parameterExpressions' | 'drivenDimensions' | 'nodes'>;
   extraParameters?: Readonly<Record<string, number>>;
   extraExpressions?: Readonly<Record<string, string>>;
+  quickDrawActive?: boolean;
   lengthLabelLayout: SketchLengthLabelLayout;
   items: ReactNode[];
 }
 
 /** Add the active sketch's SVG marks and return its separate HTML dimension editor. */
 export function drawSketchOverlay({
-  sk, shape, cam, w, h, rail, dimensionArea, draft, bezierPoles, ellipse, centreArc, extensionGuide, pathGap, circleChord, overlaidLine, openEnds, dragTrim, inspected, constraintComparison, cornerPreview, bandCache, picking, cutting, banding, pointDragging = false, dimensions, parameters = {}, doc, extraParameters, extraExpressions, lengthLabelLayout, items,
+  sk, shape, cam, w, h, rail, dimensionArea, draft, bezierPoles, ellipse, centreArc, extensionGuide, pathGap, circleChord, overlaidLine, openEnds, dragTrim, inspected, constraintComparison, cornerPreview, bandCache, picking, cutting, banding, pointDragging = false, dimensions, parameters = {}, doc, extraParameters, extraExpressions, quickDrawActive = false, lengthLabelLayout, items,
 }: SketchOverlayInputs): ReactNode {
   let editor: ReactNode = null;
   const P = (u: number, v: number) => cam.project(toWorld(sk.plane, [u, v]), w, h);
@@ -255,43 +256,57 @@ export function drawSketchOverlay({
     } else items.push(<polygon key={'done' + i} points={shapeOutline(d, parameters).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls} />);
   });
   // #65 Paint Bucket active regions hatching + dissolved internal walls preview
-  if (sk.selectedRegionIds?.length) {
+  // #198 Modeless Quick Draw auto-highlights enclosed regions as soon as any loop closes
+  if (sk.selectedRegionIds?.length || quickDrawActive) {
     const allShapes = getSketchShapes(sk);
     const regions = collectSketchRegions(allShapes);
-    const activeSet = new Set(sk.selectedRegionIds);
+    const hasExplicit = Boolean(sk.selectedRegionIds?.length);
+    const activeSet = hasExplicit ? new Set(sk.selectedRegionIds) : null;
     for (const region of regions) {
-      if (!activeSet.has(region.id)) continue;
+      if (activeSet && !activeSet.has(region.id)) continue;
       const pts = region.ring.map(q => {
         const pt = P(q[0], q[1]);
         return pt[0] + "," + pt[1];
       }).join(" ");
       const c = P(region.centroid[0], region.centroid[1]);
       items.push(
-        <g key={"vn-region-" + region.id} data-sketch-region-fill={region.id} pointerEvents="none">
-          <polygon points={pts} fill="rgba(59, 130, 246, 0.18)" stroke="rgba(59, 130, 246, 0.75)" strokeWidth={1.5} />
+        <g
+          key={(hasExplicit ? "vn-region-" : "qd-region-") + region.id}
+          data-sketch-region-fill={region.id}
+          data-quick-draw-region-highlight={!hasExplicit && quickDrawActive ? region.id : undefined}
+          pointerEvents="none"
+        >
+          <polygon
+            points={pts}
+            fill={hasExplicit ? "rgba(59, 130, 246, 0.18)" : "rgba(59, 130, 246, 0.22)"}
+            stroke={hasExplicit ? "rgba(59, 130, 246, 0.75)" : "#7db4ff"}
+            strokeWidth={hasExplicit ? 1.5 : 1.75}
+          />
           <text x={c[0]} y={c[1] + 4} textAnchor="middle" className="dim-text">{Math.round(region.area)} mm²</text>
         </g>,
       );
     }
-    const walls = computeDissolvedSharedWalls(regions, sk.selectedRegionIds);
-    walls.forEach(([a, b], wi) => {
-      const pa = P(a[0], a[1]);
-      const pb = P(b[0], b[1]);
-      items.push(
-        <line
-          key={"vn-dissolved-" + wi}
-          data-dissolved-wall={String(wi)}
-          x1={pa[0]}
-          y1={pa[1]}
-          x2={pb[0]}
-          y2={pb[1]}
-          stroke="rgba(59, 130, 246, 0.55)"
-          strokeWidth={1.5}
-          strokeDasharray="4 4"
-          pointerEvents="none"
-        />,
-      );
-    });
+    if (hasExplicit && sk.selectedRegionIds) {
+      const walls = computeDissolvedSharedWalls(regions, sk.selectedRegionIds);
+      walls.forEach(([a, b], wi) => {
+        const pa = P(a[0], a[1]);
+        const pb = P(b[0], b[1]);
+        items.push(
+          <line
+            key={"vn-dissolved-" + wi}
+            data-dissolved-wall={String(wi)}
+            x1={pa[0]}
+            y1={pa[1]}
+            x2={pb[0]}
+            y2={pb[1]}
+            stroke="rgba(59, 130, 246, 0.55)"
+            strokeWidth={1.5}
+            strokeDasharray="4 4"
+            pointerEvents="none"
+          />,
+        );
+      });
+    }
   }
   // #65 Per-vertex Inner circular corner-radius handles
   if (picking && shape?.kind === "polygon" && shape.closed && sk.picked?.length) {
@@ -349,8 +364,8 @@ export function drawSketchOverlay({
     const heightAt: [number, number] = [side[0] + 36, side[1]];
     const showRectW = !directSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
     const showRectH = !directSelectMode || sk.editDim === 'height' || Boolean(s.expressions?.height ?? s.dimHints?.height);
-    if (showRectW) items.push(label(widthAt[0], widthAt[1], String(x1 - x0), 'width', false, s));
-    if (showRectH) items.push(label(heightAt[0], heightAt[1], String(y1 - y0), 'height', false, s));
+    if (showRectW) items.push(label(widthAt[0], widthAt[1], fmtLen(x1 - x0), 'width', false, s));
+    if (showRectH) items.push(label(heightAt[0], heightAt[1], fmtLen(y1 - y0), 'height', false, s));
     if (sk.shape === s && (sk.editDim === 'width' || sk.editDim === 'height') && dimensionArea) {
       const dimKey = sk.editDim;
       const isWidth = dimKey === 'width';

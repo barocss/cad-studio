@@ -1573,13 +1573,18 @@ export function StudioStageOverlays({
           <ModelessQuickDrawBar
             faceLabel={c.quickDraw.session.faceLabel}
             activeTool={
-              sketch.tool === 'circle' || sketch.tool === 'polygon' ? sketch.tool : 'rectangle'
+              sketch.tool === 'circle' || sketch.tool === 'polygon' || sketch.tool === 'arc' || sketch.tool === 'carc'
+                ? sketch.tool
+                : 'rectangle'
             }
             hasClosedProfile={c.quickDraw.hasClosedProfile}
+            regionCount={c.quickDraw.regionCount}
+            totalAreaMm2={c.quickDraw.totalAreaMm2}
             heightMm={c.quickDraw.session.heightMm}
             onChangeHeight={c.quickDraw.setHeight}
             onSelectTool={c.quickDraw.selectTool}
             onLookNormal={c.quickDraw.lookNormal}
+            onPromoteToFullSketch={c.quickDraw.promoteToFullSketch}
             onExtrudeJoin={() => {
               c.quickDraw.commitSolid({
                 kind: 'extrude',
