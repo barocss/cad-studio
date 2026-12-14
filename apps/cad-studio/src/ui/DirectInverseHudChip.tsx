@@ -60,7 +60,7 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
             (isParametric
               ? 'text-[var(--studio-accent-text)]'
               : isClass3Fallback
-                ? 'text-amber-300'
+                ? 'text-amber-700 dark:text-amber-300'
                 : 'text-foreground')
           }
         >

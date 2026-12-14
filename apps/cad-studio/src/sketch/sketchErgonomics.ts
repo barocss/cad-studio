@@ -36,6 +36,8 @@ export const CANONICAL_SKETCH_SHORTCUTS: readonly CanonicalSketchShortcutEntry[]
   Object.freeze({ id: 'nudgeCoarse', keys: 'Shift+↑', labelKey: 'help.sketch.nudgeCoarse', category: 'edit' }),
   Object.freeze({ id: 'nudgeFine', keys: 'Alt+↑', labelKey: 'help.sketch.nudgeFine', category: 'edit' }),
   Object.freeze({ id: 'join', keys: 'Mod+J', labelKey: 'help.sketch.join', category: 'edit' }),
+  Object.freeze({ id: 'finishAndExtrude', keys: 'Shift+E', labelKey: 'help.sketch.finishAndExtrude', category: 'edit' }),
+  Object.freeze({ id: 'extrudePreview', keys: 'Shift+Mod+E', labelKey: 'help.sketch.extrudePreview', category: 'edit' }),
   Object.freeze({ id: 'undo', keys: 'Mod+Z', labelKey: 'help.sketch.undo', category: 'edit' }),
   Object.freeze({ id: 'redo', keys: 'Shift+Mod+Z', labelKey: 'help.sketch.redo', category: 'edit' }),
   Object.freeze({ id: 'delete', keys: 'Delete', labelKey: 'help.sketch.delete', category: 'edit' }),
@@ -74,6 +76,8 @@ export type SketchPhysicalKeyAction =
   | { readonly kind: 'join'; readonly smooth: boolean }
   | { readonly kind: 'outline-stroke' }
   | { readonly kind: 'slice' }
+  | { readonly kind: 'finish-and-extrude' }
+  | { readonly kind: 'extrude-preview' }
   | { readonly kind: 'copy' }
   | { readonly kind: 'paste' }
   | { readonly kind: 'duplicate' }
@@ -160,6 +164,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
   // Mod chords (⌘/Ctrl)
   if (mod && !alt) {
     if (letter === 'j') return { kind: 'join', smooth: shift };
+    if (shift && letter === 'e') return { kind: 'extrude-preview' };
     if (shift && letter === 'o') return { kind: 'outline-stroke' };
     if (shift && letter === 'x') return { kind: 'slice' };
     if (!shift && letter === 'c') return { kind: 'copy' };
@@ -178,6 +183,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
 
   // Shift + letter
   if (shift) {
+    if (letter === 'e') return { kind: 'finish-and-extrude' };
     if (letter === 'p') return { kind: 'mode', mode: 'pencil' };
     if (letter === 'h') return { kind: 'flip', axis: 'horizontal' };
     if (letter === 'v') return { kind: 'flip', axis: 'vertical' };

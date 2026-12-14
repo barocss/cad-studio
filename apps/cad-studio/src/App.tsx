@@ -657,10 +657,46 @@ function StudioShell() {
         c.clearPreviewBodies();
         return { ...prev, open: false };
       }
-      const defaultOp = sketchLiveRef.current?.base ? 'join' : 'new';
+      const activeSketch = sketchLiveRef.current;
+      if (!activeSketch || sketchSession.circleChord.visible || !sketchProfileSummary(activeSketch, null, doc.parameters).readyToExtrude) {
+        return prev;
+      }
+      const defaultOp = activeSketch.base ? 'join' : 'new';
       return { ...prev, open: true, op: prev.op === 'cut' ? 'cut' : defaultOp };
     });
-  }, [c]);
+  }, [c, doc.parameters, sketchSession.circleChord.visible]);
+
+  const handleFinishAndExtrude = useCallback(() => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch || sketchSession.circleChord.visible) return;
+    if (!sketchProfileSummary(activeSketch, null, doc.parameters).readyToExtrude) return;
+    if (sketchHealth) {
+      const gate = evaluateUnderConstrainedExtrudeGate(sketchHealth, {
+        requireFullyDefined: requireFullyDefinedForExtrude,
+        alreadyWarnedThisSession: underConstrainedExtrudeWarnedRef.current,
+      });
+      if (!gate.allow) {
+        setToast({
+          title: t('sketch.dof.underDefined', { count: sketchHealth.dof }),
+          hint: gate.blockedReasonKey
+            ? t(gate.blockedReasonKey, { count: sketchHealth.dof })
+            : '',
+          detail: '',
+        });
+        return;
+      }
+      if (gate.showOneTimeWarning) {
+        underConstrainedExtrudeWarnedRef.current = true;
+        setToast({
+          title: t('sketch.dof.underConstrainedExtrudeWarnTitle', { count: sketchHealth.dof }),
+          hint: t('sketch.dof.underConstrainedExtrudeWarnHint'),
+          detail: '',
+        });
+      }
+    }
+    const extrude = commands.find(item => item.id === 'extrude');
+    if (extrude) startTool(extrude);
+  }, [doc.parameters, requireFullyDefinedForExtrude, setToast, sketchHealth, sketchSession.circleChord.visible, startTool, t]);
 
   const handleChangeExtrudePreview = useCallback((patch: Partial<InSketchExtrudePreviewState>) => {
     setExtrudePreview(prev => ({ ...prev, ...patch }));
@@ -843,10 +879,11 @@ function StudioShell() {
     onToggleRegionShade: handleToggleRegionShade,
     extrudePreview,
     onToggleExtrudePreview: handleToggleExtrudePreview,
+    onFinishAndExtrude: handleFinishAndExtrude,
     onChangeExtrudePreview: handleChangeExtrudePreview,
     onApplyExtrudePreview: handleApplyExtrudePreview,
     onCloseExtrudePreview: handleCloseExtrudePreview,
-  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1404,34 +1441,7 @@ function StudioShell() {
             closedProfileReady: sketch ? sketchProfileSummary(sketch, null, doc.parameters).readyToExtrude : false,
             selectedEdgeCount: c.selectedSketchEdgeCount,
             extrudeSelectedEdges: c.extrudePickedSketchEdges,
-            finishAndExtrude: () => {
-              if (sketchHealth) {
-                const gate = evaluateUnderConstrainedExtrudeGate(sketchHealth, {
-                  requireFullyDefined: requireFullyDefinedForExtrude,
-                  alreadyWarnedThisSession: underConstrainedExtrudeWarnedRef.current,
-                });
-                if (!gate.allow) {
-                  setToast({
-                    title: t('sketch.dof.underDefined', { count: sketchHealth.dof }),
-                    hint: gate.blockedReasonKey
-                      ? t(gate.blockedReasonKey, { count: sketchHealth.dof })
-                      : '',
-                    detail: '',
-                  });
-                  return;
-                }
-                if (gate.showOneTimeWarning) {
-                  underConstrainedExtrudeWarnedRef.current = true;
-                  setToast({
-                    title: t('sketch.dof.underConstrainedExtrudeWarnTitle', { count: sketchHealth.dof }),
-                    hint: t('sketch.dof.underConstrainedExtrudeWarnHint'),
-                    detail: '',
-                  });
-                }
-              }
-              const extrude = commands.find(item => item.id === 'extrude');
-              if (extrude) startTool(extrude);
-            },
+            finishAndExtrude: handleFinishAndExtrude,
             cancelSketch: cancel,
             finishBlocked: !!sketchSession.circleChord.visible,
             focus: { remember: workspaceModeExit.rememberFocus, take: workspaceModeExit.takeFocus, dialog: workspaceModeExit.dialog },
