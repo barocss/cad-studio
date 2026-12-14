@@ -49,7 +49,7 @@ export type ContextPrimaryActionId =
   | 'extrude'
   | 'hole'
   | 'shell'
-  | 'transform-face'
+  | 'offset-face'
   | 'fillet'
   | 'chamfer'
   | 'edge-pipe'
@@ -75,7 +75,7 @@ const PLANAR_FACE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
 const CURVED_FACE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
   Object.freeze({ id: 'hole', labelKey: 'inspector.action.hole', primary: true }),
   Object.freeze({ id: 'shell', labelKey: 'inspector.action.shell' }),
-  Object.freeze({ id: 'transform-face', labelKey: 'inspector.action.offsetFace' }),
+  Object.freeze({ id: 'offset-face', labelKey: 'inspector.action.offsetFace' }),
 ]);
 
 const EDGE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([

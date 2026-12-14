@@ -1,4 +1,5 @@
 import { angleKey, distanceKey, type P2, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { applyShapesToSketch, getSketchShapes } from '../sketch/sketch2dTransform';
 
 /**
@@ -727,11 +728,11 @@ export function applyCrossShapeDimension(
   targetValueMm: number,
 ): CrossShapeApplyResult {
   if (!Number.isFinite(targetValueMm) || targetValueMm < 0) {
-    return { ok: false, reason: 'Distance must be a finite non-negative number.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'sketch.crossDim.errInvalidDistance') };
   }
   const shapes = getSketchShapes(sketch);
   if (measure.movableShapeIndex < 0 || measure.movableShapeIndex >= shapes.length) {
-    return { ok: false, reason: 'Target shape no longer exists in sketch.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'sketch.crossDim.errTargetMissing') };
   }
   const shift = targetValueMm - measure.value;
   const tx = round6(measure.moveDir[0] * shift);

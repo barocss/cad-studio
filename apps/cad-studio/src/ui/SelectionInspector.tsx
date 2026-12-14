@@ -343,7 +343,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           <div className="card-title">{t('inspector.edge.title')}</div>
           {(() => { const it = measureItem(sel1.body.mesh, { body: selection.edges[0].body, edge: selection.edges[0].edge }); return <>
             <div className="kv">{t('inspector.face.type')} <b>{it.label}</b></div>
-            {it.label === 'Arc' && <div className="hint">Selected arc segment · values describe this edge, not the whole source curve.</div>}
+            {it.label === 'Arc' && <div className="hint">{t('inspector.edge.arcSegmentHint')}</div>}
             {it.length !== undefined && <div className="kv" aria-label="Edge length" title={it.lengthBasis === 'display mesh' ? 'Display polyline chord sum' : it.lengthBasis === 'native' ? 'Exact native B-rep curve length' : undefined}>{t('inspector.edge.length')} <b>{quantityText(it.length, fmt(Math.round(it.length * 100) / 100))} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>}
             {it.radius !== undefined && <div className="kv">{t('inspector.face.radius')} <b>{quantityText(it.radius, fmt(Math.round(it.radius * 1000) / 1000))} mm</b></div>}
           </>; })()}

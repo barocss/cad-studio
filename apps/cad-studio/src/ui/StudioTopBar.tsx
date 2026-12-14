@@ -326,18 +326,21 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                               </span>
                               <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">{issue.detailText}</span>
                             </Button>
-                            {workspace.onApplySketchDiagnosticRepair && (
+                            {workspace.onApplySketchDiagnosticRepair
+                              && ((issue.primaryRepair && issue.repairLabelKey) || (issue.secondaryRepair && issue.secondaryRepairLabelKey)) && (
                               <div className="flex shrink-0 items-center gap-1">
-                                <Button
-                                  type="button"
-                                  variant="secondary"
-                                  size="xs"
-                                  data-sketch-diag-repair={issue.id}
-                                  className="h-7 border border-primary/60 px-2 text-[12px] font-medium text-[var(--studio-accent-text)]"
-                                  onClick={() => workspace.onApplySketchDiagnosticRepair?.(issue.primaryRepair)}
-                                >
-                                  {t(issue.repairLabelKey as StudioI18nKey)}
-                                </Button>
+                                {issue.primaryRepair && issue.repairLabelKey && (
+                                  <Button
+                                    type="button"
+                                    variant="secondary"
+                                    size="xs"
+                                    data-sketch-diag-repair={issue.id}
+                                    className="h-7 border border-primary/60 px-2 text-[12px] font-medium text-[var(--studio-accent-text)]"
+                                    onClick={() => workspace.onApplySketchDiagnosticRepair?.(issue.primaryRepair!)}
+                                  >
+                                    {t(issue.repairLabelKey as StudioI18nKey)}
+                                  </Button>
+                                )}
                                 {issue.secondaryRepair && issue.secondaryRepairLabelKey && (
                                   <Button
                                     type="button"

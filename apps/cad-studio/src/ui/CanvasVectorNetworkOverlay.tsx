@@ -4646,9 +4646,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       key={issue.id}
                       data-sketch-diag-marker="micro-gap"
                       data-sketch-diag-id={issue.id}
-                      className={onApplyDiagnosticRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+                      className={onApplyDiagnosticRepair && issue.primaryRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
                       onPointerDown={e => {
-                        if (!onApplyDiagnosticRepair || e.button !== 0) return;
+                        if (!onApplyDiagnosticRepair || !issue.primaryRepair || e.button !== 0) return;
                         e.stopPropagation();
                         onApplyDiagnosticRepair(issue.primaryRepair);
                       }}
@@ -4710,9 +4710,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       key={issue.id}
                       data-sketch-diag-marker="self-intersection"
                       data-sketch-diag-id={issue.id}
-                      className={onApplyDiagnosticRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+                      className={onApplyDiagnosticRepair && issue.primaryRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
                       onPointerDown={e => {
-                        if (!onApplyDiagnosticRepair || e.button !== 0) return;
+                        if (!onApplyDiagnosticRepair || !issue.primaryRepair || e.button !== 0) return;
                         e.stopPropagation();
                         onApplyDiagnosticRepair(issue.primaryRepair);
                       }}
@@ -4735,9 +4735,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                       key={issue.id}
                       data-sketch-diag-marker="duplicate-segment"
                       data-sketch-diag-id={issue.id}
-                      className={onApplyDiagnosticRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
+                      className={onApplyDiagnosticRepair && issue.primaryRepair ? 'pointer-events-auto cursor-pointer' : 'pointer-events-none'}
                       onPointerDown={e => {
-                        if (!onApplyDiagnosticRepair || e.button !== 0) return;
+                        if (!onApplyDiagnosticRepair || !issue.primaryRepair || e.button !== 0) return;
                         e.stopPropagation();
                         onApplyDiagnosticRepair(issue.primaryRepair);
                       }}

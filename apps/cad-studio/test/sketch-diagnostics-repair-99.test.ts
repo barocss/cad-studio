@@ -18,6 +18,7 @@ import {
   formatExplainableDiagnosticSummary,
 } from '../src/sketch/sketchDiagnostics';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform';
+import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
 import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
 
@@ -70,7 +71,7 @@ test('#99 Micro-gap (0.45 mm) detection, explainable EN/KO summary, and 1-Click 
   assert.ok(koSummary.includes('0.45 mm'), `expected exact gap in KO summary, got: ${koSummary}`);
 
   // Execute 1-Click Merge repair -> immediate refresh shows closed extrudable region & 0 issues!
-  const repaired = applySketchDiagnosticRepair(before, gapIssue.primaryRepair);
+  const repaired = applySketchDiagnosticRepair(before, gapIssue.primaryRepair!);
   assert.equal(repaired.ok, true);
   if (!repaired.ok) return;
 
@@ -99,7 +100,7 @@ test('#99 Two separate open chains (including analytic circular arc bulge) merge
   assert.equal(diag.microGaps.length, 1);
   assert.ok(Math.abs((diag.microGaps[0]!.distanceMm ?? 0) - 0.8) < 1e-2);
 
-  const repaired = applySketchDiagnosticRepair(sketch, diag.microGaps[0]!.primaryRepair);
+  const repaired = applySketchDiagnosticRepair(sketch, diag.microGaps[0]!.primaryRepair!);
   assert.equal(repaired.ok, true);
   if (!repaired.ok) return;
 
@@ -125,7 +126,7 @@ test('#99 Wide open polyline & 2-vertex curved arc loop close cleanly via 1-Clic
   });
   const diagTri = analyzeSketchDiagnostics(openTri);
   assert.equal(diagTri.openEndpoints.length, 1);
-  const resTri = applySketchDiagnosticRepair(openTri, diagTri.openEndpoints[0]!.primaryRepair);
+  const resTri = applySketchDiagnosticRepair(openTri, diagTri.openEndpoints[0]!.primaryRepair!);
   assert.equal(resTri.ok, true);
   if (resTri.ok) {
     const afterTri = analyzeSketchDiagnostics(resTri.next);
@@ -141,7 +142,7 @@ test('#99 Wide open polyline & 2-vertex curved arc loop close cleanly via 1-Clic
   });
   const diagArc = analyzeSketchDiagnostics(openArc);
   assert.equal(diagArc.openEndpoints.length, 1);
-  const resArc = applySketchDiagnosticRepair(openArc, diagArc.openEndpoints[0]!.primaryRepair);
+  const resArc = applySketchDiagnosticRepair(openArc, diagArc.openEndpoints[0]!.primaryRepair!);
   assert.equal(resArc.ok, true);
   if (resArc.ok) {
     const sh = getSketchShapes(resArc.next)[0]!;
@@ -164,7 +165,7 @@ test('#99 Exact analytic self-intersection (Line×Line and Line×Arc) detection 
   assert.ok(Math.abs(cross.point[0] - 10) < 1e-4 && Math.abs(cross.point[1] - 10) < 1e-4);
 
   // 1-Click Split at Intersection splits both segments at exact (10, 10) and eliminates crossing!
-  const splitRes = applySketchDiagnosticRepair(crossingLines, cross.primaryRepair);
+  const splitRes = applySketchDiagnosticRepair(crossingLines, cross.primaryRepair!);
   assert.equal(splitRes.ok, true);
   if (!splitRes.ok) return;
 
@@ -198,7 +199,7 @@ test('#99 Duplicate overlapping segment & duplicate circle detection + 1-Click R
   assert.equal(diag.duplicateSegments.length, 2);
 
   // Remove first duplicate
-  const r1 = applySketchDiagnosticRepair(dupSketch, diag.duplicateSegments[0]!.primaryRepair);
+  const r1 = applySketchDiagnosticRepair(dupSketch, diag.duplicateSegments[0]!.primaryRepair!);
   assert.equal(r1.ok, true);
   if (!r1.ok) return;
 
@@ -206,7 +207,7 @@ test('#99 Duplicate overlapping segment & duplicate circle detection + 1-Click R
   assert.equal(diagMid.duplicateSegments.length, 1);
 
   // Remove second duplicate -> 0 duplicates remaining!
-  const r2 = applySketchDiagnosticRepair(r1.next, diagMid.duplicateSegments[0]!.primaryRepair);
+  const r2 = applySketchDiagnosticRepair(r1.next, diagMid.duplicateSegments[0]!.primaryRepair!);
   assert.equal(r2.ok, true);
   if (!r2.ok) return;
 
@@ -254,4 +255,58 @@ test('#99 100% EN/KO i18n parity and zero third-party trademarks in sketchDiagno
 
   const src = readFileSync(resolve(process.cwd(), 'src/sketch/sketchDiagnostics.ts'), 'utf8');
   assert.equal(/figma|solidworks|fusion360|shapr|plasticity/i.test(src), false);
+});
+
+test('#343 Single 2-point straight segment omits dead primaryRepair & localizes repair errors and duplicate primitives in KO', () => {
+  const singleLine = makeSketch({
+    done: [
+      { kind: 'polygon', points: [[0, 0], [30, 0]], closed: false },
+    ],
+  });
+  const diag = analyzeSketchDiagnostics(singleLine);
+  assert.equal(diag.openEndpoints.length, 1);
+  assert.equal(diag.openEndpoints[0]!.primaryRepair, undefined, 'single 2-point straight segment must not emit a dead primaryRepair');
+  assert.equal(diag.openEndpoints[0]!.repairLabelKey, undefined, 'single 2-point straight segment must not emit a dead repairLabelKey');
+
+  const topBarSrc = readFileSync(resolve(process.cwd(), 'src/ui/StudioTopBar.tsx'), 'utf8');
+  assert.ok(topBarSrc.includes('issue.primaryRepair && issue.repairLabelKey'));
+
+  // Test KO localization for applySketchDiagnosticRepair error reasons and duplicate primitive detailText
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  const store = new Map<string, string>([[STUDIO_LOCALE_STORAGE_KEY, 'ko']]);
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    },
+  };
+  try {
+    const closeErr = applySketchDiagnosticRepair(singleLine, { kind: 'close-chain', shapeIndex: 0 });
+    assert.equal(closeErr.ok, false);
+    if (!closeErr.ok) {
+      assert.equal(closeErr.reason, '직선 세그먼트를 닫기 전에 점을 1개 이상 더 추가하세요.');
+    }
+
+    const dupPrimitives = makeSketch({
+      done: [
+        { kind: 'circle', c: [0, 0], r: 10 },
+        { kind: 'circle', c: [0, 0], r: 10 },
+        { kind: 'rectangle', a: [20, 0], b: [40, 20] },
+        { kind: 'rectangle', a: [20, 0], b: [40, 20] },
+        { kind: 'slot', a: [60, 0], b: [80, 0], r: 5 },
+        { kind: 'slot', a: [60, 0], b: [80, 0], r: 5 },
+      ],
+    });
+    const dupDiag = analyzeSketchDiagnostics(dupPrimitives);
+    const details = dupDiag.duplicateSegments.map(d => d.detailText);
+    assert.ok(details.includes('원'), `expected KO circle detailText, got ${JSON.stringify(details)}`);
+    assert.ok(details.includes('사각형'), `expected KO rectangle detailText, got ${JSON.stringify(details)}`);
+    assert.ok(details.includes('슬롯'), `expected KO slot detailText, got ${JSON.stringify(details)}`);
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+
+  assert.deepEqual(Object.keys(enLocale).sort(), Object.keys(koLocale).sort(), '100% EN/KO key parity');
 });

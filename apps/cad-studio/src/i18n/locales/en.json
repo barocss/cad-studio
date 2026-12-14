@@ -1884,5 +1884,25 @@
   "sketch.healVertex.title": "Delete & Heal Vertex",
   "sketch.healVertex.doneOne": "Heal-deleted 1 vertex",
   "sketch.healVertex.doneMany": "Heal-deleted {count} vertices",
-  "sketch.healVertex.doneDesc": "Continuous curve preserved"
+  "sketch.healVertex.doneDesc": "Continuous curve preserved",
+
+  "sketch.crossDim.errInvalidDistance": "Distance must be a finite non-negative number.",
+  "sketch.crossDim.errTargetMissing": "Target shape no longer exists in sketch.",
+  "inspector.edge.arcSegmentHint": "Selected arc segment · values describe this edge, not the whole source curve.",
+
+  "sketch.diag.primitive.circle": "circle",
+  "sketch.diag.primitive.rectangle": "rectangle",
+  "sketch.diag.primitive.slot": "slot",
+  "sketch.diag.err.openEndpointMissing": "Open endpoint shape no longer exists.",
+  "sketch.diag.err.lineNeedsThreeVertices": "A single straight line needs at least 3 vertices to close.",
+  "sketch.diag.err.chainClosedOrMissing": "Chain is already closed or missing.",
+  "sketch.diag.err.addPointBeforeClose": "Add at least one more point before closing a straight segment.",
+  "sketch.diag.err.intersectingSegmentsNotFound": "Could not locate intersecting segments.",
+  "sketch.diag.err.splitFirstFailed": "Failed to split first intersecting segment.",
+  "sketch.diag.err.locateSecondAfterSplitFailed": "Failed to locate second intersecting segment after first split.",
+  "sketch.diag.err.splitSecondFailed": "Failed to split second intersecting segment.",
+  "sketch.diag.err.duplicateShapeMissing": "Duplicate shape no longer exists.",
+  "sketch.diag.err.duplicateSegmentNotFound": "Duplicate segment not found.",
+  "sketch.diag.err.conflictConstraintNotFound": "Conflicting constraint not found.",
+  "sketch.diag.err.unsupportedRepair": "Unsupported repair action."
 }
