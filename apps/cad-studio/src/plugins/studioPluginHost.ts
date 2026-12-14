@@ -38,6 +38,16 @@ import {
   spawnDedicatedPluginWorker,
   type IsolatedPluginWorkerHandle,
 } from './pluginWorkerSandbox';
+import {
+  PluginCapabilityDeniedError,
+  createCapabilityGatedSdkBridge,
+  createStudioCapabilityEnforcer,
+  requiredCapabilityForSdkSymbol,
+  type CapabilityGatedSdkBridgeHandle,
+  type StudioCapabilityEnforcer,
+  type StudioPluginCapability,
+  type StudioPluginCapabilityAuditEntry,
+} from './pluginAutoResolveAndCapabilities';
 
 export {
   STUDIO_PLUGIN_STATIC_SCAN_DISCLAIMER,
@@ -48,6 +58,14 @@ export {
   isValidSha384Sri,
   spawnDedicatedPluginWorker,
   type IsolatedPluginWorkerHandle,
+  PluginCapabilityDeniedError,
+  createCapabilityGatedSdkBridge,
+  createStudioCapabilityEnforcer,
+  requiredCapabilityForSdkSymbol,
+  type CapabilityGatedSdkBridgeHandle,
+  type StudioCapabilityEnforcer,
+  type StudioPluginCapability,
+  type StudioPluginCapabilityAuditEntry,
 };
 
 export const DEFAULT_PLUGIN_REGISTRY_URL = 'https://cad-plugins.barocss.com/registry.json';
@@ -186,6 +204,8 @@ export interface LoadedStudioPlugin {
   readonly warningNotice?: string;
   /** Dedicated Web Worker handle when executing in browser Worker isolation. */
   readonly workerHandle?: IsolatedPluginWorkerHandle;
+  /** Runtime capability enforcer bound to this plugin's declared permissions (`#197`). */
+  readonly capabilityEnforcer: StudioCapabilityEnforcer;
   readonly dispose: () => void;
 }
 
@@ -653,12 +673,14 @@ export async function verifyPluginBundleSecurity(
 }
 
 /**
- * Rewrites bare `@barocss/cad` and `@barocss/cad/plugin` ESM imports onto the frozen
- * read-only host SDK bridge so verified bundles execute cleanly in browser Blob modules
- * without external CDN bare-specifier resolution.
+ * Rewrites bare `@barocss/cad` and `@barocss/cad/plugin` ESM imports onto a frozen,
+ * capability-gated host SDK bridge so verified bundles execute cleanly without external
+ * bare-specifier resolution while strictly enforcing declared permissions (`#197`).
  */
-export function rewriteBareSdkImportsForHost(sourceText: string): string {
-  const HOST_REF = 'globalThis.__BAROCSS_CAD_PLUGIN_SDK__';
+export function rewriteBareSdkImportsForHost(sourceText: string, bridgeSlotKey?: string): string {
+  const HOST_REF = bridgeSlotKey
+    ? `globalThis.__BAROCSS_CAD_PLUGIN_BRIDGES__[${JSON.stringify(bridgeSlotKey)}]`
+    : 'globalThis.__BAROCSS_CAD_PLUGIN_SDK__';
   return sourceText
     .replace(
       /import\s*\*\s*as\s+([A-Za-z_$][\w$]*)\s+from\s*["'](@barocss\/cad(?:\/plugin)?)["']\s*;?/g,
@@ -815,6 +837,9 @@ export async function loadAndRegisterStudioPlugin(
       ? 'Unsigned Local Dev plugin (loopback only) — SHA-384 SRI check skipped for development.'
       : undefined;
 
+  const permissions = entry.permissions ?? [];
+  const capabilityEnforcer = createStudioCapabilityEnforcer(entry.id, permissions);
+
   // Browser runtime boundary (#200): execute remote ESM bundles inside a dedicated isolated Web Worker
   // (no window/document/localStorage/StudioDoc access, shadowed network/storage globals).
   if (typeof globalThis.Worker === 'function' && typeof globalThis.Blob === 'function' && typeof globalThis.URL?.createObjectURL === 'function') {
@@ -822,8 +847,8 @@ export async function loadAndRegisterStudioPlugin(
       sourceText,
       {
         pluginId: entry.id,
-        permissions: entry.permissions ?? [],
-        allowedFetchOrigins: extractStudioAllowedFetchOrigins(entry.permissions ?? []),
+        permissions,
+        allowedFetchOrigins: extractStudioAllowedFetchOrigins(permissions),
       },
       options?.workerTimeoutMs ?? 5_000,
     );
@@ -839,21 +864,45 @@ export async function loadAndRegisterStudioPlugin(
       isolationMode: 'dedicated-worker',
       ...(warningNotice ? { warningNotice } : {}),
       workerHandle: handle,
+      capabilityEnforcer,
       dispose: () => handle.terminate(),
     };
   }
 
-  // Headless Node test/SSR fallback where browser `Worker` API is unavailable
+  // Headless Node test/SSR fallback where browser `Worker` API is unavailable:
+  // Bind this plugin exclusively to its own capability-gated SDK bridge (#197).
   ensureFrozenHostSdkBridge();
-  const rewritten = rewriteBareSdkImportsForHost(sourceText);
+  const bridgeHandle = createCapabilityGatedSdkBridge(entry.id, permissions);
+  bridgeHandle.installOnGlobal();
+  const rewritten = rewriteBareSdkImportsForHost(sourceText, bridgeHandle.slotKey);
   const dataUrl = `data:text/javascript;base64,${Buffer.from(rewritten, 'utf8').toString('base64')}`;
-  const mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
+  let mod: Record<string, unknown>;
+  try {
+    mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
+  } catch (err) {
+    bridgeHandle.dispose();
+    throw err;
+  }
 
   const candidate = (mod.default ?? null) as DefinedCadPlugin | null;
-  let dispose = () => {};
+  let pluginDispose = () => {};
   if (candidate && typeof candidate.register === 'function') {
-    const maybeDispose = candidate.register({ replace: true });
-    if (typeof maybeDispose === 'function') dispose = maybeDispose;
+    const hasOps = Array.isArray(candidate.operations) && candidate.operations.length > 0;
+    const hasCatalogs =
+      (Array.isArray(candidate.profileCatalogs) && candidate.profileCatalogs.length > 0) ||
+      (Array.isArray(candidate.sheetBendTables) && candidate.sheetBendTables.length > 0) ||
+      (Array.isArray(candidate.partCatalogs) && candidate.partCatalogs.length > 0);
+    const hasDfm = Array.isArray(candidate.dfmRulePacks) && candidate.dfmRulePacks.length > 0;
+    try {
+      if (hasOps) bridgeHandle.enforcer.assert('brep:write', 'plugin.register(operations)');
+      if (hasCatalogs) bridgeHandle.enforcer.assert('catalog:read', 'plugin.register(catalogs)');
+      if (hasDfm) bridgeHandle.enforcer.assert('dfm:evaluate', 'plugin.register(dfmRulePacks)');
+      const maybeDispose = candidate.register({ replace: true });
+      if (typeof maybeDispose === 'function') pluginDispose = maybeDispose;
+    } catch (err) {
+      bridgeHandle.dispose();
+      throw err;
+    }
   }
 
   const paramSchema = extractPluginParamSchema(candidate, entry);
@@ -867,7 +916,14 @@ export async function loadAndRegisterStudioPlugin(
     sriStatus: check.sriStatus,
     isolationMode: 'isolated-host-eval',
     ...(warningNotice ? { warningNotice } : {}),
-    dispose,
+    capabilityEnforcer: bridgeHandle.enforcer,
+    dispose: () => {
+      try {
+        pluginDispose();
+      } finally {
+        bridgeHandle.dispose();
+      }
+    },
   };
 }
 
@@ -875,6 +931,7 @@ export async function loadAndRegisterStudioPlugin(
 export function inspectLoadedPluginCatalog(loaded: LoadedStudioPlugin): PluginCatalogInspection {
   const profCatalogs = (loaded.descriptor?.profileCatalogs ?? []) as readonly ProfileCatalogProvider[];
   if (profCatalogs.length > 0) {
+    loaded.capabilityEnforcer.assert('catalog:read', 'inspectLoadedPluginCatalog(profileCatalogs)');
     const cat = profCatalogs[0];
     const rawItems = cat.listProfiles();
     const items = Array.isArray(rawItems) ? rawItems : [];
@@ -890,6 +947,7 @@ export function inspectLoadedPluginCatalog(loaded: LoadedStudioPlugin): PluginCa
   }
   const bendTables = (loaded.descriptor?.sheetBendTables ?? []) as readonly SheetBendTableProvider[];
   if (bendTables.length > 0) {
+    loaded.capabilityEnforcer.assert('catalog:read', 'inspectLoadedPluginCatalog(sheetBendTables)');
     const tbl = bendTables[0];
     const mats = tbl.materials ?? [];
     return {
@@ -923,12 +981,14 @@ export function inspectLoadedPluginCatalog(loaded: LoadedStudioPlugin): PluginCa
 /**
  * Executes a loaded plugin with user-configured `PluginParamSchema` values, producing an exact
  * B-Rep solid and returning an updated `StudioDoc` with the new solid inserted (`kind: 'import'`).
+ * Strictly enforces `brep:write` capability before running geometry creation or mutating `doc` (#197).
  */
 export function executeLoadedPluginIntoDoc(
   doc: StudioDoc,
   loaded: LoadedStudioPlugin,
   values: Readonly<Record<string, string | number | boolean>>,
 ): { readonly doc: StudioDoc; readonly partName: string; readonly faceCount: number } {
+  loaded.capabilityEnforcer.assert('brep:write', 'executeLoadedPluginIntoDoc');
   let brep: Brep | null = null;
   let partName = loaded.entry.name;
 
@@ -1040,6 +1100,7 @@ export async function executeLoadedPluginIntoDocAsync(
   loaded: LoadedStudioPlugin,
   values: Readonly<Record<string, string | number | boolean>>,
 ): Promise<{ readonly doc: StudioDoc; readonly partName: string; readonly faceCount: number }> {
+  loaded.capabilityEnforcer.assert('brep:write', 'executeLoadedPluginIntoDocAsync');
   if (!loaded.workerHandle) {
     return executeLoadedPluginIntoDoc(doc, loaded, values);
   }

@@ -35,6 +35,38 @@ import {
 } from '@barocss/cad-model/doc';
 import { snapshotOf } from '@barocss/cad-model/engine';
 import type { VerificationLabId } from '../ui/verificationLabsSearchModel';
+import {
+  DEFAULT_PLUGIN_REGISTRY_URL,
+  fetchPluginRegistry,
+  loadAndRegisterStudioPlugin,
+  type LoadedStudioPlugin,
+  type PluginRegistryDocument,
+  type PluginRegistryEntry,
+} from './studioPluginHost';
+import {
+  adaptLoadedThirdPartyPluginToV3,
+  clearPendingPluginInstallProposals,
+  dismissPendingPluginInstallProposal,
+  findMarketplaceEntryForNodeRequest,
+  getPendingPluginInstallProposal,
+  listPendingPluginInstallProposals,
+  recordPendingPluginInstallProposal,
+  subscribePendingPluginInstallProposals,
+  validateMarketplaceProposalPreflight,
+  type PluginInstallConfirmationHandler,
+  type PluginInstallProposal,
+} from './pluginAutoResolveAndCapabilities';
+
+export {
+  clearPendingPluginInstallProposals,
+  dismissPendingPluginInstallProposal,
+  findMarketplaceEntryForNodeRequest,
+  getPendingPluginInstallProposal,
+  listPendingPluginInstallProposals,
+  subscribePendingPluginInstallProposals,
+  type PluginInstallConfirmationHandler,
+  type PluginInstallProposal,
+};
 
 export const STUDIO_PLUGIN_CHANNELS_STORAGE_KEY = 'barocss.studio.pluginChannels.v3';
 export const STUDIO_SHADOW_MODE_STORAGE_KEY = 'barocss.studio.kernelShadowMode.v3';
@@ -456,6 +488,182 @@ export const resolveStudioPluginNode: PluginNodeResolver = (
     error: `Plugin "${provider}" is not installed in Studio`,
   };
 };
+
+export interface StudioThirdPartyAutoResolveOptions {
+  /** Pre-fetched marketplace registry; if omitted, fetches live `registry.json` via `fetchPluginRegistry`. */
+  readonly registry?: PluginRegistryDocument;
+  readonly registryUrl?: string;
+  readonly fetchImpl?: typeof fetch;
+  /**
+   * Explicit user confirmation callback invoked BEFORE fetching or executing any uninstalled
+   * third-party plugin. If omitted or returning `false`, a `PluginInstallProposal` is recorded
+   * and zero remote code is fetched or executed (`#197`).
+   */
+  readonly confirmInstall?: PluginInstallConfirmationHandler;
+}
+
+const thirdPartyLoadedDisposers = new Map<string, () => void>();
+
+/** Unregisters and disposes a previously auto-resolved third-party plugin by ID (idempotent). */
+export function disposeAutoResolvedThirdPartyPlugin(pluginId: string): boolean {
+  const disposeLoaded = thirdPartyLoadedDisposers.get(pluginId);
+  if (disposeLoaded) {
+    thirdPartyLoadedDisposers.delete(pluginId);
+    disposeLoaded();
+  }
+  const removed = studioPluginHostV3.dispose(pluginId);
+  if (removed || disposeLoaded) notifyListeners();
+  return Boolean(removed || disposeLoaded);
+}
+
+/**
+ * Installs a verified marketplace entry after explicit user confirmation:
+ * enforces mandatory SHA-384 SRI, binds a capability-gated SDK bridge, adapts to `CadPluginV3`,
+ * and registers onto `studioPluginHostV3` so `ensureNodePluginsLoaded` + `evaluateDoc` succeed.
+ */
+async function installConfirmedMarketplacePlugin(
+  entry: PluginRegistryEntry,
+  requestedKind: string,
+  fetchImpl: typeof fetch = globalThis.fetch,
+): Promise<CadPluginV3> {
+  const loaded: LoadedStudioPlugin = await loadAndRegisterStudioPlugin(entry, fetchImpl);
+  const adapted = adaptLoadedThirdPartyPluginToV3({
+    entry,
+    descriptor: loaded.descriptor ?? loaded.moduleExports.default ?? loaded.moduleExports.plugin,
+    requestedKind,
+    enforcer: loaded.capabilityEnforcer,
+  });
+  const prevDispose = thirdPartyLoadedDisposers.get(adapted.id);
+  if (prevDispose) prevDispose();
+  thirdPartyLoadedDisposers.set(adapted.id, loaded.dispose);
+  studioPluginHostV3.register(adapted);
+  dismissPendingPluginInstallProposal(entry.id);
+  notifyListeners();
+  return adapted;
+}
+
+/**
+ * Approves and installs a previously queued `PluginInstallProposal` (triggered by an explicit
+ * user click in Studio UI after opening a `.bcad` document with third-party nodes, `#197`).
+ */
+export async function confirmAndInstallProposedPlugin(
+  pluginId: string,
+  options?: { readonly fetchImpl?: typeof fetch },
+): Promise<PluginNodeResolverResult> {
+  const proposal = getPendingPluginInstallProposal(pluginId);
+  if (!proposal) {
+    return { loaded: false, error: `No pending install proposal found for plugin "${pluginId}".` };
+  }
+  const preflight = validateMarketplaceProposalPreflight(proposal.entry);
+  if (!preflight.ok) {
+    return { loaded: false, error: preflight.reason };
+  }
+  try {
+    const requestedKind = proposal.missingKinds[0] ?? proposal.entry.kind ?? proposal.pluginId;
+    const plugin = await installConfirmedMarketplacePlugin(
+      proposal.entry as PluginRegistryEntry,
+      requestedKind,
+      options?.fetchImpl ?? globalThis.fetch,
+    );
+    return { loaded: true, plugin };
+  } catch (err) {
+    return {
+      loaded: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/**
+ * Creates a full third-party `.bcad` `PluginNodeResolver` (`#197`):
+ *   1. Official domain packs & already-registered Studio plugins resolve immediately.
+ *   2. Missing third-party plugins are looked up in the marketplace registry (`registry.json`).
+ *   3. Mandatory `sha384-<64-base64>` SRI & HTTPS pre-flight checks run BEFORE prompting the user.
+ *   4. Explicit `confirmInstall(proposal)` is REQUIRED — if omitted or declined, a pending
+ *      `PluginInstallProposal` is queued and ZERO remote code is fetched/executed.
+ *   5. Once confirmed, `loadAndRegisterStudioPlugin` verifies cryptographic SHA-384 SRI, binds a
+ *      per-plugin capability-gated SDK bridge (`brep:read`/`brep:write`/`catalog:read`/`dfm:evaluate`),
+ *      and registers the plugin on `studioPluginHostV3` for live B-Rep evaluation.
+ */
+export function createStudioPluginNodeResolver(
+  options: StudioThirdPartyAutoResolveOptions = {},
+): PluginNodeResolver {
+  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  let cachedRegistry: PluginRegistryDocument | null = options.registry ?? null;
+
+  return async (request: PluginNodeResolverRequest): Promise<PluginNodeResolverResult> => {
+    // 1. Fast path: official packs + already-installed plugins
+    const localResult = await resolveStudioPluginNode(request);
+    if (localResult && typeof localResult === 'object' && 'loaded' in localResult && localResult.loaded) {
+      return localResult;
+    }
+
+    // 2. Marketplace lookup
+    if (!cachedRegistry) {
+      const fetched = await fetchPluginRegistry(options.registryUrl ?? DEFAULT_PLUGIN_REGISTRY_URL, fetchImpl);
+      cachedRegistry = fetched.registry;
+    }
+    const entry = findMarketplaceEntryForNodeRequest(request, cachedRegistry) as PluginRegistryEntry | null;
+    if (!entry) {
+      const provider = request.pluginId ?? request.namespace ?? request.kind;
+      return {
+        loaded: false,
+        error: `Plugin "${provider}" is not installed and was not found in the marketplace registry.`,
+      };
+    }
+
+    // 3. Mandatory HTTPS + SHA-384 SRI pre-flight BEFORE proposing install
+    const preflight = validateMarketplaceProposalPreflight(entry);
+    if (!preflight.ok) {
+      return { loaded: false, error: preflight.reason };
+    }
+
+    const proposal: PluginInstallProposal = Object.freeze({
+      pluginId: entry.id,
+      name: entry.name,
+      version: entry.version,
+      author: entry.author,
+      description: entry.description,
+      trust: entry.trust ?? (entry.verified ? 'official' : 'community'),
+      sha384: preflight.sha384,
+      bundleUrl: preflight.bundleUrl,
+      permissions: Object.freeze([...(entry.permissions ?? [])]),
+      missingKinds: Object.freeze(Array.from(new Set(request.nodes.map(n => n.kind)))),
+      nodeIndices: Object.freeze(request.nodes.map(n => n.nodeIndex)),
+      createdAt: new Date().toISOString(),
+      entry,
+    });
+
+    // 4. Explicit user confirmation gate (NEVER auto-execute untrusted remote code silently)
+    if (!options.confirmInstall) {
+      recordPendingPluginInstallProposal(proposal);
+      return {
+        loaded: false,
+        error: `Plugin "${entry.name}" (${entry.id}) requires explicit user confirmation before installation.`,
+      };
+    }
+
+    const approved = await options.confirmInstall(proposal);
+    if (!approved) {
+      recordPendingPluginInstallProposal(proposal);
+      return {
+        loaded: false,
+        error: `Installation of plugin "${entry.name}" (${entry.id}) was declined by user.`,
+      };
+    }
+
+    // 5. Verified SRI fetch + capability-gated bridge + V3 registration
+    try {
+      const plugin = await installConfirmedMarketplacePlugin(entry, request.kind, fetchImpl);
+      return { loaded: true, plugin };
+    } catch (err) {
+      return {
+        loaded: false,
+        error: err instanceof Error ? err.message : String(err),
+      };
+    }
+  };
+}
 
 let currentShadowMode: KernelOpExecutionMode = readPersistedShadowMode();
 const devPluginRecords = new Map<string, LocalDevPluginRecord>();
