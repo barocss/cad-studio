@@ -5,6 +5,7 @@ import { cn } from './utils';
 const DropdownMenu = DropdownMenuPrimitive.Root;
 const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
+const DropdownMenuSub = DropdownMenuPrimitive.Sub;
 
 /** `portal`: off to render it where it is used (a bar's menu its flows find inside the bar). */
 function DropdownMenuContent({
@@ -62,6 +63,48 @@ function DropdownMenuSeparator({ className, ...props }: ComponentProps<typeof Dr
   );
 }
 
+function DropdownMenuSubTrigger({
+  className,
+  children,
+  ...props
+}: ComponentProps<typeof DropdownMenuPrimitive.SubTrigger>) {
+  return (
+    <DropdownMenuPrimitive.SubTrigger
+      data-slot="dropdown-menu-sub-trigger"
+      className={cn(
+        'relative flex cursor-pointer select-none items-center gap-2 rounded-md px-2.5 py-1.5 text-foreground outline-none transition-colors data-[highlighted]:bg-accent data-[state=open]:bg-accent data-[disabled]:pointer-events-none data-[disabled]:text-[var(--studio-ink-disabled)] data-[disabled]:opacity-75',
+        className,
+      )}
+      {...props}
+    >
+      {children}
+      <span className="ml-auto pl-2 text-[11px] text-muted-foreground" aria-hidden="true">▸</span>
+    </DropdownMenuPrimitive.SubTrigger>
+  );
+}
+
+function DropdownMenuSubContent({
+  className,
+  sideOffset = 4,
+  collisionPadding = 8,
+  portal = true,
+  ...props
+}: ComponentProps<typeof DropdownMenuPrimitive.SubContent> & { portal?: boolean }) {
+  const content = (
+    <DropdownMenuPrimitive.SubContent
+      data-slot="dropdown-menu-sub-content"
+      sideOffset={sideOffset}
+      collisionPadding={collisionPadding}
+      className={cn(
+        'z-40 min-w-[200px] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto rounded-lg border border-border bg-[var(--studio-elevated)] p-1.5 text-[12.5px] text-popover-foreground shadow-xl',
+        className,
+      )}
+      {...props}
+    />
+  );
+  return portal ? <DropdownMenuPrimitive.Portal>{content}</DropdownMenuPrimitive.Portal> : content;
+}
+
 export {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -70,4 +113,7 @@ export {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
 };
