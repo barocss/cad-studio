@@ -6,7 +6,7 @@ import {
   type ProfileSimilarityMode,
   type ProfileSimilarityQueryResult,
   type ProfileSimilaritySegment,
-} from '@barocss/cad';
+} from '@barocss/plugin-ai-diff';
 
 export type ProfileQueryPresetId = 'mounting-plate' | 'l-gusset' | 'flange-disc';
 

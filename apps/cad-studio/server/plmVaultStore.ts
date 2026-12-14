@@ -15,7 +15,7 @@ import {
   type PlmProcessCategory,
   type RollupBomReport,
   type WhereUsedImpactReport,
-} from '@barocss/cad';
+} from '@barocss/plugin-plm-streaming';
 
 export interface PersistedPlmVaultFile {
   readonly schema: 'barocss.plm.vault.v1';
