@@ -734,5 +734,14 @@
   "pluginReadOnly.cachedSummary": "{count} missing plugin feature(s) ({providers}) — showing cached B-Rep geometry.",
   "pluginReadOnly.skippedSummary": "{count} missing plugin feature(s) ({providers}) skipped without cached B-Rep.",
   "pluginReadOnly.openPluginsBtn": "Plugins",
-  "pluginReadOnly.dismissAria": "Dismiss missing plugin read-only notice"
+  "pluginReadOnly.dismissAria": "Dismiss missing plugin read-only notice",
+
+  "sketchPrecision.length": "Length",
+  "sketchPrecision.angle": "Angle",
+  "sketchPrecision.width": "Width",
+  "sketchPrecision.height": "Height",
+  "sketchPrecision.diameter": "Ø",
+  "sketchPrecision.radius": "R",
+  "sketchPrecision.sweep": "Arc",
+  "sketchPrecision.hintTabEnterEsc": "Tab switch field · Enter lock & commit · Esc unlock · Alt free"
 }

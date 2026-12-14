@@ -734,5 +734,14 @@
   "pluginReadOnly.cachedSummary": "미설치 플러그인 피처 {count}개 ({providers}) — 캐시된 B-Rep 형상을 읽기 전용으로 표시 중입니다.",
   "pluginReadOnly.skippedSummary": "미설치 플러그인 피처 {count}개 ({providers})에 캐시된 B-Rep이 없어 건너뛰었습니다.",
   "pluginReadOnly.openPluginsBtn": "플러그인",
-  "pluginReadOnly.dismissAria": "미설치 플러그인 읽기 전용 안내 닫기"
+  "pluginReadOnly.dismissAria": "미설치 플러그인 읽기 전용 안내 닫기",
+
+  "sketchPrecision.length": "길이",
+  "sketchPrecision.angle": "각도",
+  "sketchPrecision.width": "가로",
+  "sketchPrecision.height": "세로",
+  "sketchPrecision.diameter": "지름",
+  "sketchPrecision.radius": "반경",
+  "sketchPrecision.sweep": "호 각도",
+  "sketchPrecision.hintTabEnterEsc": "Tab 항목 전환 · Enter 치수 확정 · Esc 잠금 해제 · Alt 스냅 해제"
 }
