@@ -81,14 +81,14 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
           aria-label="Multi-selected body bulk actions"
         >
           <span className="font-semibold text-[var(--fg)] truncate">
-            {multiBodySummary.count} selected
+            {t('tree.selectedCount', { count: multiBodySummary.count })}
           </span>
           <span className="inline-flex items-center gap-0.5 shrink-0">
             <ToolIconButton
               size="tiny"
               data-tree-bulk="visibility"
               aria-label={multiBodySummary.allHidden ? `Show ${multiBodySummary.count} selected bodies` : `Hide ${multiBodySummary.count} selected bodies`}
-              title={multiBodySummary.allHidden ? 'Show all selected' : 'Hide all selected'}
+              title={multiBodySummary.allHidden ? t('tree.bulkShowSelected') : t('tree.bulkHideSelected')}
               onClick={() => {
                 const nextHidden = !multiBodySummary.allHidden;
                 if (!geometry.bodies.changes.commitVisibility(applyBulkBodyVisibility(doc, bodies, multiBodySummary.indices, nextHidden))) return;
@@ -101,7 +101,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
               size="tiny"
               data-tree-bulk="lock"
               aria-label={multiBodySummary.allLocked ? `Unlock ${multiBodySummary.count} selected bodies` : `Lock ${multiBodySummary.count} selected bodies`}
-              title={multiBodySummary.allLocked ? 'Unlock all selected' : 'Lock all selected'}
+              title={multiBodySummary.allLocked ? t('tree.bulkUnlockSelected') : t('tree.bulkLockSelected')}
               onClick={() => {
                 geometry.bodies.changes.commit(applyBulkBodyLock(doc, bodies, multiBodySummary.indices, !multiBodySummary.allLocked));
               }}
@@ -114,7 +114,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
                 data-tree-bulk="delete"
                 disabled={multiBodySummary.anyLocked}
                 aria-label={`Delete ${multiBodySummary.count} selected bodies`}
-                title={multiBodySummary.anyLocked ? 'Unlock locked bodies before deleting' : 'Delete all selected'}
+                title={multiBodySummary.anyLocked ? t('tree.bulkUnlockBeforeDelete') : t('tree.bulkDeleteSelected')}
                 onClick={() => geometry.bodies.changes.deleteSelection?.()}
               >
                 <Icon name="delete" small />
@@ -147,7 +147,7 @@ export function ModelBrowser({ ref, embedded = false, model, state, actions, geo
           <div className="card-title">
             <span className="inline-flex items-center gap-1.5">
               <span>{t('tree.bodies')}</span>
-              <span className="left-nav-badge" aria-busy={!readout.fresh}>{readout.fresh ? `${count}` : readout.busy ? '…' : 'stale'}</span>
+              <span className="left-nav-badge" aria-busy={!readout.fresh}>{readout.fresh ? `${count}` : readout.busy ? '…' : t('tree.stale')}</span>
             </span>
             <ToolIconButton size="tiny" aria-label="Show selection in Tree" title={blocked ?? BODY_REVEAL_SCOPE}
               onPointerDown={reveal.pointerDown} onClick={reveal.reveal}><Icon name="search" small /></ToolIconButton>
