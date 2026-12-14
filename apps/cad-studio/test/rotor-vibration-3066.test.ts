@@ -6,7 +6,7 @@ import {
   buildTransmissibilityCurveSvg,
   runIso21940RotorBalance,
   runVibrationIsolationCalc,
-} from '../src/ui/rotorVibrationPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/rotorVibrationPanelModel';
 
 test('ISO 21940-11 rotor balancing computes permissible unbalance & residual mass (#3066)', () => {
   const spindle = runIso21940RotorBalance(ROTOR_BALANCE_PRESETS[0]);

@@ -9,7 +9,7 @@ import {
   evaluateFaceSealPanel,
   evaluateMagCouplingPanel,
   evaluatePiezoPanel,
-} from '../src/ui/magneticPiezoPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/magneticPiezoPanelModel';
 
 test('Magnetic & Piezo Lab (#3114): synchronous magnetic coupling & AMB presets solve cleanly', () => {
   for (const preset of MAG_COUPLING_PRESETS) {

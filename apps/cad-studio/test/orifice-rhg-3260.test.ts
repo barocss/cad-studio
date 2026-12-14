@@ -4,7 +4,7 @@ import {
   evaluateOrificeRhgCurve,
   ORIFICE_RHG_DEFAULTS,
   ORIFICE_RHG_TAPPING_LABELS,
-} from '../src/ui/orificeRhgPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/orificeRhgPanelModel';
 
 test('ISO 5167-2 Reader-Harris/Gallagher C(beta, Re) curve evaluates all 3 tappings (#3260)', () => {
   assert.equal(ORIFICE_RHG_TAPPING_LABELS.length, 3);

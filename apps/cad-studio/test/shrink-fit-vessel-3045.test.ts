@@ -4,7 +4,7 @@ import {
   VESSEL_GEOMETRY_OPTIONS,
   runAsmeVesselCalculation,
   runShrinkFitCalculation,
-} from '../src/ui/shrinkFitVesselPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/shrinkFitVesselPanelModel';
 
 test('Lamé Shrink-Fit computes contact pressure, slip torque, press force & oven temp (#3045)', () => {
   const res = runShrinkFitCalculation({

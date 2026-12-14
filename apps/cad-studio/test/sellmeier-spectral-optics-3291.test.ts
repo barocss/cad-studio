@@ -4,7 +4,7 @@ import {
   evaluateSellmeierSpectralPanel,
   SELLMEIER_MATERIALS,
   SELLMEIER_SPECTRAL_DEFAULTS,
-} from '../src/ui/sellmeierSpectralPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/sellmeierSpectralPanelModel';
 
 describe('sellmeierSpectralPanelModel', () => {
   it('computes Sellmeier IOR, Abbe number, linear RGB, and exact Snell refraction for all glasses', () => {

@@ -9,7 +9,7 @@ import {
   buildNacaWingStudioDoc,
   runAcousticMufflerCalc,
   runWingAeroCalc,
-} from '../src/ui/aeroAcousticsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/aeroAcousticsPanelModel';
 
 test('NACA 4-digit airfoil & finite-wing aero polar + 3D watertight B-rep extrusion (#3080)', () => {
   const rep = runWingAeroCalc(WING_AERO_PRESETS[0]);

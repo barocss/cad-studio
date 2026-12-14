@@ -4,7 +4,7 @@ import {
   evaluateRiggingHardwarePanel,
   RIGGING_HARDWARE_DEFAULTS,
   RIGGING_PART_OPTIONS,
-} from '../src/ui/riggingHardwarePanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/riggingHardwarePanelModel';
 
 describe('riggingHardwarePanelModel', () => {
   it('generates watertight 3D B-Reps for bellcrank, clevis fork, and eye-bolt', () => {

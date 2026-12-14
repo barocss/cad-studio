@@ -7,7 +7,7 @@ import {
   evaluateShockSrsPanel,
   getPsdPreset,
   getShockPreset,
-} from '../src/ui/randomVibSrsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/randomVibSrsPanelModel';
 
 test('evaluates all Random Vibration Miles PSD presets with Steinberg fatigue (#3089)', () => {
   for (const preset of PSD_PROFILE_PRESETS) {

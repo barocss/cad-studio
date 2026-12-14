@@ -4,7 +4,7 @@ import {
   WELD_PATTERN_OPTIONS,
   buildWeldHotspotSvgModel,
   runAwsWeldGroupCalculation,
-} from '../src/ui/awsWeldGroupPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/awsWeldGroupPanelModel';
 
 test('AWS D1.1 Fillet Weld Group solves all 3 patterns with near-zero static equilibrium residual (#3037)', () => {
   for (const pat of WELD_PATTERN_OPTIONS) {

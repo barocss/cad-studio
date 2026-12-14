@@ -5,7 +5,7 @@ import {
   WIRE_DRAWING_PRESETS,
   evaluatePolymerWlfPanel,
   evaluateWireDrawingPanel,
-} from '../src/ui/wireDrawingWlfPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/wireDrawingWlfPanelModel';
 
 test('Thermal & Ultrasonic Lab (#3124): Sachs wire drawing & polymer WLF viscoelastic presets', () => {
   for (const preset of WIRE_DRAWING_PRESETS) {

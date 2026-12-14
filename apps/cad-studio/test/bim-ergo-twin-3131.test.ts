@@ -7,7 +7,7 @@ import {
   evaluateDigitalTwinPanel,
   evaluateErgonomicsPanel,
   runEvServiceBayBenchmarkPanel,
-} from '../src/ui/bimErgoTwinPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/bimErgoTwinPanelModel';
 
 test('BIM, Ergo & Twin Lab (#3131): BIM IFC 4.3 floating-origin, storey clip & MEP clash detection', () => {
   const plant = evaluateBimPanel(BIM_PROJECT_PRESETS[0], 0, 4500, 5);

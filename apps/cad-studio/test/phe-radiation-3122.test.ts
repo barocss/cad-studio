@@ -5,7 +5,7 @@ import {
   RAD_PRESETS,
   evaluatePhePanel,
   evaluateRadiationEnclosurePanel,
-} from '../src/ui/pheRadiationPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pheRadiationPanelModel';
 
 test('Battery & HX Thermal Lab (#3122): chevron plate-and-frame HX presets solve cleanly', () => {
   for (const preset of PHE_PRESETS) {

@@ -5,7 +5,7 @@ import {
   TAPERED_BEARING_PRESETS,
   evaluateBeltBallscrewPanel,
   evaluateTaperedBearingPanel,
-} from '../src/ui/taperedBeltPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/taperedBeltPanelModel';
 
 test('Engineering Calculators (#3123): paired tapered roller bearings (O & X arrangement)', () => {
   const oRes = evaluateTaperedBearingPanel(TAPERED_BEARING_PRESETS[0].input);

@@ -6,7 +6,7 @@ import {
   CONNECTOR_PRESETS,
   buildConnectorCutoutStudioDoc,
   evaluateConnectorCutoutPanel,
-} from '../src/ui/connectorCutoutPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/connectorCutoutPanelModel';
 
 test('Panel Connector Cutout & Mating Plug (#3165): USB-C, RJ45 & M12 build 2 watertight B-Reps with 0 overlap', () => {
   for (const preset of CONNECTOR_PRESETS) {

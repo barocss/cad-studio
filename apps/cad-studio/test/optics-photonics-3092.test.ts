@@ -5,7 +5,7 @@ import {
   LENS_SYSTEM_PRESETS,
   evaluateCoatingPanel,
   evaluateLensSystemPanel,
-} from '../src/ui/opticsPhotonicsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/opticsPhotonicsPanelModel';
 
 test('evaluates all Paraxial ABCD optical lens system presets with ray diagram SVG (#3092)', () => {
   for (const preset of LENS_SYSTEM_PRESETS) {

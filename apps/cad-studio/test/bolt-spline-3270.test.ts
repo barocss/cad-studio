@@ -5,7 +5,7 @@ import {
   BOLT_SPLINE_PRESETS,
   evaluateBoltSplinePanel,
   getBoltSplinePreset,
-} from '../src/ui/boltSplinePanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/boltSplinePanelModel';
 
 describe('boltSplinePanelModel', () => {
   it('evaluates eccentric bolt group shear and DIN 5480 involute spline for all presets', () => {

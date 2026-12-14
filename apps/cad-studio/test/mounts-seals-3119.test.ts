@@ -9,7 +9,7 @@ import {
   evaluateFlangeGasketPanel,
   evaluateGasSpringPanel,
   evaluateHydrostaticPanel,
-} from '../src/ui/mountsSealsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/mountsSealsPanelModel';
 
 test('Mounts & Seals Lab (#3119): Gent-Lindley elastomer mounts & ASME bolted flange presets', () => {
   for (const preset of ELASTOMER_PRESETS) {

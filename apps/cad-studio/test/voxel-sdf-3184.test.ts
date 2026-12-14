@@ -6,7 +6,7 @@ import {
   VOXEL_PRESETS,
   buildVoxelSdfStudioDoc,
   evaluateVoxelSdf,
-} from '../src/ui/voxelSdfPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/voxelSdfPanelModel';
 
 test('3D Voxel SDF & Marching Tetrahedra (#3184): computes ray-parity inside, BVH depth, cavity shell, gyroid infill & 3D mesh', () => {
   const doc = emptyDoc();

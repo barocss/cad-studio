@@ -6,7 +6,7 @@ import {
   buildOringGlandStudioDoc,
   evaluateOringGlandPanel,
   validateOringPresetRows,
-} from '../src/ui/oringGlandPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/oringGlandPanelModel';
 
 test('AS568 O-Ring Gland Designer (#3153): validates AS568 rows, squeeze/fill/stretch & builds 2-body 3D Gland + Torus Seal', () => {
   assert.equal(ORING_GLAND_PRESETS.length, 3);

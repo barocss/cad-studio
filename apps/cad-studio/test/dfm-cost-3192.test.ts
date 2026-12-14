@@ -4,7 +4,7 @@ import { emptyDoc } from '@barocss/cad-model/doc';
 import {
   DFM_COST_SOURCES,
   evaluateDfmCostPanel,
-} from '../src/ui/dfmCostPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/dfmCostPanelModel';
 
 test('Multi-Process DFM Should-Cost Estimator (#3192): compares CNC/Sheet/IM/AM & plots batch crossover curves', () => {
   const doc = emptyDoc();

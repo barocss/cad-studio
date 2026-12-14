@@ -5,7 +5,7 @@ import {
   AISC_LTB_PRESETS,
   evaluateAiscLtbBlockPanel,
   getAiscLtbPreset,
-} from '../src/ui/aiscLtbBlockShearPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/aiscLtbBlockShearPanelModel';
 
 describe('aiscLtbBlockShearPanelModel', () => {
   it('evaluates AISC F2 LTB and block shear rupture for all presets', () => {

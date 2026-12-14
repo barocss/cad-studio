@@ -5,7 +5,7 @@ import {
   COMPOSITE_LAYUP_OPTIONS,
   formatReserveFactor,
   runCompositeCltCalculation,
-} from '../src/ui/compositeCltPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/compositeCltPanelModel';
 
 test('Composite CLT solves ABD matrix & Tsai-Wu FPF across all 4 prepreg systems and 5 layups (#3039)', () => {
   for (const mat of COMPOSITE_LAMINA_OPTIONS) {

@@ -4,7 +4,7 @@ import {
   ROBOT_EXPORT_PRESETS,
   ROBOT_URDF_MJCF_DEFAULTS,
   evaluateRobotUrdfMjcf,
-} from '../src/ui/robotUrdfMjcfPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/robotUrdfMjcfPanelModel';
 
 test('6-DOF Robot Manipulability, Torque & URDF/MJCF Exporter (#3202): computes workspace, torque & exports valid XML', () => {
   for (const preset of ROBOT_EXPORT_PRESETS) {

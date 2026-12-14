@@ -6,7 +6,7 @@ import {
   SANDWICH_PRESETS,
   runCopvWindingCalc,
   runSandwichPanelCalc,
-} from '../src/ui/compositeSandwichCopvModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/compositeSandwichCopvModel';
 
 test('Composite sandwich panel evaluates bending/shear deflection & all 5 failure modes (#3069)', () => {
   for (const preset of SANDWICH_PRESETS) {

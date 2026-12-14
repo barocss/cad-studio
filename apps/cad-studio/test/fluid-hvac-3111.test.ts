@@ -8,7 +8,7 @@ import {
   evaluateAccumulatorSurgePanel,
   evaluateOrificePanel,
   evaluatePsychroPanel,
-} from '../src/ui/fluidHvacPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/fluidHvacPanelModel';
 
 test('Fluid & HVAC Lab (#3111): ISO 5167-2 orifice plate presets satisfy standard bounds & flow physics', () => {
   for (const preset of ORIFICE_PRESETS) {

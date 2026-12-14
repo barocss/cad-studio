@@ -9,7 +9,7 @@ import {
   buildStandoffStudioDoc,
   evaluateCouplingPanel,
   evaluateStandoffPanel,
-} from '../src/ui/standoffCouplingPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/standoffCouplingPanelModel';
 
 test('Hex Standoff & Rigid Coupling 3D Hardware (#3166): all presets build watertight B-Reps', () => {
   for (const preset of STANDOFF_PRESETS) {

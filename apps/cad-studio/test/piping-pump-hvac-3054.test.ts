@@ -6,7 +6,7 @@ import {
   PUMP_SYSTEM_PRESETS,
   runCentrifugalPumpCalc,
   runHvacDuctCalc,
-} from '../src/ui/pipingPumpHvacModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pipingPumpHvacModel';
 
 test('Centrifugal pump system computes TDH, NPSH cavitation margin, and impeller class (#3054)', () => {
   const flooded = runCentrifugalPumpCalc(PUMP_SYSTEM_PRESETS[0]);

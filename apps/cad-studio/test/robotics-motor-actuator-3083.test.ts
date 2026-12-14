@@ -10,7 +10,7 @@ import {
   getInductionMotorPreset,
   getSolenoidPreset,
   getVoiceCoilPreset,
-} from '../src/ui/roboticsMotorActuatorModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/roboticsMotorActuatorModel';
 
 test('evaluates all 3-phase induction motor presets with Steinmetz torque-speed SVG (#3083)', () => {
   for (const preset of INDUCTION_MOTOR_PRESETS) {

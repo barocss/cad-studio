@@ -9,7 +9,7 @@ import {
   evaluateCraneGirderPanel,
   evaluatePlateShearPanel,
   evaluateWebCripplingPanel,
-} from '../src/ui/girdersCfsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/girdersCfsPanelModel';
 
 test('Girders & CFS Lab (#3121): crane runway girder & plate girder tension-field shear presets', () => {
   for (const preset of CRANE_GIRDER_PRESETS) {

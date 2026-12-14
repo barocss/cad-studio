@@ -5,7 +5,7 @@ import {
   FDTD_2D_DEFAULTS,
   FDTD_2D_PRESETS,
   getFdtd2dPreset,
-} from '../src/ui/fdtd2dAntennaPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/fdtd2dAntennaPanelModel';
 
 describe('fdtd2dAntennaPanelModel', () => {
   it('runs 2D Yee-FDTD enclosure shielding and 3D patch radiation for all presets', () => {

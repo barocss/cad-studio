@@ -4,7 +4,7 @@ import {
   evaluateWebXrSpatial,
   WEBXR_SCALE_PRESETS,
   WEBXR_SPATIAL_DEFAULTS,
-} from '../src/ui/webXrSpatialPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/webXrSpatialPanelModel';
 
 test('WebXR dual-hand spatial section plane and 1:1 CAD metrology (#3254)', () => {
   assert.equal(WEBXR_SCALE_PRESETS.length, 3);

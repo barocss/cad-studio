@@ -8,7 +8,7 @@ import {
   evaluateLiquidPrvPanel,
   evaluatePipeExpansionPanel,
   getPipeExpansionPreset,
-} from '../src/ui/pipeExpansionPrvPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pipeExpansionPrvPanelModel';
 
 test('evaluates all ASME B31.3 pipe thermal expansion presets (#3094)', () => {
   for (const preset of PIPE_EXPANSION_PRESETS) {

@@ -11,7 +11,7 @@ import {
   evaluateFourBarPanel,
   evaluateHoistPanel,
   evaluateScrewGenevaPanel,
-} from '../src/ui/linkagesHoistsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/linkagesHoistsPanelModel';
 
 test('Linkages & Hoists Lab (#3115): Grashof 4-bar linkage & Cardan driveline presets', () => {
   for (const preset of FOUR_BAR_PRESETS) {

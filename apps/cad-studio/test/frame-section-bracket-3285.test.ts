@@ -5,7 +5,7 @@ import {
   CATALOG_SIZE_OPTIONS,
   evaluateFrameCatalogBracket,
   FRAME_CATALOG_BRACKET_DEFAULTS,
-} from '../src/ui/frameCatalogBracketPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/frameCatalogBracketPanelModel';
 
 describe('frameCatalogBracketPanelModel', () => {
   it('looks up structural tube sections and builds valid 3D B-Rep corner brackets', () => {

@@ -6,7 +6,7 @@ import {
   formatLifeHours,
   runBallScrewCalc,
   runPlanetaryGearCalc,
-} from '../src/ui/ballScrewPlanetaryModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/ballScrewPlanetaryModel';
 
 test('ISO 3408-5 ball-screw axis computes L10 life, critical whipping speed & Euler buckling (#3065)', () => {
   for (const preset of BALL_SCREW_PRESETS) {

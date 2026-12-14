@@ -5,7 +5,7 @@ import {
   evaluateMaterialDsl,
   FRUSTUM_CULL_DEFAULTS,
   MATERIAL_DSL_PRESETS,
-} from '../src/ui/gpuMatFrustumPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/gpuMatFrustumPanelModel';
 
 test('GPU Material DSL Compiler & Frustum Culling Profiler (#3217): compiles WGSL & culls 6-plane frustum', () => {
   const validPreset = MATERIAL_DSL_PRESETS[0];

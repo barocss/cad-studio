@@ -5,7 +5,7 @@ import {
   getPneumaticBlowdownPreset,
   PNEUMATIC_BLOWDOWN_DEFAULTS,
   PNEUMATIC_BLOWDOWN_PRESETS,
-} from '../src/ui/pneumaticBlowdownPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pneumaticBlowdownPanelModel';
 
 test('ISO 6358 pneumatic blowdown computes choked/subsonic phases and cooling SVG (#3238)', () => {
   assert.equal(PNEUMATIC_BLOWDOWN_PRESETS.length, 3);

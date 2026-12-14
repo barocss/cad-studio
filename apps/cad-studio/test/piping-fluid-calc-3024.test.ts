@@ -7,7 +7,7 @@ import {
   VALVE_STYLE_PRESETS,
   runHydraulicCylinderCalc,
   runLiquidValveSizing,
-} from '../src/ui/pipingFluidCalcModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pipingFluidCalcModel';
 
 test('Piping Fluid Calc model sizes ANSI/ISA-75.01 Control Valve Cv & Hydraulic Cylinder with buckling SF', () => {
   assert.equal(VALVE_STYLE_PRESETS.length, 3);

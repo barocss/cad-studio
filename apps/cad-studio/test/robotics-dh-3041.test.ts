@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { ROBOT_DH_PRESETS, evaluateRobotDhKinematics } from '../src/ui/roboticsDhPanelModel';
+import { ROBOT_DH_PRESETS, evaluateRobotDhKinematics } from '@barocss/studio-plugin-labs-cae-showcase/ui/roboticsDhPanelModel';
 
 test('Robot DH Forward Kinematics, Jacobian & Static Torque solves all 3 serial robot presets (#3041)', () => {
   for (const preset of ROBOT_DH_PRESETS) {

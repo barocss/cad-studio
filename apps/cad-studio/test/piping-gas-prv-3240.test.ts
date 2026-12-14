@@ -4,7 +4,7 @@ import {
   evaluateGasValveAndPrv,
   GAS_MEDIA_OPTIONS,
   GAS_VALVE_PRV_DEFAULTS,
-} from '../src/ui/pipingGasPrvPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pipingGasPrvPanelModel';
 
 test('ISA-75.01 compressible gas valve and API 520/526 relief orifice sizing (#3240)', () => {
   assert.ok(GAS_MEDIA_OPTIONS.length >= 6);

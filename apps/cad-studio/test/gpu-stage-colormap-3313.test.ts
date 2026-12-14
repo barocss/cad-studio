@@ -4,7 +4,7 @@ import {
   evaluateGpuStageColormapPanel,
   GPU_STAGE_COLORMAP_DEFAULTS,
   GPU_STAGE_COLORMAP_OPTIONS,
-} from '../src/ui/gpuStageColormapPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/gpuStageColormapPanelModel';
 
 describe('gpuStageColormapPanelModel', () => {
   it('evaluates EngineeringStage PBR materials, lighting rigs, and all scalar colormaps', () => {

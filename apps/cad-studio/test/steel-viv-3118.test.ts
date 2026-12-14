@@ -9,7 +9,7 @@ import {
   evaluateAlColumnPanel,
   evaluatePryingPanel,
   evaluateVivPanel,
-} from '../src/ui/steelVivPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/steelVivPanelModel';
 
 test('Steel & VIV Lab (#3118): AISC 360 connections & Thornton bolted prying presets', () => {
   for (const preset of AISC_CONN_PRESETS) {

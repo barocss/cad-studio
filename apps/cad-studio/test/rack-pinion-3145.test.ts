@@ -5,7 +5,7 @@ import {
   RACK_PINION_PRESETS,
   buildRackPinionStudioDoc,
   evaluateRackPinionPanel,
-} from '../src/ui/rackPinionPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/rackPinionPanelModel';
 
 test('Spur Rack & Meshing Pinion Drive (#3145): validates mesh contact ratio and builds watertight 2-body 3D meshing assembly', () => {
   assert.equal(RACK_PINION_PRESETS.length, 3);

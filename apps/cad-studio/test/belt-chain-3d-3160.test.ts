@@ -6,7 +6,7 @@ import {
   DRIVE_3D_PRESETS,
   buildDrive3dStudioDoc,
   evaluateDrive3dPanel,
-} from '../src/ui/beltChain3dPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/beltChain3dPanelModel';
 
 test('3D Belt & Chain Drive Assembly (#3160): all 3 drive presets build 3 watertight 3D bodies', () => {
   for (const preset of DRIVE_3D_PRESETS) {

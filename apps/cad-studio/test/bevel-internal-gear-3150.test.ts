@@ -8,7 +8,7 @@ import {
   buildInternalRingStudioDoc,
   evaluateBevelPairPanel,
   evaluateInternalRingPanel,
-} from '../src/ui/bevelInternalGearPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/bevelInternalGearPanelModel';
 
 test('Bevel & Internal Ring Gear Pairs (#3150): validates mesh geometry and builds watertight 2-body 3D meshing assemblies', () => {
   assert.equal(BEVEL_PAIR_PRESETS.length, 3);

@@ -5,7 +5,7 @@ import {
   CENTRIFUGAL_THERMAL_PRESETS,
   evaluateCentrifugalThermalPanel,
   getCentrifugalThermalPreset,
-} from '../src/ui/centrifugalClutchPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/centrifugalClutchPanelModel';
 
 describe('centrifugalClutchPanelModel', () => {
   it('evaluates centrifugal shoe clutch and disc brake thermal energy for all presets', () => {

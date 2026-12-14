@@ -4,7 +4,7 @@ import {
   ERGO_IK_VISION_DEFAULTS,
   ERGO_SERVICE_PRESETS,
   evaluateErgoIkVisionPanel,
-} from '../src/ui/ergoIkVisionPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/ergoIkVisionPanelModel';
 
 describe('ergoIkVisionPanelModel', () => {
   it('solves 3D manikin arm IK, polar tool swing clearance, and binocular LOS across all presets', () => {

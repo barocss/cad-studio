@@ -6,7 +6,7 @@ import {
   SEATED_BEARING_PRESETS,
   buildSeatedBearingAsmDoc,
   evaluateSeatedBearingAsm,
-} from '../src/ui/seatedBearingAsmPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/seatedBearingAsmPanelModel';
 
 test('3D Seated Rolling Bearing + Shaft + Key + Circlip 4-Body Assembly (#3168)', () => {
   for (const preset of SEATED_BEARING_PRESETS) {

@@ -12,7 +12,7 @@ import {
   runBoltedJointCalculation,
   runHeatSinkCalculation,
   runHeatSinkOptimization,
-} from '../src/ui/engineeringCalcPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/engineeringCalcPanelModel';
 
 test('Engineering Calculators model evaluates VDI 2230 Bolted Joint & optimizes Thermal Heatsink fin count', () => {
   assert.ok(BOLT_THREAD_OPTIONS.includes('M8'));

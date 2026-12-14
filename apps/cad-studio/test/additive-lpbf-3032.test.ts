@@ -5,7 +5,7 @@ import {
   LPBF_ALLOY_OPTIONS,
   evaluateLiveDocBuildOrientations,
   runLpbfProcessAnalysis,
-} from '../src/ui/additiveLpbfPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/additiveLpbfPanelModel';
 
 test('Metal LPBF Rosenthal process window solves all 5 industrial metal alloys (#3032)', () => {
   for (const alloy of LPBF_ALLOY_OPTIONS) {

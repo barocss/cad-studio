@@ -4,7 +4,7 @@ import {
   evaluateQuarterWaveStub,
   QUARTER_WAVE_DEFAULTS,
   QUARTER_WAVE_PRESETS,
-} from '../src/ui/quarterWaveStubPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/quarterWaveStubPanelModel';
 
 test('Acoustic quarter-wave side-branch stub computes odd harmonics and TL spectrum SVG (#3243)', () => {
   assert.equal(QUARTER_WAVE_PRESETS.length, 3);

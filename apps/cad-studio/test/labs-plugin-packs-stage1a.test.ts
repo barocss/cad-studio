@@ -13,6 +13,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { PLUGIN_SPI_V3_VERSION } from '@barocss/cad/plugin';
 import {
+  CAE_SHOWCASE_LAB_IDS,
+  CAE_SHOWCASE_LAB_VIEWS_V3,
+  STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3,
+} from '@barocss/studio-plugin-labs-cae-showcase';
+import {
   KERNEL_QA_LAB_VIEWS_V3,
   STUDIO_KERNEL_QA_LABS_PLUGIN_V3,
 } from '@barocss/studio-plugin-labs-kernel-qa';
@@ -225,4 +230,63 @@ test('Stage 1B-1: All 16 Dev Kernel QA Fixtures are physically extracted into @b
   assert.ok(sampleView);
   const loaded = (await sampleView.load()) as { default?: unknown };
   assert.equal(typeof loaded.default, 'function', 'Lazy-loaded fixture panel must resolve to a React component');
+});
+
+test('Stage 1B-2: All 26 Non-Core CAE & Showcase Labs are physically extracted into @barocss/studio-plugin-labs-cae-showcase and load lazily', async () => {
+  const pkgRoot = path.resolve(STUDIO_SRC, '../../../packages/studio-plugin-labs-cae-showcase/src');
+  const extractedPanels = [
+    'AssemblyKinematicsLabPanel.tsx',
+    'AdditiveTpmsSimpLabPanel.tsx',
+    'EcadMcadHarnessLabPanel.tsx',
+    'RoboticsUrdfIkLabPanel.tsx',
+    'PipingHvacLabPanel.tsx',
+    'CompositePlyDrapingLabPanel.tsx',
+    'BimErgoTwinLabPanel.tsx',
+    'GpuEngineShowcaseLabPanel.tsx',
+    'EngineeringCalculatorsLabPanel.tsx',
+    'SpaceFrameDsmLabPanel.tsx',
+    'ShrinkFitVesselLabPanel.tsx',
+    'BatteryHxThermalLabPanel.tsx',
+    'RotorVibrationLabPanel.tsx',
+    'AeroAcousticsLabPanel.tsx',
+    'ContactSpringsLabPanel.tsx',
+    'OpticsPhotonicsLabPanel.tsx',
+    'PrecisionDrivesLabPanel.tsx',
+    'PowerVacuumLabPanel.tsx',
+    'ThermalUltrasonicLabPanel.tsx',
+    'FluidHvacLabPanel.tsx',
+    'BrakesClutchesLabPanel.tsx',
+    'MagneticPiezoLabPanel.tsx',
+    'LinkagesHoistsLabPanel.tsx',
+    'SteelVivLabPanel.tsx',
+    'MountsSealsLabPanel.tsx',
+    'GirdersCfsLabPanel.tsx',
+  ] as const;
+
+  for (const panel of extractedPanels) {
+    assert.equal(
+      existsSync(path.join(STUDIO_SRC, 'ui', panel)),
+      false,
+      `Extracted CAE/Showcase panel "${panel}" must no longer exist in apps/cad-studio/src/ui/`,
+    );
+    assert.equal(
+      existsSync(path.join(pkgRoot, 'ui', panel)),
+      true,
+      `Extracted CAE/Showcase panel "${panel}" must exist in packages/studio-plugin-labs-cae-showcase/src/ui/`,
+    );
+  }
+
+  assert.equal(STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3.id, 'barocss.studio.labs.cae-showcase');
+  assert.equal(CAE_SHOWCASE_LAB_IDS.length, 26);
+  assert.equal(CAE_SHOWCASE_LAB_VIEWS_V3.length, 26);
+
+  const pkgEntrySrc = readFileSync(path.join(pkgRoot, 'index.ts'), 'utf8');
+  assert.doesNotMatch(pkgEntrySrc, /^import\s+.*LabPanel['"]/m, 'Plugin pack entry must never statically import CAE/Showcase panels');
+  assert.doesNotMatch(pkgEntrySrc, /^import\s+.*from\s+['"]@barocss\/cad-cae/m, 'Plugin pack entry must never statically import @barocss/cad-cae');
+
+  // Verify lazy dynamic import() resolves cleanly to a React component
+  const sampleView = CAE_SHOWCASE_LAB_VIEWS_V3.find(v => v.id === 'battery-hx-thermal');
+  assert.ok(sampleView);
+  const loaded = (await sampleView.load()) as { default?: unknown };
+  assert.equal(typeof loaded.default, 'function', 'Lazy-loaded CAE/Showcase panel must resolve to a React component');
 });

@@ -5,7 +5,7 @@ import {
   BREP_INERTIA_DEFAULTS,
   evaluateBrepUrdfInertia,
   LINK_ALLOY_DENSITY_OPTIONS,
-} from '../src/ui/brepUrdfInertiaPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/brepUrdfInertiaPanelModel';
 
 test('Live B-Rep SI inertia tensor & URDF/MJCF round-trip parity (#3253)', () => {
   assert.equal(LINK_ALLOY_DENSITY_OPTIONS.length, 4);

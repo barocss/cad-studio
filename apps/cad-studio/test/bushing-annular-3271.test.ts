@@ -5,7 +5,7 @@ import {
   BUSHING_ANNULAR_PRESETS,
   evaluateBushingAnnularPanel,
   getBushingAnnularPreset,
-} from '../src/ui/bushingAnnularPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/bushingAnnularPanelModel';
 
 describe('bushingAnnularPanelModel', () => {
   it('computes Shore-A elastomer moduli, bushing stiffness, and annular snap-fit for all presets', () => {

@@ -6,7 +6,7 @@ import {
   SHAFT_3D_PRESETS,
   buildShaft3dStudioDoc,
   evaluateShaft3dPanel,
-} from '../src/ui/steppedShaft3dPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/steppedShaft3dPanelModel';
 
 test('3D Stepped Shaft Designer (#3157): validates all shaft@0 presets & builds watertight B-Reps with keyseats, grooves & pin holes', () => {
   for (const preset of SHAFT_3D_PRESETS) {

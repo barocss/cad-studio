@@ -36,6 +36,7 @@
     "@barocss/cad-sheet": "https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-sheet-0.5.11.tgz",
     "@barocss/cad-worker": "workspace:*",
     "@barocss/gpu": "https://github.com/barocss/cad/releases/download/v0.5.11/barocss-gpu-0.5.11.tgz",
+    "@barocss/studio-plugin-labs-cae-showcase": "workspace:*",
     "@barocss/studio-plugin-labs-kernel-qa": "workspace:*",
     "@barocss/studio-ui": "workspace:*",
     "@radix-ui/react-collapsible": "1.1.21",
