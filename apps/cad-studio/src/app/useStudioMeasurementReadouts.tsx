@@ -13,6 +13,12 @@ import type { MeasurePickFilter } from '../ui/measurePickHint';
 import type { MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
 import { useMeshCircleMeasurement, type MeshCircleHit, type MeshCircleMode } from './useMeshCircleMeasurement';
+import {
+  applyParallelFaceDriveOffset,
+  buildMeasureOverlay,
+  resolveParallelFaceDrivePlan,
+  type MeasureOverlay,
+} from '../viewport/measureOverlayModel';
 
 export function useStudioMeasurementSession(generation: number, worker: number, project: ProjectStore | null) {
   // A null target list means the measurement tool is closed.
@@ -35,10 +41,11 @@ interface MeasurementReadouts {
   mass: { show: boolean; idle: boolean; current: boolean; canPin: boolean; selected: readonly number[]; material: string };
   onSaveDrivenDimension?(name: string, spec: DrivenDimensionSpec): void;
   onSendMeasurementToAi?(attachment: MeasurementChatAttachment): void;
+  onDriveParallelFace?(nextDoc: StudioDoc, targetMm: number): boolean;
 }
 
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
-export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onSendMeasurementToAi }: MeasurementReadouts) {
+export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onSendMeasurementToAi, onDriveParallelFace }: MeasurementReadouts) {
   const { generation, worker, project, measure, setMeasure, pinnedFaces, meshCirclePick, measureNativeReady } = session;
   const { doc, bodies, isCurrent } = model;
   const massSession = useMemo(() => ({}), [generation, worker, project]);
@@ -142,12 +149,45 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
     {showPinnedFace && <PinnedMeasurement distance={pinnedNormalDistance}
       onClear={pinnedFaces.clear} onSendToAi={sendPinnedToAi} />}
   </> : null;
+  const parallelDrivePlan = hasActiveMeasurement && onDriveParallelFace
+    ? resolveParallelFaceDrivePlan(measure, live.items, live.result)
+    : null;
+  const driveParallelFaceDistance = parallelDrivePlan && onDriveParallelFace
+    ? (targetMm: number): { ok: true } | { error: string } => {
+        const applied = applyParallelFaceDriveOffset(doc, bodies, parallelDrivePlan, targetMm);
+        if (!applied.ok) return { error: applied.error };
+        if (applied.unchanged) return { ok: true };
+        const committed = onDriveParallelFace(applied.doc, targetMm);
+        return committed ? { ok: true } : { error: 'Document is currently locked.' };
+      }
+    : undefined;
+  const measureOverlay: MeasureOverlay | null = measure
+    ? (hasActiveMeasurement
+        ? buildMeasureOverlay({
+            targets: measure,
+            items: live.items,
+            measured: live.result,
+            approximate: live.approximateDistance,
+            canDriveParallel: Boolean(onDriveParallelFace),
+          })
+        : null)
+    : (showPinnedFace && pinnedReadout.result
+        ? buildMeasureOverlay({
+            targets: null,
+            items: undefined,
+            measured: pinnedReadout.result,
+            approximate: false,
+            canDriveParallel: false,
+          })
+        : null);
   return {
     hasActiveMeasurement,
     activeMeasurementAttachment,
     panel,
     pinnedPanel,
     measurementLine: measurementLineFor(measure ? live.result : pinnedReadout.result, measure !== null && live.approximateDistance),
+    measureOverlay,
+    driveParallelFaceDistance,
     centreOfMass: mass.show && massPin.result?.ok ? massPin.result.centroid : null,
   };
 }

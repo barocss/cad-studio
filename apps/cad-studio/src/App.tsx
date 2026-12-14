@@ -1106,6 +1106,8 @@ function StudioShell() {
       boundsBox={boundsBox}
       centreOfMass={measurementReadouts.centreOfMass}
       measureLine={measurementReadouts.measurementLine}
+      measureOverlay={measurementReadouts.measureOverlay}
+      onDriveMeasureDistance={measurementReadouts.driveParallelFaceDistance}
       />
     </ViewportErrorBoundary>
   );
