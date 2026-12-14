@@ -1523,16 +1523,35 @@ export function StudioStageOverlays({
           <SkeletonFloatingDock editor={skel} />
         </Suspense>
       )}
-      {c.tnpReview.items.length > 0 && (
+      {c.tnpReview.open && c.tnpReview.items.length > 0 && (
         <Suspense fallback={null}>
           <TnpReviewPopover
             doc={doc}
             items={c.tnpReview.items}
             onHoverCandidate={c.tnpReview.hoverCandidate}
             onRebindCandidate={c.tnpReview.rebindCandidate}
+            onAcceptAutoHealed={c.tnpReview.acceptAutoHealed}
+            onRevertAutoHealed={c.tnpReview.revertAutoHealed}
+            onAcceptAllAutoHealed={c.tnpReview.acceptAllAutoHealed}
+            onOpenFeatureForRepick={nodeIndex => {
+              c.tnpReview.dismiss();
+              setEditNode(nodeIndex);
+            }}
             onDismiss={c.tnpReview.dismiss}
           />
         </Suspense>
+      )}
+      {!c.tnpReview.open && c.tnpReview.items.length > 0 && (
+        <Button
+          type="button"
+          size="xs"
+          variant="secondary"
+          data-tnp-reopen-pill="true"
+          className="pointer-events-auto absolute top-[calc(var(--chrome-top,166px)+10px)] right-[118px] z-30 h-7 gap-1.5 border border-primary/60 bg-[var(--studio-surface)]/95 px-2.5 text-[12px] font-medium text-[var(--studio-accent-text)] shadow-lg backdrop-blur-md hover:bg-primary/20"
+          onClick={c.tnpReview.reopen}
+        >
+          <span>TopoKey v2 ({c.tnpReview.items.length})</span>
+        </Button>
       )}
       {c.quickDraw.session && sketch && (
         <Suspense fallback={null}>

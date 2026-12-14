@@ -212,8 +212,11 @@ import { createCommandReferencePicking } from '../commandReferencePicking';
 import type { Active } from '../commandState';
 import type { StudioDirectInverseState } from '../directEditInverseBridge';
 import {
+  acceptAutoHealedItem,
   applyTnpCandidateRebind,
+  extractPendingAutoHealedItemsFromDoc,
   resolveTnpCandidateViewportHit,
+  revertAutoHealedItem,
   type TnpReviewQueueItem,
 } from '../tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
@@ -967,15 +970,73 @@ export function useStudioSessionController() {
   const [tnpReviewState, setTnpReviewState] = useState<{
     readonly items: readonly TnpReviewQueueItem[];
     readonly baseDoc: StudioDoc | null;
-  }>({ items: [], baseDoc: null });
+    readonly open: boolean;
+  }>({ items: [], baseDoc: null, open: false });
   const [tnpHoverSelection, setTnpHoverSelection] = useState<Selection | null>(null);
-  const setTnpReviewFromRematch = useCallback((items: readonly TnpReviewQueueItem[], candidateDoc: StudioDoc) => {
+  // Reconcile pending unaccepted `node.rematched` receipts in `doc` so auto-healed items remain
+  // inspectable/revertible across re-evaluations, Undo/Redo, and saved `.bcad` reopen (#199).
+  useEffect(() => {
+    const fromDoc = extractPendingAutoHealedItemsFromDoc(doc);
+    setTnpReviewState(prev => {
+      const needsItems = prev.items.filter(item => item.status !== 'auto-healed');
+      if (fromDoc.length === 0) {
+        if (prev.items.length === needsItems.length) return prev;
+        return {
+          items: needsItems,
+          baseDoc: needsItems.length ? prev.baseDoc : null,
+          open: needsItems.length > 0 ? prev.open : false,
+        };
+      }
+      const existingById = new Map(prev.items.map(item => [item.id, item]));
+      const mergedAuto = fromDoc.map(docItem => {
+        const cached = existingById.get(docItem.id);
+        return cached && cached.resolvedRef === docItem.resolvedRef ? cached : docItem;
+      });
+      const nextItems = [...needsItems, ...mergedAuto];
+      const same =
+        nextItems.length === prev.items.length
+        && nextItems.every((item, i) => item.id === prev.items[i]?.id && item.resolvedRef === prev.items[i]?.resolvedRef);
+      if (same) return prev;
+      return {
+        items: nextItems,
+        baseDoc: doc,
+        open: prev.open || (prev.items.length === 0 && mergedAuto.length > 0),
+      };
+    });
+  }, [doc]);
+  const setTnpReviewFromRematch = useCallback((
+    items: readonly TnpReviewQueueItem[],
+    candidateDoc: StudioDoc,
+    opts?: { readonly openPopover?: boolean },
+  ) => {
     setTnpHoverSelection(null);
-    setTnpReviewState({ items, baseDoc: candidateDoc });
+    setTnpReviewState({
+      items,
+      baseDoc: candidateDoc,
+      open: opts?.openPopover ?? items.length > 0,
+    });
+  }, []);
+  const reopenTnpReview = useCallback(() => {
+    setTnpHoverSelection(null);
+    setTnpReviewState(prev => {
+      if (prev.items.length > 0) {
+        return { ...prev, open: true };
+      }
+      const fromDoc = extractPendingAutoHealedItemsFromDoc(docNow.current);
+      if (fromDoc.length > 0) {
+        return { items: fromDoc, baseDoc: docNow.current, open: true };
+      }
+      return prev;
+    });
   }, []);
   const dismissTnpReview = useCallback(() => {
     setTnpHoverSelection(null);
-    setTnpReviewState({ items: [], baseDoc: null });
+    setTnpReviewState(prev => ({
+      // Keep unaccepted auto-healed items in memory so clicking the toast can reopen the popover (#199).
+      items: prev.items.filter(item => item.status === 'auto-healed'),
+      baseDoc: prev.items.some(item => item.status === 'auto-healed') ? prev.baseDoc : null,
+      open: false,
+    }));
   }, []);
   const hoverTnpCandidate = useCallback((item: TnpReviewQueueItem, candidateRef: string | null) => {
     if (!candidateRef) {
@@ -994,19 +1055,92 @@ export function useStudioSessionController() {
     );
   }, []);
   const rebindTnpCandidate = useCallback((item: TnpReviewQueueItem, candidateRef: string) => {
-    const sourceDoc = tnpReviewState.baseDoc ?? docNow.current;
+    const sourceDoc = item.status === 'auto-healed'
+      ? docNow.current
+      : (tnpReviewState.baseDoc ?? docNow.current);
     const rebound = applyTnpCandidateRebind(sourceDoc, item, candidateRef);
     setTnpHoverSelection(null);
     if (rebound === sourceDoc) return;
     if (!commit(rebound)) return;
     const remaining = tnpReviewState.items.filter(entry => entry.id !== item.id);
-    setTnpReviewState({ items: remaining, baseDoc: remaining.length ? rebound : null });
+    setTnpReviewState({
+      items: remaining,
+      baseDoc: remaining.length ? rebound : null,
+      open: remaining.length > 0,
+    });
     const locale = loadStudioLocale();
     const node = rebound.nodes[item.node];
     const featName = node ? featureLabel(node, item.node, rebound.nodes) : `Feature #${item.node + 1}`;
     setToast({
       title: studioT(locale, 'tnpReview.reboundToast', { feature: featName, ref: candidateRef }),
       hint: studioT(locale, 'tnpReview.reboundHint'),
+      detail: '',
+    });
+  }, [commit, setToast, tnpReviewState]);
+  const acceptTnpAutoHealed = useCallback((item: TnpReviewQueueItem) => {
+    const sourceDoc = docNow.current;
+    const accepted = acceptAutoHealedItem(sourceDoc, item);
+    setTnpHoverSelection(null);
+    if (accepted !== sourceDoc) {
+      commit(accepted);
+    }
+    const remaining = tnpReviewState.items.filter(entry => entry.id !== item.id);
+    setTnpReviewState({
+      items: remaining,
+      baseDoc: remaining.length ? accepted : null,
+      open: remaining.length > 0,
+    });
+    const locale = loadStudioLocale();
+    const node = accepted.nodes[item.node];
+    const featName = node ? featureLabel(node, item.node, accepted.nodes) : `Feature #${item.node + 1}`;
+    setToast({
+      title: studioT(locale, 'tnpReview.acceptedToast', { feature: featName, ref: item.resolvedRef ?? item.originalRef }),
+      hint: studioT(locale, 'tnpReview.reboundHint'),
+      detail: '',
+    });
+  }, [commit, setToast, tnpReviewState]);
+  const acceptAllTnpAutoHealed = useCallback(() => {
+    const autoItems = tnpReviewState.items.filter(entry => entry.status === 'auto-healed');
+    if (!autoItems.length) return;
+    let nextDoc = docNow.current;
+    for (const item of autoItems) {
+      nextDoc = acceptAutoHealedItem(nextDoc, item);
+    }
+    setTnpHoverSelection(null);
+    if (nextDoc !== docNow.current) {
+      commit(nextDoc);
+    }
+    const remaining = tnpReviewState.items.filter(entry => entry.status !== 'auto-healed');
+    setTnpReviewState({
+      items: remaining,
+      baseDoc: remaining.length ? nextDoc : null,
+      open: remaining.length > 0,
+    });
+    const locale = loadStudioLocale();
+    setToast({
+      title: studioT(locale, 'tnpReview.acceptedAllToast', { count: autoItems.length }),
+      hint: studioT(locale, 'tnpReview.reboundHint'),
+      detail: '',
+    });
+  }, [commit, setToast, tnpReviewState]);
+  const revertTnpAutoHealed = useCallback((item: TnpReviewQueueItem) => {
+    const sourceDoc = docNow.current;
+    const reverted = revertAutoHealedItem(sourceDoc, item);
+    setTnpHoverSelection(null);
+    if (reverted === sourceDoc) return;
+    if (!commit(reverted)) return;
+    const remaining = tnpReviewState.items.filter(entry => entry.id !== item.id);
+    setTnpReviewState({
+      items: remaining,
+      baseDoc: remaining.length ? reverted : null,
+      open: remaining.length > 0,
+    });
+    const locale = loadStudioLocale();
+    const node = reverted.nodes[item.node];
+    const featName = node ? featureLabel(node, item.node, reverted.nodes) : `Feature #${item.node + 1}`;
+    setToast({
+      title: studioT(locale, 'tnpReview.revertedToast', { feature: featName, ref: item.originalRef }),
+      hint: studioT(locale, 'tnpReview.revertedHint'),
       detail: '',
     });
   }, [commit, setToast, tnpReviewState]);
@@ -4582,9 +4716,14 @@ export function useStudioSessionController() {
     heldDraftFace, shellFaceEditor, shellFaceReplacement, finishEdgeEditor, edgeReplacement,
     tnpReview: {
       items: tnpReviewState.items,
+      open: tnpReviewState.open,
       setFromRematch: setTnpReviewFromRematch,
+      reopen: reopenTnpReview,
       hoverCandidate: hoverTnpCandidate,
       rebindCandidate: rebindTnpCandidate,
+      acceptAutoHealed: acceptTnpAutoHealed,
+      acceptAllAutoHealed: acceptAllTnpAutoHealed,
+      revertAutoHealed: revertTnpAutoHealed,
       dismiss: dismissTnpReview,
     },
     quickDraw: {

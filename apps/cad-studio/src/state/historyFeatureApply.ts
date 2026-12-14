@@ -32,6 +32,7 @@ import { applyInlineParameterBatch } from '@barocss/cad-model/engine';
 import { applyPromotedModelDimsToNodes } from '../viewport/modelSketchDimensions';
 import { isRectangleFinishResize, isRectangleFinishHeightResize, proveRectangleFinishResize } from './rectangleFinishResize';
 import { runTnpRematchCheck, type TnpReviewQueueItem } from '../app/tnpReviewQueue';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 type Apply = ComponentProps<typeof NodeEditor>['onApply'];
 interface Options {
@@ -40,7 +41,8 @@ interface Options {
     scope(): object; worker(): number; open(): object };
   worker: { engine: Pick<EngineClient, 'evaluate' | 'part'>; nextRevision(): number };
   changes: { onNotice?(notice: StudioNotice): void; canChangeDocument(): boolean; commit(next: StudioDoc): unknown;
-    onTnpReviewItems?(items: readonly TnpReviewQueueItem[], candidateDoc: StudioDoc): void;
+    onTnpReviewItems?(items: readonly TnpReviewQueueItem[], candidateDoc: StudioDoc, opts?: { readonly openPopover?: boolean }): void;
+    onOpenTnpReview?(): void;
     applyRoundedInsetEdit(nodes?: StudioDoc['nodes'], sourceWidth?: number): boolean | void;
     stageFeatureCandidate(candidate: NonNullable<ReturnType<typeof preparePatternNodeCandidate>>): void };
 }
@@ -381,16 +383,28 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
             const healedReply = await engine.evaluate(checked.doc, nextRevision());
             if (!current()) return;
             if (healedReply?.ok && commit(checked.doc) === true) {
+              if (checked.autoHealedItems.length > 0) {
+                changes.onTnpReviewItems?.(checked.autoHealedItems, checked.doc, { openPopover: true });
+              }
+              const locale = loadStudioLocale();
               changes.onNotice?.({
-                title: `TopoKey v2 auto-healed ${checked.autoHealedCount} downstream reference${checked.autoHealedCount === 1 ? '' : 's'}`,
-                hint: 'Upstream edit preserved downstream topology cleanly.',
+                title: studioT(locale, 'tnpReview.autoHealedToast', { count: checked.autoHealedCount }),
+                hint: studioT(locale, 'tnpReview.autoHealedHint'),
                 detail: '',
                 documentSource: { doc: owner.document() },
+                ...(checked.autoHealedItems.length > 0 && changes.onOpenTnpReview
+                  ? {
+                      action: {
+                        label: studioT(locale, 'tnpReview.reviewAutoHealedAction', { count: checked.autoHealedItems.length }),
+                        run: () => changes.onOpenTnpReview?.(),
+                      },
+                    }
+                  : {}),
               });
               return;
             }
-          } else if (checked.reviewItems.length > 0) {
-            changes.onTnpReviewItems?.(checked.reviewItems, checked.doc);
+          } else if (checked.allItems.length > 0) {
+            changes.onTnpReviewItems?.(checked.allItems, checked.doc, { openPopover: true });
           }
         } catch {
           // Fall through to standard feature failure notice.
