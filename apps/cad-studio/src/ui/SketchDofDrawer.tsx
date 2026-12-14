@@ -3,6 +3,7 @@ import { samePick, type SketchPick, type SketchState } from '@barocss/cad-model/
 import { Button } from '@/components/ui/button';
 import { inspectConstraint, type ConstraintInspection, type ConstraintInspectionStore } from '../sketch/constraintInspection';
 import type { SketchDofItem, SketchDofReport } from '../sketch/sketchDofReport';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 interface SketchDofDrawerProps {
@@ -20,9 +21,16 @@ const STATUS_BADGE_CLASS = Object.freeze({
 
 /** Expandable Sketch Diagnostics / DOF drawer with click-to-select & zoom on every under-constrained item. */
 export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: SketchDofDrawerProps) {
+  const t = useStudioT();
   const [open, setOpen] = useState(() => report.status === 'over-constrained');
-  const [activeItemId, setActiveItemId] = useState<string | null>(null);
+  const [activeSelection, setActiveSelection] = useState<{ sketch: SketchState; id: string } | null>(null);
   const picked = sketch.picked ?? [];
+  const activeItemId =
+    activeSelection &&
+    activeSelection.sketch === sketch &&
+    report.items.some(item => item.id === activeSelection.id)
+      ? activeSelection.id
+      : null;
 
   useLayoutEffect(() => () => {
     const current = inspection.get();
@@ -52,7 +60,7 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
   };
 
   const handleSelectItem = (item: SketchDofItem) => {
-    setActiveItemId(item.id);
+    setActiveSelection({ sketch, id: item.id });
     if (item.pick) {
       inspectConstraint(inspection, { owner: sketch, target: 'mobility', entity: item.pick, input: 'focus' });
     }
@@ -65,7 +73,7 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
       data-sketch-dof-report
       data-sketch-dof-status={report.status}
       data-sketch-dof-count={String(report.dof)}
-      aria-label="Sketch Diagnostics and Degrees of Freedom"
+      aria-label={t('sketch.dof.ariaRegion')}
     >
       <div className="flex min-w-0 items-center justify-between gap-1.5">
         <Button
@@ -83,17 +91,17 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
         >
           <span className="inline-flex min-w-0 items-center gap-1 truncate">
             <Icon name={open ? 'expand_more' : 'chevron_right'} small />
-            <span className="truncate">Sketch DOF</span>
+            <span className="truncate">{t('sketch.dof.title')}</span>
           </span>
           <span
             className={`inline-flex shrink-0 items-center rounded-full border px-1.5 py-0.5 text-[10px] font-semibold leading-none ${STATUS_BADGE_CLASS[report.status]}`}
             data-sketch-dof-status-pill
           >
             {report.status === 'under-constrained'
-              ? `${report.dof} DOF`
+              ? t('sketch.dof.badgeDof', { count: report.dof })
               : report.status === 'over-constrained'
-                ? `+${Math.max(1, report.redundantCount)} conflict`
-                : '0 DOF'}
+                ? t('sketch.dof.badgeConflict', { count: Math.max(1, report.redundantCount) })
+                : t('sketch.dof.badgeDof', { count: 0 })}
           </span>
         </Button>
       </div>
@@ -104,17 +112,17 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
 
           {report.status === 'fully-constrained' && report.items.length === 0 ? (
             <div className="rounded border border-emerald-500/25 bg-emerald-500/10 px-2 py-1.5 text-[11px] text-[var(--ok)]">
-              All sketch points and curves are fully defined (0 remaining DOF).
+              {t('sketch.dof.fullyDefinedBanner')}
             </div>
           ) : report.items.length > 0 ? (
             <div className="space-y-1">
               <div className="px-1 text-[10px] text-[var(--muted)]">
-                Click an item to select &amp; zoom in the sketch viewport:
+                {t('sketch.dof.clickToZoom')}
               </div>
               <div
                 className="max-h-40 space-y-1 overflow-y-auto pr-0.5"
                 role="list"
-                aria-label="Under-constrained and conflicting sketch items"
+                aria-label={t('sketch.dof.itemsAria')}
               >
                 {report.items.map(item => {
                   const selected = isSelected(item);
@@ -131,7 +139,7 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
                         data-sketch-dof-item={item.id}
                         data-sketch-dof-kind={item.kind}
                         aria-pressed={selected}
-                        title={item.bounds ? `Select ${item.label} and zoom viewport to it` : item.detail}
+                        title={item.bounds ? t('sketch.dof.itemZoomTitle', { label: item.label }) : item.detail}
                         onPointerEnter={() => highlightPick(item.pick, 'pointer')}
                         onPointerLeave={() => clearHighlight(item.pick, 'pointer')}
                         onFocus={() => highlightPick(item.pick, 'focus')}
@@ -159,7 +167,7 @@ export function SketchDofDrawer({ sketch, report, inspection, onFocusItem }: Ske
             </div>
           ) : (
             <div className="px-1 text-[11px] text-[var(--muted)]">
-              Add dimensions or geometric constraints to remove remaining DOF.
+              {t('sketch.dof.addConstraintsHint')}
             </div>
           )}
         </div>

@@ -1,7 +1,7 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { selectedFaceGeometry } from './selectedFaceGeometry';
 import { bodyTopologyLabel, nativeBoundaryLabel } from './bodyTopologyLabel';
-import { Children, memo, useId, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { Children, memo, useId, useState, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   assessDocumentPrintFacePlacement,
@@ -38,6 +38,12 @@ import { classifyBodyMass, summarizeGroupMass } from './massSummary';
 import { MassSummarySection, massSummaryBadge } from './MassSummarySection';
 import { quantityText } from './quantityText';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { FeatureHeroCard } from './FeatureHeroCard';
+import {
+  resolveContextPrimaryActions,
+  resolveSelectedFeatureHero,
+  type ContextPrimaryActionId,
+} from './featureHeroModel';
 interface SelectionInspectorProps {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[]; fresh: boolean; busy: boolean; massReady: boolean };
   selection: Selection;
@@ -46,6 +52,15 @@ interface SelectionInspectorProps {
   changes: { commit(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; edgesToCurves(): void; edgePipe?(): void; edgeSweep?(): void; editEdgeSourceSketch?(): void; vertexStart3DSketch?(): void; vertexHole?(): void; vertex3DLine?(): void; vertex3DPipe?(): void; vertexThreePointPlaneSketch?(): void; onStartSketch?(): void; loadBendTable(body: BodyResult, file?: File): Promise<void>; setFlatView(key: string): void; setCutListView(open: boolean): void; separate(body: BodyResult): void; printFace?: { apply(body: BodyResult, faceIndex: number): void; reset(body: BodyResult): void }; fitBounds?(bounds?: BodyResult['mesh']['bounds']): void; vertexExtrude?: { disabled: boolean; open: MouseEventHandler<HTMLButtonElement> }; matchBoxDimensions?: { width?: () => void; depth?: () => void; height?: () => void }; deleteSelection?(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void };
   /** 3MF / print placement grouping mode; defaults to component group when omitted. */
   printObjectsMode?: 'body' | 'component';
+  /** Direct <-> Parametric 1-Click Feature Hero Card & Context-Exact Primary Actions (UX Overhaul #4). */
+  heroProps?: {
+    readonly editNode: number | null;
+    readonly hasOpenPathSweepCard?: boolean;
+    readonly onOpenFeature?: (nodeIndex: number) => void;
+    readonly onEditSketch?: (sketchIndex: number) => void;
+    readonly onTriggerAction?: (actionId: ContextPrimaryActionId) => void;
+    readonly onNotify?: (notice: { title: string; hint?: string }) => void;
+  };
   children: ReactNode;
 }
 interface PrintFaceUiStatus {
@@ -126,9 +141,11 @@ function describePrintFaceStatus(
 }
 
 /** Properties of the accepted selection; document adoption and feature editing stay in App. */
-export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, children }: SelectionInspectorProps) {
+export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, heroProps, children }: SelectionInspectorProps) {
   const t = useStudioT();
   const faceScopeId = useId();
+  const [facePrintOpen, setFacePrintOpen] = useState(false);
+  const [bodyAppearanceOpen, setBodyAppearanceOpen] = useState(false);
   const hasActiveChild = Children.toArray(children).some(Boolean);
   const { doc, evaluated, bodies, fresh, busy, massReady } = model;
   const printPending = !fresh || busy;
@@ -160,7 +177,32 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
   const partBadge = !sel1 && !selBodies.length && bodies.length > 0
     ? massSummaryBadge(partMass, { fresh, busy })
     : null;
+  const featureHero = fresh && heroProps
+    ? resolveSelectedFeatureHero({
+        doc,
+        bodies,
+        selection,
+        editNode: heroProps.editNode,
+        hasOpenPathSweepCard: heroProps.hasOpenPathSweepCard,
+      })
+    : null;
+  const contextPrimaryActions = fresh && heroProps?.onTriggerAction
+    ? resolveContextPrimaryActions(selection, bodies)
+    : [];
   return <aside className="card props" aria-label="Selection">
+        {(featureHero || contextPrimaryActions.length > 0) && heroProps && (
+          <FeatureHeroCard
+            doc={doc}
+            hero={featureHero}
+            actions={contextPrimaryActions}
+            disabled={!fresh || busy}
+            onCommitDoc={commit}
+            onOpenFeature={heroProps.onOpenFeature}
+            onEditSketch={heroProps.onEditSketch}
+            onTriggerAction={heroProps.onTriggerAction}
+            onNotify={heroProps.onNotify}
+          />
+        )}
         {selection.vertices?.length ? (<>
           <div className="card-title">SELECTION · {selection.vertices.length === 1 ? t('inspector.vertex.point') : t('inspector.vertex.points', { count: selection.vertices.length })}</div>
           {selection.vertices.map((v, k) => <div key={k} className="kv">{selection.vertices!.length > 1 ? `Point ${k + 1}` : 'X Y Z'} <b>{v.at.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b></div>)}
@@ -195,7 +237,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           )}
           {scanCloudBody && !selBodies.length && <PointCloudInspector doc={doc} body={scanCloudBody} commit={commit} onFit={fitBounds} />}
         </>) : sel1?.kind === 'face' && sel1.face ? (<>
-          <div className="card-title">SELECTION · {edges ? `${faces} FACE${faces === 1 ? '' : 'S'}, ${edges} EDGE${edges === 1 ? '' : 'S'}` : `${faces} FACE${faces === 1 ? '' : 'S'}`}</div>
+          <div className="card-title">{edges ? `SELECTION · ${faces} FACE${faces === 1 ? '' : 'S'}, ${edges} EDGE${edges === 1 ? '' : 'S'}` : faces === 1 ? t('inspector.face.titleOne') : t('inspector.face.titleMany', { count: faces })}</div>
           {(() => {
             const rawFace = sel1.face.nativePlaneName ?? sel1.face.name;
             const friendlyFace = humanizeFaceName(rawFace, doc);
@@ -207,17 +249,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               </div>
             );
           })()}
-          <div className="kv">Type <b>{faceGeometry?.label}</b></div>
-          {faceGeometry?.normal && <div className="kv">Normal <b>{faceGeometry.normal.map(v => String(Math.round(v * 1000) / 1000)).join(', ')}</b></div>}
+          <div className="kv">{t('inspector.face.type')} <b>{faceGeometry?.label}</b></div>
+          {faceGeometry?.normal && <div className="kv">{t('inspector.face.normal')} <b>{faceGeometry.normal.map(v => String(Math.round(v * 1000) / 1000)).join(', ')}</b></div>}
           {(() => {
             const faceMeasured = measureItem(sel1.body.mesh, { body: selection.faces[0].body, face: selection.faces[0].face });
             const faceArea = faceMeasured.area ?? sel1.face.area;
-            return <div className="kv" aria-label="Face area" title={faceMeasured.areaBasis === 'display mesh' ? 'Curved display mesh triangle sum' : faceMeasured.areaBasis === 'native' ? 'Exact native B-rep surface area' : undefined}>Area <b>{quantityText(faceArea, fmt(Math.round(faceArea * 100) / 100))} mm²{faceMeasured.areaBasis === 'display mesh' ? ' (mesh)' : ''}</b></div>;
+            return <div className="kv" aria-label="Face area" title={faceMeasured.areaBasis === 'display mesh' ? 'Curved display mesh triangle sum' : faceMeasured.areaBasis === 'native' ? 'Exact native B-rep surface area' : undefined}>{t('inspector.face.area')} <b>{quantityText(faceArea, fmt(Math.round(faceArea * 100) / 100))} mm²{faceMeasured.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>;
           })()}
-          {sel1.face.radius !== undefined && <div className="kv">Radius <b>{fmt(Math.round(sel1.face.radius * 1000) / 1000)} mm</b></div>}
+          {sel1.face.radius !== undefined && <div className="kv">{t('inspector.face.radius')} <b>{fmt(Math.round(sel1.face.radius * 1000) / 1000)} mm</b></div>}
           {(() => { const b = bodies[selection.faces[0]?.body], name = sel1.face.name, faces = b ? lookOf(doc, b).faces ?? {} : {}, cur = faces[name];
             const set = (c?: string) => { if (!b) return; const next = { ...faces }; if (c) next[name] = c; else delete next[name]; commit(withLook(doc, b, { faces: Object.keys(next).length ? next : undefined })); };
-            return b ? <div className="kv">Face colour <span className="swatches" role="group" aria-label="Face colour" aria-describedby={faceScopeId}>
+            return b ? <div className="kv">{t('inspector.face.colour')} <span className="swatches" role="group" aria-label="Face colour" aria-describedby={faceScopeId}>
               <button className={'swatch none' + (cur ? '' : ' on')} aria-label="No face colour" aria-describedby={faceScopeId} data-tip="The body's colour" onClick={() => set()} />
               {BODY_COLOURS.map(c => <button key={c} className={'swatch' + (cur === c ? ' on' : '')} style={{ background: c }} aria-label={'Face colour ' + c} aria-describedby={faceScopeId} onClick={() => set(c)} />)}
             </span></div> : null; })()}
@@ -226,50 +268,68 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const activePf = bodyPrintFace(doc, sel1.body);
             const isCurrent = activePf?.face === sel1.face.name;
             const pfStatus = isCurrent ? describePrintFaceStatus(printFacePlacement, sel1.body.key, sel1.face.name, printPending) : null;
+            const showPrintFace = facePrintOpen || isCurrent;
             return (
-              <>
-                <div className="kv">
-                  <span>Print Face {pfStatus && <b className={pfStatus.seated ? 'accent' : 'warn'}>{pfStatus.badgeText}</b>}</span>
-                  <span style={{ display: 'inline-flex', gap: 4 }}>
-                    <Button
-                      type="button"
-                      variant="outline" size="xs"
-                      aria-label="Set face as Print Face"
-                      disabled={!planar || !fresh || busy}
-                      data-tip="Print Face (Ctrl+B)"
-                      data-tip-desc={planar ? 'Orient this planar face flat onto Z=0 print bed' : 'Requires a planar face'}
-                      onClick={() => changes.printFace!.apply(sel1.body!, selection.faces[0].face)}
-                    >
-                      {pfStatus ? pfStatus.buttonText : 'Set Z=0 (Ctrl+B)'}
-                    </Button>
-                    {activePf && (
+              <div className="mt-1.5 rounded-md border border-border/60 bg-background/40" data-face-print-disclosure="true">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="h-7 w-full justify-between px-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+                  aria-expanded={showPrintFace}
+                  data-face-print-disclosure-toggle="true"
+                  onClick={() => setFacePrintOpen(v => !v)}
+                >
+                  <span className="inline-flex items-center gap-1">
+                    <Icon name={showPrintFace ? 'expand_more' : 'chevron_right'} small />
+                    <span>{t('inspector.face.printFace')}</span>
+                  </span>
+                  {pfStatus && <b className={pfStatus.seated ? 'text-[var(--studio-accent-text)]' : 'warn'}>{pfStatus.badgeText}</b>}
+                </Button>
+                <div className="px-2 pb-2" hidden={!showPrintFace}>
+                  <div className="kv">
+                    <span>{t('inspector.face.printFace')}</span>
+                    <span style={{ display: 'inline-flex', gap: 4 }}>
                       <Button
                         type="button"
                         variant="outline" size="xs"
-                        aria-label="Reset body Print Face"
-                        disabled={!fresh || busy}
-                        onClick={() => changes.printFace!.reset(sel1.body!)}
+                        aria-label="Set face as Print Face"
+                        disabled={!planar || !fresh || busy}
+                        data-tip="Print Face (Ctrl+B)"
+                        data-tip-desc={planar ? 'Orient this planar face flat onto Z=0 print bed' : 'Requires a planar face'}
+                        onClick={() => changes.printFace!.apply(sel1.body!, selection.faces[0].face)}
                       >
-                        Reset
+                        {pfStatus ? pfStatus.buttonText : 'Set Z=0 (Ctrl+B)'}
                       </Button>
-                    )}
-                  </span>
+                      {activePf && (
+                        <Button
+                          type="button"
+                          variant="outline" size="xs"
+                          aria-label="Reset body Print Face"
+                          disabled={!fresh || busy}
+                          onClick={() => changes.printFace!.reset(sel1.body!)}
+                        >
+                          Reset
+                        </Button>
+                      )}
+                    </span>
+                  </div>
+                  {pfStatus?.warningDetail && (
+                    <div className="hint warn" role="alert" aria-label="Print Face Placement Warning">{pfStatus.warningDetail}</div>
+                  )}
                 </div>
-                {pfStatus?.warningDetail && (
-                  <div className="hint warn" role="alert" aria-label="Print Face Placement Warning">{pfStatus.warningDetail}</div>
-                )}
-              </>
+              </div>
             );
           })()}
         </>) : sel1?.kind === 'edge' && sel1.edge ? (<>
-          <div className="card-title">SELECTION · EDGE</div>
+          <div className="card-title">{t('inspector.edge.title')}</div>
           {(() => { const it = measureItem(sel1.body.mesh, { body: selection.edges[0].body, edge: selection.edges[0].edge }); return <>
-            <div className="kv">Type <b>{it.label}</b></div>
+            <div className="kv">{t('inspector.face.type')} <b>{it.label}</b></div>
             {it.label === 'Arc' && <div className="hint">Selected arc segment · values describe this edge, not the whole source curve.</div>}
-            {it.length !== undefined && <div className="kv" aria-label="Edge length" title={it.lengthBasis === 'display mesh' ? 'Display polyline chord sum' : it.lengthBasis === 'native' ? 'Exact native B-rep curve length' : undefined}>Length <b>{quantityText(it.length, fmt(Math.round(it.length * 100) / 100))} mm{it.lengthBasis === 'display mesh' ? ' (mesh)' : ''}</b></div>}
-            {it.radius !== undefined && <div className="kv">Radius <b>{quantityText(it.radius, fmt(Math.round(it.radius * 1000) / 1000))} mm</b></div>}
+            {it.length !== undefined && <div className="kv" aria-label="Edge length" title={it.lengthBasis === 'display mesh' ? 'Display polyline chord sum' : it.lengthBasis === 'native' ? 'Exact native B-rep curve length' : undefined}>{t('inspector.edge.length')} <b>{quantityText(it.length, fmt(Math.round(it.length * 100) / 100))} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>}
+            {it.radius !== undefined && <div className="kv">{t('inspector.face.radius')} <b>{quantityText(it.radius, fmt(Math.round(it.radius * 1000) / 1000))} mm</b></div>}
           </>; })()}
-          {sel1.edge.axis && <div className="kv">Direction <b>{sel1.edge.axis.toUpperCase()}</b></div>}
+          {sel1.edge.axis && <div className="kv">{t('inspector.edge.direction')} <b>{sel1.edge.axis.toUpperCase()}</b></div>}
           <div className="kv">
             <span className="cad-scope-row" style={{ flexWrap: 'wrap', gap: 6 }}>
               {changes.edgePipe && (
@@ -307,7 +367,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
         </>}
         {selBodies.length > 0 && fresh && <>
           <div className="card-title" style={{ marginTop: sel1 ? 10 : 0 }}>
-            <span>BODY{selBodies.length > 1 ? ` · ${selBodies.length} selected` : ''}</span>
+            <span>{selBodies.length > 1 ? t('inspector.body.selectedCount', { count: selBodies.length }) : t('inspector.body.title')}</span>
             {selBadge && <span className={`mass-badge ${selBadge.tone}`}>{selBadge.label}</span>}
           </div>
           {selMass && (() => {
@@ -384,7 +444,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 {/* Identity & Quick Visibility */}
                 <div className="insp-group">
                   <div className="insp-row-head">
-                    <span className="insp-label">Name</span>
+                    <span className="insp-label">{t('inspector.body.name')}</span>
                     <span className="insp-pill" aria-label="Body topology">{bodyTopologyLabel(b)}</span>
                   </div>
                   <Input
@@ -402,7 +462,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         aria-label="Visible"
                         onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }}
                       />
-                      <span>Visible</span>
+                      <span>{t('inspector.body.visible')}</span>
                     </label>
                     <label className={'insp-toggle-pill' + (look.ghost ? ' on' : '')} title="Translucent pass-through; stays in mass, BOM and mates">
                       <Checkbox
@@ -410,7 +470,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         checked={!!look.ghost}
                         onChange={e => commit(withLook(doc, b, { ghost: e.target.checked }))}
                       />
-                      <span>Ghost</span>
+                      <span>{t('inspector.body.ghost')}</span>
                     </label>
                     <Button
                       type="button"
@@ -423,7 +483,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       onClick={() => commit(withBodyLocked(doc, b, !locked))}
                     >
                       <Icon name={locked ? 'lock' : 'lock_open'} small />
-                      {locked ? 'Locked' : 'Lock'}
+                      {locked ? t('inspector.body.locked') : t('inspector.body.lock')}
                     </Button>
                     <label className={'insp-toggle-pill' + (showBox ? ' on' : '')} title="Show enclosing bounding box">
                       <Checkbox
@@ -431,44 +491,60 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         checked={showBox}
                         onChange={e => setShowBox(e.target.checked)}
                       />
-                      <span>Box</span>
+                      <span>{t('inspector.box')}</span>
                     </label>
                   </div>
                 </div>
 
-                {/* Appearance */}
-                <div className="insp-group">
-                  <span className="insp-group-title">Appearance</span>
-                  <div className="insp-swatch-row">
-                    <span className="insp-label">Colour</span>
-                    <span className="swatches" role="group" aria-label="Colour">
-                      <button className={'swatch none' + (look.color ? '' : ' on')} aria-label="No colour" data-tip="Default grey" onClick={() => commit(withLook(doc, b, { color: undefined }))} />
-                      {BODY_COLOURS.map(c => <button key={c} className={'swatch' + (look.color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => commit(withLook(doc, b, { color: c }))} />)}
-                      <label className="swatch pick" data-tip="Any colour" style={look.color && !(BODY_COLOURS as readonly string[]).includes(look.color) ? { background: look.color } : undefined}>
-                        <input type="color" aria-label="Any colour" value={look.color ?? '#bcc0c7'} onChange={e => commit(withLook(doc, b, { color: e.target.value }))} />
-                      </label>
+                {/* Appearance (Collapsed by default for calm progressive disclosure — UX Overhaul #4) */}
+                <div className="insp-group" data-body-appearance-disclosure="true">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="h-6 w-full justify-between px-0 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                    aria-expanded={bodyAppearanceOpen}
+                    data-body-appearance-toggle="true"
+                    onClick={() => setBodyAppearanceOpen(v => !v)}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      <Icon name={bodyAppearanceOpen ? 'expand_more' : 'chevron_right'} small />
+                      <span>{t('inspector.body.appearance')}</span>
                     </span>
+                    <span className="font-mono text-[11px] font-normal text-muted-foreground">{opacityPct}%</span>
+                  </Button>
+                  <div className="space-y-1.5 pt-1" hidden={!bodyAppearanceOpen}>
+                    <div className="insp-swatch-row">
+                      <span className="insp-label">{t('inspector.body.colour')}</span>
+                      <span className="swatches" role="group" aria-label="Colour">
+                        <button className={'swatch none' + (look.color ? '' : ' on')} aria-label="No colour" data-tip="Default grey" onClick={() => commit(withLook(doc, b, { color: undefined }))} />
+                        {BODY_COLOURS.map(c => <button key={c} className={'swatch' + (look.color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => commit(withLook(doc, b, { color: c }))} />)}
+                        <label className="swatch pick" data-tip="Any colour" style={look.color && !(BODY_COLOURS as readonly string[]).includes(look.color) ? { background: look.color } : undefined}>
+                          <input type="color" aria-label="Any colour" value={look.color ?? '#bcc0c7'} onChange={e => commit(withLook(doc, b, { color: e.target.value }))} />
+                        </label>
+                      </span>
+                    </div>
+                    <label className="insp-slider-row">
+                      <span className="insp-label">{t('inspector.body.opacity')}</span>
+                      <span className="kv-opacity">
+                        <Slider
+                          aria-label="Body opacity"
+                          min={10}
+                          max={100}
+                          step={1}
+                          value={opacityPct}
+                          onChange={e => { const pct = Number(e.target.value); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }}
+                        />
+                        <span className="mono">{opacityPct}%</span>
+                      </span>
+                    </label>
                   </div>
-                  <label className="insp-slider-row">
-                    <span className="insp-label">Opacity</span>
-                    <span className="kv-opacity">
-                      <Slider
-                        aria-label="Body opacity"
-                        min={10}
-                        max={100}
-                        step={1}
-                        value={opacityPct}
-                        onChange={e => { const pct = Number(e.target.value); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }}
-                      />
-                      <span className="mono">{opacityPct}%</span>
-                    </span>
-                  </label>
                 </div>
 
                 {/* Material & Physical Properties */}
                 <div className="insp-group">
                   <div className="insp-row-head">
-                    <span className="insp-group-title">Material &amp; Mass</span>
+                    <span className="insp-group-title">{t('inspector.body.materialAndMass')}</span>
                     <span
                       className="insp-density-tag"
                       aria-label="Material density"
@@ -498,23 +574,23 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
 
                   <div className="insp-metrics">
                     <div className="insp-metric" aria-label="Body mass status">
-                      <span className="insp-metric-label">Mass</span>
+                      <span className="insp-metric-label">{t('inspector.mass')}</span>
                       <b className="insp-metric-val" aria-label={massState.status === 'pending' ? 'Mass pending' : undefined}>{massVal}</b>
                     </div>
                     <div className="insp-metric">
-                      <span className="insp-metric-label">Volume</span>
+                      <span className="insp-metric-label">{t('inspector.volume')}</span>
                       <b className="insp-metric-val" aria-label={b.volume === null && b.massRef !== undefined ? 'Mass pending' : undefined}>{volVal}</b>
                     </div>
                     <div className="insp-metric" title={b.areaBasis === 'display mesh' ? 'From the display mesh: the kernel could not integrate this body' : 'Over the exact surfaces'}>
-                      <span className="insp-metric-label">Surface</span>
+                      <span className="insp-metric-label">{t('inspector.body.surface')}</span>
                       <b className="insp-metric-val">{quantityText(area, fmt(Math.round(area)))} mm²</b>
                     </div>
                     <div className="insp-metric insp-metric-wide">
-                      <span className="insp-metric-label">COM (mm)</span>
+                      <span className="insp-metric-label">{t('inspector.comMm')}</span>
                       <b className="insp-metric-val">{comVal}</b>
                     </div>
                     <div className="insp-metric insp-metric-wide" title={bb.basis === 'native' ? 'Exact native B-rep enclosing bounds (mm)' : 'Display mesh bounding box (mm)'}>
-                      <span className="insp-metric-label">Bounds</span>
+                      <span className="insp-metric-label">{t('inspector.bounds')}</span>
                       <b className="insp-metric-val">{boundsStr}</b>
                     </div>
                   </div>
@@ -559,7 +635,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     const Isi = inertiaGmm2ToKgM2(I);
                     return (
                       <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-                        <summary>Inertia details</summary>
+                        <summary>{t('inspector.body.inertiaDetails')}</summary>
                         <div className="insp-accordion-body">
                           {b.massMethod && <div className="kv" aria-label="Mass method">Mass method <b>{b.massMethod}</b></div>}
                           {idProv.material.densityKgPerM3 !== null && <div className="kv muted" aria-label="Density SI">Density SI <b>{idProv.material.densityKgPerM3} kg/m³</b></div>}
@@ -581,7 +657,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </details>
                   )}
                   <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-                    <summary>Diagnostics</summary>
+                    <summary>{t('inspector.body.diagnostics')}</summary>
                     <div className="insp-accordion-body">
                       <div className="kv" aria-label="Body identity" title={`Body key ${idProv.bodyKey}, feature ref ${idProv.featureRef}, look key ${idProv.lookKey}`}>Identity <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
                       <div className="kv" aria-label="Body units" title={`Applied system: ${idProv.units.appliedSystem}; source unit: ${idProv.units.sourceUnit}`}>Units <b>{idProv.units.summary}</b></div>

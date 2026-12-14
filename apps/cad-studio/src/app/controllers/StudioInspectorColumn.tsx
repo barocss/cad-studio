@@ -20,6 +20,7 @@ import { NamedSectionViews } from '../../ui/NamedSectionViews';
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectedInstancesPanel } from '../../ui/SelectedInstancesPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
+import type { ContextPrimaryActionId } from '../../ui/featureHeroModel';
 import { OpenPathSweepCard } from '../../ui/OpenPathSweepCard';
 import {
   findDependentOpenPathSweeps,
@@ -831,74 +832,91 @@ export function StudioInspectorColumn({
             />
           )}
           {(() => {
-            const target = resolveSelectedOpenPathSweepTarget({ doc, bodies, editNode, selection });
-            if (target?.kind === 'live-edit') {
-              const { sweepIndex, meta } = target;
-              const closedOpts = listClosedProfileSketchOptions(doc, meta.pathSketch ?? undefined).filter(
-                opt => opt.index < sweepIndex && opt.index !== meta.sectionSketch,
-              );
-              return (
-                <div className="px-2.5 pt-2">
-                  <OpenPathSweepCard
-                    key={`live-sweep-${sweepIndex}`}
-                    mode="live-edit"
-                    initialMeta={meta}
-                    isPathClosed={isSweepPathClosed(doc, meta)}
-                    closedProfileOptions={closedOpts}
-                    onUpdateSection={patch => { c.editOpenPathSweepSection(sweepIndex, patch); }}
-                    onEditPathSketch={() => {
+            const openPathSweepTarget = resolveSelectedOpenPathSweepTarget({ doc, bodies, editNode, selection });
+            const handleHeroContextAction = (actionId: ContextPrimaryActionId) => {
+              if (actionId === 'edge-pipe') {
+                c.createSweepFromSelectedEdges({ profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+                return;
+              }
+              const commandId = actionId === 'subtract' ? 'difference' : actionId;
+              const cmd = commands.find(item => item.id === commandId);
+              if (cmd) start(cmd);
+            };
+            return (
+              <>
+                {openPathSweepTarget?.kind === 'live-edit' && (() => {
+                  const { sweepIndex, meta } = openPathSweepTarget;
+                  const closedOpts = listClosedProfileSketchOptions(doc, meta.pathSketch ?? undefined).filter(
+                    opt => opt.index < sweepIndex && opt.index !== meta.sectionSketch,
+                  );
+                  return (
+                    <div className="px-2.5 pt-2">
+                      <OpenPathSweepCard
+                        key={`live-sweep-${sweepIndex}`}
+                        mode="live-edit"
+                        initialMeta={meta}
+                        isPathClosed={isSweepPathClosed(doc, meta)}
+                        closedProfileOptions={closedOpts}
+                        onUpdateSection={patch => { c.editOpenPathSweepSection(sweepIndex, patch); }}
+                        onEditPathSketch={() => {
+                          setToast(null);
+                          c.openEmbeddedSweepPathEditor(sweepIndex);
+                        }}
+                        onEditSectionSketch={() => {
+                          setToast(null);
+                          sketchSession.sketchActions.editSketch(meta.sectionSketch, doc, { enterPathEdit: false });
+                        }}
+                        onDetachPath={
+                          meta.pathSketch !== null
+                            ? () => {
+                                setToast(null);
+                                c.detachOpenPathSweep(sweepIndex);
+                              }
+                            : undefined
+                        }
+                        onLiftTo3DPath={
+                          meta.pathSkeleton === null || meta.pathSkeleton === undefined
+                            ? () => {
+                                setToast(null);
+                                c.liftSweepPathTo3D(sweepIndex);
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  );
+                })()}
+                {openPathSweepTarget?.kind === 'sketch-node' && (
+                  <div className="px-2.5 pt-2">
+                    <OpenPathSweepCard
+                      key={`open-sketch-${openPathSweepTarget.sketchIndex}`}
+                      mode="sketch-node"
+                      closedProfileOptions={listClosedProfileSketchOptions(doc, openPathSweepTarget.sketchIndex)}
+                      onCreateSweep={opts => { c.createOpenPathSweepFromDocSketch(openPathSweepTarget.sketchIndex, opts); }}
+                      onEditPathSketch={() =>
+                        sketchSession.sketchActions.editSketch(openPathSweepTarget.sketchIndex, doc, { enterPathEdit: true })
+                      }
+                    />
+                  </div>
+                )}
+                <SelectionInspector
+                  model={{ doc, evaluated, bodies, fresh, busy, massReady }}
+                  selection={selection}
+                  materialSettings={{ material, setMaterial }}
+                  display={{ showBox, setShowBox, inertiaAt, setInertiaAt }}
+                  printObjectsMode={modelExports.threeMfObjectsMode}
+                  heroProps={{
+                    editNode,
+                    hasOpenPathSweepCard: Boolean(openPathSweepTarget),
+                    onOpenFeature: idx => { setEditNode(idx); },
+                    onEditSketch: skIdx => {
                       setToast(null);
-                      c.openEmbeddedSweepPathEditor(sweepIndex);
-                    }}
-                    onEditSectionSketch={() => {
-                      setToast(null);
-                      sketchSession.sketchActions.editSketch(meta.sectionSketch, doc, { enterPathEdit: false });
-                    }}
-                    onDetachPath={
-                      meta.pathSketch !== null
-                        ? () => {
-                            setToast(null);
-                            c.detachOpenPathSweep(sweepIndex);
-                          }
-                        : undefined
-                    }
-                    onLiftTo3DPath={
-                      meta.pathSkeleton === null || meta.pathSkeleton === undefined
-                        ? () => {
-                            setToast(null);
-                            c.liftSweepPathTo3D(sweepIndex);
-                          }
-                        : undefined
-                    }
-                  />
-                </div>
-              );
-            }
-            if (target?.kind === 'sketch-node') {
-              const { sketchIndex } = target;
-              return (
-                <div className="px-2.5 pt-2">
-                  <OpenPathSweepCard
-                    key={`open-sketch-${sketchIndex}`}
-                    mode="sketch-node"
-                    closedProfileOptions={listClosedProfileSketchOptions(doc, sketchIndex)}
-                    onCreateSweep={opts => { c.createOpenPathSweepFromDocSketch(sketchIndex, opts); }}
-                    onEditPathSketch={() =>
-                      sketchSession.sketchActions.editSketch(sketchIndex, doc, { enterPathEdit: true })
-                    }
-                  />
-                </div>
-              );
-            }
-            return null;
-          })()}
-          <SelectionInspector
-            model={{ doc, evaluated, bodies, fresh, busy, massReady }}
-            selection={selection}
-            materialSettings={{ material, setMaterial }}
-            display={{ showBox, setShowBox, inertiaAt, setInertiaAt }}
-            printObjectsMode={modelExports.threeMfObjectsMode}
-            changes={{
+                      sketchSession.sketchActions.editSketch(skIdx, doc, { enterPathEdit: false });
+                    },
+                    onTriggerAction: handleHeroContextAction,
+                    onNotify: notice => { setToast({ title: notice.title, detail: '', hint: notice.hint ?? '' }); },
+                  }}
+                  changes={{
               commit,
               setSelection,
               edgesToCurves: sketchSession.sketchActions.edgesToCurves,
@@ -1193,7 +1211,10 @@ export function StudioInspectorColumn({
                 }}
               />
             )}
-          </SelectionInspector>
+                </SelectionInspector>
+              </>
+            );
+          })()}
           {showSecondaryTools && measurementReadouts.pinnedPanel}
           {showSecondaryTools && <NamedSectionViews sectionViews={sectionViews} />}
           </>

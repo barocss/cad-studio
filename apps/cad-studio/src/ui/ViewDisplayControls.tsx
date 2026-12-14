@@ -345,7 +345,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
               }`}
               onClick={() => setDisplayTab('viewport')}
             >
-              Viewport
+              {t('viewport.display.tabViewport')}
             </Button>
             <Button
               type="button"
@@ -360,10 +360,10 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
               }`}
               onClick={() => setDisplayTab('preferences')}
             >
-              Preferences
+              {t('viewport.display.tabPreferences')}
             </Button>
           </div>
-          <div className="display-popover-body" role="tabpanel" aria-label={displayTab === 'viewport' ? 'Viewport display' : 'Display preferences'}>
+          <div className="display-popover-body" role="tabpanel" aria-label={displayTab === 'viewport' ? t('viewport.display.ariaViewport') : t('viewport.display.ariaPreferences')}>
             {displayTab === 'viewport' ? (
               <>
                 {canAutoClearOverlay && (
@@ -388,16 +388,16 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                 )}
                 <div className="display-section">
                   <div className="display-section-head">
-                    <span className="display-section-title">Shading Style</span>
-                    <label className="cad-display-control cad-display-control-compact"><span className="sr">CAD display mode</span>
-                      <NativeSelect aria-label="CAD display mode" aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
+                    <span className="display-section-title">{t('viewport.display.shadingStyle')}</span>
+                    <label className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.cadModeAria')}</span>
+                      <NativeSelect aria-label={t('viewport.display.cadModeAria')} aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
                         data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason || canAutoClearOverlay}
                         onChange={event => selectDisplayMode(event.target.value as DisplayMode)}>
                         {CAD_DISPLAY_MODES.map(mode => <option key={mode.value} value={mode.value}>{mode.label}</option>)}
                       </NativeSelect>
                     </label>
                   </div>
-                  <div className="display-shading-grid" role="group" aria-label="Shading styles">
+                  <div className="display-shading-grid" role="group" aria-label={t('viewport.display.shadingStylesAria')}>
                     {SHADING_STYLE_TILES.map(tile => {
                       const active = effectiveDisplayMode === tile.value;
                       return (
@@ -419,10 +419,10 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                 </div>
                 <div className="display-section">
                   <div className="display-section-head">
-                    <span className="display-section-title">MatCap Studio</span>
+                    <span className="display-section-title">{t('viewport.display.matcapStudio')}</span>
                     <span className="display-section-badge">WebGPU</span>
                   </div>
-                  <div className="display-matcap-grid" role="group" aria-label="MatCap shading presets">
+                  <div className="display-matcap-grid" role="group" aria-label={t('viewport.display.matcapAria')}>
                     {MATCAP_SWATCHES.map(swatch => {
                       const active = effectiveDisplayMode === swatch.value;
                       return (
@@ -442,30 +442,30 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                     })}
                   </div>
                   {/* (Why a mode cannot apply, said where the mode is chosen: never over the panels.) */}
-                  {displayModeNotice && !canAutoClearOverlay && <span id="cad-display-mode-status" className="cad-display-status" role="status">{displayModeNotice} Shaded with edges is active.</span>}
+                  {displayModeNotice && !canAutoClearOverlay && <span id="cad-display-mode-status" className="cad-display-status" role="status">{t('viewport.display.fallbackActive', { reason: displayModeNotice })}</span>}
                 </div>
                 <div className="display-section display-section-divider">
                   <div className="display-section-head">
-                    <span className="display-section-title">Isolation &amp; Visibility</span>
+                    <span className="display-section-title">{t('viewport.display.isolationTitle')}</span>
                     {setIsolationContextMode && (
-                      <label className="cad-display-control cad-display-control-compact"><span className="sr">Isolate context</span>
-                        <NativeSelect aria-label="Isolate context" title="Context display while isolating" value={isolationContextMode} disabled={!!displayScopeReason}
+                      <label className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.isolateContextAria')}</span>
+                        <NativeSelect aria-label={t('viewport.display.isolateContextAria')} title="Context display while isolating" value={isolationContextMode} disabled={!!displayScopeReason}
                           onChange={event => setIsolationContextMode(event.target.value as 'hide' | 'ghost' | 'wireframe')}>
-                          <option value="ghost">Context: Ghost</option>
-                          <option value="wireframe">Context: Wireframe</option>
-                          <option value="hide">Context: Hide</option>
+                          <option value="ghost">{t('viewport.display.contextGhost')}</option>
+                          <option value="wireframe">{t('viewport.display.contextWireframe')}</option>
+                          <option value="hide">{t('viewport.display.contextHide')}</option>
                         </NativeSelect>
                       </label>
                     )}
                   </div>
                   <div className="display-action-row">
-                    <Button size="sm" variant={isIsolated ? 'default' : 'outline'} aria-label={isIsolated ? 'Restore view' : 'Isolate selection'} aria-pressed={isIsolated} className={`display-action-btn${isIsolated ? ' on' : ''}`}
-                      disabled={!isIsolated && !!isolationReason} title={isIsolated ? 'Restore view' : isolationReason ?? 'Isolate selected bodies or instances'}
-                      onClick={toggleIsolation}>{isIsolated ? 'Restore view' : 'Isolate selection'}</Button>
+                    <Button size="sm" variant={isIsolated ? 'default' : 'outline'} aria-label={isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')} aria-pressed={isIsolated} className={`display-action-btn${isIsolated ? ' on' : ''}`}
+                      disabled={!isIsolated && !!isolationReason} title={isIsolated ? t('viewport.display.restoreView') : isolationReason ?? t('viewport.display.isolateSelection')}
+                      onClick={toggleIsolation}>{isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')}</Button>
                     {onTogglePeekHidden && (
-                      <Button size="sm" variant={peekHiddenActive ? 'default' : 'outline'} aria-label="Peek hidden under cursor" aria-pressed={!!peekHiddenActive}
+                      <Button size="sm" variant={peekHiddenActive ? 'default' : 'outline'} aria-label={t('viewport.display.peekHiddenAria')} aria-pressed={!!peekHiddenActive}
                         className={`display-action-btn${peekHiddenActive ? ' on' : ''}`} title="Preview hidden/ghost parts under cursor (Shift+H)"
-                        onClick={onTogglePeekHidden}>Peek hidden</Button>
+                        onClick={onTogglePeekHidden}>{t('viewport.display.peekHidden')}</Button>
                     )}
                   </div>
                 </div>
@@ -478,80 +478,80 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
             ) : (
               <>
                 <div className="display-section">
-                  <div className="display-section-title">Camera &amp; Input</div>
+                  <div className="display-section-title">{t('viewport.display.cameraInput')}</div>
                   <div className="display-section-grid">
-                    {wheelZoom && <Button size="sm" variant={wheelZoom.enabled ? 'default' : 'ghost'} aria-label="Reverse wheel zoom" aria-pressed={wheelZoom.enabled}
+                    {wheelZoom && <Button size="sm" variant={wheelZoom.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.reverseWheelZoom')} aria-pressed={wheelZoom.enabled}
                       title="Reverse scroll zoom in Model and Sketch"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                      onClick={() => sketchCameraAction(() => wheelZoom.set(!wheelZoom.enabled))}>Reverse wheel zoom</Button>}
-                    {wheelZoom && !wheelZoom.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Wheel zoom preference">Session only <InfoTip title="Session only" desc="Browser storage unavailable; applies to this session." auditId="wheel-zoom-session-only" /></span>}
+                      onClick={() => sketchCameraAction(() => wheelZoom.set(!wheelZoom.enabled))}>{t('viewport.display.reverseWheelZoom')}</Button>}
+                    {wheelZoom && !wheelZoom.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Wheel zoom preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="wheel-zoom-session-only" /></span>}
                     {navigationPreferences && <Button size="sm" variant="ghost" aria-label="Navigation preferences"
                       title="CAD mouse presets, Space pan, Free Orbit"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                      onClick={() => navigationPreferences.open()}>Navigation: {navigationPreferences.presetLabel}…</Button>}
+                      onClick={() => navigationPreferences.open()}>{t('viewport.display.navigationLabel', { label: navigationPreferences.presetLabel })}</Button>}
                     {mouseGesturePreferences && <Button size="sm" variant="ghost" aria-label="Mouse gesture preferences"
                       title="Customize Mouse Gesture Ring & repeat shortcut"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                      onClick={() => mouseGesturePreferences.open()}>Mouse Gestures: {mouseGesturePreferences.label}…</Button>}
-                    {quickMeasurement && <Button size="sm" variant={quickMeasurement.enabled ? 'default' : 'ghost'} aria-label="Quick measurement" aria-pressed={quickMeasurement.enabled}
+                      onClick={() => mouseGesturePreferences.open()}>{t('viewport.display.mouseGesturesLabel', { label: mouseGesturePreferences.label })}</Button>}
+                    {quickMeasurement && <Button size="sm" variant={quickMeasurement.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.quickMeasurement')} aria-pressed={quickMeasurement.enabled}
                       title="Live selection metrics in viewport status bar"
                       onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                      onClick={() => quickMeasurement.set(!quickMeasurement.enabled)}>Quick measurement</Button>}
-                    {quickMeasurement && !quickMeasurement.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Quick measurement preference">Session only <InfoTip title="Session only" desc="Browser storage unavailable; applies to this session." auditId="quick-measurement-session-only" /></span>}
+                      onClick={() => quickMeasurement.set(!quickMeasurement.enabled)}>{t('viewport.display.quickMeasurement')}</Button>}
+                    {quickMeasurement && !quickMeasurement.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Quick measurement preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="quick-measurement-session-only" /></span>}
                   </div>
                 </div>
                 {(sketchReopenCamera || autoScaleSketchOnFirstDimension || sketchAlignmentGuides) && (
                   <details className="display-section display-sketch-details" open={sketching}>
-                    <summary className="display-section-title" aria-label="Sketch">Sketch{sketching ? ' · Active' : ''}</summary>
+                    <summary className="display-section-title" aria-label={t('viewport.display.sketchSection')}>{sketching ? t('viewport.display.sketchActive') : t('viewport.display.sketchSection')}</summary>
                     <div className="display-section-grid">
-                      {sketchReopenCamera && <Button size="sm" variant={sketchReopenCamera.enabled ? 'default' : 'ghost'} aria-label="Auto-frame reopened sketches" aria-pressed={sketchReopenCamera.enabled}
+                      {sketchReopenCamera && <Button size="sm" variant={sketchReopenCamera.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.autoFrameSketches')} aria-pressed={sketchReopenCamera.enabled}
                         title="Face and fit existing sketches when reopened"
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                        onClick={() => sketchCameraAction(() => sketchReopenCamera.set(!sketchReopenCamera.enabled))}>Auto-frame reopened sketches</Button>}
-                      {sketchReopenCamera && !sketchReopenCamera.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch camera preference">Session only <InfoTip title="Session only" desc="Browser storage unavailable; applies to this session." auditId="sketch-camera-session-only" /></span>}
-                      {autoScaleSketchOnFirstDimension && <Button size="sm" variant={autoScaleSketchOnFirstDimension.enabled ? 'default' : 'ghost'} aria-label="Auto-scale sketch on first dimension" aria-pressed={autoScaleSketchOnFirstDimension.enabled}
+                        onClick={() => sketchCameraAction(() => sketchReopenCamera.set(!sketchReopenCamera.enabled))}>{t('viewport.display.autoFrameSketches')}</Button>}
+                      {sketchReopenCamera && !sketchReopenCamera.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch camera preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-camera-session-only" /></span>}
+                      {autoScaleSketchOnFirstDimension && <Button size="sm" variant={autoScaleSketchOnFirstDimension.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.autoScaleFirstDim')} aria-pressed={autoScaleSketchOnFirstDimension.enabled}
                         title="Scale sketch proportionally on its first dimension."
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                        onClick={() => autoScaleSketchOnFirstDimension.set(!autoScaleSketchOnFirstDimension.enabled)}>Auto-scale sketch on first dimension</Button>}
-                      {autoScaleSketchOnFirstDimension && !autoScaleSketchOnFirstDimension.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch first-dimension scale preference">Session only <InfoTip title="Session only" desc="Browser storage unavailable; applies to this session." auditId="sketch-first-dim-autoscale-session-only" /></span>}
-                      {sketchAlignmentGuides && <Button size="sm" variant={sketchAlignmentGuides.enabled ? 'default' : 'ghost'} aria-label="Sketch alignment guides" aria-pressed={sketchAlignmentGuides.enabled}
+                        onClick={() => autoScaleSketchOnFirstDimension.set(!autoScaleSketchOnFirstDimension.enabled)}>{t('viewport.display.autoScaleFirstDim')}</Button>}
+                      {autoScaleSketchOnFirstDimension && !autoScaleSketchOnFirstDimension.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch first-dimension scale preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-first-dim-autoscale-session-only" /></span>}
+                      {sketchAlignmentGuides && <Button size="sm" variant={sketchAlignmentGuides.enabled ? 'default' : 'ghost'} aria-label={t('viewport.display.alignmentGuides')} aria-pressed={sketchAlignmentGuides.enabled}
                         title="Infer H/V alignment guides from sketch points"
                         onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys}
-                        onClick={() => sketchAlignmentGuides.set(!sketchAlignmentGuides.enabled)}>Alignment guides</Button>}
-                      {sketchAlignmentGuides && !sketchAlignmentGuides.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch alignment guides preference">Session only <InfoTip title="Session only" desc="Browser storage unavailable; applies to this session." auditId="sketch-alignment-guides-session-only" /></span>}
+                        onClick={() => sketchAlignmentGuides.set(!sketchAlignmentGuides.enabled)}>{t('viewport.display.alignmentGuides')}</Button>}
+                      {sketchAlignmentGuides && !sketchAlignmentGuides.persistent && <span className="cad-scope-row muted small" role="status" aria-label="Sketch alignment guides preference">{t('viewport.display.sessionOnly')} <InfoTip title={t('viewport.display.sessionOnly')} desc="Browser storage unavailable; applies to this session." auditId="sketch-alignment-guides-session-only" /></span>}
                     </div>
                   </details>
                 )}
                 {(developerLabs || quickstartOnStartup) && (
                   <div className="display-section">
-                    <div className="display-section-title">Workspace</div>
+                    <div className="display-section-title">{t('viewport.display.workspaceSection')}</div>
                     <div className="display-section-grid">
                       {quickstartOnStartup && (
                         <Button
                           size="sm"
                           variant={quickstartOnStartup.enabled ? 'default' : 'ghost'}
-                          aria-label="Show Quickstart on startup"
+                          aria-label={t('viewport.display.quickstartStartup')}
                           aria-pressed={quickstartOnStartup.enabled}
-                          title="Show starter templates dock on the initial empty/starter workspace"
+                          title="Show starter templates dock on startup"
                           onPointerDown={event => event.preventDefault()}
                           onKeyDown={keepViewToggleKeys}
                           onClick={() => quickstartOnStartup.set(!quickstartOnStartup.enabled)}
                         >
-                          Quickstart on startup
+                          {t('viewport.display.quickstartStartup')}
                         </Button>
                       )}
                       {developerLabs && (
                         <Button
                           size="sm"
                           variant={developerLabs.enabled ? 'default' : 'ghost'}
-                          aria-label="Developer Labs"
+                          aria-label={t('viewport.display.developerLabs')}
                           aria-pressed={developerLabs.enabled}
-                          title="Show the advanced Verification & Engineering Labs inspector tab (also available via ?labs=1)"
+                          title="Show Verification & Engineering Labs tab (?labs=1)"
                           onPointerDown={event => event.preventDefault()}
                           onKeyDown={keepViewToggleKeys}
                           onClick={() => developerLabs.set(!developerLabs.enabled)}
                         >
-                          Developer Labs
+                          {t('viewport.display.developerLabs')}
                         </Button>
                       )}
                     </div>
