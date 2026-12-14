@@ -23,6 +23,7 @@ import { circleAxisPairConflict, circleDistanceConflict, concentricCircleDistanc
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import { matchesStoredTriangle } from '../sketch/fixedTriangleEditor';
 import type { SceneSketchActions } from './SceneViewport';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { resolveFilletPointCoordinate } from './sketchPointDrag';
 import { normalizePolygonDimKey } from './sketchDimensionGeometry';
 import {
@@ -492,7 +493,7 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
             updateShape({ ...nextSlot, r: value / 2 }, false);
           }
         } else if (!valid) {
-          setSketchError(`${isLen ? 'Slot length' : 'Slot width'} must be at least 0.5 mm.`);
+          setSketchError(studioT(loadStudioLocale(), isLen ? 'sketch.slot.errLengthMin' : 'sketch.slot.errWidthMin'));
         }
         return;
       }

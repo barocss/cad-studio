@@ -615,7 +615,7 @@ export function drawSketchOverlay({
       const rawTrim = initialExpr?.trim() ?? '';
       const boundParameter = rawTrim && PARAMETER_NAME.test(rawTrim) && !isReservedParameterIdentifier(rawTrim) ? rawTrim : null;
       editor = <InlineSketchDimension key={dimKey} at={isLen ? slotLenAt : slotWidthAt} area={dimensionArea}
-        label={isLen ? 'Slot center length' : 'Slot width'} value={isLen ? slotLen : s.r * 2} driving arc={false}
+        label={studioT(loadStudioLocale(), isLen ? 'sketch.slot.centerLength' : 'sketch.slot.width')} value={isLen ? slotLen : s.r * 2} driving arc={false}
         sourceId={'sk-dim:' + dimKey} doc={doc} extraParameters={extraParameters} extraExpressions={extraExpressions}
         initialExpr={initialExpr} boundParameter={boundParameter}
         onConfirm={(value, meta) => dimensions.onDimCommit?.(dimKey, value, s, meta)}

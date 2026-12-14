@@ -21,6 +21,7 @@ import {
   computeLinearSpanGeometry,
   normalizePolygonDimKey,
 } from '../viewport/sketchDimensionGeometry';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import './constraints.css';
 
 export interface MarkHandlers {
@@ -132,14 +133,19 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
         onDimEdit?.(key);
       },
     };
+    const locale = loadStudioLocale();
+    const chipTip = studioT(locale, positionable ? 'sketch.dim.chipTipMove' : 'sketch.dim.chipTip', {
+      label,
+      bound: boundExpr ? ` (${boundExpr})` : '',
+    });
     svg.push(<g key={'dd' + key} className={'dim' + (driving ? ' driving' : '') + (positionable ? ' label-positionable' : '')} data-dim={key} data-dim-ref-source={'sk-dim:' + key} {...events}>
-      <title>{`${label}${boundExpr ? ` (${boundExpr})` : ''} · ${positionable ? 'drag to move · ' : ''}double-click to edit`}</title>
+      <title>{chipTip}</title>
       <rect {...box} rx={4} className="dim-chip" />
       <text x={at[0]} y={at[1] + 4} textAnchor="middle" className="dim-text">{displayText}</text></g>);
     if (layout && lengthLabel && manual && effectiveEditDim !== key && at[0] >= 0 && at[0] <= view.width && at[1] >= 0 && at[1] <= view.height) {
       const size = 22, gap = 4, right = box.x + w + gap;
       const left = right + size <= view.width ? right : box.x - size - gap;
-      const name = `Reset ${label.toLowerCase()} label position`;
+      const name = studioT(locale, 'sketch.dim.resetPosition', { label: locale === 'en' ? label.toLowerCase() : label });
       dimensionBoxes.push({ x: left, y: box.y, width: size, height: size });
       resets.push(<button key={key} type="button" className="dim-reset-position" style={{ left, top: box.y }}
         data-dim-reset={key} data-sketch-action aria-label={name} title={name}
