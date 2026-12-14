@@ -53,6 +53,12 @@ import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
 import { directBezierDisplay } from './directBezierDisplay';
 import { regionMesh, type ToolRegion } from '@barocss/cad-model/app/holeRegion';
 import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  projectMeasureAngleGeometry,
+  projectMeasureDistanceGeometry,
+  type MeasureOverlay,
+} from './measureOverlayModel';
 import { handleLayout, type FeatureHandle } from './gizmo';
 import { gizmoMarks } from './GizmoMarks';
 import { contactStopMarks } from './ContactStopMarks';
@@ -227,6 +233,10 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   placeOnFaceIndicator?: PlaceOnFaceIndicator | null;
   /** A measured distance: a dimension line between the closest points. */
   measureLine?: { a: Vec3; b: Vec3; label: string } | null;
+  /** Structured 3D viewport measurement overlay (distance, angle, diameter) rendered on both WebGPU & WebGL2 (#292). */
+  measureOverlay?: MeasureOverlay | null;
+  /** Click-to-drive handler for parallel planar face distance pills (#292). */
+  onDriveMeasureDistance?(targetMm: number): { ok: true } | { error: string };
   /** The robot's tool and sensor frames at the pose shown (G13): a triad each — X red, Y green, Z blue — and its name.
    *  `frameSize`: the axes' length (mm). */
   frames?: readonly FrameTriad[];
@@ -382,7 +392,6 @@ export function instanceDisplayStatus(status: DisplayModeStatus | null, renderer
  * all alike) — a measure line between two faces runs through the body.
  */
 const BBOX_LOOK = { color: '#7fb2f0', width: 1.2, opacity: 0.85, dash: [5, 4] as const, hidden: 0.6 };
-const MEASURE_LOOK = { width: 1.5, dash: [5, 3] as const, hidden: 0.75 };
 const ACCENT_OF: Record<ThemeName, string> = { dark: '#3b82f6', light: '#2563eb' };
 const UNDERLAY_LOOK = { color: '#8a93a3', width: 0.75, opacity: 0.7, hidden: 0.35 };
 /** G15: the readout chips (styles.css .dim-chip and .dim-text a theme), and the underlays' texts (.underlay-text). */
@@ -498,6 +507,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   countRender('Viewport');
   const constraintInspection = useStoreValue(sourceProps.constraintInspection ?? NO_CONSTRAINT_INSPECTION);
   const props = usePrintViewport(sourceProps);
+  const studioT = useStudioT();
+  const [measureDriveEdit, setMeasureDriveEdit] = useState<{ key: string; draft: string; error: string | null } | null>(null);
+  const measureDriveInputRef = useRef<HTMLInputElement | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ViewRenderer | null>(null);
   // (O10: tracking asked for before the renderer is made applies to it once it is.)
@@ -1246,13 +1258,26 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const r = renderer.current; if (!r?.setOverlayLines) return;
     r.setOverlayLines('bbox', bbKey ? { segments: new Float64Array(boxSegments(bbKey.split(',').map(Number))), ...BBOX_LOOK } : null); request();
   }, [bbKey, backend]);
-  const ml = props.measureLine, mlKey = ml ? [...ml.a, ...ml.b].join(',') : '';
+  const activeMeasureOverlay: MeasureOverlay | null = props.measureOverlay
+    ?? (props.measureLine
+      ? { kind: 'distance', a: props.measureLine.a, b: props.measureLine.b, valueMm: 0, label: props.measureLine.label }
+      : null);
+  const measureOverlayKey = activeMeasureOverlay
+    ? activeMeasureOverlay.kind === 'angle'
+      ? `angle:${activeMeasureOverlay.vertex.join(',')}:${activeMeasureOverlay.label}`
+      : `${activeMeasureOverlay.kind}:${activeMeasureOverlay.a.join(',')}:${activeMeasureOverlay.b.join(',')}:${activeMeasureOverlay.label}`
+    : '';
+  useEffect(() => {
+    setMeasureDriveEdit(prev => (prev && prev.key !== measureOverlayKey ? null : prev));
+  }, [measureOverlayKey]);
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines) return;
-    r.setOverlayLines('measure', mlKey ? { segments: new Float64Array(mlKey.split(',').map(Number)), ...MEASURE_LOOK, color: ACCENT_OF[themeName] } : null); request();
-  }, [mlKey, themeName, backend]);
-  // G15: the box's size and the measure's readout as chips (the SVG's colours a theme), engine labels on WebGPU — over the
-  // scene at full strength, as the SVG drew them (G15-D2: a readout anchored between two faces is inside the body).
+    // Measurement arrows, witness ticks, angle arcs, diameter arrows & interactive click-to-drive pills
+    // render uniformly in crisp SVG on both WebGPU & WebGL2 (#292), so keep GPU measure line clear.
+    r.setOverlayLines('measure', null); request();
+  }, [measureOverlayKey, themeName, backend]);
+  // G15: the box's size as chips (the SVG's colours a theme), engine labels on WebGPU — over the
+  // scene at full strength, as the SVG drew them.
   // Far-from-origin overlays (>= 65536 mm) keep label chips in SVG so GPU relative raster stays active for lines/points.
   const bbLabel = bb && !sketching ? bb.label : '';
   useEffect(() => {
@@ -1262,12 +1287,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const lift = b ? 0.4 * Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) : 0;
     r.setOverlayLabels('bbox:label', b && !isFarOverlay(b) ? { labels: [{ text: bbLabel, at: [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, b[5] + lift], size: 12, align: [0.5, 1], offset: [0, -4] }], ...chipLook(themeName), over: true } : null); request();
   }, [bbKey, bbLabel, themeName, backend]);
-  const mlLabel = ml ? ml.label : '';
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLabels) return;
-    const m = mlKey ? mlKey.split(',').map(Number) : null;
-    r.setOverlayLabels('measure:label', m && !isFarOverlay(m) ? { labels: [{ text: mlLabel, at: [(m[0] + m[3]) / 2, (m[1] + m[4]) / 2, (m[2] + m[5]) / 2], size: 12, align: [0.5, 1], offset: [0, -8] }], ...chipLook(themeName), over: true } : null); request();
-  }, [mlKey, mlLabel, themeName, backend]);
+    r.setOverlayLabels('measure:label', null); request();
+  }, [measureOverlayKey, themeName, backend]);
   const pcbFitLabelsKey = props.pcbFitLabels?.length && !sketching ? JSON.stringify(props.pcbFitLabels) : '';
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLabels) return;
@@ -1795,13 +1818,183 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         );
       }
     }
-    const ml = props.measureLine;
-    if (ml) {
-      const a = cam.project(ml.a, w, h), b = cam.project(ml.b, w, h), mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, tw = Math.max(52, ml.label.length * 7 + 14);
-      const showChip = !engineLines || isFarOverlay([...ml.a, ...ml.b]);
-      items.push(<g key="measure" className="measure" data-engine-lines={engineLines ? 1 : undefined}>{!engineLines && <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="measure-line" />}
-        <circle cx={a[0]} cy={a[1]} r={3.5} className="measure-point" /><circle cx={b[0]} cy={b[1]} r={3.5} className="measure-point" />
-        {showChip && <><rect x={mx - tw / 2} y={my - 24} width={tw} height={20} rx={4} className="dim-chip" /><text x={mx} y={my - 10} textAnchor="middle" className="dim-text">{ml.label}</text></>}</g>);
+    let measureDriveControl: React.ReactNode = null;
+    if (activeMeasureOverlay && !sk) {
+      if (activeMeasureOverlay.kind === 'distance' || activeMeasureOverlay.kind === 'diameter') {
+        const a2 = cam.project(activeMeasureOverlay.a, w, h);
+        const b2 = cam.project(activeMeasureOverlay.b, w, h);
+        const geom = projectMeasureDistanceGeometry([a2[0], a2[1]], [b2[0], b2[1]], w, h);
+        if (geom) {
+          const isDrivable = activeMeasureOverlay.kind === 'distance'
+            && Boolean(activeMeasureOverlay.drivable)
+            && Boolean(props.onDriveMeasureDistance);
+          const pillW = Math.max(66, activeMeasureOverlay.label.length * 7.6 + 18);
+          const center2 = activeMeasureOverlay.kind === 'diameter'
+            ? cam.project(activeMeasureOverlay.center, w, h)
+            : null;
+          items.push(
+            <g
+              key="measure"
+              className="measure"
+              data-measure-overlay-kind={activeMeasureOverlay.kind}
+              data-measure-label={activeMeasureOverlay.label}
+            >
+              <line x1={geom.tickA[0]} y1={geom.tickA[1]} x2={geom.tickA[2]} y2={geom.tickA[3]} className="measure-witness" />
+              <line x1={geom.tickB[0]} y1={geom.tickB[1]} x2={geom.tickB[2]} y2={geom.tickB[3]} className="measure-witness" />
+              <line x1={geom.ax} y1={geom.ay} x2={geom.bx} y2={geom.by} className="measure-line" />
+              <polygon points={geom.arrowA} className="measure-arrow" />
+              <polygon points={geom.arrowB} className="measure-arrow" />
+              <circle cx={geom.ax} cy={geom.ay} r={3} className="measure-point" />
+              <circle cx={geom.bx} cy={geom.by} r={3} className="measure-point" />
+              {center2 && center2.every(Number.isFinite) && (
+                <>
+                  <line x1={center2[0] - 4} y1={center2[1]} x2={center2[0] + 4} y2={center2[1]} className="measure-witness" />
+                  <line x1={center2[0]} y1={center2[1] - 4} x2={center2[0]} y2={center2[1] + 4} className="measure-witness" />
+                </>
+              )}
+              {!isDrivable && (
+                <g data-measure-pill="true">
+                  <rect
+                    x={geom.pillX - pillW / 2}
+                    y={geom.pillY - 12}
+                    width={pillW}
+                    height={24}
+                    rx={6}
+                    className="measure-pill-bg"
+                  />
+                  <text x={geom.pillX} y={geom.pillY + 4} textAnchor="middle" className="measure-pill-text">
+                    {activeMeasureOverlay.label}
+                  </text>
+                </g>
+              )}
+            </g>,
+          );
+          if (isDrivable && activeMeasureOverlay.kind === 'distance' && activeMeasureOverlay.drivable && props.onDriveMeasureDistance) {
+            const drivableMm = activeMeasureOverlay.drivable.currentMm;
+            const driveHandler = props.onDriveMeasureDistance;
+            const editing = measureDriveEdit && measureDriveEdit.key === measureOverlayKey ? measureDriveEdit : null;
+            const commitDrive = (rawDraft: string) => {
+              const parsed = Number(rawDraft.trim());
+              if (!Number.isFinite(parsed) || parsed <= 1e-3) {
+                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: 'Enter a positive mm value.' });
+                return;
+              }
+              const res = driveHandler(parsed);
+              if ('ok' in res && res.ok) {
+                setMeasureDriveEdit(null);
+              } else {
+                setMeasureDriveEdit({ key: measureOverlayKey, draft: rawDraft, error: 'error' in res ? res.error : 'Offset failed.' });
+              }
+            };
+            measureDriveControl = editing ? (
+              <div
+                className="measure-drive-editor"
+                data-measure-drive-editor="true"
+                style={{ left: geom.pillX, top: geom.pillY }}
+                onPointerDown={e => e.stopPropagation()}
+                onMouseDown={e => e.stopPropagation()}
+                onWheel={e => e.stopPropagation()}
+                onClick={e => e.stopPropagation()}
+              >
+                <input
+                  ref={measureDriveInputRef}
+                  autoFocus
+                  type="text"
+                  inputMode="decimal"
+                  className="measure-drive-input"
+                  aria-label={studioT('measure.driveInputAria')}
+                  value={editing.draft}
+                  onFocus={e => e.currentTarget.select()}
+                  onChange={e => setMeasureDriveEdit({ key: measureOverlayKey, draft: e.target.value, error: null })}
+                  onKeyDown={e => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      commitDrive(editing.draft);
+                    } else if (e.key === 'Escape') {
+                      e.preventDefault();
+                      setMeasureDriveEdit(null);
+                    }
+                  }}
+                  onKeyUp={e => e.stopPropagation()}
+                  onBlur={() => setMeasureDriveEdit(null)}
+                />
+                <span className="measure-drive-unit">mm</span>
+                {editing.error && <div className="measure-drive-error" role="alert">{editing.error}</div>}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="measure-drive-pill"
+                data-measure-drive-pill="true"
+                data-measure-pill="true"
+                title={studioT('measure.drivePillHint')}
+                style={{ left: geom.pillX, top: geom.pillY }}
+                onPointerDown={e => e.stopPropagation()}
+                onMouseDown={e => e.stopPropagation()}
+                onWheel={e => e.stopPropagation()}
+                onClick={e => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  const initial = String(Math.round(drivableMm * 1000) / 1000);
+                  setMeasureDriveEdit({ key: measureOverlayKey, draft: initial, error: null });
+                }}
+              >
+                <span>{activeMeasureOverlay.label}</span>
+                <span className="measure-drive-pencil" aria-hidden="true">✎</span>
+              </button>
+            );
+          }
+        }
+      } else if (activeMeasureOverlay.kind === 'angle') {
+        const v3 = activeMeasureOverlay.vertex;
+        const arm = activeMeasureOverlay.armLen;
+        const endA3: Vec3 = [
+          v3[0] + activeMeasureOverlay.dirA[0] * arm,
+          v3[1] + activeMeasureOverlay.dirA[1] * arm,
+          v3[2] + activeMeasureOverlay.dirA[2] * arm,
+        ];
+        const endB3: Vec3 = [
+          v3[0] + activeMeasureOverlay.dirB[0] * arm,
+          v3[1] + activeMeasureOverlay.dirB[1] * arm,
+          v3[2] + activeMeasureOverlay.dirB[2] * arm,
+        ];
+        const v2 = cam.project(v3, w, h);
+        const a2 = cam.project(endA3, w, h);
+        const b2 = cam.project(endB3, w, h);
+        const ag = projectMeasureAngleGeometry([v2[0], v2[1]], [a2[0], a2[1]], [b2[0], b2[1]], w, h);
+        if (ag) {
+          const pillW = Math.max(48, activeMeasureOverlay.label.length * 8 + 18);
+          items.push(
+            <g
+              key="measure"
+              className="measure"
+              data-measure-overlay-kind="angle"
+              data-measure-label={activeMeasureOverlay.label}
+            >
+              <line x1={ag.vx} y1={ag.vy} x2={ag.rayAEnd[0]} y2={ag.rayAEnd[1]} className="measure-witness" />
+              <line x1={ag.vx} y1={ag.vy} x2={ag.rayBEnd[0]} y2={ag.rayBEnd[1]} className="measure-witness" />
+              <path d={ag.arcPath} className="measure-arc" fill="none" />
+              <polygon points={ag.arrowA} className="measure-arrow" />
+              <polygon points={ag.arrowB} className="measure-arrow" />
+              <circle cx={ag.vx} cy={ag.vy} r={3} className="measure-point" />
+              <g data-measure-pill="true">
+                <rect
+                  x={ag.pillX - pillW / 2}
+                  y={ag.pillY - 12}
+                  width={pillW}
+                  height={24}
+                  rx={6}
+                  className="measure-pill-bg"
+                />
+                <text x={ag.pillX} y={ag.pillY + 4} textAnchor="middle" className="measure-pill-text">
+                  {activeMeasureOverlay.label}
+                </text>
+              </g>
+            </g>,
+          );
+        }
+      }
     }
     // A proposal's volume chips (G12), where the renderer draws no labels (WebGL2, G16): at each material's box top, as the GPU's.
     const pr = props.proposal;
@@ -2215,7 +2408,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         />
       </Suspense>
     ) : null;
-    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{modelDimEditor}{cornerHandle}{errorCallout}
+    return <><svg className="vp-overlay" width={w} height={h} aria-hidden="true">{items}</svg>{canvasVnOverlay}{editor}{valueEditor}{modelDimEditor}{measureDriveControl}{cornerHandle}{errorCallout}
       {!propsRef.current.sketch && !isQuadSplit && <ViewCube right={basis.right} up={basis.up} forward={basis.forward} onLook={lookFrom} onOrbit={(dx, dy) => { ++turning.current; camera.current.orbit(dx, dy); propsRef.current.onUserCameraInteract?.(); request(); }} />}</>;
   };
 

@@ -13,7 +13,7 @@ import { bodyName, lookOf } from '@barocss/cad-model/app/bodies';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
-import { measurePickHint, type MeasurePickFilter } from './measurePickHint';
+import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
@@ -88,91 +88,130 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     const text = secondary.unit === 'inch' ? measureSecondaryText(value, dimension) : null;
     return text ? ` (${text})` : '';
   };
+  const localizedPickHint = (slot: 'from' | 'to') => {
+    const target = pickFilter === 'all'
+      ? t('measure.pickHintFaceEdgeVertex')
+      : pickFilter === 'edge'
+      ? t('measure.pickHintEdge')
+      : t('measure.pickHintFace');
+    const slotText = slot === 'from' ? t('measure.from') : t('measure.to');
+    const base = t('measure.pickHintPrompt', { target, slot: slotText });
+    return pickFilter === 'all' ? base : `${base}${t('measure.pickHintChangeFilter')}`;
+  };
   const deltas = measured ? computeWorldDeltas(measured) : null;
   const boreCenter = measured ? computeBoreCenterInfo(items, measured) : null;
   const dihedral = measured ? computeDihedralAngleInfo(measured) : null;
+  const measuredItems = targets.map((target, k) => {
+    const item = items[k];
+    return item ? { target, item, info: measureItem(item.mesh, item.pick) } : { target, item: null, info: null };
+  });
+
+  // Single primary hero metric so users see the key dimension immediately without hunting through 15 rows.
+  const hero = (() => {
+    if (measured) {
+      if (measured.distance <= 1e-3 && measured.angle !== undefined && measured.angle > 1e-3) {
+        return {
+          kind: 'angle' as const,
+          label: t('measure.angle'),
+          valueText: `${measureQuantityText(measured.angle, 2)}°`,
+          copyId: 'hero-angle',
+          copyValue: formatCopyableScalar(measured.angle, 3),
+          subtitle: dihedral?.relation === 'perpendicular'
+            ? t('measure.perpendicularRight')
+            : dihedral?.relation === 'angled'
+            ? `${t('measure.dihedralObtuse')} ${measureQuantityText(dihedral.supplement, 2)}°`
+            : undefined,
+        };
+      }
+      const primaryDist = measured.normalDistance ?? measured.distance;
+      return {
+        kind: 'distance' as const,
+        label: measured.normalDistance !== undefined ? t('measure.normalDistance') : t('measure.distance'),
+        valueText: `${approximateDistance ? '≈' : ''}${measureQuantityText(primaryDist, 3)} mm${extra(primaryDist)}`,
+        copyId: 'hero-distance',
+        copyValue: formatCopyableScalar(primaryDist, 3),
+        subtitle: measured.angle !== undefined && measured.angle <= 0.25 && measured.normalDistance !== undefined
+          ? t('measure.parallelZero')
+          : measured.angle !== undefined && measured.angle > 0.25
+          ? `${t('measure.angle')} ${measureQuantityText(measured.angle, 2)}°`
+          : undefined,
+      };
+    }
+    const first = measuredItems[0]?.info;
+    if (!first) return null;
+    if (first.radius !== undefined) {
+      return {
+        kind: 'diameter' as const,
+        label: t('measure.diameter'),
+        valueText: `Ø ${measureQuantityText(first.radius * 2, 3)} mm${extra(first.radius * 2)}`,
+        copyId: 'hero-diameter',
+        copyValue: formatCopyableScalar(first.radius * 2, 3),
+        subtitle: `${t('measure.radius')} ${measureQuantityText(first.radius, 3)} mm`,
+      };
+    }
+    if (first.length !== undefined) {
+      return {
+        kind: 'length' as const,
+        label: t('measure.length'),
+        valueText: `${measureQuantityText(first.length, 2)} mm${extra(first.length)}`,
+        copyId: 'hero-length',
+        copyValue: formatCopyableScalar(first.length, 3),
+        subtitle: first.label,
+      };
+    }
+    if (first.area !== undefined) {
+      return {
+        kind: 'area' as const,
+        label: t('measure.area'),
+        valueText: `${measureQuantityText(first.area, 2)} mm²${extra(first.area, 'area')}`,
+        copyId: 'hero-area',
+        copyValue: formatCopyableScalar(first.area, 3),
+        subtitle: first.label,
+      };
+    }
+    return null;
+  })();
+
   const submitDriven = () => {
     if (!onSaveDriven) return;
     const res = onSaveDriven(drivenName);
     if (!('ok' in res) || !res.ok) {
-      setDrivenError('error' in res ? res.error : 'Invalid driven dimension');
+      setDrivenError('error' in res ? res.error : t('measure.invalidDriven'));
       return;
     }
     setDrivenError(null);
     setDrivenName('');
   };
-  return <aside className="card props" aria-label="Measurement" tabIndex={-1} aria-keyshortcuts="Alt+M">
-        <div className="card-title">{t('inspector.measure')} <ToolIconButton size="tiny" aria-label="Done measuring" data-tip="Done measuring" data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
-        <div className="muted small">Alt+M · focus measurement details</div>
-        {onMeshCircle && <Button onClick={onMeshCircle}>Reference circle (mesh)</Button>}
-        <label className={FIELD}><span>Secondary units</span><NativeSelect className={CONTROL} aria-label="Measure secondary units" value={secondary.unit}
-          onChange={event => secondary.set(event.target.value === 'inch' ? 'inch' : 'none')}
-          onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}
-          onKeyUp={event => event.stopPropagation()}>
-          <option value="none">None</option><option value="inch">inch</option>
-        </NativeSelect></label>
-        {!secondary.persistent && <div className="empty" role="status" aria-label="Measure unit preference">Secondary units apply to this session only; browser storage is unavailable.</div>}
-        {targets.map((target, k) => {
-          const item = items[k], slot = k ? 'To' : 'From';
-          if (!item) return <div key={k} className="measure-item empty" role="status">{slot} · {target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body}) is unavailable. Select a new {slot} target. {measurePickHint(pickFilter, k ? 'to' : 'from')}</div>;
-          const it = measureItem(item.mesh, item.pick);
-          const slotKey = k ? 'to' : 'from';
-          return <div key={k} className="measure-item">
-          <div className="kv">{slot} <b>{it.label}</b></div>
-          <div className="kv">Body <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
-          {it.length !== undefined && (
-            <div className="kv">Length <b>{measureQuantityText(it.length, 2)} mm{it.lengthBasis === 'display mesh' ? ' (mesh)' : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} length`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          )}
-          {it.area !== undefined && (
-            <div className="kv">Area <b>{measureQuantityText(it.area, 2)} mm²{it.areaBasis === 'display mesh' ? ' (mesh)' : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} area`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          )}
-          {it.radius !== undefined && <>
-            <div className="kv">Radius <b>{measureQuantityText(it.radius, 3)} mm{extra(it.radius)}</b><CopyMeasureButton id={`${slotKey}-radius`} label={`${slot} radius`} value={formatCopyableScalar(it.radius, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-            <div className="kv">Diameter <b>Ø {measureQuantityText(it.radius * 2, 3)} mm{extra(it.radius * 2)}</b><CopyMeasureButton id={`${slotKey}-diameter`} label={`${slot} diameter`} value={formatCopyableScalar(it.radius * 2, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          </>}
-        </div>; })}
-        {measured && deltas && <>
-          <div className="card-title mt-2.5">BETWEEN</div>
-          <div className="kv">Distance <b>{measureQuantityText(measured.distance, 3)} mm{approximateDistance ? ' (mesh approximation)' : ''}{extra(measured.distance)}</b><CopyMeasureButton id="distance" label="distance" value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          <div className="kv">Min clearance <b>{measureQuantityText(measured.distance, 3)} mm{extra(measured.distance)}</b><CopyMeasureButton id="min-clearance" label="minimum clearance" value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          {boreCenter && (
-            <div className="kv">
-              {boreCenter.kind === 'bore-to-bore' ? 'Center-to-center' : 'Center-to-target'}{' '}
-              <b>{measureQuantityText(boreCenter.centerDistance, 3)} mm{boreCenter.coaxial ? ' (coaxial)' : ''}{extra(boreCenter.centerDistance)}</b>
-              <CopyMeasureButton id="center-to-center" label="center-to-center distance" value={formatCopyableScalar(boreCenter.centerDistance, 3)} copiedKey={copiedKey} onCopy={copy} />
+  return <aside className="card props" aria-label={t('measure.aria')} tabIndex={-1} aria-keyshortcuts="Alt+M">
+        <div className="card-title">{t('inspector.measure')} <ToolIconButton size="tiny" aria-label={t('measure.doneAria')} data-tip={t('measure.doneAria')} data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
+        {hero && (
+          <div className="measure-hero" data-measure-hero="true" data-measure-hero-kind={hero.kind}>
+            <div className="measure-hero-head">
+              <span className="measure-hero-label">{hero.label}</span>
+              <CopyMeasureButton id={hero.copyId} label={hero.label} value={hero.copyValue} copiedKey={copiedKey} onCopy={copy} />
             </div>
-          )}
-          {measured.normalDistance !== undefined && (
-            <div className="kv">Normal distance <b>{measureQuantityText(measured.normalDistance, 3)} mm{extra(measured.normalDistance)}</b><CopyMeasureButton id="normal-distance" label="normal distance" value={formatCopyableScalar(measured.normalDistance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          )}
-          {measured.angle !== undefined && (
-            <div className="kv">Angle <b>{measureQuantityText(measured.angle, 2)}°</b><CopyMeasureButton id="angle" label="angle" value={formatCopyableScalar(measured.angle, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          )}
-          {dihedral && (
-            <div className="kv">
-              {dihedral.relation === 'parallel' ? 'Parallelism' : dihedral.relation === 'perpendicular' ? 'Dihedral' : 'Dihedral (obtuse)'}{' '}
-              <b>{dihedral.relation === 'parallel' ? 'Parallel (0°)' : dihedral.relation === 'perpendicular' ? 'Perpendicular (90°)' : `${measureQuantityText(dihedral.supplement, 2)}°`}</b>
-              {dihedral.relation === 'angled' && (
-                <CopyMeasureButton id="dihedral-angle" label="dihedral angle" value={formatCopyableScalar(dihedral.supplement, 3)} copiedKey={copiedKey} onCopy={copy} />
-              )}
+            <div className="measure-hero-value">{hero.valueText}</div>
+            {hero.subtitle && <div className="measure-hero-sub">{hero.subtitle}</div>}
+          </div>
+        )}
+        {measuredItems.some(m => !m.item) && measuredItems.map(({ target, item }, k) => {
+          if (item) return null;
+          const slot = k ? t('measure.to') : t('measure.from');
+          const targetDesc = `${target.label} (${target.occurrence ? target.occurrence.id + '/' : ''}${target.body})`;
+          return (
+            <div key={k} className="measure-item empty" role="status">
+              {t('measure.targetUnavailable', { slot, target: targetDesc })} {localizedPickHint(k ? 'to' : 'from')}
             </div>
-          )}
-          {measured.axes && (
-            <div className="kv" aria-label="Axes">Axes <b>{measured.axes.coaxial ? 'coaxial' : `${measureQuantityText(measured.axes.angle, 3)}° apart, ${measureQuantityText(measured.axes.offset, 3)} mm off${extra(measured.axes.offset)}`} <span className="muted">({measureAxesBasis})</span></b>{!measured.axes.coaxial && <CopyMeasureButton id="axes-offset" label="axis offset" value={formatCopyableScalar(measured.axes.offset, 3)} copiedKey={copiedKey} onCopy={copy} />}</div>
-          )}
-          <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(d, 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? 'unavailable').join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
-          <div className="kv">ΔX <b>{measureQuantityText(deltas.dx, 3)} mm{extra(deltas.dx)}</b><CopyMeasureButton id="delta-x" label="ΔX" value={formatCopyableScalar(deltas.dx, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          <div className="kv">ΔY <b>{measureQuantityText(deltas.dy, 3)} mm{extra(deltas.dy)}</b><CopyMeasureButton id="delta-y" label="ΔY" value={formatCopyableScalar(deltas.dy, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-          <div className="kv">ΔZ <b>{measureQuantityText(deltas.dz, 3)} mm{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
-        </>}
+          );
+        })}
         {(onPin || (onSendToAi && (measured || items.some(Boolean)))) && (
           <div className="flex flex-wrap items-center gap-1 py-1">
             {onSendToAi && (measured || items.some(Boolean)) && (
               <Button size="sm" variant="secondary" data-measure-send-ai="true" onClick={onSendToAi}>
-                <Icon name="chat" small />Send to AI
+                <Icon name="chat" small />{t('measure.sendToAi')}
               </Button>
             )}
-            {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>Pin measurement</Button>}
+            {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>{t('measure.pinMeasurement')}</Button>}
           </div>
         )}
         {canSaveDriven && onSaveDriven && (
@@ -180,32 +219,100 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             <div className="flex items-center gap-1">
               <Input
                 className="min-w-0 flex-1 h-7 text-xs mono"
-                aria-label="Driven dimension name"
-                placeholder="Name as parameter (e.g. gap)"
+                aria-label={t('measure.drivenNameAria')}
+                placeholder={t('measure.drivenNamePlaceholder')}
                 value={drivenName}
                 onChange={e => { setDrivenError(null); setDrivenName(e.target.value); }}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitDriven(); } e.stopPropagation(); }}
               />
-              <Button size="sm" variant="secondary" type="button" onClick={submitDriven}>Save driven</Button>
+              <Button size="sm" variant="secondary" type="button" onClick={submitDriven}>{t('measure.saveDriven')}</Button>
             </div>
             {drivenError && <div className="warn small" role="status">{drivenError}</div>}
           </div>
         )}
-        {!items.some(item => !item) && <div className="empty">{targets.length < 2 ? measurePickHint(pickFilter, targets.length ? 'to' : 'from') : 'Click again to start over.'}</div>}
+        <details className="measure-details" data-measure-details="true">
+          <summary className="measure-details-summary">{t('measure.detailsToggle')}</summary>
+          <div className="measure-details-body">
+            <div className="muted small">{t('measure.focusHint')}</div>
+            {onMeshCircle && <Button onClick={onMeshCircle}>{t('measure.referenceCircleMesh')}</Button>}
+            <label className={FIELD}><span>{t('measure.secondaryUnits')}</span><NativeSelect className={CONTROL} aria-label={t('measure.secondaryUnitsAria')} value={secondary.unit}
+              onChange={event => secondary.set(event.target.value === 'inch' ? 'inch' : 'none')}
+              onKeyDown={event => { event.stopPropagation(); if (event.key === 'Escape') { event.preventDefault(); onClose(); } }}
+              onKeyUp={event => event.stopPropagation()}>
+              <option value="none">{t('measure.secondaryUnitNone')}</option><option value="inch">{t('measure.secondaryUnitInch')}</option>
+            </NativeSelect></label>
+            {!secondary.persistent && <div className="empty" role="status" aria-label="Measure unit preference">{t('measure.storageUnavailable')}</div>}
+            {measuredItems.map(({ target, item, info: it }, k) => {
+              const slot = k ? t('measure.to') : t('measure.from');
+              if (!item || !it) return null;
+              const slotKey = k ? 'to' : 'from';
+              return <div key={k} className="measure-item">
+                <div className="kv">{slot} <b>{it.label}</b></div>
+                <div className="kv">{t('measure.body')} <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
+                {it.length !== undefined && (
+                  <div className="kv">{t('measure.length')} <b>{measureQuantityText(it.length, 2)} mm{it.lengthBasis === 'display mesh' ? ' (mesh)' : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                )}
+                {it.area !== undefined && (
+                  <div className="kv">{t('measure.area')} <b>{measureQuantityText(it.area, 2)} mm²{it.areaBasis === 'display mesh' ? ' (mesh)' : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                )}
+                {it.radius !== undefined && <>
+                  <div className="kv">{t('measure.radius')} <b>{measureQuantityText(it.radius, 3)} mm{extra(it.radius)}</b><CopyMeasureButton id={`${slotKey}-radius`} label={`${slot} ${t('measure.radius')}`} value={formatCopyableScalar(it.radius, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.diameter')} <b>Ø {measureQuantityText(it.radius * 2, 3)} mm{extra(it.radius * 2)}</b><CopyMeasureButton id={`${slotKey}-diameter`} label={`${slot} ${t('measure.diameter')}`} value={formatCopyableScalar(it.radius * 2, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                </>}
+              </div>;
+            })}
+            {measured && deltas && <>
+              <div className="card-title mt-2.5">{t('measure.between')}</div>
+              <div className="kv">{t('measure.distance')} <b>{measureQuantityText(measured.distance, 3)} mm{approximateDistance ? ' (mesh approximation)' : ''}{extra(measured.distance)}</b><CopyMeasureButton id="distance" label={t('measure.distance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">{t('measure.minClearance')} <b>{measureQuantityText(measured.distance, 3)} mm{extra(measured.distance)}</b><CopyMeasureButton id="min-clearance" label={t('measure.minClearance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              {boreCenter && (
+                <div className="kv">
+                  {boreCenter.kind === 'bore-to-bore' ? t('measure.centerToCenter') : t('measure.centerToTarget')}{' '}
+                  <b>{measureQuantityText(boreCenter.centerDistance, 3)} mm{boreCenter.coaxial ? ` (${t('measure.coaxial')})` : ''}{extra(boreCenter.centerDistance)}</b>
+                  <CopyMeasureButton id="center-to-center" label={t('measure.centerToCenter')} value={formatCopyableScalar(boreCenter.centerDistance, 3)} copiedKey={copiedKey} onCopy={copy} />
+                </div>
+              )}
+              {measured.normalDistance !== undefined && (
+                <div className="kv">{t('measure.normalDistance')} <b>{measureQuantityText(measured.normalDistance, 3)} mm{extra(measured.normalDistance)}</b><CopyMeasureButton id="normal-distance" label={t('measure.normalDistance')} value={formatCopyableScalar(measured.normalDistance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              )}
+              {measured.angle !== undefined && (
+                <div className="kv">{t('measure.angle')} <b>{measureQuantityText(measured.angle, 2)}°</b><CopyMeasureButton id="angle" label={t('measure.angle')} value={formatCopyableScalar(measured.angle, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              )}
+              {dihedral && (
+                <div className="kv">
+                  {dihedral.relation === 'parallel' ? t('measure.parallelism') : dihedral.relation === 'perpendicular' ? t('measure.dihedral') : t('measure.dihedralObtuse')}{' '}
+                  <b>{dihedral.relation === 'parallel' ? t('measure.parallelZero') : dihedral.relation === 'perpendicular' ? t('measure.perpendicularRight') : `${measureQuantityText(dihedral.supplement, 2)}°`}</b>
+                  {dihedral.relation === 'angled' && (
+                    <CopyMeasureButton id="dihedral-angle" label={t('measure.dihedral')} value={formatCopyableScalar(dihedral.supplement, 3)} copiedKey={copiedKey} onCopy={copy} />
+                  )}
+                </div>
+              )}
+              {measured.axes && (
+                <div className="kv" aria-label={t('measure.axes')}>{t('measure.axes')} <b>{measured.axes.coaxial ? t('measure.coaxial') : `${t('measure.axesApartOff', { angle: measureQuantityText(measured.axes.angle, 3), offset: measureQuantityText(measured.axes.offset, 3) })}${extra(measured.axes.offset)}`} <span className="muted">({measureAxesBasis})</span></b>{!measured.axes.coaxial && <CopyMeasureButton id="axes-offset" label={t('measure.axes')} value={formatCopyableScalar(measured.axes.offset, 3)} copiedKey={copiedKey} onCopy={copy} />}</div>
+              )}
+              <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(d, 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? 'unavailable').join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔX <b>{measureQuantityText(deltas.dx, 3)} mm{extra(deltas.dx)}</b><CopyMeasureButton id="delta-x" label="ΔX" value={formatCopyableScalar(deltas.dx, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔY <b>{measureQuantityText(deltas.dy, 3)} mm{extra(deltas.dy)}</b><CopyMeasureButton id="delta-y" label="ΔY" value={formatCopyableScalar(deltas.dy, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔZ <b>{measureQuantityText(deltas.dz, 3)} mm{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+            </>}
+          </div>
+        </details>
+        {!items.some(item => !item) && <div className="empty">{targets.length < 2 ? localizedPickHint(targets.length ? 'to' : 'from') : t('measure.clickAgainStartOver')}</div>}
       </aside>;
 }
 
 export function PinnedMeasurement({ distance, onClear, onSendToAi }: { distance: number | null; onClear(): void; onSendToAi?(): void }) {
+  const t = useStudioT();
   const { copiedKey, copy } = useCopyFeedback();
-  return <aside className="card props" aria-label="Pinned measurement" tabIndex={-1} aria-keyshortcuts="Alt+M">
-    <div className="card-title">PINNED MEASUREMENT <ToolIconButton size="tiny" data-measure-focus aria-label="Clear pinned measurement" onClick={onClear}><Icon name="close" small /></ToolIconButton></div>
-    <div className="muted small">Alt+M · focus measurement details</div>
-    {distance === null ? <div className="empty" role="status">Measurement unavailable.</div>
+  return <aside className="card props" aria-label={t('measure.pinnedAria')} tabIndex={-1} aria-keyshortcuts="Alt+M">
+    <div className="card-title">{t('measure.pinnedTitle')} <ToolIconButton size="tiny" data-measure-focus aria-label={t('measure.clearPinnedAria')} onClick={onClear}><Icon name="close" small /></ToolIconButton></div>
+    <div className="muted small">{t('measure.focusHint')}</div>
+    {distance === null ? <div className="empty" role="status">{t('measure.unavailable')}</div>
       : <>
-          <div className="kv">Normal distance <b>{measureQuantityText(distance, 3)} mm</b><CopyMeasureButton id="pinned-normal" label="pinned normal distance" value={formatCopyableScalar(distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+          <div className="kv">{t('measure.normalDistance')} <b>{measureQuantityText(distance, 3)} mm</b><CopyMeasureButton id="pinned-normal" label={t('measure.normalDistance')} value={formatCopyableScalar(distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
           {onSendToAi && (
             <Button size="sm" variant="secondary" data-measure-send-ai="true" onClick={onSendToAi}>
-              <Icon name="chat" small />Send to AI
+              <Icon name="chat" small />{t('measure.sendToAi')}
             </Button>
           )}
         </>}

@@ -2864,6 +2864,20 @@ export function useStudioSessionController() {
       }
     },
     onSendMeasurementToAi: attachment => attachChatAttachments([attachment]),
+    onDriveParallelFace: (nextDoc, targetMm) => {
+      if (!canChangeDocument()) return false;
+      const ok = commit(nextDoc, false);
+      if (ok) {
+        const rounded = Math.round(targetMm * 1000) / 1000;
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, 'measure.driveToastTitle', { value: String(rounded) }),
+          hint: studioT(locale, 'measure.driveToastHint'),
+          detail: '',
+        });
+      }
+      return ok;
+    },
   });
   activeMeasurementAttachmentRef.current = measurementReadouts.activeMeasurementAttachment;
   const sketchTool = sketch?.tool;
