@@ -76,6 +76,81 @@ test('#202 AC1: Selecting 2 entities activates ONLY geometrically valid constrai
   assert.ok(parallelDisabled?.disabledReasonKey);
 });
 
+test('#202 Object Mode & Path Edit selection (40mm line, 32x18 rect, multi-select, path edit) activates Adaptive Constraint Context Bar', () => {
+  // 1) 40mm open straight line selected via Object Mode (`selectedShapeIndices: [0]`, empty `sketch.picked`)
+  const openLineSketch: SketchState = {
+    plane: XY_PLANE,
+    tool: 'select',
+    shape: { kind: 'polygon', points: [[0, 0], [34.64, 20]], closed: false },
+    base: null,
+    picked: [],
+  };
+  const lineEval = evaluateAdaptiveConstraintsForSelection(openLineSketch, { selectedShapeIndices: [0] });
+  assert.equal(lineEval.hasSelection, true);
+  const lineEnabled = new Set(lineEval.enabledItems.map(i => i.id));
+  assert.equal(lineEnabled.has('horizontal'), true, '40mm line must enable Horizontal (수평)');
+  assert.equal(lineEnabled.has('vertical'), true, '40mm line must enable Vertical (수직)');
+  assert.equal(lineEnabled.has('dimension'), true, '40mm line must enable Dimension (치수)');
+  assert.equal(lineEnabled.has('fix'), true, '40mm line must enable Fix (고정)');
+  assert.equal(lineEnabled.has('parallel'), false);
+
+  // Applying Horizontal on the 40mm line snaps endpoints & records hv.h=[0]
+  const appliedH = applyAdaptiveConstraintWithConflictCheck(openLineSketch, 'horizontal', { selectedShapeIndices: [0] });
+  assert.equal(appliedH.ok, true);
+  if (appliedH.ok) {
+    assert.equal((appliedH.next.shape as Polygon).hv?.h?.includes(0), true);
+    // Applying Vertical immediately after MUST be rejected with conflict set!
+    const conflictV = applyAdaptiveConstraintWithConflictCheck(appliedH.next, 'vertical', { selectedShapeIndices: [0] });
+    assert.equal(conflictV.ok, false);
+  }
+
+  // Applying Dimension on the 40mm line locks driving length 40mm
+  const appliedDim = applyAdaptiveConstraintWithConflictCheck(openLineSketch, 'dimension', { selectedShapeIndices: [0] });
+  assert.equal(appliedDim.ok, true);
+  if (appliedDim.ok) {
+    assert.ok(Math.abs(((appliedDim.next.shape as Polygon).lengths?.[0] ?? 0) - 40) < 0.05);
+  }
+
+  // 2) 32x18 rectangle selected in Object Mode
+  const rectSketch: SketchState = {
+    plane: XY_PLANE,
+    tool: 'select',
+    shape: { kind: 'rectangle', a: [0, 0], b: [32, 18] },
+    base: null,
+    picked: [],
+  };
+  const rectEval = evaluateAdaptiveConstraintsForSelection(rectSketch, { selectedShapeIndices: [0] });
+  assert.equal(rectEval.hasSelection, true);
+  assert.equal(rectEval.enabledItems.some(i => i.id === 'dimension'), true);
+
+  // 3) Multi-selection of 2 straight lines in Object Mode -> Parallel / Perpendicular / Equal / Distance enabled!
+  const twoLinesSketch: SketchState = {
+    plane: XY_PLANE,
+    tool: 'select',
+    done: [{ kind: 'polygon', points: [[0, 0], [40, 0]], closed: false }],
+    shape: { kind: 'polygon', points: [[0, 20], [40, 25]], closed: false },
+    base: null,
+    picked: [],
+  };
+  const multiEval = evaluateAdaptiveConstraintsForSelection(twoLinesSketch, { selectedShapeIndices: [0, 1] });
+  assert.equal(multiEval.hasSelection, true);
+  const multiEnabled = new Set(multiEval.enabledItems.map(i => i.id));
+  assert.equal(multiEnabled.has('parallel'), true);
+  assert.equal(multiEnabled.has('perpendicular'), true);
+  assert.equal(multiEnabled.has('equal'), true);
+  assert.equal(multiEnabled.has('distance'), true);
+
+  // 4) Path Edit Mode with 1 selected vertex -> Fix enabled!
+  const pathEval = evaluateAdaptiveConstraintsForSelection(rectSketch, {
+    isPathEditing: true,
+    pathEditShapeIndex: 0,
+    pathEditVertexCount: 1,
+    pathEditSegmentCount: 0,
+  });
+  assert.equal(pathEval.hasSelection, true);
+  assert.equal(pathEval.enabledItems.some(i => i.id === 'fix'), true);
+});
+
 test('#202 AC2: Conflicting constraint is rejected without mutating geometry, lists conflict set, and offers 1-click alternative', () => {
   // Edge 0 is already constrained Horizontal -> applying Vertical MUST be rejected with conflict set!
   const horizontalLocked = makeQuadSketch(

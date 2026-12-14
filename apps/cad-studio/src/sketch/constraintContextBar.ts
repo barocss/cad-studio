@@ -28,7 +28,7 @@ import {
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { applyFloatingConstraintToSketch } from './canvasVectorNetwork';
 import { findSketchOpenEnds } from './openEnds';
-import { getSketchShapes } from './sketch2dTransform';
+import { applyShapesToSketch, getSketchShapes } from './sketch2dTransform';
 import { computeSketchDofReport, type SketchDofItem, type SketchZoomBounds2D } from './sketchDofReport';
 import { hasAutoExtrudableRegion } from './sketchUxV2';
 import { rectangleToPolygon } from './vectorNetworkSketch';
@@ -36,6 +36,7 @@ import { rectangleToPolygon } from './vectorNetworkSketch';
 export type AdaptiveConstraintId =
   | 'horizontal'
   | 'vertical'
+  | 'dimension'
   | 'coincident'
   | 'parallel'
   | 'perpendicular'
@@ -44,6 +45,14 @@ export type AdaptiveConstraintId =
   | 'symmetric'
   | 'fix'
   | 'distance';
+
+export interface AdaptiveConstraintSelectionContext {
+  readonly selectedShapeIndices?: readonly number[];
+  readonly isPathEditing?: boolean;
+  readonly pathEditShapeIndex?: number | null;
+  readonly pathEditVertexCount?: number;
+  readonly pathEditSegmentCount?: number;
+}
 
 export interface AdaptiveConstraintSpec {
   readonly id: AdaptiveConstraintId;
@@ -55,6 +64,7 @@ export interface AdaptiveConstraintSpec {
 export const ADAPTIVE_CONSTRAINT_CATALOG: readonly AdaptiveConstraintSpec[] = Object.freeze([
   Object.freeze({ id: 'horizontal', glyph: '―', labelKey: 'sketch.constraint.horizontal', shortLabelKey: 'sketch.constraint.short.horizontal' }),
   Object.freeze({ id: 'vertical', glyph: '│', labelKey: 'sketch.constraint.vertical', shortLabelKey: 'sketch.constraint.short.vertical' }),
+  Object.freeze({ id: 'dimension', glyph: '↦', labelKey: 'sketch.constraint.dimension', shortLabelKey: 'sketch.constraint.short.dimension' }),
   Object.freeze({ id: 'coincident', glyph: '⊙', labelKey: 'sketch.constraint.coincident', shortLabelKey: 'sketch.constraint.short.coincident' }),
   Object.freeze({ id: 'parallel', glyph: '∥', labelKey: 'sketch.constraint.parallel', shortLabelKey: 'sketch.constraint.short.parallel' }),
   Object.freeze({ id: 'perpendicular', glyph: '⊥', labelKey: 'sketch.constraint.perpendicular', shortLabelKey: 'sketch.constraint.short.perpendicular' }),
@@ -161,34 +171,152 @@ function isArcEdge(poly: Polygon | null, edgeIndex: number): boolean {
   return Math.abs(poly.bulges?.[edgeIndex] ?? 0) > 1e-5;
 }
 
+function isOpenStraightLine(shape: SketchShape | null | undefined): boolean {
+  return Boolean(
+    shape &&
+    shape.kind === 'polygon' &&
+    !shape.closed &&
+    shape.points.length === 2 &&
+    !(shape.bulges?.some(b => Math.abs(b) > 1e-5)),
+  );
+}
+
+function isOpenArcSegment(shape: SketchShape | null | undefined): boolean {
+  return Boolean(
+    shape &&
+    shape.kind === 'polygon' &&
+    !shape.closed &&
+    shape.points.length === 2 &&
+    shape.bulges?.some(b => Math.abs(b) > 1e-5),
+  );
+}
+
 /**
- * Evaluates EVERY constraint in `ADAPTIVE_CONSTRAINT_CATALOG` against the current selection,
- * activating ONLY geometrically valid constraints and providing an explicit i18n disabled reason
+ * Evaluates EVERY constraint in `ADAPTIVE_CONSTRAINT_CATALOG` against the current selection
+ * across ALL 3 Studio selection channels:
+ * 1. Explicit `sketch.picked` (edge / vertex / circle picks & DOF jump picks)
+ * 2. Path Edit Mode (`isPathEditing`, `pathEditShapeIndex`, vertex/segment picks)
+ * 3. Select (V) Object Mode (`selectedShapeIndices` — line, rect, circle, polygon, multi-selection)
+ *
+ * Activates ONLY geometrically valid constraints and provides an explicit i18n disabled reason
  * for every invalid one (#202 Acceptance Criterion 1).
  */
 export function evaluateAdaptiveConstraintsForSelection(
   sketch: SketchState | null,
+  selectionContext?: AdaptiveConstraintSelectionContext,
 ): AdaptiveConstraintEvaluation {
   if (!sketch) return EMPTY_ADAPTIVE_EVAL;
   const picked = sketch.picked ?? [];
-  if (picked.length === 0) return EMPTY_ADAPTIVE_EVAL;
+  const allShapes = getSketchShapes(sketch);
+  const validShapeIndices = (selectionContext?.selectedShapeIndices ?? []).filter(
+    i => i >= 0 && i < allShapes.length,
+  );
+  const isPathEditing = Boolean(
+    selectionContext?.isPathEditing &&
+    selectionContext.pathEditShapeIndex !== null &&
+    selectionContext.pathEditShapeIndex !== undefined &&
+    selectionContext.pathEditShapeIndex >= 0 &&
+    selectionContext.pathEditShapeIndex < allShapes.length,
+  );
 
-  const poly = toPolygonIfSupported(sketch.shape);
-  const points = picked.filter(p => p.kind === 'point');
-  const edges = picked.filter(p => p.kind === 'edge');
-  const circles = picked.filter(p => p.kind === 'circle');
-  const straightEdges = edges.filter(e => !isArcEdge(poly, e.i));
-  const arcEdges = edges.filter(e => isArcEdge(poly, e.i));
-  const totalCurveEntities = arcEdges.length + circles.length;
+  // Determine effective selection counts & entity classification across all 3 selection sources
+  let pickedCount = picked.length;
+  let pointsCount = 0;
+  let straightEdgesCount = 0;
+  let arcEdgesCount = 0;
+  let circlesCount = 0;
+  let closedShapesCount = 0;
+  let singleEdgeIndex: number | null = null;
+  let singlePointIndex: number | null = null;
+  let pairEdgeA: number | null = null;
+  let pairEdgeB: number | null = null;
+  let activePoly: Polygon | null = toPolygonIfSupported(sketch.shape);
+
+  if (picked.length > 0) {
+    const pts = picked.filter(p => p.kind === 'point');
+    const eds = picked.filter(p => p.kind === 'edge');
+    const circs = picked.filter(p => p.kind === 'circle');
+    const straightEds = eds.filter(e => !isArcEdge(activePoly, e.i));
+    const arcEds = eds.filter(e => isArcEdge(activePoly, e.i));
+    pointsCount = pts.length;
+    straightEdgesCount = straightEds.length;
+    arcEdgesCount = arcEds.length;
+    circlesCount = circs.length;
+    if (straightEds.length === 1) singleEdgeIndex = straightEds[0]!.i;
+    if (straightEds.length >= 2) {
+      pairEdgeA = straightEds[0]!.i;
+      pairEdgeB = straightEds[1]!.i;
+    }
+    if (pts.length === 1) singlePointIndex = pts[0]!.i;
+  } else if (isPathEditing) {
+    const edited = allShapes[selectionContext!.pathEditShapeIndex!];
+    activePoly = toPolygonIfSupported(edited);
+    const vCount = selectionContext?.pathEditVertexCount ?? 0;
+    const sCount = selectionContext?.pathEditSegmentCount ?? 0;
+    if (vCount > 0 || sCount > 0) {
+      pickedCount = vCount + sCount;
+      pointsCount = vCount;
+      straightEdgesCount = sCount;
+    } else if (isOpenStraightLine(edited)) {
+      pickedCount = 1;
+      straightEdgesCount = 1;
+      singleEdgeIndex = 0;
+    } else if (isOpenArcSegment(edited)) {
+      pickedCount = 1;
+      arcEdgesCount = 1;
+    } else {
+      // Active Path Edit on polygon/rect/circle: surface vertex/segment constraint context immediately
+      pickedCount = 1;
+      pointsCount = 1;
+      singlePointIndex = 0;
+    }
+  } else if (validShapeIndices.length > 0) {
+    pickedCount = validShapeIndices.length;
+    const selectedShapes = validShapeIndices.map(i => allShapes[i]!);
+    if (selectedShapes.length === 1) {
+      const only = selectedShapes[0]!;
+      activePoly = toPolygonIfSupported(only);
+      if (isOpenStraightLine(only)) {
+        straightEdgesCount = 1;
+        singleEdgeIndex = 0;
+      } else if (isOpenArcSegment(only)) {
+        arcEdgesCount = 1;
+      } else if (only.kind === 'circle') {
+        circlesCount = 1;
+      } else if (only.kind === 'rectangle' || only.kind === 'polygon' || only.kind === 'slot') {
+        closedShapesCount = 1;
+        straightEdgesCount = 1;
+        singleEdgeIndex = 0;
+      } else {
+        closedShapesCount = 1;
+      }
+    } else {
+      for (const sh of selectedShapes) {
+        if (isOpenStraightLine(sh)) straightEdgesCount += 1;
+        else if (isOpenArcSegment(sh)) arcEdgesCount += 1;
+        else if (sh.kind === 'circle') circlesCount += 1;
+        else closedShapesCount += 1;
+      }
+      // Two rectangles/polygons can also receive equal/distance/parallel/perpendicular
+      if (closedShapesCount >= 2 && straightEdgesCount === 0 && arcEdgesCount === 0 && circlesCount === 0) {
+        straightEdgesCount = closedShapesCount;
+      }
+    }
+  } else {
+    return EMPTY_ADAPTIVE_EVAL;
+  }
+
+  const totalEdges = straightEdgesCount + arcEdgesCount;
+  const totalCurveEntities = arcEdgesCount + circlesCount;
 
   const items: AdaptiveConstraintItem[] = ADAPTIVE_CONSTRAINT_CATALOG.map(spec => {
     switch (spec.id) {
       case 'horizontal': {
-        if (straightEdges.length === 1 && points.length === 0 && totalCurveEntities === 0) {
-          const already = Boolean(poly?.hv?.h?.includes(straightEdges[0]!.i));
+        if (straightEdgesCount === 1 && pointsCount === 0 && totalCurveEntities === 0) {
+          const already = singleEdgeIndex !== null && Boolean(activePoly?.hv?.h?.includes(singleEdgeIndex));
           return { ...spec, enabled: true, alreadyApplied: already };
         }
-        if (points.length === 2 && edges.length === 0 && circles.length === 0) {
+        if (pointsCount === 2 && totalEdges === 0 && circlesCount === 0) {
           return { ...spec, enabled: true };
         }
         return {
@@ -200,11 +328,11 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'vertical': {
-        if (straightEdges.length === 1 && points.length === 0 && totalCurveEntities === 0) {
-          const already = Boolean(poly?.hv?.v?.includes(straightEdges[0]!.i));
+        if (straightEdgesCount === 1 && pointsCount === 0 && totalCurveEntities === 0) {
+          const already = singleEdgeIndex !== null && Boolean(activePoly?.hv?.v?.includes(singleEdgeIndex));
           return { ...spec, enabled: true, alreadyApplied: already };
         }
-        if (points.length === 2 && edges.length === 0 && circles.length === 0) {
+        if (pointsCount === 2 && totalEdges === 0 && circlesCount === 0) {
           return { ...spec, enabled: true };
         }
         return {
@@ -215,12 +343,30 @@ export function evaluateAdaptiveConstraintsForSelection(
             : 'sketch.constraint.reason.needSingleLineOrTwoPoints',
         };
       }
+      case 'dimension': {
+        if (
+          straightEdgesCount === 1 ||
+          arcEdgesCount === 1 ||
+          circlesCount === 1 ||
+          closedShapesCount === 1 ||
+          pointsCount === 2 ||
+          pickedCount === 2
+        ) {
+          const already = singleEdgeIndex !== null && Boolean(activePoly?.lengths?.[singleEdgeIndex] !== undefined);
+          return { ...spec, enabled: true, alreadyApplied: already };
+        }
+        return {
+          ...spec,
+          enabled: false,
+          disabledReasonKey: 'sketch.constraint.reason.needDimensionable',
+        };
+      }
       case 'coincident': {
         if (
-          (points.length === 2 && edges.length === 0 && circles.length === 0) ||
-          (points.length === 1 && (edges.length === 1 || circles.length === 1)) ||
-          (circles.length === 2 && points.length === 0 && edges.length === 0) ||
-          (circles.length === 1 && arcEdges.length === 1)
+          (pointsCount === 2 && totalEdges === 0 && circlesCount === 0) ||
+          (pointsCount === 1 && (totalEdges === 1 || circlesCount === 1)) ||
+          (circlesCount === 2 && pointsCount === 0 && totalEdges === 0) ||
+          (circlesCount === 1 && arcEdgesCount === 1)
         ) {
           return { ...spec, enabled: true };
         }
@@ -231,10 +377,10 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'parallel': {
-        if (straightEdges.length >= 2 && points.length === 0 && totalCurveEntities === 0) {
-          const a = straightEdges[0]!.i;
-          const b = straightEdges[1]!.i;
-          const already = Boolean(poly?.rules?.some(r => r.kind === 'parallel' && ((r.a === a && r.b === b) || (r.a === b && r.b === a))));
+        if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0) {
+          const already = pairEdgeA !== null && pairEdgeB !== null && Boolean(
+            activePoly?.rules?.some(r => r.kind === 'parallel' && ((r.a === pairEdgeA && r.b === pairEdgeB) || (r.a === pairEdgeB && r.b === pairEdgeA))),
+          );
           return { ...spec, enabled: true, alreadyApplied: already };
         }
         return {
@@ -244,10 +390,10 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'perpendicular': {
-        if (straightEdges.length >= 2 && points.length === 0 && totalCurveEntities === 0) {
-          const a = straightEdges[0]!.i;
-          const b = straightEdges[1]!.i;
-          const already = Boolean(poly?.rules?.some(r => r.kind === 'perpendicular' && ((r.a === a && r.b === b) || (r.a === b && r.b === a))));
+        if (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0) {
+          const already = pairEdgeA !== null && pairEdgeB !== null && Boolean(
+            activePoly?.rules?.some(r => r.kind === 'perpendicular' && ((r.a === pairEdgeA && r.b === pairEdgeB) || (r.a === pairEdgeB && r.b === pairEdgeA))),
+          );
           return { ...spec, enabled: true, alreadyApplied: already };
         }
         return {
@@ -258,8 +404,11 @@ export function evaluateAdaptiveConstraintsForSelection(
       }
       case 'tangent': {
         if (
-          (totalCurveEntities >= 1 && picked.length === 2 && points.length === 0) ||
-          (points.length === 1 && poly && (isArcEdge(poly, points[0]!.i) || isArcEdge(poly, (points[0]!.i + poly.points.length - 1) % poly.points.length)))
+          (totalCurveEntities >= 1 && pickedCount === 2 && pointsCount === 0) ||
+          (pointsCount === 1 && singlePointIndex !== null && activePoly && (
+            isArcEdge(activePoly, singlePointIndex) ||
+            isArcEdge(activePoly, (singlePointIndex + activePoly.points.length - 1) % activePoly.points.length)
+          ))
         ) {
           return { ...spec, enabled: true };
         }
@@ -271,8 +420,8 @@ export function evaluateAdaptiveConstraintsForSelection(
       }
       case 'equal': {
         if (
-          (straightEdges.length >= 2 && points.length === 0 && totalCurveEntities === 0) ||
-          (totalCurveEntities >= 2 && points.length === 0 && straightEdges.length === 0)
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0) ||
+          (totalCurveEntities >= 2 && pointsCount === 0 && straightEdgesCount === 0)
         ) {
           return { ...spec, enabled: true };
         }
@@ -283,7 +432,7 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'symmetric': {
-        if ((points.length === 2 || circles.length === 2) && straightEdges.length === 1) {
+        if ((pointsCount === 2 || circlesCount === 2) && straightEdgesCount === 1) {
           return { ...spec, enabled: true };
         }
         return {
@@ -293,9 +442,15 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'fix': {
-        if (points.length === 1 || (edges.length === 1 && points.length === 0) || circles.length === 1) {
-          const ptIdx = points[0]?.i;
-          const already = ptIdx !== undefined && Boolean(poly?.rules?.some(r => r.kind === 'fix' && r.point === ptIdx));
+        if (
+          pointsCount === 1 ||
+          (totalEdges === 1 && pointsCount === 0) ||
+          circlesCount === 1 ||
+          closedShapesCount === 1
+        ) {
+          const already = singlePointIndex !== null && Boolean(
+            activePoly?.rules?.some(r => r.kind === 'fix' && r.point === singlePointIndex),
+          );
           return { ...spec, enabled: true, alreadyApplied: already };
         }
         return {
@@ -305,7 +460,7 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'distance': {
-        if (picked.length === 2) {
+        if (pickedCount === 2) {
           return { ...spec, enabled: true };
         }
         return {
@@ -319,7 +474,7 @@ export function evaluateAdaptiveConstraintsForSelection(
 
   return {
     hasSelection: true,
-    pickedCount: picked.length,
+    pickedCount,
     items,
     enabledItems: items.filter(i => i.enabled),
     disabledItems: items.filter(i => !i.enabled),
@@ -338,6 +493,7 @@ function mapAdaptiveToKernelKind(id: AdaptiveConstraintId): ConstraintKind | nul
     case 'coincident': return 'coincident';
     case 'equal': return 'equal';
     case 'distance': return null;
+    case 'dimension': return null;
   }
 }
 
@@ -453,9 +609,122 @@ function detectDirectSemanticConflict(
 export function applyAdaptiveConstraintWithConflictCheck(
   sketch: SketchState,
   constraintId: AdaptiveConstraintId,
+  selectionContext?: AdaptiveConstraintSelectionContext,
 ): AdaptiveConstraintApplyResult {
-  const poly = toPolygonIfSupported(sketch.shape);
-  const picked = sketch.picked ?? [];
+  const allShapes = getSketchShapes(sketch);
+  const targetShapeIndex =
+    selectionContext?.isPathEditing && selectionContext.pathEditShapeIndex !== null && selectionContext.pathEditShapeIndex !== undefined
+      ? selectionContext.pathEditShapeIndex
+      : selectionContext?.selectedShapeIndices?.[0];
+
+  // If applying to a shape selected in Object Mode (even if it sits in `sketch.done`), resolve it cleanly
+  const targetShape =
+    (sketch.picked?.length ? sketch.shape : undefined) ??
+    (targetShapeIndex !== undefined && targetShapeIndex >= 0 && targetShapeIndex < allShapes.length
+      ? allShapes[targetShapeIndex]
+      : sketch.shape);
+
+  const dofBefore = computeSketchDofReport(sketch)?.dof ?? 0;
+
+  // Handle Dimension (`치수` / `Dim`) cleanly on single line / arc / circle / rectangle
+  if (constraintId === 'dimension' && targetShape) {
+    const commitUpdatedShape = (updated: SketchShape, label: string): AdaptiveConstraintApplyResult => {
+      const next = targetShapeIndex !== undefined && targetShapeIndex >= 0 && targetShapeIndex < allShapes.length
+        ? applyShapesToSketch(
+            sketch,
+            allShapes.map((sh, idx) => (idx === targetShapeIndex ? updated : sh)),
+            targetShapeIndex,
+            { preserveRegions: true },
+          )
+        : { ...sketch, shape: updated };
+      const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
+      return { ok: true, next, summary: label, dofBefore, dofAfter };
+    };
+    if (targetShape.kind === 'polygon' && targetShape.points.length >= 2) {
+      const edgeIdx = sketch.picked?.find(p => p.kind === 'edge')?.i ?? 0;
+      const a = targetShape.points[edgeIdx]!;
+      const b = targetShape.points[(edgeIdx + 1) % targetShape.points.length]!;
+      const len = Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) * 100) / 100;
+      if (len > 1e-4) {
+        const updated: Polygon = {
+          ...targetShape,
+          lengths: { ...(targetShape.lengths ?? {}), [edgeIdx]: len },
+        };
+        return commitUpdatedShape(updated, `Driving length ${len} mm applied`);
+      }
+    } else if (targetShape.kind === 'rectangle') {
+      const poly = rectangleToPolygon(targetShape);
+      const w = Math.round(Math.abs(targetShape.b[0] - targetShape.a[0]) * 100) / 100;
+      const h = Math.round(Math.abs(targetShape.b[1] - targetShape.a[1]) * 100) / 100;
+      const updated: Polygon = { ...poly, lengths: { ...(poly.lengths ?? {}), 0: w, 1: h } };
+      return commitUpdatedShape(updated, `Driving dimensions ${w} × ${h} mm applied`);
+    } else if (targetShape.kind === 'circle') {
+      const diam = Math.round(targetShape.r * 2 * 100) / 100;
+      return commitUpdatedShape(targetShape, `Diameter Ø${diam} mm locked`);
+    }
+  }
+
+  // Handle Horizontal / Vertical directly on a selected 2-point open line segment in Object Mode
+  if (
+    (constraintId === 'horizontal' || constraintId === 'vertical') &&
+    targetShape &&
+    targetShape.kind === 'polygon' &&
+    isOpenStraightLine(targetShape) &&
+    targetShapeIndex !== undefined
+  ) {
+    const existingH = targetShape.hv?.h?.includes(0);
+    const existingV = targetShape.hv?.v?.includes(0);
+    if (constraintId === 'horizontal' && existingV) {
+      return {
+        ok: false,
+        rejected: true,
+        reason: 'Edge 1 is already constrained Vertical — cannot also be Horizontal.',
+        conflictIds: ['v:0'],
+        conflictLabels: ['Vertical (edge 1)'],
+        alternative: { kind: 'remove-conflict', labelKey: 'sketch.constraint.altRemoveConflict', targetConstraintId: 'v:0' },
+      };
+    }
+    if (constraintId === 'vertical' && existingH) {
+      return {
+        ok: false,
+        rejected: true,
+        reason: 'Edge 1 is already constrained Horizontal — cannot also be Vertical.',
+        conflictIds: ['h:0'],
+        conflictLabels: ['Horizontal (edge 1)'],
+        alternative: { kind: 'remove-conflict', labelKey: 'sketch.constraint.altRemoveConflict', targetConstraintId: 'h:0' },
+      };
+    }
+    const [a, b] = targetShape.points;
+    const nextPoints: [number, number][] = constraintId === 'horizontal'
+      ? [[a[0], a[1]], [b[0], a[1]]]
+      : [[a[0], a[1]], [a[0], b[1]]];
+    const updated: Polygon = {
+      ...targetShape,
+      points: nextPoints,
+      hv: constraintId === 'horizontal' ? { h: [0], v: [] } : { h: [], v: [0] },
+    };
+    const next = applyShapesToSketch(
+      sketch,
+      allShapes.map((sh, idx) => (idx === targetShapeIndex ? updated : sh)),
+      targetShapeIndex,
+      { preserveRegions: true },
+    );
+    const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
+    return {
+      ok: true,
+      next,
+      summary: `${constraintId === 'horizontal' ? 'Horizontal' : 'Vertical'} applied (${dofBefore} → ${dofAfter} DOF)`,
+      dofBefore,
+      dofAfter,
+    };
+  }
+
+  const poly = toPolygonIfSupported(targetShape);
+  const picked = sketch.picked?.length
+    ? sketch.picked
+    : poly
+      ? [{ kind: 'edge' as const, i: 0 }]
+      : [];
   if (!poly) {
     return {
       ok: false,
@@ -466,8 +735,6 @@ export function applyAdaptiveConstraintWithConflictCheck(
       alternative: { kind: 'add-driven-dimension', labelKey: 'sketch.constraint.altAddDrivenDim' },
     };
   }
-
-  const dofBefore = computeSketchDofReport(sketch)?.dof ?? 0;
 
   // 1. Direct semantic conflict detection (catches H vs V, Parallel vs Perp, unequal driving lengths immediately)
   const directConflict = detectDirectSemanticConflict(poly, picked, constraintId);

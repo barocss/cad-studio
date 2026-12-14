@@ -978,7 +978,7 @@ export function StudioStageOverlays({
           mouseGesturesEnabled: mouseGesturePreferences.preferences.enabled,
         }}
         repeatCommand={{
-          target: workspace === 'Design' ? lastRepeatableTarget : null,
+          target: workspace === 'Design' && !sketch ? lastRepeatableTarget : null,
           shortcut: repeatShortcutPref.shortcut,
           onRepeat: () => { repeatLastCommand(); },
         }}
