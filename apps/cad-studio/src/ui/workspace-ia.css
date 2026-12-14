@@ -2011,14 +2011,97 @@
   max-width: calc(100% - 24px);
 }
 
-/* Float multi-selection constraint pill cleanly above the elevated bottom Views bar (10 + 112 = 122px, 0px overlap — #113, #117) */
+/* Float multi-selection constraint pill cleanly above the elevated bottom Views bar (>= 12px gap, 0px border touch — #113, #117, #202, #500) */
 .studio.ia-3panel .viewport .sketch-floating-constraint-pill {
   position: absolute;
-  bottom: 112px;
+  bottom: 126px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 12;
   white-space: nowrap;
+}
+
+.studio.ia-3panel .corner-right-strip {
+  display: contents;
+}
+
+/* Mobile / Narrow Viewport Responsive HUD & Topbar Reachability (#500) */
+@media (max-width: 768px) {
+  .studio.ia-3panel .topbar {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 6px;
+    padding: 0 8px;
+    flex-wrap: nowrap;
+  }
+  .studio.ia-3panel .topbar::-webkit-scrollbar {
+    display: none;
+  }
+  .studio.ia-3panel .topbar > * {
+    flex-shrink: 0;
+  }
+  .studio.ia-3panel .topbar .grow {
+    display: none;
+  }
+  .studio.ia-3panel .topbar .brand {
+    font-size: 13px;
+  }
+  .studio.ia-3panel .topbar .doc-tab {
+    min-width: 64px;
+    max-width: 96px;
+    padding: 0 5px;
+  }
+  .studio.ia-3panel .topbar .doc-tab input {
+    width: 7ch;
+  }
+  .studio.ia-3panel .topbar .mode button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .studio.ia-3panel .topbar .ai-nav-btn .kbd {
+    display: none;
+  }
+
+  /* Clamp bottom Views pill strictly inside viewport pane to the right of the left sidebar and cleanly above the bottom doc bar */
+  .studio.ia-3panel .corner-right {
+    left: calc(var(--strip-w, 38px) + 8px);
+    right: calc(var(--dock-strip-w, 0px) + 8px);
+    bottom: calc(36px + var(--history-height, 0px));
+    max-width: calc(100% - var(--strip-w, 38px) - var(--dock-strip-w, 0px) - 16px);
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+  }
+  .studio.ia-3panel .corner-right-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    pointer-events: auto;
+  }
+  .studio.ia-3panel .corner-right-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .studio.ia-3panel .corner-right-strip > * {
+    flex-shrink: 0;
+  }
+  .studio.ia-3panel .corner-right .card.views {
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+
+  /* Keep bottom-left status readout cleanly above the mobile bottom Views strip */
+  .studio.ia-3panel .corner-left {
+    left: calc(var(--strip-w, 38px) + 8px);
+    bottom: calc(84px + var(--history-height, 0px));
+    max-width: calc(100% - var(--strip-w, 38px) - var(--dock-strip-w, 0px) - 16px);
+  }
 }
 
 .studio.ia-3panel.sketching-ui3 .topbar {
