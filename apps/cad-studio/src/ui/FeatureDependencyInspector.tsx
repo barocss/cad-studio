@@ -1,9 +1,10 @@
 import { useMemo } from 'react';
 import { ArrowDownRight, ArrowUpRight, GitBranch, Pencil, Trash2 } from 'lucide-react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { analyzeFeatureDependencies, type FeatureDependencyEntry } from '../app/featureDependencyGraph';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface FeatureDependencyInspectorProps {
   doc: StudioDoc;
@@ -26,6 +27,7 @@ function DependencyRow({
   onSelect(index: number): void;
   onHover(index: number | null): void;
 }) {
+  const t = useStudioT();
   return (
     <Button
       type="button"
@@ -53,7 +55,11 @@ function DependencyRow({
       <span className="ml-2 flex shrink-0 items-center gap-1 text-[10px] text-muted-foreground">
         <span className="rounded bg-muted px-1.5 py-0.5 font-mono">{entry.relation}</span>
         <span className="rounded bg-muted/70 px-1.5 py-0.5">
-          {entry.direct ? 'Direct' : direction === 'parent' ? 'Indirect' : 'Cascade'}
+          {entry.direct
+            ? t('dep.badgeDirect')
+            : direction === 'parent'
+              ? t('dep.badgeIndirect')
+              : t('dep.badgeCascade')}
         </span>
       </span>
     </Button>
@@ -69,6 +75,7 @@ export function FeatureDependencyInspector({
   onEditNode,
   onDeleteNode,
 }: FeatureDependencyInspectorProps) {
+  const t = useStudioT();
   const report = useMemo(
     () => (nodeIndex === null ? null : analyzeFeatureDependencies(doc, nodeIndex)),
     [doc, nodeIndex],
@@ -86,7 +93,7 @@ export function FeatureDependencyInspector({
     >
       <DialogContent
         className="w-[460px] max-w-[92vw] p-4"
-        aria-label="Parent/Child Dependencies"
+        aria-label={t('dep.inspectorAria')}
         data-feature-dependency-inspector="true"
         onEscapeKeyDown={event => event.stopPropagation()}
       >
@@ -101,19 +108,19 @@ export function FeatureDependencyInspector({
                   </span>
                 </DialogTitle>
                 <DialogDescription className="mt-1 text-xs text-muted-foreground">
-                  Hover any parent or child to highlight it in the feature tree and 3D viewport. Click to navigate.
+                  {t('dep.inspectorDesc')}
                 </DialogDescription>
               </div>
             </div>
 
             <div className="mt-3 space-y-3">
-              <section aria-label="Upstream Parents" className="rounded-md border border-border/70 bg-muted/20 p-2">
+              <section aria-label={t('dep.upstreamParents')} className="rounded-md border border-border/70 bg-muted/20 p-2">
                 <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <span>Upstream Parents</span>
+                  <span>{t('dep.upstreamParents')}</span>
                   <span className="font-mono">{report.parents.length}</span>
                 </div>
                 {report.parents.length === 0 ? (
-                  <p className="px-1 py-1 text-xs text-muted-foreground">Root feature — no upstream parents.</p>
+                  <p className="px-1 py-1 text-xs text-muted-foreground">{t('dep.noParents')}</p>
                 ) : (
                   <div className="max-h-36 space-y-0.5 overflow-y-auto">
                     {report.parents.map(entry => (
@@ -129,13 +136,13 @@ export function FeatureDependencyInspector({
                 )}
               </section>
 
-              <section aria-label="Downstream Children" className="rounded-md border border-border/70 bg-muted/20 p-2">
+              <section aria-label={t('dep.downstreamChildren')} className="rounded-md border border-border/70 bg-muted/20 p-2">
                 <div className="mb-1 flex items-center justify-between text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <span>Downstream Children</span>
+                  <span>{t('dep.downstreamChildren')}</span>
                   <span className="font-mono">{report.children.length}</span>
                 </div>
                 {report.children.length === 0 ? (
-                  <p className="px-1 py-1 text-xs text-muted-foreground">Leaf feature — safe to suppress or delete.</p>
+                  <p className="px-1 py-1 text-xs text-muted-foreground">{t('dep.noChildren')}</p>
                 ) : (
                   <div className="max-h-40 space-y-0.5 overflow-y-auto">
                     {report.children.map(entry => (
@@ -156,16 +163,20 @@ export function FeatureDependencyInspector({
                   className="rounded-md border border-border/70 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground"
                   data-dependency-cross-impact="true"
                 >
-                  <span className="font-medium text-foreground">Cross-workspace impact: </span>
+                  <span className="font-medium text-foreground">{t('dep.crossImpactLabel')}</span>
                   {report.impactedMates.length > 0 && (
                     <span>
-                      {report.impactedMates.length} assembly mate{report.impactedMates.length > 1 ? 's' : ''}
+                      {report.impactedMates.length === 1
+                        ? t('dep.assemblyMateOne', { count: 1 })
+                        : t('dep.assemblyMateMany', { count: report.impactedMates.length })}
                     </span>
                   )}
                   {report.impactedMates.length > 0 && report.impactedDrawingCount > 0 && <span> · </span>}
                   {report.impactedDrawingCount > 0 && (
                     <span>
-                      {report.impactedDrawingCount} drawing annotation{report.impactedDrawingCount > 1 ? 's' : ''}
+                      {report.impactedDrawingCount === 1
+                        ? t('dep.drawingAnnoOne', { count: 1 })
+                        : t('dep.drawingAnnoMany', { count: report.impactedDrawingCount })}
                     </span>
                   )}
                 </div>
@@ -186,7 +197,7 @@ export function FeatureDependencyInspector({
                   }}
                 >
                   <Pencil className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                  Edit
+                  {t('dep.editBtn')}
                 </Button>
                 <Button
                   type="button"
@@ -200,7 +211,7 @@ export function FeatureDependencyInspector({
                   }}
                 >
                   <Trash2 className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
-                  Delete…
+                  {t('dep.deleteBtn')}
                 </Button>
               </div>
               <Button
@@ -212,7 +223,7 @@ export function FeatureDependencyInspector({
                   onClose();
                 }}
               >
-                Close
+                {t('dep.closeBtn')}
               </Button>
             </div>
           </>

@@ -1,4 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import type { DisplayMode, DisplayModeStatus } from './renderer';
 import type { ViewportProps } from './Viewport';
 
@@ -15,13 +17,13 @@ export interface SceneDisplayScope {
   hasInstances: boolean;
 }
 
-export function scopeReason(scope: SceneDisplayScope): string | undefined {
-  if (scope.draggingInstance) return 'CAD display modes are not available while an instance is dragged.';
-  if (scope.assemblyEdit) return 'CAD display modes are not available during an assembly edit.';
-  if (scope.outsideModel) return 'CAD display modes are available in Model view.';
-  if (scope.analysisOverlay) return 'CAD display modes are not available with analysis or mould displays.';
-  if (scope.directOverlay) return 'CAD display modes are not available with direct geometry or proposal previews.';
-  if (scope.editorActive) return 'CAD display modes are not available while a sketch, cage or tool is being edited.';
+export function scopeReason(scope: SceneDisplayScope, locale: StudioLocale = loadStudioLocale()): string | undefined {
+  if (scope.draggingInstance) return studioT(locale, 'viewport.display.reasonDragging');
+  if (scope.assemblyEdit) return studioT(locale, 'viewport.display.reasonAssemblyEdit');
+  if (scope.outsideModel) return studioT(locale, 'viewport.display.reasonOutsideModel');
+  if (scope.analysisOverlay) return studioT(locale, 'viewport.display.reasonAnalysisOverlay');
+  if (scope.directOverlay) return studioT(locale, 'viewport.display.reasonDirectOverlay');
+  if (scope.editorActive) return studioT(locale, 'viewport.display.reasonEditorActive');
 }
 
 /** True when an Analysis / Mould overlay is the ONLY condition blocking CAD display modes. */
@@ -38,10 +40,11 @@ export function isOnlyAnalysisOverlayBlocked(scope: SceneDisplayScope): boolean 
 
 /** Keep the session request and renderer feedback in step with the current display scope. */
 export function useSceneDisplayMode(scope: SceneDisplayScope) {
+  const locale = useStudioLocale();
   const [displayMode, setDisplayMode] = useState<DisplayMode>('shaded-with-edges');
   const [displayOpen, setDisplayOpen] = useState(false);
   const [failure, setFailure] = useState<{ requested: DisplayMode; reason: string; context: string } | null>(null);
-  const displayScopeReason = scopeReason(scope);
+  const displayScopeReason = scopeReason(scope, locale);
   const onlyAnalysisOverlayBlocked = isOnlyAnalysisOverlayBlocked(scope);
   const context = JSON.stringify([displayScopeReason ?? null, scope.sectionClipped, scope.hasInstances]);
   const currentContext = useRef(context);
