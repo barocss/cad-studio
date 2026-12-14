@@ -1359,9 +1359,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         if (action.mode === 'select') {
           onSelectSketchTool('select');
           onChangeMode('select');
-        } else if (action.mode === 'scale' || action.mode === 'fillet') {
+        } else if (action.mode === 'fillet') {
+          if (activeMode === 'fillet') {
+            onSelectSketchTool('select');
+            onChangeMode('select');
+          } else {
+            handleRequestFilletPathEdit();
+          }
+        } else if (action.mode === 'scale') {
           onSelectSketchTool('select');
-          onChangeMode(activeMode === action.mode ? 'select' : action.mode);
+          onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
         } else {
           onChangeMode(activeMode === action.mode ? null : action.mode);
         }
@@ -1545,6 +1552,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     handleJoinSelection,
     handleOutlineStrokeSelected,
     handlePasteClipboard,
+    handleRequestFilletPathEdit,
     handleSliceSelected,
     handleToggleSelectedConstruction,
     inlineDim,

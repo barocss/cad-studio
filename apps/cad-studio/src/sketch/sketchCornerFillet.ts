@@ -1,4 +1,5 @@
 import { arcOf, sampleOutline, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { getSketchShapes } from './sketch2dTransform';
 import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
 
@@ -282,12 +283,13 @@ export function evaluateInteractiveCornerFillet(
 ): InteractiveCornerFilletResult {
   const shapes = getSketchShapes(sketch);
   const source = shapes[target.shapeIndex];
+  const locale = loadStudioLocale();
   if (!source) {
-    return { ok: false, target, radius, reason: 'Target shape no longer exists in sketch.' };
+    return { ok: false, target, radius, reason: studioT(locale, 'sketch.fillet.err.targetMissing') };
   }
   const promoted = promoteToPolygon(source);
   if (!promoted) {
-    return { ok: false, target, radius, reason: 'Only Rectangle and Polygon corners can be filleted.' };
+    return { ok: false, target, radius, reason: studioT(locale, 'sketch.fillet.err.unsupportedShape') };
   }
   const applied = applyVertexCornerRadius(promoted.poly, [target.vertexIndex], radius);
   if (!applied.ok) {

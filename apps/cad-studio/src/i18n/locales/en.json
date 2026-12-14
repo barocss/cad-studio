@@ -1700,6 +1700,14 @@
 
   "inspector.printFace.setZ0": "Set Z=0 (Ctrl+B)",
   "inspector.printFace.reset": "Reset",
+  "inspector.printFace.bedZ0": "Bed Z=0",
+  "inspector.printFace.badgeZ0Bed": "Z=0 bed",
+  "inspector.printFace.pending": "Pending…",
+  "inspector.printFace.conflict": "Conflict",
+  "inspector.printFace.groupConflict": "Group conflict",
+  "inspector.printFace.invalid": "Invalid",
+  "inspector.printFace.obstructed": "Obstructed",
+  "inspector.printFace.obstructedGap": "Obstructed (+{gap} mm)",
   "inspector.selection.faceCountOne": "1 FACE",
   "inspector.selection.faceCountMany": "{count} FACES",
   "inspector.selection.edgeCountOne": "1 EDGE",
@@ -1738,5 +1746,14 @@
   "cmd.thread": "Thread",
   "cmd.dome": "Dome",
   "cmd.knurl": "Knurl",
-  "cmd.move": "Move"
+  "cmd.move": "Move",
+
+  "combine.err.needTwoBodies": "Create or keep at least two solid bodies to combine.",
+  "combine.err.selectTwoValid": "Select two valid bodies to combine.",
+  "combine.err.mustBeDifferent": "Target body and Tool body must be two different bodies.",
+  "hud.mirror.pickPlane": "Pick plane",
+  "hud.mirror.cancelPlanePick": "Cancel plane pick",
+  "hud.retainingRing.viewPreview": "View preview",
+  "sketch.fillet.err.targetMissing": "Target shape no longer exists in sketch.",
+  "sketch.fillet.err.unsupportedShape": "Only Rectangle and Polygon corners can be filleted."
 }

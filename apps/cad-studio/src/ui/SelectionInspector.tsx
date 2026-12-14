@@ -77,13 +77,17 @@ function describePrintFaceStatus(
   bodyKey: string,
   faceName: string,
   pending = false,
+  t?: ReturnType<typeof useStudioT>,
 ): PrintFaceUiStatus {
+  const tr = (key: Parameters<ReturnType<typeof useStudioT>>[0], fallback: string, params?: Record<string, string | number>) =>
+    (t ? t(key, params) : fallback);
   if (pending) {
+    const pendingText = tr('inspector.printFace.pending', 'Pending…');
     return {
       seated: false,
       conflict: false,
-      badgeText: 'Pending…',
-      buttonText: 'Pending…',
+      badgeText: pendingText,
+      buttonText: pendingText,
       bodySummary: `${faceName} (pending recalculation)`,
     };
   }
@@ -91,8 +95,8 @@ function describePrintFaceStatus(
     return {
       seated: true,
       conflict: false,
-      badgeText: 'Z=0 bed',
-      buttonText: 'Bed Z=0',
+      badgeText: tr('inspector.printFace.badgeZ0Bed', 'Z=0 bed'),
+      buttonText: tr('inspector.printFace.bedZ0', 'Bed Z=0'),
       bodySummary: `${faceName} (Z=0)`,
     };
   }
@@ -101,18 +105,19 @@ function describePrintFaceStatus(
     return {
       seated: false,
       conflict: true,
-      badgeText: 'Group conflict',
-      buttonText: 'Conflict',
+      badgeText: tr('inspector.printFace.groupConflict', 'Group conflict'),
+      buttonText: tr('inspector.printFace.conflict', 'Conflict'),
       bodySummary: `${faceName} (conflict — not seated)`,
       warningDetail: placement.message,
     };
   }
   if (placement.status === 'invalid') {
+    const invalidText = tr('inspector.printFace.invalid', 'Invalid');
     return {
       seated: false,
       conflict: false,
-      badgeText: 'Invalid',
-      buttonText: 'Invalid',
+      badgeText: invalidText,
+      buttonText: invalidText,
       bodySummary: `${faceName} (invalid — not seated)`,
       warningDetail: placement.message,
     };
@@ -125,8 +130,8 @@ function describePrintFaceStatus(
     return {
       seated: false,
       conflict: false,
-      badgeText: `Obstructed (+${gap} mm)`,
-      buttonText: 'Obstructed',
+      badgeText: tr('inspector.printFace.obstructedGap', `Obstructed (+${gap} mm)`, { gap }),
+      buttonText: tr('inspector.printFace.obstructed', 'Obstructed'),
       bodySummary: `${faceName} (group dir only; +${gap} mm above Z=0)`,
       warningDetail: `Group oriented, but ${faceName} cannot contact Z=0 bed: obstructed by ${blockers}.`,
     };
@@ -134,8 +139,8 @@ function describePrintFaceStatus(
   return {
     seated: true,
     conflict: false,
-    badgeText: 'Z=0 bed',
-    buttonText: 'Bed Z=0',
+    badgeText: tr('inspector.printFace.badgeZ0Bed', 'Z=0 bed'),
+    buttonText: tr('inspector.printFace.bedZ0', 'Bed Z=0'),
     bodySummary: `${faceName} (Z=0)`,
   };
 }
@@ -276,7 +281,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const planar = isPlanarPrintFaceCandidate(sel1.face);
             const activePf = bodyPrintFace(doc, sel1.body);
             const isCurrent = activePf?.face === sel1.face.name;
-            const pfStatus = isCurrent ? describePrintFaceStatus(printFacePlacement, sel1.body.key, sel1.face.name, printPending) : null;
+            const pfStatus = isCurrent ? describePrintFaceStatus(printFacePlacement, sel1.body.key, sel1.face.name, printPending, t) : null;
             const showPrintFace = facePrintOpen || isCurrent;
             return (
               <div className="mt-1.5 rounded-md border border-border/60 bg-background/40" data-face-print-disclosure="true">
@@ -446,7 +451,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const fastenerSizes = fastenerSizesOf(doc);
             const threadInfo = made?.command === 'fastener' ? fastenerThread(made.values, fastenerSizes) : null;
             const bodyPf = bodyPrintFace(doc, b);
-            const pfStatus = bodyPf ? describePrintFaceStatus(printFacePlacement, b.key, bodyPf.face, printPending) : null;
+            const pfStatus = bodyPf ? describePrintFaceStatus(printFacePlacement, b.key, bodyPf.face, printPending, t) : null;
 
             return (
               <div key={b.key} className="insp-body">

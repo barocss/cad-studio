@@ -564,7 +564,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         )}
         {active.cmd.id === 'mirror' && <Button variant="ghost" aria-pressed={pickingMirrorPlane}
           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-          onClick={() => onChange('pickPlane', pickingMirrorPlane ? '' : 'yes')}>{pickingMirrorPlane ? 'Cancel plane pick' : 'Pick plane'}</Button>}
+          onClick={() => onChange('pickPlane', pickingMirrorPlane ? '' : 'yes')}>{pickingMirrorPlane ? t('hud.mirror.cancelPlanePick') : t('hud.mirror.pickPlane')}</Button>}
         {isCombineCommandId(active.cmd.id) && onSwapCombineBodies && active.ctx.bodies.length >= 2 && (
           <Button
             type="button"
@@ -579,7 +579,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         )}
         <span className="grow" />
         {/* Keep native button activation from also reaching the window's Apply shortcut. */}
-        {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>View preview</Button>}
+        {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>{t('hud.retainingRing.viewPreview')}</Button>}
         <Button variant="secondary" onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={onCancel}>Cancel</Button>
         <Button variant="default" disabled={applyShownBlocked} onClick={() => { if (!applyBlocked) onApply(active); }}>Apply</Button>
       </div>
