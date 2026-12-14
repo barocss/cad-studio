@@ -50,7 +50,7 @@ test('#184 CadPluginV3 registers all 59 Verification & CAE Labs lazily under cha
 test('#184 Local dev .mjs URL guard, registration, atomic hot-reload, and disposal on CadPluginHostV3', () => {
   assert.equal(isAllowedLocalDevPluginUrl('http://127.0.0.1:4173/dev.mjs'), true);
   assert.equal(isAllowedLocalDevPluginUrl('http://localhost:5173/dev.mjs'), true);
-  assert.equal(isAllowedLocalDevPluginUrl('blob:https://cad.barocss.com/123'), true);
+  assert.equal(isAllowedLocalDevPluginUrl('blob:https://cad.barocss.com/123'), false);
   assert.equal(isAllowedLocalDevPluginUrl('https://untrusted.example.com/evil.mjs'), false);
   assert.equal(isAllowedLocalDevPluginUrl('javascript:alert(1)'), false);
 

@@ -795,6 +795,81 @@ export function defaultValuesForPluginSchema(
   return out;
 }
 
+/** Maximum allowed remote or local-dev plugin bundle download size (8 MiB, #245). */
+export const MAX_PLUGIN_BUNDLE_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Reads a `Response` body into a `Uint8Array` while enforcing `maxBytes` via both `Content-Length`
+ * preflight and incremental streaming byte counting before buffering the full payload (#245).
+ */
+export async function readResponseBytesWithLimit(
+  res: Response,
+  maxBytes: number,
+  urlLabel: string,
+): Promise<Uint8Array> {
+  const contentLengthHeader = res.headers?.get?.('content-length');
+  if (contentLengthHeader !== null && contentLengthHeader !== undefined) {
+    const parsedLength = Number(contentLengthHeader.trim());
+    if (Number.isFinite(parsedLength) && parsedLength > maxBytes) {
+      try {
+        await res.body?.cancel?.();
+      } catch {
+        // ignore stream cancel errors
+      }
+      throw new Error(
+        `PLUGIN_BUNDLE_TOO_LARGE: Plugin bundle "${urlLabel}" declares Content-Length ${parsedLength} bytes (max ${maxBytes}).`,
+      );
+    }
+  }
+
+  if (res.body && typeof res.body.getReader === 'function') {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+        totalBytes += chunk.byteLength;
+        if (totalBytes > maxBytes) {
+          try {
+            await reader.cancel();
+          } catch {
+            // ignore stream cancel errors
+          }
+          throw new Error(
+            `PLUGIN_BUNDLE_TOO_LARGE: Plugin bundle "${urlLabel}" exceeded maximum allowed size (${totalBytes} > ${maxBytes} bytes).`,
+          );
+        }
+        chunks.push(chunk);
+      }
+    } finally {
+      try {
+        reader.releaseLock();
+      } catch {
+        // ignore release errors
+      }
+    }
+    const out = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
+  }
+
+  const rawBuffer = await res.arrayBuffer();
+  if (rawBuffer.byteLength > maxBytes) {
+    throw new Error(
+      `PLUGIN_BUNDLE_TOO_LARGE: Plugin bundle "${urlLabel}" exceeded maximum allowed size (${rawBuffer.byteLength} > ${maxBytes} bytes).`,
+    );
+  }
+  return new Uint8Array(rawBuffer);
+}
+
 /**
  * Fetches, enforces mandatory SHA-384 SRI (except explicit loopback `local-dev`), runs heuristic lint,
  * and loads a plugin bundle inside a dedicated isolated Web Worker when available in browser hosts
@@ -824,8 +899,7 @@ export async function loadAndRegisterStudioPlugin(
     ? await fetchImpl(requestUrl, { cache: 'no-store' })
     : await fetchImpl(requestUrl);
   if (!res.ok) throw new Error(`Failed to fetch plugin bundle (${res.status}): ${bundleUrl}`);
-  const rawBuffer = await res.arrayBuffer();
-  const rawBytes = new Uint8Array(rawBuffer);
+  const rawBytes = await readResponseBytesWithLimit(res, MAX_PLUGIN_BUNDLE_BYTES, bundleUrl);
   const sourceText = new TextDecoder().decode(rawBytes);
 
   const check = await verifyPluginBundleSecurity(rawBytes, sourceText, entry.sha384, {
@@ -907,9 +981,17 @@ export async function loadAndRegisterStudioPlugin(
         bridgeHandle.enforcer.assert('brep:write', 'plugin.register(dfmRulePacks)');
       }
 
-      // Cleanly unregister ONLY the exact same pluginId on reload (never blindly pass replace: true
+      // Reject bundles whose declared manifest.id disagrees with the marketplace entry.id (#245)
+      // so a malicious bundle can never unregister or spoof another registered plugin.
+      if (candidate.manifest?.id && candidate.manifest.id !== entry.id) {
+        throw new Error(
+          `PLUGIN_ID_MISMATCH: Plugin manifest ID "${candidate.manifest.id}" does not match marketplace entry ID "${entry.id}".`,
+        );
+      }
+
+      // Cleanly unregister ONLY the verified marketplace entry.id on reload (never blindly pass replace: true
       // which would allow remote/untrusted plugins to hijack core or third-party operations).
-      const candidateId = candidate.manifest?.id ?? entry.id;
+      const candidateId = entry.id;
       if (CadPluginSdk.CadPluginRegistry.has(candidateId)) {
         CadPluginSdk.CadPluginRegistry.unregister(candidateId);
       }

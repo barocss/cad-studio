@@ -40,6 +40,9 @@ import {
   DEFAULT_PLUGIN_REGISTRY_URL,
   fetchPluginRegistry,
   loadAndRegisterStudioPlugin,
+  MAX_PLUGIN_BUNDLE_BYTES,
+  readResponseBytesWithLimit,
+  verifyPluginBundleSecurity,
   type LoadedStudioPlugin,
   type PluginRegistryDocument,
   type PluginRegistryEntry,
@@ -422,6 +425,22 @@ export const OFFICIAL_DOMAIN_PLUGINS_V3: readonly CadPluginV3[] = Object.freeze(
   cadFramesPluginV3,
 ]);
 
+/**
+ * Reserved official built-in plugin IDs that local-dev and third-party marketplace plugins may
+ * NEVER overwrite or dispose (`#238`).
+ */
+export const RESERVED_OFFICIAL_PLUGIN_IDS: ReadonlySet<string> = Object.freeze(
+  new Set<string>([
+    STUDIO_VERIFICATION_LABS_PLUGIN_V3.id,
+    STUDIO_KERNEL_SHADOW_OPS_PLUGIN_V3.id,
+    ...OFFICIAL_DOMAIN_PLUGINS_V3.map(p => p.id),
+  ]),
+);
+
+export function isReservedOfficialPluginId(pluginId: string): boolean {
+  return RESERVED_OFFICIAL_PLUGIN_IDS.has(pluginId.trim().toLowerCase());
+}
+
 const OFFICIAL_DOMAIN_PLUGIN_ALIASES: Readonly<Record<string, CadPluginV3>> = Object.freeze({
   parts: cadPartsPluginV3,
   'cad-parts': cadPartsPluginV3,
@@ -508,6 +527,7 @@ const thirdPartyLoadedDisposers = new Map<string, () => void>();
 
 /** Unregisters and disposes a previously auto-resolved third-party plugin by ID (idempotent). */
 export function disposeAutoResolvedThirdPartyPlugin(pluginId: string): boolean {
+  if (isReservedOfficialPluginId(pluginId)) return false;
   const disposeLoaded = thirdPartyLoadedDisposers.get(pluginId);
   if (disposeLoaded) {
     thirdPartyLoadedDisposers.delete(pluginId);
@@ -528,13 +548,29 @@ async function installConfirmedMarketplacePlugin(
   requestedKind: string,
   fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<CadPluginV3> {
+  if (isReservedOfficialPluginId(entry.id)) {
+    throw new Error(
+      `PLUGIN_RESERVED_ID: Marketplace plugin cannot overwrite reserved official plugin ID "${entry.id}".`,
+    );
+  }
   const loaded: LoadedStudioPlugin = await loadAndRegisterStudioPlugin(entry, fetchImpl);
-  const adapted = adaptLoadedThirdPartyPluginToV3({
-    entry,
-    descriptor: loaded.descriptor ?? loaded.moduleExports.default ?? loaded.moduleExports.plugin,
-    requestedKind,
-    enforcer: loaded.capabilityEnforcer,
-  });
+  let adapted: CadPluginV3;
+  try {
+    adapted = adaptLoadedThirdPartyPluginToV3({
+      entry,
+      descriptor: loaded.descriptor ?? loaded.moduleExports.default ?? loaded.moduleExports.plugin,
+      requestedKind,
+      enforcer: loaded.capabilityEnforcer,
+    });
+    if (isReservedOfficialPluginId(adapted.id)) {
+      throw new Error(
+        `PLUGIN_RESERVED_ID: Marketplace plugin cannot overwrite reserved official plugin ID "${adapted.id}".`,
+      );
+    }
+  } catch (err) {
+    loaded.dispose();
+    throw err;
+  }
   const prevDispose = thirdPartyLoadedDisposers.get(adapted.id);
   if (prevDispose) prevDispose();
   thirdPartyLoadedDisposers.set(adapted.id, loaded.dispose);
@@ -752,7 +788,6 @@ export function listLocalDevPluginsV3(): readonly LocalDevPluginRecord[] {
 export function isAllowedLocalDevPluginUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'blob:') return true;
     const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopback;
   } catch {
@@ -762,36 +797,52 @@ export function isAllowedLocalDevPluginUrl(rawUrl: string): boolean {
 
 /**
  * Registers a `CadPluginV3` directly (used by both the local `.mjs` dev loader and unit tests),
- * replacing any prior registration with the same ID cleanly for instant Hot Reload.
+ * enforcing reserved official ID protection and the non-official channel ceiling (`'stable'` → `'experimental'`, `#238`),
+ * while replacing any prior local-dev registration with the same ID cleanly for instant Hot Reload.
  */
 export function registerLocalDevPluginV3(
   plugin: CadPluginV3,
   sourceUrl: string,
 ): LocalDevPluginRecord {
   const validated = defineCadPluginV3(plugin);
-  studioPluginHostV3.register(validated);
-  const existing = devPluginRecords.get(validated.id);
+  if (isReservedOfficialPluginId(validated.id)) {
+    throw new Error(
+      `PLUGIN_RESERVED_ID: Local dev plugin cannot overwrite reserved official plugin ID "${validated.id}".`,
+    );
+  }
+  const cappedChannel: CadPluginChannel =
+    validated.channel === 'lab' || validated.channel === 'experimental'
+      ? validated.channel
+      : 'experimental';
+  const normalized =
+    cappedChannel === validated.channel
+      ? validated
+      : defineCadPluginV3({ ...validated, channel: cappedChannel });
+
+  studioPluginHostV3.register(normalized);
+  const existing = devPluginRecords.get(normalized.id);
   const record: LocalDevPluginRecord = Object.freeze({
-    id: validated.id,
-    name: validated.name,
-    version: validated.version,
-    channel: validated.channel,
+    id: normalized.id,
+    name: normalized.name,
+    version: normalized.version,
+    channel: normalized.channel,
     url: sourceUrl,
     loadedAt: new Date().toISOString(),
     reloadCount: existing ? existing.reloadCount + 1 : 0,
     counts: Object.freeze({
-      nodes: validated.contributes.nodes?.length ?? 0,
-      actions: validated.contributes.actions?.length ?? 0,
-      views: validated.contributes.views?.length ?? 0,
-      kernelOps: validated.contributes.kernelOps?.length ?? 0,
+      nodes: normalized.contributes.nodes?.length ?? 0,
+      actions: normalized.contributes.actions?.length ?? 0,
+      views: normalized.contributes.views?.length ?? 0,
+      kernelOps: normalized.contributes.kernelOps?.length ?? 0,
     }),
   });
-  devPluginRecords.set(validated.id, record);
+  devPluginRecords.set(normalized.id, record);
   notifyListeners();
   return record;
 }
 
 export function unregisterLocalDevPluginV3(pluginId: string): boolean {
+  if (!devPluginRecords.has(pluginId)) return false;
   const removed = studioPluginHostV3.dispose(pluginId);
   const hadRecord = devPluginRecords.delete(pluginId);
   if (removed || hadRecord) notifyListeners();
@@ -799,21 +850,53 @@ export function unregisterLocalDevPluginV3(pluginId: string): boolean {
 }
 
 /**
- * Fetches & dynamically imports a local loopback `.mjs` ESM plugin exporting a `CadPluginV3`
- * (`export default defineCadPluginV3(...)` or `export const plugin = ...`) and registers it
- * onto `studioPluginHostV3` with cache-busting support for 1-click Hot Reload.
+ * Fetches a local loopback `.mjs` ESM plugin, runs the static security lint/size gate BEFORE
+ * importing, and registers its exported `CadPluginV3` (`export default defineCadPluginV3(...)`
+ * or `export const plugin = ...`) onto `studioPluginHostV3` with cache-busting Hot Reload (`#238`).
  */
 export async function loadLocalDevPluginV3FromUrl(
   rawUrl: string,
+  fetchImpl: typeof fetch = globalThis.fetch,
 ): Promise<LocalDevPluginRecord> {
   const trimmed = rawUrl.trim();
   if (!isAllowedLocalDevPluginUrl(trimmed)) {
-    throw new Error('Local Dev URL must target http(s)://localhost, http(s)://127.0.0.1, or a blob: ESM module.');
+    throw new Error('Local Dev URL must target http(s)://localhost, http(s)://127.0.0.1, or http(s)://[::1].');
   }
-  const importTarget = trimmed.startsWith('http')
-    ? `${trimmed}${trimmed.includes('?') ? '&' : '?'}t=${Date.now()}`
-    : trimmed;
-  const mod = (await import(/* @vite-ignore */ importTarget)) as Record<string, unknown>;
+  const fetchTarget = `${trimmed}${trimmed.includes('?') ? '&' : '?'}t=${Date.now()}`;
+  const res = await fetchImpl(fetchTarget, { cache: 'no-store' });
+  if (!res.ok) {
+    throw new Error(`Failed to fetch local dev plugin (${res.status}): ${trimmed}`);
+  }
+  const rawBytes = await readResponseBytesWithLimit(res, MAX_PLUGIN_BUNDLE_BYTES, trimmed);
+  const sourceText = new TextDecoder().decode(rawBytes);
+
+  const check = await verifyPluginBundleSecurity(rawBytes, sourceText, undefined, {
+    allowUnsignedLocalDev: true,
+    permissions: [],
+  });
+  if (!check.ok) {
+    throw new Error(check.reason);
+  }
+
+  let mod: Record<string, unknown>;
+  const isBrowserHost =
+    typeof globalThis.window !== 'undefined' &&
+    typeof globalThis.Blob === 'function' &&
+    typeof globalThis.URL?.createObjectURL === 'function';
+  if (isBrowserHost) {
+    const blobUrl = globalThis.URL.createObjectURL(
+      new globalThis.Blob([sourceText], { type: 'text/javascript' }),
+    );
+    try {
+      mod = (await import(/* @vite-ignore */ blobUrl)) as Record<string, unknown>;
+    } finally {
+      globalThis.URL.revokeObjectURL(blobUrl);
+    }
+  } else {
+    const dataUrl = `data:text/javascript;base64,${Buffer.from(sourceText, 'utf8').toString('base64')}`;
+    mod = (await import(/* @vite-ignore */ dataUrl)) as Record<string, unknown>;
+  }
+
   const candidate = (mod.default ?? mod.plugin ?? mod.cadPluginV3) as Partial<CadPluginV3> | undefined;
   if (!candidate || typeof candidate !== 'object' || candidate.apiVersion !== 3) {
     throw new Error('Module must export a valid CadPluginV3 object (apiVersion: 3) as default, plugin, or cadPluginV3.');

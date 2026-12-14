@@ -22,12 +22,12 @@ test('QA hardening: OFFLINE_FALLBACK_REGISTRY pins valid SHA-384 SRI digests on 
   }
 });
 
-test('QA hardening: isAllowedLocalDevPluginUrl rejects data: URLs while allowing loopback and blob:', () => {
+test('QA hardening: isAllowedLocalDevPluginUrl rejects data: and blob: URLs while allowing loopback only', () => {
   assert.equal(isAllowedLocalDevPluginUrl('data:text/javascript,export default {}'), false);
   assert.equal(isAllowedLocalDevPluginUrl('data:text/javascript;base64,ZXhwb3J0IGRlZmF1bHQge30='), false);
+  assert.equal(isAllowedLocalDevPluginUrl('blob:https://cad.barocss.com/123'), false);
   assert.equal(isAllowedLocalDevPluginUrl('http://127.0.0.1:4173/plugin.mjs'), true);
   assert.equal(isAllowedLocalDevPluginUrl('http://localhost:5173/plugin.mjs'), true);
-  assert.equal(isAllowedLocalDevPluginUrl('blob:https://cad.barocss.com/123'), true);
 });
 
 test('QA hardening: studioPluginHostV3 syncs contributed nodes with FeatureNodeRegistry on register and dispose', () => {
@@ -42,7 +42,7 @@ test('QA hardening: studioPluginHostV3 syncs contributed nodes with FeatureNodeR
         id: pluginId,
         name: 'QA Node Sync Probe',
         version: '0.1.0',
-        channel: 'stable',
+        channel: 'lab',
         contributes: {
           nodes: [
             {

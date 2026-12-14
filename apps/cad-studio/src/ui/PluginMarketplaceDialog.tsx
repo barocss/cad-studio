@@ -26,7 +26,7 @@ import {
   createDevPluginRegistryEntry,
   DEFAULT_PLUGIN_REGISTRY_URL,
   defaultValuesForPluginSchema,
-  executeLoadedPluginIntoDoc,
+  executeLoadedPluginIntoDocAsync,
   fetchPluginRegistry,
   inspectLoadedPluginCatalog,
   isAllowedLoopbackDevPluginUrl,
@@ -87,6 +87,7 @@ export function PluginMarketplaceDialog({
   const [installedMeta, setInstalledMeta] = useState<readonly PersistedInstalledPlugin[]>(() => loadPersistedInstalledPlugins());
   const [loadedPlugins, setLoadedPlugins] = useState<Readonly<Record<string, LoadedStudioPlugin>>>({});
   const [busyPluginId, setBusyPluginId] = useState<string | null>(null);
+  const [insertingSolid, setInsertingSolid] = useState(false);
   const [activeRunnerId, setActiveRunnerId] = useState<string | null>(null);
   const [paramValues, setParamValues] = useState<Record<string, string | number | boolean>>({});
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -212,13 +213,14 @@ export function PluginMarketplaceDialog({
     await handleInstallPlugin(entry);
   }, [loadedPlugins, handleInstallPlugin]);
 
-  const handleInsertSolid = useCallback(() => {
-    if (!activeRunnerId) return;
+  const handleInsertSolid = useCallback(async () => {
+    if (!activeRunnerId || insertingSolid) return;
     const loaded = loadedPlugins[activeRunnerId];
     if (!loaded) return;
+    setInsertingSolid(true);
     setErrorBanner(null);
     try {
-      const result = executeLoadedPluginIntoDoc(doc, loaded, paramValues);
+      const result = await executeLoadedPluginIntoDocAsync(doc, loaded, paramValues);
       if (onCommitDoc(result.doc)) {
         onNotice?.({
           title: `Inserted ${result.partName}`,
@@ -230,8 +232,10 @@ export function PluginMarketplaceDialog({
       }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
+    } finally {
+      setInsertingSolid(false);
     }
-  }, [activeRunnerId, loadedPlugins, doc, paramValues, onCommitDoc, onNotice, onFrameViewport, onClose]);
+  }, [activeRunnerId, insertingSolid, loadedPlugins, doc, paramValues, onCommitDoc, onNotice, onFrameViewport, onClose]);
 
   const handleLoadCustomUrl = useCallback(async () => {
     const trimmed = devUrl.trim();
@@ -659,9 +663,10 @@ export function PluginMarketplaceDialog({
                     size="sm"
                     variant="default"
                     data-plugin-run-insert="true"
-                    onClick={handleInsertSolid}
+                    disabled={insertingSolid}
+                    onClick={() => void handleInsertSolid()}
                   >
-                    Insert 3D Solid into Viewport
+                    {insertingSolid ? 'Inserting…' : 'Insert 3D Solid into Viewport'}
                   </Button>
                 </div>
               </div>
