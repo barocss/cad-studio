@@ -58,6 +58,7 @@ import {
 import {
   DEFAULT_PLUGIN_REGISTRY_URL,
   fetchPluginRegistry,
+  isAllowedLoopbackDevPluginUrl,
   loadAndRegisterStudioPlugin,
   MAX_PLUGIN_BUNDLE_BYTES,
   readResponseBytesWithLimit,
@@ -602,13 +603,7 @@ export function listLocalDevPluginsV3(): readonly LocalDevPluginRecord[] {
 }
 
 export function isAllowedLocalDevPluginUrl(rawUrl: string): boolean {
-  try {
-    const parsed = new URL(rawUrl);
-    const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
-    return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopback;
-  } catch {
-    return false;
-  }
+  return isAllowedLoopbackDevPluginUrl(rawUrl);
 }
 
 /**
@@ -679,9 +674,18 @@ export async function loadLocalDevPluginV3FromUrl(
     throw new Error('Local Dev URL must target http(s)://localhost, http(s)://127.0.0.1, or http(s)://[::1].');
   }
   const fetchTarget = `${trimmed}${trimmed.includes('?') ? '&' : '?'}t=${Date.now()}`;
-  const res = await fetchImpl(fetchTarget, { cache: 'no-store' });
+  const res = await fetchImpl(fetchTarget, {
+    cache: 'no-store',
+    redirect: 'error',
+    credentials: 'omit',
+  });
   if (!res.ok) {
     throw new Error(`Failed to fetch local dev plugin (${res.status}): ${trimmed}`);
+  }
+  if (typeof res.url === 'string' && res.url.length > 0 && !isAllowedLoopbackDevPluginUrl(res.url)) {
+    throw new Error(
+      `PLUGIN_DEV_REDIRECT_BLOCKED: Local dev plugin fetch resolved to non-loopback URL "${res.url}".`,
+    );
   }
   const rawBytes = await readResponseBytesWithLimit(res, MAX_PLUGIN_BUNDLE_BYTES, trimmed);
   const sourceText = new TextDecoder().decode(rawBytes);
