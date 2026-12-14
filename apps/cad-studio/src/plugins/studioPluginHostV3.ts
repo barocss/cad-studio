@@ -27,6 +27,7 @@ import { cadPartsPluginV3 } from '@barocss/cad-parts';
 import { cadSheetPluginV3 } from '@barocss/cad-sheet';
 import { cadFramesPluginV3 } from '@barocss/cad-frames';
 import {
+  registerFeatureNode,
   starterDoc,
   type PluginNodeResolver,
   type PluginNodeResolverRequest,
@@ -439,6 +440,7 @@ const OFFICIAL_DOMAIN_PLUGIN_ALIASES: Readonly<Record<string, CadPluginV3>> = Ob
 export const studioPluginHostV3 = new CadPluginHostV3({
   enabledChannels: readPersistedChannels(),
   shadowMode: readPersistedShadowMode(),
+  onNodeRegistered: spec => registerFeatureNode(spec),
 });
 
 studioPluginHostV3.register(STUDIO_VERIFICATION_LABS_PLUGIN_V3);
@@ -750,7 +752,7 @@ export function listLocalDevPluginsV3(): readonly LocalDevPluginRecord[] {
 export function isAllowedLocalDevPluginUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol === 'blob:' || parsed.protocol === 'data:') return true;
+    if (parsed.protocol === 'blob:') return true;
     const isLoopback = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]';
     return (parsed.protocol === 'http:' || parsed.protocol === 'https:') && isLoopback;
   } catch {
@@ -806,7 +808,7 @@ export async function loadLocalDevPluginV3FromUrl(
 ): Promise<LocalDevPluginRecord> {
   const trimmed = rawUrl.trim();
   if (!isAllowedLocalDevPluginUrl(trimmed)) {
-    throw new Error('Local Dev URL must target http(s)://localhost, http(s)://127.0.0.1, or a blob:/data: ESM module.');
+    throw new Error('Local Dev URL must target http(s)://localhost, http(s)://127.0.0.1, or a blob: ESM module.');
   }
   const importTarget = trimmed.startsWith('http')
     ? `${trimmed}${trimmed.includes('?') ? '&' : '?'}t=${Date.now()}`
