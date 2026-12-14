@@ -2,7 +2,6 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { arcOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import {
   applyCanvasDirectBend,
-  applyFloatingConstraintToSketch,
   applyInlineSegmentDimension,
   clickCanvasPaintBucket,
   collectActiveCanvasCornerHandles,
@@ -108,6 +107,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
+import {
+  applyAdaptiveConstraintWithConflictCheck,
+  applyConstraintConflictAlternative,
+  type AdaptiveConstraintId,
+  type ConstraintConflictAlternative,
+} from '../sketch/constraintContextBar';
 import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
@@ -1470,17 +1475,56 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     );
   }, [closedShapeIndices, onNotify, onUpdateSketch, sketch]);
 
-  const handleApplyFloatingConstraint = useCallback(
-    (action: FloatingConstraintAction) => {
-      const res = applyFloatingConstraintToSketch(sketch, action.id);
+  const [constraintConflict, setConstraintConflict] = useState<{
+    readonly reason: string;
+    readonly conflictIds: readonly string[];
+    readonly conflictLabels: readonly string[];
+    readonly alternative: ConstraintConflictAlternative;
+  } | null>(null);
+
+  useEffect(() => {
+    setConstraintConflict(null);
+  }, [sketch.picked]);
+
+  const handleApplyAdaptiveConstraint = useCallback(
+    (constraintId: AdaptiveConstraintId) => {
+      const res = applyAdaptiveConstraintWithConflictCheck(sketch, constraintId);
       if (!res.ok) {
-        onNotify?.(`Constraint: ${action.label}`, res.reason);
+        setConstraintConflict({
+          reason: res.reason,
+          conflictIds: res.conflictIds,
+          conflictLabels: res.conflictLabels,
+          alternative: res.alternative,
+        });
+        onNotify?.(t('sketch.constraint.conflictTitle'), res.reason);
         return;
       }
+      setConstraintConflict(null);
       onUpdateSketch(() => res.next);
-      onNotify?.(`Applied ${action.label}`, res.summary);
+      onNotify?.(`Applied ${constraintId}`, res.summary);
     },
-    [onNotify, onUpdateSketch, sketch],
+    [onNotify, onUpdateSketch, sketch, t],
+  );
+
+  const handleApplyConstraintAlternative = useCallback(
+    (alternative: ConstraintConflictAlternative) => {
+      const res = applyConstraintConflictAlternative(sketch, alternative);
+      if (!res.ok) {
+        onNotify?.(t('sketch.constraint.conflictTitle'), res.reason);
+        return;
+      }
+      setConstraintConflict(null);
+      onUpdateSketch(() => res.next);
+      onNotify?.(t(alternative.labelKey), res.summary);
+    },
+    [onNotify, onUpdateSketch, sketch, t],
+  );
+
+  const handleApplyFloatingConstraint = useCallback(
+    (action: FloatingConstraintAction) => {
+      handleApplyAdaptiveConstraint(action.id as AdaptiveConstraintId);
+    },
+    [handleApplyAdaptiveConstraint],
   );
 
   const beginCapture = (event: React.PointerEvent<Element>) => {
@@ -4086,6 +4130,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onApplyModifyOffset={handleApplyModifyOffset}
         onApplyModifyMirror={handleApplyModifyMirror}
         onApplyFloatingConstraint={handleApplyFloatingConstraint}
+        onApplyAdaptiveConstraint={handleApplyAdaptiveConstraint}
+        constraintConflict={constraintConflict}
+        onApplyConstraintAlternative={handleApplyConstraintAlternative}
+        onDismissConstraintConflict={() => setConstraintConflict(null)}
       />
     </div>
   );

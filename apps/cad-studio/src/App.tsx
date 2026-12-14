@@ -64,6 +64,14 @@ import {
   resolvePostDrawSketchTransition,
 } from './sketch/sketchUxV2';
 import {
+  computeSketchHealthSummary,
+  evaluateUnderConstrainedExtrudeGate,
+  loadRequireFullyDefinedSetting,
+  removeConstraintGlyphFromSketch,
+  saveRequireFullyDefinedSetting,
+  type SketchHealthJumpItem,
+} from './sketch/constraintContextBar';
+import {
   autoMatchCarveSlots,
   reconcileCarveSlots,
   CARVE_SLOT_META,
@@ -233,6 +241,10 @@ function StudioShell() {
   const [canvasVectorMode, setCanvasVectorMode] = useState<CanvasVectorTool | null>(null);
   const [sketchSymmetryAxis, setSketchSymmetryAxis] = useState<SymmetryAxis>('off');
   const [sketchToolLocked, setSketchToolLocked] = useState(false);
+  const [requireFullyDefinedForExtrude, setRequireFullyDefinedForExtrude] = useState<boolean>(() =>
+    loadRequireFullyDefinedSetting(),
+  );
+  const underConstrainedExtrudeWarnedRef = useRef(false);
   const [instantSizingShapeIndex, setInstantSizingShapeIndex] = useState<number | null>(null);
   const [selectedSketchShapeIndices, setSelectedSketchShapeIndices] = useState<readonly number[]>([]);
   const [hoveredSketchShapeIndex, setHoveredSketchShapeIndex] = useState<number | null>(null);
@@ -539,6 +551,31 @@ function StudioShell() {
     window.dispatchEvent(new CustomEvent('barocss:sketch-enter-path-edit', { detail: { index } }));
   }, [selectSketchTool]);
 
+  const sketchHealth = useMemo(() => (sketch ? computeSketchHealthSummary(sketch) : null), [sketch]);
+
+  const handleToggleRequireFullyDefined = useCallback((enabled: boolean) => {
+    setRequireFullyDefinedForExtrude(enabled);
+    saveRequireFullyDefinedSetting(enabled);
+  }, []);
+
+  const handleFocusSketchHealthTarget = useCallback((item: SketchHealthJumpItem) => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch) return;
+    viewport.current?.frameSketch([item.bounds[0][0], item.bounds[0][1]], [item.bounds[1][0], item.bounds[1][1]], activeSketch.plane);
+    if (item.pick) {
+      setSketch(prev => (prev ? { ...prev, picked: [item.pick!] } : prev));
+    }
+  }, [setSketch, viewport]);
+
+  const handleRemoveConstraintGlyph = useCallback((constraintId: string) => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch) return;
+    const removed = removeConstraintGlyphFromSketch(activeSketch, constraintId);
+    if (!removed.ok) return;
+    updateSketchWithHistory(() => removed.next);
+    setToast({ title: 'Constraint removed', hint: removed.removedLabel, detail: '' });
+  }, [setToast, updateSketchWithHistory]);
+
   const sketchElementCount = useMemo(
     () => (sketch ? getSketchShapes(sketch).length + referenceCanvases.canvases.length : 0),
     [referenceCanvases.canvases.length, sketch],
@@ -706,6 +743,8 @@ function StudioShell() {
       sketch={sketch}
       sketchParameters={doc.parameters}
       quickDrawActive={Boolean(c.quickDraw.session)}
+      sketchStabilityTone={sketchHealth?.tone}
+      onRemoveConstraintGlyph={handleRemoveConstraintGlyph}
       canvasVectorNetwork={canvasVectorNetworkProps}
       quadViewport={quadViewportProp}
       reviewPins={reviewPins}
@@ -1096,6 +1135,10 @@ function StudioShell() {
             active: workspace,
             sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
             sketchDof: sketch ? computeRibbonSketchDofSummary(sketch) : null,
+            sketchHealth,
+            onFocusSketchHealthTarget: handleFocusSketchHealthTarget,
+            requireFullyDefined: requireFullyDefinedForExtrude,
+            onToggleRequireFullyDefined: handleToggleRequireFullyDefined,
             sketchElementCount,
             treePeekOpen: browserOpen,
             onToggleTreePeek: toggleBrowser,
@@ -1110,6 +1153,30 @@ function StudioShell() {
             selectedEdgeCount: c.selectedSketchEdgeCount,
             extrudeSelectedEdges: c.extrudePickedSketchEdges,
             finishAndExtrude: () => {
+              if (sketchHealth) {
+                const gate = evaluateUnderConstrainedExtrudeGate(sketchHealth, {
+                  requireFullyDefined: requireFullyDefinedForExtrude,
+                  alreadyWarnedThisSession: underConstrainedExtrudeWarnedRef.current,
+                });
+                if (!gate.allow) {
+                  setToast({
+                    title: t('sketch.dof.underDefined', { count: sketchHealth.dof }),
+                    hint: gate.blockedReasonKey
+                      ? t(gate.blockedReasonKey, { count: sketchHealth.dof })
+                      : '',
+                    detail: '',
+                  });
+                  return;
+                }
+                if (gate.showOneTimeWarning) {
+                  underConstrainedExtrudeWarnedRef.current = true;
+                  setToast({
+                    title: t('sketch.dof.underConstrainedExtrudeWarnTitle', { count: sketchHealth.dof }),
+                    hint: t('sketch.dof.underConstrainedExtrudeWarnHint'),
+                    detail: '',
+                  });
+                }
+              }
               const extrude = commands.find(item => item.id === 'extrude');
               if (extrude) startTool(extrude);
             },

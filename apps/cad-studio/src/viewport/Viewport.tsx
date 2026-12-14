@@ -233,6 +233,10 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   pickedVertices?: { body: number; at: Vec3 }[];
   /** True when Modeless Quick Draw is active on a 3D planar face (#198) so closed regions highlight immediately. */
   quickDrawActive?: boolean;
+  /** CAD stability grade tone for active sketch entity color coding (#202). */
+  sketchStabilityTone?: 'idle' | 'fully-defined' | 'under-defined' | 'over-constrained';
+  /** Deletes a sketch constraint directly when clicking its on-canvas glyph (#202). */
+  onRemoveConstraintGlyph?(constraintId: string): void;
   /** Camera-projected Vector Network overlay + bottom-center 2D Sketch Tool Dock (#83/#90/#93/#94/#95/#101). */
   canvasVectorNetwork?: {
     readonly activeMode: CanvasVectorTool | null;
@@ -1673,8 +1677,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         return { extraParameters, extraExpressions };
       })(),
       quickDrawActive: Boolean(props.quickDrawActive),
+      stabilityTone: props.sketchStabilityTone,
       lengthLabelLayout, items,
-      dimensions: { onDimClick: props.onDimClick, onDimEdit: props.onDimEdit, onDimCommit: props.onDimCommit },
+      dimensions: { onDimClick: props.onDimClick, onDimEdit: props.onDimEdit, onDimCommit: props.onDimCommit, onRemoveConstraint: props.onRemoveConstraintGlyph },
     }) : null;
     const bb = props.boundsBox;
     if (bb && !sk) {

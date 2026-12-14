@@ -1,5 +1,7 @@
 import { useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } from '../app/workspaceIa';
 import { getShortcutLabel } from '../app/commands/keymap';
@@ -8,6 +10,7 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon, ShortcutKeys } from './atoms';
 import type { RibbonSketchDofSummary } from '../sketch/sketchRibbonDof';
+import type { SketchHealthJumpItem, SketchHealthSummary } from '../sketch/constraintContextBar';
 import { DesignHealthPill, type DesignHealthPillProps } from './DesignHealthPill';
 import { ExportMenu, type ExportMenuExchange } from './ExportMenu';
 import { McpLiveBadge, type McpLiveBadgeProps } from './McpLiveBadge';
@@ -34,6 +37,10 @@ export interface StudioTopBarProps {
     active?: StudioWorkspace;
     sketchPlane?: string;
     sketchDof?: RibbonSketchDofSummary | null;
+    sketchHealth?: SketchHealthSummary | null;
+    onFocusSketchHealthTarget?(item: SketchHealthJumpItem): void;
+    requireFullyDefined?: boolean;
+    onToggleRequireFullyDefined?(enabled: boolean): void;
     sketchElementCount?: number;
     treePeekOpen?: boolean;
     onToggleTreePeek?(): void;
@@ -171,51 +178,111 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         )}
         <Icon name="draw" small />
         <span>← {t('cmd.sketch')} ({sketchPlane})</span>
-        {workspace.sketchDof && (() => {
-          const dofSummary = workspace.sketchDof;
+        {(workspace.sketchHealth || workspace.sketchDof) && (() => {
+          const health = workspace.sketchHealth;
+          const tone = health?.tone ?? workspace.sketchDof?.tone ?? 'idle';
+          const dof = health?.dof ?? workspace.sketchDof?.dof ?? 0;
+          const entityCount = health?.entityCount ?? workspace.sketchDof?.entityCount ?? 0;
+          const openEnds = health?.openEndCount ?? 0;
+          const regions = health?.regionCount ?? 0;
+          const canExtrude = health?.canExtrude ?? Boolean(workspace.closedProfileReady);
+          const toneIcon =
+            tone === 'over-constrained'
+              ? '⚠'
+              : tone === 'fully-defined'
+                ? '✓'
+                : '○';
           const localizedDofLabel =
-            dofSummary.tone === 'over-constrained'
+            tone === 'over-constrained'
               ? t('sketch.dof.overConstrained')
-              : dofSummary.tone === 'fully-defined'
+              : tone === 'fully-defined'
                 ? t('sketch.dof.fullyDefined')
-                : dofSummary.tone === 'idle'
+                : tone === 'idle'
                   ? t('sketch.dof.ready')
-                  : t('sketch.dof.underDefined', { count: dofSummary.dof });
+                  : t('sketch.dof.underDefined', { count: dof });
+          const chipMetrics = tone === 'idle'
+            ? localizedDofLabel
+            : `${t('sketch.dof.chipSummary', { dof, open: openEnds, regions })} · ${
+                canExtrude ? t('sketch.dof.extrudeReady') : t('sketch.dof.extrudeNotReady')
+              }`;
           return (
           <div className="relative inline-flex items-center">
             <Button
               type="button"
               variant="ghost"
               size="xs"
-              className={`sketch-dof-pill sketch-dof-${dofSummary.tone}`}
+              className={`sketch-dof-pill sketch-dof-${tone}`}
               data-sketch-dof-pill="true"
-              data-sketch-dof-tone={dofSummary.tone}
-              data-sketch-dof-count={dofSummary.dof}
+              data-sketch-dof-tone={tone}
+              data-sketch-dof-count={dof}
+              data-sketch-open-ends={openEnds}
+              data-sketch-region-count={regions}
+              data-sketch-extrude-ready={canExtrude ? 'true' : 'false'}
               aria-expanded={dofPopoverOpen}
-              title={`Sketch solver status: ${localizedDofLabel} (${dofSummary.entityCount} entities)`}
+              title={`${localizedDofLabel} — ${chipMetrics}`}
               onClick={() => setDofPopoverOpen(o => !o)}
             >
               <span className="sketch-dof-dot" aria-hidden="true" />
-              <span>{localizedDofLabel}</span>
+              <span className="mr-0.5 text-[11px] font-semibold" aria-hidden="true">{toneIcon}</span>
+              <span>{chipMetrics}</span>
               <span className="ml-0.5 opacity-70" aria-hidden="true">▾</span>
             </Button>
-            {dofPopoverOpen && (
+            {dofPopoverOpen && typeof document !== 'undefined' && createPortal(
               <div
-                className="sketch-dof-popover fixed top-11 left-1/2 z-50 w-64 -translate-x-1/2 rounded-lg border border-border bg-popover/95 p-2.5 text-xs shadow-xl backdrop-blur-md"
+                className="sketch-dof-popover fixed top-12 left-1/2 z-[90] w-80 -translate-x-1/2 rounded-lg border border-primary/50 bg-[var(--studio-surface)]/98 p-3 text-xs shadow-2xl backdrop-blur-md"
                 role="dialog"
-                aria-label="Sketch Solver Status"
+                aria-label={t('sketch.dof.solverTitle')}
                 data-sketch-dof-popover="true"
               >
                 <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
                   <span className="font-semibold text-foreground">{t('sketch.dof.solverTitle')}</span>
                   <Button type="button" variant="ghost" size="xs" aria-label="Close solver status" onClick={() => setDofPopoverOpen(false)}>✕</Button>
                 </div>
-                <div className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
-                  <div>{t('sketch.dof.statusLabel')} <strong className="text-foreground">{localizedDofLabel}</strong></div>
-                  <div>Active entities: <strong className="text-foreground">{dofSummary.entityCount}</strong></div>
-                  <div>Remaining DOF: <strong className="text-foreground">{dofSummary.dof}</strong></div>
+                <div className="mt-2 space-y-1 text-[12px] text-muted-foreground">
+                  <div>{t('sketch.dof.statusLabel')} <strong className="text-foreground">{toneIcon} {localizedDofLabel}</strong></div>
+                  <div className="font-mono text-[11.5px] text-foreground/90">{chipMetrics}</div>
+                  <div>Active entities: <strong className="text-foreground">{entityCount}</strong></div>
                 </div>
-              </div>
+                {health && health.jumpItems.length > 0 && (
+                  <div className="mt-2.5 border-t border-border/60 pt-2">
+                    <div className="mb-1.5 text-[11.5px] text-muted-foreground">{t('sketch.dof.jumpHint')}</div>
+                    <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5" role="list">
+                      {health.jumpItems.slice(0, 12).map(item => (
+                        <Button
+                          key={item.id}
+                          type="button"
+                          variant="ghost"
+                          size="xs"
+                          data-sketch-health-jump={item.id}
+                          data-sketch-health-category={item.category}
+                          className="h-7 w-full justify-between gap-2 px-2 text-left text-[12px]"
+                          onClick={() => {
+                            workspace.onFocusSketchHealthTarget?.(item);
+                            setDofPopoverOpen(false);
+                          }}
+                        >
+                          <span className="truncate font-medium">
+                            {item.category === 'conflict' ? '⚠ ' : item.category === 'open-end' ? '◌ ' : item.category === 'region' ? '▣ ' : '○ '}
+                            {item.label}
+                          </span>
+                          <span className="shrink-0 font-mono text-[11px] text-muted-foreground">{item.detail}</span>
+                        </Button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {workspace.onToggleRequireFullyDefined && (
+                  <label className="mt-2.5 flex cursor-pointer items-center gap-2 border-t border-border/60 pt-2 text-[12px] text-muted-foreground">
+                    <Checkbox
+                      data-require-fully-defined-toggle="true"
+                      checked={Boolean(workspace.requireFullyDefined)}
+                      onCheckedChange={checked => workspace.onToggleRequireFullyDefined?.(checked === true)}
+                    />
+                    <span>{t('sketch.dof.requireFullyDefinedLabel')}</span>
+                  </label>
+                )}
+              </div>,
+              document.body,
             )}
           </div>
           );

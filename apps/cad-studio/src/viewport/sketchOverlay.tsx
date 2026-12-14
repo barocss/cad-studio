@@ -120,13 +120,14 @@ interface SketchOverlayInputs {
   extraParameters?: Readonly<Record<string, number>>;
   extraExpressions?: Readonly<Record<string, string>>;
   quickDrawActive?: boolean;
+  stabilityTone?: 'idle' | 'fully-defined' | 'under-defined' | 'over-constrained';
   lengthLabelLayout: SketchLengthLabelLayout;
   items: ReactNode[];
 }
 
 /** Add the active sketch's SVG marks and return its separate HTML dimension editor. */
 export function drawSketchOverlay({
-  sk, shape, cam, w, h, rail, dimensionArea, draft, bezierPoles, ellipse, centreArc, extensionGuide, pathGap, circleChord, overlaidLine, openEnds, dragTrim, inspected, constraintComparison, cornerPreview, bandCache, picking, cutting, banding, pointDragging = false, dimensions, parameters = {}, doc, extraParameters, extraExpressions, quickDrawActive = false, lengthLabelLayout, items,
+  sk, shape, cam, w, h, rail, dimensionArea, draft, bezierPoles, ellipse, centreArc, extensionGuide, pathGap, circleChord, overlaidLine, openEnds, dragTrim, inspected, constraintComparison, cornerPreview, bandCache, picking, cutting, banding, pointDragging = false, dimensions, parameters = {}, doc, extraParameters, extraExpressions, quickDrawActive = false, stabilityTone, lengthLabelLayout, items,
 }: SketchOverlayInputs): ReactNode {
   let editor: ReactNode = null;
   const P = (u: number, v: number) => cam.project(toWorld(sk.plane, [u, v]), w, h);
@@ -347,6 +348,15 @@ export function drawSketchOverlay({
     const all = bandShapes(sk), hover = draft.bandHover;
     all.forEach((d, i) => { const on = !!d.ids?.[0] && !!sk.bandPicks?.includes(d.ids[0]), pts = on || i === hover ? outline(d) : ''; if (pts) items.push(<polygon key={'bp' + i} points={pts} className={on ? 'sk-band-pick' : 'sk-band-hover'} />); });
   }
+  const stabilityStroke =
+    stabilityTone === 'over-constrained'
+      ? '#f87171'
+      : stabilityTone === 'fully-defined'
+        ? '#f8fafc'
+        : stabilityTone === 'under-defined'
+          ? '#60a5fa'
+          : undefined;
+  const stabilityStyle = stabilityStroke ? { stroke: stabilityStroke } : undefined;
   const s = shape;
   // In 2D Select (V) mode, CanvasVectorNetworkOverlay owns Object-Mode 8-handle BBox + W×H/Ø badge
   // and Path-Edit white/blue vertices, so suppress redundant legacy CAD dots/auto-chips (#111 / #346).
@@ -354,7 +364,7 @@ export function drawSketchOverlay({
   if (s?.kind === 'rectangle') {
     const [x0, x1] = [Math.min(s.a[0], s.b[0]), Math.max(s.a[0], s.b[0])], [y0, y1] = [Math.min(s.a[1], s.b[1]), Math.max(s.a[1], s.b[1])];
     const pts = [P(x0, y0), P(x1, y0), P(x1, y1), P(x0, y1)];
-    items.push(<polygon key="r" points={pts.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} />);
+    items.push(<polygon key="r" points={pts.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} data-sketch-stability={s.construction ? undefined : stabilityTone} style={s.construction ? undefined : stabilityStyle} />);
     if (!directSelectMode) {
       pts.forEach((p, i) => items.push(<circle key={'rp' + i} cx={p[0]} cy={p[1]} r={3} className="sk-point" />));
       if (x1 > x0 && y1 > y0) { glyph([x0, y0], [x1, y0], 'b'); glyph([x1, y0], [x1, y1], 'r'); }
@@ -451,8 +461,9 @@ export function drawSketchOverlay({
     const drawCursorRubberband = !s.closed && !s.pending && (sk.tool === 'polygon' || sk.tool === 'arc' || sk.tool === 'carc');
     const line = drawCursorRubberband && cur ? [...ring, P(cur[0], cur[1])] : ring;
     const shapeClass = 'sk-shape' + (s.construction ? ' construction' : '') + (cornerPreview?.shape ? ' sk-corner-source' : '');
-    items.push(s.closed ? <polygon key="pg" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass} />
-      : <polyline key="pl" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass + ' open'} />);
+    const polyStyle = s.construction ? undefined : stabilityStyle;
+    items.push(s.closed ? <polygon key="pg" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass} data-sketch-stability={s.construction ? undefined : stabilityTone} style={polyStyle} />
+      : <polyline key="pl" points={line.map(p => p[0] + ',' + p[1]).join(' ')} className={shapeClass + ' open'} data-sketch-stability={s.construction ? undefined : stabilityTone} style={polyStyle} />);
     if (constraintComparison) {
       const comparison = constraintComparison.points.map(([u, v]) => P(u, v));
       items.push(<polygon key="constraint-comparison" className="sk-constraint-comparison" aria-hidden="true"
@@ -543,7 +554,7 @@ export function drawSketchOverlay({
         hover: picking && draft.hover?.kind !== 'parked-outline-point' && draft.hover?.kind !== 'active-circle' ? draft.hover ?? null : null,
         editDim: sk.editDim, lengthLabelLayout, canDragLengthLabels: picking,
         doc, extraParameters, extraExpressions,
-        onDimClick: dimensions.onDimClick, onDimEdit: dimensions.onDimEdit, onDimCommit: dimensions.onDimCommit });
+        onDimClick: dimensions.onDimClick, onDimEdit: dimensions.onDimEdit, onDimCommit: dimensions.onDimCommit, onRemoveConstraint: dimensions.onRemoveConstraint });
       items.splice(underIndex, 0, ...marks.under);
       items.push(...marks.svg);
       editor = marks.html;

@@ -89,6 +89,9 @@ export function ConstraintList({ shape, owner, solved, conflictIds, documentScop
     if (owner.editDim && !keepsDimensionDraft(target)) onEditDim(null);
   };
 
+  const [expertOpen, setExpertOpen] = useState(() => (conflictIds?.length ?? 0) > 0);
+  const effectiveOpen = expertOpen || (conflictIds?.length ?? 0) > 0;
+
   return <>
     {autoResolveCount > 0 && autoResolvePreview?.ok && <Button type="button" data-sketch-action variant="outline" size="sm"
       aria-label={`Auto-resolve redundant constraints (removes ${autoResolveCount})`}
@@ -99,11 +102,23 @@ export function ConstraintList({ shape, owner, solved, conflictIds, documentScop
     {conflictRows.map(row => <Button key={row.id} type="button" data-sketch-action variant="outline" size="sm"
       onClick={() => {
         focusTarget.current = row.id;
+        setExpertOpen(true);
         setFilters({ ...filters, kind: row.label, pickedOnly: false });
       }}>{conflictActionLabel(row)}</Button>)}
-    <div className="card-title" style={{ marginTop: 10 }} role="status" aria-label="Constraint count">
-      CONSTRAINTS · {visible.length}/{rows.length}
+    <div className="card-title flex items-center justify-between gap-2" style={{ marginTop: 10 }} role="status" aria-label="Constraint count">
+      <Button
+        type="button"
+        variant="ghost"
+        size="xs"
+        data-expert-constraint-list-toggle="true"
+        aria-expanded={effectiveOpen}
+        className="h-6 px-1 text-[11.5px] font-semibold text-muted-foreground"
+        onClick={() => setExpertOpen(v => !v)}
+      >
+        <span>{effectiveOpen ? '▾' : '▸'} CONSTRAINTS · {visible.length}/{rows.length}</span>
+      </Button>
     </div>
+    {effectiveOpen && <>
     <div role="group" aria-label="Constraint filters" data-sketch-dimension-focus
       onBlur={event => leaveDimensions(event.relatedTarget)}
       onKeyDown={event => {
@@ -169,5 +184,6 @@ export function ConstraintList({ shape, owner, solved, conflictIds, documentScop
       })}
     </div>
     {!visible.length && <div className="muted" role="status">{pickedOnly && !picked.length ? 'Pick geometry to filter.' : 'No matching constraints.'}</div>}
+    </>}
   </>;
 }
