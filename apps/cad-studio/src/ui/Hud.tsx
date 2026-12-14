@@ -574,7 +574,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
             onClick={() => onSwapCombineBodies(active)}
           >
-            ⇄ Target / Tool
+            {t('hud.combine.swapTargetTool')}
           </Button>
         )}
         <span className="grow" />

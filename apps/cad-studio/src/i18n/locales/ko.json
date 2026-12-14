@@ -1568,5 +1568,23 @@
   "dep.impactedListAria": "영향받는 하위 피처 목록",
   "dep.alsoImpactedLabel": "추가 영향: ",
   "dep.cancelBtn": "취소",
-  "dep.confirmDeleteBtn": "{count}개 삭제"
+  "dep.confirmDeleteBtn": "{count}개 삭제",
+
+  "hud.combine.swapTargetTool": "⇄ 대상 / 도구 바꾸기",
+  "combine.op.union": "결합 (합치기)",
+  "combine.op.difference": "차집합 (자르기)",
+  "combine.op.intersect": "교집합 (겹침)",
+  "combine.field.op": "연산",
+  "combine.field.target": "대상 바디",
+  "combine.field.tool": "도구 바디",
+  "combine.step.target": "대상",
+  "combine.step.tool": "도구",
+  "combine.step.pickDifferent": "{name} (다른 바디를 선택하세요)",
+
+  "sketch.planePicker.xy": "XY · 윗면",
+  "sketch.planePicker.xz": "XZ · 정면",
+  "sketch.planePicker.yz": "YZ · 우측",
+  "sketch3d.toolsAria": "3D 스케치 도구",
+  "sketch.crossDim.distance": "거리",
+  "sketch.crossDim.axisDistance": "{prefix} 거리"
 }

@@ -142,7 +142,7 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
                 onClick={() => onPickPlane(item.id)}
               >
                 <DatumPlaneIcon plane={item.id} />
-                <span>{item.label}</span>
+                <span>{t(`sketch.planePicker.${item.id}`)}</span>
                 <ShortcutKeys keys={item.shortcut} className="ml-0.5 opacity-80" />
               </Button>
             );

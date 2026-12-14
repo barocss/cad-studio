@@ -128,7 +128,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
         role="toolbar"
         aria-label={t('sketch3d.title')}
       >
-        <div className="flex items-center gap-0.5" role="group" aria-label="3D Sketch Tools">
+        <div className="flex items-center gap-0.5" role="group" aria-label={t('sketch3d.toolsAria')}>
           {modes.map(item => {
             const active = editor.mode === item.id;
             return (
