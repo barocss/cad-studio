@@ -10,6 +10,7 @@ import {
 import { Icon } from './atoms';
 import { useExclusivePopover } from '../app/popoverBus';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface DesignHealthPillProps {
   report: DesignHealthReport;
@@ -20,24 +21,52 @@ export interface DesignHealthPillProps {
   defaultOpen?: boolean;
 }
 
-const CATEGORY_LABELS: Record<HealthItemCategory, string> = {
-  spec: 'Spec',
-  interference: 'Interference',
-  dfm: 'DFM',
-  evaluation: 'Model',
-  reference: 'Reference',
-  assembly: 'Assembly',
-  stability: 'Stability',
+const CATEGORY_LABEL_KEYS: Record<HealthItemCategory, StudioI18nKey> = {
+  spec: 'health.cat.spec',
+  interference: 'health.cat.interference',
+  dfm: 'health.cat.dfm',
+  evaluation: 'health.cat.evaluation',
+  reference: 'health.cat.reference',
+  assembly: 'health.cat.assembly',
+  stability: 'health.cat.stability',
 };
 
-function summaryCaption(report: DesignHealthReport): string {
+type TranslateFn = ReturnType<typeof useStudioT>;
+
+export function formatDesignHealthBadge(report: DesignHealthReport, t: TranslateFn): string {
+  const { counts, status } = report;
+  if (status === 'fail') {
+    return counts.failTotal === 1
+      ? t('health.badge.failOne')
+      : t('health.badge.failMany', { count: counts.failTotal });
+  }
+  if (status === 'warn') {
+    return counts.warnTotal === 1
+      ? t('health.badge.warnOne')
+      : t('health.badge.warnMany', { count: counts.warnTotal });
+  }
+  if (status === 'ok') {
+    return counts.specTotal > 0
+      ? t('health.badge.okSpec', { pass: counts.specPass, total: counts.specTotal })
+      : t('health.badge.okChecks');
+  }
+  if (report.badgeText === 'Checking…') {
+    return t('health.badge.checking');
+  }
+  if (counts.specTotal > 0) {
+    return t('health.badge.specCount', { count: counts.specTotal });
+  }
+  return t('topbar.checks');
+}
+
+export function formatDesignHealthSummary(report: DesignHealthReport, t: TranslateFn): string {
   const { counts } = report;
   const parts: string[] = [];
-  if (counts.specTotal > 0) parts.push(`Spec ${counts.specPass}/${counts.specTotal}`);
-  if (counts.failTotal > 0) parts.push(`${counts.failTotal} fail`);
-  if (counts.warnTotal > 0) parts.push(`${counts.warnTotal} warn`);
+  if (counts.specTotal > 0) parts.push(t('health.summary.spec', { pass: counts.specPass, total: counts.specTotal }));
+  if (counts.failTotal > 0) parts.push(t('health.summary.fail', { count: counts.failTotal }));
+  if (counts.warnTotal > 0) parts.push(t('health.summary.warn', { count: counts.warnTotal }));
   if (parts.length) return parts.join(' · ');
-  return report.status === 'ok' ? 'All checks clear' : 'No active checks';
+  return report.status === 'ok' ? t('health.summary.allClear') : t('health.summary.none');
 }
 
 export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, onFixWithAi, state, defaultOpen = false }: DesignHealthPillProps) {
@@ -84,6 +113,9 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
     onFixWithAi(prompt);
   };
 
+  const badgeLabel = formatDesignHealthBadge(report, t);
+  const summaryLabel = formatDesignHealthSummary(report, t);
+
   return (
     <span ref={anchor} className="health-anchor">
       <button
@@ -95,10 +127,10 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
         aria-expanded={open}
         data-health-status={report.status}
         data-tip="Design health"
-        data-tip-desc={summaryCaption(report)}
+        data-tip-desc={summaryLabel}
         onClick={() => setOpen(value => !value)}
       >
-        <span className="health-pill-text">{report.badgeText === 'Checks' ? t('topbar.checks') : report.badgeText}</span>
+        <span className="health-pill-text">{badgeLabel}</span>
       </button>
       {open && (
         <div
@@ -110,7 +142,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
           <div className="health-head">
             <div className="health-head-copy">
               <span className="card-title">{t('topbar.designHealth')}</span>
-              <span className="muted health-summary">{summaryCaption(report)}</span>
+              <span className="muted health-summary">{summaryLabel}</span>
             </div>
             <ToolIconButton
               size="tiny"
@@ -129,14 +161,15 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
               <Icon name={report.status === 'ok' ? 'check_circle' : 'info'} small />
               <span>
                 {report.status === 'ok'
-                  ? 'All active design checks are passing.'
-                  : 'No failing requirements, clashes, or DFM warnings.'}
+                  ? t('health.empty.ok')
+                  : t('health.empty.idle')}
               </span>
             </div>
           ) : (
             <ul className="health-list" aria-label="Design health issues">
               {report.items.map(item => {
                 const highlightable = canHighlight(item);
+                const categoryLabel = t(CATEGORY_LABEL_KEYS[item.category]);
                 return (
                   <li key={item.id} className={`health-item ${item.severity}`} data-health-category={item.category}>
                     <div className="health-item-row">
@@ -150,7 +183,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                           <Icon name={item.severity === 'fail' ? 'error' : 'warning'} small />
                           <span className="health-item-copy">
                             <span className="health-item-top">
-                              <span className="health-cat">{CATEGORY_LABELS[item.category]}</span>
+                              <span className="health-cat">{categoryLabel}</span>
                               <span className="health-item-label">{item.label}</span>
                             </span>
                             <span className="health-item-detail">{item.detail}</span>
@@ -161,7 +194,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                           <Icon name={item.severity === 'fail' ? 'error' : 'warning'} small />
                           <span className="health-item-copy">
                             <span className="health-item-top">
-                              <span className="health-cat">{CATEGORY_LABELS[item.category]}</span>
+                              <span className="health-cat">{categoryLabel}</span>
                               <span className="health-item-label">{item.label}</span>
                             </span>
                             <span className="health-item-detail">{item.detail}</span>
@@ -176,7 +209,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                             aria-label={`Locate ${item.label}`}
                             onClick={() => onSelectEntities?.(item)}
                           >
-                            <Icon name="my_location" small />Locate
+                            <Icon name="my_location" small />{t('health.action.locate')}
                           </Button>
                         )}
                         {onApplyQuickFix && item.quickFix && (
@@ -187,7 +220,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                             title={item.quickFix.label}
                             onClick={() => { setOpen(false); onApplyQuickFix(item); }}
                           >
-                            <Icon name="build" small />Quick fix
+                            <Icon name="build" small />{t('health.action.quickFix')}
                           </Button>
                         )}
                         {onFixWithAi && (
@@ -197,7 +230,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                             aria-label={`Fix with AI: ${item.label}`}
                             onClick={() => fixItem(item)}
                           >
-                            <Icon name="chat" small />Fix with AI
+                            <Icon name="chat" small />{t('health.action.fixWithAi')}
                           </Button>
                         )}
                       </div>
@@ -211,7 +244,7 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
           {report.items.length > 1 && onFixWithAi && (
             <div className="health-footer">
               <Button size="sm" variant="default" aria-label="Fix all with AI" onClick={fixAll}>
-                <Icon name="chat" small />Fix all with AI ({report.items.length})
+                <Icon name="chat" small />{t('health.action.fixAllWithAi', { count: report.items.length })}
               </Button>
             </div>
           )}

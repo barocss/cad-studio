@@ -53,7 +53,11 @@ export function SavedBodySelections({
     const nextDoc = withNamedSelections(doc, [...saved, entry]);
     if (onCommit(nextDoc, true)) {
       setName('');
-      setFeedback(`Saved "${trimmed}" (${uniqueSelectedKeys.length} bod${uniqueSelectedKeys.length === 1 ? 'y' : 'ies'}).`);
+      setFeedback(
+        uniqueSelectedKeys.length === 1
+          ? t('tree.saved.savedOne', { name: trimmed })
+          : t('tree.saved.savedMany', { name: trimmed, count: uniqueSelectedKeys.length }),
+      );
     }
   };
 
@@ -63,7 +67,7 @@ export function SavedBodySelections({
     if (res.resolvedIndices.length > 0) {
       const ok = onSelect(res.resolvedIndices, owner);
       if (!ok) {
-        setFeedback('The model or context changed. Try again after evaluation completes.');
+        setFeedback(t('tree.saved.staleRetry'));
         return;
       }
     }
@@ -74,7 +78,7 @@ export function SavedBodySelections({
     if (blocked) return;
     const nextDoc = withNamedSelections(doc, saved.filter(s => s.id !== id));
     if (onCommit(nextDoc, true)) {
-      setFeedback(`Removed saved selection "${entryName}".`);
+      setFeedback(t('tree.saved.removed', { name: entryName }));
     }
   };
 
@@ -92,7 +96,7 @@ export function SavedBodySelections({
           aria-label="Saved selection name"
           disabled={!!blocked}
           maxLength={MAX_NAMED_SELECTION_NAME_LENGTH}
-          placeholder="e.g. Mounting brackets"
+          placeholder={t('tree.saved.placeholder')}
           value={name}
           onChange={event => { setName(event.target.value); setFeedback(''); }}
         />
@@ -101,7 +105,7 @@ export function SavedBodySelections({
         {t('tree.saveCurrent', { count: uniqueSelectedKeys.length })}
       </button>
       {saved.length === 0 ? (
-        <p className="muted">Select one or more top-level bodies to save a reusable selection in .bcad.</p>
+        <p className="muted">{t('tree.saved.emptyHint')}</p>
       ) : (
         <ul aria-label="Saved body selections list">
           {saved.map(entry => {
@@ -110,8 +114,8 @@ export function SavedBodySelections({
               <li key={entry.id}>
                 <span>
                   {entry.name} ({res.resolvedKeys.length}/{entry.bodyKeys.length}
-                  {res.hiddenKeys.length ? ` · ${res.hiddenKeys.length} hidden` : ''}
-                  {res.missingKeys.length ? ` · ${res.missingKeys.length} missing` : ''})
+                  {res.hiddenKeys.length ? t('tree.saved.hiddenSuffix', { count: res.hiddenKeys.length }) : ''}
+                  {res.missingKeys.length ? t('tree.saved.missingSuffix', { count: res.missingKeys.length }) : ''})
                 </span>{' '}
                 <button type="button" disabled={!!blocked} onClick={() => handleRecall(entry)}>
                   {t('tree.select')}

@@ -204,7 +204,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           />
         )}
         {selection.vertices?.length ? (<>
-          <div className="card-title">SELECTION · {selection.vertices.length === 1 ? t('inspector.vertex.point') : t('inspector.vertex.points', { count: selection.vertices.length })}</div>
+          <div className="card-title">{t('inspector.selection.vertexHeader', { label: selection.vertices.length === 1 ? t('inspector.vertex.point') : t('inspector.vertex.points', { count: selection.vertices.length }) })}</div>
           {selection.vertices.map((v, k) => <div key={k} className="kv">{selection.vertices!.length > 1 ? `Point ${k + 1}` : 'X Y Z'} <b>{v.at.map(x => fmt(Math.round(x * 1000) / 1000)).join(', ')}</b></div>)}
           {vertexExtrude && <Button variant="outline" size="xs" disabled={vertexExtrude.disabled} onClick={vertexExtrude.open}>{t('inspector.vertex.editExtrude')}</Button>}
           {matchBoxDimensions?.width && <Button variant="outline" size="xs" onClick={matchBoxDimensions.width}>{t('inspector.vertex.matchWidth')}</Button>}
@@ -237,7 +237,16 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           )}
           {scanCloudBody && !selBodies.length && <PointCloudInspector doc={doc} body={scanCloudBody} commit={commit} onFit={fitBounds} />}
         </>) : sel1?.kind === 'face' && sel1.face ? (<>
-          <div className="card-title">{edges ? `SELECTION · ${faces} FACE${faces === 1 ? '' : 'S'}, ${edges} EDGE${edges === 1 ? '' : 'S'}` : faces === 1 ? t('inspector.face.titleOne') : t('inspector.face.titleMany', { count: faces })}</div>
+          <div className="card-title">
+            {edges
+              ? t('inspector.selection.mixedHeader', {
+                  faces: faces === 1 ? t('inspector.selection.faceCountOne') : t('inspector.selection.faceCountMany', { count: faces }),
+                  edges: edges === 1 ? t('inspector.selection.edgeCountOne') : t('inspector.selection.edgeCountMany', { count: edges }),
+                })
+              : faces === 1
+                ? t('inspector.face.titleOne')
+                : t('inspector.face.titleMany', { count: faces })}
+          </div>
           {(() => {
             const rawFace = sel1.face.nativePlaneName ?? sel1.face.name;
             const friendlyFace = humanizeFaceName(rawFace, doc);
@@ -299,7 +308,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         data-tip-desc={planar ? 'Orient this planar face flat onto Z=0 print bed' : 'Requires a planar face'}
                         onClick={() => changes.printFace!.apply(sel1.body!, selection.faces[0].face)}
                       >
-                        {pfStatus ? pfStatus.buttonText : 'Set Z=0 (Ctrl+B)'}
+                        {pfStatus ? pfStatus.buttonText : t('inspector.printFace.setZ0')}
                       </Button>
                       {activePf && (
                         <Button
@@ -309,7 +318,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                           disabled={!fresh || busy}
                           onClick={() => changes.printFace!.reset(sel1.body!)}
                         >
-                          Reset
+                          {t('inspector.printFace.reset')}
                         </Button>
                       )}
                     </span>
@@ -408,8 +417,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 </span></label>
                 <label className="kv"><span>Bounds <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ' (mesh)' : ''}</b></span><span className="kv-check"><Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} /> box</span></label>
                 <div className="kv" aria-label="Body topology">Type <b>{bodyTopologyLabel(b)}</b></div>
-                <div className="kv" aria-label="Body identity">Identity <b>{b.key} · {pcRef}</b></div>
-                <div className="kv" aria-label="Body units">Units <b>{pcUnits.summary}</b></div>
+                <div className="kv" aria-label="Body identity">{t('inspector.diag.identity')} <b>{b.key} · {pcRef}</b></div>
+                <div className="kv" aria-label="Body units">{t('inspector.diag.units')} <b>{pcUnits.summary}</b></div>
                 <PointCloudInspector doc={doc} body={b} commit={commit} onFit={fitBounds} />
               </div>;
             }
@@ -612,9 +621,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   {bodyPf && pfStatus && (
                     <>
                       <div className="kv" aria-label="Body Print Face">
-                        <span>Print Face <b className={pfStatus.seated ? undefined : 'warn'}>{pfStatus.bodySummary}</b></span>
+                        <span>{t('inspector.face.printFace')} <b className={pfStatus.seated ? undefined : 'warn'}>{pfStatus.bodySummary}</b></span>
                         {changes.printFace && (
-                          <Button type="button" size="xs" variant="secondary" aria-label="Reset body Print Face" onClick={() => changes.printFace!.reset(b)}>Reset</Button>
+                          <Button type="button" size="xs" variant="secondary" aria-label="Reset body Print Face" onClick={() => changes.printFace!.reset(b)}>{t('inspector.printFace.reset')}</Button>
                         )}
                       </div>
                       {pfStatus.warningDetail && <div className="hint warn" role="alert" aria-label="Body Print Face Warning">{pfStatus.warningDetail}</div>}
@@ -637,12 +646,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
                         <summary>{t('inspector.body.inertiaDetails')}</summary>
                         <div className="insp-accordion-body">
-                          {b.massMethod && <div className="kv" aria-label="Mass method">Mass method <b>{b.massMethod}</b></div>}
-                          {idProv.material.densityKgPerM3 !== null && <div className="kv muted" aria-label="Density SI">Density SI <b>{idProv.material.densityKgPerM3} kg/m³</b></div>}
-                          <label className="kv"><span>Inertia</span><NativeSelect aria-label="Inertia about" className="w-[150px]" value={inertiaAt} onChange={e => setInertiaAt(e.target.value as 'centre' | 'origin')}><option value="centre">about centre of mass</option><option value="origin">about origin</option></NativeSelect></label>
+                          {b.massMethod && <div className="kv" aria-label="Mass method">{t('inspector.diag.massMethod')} <b>{b.massMethod}</b></div>}
+                          {idProv.material.densityKgPerM3 !== null && <div className="kv muted" aria-label="Density SI">{t('inspector.diag.densitySi')} <b>{idProv.material.densityKgPerM3} kg/m³</b></div>}
+                          <label className="kv"><span>{t('inspector.diag.inertia')}</span><NativeSelect aria-label="Inertia about" className="w-[150px]" value={inertiaAt} onChange={e => setInertiaAt(e.target.value as 'centre' | 'origin')}><option value="centre">{t('inspector.diag.aboutCom')}</option><option value="origin">{t('inspector.diag.aboutOrigin')}</option></NativeSelect></label>
                           <div className="kv inertia" aria-label="Moments of inertia">Ixx Iyy Izz <b>{[0, 1, 2].map(k => sig3(I[k][k])).join(' · ')} g·mm²</b></div>
                           <div className="kv inertia muted">Ixy Iyz Ixz <b>{[[0, 1], [1, 2], [0, 2]].map(([i, j]) => sig3(I[i][j], Math.max(I[0][0], I[1][1], I[2][2]))).join(' · ')}</b></div>
-                          <div className="kv inertia muted" aria-label="Mass in SI">Mass SI <b>{sig3(massGToKg(mp.mass))} kg</b></div>
+                          <div className="kv inertia muted" aria-label="Mass in SI">{t('inspector.diag.massSi')} <b>{sig3(massGToKg(mp.mass))} kg</b></div>
                           <div className="kv inertia muted" aria-label="Inertia in SI">Ixx..Izz SI <b>{[0, 1, 2].map(k => Isi[k][k].toExponential(2)).join(' · ')} kg·m²</b></div>
                         </div>
                       </details>
@@ -659,10 +668,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
                     <summary>{t('inspector.body.diagnostics')}</summary>
                     <div className="insp-accordion-body">
-                      <div className="kv" aria-label="Body identity" title={`Body key ${idProv.bodyKey}, feature ref ${idProv.featureRef}, look key ${idProv.lookKey}`}>Identity <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
-                      <div className="kv" aria-label="Body units" title={`Applied system: ${idProv.units.appliedSystem}; source unit: ${idProv.units.sourceUnit}`}>Units <b>{idProv.units.summary}</b></div>
+                      <div className="kv" aria-label="Body identity" title={`Body key ${idProv.bodyKey}, feature ref ${idProv.featureRef}, look key ${idProv.lookKey}`}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
+                      <div className="kv" aria-label="Body units" title={`Applied system: ${idProv.units.appliedSystem}; source unit: ${idProv.units.sourceUnit}`}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
                       <div className="kv muted" aria-label="Native boundaries">{nativeBoundaryLabel(b)}</div>
-                      <div className="kv">Mesh faces <b>{b.mesh.faces.length}</b></div>
+                      <div className="kv">{t('inspector.diag.meshFaces')} <b>{b.mesh.faces.length}</b></div>
                       <PointTest mesh={b.mesh} />
                     </div>
                   </details>
