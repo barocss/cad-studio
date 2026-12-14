@@ -67,6 +67,7 @@ export interface PluginWorkerInitOutcome {
 export interface IsolatedPluginWorkerHandle {
   readonly pluginId: string;
   readonly isolation: 'dedicated-worker' | 'isolated-realm';
+  readonly operationKinds: readonly string[];
   readonly allowedFetchOrigins: readonly string[];
   readonly terminate: () => void;
   readonly invokeOperation: (
@@ -74,6 +75,60 @@ export interface IsolatedPluginWorkerHandle {
     params: Readonly<Record<string, unknown>>,
     timeoutMs?: number,
   ) => Promise<{ readonly ok: boolean; readonly payload?: unknown; readonly error?: string }>;
+}
+
+const WORKER_SAFE_PLUGIN_DECLARATIVE_SYMBOLS: ReadonlySet<string> = new Set([
+  'defineCadPlugin',
+  'defineCadPluginV3',
+  'definePartOperation',
+  'PLUGIN_SPI_VERSION',
+  'PLUGIN_SPI_V3_VERSION',
+]);
+
+/**
+ * Rewrites pure declarative `@barocss/cad/plugin` bare imports onto the Worker-local frozen
+ * declarative shim (`__barocssWorkerPluginSdk`) so browser Blob Workers never hit unresolved
+ * bare specifiers. Fails closed with a structured error if a Worker plugin attempts to bare-import
+ * `@barocss/cad` or unsupported host runtime symbols.
+ */
+export function rewriteBareSdkImportsForWorker(sourceText: string, pluginId: string): string {
+  let rewritten = sourceText;
+
+  // Reject any bare import from `@barocss/cad` (kernel B-Rep runtime is not exposed directly inside Blob Workers)
+  if (/import\s+(?:[^'"]+)\s+from\s*["']@barocss\/cad["']/.test(rewritten)) {
+    throw new Error(
+      `PLUGIN_WORKER_UNSUPPORTED_BARE_IMPORT: Plugin "${pluginId}" imports "@barocss/cad" directly, which is not supported inside isolated Blob Web Workers.`,
+    );
+  }
+
+  // Reject namespace imports from `@barocss/cad/plugin`
+  if (/import\s*\*\s*as\s+[A-Za-z_$][\w$]*\s+from\s*["']@barocss\/cad\/plugin["']/.test(rewritten)) {
+    throw new Error(
+      `PLUGIN_WORKER_UNSUPPORTED_BARE_IMPORT: Plugin "${pluginId}" uses a namespace import from "@barocss/cad/plugin", which is not supported inside isolated Blob Web Workers.`,
+    );
+  }
+
+  rewritten = rewritten.replace(
+    /import\s*\{([^}]+)\}\s*from\s*["']@barocss\/cad\/plugin["']\s*;?/g,
+    (_m, bindings: string) => {
+      const specs = bindings
+        .split(',')
+        .map((part) => part.trim())
+        .filter(Boolean);
+      for (const spec of specs) {
+        const importedName = spec.split(/\s+as\s+/)[0]?.trim() ?? '';
+        if (!WORKER_SAFE_PLUGIN_DECLARATIVE_SYMBOLS.has(importedName)) {
+          throw new Error(
+            `PLUGIN_WORKER_UNSUPPORTED_BARE_IMPORT: Plugin "${pluginId}" imports unsupported symbol "${importedName}" from "@barocss/cad/plugin" inside isolated Blob Web Worker.`,
+          );
+        }
+      }
+      const mapped = bindings.replace(/\bas\b/g, ':');
+      return `const {${mapped}} = globalThis.__barocssWorkerPluginSdk;`;
+    },
+  );
+
+  return rewritten;
 }
 
 /** Validates a strict `sha384-<64-base64-chars>` SRI digest. */
@@ -227,6 +282,7 @@ export function buildPluginWorkerBootstrapScript(
   rewrittenPluginSource: string,
   options: PluginWorkerBootstrapOptions,
 ): string {
+  const safePluginSource = rewriteBareSdkImportsForWorker(rewrittenPluginSource, options.pluginId);
   const hardening = createStudioWorkerHardeningPrelude(options);
   const grantedPermissions = Array.from(new Set(options.permissions));
 
@@ -237,7 +293,20 @@ const __URL = globalThis.URL;
 const __Blob = globalThis.Blob;
 const __granted = new Set(${JSON.stringify(grantedPermissions)});
 const __pluginId = ${JSON.stringify(options.pluginId)};
-const __pluginSource = ${JSON.stringify(rewrittenPluginSource)};
+const __pluginSource = ${JSON.stringify(safePluginSource)};
+
+Object.defineProperty(globalThis, '__barocssWorkerPluginSdk', {
+  configurable: false,
+  enumerable: false,
+  writable: false,
+  value: Object.freeze({
+    PLUGIN_SPI_VERSION: 2,
+    PLUGIN_SPI_V3_VERSION: 3,
+    definePartOperation: (spec) => Object.freeze({ ...spec }),
+    defineCadPlugin: (spec) => Object.freeze({ ...spec, operations: Object.freeze([...(spec?.operations ?? [])]) }),
+    defineCadPluginV3: (spec) => Object.freeze({ ...spec }),
+  }),
+});
 
 ${hardening}
 
@@ -523,6 +592,7 @@ export async function spawnDedicatedPluginWorker(
     handle: Object.freeze({
       pluginId: options.pluginId,
       isolation: 'dedicated-worker',
+      operationKinds: Object.freeze([...init.operationKinds]),
       allowedFetchOrigins,
       terminate,
       invokeOperation,

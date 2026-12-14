@@ -13,7 +13,7 @@
  *      produce real B-Rep solids, and inserts them cleanly into `StudioDoc` (`kind: 'import'`).
  *   5. Parses `?installPlugin=<id>` deep links from `https://cad-plugins.barocss.com/`.
  */
-import { evaluateCadPart, exportStep, outputOf, transformBrep, type Brep } from '@barocss/cad';
+import { evaluateCadPart, exportStep, importStep, outputOf, transformBrep, type Brep } from '@barocss/cad';
 import * as CadPluginSdk from '@barocss/cad/plugin';
 import type {
   CadPluginStudioUi,
@@ -1025,7 +1025,14 @@ export function executeLoadedPluginIntoDoc(
     const validated = loaded.descriptor?.validateParams
       ? loaded.descriptor.validateParams(op.kind, values)
       : { ok: true as const, values };
-    const effectiveValues = validated.ok ? validated.values : values;
+    if (!validated.ok) {
+      const errs =
+        'errors' in validated && Array.isArray(validated.errors)
+          ? validated.errors.map(String).join('; ')
+          : 'Invalid plugin parameter values';
+      throw new Error(`PLUGIN_INVALID_PARAMS: Plugin "${loaded.id}" rejected parameters for "${op.kind}": ${errs}`);
+    }
+    const effectiveValues = validated.values;
     const featurePayload: Record<string, unknown> = {
       id: 'plugin_feature',
       kind: op.kind,
@@ -1119,6 +1126,48 @@ export function executeLoadedPluginIntoDoc(
   };
 }
 
+export const MAX_PLUGIN_STEP_BYTES = 16 * 1024 * 1024; // 16 MiB
+
+/**
+ * Validates an untrusted STEP string returned from an isolated plugin Worker BEFORE inserting it
+ * into `StudioDoc`: enforces a 16 MiB byte cap, strict ISO-10303-21 framing, and parses into a
+ * valid B-Rep via `importStep()`.
+ */
+export function validatePluginStepPayload(
+  rawStep: string,
+  pluginId: string,
+): { readonly step: string; readonly faceCount: number } {
+  const byteLength = new TextEncoder().encode(rawStep).byteLength;
+  if (byteLength > MAX_PLUGIN_STEP_BYTES) {
+    throw new Error(
+      `PLUGIN_STEP_TOO_LARGE: Plugin "${pluginId}" returned STEP payload of ${byteLength} bytes (max ${MAX_PLUGIN_STEP_BYTES}).`,
+    );
+  }
+  const trimmed = rawStep.trim();
+  if (!trimmed.startsWith('ISO-10303-21;') || !trimmed.endsWith('END-ISO-10303-21;')) {
+    throw new Error(
+      `PLUGIN_STEP_INVALID: Plugin "${pluginId}" returned malformed STEP framing (expected ISO-10303-21; ... END-ISO-10303-21;).`,
+    );
+  }
+  let parsedBrep: Brep;
+  try {
+    parsedBrep = importStep(trimmed);
+  } catch (err) {
+    throw new Error(
+      `PLUGIN_STEP_PARSE_FAILED: Plugin "${pluginId}" returned unparseable STEP payload: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!parsedBrep || !Array.isArray(parsedBrep.faces) || parsedBrep.faces.length === 0) {
+    throw new Error(
+      `PLUGIN_STEP_PARSE_FAILED: Plugin "${pluginId}" STEP payload produced zero B-Rep faces.`,
+    );
+  }
+  return {
+    step: trimmed,
+    faceCount: parsedBrep.faces.length,
+  };
+}
+
 /**
  * Asynchronous counterpart to `executeLoadedPluginIntoDoc` that executes dedicated-Worker-isolated
  * plugins over structured `postMessage` without touching the main window realm (#200).
@@ -1132,15 +1181,23 @@ export async function executeLoadedPluginIntoDocAsync(
   if (!loaded.workerHandle) {
     return executeLoadedPluginIntoDoc(doc, loaded, values);
   }
-  const opKind = loaded.entry.kind || loaded.id;
+  const opKind =
+    loaded.workerHandle.operationKinds?.[0] ??
+    loaded.descriptor?.operations?.[0]?.kind;
+  if (!opKind) {
+    throw new Error(
+      `PLUGIN_NO_DECLARED_OPERATION: Isolated Worker plugin "${loaded.id}" declared no executable operation kind.`,
+    );
+  }
   const callRes = await loaded.workerHandle.invokeOperation(opKind, values);
   if (!callRes.ok || !callRes.payload || typeof callRes.payload !== 'object') {
     throw new Error(callRes.error || `Isolated Worker plugin "${loaded.id}" failed to execute.`);
   }
   const payload = callRes.payload as { readonly brep?: Brep; readonly step?: string; readonly faceCount?: number };
-  if (typeof payload.step === 'string' && payload.step.includes('ISO-10303-21')) {
-    const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: payload.step });
-    return { doc: nextDoc, partName: loaded.entry.name, faceCount: payload.faceCount ?? 0 };
+  if (typeof payload.step === 'string') {
+    const validatedStep = validatePluginStepPayload(payload.step, loaded.id);
+    const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
+    return { doc: nextDoc, partName: loaded.entry.name, faceCount: validatedStep.faceCount };
   }
   if (!payload.brep) {
     throw new Error(`Isolated Worker plugin "${loaded.id}" did not return a serializable B-Rep or STEP payload.`);
