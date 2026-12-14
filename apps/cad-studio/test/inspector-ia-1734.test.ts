@@ -40,6 +40,10 @@ test('#1734 Inspector IA: default Design inspector mounts ZERO stacked qualifica
     path.join(STUDIO_ROOT, 'src/plugins/studioPluginHostV3.ts'),
     'utf8',
   );
+  const labsManifestSrc = fs.readFileSync(
+    path.join(STUDIO_ROOT, 'src/plugins/labsPluginManifest.ts'),
+    'utf8',
+  );
 
   for (const panel of LEGACY_STACKED_PANELS) {
     assert.equal(
@@ -48,7 +52,9 @@ test('#1734 Inspector IA: default Design inspector mounts ZERO stacked qualifica
       `Default Design inspector must not directly stack <${panel}>`,
     );
     assert.equal(
-      drawerSrc.includes(`<${panel}`) || pluginHostV3Src.includes(`m.${panel}`),
+      drawerSrc.includes(`<${panel}`)
+        || pluginHostV3Src.includes(`m.${panel}`)
+        || labsManifestSrc.includes(`m.${panel}`),
       true,
       `Migrated ${panel} must remain accessible inside VerificationLabsDrawer / CadPluginHostV3`,
     );
