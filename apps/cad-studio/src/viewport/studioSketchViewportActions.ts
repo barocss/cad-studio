@@ -24,6 +24,7 @@ import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import { matchesStoredTriangle } from '../sketch/fixedTriangleEditor';
 import type { SceneSketchActions } from './SceneViewport';
 import { resolveFilletPointCoordinate } from './sketchPointDrag';
+import { normalizePolygonDimKey } from './sketchDimensionGeometry';
 
 const outlinePickIssues = {
   dimension: 'Pick two points on the same outline to add a distance constraint.',
@@ -367,11 +368,41 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
     },
     onDimEdit: editDim => {
       if (editDim === null && liveShape.current?.kind === 'circle' && liveShape.current !== sketch?.shape) return;
-      setSketch(sketch => sketch && { ...sketch, editDim });
+      const normalized = editDim && liveShape.current?.kind === 'polygon'
+        ? normalizePolygonDimKey(liveShape.current, editDim)
+        : editDim;
+      setSketch(sketch => sketch && { ...sketch, editDim: normalized });
     },
     onDimCommit(key, value, source, meta) {
       if (liveShape.current !== source) return;
       const hasMetaChange = !!(meta?.assignment || meta?.expr !== undefined || meta?.usedPromotions?.length);
+      if (source.kind === 'slot') {
+        if ((key !== 'slot-length' && key !== 'slot-width') || sketch?.shape !== source || sketch.editDim !== key) return;
+        const valid = Number.isFinite(value) && value >= 0.5;
+        const curLen = Math.hypot(source.b[0] - source.a[0], source.b[1] - source.a[1]);
+        const curWidth = source.r * 2;
+        const isLen = key === 'slot-length';
+        const curVal = isLen ? curLen : curWidth;
+        setSketch(current => current && current.editDim === key ? { ...current, editDim: null } : current);
+        if (valid && (value !== curVal || hasMetaChange)) {
+          const pendingAdditions: Record<string, SketchPendingParam> = {};
+          if (meta?.assignment) pendingAdditions[meta.assignment.name] = { value: meta.assignment.value, expr: meta.assignment.expr };
+          for (const promo of meta?.usedPromotions ?? []) pendingAdditions[promo.symbol] = { value: promo.value, expr: null };
+          const exprKey = isLen ? 'length' : 'width';
+          const nextSlot = attachShapeExprAndPending(source, exprKey, meta?.expr, pendingAdditions);
+          if (isLen) {
+            const dx = source.b[0] - source.a[0], dy = source.b[1] - source.a[1];
+            const ux = curLen > 1e-6 ? dx / curLen : 1;
+            const uy = curLen > 1e-6 ? dy / curLen : 0;
+            updateShape({ ...nextSlot, b: [source.a[0] + ux * value, source.a[1] + uy * value] }, false);
+          } else {
+            updateShape({ ...nextSlot, r: value / 2 }, false);
+          }
+        } else if (!valid) {
+          setSketchError(`${isLen ? 'Slot length' : 'Slot width'} must be at least 0.5 mm.`);
+        }
+        return;
+      }
       if (source.kind === 'rectangle') {
         if ((key !== 'width' && key !== 'height') || sketch?.shape !== source || sketch.editDim !== key) return;
         const valid = Number.isFinite(value) && value >= 0.5;
@@ -407,12 +438,13 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
         setSketch(current => current === sketch ? { ...current, editDim: null } : current);
         return;
       }
-      const opened = key === 'len2' ? currentSketchSource() : undefined;
+      const normalizedKey = normalizePolygonDimKey(source, key);
+      const opened = normalizedKey === 'len2' ? currentSketchSource() : undefined;
       setSketch(sketch => sketch && { ...sketch, editDim: null, ...(sketch.tool === 'dimension' ? { picked: [] } : {}) });
-      if (!hasMetaChange && value === drivingDimensionValue(source, key)) return;
+      if (!hasMetaChange && value === drivingDimensionValue(source, normalizedKey)) return;
       // An attached circle already stores its size. Confirming it adds no constraint.
-      if (!hasMetaChange && key.startsWith('cdia') && value === dimensionValue(source, key)) return;
-      applyDimension(canRecoverLength(sketch, opened, source) ? opened : undefined, source, key, value, meta);
+      if (!hasMetaChange && normalizedKey.startsWith('cdia') && value === dimensionValue(source, normalizedKey)) return;
+      applyDimension(canRecoverLength(sketch, opened, source) ? opened : undefined, source, normalizedKey, value, meta);
     },
   };
 }
