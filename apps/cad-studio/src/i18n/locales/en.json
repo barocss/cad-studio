@@ -862,6 +862,8 @@
   "sketch.regionShade.toggledBoss": "Region promoted to Boss",
   "sketch.regionShade.toggledHole": "Region excluded as Hole",
   "sketch.regionShade.toggledHint": "{count} active · {area} mm² · ⌘Z undoes",
+  "sketch.regionShade.lastSolidRefusedTitle": "At least 1 active solid profile required",
+  "sketch.regionShade.lastSolidRefusedHint": "Add or promote another region before excluding the last solid profile",
   "sketch.extrudePreview.button": "Quick Extrude",
   "sketch.extrudePreview.buttonTip": "Preview live 3D extrusion right inside 2D Sketch (⇧E)",
   "sketch.extrudePreview.title": "Extrude Preview",

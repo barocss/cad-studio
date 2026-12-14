@@ -1511,13 +1511,24 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   );
 
   const regionShadeEval = useMemo(
-    () => classifySketchRegionsForShade(sketch, regionShadeEnabled || activeMode === 'paint-bucket' ? hoverWorld : null),
-    [activeMode, hoverWorld, regionShadeEnabled, sketch],
+    () => classifySketchRegionsForShade(
+      sketch,
+      regionShadeEnabled || activeMode === 'paint-bucket' ? hoverWorld : null,
+      diagnostics,
+    ),
+    [activeMode, diagnostics, hoverWorld, regionShadeEnabled, sketch],
   );
 
   const handleToggleRegionBossHole = useCallback((regionId: string) => {
-    const toggled = toggleSketchRegionBossHole(latestSketchRef.current, regionId);
+    const toggled = toggleSketchRegionBossHole(latestSketchRef.current, regionId, diagnostics);
     if (!toggled) return;
+    if (toggled.refused === 'last-solid') {
+      onNotify?.(
+        t('sketch.regionShade.lastSolidRefusedTitle'),
+        t('sketch.regionShade.lastSolidRefusedHint'),
+      );
+      return;
+    }
     onUpdateSketch(() => {
       latestSketchRef.current = toggled.next;
       return toggled.next;
@@ -1529,7 +1540,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         area: toggled.totalAreaMm2.toFixed(1),
       }),
     );
-  }, [onNotify, onUpdateSketch, t]);
+  }, [diagnostics, onNotify, onUpdateSketch, t]);
 
   // Compute cyan corner-radius dots ONLY for the exact live pathEditTarget shape (NEVER orphan/stale dots — #340)
   const cornerData = useMemo(
@@ -1826,7 +1837,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           }
           return;
         }
-        const shadeHit = classifySketchRegionsForShade(latestSketchRef.current, pt).hoveredRegion;
+        const shadeHit = classifySketchRegionsForShade(latestSketchRef.current, pt, diagnostics).hoveredRegion;
         if (shadeHit) {
           handleToggleRegionBossHole(shadeHit.id);
           return;
@@ -1920,7 +1931,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         // Alt+Click inside any shaded closed region toggles Boss <-> Hole immediately in Select mode (#98)
         if (event.altKey && regionShadeEnabled) {
-          const shadeHit = classifySketchRegionsForShade(latestSketchRef.current, pt).hoveredRegion;
+          const shadeHit = classifySketchRegionsForShade(latestSketchRef.current, pt, diagnostics).hoveredRegion;
           if (shadeHit) {
             handleToggleRegionBossHole(shadeHit.id);
             return;

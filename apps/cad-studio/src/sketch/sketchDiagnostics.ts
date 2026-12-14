@@ -21,7 +21,7 @@ import {
   type SketchShape,
   type SketchState,
 } from '@barocss/cad-model/sketch';
-import { computeSketchDofReport, type SketchZoomBounds2D } from './sketchDofReport';
+import { computeSketchDofReport, type SketchDofReport, type SketchZoomBounds2D } from './sketchDofReport';
 import {
   applyConstraintConflictAlternative,
   removeConstraintGlyphFromSketch,
@@ -150,6 +150,11 @@ export const EMPTY_SKETCH_DIAGNOSTICS: SketchDiagnosticsReport = Object.freeze({
   canExtrude: false,
 });
 
+export interface AnalyzeSketchDiagnosticsOptions {
+  readonly dofReport?: SketchDofReport | null;
+  readonly regions?: readonly ReturnType<typeof detectSketchRegions>[number][];
+}
+
 interface ExtractedSegment {
   readonly id: string;
   readonly shapeIndex: number;
@@ -159,6 +164,71 @@ interface ExtractedSegment {
   readonly b: P2;
   readonly bulge: number;
   readonly poles?: readonly P2[];
+}
+
+interface SegmentAabb {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+interface SampledSegmentPoint {
+  readonly pt: P2;
+  readonly t: number;
+}
+
+const ARC_CARDINAL_ANGLES: readonly number[] = Object.freeze([
+  0,
+  Math.PI * 0.5,
+  Math.PI,
+  -Math.PI * 0.5,
+]);
+
+function computeSegmentAabb(seg: ExtractedSegment): SegmentAabb {
+  if (seg.kind === 'bezier' && seg.poles && seg.poles.length >= 3) {
+    let minX = seg.poles[0]![0];
+    let maxX = minX;
+    let minY = seg.poles[0]![1];
+    let maxY = minY;
+    for (let i = 1; i < seg.poles.length; i++) {
+      const p = seg.poles[i]!;
+      if (p[0] < minX) minX = p[0];
+      if (p[0] > maxX) maxX = p[0];
+      if (p[1] < minY) minY = p[1];
+      if (p[1] > maxY) maxY = p[1];
+    }
+    return { minX, minY, maxX, maxY };
+  }
+  let minX = Math.min(seg.a[0], seg.b[0]);
+  let maxX = Math.max(seg.a[0], seg.b[0]);
+  let minY = Math.min(seg.a[1], seg.b[1]);
+  let maxY = Math.max(seg.a[1], seg.b[1]);
+  if (seg.kind === 'arc') {
+    const arc = arcOf(seg.a, seg.b, seg.bulge);
+    if (Number.isFinite(arc.radius) && arc.radius > 1e-6 && Math.abs(arc.sweep) > 1e-6) {
+      for (const ang of ARC_CARDINAL_ANGLES) {
+        if (normalizeAngleDiff(ang, arc.start, arc.sweep) !== null) {
+          const px = arc.center[0] + Math.cos(ang) * arc.radius;
+          const py = arc.center[1] + Math.sin(ang) * arc.radius;
+          if (px < minX) minX = px;
+          if (px > maxX) maxX = px;
+          if (py < minY) minY = py;
+          if (py > maxY) maxY = py;
+        }
+      }
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
+function aabbOverlaps(a: SegmentAabb, b: SegmentAabb, pad = 0): boolean {
+  return (
+    a.minX <= b.maxX + pad
+    && a.maxX + pad >= b.minX
+    && a.minY <= b.maxY + pad
+    && a.maxY + pad >= b.minY
+  );
 }
 
 function dist2(a: P2, b: P2): number {
@@ -384,8 +454,8 @@ function evalBezier(poles: readonly P2[], t: number): P2 {
   ];
 }
 
-function sampleSegmentPolyline(seg: ExtractedSegment, steps = 20): readonly { readonly pt: P2; readonly t: number }[] {
-  const pts: { pt: P2; t: number }[] = [];
+function sampleSegmentPolyline(seg: ExtractedSegment, steps = 20): readonly SampledSegmentPoint[] {
+  const pts: SampledSegmentPoint[] = [];
   if (seg.kind === 'line') {
     return [{ pt: seg.a, t: 0 }, { pt: seg.b, t: 1 }];
   }
@@ -411,6 +481,8 @@ function sampleSegmentPolyline(seg: ExtractedSegment, steps = 20): readonly { re
 function findSegmentPairIntersections(
   segA: ExtractedSegment,
   segB: ExtractedSegment,
+  precomputedPolyA?: readonly SampledSegmentPoint[],
+  precomputedPolyB?: readonly SampledSegmentPoint[],
 ): readonly { readonly point: P2; readonly tA: number; readonly tB: number }[] {
   if (segA.kind === 'line' && segB.kind === 'line') {
     const hit = lineLineIntersection(segA.a, segA.b, segB.a, segB.b);
@@ -433,18 +505,44 @@ function findSegmentPairIntersections(
   if (segA.kind === 'arc' && segB.kind === 'arc') {
     return arcArcIntersections(segA.a, segA.b, segA.bulge, segB.a, segB.b, segB.bulge);
   }
-  // Bézier fallback via fine chord intersection with exact parameter interpolation
-  const polyA = sampleSegmentPolyline(segA, 24);
-  const polyB = sampleSegmentPolyline(segB, 24);
+  // Bézier fallback via fine chord intersection with exact parameter interpolation.
+  // Check endpoint guards against the full segment endpoints (not intermediate chord vertices)
+  // so crossings landing exactly on a sample vertex (e.g. t = 0.5) are never dropped.
+  const polyA = precomputedPolyA ?? sampleSegmentPolyline(segA, 24);
+  const polyB = precomputedPolyB ?? sampleSegmentPolyline(segB, 24);
+  const guard = SKETCH_DIAGNOSTICS_CONSTANTS.endpointGuardT;
   const hits: { point: P2; tA: number; tB: number }[] = [];
   for (let i = 0; i < polyA.length - 1; i++) {
+    const a1 = polyA[i]!.pt;
+    const a2 = polyA[i + 1]!.pt;
+    const dax = a2[0] - a1[0];
+    const day = a2[1] - a1[1];
     for (let j = 0; j < polyB.length - 1; j++) {
-      const hit = lineLineIntersection(polyA[i]!.pt, polyA[i + 1]!.pt, polyB[j]!.pt, polyB[j + 1]!.pt);
-      if (!hit) continue;
-      const tA = polyA[i]!.t + (polyA[i + 1]!.t - polyA[i]!.t) * hit.tA;
-      const tB = polyB[j]!.t + (polyB[j + 1]!.t - polyB[j]!.t) * hit.tB;
-      if (!hits.some(h => dist2(h.point, hit.point) < 0.1)) {
-        hits.push({ point: hit.point, tA, tB });
+      const b1 = polyB[j]!.pt;
+      const b2 = polyB[j + 1]!.pt;
+      const dbx = b2[0] - b1[0];
+      const dby = b2[1] - b1[1];
+      const denom = dax * dby - day * dbx;
+      if (Math.abs(denom) < 1e-8) continue;
+      const rx = b1[0] - a1[0];
+      const ry = b1[1] - a1[1];
+      const u = (rx * dby - ry * dbx) / denom;
+      const v = (rx * day - ry * dax) / denom;
+      if (u < -1e-6 || u > 1 + 1e-6 || v < -1e-6 || v > 1 + 1e-6) continue;
+      const uClamped = Math.max(0, Math.min(1, u));
+      const vClamped = Math.max(0, Math.min(1, v));
+      const tA = polyA[i]!.t + (polyA[i + 1]!.t - polyA[i]!.t) * uClamped;
+      const tB = polyB[j]!.t + (polyB[j + 1]!.t - polyB[j]!.t) * vClamped;
+      if (tA <= guard || tA >= 1 - guard || tB <= guard || tB >= 1 - guard) continue;
+      const point: P2 = [a1[0] + uClamped * dax, a1[1] + uClamped * day];
+      if (
+        dist2(point, segA.a) < 0.02 || dist2(point, segA.b) < 0.02
+        || dist2(point, segB.a) < 0.02 || dist2(point, segB.b) < 0.02
+      ) {
+        continue;
+      }
+      if (!hits.some(h => dist2(h.point, point) < 0.1)) {
+        hits.push({ point, tA, tB });
       }
     }
   }
@@ -512,7 +610,10 @@ interface OpenChainEnd {
  * 3. Duplicate Overlapping Segments / Shapes
  * 4. Solver Constraint Conflicts
  */
-export function analyzeSketchDiagnostics(sketch: SketchState | null): SketchDiagnosticsReport {
+export function analyzeSketchDiagnostics(
+  sketch: SketchState | null,
+  precomputed?: AnalyzeSketchDiagnosticsOptions,
+): SketchDiagnosticsReport {
   if (!sketch) return EMPTY_SKETCH_DIAGNOSTICS;
   const shapes = getSketchShapes(sketch);
   if (shapes.length === 0) return EMPTY_SKETCH_DIAGNOSTICS;
@@ -695,18 +796,22 @@ export function analyzeSketchDiagnostics(sketch: SketchState | null): SketchDiag
   }
 
   const segments = extractMaterialSegments(shapes);
+  const segmentAabbs: readonly SegmentAabb[] = segments.map(computeSegmentAabb);
   const segCountByShape = new Map<number, number>();
   for (const seg of segments) {
     segCountByShape.set(seg.shapeIndex, (segCountByShape.get(seg.shapeIndex) ?? 0) + 1);
   }
 
+  const dupPad = SKETCH_DIAGNOSTICS_CONSTANTS.duplicateTolMm + 1e-4;
   const reportedDupSegIds = new Set<string>();
   for (let i = 0; i < segments.length; i++) {
     const segA = segments[i]!;
     if (dupShapeReported.has(segA.shapeIndex)) continue;
+    const aabbA = segmentAabbs[i]!;
     for (let j = i + 1; j < segments.length; j++) {
       const segB = segments[j]!;
       if (dupShapeReported.has(segB.shapeIndex) || reportedDupSegIds.has(segB.id)) continue;
+      if (!aabbOverlaps(aabbA, segmentAabbs[j]!, dupPad)) continue;
       if (segmentsAreDuplicate(segA, segB)) {
         reportedDupSegIds.add(segB.id);
         const segBTotal = segCountByShape.get(segB.shapeIndex) ?? 1;
@@ -737,14 +842,22 @@ export function analyzeSketchDiagnostics(sketch: SketchState | null): SketchDiag
   }
 
   // 3. Exact Analytic Self-Intersections / Crossing Segments
+  // Precompute AABB pruning in O(1) per pair and cache polyline samples at most once per segment O(S) (#242)
+  const hitPad = SKETCH_DIAGNOSTICS_CONSTANTS.intersectionWeldTolMm;
+  const sampledPolylines: (readonly SampledSegmentPoint[] | undefined)[] = new Array(segments.length);
   const seenCrossings: P2[] = [];
   for (let i = 0; i < segments.length; i++) {
     const segA = segments[i]!;
     if (reportedDupSegIds.has(segA.id) || dupShapeReported.has(segA.shapeIndex)) continue;
+    const aabbA = segmentAabbs[i]!;
     for (let j = i + 1; j < segments.length; j++) {
       const segB = segments[j]!;
       if (reportedDupSegIds.has(segB.id) || dupShapeReported.has(segB.shapeIndex)) continue;
-      const hits = findSegmentPairIntersections(segA, segB);
+      if (!aabbOverlaps(aabbA, segmentAabbs[j]!, hitPad)) continue;
+      const needsPoly = segA.kind === 'bezier' || segB.kind === 'bezier';
+      const polyA = needsPoly ? (sampledPolylines[i] ??= sampleSegmentPolyline(segA, 24)) : undefined;
+      const polyB = needsPoly ? (sampledPolylines[j] ??= sampleSegmentPolyline(segB, 24)) : undefined;
+      const hits = findSegmentPairIntersections(segA, segB, polyA, polyB);
       for (const hit of hits) {
         if (seenCrossings.some(p => dist2(p, hit.point) < 0.08)) continue;
         seenCrossings.push(hit.point);
@@ -773,7 +886,9 @@ export function analyzeSketchDiagnostics(sketch: SketchState | null): SketchDiag
   }
 
   // 4. Solver Constraint Conflicts (reusing #202 DOF report)
-  const dofReport = computeSketchDofReport(sketch);
+  const dofReport = precomputed && 'dofReport' in precomputed
+    ? (precomputed.dofReport ?? null)
+    : computeSketchDofReport(sketch);
   if (dofReport) {
     for (const item of dofReport.items) {
       if (item.kind !== 'conflict') continue;
@@ -803,8 +918,12 @@ export function analyzeSketchDiagnostics(sketch: SketchState | null): SketchDiag
     }
   }
 
-  const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
-  const regions = eligible.length > 0 ? detectSketchRegions(eligible) : [];
+  const regions = precomputed?.regions !== undefined
+    ? precomputed.regions
+    : (() => {
+        const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+        return eligible.length > 0 ? detectSketchRegions(eligible) : [];
+      })();
   const canExtrude = regions.length > 0 || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);
 
   const issues: SketchDiagnosticIssue[] = [

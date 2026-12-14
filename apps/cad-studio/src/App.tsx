@@ -4,7 +4,7 @@ import { setBlobStore } from '@barocss/cad-model/engine/blobs';
 import { boundsOf } from '@barocss/cad-model/engine/bounds';
 import { fmt, prefixDoc } from '@barocss/cad-model/engine/doc';
 import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { detectSketchRegions, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
 import { planeLabel } from '@barocss/cad-model/sketch/plane';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
@@ -43,6 +43,7 @@ import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
 import { computeRibbonSketchDofSummary } from './sketch/sketchRibbonDof';
+import { computeSketchDofReport } from './sketch/sketchDofReport';
 import type { CanvasVectorTool, SymmetryAxis } from './sketch/canvasVectorNetwork';
 import { computeSketchTreeAutoCollapseTransition } from './sketch/sketchToolDockModel';
 import { TooltipLayer } from './ui/Tooltip';
@@ -565,8 +566,64 @@ function StudioShell() {
     window.dispatchEvent(new CustomEvent('barocss:sketch-enter-path-edit', { detail: { index } }));
   }, [selectSketchTool]);
 
-  const sketchHealth = useMemo(() => (sketch ? computeSketchHealthSummary(sketch) : null), [sketch]);
-  const sketchDiagnostics = useMemo(() => (sketch ? analyzeSketchDiagnostics(sketch) : null), [sketch]);
+  // Unified memoized 2D sketch analysis (#242):
+  // Keyed strictly on geometry/region/constraint fields (NOT sketch.tool / sketch.picked / hover),
+  // computing DOF solver + enclosed region detection ONCE and sharing across Health, Diagnostics, and Ribbon DOF.
+  const sketchPresent = Boolean(sketch);
+  const sketchPlane = sketch?.plane;
+  const sketchShape = sketch?.shape ?? null;
+  const sketchDone = sketch?.done;
+  const sketchActiveOutlineIndex = sketch?.activeOutlineIndex;
+  const sketchSelectedRegionIds = sketch?.selectedRegionIds;
+  const sketchEditNode = sketch?.editNode;
+  const sketchMainIds = sketch?.mainIds;
+  const sketchBand = sketch?.band;
+  const sketchHideConstruction = sketch?.hideConstruction;
+  const sketchAnalysis = useMemo(() => {
+    if (!sketchPresent || !sketchPlane) {
+      return {
+        health: null,
+        diagnostics: null,
+        ribbonDof: null,
+      };
+    }
+    const geometrySketch: SketchState = {
+      plane: sketchPlane,
+      tool: 'select',
+      shape: sketchShape,
+      done: sketchDone,
+      activeOutlineIndex: sketchActiveOutlineIndex,
+      selectedRegionIds: sketchSelectedRegionIds,
+      editNode: sketchEditNode,
+      mainIds: sketchMainIds,
+      band: sketchBand,
+      hideConstruction: sketchHideConstruction,
+    };
+    const shapes = getSketchShapes(geometrySketch);
+    const dofReport = shapes.length > 0 ? computeSketchDofReport(geometrySketch) : null;
+    const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+    const regions = eligible.length > 0 ? detectSketchRegions(eligible) : [];
+    const shared = { dofReport, regions };
+    return {
+      health: computeSketchHealthSummary(geometrySketch, shared),
+      diagnostics: analyzeSketchDiagnostics(geometrySketch, shared),
+      ribbonDof: computeRibbonSketchDofSummary(geometrySketch, shared),
+    };
+  }, [
+    sketchPresent,
+    sketchPlane,
+    sketchShape,
+    sketchDone,
+    sketchActiveOutlineIndex,
+    sketchSelectedRegionIds,
+    sketchEditNode,
+    sketchMainIds,
+    sketchBand,
+    sketchHideConstruction,
+  ]);
+  const sketchHealth = sketchAnalysis.health;
+  const sketchDiagnostics = sketchAnalysis.diagnostics;
+  const sketchRibbonDof = sketchAnalysis.ribbonDof;
   const [focusedSketchDiagnosticId, setFocusedSketchDiagnosticId] = useState<string | null>(null);
   const focusDiagTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [regionShadeEnabled, setRegionShadeEnabled] = useState<boolean>(() => loadRegionShadeEnabled());
@@ -576,6 +633,7 @@ function StudioShell() {
     op: SKETCH_REGION_SHADE_DEFAULTS.extrudeOp,
     symmetric: SKETCH_REGION_SHADE_DEFAULTS.extrudeSymmetric,
   }));
+  const wasExtrudePreviewActiveRef = useRef(false);
 
   const handleToggleRegionShade = useCallback(() => {
     setRegionShadeEnabled(prev => {
@@ -586,15 +644,17 @@ function StudioShell() {
   }, []);
 
   const handleCloseExtrudePreview = useCallback(() => {
+    wasExtrudePreviewActiveRef.current = false;
     setExtrudePreview(prev => (prev.open ? { ...prev, open: false } : prev));
-    c.setPreviewBodies(null);
+    c.clearPreviewBodies();
   }, [c]);
 
   const handleToggleExtrudePreview = useCallback(() => {
     setExtrudePreview(prev => {
       const nextOpen = !prev.open;
       if (!nextOpen) {
-        c.setPreviewBodies(null);
+        wasExtrudePreviewActiveRef.current = false;
+        c.clearPreviewBodies();
         return { ...prev, open: false };
       }
       const defaultOp = sketchLiveRef.current?.base ? 'join' : 'new';
@@ -618,10 +678,11 @@ function StudioShell() {
       setToast({ title: t('sketch.extrudePreview.title'), hint: built.error, detail: '' });
       return;
     }
+    wasExtrudePreviewActiveRef.current = false;
     c.commit(built.doc);
     setSketch(null);
     setExtrudePreview(prev => ({ ...prev, open: false }));
-    c.setPreviewBodies(null);
+    c.clearPreviewBodies();
     c.setSelection({ bodies: [], faces: [], edges: [], sketches: [] });
     setToast({
       title: t('sketch.extrudePreview.appliedToast', { depth: extrudePreview.depthMm }),
@@ -630,28 +691,43 @@ function StudioShell() {
     });
   }, [bodies, c, doc, extrudePreview.depthMm, extrudePreview.op, extrudePreview.symmetric, setSketch, setToast, t]);
 
-  // Auto-close In-Sketch Extrude Preview when leaving 2D Sketch
+  // Auto-close In-Sketch Extrude Preview when leaving 2D Sketch (#240)
   useEffect(() => {
     if (!sketch && extrudePreview.open) {
+      wasExtrudePreviewActiveRef.current = false;
       setExtrudePreview(prev => ({ ...prev, open: false }));
-      c.setPreviewBodies(null);
+      c.clearPreviewBodies();
     }
   }, [c, extrudePreview.open, sketch]);
 
-  // Live semi-transparent 3D WebGPU extrusion preview while In-Sketch Extrude Preview is open (#98)
+  // Live semi-transparent 3D WebGPU extrusion preview while In-Sketch Extrude Preview is open (#98, #240)
   useEffect(() => {
-    if (!extrudePreview.open || !sketch) return;
+    if (!extrudePreview.open || !sketch) {
+      if (wasExtrudePreviewActiveRef.current) {
+        wasExtrudePreviewActiveRef.current = false;
+        c.clearPreviewBodies();
+      }
+      return;
+    }
+    wasExtrudePreviewActiveRef.current = true;
     const built = buildInSketchExtrudeDoc(doc, bodies, sketch, {
       depthMm: extrudePreview.depthMm,
       op: extrudePreview.op,
       symmetric: extrudePreview.symmetric,
     });
     if (!built.ok) {
-      c.setPreviewBodies(null);
+      c.clearPreviewBodies();
       return;
     }
     c.previewTransientDoc(built.doc);
   }, [bodies, c, doc, extrudePreview.depthMm, extrudePreview.op, extrudePreview.open, extrudePreview.symmetric, sketch]);
+
+  useEffect(() => () => {
+    if (wasExtrudePreviewActiveRef.current) {
+      wasExtrudePreviewActiveRef.current = false;
+      c.clearPreviewBodies();
+    }
+  }, [c]);
 
   useEffect(() => {
     setFocusedSketchDiagnosticId(null);
@@ -1295,7 +1371,7 @@ function StudioShell() {
           workspace={{
             active: workspace,
             sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
-            sketchDof: sketch ? computeRibbonSketchDofSummary(sketch) : null,
+            sketchDof: sketchRibbonDof,
             sketchHealth,
             sketchDiagnostics,
             onFocusSketchHealthTarget: handleFocusSketchHealthTarget,

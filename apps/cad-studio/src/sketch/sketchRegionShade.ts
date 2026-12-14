@@ -18,7 +18,7 @@ import { withNode, type ModelNode, type SketchNode, type StudioDoc } from '@baro
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { getSketchShapes } from './sketch2dTransform';
 import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
-import { analyzeSketchDiagnostics } from './sketchDiagnostics';
+import { analyzeSketchDiagnostics, type SketchDiagnosticsReport } from './sketchDiagnostics';
 import { collectSketchRegions, type VectorNetworkRegion } from './vectorNetworkSketch';
 
 export const SKETCH_REGION_SHADE_STORAGE_KEY = 'studio.sketch.regionShade.v1';
@@ -73,6 +73,7 @@ export interface RegionBossHoleToggleResult {
   readonly mode: 'solid' | 'hole';
   readonly activeCount: number;
   readonly totalAreaMm2: number;
+  readonly refused?: 'last-solid';
 }
 
 export function loadRegionShadeEnabled(): boolean {
@@ -258,6 +259,7 @@ export function formatRegionHoverLabel(areaMm2: number, perimeterMm: number): st
 export function classifySketchRegionsForShade(
   sketch: SketchState | null,
   hoverWorld: P2 | null,
+  precomputedDiagnostics?: SketchDiagnosticsReport | null,
 ): SketchRegionShadeEvaluation {
   if (!sketch) {
     return { regions: [], hoveredRegion: null, activeSolidIds: [], totalActiveAreaMm2: 0, hasSelfIntersection: false };
@@ -273,7 +275,7 @@ export function classifySketchRegionsForShade(
     return { regions: [], hoveredRegion: null, activeSolidIds: [], totalActiveAreaMm2: 0, hasSelfIntersection: false };
   }
 
-  const diag = analyzeSketchDiagnostics(sketch);
+  const diag = precomputedDiagnostics ?? analyzeSketchDiagnostics(sketch);
   const hasSelfIntersection = diag.selfIntersections.length > 0;
   const rawIdSet = new Set(rawRegions.map(r => r.id));
   const validExplicitIds = (sketch.selectedRegionIds ?? []).filter(id => rawIdSet.has(id));
@@ -354,12 +356,25 @@ export function classifySketchRegionsForShade(
 export function toggleSketchRegionBossHole(
   sketch: SketchState,
   regionId: string,
+  precomputedDiagnostics?: SketchDiagnosticsReport | null,
 ): RegionBossHoleToggleResult | null {
-  const evalRes = classifySketchRegionsForShade(sketch, null);
+  const evalRes = classifySketchRegionsForShade(sketch, null, precomputedDiagnostics);
   const target = evalRes.regions.find(r => r.id === regionId);
   if (!target) return null;
 
   const nextSet = new Set(evalRes.activeSolidIds);
+  if (nextSet.has(regionId) && nextSet.size <= 1) {
+    // Refuse excluding the last active solid profile cleanly (zero state mutation & zero no-op Undo step — #241).
+    return {
+      next: sketch,
+      regionId,
+      mode: 'solid',
+      activeCount: nextSet.size,
+      totalAreaMm2: evalRes.totalActiveAreaMm2,
+      refused: 'last-solid',
+    };
+  }
+
   let mode: 'solid' | 'hole';
   if (nextSet.has(regionId)) {
     nextSet.delete(regionId);
@@ -377,7 +392,7 @@ export function toggleSketchRegionBossHole(
   return {
     next: {
       ...sketch,
-      selectedRegionIds: nextIds.length > 0 ? nextIds : undefined,
+      selectedRegionIds: nextIds,
     },
     regionId,
     mode,
