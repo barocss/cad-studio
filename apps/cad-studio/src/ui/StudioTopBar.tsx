@@ -61,6 +61,8 @@ export interface StudioTopBarProps {
     lookAtSketch?(): void;
     finishSketch(): void;
     finishAndExtrude?(): void;
+    extrudePreviewOpen?: boolean;
+    onToggleExtrudePreview?(): void;
     closedProfileReady?: boolean;
     selectedEdgeCount?: number;
     extrudeSelectedEdges?(kind: 'surface-extrude' | 'thin-extrude'): void;
@@ -410,6 +412,31 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             onClick={workspace.lookAtSketch}
           >
             <Icon name="filter_center_focus" small />{t('topbar.lookAt')} <ShortcutKeys keys={lookAtKeyLabel} />
+          </Button>
+        )}
+        {workspace.onToggleExtrudePreview && (
+          <Button
+            variant={workspace.extrudePreviewOpen ? 'secondary' : 'ghost'}
+            size="sm"
+            className={
+              'sketch-extrude-preview-btn ' +
+              (workspace.extrudePreviewOpen
+                ? 'border border-primary/70 bg-primary/15 text-[var(--studio-accent-text)]'
+                : '')
+            }
+            data-sketch-extrude-preview-btn="true"
+            aria-pressed={Boolean(workspace.extrudePreviewOpen)}
+            disabled={workspace.finishBlocked || !workspace.closedProfileReady}
+            title={
+              workspace.closedProfileReady
+                ? t('sketch.extrudePreview.buttonTip')
+                : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
+                  ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
+                  : t('diag.openProfile')
+            }
+            onClick={workspace.onToggleExtrudePreview}
+          >
+            <Icon name="cad-extrude" small />{t('sketch.extrudePreview.button')} <ShortcutKeys keys="⇧E" />
           </Button>
         )}
         {workspace.finishAndExtrude && (

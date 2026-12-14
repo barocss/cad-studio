@@ -78,6 +78,13 @@ import {
   type SketchDiagnosticRepairAction,
 } from './sketch/sketchDiagnostics';
 import {
+  buildInSketchExtrudeDoc,
+  loadRegionShadeEnabled,
+  saveRegionShadeEnabled,
+  SKETCH_REGION_SHADE_DEFAULTS,
+  type InSketchExtrudePreviewState,
+} from './sketch/sketchRegionShade';
+import {
   autoMatchCarveSlots,
   reconcileCarveSlots,
   CARVE_SLOT_META,
@@ -561,6 +568,89 @@ function StudioShell() {
   const sketchDiagnostics = useMemo(() => (sketch ? analyzeSketchDiagnostics(sketch) : null), [sketch]);
   const [focusedSketchDiagnosticId, setFocusedSketchDiagnosticId] = useState<string | null>(null);
   const focusDiagTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [regionShadeEnabled, setRegionShadeEnabled] = useState<boolean>(() => loadRegionShadeEnabled());
+  const [extrudePreview, setExtrudePreview] = useState<InSketchExtrudePreviewState>(() => ({
+    open: false,
+    depthMm: SKETCH_REGION_SHADE_DEFAULTS.extrudeDepthMm,
+    op: SKETCH_REGION_SHADE_DEFAULTS.extrudeOp,
+    symmetric: SKETCH_REGION_SHADE_DEFAULTS.extrudeSymmetric,
+  }));
+
+  const handleToggleRegionShade = useCallback(() => {
+    setRegionShadeEnabled(prev => {
+      const next = !prev;
+      saveRegionShadeEnabled(next);
+      return next;
+    });
+  }, []);
+
+  const handleCloseExtrudePreview = useCallback(() => {
+    setExtrudePreview(prev => (prev.open ? { ...prev, open: false } : prev));
+    c.setPreviewBodies(null);
+  }, [c]);
+
+  const handleToggleExtrudePreview = useCallback(() => {
+    setExtrudePreview(prev => {
+      const nextOpen = !prev.open;
+      if (!nextOpen) {
+        c.setPreviewBodies(null);
+        return { ...prev, open: false };
+      }
+      const defaultOp = sketchLiveRef.current?.base ? 'join' : 'new';
+      return { ...prev, open: true, op: prev.op === 'cut' ? 'cut' : defaultOp };
+    });
+  }, [c]);
+
+  const handleChangeExtrudePreview = useCallback((patch: Partial<InSketchExtrudePreviewState>) => {
+    setExtrudePreview(prev => ({ ...prev, ...patch }));
+  }, []);
+
+  const handleApplyExtrudePreview = useCallback(() => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch || !c.canChangeDocument()) return;
+    const built = buildInSketchExtrudeDoc(doc, bodies, activeSketch, {
+      depthMm: extrudePreview.depthMm,
+      op: extrudePreview.op,
+      symmetric: extrudePreview.symmetric,
+    });
+    if (!built.ok) {
+      setToast({ title: t('sketch.extrudePreview.title'), hint: built.error, detail: '' });
+      return;
+    }
+    c.commit(built.doc);
+    setSketch(null);
+    setExtrudePreview(prev => ({ ...prev, open: false }));
+    c.setPreviewBodies(null);
+    c.setSelection({ bodies: [], faces: [], edges: [], sketches: [] });
+    setToast({
+      title: t('sketch.extrudePreview.appliedToast', { depth: extrudePreview.depthMm }),
+      hint: t('sketch.extrudePreview.appliedHint'),
+      detail: '',
+    });
+  }, [bodies, c, doc, extrudePreview.depthMm, extrudePreview.op, extrudePreview.symmetric, setSketch, setToast, t]);
+
+  // Auto-close In-Sketch Extrude Preview when leaving 2D Sketch
+  useEffect(() => {
+    if (!sketch && extrudePreview.open) {
+      setExtrudePreview(prev => ({ ...prev, open: false }));
+      c.setPreviewBodies(null);
+    }
+  }, [c, extrudePreview.open, sketch]);
+
+  // Live semi-transparent 3D WebGPU extrusion preview while In-Sketch Extrude Preview is open (#98)
+  useEffect(() => {
+    if (!extrudePreview.open || !sketch) return;
+    const built = buildInSketchExtrudeDoc(doc, bodies, sketch, {
+      depthMm: extrudePreview.depthMm,
+      op: extrudePreview.op,
+      symmetric: extrudePreview.symmetric,
+    });
+    if (!built.ok) {
+      c.setPreviewBodies(null);
+      return;
+    }
+    c.previewTransientDoc(built.doc);
+  }, [bodies, c, doc, extrudePreview.depthMm, extrudePreview.op, extrudePreview.open, extrudePreview.symmetric, sketch]);
 
   useEffect(() => {
     setFocusedSketchDiagnosticId(null);
@@ -668,7 +758,14 @@ function StudioShell() {
     diagnostics: sketchDiagnostics,
     focusedDiagnosticId: focusedSketchDiagnosticId,
     onApplyDiagnosticRepair: handleApplySketchDiagnosticRepair,
-  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, focusedSketchDiagnosticId, handleApplySketchDiagnosticRepair, hoveredSketchShapeIndex, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+    regionShadeEnabled,
+    onToggleRegionShade: handleToggleRegionShade,
+    extrudePreview,
+    onToggleExtrudePreview: handleToggleExtrudePreview,
+    onChangeExtrudePreview: handleChangeExtrudePreview,
+    onApplyExtrudePreview: handleApplyExtrudePreview,
+    onCloseExtrudePreview: handleCloseExtrudePreview,
+  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1205,6 +1302,8 @@ function StudioShell() {
             requestSketch: requestSketchWorkspace,
             lookAtSketch: c.lookAtSketchPlane,
             finishSketch: sketchSession.finishSketch,
+            extrudePreviewOpen: extrudePreview.open,
+            onToggleExtrudePreview: handleToggleExtrudePreview,
             closedProfileReady: sketch ? sketchProfileSummary(sketch, null, doc.parameters).readyToExtrude : false,
             selectedEdgeCount: c.selectedSketchEdgeCount,
             extrudeSelectedEdges: c.extrudePickedSketchEdges,

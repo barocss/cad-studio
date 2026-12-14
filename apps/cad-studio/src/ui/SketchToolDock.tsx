@@ -37,6 +37,8 @@ export interface SketchToolDockProps {
   readonly pathEditSegmentCount?: number;
   readonly toolLocked?: boolean;
   readonly onToggleToolLocked?: () => void;
+  readonly regionShadeEnabled?: boolean;
+  readonly onToggleRegionShade?: () => void;
   readonly onSelectSketchTool: (tool: SketchTool) => void;
   readonly onChangeCanvasMode: (mode: CanvasVectorTool | null) => void;
   readonly onChangeSymmetryAxis: (next: SymmetryAxis) => void;
@@ -124,6 +126,8 @@ export function SketchToolDock({
   pathEditSegmentCount = 0,
   toolLocked = false,
   onToggleToolLocked,
+  regionShadeEnabled = true,
+  onToggleRegionShade,
   onSelectSketchTool,
   onChangeCanvasMode,
   onChangeSymmetryAxis,
@@ -841,6 +845,28 @@ export function SketchToolDock({
         >
           {t('sketch.dock.sym')} {symmetryAxis === 'off' ? t('sketch.dock.off') : symmetryAxis.toUpperCase()}
         </Button>
+
+        {/* Compact Always-On Region Shade Toggle (#98) */}
+        {onToggleRegionShade && (
+          <Button
+            type="button"
+            size="xs"
+            variant={regionShadeEnabled ? 'secondary' : 'ghost'}
+            className={
+              'h-[32px] rounded-lg px-2 text-[12.5px] font-medium ' +
+              (regionShadeEnabled
+                ? 'border border-primary/60 bg-primary/15 text-[var(--studio-accent-text)]'
+                : 'text-muted-foreground')
+            }
+            data-sketch-region-shade-toggle="true"
+            data-region-shade-enabled={regionShadeEnabled ? 'true' : 'false'}
+            aria-pressed={regionShadeEnabled}
+            title={t('sketch.regionShade.toggleTip')}
+            onClick={onToggleRegionShade}
+          >
+            <span aria-hidden="true">◩</span> {t('sketch.regionShade.toggleLabel')}
+          </Button>
+        )}
 
         {/* Compact Lock-Tool Toggle for Continuous Primitive Drawing (#117) */}
         {onToggleToolLocked && (
