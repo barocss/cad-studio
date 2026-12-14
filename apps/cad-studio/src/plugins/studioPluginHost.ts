@@ -1116,9 +1116,9 @@ export function executeLoadedPluginIntoDoc(
     }
     const effectiveValues = validated.values;
     const featurePayload: Record<string, unknown> = {
+      ...effectiveValues,
       id: 'plugin_feature',
       kind: op.kind,
-      ...effectiveValues,
     };
     try {
       const snapshot = evaluateCadPart({
@@ -1281,15 +1281,23 @@ export async function executeLoadedPluginIntoDocAsync(
     const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
     return { doc: nextDoc, partName: loaded.entry.name, faceCount: validatedStep.faceCount };
   }
-  if (!payload.brep) {
-    throw new Error(`Isolated Worker plugin "${loaded.id}" did not return a serializable B-Rep or STEP payload.`);
+  if (
+    !payload.brep
+    || typeof payload.brep !== 'object'
+    || !Array.isArray(payload.brep.faces)
+    || payload.brep.faces.length === 0
+  ) {
+    throw new Error(
+      `PLUGIN_BREP_INVALID: Isolated Worker plugin "${loaded.id}" did not return a valid non-empty B-Rep or STEP payload.`,
+    );
   }
-  const step = exportStep(payload.brep, { name: loaded.entry.name });
-  const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step });
+  const rawStep = exportStep(payload.brep, { name: loaded.entry.name });
+  const validatedStep = validatePluginStepPayload(rawStep, loaded.id);
+  const nextDoc = withNode(doc, { kind: 'import', name: loaded.entry.name, step: validatedStep.step });
   return {
     doc: nextDoc,
     partName: loaded.entry.name,
-    faceCount: payload.brep.faces.length,
+    faceCount: validatedStep.faceCount,
   };
 }
 
