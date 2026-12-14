@@ -11,6 +11,12 @@ import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon, ShortcutKeys } from './atoms';
 import type { RibbonSketchDofSummary } from '../sketch/sketchRibbonDof';
 import type { SketchHealthJumpItem, SketchHealthSummary } from '../sketch/constraintContextBar';
+import {
+  formatExplainableDiagnosticSummary,
+  type SketchDiagnosticIssue,
+  type SketchDiagnosticRepairAction,
+  type SketchDiagnosticsReport,
+} from '../sketch/sketchDiagnostics';
 import { DesignHealthPill, type DesignHealthPillProps } from './DesignHealthPill';
 import { ExportMenu, type ExportMenuExchange } from './ExportMenu';
 import { McpLiveBadge, type McpLiveBadgeProps } from './McpLiveBadge';
@@ -38,7 +44,10 @@ export interface StudioTopBarProps {
     sketchPlane?: string;
     sketchDof?: RibbonSketchDofSummary | null;
     sketchHealth?: SketchHealthSummary | null;
+    sketchDiagnostics?: SketchDiagnosticsReport | null;
     onFocusSketchHealthTarget?(item: SketchHealthJumpItem): void;
+    onFocusSketchDiagnostic?(issue: SketchDiagnosticIssue): void;
+    onApplySketchDiagnosticRepair?(repair: SketchDiagnosticRepairAction): void;
     requireFullyDefined?: boolean;
     onToggleRequireFullyDefined?(enabled: boolean): void;
     sketchElementCount?: number;
@@ -180,16 +189,18 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
         <span>← {t('cmd.sketch')} ({sketchPlane})</span>
         {(workspace.sketchHealth || workspace.sketchDof) && (() => {
           const health = workspace.sketchHealth;
+          const diag = workspace.sketchDiagnostics;
+          const diagCount = diag?.totalIssueCount ?? 0;
           const tone = health?.tone ?? workspace.sketchDof?.tone ?? 'idle';
           const dof = health?.dof ?? workspace.sketchDof?.dof ?? 0;
           const entityCount = health?.entityCount ?? workspace.sketchDof?.entityCount ?? 0;
-          const openEnds = health?.openEndCount ?? 0;
-          const regions = health?.regionCount ?? 0;
+          const openEnds = health?.openEndCount ?? diag?.openEndCount ?? 0;
+          const regions = health?.regionCount ?? diag?.regionCount ?? 0;
           const canExtrude = health?.canExtrude ?? Boolean(workspace.closedProfileReady);
           const toneIcon =
-            tone === 'over-constrained'
+            tone === 'over-constrained' || (diag && diag.selfIntersections.length > 0)
               ? '⚠'
-              : tone === 'fully-defined'
+              : tone === 'fully-defined' && diagCount === 0
                 ? '✓'
                 : '○';
           const localizedDofLabel =
@@ -200,11 +211,14 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                 : tone === 'idle'
                   ? t('sketch.dof.ready')
                   : t('sketch.dof.underDefined', { count: dof });
-          const chipMetrics = tone === 'idle'
+          const chipMetrics = tone === 'idle' && diagCount === 0
             ? localizedDofLabel
             : `${t('sketch.dof.chipSummary', { dof, open: openEnds, regions })} · ${
                 canExtrude ? t('sketch.dof.extrudeReady') : t('sketch.dof.extrudeNotReady')
               }`;
+          const explainableSummary = diag
+            ? formatExplainableDiagnosticSummary(diag, (k, vars) => t(k as StudioI18nKey, vars))
+            : null;
           return (
           <div className="relative inline-flex items-center">
             <Button
@@ -213,40 +227,139 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               size="xs"
               className={`sketch-dof-pill sketch-dof-${tone}`}
               data-sketch-dof-pill="true"
+              data-sketch-dof-chip="true"
               data-sketch-dof-tone={tone}
               data-sketch-dof-count={dof}
               data-sketch-open-ends={openEnds}
               data-sketch-region-count={regions}
+              data-sketch-diag-count={diagCount}
               data-sketch-extrude-ready={canExtrude ? 'true' : 'false'}
               aria-expanded={dofPopoverOpen}
-              title={`${localizedDofLabel} — ${chipMetrics}`}
+              title={explainableSummary && diagCount > 0 ? `${localizedDofLabel} — ${explainableSummary}` : `${localizedDofLabel} — ${chipMetrics}`}
               onClick={() => setDofPopoverOpen(o => !o)}
             >
               <span className="sketch-dof-dot" aria-hidden="true" />
               <span className="mr-0.5 text-[11px] font-semibold" aria-hidden="true">{toneIcon}</span>
               <span>{chipMetrics}</span>
+              {diagCount > 0 && (
+                <span
+                  className="ml-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-300"
+                  data-sketch-diag-badge="true"
+                >
+                  {diagCount}
+                </span>
+              )}
               <span className="ml-0.5 opacity-70" aria-hidden="true">▾</span>
             </Button>
             {dofPopoverOpen && typeof document !== 'undefined' && createPortal(
               <div
-                className="sketch-dof-popover fixed top-12 left-1/2 z-[90] w-80 -translate-x-1/2 rounded-lg border border-primary/50 bg-[var(--studio-surface)]/98 p-3 text-xs shadow-2xl backdrop-blur-md"
+                className="sketch-dof-popover fixed top-12 left-1/2 z-[90] w-[390px] max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-lg border border-primary/50 bg-[var(--studio-surface)]/98 p-3 text-xs shadow-2xl backdrop-blur-md"
                 role="dialog"
                 aria-label={t('sketch.dof.solverTitle')}
                 data-sketch-dof-popover="true"
               >
                 <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
-                  <span className="font-semibold text-foreground">{t('sketch.dof.solverTitle')}</span>
+                  <span className="font-semibold text-[13px] text-foreground">{t('sketch.dof.solverTitle')}</span>
                   <Button type="button" variant="ghost" size="xs" aria-label="Close solver status" onClick={() => setDofPopoverOpen(false)}>✕</Button>
                 </div>
                 <div className="mt-2 space-y-1 text-[12px] text-muted-foreground">
                   <div>{t('sketch.dof.statusLabel')} <strong className="text-foreground">{toneIcon} {localizedDofLabel}</strong></div>
                   <div className="font-mono text-[11.5px] text-foreground/90">{chipMetrics}</div>
+                  {explainableSummary && (diagCount > 0 || entityCount > 0) && (
+                    <div
+                      data-sketch-diag-summary="true"
+                      className={
+                        diagCount > 0
+                          ? 'mt-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[12px] font-medium text-amber-200'
+                          : 'mt-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-200'
+                      }
+                    >
+                      {explainableSummary}
+                    </div>
+                  )}
                   <div>Active entities: <strong className="text-foreground">{entityCount}</strong></div>
                 </div>
+                {diag && diag.issues.length > 0 && (
+                  <div className="mt-2.5 border-t border-border/60 pt-2" data-sketch-diagnostics-list="true">
+                    <div className="mb-1.5 text-[12px] font-semibold text-foreground">{t('sketch.diag.sectionTitle')}</div>
+                    <div className="max-h-52 space-y-1.5 overflow-y-auto pr-0.5" role="list">
+                      {diag.issues.slice(0, 12).map(issue => {
+                        const markerGlyph =
+                          issue.kind === 'self-intersection'
+                            ? '×'
+                            : issue.kind === 'duplicate-segment'
+                              ? '≡'
+                              : issue.kind === 'solver-conflict'
+                                ? '⚠'
+                                : '◌';
+                        const markerColorClass =
+                          issue.kind === 'self-intersection'
+                            ? 'text-red-400'
+                            : issue.kind === 'duplicate-segment'
+                              ? 'text-purple-400'
+                              : issue.kind === 'solver-conflict'
+                                ? 'text-red-400'
+                                : 'text-orange-400';
+                        return (
+                          <div
+                            key={issue.id}
+                            role="listitem"
+                            data-sketch-diag-item={issue.id}
+                            data-sketch-diag-kind={issue.kind}
+                            className="flex items-center justify-between gap-1.5 rounded-md border border-border/70 bg-background/50 px-2 py-1.5"
+                          >
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="xs"
+                              data-sketch-diag-focus={issue.id}
+                              className="h-auto min-h-7 min-w-0 flex-1 justify-start gap-1.5 px-1 py-0.5 text-left text-[12px]"
+                              onClick={() => {
+                                workspace.onFocusSketchDiagnostic?.(issue);
+                              }}
+                            >
+                              <span className={`shrink-0 font-bold ${markerColorClass}`} aria-hidden="true">{markerGlyph}</span>
+                              <span className="truncate font-medium text-foreground">
+                                {t(issue.labelKey as StudioI18nKey, issue.labelVars)}
+                              </span>
+                              <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground">{issue.detailText}</span>
+                            </Button>
+                            {workspace.onApplySketchDiagnosticRepair && (
+                              <div className="flex shrink-0 items-center gap-1">
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="xs"
+                                  data-sketch-diag-repair={issue.id}
+                                  className="h-7 border border-primary/60 px-2 text-[12px] font-medium text-[var(--studio-accent-text)]"
+                                  onClick={() => workspace.onApplySketchDiagnosticRepair?.(issue.primaryRepair)}
+                                >
+                                  {t(issue.repairLabelKey as StudioI18nKey)}
+                                </Button>
+                                {issue.secondaryRepair && issue.secondaryRepairLabelKey && (
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="xs"
+                                    data-sketch-diag-repair-secondary={issue.id}
+                                    className="h-7 border border-border/80 px-2 text-[12px] text-foreground"
+                                    onClick={() => workspace.onApplySketchDiagnosticRepair?.(issue.secondaryRepair!)}
+                                  >
+                                    {t(issue.secondaryRepairLabelKey as StudioI18nKey)}
+                                  </Button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 {health && health.jumpItems.length > 0 && (
                   <div className="mt-2.5 border-t border-border/60 pt-2">
                     <div className="mb-1.5 text-[11.5px] text-muted-foreground">{t('sketch.dof.jumpHint')}</div>
-                    <div className="max-h-44 space-y-1 overflow-y-auto pr-0.5" role="list">
+                    <div className="max-h-36 space-y-1 overflow-y-auto pr-0.5" role="list">
                       {health.jumpItems.slice(0, 12).map(item => (
                         <Button
                           key={item.id}
@@ -306,7 +419,13 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             className="sketch-quick-extrude"
             data-sketch-quick-extrude
             disabled={workspace.finishBlocked || !workspace.closedProfileReady}
-            title={workspace.closedProfileReady ? 'Finish sketch and immediately extrude the closed profile (E)' : 'Close a sketch profile to Extrude (E)'}
+            title={
+              workspace.closedProfileReady
+                ? 'Finish sketch and immediately extrude the closed profile (E)'
+                : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
+                  ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
+                  : t('diag.openProfile')
+            }
             onClick={workspace.finishAndExtrude}
           >
             <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="E" />

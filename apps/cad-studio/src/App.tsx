@@ -72,6 +72,12 @@ import {
   type SketchHealthJumpItem,
 } from './sketch/constraintContextBar';
 import {
+  analyzeSketchDiagnostics,
+  applySketchDiagnosticRepair,
+  type SketchDiagnosticIssue,
+  type SketchDiagnosticRepairAction,
+} from './sketch/sketchDiagnostics';
+import {
   autoMatchCarveSlots,
   reconcileCarveSlots,
   CARVE_SLOT_META,
@@ -552,6 +558,17 @@ function StudioShell() {
   }, [selectSketchTool]);
 
   const sketchHealth = useMemo(() => (sketch ? computeSketchHealthSummary(sketch) : null), [sketch]);
+  const sketchDiagnostics = useMemo(() => (sketch ? analyzeSketchDiagnostics(sketch) : null), [sketch]);
+  const [focusedSketchDiagnosticId, setFocusedSketchDiagnosticId] = useState<string | null>(null);
+  const focusDiagTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    setFocusedSketchDiagnosticId(null);
+  }, [sketch]);
+
+  useEffect(() => () => {
+    if (focusDiagTimerRef.current) clearTimeout(focusDiagTimerRef.current);
+  }, []);
 
   const handleToggleRequireFullyDefined = useCallback((enabled: boolean) => {
     setRequireFullyDefinedForExtrude(enabled);
@@ -566,6 +583,39 @@ function StudioShell() {
       setSketch(prev => (prev ? { ...prev, picked: [item.pick!] } : prev));
     }
   }, [setSketch, viewport]);
+
+  const handleFocusSketchDiagnostic = useCallback((issue: SketchDiagnosticIssue) => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch) return;
+    viewport.current?.frameSketch(
+      [issue.bounds[0][0], issue.bounds[0][1]],
+      [issue.bounds[1][0], issue.bounds[1][1]],
+      activeSketch.plane,
+    );
+    setFocusedSketchDiagnosticId(issue.id);
+    if (focusDiagTimerRef.current) clearTimeout(focusDiagTimerRef.current);
+    focusDiagTimerRef.current = setTimeout(() => {
+      focusDiagTimerRef.current = null;
+      setFocusedSketchDiagnosticId(null);
+    }, 2400);
+  }, [viewport]);
+
+  const handleApplySketchDiagnosticRepair = useCallback((repair: SketchDiagnosticRepairAction) => {
+    const activeSketch = sketchLiveRef.current;
+    if (!activeSketch) return;
+    const res = applySketchDiagnosticRepair(activeSketch, repair);
+    if (!res.ok) {
+      setToast({ title: t('sketch.diag.sectionTitle'), hint: res.reason, detail: '' });
+      return;
+    }
+    setFocusedSketchDiagnosticId(null);
+    updateSketchWithHistory(() => res.next);
+    setToast({
+      title: t(res.summaryKey as Parameters<typeof t>[0], res.summaryVars),
+      hint: t('sketch.diag.undoHint'),
+      detail: '',
+    });
+  }, [setToast, t, updateSketchWithHistory]);
 
   const handleRemoveConstraintGlyph = useCallback((constraintId: string) => {
     const activeSketch = sketchLiveRef.current;
@@ -615,7 +665,10 @@ function StudioShell() {
     autoPathEditTarget: c.pendingAutoPathEditTarget,
     onConsumeAutoPathEdit: c.consumeAutoPathEditTarget,
     onPrimitiveFinished: handleSketchPrimitiveFinished,
-  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, hoveredSketchShapeIndex, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+    diagnostics: sketchDiagnostics,
+    focusedDiagnosticId: focusedSketchDiagnosticId,
+    onApplyDiagnosticRepair: handleApplySketchDiagnosticRepair,
+  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, focusedSketchDiagnosticId, handleApplySketchDiagnosticRepair, hoveredSketchShapeIndex, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>
@@ -1136,7 +1189,10 @@ function StudioShell() {
             sketchPlane: sketch ? planeLabel(sketch.plane) : undefined,
             sketchDof: sketch ? computeRibbonSketchDofSummary(sketch) : null,
             sketchHealth,
+            sketchDiagnostics,
             onFocusSketchHealthTarget: handleFocusSketchHealthTarget,
+            onFocusSketchDiagnostic: handleFocusSketchDiagnostic,
+            onApplySketchDiagnosticRepair: handleApplySketchDiagnosticRepair,
             requireFullyDefined: requireFullyDefinedForExtrude,
             onToggleRequireFullyDefined: handleToggleRequireFullyDefined,
             sketchElementCount,

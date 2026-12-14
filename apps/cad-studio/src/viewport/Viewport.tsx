@@ -78,6 +78,7 @@ import { drawSketchOverlay, fmtLen, type SketchBandCache } from './sketchOverlay
 import { modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
 import type { ModelSnapTarget2D } from '../sketch/sketch2dTransform';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
+import type { SketchDiagnosticRepairAction, SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
 
 const CanvasVectorNetworkOverlay = lazy(() =>
   import('../ui/CanvasVectorNetworkOverlay').then(m => ({ default: m.CanvasVectorNetworkOverlay })),
@@ -262,6 +263,9 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly autoPathEditTarget?: number | null;
     readonly onConsumeAutoPathEdit?: () => void;
     readonly onPrimitiveFinished?: (origin: string, shiftKey: boolean) => void;
+    readonly diagnostics?: SketchDiagnosticsReport | null;
+    readonly focusedDiagnosticId?: string | null;
+    readonly onApplyDiagnosticRepair?: (repair: SketchDiagnosticRepairAction) => void;
   };
   /** A box drawn dashed round what is picked (or the part), with its size. */
   boundsBox?: { min: Vec3; max: Vec3; label: string } | null;
@@ -2162,6 +2166,9 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onClearInstantSizing={props.canvasVectorNetwork.onClearInstantSizing}
           autoPathEditTarget={props.canvasVectorNetwork.autoPathEditTarget}
           onConsumeAutoPathEdit={props.canvasVectorNetwork.onConsumeAutoPathEdit}
+          diagnostics={props.canvasVectorNetwork.diagnostics}
+          focusedDiagnosticId={props.canvasVectorNetwork.focusedDiagnosticId}
+          onApplyDiagnosticRepair={props.canvasVectorNetwork.onApplyDiagnosticRepair}
           spacePanActive={props.spacePanActive}
           parameters={props.sketchParameters}
           modelSnapTargets={modelSnapTargets}
