@@ -5,9 +5,9 @@ import {
   hasDocHingeCableRoute,
   setDocHingePoseAngle,
 } from '@barocss/cad-model/assembly';
-import { buildHingeCableDemoDoc } from '../app/kernelLabDemos';
+import { buildHingeCableDemoDoc } from '../kernelLabDemos';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 export interface HingeCablePanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

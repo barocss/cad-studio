@@ -9,7 +9,7 @@ import {
   type StudioNonManifoldConfig,
 } from '@barocss/cad-model/app';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 interface NonManifoldBooleanPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

@@ -47,13 +47,14 @@ const toPosix = p => (sep === '/' ? p : p.split(sep).join('/'));
 const LIBRARIES = Object.freeze([
   { id: 'barocss-studio-ui', dir: 'packages/barocss-studio-ui', tsconfig: 'tsconfig.json', deps: [] },
   { id: 'barocss-cad-worker', dir: 'packages/barocss-cad-worker', tsconfig: 'tsconfig.json', deps: [] },
+  { id: 'studio-plugin-labs-kernel-qa', dir: 'packages/studio-plugin-labs-kernel-qa', tsconfig: 'tsconfig.json', deps: ['barocss-studio-ui'] },
 ]);
 
 /**
  * Leaf/app type-check tasks (`noEmit: true`) that consume emitted `.d.ts` from upstream Studio libraries.
  */
 const CHECKS = Object.freeze([
-  { id: 'cad-studio', dir: 'apps/cad-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-worker', 'barocss-studio-ui'], nodeArgs: LARGE_HEAP_ARGS },
+  { id: 'cad-studio', dir: 'apps/cad-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-worker', 'barocss-studio-ui', 'studio-plugin-labs-kernel-qa'], nodeArgs: LARGE_HEAP_ARGS },
   { id: 'casual-studio', dir: 'apps/casual-studio', tsconfig: 'tsconfig.json', deps: ['barocss-cad-worker'] },
   { id: 'cad-viewer', dir: 'apps/cad-viewer', tsconfig: 'tsconfig.json', deps: ['barocss-studio-ui'] },
 ]);

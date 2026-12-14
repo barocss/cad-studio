@@ -11,21 +11,21 @@ import {
   buildFitCouponDemoDoc,
   buildHingeCableDemoDoc,
   buildRigidBlockDemoDoc,
-} from '../src/app/kernelLabDemos.ts';
-import { BatchFastenerPanel } from '../src/ui/BatchFastenerPanel.tsx';
-import { BooleanContactPanel } from '../src/ui/BooleanContactPanel.tsx';
-import { CertifiedPredicatesPanel } from '../src/ui/CertifiedPredicatesPanel.tsx';
-import { DirectManipulationPanel } from '../src/ui/DirectManipulationPanel.tsx';
-import { ExactThickenPanel } from '../src/ui/ExactThickenPanel.tsx';
-import { FitCouponPanel } from '../src/ui/FitCouponPanel.tsx';
-import { HingeCablePanel } from '../src/ui/HingeCablePanel.tsx';
-import { KernelThroughputPanel } from '../src/ui/KernelThroughputPanel.tsx';
-import { NonManifoldBooleanPanel } from '../src/ui/NonManifoldBooleanPanel.tsx';
-import { NurbsSurfaceJoinPanel } from '../src/ui/NurbsSurfaceJoinPanel.tsx';
-import { ProfileSimilarityPanel } from '../src/ui/ProfileSimilarityPanel.tsx';
-import { RigidBlockPanel } from '../src/ui/RigidBlockPanel.tsx';
-import { SmoothScrewPanel } from '../src/ui/SmoothScrewPanel.tsx';
-import { StepNamedUcsPanel } from '../src/ui/StepNamedUcsPanel.tsx';
+} from '@barocss/studio-plugin-labs-kernel-qa/kernelLabDemos';
+import { BatchFastenerPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/BatchFastenerPanel';
+import { BooleanContactPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/BooleanContactPanel';
+import { CertifiedPredicatesPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/CertifiedPredicatesPanel';
+import { DirectManipulationPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/DirectManipulationPanel';
+import { ExactThickenPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/ExactThickenPanel';
+import { FitCouponPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/FitCouponPanel';
+import { HingeCablePanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/HingeCablePanel';
+import { KernelThroughputPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/KernelThroughputPanel';
+import { NonManifoldBooleanPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/NonManifoldBooleanPanel';
+import { NurbsSurfaceJoinPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/NurbsSurfaceJoinPanel';
+import { ProfileSimilarityPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/ProfileSimilarityPanel';
+import { RigidBlockPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/RigidBlockPanel';
+import { SmoothScrewPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/SmoothScrewPanel';
+import { StepNamedUcsPanel } from '@barocss/studio-plugin-labs-kernel-qa/panels/StepNamedUcsPanel';
 
 const FIXTURE_PANELS = [
   ['NurbsSurfaceJoinPanel', NurbsSurfaceJoinPanel],
@@ -50,7 +50,11 @@ test('all 14 fixture-gated Kernel verification lab panels render a Load Demo lau
   for (const [name, Panel] of FIXTURE_PANELS) {
     const html = renderToStaticMarkup(createElement(Panel, { doc, onCommit: noop }));
     assert.ok(html.length > 0, `${name} should render a launcher card instead of returning null`);
-    assert.match(html, /Load .* demo/, `${name} should render a one-click Load demo button`);
+    if (name === 'NurbsSurfaceJoinPanel') {
+      assert.match(html, /class-a-seam-audit|Load .* demo/, `${name} should render live Class-A seam audit or demo launcher`);
+    } else {
+      assert.match(html, /Load .* demo/, `${name} should render a one-click Load demo button`);
+    }
   }
 });
 

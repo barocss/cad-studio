@@ -87,6 +87,9 @@ importers:
       '@barocss/gpu':
         specifier: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-gpu-0.5.11.tgz
         version: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-gpu-0.5.11.tgz
+      '@barocss/studio-plugin-labs-kernel-qa':
+        specifier: workspace:*
+        version: link:../../packages/studio-plugin-labs-kernel-qa
       '@barocss/studio-ui':
         specifier: workspace:*
         version: link:../../packages/barocss-studio-ui
@@ -320,6 +323,34 @@ importers:
       react-dom:
         specifier: 19.2.3
         version: 19.2.3(react@19.2.3)
+      typescript:
+        specifier: 5.9.2
+        version: 5.9.2
+
+  packages/studio-plugin-labs-kernel-qa:
+    dependencies:
+      '@barocss/cad':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-0.5.11.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-0.5.11.tgz
+      '@barocss/cad-cae':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-cae-0.5.11.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-cae-0.5.11.tgz
+      '@barocss/cad-interop':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-interop-0.5.11.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-interop-0.5.11.tgz
+      '@barocss/cad-model':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-model-0.5.11.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.11/barocss-cad-model-0.5.11.tgz
+      '@barocss/studio-ui':
+        specifier: workspace:*
+        version: link:../barocss-studio-ui
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      react:
+        specifier: 19.2.3
+        version: 19.2.3
       typescript:
         specifier: 5.9.2
         version: 5.9.2

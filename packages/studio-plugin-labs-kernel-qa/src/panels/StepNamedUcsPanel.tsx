@@ -8,7 +8,7 @@ import {
   type StepNamedUcsRoundTripResult,
 } from '@barocss/cad-model/assembly';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 interface StepNamedUcsPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

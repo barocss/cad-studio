@@ -6,7 +6,7 @@ import {
   type StepSourceDiagnosticsReport,
 } from '@barocss/cad-interop/step-healing';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 
 export interface StepHealingDiagnosticsPanelProps {
   doc: StudioDoc;

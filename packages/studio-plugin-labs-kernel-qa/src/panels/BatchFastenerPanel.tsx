@@ -7,9 +7,9 @@ import {
   hasDocBatchFastenerScope,
   previewDocBatchFasteners,
 } from '@barocss/cad-model/assembly';
-import { buildBatchFastenerDemoDoc } from '../app/kernelLabDemos';
+import { buildBatchFastenerDemoDoc } from '../kernelLabDemos';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 export interface BatchFastenerPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

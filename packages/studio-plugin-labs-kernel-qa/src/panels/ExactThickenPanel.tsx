@@ -9,7 +9,7 @@ import {
   type StudioExactThickenRefusalAudit,
 } from '@barocss/cad-model/app';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 interface ExactThickenPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

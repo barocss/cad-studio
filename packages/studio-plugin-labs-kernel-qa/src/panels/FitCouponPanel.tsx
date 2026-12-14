@@ -13,11 +13,11 @@ import {
   applyFitDiameterProposalToDoc,
   extractDocSleeveMating,
 } from '@barocss/cad-model/mfg';
-import { buildFitCouponDemoDoc } from '../app/kernelLabDemos';
+import { buildFitCouponDemoDoc } from '../kernelLabDemos';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import { NativeSelect } from '@barocss/studio-ui/native-select';
 
-import { Button } from '@/components/ui/button';
+import { Button } from '@barocss/studio-ui/button';
 export interface FitCouponPanelProps {
   readonly doc: StudioDoc;
   readonly onCommit: (next: StudioDoc) => void;

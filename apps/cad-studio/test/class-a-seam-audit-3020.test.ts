@@ -4,7 +4,7 @@ import { starterDoc } from '@barocss/cad-model/doc';
 import {
   SEAM_GRADE_ORDER,
   evaluateStudioClassASeamAudit,
-} from '../src/ui/classASeamAuditModel';
+} from '@barocss/studio-plugin-labs-kernel-qa/classASeamAuditModel';
 
 test('Class-A Seam Continuity Audit inspects live starterDoc B-rep seams (G0–G3) with zero broken seams', () => {
   assert.deepEqual(SEAM_GRADE_ORDER, ['G3', 'G2', 'G1', 'G0', 'broken']);
