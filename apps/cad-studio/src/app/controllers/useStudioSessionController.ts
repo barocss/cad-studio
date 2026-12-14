@@ -94,7 +94,7 @@ import { useModelExports } from '../../files/useModelExports';
 import { useStudioDocumentFiles } from '../../files/useStudioDocumentFiles';
 import { columnShown } from '../../layout/ChatColumn';
 import { type PreviewMode } from '../../layout/PreviewSection';
-import { CHAT_DEFAULT, LEFT_PANEL_WIDTH, LEFT_STRIP, useLayout } from '../../layout/useLayout';
+import { CHAT_DEFAULT, LEFT_STRIP, useLayout } from '../../layout/useLayout';
 import { useSkeletonEditor } from '../../skeleton/useSkeletonEditor';
 import { build3DSkeletonSweepDocument, lift2DSweepPathTo3D } from '../../skeleton/skeletonCurveBridge';
 import { buildSweepFromSelectedEdges, resolveEdgeSourceSketch } from '../selectionFirstEdgeActions';
@@ -3100,7 +3100,7 @@ export function useStudioSessionController() {
   const openProposals = doc.proposals?.filter(p => p.status === 'open').length ?? 0, decidedProposals = (doc.proposals?.length ?? 0) - openProposals;
   const chatColumnShown = columnShown(chat, openProposals, decidedProposals, decidedShown);
   const leftPanelHidden = drawing;
-  const leftPanelWidth = leftPanelHidden ? 0 : (browserOpen ? LEFT_PANEL_WIDTH : LEFT_STRIP);
+  const leftPanelWidth = leftPanelHidden ? 0 : (browserOpen ? layout.leftPanelShown : LEFT_STRIP);
   const dockHidden = drawing && !stepAsk && !routePanelOpen;
   const dockDocked = !dockHidden && layout.dockDocked(chatColumnShown ? layout.chatShown : 0, leftPanelWidth);
   dockDockedRef.current = dockDocked;

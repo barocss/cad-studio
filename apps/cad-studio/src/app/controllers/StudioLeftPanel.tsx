@@ -48,7 +48,7 @@ export function StudioLeftPanel({
     selection, setSelection, instanceSel, setInstanceSel, directSel, setDirectSel, setMenu,
     expanded, setExpanded, renaming, setRenaming, editNode, setRowHover,
     active, sketch, rendering, drawing,
-    leftPanelTab, setLeftPanelTab, leftPanelHidden,
+    leftPanelTab, setLeftPanelTab, leftPanelHidden, layout,
     referenceBrowser, browserActions, browserOpen, toggleBrowser, clearReferencePreview,
     commit, editRepair, freeSketches, pickProfile, skeletonItems, skeletonSel, pickSkeleton, toggleSkeletonHidden, openSkeletonEditor, sketchSession, workspaceModeExit,
     instanceEdit, pickInstanceRow, editInstanceRow, commitInstances, cutDraft, cutEditor, deleteCut, startInPlace, inPlace,
@@ -140,6 +140,9 @@ export function StudioLeftPanel({
       open={browserOpen}
       tab={leftPanelTab}
       hidden={leftPanelHidden}
+      width={layout.leftPanelShown}
+      onWidth={layout.setLeftPanelWidth}
+      onResetWidth={layout.resetLeftPanelWidth}
       badges={badges}
       onToggle={toggleBrowser}
       onSelectTab={setLeftPanelTab}

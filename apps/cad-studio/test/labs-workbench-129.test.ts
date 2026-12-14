@@ -136,7 +136,9 @@ describe('#129 Labs Workbench Redesign: Scope Classification, EN/KO Summaries & 
       /const VerificationLabsDrawer = lazy\(\(\) => import\('\.\/ui\/VerificationLabsDrawer'\)/,
       'VerificationLabsDrawer must stay lazy-loaded in App.tsx',
     );
-    assert.match(appSrc, /activeDockTab === 'labs'.*460/s, 'Desktop Labs drawer must widen to ~460px');
+    const layoutSrc = readFileSync(path.join(STUDIO_ROOT, 'src/layout/useLayout.ts'), 'utf8');
+    assert.match(appSrc, /activeDockTab === 'labs' \? layout\.labsDockWidth : layout\.dockWidth/, 'Desktop Labs drawer must use persisted labsDockWidth');
+    assert.match(layoutSrc, /DOCK_LABS_DEFAULT = 460/, 'Labs drawer default width must be 460px');
 
     assert.doesNotMatch(drawerSrc, /^import\s+.*LabPanel/m);
     assert.doesNotMatch(drawerSrc, /<button\b/);

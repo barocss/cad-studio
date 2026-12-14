@@ -1,18 +1,107 @@
-import type { ReactNode } from 'react';
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from '../ui/atoms';
-import { CHAT_STRIP } from './useLayout';
+import { CHAT_STRIP, DOCK_MAX, DOCK_MIN } from './useLayout';
 
 /**
  * The right dock (G12b): contextual inspector and tabbed inspection tools (`Properties`, `Display`, `Labs`).
- * Where the window has no room for it beside the centre it is a strip at the stage's right
- * edge, and its button opens it as a sheet over the viewport (over no other panel).
+ * Supports left-edge drag-to-resize (plus double-click reset & keyboard Left/Right arrows) in both
+ * docked and sheet modes.
  */
-export function Dock({ width, docked, collapsed = false, sheet, sheetRightOffset = 0, hideStrip = false, onSheet, header, children }: {
-  width: number; docked: boolean; collapsed?: boolean; sheet: boolean; sheetRightOffset?: number; hideStrip?: boolean; onSheet(open: boolean): void; header?: ReactNode; children: ReactNode;
+export function Dock({
+  width,
+  minWidth = DOCK_MIN,
+  maxWidth = DOCK_MAX,
+  onWidth,
+  onResetWidth,
+  docked,
+  collapsed = false,
+  sheet,
+  sheetRightOffset = 0,
+  hideStrip = false,
+  onSheet,
+  header,
+  children,
+}: {
+  width: number;
+  minWidth?: number;
+  maxWidth?: number;
+  onWidth?(width: number): void;
+  onResetWidth?(): void;
+  docked: boolean;
+  collapsed?: boolean;
+  sheet: boolean;
+  sheetRightOffset?: number;
+  hideStrip?: boolean;
+  onSheet(open: boolean): void;
+  header?: ReactNode;
+  children: ReactNode;
 }) {
+  const t = useStudioT();
+  const [resizing, setResizing] = useState(false);
+
+  const handleResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!onWidth || e.button !== 0) return;
+    e.preventDefault();
+    const handle = e.currentTarget;
+    const x0 = e.clientX;
+    const w0 = width;
+    setResizing(true);
+    try { handle.setPointerCapture(e.pointerId); } catch { /* synthetic tests */ }
+    const onMove = (m: PointerEvent) => {
+      onWidth(w0 - (m.clientX - x0));
+    };
+    const cleanup = () => {
+      setResizing(false);
+      handle.removeEventListener('pointermove', onMove);
+      handle.removeEventListener('pointerup', cleanup);
+      handle.removeEventListener('pointercancel', cleanup);
+      handle.removeEventListener('lostpointercapture', cleanup);
+    };
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', cleanup);
+    handle.addEventListener('pointercancel', cleanup);
+    handle.addEventListener('lostpointercapture', cleanup);
+  };
+
+  const handleResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!onWidth) return;
+    const step = e.shiftKey ? 48 : 16;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      onWidth(width + step);
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      onWidth(width - step);
+    } else if (e.key === 'Home' && onResetWidth) {
+      e.preventDefault();
+      onResetWidth();
+    }
+  };
+
+  const resizeHandle = onWidth ? (
+    <div
+      className="dock-resize"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('layout.resizeRightDock')}
+      aria-valuenow={Math.round(width)}
+      aria-valuemin={minWidth}
+      aria-valuemax={maxWidth}
+      title={t('layout.resizeRightDockTip')}
+      tabIndex={0}
+      data-dock-resize="true"
+      data-resizing={resizing ? 'true' : undefined}
+      onPointerDown={handleResizePointerDown}
+      onDoubleClick={() => onResetWidth?.()}
+      onKeyDown={handleResizeKeyDown}
+    />
+  ) : null;
+
   // (A plain scroll column: Radix's ScrollArea lets wide content grow past it, and the panels are as wide as they are.)
   const body = (
     <>
+      {resizeHandle}
       {header}
       <div className="dock-scroll"><div className="dock-body">{children}</div></div>
     </>

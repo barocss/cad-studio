@@ -981,5 +981,10 @@
   "labsWorkbench.summary.rigid-block": "3홀 볼트 트라이어드 강체 스케치 블록 자유도 및 강체 변환 픽스처.",
   "labsWorkbench.summary.fit-coupon": "3D 프린팅 간극 끼워맞춤 게이지 및 공차 검증 쿠폰 픽스처.",
   "labsWorkbench.summary.hinge-cable": "일체형 관절 힌지 및 케이블 채널 간극 검증 픽스처.",
-  "labsWorkbench.summary.batch-fastener": "파라메트릭 볼트·너트·와셔 하드웨어 배열 생성 검증 픽스처."
+  "labsWorkbench.summary.batch-fastener": "파라메트릭 볼트·너트·와셔 하드웨어 배열 생성 검증 픽스처.",
+
+  "layout.resizeRightDock": "오른쪽 인스펙터 패널 너비 조절",
+  "layout.resizeRightDockTip": "드래그하여 너비 조절 · 더블 클릭으로 기본 너비 복원",
+  "layout.resizeLeftPanel": "왼쪽 탐색 패널 너비 조절",
+  "layout.resizeLeftPanelTip": "드래그하여 너비 조절 · 더블 클릭으로 기본 너비 복원"
 }
