@@ -41,6 +41,11 @@ import {
   createScreenLabelCuller,
   type SketchLengthLabelLayout,
 } from './sketchLengthLabelLayout';
+import {
+  computeArcRadialLeader,
+  computeLinearSpanGeometry,
+  normalizePolygonDimKey,
+} from './sketchDimensionGeometry';
 import { collectSketchRegions, computeDissolvedSharedWalls, computeVertexCornerHandles } from '../sketch/vectorNetworkSketch';
 
 function coversSegment(box: ScreenBox, a: readonly number[], b: readonly number[]): boolean {
@@ -168,7 +173,7 @@ export function drawSketchOverlay({
     }}
       onDoubleClick={e => {
         if (hasActiveExpressionEditor('sk-dim:' + key)) { e.stopPropagation(); e.preventDefault(); return; }
-        if (key.startsWith('len') || key.startsWith('rad') || key === 'width' || key === 'height' || key === 'diameter') { e.stopPropagation(); dimensions.onDimEdit?.(key); }
+        if (key.startsWith('len') || key.startsWith('rad') || key === 'width' || key === 'height' || key === 'diameter' || key === 'slot-length' || key === 'slot-width') { e.stopPropagation(); dimensions.onDimEdit?.(key); }
       }}>
       <rect {...box} rx={4} className="dim-chip" /><text x={x} y={y + 4} textAnchor="middle" className="dim-text">{displayText}</text></g>;
   };
@@ -201,7 +206,7 @@ export function drawSketchOverlay({
       referenceAnchors.set(key, [x, centerY]);
       items.push(<line key={key + '-leader'} x1={x} y1={y} x2={x} y2={centerY - Math.sign(offset) * 11} className="dim-ext" />);
     }
-    return label(x, centerY, text, key);
+    return label(x, centerY, text, key, true, shape);
   };
   // A closed outline shows its kept H/V edges; while drawing, the edges that are H/V as drawn.
   const hv = isSettled(sk.shape) ? hvOf(sk.shape) : null, driving = isSettled(sk.shape) ? drivingKeys(sk.shape) : new Set<string>();
@@ -369,13 +374,36 @@ export function drawSketchOverlay({
       pts.forEach((p, i) => items.push(<circle key={'rp' + i} cx={p[0]} cy={p[1]} r={3} className="sk-point" />));
       if (x1 > x0 && y1 > y0) { glyph([x0, y0], [x1, y0], 'b'); glyph([x1, y0], [x1, y1], 'r'); }
     }
-    const top = P((x0 + x1) / 2, y0), side = P(x1, (y0 + y1) / 2);
-    const widthAt: [number, number] = [top[0], top[1] + 20];
-    const heightAt: [number, number] = [side[0] + 36, side[1]];
+    const rectCentroid: [number, number] = [
+      (pts[0][0] + pts[1][0] + pts[2][0] + pts[3][0]) / 4,
+      (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4,
+    ];
+    const widthSpan = computeLinearSpanGeometry(pts[0], pts[1], rectCentroid, 24);
+    const heightSpan = computeLinearSpanGeometry(pts[1], pts[2], rectCentroid, 28);
+    const widthAt: [number, number] = [widthSpan.pillAt[0], widthSpan.pillAt[1]];
+    const heightAt: [number, number] = [heightSpan.pillAt[0], heightSpan.pillAt[1]];
     const showRectW = !directSelectMode || sk.editDim === 'width' || Boolean(s.expressions?.width ?? s.dimHints?.width);
     const showRectH = !directSelectMode || sk.editDim === 'height' || Boolean(s.expressions?.height ?? s.dimHints?.height);
-    if (showRectW) items.push(label(widthAt[0], widthAt[1], fmtLen(x1 - x0), 'width', false, s));
-    if (showRectH) items.push(label(heightAt[0], heightAt[1], fmtLen(y1 - y0), 'height', false, s));
+    if (showRectW && (sk.tool === 'dimension' || sk.editDim === 'width')) {
+      items.push(
+        <line key="rect-wx1" data-dim-extension="width" x1={widthSpan.ext1[0][0]} y1={widthSpan.ext1[0][1]} x2={widthSpan.ext1[1][0]} y2={widthSpan.ext1[1][1]} className="dim-ext" />,
+        <line key="rect-wx2" data-dim-extension="width" x1={widthSpan.ext2[0][0]} y1={widthSpan.ext2[0][1]} x2={widthSpan.ext2[1][0]} y2={widthSpan.ext2[1][1]} className="dim-ext" />,
+        <line key="rect-wl" data-dim-line="width" x1={widthSpan.line[0][0]} y1={widthSpan.line[0][1]} x2={widthSpan.line[1][0]} y2={widthSpan.line[1][1]} className="dim-line" />,
+        <path key="rect-wa1" data-dim-span-arrow="width" d={widthSpan.arrow1Path} className="dim-arrow" />,
+        <path key="rect-wa2" data-dim-span-arrow="width" d={widthSpan.arrow2Path} className="dim-arrow" />,
+      );
+    }
+    if (showRectH && (sk.tool === 'dimension' || sk.editDim === 'height')) {
+      items.push(
+        <line key="rect-hx1" data-dim-extension="height" x1={heightSpan.ext1[0][0]} y1={heightSpan.ext1[0][1]} x2={heightSpan.ext1[1][0]} y2={heightSpan.ext1[1][1]} className="dim-ext" />,
+        <line key="rect-hx2" data-dim-extension="height" x1={heightSpan.ext2[0][0]} y1={heightSpan.ext2[0][1]} x2={heightSpan.ext2[1][0]} y2={heightSpan.ext2[1][1]} className="dim-ext" />,
+        <line key="rect-hl" data-dim-line="height" x1={heightSpan.line[0][0]} y1={heightSpan.line[0][1]} x2={heightSpan.line[1][0]} y2={heightSpan.line[1][1]} className="dim-line" />,
+        <path key="rect-ha1" data-dim-span-arrow="height" d={heightSpan.arrow1Path} className="dim-arrow" />,
+        <path key="rect-ha2" data-dim-span-arrow="height" d={heightSpan.arrow2Path} className="dim-arrow" />,
+      );
+    }
+    if (showRectW && sk.editDim !== 'width') items.push(label(widthAt[0], widthAt[1], fmtLen(x1 - x0), 'width', true, s));
+    if (showRectH && sk.editDim !== 'height') items.push(label(heightAt[0], heightAt[1], fmtLen(y1 - y0), 'height', true, s));
     if (sk.shape === s && (sk.editDim === 'width' || sk.editDim === 'height') && dimensionArea) {
       const dimKey = sk.editDim;
       const isWidth = dimKey === 'width';
@@ -404,10 +432,10 @@ export function drawSketchOverlay({
       items.push(<circle key="cc" cx={cc[0]} cy={cc[1]} r={3} className="sk-point" />,
         <line key="rl" x1={cc[0]} y1={cc[1]} x2={e[0]} y2={e[1]} className="sk-guide" />);
     }
-    if (!directSelectMode || sk.editDim === 'diameter' || hasDiamExpr) {
-      items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', sk.tool === 'dimension', s));
+    if ((!directSelectMode || hasDiamExpr) && sk.editDim !== 'diameter') {
+      items.push(label(...at, 'Ø' + Math.round(s.r * 2e4) / 1e4, 'diameter', true, s));
     }
-    if (sk.tool === 'dimension' && sk.shape === s && sk.editDim === 'diameter' && dimensionArea) {
+    if (sk.shape === s && sk.editDim === 'diameter' && dimensionArea) {
       const initialExpr = s.expressions?.diameter ?? s.dimHints?.diameter ?? (s.expressions?.radius ? `(${s.expressions.radius}) * 2` : s.dimHints?.radius ? `(${s.dimHints.radius}) * 2` : null);
       const rawTrim = initialExpr?.trim() ?? '';
       const boundParameter = rawTrim && PARAMETER_NAME.test(rawTrim) && !isReservedParameterIdentifier(rawTrim) ? rawTrim : null;
@@ -421,12 +449,47 @@ export function drawSketchOverlay({
     items.push(s.r > 0 ? <polygon key="sl" points={ring.map(p => p[0] + ',' + p[1]).join(' ')} className={'sk-shape' + (s.construction ? ' construction' : '')} />
       : <polyline key="sl" points={ring.map(p => p[0] + ',' + p[1]).join(' ')} className="sk-shape open" />);
     const a = P(s.a[0], s.a[1]), b = P(s.b[0], s.b[1]);
+    const slotLen = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    const slotMid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const slotLenSpan = computeLinearSpanGeometry(a, b, [slotMid[0], slotMid[1] + 40], 22);
+    const slotLenAt: [number, number] = [slotLenSpan.pillAt[0], slotLenSpan.pillAt[1]];
+    const slotEdge = P(s.b[0], s.b[1] + s.r);
+    const slotWidthAt: [number, number] = [slotEdge[0] + 34, slotEdge[1]];
+    const hasSlotLenExpr = Boolean(s.expressions?.length ?? s.dimHints?.length);
+    const hasSlotWidthExpr = Boolean(s.expressions?.width ?? s.dimHints?.width);
     if (!directSelectMode) {
       items.push(<line key="slc" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="sk-guide" />,
         <circle key="sa" cx={a[0]} cy={a[1]} r={3} className="sk-point" />, <circle key="sb" cx={b[0]} cy={b[1]} r={3} className="sk-point" />);
-      const l = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
-      if (l > 0) items.push(label((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 18, fmtLen(l), 'slot-length', false, s));
-      if (s.r > 0) { const e = P(s.b[0], s.b[1] + s.r); items.push(label(e[0] + 34, e[1], 'W ' + fmtLen(s.r * 2), 'slot-width', false, s)); }
+    }
+    if (slotLen > 0 && (!directSelectMode || sk.editDim === 'slot-length' || hasSlotLenExpr)) {
+      if (sk.tool === 'dimension' || sk.editDim === 'slot-length') {
+        items.push(
+          <line key="slot-lx1" data-dim-extension="slot-length" x1={slotLenSpan.ext1[0][0]} y1={slotLenSpan.ext1[0][1]} x2={slotLenSpan.ext1[1][0]} y2={slotLenSpan.ext1[1][1]} className="dim-ext" />,
+          <line key="slot-lx2" data-dim-extension="slot-length" x1={slotLenSpan.ext2[0][0]} y1={slotLenSpan.ext2[0][1]} x2={slotLenSpan.ext2[1][0]} y2={slotLenSpan.ext2[1][1]} className="dim-ext" />,
+          <line key="slot-ll" data-dim-line="slot-length" x1={slotLenSpan.line[0][0]} y1={slotLenSpan.line[0][1]} x2={slotLenSpan.line[1][0]} y2={slotLenSpan.line[1][1]} className="dim-line" />,
+          <path key="slot-la1" data-dim-span-arrow="slot-length" d={slotLenSpan.arrow1Path} className="dim-arrow" />,
+          <path key="slot-la2" data-dim-span-arrow="slot-length" d={slotLenSpan.arrow2Path} className="dim-arrow" />,
+        );
+      }
+      if (sk.editDim !== 'slot-length') items.push(label(slotLenAt[0], slotLenAt[1], fmtLen(slotLen), 'slot-length', true, s));
+    }
+    if (s.r > 0 && (!directSelectMode || sk.editDim === 'slot-width' || hasSlotWidthExpr)) {
+      if (sk.editDim !== 'slot-width') items.push(label(slotWidthAt[0], slotWidthAt[1], 'W ' + fmtLen(s.r * 2), 'slot-width', true, s));
+    }
+    if (sk.shape === s && (sk.editDim === 'slot-length' || sk.editDim === 'slot-width') && dimensionArea) {
+      const dimKey = sk.editDim;
+      const isLen = dimKey === 'slot-length';
+      const exprKey = isLen ? 'length' : 'width';
+      const initialExpr = s.expressions?.[exprKey] ?? s.dimHints?.[exprKey] ?? null;
+      const rawTrim = initialExpr?.trim() ?? '';
+      const boundParameter = rawTrim && PARAMETER_NAME.test(rawTrim) && !isReservedParameterIdentifier(rawTrim) ? rawTrim : null;
+      editor = <InlineSketchDimension key={dimKey} at={isLen ? slotLenAt : slotWidthAt} area={dimensionArea}
+        label={isLen ? 'Slot center length' : 'Slot width'} value={isLen ? slotLen : s.r * 2} driving arc={false}
+        sourceId={'sk-dim:' + dimKey} doc={doc} extraParameters={extraParameters} extraExpressions={extraExpressions}
+        initialExpr={initialExpr} boundParameter={boundParameter}
+        onConfirm={(value, meta) => dimensions.onDimCommit?.(dimKey, value, s, meta)}
+        onClose={() => dimensions.onDimEdit?.(null)}
+        onTabNext={() => dimensions.onDimEdit?.(isLen ? 'slot-width' : 'slot-length')} />;
     }
   } else if (s?.kind === 'bezier') {
     items.push(...bezierMarks('bz', s.poles, P, false, cam.ortho));
@@ -497,7 +560,11 @@ export function drawSketchOverlay({
       if (p) items.push(<g key={'tg' + j}><rect x={p[0] + 6} y={p[1] - 22} width={16} height={15} rx={3} className="cons-chip" /><text x={p[0] + 14} y={p[1] - 11} textAnchor="middle" className="cons-text">T</text></g>);
     });
     const hoveredEdgeIdx = draft.hover && 'kind' in draft.hover && draft.hover.kind === 'edge' && !draft.hover.done ? draft.hover.i : -1;
+    const normalizedEditDim = sk.editDim ? normalizePolygonDimKey(s, sk.editDim) : null;
     const n = s.points.length;
+    const polyCentroid: [number, number] = n > 0
+      ? [pts.reduce((acc, p) => acc + p[0], 0) / n, pts.reduce((acc, p) => acc + p[1], 0) / n]
+      : [0, 0];
     for (let i = 0; i < (s.closed ? n : n - 1); i++) {
       const a = s.points[i], b = s.points[(i + 1) % n], bulge = s.bulges?.[i] ?? 0;
       const pa = pts[i], pb = pts[(i + 1) % n];
@@ -508,11 +575,21 @@ export function drawSketchOverlay({
         const arc = arcOf(a, b, bulge), t = arc.start + arc.sweep / 2, m = P(arc.center[0] + arc.radius * Math.cos(t), arc.center[1] + arc.radius * Math.sin(t));
         const cc = P(arc.center[0], arc.center[1]); if (!ell && !dense && !directSelectMode) items.push(<circle key={'ac' + i} cx={cc[0]} cy={cc[1]} r={2} className="sk-point" />);
         const radKey = 'rad' + i;
-        const forceRad = hoveredEdgeIdx === i || sk.editDim === radKey;
+        const isEditingRad = normalizedEditDim === radKey;
+        const forceRad = hoveredEdgeIdx === i || isEditingRad;
         if (s.closed && !s.pending && !csp && !ell && !dense && !driving.has(radKey) && (!directSelectMode || forceRad)) {
-          const radBox = labelBox(m[0], m[1] - 18);
-          if (labelCuller.tryPlace(radBox, segPx, forceRad)) {
-            items.push(label(m[0], m[1] - 18, 'R' + fmtLen(arc.radius), radKey));
+          const leader = computeArcRadialLeader(cc, m, 30);
+          referenceAnchors.set(radKey, [leader.pillAt[0], leader.pillAt[1]]);
+          const radBox = labelBox(leader.pillAt[0], leader.pillAt[1]);
+          if (isEditingRad) {
+            // Leader & arrowhead are rendered by SketchMarks alongside InlineSketchDimension; hide static pill to prevent overlap (#299).
+            labelCuller.reserve(radBox);
+          } else if (labelCuller.tryPlace(radBox, segPx, forceRad)) {
+            items.push(
+              <line key={'arl' + i} data-dim-arc-leader={radKey} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
+              <path key={'ara' + i} data-dim-arc-arrow={radKey} d={leader.arrowPath} className="dim-arrow" />,
+              label(leader.pillAt[0], leader.pillAt[1], 'R' + fmtLen(arc.radius), radKey, true, s),
+            );
           }
         }
         if (!dense && (s.equalRadii ?? []).some(p => p.includes(i))) items.push(<g key={'eq' + i}><rect x={m[0] + 30} y={m[1] - 26} width={16} height={15} rx={3} className="cons-chip" /><text x={m[0] + 38} y={m[1] - 15} textAnchor="middle" className="cons-text">=</text></g>);
@@ -521,11 +598,32 @@ export function drawSketchOverlay({
       }
       if (!dense && !isCurveSubEdge && !directSelectMode) glyph(a, b, 'p' + i, i);
       const lenKey = 'len' + i;
-      const forceLen = hoveredEdgeIdx === i || sk.editDim === lenKey;
+      const isEditingLen = normalizedEditDim === lenKey;
+      const forceLen = hoveredEdgeIdx === i || isEditingLen;
       if (s.closed && !s.pending && !dense && !isCurveSubEdge && !driving.has(lenKey) && (!directSelectMode || forceLen)) {
-        const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-        const chipNode = lengthLabel(m[0], m[1], fmtLen(Math.hypot(b[0] - a[0], b[1] - a[1])), lenKey, pts, s, segPx, forceLen);
-        if (chipNode) items.push(chipNode);
+        if (isEditingLen) {
+          // Static pill hidden while InlineSketchDimension + SketchMarks witness/arrows are active (#299).
+          continue;
+        }
+        if (sk.tool === 'dimension' && pa && pb && (segPx >= 28 || forceLen)) {
+          const span = computeLinearSpanGeometry(pa, pb, polyCentroid, 26);
+          const spanBox = labelBox(span.pillAt[0], span.pillAt[1]);
+          if (labelCuller.tryPlace(spanBox, segPx, forceLen)) {
+            referenceAnchors.set(lenKey, [span.pillAt[0], span.pillAt[1]]);
+            items.push(
+              <line key={'slx1-' + i} data-dim-extension={lenKey} x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />,
+              <line key={'slx2-' + i} data-dim-extension={lenKey} x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />,
+              <line key={'sll-' + i} data-dim-line={lenKey} x1={span.line[0][0]} y1={span.line[0][1]} x2={span.line[1][0]} y2={span.line[1][1]} className="dim-line" />,
+              <path key={'sla1-' + i} data-dim-span-arrow={lenKey} d={span.arrow1Path} className="dim-arrow" />,
+              <path key={'sla2-' + i} data-dim-span-arrow={lenKey} d={span.arrow2Path} className="dim-arrow" />,
+              label(span.pillAt[0], span.pillAt[1], fmtLen(Math.hypot(b[0] - a[0], b[1] - a[1])), lenKey, true, s),
+            );
+          }
+        } else {
+          const m = P((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+          const chipNode = lengthLabel(m[0], m[1], fmtLen(Math.hypot(b[0] - a[0], b[1] - a[1])), lenKey, pts, s, segPx, forceLen);
+          if (chipNode) items.push(chipNode);
+        }
       }
     }
     if (!s.closed && !s.pending && cur && n) {

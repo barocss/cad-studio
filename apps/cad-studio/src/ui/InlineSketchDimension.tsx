@@ -272,6 +272,7 @@ export function InlineSketchDimension({
           <button
             type="button"
             className={entry.mode === 'radius' ? 'active' : undefined}
+            aria-pressed={entry.mode === 'radius'}
             aria-label="Radius mode"
             title="Edit radius"
             onMouseDown={e => e.preventDefault()}
@@ -282,6 +283,7 @@ export function InlineSketchDimension({
           <button
             type="button"
             className={entry.mode === 'diameter' ? 'active' : undefined}
+            aria-pressed={entry.mode === 'diameter'}
             aria-label="Diameter mode"
             title="Edit diameter"
             onMouseDown={e => e.preventDefault()}

@@ -16,12 +16,17 @@ import { hasActiveExpressionEditor } from '../app/expressionReferenceBridge';
 import { InlineSketchDimension, type DimensionAxis, type InlineSketchDimensionConfirmMeta } from './InlineSketchDimension';
 import { constraintMarkSize, placeConstraintMarksDetailed, type ScreenBox } from './sketchConstraintMarkLayout';
 import type { SketchLengthLabel, SketchLengthLabelLayout } from '../viewport/sketchLengthLabelLayout';
+import {
+  computeArcRadialLeader,
+  computeLinearSpanGeometry,
+  normalizePolygonDimKey,
+} from '../viewport/sketchDimensionGeometry';
 import './constraints.css';
 
 export interface MarkHandlers {
   onDimClick?(key: string, source?: SketchShape): void;
   onDimEdit?(key: string | null): void;
-  onDimCommit?(key: string, value: number, source: Polygon | Extract<SketchShape, { kind: 'circle' | 'rectangle' }>, meta?: InlineSketchDimensionConfirmMeta): void;
+  onDimCommit?(key: string, value: number, source: Polygon | Extract<SketchShape, { kind: 'circle' | 'rectangle' | 'slot' }>, meta?: InlineSketchDimensionConfirmMeta): void;
   onRemoveConstraint?(constraintId: string): void;
 }
 interface Args extends MarkHandlers { shape: Polygon; project: Project; outlinePath(index: number): readonly XY[]; view: { width: number; height: number }; dimensionArea?: ScreenBox; outlineLabels: readonly ScreenBox[]; referenceAnchors: ReadonlyMap<string, XY>; rail?: ScreenBox; picked: readonly SketchPick[]; inspected?: readonly SketchPick[]; hover: SketchPick | null; editDim: string | null | undefined;
@@ -97,6 +102,7 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   if (hover && !picked.some(p => samePick(p, hover))) mark(hover, 'hover');
   picked.forEach(p => mark(p, 'on'));
 
+  const effectiveEditDim = editDim ? normalizePolygonDimKey(s, editDim) : editDim;
   const dimensionBoxes = [...outlineLabels];
   const resets: ReactNode[] = [];
   const chip = (at: XY, text: string, key: string, driving: boolean, lengthLabel?: SketchLengthLabel, manual = false) => {
@@ -106,6 +112,7 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
     const box = { x: at[0] - w / 2, y: at[1] - 11, width: w, height: 22 };
     dimensionBoxes.push(box);
     anchors.set(key, at);
+    if (effectiveEditDim === key) return;
     const label = dimensionLabel(s, key);
     const layout = lengthLabelLayout;
     const positionable = canDragLengthLabels && layout && lengthLabel;
@@ -129,7 +136,7 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       <title>{`${label}${boundExpr ? ` (${boundExpr})` : ''} · ${positionable ? 'drag to move · ' : ''}double-click to edit`}</title>
       <rect {...box} rx={4} className="dim-chip" />
       <text x={at[0]} y={at[1] + 4} textAnchor="middle" className="dim-text">{displayText}</text></g>);
-    if (layout && lengthLabel && manual && editDim !== key && at[0] >= 0 && at[0] <= view.width && at[1] >= 0 && at[1] <= view.height) {
+    if (layout && lengthLabel && manual && effectiveEditDim !== key && at[0] >= 0 && at[0] <= view.width && at[1] >= 0 && at[1] <= view.height) {
       const size = 22, gap = 4, right = box.x + w + gap;
       const left = right + size <= view.width ? right : box.x - size - gap;
       const name = `Reset ${label.toLowerCase()} label position`;
@@ -171,13 +178,20 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   };
 
   // Driving dimensions.
+  const renderedDimLines = new Set<string>();
   for (const key of drivingKeys(s)) {
     const i = Number(key.slice(3)), v = dimensionValue(s, key); if (v === null) continue;
+    renderedDimLines.add(key);
     if (key.startsWith('len')) linear(pts[i], pts[(i + 1) % n], v, key, undefined, i);
     else {
-      const arc = arcOf(s.points[i] as P2, s.points[(i + 1) % n] as P2, s.bulges![i]), c = P(arc.center), m = mid(i), u = unit(c, m);
-      svg.push(<line key={'rl' + key} x1={c[0]} y1={c[1]} x2={m[0]} y2={m[1]} className="dim-line" />);
-      arrow(m, u, 'ra' + key); chip(add(m, u, 30), 'R' + fmt(v), key, true);
+      const arc = arcOf(s.points[i] as P2, s.points[(i + 1) % n] as P2, s.bulges![i]);
+      const leader = computeArcRadialLeader(P(arc.center), mid(i), 30);
+      svg.push(
+        <circle key={'rc' + key} cx={leader.center[0]} cy={leader.center[1]} r={2.2} className="dim-arrow" />,
+        <line key={'rl' + key} data-dim-arc-leader={key} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
+        <path key={'ra' + key} data-dim-arc-arrow={key} d={leader.arrowPath} className="dim-arrow" />,
+      );
+      chip([leader.pillAt[0], leader.pillAt[1]], 'R' + fmt(v), key, true);
     }
   }
   // Circle diameters and centre distances from outline points.
@@ -243,12 +257,40 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
   });
   (s.rules ?? []).forEach(r => {
     if ((r.kind !== 'distance' && r.kind !== 'dx' && r.kind !== 'dy') || !pts[r.a] || !pts[r.b]) return;
-    if (r.kind === 'distance') { linear(pts[r.a], pts[r.b], r.value, `dist${r.a}_${r.b}`); return; }
+    const ruleKey = r.kind === 'distance' ? `dist${r.a}_${r.b}` : `${r.kind}${r.a}_${r.b}`;
+    renderedDimLines.add(ruleKey);
+    if (r.kind === 'distance') { linear(pts[r.a], pts[r.b], r.value, ruleKey); return; }
     // Along an axis: measured between the points carried across to the far side of both.
     const a = s.points[r.a], b = s.points[r.b], m = r.kind === 'dx' ? 0 : 1, o = 1 - m, far = Math.max(a[o], b[o]);
     const at = (p: readonly number[]) => P(m === 0 ? [p[0], far] : [far, p[1]]);
-    linear(pts[r.a], pts[r.b], r.value, `${r.kind}${r.a}_${r.b}`, [at(a), at(b)]);
+    linear(pts[r.a], pts[r.b], r.value, ruleKey, [at(a), at(b)]);
   });
+
+  // Live 2-point span preview in Dimension/Select mode when 1st point is picked and 2nd point is hovered (#299).
+  if (!effectiveEditDim && picked.length === 1 && picked[0].kind === 'point' && hover?.kind === 'point' && !hover.done && hover.i !== picked[0].i) {
+    const pa = s.points[picked[0].i], pb = s.points[hover.i];
+    const sa = pts[picked[0].i], sb = pts[hover.i];
+    if (pa && pb && sa && sb) {
+      const span = computeLinearSpanGeometry(sa, sb, centroid, 26);
+      const spanDist = Math.hypot(pb[0] - pa[0], pb[1] - pa[1]);
+      const text = fmt(spanDist);
+      const wChip = Math.max(40, text.length * 7.4 + 14);
+      const box = { x: span.pillAt[0] - wChip / 2, y: span.pillAt[1] - 11, width: wChip, height: 22 };
+      svg.push(
+        <g key="span-preview" data-dim-span-preview="true" pointerEvents="none">
+          <line x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />
+          <line x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />
+          <line x1={span.line[0][0]} y1={span.line[0][1]} x2={span.line[1][0]} y2={span.line[1][1]} className="dim-line" />
+          <path d={span.arrow1Path} className="dim-arrow" />
+          <path d={span.arrow2Path} className="dim-arrow" />
+          <g className="dim driving">
+            <rect {...box} rx={4} className="dim-chip" />
+            <text x={span.pillAt[0]} y={span.pillAt[1] + 4} textAnchor="middle" className="dim-text">{text}</text>
+          </g>
+        </g>,
+      );
+    }
+  }
 
   // Persistent read-only reference dimensions: never open inline driving editor on click/double-click.
   (s.references ?? []).forEach(ref => {
@@ -379,16 +421,70 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
 
   // The inline editor, over the dimension being edited.
   let html: ReactNode = null;
-  if (editDim) {
-    const authored = drivingDimensionValue(s, editDim);
-    const v = authored ?? dimensionValue(s, editDim);
-    const d = /^(?:dist|dx|dy)(\d+)_(\d+)$/.exec(editDim), g = /^ang(\d+)_(\d+)$/.exec(editDim), cd = /^(?:cdist|cdx|cdy)(\d+)_(\d+)$/.exec(editDim);
-    const cc = /^(?:ccdist|ccdx|ccdy)(\d+)_(\d+)$/.exec(editDim), ce = /^cedge(\d+)_(\d+)$/.exec(editDim), cg = /^cgap(\d+)_(\d+)$/.exec(editDim);
-    const ad = parseAxisDiameterKey(editDim);
-    const pk = parsePatternCopyKey(editDim);
+  if (effectiveEditDim) {
+    const authored = drivingDimensionValue(s, effectiveEditDim);
+    const v = authored ?? dimensionValue(s, effectiveEditDim);
+    const d = /^(dist|dx|dy)(\d+)_(\d+)$/.exec(effectiveEditDim), g = /^ang(\d+)_(\d+)$/.exec(effectiveEditDim), cd = /^(?:cdist|cdx|cdy)(\d+)_(\d+)$/.exec(effectiveEditDim);
+    const cc = /^(?:ccdist|ccdx|ccdy)(\d+)_(\d+)$/.exec(effectiveEditDim), ce = /^cedge(\d+)_(\d+)$/.exec(effectiveEditDim), cg = /^cgap(\d+)_(\d+)$/.exec(effectiveEditDim);
+    const ad = parseAxisDiameterKey(effectiveEditDim);
+    const pk = parsePatternCopyKey(effectiveEditDim);
     const centreOf = (j: number) => s.circles?.[j] ? P(s.circles[j].c) : null;
     const halfway = (a: XY | null, b: XY | null) => a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null;
-    const at = anchors.get(editDim) ?? (pk ? (() => {
+
+    // Render CAD extension lines + double arrowheads (or outward radial arc leader) while editing a
+    // pending (not-yet-committed) linear edge, 2-point span, or arc radius dimension (#299).
+    if (!renderedDimLines.has(effectiveEditDim)) {
+      if (effectiveEditDim.startsWith('rad')) {
+        const idx = Number(effectiveEditDim.slice(3));
+        const bulge = s.bulges?.[idx] ?? 0;
+        if (idx >= 0 && idx < n && Math.abs(bulge) > 1e-6) {
+          const arc = arcOf(s.points[idx] as P2, s.points[(idx + 1) % n] as P2, bulge);
+          const leader = computeArcRadialLeader(P(arc.center), mid(idx), 30);
+          svg.push(
+            <circle key={'ped-rc-' + effectiveEditDim} cx={leader.center[0]} cy={leader.center[1]} r={2.2} className="dim-arrow" />,
+            <line key={'ped-rl-' + effectiveEditDim} data-dim-arc-leader={effectiveEditDim} x1={leader.center[0]} y1={leader.center[1]} x2={leader.leaderEnd[0]} y2={leader.leaderEnd[1]} className="dim-line" />,
+            <path key={'ped-ra-' + effectiveEditDim} data-dim-arc-arrow={effectiveEditDim} d={leader.arrowPath} className="dim-arrow" />,
+          );
+          anchors.set(effectiveEditDim, [leader.pillAt[0], leader.pillAt[1]]);
+        }
+      } else if (effectiveEditDim.startsWith('len')) {
+        const idx = Number(effectiveEditDim.slice(3));
+        const sa = pts[idx], sb = pts[(idx + 1) % n];
+        if (idx >= 0 && idx < n && sa && sb) {
+          const span = computeLinearSpanGeometry(sa, sb, centroid, 26);
+          svg.push(
+            <line key={'ped-x1-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />,
+            <line key={'ped-x2-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />,
+            <line key={'ped-ln-' + effectiveEditDim} data-dim-line={effectiveEditDim} x1={span.line[0][0]} y1={span.line[0][1]} x2={span.line[1][0]} y2={span.line[1][1]} className="dim-line" />,
+            <path key={'ped-a1-' + effectiveEditDim} data-dim-span-arrow={effectiveEditDim} d={span.arrow1Path} className="dim-arrow" />,
+            <path key={'ped-a2-' + effectiveEditDim} data-dim-span-arrow={effectiveEditDim} d={span.arrow2Path} className="dim-arrow" />,
+          );
+          anchors.set(effectiveEditDim, [span.pillAt[0], span.pillAt[1]]);
+        }
+      } else if (d) {
+        const ia = Number(d[2]), ib = Number(d[3]);
+        const pa = s.points[ia], pb = s.points[ib], sa = pts[ia], sb = pts[ib];
+        if (pa && pb && sa && sb) {
+          let ends: [XY, XY] = [sa, sb];
+          if (d[1] !== 'dist') {
+            const axis = d[1] === 'dx' ? 0 : 1, other = 1 - axis, far = Math.max(pa[other], pb[other]);
+            const atPt = (p: readonly number[]) => P(axis === 0 ? [p[0], far] : [far, p[1]]);
+            ends = [atPt(pa), atPt(pb)];
+          }
+          const span = computeLinearSpanGeometry(sa, sb, centroid, 26, ends);
+          svg.push(
+            <line key={'ped-x1-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext1[0][0]} y1={span.ext1[0][1]} x2={span.ext1[1][0]} y2={span.ext1[1][1]} className="dim-ext" />,
+            <line key={'ped-x2-' + effectiveEditDim} data-dim-extension={effectiveEditDim} x1={span.ext2[0][0]} y1={span.ext2[0][1]} x2={span.ext2[1][0]} y2={span.ext2[1][1]} className="dim-ext" />,
+            <line key={'ped-ln-' + effectiveEditDim} data-dim-line={effectiveEditDim} x1={span.line[0][0]} y1={span.line[0][1]} x2={span.line[1][0]} y2={span.line[1][1]} className="dim-line" />,
+            <path key={'ped-a1-' + effectiveEditDim} data-dim-span-arrow={effectiveEditDim} d={span.arrow1Path} className="dim-arrow" />,
+            <path key={'ped-a2-' + effectiveEditDim} data-dim-span-arrow={effectiveEditDim} d={span.arrow2Path} className="dim-arrow" />,
+          );
+          anchors.set(effectiveEditDim, [span.pillAt[0], span.pillAt[1]]);
+        }
+      }
+    }
+
+    const at = anchors.get(effectiveEditDim) ?? (pk ? (() => {
       const a = pts[pk.a], dc = findDerivedPatternCircle(s, pk.pattern, pk.ordinal);
       return a && dc ? halfway(a, P(dc.c)) : null;
     })() : ad ? (() => {
@@ -401,12 +497,21 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
       return add(foot, [n0[0] * sign, n0[1] * sign], 28);
     })() : cc ? halfway(centreOf(+cc[1]), centreOf(+cc[2])) : cg ? (() => { const g = edgeCircleGapGeometry(s, +cg[1], +cg[2]);
       return g ? halfway(P(g.foot), P(g.nearest)) : null; })() : ce ? (() => { const c = s.circles?.[+ce[2]]; const e = +ce[1];
-      return c && s.points[e] ? halfway(P(footOf(e, s.hv?.h.includes(e) ? 1 : 0, c.c)), P(c.c)) : null; })() : cd ? (() => { const a = pts[+cd[1]], b = centreOf(+cd[2]); return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null; })() : g ? angleMark(+g[1], +g[2]).at : d ? (() => { const a = pts[+d[1]], b = pts[+d[2]]; return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null; })()
-      : (() => { const i = Number(editDim.slice(3)); return i < n ? add(mid(i), outward(pts[i], pts[(i + 1) % n]), 26) : null; })());
+      return c && s.points[e] ? halfway(P(footOf(e, s.hv?.h.includes(e) ? 1 : 0, c.c)), P(c.c)) : null; })() : cd ? (() => { const a = pts[+cd[1]], b = centreOf(+cd[2]); return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null; })() : g ? angleMark(+g[1], +g[2]).at : d ? (() => { const a = pts[+d[2]], b = pts[+d[3]]; return a && b ? [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2] as XY : null; })()
+      : (() => {
+          const i = Number(effectiveEditDim.slice(3));
+          if (i >= n) return null;
+          if (effectiveEditDim.startsWith('rad') && s.bulges?.[i]) {
+            const arc = arcOf(s.points[i] as P2, s.points[(i + 1) % n] as P2, s.bulges[i]);
+            const leader = computeArcRadialLeader(P(arc.center), mid(i), 30);
+            return [leader.pillAt[0], leader.pillAt[1]] as XY;
+          }
+          return add(mid(i), outward(pts[i], pts[(i + 1) % n]), 26);
+        })());
     if (v !== null && at && dimensionArea) {
-      const pair = d ?? cd ?? cc;
+      const pair: readonly [string, string] | null = d ? [d[2], d[3]] : cd ? [cd[1], cd[2]] : cc ? [cc[1], cc[2]] : null;
       const axes = cc ? { a: 'ccdist', h: 'ccdx', v: 'ccdy' } : cd ? { a: 'cdist', h: 'cdx', v: 'cdy' } : { a: 'dist', h: 'dx', v: 'dy' };
-      const initialExpr = s.expressions?.[editDim] ?? s.dimHints?.[editDim] ?? null;
+      const initialExpr = s.expressions?.[effectiveEditDim] ?? s.dimHints?.[effectiveEditDim] ?? null;
       const rawTrim = initialExpr?.trim() ?? '';
       const boundParameter = rawTrim && PARAMETER_NAME.test(rawTrim) && !isReservedParameterIdentifier(rawTrim) ? rawTrim : null;
       const tabCycle: string[] = [];
@@ -418,20 +523,20 @@ export function sketchMarks({ shape: s, project, outlinePath, view, dimensionAre
           tabCycle.push(`${isArc ? 'rad' : 'len'}${i}`);
         }
       }
-      const tabIdx = tabCycle.indexOf(editDim);
+      const tabIdx = tabCycle.indexOf(effectiveEditDim);
       const handleTabNext = tabCycle.length > 1 && tabIdx >= 0
         ? (dir: 1 | -1) => {
             const nextKey = tabCycle[(tabIdx + dir + tabCycle.length) % tabCycle.length];
             onDimEdit?.(nextKey);
           }
         : undefined;
-      html = <InlineSketchDimension key={editDim} at={at} area={dimensionArea} value={v} label={dimensionLabel(s, editDim)}
-        driving={authored !== undefined} arc={editDim.startsWith('rad')}
-        sourceId={'sk-dim:' + editDim} doc={doc} extraParameters={extraParameters} extraExpressions={extraExpressions}
+      html = <InlineSketchDimension key={effectiveEditDim} at={at} area={dimensionArea} value={v} label={dimensionLabel(s, effectiveEditDim)}
+        driving={authored !== undefined} arc={effectiveEditDim.startsWith('rad')}
+        sourceId={'sk-dim:' + effectiveEditDim} doc={doc} extraParameters={extraParameters} extraExpressions={extraExpressions}
         initialExpr={initialExpr} boundParameter={boundParameter}
-        onConfirm={(value, meta) => onDimCommit?.(editDim, value, s, meta)} onClose={() => onDimEdit?.(null)}
+        onConfirm={(value, meta) => onDimCommit?.(effectiveEditDim, value, s, meta)} onClose={() => onDimEdit?.(null)}
         onTabNext={handleTabNext}
-        onAxis={pair ? (axis: DimensionAxis) => onDimEdit?.(axes[axis] + pair[1] + '_' + pair[2]) : undefined} />;
+        onAxis={pair ? (axis: DimensionAxis) => onDimEdit?.(axes[axis] + pair[0] + '_' + pair[1]) : undefined} />;
     }
   }
   if (layout.budgetExceeded || layout.crowdedCount) {
