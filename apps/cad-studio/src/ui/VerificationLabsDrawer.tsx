@@ -27,7 +27,6 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import { PanelCard } from '@/components/ui/panel';
 import {
@@ -899,75 +898,91 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
             {/* Scope Filter Chips */}
             {renderScopeFilterBar(true)}
 
-            {/* Category Rail (4-group quick filter) */}
-            <DockTabs aria-label={t('labsWorkbench.categoryFilterAria')}>
-              {VERIFICATION_LAB_CATEGORIES.map(cat => (
-                <DockTab
-                  key={cat.id}
-                  active={category === cat.id}
-                  cadTabId={`lab-cat-${cat.id}`}
-                  className="px-1.5 text-[12.5px]"
-                  onClick={() => selectCategory(cat.id)}
-                >
-                  {cat.label}
-                </DockTab>
-              ))}
-            </DockTabs>
+            {/* Category Rail (2x2 clean grid so CAE & LOD / AI & Agents never collide at 260px dock width) */}
+            <div
+              className="grid grid-cols-2 gap-1 rounded-lg border border-border/70 bg-background/60 p-1"
+              role="tablist"
+              aria-label={t('labsWorkbench.categoryFilterAria')}
+              data-labs-category-grid="true"
+            >
+              {VERIFICATION_LAB_CATEGORIES.map(cat => {
+                const active = category === cat.id;
+                return (
+                  <Button
+                    key={cat.id}
+                    type="button"
+                    size="xs"
+                    variant={active ? 'default' : 'ghost'}
+                    role="tab"
+                    aria-selected={active}
+                    data-cad-tab={`lab-cat-${cat.id}`}
+                    className={`h-7 min-w-0 w-full justify-center truncate px-2 text-[12px] ${
+                      active
+                        ? 'font-semibold shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground font-medium'
+                    }`}
+                    onClick={() => selectCategory(cat.id)}
+                  >
+                    <span className="truncate">{cat.label}</span>
+                  </Button>
+                );
+              })}
+            </div>
 
-            {/* Searchable Combobox Select + Prev/Next Step Controls */}
+            {/* Searchable Combobox Select (full-width row 1) + Scope Badge & Prev/Next Stepper (row 2) */}
             <div ref={comboRef} className="relative" data-verification-lab-combobox="true">
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  role="combobox"
-                  aria-expanded={comboOpen}
-                  aria-haspopup="listbox"
-                  aria-controls="verification-labs-listbox"
-                  data-lab-combobox-trigger="true"
-                  onClick={() => setComboOpen(v => !v)}
-                  className="h-9 min-w-0 flex-1 justify-between gap-2 px-2.5 text-left text-[13px] font-medium"
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">{activeEntry.label}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                role="combobox"
+                aria-expanded={comboOpen}
+                aria-haspopup="listbox"
+                aria-controls="verification-labs-listbox"
+                data-lab-combobox-trigger="true"
+                onClick={() => setComboOpen(v => !v)}
+                className="h-9 w-full min-w-0 justify-between gap-2 px-2.5 text-left text-[13px] font-medium"
+              >
+                <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                  <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="truncate">{activeEntry.label}</span>
+                </span>
+                <ChevronDown
+                  className={`size-4 shrink-0 text-muted-foreground transition-transform ${comboOpen ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </Button>
+              <div className="mt-1.5 flex items-center justify-between gap-1.5" data-lab-stepper-row="true">
+                <span className="min-w-0 truncate">{renderScopeBadge(activeEntry.scope, true)}</span>
+                <div className="flex shrink-0 items-center gap-1">
+                  <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
+                    {position.index}/{position.total}
                   </span>
-                  <span className="flex shrink-0 items-center gap-1.5">
-                    {renderScopeBadge(activeEntry.scope, true)}
-                    <span className="font-mono text-[11.5px] text-muted-foreground tabular-nums">
-                      {position.index}/{position.total}
-                    </span>
-                    <ChevronDown
-                      className={`size-4 text-muted-foreground transition-transform ${comboOpen ? 'rotate-180' : ''}`}
-                      aria-hidden="true"
-                    />
-                  </span>
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={t('labsWorkbench.prevLab')}
-                  title={t('labsWorkbench.prevLab')}
-                  data-lab-step-prev="true"
-                  onClick={() => stepLab(-1)}
-                  className="size-9 shrink-0 px-0"
-                >
-                  <ChevronLeft className="size-4" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  aria-label={t('labsWorkbench.nextLab')}
-                  title={t('labsWorkbench.nextLab')}
-                  data-lab-step-next="true"
-                  onClick={() => stepLab(1)}
-                  className="size-9 shrink-0 px-0"
-                >
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label={t('labsWorkbench.prevLab')}
+                    title={t('labsWorkbench.prevLab')}
+                    data-lab-step-prev="true"
+                    onClick={() => stepLab(-1)}
+                    className="size-7 shrink-0 px-0"
+                  >
+                    <ChevronLeft className="size-4" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    aria-label={t('labsWorkbench.nextLab')}
+                    title={t('labsWorkbench.nextLab')}
+                    data-lab-step-next="true"
+                    onClick={() => stepLab(1)}
+                    className="size-7 shrink-0 px-0"
+                  >
+                    <ChevronRight className="size-4" aria-hidden="true" />
+                  </Button>
+                </div>
               </div>
 
               {comboOpen && (

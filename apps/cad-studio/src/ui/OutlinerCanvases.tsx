@@ -1,16 +1,18 @@
 import { useRef } from 'react';
 import type { ReferenceCanvasesController } from '../state/useReferenceCanvases';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 type CanvasesProps = { controller: ReferenceCanvasesController; locked: boolean };
 
 /** "Canvases" header with the import button (and its hidden file input). */
 export function CanvasesHead({ controller, locked }: CanvasesProps) {
+  const t = useStudioT();
   const fileInput = useRef<HTMLInputElement>(null);
   const { canvases, addFromFile } = controller;
   return (
     <div className="ol-head">
-      <span>Canvases <span className="muted">{canvases.length}</span></span>
+      <span>{t('tree.canvases')} <span className="muted">{canvases.length}</span></span>
       <input
         ref={fileInput}
         type="file"

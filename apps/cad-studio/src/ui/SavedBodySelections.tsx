@@ -1,5 +1,6 @@
 // #1638: Saved named body selections UI inside ModelBrowser.
 import { useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   MAX_NAMED_SELECTIONS,
   MAX_NAMED_SELECTION_NAME_LENGTH,
@@ -31,6 +32,7 @@ export function SavedBodySelections({
   onSelect(indices: number[], owner: object): boolean;
   onCommit(next: StudioDoc, capture?: boolean): boolean;
 }) {
+  const t = useStudioT();
   const [name, setName] = useState('');
   const [feedback, setFeedback] = useState('');
   const saved = doc.namedSelections ?? [];
@@ -83,9 +85,9 @@ export function SavedBodySelections({
       onKeyDown={event => event.stopPropagation()}
       onKeyUp={event => event.stopPropagation()}
     >
-      <summary>Saved body selections ({saved.length})</summary>
+      <summary>{t('tree.savedSelections', { count: saved.length })}</summary>
       <label className="field">
-        <span>Selection name</span>
+        <span>{t('tree.selectionName')}</span>
         <input
           aria-label="Saved selection name"
           disabled={!!blocked}
@@ -96,7 +98,7 @@ export function SavedBodySelections({
         />
       </label>
       <button type="button" disabled={!canSave} onClick={handleSave}>
-        Save current ({uniqueSelectedKeys.length})
+        {t('tree.saveCurrent', { count: uniqueSelectedKeys.length })}
       </button>
       {saved.length === 0 ? (
         <p className="muted">Select one or more top-level bodies to save a reusable selection in .bcad.</p>
@@ -112,10 +114,10 @@ export function SavedBodySelections({
                   {res.missingKeys.length ? ` · ${res.missingKeys.length} missing` : ''})
                 </span>{' '}
                 <button type="button" disabled={!!blocked} onClick={() => handleRecall(entry)}>
-                  Select
+                  {t('tree.select')}
                 </button>{' '}
                 <button type="button" disabled={!!blocked} onClick={() => handleDelete(entry.id, entry.name)}>
-                  Delete
+                  {t('tree.delete')}
                 </button>
               </li>
             );

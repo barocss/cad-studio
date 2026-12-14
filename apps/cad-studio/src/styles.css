@@ -959,7 +959,7 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   gap: 10px;
   width: 324px;
   max-width: 336px;
-  max-height: 436px;
+  max-height: min(560px, calc(100vh - 340px));
   padding: 10px;
   overflow: hidden;
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
@@ -1013,7 +1013,8 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   flex-direction: column;
   gap: 9px;
   overflow-y: auto;
-  padding-right: 1px;
+  padding-right: 2px;
+  padding-bottom: 10px;
 }
 .display-section {
   display: flex;

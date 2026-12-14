@@ -1,17 +1,19 @@
 import { useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { materialIdOf } from '@barocss/cad-model/app/bodies';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { materialIdOf } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { BODY_SELECTION_QUERY_MAX, bodySelectionQuery, type BodySelectionMaterial } from '../app/bodySelectionQuery';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 /** Transient property review. Selection is an explicit capability, never a live filter. */
 export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
   doc: StudioDoc; bodies: readonly BodyResult[]; owner: object; blocked: string | null;
   onSelect(indices: number[], owner: object): boolean;
 }) {
+  const t = useStudioT();
   const [name, setName] = useState('');
   const [material, setMaterial] = useState<BodySelectionMaterial>({ kind: 'any' });
   const [reviewed, setReviewed] = useState(owner);
@@ -24,10 +26,10 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
   const changed = () => { setReviewed(owner); setFeedback(''); };
   return (
     <details className="small" onPointerDown={event => { if (blocked) event.preventDefault(); }} onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
-      <summary>Select bodies by properties</summary>
+      <summary>{t('tree.selectByProperties')}</summary>
       <div className="mt-1.5 flex flex-col gap-1.5">
         <label className="field">
-          <span>Body name contains</span>
+          <span>{t('tree.bodyNameContains')}</span>
           <Input
             aria-label="Body name contains"
             disabled={!!blocked}
@@ -37,7 +39,7 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
           />
         </label>
         <label className="field">
-          <span>Body material</span>
+          <span>{t('tree.bodyMaterial')}</span>
           <NativeSelect
             disabled={!!blocked}
             aria-label="Body material"
@@ -48,8 +50,8 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
               changed();
             }}
           >
-            <option value="any">Any</option>
-            <option value="unspecified">Unspecified</option>
+            <option value="any">{t('tree.any')}</option>
+            <option value="unspecified">{t('tree.unspecified')}</option>
             {ids.map(id => <option key={id} value={`id:${id}`}>{id}</option>)}
           </NativeSelect>
         </label>
@@ -74,10 +76,10 @@ export function BodySelectionQuery({ doc, bodies, owner, blocked, onSelect }: {
               setFeedback(onSelect(result.matches.map(match => match.index), owner) ? `Selected ${result.matches.length} bodies.` : 'The model or context changed. Refresh matches before selecting.');
             }}
           >
-            Select matches
+            {t('tree.selectMatches')}
           </Button>
           <Button type="button" size="xs" variant="secondary" disabled={!!blocked} onClick={() => { setName(''); setMaterial({ kind: 'any' }); changed(); }}>
-            Clear query
+            {t('tree.clearQuery')}
           </Button>
         </div>
         {feedback && !stale && !blocked && <p role="status" className="m-0 text-[11.5px] text-foreground">{feedback}</p>}

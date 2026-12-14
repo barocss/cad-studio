@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -52,6 +53,7 @@ export function CollabRoomBar({
   const [pinQuery, setPinQuery] = useState('');
   const [newPinBody, setNewPinBody] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const t = useStudioT();
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
 
@@ -142,7 +144,7 @@ export function CollabRoomBar({
             className="h-5 px-1.5 text-[10.5px]"
             onClick={() => onCreateOrJoinRoom()}
           >
-            Live Room
+            {t('topbar.liveRoom')}
           </Button>
         )}
 
@@ -154,7 +156,7 @@ export function CollabRoomBar({
           aria-expanded={drawerOpen}
           onClick={() => setDrawerOpen((v) => !v)}
         >
-          Pins ({openCount})
+          {t('topbar.pinsCount', { count: openCount })}
         </Button>
       </div>
     </div>
