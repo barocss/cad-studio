@@ -41,12 +41,20 @@ export interface PostDrawTransitionResult {
 }
 
 /**
+ * Keep active 2D draw tools (`Line`, `Rectangle`, `Circle`, `Slot`, `Arc`, `Ellipse`) armed by default
+ * across consecutive shapes so users can draw multiple holes or rectangles without being kicked back
+ * to `Select` after every single shape. Users exit to `Select` cleanly via `Esc` or `V` (or toggle Lock off).
+ */
+export const DEFAULT_SKETCH_TOOL_LOCKED = true;
+
+/**
  * After drawing a single primitive shape (`Rect`, `Circle`, `Slot`, `Arc`, `Ellipse`, `Text`),
- * return immediately to `Select (V)` with the drawn shape selected so the 8-handle BBox appears
- * right away. Keeps `Pen (P)` continuous, and honors `Shift` on finish or `toolLocked` for rapid multi-draw.
+ * keep the active draw tool armed when `toolLocked` (default `true`) or `Shift` is active,
+ * while retaining instant numeric post-draw sizing on Rectangles/Circles.
+ * When `toolLocked === false` (unlocked), return to `Select (V)` with the drawn shape selected.
  */
 export function resolvePostDrawSketchTransition(input: PostDrawTransitionInput): PostDrawTransitionResult {
-  const { origin, tool, canvasVectorMode, shiftKey = false, toolLocked = false } = input;
+  const { origin, tool, canvasVectorMode, shiftKey = false, toolLocked = DEFAULT_SKETCH_TOOL_LOCKED } = input;
   if (canvasVectorMode === 'pen' || canvasVectorMode === 'pencil') {
     return {
       shouldReturnToSelect: false,
@@ -77,6 +85,65 @@ export function resolvePostDrawSketchTransition(input: PostDrawTransitionInput):
     nextTool: 'select',
     nextCanvasMode: 'select',
     allowInstantSizing,
+  };
+}
+
+/**
+ * Returns true when the sketch currently has an active open `Line` / `Arc` chain in progress
+ * (`tool` is `'polygon'` or `'arc'`, `shape` is an open polygon with at least 1 placed point).
+ */
+export function hasActiveOpenSketchChain(draft: SketchState | null | undefined): boolean {
+  if (!draft) return false;
+  if (draft.tool !== 'polygon' && draft.tool !== 'arc') return false;
+  return draft.shape?.kind === 'polygon' && !draft.shape.closed && draft.shape.points.length >= 1;
+}
+
+/**
+ * Finishes an active open `Line` / `Arc` chain cleanly while keeping the active draw tool armed:
+ * - Deduplicates any trailing zero-length straight vertex (e.g., from double-click on the last vertex).
+ * - If at least 2 points remain, commits the settled open polyline into `draft.done` (`pending: false`)
+ *   and resets `draft.shape = null` so the next click starts a fresh disconnected chain.
+ * - If only 1 dangling point was placed, clears `draft.shape = null` while keeping the tool armed.
+ * Returns `null` when no active open chain is present.
+ */
+export function finishActiveOpenSketchChain(draft: SketchState | null | undefined): SketchState | null {
+  if (!hasActiveOpenSketchChain(draft) || !draft || draft.shape?.kind !== 'polygon') return null;
+  const poly = draft.shape;
+  const pts = [...poly.points];
+  const bulges = poly.bulges ? [...poly.bulges] : pts.map(() => 0);
+  while (pts.length >= 2) {
+    const a = pts[pts.length - 2];
+    const b = pts[pts.length - 1];
+    const segBulge = bulges[pts.length - 2] ?? 0;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 1e-4 && Math.abs(segBulge) < 1e-6) {
+      pts.pop();
+      bulges.pop();
+    } else {
+      break;
+    }
+  }
+  if (pts.length < 2) {
+    return {
+      ...draft,
+      shape: null,
+      picked: [],
+      editDim: null,
+    };
+  }
+  const settled: Polygon = {
+    ...poly,
+    points: pts,
+    bulges,
+    closed: false,
+    pending: false,
+  };
+  return {
+    ...draft,
+    shape: null,
+    done: [...(draft.done ?? []), settled],
+    activeOutlineIndex: undefined,
+    picked: [],
+    editDim: null,
   };
 }
 
