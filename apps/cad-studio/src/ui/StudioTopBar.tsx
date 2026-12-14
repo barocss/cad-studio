@@ -436,7 +436,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             }
             onClick={workspace.onToggleExtrudePreview}
           >
-            <Icon name="cad-extrude" small />{t('sketch.extrudePreview.button')} <ShortcutKeys keys="⇧E" />
+            <Icon name="cad-extrude" small />{t('sketch.extrudePreview.button')} <ShortcutKeys keys="⇧⌘E" />
           </Button>
         )}
         {workspace.finishAndExtrude && (
@@ -455,7 +455,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             }
             onClick={workspace.finishAndExtrude}
           >
-            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="E" />
+            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="⇧E" />
           </Button>
         )}
         <Button

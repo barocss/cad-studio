@@ -271,6 +271,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onToggleRegionShade?: () => void;
     readonly extrudePreview?: InSketchExtrudePreviewState | null;
     readonly onToggleExtrudePreview?: () => void;
+    readonly onFinishAndExtrude?: () => void;
     readonly onChangeExtrudePreview?: (patch: Partial<InSketchExtrudePreviewState>) => void;
     readonly onApplyExtrudePreview?: () => void;
     readonly onCloseExtrudePreview?: () => void;
@@ -2181,6 +2182,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onToggleRegionShade={props.canvasVectorNetwork.onToggleRegionShade}
           extrudePreview={props.canvasVectorNetwork.extrudePreview}
           onToggleExtrudePreview={props.canvasVectorNetwork.onToggleExtrudePreview}
+          onFinishAndExtrude={props.canvasVectorNetwork.onFinishAndExtrude}
           onChangeExtrudePreview={props.canvasVectorNetwork.onChangeExtrudePreview}
           onApplyExtrudePreview={props.canvasVectorNetwork.onApplyExtrudePreview}
           onCloseExtrudePreview={props.canvasVectorNetwork.onCloseExtrudePreview}

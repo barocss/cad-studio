@@ -177,6 +177,7 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly onToggleRegionShade?: () => void;
   readonly extrudePreview?: InSketchExtrudePreviewState | null;
   readonly onToggleExtrudePreview?: () => void;
+  readonly onFinishAndExtrude?: () => void;
   readonly onChangeExtrudePreview?: (patch: Partial<InSketchExtrudePreviewState>) => void;
   readonly onApplyExtrudePreview?: () => void;
   readonly onCloseExtrudePreview?: () => void;
@@ -465,6 +466,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   onToggleRegionShade,
   extrudePreview = null,
   onToggleExtrudePreview,
+  onFinishAndExtrude,
   onChangeExtrudePreview,
   onApplyExtrudePreview,
   onCloseExtrudePreview,
@@ -1169,16 +1171,6 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
       }
 
-      // Shift+E — Toggle In-Sketch Quick Extrude Preview when >= 1 closed region exists (IME-safe, zero conflict with E Extend — #98)
-      if (!mod && !event.altKey && event.shiftKey && (event.code === 'KeyE' || event.key.toLowerCase() === 'e')) {
-        if (onToggleExtrudePreview) {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          onToggleExtrudePreview();
-          return;
-        }
-      }
-
       if (event.key === 'Escape' && extrudePreview?.open && onCloseExtrudePreview) {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -1188,6 +1180,26 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
       const action = resolveSketchPhysicalKeyAction(event);
       if (!action) return;
+
+      // ⇧E — Finish Sketch & Extrude when a closed profile is ready (IME-safe, zero conflict with E Extend — #264)
+      if (action.kind === 'finish-and-extrude') {
+        if (onFinishAndExtrude) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          onFinishAndExtrude();
+        }
+        return;
+      }
+
+      // ⇧⌘E / Ctrl+Shift+E — Toggle In-Sketch Quick Extrude Preview (IME-safe — #98, #264)
+      if (action.kind === 'extrude-preview') {
+        if (onToggleExtrudePreview) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          onToggleExtrudePreview();
+        }
+        return;
+      }
 
       // ⌘J / Ctrl+J — Join Selection (or Shift+⌘J for Smooth Join — #118)
       if (action.kind === 'join') {
@@ -1497,6 +1509,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onChangeSelectedShapes,
     onClearInstantSizing,
     onCloseExtrudePreview,
+    onFinishAndExtrude,
     onNotify,
     onSelectSketchTool,
     onToggleExtrudePreview,
