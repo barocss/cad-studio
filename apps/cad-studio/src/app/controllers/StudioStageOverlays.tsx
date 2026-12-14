@@ -108,6 +108,7 @@ const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ d
 const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
+const SketchPlanePickerOverlay = lazy(() => import('../../ui/SketchPlanePickerOverlay').then(m => ({ default: m.SketchPlanePickerOverlay })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -1542,6 +1543,15 @@ export function StudioStageOverlays({
       {skel.session && (
         <Suspense fallback={null}>
           <SkeletonFloatingDock editor={skel} />
+        </Suspense>
+      )}
+      {c.pendingSketchPlanePick && !sketch && !active && !drawing && (
+        <Suspense fallback={null}>
+          <SketchPlanePickerOverlay
+            open={c.pendingSketchPlanePick}
+            onPickPlane={c.confirmSketchPlanePick}
+            onCancel={c.cancelSketchPlanePick}
+          />
         </Suspense>
       )}
       {c.tnpReview.open && c.tnpReview.items.length > 0 && (

@@ -68,6 +68,7 @@ import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/body
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
+import { isCombineCommandId } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
 
 /** The HUD's field box: unified 28 px height, recessed studio field surface, crisp focus ring. */
@@ -103,12 +104,13 @@ interface Props {
   onApplySafeRepair?(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic): void;
   onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void;
   onFocusDiagnosticEntity?(entity: ResolvedDiagnosticEntity, resolved: ResolvedFeatureDiagnostic): void;
+  onSwapCombineBodies?(owner: Active): void;
   contactStop?: ContactStopController;
 }
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
  * actions shadcn's Input, NativeSelect and Button, at the HUD's 26 px in the studio's mono type.) */
-export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, contactStop }: Props) {
+export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, contactStop }: Props) {
   const t = useStudioT();
   const active = useStoreValue(store);
   // (Steady through a viewport handle drag: each move's brief 'busy' keeps showing the last answer, see holdHudPreview.)
@@ -563,6 +565,18 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         {active.cmd.id === 'mirror' && <Button variant="ghost" aria-pressed={pickingMirrorPlane}
           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
           onClick={() => onChange('pickPlane', pickingMirrorPlane ? '' : 'yes')}>{pickingMirrorPlane ? 'Cancel plane pick' : 'Pick plane'}</Button>}
+        {isCombineCommandId(active.cmd.id) && onSwapCombineBodies && active.ctx.bodies.length >= 2 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-hud-combine-swap="true"
+            onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+            onClick={() => onSwapCombineBodies(active)}
+          >
+            ⇄ Target / Tool
+          </Button>
+        )}
         <span className="grow" />
         {/* Keep native button activation from also reaching the window's Apply shortcut. */}
         {active.cmd.id === 'retaining-ring' && onFramePreview && <Button variant="ghost" disabled={preview !== 'ok'} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }} onClick={() => onFramePreview(active)}>View preview</Button>}

@@ -5,7 +5,7 @@ import { prefixDoc, type BodyRef, type StudioDoc } from '@barocss/cad-model/engi
 import { bodyNodeOf, featureId } from '@barocss/cad-model/engine/ids';
 import { toPartDocument } from '@barocss/cad-model/engine/part';
 import { bindPocketFloor, canBindPocketFloor, type PocketFloorBinding } from '@barocss/cad-model/engine/pocketFloor';
-import { orderedVertexPlane, planeOfDisplayFace, xyPlane, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { orderedVertexPlane, planeOfDisplayFace, standardPlane, xyPlane, type PlaneKind, type SketchPlane } from '@barocss/cad-model/sketch/plane';
 import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
 import type { Make, SketchAnchor, SketchState } from '@barocss/cad-model/sketch/types';
 import { currentNativePlanePick } from '../app/midpointSketch';
@@ -31,6 +31,37 @@ export function resolveSketchLaunchVertices(doc: StudioDoc, { selection, bodies 
   return refuse('Sketch plane not set', hint);
 }
 
+export const ORIGIN_DATUM_PLANES: readonly {
+  readonly id: PlaneKind;
+  readonly label: string;
+  readonly shortcut: '1' | '2' | '3';
+}[] = Object.freeze([
+  { id: 'xy', label: 'XY', shortcut: '1' },
+  { id: 'xz', label: 'XZ', shortcut: '2' },
+  { id: 'yz', label: 'YZ', shortcut: '3' },
+]);
+
+/**
+ * Returns true when `New Sketch` was launched with no pre-selected planar face, 3-point vertex plane,
+ * or construction plane so Studio can present the 1-click `XY / XZ / YZ` in-viewport datum plane picker (Overhaul #6).
+ */
+export function shouldOfferSketchPlanePicker(input: {
+  readonly command: string;
+  readonly ctx: Pick<Ctx, 'selection'>;
+  readonly hasPlacedSelection: boolean;
+  readonly vertexPlane?: SketchPlane | null;
+  readonly constructionPlaneRef?: number | null;
+  readonly datumPlane?: PlaneKind | null;
+}): boolean {
+  if (input.command !== 'sketch') return false;
+  if (input.hasPlacedSelection) return false;
+  if (input.ctx.selection.faces.length > 0) return false;
+  if (input.vertexPlane) return false;
+  if (input.constructionPlaneRef !== null && input.constructionPlaneRef !== undefined) return false;
+  if (input.datumPlane) return false;
+  return true;
+}
+
 interface SketchLaunch {
   command: string;
   doc: StudioDoc;
@@ -38,6 +69,7 @@ interface SketchLaunch {
   hasPlacedSelection: boolean;
   vertexPlane?: SketchPlane | null;
   constructionPlaneRef?: number | null;
+  datumPlane?: PlaneKind | null;
 }
 
 function resolveLaunchConstructionPlane(doc: StudioDoc, planeRef: number | null | undefined): { planeRef: number; plane: SketchPlane } | null {
@@ -79,14 +111,15 @@ function resolveLaunchConstructionPlane(doc: StudioDoc, planeRef: number | null 
 }
 
 /** Prepare the starting sketch and the bounds used to frame its plane. */
-export function prepareSketchLaunch({ command, doc, ctx, hasPlacedSelection, vertexPlane, constructionPlaneRef }: SketchLaunch) {
+export function prepareSketchLaunch({ command, doc, ctx, hasPlacedSelection, vertexPlane, constructionPlaneRef, datumPlane }: SketchLaunch) {
   const { bodies, selection } = ctx;
   if (hasPlacedSelection && !selection.faces.length) {
     return refuse('Placed face sketch unavailable', 'Use Edit part to sketch on a placed face, or clear the selection to start on XY.');
   }
   const pick = selection.faces[0], face = pick && bodies[pick.body]?.mesh.faces[pick.face];
-  const cp = !vertexPlane && !face ? resolveLaunchConstructionPlane(doc, constructionPlaneRef) : null;
-  const plane = vertexPlane ?? (face ? planeOfDisplayFace(face) : cp ? cp.plane : xyPlane());
+  const cp = !vertexPlane && !face && !datumPlane ? resolveLaunchConstructionPlane(doc, constructionPlaneRef) : null;
+  const fallbackKind: PlaneKind = datumPlane ?? 'xy';
+  const plane = vertexPlane ?? (face ? planeOfDisplayFace(face) : cp ? cp.plane : datumPlane ? standardPlane(datumPlane) : xyPlane());
   if (!plane) return refuse('Can’t sketch on this face', 'Pick a flat face, or clear the selection to sketch on XY.');
   const base = face ? refOf(bodies[pick.body]) : null;
   const make: Make | undefined = command === 'revolve' ? 'revolve-y' : command === 'pipe' ? 'pipe' : command === 'loft' ? 'loft' : undefined;
@@ -115,7 +148,7 @@ export function prepareSketchLaunch({ command, doc, ctx, hasPlacedSelection, ver
     : face ? { kind: 'face', offset: 0, face: { plane, base, ...(outline?.length ? { outline } : {}),
       ...(linkSource ? { linkSource } : {}), ...(linkSourceHint ? { linkSourceHint } : {}), ...(pocketFloor ? { pocketFloor } : {}) } }
     : cp ? { kind: 'construction', offset: 0, planeRef: cp.planeRef, constructionPlane: cp.plane }
-    : { kind: 'xy', offset: 0 };
+    : { kind: fallbackKind, offset: 0 };
   const sketch: SketchState = { plane, anchor, tool: make && make !== 'loft' ? 'circle' : 'rectangle', shape: null, base, ...(make ? { make } : {}) };
   const bounds = sketchRegion(base && pick ? [bodies[pick.body]] : bodies, plane);
   return { ok: true as const, sketch, bounds };
