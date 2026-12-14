@@ -69,7 +69,7 @@ export function wrapCombineCommand(base: Command): Command {
     available(ctx: Ctx) {
       return ctx.bodies.length >= 2
         ? { ok: true }
-        : { ok: false, reason: 'Create or keep at least two solid bodies to combine.' };
+        : { ok: false, reason: studioT(loadStudioLocale(), 'combine.err.needTwoBodies') };
     },
     fields(ctx: Ctx): Field[] {
       const locale = loadStudioLocale();
@@ -120,11 +120,12 @@ export function wrapCombineCommand(base: Command): Command {
     build(ctx: Ctx, values: Values) {
       const targetIdx = parseBodyIndex(values.target, ctx.bodies.length);
       const toolIdx = parseBodyIndex(values.tool, ctx.bodies.length);
+      const locale = loadStudioLocale();
       if (targetIdx < 0 || toolIdx < 0) {
-        throw new Error('Select two valid bodies to combine.');
+        throw new Error(studioT(locale, 'combine.err.selectTwoValid'));
       }
       if (targetIdx === toolIdx) {
-        throw new Error('Target body and Tool body must be two different bodies.');
+        throw new Error(studioT(locale, 'combine.err.mustBeDifferent'));
       }
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
       const a = refOf(ctx.bodies[targetIdx]);

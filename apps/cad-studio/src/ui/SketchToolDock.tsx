@@ -104,6 +104,96 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   clear: 'sketch.modify.clear',
 });
 
+export const MIN_SKETCH_FILLET_RADIUS_MM = 0.25;
+
+export function isValidSketchFilletRadiusInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed >= MIN_SKETCH_FILLET_RADIUS_MM;
+}
+
+export function commitOrRestoreSketchFilletRadius(
+  raw: string,
+  fallbackMm: number,
+): { readonly valid: boolean; readonly valueMm: number; readonly display: string } {
+  const safeFallback = Number.isFinite(fallbackMm) && fallbackMm >= MIN_SKETCH_FILLET_RADIUS_MM
+    ? fallbackMm
+    : MIN_SKETCH_FILLET_RADIUS_MM;
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { valid: false, valueMm: safeFallback, display: String(safeFallback) };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < MIN_SKETCH_FILLET_RADIUS_MM) {
+    return { valid: false, valueMm: safeFallback, display: String(safeFallback) };
+  }
+  return { valid: true, valueMm: parsed, display: String(parsed) };
+}
+
+export interface FilletRadiusKeyEventLike {
+  readonly key: string;
+  readonly currentTarget: { readonly value: string; blur(): void };
+  stopPropagation(): void;
+  preventDefault(): void;
+}
+
+export interface FilletRadiusBlurEventLike {
+  readonly currentTarget: { readonly value: string };
+}
+
+/**
+ * Synchronizes `data-sketch-fillet-radius-input` on `Enter`, `Escape`, and `onBlur`
+ * using `skipNextBlurRef` so invalid drafts (`< 0.25`, empty, `NaN`) always restore to
+ * the active `filletRadiusMm` without duplicate commits (#328).
+ */
+export function createFilletRadiusKeyBlurHandlers({
+  skipNextBlurRef,
+  fallbackMm,
+  setInput,
+  onChangeRadius,
+}: {
+  readonly skipNextBlurRef: { current: boolean };
+  readonly fallbackMm: number;
+  readonly setInput: (next: string) => void;
+  readonly onChangeRadius?: (radiusMm: number) => void;
+}) {
+  const finalize = (raw: string) => {
+    const res = commitOrRestoreSketchFilletRadius(raw, fallbackMm);
+    setInput(res.display);
+    if (res.valid) onChangeRadius?.(res.valueMm);
+  };
+  return {
+    resetSkip() {
+      skipNextBlurRef.current = false;
+    },
+    onKeyDown(e: FilletRadiusKeyEventLike) {
+      e.stopPropagation();
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        skipNextBlurRef.current = true;
+        finalize(e.currentTarget.value);
+        e.currentTarget.blur();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        skipNextBlurRef.current = true;
+        const safeFallback = Number.isFinite(fallbackMm) && fallbackMm >= MIN_SKETCH_FILLET_RADIUS_MM
+          ? fallbackMm
+          : MIN_SKETCH_FILLET_RADIUS_MM;
+        setInput(String(safeFallback));
+        e.currentTarget.blur();
+      }
+    },
+    onBlur(e: FilletRadiusBlurEventLike) {
+      if (skipNextBlurRef.current) {
+        skipNextBlurRef.current = false;
+        return;
+      }
+      finalize(e.currentTarget.value);
+    },
+  };
+}
+
 function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
   if (cur === 'off') return 'y';
   if (cur === 'y') return 'x';
@@ -162,6 +252,7 @@ export function SketchToolDock({
   const [offsetDistInput, setOffsetDistInput] = useState('2');
   const [offsetDir, setOffsetDir] = useState<'outward' | 'inward'>('outward');
   const [filletRadiusInput, setFilletRadiusInput] = useState(String(filletRadiusMm));
+  const filletSkipNextBlurRef = useRef(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -369,23 +460,41 @@ export function SketchToolDock({
           data-sketch-fillet-pill="true"
         >
           <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.constraints.radius')}</span>
-          <Input
-            type="number"
-            min="0.25"
-            step="0.5"
-            value={filletRadiusInput}
-            onChange={e => {
-              const raw = e.target.value;
-              setFilletRadiusInput(raw);
-              const parsed = Number.parseFloat(raw);
-              if (Number.isFinite(parsed) && parsed >= 0.25) {
-                onChangeFilletRadiusMm?.(parsed);
-              }
-            }}
-            className="h-[28px] w-16 px-2 text-center font-mono text-[13px]"
-            aria-label={t('sketch.constraints.radius')}
-            data-sketch-fillet-radius-input="true"
-          />
+          {(() => {
+            const filletRadiusInvalid = !isValidSketchFilletRadiusInput(filletRadiusInput);
+            const filletHandlers = createFilletRadiusKeyBlurHandlers({
+              skipNextBlurRef: filletSkipNextBlurRef,
+              fallbackMm: filletRadiusMm,
+              setInput: setFilletRadiusInput,
+              onChangeRadius: onChangeFilletRadiusMm,
+            });
+            return (
+              <Input
+                type="number"
+                min="0.25"
+                step="0.5"
+                value={filletRadiusInput}
+                aria-invalid={filletRadiusInvalid ? true : undefined}
+                onFocus={() => filletHandlers.resetSkip()}
+                onChange={e => {
+                  filletHandlers.resetSkip();
+                  const raw = e.target.value;
+                  setFilletRadiusInput(raw);
+                  const parsed = Number(raw.trim());
+                  if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= MIN_SKETCH_FILLET_RADIUS_MM) {
+                    onChangeFilletRadiusMm?.(parsed);
+                  }
+                }}
+                onKeyDown={e => filletHandlers.onKeyDown(e)}
+                onBlur={e => filletHandlers.onBlur(e)}
+                className={`h-[28px] w-16 px-2 text-center font-mono text-[13px] ${
+                  filletRadiusInvalid ? 'border-destructive text-destructive focus-visible:ring-destructive/40' : ''
+                }`}
+                aria-label={t('sketch.constraints.radius')}
+                data-sketch-fillet-radius-input="true"
+              />
+            );
+          })()}
           <span className="font-mono text-[12px] text-muted-foreground">mm</span>
           <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
           {[2, 4, 6, 10].map(preset => {
