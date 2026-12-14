@@ -873,5 +873,21 @@
   "sketch.extrudePreview.apply": "돌출 적용",
   "sketch.extrudePreview.close": "돌출 미리보기 닫기",
   "sketch.extrudePreview.appliedToast": "3D 돌출 생성 완료 ({depth} mm)",
-  "sketch.extrudePreview.appliedHint": "선택한 영역 유지됨 · ⌘Z 실행 취소"
+  "sketch.extrudePreview.appliedHint": "선택한 영역 유지됨 · ⌘Z 실행 취소",
+
+  "sketch.glyph.splitConnect": "분할 연결",
+  "sketch.glyph.horizontal": "수평",
+  "sketch.glyph.vertical": "수직",
+  "sketch.glyph.mid": "중점",
+  "sketch.glyph.center": "중심",
+  "sketch.glyph.onEdge": "선 위",
+  "sketch.glyph.intersection": "교차점",
+  "sketch.glyph.perp": "직각",
+  "sketch.glyph.tangent": "접선",
+  "sketch.topology.snapPausedAlt": "스냅 일시 정지 (Alt)",
+  "sketch.topology.splitBranchStarted": "세그먼트 분할 · 분기점 시작",
+  "sketch.topology.splitBranchConnected": "교차점 분할 및 분기 연결 완료",
+  "sketch.topology.splitBranchHint": "정밀 해석 분할 적용 · ⌘Z 실행 취소",
+  "sketch.topology.vertexBridged": "정점 {count}개 제거 및 양옆 연결",
+  "sketch.topology.vertexBridgedHint": "윤곽이 끊기지 않고 유지됨 · ⌘Z 실행 취소"
 }
