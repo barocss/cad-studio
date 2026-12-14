@@ -428,7 +428,7 @@ export async function readPackAndGoArchive(
       const localById = new Map(local.map(p => [p.id, p]));
       for (const locked of pluginsLock.plugins ?? []) {
         const installed = localById.get(locked.id);
-        if (!installed || (locked.integrity && installed.sha384 && installed.sha384 !== locked.integrity)) {
+        if (!installed || (locked.integrity && installed.sha384 !== locked.integrity)) {
           missingPlugins.push(locked);
         }
       }

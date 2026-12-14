@@ -18,6 +18,7 @@ import * as CadPluginSdk from '@barocss/cad/plugin';
 import {
   defineCadPluginV3,
   PLUGIN_SPI_V3_VERSION,
+  type CadPluginChannel,
   type CadPluginV3,
   type FeatureNodeSpec,
   type PartOperationHandler,
@@ -88,26 +89,34 @@ const ALWAYS_ALLOWED_PLUGIN_SYMBOLS: ReadonlySet<string> = new Set([
   'extractAllowedFetchOrigins',
 ]);
 
-const DFM_SYMBOLS: ReadonlySet<string> = new Set([
+const DFM_READ_SYMBOLS: ReadonlySet<string> = new Set([
   'getDfmRulePack',
   'listDfmRulePacks',
-  'registerDfmRulePack',
-  'unregisterDfmRulePack',
 ]);
 
-const CATALOG_SYMBOLS: ReadonlySet<string> = new Set([
+const CATALOG_READ_SYMBOLS: ReadonlySet<string> = new Set([
   'getPartCatalogProvider',
   'listPartCatalogProviders',
-  'registerPartCatalogProvider',
-  'unregisterPartCatalogProvider',
   'getProfileCatalogProvider',
   'listProfileCatalogProviders',
-  'registerProfileCatalogProvider',
-  'unregisterProfileCatalogProvider',
   'getSheetBendTableProvider',
   'listSheetBendTableProviders',
+]);
+
+/**
+ * Global catalog & DFM registry mutators MUST require write capability (`brep:write`)
+ * so read/evaluate-only plugins (`catalog:read` / `dfm:evaluate`) cannot register or
+ * unregister global providers or rule packs.
+ */
+const CATALOG_DFM_MUTATOR_SYMBOLS: ReadonlySet<string> = new Set([
+  'registerPartCatalogProvider',
+  'unregisterPartCatalogProvider',
+  'registerProfileCatalogProvider',
+  'unregisterProfileCatalogProvider',
   'registerSheetBendTableProvider',
   'unregisterSheetBendTableProvider',
+  'registerDfmRulePack',
+  'unregisterDfmRulePack',
 ]);
 
 const BREP_READ_SYMBOLS: ReadonlySet<string> = new Set([
@@ -138,8 +147,14 @@ export function requiredCapabilityForSdkSymbol(
   symbol: string,
 ): StudioPluginCapability | null {
   if (ALWAYS_ALLOWED_PLUGIN_SYMBOLS.has(symbol)) return null;
-  if (DFM_SYMBOLS.has(symbol) || /dfm/i.test(symbol)) return 'dfm:evaluate';
-  if (CATALOG_SYMBOLS.has(symbol) || /catalog|bendtable/i.test(symbol)) return 'catalog:read';
+  if (
+    CATALOG_DFM_MUTATOR_SYMBOLS.has(symbol) ||
+    /^(?:register|unregister)/i.test(symbol)
+  ) {
+    return 'brep:write';
+  }
+  if (DFM_READ_SYMBOLS.has(symbol) || /dfm/i.test(symbol)) return 'dfm:evaluate';
+  if (CATALOG_READ_SYMBOLS.has(symbol) || /catalog|bendtable/i.test(symbol)) return 'catalog:read';
   if (
     BREP_READ_SYMBOLS.has(symbol) ||
     symbol.startsWith('query') ||
@@ -243,23 +258,74 @@ function wrapObjectMembersWithCapabilities(
   return Object.freeze(out);
 }
 
+export type CapabilityGatedSdkBridge = Readonly<{
+  readonly '@barocss/cad': Readonly<Record<string, unknown>>;
+  readonly '@barocss/cad/plugin': Readonly<Record<string, unknown>>;
+}>;
+
 export interface CapabilityGatedSdkBridgeHandle {
   readonly pluginId: string;
   readonly slotKey: string;
   readonly enforcer: StudioCapabilityEnforcer;
-  readonly bridge: Readonly<{
-    readonly '@barocss/cad': Readonly<Record<string, unknown>>;
-    readonly '@barocss/cad/plugin': Readonly<Record<string, unknown>>;
-  }>;
+  readonly bridge: CapabilityGatedSdkBridge;
   readonly installOnGlobal: () => void;
   readonly dispose: () => void;
 }
 
-let bridgeSeq = 0;
+/**
+ * Non-enumerable Symbol key installed on `globalThis` exposing ONLY a closed-over one-time
+ * token consumer function (never an enumerable bridge table).
+ */
+export const PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY = 'barocss.cad.plugin.bridge.consume.v1' as const;
+export const PLUGIN_BRIDGE_CONSUME_SYMBOL = Symbol.for(PLUGIN_BRIDGE_CONSUME_SYMBOL_KEY);
+
+const oneTimeBridgeTokens = new Map<string, CapabilityGatedSdkBridge>();
+
+function generateOneTimeBridgeToken(): string {
+  const bytes = new Uint8Array(32);
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
+    globalThis.crypto.getRandomValues(bytes);
+  } else {
+    throw new Error('PLUGIN_BRIDGE_CRYPTO_UNAVAILABLE: crypto.getRandomValues is required for plugin bridge tokens.');
+  }
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+/**
+ * Consumes a one-time cryptographic plugin bridge token and immediately deletes it from the
+ * private registry so no sibling or lower-privilege plugin can enumerate or hijack the bridge.
+ */
+export function consumeOneTimePluginBridge(token: string): CapabilityGatedSdkBridge {
+  if (typeof token !== 'string' || token.length < 32) {
+    throw new Error('PLUGIN_BRIDGE_TOKEN_INVALID: Invalid or missing one-time plugin bridge token.');
+  }
+  const bridge = oneTimeBridgeTokens.get(token);
+  if (!bridge) {
+    throw new Error('PLUGIN_BRIDGE_TOKEN_EXPIRED: One-time plugin bridge token was already consumed or disposed.');
+  }
+  oneTimeBridgeTokens.delete(token);
+  return bridge;
+}
+
+function ensureNonEnumerableBridgeConsumer(): void {
+  const g = globalThis as Record<PropertyKey, unknown>;
+  if (typeof g[PLUGIN_BRIDGE_CONSUME_SYMBOL] === 'function') return;
+  Object.defineProperty(globalThis, PLUGIN_BRIDGE_CONSUME_SYMBOL, {
+    value: Object.freeze(consumeOneTimePluginBridge),
+    configurable: false,
+    enumerable: false,
+    writable: false,
+  });
+}
 
 /**
  * Builds a per-plugin frozen SDK bridge (`@barocss/cad` + `@barocss/cad/plugin`) that enforces
  * declared `brep:read`, `brep:write`, `catalog:read`, and `dfm:evaluate` capabilities on every call.
+ * Backed by a cryptographic one-time consume-on-read token stored in a private closure Map.
  */
 export function createCapabilityGatedSdkBridge(
   pluginId: string,
@@ -270,29 +336,22 @@ export function createCapabilityGatedSdkBridge(
   },
 ): CapabilityGatedSdkBridgeHandle {
   const enforcer = createStudioCapabilityEnforcer(pluginId, permissions);
-  const slotKey = `${pluginId}::${++bridgeSeq}`;
+  const slotKey = generateOneTimeBridgeToken();
   const cadSrc = rawModules?.cad ?? (CadSdk as unknown as Readonly<Record<string, unknown>>);
   const pluginSrc = rawModules?.plugin ?? (CadPluginSdk as unknown as Readonly<Record<string, unknown>>);
 
-  const bridge = Object.freeze({
+  const bridge: CapabilityGatedSdkBridge = Object.freeze({
     '@barocss/cad': wrapObjectMembersWithCapabilities(cadSrc, '@barocss/cad', enforcer),
     '@barocss/cad/plugin': wrapObjectMembersWithCapabilities(pluginSrc, '@barocss/cad/plugin', enforcer),
   });
 
   const installOnGlobal = (): void => {
-    const g = globalThis as Record<string, unknown>;
-    if (!g.__BAROCSS_CAD_PLUGIN_BRIDGES__ || typeof g.__BAROCSS_CAD_PLUGIN_BRIDGES__ !== 'object') {
-      g.__BAROCSS_CAD_PLUGIN_BRIDGES__ = Object.create(null);
-    }
-    (g.__BAROCSS_CAD_PLUGIN_BRIDGES__ as Record<string, unknown>)[slotKey] = bridge;
+    ensureNonEnumerableBridgeConsumer();
+    oneTimeBridgeTokens.set(slotKey, bridge);
   };
 
   const dispose = (): void => {
-    const g = globalThis as Record<string, unknown>;
-    const table = g.__BAROCSS_CAD_PLUGIN_BRIDGES__ as Record<string, unknown> | undefined;
-    if (table && slotKey in table) {
-      delete table[slotKey];
-    }
+    oneTimeBridgeTokens.delete(slotKey);
   };
 
   return Object.freeze({
@@ -461,6 +520,17 @@ export function validateMarketplaceProposalPreflight(
  * feature nodes through the unified `FeatureNodeRegistry` / `PartOperationRegistry` pipeline while
  * strictly enforcing `brep:write` at evaluation time.
  */
+function resolveAdaptedPluginChannel(
+  entry: MarketplaceEntryLike,
+  manifestChannel: unknown,
+): CadPluginChannel {
+  if (entry.trust === 'official') return 'stable';
+  if (manifestChannel === 'stable' || manifestChannel === 'lab' || manifestChannel === 'experimental') {
+    return manifestChannel;
+  }
+  return 'experimental';
+}
+
 export function adaptLoadedThirdPartyPluginToV3(options: {
   readonly entry: MarketplaceEntryLike;
   readonly descriptor: unknown;
@@ -488,8 +558,14 @@ export function adaptLoadedThirdPartyPluginToV3(options: {
       ...spec,
       ...(spec.evaluate ? { evaluate: wrapHandler(spec.kind, spec.evaluate) } : {}),
     }));
+    if (requestedKind && !wrappedNodes.some(n => n.kind === requestedKind)) {
+      throw new Error(
+        `PLUGIN_OPERATION_NOT_DECLARED: Plugin "${entry.id}" does not explicitly declare requested operation "${requestedKind}".`,
+      );
+    }
     return defineCadPluginV3({
       ...v3,
+      channel: resolveAdaptedPluginChannel(entry, v3.channel),
       contributes: {
         ...v3.contributes,
         nodes: wrappedNodes,
@@ -510,22 +586,24 @@ export function adaptLoadedThirdPartyPluginToV3(options: {
     evaluate: wrapHandler(op.kind, op.handler),
   }));
 
-  // Ensure requestedKind is also bound if the plugin exported an un-namespaced operation matching the tail
-  if (!nodes.some(n => n.kind === requestedKind) && ops.length === 1) {
-    nodes.push({
-      kind: requestedKind,
-      category: 'solid',
-      isBodyRoot: true,
-      evaluate: wrapHandler(requestedKind, ops[0].handler),
-    });
+  if (requestedKind && !nodes.some(n => n.kind === requestedKind)) {
+    throw new Error(
+      `PLUGIN_OPERATION_NOT_DECLARED: Plugin "${entry.id}" does not explicitly declare requested operation "${requestedKind}".`,
+    );
   }
+
+  const rawManifestChannel =
+    descriptor && typeof descriptor === 'object'
+      ? ((descriptor as { channel?: unknown; manifest?: { channel?: unknown } }).channel ??
+        (descriptor as { manifest?: { channel?: unknown } }).manifest?.channel)
+      : undefined;
 
   return defineCadPluginV3({
     apiVersion: PLUGIN_SPI_V3_VERSION,
     id: entry.id,
     name: entry.name,
     version: entry.version,
-    channel: 'stable',
+    channel: resolveAdaptedPluginChannel(entry, rawManifestChannel),
     description: entry.description,
     author: entry.author,
     contributes: { nodes },
