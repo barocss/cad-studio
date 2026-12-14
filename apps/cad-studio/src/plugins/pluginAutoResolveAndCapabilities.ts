@@ -21,7 +21,10 @@ import {
   type CadPluginChannel,
   type CadPluginV3,
   type FeatureNodeSpec,
+  type KernelOpSpec,
   type PartOperationHandler,
+  type SelectionActionContext,
+  type SelectionActionSpec,
 } from '@barocss/cad/plugin';
 import type {
   PluginNodeResolverRequest,
@@ -897,6 +900,67 @@ function resolveAdaptedPluginChannel(
   return 'experimental';
 }
 
+const CHANNEL_STRICTNESS: Readonly<Record<CadPluginChannel, number>> = {
+  stable: 0,
+  lab: 1,
+  experimental: 2,
+};
+
+function clampSubEntryChannel(
+  rawChannel: unknown,
+  maxAllowedChannel: CadPluginChannel,
+): CadPluginChannel {
+  if (rawChannel !== 'stable' && rawChannel !== 'lab' && rawChannel !== 'experimental') {
+    return maxAllowedChannel;
+  }
+  return CHANNEL_STRICTNESS[rawChannel] >= CHANNEL_STRICTNESS[maxAllowedChannel]
+    ? rawChannel
+    : maxAllowedChannel;
+}
+
+/**
+ * Caps the per-entry `channel` across all `CadPluginV3Contributions` slots
+ * (`nodes`, `actions`, `views`, `kernelOps`) so non-official V3 plugins cannot declare
+ * `channel: 'stable'` on sub-entries to bypass their top-level channel ceiling (`#307`).
+ */
+export function capContributionChannels(
+  contributes: CadPluginV3['contributes'],
+  maxAllowedChannel: CadPluginChannel,
+): CadPluginV3['contributes'] {
+  if (maxAllowedChannel === 'stable') return contributes;
+
+  const clampEntry = <T extends { readonly channel?: CadPluginChannel }>(entry: T): T => {
+    if (entry.channel === undefined) return entry;
+    const clamped = clampSubEntryChannel(entry.channel, maxAllowedChannel);
+    return clamped === entry.channel ? entry : { ...entry, channel: clamped };
+  };
+
+  return {
+    ...contributes,
+    ...(contributes.nodes
+      ? {
+          nodes: contributes.nodes.map(node => {
+            const withChannel = node as FeatureNodeSpec & { readonly channel?: CadPluginChannel };
+            if (withChannel.channel === undefined) return node;
+            const clamped = clampSubEntryChannel(withChannel.channel, maxAllowedChannel);
+            return clamped === withChannel.channel
+              ? node
+              : ({ ...withChannel, channel: clamped } as FeatureNodeSpec);
+          }),
+        }
+      : {}),
+    ...(contributes.actions
+      ? { actions: contributes.actions.map(clampEntry) }
+      : {}),
+    ...(contributes.views
+      ? { views: contributes.views.map(clampEntry) }
+      : {}),
+    ...(contributes.kernelOps
+      ? { kernelOps: contributes.kernelOps.map(clampEntry) }
+      : {}),
+  };
+}
+
 export function adaptLoadedThirdPartyPluginToV3(options: {
   readonly entry: MarketplaceEntryLike;
   readonly descriptor: unknown;
@@ -928,20 +992,66 @@ export function adaptLoadedThirdPartyPluginToV3(options: {
     const wrappedNodes: FeatureNodeSpec[] = (v3.contributes.nodes ?? []).map(spec => ({
       ...spec,
       ...(spec.evaluate ? { evaluate: wrapHandler(spec.kind, spec.evaluate) } : {}),
+      ...(typeof spec.inverseSolve === 'function'
+        ? {
+            inverseSolve: (context: Readonly<Record<string, unknown>>) => {
+              enforcer.assert(
+                'brep:write',
+                `node.inverseSolve(${spec.kind})`,
+                'Running third-party plugin inverseSolve requires brep:write',
+              );
+              return spec.inverseSolve!(context);
+            },
+          }
+        : {}),
     }));
     if (requestedKind && !wrappedNodes.some(n => n.kind === requestedKind)) {
       throw new Error(
         `PLUGIN_OPERATION_NOT_DECLARED: Plugin "${entry.id}" does not explicitly declare requested operation "${requestedKind}".`,
       );
     }
+    const wrappedActions: SelectionActionSpec[] | undefined = v3.contributes.actions?.map(action => ({
+      ...action,
+      ...(typeof action.execute === 'function'
+        ? {
+            execute: (ctx: SelectionActionContext) => {
+              enforcer.assert(
+                'brep:write',
+                `action.execute(${action.id})`,
+                'Executing third-party plugin action requires brep:write',
+              );
+              return action.execute!(ctx);
+            },
+          }
+        : {}),
+    }));
+    const wrappedKernelOps: KernelOpSpec[] | undefined = v3.contributes.kernelOps?.map(op => ({
+      ...op,
+      ...(entry.trust !== 'official' ? { corpusCertified: false } : {}),
+      execute: (input: unknown) => {
+        enforcer.assert(
+          'brep:write',
+          `kernelOp.execute(${op.id})`,
+          'Executing third-party plugin kernelOp requires brep:write',
+        );
+        return op.execute(input);
+      },
+    }));
+    const resolvedChannel = resolveAdaptedPluginChannel(entry, v3.channel);
+    const cappedContributes = capContributionChannels(
+      {
+        ...v3.contributes,
+        nodes: wrappedNodes,
+        ...(wrappedActions ? { actions: wrappedActions } : {}),
+        ...(wrappedKernelOps ? { kernelOps: wrappedKernelOps } : {}),
+      },
+      resolvedChannel,
+    );
     return defineCadPluginV3({
       ...v3,
       id: entry.id,
-      channel: resolveAdaptedPluginChannel(entry, v3.channel),
-      contributes: {
-        ...v3.contributes,
-        nodes: wrappedNodes,
-      },
+      channel: resolvedChannel,
+      contributes: cappedContributes,
     });
   }
 
