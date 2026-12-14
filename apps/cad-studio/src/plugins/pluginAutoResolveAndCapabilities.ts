@@ -525,7 +525,9 @@ function resolveAdaptedPluginChannel(
   manifestChannel: unknown,
 ): CadPluginChannel {
   if (entry.trust === 'official') return 'stable';
-  if (manifestChannel === 'stable' || manifestChannel === 'lab' || manifestChannel === 'experimental') {
+  // Non-official plugins (community, local-dev, or unspecified trust) may NEVER self-promote
+  // to `stable`: cap at `lab` only if explicitly declared `lab`, otherwise default to `experimental`.
+  if (manifestChannel === 'lab' || manifestChannel === 'experimental') {
     return manifestChannel;
   }
   return 'experimental';
