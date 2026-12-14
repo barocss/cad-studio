@@ -33,7 +33,6 @@ import {
   SOLID_KNURL_ID,
   SOLID_TRANSFORM_SPLIT,
   resolveCommandsById,
-  ribbonShortLabel,
   visibleDesignDomains,
   type DesignRibbonDomainId,
   type DomainRibbonItem,
@@ -54,8 +53,9 @@ import type { SketchState, SketchTool } from '../viewport/Viewport';
 import { Icon, Kbd } from './atoms';
 import { commandIconName } from './commandIcons';
 import { CommandButtons, ToolButton, commandStates } from './ToolButton';
-import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
+import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 
 const DOMAIN_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nKey>>> = Object.freeze({
   solid: 'ribbon.solid',
@@ -65,45 +65,19 @@ const DOMAIN_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nK
   mesh: 'ribbon.mesh',
   parts: 'ribbon.parts',
   frames: 'ribbon.frames',
-  inspect: 'ribbon.inspect',
+  subd: 'ribbon.subd',
 });
 
-const CMD_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
-  sketch: 'cmd.sketch',
-  extrude: 'cmd.extrude',
-  revolve: 'cmd.revolve',
-  'sweep-curve': 'cmd.sweep',
-  sweep: 'cmd.sweep',
-  loft: 'cmd.loft',
-  fillet: 'cmd.fillet',
-  chamfer: 'cmd.chamfer',
-  shell: 'cmd.shell',
-  hole: 'cmd.hole',
-  pipe: 'cmd.pipe',
-  split: 'cmd.split',
-  'offset-face': 'cmd.face',
-  'face-thread': 'cmd.thread',
-  'face-dome': 'cmd.dome',
-  'face-knurl': 'cmd.knurl',
-  move: 'cmd.move',
-  mirror: 'cmd.mirror',
-  pattern: 'cmd.pattern',
-  draft: 'cmd.draft',
-  boolean: 'cmd.boolean',
-  combine: 'cmd.boolean',
-  offset: 'cmd.offset',
-  rib: 'cmd.rib',
-  section: 'cmd.section',
-  measure: 'cmd.measure',
-  mate: 'cmd.mate',
-  explode: 'cmd.explode',
-  interference: 'cmd.interference',
+const DOMAIN_DESC_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nKey>>> = Object.freeze({
+  solid: 'ribbon.domainDesc.solid',
+  surface: 'ribbon.domainDesc.surface',
+  sheet: 'ribbon.domainDesc.sheet',
+  plastic: 'ribbon.domainDesc.plastic',
+  mesh: 'ribbon.domainDesc.mesh',
+  parts: 'ribbon.domainDesc.parts',
+  frames: 'ribbon.domainDesc.frames',
+  subd: 'ribbon.domainDesc.subd',
 });
-
-function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {
-  const key = CMD_I18N_KEY[c.id];
-  return key ? t(key) : ribbonShortLabel(c);
-}
 
 const SKETCH_LAUNCH_FEATURE_IDS = ['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve'] as const;
 const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
@@ -375,8 +349,8 @@ function SplitToolButton({
           className="ribbon-split-caret"
           aria-expanded={isOpen}
           aria-label={`${spec.label} options`}
-          data-tip={`${spec.label} options`}
-          data-tip-desc={items.map(i => i.label).join(' · ')}
+          data-tip={t('ribbon.splitOptionsTip', { label: localizedRibbonLabel(primary, t) })}
+          data-tip-desc={items.map(i => localizedCommandTooltipLabel(i, t)).join(' · ')}
           onClick={() => onToggleMenu(spec.id)}
         >
           <Icon name="expand_more" small />
@@ -916,7 +890,9 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
         {domains.map(tab => {
           const selected = tab.id === effectiveDomain;
           const domainKey = DOMAIN_I18N_KEY[tab.id];
+          const domainDescKey = DOMAIN_DESC_I18N_KEY[tab.id];
           const domainLabel = domainKey ? t(domainKey) : tab.label;
+          const domainDesc = domainDescKey ? t(domainDescKey) : tab.hint;
           return (
             <button
               key={tab.id}
@@ -926,7 +902,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
               data-domain-tab={tab.id}
               className={'ribbon-domain-tab' + (selected ? ' active' : '')}
               data-tip={domainLabel}
-              data-tip-desc={tab.hint}
+              data-tip-desc={domainDesc}
               onClick={() => {
                 setActiveDomain(tab.id);
                 setOpenMenu(null);

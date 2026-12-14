@@ -71,8 +71,8 @@ export function TemplatePicker({
       aria-label="New from a template"
       aria-haspopup="menu"
       aria-expanded={templatesOpen}
-      data-tip="Templates"
-      data-tip-desc="Browse visual gallery of parametric parts, engineering assemblies, robots, and saved templates"
+      data-tip={t('topbar.templatesTip')}
+      data-tip-desc={t('topbar.templatesDesc')}
       onPointerDown={() => { originFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null; }}
       onClick={event => {
         focusOnOpen.current = event.detail === 0;

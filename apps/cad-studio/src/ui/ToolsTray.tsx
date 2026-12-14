@@ -3,6 +3,7 @@ import { cloneElement, isValidElement, useLayoutEffect, useRef, useState, type R
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { ExportMenu } from './ExportMenu';
 import { TemplatePicker } from './TemplatePicker';
 import { computeVariableWidthFit } from './toolsTrayFit';
@@ -91,14 +92,15 @@ export function ToolsTray({ items }: { items: readonly ReactNode[] }) {
     (sameTool ?? trigger.current ?? buttons.at(-1))?.focus({ preventScroll: true });
   }, [fit]);
 
+  const t = useStudioT();
   const rest = tools.slice(fit);
   return <div className="tools-tray" role="toolbar" aria-label="Tools bar" ref={ref}>
     {tools.slice(0, fit)}
     {rest.length > 0 && <span className="tools-more-anchor">
       <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
-          <ToolIconButton ref={trigger} state={open ? 'on' : 'idle'} aria-label="More tools" data-tip="More tools"
-            data-tip-desc={`${rest.length} more`} onKeyDown={event => {
+          <ToolIconButton ref={trigger} state={open ? 'on' : 'idle'} aria-label="More tools" data-tip={t('topbar.moreTools')}
+            data-tip-desc={t('topbar.moreToolsDesc', { count: rest.length })} onKeyDown={event => {
               if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') event.stopPropagation();
             }}>
             <Icon name="more_vert" />

@@ -1600,23 +1600,23 @@ export function SmartDirectBanner({
               {t('smartDirect.banner.chamfer')}
             </Button>
           </span>
-          <span className="text-[var(--muted)]">
+          <span className="min-w-0 truncate text-[var(--muted)]">
             {hasEdgeSlide ? t('smartDirect.banner.dragGreenArrowWithSlide') : t('smartDirect.banner.dragGreenArrow')}
           </span>
         </>
       ) : primary.kind === 'cylinder-resize' ? (
         <>
-          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.resizeDiameter')}</span>
-          <span className="text-[var(--muted)]">{primary.hint}</span>
+          <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.resizeDiameter')}</span>
+          <span className="min-w-0 truncate text-[var(--muted)]">{primary.hint}</span>
         </>
       ) : primary.kind === 'fillet-radius' || primary.kind === 'revolve-angle' || primary.kind === 'sweep-resize' ? (
         <>
-          <span className="font-semibold text-[var(--fg)]">{primary.label}</span>
-          <span className="text-[var(--muted)]">{primary.hint}</span>
+          <span className="shrink-0 font-semibold text-[var(--fg)]">{primary.label}</span>
+          <span className="min-w-0 truncate text-[var(--muted)]">{primary.hint}</span>
         </>
       ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
         <>
-          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.smartFace')}</span>
+          <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.smartFace')}</span>
           <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-soft)] p-0.5" role="group" aria-label="Face drag mode">
             <Button
               type="button"
@@ -1641,7 +1641,7 @@ export function SmartDirectBanner({
               {t('smartDirect.banner.offset')}
             </Button>
           </span>
-          <span className="text-[var(--muted)]">
+          <span className="min-w-0 truncate text-[var(--muted)]">
             {smartFaceMode === 'extrude'
               ? t('smartDirect.banner.faceExtrudeHint')
               : t('smartDirect.banner.faceOffsetHint')}
@@ -1649,13 +1649,13 @@ export function SmartDirectBanner({
         </>
       ) : primary.kind === 'face-extrude' ? (
         <>
-          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.extrudeCutTitle')}</span>
-          <span className="text-[var(--muted)]">{t('smartDirect.banner.extrudeCutHint')}</span>
+          <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.extrudeCutTitle')}</span>
+          <span className="min-w-0 truncate text-[var(--muted)]">{t('smartDirect.banner.extrudeCutHint')}</span>
         </>
       ) : (
         <>
-          <span className="font-semibold text-[var(--fg)]">{t('smartDirect.banner.offsetFaceTitle')}</span>
-          <span className="text-[var(--muted)]">{t('smartDirect.banner.offsetFaceHint')}</span>
+          <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.offsetFaceTitle')}</span>
+          <span className="min-w-0 truncate text-[var(--muted)]">{t('smartDirect.banner.offsetFaceHint')}</span>
         </>
       )}
     </div>

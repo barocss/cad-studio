@@ -2,12 +2,14 @@ import { memo } from 'react';
 import type { Command, Ctx } from '@barocss/cad-model/app/commands';
 import { ShapesStrip } from './ShapesStrip';
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { classifyCommandPrereq, summarizeCommandHint } from '../app/commandPrereq';
+import { classifyCommandPrereq } from '../app/commandPrereq';
 import { getModelCommandShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { studioCommandAvailability } from '../app/starterCatalogs';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon, Kbd } from './atoms';
 import { commandIconName } from './commandIcons';
+import { localizedCommandTooltipDesc, localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 
 /**
  * A command's button on the rail or the shapes strip (R1c: memoised — the App's render went through every button and its
@@ -27,17 +29,19 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
   onDragStart(c: Command, e: React.DragEvent): void;
   onDragEnd(c: Command, e: React.DragEvent): void;
 }) {
+  const t = useStudioT();
   const activeKeymap = useActiveKeymap();
   const shortcutLabel = getModelCommandShortcutLabel(c.id, c.shortcut, activeKeymap);
   const showText = showLabel || stacked;
   const prereq = !ok && reason ? classifyCommandPrereq(reason) : null;
-  const desc = helpText ?? summarizeCommandHint(c.hint);
+  const tipLabel = localizedCommandTooltipLabel(c, t);
+  const desc = localizedCommandTooltipDesc(c, t, helpText);
   const cta = prereq
     ? prereq.action === 'library'
-      ? 'Click to open Library'
+      ? t('prereq.cta.library')
       : prereq.action === 'sketch'
-        ? 'Click to pick target or start Sketch'
-        : 'Click, then pick in viewport to auto-start'
+        ? t('prereq.cta.sketch')
+        : t('prereq.cta.pick')
     : '';
   const cls = stacked
     ? `model-command ribbon-tile${unlocked ? ' ribbon-tile-unlocked' : ''}`
@@ -45,13 +49,13 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
       ? 'model-command justify-start px-1.5'
       : undefined;
   return <ToolIconButton className={cls} state={on ? 'on' : ok ? 'idle' : 'off'} aria-label={c.label}
-    data-tip={c.label} data-tip-key={shortcutLabel ?? ''} data-tip-off={prereq ? prereq.reason : reason} data-tip-desc={desc}
+    data-tip={tipLabel} data-tip-key={shortcutLabel ?? ''} data-tip-off={prereq ? prereq.reason : reason} data-tip-desc={desc}
     data-tip-prereq={prereq ? prereq.pill : undefined} data-tip-ready={ok ? '1' : undefined} data-tip-cta={cta || undefined}
     data-tip-focus={focusHelp || undefined}
     aria-disabled={focusHelp ? !ok : undefined} onClick={event => { if (!focusHelp || ok) onStart(c, event); }} onPointerDown={onPointerDown}
     {...(c.place && ok ? { draggable: true, onDragStart: (e: React.DragEvent) => onDragStart(c, e), onDragEnd: (e: React.DragEvent) => onDragEnd(c, e) } : {})}>
     <Icon name={commandIconName(c.id, c.icon)} />
-    {showText && <span className="tool-btn-label">{displayLabel ?? c.label}</span>}
+    {showText && <span className="tool-btn-label">{displayLabel ?? (stacked ? localizedRibbonLabel(c, t) : tipLabel)}</span>}
     {stacked && prereq && <span className="ribbon-prereq-badge" aria-hidden="true">{prereq.badge}</span>}
     {showShortcut && shortcutLabel && <Kbd>{shortcutLabel}</Kbd>}
   </ToolIconButton>;
