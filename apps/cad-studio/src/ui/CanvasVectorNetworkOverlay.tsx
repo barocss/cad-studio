@@ -1369,10 +1369,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               onNotify?.(
                 delRes.bridged
                   ? t('sketch.topology.vertexBridged', { count: delRes.deletedCount })
-                  : `Deleted ${delRes.deletedCount} vertex${delRes.deletedCount === 1 ? '' : 'es'}`,
+                  : t('sketch.topology.vertexDeleted', { count: delRes.deletedCount }),
                 delRes.bridged
                   ? t('sketch.topology.vertexBridgedHint')
-                  : 'Remaining path preserved · ⌘Z to undo',
+                  : t('sketch.topology.remainingPathPreservedHint'),
               );
             }
             return;
@@ -1405,12 +1405,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               });
               if (curNet.segments.length === 0) setPathEditTarget(null);
               onNotify?.(
-                action.shiftKey ? 'Raw cut segment' : `Deleted ${deletedCount} edge${deletedCount === 1 ? '' : 's'}`,
+                action.shiftKey ? t('sketch.topology.rawCutSegment') : t('sketch.topology.edgeDeleted', { count: deletedCount }),
                 lastRetained > 0
-                  ? `Merged active region preserved (${lastRetained})`
+                  ? t('sketch.topology.mergedRegionPreserved', { count: lastRetained })
                   : lastHealed > 0
-                    ? `Merged ${lastHealed} seam vertex`
-                    : 'Remaining path preserved · ⌘Z to undo',
+                    ? t('sketch.topology.mergedSeamVertex', { count: lastHealed })
+                    : t('sketch.topology.remainingPathPreservedHint'),
               );
             }
             return;
@@ -2897,7 +2897,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             <span className="font-mono text-[12px]">mm</span>
           </label>
           <span className="mx-0.5 h-4 w-px shrink-0 bg-border/80" aria-hidden="true" />
-          <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label="Operation">
+          <div className="flex shrink-0 items-center gap-0.5" role="group" aria-label={t('sketch.extrudePreview.operationGroup')}>
             {(['new', 'join', 'cut'] as readonly InSketchExtrudeOp[]).map(op => {
               const isSelected = extrudePreview.op === op;
               const labelKey = op === 'new' ? 'sketch.extrudePreview.opNew' : op === 'join' ? 'sketch.extrudePreview.opJoin' : 'sketch.extrudePreview.opCut';

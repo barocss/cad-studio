@@ -451,6 +451,12 @@ export function toggleSketchRegionBossHole(
   };
 }
 
+export type InSketchExtrudeErrorKey =
+  | 'sketch.extrudePreview.errorInvalidDepth'
+  | 'sketch.extrudePreview.errorNoClosedRegion'
+  | 'sketch.extrudePreview.errorResolveProfile'
+  | 'sketch.extrudePreview.errorCommandUnavailable';
+
 /**
  * Builds an atomic `StudioDoc` containing the finished sketch (preserving `selectedRegionIds`
  * via `withIds(rawShapes)` + `reconcileSelectedRegionIds`) AND the live 3D Extrude feature
@@ -467,15 +473,23 @@ export function buildInSketchExtrudeDoc(
     readonly symmetric: boolean;
   },
 ): { readonly ok: true; readonly doc: StudioDoc; readonly sketchIndex: number }
- | { readonly ok: false; readonly error: string } {
+ | { readonly ok: false; readonly error: string; readonly errorKey?: InSketchExtrudeErrorKey } {
   const depth = Math.abs(params.depthMm);
   if (!Number.isFinite(depth) || depth < 0.1) {
-    return { ok: false, error: 'Enter a positive depth (>= 0.1 mm).' };
+    return {
+      ok: false,
+      error: 'Enter a positive depth (>= 0.1 mm).',
+      errorKey: 'sketch.extrudePreview.errorInvalidDepth',
+    };
   }
   const rawShapes = getSketchShapes(sketch);
   const shadeEval = classifySketchRegionsForShade(sketch, null);
   if (shadeEval.regions.length === 0) {
-    return { ok: false, error: 'Close at least one sketch profile region first.' };
+    return {
+      ok: false,
+      error: 'Close at least one sketch profile region first.',
+      errorKey: 'sketch.extrudePreview.errorNoClosedRegion',
+    };
   }
   const shapes = withIds(rawShapes);
   const liveRegionIdSet = new Set(shadeEval.regions.map(r => r.id));
@@ -488,7 +502,11 @@ export function buildInSketchExtrudeDoc(
     selectedRegionIds: reconciledRegionIds,
   });
   if (!smart.ok) {
-    return { ok: false, error: smart.error ?? 'Could not resolve closed profile from sketch.' };
+    return {
+      ok: false,
+      error: smart.error ?? 'Could not resolve closed profile from sketch.',
+      ...(smart.error ? {} : { errorKey: 'sketch.extrudePreview.errorResolveProfile' as const }),
+    };
   }
 
   const plane = sketch.plane;
@@ -516,7 +534,11 @@ export function buildInSketchExtrudeDoc(
 
   const extrudeCmd = commands.find(c => c.id === 'extrude');
   if (!extrudeCmd?.build) {
-    return { ok: false, error: 'Extrude command unavailable.' };
+    return {
+      ok: false,
+      error: 'Extrude command unavailable.',
+      errorKey: 'sketch.extrudePreview.errorCommandUnavailable',
+    };
   }
 
   const defaults = extrudeCmd.defaults?.(sketchCtx) ?? {};

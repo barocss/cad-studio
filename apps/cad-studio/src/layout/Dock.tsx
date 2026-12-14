@@ -40,6 +40,8 @@ export function Dock({
   const t = useStudioT();
   const [resizing, setResizing] = useState(false);
 
+  const clampToAllowed = (raw: number) => Math.max(minWidth, Math.min(maxWidth, Math.round(raw)));
+
   const handleResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!onWidth || e.button !== 0) return;
     e.preventDefault();
@@ -49,7 +51,7 @@ export function Dock({
     setResizing(true);
     try { handle.setPointerCapture(e.pointerId); } catch { /* synthetic tests */ }
     const onMove = (m: PointerEvent) => {
-      onWidth(w0 - (m.clientX - x0));
+      onWidth(clampToAllowed(w0 - (m.clientX - x0)));
     };
     const cleanup = () => {
       setResizing(false);
@@ -69,10 +71,10 @@ export function Dock({
     const step = e.shiftKey ? 48 : 16;
     if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      onWidth(width + step);
+      onWidth(clampToAllowed(width + step));
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
-      onWidth(width - step);
+      onWidth(clampToAllowed(width - step));
     } else if (e.key === 'Home' && onResetWidth) {
       e.preventDefault();
       onResetWidth();

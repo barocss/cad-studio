@@ -27,6 +27,7 @@ export interface LeftNavigationPanelProps {
   tab: LeftPanelTab;
   hidden?: boolean;
   width?: number;
+  maxWidth?: number;
   onWidth?(width: number): void;
   onResetWidth?(): void;
   badges?: Partial<Record<LeftPanelTab, number | string | null>>;
@@ -49,6 +50,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   tab,
   hidden = false,
   width = LEFT_PANEL_WIDTH,
+  maxWidth = LEFT_PANEL_MAX,
   onWidth,
   onResetWidth,
   badges,
@@ -91,6 +93,8 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
     );
   }
 
+  const clampToAllowed = (raw: number) => Math.max(LEFT_PANEL_MIN, Math.min(maxWidth, Math.round(raw)));
+
   const handleResizePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!onWidth || e.button !== 0) return;
     e.preventDefault();
@@ -100,7 +104,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
     setResizing(true);
     try { handle.setPointerCapture(e.pointerId); } catch { /* synthetic tests */ }
     const onMove = (m: PointerEvent) => {
-      onWidth(w0 + (m.clientX - x0));
+      onWidth(clampToAllowed(w0 + (m.clientX - x0)));
     };
     const cleanup = () => {
       setResizing(false);
@@ -120,10 +124,10 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
     const step = e.shiftKey ? 48 : 16;
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      onWidth(width + step);
+      onWidth(clampToAllowed(width + step));
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      onWidth(width - step);
+      onWidth(clampToAllowed(width - step));
     } else if (e.key === 'Home' && onResetWidth) {
       e.preventDefault();
       onResetWidth();
@@ -192,7 +196,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
             aria-label={t('layout.resizeLeftPanel')}
             aria-valuenow={Math.round(width)}
             aria-valuemin={LEFT_PANEL_MIN}
-            aria-valuemax={LEFT_PANEL_MAX}
+            aria-valuemax={maxWidth}
             title={t('layout.resizeLeftPanelTip')}
             tabIndex={0}
             data-left-nav-resize="true"
