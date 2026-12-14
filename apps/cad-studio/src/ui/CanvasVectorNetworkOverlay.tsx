@@ -130,7 +130,11 @@ import type {
 } from '../sketch/sketchDiagnostics';
 import {
   classifySketchRegionsForShade,
+  formatExtrudeDepthMm,
   formatRegionHoverLabel,
+  normalizeExtrudeDepthDraft,
+  parseLiveExtrudeDepthDraft,
+  SKETCH_REGION_SHADE_DEFAULTS,
   toggleSketchRegionBossHole,
   type InSketchExtrudeOp,
   type InSketchExtrudePreviewState,
@@ -1519,6 +1523,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     [activeMode, diagnostics, hoverWorld, regionShadeEnabled, sketch],
   );
 
+  const [extrudeDepthDraft, setExtrudeDepthDraft] = useState<string>(() =>
+    formatExtrudeDepthMm(extrudePreview?.depthMm ?? SKETCH_REGION_SHADE_DEFAULTS.extrudeDepthMm),
+  );
+  const extrudeDepthFocusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!extrudePreview?.open) {
+      extrudeDepthFocusedRef.current = false;
+      return;
+    }
+    if (extrudeDepthFocusedRef.current) return;
+    setExtrudeDepthDraft(formatExtrudeDepthMm(extrudePreview.depthMm));
+  }, [extrudePreview?.open, extrudePreview?.depthMm]);
+
   const handleToggleRegionBossHole = useCallback((regionId: string) => {
     const toggled = toggleSketchRegionBossHole(latestSketchRef.current, regionId, diagnostics);
     if (!toggled) return;
@@ -2824,21 +2842,52 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           <label className="flex shrink-0 items-center gap-1 text-[12px] text-muted-foreground">
             <span>{t('sketch.extrudePreview.depth')}</span>
             <Input
-              type="number"
-              min="0.1"
-              step="1"
-              value={String(extrudePreview.depthMm)}
+              type="text"
+              inputMode="decimal"
+              value={extrudeDepthDraft}
+              onFocus={() => {
+                extrudeDepthFocusedRef.current = true;
+              }}
               onChange={e => {
-                const v = Number.parseFloat(e.target.value);
-                if (Number.isFinite(v) && v >= 0.1) onChangeExtrudePreview?.({ depthMm: v });
+                const raw = e.target.value;
+                setExtrudeDepthDraft(raw);
+                const live = parseLiveExtrudeDepthDraft(raw);
+                if (live !== null) onChangeExtrudePreview?.({ depthMm: live });
+              }}
+              onBlur={() => {
+                extrudeDepthFocusedRef.current = false;
+                const normalized = normalizeExtrudeDepthDraft(extrudeDepthDraft, extrudePreview.depthMm);
+                setExtrudeDepthDraft(normalized.formatted);
+                if (normalized.depthMm !== extrudePreview.depthMm) {
+                  onChangeExtrudePreview?.({ depthMm: normalized.depthMm });
+                }
               }}
               onKeyDown={e => {
+                e.stopPropagation();
                 if (e.key === 'Enter') {
                   e.preventDefault();
+                  const normalized = normalizeExtrudeDepthDraft(extrudeDepthDraft, extrudePreview.depthMm);
+                  setExtrudeDepthDraft(normalized.formatted);
+                  if (normalized.depthMm !== extrudePreview.depthMm) {
+                    onChangeExtrudePreview?.({ depthMm: normalized.depthMm });
+                    return;
+                  }
+                  extrudeDepthFocusedRef.current = false;
                   onApplyExtrudePreview?.();
                 } else if (e.key === 'Escape') {
                   e.preventDefault();
+                  extrudeDepthFocusedRef.current = false;
                   onCloseExtrudePreview?.();
+                } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const step = e.shiftKey ? 0.1 : 1;
+                  const base = parseLiveExtrudeDepthDraft(extrudeDepthDraft) ?? extrudePreview.depthMm;
+                  const nextDepth = Math.max(
+                    SKETCH_REGION_SHADE_DEFAULTS.minExtrudeDepthMm,
+                    Math.round((base + (e.key === 'ArrowUp' ? step : -step)) * 1000) / 1000,
+                  );
+                  setExtrudeDepthDraft(formatExtrudeDepthMm(nextDepth));
+                  onChangeExtrudePreview?.({ depthMm: nextDepth });
                 }
               }}
               className="h-[26px] w-14 px-1.5 text-center font-mono text-[12.5px]"

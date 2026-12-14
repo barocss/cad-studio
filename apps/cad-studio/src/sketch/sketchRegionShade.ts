@@ -26,10 +26,60 @@ export const SKETCH_REGION_SHADE_STORAGE_KEY = 'studio.sketch.regionShade.v1';
 export const SKETCH_REGION_SHADE_DEFAULTS = Object.freeze({
   enabled: true,
   extrudeDepthMm: 12,
+  minExtrudeDepthMm: 0.1,
   extrudeOp: 'new' as InSketchExtrudeOp,
   extrudeSymmetric: false,
   degenerateAreaEpsMm2: 1e-3,
 });
+
+const EXTRUDE_DEPTH_NUMBER_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
+
+/** Formats a Quick Extrude depth in mm cleanly without floating-point noise (e.g. 0.5, 12). */
+export function formatExtrudeDepthMm(depthMm: number): string {
+  const safe = Number.isFinite(depthMm) ? depthMm : SKETCH_REGION_SHADE_DEFAULTS.extrudeDepthMm;
+  const rounded = Math.round(safe * 1000) / 1000;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+/**
+ * Parses an intermediate Quick Extrude depth draft string (allowing "", "0", "0.", ".5", "0.5").
+ * Returns a finite depth >= 0.1 mm when ready for live 3D preview updates, or `null` while the
+ * user is mid-typing an empty / partial / sub-minimum draft (#239).
+ */
+export function parseLiveExtrudeDepthDraft(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed || !EXTRUDE_DEPTH_NUMBER_RE.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed < SKETCH_REGION_SHADE_DEFAULTS.minExtrudeDepthMm) return null;
+  return Math.round(parsed * 1000) / 1000;
+}
+
+/**
+ * Normalizes a Quick Extrude depth draft on blur or Enter (#239):
+ * - Valid finite value >= 0.1 mm -> commits & formats cleanly (e.g. "0.5").
+ * - Positive finite value < 0.1 mm -> clamps up to 0.1 mm.
+ * - Empty, non-numeric, or <= 0 -> restores the last committed fallback depth.
+ */
+export function normalizeExtrudeDepthDraft(
+  raw: string,
+  fallbackDepthMm: number,
+): { readonly depthMm: number; readonly formatted: string } {
+  const minDepth = SKETCH_REGION_SHADE_DEFAULTS.minExtrudeDepthMm;
+  const safeFallback =
+    Number.isFinite(fallbackDepthMm) && fallbackDepthMm >= minDepth
+      ? Math.round(fallbackDepthMm * 1000) / 1000
+      : SKETCH_REGION_SHADE_DEFAULTS.extrudeDepthMm;
+  const trimmed = raw.trim();
+  if (!trimmed || !EXTRUDE_DEPTH_NUMBER_RE.test(trimmed)) {
+    return { depthMm: safeFallback, formatted: formatExtrudeDepthMm(safeFallback) };
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return { depthMm: safeFallback, formatted: formatExtrudeDepthMm(safeFallback) };
+  }
+  const clamped = Math.max(minDepth, Math.round(parsed * 1000) / 1000);
+  return { depthMm: clamped, formatted: formatExtrudeDepthMm(clamped) };
+}
 
 export type InSketchExtrudeOp = 'new' | 'join' | 'cut';
 
