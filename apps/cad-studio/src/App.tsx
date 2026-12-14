@@ -1247,6 +1247,10 @@ function StudioShell() {
     : dockTab === 'labs' && (workspace !== 'Design' || !c.showDeveloperLabs)
       ? 'inspect'
       : dockTab;
+  const effectiveDockWidth =
+    activeDockTab === 'labs' && layout.windowWidth >= 1024
+      ? Math.min(460, Math.max(layout.dockWidth, layout.windowWidth - 620))
+      : layout.dockWidth;
   const displayActiveCount =
     (previewMode !== 'none' ? 1 : 0) +
     (pmiEnabled ? 1 : 0) +
@@ -1546,7 +1550,7 @@ function StudioShell() {
 
       {!dockHidden && (
       <Dock
-        width={layout.dockWidth}
+        width={effectiveDockWidth}
         docked={dockDocked}
         collapsed={layout.dockCollapsed}
         sheet={layout.dockSheet}

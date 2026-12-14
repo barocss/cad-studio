@@ -1,0 +1,160 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { findMissingI18nKeys, t as translate } from '../src/i18n/studioI18n';
+import {
+  countVerificationLabsByCategory,
+  countVerificationLabsByScope,
+  filterVerificationLabs,
+  getVerificationLabIndexInCategory,
+  LABS_WORKBENCH_MODE_STORAGE_KEY,
+  loadLabsWorkbenchMode,
+  saveLabsWorkbenchMode,
+  stepVerificationLabInCategory,
+  VERIFICATION_LAB_CATEGORIES,
+  VERIFICATION_LAB_ENTRIES,
+  VERIFICATION_LAB_SCOPES,
+  type VerificationLabScope,
+} from '../src/ui/verificationLabsSearchModel';
+
+const STUDIO_ROOT = path.resolve(import.meta.dirname, '..');
+const VALID_SCOPES = new Set<VerificationLabScope>(['live-model', 'solver', 'fixture']);
+
+describe('#129 Labs Workbench Redesign: Scope Classification, EN/KO Summaries & Shell Hygiene', () => {
+  it('classifies all 59 labs into valid scopes with 100% EN/KO 1-line summary coverage and parity', () => {
+    assert.equal(VERIFICATION_LAB_ENTRIES.length, 59);
+    const parity = findMissingI18nKeys('en', 'ko');
+    assert.equal(parity.ok, true, `EN/KO parity failed: ${JSON.stringify(parity)}`);
+
+    const seenIds = new Set<string>();
+    for (const entry of VERIFICATION_LAB_ENTRIES) {
+      assert.ok(!seenIds.has(entry.id), `Duplicate lab id: ${entry.id}`);
+      seenIds.add(entry.id);
+      assert.ok(VALID_SCOPES.has(entry.scope), `Invalid scope on ${entry.id}: ${entry.scope}`);
+      assert.equal(entry.summaryKey, `labsWorkbench.summary.${entry.id}`);
+
+      const enSummary = translate('en', entry.summaryKey);
+      const koSummary = translate('ko', entry.summaryKey);
+      assert.notEqual(enSummary, entry.summaryKey, `Missing EN summary for ${entry.id}`);
+      assert.notEqual(koSummary, entry.summaryKey, `Missing KO summary for ${entry.id}`);
+      assert.ok(enSummary.length >= 20 && enSummary.length <= 130, `EN summary length out of 1-line range for ${entry.id}: ${enSummary.length}`);
+      assert.ok(koSummary.length >= 12 && koSummary.length <= 110, `KO summary length out of 1-line range for ${entry.id}: ${koSummary.length}`);
+    }
+
+    for (const meta of VERIFICATION_LAB_SCOPES) {
+      assert.notEqual(translate('en', meta.labelKey), meta.labelKey);
+      assert.notEqual(translate('ko', meta.labelKey), meta.labelKey);
+      assert.notEqual(translate('en', meta.hintKey), meta.hintKey);
+      assert.notEqual(translate('ko', meta.hintKey), meta.hintKey);
+    }
+  });
+
+  it('computes accurate scope and category counts summing to all 59 labs', () => {
+    const scopeCounts = countVerificationLabsByScope('all');
+    assert.equal(scopeCounts.all, 59);
+    assert.ok(scopeCounts['live-model'] >= 10, 'Expected live-model labs');
+    assert.ok(scopeCounts.solver >= 15, 'Expected solver labs');
+    assert.ok(scopeCounts.fixture >= 15, 'Expected fixture labs');
+    assert.equal(
+      scopeCounts['live-model'] + scopeCounts.solver + scopeCounts.fixture,
+      scopeCounts.all,
+    );
+
+    for (const scope of ['all', 'live-model', 'solver', 'fixture'] as const) {
+      const catCounts = countVerificationLabsByCategory(scope);
+      assert.equal(
+        catCounts.domain + catCounts.simulation + catCounts['ai-agents'] + catCounts.kernel,
+        catCounts.all,
+      );
+      assert.equal(catCounts.all, scopeCounts[scope]);
+    }
+  });
+
+  it('filters cleanly by scope, category, and localized EN/KO summary text', () => {
+    const liveOnly = filterVerificationLabs('', 'all', 'live-model');
+    assert.ok(liveOnly.entries.length > 0);
+    assert.ok(liveOnly.entries.every(e => e.scope === 'live-model'));
+
+    const simSolvers = filterVerificationLabs('', 'simulation', 'solver');
+    assert.ok(simSolvers.entries.length > 0);
+    assert.ok(simSolvers.entries.every(e => e.category === 'simulation' && e.scope === 'solver'));
+
+    const koSummaryHit = filterVerificationLabs(
+      '외팔보',
+      'all',
+      'fixture',
+      key => translate('ko', key),
+    );
+    assert.equal(koSummaryHit.isGlobalSearch, true);
+    assert.ok(koSummaryHit.entries.some(e => e.id === 'fem-solid-validation'));
+
+    const enSummaryHit = filterVerificationLabs(
+      'pareto',
+      'all',
+      'live-model',
+      key => translate('en', key),
+    );
+    assert.ok(enSummaryHit.entries.some(e => e.id === 'behavioral-modeling'));
+
+    const idx = getVerificationLabIndexInCategory('structural-fea', 'all', 'live-model');
+    assert.ok(idx.index >= 1 && idx.index <= idx.total);
+    const next = stepVerificationLabInCategory('structural-fea', 'all', 1, 'live-model');
+    assert.equal(next.scope, 'live-model');
+    assert.notEqual(next.id, 'structural-fea');
+  });
+
+  it('persists drawer <-> workbench mode safely across storage implementations', () => {
+    const map = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => { map.set(k, v); },
+    };
+
+    assert.equal(loadLabsWorkbenchMode(fakeStorage), 'drawer');
+    saveLabsWorkbenchMode('workbench', fakeStorage);
+    assert.equal(map.get(LABS_WORKBENCH_MODE_STORAGE_KEY), 'workbench');
+    assert.equal(loadLabsWorkbenchMode(fakeStorage), 'workbench');
+    saveLabsWorkbenchMode('drawer', fakeStorage);
+    assert.equal(loadLabsWorkbenchMode(fakeStorage), 'drawer');
+
+    const throwingStorage = {
+      getItem: () => { throw new Error('blocked'); },
+      setItem: () => { throw new Error('quota'); },
+    };
+    assert.equal(loadLabsWorkbenchMode(throwingStorage), 'drawer');
+    assert.doesNotThrow(() => saveLabsWorkbenchMode('workbench', throwingStorage));
+  });
+
+  it('preserves 0 KB lazy-load boundary, dark-mode token safety, 460px drawer width & responsive workbench CSS', () => {
+    const appSrc = readFileSync(path.join(STUDIO_ROOT, 'src/App.tsx'), 'utf8');
+    const drawerSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/VerificationLabsDrawer.tsx'), 'utf8');
+    const cssSrc = readFileSync(path.join(STUDIO_ROOT, 'src/ui/workspace-ia.css'), 'utf8');
+
+    assert.match(
+      appSrc,
+      /const VerificationLabsDrawer = lazy\(\(\) => import\('\.\/ui\/VerificationLabsDrawer'\)/,
+      'VerificationLabsDrawer must stay lazy-loaded in App.tsx',
+    );
+    assert.match(appSrc, /activeDockTab === 'labs'.*460/s, 'Desktop Labs drawer must widen to ~460px');
+
+    assert.doesNotMatch(drawerSrc, /^import\s+.*LabPanel/m);
+    assert.doesNotMatch(drawerSrc, /<button\b/);
+    assert.doesNotMatch(drawerSrc, /text-accent\b|border-accent\b|fill-accent\b|stroke-accent\b/);
+    assert.match(drawerSrc, /createPortal\(/, 'Wide 2-column workbench must render via portal');
+    assert.match(drawerSrc, /<ShortcutKeys keys="Esc" \/>/, 'Workbench must render Esc shortcut via ShortcutKeys');
+    assert.equal(VERIFICATION_LAB_CATEGORIES.length, 4);
+
+    assert.match(cssSrc, /\.labs-workbench-shell\s*\{/);
+    assert.match(cssSrc, /grid-template-columns:\s*280px minmax\(0, 1fr\)/);
+    assert.match(cssSrc, /\.labs-scope-badge\[data-scope='live-model'\]/);
+    assert.match(cssSrc, /\.labs-scope-badge\[data-scope='solver'\]/);
+    assert.match(cssSrc, /\.labs-scope-badge\[data-scope='fixture'\]/);
+    assert.match(cssSrc, /@media \(max-width: 768px\)/);
+
+    const labsCssSlice = cssSrc.slice(cssSrc.indexOf('/* Verification Labs Workbench Redesign'));
+    const trademarkRx = /\b(figma|solidworks|fusion360|shapr|plasticity)\b/i;
+    assert.equal(trademarkRx.test(drawerSrc), false, 'Zero third-party trademarks in VerificationLabsDrawer.tsx');
+    assert.equal(trademarkRx.test(labsCssSlice), false, 'Zero third-party trademarks in Labs Workbench CSS');
+  });
+});
