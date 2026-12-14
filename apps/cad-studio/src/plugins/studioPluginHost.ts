@@ -895,10 +895,22 @@ export async function loadAndRegisterStudioPlugin(
       requestUrl = bundleUrl;
     }
   }
-  const res = options?.cacheBust
-    ? await fetchImpl(requestUrl, { cache: 'no-store' })
-    : await fetchImpl(requestUrl);
+  const res = await fetchImpl(requestUrl, {
+    ...(options?.cacheBust ? { cache: 'no-store' } : {}),
+    redirect: 'error',
+    credentials: 'omit',
+  });
   if (!res.ok) throw new Error(`Failed to fetch plugin bundle (${res.status}): ${bundleUrl}`);
+  if (
+    isLocalDevLoopback &&
+    typeof res.url === 'string' &&
+    res.url.length > 0 &&
+    !isAllowedLoopbackDevPluginUrl(res.url)
+  ) {
+    throw new Error(
+      `PLUGIN_DEV_REDIRECT_BLOCKED: Local dev plugin fetch resolved to non-loopback URL "${res.url}".`,
+    );
+  }
   const rawBytes = await readResponseBytesWithLimit(res, MAX_PLUGIN_BUNDLE_BYTES, bundleUrl);
   const sourceText = new TextDecoder().decode(rawBytes);
 

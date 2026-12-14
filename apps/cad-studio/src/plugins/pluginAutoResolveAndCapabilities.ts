@@ -205,17 +205,227 @@ export function createStudioCapabilityEnforcer(
   });
 }
 
+const SHADOW_HARNESS_READ_METHODS: ReadonlySet<string> = new Set([
+  'listCandidates',
+  'getActiveCandidate',
+  'isCorpusCertified',
+  'getReports',
+  'exportReportsJson',
+  'summarizeCandidate',
+  'evaluatePromotionGate',
+]);
+
+const CAD_PLUGIN_REGISTRY_READ_METHODS: ReadonlySet<string> = new Set([
+  'get',
+  'has',
+  'list',
+  'listOperations',
+  'listMcpToolSchemas',
+]);
+
+/** Tracks which plugin ID owns each bridge-registered part operation or CadPluginV2 ID. */
+const registeredPartOpOwners = new Map<string, string>();
+const registeredCadPluginOwners = new Map<string, string>();
+
+function collectCallableMethodNames(target: object): string[] {
+  const names = new Set<string>();
+  for (const key of Object.getOwnPropertyNames(target)) {
+    if (key === 'constructor') continue;
+    try {
+      if (typeof (target as Record<string, unknown>)[key] === 'function') {
+        names.add(key);
+      }
+    } catch {
+      // Ignore throwing getters when probing methods.
+    }
+  }
+  let proto = Object.getPrototypeOf(target);
+  while (proto && proto !== Object.prototype && proto !== Array.prototype) {
+    for (const key of Object.getOwnPropertyNames(proto)) {
+      if (key === 'constructor') continue;
+      try {
+        if (typeof (target as Record<string, unknown>)[key] === 'function') {
+          names.add(key);
+        }
+      } catch {
+        // Ignore throwing prototype getters.
+      }
+    }
+    proto = Object.getPrototypeOf(proto);
+  }
+  return [...names];
+}
+
+function assertPartOperationOwnership(
+  kind: string,
+  enforcer: StudioCapabilityEnforcer,
+  symbol: string,
+  hasOperation: (opKind: string) => boolean,
+): void {
+  if (!kind || !hasOperation(kind)) return;
+  const owner = registeredPartOpOwners.get(kind);
+  if (owner !== enforcer.pluginId) {
+    throw new PluginCapabilityDeniedError(
+      enforcer.pluginId,
+      'brep:write',
+      symbol,
+      `Cannot overwrite or remove operation "${kind}" owned by "${owner ?? 'host'}"`,
+    );
+  }
+}
+
+function assertCanRegisterCadPlugin(
+  pluginCandidate: unknown,
+  enforcer: StudioCapabilityEnforcer,
+  symbol: string,
+  hasPlugin: (id: string) => boolean,
+  hasOperation: (opKind: string) => boolean,
+): void {
+  enforcer.assert('brep:write', symbol);
+  if (!pluginCandidate || typeof pluginCandidate !== 'object') return;
+  const rec = pluginCandidate as Record<string, unknown>;
+  const hasCatalogs =
+    (Array.isArray(rec.partCatalogs) && rec.partCatalogs.length > 0) ||
+    (Array.isArray(rec.profileCatalogs) && rec.profileCatalogs.length > 0) ||
+    (Array.isArray(rec.sheetBendTables) && rec.sheetBendTables.length > 0);
+  if (hasCatalogs) {
+    enforcer.assert('catalog:read', symbol, 'Plugin declares catalog/bend-table providers');
+  }
+  if (Array.isArray(rec.dfmRulePacks) && rec.dfmRulePacks.length > 0) {
+    enforcer.assert('dfm:evaluate', symbol, 'Plugin declares DFM rule packs');
+  }
+
+  const manifest = rec.manifest as Record<string, unknown> | undefined;
+  const manifestId = typeof manifest?.id === 'string' ? manifest.id : '';
+  if (manifestId && hasPlugin(manifestId)) {
+    const owner = registeredCadPluginOwners.get(manifestId);
+    if (owner !== enforcer.pluginId) {
+      throw new PluginCapabilityDeniedError(
+        enforcer.pluginId,
+        'brep:write',
+        symbol,
+        `Cannot overwrite plugin "${manifestId}" owned by "${owner ?? 'host'}"`,
+      );
+    }
+  }
+
+  if (Array.isArray(rec.operations)) {
+    for (const op of rec.operations) {
+      const opKind = op && typeof op === 'object' && typeof (op as Record<string, unknown>).kind === 'string'
+        ? ((op as Record<string, unknown>).kind as string)
+        : '';
+      if (opKind) {
+        assertPartOperationOwnership(opKind, enforcer, symbol, hasOperation);
+      }
+    }
+  }
+}
+
+function recordCadPluginOwnership(pluginCandidate: unknown, pluginId: string): void {
+  if (!pluginCandidate || typeof pluginCandidate !== 'object') return;
+  const rec = pluginCandidate as Record<string, unknown>;
+  const manifest = rec.manifest as Record<string, unknown> | undefined;
+  const manifestId = typeof manifest?.id === 'string' ? manifest.id : '';
+  if (manifestId) {
+    registeredCadPluginOwners.set(manifestId, pluginId);
+  }
+  if (Array.isArray(rec.operations)) {
+    for (const op of rec.operations) {
+      const opKind = op && typeof op === 'object' && typeof (op as Record<string, unknown>).kind === 'string'
+        ? ((op as Record<string, unknown>).kind as string)
+        : '';
+      if (opKind) {
+        registeredPartOpOwners.set(opKind, pluginId);
+      }
+    }
+  }
+}
+
+function wrapDefinePartOperation(
+  rawDefine: (...args: unknown[]) => unknown,
+  enforcer: StudioCapabilityEnforcer,
+  symbolName: string,
+  hasOperation: (opKind: string) => boolean,
+) {
+  return function gatedDefinePartOperation(this: unknown, ...args: unknown[]) {
+    const descriptor = rawDefine.apply(this, args);
+    if (!descriptor || typeof descriptor !== 'object') return descriptor;
+    const record = descriptor as Record<string, unknown>;
+    const rawRegister = typeof record.register === 'function'
+      ? (record.register as (...regArgs: unknown[]) => unknown)
+      : null;
+    if (!rawRegister) return descriptor;
+    const opKind = typeof record.kind === 'string' ? record.kind : '';
+    return Object.freeze({
+      ...record,
+      register: (options?: { replace?: boolean }) => {
+        enforcer.assert('brep:write', `${symbolName}.register`);
+        assertPartOperationOwnership(opKind, enforcer, `${symbolName}.register`, hasOperation);
+        const result = rawRegister.call(descriptor, options);
+        if (opKind) registeredPartOpOwners.set(opKind, enforcer.pluginId);
+        return result;
+      },
+    });
+  };
+}
+
+function wrapDefineCadPlugin(
+  rawDefine: (...args: unknown[]) => unknown,
+  enforcer: StudioCapabilityEnforcer,
+  hasPlugin: (id: string) => boolean,
+  hasOperation: (opKind: string) => boolean,
+) {
+  return function gatedDefineCadPlugin(this: unknown, ...args: unknown[]) {
+    const plugin = rawDefine.apply(this, args);
+    if (!plugin || typeof plugin !== 'object') return plugin;
+    const record = plugin as Record<string, unknown>;
+    const rawRegister = typeof record.register === 'function'
+      ? (record.register as (...regArgs: unknown[]) => unknown)
+      : null;
+    if (!rawRegister) return plugin;
+    return Object.freeze({
+      ...record,
+      register: (options?: { replace?: boolean }) => {
+        assertCanRegisterCadPlugin(plugin, enforcer, 'defineCadPlugin.register', hasPlugin, hasOperation);
+        const result = rawRegister.call(plugin, options);
+        recordCadPluginOwnership(plugin, enforcer.pluginId);
+        return result;
+      },
+    });
+  };
+}
+
 function wrapObjectMembersWithCapabilities(
   source: Readonly<Record<string, unknown>>,
   specifier: '@barocss/cad' | '@barocss/cad/plugin',
   enforcer: StudioCapabilityEnforcer,
 ): Readonly<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
+  const partOpReg = (
+    source.PartOperationRegistry && typeof source.PartOperationRegistry === 'object'
+      ? source.PartOperationRegistry
+      : CadPluginSdk.PartOperationRegistry
+  ) as typeof CadPluginSdk.PartOperationRegistry;
+  const cadPluginReg = (
+    source.CadPluginRegistry && typeof source.CadPluginRegistry === 'object'
+      ? source.CadPluginRegistry
+      : CadPluginSdk.CadPluginRegistry
+  ) as typeof CadPluginSdk.CadPluginRegistry;
+  const hasPartOp = (kind: string): boolean =>
+    typeof partOpReg?.has === 'function' ? Boolean(partOpReg.has(kind)) : false;
+  const hasCadPlugin = (id: string): boolean =>
+    typeof cadPluginReg?.has === 'function' ? Boolean(cadPluginReg.has(id)) : false;
+
   for (const [key, value] of Object.entries(source)) {
     if (key === 'PartOperationRegistry' && value && typeof value === 'object') {
       const reg = value as typeof CadPluginSdk.PartOperationRegistry;
-      out[key] = Object.freeze({
-        define: reg.define,
+      const wrappedReg: Record<string, unknown> = {
+        define: wrapDefinePartOperation(
+          reg.define as (...args: unknown[]) => unknown,
+          enforcer,
+          'PartOperationRegistry.define',
+          hasPartOp,
+        ),
         get: (kind: string) => {
           enforcer.assert('brep:read', 'PartOperationRegistry.get');
           return reg.get(kind);
@@ -230,13 +440,151 @@ function wrapObjectMembersWithCapabilities(
         },
         register: (kind: string, handler: PartOperationHandler, options?: Parameters<typeof reg.register>[2]) => {
           enforcer.assert('brep:write', 'PartOperationRegistry.register');
-          return reg.register(kind, handler, options);
+          assertPartOperationOwnership(kind, enforcer, 'PartOperationRegistry.register', hasPartOp);
+          const res = reg.register(kind, handler, options);
+          if (kind) registeredPartOpOwners.set(kind, enforcer.pluginId);
+          return res;
         },
         unregister: (kind: string) => {
           enforcer.assert('brep:write', 'PartOperationRegistry.unregister');
-          return reg.unregister(kind);
+          assertPartOperationOwnership(kind, enforcer, 'PartOperationRegistry.unregister', hasPartOp);
+          const removed = reg.unregister(kind);
+          if (removed) registeredPartOpOwners.delete(kind);
+          return removed;
         },
-      });
+      };
+      for (const extraMethod of collectCallableMethodNames(reg)) {
+        if (extraMethod in wrappedReg) continue;
+        const fn = (reg as unknown as Record<string, (...args: unknown[]) => unknown>)[extraMethod];
+        wrappedReg[extraMethod] = (...args: unknown[]) => {
+          enforcer.assert('brep:write', `PartOperationRegistry.${extraMethod}`);
+          return fn.apply(reg, args);
+        };
+      }
+      out[key] = Object.freeze(wrappedReg);
+      continue;
+    }
+
+    if (key === 'CadPluginRegistry' && value && typeof value === 'object') {
+      const reg = value as typeof CadPluginSdk.CadPluginRegistry;
+      const wrappedReg: Record<string, unknown> = {};
+      for (const methodName of collectCallableMethodNames(reg)) {
+        if (methodName === 'register') {
+          wrappedReg.register = (pluginCandidate: unknown, options?: unknown) => {
+            assertCanRegisterCadPlugin(
+              pluginCandidate,
+              enforcer,
+              'CadPluginRegistry.register',
+              hasCadPlugin,
+              hasPartOp,
+            );
+            const res = (reg.register as (p: unknown, o?: unknown) => unknown).call(reg, pluginCandidate, options);
+            recordCadPluginOwnership(pluginCandidate, enforcer.pluginId);
+            return res;
+          };
+        } else if (methodName === 'unregister') {
+          wrappedReg.unregister = (id: string) => {
+            enforcer.assert('brep:write', 'CadPluginRegistry.unregister');
+            if (id && hasCadPlugin(id)) {
+              const owner = registeredCadPluginOwners.get(id);
+              if (owner !== enforcer.pluginId) {
+                throw new PluginCapabilityDeniedError(
+                  enforcer.pluginId,
+                  'brep:write',
+                  'CadPluginRegistry.unregister',
+                  `Cannot unregister plugin "${id}" owned by "${owner ?? 'host'}"`,
+                );
+              }
+            }
+            const existing = typeof reg.get === 'function' ? reg.get(id) : undefined;
+            const removed = reg.unregister(id);
+            if (removed) {
+              registeredCadPluginOwners.delete(id);
+              if (existing && Array.isArray(existing.operations)) {
+                for (const op of existing.operations) {
+                  if (op?.kind && registeredPartOpOwners.get(op.kind) === enforcer.pluginId) {
+                    registeredPartOpOwners.delete(op.kind);
+                  }
+                }
+              }
+            }
+            return removed;
+          };
+        } else {
+          const cap: StudioPluginCapability = CAD_PLUGIN_REGISTRY_READ_METHODS.has(methodName)
+            ? 'brep:read'
+            : 'brep:write';
+          const fn = (reg as unknown as Record<string, (...args: unknown[]) => unknown>)[methodName];
+          wrappedReg[methodName] = (...args: unknown[]) => {
+            enforcer.assert(cap, `CadPluginRegistry.${methodName}`);
+            return fn.apply(reg, args);
+          };
+        }
+      }
+      out[key] = Object.freeze(wrappedReg);
+      continue;
+    }
+
+    if (key === 'GlobalKernelOpShadowHarness' && value && typeof value === 'object') {
+      const harness = value as Record<string, unknown>;
+      const wrappedHarness: Record<string, unknown> = {};
+      for (const methodName of collectCallableMethodNames(harness)) {
+        const cap: StudioPluginCapability = SHADOW_HARNESS_READ_METHODS.has(methodName)
+          ? 'brep:read'
+          : 'brep:write';
+        const fn = harness[methodName] as (...args: unknown[]) => unknown;
+        wrappedHarness[methodName] = (...args: unknown[]) => {
+          enforcer.assert(cap, `GlobalKernelOpShadowHarness.${methodName}`);
+          return fn.apply(harness, args);
+        };
+      }
+      out[key] = Object.freeze(wrappedHarness);
+      continue;
+    }
+
+    if (key === 'definePartOperation' && typeof value === 'function') {
+      out[key] = wrapDefinePartOperation(
+        value as (...args: unknown[]) => unknown,
+        enforcer,
+        'definePartOperation',
+        hasPartOp,
+      );
+      continue;
+    }
+
+    if (key === 'defineCadPlugin' && typeof value === 'function') {
+      out[key] = wrapDefineCadPlugin(
+        value as (...args: unknown[]) => unknown,
+        enforcer,
+        hasCadPlugin,
+        hasPartOp,
+      );
+      continue;
+    }
+
+    if (key === 'registerPartOperation' && typeof value === 'function') {
+      const fn = value as (...args: unknown[]) => unknown;
+      out[key] = function gatedRegisterPartOperation(this: unknown, ...args: unknown[]) {
+        enforcer.assert('brep:write', `${specifier}:${key}`);
+        const opKind = typeof args[0] === 'string' ? args[0] : '';
+        assertPartOperationOwnership(opKind, enforcer, `${specifier}:${key}`, hasPartOp);
+        const res = fn.apply(this, args);
+        if (opKind) registeredPartOpOwners.set(opKind, enforcer.pluginId);
+        return res;
+      };
+      continue;
+    }
+
+    if (key === 'unregisterPartOperation' && typeof value === 'function') {
+      const fn = value as (...args: unknown[]) => unknown;
+      out[key] = function gatedUnregisterPartOperation(this: unknown, ...args: unknown[]) {
+        enforcer.assert('brep:write', `${specifier}:${key}`);
+        const opKind = typeof args[0] === 'string' ? args[0] : '';
+        assertPartOperationOwnership(opKind, enforcer, `${specifier}:${key}`, hasPartOp);
+        const removed = fn.apply(this, args);
+        if (removed && opKind) registeredPartOpOwners.delete(opKind);
+        return removed;
+      };
       continue;
     }
 
@@ -250,6 +598,23 @@ function wrapObjectMembersWithCapabilities(
           enforcer.assert(requiredCap, `${specifier}:${key}`);
           return fn.apply(this, args);
         };
+      }
+    } else if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      const callableMethods = collectCallableMethodNames(value);
+      if (callableMethods.length > 0) {
+        // Fail-closed: wrap every callable own/prototype method on unknown object exports with `brep:write`.
+        const rawObj = value as Record<string, unknown>;
+        const wrappedObj: Record<string, unknown> = {};
+        for (const methodName of callableMethods) {
+          const fn = rawObj[methodName] as (...args: unknown[]) => unknown;
+          wrappedObj[methodName] = (...args: unknown[]) => {
+            enforcer.assert('brep:write', `${specifier}:${key}.${methodName}`);
+            return fn.apply(rawObj, args);
+          };
+        }
+        out[key] = Object.freeze(wrappedObj);
+      } else {
+        out[key] = value;
       }
     } else {
       out[key] = value;

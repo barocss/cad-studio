@@ -866,9 +866,26 @@ export async function verifyReleaseEvidenceBundle(
     errors.push('Artifact Merkle root SHA-256 does not match artifact list.');
   }
 
-  // 3. Verify every listed artifact's presence, byte count, and SHA-256
+  // 3. Verify every listed artifact's presence, byte count, and SHA-256 (plus 1:1 file coverage)
   let bcadArtifactPath: string | undefined;
-  for (const artifact of cert.artifacts ?? []) {
+  const listedPaths = new Set<string>();
+  const artifacts = Array.isArray(cert.artifacts) ? cert.artifacts : [];
+  if (artifacts.length === 0) {
+    tampered.push(RELEASE_CERTIFICATE_PATH);
+    errors.push('Release certificate artifacts list is empty.');
+  }
+  for (const artifact of artifacts) {
+    if (!artifact || typeof artifact.path !== 'string' || !artifact.path || artifact.path === RELEASE_CERTIFICATE_PATH) {
+      tampered.push(RELEASE_CERTIFICATE_PATH);
+      errors.push(`Invalid artifact path in certificate: ${String(artifact?.path)}.`);
+      continue;
+    }
+    if (listedPaths.has(artifact.path)) {
+      tampered.push(artifact.path);
+      errors.push(`Duplicate artifact path in certificate: ${artifact.path}.`);
+      continue;
+    }
+    listedPaths.add(artifact.path);
     if (artifact.role === 'source-bcad') bcadArtifactPath = artifact.path;
     const bytes = files.get(artifact.path);
     if (!bytes) {
@@ -881,8 +898,19 @@ export async function verifyReleaseEvidenceBundle(
     }
   }
 
-  // 4. Verify `.bcad` source revision matches `certificate.release.documentRevision`
-  if (bcadArtifactPath && !missing.includes(bcadArtifactPath) && !tampered.includes(bcadArtifactPath)) {
+  for (const filePath of files.keys()) {
+    if (filePath === RELEASE_CERTIFICATE_PATH) continue;
+    if (!listedPaths.has(filePath)) {
+      tampered.push(filePath);
+      errors.push(`Unlisted extra file in release bundle: ${filePath}.`);
+    }
+  }
+
+  // 4. Require a verified `source-bcad` artifact and verify its document revision matches the certificate
+  if (!bcadArtifactPath) {
+    missing.push('source-bcad');
+    errors.push('Release certificate is missing required source-bcad artifact.');
+  } else if (!missing.includes(bcadArtifactPath) && !tampered.includes(bcadArtifactPath)) {
     const bcadBytes = files.get(bcadArtifactPath)!;
     const decoded = await readStudioFile(bcadBytes);
     if ('error' in decoded) {

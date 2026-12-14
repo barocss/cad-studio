@@ -9,6 +9,7 @@ import {
   encodeStudioFile,
   getBlob,
   putBlob,
+  readRender,
   readStudioFile,
   revisionContent,
   sha256Hex,
@@ -17,8 +18,7 @@ import {
   type StudioDoc,
   type ZipEntry,
 } from '@barocss/cad-model/doc';
-import { readDrawing } from '@barocss/cad-model/drawing/types';
-import { readRender } from '@barocss/cad-model/engine/render';
+import { readDrawing } from '@barocss/cad-model/drawing';
 import { readZipEntries } from './releaseEvidenceBundle';
 import {
   loadPersistedInstalledPlugins,
@@ -173,7 +173,10 @@ export async function buildPackAndGoArchive(input: PackAndGoBuildInput): Promise
 
   // 1. Primary `.bcad` project document
   const primaryDocPath = `project/${baseName}.bcad`;
-  addFile(primaryDocPath, 'primary-bcad', 'application/vnd.barocss.cad+bcad', encodeStudioFile(doc));
+  const primaryDocBytes = encodeStudioFile(doc);
+  addFile(primaryDocPath, 'primary-bcad', 'application/vnd.barocss.cad+bcad', primaryDocBytes);
+  const decodedPrimary = await readStudioFile(primaryDocBytes);
+  const canonicalPrimaryDoc = 'error' in decodedPrimary ? doc : decodedPrimary.doc;
 
   // 2. Referenced sub-assemblies / placed parts (`doc.instances`) as standalone `.bcad` files
   const instances = doc.instances ?? [];
@@ -271,7 +274,7 @@ export async function buildPackAndGoArchive(input: PackAndGoBuildInput): Promise
     name: baseName,
     createdAt,
     primaryDocPath,
-    documentRevision: digestOf(revisionContent(doc)),
+    documentRevision: digestOf(revisionContent(canonicalPrimaryDoc)),
     summary: {
       subPartCount: instances.length,
       hasDrawing,
@@ -343,13 +346,24 @@ export async function readPackAndGoArchive(
     };
   }
 
+  if (!Array.isArray(manifest.entries) || manifest.entries.length === 0) {
+    return { ok: false, error: 'Pack & Go manifest entries list is empty or invalid.' };
+  }
+
   // Verify entry Merkle root and every entry's exact byte size & SHA-256 digest
-  const expectedMerkle = sha256Text(canonical(manifest.entries ?? []));
+  const expectedMerkle = sha256Text(canonical(manifest.entries));
   if (manifest.integrity?.entriesMerkleSha256 !== expectedMerkle) {
     return { ok: false, error: 'Pack & Go manifest integrity check failed (Merkle root mismatch).' };
   }
 
-  for (const entry of manifest.entries ?? []) {
+  const verifiedPaths = new Set<string>();
+  for (const entry of manifest.entries) {
+    if (!entry || typeof entry.path !== 'string' || !entry.path || entry.path === PACK_AND_GO_MANIFEST_PATH) {
+      return { ok: false, error: `Pack & Go manifest contains invalid entry path: ${String(entry?.path)}` };
+    }
+    if (verifiedPaths.has(entry.path)) {
+      return { ok: false, error: `Pack & Go manifest contains duplicate entry: ${entry.path}` };
+    }
     const data = files.get(entry.path);
     if (!data) {
       return { ok: false, error: `Pack & Go archive is missing entry: ${entry.path}` };
@@ -357,9 +371,24 @@ export async function readPackAndGoArchive(
     if (data.byteLength !== entry.bytes || sha256Hex(data) !== entry.sha256) {
       return { ok: false, error: `Pack & Go entry failed SHA-256 integrity check: ${entry.path}` };
     }
+    verifiedPaths.add(entry.path);
   }
 
-  // Decode primary `.bcad` document
+  if (typeof manifest.primaryDocPath !== 'string' || !verifiedPaths.has(manifest.primaryDocPath)) {
+    return {
+      ok: false,
+      error: `Pack & Go manifest is missing verified primary document entry: ${String(manifest.primaryDocPath)}`,
+    };
+  }
+
+  for (const filePath of files.keys()) {
+    if (filePath === PACK_AND_GO_MANIFEST_PATH) continue;
+    if (!verifiedPaths.has(filePath)) {
+      return { ok: false, error: `Pack & Go archive contains unlisted file: ${filePath}` };
+    }
+  }
+
+  // Decode primary `.bcad` document & verify `documentRevision`
   const primaryBytes = files.get(manifest.primaryDocPath);
   if (!primaryBytes) {
     return { ok: false, error: `Missing primary project file: ${manifest.primaryDocPath}` };
@@ -368,11 +397,18 @@ export async function readPackAndGoArchive(
   if ('error' in decoded) {
     return { ok: false, error: `Could not decode ${manifest.primaryDocPath}: ${decoded.error}` };
   }
+  const actualRevision = digestOf(revisionContent(decoded.doc));
+  if (typeof manifest.documentRevision !== 'string' || !manifest.documentRevision || actualRevision !== manifest.documentRevision) {
+    return {
+      ok: false,
+      error: `Pack & Go primary document revision mismatch: expected ${String(manifest.documentRevision)}, got ${actualRevision}.`,
+    };
+  }
 
   let doc: StudioDoc = decoded.doc;
 
-  // Restore 2D drawing sheets if missing in primary doc
-  const drawingBytes = files.get('drawing/sheets.json');
+  // Restore 2D drawing sheets if verified in manifest and missing in primary doc
+  const drawingBytes = verifiedPaths.has('drawing/sheets.json') ? files.get('drawing/sheets.json') : undefined;
   if (drawingBytes && !doc.drawing) {
     try {
       const parsedDrawing = JSON.parse(dec.decode(drawingBytes));
@@ -382,9 +418,11 @@ export async function readPackAndGoArchive(
     }
   }
 
-  // Restore custom materials if missing in primary doc
+  // Restore custom materials if verified in manifest and missing in primary doc
   let restoredMaterials = 0;
-  const materialsBytes = files.get('materials/custom-materials.json');
+  const materialsBytes = verifiedPaths.has('materials/custom-materials.json')
+    ? files.get('materials/custom-materials.json')
+    : undefined;
   if (materialsBytes) {
     try {
       const parsedMaterials = JSON.parse(dec.decode(materialsBytes)) as Record<string, unknown>;
@@ -400,13 +438,16 @@ export async function readPackAndGoArchive(
     }
   }
 
-  // Re-hydrate reference canvas image blobs into the local blob store
+  // Re-hydrate reference canvas image blobs into the local blob store (verified paths only)
   let restoredCanvases = 0;
-  const canvasIndexBytes = files.get('assets/canvases/index.json');
+  const canvasIndexBytes = verifiedPaths.has('assets/canvases/index.json')
+    ? files.get('assets/canvases/index.json')
+    : undefined;
   if (canvasIndexBytes) {
     try {
       const parsed = JSON.parse(dec.decode(canvasIndexBytes)) as { canvases?: PackAndGoCanvasAssetRecord[] };
       for (const asset of parsed.canvases ?? []) {
+        if (typeof asset?.path !== 'string' || !verifiedPaths.has(asset.path)) continue;
         const imgBytes = files.get(asset.path);
         if (!imgBytes) continue;
         await putBlob(imgBytes);
@@ -417,10 +458,10 @@ export async function readPackAndGoArchive(
     }
   }
 
-  // Read `plugins.lock.json` and check against locally installed plugins
+  // Read `plugins.lock.json` (verified path only) and check against locally installed plugins
   let pluginsLock: PackAndGoPluginsLock | null = null;
   const missingPlugins: PackAndGoPluginLockEntry[] = [];
-  const lockBytes = files.get(PLUGINS_LOCK_PATH);
+  const lockBytes = verifiedPaths.has(PLUGINS_LOCK_PATH) ? files.get(PLUGINS_LOCK_PATH) : undefined;
   if (lockBytes) {
     try {
       pluginsLock = JSON.parse(dec.decode(lockBytes)) as PackAndGoPluginsLock;
