@@ -910,6 +910,8 @@
   "sketch.topology.remainingPathPreservedHint": "Remaining path preserved · ⌘Z to undo",
 
   "labsWorkbench.title": "Verification Labs",
+  "labsWorkbench.hideLabs": "Hide Labs",
+  "labsWorkbench.openCount": "Open ({count})",
   "labsWorkbench.expandBtn": "Workbench",
   "labsWorkbench.expandTip": "Expand to 2-column Labs Workbench",
   "labsWorkbench.dockBtn": "Dock to Drawer",

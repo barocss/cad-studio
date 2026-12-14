@@ -14,7 +14,7 @@
     "@types/node": "26.6.4"
   },
   "dependencies": {
-    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.13/barocss-cad-model-0.5.13.tgz",
+    "@barocss/cad-model": "https://github.com/barocss/cad/releases/download/v0.5.14/barocss-cad-model-0.5.14.tgz",
     "@barocss/cad-worker": "workspace:*"
   }
 }

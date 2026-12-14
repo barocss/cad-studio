@@ -44,6 +44,7 @@ import {
   filterVerificationLabs,
   findMatchingDisabledLabPacks,
   getVerificationLabsForPacks,
+  resolveCategorySelection,
   VERIFICATION_LAB_ENTRIES,
 } from '../src/ui/verificationLabsSearchModel';
 import { findMissingI18nKeys, t as translate } from '../src/i18n/studioI18n';
@@ -289,4 +290,60 @@ test('Stage 1B-2: All 26 Non-Core CAE & Showcase Labs are physically extracted i
   assert.ok(sampleView);
   const loaded = (await sampleView.load()) as { default?: unknown };
   assert.equal(typeof loaded.default, 'function', 'Lazy-loaded CAE/Showcase panel must resolve to a React component');
+});
+
+test('#265: Workbench Kernel (+16) auto-enable under live-model/solver resets scope to all & Labs toggle button is 100% i18n', () => {
+  for (const activeScope of ['live-model', 'solver'] as const) {
+    const res = resolveCategorySelection('kernel', DEFAULT_ENABLED_LAB_PACK_IDS, activeScope);
+    assert.equal(res.packsChanged, true, `Expected kernel-qa auto-enable under scope "${activeScope}"`);
+    assert.equal(res.nextPacks.includes('barocss.studio.labs.kernel-qa'), true);
+    assert.equal(
+      res.nextScopeFilter,
+      'all',
+      `Expected scopeFilter to reset from "${activeScope}" to "all" so all 16 kernel labs remain visible`,
+    );
+    assert.equal(res.preferredLab?.category, 'kernel');
+    assert.equal(res.preferredLab?.id, 'native-point-tangent');
+
+    const visible = filterVerificationLabs('', 'kernel', res.nextScopeFilter, undefined, res.nextPacks);
+    assert.equal(visible.entries.length, 16, `Expected 16 visible kernel labs after auto-enable under "${activeScope}"`);
+    assert.equal(countVerificationLabsByCategory(res.nextScopeFilter, res.nextPacks).kernel, 16);
+  }
+
+  // Fixture scope already matches all 16 kernel labs, so it must stay 'fixture'
+  const fixtureRes = resolveCategorySelection('kernel', DEFAULT_ENABLED_LAB_PACK_IDS, 'fixture');
+  assert.equal(fixtureRes.packsChanged, true);
+  assert.equal(fixtureRes.nextScopeFilter, 'fixture');
+  assert.equal(
+    filterVerificationLabs('', 'kernel', fixtureRes.nextScopeFilter, undefined, fixtureRes.nextPacks).entries.length,
+    16,
+  );
+
+  // 'all' scope stays 'all'
+  const allRes = resolveCategorySelection('kernel', DEFAULT_ENABLED_LAB_PACK_IDS, 'all');
+  assert.equal(allRes.packsChanged, true);
+  assert.equal(allRes.nextScopeFilter, 'all');
+  assert.equal(filterVerificationLabs('', 'kernel', allRes.nextScopeFilter, undefined, allRes.nextPacks).entries.length, 16);
+
+  // Selecting an already-populated category preserves active scopeFilter
+  const domainLiveRes = resolveCategorySelection('domain', DEFAULT_ENABLED_LAB_PACK_IDS, 'live-model');
+  assert.equal(domainLiveRes.packsChanged, false);
+  assert.equal(domainLiveRes.nextScopeFilter, 'live-model');
+  assert.equal(domainLiveRes.preferredLab?.category, 'domain');
+  assert.equal(domainLiveRes.preferredLab?.scope, 'live-model');
+
+  // Verify VerificationLabsDrawer delegates both Drawer & Workbench category clicks to resolveCategorySelection
+  // and has zero hardcoded English drawer toggle labels
+  const drawerSrc = readFileSync(path.join(STUDIO_SRC, 'ui/VerificationLabsDrawer.tsx'), 'utf8');
+  assert.match(drawerSrc, /selectWorkbenchCategory\s*=\s*\(/);
+  assert.match(drawerSrc, /onClick=\{\(\)\s*=>\s*selectWorkbenchCategory\(cat\.id\)\}/);
+  assert.doesNotMatch(drawerSrc, /'Hide Labs'/);
+  assert.doesNotMatch(drawerSrc, /`Open \(\$\{/);
+  assert.doesNotMatch(drawerSrc, /aria-label="Verification Lab Categories"/);
+
+  // Verify EN/KO translations for toggle labels
+  assert.equal(translate('en', 'labsWorkbench.hideLabs'), 'Hide Labs');
+  assert.equal(translate('ko', 'labsWorkbench.hideLabs'), '랩 숨기기');
+  assert.equal(translate('en', 'labsWorkbench.openCount', { count: 17 }), 'Open (17)');
+  assert.equal(translate('ko', 'labsWorkbench.openCount', { count: 17 }), '열기 (17)');
 });

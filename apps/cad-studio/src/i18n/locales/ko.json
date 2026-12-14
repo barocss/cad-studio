@@ -910,6 +910,8 @@
   "sketch.topology.remainingPathPreservedHint": "남은 경로 유지됨 · ⌘Z 실행 취소",
 
   "labsWorkbench.title": "검증 랩",
+  "labsWorkbench.hideLabs": "랩 숨기기",
+  "labsWorkbench.openCount": "열기 ({count})",
   "labsWorkbench.expandBtn": "워크벤치",
   "labsWorkbench.expandTip": "넓은 2열 랩 워크벤치로 확장",
   "labsWorkbench.dockBtn": "드로어로 접기",
