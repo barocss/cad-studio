@@ -45,7 +45,7 @@ interface PrereqRule {
 
 const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\blibrary panel\b|\bload (?:a |your )?.*(?:table|rows|sizes)\b/, meta: { kind: 'library', badge: 'Lib', pill: 'Requires: Library table', action: 'library' } },
-  { pattern: /\bflat face or a finished sketch\b|\bsketch or .*face\b|\bface or .*sketch\b/, meta: { kind: 'sketch-or-face', badge: 'Sk/F', pill: 'Requires: Sketch or Face', action: 'sketch' } },
+  { pattern: /\bflat face or a finished sketch\b|\bsketch or .*face\b|\bface or .*sketch\b|평면\s*면\s*또는\s*완성된\s*스케치|스케치.*(?:또는|및).*면|면.*(?:또는|및).*스케치/, meta: { kind: 'sketch-or-face', badge: 'Sk/F', pill: 'Requires: Sketch or Face', action: 'sketch' } },
   { pattern: /\bclosed loop\b|\b2 or more edges\b/, meta: { kind: 'loop', badge: 'Loop', pill: 'Requires: Edge loop / Face', action: 'pick' } },
   { pattern: /\bthree or more\b/, meta: { kind: 'multi', badge: '3+', pill: 'Requires: 3+ Bodies', action: 'pick' } },
   { pattern: /\bplaced parts?\b/, meta: { kind: 'body', badge: 'Part', pill: 'Requires: Placed part', action: 'pick' } },
@@ -62,7 +62,7 @@ const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\bopen surfaces?\b.*\bcannot\b|\buse trim for open surfaces\b/, meta: { kind: 'body', badge: 'Solid', pill: 'Requires: Solid body', action: 'pick' } },
   { pattern: /\bsurfaces?\b|\bopen sheets?\b|\bsheet bod(?:y|ies)\b|\bsheet boundar(?:y|ies)\b/, meta: { kind: 'surface', badge: 'Surf', pill: 'Requires: Surface', action: 'pick' } },
   { pattern: /\bedges?\b|\bcorners?\b/, meta: { kind: 'edge', badge: 'Edge', pill: 'Requires: Edge', action: 'pick' } },
-  { pattern: /\bflat faces?\b|\bplanar faces?\b/, meta: { kind: 'flat-face', badge: 'Flat', pill: 'Requires: Flat face', action: 'pick' } },
+  { pattern: /\bflat faces?\b|\bplanar faces?\b|평면\s*면/, meta: { kind: 'flat-face', badge: 'Flat', pill: 'Requires: Flat face', action: 'pick' } },
   { pattern: /\bfaces?\b|\bwalls?\b|\bcaps?\b|\bplanar\b|\bflat\b/, meta: { kind: 'face', badge: 'Face', pill: 'Requires: Face', action: 'pick' } },
   { pattern: /\bbod(?:y|ies)\b|\bsolids?\b|\bmesh(?:es)?\b|\bparts?\b|\btext feature\b|\bhistory\b/, meta: { kind: 'body', badge: 'Body', pill: 'Requires: Body', action: 'pick' } },
 ];

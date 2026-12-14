@@ -1,11 +1,39 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { Ctx } from '@barocss/cad-model/app';
 import { STUDIO_REVOLVE_COMMAND } from '../src/app/directFaceRevolve';
 import { classifyCommandPrereq } from '../src/app/commandPrereq';
 import { contextualActionChips } from '../src/app/modelRail';
+import { buildSweepFromSelectedEdges } from '../src/app/selectionFirstEdgeActions';
+import { SelectionInspector } from '../src/ui/SelectionInspector';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import enLocale from '../src/i18n/locales/en.json';
+import koLocale from '../src/i18n/locales/ko.json';
+
+function withMockLocale<T>(locale: 'en' | 'ko', fn: () => T): T {
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  const store = new Map<string, string>([[STUDIO_LOCALE_STORAGE_KEY, locale]]);
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, v); },
+      removeItem: (k: string) => { store.delete(k); },
+    },
+  };
+  try {
+    return fn();
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+}
 
 function ctxFor(doc: StudioDoc, faceIndex: number | null): Ctx {
   const ev = evaluateDoc(doc);
@@ -146,4 +174,144 @@ test('#172: Circular cylinder cap uses strictly exterior default offset axis wit
   assert.equal(nextEval.bodies.length, 1);
   const nextVol = meshVolume(nextEval.bodies[0].mesh.positions, nextEval.bodies[0].mesh.indices);
   assert.ok(nextVol > baseVol, `circular cap revolve must increase volume (${nextVol} > ${baseVol})`);
+});
+
+test('#346: Direct face Revolve op labels, steps, refusals & Sk/F prereq classification work in KO', () => {
+  const doc = starterDoc();
+  const baseEval = evaluateDoc(doc);
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+  const curvedFace = baseEval.bodies[0].mesh.faces.findIndex(f => f.kind === 'curved');
+  const sideFace = baseEval.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.name.includes('side'));
+  assert.ok(curvedFace >= 0 && sideFace >= 0);
+
+  withMockLocale('ko', () => {
+    // 1. Empty selection -> KO refusal AND still classifies as sketch-or-face ('Sk/F')
+    const emptyAvail = STUDIO_REVOLVE_COMMAND.available(ctxFor(doc, null));
+    assert.equal(emptyAvail.ok, false);
+    if (!emptyAvail.ok) {
+      assert.equal(emptyAvail.reason, '회전할 평면 면 또는 완성된 스케치를 선택하세요.');
+      const prereq = classifyCommandPrereq(emptyAvail.reason);
+      assert.equal(prereq.kind, 'sketch-or-face');
+      assert.equal(prereq.badge, 'Sk/F');
+    }
+
+    // 2. Curved face -> KO refusal AND classifies as flat-face ('Flat')
+    const curvedAvail = STUDIO_REVOLVE_COMMAND.available(ctxFor(doc, curvedFace));
+    assert.equal(curvedAvail.ok, false);
+    if (!curvedAvail.ok) {
+      assert.equal(curvedAvail.reason, '평면 면을 선택하세요. 곡면은 회전 기준 평면이 없습니다.');
+      const prereq = classifyCommandPrereq(curvedAvail.reason);
+      assert.equal(prereq.kind, 'flat-face');
+      assert.equal(prereq.badge, 'Flat');
+    }
+
+    // 3. Planar side face -> KO op choices & KO steps
+    const ctx = ctxFor(doc, sideFace);
+    const defaults = STUDIO_REVOLVE_COMMAND.defaults!(ctx);
+    assert.equal(defaults.edgeName, '면 경계');
+    const fields = STUDIO_REVOLVE_COMMAND.fields!(ctx, defaults);
+    const opField = fields.find(f => f.key === 'op' && f.kind === 'choice');
+    assert.ok(opField && opField.kind === 'choice');
+    assert.deepEqual(
+      opField.options.map(o => o.label),
+      ['바디에 합치기', '새 바디', '바디에서 컷', '바디와 교집합'],
+    );
+    const steps = STUDIO_REVOLVE_COMMAND.steps!(ctx, defaults);
+    assert.equal(steps[0]?.label, '프로파일');
+    assert.equal(steps[0]?.text, `면 ${sideFace + 1}`);
+    assert.equal(steps[1]?.label, '회전축');
+    assert.equal(steps[1]?.text, '모서리 면 경계 · 경계');
+  });
+});
+
+test('#344: Edge Pipe/Sweep errors, toast keys & SelectionInspector edge buttons localize in KO + 100% key parity', () => {
+  const doc = starterDoc();
+  const baseEval = evaluateDoc(doc);
+  assert.equal(baseEval.ok, true);
+  if (!baseEval.ok) return;
+  const bodies = baseEval.bodies;
+
+  withMockLocale('ko', () => {
+    const emptyErr = buildSweepFromSelectedEdges(doc, bodies, [], { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+    assert.equal(emptyErr.ok, false);
+    if (!emptyErr.ok) assert.equal(emptyErr.reason, '먼저 3D 모서리를 1개 이상 선택하세요.');
+
+    const invalidErr = buildSweepFromSelectedEdges(doc, bodies, [{ body: 99, edge: 0 }], { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+    assert.equal(invalidErr.ok, false);
+    if (!invalidErr.ok) assert.equal(invalidErr.reason, '선택한 모서리에서 유효한 곡선을 추출할 수 없습니다.');
+
+    // Pick two disconnected straight edges (no shared endpoints)
+    const straightIndices: number[] = [];
+    for (let i = 0; i < bodies[0].mesh.edges.length; i++) {
+      const e = bodies[0].mesh.edges[i];
+      if (!e.straight) continue;
+      if (straightIndices.length === 0) {
+        straightIndices.push(i);
+      } else {
+        const prev = bodies[0].mesh.edges[straightIndices[0]];
+        const near = (p: readonly number[], q: readonly number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.05;
+        if (!near(e.a, prev.a) && !near(e.a, prev.b) && !near(e.b, prev.a) && !near(e.b, prev.b)) {
+          straightIndices.push(i);
+          break;
+        }
+      }
+    }
+    assert.equal(straightIndices.length, 2, 'starterDoc must have two disconnected straight edges');
+    const disconnErr = buildSweepFromSelectedEdges(
+      doc,
+      bodies,
+      [{ body: 0, edge: straightIndices[0] }, { body: 0, edge: straightIndices[1] }],
+      { profileKind: 'circle', diameterMm: 8, wallMm: 0 },
+    );
+    assert.equal(disconnErr.ok, false);
+    if (!disconnErr.ok) assert.equal(disconnErr.reason, '선택한 모서리는 끝과 끝이 이어진 단일 경로여야 합니다.');
+
+    // SelectionInspector single-edge buttons render in KO
+    const html = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SelectionInspector, {
+          model: { doc, evaluated: doc, bodies, fresh: true, busy: false, massReady: true },
+          selection: { bodies: [], faces: [], edges: [{ body: 0, edge: straightIndices[0] }], vertices: [] },
+          materialSettings: { material: 'steel', setMaterial: () => undefined },
+          display: { showBox: false, setShowBox: () => undefined, inertiaAt: 'centre', setInertiaAt: () => undefined },
+          changes: {
+            commit: () => true,
+            setSelection: () => undefined,
+            edgesToCurves: () => undefined,
+            edgePipe: () => undefined,
+            edgeSweep: () => undefined,
+            editEdgeSourceSketch: () => undefined,
+            loadBendTable: async () => undefined,
+            setFlatView: () => undefined,
+            setCutListView: () => undefined,
+            separate: () => undefined,
+          },
+        }),
+      ),
+    );
+    assert.ok(html.includes('>파이프 Ø8<'));
+    assert.ok(html.includes('>스윕<'));
+    assert.ok(html.includes('>원본 스케치 편집<'));
+    assert.ok(html.includes('>곡선으로 복사<'));
+    assert.ok(!html.includes('>Pipe Ø8<'));
+    assert.ok(!html.includes('>Edit Source Sketch<'));
+    assert.ok(!html.includes('>As a curve<'));
+  });
+
+  // Verify useStudioSessionController createSweepFromSelectedEdges wires i18n keys
+  const controllerSrc = readFileSync(
+    resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'),
+    'utf8',
+  );
+  assert.ok(controllerSrc.includes("studioT(locale, 'edgeAction.pipeFailedTitle')"));
+  assert.ok(controllerSrc.includes("studioT(locale, 'edgeAction.pipeCreatedTitle')"));
+  assert.ok(controllerSrc.includes("studioT(locale, 'edgeAction.pipeCreatedHint')"));
+  assert.ok(controllerSrc.includes("studioT(locale, 'pill.action.edit3DPath')"));
+  assert.ok(!controllerSrc.includes("title: 'Could not sweep selected edge(s)'"));
+  assert.ok(!controllerSrc.includes("title: 'Edge Pipe / Sweep Created'"));
+
+  assert.deepEqual(Object.keys(enLocale).sort(), Object.keys(koLocale).sort(), 'en.json and ko.json must have 100% key parity');
 });

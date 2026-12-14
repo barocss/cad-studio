@@ -351,15 +351,15 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           <div className="kv">
             <span className="cad-scope-row" style={{ flexWrap: 'wrap', gap: 6 }}>
               {changes.edgePipe && (
-                <Button variant="default" size="xs" disabled={!fresh || busy} data-inspector-edge-pipe="true" onClick={() => changes.edgePipe!()}>Pipe Ø8</Button>
+                <Button variant="default" size="xs" disabled={!fresh || busy} data-inspector-edge-pipe="true" onClick={() => changes.edgePipe!()}>{t('inspector.edge.pipe8')}</Button>
               )}
               {changes.edgeSweep && (
-                <Button variant="secondary" size="xs" disabled={!fresh || busy} data-inspector-edge-sweep="true" onClick={() => changes.edgeSweep!()}>Sweep</Button>
+                <Button variant="secondary" size="xs" disabled={!fresh || busy} data-inspector-edge-sweep="true" onClick={() => changes.edgeSweep!()}>{t('inspector.edge.sweep')}</Button>
               )}
               {changes.editEdgeSourceSketch && (
-                <Button variant="outline" size="xs" disabled={!fresh || busy} data-inspector-edit-source-sketch="true" onClick={() => changes.editEdgeSourceSketch!()}>Edit Source Sketch</Button>
+                <Button variant="outline" size="xs" disabled={!fresh || busy} data-inspector-edit-source-sketch="true" onClick={() => changes.editEdgeSourceSketch!()}>{t('inspector.edge.editSourceSketch')}</Button>
               )}
-              <Button variant="outline" size="xs" aria-label="Edge as a curve" disabled={!fresh || busy || (!sel1.edge.nativeJoint && !sel1.edge.straight && !sel1.edge.nativeCircle)} data-tip="As a curve" data-tip-desc="Copy selected edge as an independent curve" onClick={() => edgesToCurves()}>As a curve</Button>
+              <Button variant="outline" size="xs" aria-label="Edge as a curve" disabled={!fresh || busy || (!sel1.edge.nativeJoint && !sel1.edge.straight && !sel1.edge.nativeCircle)} data-tip={t('inspector.edge.asCurve')} data-tip-desc={t('inspector.edge.asCurveDesc')} onClick={() => edgesToCurves()}>{t('inspector.edge.asCurve')}</Button>
               <InfoTip
                 title="Edge copy scope"
                 desc={!fresh || busy

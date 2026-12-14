@@ -9,20 +9,28 @@ import {
 } from '@barocss/cad-model/app';
 import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
 import type { SketchNode } from '@barocss/cad-model/doc';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 const EPS = 1e-4;
 const TWO_PI = Math.PI * 2;
 const CARDINAL_ANGLES = [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2] as const;
 
-const CURVED_FACE_REFUSAL = 'Pick a flat face: a curved one has no plane to revolve.';
-const NEED_PROFILE_OR_FACE_REFUSAL = 'Pick a flat face or a finished sketch to revolve.';
+function curvedFaceRefusal(locale: StudioLocale = loadStudioLocale()): string {
+  return studioT(locale, 'revolve.err.curvedFace');
+}
 
-const REVOLVE_OP_WITH_INTERSECT: readonly { value: string; label: string }[] = [
-  { value: 'join', label: 'Join to body' },
-  { value: 'new', label: 'New body' },
-  { value: 'cut', label: 'Cut from body' },
-  { value: 'intersect', label: 'Intersect with body' },
-];
+function needProfileOrFaceRefusal(locale: StudioLocale = loadStudioLocale()): string {
+  return studioT(locale, 'revolve.err.needProfileOrFace');
+}
+
+function revolveOpWithIntersect(locale: StudioLocale = loadStudioLocale()): readonly { value: string; label: string }[] {
+  return [
+    { value: 'join', label: studioT(locale, 'revolve.op.join') },
+    { value: 'new', label: studioT(locale, 'revolve.op.new') },
+    { value: 'cut', label: studioT(locale, 'revolve.op.cut') },
+    { value: 'intersect', label: studioT(locale, 'revolve.op.intersect') },
+  ];
+}
 
 type LoopSeg = NonNullable<Extract<SketchNode, { profile: 'loop' }>['segments']>[number];
 
@@ -154,7 +162,7 @@ export function safeFaceRevolveAxis(node: SketchNode): Values {
           oy: best.oy,
           dx: best.dx,
           dy: best.dy,
-          edgeName: 'Face boundary',
+          edgeName: studioT(loadStudioLocale(), 'revolve.step.faceBoundary'),
           axisOffset: 0,
           direction: 'one-side',
           deg: 90,
@@ -213,10 +221,10 @@ function syntheticFaceCtx(ctx: Ctx, faceProfile: { index: number; node: SketchNo
 }
 
 function withIntersectOpField(fields: readonly Field[]): Field[] {
+  const options = revolveOpWithIntersect();
   return fields.map(field => {
     if (field.key !== 'op' || field.kind !== 'choice') return field;
-    if (field.options.some(option => option.value === 'intersect')) return field;
-    return { ...field, options: [...REVOLVE_OP_WITH_INTERSECT] };
+    return { ...field, options: [...options] };
   });
 }
 
@@ -235,16 +243,16 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
     if (isSingleFaceSelection(ctx)) {
       const sel = ctx.selection.faces[0];
       const mf = ctx.bodies[sel.body]?.mesh.faces[sel.face];
-      if (!mf) return { ok: false, reason: NEED_PROFILE_OR_FACE_REFUSAL };
-      if (mf.kind !== 'plane') return { ok: false, reason: CURVED_FACE_REFUSAL };
+      if (!mf) return { ok: false, reason: needProfileOrFaceRefusal() };
+      if (mf.kind !== 'plane') return { ok: false, reason: curvedFaceRefusal() };
       const faceProfile = resolveFaceProfile(ctx);
-      if (!faceProfile) return { ok: false, reason: CURVED_FACE_REFUSAL };
+      if (!faceProfile) return { ok: false, reason: curvedFaceRefusal() };
       return { ok: true };
     }
     const base = BASE_REVOLVE.available(ctx);
     if (base.ok) return base;
     if (/sketch|profile/i.test(base.reason) && !/open|text/i.test(base.reason)) {
-      return { ok: false, reason: NEED_PROFILE_OR_FACE_REFUSAL };
+      return { ok: false, reason: needProfileOrFaceRefusal() };
     }
     return base;
   },
@@ -270,13 +278,18 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
   steps(ctx, values) {
     const faceProfile = resolveFaceProfile(ctx);
     if (faceProfile) {
+      const locale = loadStudioLocale();
       const faceSel = ctx.selection.faces[0];
+      const rawEdgeName = String(values.edgeName || '');
+      const edgeName = !rawEdgeName || rawEdgeName === 'Face boundary'
+        ? studioT(locale, 'revolve.step.faceBoundary')
+        : rawEdgeName;
       const axisText = values.axis === 'edge'
-        ? `edge ${String(values.edgeName || 'Face boundary')} · ${values.sourceFeature ? 'linked' : 'boundary'}`
-        : `face ${String(values.axis ?? 'y').toUpperCase()} — or click a straight edge in the face plane`;
+        ? studioT(locale, values.sourceFeature ? 'revolve.step.edgeAxisLinked' : 'revolve.step.edgeAxisBoundary', { name: edgeName })
+        : studioT(locale, 'revolve.step.faceAxisHint', { axis: String(values.axis ?? 'y').toUpperCase() });
       return [
-        { label: 'Profile', text: `Face ${faceSel.face + 1}`, done: true },
-        { label: 'Axis', text: axisText, done: true },
+        { label: studioT(locale, 'revolve.step.profile'), text: studioT(locale, 'revolve.step.faceN', { index: faceSel.face + 1 }), done: true },
+        { label: studioT(locale, 'revolve.step.axis'), text: axisText, done: true },
       ];
     }
     return BASE_REVOLVE.steps ? BASE_REVOLVE.steps(ctx, values) : [];

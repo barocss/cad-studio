@@ -1904,5 +1904,27 @@
   "sketch.diag.err.duplicateShapeMissing": "Duplicate shape no longer exists.",
   "sketch.diag.err.duplicateSegmentNotFound": "Duplicate segment not found.",
   "sketch.diag.err.conflictConstraintNotFound": "Conflicting constraint not found.",
-  "sketch.diag.err.unsupportedRepair": "Unsupported repair action."
+  "sketch.diag.err.unsupportedRepair": "Unsupported repair action.",
+
+  "edgeAction.err.selectEdgesFirst": "Select one or more 3D edges first.",
+  "edgeAction.err.extractCurveFailed": "Could not extract a valid curve from the selected edge(s).",
+  "edgeAction.err.mustBeConnected": "Selected edges must form a single connected path (touching end-to-end).",
+  "inspector.edge.pipe8": "Pipe Ø8",
+  "inspector.edge.sweep": "Sweep",
+  "inspector.edge.editSourceSketch": "Edit Source Sketch",
+  "inspector.edge.asCurveDesc": "Copy selected edge as an independent curve",
+
+  "revolve.err.curvedFace": "Pick a flat face: a curved one has no plane to revolve.",
+  "revolve.err.needProfileOrFace": "Pick a flat face or a finished sketch to revolve.",
+  "revolve.op.join": "Join to body",
+  "revolve.op.new": "New body",
+  "revolve.op.cut": "Cut from body",
+  "revolve.op.intersect": "Intersect with body",
+  "revolve.step.profile": "Profile",
+  "revolve.step.axis": "Axis",
+  "revolve.step.faceN": "Face {index}",
+  "revolve.step.faceBoundary": "Face boundary",
+  "revolve.step.edgeAxisLinked": "edge {name} · linked",
+  "revolve.step.edgeAxisBoundary": "edge {name} · boundary",
+  "revolve.step.faceAxisHint": "face {axis} — or click a straight edge in the face plane"
 }

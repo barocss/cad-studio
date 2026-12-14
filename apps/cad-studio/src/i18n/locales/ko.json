@@ -1904,5 +1904,27 @@
   "sketch.diag.err.duplicateShapeMissing": "중복 도형이 더 이상 존재하지 않습니다.",
   "sketch.diag.err.duplicateSegmentNotFound": "중복 세그먼트를 찾을 수 없습니다.",
   "sketch.diag.err.conflictConstraintNotFound": "충돌하는 구속을 찾을 수 없습니다.",
-  "sketch.diag.err.unsupportedRepair": "지원되지 않는 복구 작업입니다."
+  "sketch.diag.err.unsupportedRepair": "지원되지 않는 복구 작업입니다.",
+
+  "edgeAction.err.selectEdgesFirst": "먼저 3D 모서리를 1개 이상 선택하세요.",
+  "edgeAction.err.extractCurveFailed": "선택한 모서리에서 유효한 곡선을 추출할 수 없습니다.",
+  "edgeAction.err.mustBeConnected": "선택한 모서리는 끝과 끝이 이어진 단일 경로여야 합니다.",
+  "inspector.edge.pipe8": "파이프 Ø8",
+  "inspector.edge.sweep": "스윕",
+  "inspector.edge.editSourceSketch": "원본 스케치 편집",
+  "inspector.edge.asCurveDesc": "선택한 모서리를 독립 곡선으로 복사합니다",
+
+  "revolve.err.curvedFace": "평면 면을 선택하세요. 곡면은 회전 기준 평면이 없습니다.",
+  "revolve.err.needProfileOrFace": "회전할 평면 면 또는 완성된 스케치를 선택하세요.",
+  "revolve.op.join": "바디에 합치기",
+  "revolve.op.new": "새 바디",
+  "revolve.op.cut": "바디에서 컷",
+  "revolve.op.intersect": "바디와 교집합",
+  "revolve.step.profile": "프로파일",
+  "revolve.step.axis": "회전축",
+  "revolve.step.faceN": "면 {index}",
+  "revolve.step.faceBoundary": "면 경계",
+  "revolve.step.edgeAxisLinked": "모서리 {name} · 연결됨",
+  "revolve.step.edgeAxisBoundary": "모서리 {name} · 경계",
+  "revolve.step.faceAxisHint": "면 {axis}축 — 또는 면 평면의 직선 모서리 클릭"
 }
