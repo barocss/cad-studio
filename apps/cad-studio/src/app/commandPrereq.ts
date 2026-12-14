@@ -1,4 +1,5 @@
 import type { Selection } from '@barocss/cad-model/app';
+import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 
 export type PrereqKind =
   | 'library'
@@ -40,48 +41,52 @@ export function cleanPrereqReason(raw: string): string {
 
 interface PrereqRule {
   readonly pattern: RegExp;
-  readonly meta: Omit<CommandPrereq, 'reason'>;
+  readonly meta: Omit<CommandPrereq, 'reason' | 'pill'> & { readonly pillKey: StudioMessageKey };
 }
 
 const PREREQ_RULES: readonly PrereqRule[] = [
-  { pattern: /\blibrary panel\b|\bload (?:a |your )?.*(?:table|rows|sizes)\b/, meta: { kind: 'library', badge: 'Lib', pill: 'Requires: Library table', action: 'library' } },
-  { pattern: /\bflat face or a finished sketch\b|\bsketch or .*face\b|\bface or .*sketch\b|평면\s*면\s*또는\s*완성된\s*스케치|스케치.*(?:또는|및).*면|면.*(?:또는|및).*스케치/, meta: { kind: 'sketch-or-face', badge: 'Sk/F', pill: 'Requires: Sketch or Face', action: 'sketch' } },
-  { pattern: /\bclosed loop\b|\b2 or more edges\b/, meta: { kind: 'loop', badge: 'Loop', pill: 'Requires: Edge loop / Face', action: 'pick' } },
-  { pattern: /\bthree or more\b/, meta: { kind: 'multi', badge: '3+', pill: 'Requires: 3+ Bodies', action: 'pick' } },
-  { pattern: /\bplaced parts?\b/, meta: { kind: 'body', badge: 'Part', pill: 'Requires: Placed part', action: 'pick' } },
-  { pattern: /\btwo or more\b|\btwo crossing\b|\btwo sprockets\b|\btwo members\b|\btwo cylindrical\b|\bboth distinct\b/, meta: { kind: 'multi', badge: '2+', pill: 'Requires: 2+ Targets', action: 'pick' } },
-  { pattern: /\btwo bodies\b|\b2\+ bodies\b|\banother body\b|\bmultiple bodies\b|\btwo solids\b/, meta: { kind: 'bodies', badge: '2+B', pill: 'Requires: 2+ Bodies', action: 'pick' } },
-  { pattern: /\bframe member\b|\bgusset\b/, meta: { kind: 'frame', badge: 'Frame', pill: 'Requires: Frame member', action: 'pick' } },
-  { pattern: /\bplanar face\b.*\bwall\b|\bouter wall\b.*\bthrough-bore\b/, meta: { kind: 'face', badge: 'Face', pill: 'Requires: Face', action: 'pick' } },
-  { pattern: /\bplanar face\b.*\bsnap groove\b/, meta: { kind: 'flat-face', badge: 'Flat', pill: 'Requires: Flat face', action: 'pick' } },
-  { pattern: /\bshaft\b|\bkeyseat\b|\bgroove\b|\bbore\b/, meta: { kind: 'shaft', badge: 'Shaft', pill: 'Requires: Shaft / Bore', action: 'pick' } },
-  { pattern: /\bplanar skin face\b/, meta: { kind: 'face', badge: 'Face', pill: 'Requires: Sheet face', action: 'pick' } },
-  { pattern: /\bconnected edges\b.*\bsketch\b/, meta: { kind: 'edge', badge: 'Ed/Sk', pill: 'Requires: Edge or Sketch', action: 'pick' } },
-  { pattern: /\bsketch(?:es)?\b|\bstandalone .*profile\b|\bclosed line-and-arc\b/, meta: { kind: 'sketch', badge: 'Sk', pill: 'Requires: Sketch', action: 'sketch' } },
-  { pattern: /\b1 or more edges\b|\bedge chain\b/, meta: { kind: 'edge', badge: 'Edge', pill: 'Requires: Edge', action: 'pick' } },
-  { pattern: /\bopen surfaces?\b.*\bcannot\b|\buse trim for open surfaces\b/, meta: { kind: 'body', badge: 'Solid', pill: 'Requires: Solid body', action: 'pick' } },
-  { pattern: /\bsurfaces?\b|\bopen sheets?\b|\bsheet bod(?:y|ies)\b|\bsheet boundar(?:y|ies)\b/, meta: { kind: 'surface', badge: 'Surf', pill: 'Requires: Surface', action: 'pick' } },
-  { pattern: /\bedges?\b|\bcorners?\b/, meta: { kind: 'edge', badge: 'Edge', pill: 'Requires: Edge', action: 'pick' } },
-  { pattern: /\bflat faces?\b|\bplanar faces?\b|평면\s*면/, meta: { kind: 'flat-face', badge: 'Flat', pill: 'Requires: Flat face', action: 'pick' } },
-  { pattern: /\bfaces?\b|\bwalls?\b|\bcaps?\b|\bplanar\b|\bflat\b/, meta: { kind: 'face', badge: 'Face', pill: 'Requires: Face', action: 'pick' } },
-  { pattern: /\bbod(?:y|ies)\b|\bsolids?\b|\bmesh(?:es)?\b|\bparts?\b|\btext feature\b|\bhistory\b/, meta: { kind: 'body', badge: 'Body', pill: 'Requires: Body', action: 'pick' } },
+  { pattern: /\blibrary panel\b|\bload (?:a |your )?.*(?:table|rows|sizes)\b|라이브러리\s*(?:패널|표)/, meta: { kind: 'library', badge: 'Lib', pillKey: 'prereq.pill.library', action: 'library' } },
+  { pattern: /\bflat face or a finished sketch\b|\bsketch or .*face\b|\bface or .*sketch\b|평면\s*면\s*또는\s*완성된\s*스케치|스케치.*(?:또는|및).*면|면.*(?:또는|및).*스케치/, meta: { kind: 'sketch-or-face', badge: 'Sk/F', pillKey: 'prereq.pill.sketchOrFace', action: 'sketch' } },
+  { pattern: /\bclosed loop\b|\b2 or more edges\b|닫힌\s*루프|모서리\s*루프/, meta: { kind: 'loop', badge: 'Loop', pillKey: 'prereq.pill.loop', action: 'pick' } },
+  { pattern: /\bthree or more\b|3개\s*이상/, meta: { kind: 'multi', badge: '3+', pillKey: 'prereq.pill.multi3', action: 'pick' } },
+  { pattern: /\bplaced parts?\b|배치된\s*파트/, meta: { kind: 'body', badge: 'Part', pillKey: 'prereq.pill.placedPart', action: 'pick' } },
+  { pattern: /\btwo or more\b|\btwo crossing\b|\btwo sprockets\b|\btwo members\b|\btwo cylindrical\b|\bboth distinct\b|서로\s*다른.*2개|대상\s*2개\s*이상/, meta: { kind: 'multi', badge: '2+', pillKey: 'prereq.pill.multi2', action: 'pick' } },
+  { pattern: /\btwo (?:solid )?bodies\b|\b2\+ bodies\b|\banother body\b|\bmultiple bodies\b|\btwo solids\b|솔리드\s*바디(?:가|를)?\s*2개|바디(?:가|를)?\s*2개\s*이상|유효한\s*바디\s*2개/, meta: { kind: 'bodies', badge: '2+B', pillKey: 'prereq.pill.bodies2', action: 'pick' } },
+  { pattern: /\bframe member\b|\bgusset\b|프레임\s*부재|거셋/, meta: { kind: 'frame', badge: 'Frame', pillKey: 'prereq.pill.frame', action: 'pick' } },
+  { pattern: /\bplanar face\b.*\bwall\b|\bouter wall\b.*\bthrough-bore\b/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', action: 'pick' } },
+  { pattern: /\bplanar face\b.*\bsnap groove\b/, meta: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', action: 'pick' } },
+  { pattern: /\bshaft\b|\bkeyseat\b|\bgroove\b|\bbore\b|샤프트|축\s*또는\s*구멍|키홈/, meta: { kind: 'shaft', badge: 'Shaft', pillKey: 'prereq.pill.shaft', action: 'pick' } },
+  { pattern: /\bplanar skin face\b|시트\s*면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.sheetFace', action: 'pick' } },
+  { pattern: /\bconnected edges\b.*\bsketch\b|모서리.*또는.*스케치/, meta: { kind: 'edge', badge: 'Ed/Sk', pillKey: 'prereq.pill.edgeOrSketch', action: 'pick' } },
+  { pattern: /\bsketch(?:es)?\b|\bstandalone .*profile\b|\bclosed line-and-arc\b|스케치|프로파일/, meta: { kind: 'sketch', badge: 'Sk', pillKey: 'prereq.pill.sketch', action: 'sketch' } },
+  { pattern: /\b1 or more edges\b|\bedge chain\b|모서리(?:를|가)?\s*1개\s*이상|연결된\s*모서리/, meta: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', action: 'pick' } },
+  { pattern: /\bopen surfaces?\b.*\bcannot\b|\buse trim for open surfaces\b|솔리드\s*바디/, meta: { kind: 'body', badge: 'Solid', pillKey: 'prereq.pill.solidBody', action: 'pick' } },
+  { pattern: /\bsurfaces?\b|\bopen sheets?\b|\bsheet bod(?:y|ies)\b|\bsheet boundar(?:y|ies)\b|열린\s*시트|시트\s*바디|곡면\s*바디|곡면(?:을|이)/, meta: { kind: 'surface', badge: 'Surf', pillKey: 'prereq.pill.surface', action: 'pick' } },
+  { pattern: /\bedges?\b|\bcorners?\b|모서리|코너/, meta: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', action: 'pick' } },
+  { pattern: /\bflat faces?\b|\bplanar faces?\b|평면\s*면/, meta: { kind: 'flat-face', badge: 'Flat', pillKey: 'prereq.pill.flatFace', action: 'pick' } },
+  { pattern: /\bfaces?\b|\bwalls?\b|\bcaps?\b|\bplanar\b|\bflat\b|평면|면(?:을|이)/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.face', action: 'pick' } },
+  { pattern: /\bbod(?:y|ies)\b|\bsolids?\b|\bmesh(?:es)?\b|\bparts?\b|\btext feature\b|\bhistory\b|바디|솔리드|메시|파트/, meta: { kind: 'body', badge: 'Body', pillKey: 'prereq.pill.body', action: 'pick' } },
 ];
 
-const FALLBACK_PREREQ_META: Omit<CommandPrereq, 'reason'> = {
+const FALLBACK_PREREQ_META: Omit<CommandPrereq, 'reason' | 'pill'> & { readonly pillKey: StudioMessageKey } = {
   kind: 'selection',
   badge: 'Sel',
-  pill: 'Requires: Selection',
+  pillKey: 'prereq.pill.selection',
   action: 'pick',
 };
 
 /** Classify any command's unavailable reason into structured prerequisite metadata. */
-export function classifyCommandPrereq(rawReason: string): CommandPrereq {
+export function classifyCommandPrereq(rawReason: string, locale: StudioLocale = loadStudioLocale()): CommandPrereq {
   const reason = cleanPrereqReason(rawReason);
   const lower = reason.toLowerCase();
   for (const rule of PREREQ_RULES) {
-    if (rule.pattern.test(lower)) return { ...rule.meta, reason };
+    if (rule.pattern.test(lower)) {
+      const { pillKey, ...rest } = rule.meta;
+      return { ...rest, pill: studioT(locale, pillKey), reason };
+    }
   }
-  return { ...FALLBACK_PREREQ_META, reason };
+  const { pillKey, ...rest } = FALLBACK_PREREQ_META;
+  return { ...rest, pill: studioT(locale, pillKey), reason };
 }
 
 /** Extract a concise single-sentence description from a command's `hint` for rich tooltips. */

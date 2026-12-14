@@ -15,6 +15,7 @@ import {
   wouldReferenceCreateCycle,
 } from '../app/inlineDimensionHelper';
 import type { ScreenBox } from './sketchConstraintMarkLayout';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 type ArcMode = 'radius' | 'diameter';
 export type DimensionAxis = 'a' | 'h' | 'v';
@@ -64,6 +65,7 @@ export function InlineSketchDimension({
   onAxis,
   onTabNext,
 }: Props) {
+  const t = useStudioT();
   const initialText = initialExpr && initialExpr.trim().length > 0 ? initialExpr : String(value);
   const initialTextRef = useRef(initialText);
   const tabbingRef = useRef(false);
@@ -75,9 +77,9 @@ export function InlineSketchDimension({
   const textRef = useRef(entry.text);
   textRef.current = entry.text;
 
-  const inputLabel = entry.mode === 'diameter' ? label.replace(/^Radius/, 'Diameter') : label;
+  const inputLabel = entry.mode === 'diameter' ? label.replace(/^Radius/, 'Diameter').replace(/^반지름/, '지름') : label;
   const { inputWidth, width, height, left, top } = inlineDimensionLayout(entry.text, arc, at, area);
-  const allowZero = /^(Distance|Horizontal|Vertical|Center distance)/i.test(label);
+  const allowZero = /^(Distance|Horizontal|Vertical|Center distance|거리|ΔX 거리|ΔY 거리)/i.test(label);
   const effectiveDoc = doc ?? {
     parameters: {},
     parameterExpressions: undefined,
@@ -251,10 +253,10 @@ export function InlineSketchDimension({
         style={{ width: inputWidth, flexBasis: inputWidth }}
         aria-label={inputLabel}
         title={
-          (arc ? 'Enter expression, name = value, or toggle R / Ø · Escape cancels'
-            : (driving ? 'Edit driving dimension, name = value, or click another dim · Escape cancels' : 'Enter value, name = value, or click another dim · Escape cancels'))
-          + (onTabNext ? ' · Tab next dim' : '')
-          + (onAxis ? ' · A aligned · H horizontal · V vertical' : '')
+          (arc ? t('sketch.dim.titleArc')
+            : (driving ? t('sketch.dim.titleDriving') : t('sketch.dim.titleDriven')))
+          + (onTabNext ? t('sketch.dim.titleTabNext') : '')
+          + (onAxis ? t('sketch.dim.titleAxisKeys') : '')
         }
         onFocus={event => {
           event.currentTarget.select();
@@ -268,13 +270,13 @@ export function InlineSketchDimension({
         }}
       />
       {arc && (
-        <span className="dim-mode" role="group" aria-label="Arc size mode">
+        <span className="dim-mode" role="group" aria-label={t('sketch.dim.arcSizeModeAria')}>
           <button
             type="button"
             className={entry.mode === 'radius' ? 'active' : undefined}
             aria-pressed={entry.mode === 'radius'}
-            aria-label="Radius mode"
-            title="Edit radius"
+            aria-label={t('sketch.dim.radiusModeAria')}
+            title={t('sketch.dim.editRadiusTip')}
             onMouseDown={e => e.preventDefault()}
             onClick={() => changeMode('radius')}
           >
@@ -284,8 +286,8 @@ export function InlineSketchDimension({
             type="button"
             className={entry.mode === 'diameter' ? 'active' : undefined}
             aria-pressed={entry.mode === 'diameter'}
-            aria-label="Diameter mode"
-            title="Edit diameter"
+            aria-label={t('sketch.dim.diameterModeAria')}
+            title={t('sketch.dim.editDiameterTip')}
             onMouseDown={e => e.preventDefault()}
             onClick={() => changeMode('diameter')}
           >

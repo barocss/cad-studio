@@ -344,7 +344,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           {(() => { const it = measureItem(sel1.body.mesh, { body: selection.edges[0].body, edge: selection.edges[0].edge }); return <>
             <div className="kv">{t('inspector.face.type')} <b>{it.label}</b></div>
             {it.label === 'Arc' && <div className="hint">{t('inspector.edge.arcSegmentHint')}</div>}
-            {it.length !== undefined && <div className="kv" aria-label="Edge length" title={it.lengthBasis === 'display mesh' ? 'Display polyline chord sum' : it.lengthBasis === 'native' ? 'Exact native B-rep curve length' : undefined}>{t('inspector.edge.length')} <b>{quantityText(it.length, fmt(Math.round(it.length * 100) / 100))} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>}
+            {it.length !== undefined && <div className="kv" aria-label="Edge length" title={it.lengthBasis === 'display mesh' ? t('inspector.edge.lengthBasisMesh') : it.lengthBasis === 'native' ? t('inspector.edge.lengthBasisNative') : undefined}>{t('inspector.edge.length')} <b>{quantityText(it.length, fmt(Math.round(it.length * 100) / 100))} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}</b></div>}
             {it.radius !== undefined && <div className="kv">{t('inspector.face.radius')} <b>{quantityText(it.radius, fmt(Math.round(it.radius * 1000) / 1000))} mm</b></div>}
           </>; })()}
           {sel1.edge.axis && <div className="kv">{t('inspector.edge.direction')} <b>{sel1.edge.axis.toUpperCase()}</b></div>}
@@ -361,16 +361,16 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               )}
               <Button variant="outline" size="xs" aria-label="Edge as a curve" disabled={!fresh || busy || (!sel1.edge.nativeJoint && !sel1.edge.straight && !sel1.edge.nativeCircle)} data-tip={t('inspector.edge.asCurve')} data-tip-desc={t('inspector.edge.asCurveDesc')} onClick={() => edgesToCurves()}>{t('inspector.edge.asCurve')}</Button>
               <InfoTip
-                title="Edge copy scope"
+                title={t('inspector.edge.copyScopeTitle')}
                 desc={!fresh || busy
-                  ? 'Wait for evaluation to finish before copying.'
+                  ? t('inspector.edge.copyScopeWait')
                   : sel1.edge.nativeJoint
-                    ? 'Copies this native edge only (not the full sketch).'
+                    ? t('inspector.edge.copyScopeNative')
                     : sel1.edge.straight
-                      ? 'Copies this straight displayed edge between endpoints.'
+                      ? t('inspector.edge.copyScopeStraight')
                       : sel1.edge.nativeCircle
-                        ? 'Copied from display samples (merged circular approximation).'
-                        : 'Native edge copy unavailable for this edge.'}
+                        ? t('inspector.edge.copyScopeCircle')
+                        : t('inspector.edge.copyScopeUnavailable')}
                 auditId="native-edge-copy-scope"
               />
             </span>
@@ -392,7 +392,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const box = nativeBoundsOf(selBodies);
             return <div className="selection-mass-summary">
               <MassSummarySection scope="selection" summary={selMass} bodies={bodies} onSelectBody={selectBodyIndex} />
-              {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>{t('inspector.body.bounds')} <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></div>}
+              {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>{t('inspector.body.bounds')} <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></div>}
             </div>;
           })()}
           {selBodies.length > 1 ? (
@@ -607,7 +607,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <span className="insp-metric-label">{t('inspector.comMm')}</span>
                       <b className="insp-metric-val">{comVal}</b>
                     </div>
-                    <div className="insp-metric insp-metric-wide" title={bb.basis === 'native' ? 'Exact native B-rep enclosing bounds (mm)' : 'Display mesh bounding box (mm)'}>
+                    <div className="insp-metric insp-metric-wide" title={bb.basis === 'native' ? t('inspector.bounds.basisNativeMm') : t('inspector.bounds.basisMeshMm')}>
                       <span className="insp-metric-label">{t('inspector.bounds')}</span>
                       <b className="insp-metric-val">{boundsStr}</b>
                     </div>
@@ -760,7 +760,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <span className="insp-metric-label">{t('inspector.comMm')}</span>
                     <b className="insp-metric-val">{partMass.properties.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')}</b>
                   </div>
-                  <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>
+                  <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
                     <div className="min-w-0">
                       <span className="insp-metric-label block">{t('inspector.bounds')}</span>
                       <b className="insp-metric-val">{partBoundsStr}</b>
@@ -775,7 +775,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 <>
                   <MassSummarySection scope="part" summary={partMass} bodies={bodies} onSelectBody={selectBodyIndex} />
                   {partMass.kind !== 'pending' && (
-                    <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? 'Exact native B-rep enclosing bounds' : 'Display mesh bounding box'}>
+                    <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
                       <div className="min-w-0">
                         <span className="insp-metric-label block">{t('inspector.bounds')}</span>
                         <b className="insp-metric-val">{partBoundsStr}</b>
