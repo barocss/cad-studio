@@ -10,6 +10,7 @@ import {
   buildStandaloneSweepDocument,
   type OpenPathSweepOptions,
 } from '../sketch/openPathSweepBridge';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export type V3 = [number, number, number];
 type SkeletonNode = Extract<ModelNode, { kind: 'skeleton' }>;
@@ -118,7 +119,7 @@ export function build3DLineFromTwoVertices(
   | { readonly ok: false; readonly reason: string } {
   const lengthMm = round3(len3(sub3(b, a)));
   if (lengthMm <= DIST_EPS) {
-    return { ok: false, reason: 'Pick two distinct 3D vertices to create a 3D line.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'vertexAction.err.lineDistinct') };
   }
   const skelIdx = doc.nodes.length;
   const skelNode: SkeletonNode = {
@@ -152,7 +153,7 @@ export function build3DPipeFromTwoVertices(
   const diff = sub3(b, a);
   const lengthMm = round3(len3(diff));
   if (lengthMm <= DIST_EPS) {
-    return { ok: false, reason: 'Pick two distinct 3D vertices to create a 3D pipe.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'vertexAction.err.pipeDistinct') };
   }
   const xAxis = norm3(diff);
   const normal = orthoAxis(xAxis);
@@ -195,7 +196,7 @@ export function buildThreePointPlaneFromVertices(
   const v2 = sub3(p2, p0);
   const c = cross3(v1, v2);
   if (len3(c) <= 1e-4) {
-    return { ok: false, reason: 'Pick 3 non-collinear vertices to define a 3-point plane.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'vertexAction.err.threePointPlaneNonCollinear') };
   }
   const normal = norm3(c);
   const xAxis = norm3(v1);

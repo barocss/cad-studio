@@ -20,6 +20,7 @@ import {
   type SketchState,
 } from '@barocss/cad-model/sketch';
 import { humanizeFaceName } from '../app/humanizeEntityIds';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { prepareSketchLaunch } from './sketchLaunch';
 import { getSketchShapes } from './sketch2dTransform';
 import { reconcileSelectedRegionIds, resolveSmartAutoRegionProfile } from './sketchUxV2';
@@ -142,7 +143,7 @@ export function launchModelessQuickDraw(
   tool: QuickDrawTool = 'rectangle',
 ): ModelessQuickDrawLaunchResult | { readonly ok: false; readonly reason: string } {
   if (!canQuickDrawOnSelection(ctx)) {
-    return { ok: false, reason: 'Select a single planar 3D face to Quick Draw.' };
+    return { ok: false, reason: studioT(loadStudioLocale(), 'quickDraw.err.selectPlanarFace') };
   }
   const pick = ctx.selection.faces[0]!;
   const face = ctx.bodies[pick.body]?.mesh.faces[pick.face];
@@ -302,7 +303,7 @@ export function buildAtomicQuickDrawSolidDoc(
   const rawShapes = getSketchShapes(sketch);
   const summary = analyzeQuickDrawRegions(sketch);
   if (!summary.hasClosedProfile) {
-    return { ok: false, error: 'Draw a closed shape or enclosed polyline/arc loop first.' };
+    return { ok: false, error: studioT(loadStudioLocale(), 'quickDraw.err.drawClosedProfileFirst') };
   }
   const shapes = withIds(rawShapes);
   const reconciledRegionIds = reconcileSelectedRegionIds(
@@ -314,7 +315,7 @@ export function buildAtomicQuickDrawSolidDoc(
     selectedRegionIds: reconciledRegionIds,
   });
   if (!smart.ok) {
-    return { ok: false, error: smart.error ?? 'Could not resolve closed profile from sketch.' };
+    return { ok: false, error: smart.error ?? studioT(loadStudioLocale(), 'quickDraw.err.resolveClosedProfileFailed') };
   }
   const plane = sketch.plane;
   const placedSketch: ModelNode = {
@@ -342,11 +343,11 @@ export function buildAtomicQuickDrawSolidDoc(
   if (action.kind === 'extrude') {
     const height = Math.abs(action.height);
     if (!Number.isFinite(height) || height < 0.1) {
-      return { ok: false, error: 'Enter a positive distance (>= 0.1 mm).' };
+      return { ok: false, error: studioT(loadStudioLocale(), 'quickDraw.err.positiveDistance') };
     }
     const extrudeCmd = commands.find(c => c.id === 'extrude');
     if (!extrudeCmd?.build) {
-      return { ok: false, error: 'Extrude command unavailable.' };
+      return { ok: false, error: studioT(loadStudioLocale(), 'quickDraw.err.extrudeUnavailable') };
     }
     const effectiveOp = action.op === 'cut'
       ? 'cut'
@@ -372,7 +373,7 @@ export function buildAtomicQuickDrawSolidDoc(
   const angleDeg = Math.max(5, Math.min(360, Math.abs(action.angleDeg || 90)));
   const revolveCmd = commands.find(c => c.id === 'revolve');
   if (!revolveCmd?.build) {
-    return { ok: false, error: 'Revolve command unavailable.' };
+    return { ok: false, error: studioT(loadStudioLocale(), 'quickDraw.err.revolveUnavailable') };
   }
   const revDefaults = revolveCmd.defaults?.(sketchCtx) ?? {};
   const revOp = action.op === 'cut' ? 'cut' : action.op === 'join' && sketch.base ? 'join' : 'new';

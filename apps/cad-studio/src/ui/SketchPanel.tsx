@@ -61,7 +61,7 @@ import { VectorNetworkSketchBar } from './VectorNetworkSketchBar';
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 
 const SKETCH_CONSTRAINT_LABEL_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
@@ -447,10 +447,11 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
     () => computeSketchDofReport(sketch, conflictIds, mobilitySnapshot),
     [sketch, conflictIds, mobilitySnapshot],
   );
+  const studioLocale = useStudioLocale();
   const status = sketchStatus(s, solved, sketch.tool, constraintDocument.parameters);
   const profileSummary = useMemo(
-    () => sketchProfileSummary(sketch, solved, constraintDocument.parameters),
-    [sketch, solved, constraintDocument.parameters],
+    () => sketchProfileSummary(sketch, solved, constraintDocument.parameters, studioLocale),
+    [sketch, solved, constraintDocument.parameters, studioLocale],
   );
   const badgeStyle = (tone: SketchBadgeTone) => ({
     display: 'inline-flex',
