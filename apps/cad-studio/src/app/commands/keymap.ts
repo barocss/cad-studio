@@ -258,7 +258,12 @@ export function matchesKeyChord(
   if (!parsed) return false;
 
   if (parsed.key === '?') {
-    return event.key === '?' && !event.ctrlKey && !event.altKey && !event.metaKey;
+    return (
+      (event.key === '?' || (event.code === 'Slash' && Boolean(event.shiftKey)))
+      && !event.ctrlKey
+      && !event.altKey
+      && !event.metaKey
+    );
   }
 
   if (parsed.mod) {

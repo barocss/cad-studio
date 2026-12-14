@@ -113,6 +113,18 @@ import {
   type AdaptiveConstraintId,
   type ConstraintConflictAlternative,
 } from '../sketch/constraintContextBar';
+import {
+  checkConstrainedNudgeLock,
+  computeArrowNudgeDelta,
+  computeArrowNudgeStep,
+  computeTouchHitToleranceMm,
+  computeTouchLoupeState,
+  formatNudgeReadout,
+  nudgeVectorNetworkVertices,
+  resolveSketchPhysicalKeyAction,
+  TOUCH_ERGONOMICS_CONSTANTS,
+  type TouchLoupeState,
+} from '../sketch/sketchErgonomics';
 import { SketchToolDock } from './SketchToolDock';
 
 export interface CanvasVectorNetworkOverlayProps {
@@ -182,6 +194,7 @@ type DragState =
       readonly startClient: readonly [number, number];
       readonly startWorld: P2;
       readonly startPos: P2;
+      readonly pointerType?: string;
       moved: boolean;
     }
   | {
@@ -448,6 +461,34 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [isDragging, setIsDragging] = useState(false);
   const [altHeld, setAltHeld] = useState(false);
   const [activeRotationDeg, setActiveRotationDeg] = useState<number | null>(null);
+  const [nudgeReadout, setNudgeReadout] = useState<{ readonly label: string; readonly blocked?: boolean } | null>(null);
+  const nudgeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [touchLoupe, setTouchLoupe] = useState<TouchLoupeState | null>(null);
+  const longPressTimerRef = useRef<{
+    timer: ReturnType<typeof setTimeout>;
+    startClient: readonly [number, number];
+  } | null>(null);
+
+  const clearLongPressTimer = useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current.timer);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  const flashNudgeReadout = useCallback((label: string, blocked = false) => {
+    if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
+    setNudgeReadout({ label, blocked });
+    nudgeTimerRef.current = setTimeout(() => {
+      nudgeTimerRef.current = null;
+      setNudgeReadout(null);
+    }, 1500);
+  }, []);
+
+  useEffect(() => () => {
+    clearLongPressTimer();
+    if (nudgeTimerRef.current) clearTimeout(nudgeTimerRef.current);
+  }, [clearLongPressTimer]);
   const [marqueeRect, setMarqueeRect] = useState<{ readonly a: P2; readonly b: P2 } | null>(null);
   const [pathEditTarget, setPathEditTarget] = useState<number | null>(null);
   const [contextMenu, setContextMenu] = useState<{ readonly x: number; readonly y: number } | null>(null);
@@ -526,13 +567,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   }, []);
 
   // Camera-scale-aware snap tolerance (~14 CSS px in sketch-plane mm, min 2.5 mm for reliable loop welding)
-  const snapTolMm = useMemo(() => {
+  const { snapTolMm, pxPerMm } = useMemo(() => {
     const p0 = project([0, 0]);
     const p1 = project([10, 0]);
     const pxFor10Mm = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
-    if (!Number.isFinite(pxFor10Mm) || pxFor10Mm < 1e-3) return 3.0;
+    if (!Number.isFinite(pxFor10Mm) || pxFor10Mm < 1e-3) return { snapTolMm: 3.0, pxPerMm: 3.33 };
     const mmPerPx = 10 / pxFor10Mm;
-    return Math.max(2.5, Math.min(28, mmPerPx * 14));
+    return {
+      snapTolMm: Math.max(2.5, Math.min(28, mmPerPx * 14)),
+      pxPerMm: pxFor10Mm / 10,
+    };
   }, [project]);
 
   useEffect(() => {
@@ -1040,15 +1084,18 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     }
   }, [instantSizeDraft, instantSizingIndex, sketch.tool]);
 
-  // Capture-phase shortcuts: V Select, P Pen, B Paint Bucket, ⌘C/⌘V/⌘D, Arrow Nudge, ⇧H/⇧V Flip, Delete, Esc (#103)
+  // Capture-phase shortcuts: IME-safe canonical 2D Sketch keys (V/P/L/A/C/R/D/T/E/M/X), ⌘J/⌘C/⌘V/⌘D,
+  // Arrow Nudge (1mm / Shift 10mm / Alt 0.1mm) in Object & Path Edit Modes, ⇧H/⇧V Flip, Delete, Esc (#103, #203)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.isComposing || event.keyCode === 229) return;
       const target = event.target as HTMLElement | null;
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
-      const lower = event.key.toLowerCase();
+      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) {
+        return;
+      }
       const mod = event.metaKey || event.ctrlKey;
 
       // Instant post-draw numeric sizing (`40 Tab 24 Enter` / `32 Enter` right after Rect / Circle draw — #117)
@@ -1078,16 +1125,19 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
       }
 
+      const action = resolveSketchPhysicalKeyAction(event);
+      if (!action) return;
+
       // ⌘J / Ctrl+J — Join Selection (or Shift+⌘J for Smooth Join — #118)
-      if (mod && !event.altKey && lower === 'j') {
+      if (action.kind === 'join') {
         event.preventDefault();
         event.stopImmediatePropagation();
-        handleJoinSelection(event.shiftKey);
+        handleJoinSelection(action.smooth);
         return;
       }
 
       // ⇧⌘O / Shift+Ctrl+O — Outline Stroke (open path -> closed thick wall profile — #119)
-      if (mod && event.shiftKey && !event.altKey && lower === 'o') {
+      if (action.kind === 'outline-stroke') {
         event.preventDefault();
         event.stopImmediatePropagation();
         handleOutlineStrokeSelected();
@@ -1095,7 +1145,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
 
       // ⇧⌘X / Shift+Ctrl+X — 1-Click Slice Regions (split closed shapes with crossing curve or overlaps — #142)
-      if (mod && event.shiftKey && !event.altKey && lower === 'x') {
+      if (action.kind === 'slice') {
         event.preventDefault();
         event.stopImmediatePropagation();
         handleSliceSelected();
@@ -1103,20 +1153,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
 
       // ⌘C / ⌘V / ⌘D — Copy, Paste, and Step-and-Repeat Duplicate (#103, #108)
-      if (mod && !event.altKey && isSelectDirect) {
-        if (lower === 'c' && validSelectedIndices.length > 0) {
+      if (isSelectDirect) {
+        if (action.kind === 'copy' && validSelectedIndices.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
           handleCopySelected();
           return;
         }
-        if (lower === 'v' && clipboardRef.current.length > 0) {
+        if (action.kind === 'paste' && clipboardRef.current.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
           handlePasteClipboard();
           return;
         }
-        if (lower === 'd' && validSelectedIndices.length > 0) {
+        if (action.kind === 'duplicate' && validSelectedIndices.length > 0) {
           event.preventDefault();
           event.stopImmediatePropagation();
           handleDuplicateSelected();
@@ -1124,10 +1174,70 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
       }
 
-      if (mod || event.altKey) return;
+      // Arrow Keys — Precision Nudge (1 mm / snapStep, Shift: 10 mm, Alt/Option: 0.1 mm) in Object & Path Edit Modes (#103, #108, #203)
+      if (action.kind === 'nudge' && isSelectDirect) {
+        const step = computeArrowNudgeStep({ shiftKey: action.shiftKey, altKey: action.altKey, snapStep });
+        const [dx, dy] = computeArrowNudgeDelta(action.direction, step);
+        const readout = formatNudgeReadout(dx, dy);
+
+        if (isPathEditing && networkRef.current.selectedVertexIds.length > 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const selVertIds = networkRef.current.selectedVertexIds;
+          const lock = checkConstrainedNudgeLock(latestSketchRef.current, {
+            isPathEditing: true,
+            selectedShapeIndices: validSelectedIndices,
+          });
+          if (lock.blocked) {
+            const blockedKind = lock.constraintKind ?? 'fixed';
+            flashNudgeReadout(t('sketch.ergo.nudgeBlockedTitle'), true);
+            onNotify?.(
+              t('sketch.ergo.nudgeBlockedTitle'),
+              t('sketch.ergo.nudgeBlockedDesc', { kind: blockedKind }),
+            );
+            return;
+          }
+          const moved = nudgeVectorNetworkVertices(networkRef.current, selVertIds, dx, dy);
+          if (moved.ok) {
+            networkRef.current = moved.next;
+            setNetwork(moved.next);
+            commitNetworkToSketch(moved.next);
+            const title = t('sketch.ergo.nudgedTitle', { delta: readout });
+            flashNudgeReadout(title);
+            onNotify?.(title, t('sketch.ergo.nudgedVertexDesc', { count: moved.movedCount }));
+          }
+          return;
+        }
+
+        if (!isPathEditing && validSelectedIndices.length > 0) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          const lock = checkConstrainedNudgeLock(latestSketchRef.current, {
+            isPathEditing: false,
+            selectedShapeIndices: validSelectedIndices,
+          });
+          if (lock.blocked) {
+            const blockedKind = lock.constraintKind ?? 'fixed';
+            flashNudgeReadout(t('sketch.ergo.nudgeBlockedTitle'), true);
+            onNotify?.(
+              t('sketch.ergo.nudgeBlockedTitle'),
+              t('sketch.ergo.nudgeBlockedDesc', { kind: blockedKind }),
+            );
+            return;
+          }
+          const nudged = translateSelectedShapes(shapes, validSelectedIndices, dx, dy);
+          applyShapesUpdate(nudged);
+          lastStepDeltaRef.current = { kind: 'move', dx, dy };
+          const title = t('sketch.ergo.nudgedTitle', { delta: readout });
+          flashNudgeReadout(title);
+          onNotify?.(title, t('sketch.ergo.nudgedShapeDesc', { count: validSelectedIndices.length }));
+          return;
+        }
+        return;
+      }
 
       // Enter while 1 shape is selected in Object Mode -> Enter Path Edit Mode (#108)
-      if (event.key === 'Enter' && isSelectDirect && !isPathEditing && validSelectedIndices.length === 1 && !inlineDim) {
+      if (action.kind === 'enter' && isSelectDirect && !isPathEditing && validSelectedIndices.length === 1 && !inlineDim) {
         event.preventDefault();
         event.stopImmediatePropagation();
         enterPathEditMode(validSelectedIndices[0]);
@@ -1135,80 +1245,49 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
 
       // Shift+H / Shift+V — Flip Horizontal / Vertical (#103, #108)
-      if (event.shiftKey && isSelectDirect && validSelectedIndices.length > 0) {
-        if (lower === 'h' || lower === 'v') {
-          event.preventDefault();
-          event.stopImmediatePropagation();
-          handleFlipSelected(lower === 'h' ? 'horizontal' : 'vertical');
-          return;
+      if (action.kind === 'flip' && isSelectDirect && validSelectedIndices.length > 0) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleFlipSelected(action.axis);
+        return;
+      }
+
+      // Canonical IME-safe vector overlay modes (V Select, P Pen, ⇧P Pencil, B Paint Bucket, K Scale)
+      if (action.kind === 'mode') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        setPathEditTarget(null);
+        if (action.mode === 'select') {
+          onSelectSketchTool('select');
+          onChangeMode('select');
+        } else if (action.mode === 'scale') {
+          onSelectSketchTool('select');
+          onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
+        } else {
+          onChangeMode(activeMode === action.mode ? null : action.mode);
         }
-      }
-
-      // Arrow Keys — Nudge selected shape(s) by snapStep (1 mm) or 10 mm with Shift (#103, #108)
-      if (
-        isSelectDirect &&
-        !isPathEditing &&
-        validSelectedIndices.length > 0 &&
-        (event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight')
-      ) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        const step = event.shiftKey ? 10 : Math.max(1, snapStep);
-        const dx = event.key === 'ArrowRight' ? step : event.key === 'ArrowLeft' ? -step : 0;
-        const dy = event.key === 'ArrowUp' ? step : event.key === 'ArrowDown' ? -step : 0;
-        const nudged = translateSelectedShapes(shapes, validSelectedIndices, dx, dy);
-        applyShapesUpdate(nudged);
-        lastStepDeltaRef.current = { kind: 'move', dx, dy };
         return;
       }
 
-      if (!event.shiftKey && lower === 'v') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setPathEditTarget(null);
-        onSelectSketchTool('select');
-        onChangeMode('select');
-        return;
-      }
-      if (!event.shiftKey && lower === 'b') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setPathEditTarget(null);
-        onChangeMode(activeMode === 'paint-bucket' ? null : 'paint-bucket');
-        return;
-      }
-      if (!event.shiftKey && lower === 'p') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setPathEditTarget(null);
-        onChangeMode(activeMode === 'pen' ? null : 'pen');
-        return;
-      }
-      if (event.shiftKey && lower === 'p') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setPathEditTarget(null);
-        onChangeMode(activeMode === 'pencil' ? null : 'pencil');
-        return;
-      }
-      if (!event.shiftKey && lower === 'k') {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        setPathEditTarget(null);
-        onSelectSketchTool('select');
-        onChangeMode(activeMode === 'scale' ? 'select' : 'scale');
-        return;
-      }
-      // Allow pressing `t` from Pen (P), Pencil (⇧P), Select (V), Bend, or Bucket (B) to switch cleanly to Trim (T) (#370)
-      if (!event.shiftKey && lower === 't') {
+      // Canonical IME-safe 2D Sketch tools (L/A/Q/C/R/D/T/E/M) — works from Pen/Select/Bucket & Korean IME (#203)
+      if (action.kind === 'tool') {
         event.preventDefault();
         event.stopImmediatePropagation();
         setPathEditTarget(null);
         onChangeMode(null);
-        onSelectSketchTool('trim');
+        onSelectSketchTool(action.tool);
         return;
       }
-      if ((event.key === 'Delete' || event.key === 'Backspace') && isSelectDirect) {
+
+      // X — Toggle Construction Geometry (IME-safe #203)
+      if (action.kind === 'construction') {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        handleToggleSelectedConstruction();
+        return;
+      }
+
+      if (action.kind === 'delete' && isSelectDirect) {
         // In Path Edit Mode, Delete/Backspace MUST ONLY delete selected vertex(es) or edge(s)
         // and NEVER fall through to whole-shape delete (`handleDeleteSelected`) (#373)!
         if (isPathEditing) {
@@ -1216,7 +1295,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           event.stopImmediatePropagation();
           const selVerts = networkRef.current.selectedVertexIds;
           if (selVerts.length > 0) {
-            if (event.shiftKey) {
+            if (action.shiftKey) {
               handleHealDeleteSelectedVertices();
               return;
             }
@@ -1246,7 +1325,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             let lastHealed = 0;
             for (const segId of selSegIds) {
               if (!curNet.segments.some(s => s.id === segId)) continue;
-              const res = healDeleteSegmentWithRegionRetention(curSketch, curNet, segId, event.shiftKey);
+              const res = healDeleteSegmentWithRegionRetention(curSketch, curNet, segId, action.shiftKey);
               if (res.ok) {
                 curNet = res.nextNet;
                 curSketch = res.nextSketch;
@@ -1265,7 +1344,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               });
               if (curNet.segments.length === 0) setPathEditTarget(null);
               onNotify?.(
-                event.shiftKey ? 'Raw cut segment' : `Deleted ${deletedCount} edge${deletedCount === 1 ? '' : 's'}`,
+                action.shiftKey ? 'Raw cut segment' : `Deleted ${deletedCount} edge${deletedCount === 1 ? '' : 's'}`,
                 lastRetained > 0
                   ? `Merged active region preserved (${lastRetained})`
                   : lastHealed > 0
@@ -1286,7 +1365,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         return;
       }
-      if (event.key === 'Escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0)) {
+      if (action.kind === 'escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (instantSizeDraft) {
@@ -1338,23 +1417,32 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     contextMenu,
     enterPathEditMode,
     exitPathEditMode,
+    flashNudgeReadout,
     handleCopySelected,
     handleDeleteSelected,
     handleDuplicateSelected,
     handleFlipSelected,
+    handleHealDeleteSelectedVertices,
     handleJoinSelection,
     handleOutlineStrokeSelected,
     handlePasteClipboard,
     handleSliceSelected,
+    handleToggleSelectedConstruction,
     inlineDim,
+    instantSizeDraft,
+    instantSizingIndex,
     isPathEditing,
     isSelectDirect,
     onChangeMode,
     onChangeSelectedShapes,
+    onClearInstantSizing,
     onNotify,
     onSelectSketchTool,
+    onUpdateSketch,
     shapes,
+    sketch.tool,
     snapStep,
+    t,
     validSelectedIndices,
   ]);
 
@@ -1611,14 +1699,37 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       }
       if (event.button !== 0) return;
       if (contextMenu) setContextMenu(null);
+      clearLongPressTimer();
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
+      const hitTolMm = computeTouchHitToleranceMm({
+        pointerType: event.pointerType,
+        baseTolMm: snapTolMm,
+        pxPerMm,
+      });
+
+      if (event.pointerType === 'touch' && isSelectDirect) {
+        const downX = event.clientX;
+        const downY = event.clientY;
+        const timer = setTimeout(() => {
+          longPressTimerRef.current = null;
+          const activeDrag = dragStateRef.current;
+          const hasMoved = activeDrag && 'moved' in activeDrag && activeDrag.moved;
+          if (!hasMoved) {
+            dragStateRef.current = null;
+            setIsDragging(false);
+            setTouchLoupe(null);
+            openSketchContextMenu(downX, downY);
+          }
+        }, TOUCH_ERGONOMICS_CONSTANTS.longPressMs);
+        longPressTimerRef.current = { timer, startClient: [downX, downY] };
+      }
 
       if (activeMode === 'paint-bucket') {
         event.stopPropagation();
         // Quick Alt+Click dissolves any interior dividing wall & widens filled region in 1 click (#118)
         if (event.altKey) {
-          const dissolved = altClickBucketDissolveWall(latestSketchRef.current, networkRef.current, pt, snapTolMm);
+          const dissolved = altClickBucketDissolveWall(latestSketchRef.current, networkRef.current, pt, hitTolMm);
           if (dissolved.ok) {
             networkRef.current = dissolved.nextNet;
             setNetwork(dissolved.nextNet);
@@ -1655,16 +1766,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
       if (activeMode === 'pen') {
         event.stopPropagation();
-        const modelSnap = snapPointToModelTargets(pt, modelSnapTargets, snapTolMm * 0.55, snapTolMm * 0.45, event.metaKey);
+        const modelSnap = snapPointToModelTargets(pt, modelSnapTargets, hitTolMm * 0.55, hitTolMm * 0.45, event.metaKey);
         const penSnap = event.metaKey
           ? modelSnap.point
-          : computePenSmartGuides(networkRef.current, modelSnap.point, networkRef.current.activeVertexId, snapTolMm * 0.6, false).snappedPoint;
+          : computePenSmartGuides(networkRef.current, modelSnap.point, networkRef.current.activeVertexId, hitTolMm * 0.6, false).snappedPoint;
         const hasDirectModelMagnet = modelSnap.lockedPoints.length > 0 && modelSnap.guides.length >= 2;
         const guidedPt = hasDirectModelMagnet ? modelSnap.point : penSnap;
 
         // Effortless Mid-Path Point Insertion on ANY Segment (line, arc, cubic-bezier — #118)
         if (networkRef.current.activeVertexId === null) {
-          const insertHit = findMidPathInsertTarget(networkRef.current, guidedPt, snapTolMm);
+          const insertHit = findMidPathInsertTarget(networkRef.current, guidedPt, hitTolMm);
           if (insertHit) {
             const split = insertMidPathVertexOnSegment(networkRef.current, insertHit.segmentId, insertHit.t);
             if (split.ok) {
@@ -1683,7 +1794,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           symmetryAxis,
           null,
           { shiftKey: event.shiftKey, altKey: event.altKey },
-          snapTolMm,
+          hitTolMm,
         );
         networkRef.current = placed.next;
         setNetwork(placed.next);
@@ -1714,7 +1825,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         const hitIdx = hitTestSketchShape(
           shapes,
           pt,
-          snapTolMm * 0.75,
+          hitTolMm * 0.75,
           event.shiftKey ? undefined : validSelectedIndices,
         );
         if (hitIdx !== null) {
@@ -1789,14 +1900,21 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     },
     [
       activeMode,
+      clearLongPressTimer,
       commitNetworkToSketch,
       contextMenu,
+      enterPathEditMode,
+      instantSizingIndex,
       isPathEditing,
       isSelectDirect,
+      modelSnapTargets,
       onChangeSelectedShapes,
+      onClearInstantSizing,
       onNotify,
+      onPointerPassthrough,
       onUpdateSketch,
       openSketchContextMenu,
+      pxPerMm,
       shapes,
       sketch,
       snapTolMm,
@@ -1814,6 +1932,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
       if (spacePanActive) return;
+      if (longPressTimerRef.current) {
+        const [sx, sy] = longPressTimerRef.current.startClient;
+        if (Math.hypot(event.clientX - sx, event.clientY - sy) > TOUCH_ERGONOMICS_CONSTANTS.longPressMoveTolPx) {
+          clearLongPressTimer();
+        }
+      }
       const pt = unproject(event.clientX, event.clientY);
       if (!pt) return;
       setHoverWorld(pt);
@@ -1910,6 +2034,22 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         networkRef.current = nextNet;
         setNetwork(nextNet);
         commitNetworkToSketch(nextNet, true);
+        if (drag.pointerType === 'touch' || drag.pointerType === 'pen') {
+          const rect = svgRef.current?.getBoundingClientRect();
+          const localScreen: readonly [number, number] = rect
+            ? [event.clientX - rect.left, event.clientY - rect.top]
+            : [event.clientX, event.clientY];
+          setTouchLoupe(
+            computeTouchLoupeState({
+              pointerType: drag.pointerType,
+              pointerScreen: localScreen,
+              worldPt: guidedPt,
+              viewportWidth: width,
+              viewportHeight: height,
+              snapped: Boolean(weldHit || modelSnap.snapped),
+            }),
+          );
+        }
         return;
       }
 
@@ -2226,11 +2366,13 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         applyShapesUpdate(rotated, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
       }
     },
-    [applyShapesUpdate, commitNetworkToSketch, isScaleMode, modelSnapTargets, onChangeSelectedShapes, onNotify, onUpdateSketch, shapes, snapStep, snapTolMm, spacePanActive, unproject],
+    [applyShapesUpdate, clearLongPressTimer, commitNetworkToSketch, height, isScaleMode, modelSnapTargets, onChangeSelectedShapes, onNotify, onPointerPassthrough, onUpdateSketch, shapes, snapStep, snapTolMm, spacePanActive, unproject, width],
   );
 
   const handleSvgPointerUp = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
+      clearLongPressTimer();
+      setTouchLoupe(null);
       if (middlePanActiveRef.current && onPointerPassthrough) {
         middlePanActiveRef.current = false;
         onPointerPassthrough.onPointerUp(event);
@@ -2345,7 +2487,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
       }
     },
-    [commitNetworkToSketch, onCommitSketchHistory, onNotify, symmetryAxis, t],
+    [clearLongPressTimer, commitNetworkToSketch, onCommitSketchHistory, onNotify, onPointerPassthrough, symmetryAxis, t],
   );
 
   const handleCommitInlineDim = useCallback(() => {
@@ -2515,8 +2657,23 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         </div>
       )}
 
-      {/* Top-Center Bend / Corner Readout Pill — never overlaps bottom Display/Iso views bar (#95) */}
-      {!isPathEditing && topHudReadout && (
+      {/* Top-Center Bend / Corner / Nudge Readout Pill — never overlaps bottom Display/Iso views bar (#95, #203) */}
+      {nudgeReadout && (
+        <div
+          className="canvas-vn-top-hud pointer-events-none"
+          style={isPathEditing ? { top: 54 } : undefined}
+          data-nudge-readout="true"
+          data-nudge-blocked={nudgeReadout.blocked ? 'true' : 'false'}
+        >
+          <Badge
+            variant={nudgeReadout.blocked ? 'destructive' : 'secondary'}
+            className={nudgeReadout.blocked ? 'shadow-md' : 'border border-primary/50 shadow-md'}
+          >
+            {nudgeReadout.label}
+          </Badge>
+        </div>
+      )}
+      {!isPathEditing && !nudgeReadout && topHudReadout && (
         <div className="canvas-vn-top-hud pointer-events-none" data-canvas-vn-top-hud="true">
           <Badge variant="secondary" className="shadow-md">
             {topHudReadout}
@@ -2545,6 +2702,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           onPointerDown={handleSvgPointerDown}
           onPointerMove={handleSvgPointerMove}
           onPointerUp={handleSvgPointerUp}
+          onPointerCancel={handleSvgPointerUp}
         >
           <defs>
             <pattern id="vn-hatch-active" width="8" height="8" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
@@ -3130,14 +3288,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             const isSelected = network.selectedVertexIds.includes(v.id);
             const isActivePenNode = activeMode === 'pen' && network.activeVertexId === v.id;
             return (
-              <circle
+              <g
                 key={v.id}
-                cx={vx}
-                cy={vy}
-                r={isActivePenNode || isSelected ? 5.25 : 4.25}
-                fill={isPathEditing ? '#ffffff' : 'currentColor'}
-                stroke={isPathEditing ? '#3b82f6' : 'white'}
-                strokeWidth="1.65"
                 className={
                   !spacePanActive && isPathEditing
                     ? 'pointer-events-auto cursor-move text-sky-400'
@@ -3200,6 +3352,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     startClient: [e.clientX, e.clientY],
                     startWorld,
                     startPos: [v.x, v.y],
+                    pointerType: e.pointerType,
                     moved: false,
                   };
                   beginCapture(e);
@@ -3218,7 +3371,20 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
                     'Double-click any vertex to toggle Smooth ↔ Sharp',
                   );
                 }}
-              />
+              >
+                {/* Generous 28px transparent touch hit halo preserving crisp 4.25–5.25px visual vertex dot (#203) */}
+                {isPathEditing && !spacePanActive && (
+                  <circle cx={vx} cy={vy} r={14} fill="transparent" />
+                )}
+                <circle
+                  cx={vx}
+                  cy={vy}
+                  r={isActivePenNode || isSelected ? 5.25 : 4.25}
+                  fill={isPathEditing ? '#ffffff' : 'currentColor'}
+                  stroke={isPathEditing ? '#3b82f6' : 'white'}
+                  strokeWidth="1.65"
+                />
+              </g>
             );
           })}
 
@@ -3780,6 +3946,71 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               </text>
             </g>
           )}
+          {/* Offset Touch / Pen Magnifier Loupe during vertex drags (#203) */}
+          {touchLoupe?.visible && (() => {
+            const { cx, cy, radius, worldPt, coordLabel, snapped } = touchLoupe;
+            const [targetSx, targetSy] = project(worldPt);
+            const zoom = 2;
+            const pillW = Math.max(108, coordLabel.length * 6.4 + 16);
+            return (
+              <g className="pointer-events-none" data-touch-loupe="true" aria-label={t('sketch.ergo.loupeLabel')}>
+                <defs>
+                  <clipPath id="vn-touch-loupe-clip">
+                    <circle cx={cx} cy={cy} r={radius - 2} />
+                  </clipPath>
+                </defs>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r={radius}
+                  fill="rgba(15, 23, 42, 0.92)"
+                  stroke={snapped ? '#34d399' : '#60a5fa'}
+                  strokeWidth="2.25"
+                />
+                <g clipPath="url(#vn-touch-loupe-clip)">
+                  <g transform={`translate(${cx - targetSx * zoom}, ${cy - targetSy * zoom}) scale(${zoom})`}>
+                    {network.segments.map(seg => {
+                      const d = segmentToProjectedPath(network, seg, project);
+                      if (!d) return null;
+                      return (
+                        <path
+                          key={`loupe-${seg.id}`}
+                          d={d}
+                          fill="none"
+                          stroke="#7db4ff"
+                          strokeWidth="1.25"
+                        />
+                      );
+                    })}
+                  </g>
+                  <line x1={cx - 12} y1={cy} x2={cx + 12} y2={cy} stroke="#94a3b8" strokeWidth="1" strokeDasharray="2 2" />
+                  <line x1={cx} y1={cy - 12} x2={cx} y2={cy + 12} stroke="#94a3b8" strokeWidth="1" strokeDasharray="2 2" />
+                  <circle cx={cx} cy={cy} r={4} fill={snapped ? '#34d399' : '#ffffff'} stroke="#2563eb" strokeWidth="1.75" />
+                </g>
+                <rect
+                  x={cx - pillW * 0.5}
+                  y={cy + radius + 4}
+                  width={pillW}
+                  height={20}
+                  rx={5}
+                  fill="rgba(15, 23, 42, 0.94)"
+                  stroke="rgba(125, 180, 255, 0.5)"
+                  strokeWidth="1"
+                />
+                <text
+                  x={cx}
+                  y={cy + radius + 17.5}
+                  textAnchor="middle"
+                  fill="#f8fafc"
+                  fontSize="11"
+                  fontWeight="600"
+                  fontFamily="IBM Plex Mono, monospace"
+                >
+                  {coordLabel}
+                </text>
+              </g>
+            );
+          })()}
         </svg>
       )}
 

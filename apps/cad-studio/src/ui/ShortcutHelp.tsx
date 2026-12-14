@@ -5,8 +5,12 @@ import { useEffect } from 'react';
 import { commands } from '@barocss/cad-model/app/commands';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { ShortcutKeys } from '@/components/ui/kbd';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { DEFAULT_REPEAT_SHORTCUT, formatShortcutKbd } from '../app/repeatCommand';
+import { CANONICAL_SKETCH_SHORTCUTS } from '../sketch/sketchErgonomics';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioMessageKey } from '../i18n/studioI18n';
 import {
   DEFAULT_KEYMAP_PREFERENCES,
   formatKeyChordLabel,
@@ -54,6 +58,7 @@ export function buildShortcutHelpEntries(
   workspaces: [string, string][];
   general: [string, string][];
   mouse: [string, string][];
+  sketch: readonly { readonly id: string; readonly keys: string; readonly labelKey: string }[];
 } {
   const customRepeatKey = keymap.overrides['general.repeatLast']?.length
     ? getShortcutLabel('general.repeatLast', keymap)
@@ -86,7 +91,12 @@ export function buildShortcutHelpEntries(
   const mouse: [string, string][] = gestureTriggerLabel
     ? MOUSE.map(([k, what]) => (k === 'Right-drag (gesture)' ? [gestureTriggerLabel, what] : [k, what]))
     : [...MOUSE];
-  return { workspaces, general, mouse };
+  const sketch = CANONICAL_SKETCH_SHORTCUTS.map(entry => ({
+    id: entry.id,
+    keys: entry.keys,
+    labelKey: entry.labelKey,
+  }));
+  return { workspaces, general, mouse, sketch };
 }
 
 export function ShortcutHelp({
@@ -110,7 +120,8 @@ export function ShortcutHelp({
   onOpenAgentMcpSetup?: () => void;
   onOpenGuidedTutorial?: () => void;
 }) {
-  const { workspaces: workspaceRows, general: generalRows, mouse: mouseRows } = buildShortcutHelpEntries(repeatShortcut, gestureTriggerLabel, keymap);
+  const t = useStudioT();
+  const { workspaces: workspaceRows, general: generalRows, mouse: mouseRows, sketch: sketchRows } = buildShortcutHelpEntries(repeatShortcut, gestureTriggerLabel, keymap);
   const activePreset = keymapPresetDefinitionOf(keymap.preset);
   const customCount = Object.keys(keymap.overrides).length;
   useEffect(() => {
@@ -187,6 +198,15 @@ export function ShortcutHelp({
             return list.length ? <div key={g}><h4>{name}</h4>{list.map(({ cmd: c, label }) => <div key={c.id} className="help-row"><Icon name={commandIconName(c.id, c.icon)} small /><span>{c.label}</span><Kbd>{label}</Kbd></div>)}</div> : null;
           })}</section>
           <section>
+            <div data-sketch-shortcut-table="true">
+              <h4>{t('help.sketch.sectionTitle')}</h4>
+              {sketchRows.map(entry => (
+                <div key={entry.id} className="help-row" data-sketch-shortcut-row={entry.id} style={{ height: 'auto', minHeight: 24, paddingBlock: 2 }}>
+                  <span>{t(entry.labelKey as StudioMessageKey)}</span>
+                  <ShortcutKeys keys={entry.keys} size="sm" />
+                </div>
+              ))}
+            </div>
             <h4>Workspaces &amp; AI</h4>
             {workspaceRows.map(([k, what]) => <div key={k} className="help-row" style={{ height: 'auto', minHeight: 24, paddingBlock: 2 }}><span>{what}</span><Kbd>{k}</Kbd></div>)}
             <h4>General</h4>{generalRows.map(([k, what]) => <div key={k} className="help-row" style={{ height: 'auto', minHeight: 24, paddingBlock: 2 }}><span>{what}</span><Kbd>{k}</Kbd></div>)}
