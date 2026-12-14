@@ -2138,12 +2138,92 @@ export type SelectedOpenPathSweepTarget =
   | { readonly kind: 'sketch-node'; readonly sketchIndex: number }
   | null;
 
+/** Find all unsuppressed `sweep-curve` nodes whose `pathSkeleton` points to `skeletonIndex` (#296). */
+export function findDependentOpenPathSweepsBySkeleton(
+  doc: Pick<StudioDoc, 'nodes'>,
+  skeletonIndex: number,
+): readonly { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[] {
+  const out: { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[] = [];
+  for (let i = 0; i < doc.nodes.length; i++) {
+    const node = doc.nodes[i];
+    if (!node || (node as { suppressed?: boolean }).suppressed) continue;
+    const meta = readOpenPathSweepMeta(node);
+    if (meta && meta.pathSkeleton === skeletonIndex) {
+      out.push({ sweepIndex: i, meta });
+    }
+  }
+  return out;
+}
+
+function extractUpstreamNodeRefs(node: ModelNode): number[] {
+  const rec = node as unknown as Record<string, unknown>;
+  const out: number[] = [];
+  const pushRef = (val: unknown) => {
+    if (typeof val === 'number' && Number.isInteger(val)) {
+      out.push(val);
+    } else if (val && typeof val === 'object' && 'node' in val && typeof (val as { node: unknown }).node === 'number') {
+      out.push((val as { node: number }).node);
+    }
+  };
+  pushRef(rec.parent);
+  pushRef(rec.target);
+  pushRef(rec.body);
+  pushRef(rec.source);
+  pushRef(rec.base);
+  pushRef(rec.a);
+  pushRef(rec.b);
+  if (Array.isArray(rec.targets)) {
+    for (const item of rec.targets) pushRef(item);
+  }
+  if (Array.isArray(rec.bodies)) {
+    for (const item of rec.bodies) pushRef(item);
+  }
+  return out;
+}
+
 /**
- * Resolves the active `OpenPathSweepCard` target across ALL 4 selection entry points (#151, #153):
- * 1. History Tree / Feature Editor (`editNode !== null`, Sweep OR linked path/section sketch)
- * 2. Viewport Body selection (`selection.bodies[0]`)
- * 3. Viewport Face / Edge / Vertex selection (`selection.faces[0]`, `selection.edges[0]`, `selection.vertices[0]`)
- * 4. History Tree Path Sketch selection (`selection.sketches[0]`) — even if swapped to a closed shape!
+ * Walk upstream body modifier ancestry (`move`, `transform`, `fillet`, `chamfer`, `shell`, `combine`, etc.)
+ * from `startNodeIndex` to locate the originating `sweep-curve` with `OpenPathSweepMeta` (#296 / #809).
+ */
+export function resolveOriginatingOpenPathSweep(
+  doc: Pick<StudioDoc, 'nodes'>,
+  startNodeIndex: number,
+): { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta } | null {
+  const direct = readOpenPathSweepMeta(doc.nodes[startNodeIndex]);
+  if (direct) return { sweepIndex: startNodeIndex, meta: direct };
+
+  const visited = new Set<number>([startNodeIndex]);
+  const queue: number[] = [startNodeIndex];
+  const found: { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[] = [];
+
+  while (queue.length > 0) {
+    const cur = queue.shift()!;
+    const node = doc.nodes[cur];
+    if (!node) continue;
+    for (const refIdx of extractUpstreamNodeRefs(node)) {
+      if (refIdx < 0 || refIdx >= doc.nodes.length || visited.has(refIdx)) continue;
+      visited.add(refIdx);
+      const upstream = doc.nodes[refIdx];
+      if (!upstream || (upstream as { suppressed?: boolean }).suppressed) continue;
+      const meta = readOpenPathSweepMeta(upstream);
+      if (meta) {
+        found.push({ sweepIndex: refIdx, meta });
+      } else {
+        queue.push(refIdx);
+      }
+    }
+  }
+
+  return found.length === 1 ? found[0]! : found.length > 1 ? found[0]! : null;
+}
+
+/**
+ * Resolves the active `OpenPathSweepCard` target across ALL 4 selection entry points (#151, #153, #296):
+ * 1. Viewport Body / Face / Edge / Vertex click ALWAYS takes precedence over stale `editNode` (#807),
+ *    and walks upstream modifier ancestry (`move`/`fillet`/`shell`/etc.) to find the originating sweep (#809).
+ * 2. History Tree Sketch selection (`selection.sketches[0]`) — linked sweep or standalone open path.
+ * 3. History Tree / Feature Editor (`editNode !== null`, Sweep OR linked path/section sketch) when no
+ *    conflicting viewport body is selected.
  */
 export function resolveSelectedOpenPathSweepTarget(input: {
   readonly doc: Pick<StudioDoc, 'nodes'>;
@@ -2159,19 +2239,7 @@ export function resolveSelectedOpenPathSweepTarget(input: {
 }): SelectedOpenPathSweepTarget {
   const { doc, bodies, editNode, selection } = input;
 
-  // 1. Direct History Tree / Feature Editor selection
-  if (editNode !== null) {
-    const directMeta = readOpenPathSweepMeta(doc.nodes[editNode]);
-    if (directMeta) {
-      return { kind: 'live-edit', sweepIndex: editNode, meta: directMeta };
-    }
-    const linked = findDependentOpenPathSweeps(doc, editNode)[0] ?? findSweepsUsingSectionSketch(doc, editNode)[0];
-    if (linked) {
-      return { kind: 'live-edit', sweepIndex: linked.sweepIndex, meta: linked.meta };
-    }
-  }
-
-  // 2 & 3. Viewport Body, Face, Edge, or Vertex click
+  // 1. Viewport Body, Face, Edge, or Vertex click ALWAYS beats stale `editNode` (#807 / #809).
   const bodyIdx =
     selection.bodies.length === 1
       ? selection.bodies[0]
@@ -2185,14 +2253,16 @@ export function resolveSelectedOpenPathSweepTarget(input: {
   if (bodyIdx !== undefined) {
     const nodeIdx = bodies[bodyIdx]?.ref?.node;
     if (nodeIdx !== undefined) {
-      const meta = readOpenPathSweepMeta(doc.nodes[nodeIdx]);
-      if (meta) {
-        return { kind: 'live-edit', sweepIndex: nodeIdx, meta };
+      const origin = resolveOriginatingOpenPathSweep(doc, nodeIdx);
+      if (origin) {
+        return { kind: 'live-edit', sweepIndex: origin.sweepIndex, meta: origin.meta };
       }
     }
+    // Concrete non-sweep body is selected in the viewport: NEVER fall back to a different body's stale `editNode`!
+    return null;
   }
 
-  // 4. History Tree Sketch selection (linked Sweep path sketch even if closed, OR standalone open path)
+  // 2. History Tree Sketch selection (linked Sweep path sketch even if closed, OR standalone open path)
   const singleSketchIdx = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
   if (singleSketchIdx !== undefined) {
     const linked = findDependentOpenPathSweeps(doc, singleSketchIdx)[0];
@@ -2201,6 +2271,21 @@ export function resolveSelectedOpenPathSweepTarget(input: {
     }
     if (isOpenPathSketchNode(doc.nodes[singleSketchIdx])) {
       return { kind: 'sketch-node', sketchIndex: singleSketchIdx };
+    }
+    return null;
+  }
+
+  // 3. Direct History Tree / Feature Editor selection (when no viewport body/sketch conflicts)
+  if (editNode !== null) {
+    const origin = resolveOriginatingOpenPathSweep(doc, editNode);
+    if (origin) {
+      return { kind: 'live-edit', sweepIndex: origin.sweepIndex, meta: origin.meta };
+    }
+    const linked = findDependentOpenPathSweeps(doc, editNode)[0]
+      ?? findDependentOpenPathSweepsBySkeleton(doc, editNode)[0]
+      ?? findSweepsUsingSectionSketch(doc, editNode)[0];
+    if (linked) {
+      return { kind: 'live-edit', sweepIndex: linked.sweepIndex, meta: linked.meta };
     }
   }
 

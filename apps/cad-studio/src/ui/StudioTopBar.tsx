@@ -245,7 +245,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
               <span>{chipMetrics}</span>
               {diagCount > 0 && (
                 <span
-                  className="ml-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-300"
+                  className="ml-1 rounded-full bg-amber-500/20 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-amber-800 dark:text-amber-300"
                   data-sketch-diag-badge="true"
                 >
                   {diagCount}
@@ -272,8 +272,8 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                       data-sketch-diag-summary="true"
                       className={
                         diagCount > 0
-                          ? 'mt-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[12px] font-medium text-amber-200'
-                          : 'mt-1.5 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[12px] text-emerald-200'
+                          ? 'mt-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1.5 text-[12px] font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200'
+                          : 'mt-1.5 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2 py-1 text-[12px] text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-200'
                       }
                     >
                       {explainableSummary}
@@ -296,12 +296,12 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                                 : '◌';
                         const markerColorClass =
                           issue.kind === 'self-intersection'
-                            ? 'text-red-400'
+                            ? 'text-red-600 dark:text-red-400'
                             : issue.kind === 'duplicate-segment'
-                              ? 'text-purple-400'
+                              ? 'text-purple-600 dark:text-purple-400'
                               : issue.kind === 'solver-conflict'
-                                ? 'text-red-400'
-                                : 'text-orange-400';
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-orange-600 dark:text-orange-400';
                         return (
                           <div
                             key={issue.id}

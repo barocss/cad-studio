@@ -2,9 +2,9 @@ import { Profiler, Suspense, lazy, useEffect } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/engine/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
-import { lookKey, lookKeyChain, lookOf, ownLookKey } from '@barocss/cad-model/app';
-import type { Appearance } from '@barocss/cad-model/doc';
-import type { SketchState } from '@barocss/cad-model/sketch';
+import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
+import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
+import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
 import { commands, selectedBodies } from '@barocss/cad-model/app/commands';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
@@ -23,11 +23,14 @@ import { SelectionInspector } from '../../ui/SelectionInspector';
 import { OpenPathSweepCard } from '../../ui/OpenPathSweepCard';
 import {
   findDependentOpenPathSweeps,
+  findDependentOpenPathSweepsBySkeleton,
   hasOpenPathInSketchState,
   hasSweepableShapeInSketchState,
+  isClosedProfileSketchNode,
   isSweepPathClosed,
   listClosedProfileSketchOptions,
   readOpenPathSweepMeta,
+  resolveOriginatingOpenPathSweep,
   resolveSelectedOpenPathSweepTarget,
 } from '../../sketch/openPathSweepBridge';
 import { ClearancePanel } from '../../viewport/ClearancePanel';
@@ -907,6 +910,10 @@ export function StudioInspectorColumn({
               vertex3DLine: () => { c.create3DLineFromSelectedVertices(); },
               vertex3DPipe: () => { c.create3DPipeFromSelectedVertices(); },
               vertexThreePointPlaneSketch: () => { c.createThreePointPlaneAndSketch(); },
+              onStartSketch: () => {
+                const sketchCmd = commands.find(item => item.id === 'sketch');
+                if (sketchCmd) start(sketchCmd);
+              },
               loadBendTable,
               setFlatView,
               setCutListView,
@@ -923,31 +930,181 @@ export function StudioInspectorColumn({
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
             }}
           >
+            {selection.sketches?.length === 1 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && !skeletonSel.length && editNode === null && (() => {
+              const skIdx = selection.sketches[0];
+              const skNode = doc.nodes[skIdx];
+              if (!skNode || skNode.kind !== 'sketch' || skNode.suppressed) return null;
+              const closed = isClosedProfileSketchNode(skNode);
+              const shapes = sketchShapes(skNode as SketchNode);
+              const shapeCount = (shapes.shape ? 1 : 0) + shapes.done.length;
+              const label = featureLabel(skNode, skIdx, doc.nodes);
+              const planeLabel = !skNode.plane || Math.abs(skNode.plane.normal[2]) > 0.99
+                ? 'XY'
+                : Math.abs(skNode.plane.normal[1]) > 0.99
+                  ? 'XZ'
+                  : Math.abs(skNode.plane.normal[0]) > 0.99
+                    ? 'YZ'
+                    : '3D';
+              const extrudeCmd = commands.find(item => item.id === 'extrude');
+              const revolveCmd = commands.find(item => item.id === 'revolve');
+              return (
+                <div className="insp-body part-summary" data-selected-sketch-card="true">
+                  <div className="insp-row-head">
+                    <span className="insp-group-title truncate">{label}</span>
+                    <span className="insp-pill">{closed ? t('inspector.sketch.closed') : t('inspector.sketch.open')}</span>
+                  </div>
+                  <div className="insp-metrics">
+                    <div className="insp-metric">
+                      <span className="insp-metric-label">{t('inspector.sketch.plane')}</span>
+                      <b className="insp-metric-val">{planeLabel}</b>
+                    </div>
+                    <div className="insp-metric">
+                      <span className="insp-metric-label">{t('inspector.sketch.shapes')}</span>
+                      <b className="insp-metric-val">{Math.max(1, shapeCount)}</b>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    <Button
+                      type="button"
+                      variant="default"
+                      size="xs"
+                      className="col-span-2"
+                      data-sketch-card-edit="true"
+                      onClick={() => sketchSession.sketchActions.editSketch(skIdx, doc, { enterPathEdit: !closed })}
+                    >
+                      {t('inspector.sketch.edit')}
+                    </Button>
+                    {closed && extrudeCmd && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        data-sketch-card-extrude="true"
+                        onClick={() => start(extrudeCmd)}
+                      >
+                        {t('inspector.sketch.extrude')}
+                      </Button>
+                    )}
+                    {closed && revolveCmd && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        data-sketch-card-revolve="true"
+                        onClick={() => start(revolveCmd)}
+                      >
+                        {t('inspector.sketch.revolve')}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => viewport.current?.fit()}
+                    >
+                      {t('inspector.sketch.fit')}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={e => deleteNode(skIdx, e.currentTarget)}
+                    >
+                      {t('inspector.sketch.delete')}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
             {skeletonSel.length > 0 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && (() => {
               const picked = skeletonItems.filter(item => skeletonSel.includes(item.index));
               if (!picked.length) return null;
               const single = picked.length === 1 ? picked[0] : null;
               const box = pointsBounds(picked.flatMap(item => item.points));
+              const ownedSweeps = single ? findDependentOpenPathSweepsBySkeleton(doc, single.index) : [];
+              const primaryOwnerSweep = ownedSweeps[0]?.sweepIndex;
+              const primaryOwnerName =
+                primaryOwnerSweep !== undefined && doc.nodes[primaryOwnerSweep]
+                  ? featureLabel(doc.nodes[primaryOwnerSweep], primaryOwnerSweep, doc.nodes)
+                  : null;
               return (
-                <div className="part-summary">
-                  <div className="card-title">
-                    <span>{single ? `SKELETON · ${single.name}` : `SKELETONS · ${picked.length} selected`}</span>
+                <div className="insp-body part-summary" data-skeleton-inspector-card="true">
+                  <div className="insp-row-head">
+                    <span className="insp-group-title truncate">
+                      {single ? single.name : t('inspector.skeleton.selectedMany', { count: picked.length })}
+                    </span>
+                    <span className="insp-pill">{t('inspector.skeleton.badge')}</span>
                   </div>
-                  {single && (
-                    <>
-                      <div className="kv">Points <b>{single.points.length}</b></div>
-                      <div className="kv">Segments <b>{single.segments.length}</b></div>
-                    </>
-                  )}
-                  {box && (
-                    <div className="kv">Bounds <b>{[0, 1, 2].map(k => fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100)).join(' × ')} mm</b></div>
-                  )}
-                  <div className="kv">
-                    <Button type="button" variant="outline" size="xs" onClick={() => viewport.current?.fit(box ?? undefined)}>Fit</Button>
+                  <div className="insp-metrics">
                     {single && (
-                      <span style={{ display: 'inline-flex', gap: 6, flexWrap: 'wrap' }}>
-                        <Button type="button" variant="outline" size="xs" onClick={() => toggleSkeletonHidden(single.key)}>{single.hidden ? 'Show' : 'Hide'}</Button>
-                        <Button type="button" variant="outline" size="xs" onClick={() => openSkeletonEditor(single.index)}>Edit 3D Sketch</Button>
+                      <>
+                        <div className="insp-metric">
+                          <span className="insp-metric-label">{t('inspector.skeleton.points')}</span>
+                          <b className="insp-metric-val">{single.points.length}</b>
+                        </div>
+                        <div className="insp-metric">
+                          <span className="insp-metric-label">{t('inspector.skeleton.segments')}</span>
+                          <b className="insp-metric-val">{single.segments.length}</b>
+                        </div>
+                      </>
+                    )}
+                    {box && (
+                      <div className="insp-metric insp-metric-wide">
+                        <span className="insp-metric-label">{t('inspector.skeleton.bounds')}</span>
+                        <b className="insp-metric-val">{[0, 1, 2].map(k => fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100)).join(' × ')} mm</b>
+                      </div>
+                    )}
+                  </div>
+                  {primaryOwnerName && primaryOwnerSweep !== undefined && (
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-border/70 bg-secondary/40 px-2.5 py-1.5 text-xs">
+                      <span className="truncate text-muted-foreground">
+                        {t('inspector.skeleton.ownedByLabel', { name: primaryOwnerName })}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        className="h-6 shrink-0 px-2 text-primary hover:text-primary"
+                        data-skeleton-select-owner="true"
+                        onClick={() => {
+                          const ownerBodyIdx = bodies.findIndex(
+                            b => resolveOriginatingOpenPathSweep(doc, refOf(b).node)?.sweepIndex === primaryOwnerSweep,
+                          );
+                          if (ownerBodyIdx >= 0) {
+                            setSelection({ faces: [], edges: [], bodies: [ownerBodyIdx] });
+                            setEditNode(null);
+                          } else {
+                            setEditNode(primaryOwnerSweep);
+                          }
+                        }}
+                      >
+                        {t('inspector.skeleton.selectOwner', { name: primaryOwnerName })}
+                      </Button>
+                    </div>
+                  )}
+                  <div className="grid grid-cols-2 gap-1.5 pt-1">
+                    {single && (
+                      <Button
+                        type="button"
+                        variant={primaryOwnerSweep !== undefined ? 'default' : 'outline'}
+                        size="xs"
+                        className={primaryOwnerSweep !== undefined ? 'col-span-2' : undefined}
+                        data-skeleton-edit-path="true"
+                        onClick={() => openSkeletonEditor(single.index)}
+                      >
+                        {t('inspector.skeleton.edit3DSketch')}
+                      </Button>
+                    )}
+                    <Button type="button" variant="outline" size="xs" onClick={() => viewport.current?.fit(box ?? undefined)}>
+                      {t('inspector.skeleton.fit')}
+                    </Button>
+                    {single && (
+                      <Button type="button" variant="outline" size="xs" onClick={() => toggleSkeletonHidden(single.key)}>
+                        {single.hidden ? t('inspector.skeleton.show') : t('inspector.skeleton.hide')}
+                      </Button>
+                    )}
+                    {single && primaryOwnerSweep === undefined && (
+                      <>
                         <Button
                           type="button"
                           variant="default"
@@ -955,7 +1112,7 @@ export function StudioInspectorColumn({
                           data-skeleton-quick-pipe="true"
                           onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
                         >
-                          Pipe Ø8
+                          {t('inspector.skeleton.pipe')}
                         </Button>
                         <Button
                           type="button"
@@ -964,9 +1121,9 @@ export function StudioInspectorColumn({
                           data-skeleton-quick-sweep="true"
                           onClick={() => c.createSweepFrom3DSkeleton(single.index, { profileKind: 'rectangle', widthMm: 8, heightMm: 6 })}
                         >
-                          Sweep 8×6
+                          {t('inspector.skeleton.sweep')}
                         </Button>
-                      </span>
+                      </>
                     )}
                   </div>
                 </div>

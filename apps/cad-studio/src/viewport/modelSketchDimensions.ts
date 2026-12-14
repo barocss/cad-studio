@@ -241,6 +241,161 @@ export function parseCalloutDimensionInput(
 interface TargetSketchEntry {
   sketchIndex: number;
   zOffset: number;
+  featureNodeIndex?: number;
+  bodyNodeIndex?: number;
+}
+
+type BodyTransformNode = Extract<ModelNode, { kind: 'translate' | 'rotate' | 'mirror' | 'scale' }>;
+
+function isBodyTransformNode(node: ModelNode | undefined): node is BodyTransformNode {
+  return !!node && (node.kind === 'translate' || node.kind === 'rotate' || node.kind === 'mirror' || node.kind === 'scale');
+}
+
+function parentNodeIndexOf(node: ModelNode | undefined): number | null {
+  if (!node || typeof node !== 'object' || !('parent' in node)) return null;
+  const parent = (node as { parent?: unknown }).parent;
+  if (!parent || typeof parent !== 'object' || !('node' in parent)) return null;
+  const idx = (parent as { node?: unknown }).node;
+  return typeof idx === 'number' && Number.isInteger(idx) ? idx : null;
+}
+
+function resolveTransformAncestorFeature(doc: StudioDoc, startNodeIndex: number, limit: number): number {
+  let cur = startNodeIndex;
+  const visited = new Set<number>();
+  while (cur >= 0 && cur < limit && !visited.has(cur)) {
+    visited.add(cur);
+    const node = doc.nodes[cur];
+    if (!node || (node as { suppressed?: boolean }).suppressed) return cur;
+    if (!isBodyTransformNode(node)) return cur;
+    const parentIdx = parentNodeIndexOf(node);
+    if (parentIdx === null) return cur;
+    cur = parentIdx;
+  }
+  return startNodeIndex;
+}
+
+function collectDownstreamBodyTransforms(
+  doc: StudioDoc,
+  featureNodeIndex: number | undefined,
+  limit: number,
+  bodyNodeIndex?: number,
+): BodyTransformNode[] {
+  if (featureNodeIndex === undefined || featureNodeIndex < 0 || featureNodeIndex >= limit) return [];
+  const originNode = doc.nodes[featureNodeIndex];
+  if (!originNode || originNode.kind === 'sketch') return [];
+
+  if (bodyNodeIndex !== undefined && bodyNodeIndex >= featureNodeIndex && bodyNodeIndex < limit) {
+    const upstream: BodyTransformNode[] = [];
+    let cur = bodyNodeIndex;
+    const visited = new Set<number>();
+    while (cur >= 0 && cur < limit && !visited.has(cur)) {
+      visited.add(cur);
+      if (cur === featureNodeIndex) return upstream.reverse();
+      const node = doc.nodes[cur];
+      if (!node) break;
+      if (!(node as { suppressed?: boolean }).suppressed && isBodyTransformNode(node)) {
+        upstream.push(node);
+      }
+      const parentIdx = parentNodeIndexOf(node);
+      if (parentIdx === null) break;
+      cur = parentIdx;
+    }
+  }
+
+  const downstream: BodyTransformNode[] = [];
+  let cur = featureNodeIndex;
+  for (let i = featureNodeIndex + 1; i < limit; i++) {
+    const node = doc.nodes[i];
+    if (!node || (node as { suppressed?: boolean }).suppressed) continue;
+    if (parentNodeIndexOf(node) !== cur) continue;
+    if (node.kind === 'mirror' && node.keep !== false) continue;
+    if (isBodyTransformNode(node)) {
+      downstream.push(node);
+    }
+    cur = i;
+  }
+  return downstream;
+}
+
+function applyBodyTransformsToPoint(
+  point: Vec3,
+  transforms: readonly BodyTransformNode[],
+  params: Readonly<Record<string, number>>,
+): Vec3 {
+  let x = point[0];
+  let y = point[1];
+  let z = point[2];
+  for (const node of transforms) {
+    if (node.kind === 'translate') {
+      const dx = resolveDimNumber(node.offset[0], params);
+      const dy = resolveDimNumber(node.offset[1], params);
+      const dz = resolveDimNumber(node.offset[2], params);
+      if (Number.isFinite(dx)) x += dx;
+      if (Number.isFinite(dy)) y += dy;
+      if (Number.isFinite(dz)) z += dz;
+    } else if (node.kind === 'rotate') {
+      const px = node.pivot ? resolveDimNumber(node.pivot[0], params) : 0;
+      const py = node.pivot ? resolveDimNumber(node.pivot[1], params) : 0;
+      const pz = node.pivot ? resolveDimNumber(node.pivot[2], params) : 0;
+      const ox = Number.isFinite(px) ? px : 0;
+      const oy = Number.isFinite(py) ? py : 0;
+      const oz = Number.isFinite(pz) ? pz : 0;
+      const rx = x - ox;
+      const ry = y - oy;
+      const rz = z - oz;
+      const rad = (node.angle * Math.PI) / 180;
+      const c = Math.cos(rad);
+      const s = Math.sin(rad);
+      if (node.axis === 'x') {
+        y = oy + ry * c - rz * s;
+        z = oz + ry * s + rz * c;
+      } else if (node.axis === 'y') {
+        x = ox + rx * c + rz * s;
+        z = oz - rx * s + rz * c;
+      } else {
+        x = ox + rx * c - ry * s;
+        y = oy + rx * s + ry * c;
+      }
+    } else if (node.kind === 'mirror') {
+      if (node.plane === 'xy') z = -z;
+      else if (node.plane === 'xz') y = -y;
+      else x = -x;
+    } else if (node.kind === 'scale') {
+      const px = node.pivot ? resolveDimNumber(node.pivot[0], params) : 0;
+      const py = node.pivot ? resolveDimNumber(node.pivot[1], params) : 0;
+      const pz = node.pivot ? resolveDimNumber(node.pivot[2], params) : 0;
+      const ox = Number.isFinite(px) ? px : 0;
+      const oy = Number.isFinite(py) ? py : 0;
+      const oz = Number.isFinite(pz) ? pz : 0;
+      const sx = typeof node.scaleX === 'number' && Number.isFinite(node.scaleX) ? node.scaleX : node.factor;
+      const sy = typeof node.scaleY === 'number' && Number.isFinite(node.scaleY) ? node.scaleY : node.factor;
+      const sz = typeof node.scaleZ === 'number' && Number.isFinite(node.scaleZ) ? node.scaleZ : node.factor;
+      x = ox + (x - ox) * sx;
+      y = oy + (y - oy) * sy;
+      z = oz + (z - oz) * sz;
+    }
+  }
+  return [x, y, z];
+}
+
+function transformCalloutByBodyTransforms(
+  callout: ModelSketchDimCallout,
+  transforms: readonly BodyTransformNode[],
+  params: Readonly<Record<string, number>>,
+): ModelSketchDimCallout {
+  if (!transforms.length) return callout;
+  return {
+    ...callout,
+    line: [
+      applyBodyTransformsToPoint(callout.line[0], transforms, params),
+      applyBodyTransformsToPoint(callout.line[1], transforms, params),
+    ],
+    extensions: callout.extensions.map(([a, b]) => [
+      applyBodyTransformsToPoint(a, transforms, params),
+      applyBodyTransformsToPoint(b, transforms, params),
+    ]),
+    anchor: applyBodyTransformsToPoint(callout.anchor, transforms, params),
+  };
 }
 
 function collectFeatureSketchTargets(
@@ -249,17 +404,18 @@ function collectFeatureSketchTargets(
   limit: number,
   out: TargetSketchEntry[],
   seen: Set<number>,
+  bodyNodeIndex?: number,
 ): void {
   if (nodeIndex < 0 || nodeIndex >= limit) return;
   const node = doc.nodes[nodeIndex];
   if (!node || (node as { suppressed?: boolean }).suppressed) return;
 
-  const pushSketch = (idx: number, zOffset = 0) => {
+  const pushSketch = (idx: number, zOffset = 0, featureNodeIndex?: number) => {
     if (idx < 0 || idx >= limit || seen.has(idx)) return;
     const sk = doc.nodes[idx];
     if (!sk || sk.kind !== 'sketch' || (sk as { suppressed?: boolean }).suppressed) return;
     seen.add(idx);
-    out.push({ sketchIndex: idx, zOffset });
+    out.push({ sketchIndex: idx, zOffset, featureNodeIndex, bodyNodeIndex });
   };
 
   if (node.kind === 'sketch') {
@@ -271,7 +427,7 @@ function collectFeatureSketchTargets(
 
   if ('sketch' in node && typeof node.sketch === 'number') {
     const zOffset = node.kind === 'extrude' && typeof node.from === 'number' ? node.from : 0;
-    pushSketch(node.sketch, zOffset);
+    pushSketch(node.sketch, zOffset, nodeIndex);
     return;
   }
 
@@ -279,7 +435,7 @@ function collectFeatureSketchTargets(
     const params = doc.parameters ?? {};
     for (const sec of node.sections) {
       const z = sec.z !== undefined ? resolveDimNumber(sec.z, params) : 0;
-      pushSketch(sec.sketch, Number.isFinite(z) ? z : 0);
+      pushSketch(sec.sketch, Number.isFinite(z) ? z : 0, nodeIndex);
     }
   }
 }
@@ -294,9 +450,15 @@ export function resolveTargetSketchEntries(
   const limit = marker === undefined || marker === null ? doc.nodes.length : Math.max(0, Math.min(marker, doc.nodes.length));
   const out: TargetSketchEntry[] = [];
   const seen = new Set<number>();
+  const selectedBodyNodeIndex =
+    selection.faces.length === 1
+      ? refOf(bodies[selection.faces[0].body])?.node
+      : selection.bodies.length === 1
+        ? refOf(bodies[selection.bodies[0]])?.node
+        : undefined;
 
   if (editNode !== null) {
-    collectFeatureSketchTargets(doc, editNode, limit, out, seen);
+    collectFeatureSketchTargets(doc, editNode, limit, out, seen, selectedBodyNodeIndex);
     return out;
   }
 
@@ -308,7 +470,7 @@ export function resolveTargetSketchEntries(
   if (selection.faces.length === 1 && !selection.bodies.length && !selection.edges.length) {
     const resolved = resolveFaceSourceFeature(selection.faces[0], bodies, doc, limit);
     if (resolved) {
-      collectFeatureSketchTargets(doc, resolved.nodeIndex, limit, out, seen);
+      collectFeatureSketchTargets(doc, resolved.nodeIndex, limit, out, seen, selectedBodyNodeIndex);
       if (out.length) return out;
     }
   }
@@ -317,7 +479,8 @@ export function resolveTargetSketchEntries(
     const body = bodies[selection.bodies[0]];
     const ref = body ? refOf(body) : null;
     if (ref && ref.node >= 0 && ref.node < limit) {
-      collectFeatureSketchTargets(doc, ref.node, limit, out, seen);
+      const originNode = resolveTransformAncestorFeature(doc, ref.node, limit);
+      collectFeatureSketchTargets(doc, originNode, limit, out, seen, ref.node);
     }
   }
 
@@ -499,14 +662,23 @@ export function extractModelSketchDimensions(
   const targets = resolveTargetSketchEntries(doc, bodies, selection, editNode, marker);
   if (!targets.length) return [];
 
+  const limit = marker === undefined || marker === null ? doc.nodes.length : Math.max(0, Math.min(marker, doc.nodes.length));
   const callouts: ModelSketchDimCallout[] = [];
-  for (const { sketchIndex, zOffset } of targets) {
+  for (const { sketchIndex, zOffset, featureNodeIndex, bodyNodeIndex } of targets) {
     const sketch = doc.nodes[sketchIndex] as SketchNode | undefined;
     if (!sketch || sketch.kind !== 'sketch') continue;
     const basePlane: SketchPlane =
       (evaluatedNodes?.[sketchIndex] as SketchNode | undefined)?.plane ?? sketch.plane ?? xyPlane();
     const plane = zOffset ? offsetPlane(basePlane, zOffset) : basePlane;
     const skId = featureId(doc.nodes, sketchIndex);
+    const startIdx = callouts.length;
+    const bodyTransforms = collectDownstreamBodyTransforms(doc, featureNodeIndex, limit, bodyNodeIndex);
+    const finalize = () => {
+      if (!bodyTransforms.length) return;
+      for (let i = startIdx; i < callouts.length; i++) {
+        callouts[i] = transformCalloutByBodyTransforms(callouts[i], bodyTransforms, params);
+      }
+    };
 
     if (sketch.profile === 'rectangle') {
       const x0 = resolveDimNumber(sketch.min[0], params);
@@ -563,6 +735,7 @@ export function extractModelSketchDimensions(
         ],
         anchor: toWorld(plane, [x1 + off, (y0 + y1) / 2]),
       });
+      finalize();
       continue;
     }
 
@@ -606,6 +779,7 @@ export function extractModelSketchDimensions(
         extensions: [],
         anchor: toWorld(plane, [cx + lead, cy]),
       });
+      finalize();
       continue;
     }
 
@@ -671,6 +845,7 @@ export function extractModelSketchDimensions(
         extensions: [[toWorld(plane, slot.b), toWorld(plane, anchor2)]],
         anchor: toWorld(plane, anchor2),
       });
+      finalize();
       continue;
     }
 
@@ -713,6 +888,7 @@ export function extractModelSketchDimensions(
           anchor: toWorld(plane, geom.anchor),
         });
       }
+      finalize();
     }
   }
 

@@ -6,6 +6,7 @@ import { linkSource } from '../../storage/linked';
 import { getSketchShapes } from '../../sketch/sketch2dTransform';
 import { resolveLeftPanelTreeModel } from '../studioLiveTreeModel';
 import { LeftNavigationPanel } from '../../ui/LeftNavigationPanel';
+import { findDependentOpenPathSweepsBySkeleton } from '../../sketch/openPathSweepBridge';
 import { ModelBrowser } from '../../ui/ModelBrowser';
 import { SketchLayersPanel } from '../../ui/SketchLayersPanel';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
@@ -234,7 +235,9 @@ export function StudioLeftPanel({
               onDelete: (index, opener) => deleteNode(index, opener),
             },
             skeletons: {
-              items: skeletonItems,
+              // Owned 3D paths linked as `pathSkeleton` of a Pipe/Sweep body stay nested under their owning body
+              // instead of duplicating in a separate top-level SKELETONS section (#296 / #805).
+              items: skeletonItems.filter(item => findDependentOpenPathSweepsBySkeleton(doc, item.index).length === 0),
               selected: skeletonSel,
               onPick: pickSkeleton,
               onToggleHidden: toggleSkeletonHidden,

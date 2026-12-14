@@ -250,10 +250,10 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
                 <div className="kv">{slot} <b>{it.label}</b></div>
                 <div className="kv">{t('measure.body')} <b>{target.label} ({target.occurrence ? target.occurrence.id + '/' : ''}{target.body})</b></div>
                 {it.length !== undefined && (
-                  <div className="kv">{t('measure.length')} <b>{measureQuantityText(it.length, 2)} mm{it.lengthBasis === 'display mesh' ? ' (mesh)' : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.length')} <b>{measureQuantityText(it.length, 2)} mm{it.lengthBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.length)}</b><CopyMeasureButton id={`${slotKey}-length`} label={`${slot} ${t('measure.length')}`} value={formatCopyableScalar(it.length, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
                 {it.area !== undefined && (
-                  <div className="kv">{t('measure.area')} <b>{measureQuantityText(it.area, 2)} mm²{it.areaBasis === 'display mesh' ? ' (mesh)' : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+                  <div className="kv">{t('measure.area')} <b>{measureQuantityText(it.area, 2)} mm²{it.areaBasis === 'display mesh' ? ` ${t('measure.meshSuffix')}` : ''}{extra(it.area, 'area')}</b><CopyMeasureButton id={`${slotKey}-area`} label={`${slot} ${t('measure.area')}`} value={formatCopyableScalar(it.area, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
                 )}
                 {it.radius !== undefined && <>
                   <div className="kv">{t('measure.radius')} <b>{measureQuantityText(it.radius, 3)} mm{extra(it.radius)}</b><CopyMeasureButton id={`${slotKey}-radius`} label={`${slot} ${t('measure.radius')}`} value={formatCopyableScalar(it.radius, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
@@ -263,7 +263,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             })}
             {measured && deltas && <>
               <div className="card-title mt-2.5">{t('measure.between')}</div>
-              <div className="kv">{t('measure.distance')} <b>{measureQuantityText(measured.distance, 3)} mm{approximateDistance ? ' (mesh approximation)' : ''}{extra(measured.distance)}</b><CopyMeasureButton id="distance" label={t('measure.distance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">{t('measure.distance')} <b>{measureQuantityText(measured.distance, 3)} mm{approximateDistance ? ` ${t('measure.meshApproxSuffix')}` : ''}{extra(measured.distance)}</b><CopyMeasureButton id="distance" label={t('measure.distance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
               <div className="kv">{t('measure.minClearance')} <b>{measureQuantityText(measured.distance, 3)} mm{extra(measured.distance)}</b><CopyMeasureButton id="min-clearance" label={t('measure.minClearance')} value={formatCopyableScalar(measured.distance, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
               {boreCenter && (
                 <div className="kv">
@@ -290,7 +290,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               {measured.axes && (
                 <div className="kv" aria-label={t('measure.axes')}>{t('measure.axes')} <b>{measured.axes.coaxial ? t('measure.coaxial') : `${t('measure.axesApartOff', { angle: measureQuantityText(measured.axes.angle, 3), offset: measureQuantityText(measured.axes.offset, 3) })}${extra(measured.axes.offset)}`} <span className="muted">({measureAxesBasis})</span></b>{!measured.axes.coaxial && <CopyMeasureButton id="axes-offset" label={t('measure.axes')} value={formatCopyableScalar(measured.axes.offset, 3)} copiedKey={copiedKey} onCopy={copy} />}</div>
               )}
-              <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(d, 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? 'unavailable').join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
+              <div className="kv">ΔX ΔY ΔZ <b>{[deltas.dx, deltas.dy, deltas.dz].map((d) => measureQuantityText(d, 2)).join(', ')} mm{secondary.unit === 'inch' && ` (${[deltas.dx, deltas.dy, deltas.dz].map((d) => measureSecondaryText(d) ?? t('measure.valueUnavailable')).join(', ')})`}</b><CopyMeasureButton id="delta-xyz" label="ΔX ΔY ΔZ" value={`${formatCopyableScalar(deltas.dx, 3)}, ${formatCopyableScalar(deltas.dy, 3)}, ${formatCopyableScalar(deltas.dz, 3)}`} copiedKey={copiedKey} onCopy={copy} /></div>
               <div className="kv">ΔX <b>{measureQuantityText(deltas.dx, 3)} mm{extra(deltas.dx)}</b><CopyMeasureButton id="delta-x" label="ΔX" value={formatCopyableScalar(deltas.dx, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
               <div className="kv">ΔY <b>{measureQuantityText(deltas.dy, 3)} mm{extra(deltas.dy)}</b><CopyMeasureButton id="delta-y" label="ΔY" value={formatCopyableScalar(deltas.dy, 3)} copiedKey={copiedKey} onCopy={copy} /></div>
               <div className="kv">ΔZ <b>{measureQuantityText(deltas.dz, 3)} mm{extra(deltas.dz)}</b><CopyMeasureButton id="delta-z" label="ΔZ" value={formatCopyableScalar(deltas.dz, 3)} copiedKey={copiedKey} onCopy={copy} /></div>

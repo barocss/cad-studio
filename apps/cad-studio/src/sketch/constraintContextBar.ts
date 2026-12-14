@@ -10,6 +10,7 @@
  *   with clickable zoom targets. Under-constrained extrude is ALWAYS allowed by default with a
  *   one-time per-session advisory; strict fully-defined gating is an opt-in project setting.
  */
+import { loadStudioLocale, t as studioT, type StudioI18nKey } from '../i18n/studioI18n';
 import {
   addReferenceDimension,
   applyConstraint,
@@ -504,6 +505,14 @@ interface SemanticConflictHit {
   readonly targetConstraintId?: string;
 }
 
+function cT(key: StudioI18nKey, vars?: Record<string, string | number>): string {
+  return studioT(loadStudioLocale(), key, vars);
+}
+
+function localizedConstraintName(id: AdaptiveConstraintId): string {
+  return cT(`sketch.constraint.${id}` as StudioI18nKey);
+}
+
 function detectDirectSemanticConflict(
   poly: Polygon,
   picked: readonly SketchPick[],
@@ -519,7 +528,7 @@ function detectDirectSemanticConflict(
       const existing = entries.find(e => e.label === 'Vertical' && e.involves.some(p => p.kind === 'edge' && p.i === ei));
       const cid = existing?.id ?? `v:${ei}`;
       return {
-        reason: `Edge ${ei + 1} is already constrained Vertical — cannot also be Horizontal.`,
+        reason: cT('sketch.constraint.conflictVertHoriz', { edge: ei + 1 }),
         conflictIds: [cid],
         conflictLabels: [existing ? `${existing.label} (${existing.detail})` : `Vertical (edge ${ei + 1})`],
         targetConstraintId: cid,
@@ -532,7 +541,7 @@ function detectDirectSemanticConflict(
       const existing = entries.find(e => e.label === 'Horizontal' && e.involves.some(p => p.kind === 'edge' && p.i === ei));
       const cid = existing?.id ?? `h:${ei}`;
       return {
-        reason: `Edge ${ei + 1} is already constrained Horizontal — cannot also be Vertical.`,
+        reason: cT('sketch.constraint.conflictHorizVert', { edge: ei + 1 }),
         conflictIds: [cid],
         conflictLabels: [existing ? `${existing.label} (${existing.detail})` : `Horizontal (edge ${ei + 1})`],
         targetConstraintId: cid,
@@ -552,7 +561,7 @@ function detectDirectSemanticConflict(
       const ids = matches.length > 0 ? matches.map(m => m.id) : [`parallel:${a}:${b}`];
       const labels = matches.length > 0 ? matches.map(m => `${m.label} (${m.detail})`) : [`Parallel (edges ${a + 1}, ${b + 1})`];
       return {
-        reason: `Edges ${a + 1} and ${b + 1} are already constrained parallel — Perpendicular conflicts with them.`,
+        reason: cT('sketch.constraint.conflictParPerp', { a: a + 1, b: b + 1 }),
         conflictIds: ids,
         conflictLabels: labels,
         targetConstraintId: ids[0],
@@ -571,7 +580,7 @@ function detectDirectSemanticConflict(
       const ids = matches.length > 0 ? matches.map(m => m.id) : [`perpendicular:${a}:${b}`];
       const labels = matches.length > 0 ? matches.map(m => `${m.label} (${m.detail})`) : [`Perpendicular (edges ${a + 1}, ${b + 1})`];
       return {
-        reason: `Edges ${a + 1} and ${b + 1} are already constrained perpendicular — Parallel conflicts with them.`,
+        reason: cT('sketch.constraint.conflictPerpPar', { a: a + 1, b: b + 1 }),
         conflictIds: ids,
         conflictLabels: labels,
         targetConstraintId: ids[0],
@@ -591,7 +600,7 @@ function detectDirectSemanticConflict(
         ? matches.map(m => `${m.label} (${m.detail})`)
         : [`Length edge ${a + 1} = ${la} mm`, `Length edge ${b + 1} = ${lb} mm`];
       return {
-        reason: `Edges ${a + 1} (${la} mm) and ${b + 1} (${lb} mm) already have conflicting driving lengths.`,
+        reason: cT('sketch.constraint.conflictEqualLen', { a: a + 1, b: b + 1, la, lb }),
         conflictIds: ids,
         conflictLabels: labels,
         targetConstraintId: ids[ids.length - 1],
@@ -678,7 +687,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return {
         ok: false,
         rejected: true,
-        reason: 'Edge 1 is already constrained Vertical — cannot also be Horizontal.',
+        reason: cT('sketch.constraint.conflictVertHoriz', { edge: 1 }),
         conflictIds: ['v:0'],
         conflictLabels: ['Vertical (edge 1)'],
         alternative: { kind: 'remove-conflict', labelKey: 'sketch.constraint.altRemoveConflict', targetConstraintId: 'v:0' },
@@ -688,7 +697,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return {
         ok: false,
         rejected: true,
-        reason: 'Edge 1 is already constrained Horizontal — cannot also be Vertical.',
+        reason: cT('sketch.constraint.conflictHorizVert', { edge: 1 }),
         conflictIds: ['h:0'],
         conflictLabels: ['Horizontal (edge 1)'],
         alternative: { kind: 'remove-conflict', labelKey: 'sketch.constraint.altRemoveConflict', targetConstraintId: 'h:0' },
@@ -713,7 +722,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
     return {
       ok: true,
       next,
-      summary: `${constraintId === 'horizontal' ? 'Horizontal' : 'Vertical'} applied (${dofBefore} → ${dofAfter} DOF)`,
+      summary: cT('sketch.constraint.appliedSummary', { name: localizedConstraintName(constraintId), before: dofBefore, after: dofAfter }),
       dofBefore,
       dofAfter,
     };
@@ -729,7 +738,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
     return {
       ok: false,
       rejected: true,
-      reason: 'Select a sketch path or polygon before applying constraints.',
+      reason: cT('sketch.constraint.needSelection'),
       conflictIds: [],
       conflictLabels: [],
       alternative: { kind: 'add-driven-dimension', labelKey: 'sketch.constraint.altAddDrivenDim' },
@@ -792,7 +801,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return {
         ok: false,
         rejected: true,
-        reason: 'Solver failed to satisfy constraints without conflict.',
+        reason: cT('sketch.constraint.solverFailed'),
         conflictIds: ids,
         conflictLabels: ids.map(cid => {
           const hit = entries.find(e => e.id === cid);
@@ -815,7 +824,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return {
         ok: false,
         rejected: true,
-        reason: `Adding ${constraintId} over-constrains the sketch (${Math.max(1, ids.length)} conflicting/redundant constraint).`,
+        reason: cT('sketch.constraint.overConstrained', { name: localizedConstraintName(constraintId), count: Math.max(1, ids.length) }),
         conflictIds: ids,
         conflictLabels: ids.map(cid => {
           const hit = entries.find(e => e.id === cid);
@@ -832,7 +841,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
     return {
       ok: true,
       next,
-      summary: `${constraintId} applied (${dofBefore} → ${dofAfter} DOF)`,
+      summary: cT('sketch.constraint.appliedSummary', { name: localizedConstraintName(constraintId), before: dofBefore, after: dofAfter }),
       dofBefore,
       dofAfter,
     };
@@ -876,7 +885,7 @@ export function applyConstraintConflictAlternative(
     return {
       ok: true,
       next: { ...sketch, shape: removed },
-      summary: `Removed conflicting constraint (${alternative.targetConstraintId})`,
+      summary: cT('sketch.constraint.removedSummary', { id: alternative.targetConstraintId }),
     };
   }
 
@@ -903,7 +912,7 @@ export function applyConstraintConflictAlternative(
   return {
     ok: true,
     next: { ...sketch, shape: added.shape },
-    summary: `Added driven reference dimension (P${aIdx + 1}–P${bIdx + 1})`,
+    summary: cT('sketch.constraint.drivenAddedSummary', { a: aIdx + 1, b: bIdx + 1 }),
   };
 }
 
