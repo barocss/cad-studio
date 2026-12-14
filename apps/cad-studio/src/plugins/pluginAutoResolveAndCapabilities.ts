@@ -556,6 +556,11 @@ export function adaptLoadedThirdPartyPluginToV3(options: {
     'contributes' in descriptor
   ) {
     const v3 = descriptor as CadPluginV3;
+    if (typeof v3.id === 'string' && v3.id.trim().length > 0 && v3.id !== entry.id) {
+      throw new Error(
+        `PLUGIN_ID_MISMATCH: Plugin V3 manifest ID "${v3.id}" does not match marketplace entry ID "${entry.id}".`,
+      );
+    }
     const wrappedNodes: FeatureNodeSpec[] = (v3.contributes.nodes ?? []).map(spec => ({
       ...spec,
       ...(spec.evaluate ? { evaluate: wrapHandler(spec.kind, spec.evaluate) } : {}),
@@ -567,6 +572,7 @@ export function adaptLoadedThirdPartyPluginToV3(options: {
     }
     return defineCadPluginV3({
       ...v3,
+      id: entry.id,
       channel: resolveAdaptedPluginChannel(entry, v3.channel),
       contributes: {
         ...v3.contributes,
