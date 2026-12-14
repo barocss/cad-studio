@@ -33,6 +33,7 @@ import {
   build3DSkeletonSweepDocument,
   canFilletVertex3D,
   filletDraftCorner3D,
+  findSweepsUsingSkeleton,
   healDeleteVertexInDraft3D,
   insertMidPointInDraft3D,
   normalizeDraftCurves,
@@ -42,7 +43,12 @@ import {
   type Bend3DTargetKind,
   type SegmentHit3D,
 } from './skeletonCurveBridge';
-import type { OpenPathSweepOptions } from '../sketch/openPathSweepBridge';
+import type { OpenPathSweepMeta, OpenPathSweepOptions } from '../sketch/openPathSweepBridge';
+import {
+  parseTypedLength3D,
+  reduceSkeletonTypedLengthKey,
+  resolveTypedLengthTarget3D,
+} from './skeletonDrawHud';
 import { listSkeletonItems } from './skeletonBounds';
 import { SkeletonMarks, type SkeletonAlignGuide3D, type SkeletonPenBezierPreview } from './SkeletonMarks';
 import {
@@ -128,6 +134,10 @@ export interface SkeletonEditor {
   setPlane(p: WorkPlane): void;
   readonly axis: Axis3 | null;
   setAxis(a: Axis3 | null): void;
+  /** Live inline numeric segment-length input typed while drawing a 3D Path segment (Overhaul #7). */
+  readonly typedLength: string;
+  /** Linked Pipe/Sweep features owned by the currently edited 3D Path node (Overhaul #7). */
+  readonly linkedSweeps: readonly { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[];
   addConstraint(c: BoundConstraint3D): void;
   readonly constraintInputs: ReadonlyMap<BoundConstraint3D, string>;
   readonly invalidConstraintInput: boolean;
@@ -242,6 +252,16 @@ export function useSkeletonEditor(
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(6);
   const [plane, setPlane] = useState<WorkPlane>('xy');
   const [axis, setAxis] = useState<Axis3 | null>(null);
+  const [typedLength, setTypedLengthState] = useState<string>('');
+  const typedLengthRef = useRef<string>('');
+  const setTypedLength = useCallback((next: string) => {
+    typedLengthRef.current = next;
+    setTypedLengthState(next);
+  }, []);
+  const linkedSweeps = useMemo(
+    () => (session?.node !== null && session?.node !== undefined ? findSweepsUsingSkeleton(doc, session.node) : []),
+    [doc, session?.node],
+  );
   const [lastDrag, setLastDrag] = useState<{ index: number; reached: boolean } | null>(null);
   const [constraintInputs, setConstraintInputs] = useState(new Map<BoundConstraint3D, string>());
   const [, redraw] = useState(0);
@@ -283,9 +303,10 @@ export function useSkeletonEditor(
   const setMode = useCallback((m: SkeletonMode) => {
     setModeState(m);
     if (m !== 'draw') chain.current = null;
+    if (typedLengthRef.current) setTypedLength('');
     hoverSeg.current = null;
     penPress.current = null;
-  }, []);
+  }, [setTypedLength]);
 
   const params = doc.parameters;
   const hiddenKeys = display?.hiddenKeys;
@@ -336,7 +357,8 @@ export function useSkeletonEditor(
     hover.current = { at: null, snap: null };
     hoverSeg.current = null;
     alignGuides.current = [];
-  }, [inputActive]);
+    if (typedLengthRef.current) setTypedLength('');
+  }, [inputActive, setTypedLength]);
 
   const diagnosis = useMemo(() => (session ? diagnoseDraft(session.draft, params) : null), [session, params]);
   const from = useRef<ModelNode | null>(null);
@@ -370,6 +392,7 @@ export function useSkeletonEditor(
       select(NO_SELECTION);
       setModeState(n ? 'select' : 'draw');
       setAxis(null);
+      setTypedLength('');
       setLastDrag(null);
       chain.current = !n && seedPoint ? 0 : null;
       penPress.current = null;
@@ -380,7 +403,7 @@ export function useSkeletonEditor(
       alignGuides.current = [];
       history.current = { past: [], future: [] };
     },
-    [doc],
+    [doc, setTypedLength],
   );
 
   // The part changed under an edit (a file opened, the agent's edit): the session ends with nothing written, and says so.
@@ -395,6 +418,7 @@ export function useSkeletonEditor(
     setSession(null);
     setConstraintInputs(new Map());
     select(NO_SELECTION);
+    setTypedLength('');
     chain.current = null;
     penPress.current = null;
     drag.current = null;
@@ -403,7 +427,7 @@ export function useSkeletonEditor(
     hoverSeg.current = null;
     alignGuides.current = [];
     from.current = null;
-  }, []);
+  }, [setTypedLength]);
 
   const buildValidatedDoc = useCallback(
     (s: SkeletonSession): { readonly ok: true; readonly nextDoc: StudioDoc; readonly skeletonIndex: number } | { readonly ok: false } => {
@@ -964,7 +988,23 @@ export function useSkeletonEditor(
         penPress.current = null;
         if (!pp) return;
 
-        const at = pp.snap ? { at: pp.snap.at, snap: pp.snap } : { at: pp.at, snap: null as Snap | null };
+        const a = chain.current;
+        const lockedLength = a !== null && !pp.draggedBezier ? parseTypedLength3D(typedLengthRef.current) : null;
+        const startPt = a !== null ? s.draft.points[a] : null;
+        const at = lockedLength !== null && startPt
+          ? {
+              at: resolveTypedLengthTarget3D({
+                from: startPt,
+                cursor: pp.snap ? pp.snap.at : pp.at,
+                lengthMm: lockedLength,
+                plane: ref.current.plane,
+                axis: ref.current.axis,
+              }),
+              snap: null as Snap | null,
+            }
+          : pp.snap
+            ? { at: pp.snap.at, snap: pp.snap }
+            : { at: pp.at, snap: null as Snap | null };
         let draft = s.draft;
         let index: number;
         if (at.snap?.kind === 'point') {
@@ -973,16 +1013,19 @@ export function useSkeletonEditor(
           index = draft.points.length;
           draft = { ...draft, points: [...draft.points, [...at.at] as V3] };
         }
-        const a = chain.current;
         if (
           a !== null &&
           a !== index &&
           !draft.segments.some(([i, j]) => (i === a && j === index) || (i === index && j === a))
         ) {
           const nextSegs: [number, number][] = [...draft.segments, [a, index]];
+          const nextSegIdx = nextSegs.length - 1;
+          const nextConstraints = lockedLength !== null
+            ? [...draft.constraints, { kind: 'length' as const, segment: nextSegIdx, value: lockedLength }]
+            : draft.constraints;
           if (pp.draggedBezier && pp.preview) {
             const nextCurves = Array.from({ length: nextSegs.length }, (_, k) =>
-              k === nextSegs.length - 1
+              k === nextSegIdx
                 ? {
                     kind: 'cubic-bezier' as const,
                     c1: pp.preview!.c1,
@@ -990,12 +1033,13 @@ export function useSkeletonEditor(
                   }
                 : draft.curves?.[k] ?? null,
             );
-            draft = { ...draft, segments: nextSegs, curves: nextCurves };
+            draft = { ...draft, segments: nextSegs, curves: nextCurves, constraints: nextConstraints };
           } else {
             const nextCurves = draft.curves ? [...draft.curves, null] : undefined;
-            draft = { ...draft, segments: nextSegs, ...(nextCurves ? { curves: nextCurves } : {}) };
+            draft = { ...draft, segments: nextSegs, constraints: nextConstraints, ...(nextCurves ? { curves: nextCurves } : {}) };
           }
         }
+        if (typedLengthRef.current) setTypedLength('');
         // Back on a point it already had: the chain ends there (closed loop).
         chain.current = at.snap?.kind === 'point' && a !== null ? null : index;
         if (draft !== s.draft) step(draft);
@@ -1035,8 +1079,10 @@ export function useSkeletonEditor(
             dragging={drag.current?.moved ? drag.current.index : null}
             plane={ref.current.plane}
             axis={ref.current.axis}
+            typedLength={typedLengthRef.current}
             alignGuides={alignGuides.current}
             penBezierPreview={penPress.current?.draggedBezier ? penPress.current.preview : null}
+            onSelectPlane={setPlane}
             onPickConstraint={(k, additive) =>
               select(sel =>
                 additive
@@ -1063,6 +1109,7 @@ export function useSkeletonEditor(
       if (!s) return false;
       const typing = (e.target as HTMLElement | null)?.closest?.('input, textarea, select');
       if (typing && e.key !== 'Escape') return false;
+      if (e.isComposing || e.keyCode === 229) return false;
 
       // Korean IME-safe ⌘Z / ⌘⇧Z / ⌘Y Undo & Redo
       if (e.metaKey || e.ctrlKey) {
@@ -1079,9 +1126,56 @@ export function useSkeletonEditor(
         }
         return false;
       }
-      if (e.altKey) return false;
+      if (e.altKey) {
+        if (e.code === 'Digit1' || e.key === '1') { e.preventDefault(); setPlane('xy'); return true; }
+        if (e.code === 'Digit2' || e.key === '2') { e.preventDefault(); setPlane('xz'); return true; }
+        if (e.code === 'Digit3' || e.key === '3') { e.preventDefault(); setPlane('yz'); return true; }
+        return false;
+      }
+
+      // Inline numeric length typing while actively drawing a 3D Path segment (Overhaul #7).
+      if (ref.current.mode === 'draw' && chain.current !== null && !e.shiftKey) {
+        const res = reduceSkeletonTypedLengthKey(typedLengthRef.current, e);
+        if (res.handled) {
+          e.preventDefault();
+          if (res.commit) {
+            const lengthMm = parseTypedLength3D(res.next);
+            const a = chain.current;
+            const startPt = a !== null ? s.draft.points[a] : null;
+            if (lengthMm !== null && a !== null && startPt) {
+              const targetPt = resolveTypedLengthTarget3D({
+                from: startPt,
+                cursor: hover.current.at,
+                lengthMm,
+                plane: ref.current.plane,
+                axis: ref.current.axis,
+              });
+              const nextIdx = s.draft.points.length;
+              const nextSegs: [number, number][] = [...s.draft.segments, [a, nextIdx]];
+              const nextCurves = s.draft.curves ? [...s.draft.curves, null] : undefined;
+              const nextDraft: SkeletonDraft = {
+                ...s.draft,
+                points: [...s.draft.points, targetPt],
+                segments: nextSegs,
+                ...(nextCurves ? { curves: nextCurves } : {}),
+                constraints: [...s.draft.constraints, { kind: 'length', segment: nextSegs.length - 1, value: lengthMm }],
+              };
+              chain.current = nextIdx;
+              setTypedLength('');
+              step(nextDraft);
+            } else {
+              setTypedLength('');
+            }
+          } else {
+            setTypedLength(res.next);
+          }
+          redraw(t => t + 1);
+          return true;
+        }
+      }
 
       if (e.key === 'Escape') {
+        if (typedLengthRef.current) { setTypedLength(''); redraw(t => t + 1); return true; }
         if (chain.current !== null) chain.current = null;
         else if (ref.current.axis) setAxis(null);
         else if (
@@ -1191,20 +1285,17 @@ export function useSkeletonEditor(
         return true;
       }
       if (code === 'Digit1' || lower === '1') {
-        setPlane('xy');
-        return true;
+        if (chain.current === null) { setPlane('xy'); return true; }
       }
       if (code === 'Digit2' || lower === '2') {
-        setPlane('xz');
-        return true;
+        if (chain.current === null) { setPlane('xz'); return true; }
       }
       if (code === 'Digit3' || lower === '3') {
-        setPlane('yz');
-        return true;
+        if (chain.current === null) { setPlane('yz'); return true; }
       }
       return e.key.length === 1;
     },
-    [apply, end, healDeleteSelected, redo, removeSelected, setMode, undo],
+    [apply, end, healDeleteSelected, redo, removeSelected, setMode, setTypedLength, step, undo],
   );
 
   const historyAvailable = { undo: history.current.past.length > 0, redo: history.current.future.length > 0 };
@@ -1226,6 +1317,8 @@ export function useSkeletonEditor(
     setPlane,
     axis,
     setAxis,
+    typedLength,
+    linkedSweeps,
     addConstraint,
     constraintInputs,
     invalidConstraintInput,

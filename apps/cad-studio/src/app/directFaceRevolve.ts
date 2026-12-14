@@ -7,6 +7,7 @@ import {
   type Field,
   type Values,
 } from '@barocss/cad-model/app';
+import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
 import type { SketchNode } from '@barocss/cad-model/doc';
 
 const EPS = 1e-4;
@@ -305,9 +306,20 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
   },
 };
 
-/** Resolve any `revolve` command reference to `STUDIO_REVOLVE_COMMAND`. */
+const COMBINE_WRAPPED = new WeakMap<Command, Command>();
+
+/** Resolve Studio command wrappers (`revolve` direct face + `union`/`difference`/`intersect` interactive Combine HUD). */
 export function resolveStudioCommand(cmd: Command): Command {
-  return cmd.id === 'revolve' ? STUDIO_REVOLVE_COMMAND : cmd;
+  if (cmd.id === 'revolve') return STUDIO_REVOLVE_COMMAND;
+  if (isCombineCommandId(cmd.id)) {
+    let wrapped = COMBINE_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapCombineCommand(cmd);
+      COMBINE_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  return cmd;
 }
 
 /** Resolve any command list so `'revolve'` uses `STUDIO_REVOLVE_COMMAND`. */

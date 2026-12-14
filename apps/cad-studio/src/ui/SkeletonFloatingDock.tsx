@@ -5,6 +5,7 @@ import { ShortcutKeys } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { SkeletonEditor, SkeletonMode } from '../skeleton/useSkeletonEditor';
 import type { WorkPlane } from '../skeleton/skeletonTool';
+import { describeLinkedSweepProfileBadge } from '../skeleton/skeletonDrawHud';
 
 const ACTIVE_PILL =
   'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
@@ -114,6 +115,8 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   const solve = d && !('error' in d) ? d.solve : null;
   const canApply = !editor.invalidConstraintInput && solve?.status !== 'conflict' && !(d && 'error' in d);
   const canSweep = canApply && s.draft.segments.length > 0;
+  const linkedSweepBadge = describeLinkedSweepProfileBadge(editor.linkedSweeps);
+  const editingLinkedSweep = editor.linkedSweeps.length > 0;
 
   return (
     <div
@@ -255,33 +258,63 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
           </>
         )}
 
+        {editor.typedLength && (
+          <>
+            <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
+            <span
+              data-sketch3d-typed-length="true"
+              className="inline-flex h-7 items-center rounded-md border border-primary/70 bg-primary/20 px-2 font-mono text-[12px] font-semibold text-[var(--studio-accent-text)]"
+            >
+              L = {editor.typedLength} mm ⏎
+            </span>
+          </>
+        )}
+
         <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
 
-        {/* 1-Click Pipe & Finish */}
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={!canSweep}
-          data-sketch3d-create-pipe="true"
-          className="h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium"
-          onClick={() => editor.finishAsSweep({ profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
-        >
-          <Pipe3DIcon />
-          <span>{t('sketch3d.sweepPipe')}</span>
-        </Button>
+        {/* Context-aware Pipe / Sweep CTA (Overhaul #7): Update existing Pipe/Sweep in-place when editing its 3D Path */}
+        {editingLinkedSweep ? (
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={!canApply}
+            data-sketch3d-update-pipe="true"
+            data-sketch3d-finish="true"
+            className="h-8 gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold"
+            onClick={editor.apply}
+          >
+            <Pipe3DIcon />
+            <span>{t('sketch.sweepBridge.update')}{linkedSweepBadge ? ` (${linkedSweepBadge})` : ''}</span>
+          </Button>
+        ) : (
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={!canSweep}
+              data-sketch3d-create-pipe="true"
+              className="h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium"
+              onClick={() => editor.finishAsSweep({ profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
+            >
+              <Pipe3DIcon />
+              <span>{t('sketch3d.sweepPipe')}</span>
+            </Button>
 
-        <Button
-          type="button"
-          variant="default"
-          size="sm"
-          disabled={!canApply}
-          data-sketch3d-finish="true"
-          className="h-8 rounded-lg px-3 text-[12.5px] font-semibold"
-          onClick={editor.apply}
-        >
-          {t('sketch3d.finish')}
-        </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              disabled={!canApply}
+              data-sketch3d-finish="true"
+              className="h-8 rounded-lg px-3 text-[12.5px] font-semibold"
+              onClick={editor.apply}
+            >
+              {t('sketch3d.finish')}
+            </Button>
+          </>
+        )}
       </div>
 
       <div className="pointer-events-none rounded-full border border-border/60 bg-background/85 px-3 py-1 text-[12px] text-muted-foreground shadow-sm backdrop-blur-sm">

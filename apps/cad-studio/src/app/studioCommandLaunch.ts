@@ -3,7 +3,7 @@ import { subdNodeOf, type Command, type Ctx, type Selection, type Values } from 
 import type { MeasurePick } from '@barocss/cad-model/app/measure';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { prepareSketchLaunch, resolveSketchLaunchVertices } from '../sketch/sketchLaunch';
+import { prepareSketchLaunch, resolveSketchLaunchVertices, shouldOfferSketchPlanePicker } from '../sketch/sketchLaunch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { STEPS_COMMAND } from './assemblySteps';
 import { prepareCutPatternLaunch } from './commandLaunchContext';
@@ -68,6 +68,7 @@ interface StudioCommandLaunch {
     derived(request: number): Parameters<typeof launchDerivedSketch>[2];
     switchHeldCage(): boolean;
     sketch(launch: SketchEntry): void;
+    pickSketchPlane?(): void;
     sketch3D(): void;
     steps(): void;
     showHiddenUnderCursor?(): void;
@@ -166,6 +167,19 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   if (cmd.id === PEEK_HIDDEN_UNDER_CURSOR_COMMAND.id) { entry.peekHiddenUnderCursor?.(); return true; }
   if (cmd.id === ISOLATE_SELECTION_COMMAND.id) { entry.isolateSelection?.(); return true; }
   if (cmd.action === 'sketch') {
+    if (
+      entry.pickSketchPlane
+      && shouldOfferSketchPlanePicker({
+        command: cmd.id,
+        ctx,
+        hasPlacedSelection: model.hasPlacedSelection,
+        vertexPlane: vertices?.plane,
+        constructionPlaneRef: model.activeConstructionPlane,
+      })
+    ) {
+      entry.pickSketchPlane();
+      return true;
+    }
     const sketch = prepareSketchLaunch({ command: cmd.id, doc, ctx, hasPlacedSelection: model.hasPlacedSelection, vertexPlane: vertices?.plane, constructionPlaneRef: model.activeConstructionPlane });
     if (sketch.ok) { entry.sketch(sketch); return true; }
     view.notice(sketch.notice);

@@ -268,6 +268,8 @@ import { TOOLS, sketchRegion, switchTool } from '../sketchControls';
 import { countPickedSketchEdges, type SketchEdgeExtrudeKind } from '../../sketch/sketchEdgeExtrude';
 import { createStudioAssemblyCommits, createStudioAssemblyFeatureActions } from '../studioAssemblyChanges';
 import { launchStudioCommand } from '../studioCommandLaunch';
+import { swapCombineTargetAndTool } from '../combineCommand';
+import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { loadStarterCatalogKind, STARTER_CATALOG_LABELS, studioCommandAvailability } from '../starterCatalogs';
 import { BROWSER_PLACEMENT, PALETTE_EXTRA, emptySel } from '../studioConstants';
 import { createStudioDocumentEntryActions } from '../studioDocumentEntryActions';
@@ -939,10 +941,12 @@ export function useStudioSessionController() {
 
   const [smartEdgeMode, setSmartEdgeMode] = useState<SmartEdgePrimaryMode>('fillet');
   const [smartFaceMode, setSmartFaceMode] = useState<SmartFacePrimaryMode>('extrude');
+  const [pendingSketchPlanePick, setPendingSketchPlanePick] = useState(false);
   const smartAutoCommitRef = useRef<{ cmdId: string; valueKey: string; value: number } | null>(null);
 
   const cancel = useCallback(() => {
     smartAutoCommitRef.current = null;
+    setPendingSketchPlanePick(false);
     const running = activeStore.get();
     const command = running?.cmd;
     if (running?.independentExtrude) commandApply.clear();
@@ -1268,6 +1272,7 @@ export function useStudioSessionController() {
         closePalette: () => setPalette(false), notice: setToast,
         sharpEdgeAngle,
         closeWorkspaceDrafts: c => {
+          setPendingSketchPlanePick(false);
           discardRouteRef.current(); setRoutePanelOpen(false);
           if (c.action !== 'assembly-cut') setCutDraft(null);
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
@@ -1339,10 +1344,16 @@ export function useStudioSessionController() {
           return true;
         },
         sketch: next => {
+          setPendingSketchPlanePick(false);
           discardFeatureDraft();
           setSketch(next.sketch);
           setPreviewBodies(null);
           if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...next.bounds, next.sketch.plane);
+        },
+        pickSketchPlane: () => {
+          discardFeatureDraft();
+          setPreviewBodies(null);
+          setPendingSketchPlanePick(true);
         },
         sketch3D: () => { cancel(); skel.begin(null); setSelection(emptySel); setEditNode(null); },
         steps: () => { cancel(); interference.close(); setBomOpen(false); setRebuildOpen(false); setVariantsOpen(false); setLibraryOpen(false); setParamsOpen(false); openSteps(); },
@@ -1924,8 +1935,49 @@ export function useStudioSessionController() {
     openHistoryFeatureAt(resolved.nodeIndex);
     if (!dockDockedRef.current) layout.setDockSheet(true);
   };
+  const confirmSketchPlanePick = useCallback((datumPlane: PlaneKind) => {
+    setPendingSketchPlanePick(false);
+    const launch = prepareSketchLaunch({
+      command: 'sketch',
+      doc: docNow.current,
+      ctx: { doc: docNow.current, bodies: bodiesRef.current, selection: emptySel },
+      hasPlacedSelection: false,
+      datumPlane,
+    });
+    if (!launch.ok) {
+      setToast(launch.notice);
+      return;
+    }
+    discardFeatureDraft();
+    setSketch(launch.sketch);
+    setPreviewBodies(null);
+    if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
+  }, [discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
+  const cancelSketchPlanePick = useCallback(() => setPendingSketchPlanePick(false), []);
+  const pickSketchPlaneFace = useCallback((face: { body: number; face: number }) => {
+    if (!pendingSketchPlanePick) return false;
+    const launch = prepareSketchLaunch({
+      command: 'sketch',
+      doc: docNow.current,
+      ctx: { doc: docNow.current, bodies: bodiesRef.current, selection: { ...emptySel, faces: [face] } },
+      hasPlacedSelection: false,
+    });
+    if (!launch.ok) {
+      setToast(launch.notice);
+      return true;
+    }
+    setPendingSketchPlanePick(false);
+    discardFeatureDraft();
+    setSketch(launch.sketch);
+    setPreviewBodies(null);
+    if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
+    return true;
+  }, [pendingSketchPlanePick, discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
+  const swapCombineBodies = useCallback((owner: Active) => {
+    setActive(cur => (cur === owner ? { ...cur, values: swapCombineTargetAndTool(cur.values), preview: 'busy', error: undefined } : cur));
+  }, [setActive]);
   const { onPick, picking } = useViewportPicking({
-    meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState: footprintState, sectionPickRef, sectionVertexPick: sectionVertexActions, activeStore, setActive, onFilletPick: pickFillet, onReferenceFacePick: pickCommandReferenceFace, onRevolveAxisPick: pickRevolveAxis, onTransformFacePick: pickTransformFace,
+    meshCirclePick, doc, modelUnavailable, nativeVertexReady, nativePlanePickState: footprintState, sectionPickRef, sectionVertexPick: sectionVertexActions, activeStore, setActive, onFilletPick: pickFillet, onReferenceFacePick: pickCommandReferenceFace, onRevolveAxisPick: pickRevolveAxis, onTransformFacePick: pickTransformFace, onPickSketchPlaneFace: pickSketchPlaneFace,
     onDoubleClickInstance: (id, bodyIndex) => {
       if (rendering && bodyIndex !== undefined) {
         setInstanceSel([`${id}#${bodyIndex}`]);
@@ -4896,6 +4948,7 @@ export function useStudioSessionController() {
     sectionClip, sectionLiveView, sectionHatchLines, sectionDrag, sketchSection, cameraEye,
     sectionExclusionControls, sectionVertex,
     viewportSelection, modelSelection, regions, threads, profiles,
+    pendingSketchPlanePick, confirmSketchPlanePick, cancelSketchPlanePick, swapCombineBodies,
     modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim,
     gizmo, handles, dragTransforms,
     meshAssembly, viewportInstances, viewportPlacements, distanceMatePreview, placedPreviewEnabled,

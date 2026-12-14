@@ -20,6 +20,13 @@ import {
   type Snap,
   type WorkPlane,
 } from './skeletonTool';
+import {
+  computeSegment3DReadout,
+  computeTriadOverlay2D,
+  parseTypedLength3D,
+  resolveTypedLengthTarget3D,
+  WORKPLANE_TINT,
+} from './skeletonDrawHud';
 
 const AXIS_COLOR = { x: '#e5534b', y: '#57b26b', z: '#4f8ff7' } as const;
 const UNIT = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const;
@@ -65,11 +72,13 @@ export function SkeletonMarks({
   dragging,
   plane,
   axis,
+  typedLength = '',
   alignGuides = [],
   penBezierPreview = null,
   onPickConstraint,
   onInsertMidpoint,
   onPickFilletCorner,
+  onSelectPlane,
 }: {
   view: ToolView;
   skeletons: readonly Extract<ModelNode, { kind: 'skeleton' }>[];
@@ -85,11 +94,13 @@ export function SkeletonMarks({
   dragging: number | null;
   plane: WorkPlane;
   axis: Axis3 | null;
+  typedLength?: string;
   alignGuides?: readonly SkeletonAlignGuide3D[];
   penBezierPreview?: SkeletonPenBezierPreview | null;
   onPickConstraint(k: number, additive: boolean): void;
   onInsertMidpoint?(segmentIndex: number, t: number): void;
   onPickFilletCorner?(vertexIndex: number): void;
+  onSelectPlane?(plane: WorkPlane): void;
 }) {
   const P = (p: readonly number[]) => view.project(p as V3);
   const faint = skeletons.flatMap((n, s) => {
@@ -151,7 +162,68 @@ export function SkeletonMarks({
         `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}M${p[0].toFixed(1)} ${p[1].toFixed(1)}L${q[0].toFixed(1)} ${q[1].toFixed(1)}`,
       );
     }
-    items.push(<path key="plane" d={d.join('')} className="skel-plane" data-plane={plane} />);
+    items.push(
+      <path
+        key="plane"
+        d={d.join('')}
+        className="skel-plane"
+        data-plane={plane}
+        style={{ stroke: WORKPLANE_TINT[plane], strokeOpacity: 0.28 }}
+      />,
+    );
+  }
+
+  // RGB 3D Axis Triad + 3 clickable plane flaps (XY/XZ/YZ) at the active anchor (Overhaul #7).
+  const triadAnchor: V3 = (chainFrom !== null ? draft.points[chainFrom] : null) ?? hover?.at ?? [0, 0, 0];
+  const triad = computeTriadOverlay2D(triadAnchor, P, plane);
+  if (triad) {
+    items.push(
+      <g key="triad" data-skel-triad="true" data-plane={plane}>
+        {triad.flaps.map(flap => (
+          <polygon
+            key={`flap-${flap.plane}`}
+            points={flap.points}
+            fill={flap.color}
+            fillOpacity={flap.active ? 0.34 : 0.12}
+            stroke={flap.color}
+            strokeWidth={flap.active ? 1.4 : 0.9}
+            strokeOpacity={flap.active ? 0.9 : 0.45}
+            data-skel-plane-flap={flap.plane}
+            style={{ cursor: onSelectPlane ? 'pointer' : 'default', pointerEvents: onSelectPlane ? 'auto' : 'none' }}
+            onPointerDown={e => {
+              if (!onSelectPlane) return;
+              e.stopPropagation();
+              e.preventDefault();
+              onSelectPlane(flap.plane);
+            }}
+          />
+        ))}
+        {triad.arms.map(arm => (
+          <g key={`arm-${arm.axis}`} pointerEvents="none">
+            <line
+              x1={triad.origin[0]}
+              y1={triad.origin[1]}
+              x2={arm.x2}
+              y2={arm.y2}
+              stroke={arm.color}
+              strokeWidth={axis === arm.axis ? 2.4 : 1.6}
+              strokeLinecap="round"
+            />
+            <text
+              x={arm.labelX}
+              y={arm.labelY + 3.5}
+              textAnchor="middle"
+              fill={arm.color}
+              fontSize={10.5}
+              fontWeight={700}
+              fontFamily="var(--font-mono, monospace)"
+            >
+              {arm.axis.toUpperCase()}
+            </text>
+          </g>
+        ))}
+      </g>,
+    );
   }
 
   // 3D alignment guides during vertex drag
@@ -309,10 +381,46 @@ export function SkeletonMarks({
         </g>,
       );
     }
-  } else if (chainFrom !== null && hover?.at) {
-    const a = P(draft.points[chainFrom]);
-    const b = P(hover.at);
+  } else if (chainFrom !== null && draft.points[chainFrom] && (hover?.at || parseTypedLength3D(typedLength) !== null)) {
+    const startPt = draft.points[chainFrom];
+    const lockedLen = parseTypedLength3D(typedLength);
+    const previewTo: V3 = lockedLen !== null
+      ? resolveTypedLengthTarget3D({ from: startPt, cursor: hover?.at ?? null, lengthMm: lockedLen, plane, axis })
+      : hover!.at!;
+    const a = P(startPt);
+    const b = P(previewTo);
     items.push(<line key="band" x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} className="skel-band" />);
+    if (Number.isFinite(a[0]) && Number.isFinite(b[0])) {
+      const readout = computeSegment3DReadout({ from: startPt, to: previewTo, plane, axis, typedLength });
+      const mx = (a[0] + b[0]) / 2;
+      const my = (a[1] + b[1]) / 2 - 16;
+      const pillW = Math.max(96, readout.label.length * 6.8 + 16);
+      items.push(
+        <g key="band-readout" data-skel-live-readout="true" data-typed-lock={lockedLen !== null ? 'true' : 'false'} pointerEvents="none">
+          <rect
+            x={mx - pillW / 2}
+            y={my - 11}
+            width={pillW}
+            height={22}
+            rx={6}
+            fill="rgba(15, 23, 42, 0.92)"
+            stroke={lockedLen !== null ? '#60a5fa' : 'rgba(148, 163, 184, 0.55)'}
+            strokeWidth={lockedLen !== null ? 1.5 : 1}
+          />
+          <text
+            x={mx}
+            y={my + 4}
+            textAnchor="middle"
+            fill={lockedLen !== null ? '#93c5fd' : '#f1f5f9'}
+            fontSize={11.5}
+            fontWeight={600}
+            fontFamily="var(--font-mono, monospace)"
+          >
+            {readout.label}
+          </text>
+        </g>,
+      );
+    }
   }
 
   // Hover mid-path `+` point insert badge in Select mode

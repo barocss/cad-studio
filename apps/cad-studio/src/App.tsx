@@ -8,6 +8,7 @@ import { detectSketchRegions, type SketchShape, type SketchState } from '@barocs
 import { planeLabel } from '@barocss/cad-model/sketch/plane';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
+import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
 import { KeymapProvider } from './app/commands/useKeymapPreferences';
@@ -1028,7 +1029,7 @@ function StudioShell() {
       constraintInspection={constraintInspection}
       regions={regions}
       threads={threads}
-      profiles={active ? EMPTY_PROFILES : profiles}
+      profiles={active && !shouldKeepProfilesVisibleForActiveCommand(active.cmd.id) ? EMPTY_PROFILES : profiles}
       modelDims={active ? EMPTY_MODEL_DIMS : modelDims}
       modelDimEdit={editingModelDim}
       modelDimParams={effectiveParameters}
@@ -1337,6 +1338,7 @@ function StudioShell() {
       onApplySafeRepair={featureDiagnostic.applySafeRepair}
       onAskAiRepair={featureDiagnostic.askAi}
       onFocusDiagnosticEntity={featureDiagnostic.focusEntity}
+      onSwapCombineBodies={c.swapCombineBodies}
       contactStop={contactStop}
     />
   );
