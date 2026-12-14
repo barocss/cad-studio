@@ -32,8 +32,14 @@ description: BaroCSS CAD Studio non-negotiable engineering completeness, analyti
 - **Shortcuts**: Render all shortcuts through shared `<ShortcutKeys>` (`font-sans`, OS-aware canonical modifier order: macOS `⌃ ⌥ ⇧ ⌘ Key`, Win/Linux `Ctrl Alt Shift Key`) — never duplicate shortcuts inside menu labels.
 - **Segmented Toggles**: Option pairs (e.g. Round/Flat cap) must show unmistakable active visual contrast (`border-primary` + tinted highlight), never indistinguishable `secondary` vs `outline` buttons.
 - **100% JSON i18n**: Put all EN/KO strings in `apps/cad-studio/src/i18n/locales/{en,ko}.json` with key parity test; zero inline `locale === 'ko'` maps.
-- **Zero Third-Party Trademarks**: `git grep -niE 'figma|solidworks|fusion360|shapr|plasticity'` must return `0` in filenames, symbols, CSS, `data-*`, and UI copy.
+- **Zero Third-Party Trademarks**: External commercial CAD or design product trademarks must return `0` matches across filenames, symbols, CSS, `data-*` attributes, skills, and UI copy.
 
 ## 6. Production Service Worker & Lazy Chunk Safety
 - Service workers MUST enforce strict MIME guards before caching/serving static assets (never cache `text/html` SPA fallbacks under `.js`/`.css`/`.wasm` URLs) and fetch navigation HTML with `{ cache: 'no-store' }`.
 - `vite:preloadError` handlers MUST only call `event.preventDefault()` when a reload is actually triggered; otherwise let the error propagate rather than resolving `React.lazy` to `undefined`.
+
+## 7. Desktop-Only Live QA, Theme Contrast Parity & Labs Isolation
+- **Desktop-Only QA (`1440×900` & `1024×768`)**: CAD Studio is a desktop engineering workspace — verify live production (`https://cad.barocss.com/`) strictly at desktop viewports (`1440×900` and `1024×768`) with `0` console/page/404 errors; do NOT run mobile (`390×844`) QA or prioritize mobile-only layout issues.
+- **GitHub Issues Only**: Track all QA intake, reproduction notes, and release verification strictly on GitHub Issues/PRs (no local inbox/relay files).
+- **Light & Dark Contrast Parity**: Never hardcode dark-only text colors (e.g. `text-amber-300`) on neutral light surfaces — pair theme variants (`text-amber-700 dark:text-amber-300`) so both themes meet WCAG AA contrast.
+- **SPI v3 Labs Plugin Isolation & Bundle Budget**: Keep optional CAE/Showcase/Kernel QA labs isolated in `packages/studio-plugin-labs-*` and enforce `pnpm check:bundle` (`< 5,000 KB gz`, `0` duplicate workers) on every SDK bump and UI PR.
