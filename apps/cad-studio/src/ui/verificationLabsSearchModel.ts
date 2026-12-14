@@ -1,4 +1,4 @@
-import { getLabPackId, type LabsPluginPackId } from '../plugins/labsPluginManifest';
+import { getLabPackId, toggleOptionalLabPack, type LabsPluginPackId } from '../plugins/labsPluginManifest';
 
 export type VerificationLabCategoryId = 'domain' | 'simulation' | 'ai-agents' | 'kernel';
 
@@ -246,6 +246,52 @@ export function getVerificationLabsForPacks(
   enabledPackIds?: readonly LabsPluginPackId[],
 ): readonly VerificationLabEntry[] {
   return entriesForEnabledPacks(enabledPackIds);
+}
+
+export interface VerificationLabCategorySelectionResult {
+  readonly nextPacks: readonly LabsPluginPackId[];
+  readonly packsChanged: boolean;
+  readonly nextScopeFilter: VerificationLabScopeFilter;
+  readonly preferredLab: VerificationLabEntry | undefined;
+}
+
+/**
+ * Resolves the state transition when a user selects a Lab category in either
+ * Drawer or Workbench mode:
+ * - Auto-enables `barocss.studio.labs.kernel-qa` when clicking `kernel` while disabled.
+ * - If no labs in the target category match the active `scopeFilter` (e.g. clicking
+ *   `Kernel (+16)` while `live-model` or `solver` is active), automatically resets
+ *   `scopeFilter` to `'all'` so all matching category labs render immediately.
+ */
+export function resolveCategorySelection(
+  nextCategory: VerificationLabCategoryId,
+  enabledPacks: readonly LabsPluginPackId[],
+  scopeFilter: VerificationLabScopeFilter,
+): VerificationLabCategorySelectionResult {
+  const autoEnableKernel =
+    nextCategory === 'kernel' && !enabledPacks.includes('barocss.studio.labs.kernel-qa');
+  const nextPacks = autoEnableKernel
+    ? toggleOptionalLabPack(enabledPacks, 'barocss.studio.labs.kernel-qa')
+    : enabledPacks;
+  const pool = entriesForEnabledPacks(nextPacks);
+  const matchingInScope = pool.find(
+    (e) => e.category === nextCategory && (scopeFilter === 'all' || e.scope === scopeFilter),
+  );
+  if (matchingInScope) {
+    return {
+      nextPacks,
+      packsChanged: autoEnableKernel,
+      nextScopeFilter: scopeFilter,
+      preferredLab: matchingInScope,
+    };
+  }
+  const firstInCategory = pool.find((e) => e.category === nextCategory);
+  return {
+    nextPacks,
+    packsChanged: autoEnableKernel,
+    nextScopeFilter: firstInCategory ? 'all' : scopeFilter,
+    preferredLab: firstInCategory,
+  };
 }
 
 export interface DisabledPackSearchHit {

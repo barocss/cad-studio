@@ -53,6 +53,7 @@ import {
   getVerificationLabIndexInCategory,
   getVerificationLabsForPacks,
   loadLabsWorkbenchMode,
+  resolveCategorySelection,
   saveLabsWorkbenchMode,
   stepVerificationLabInCategory,
   VERIFICATION_LAB_CATEGORIES,
@@ -267,27 +268,34 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
   }, [searchQuery, category, scopeFilter]);
 
   const selectCategory = (nextCat: VerificationLabCategoryId) => {
-    let packsToUse = enabledPacks;
-    if (nextCat === 'kernel' && !packsToUse.includes('barocss.studio.labs.kernel-qa')) {
-      packsToUse = toggleOptionalLabPack(packsToUse, 'barocss.studio.labs.kernel-qa');
-      setEnabledPacks(packsToUse);
-      saveEnabledLabPacks(packsToUse);
+    const transition = resolveCategorySelection(nextCat, enabledPacks, scopeFilter);
+    if (transition.packsChanged) {
+      setEnabledPacks(transition.nextPacks);
+      saveEnabledLabPacks(transition.nextPacks);
     }
-    const pool = getVerificationLabsForPacks(packsToUse);
     setCategory(nextCat);
-    const matchingInCat = pool.find(
-      e => e.category === nextCat && (scopeFilter === 'all' || e.scope === scopeFilter),
-    );
-    if (matchingInCat) {
-      setActiveLab(matchingInCat.id);
-    } else {
-      const firstInCat = pool.find(e => e.category === nextCat);
-      if (firstInCat) {
-        setScopeFilter('all');
-        setActiveLab(firstInCat.id);
-      }
+    if (transition.nextScopeFilter !== scopeFilter) {
+      setScopeFilter(transition.nextScopeFilter);
+    }
+    if (transition.preferredLab) {
+      setActiveLab(transition.preferredLab.id);
     }
     setSearchQuery('');
+  };
+
+  const selectWorkbenchCategory = (nextCat: VerificationLabCategoryId) => {
+    const transition = resolveCategorySelection(nextCat, enabledPacks, scopeFilter);
+    if (transition.packsChanged) {
+      updateEnabledPacks(transition.nextPacks, transition.preferredLab);
+      setSearchQuery('');
+    } else if (transition.preferredLab && activeEntry.category !== nextCat) {
+      setActiveLab(transition.preferredLab.id);
+      setCategory(transition.preferredLab.category);
+    }
+    if (transition.nextScopeFilter !== scopeFilter) {
+      setScopeFilter(transition.nextScopeFilter);
+    }
+    setWorkbenchCategory(nextCat);
   };
 
   const selectScope = (nextScope: VerificationLabScopeFilter) => {
@@ -646,14 +654,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                           data-labs-cat-chip={cat.id}
                           aria-pressed={active}
                           disabled={count === 0 && !canAutoEnableKernel}
-                          onClick={() => {
-                            if (canAutoEnableKernel) {
-                              const nextPacks = toggleOptionalLabPack(enabledPacks, 'barocss.studio.labs.kernel-qa');
-                              const firstKernel = getVerificationLabsForPacks(nextPacks).find(e => e.category === 'kernel');
-                              updateEnabledPacks(nextPacks, firstKernel);
-                            }
-                            setWorkbenchCategory(cat.id);
-                          }}
+                          onClick={() => selectWorkbenchCategory(cat.id)}
                           className={`labs-filter-chip ${
                             active
                               ? 'border-primary bg-primary/15 font-semibold text-[var(--studio-accent-text)]'
@@ -833,7 +834,9 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
                 data-verification-labs-toggle="true"
                 onClick={() => setOpen(v => !v)}
               >
-                {open ? 'Hide Labs' : `Open (${enabledLabEntries.length})`}
+                {open
+                  ? t('labsWorkbench.hideLabs')
+                  : t('labsWorkbench.openCount', { count: enabledLabEntries.length })}
               </Button>
             )}
           </div>
@@ -893,7 +896,7 @@ export function VerificationLabsDrawer({ doc, onCommit, defaultOpen = false }: V
             {renderScopeFilterBar(true)}
 
             {/* Category Rail (4-group quick filter) */}
-            <DockTabs aria-label="Verification Lab Categories">
+            <DockTabs aria-label={t('labsWorkbench.categoryFilterAria')}>
               {VERIFICATION_LAB_CATEGORIES.map(cat => (
                 <DockTab
                   key={cat.id}
