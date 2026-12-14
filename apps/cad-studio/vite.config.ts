@@ -1,11 +1,19 @@
 import { defineConfig, type Connect, type Plugin } from 'vite';
 import tailwindcss from '@tailwindcss/vite';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { connect } from 'node:net';
 import { basename, dirname, join, relative, resolve } from 'node:path';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import type { ServerResponse } from 'node:http';
 import { createWriteCoalescer, fileStampOf, isWatchedFileEvent, LIVE_WATCH_DEFAULTS, shouldEmitStamp, type WriteCoalescer } from './src/storage/liveFileWatch.ts';
+import {
+  isAllowedLoopbackMcpRequest,
+  MCP_LIVE_MAX_DOC_BYTES,
+  MCP_LIVE_MAX_SELECTION_BYTES,
+  PayloadTooLargeError,
+  readBoundedReqBody,
+  writeAtomicFileSafeSync,
+} from './src/app/mcpBridgeSecurity.ts';
 
 const repo = resolve(import.meta.dirname, '../..');
 // The chat server (`pnpm chat`, scripts/chat-server.mjs) runs the claude CLI for the chat panel.
@@ -119,22 +127,6 @@ function ensureMcpWatcher(): void {
   }
 }
 
-function readReqBody(req: IncomingMessage): Promise<Buffer> {
-  return new Promise((resolveBody, rejectBody) => {
-    const chunks: Buffer[] = [];
-    req.on('data', (chunk: Buffer | string) => chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk));
-    req.on('end', () => resolveBody(Buffer.concat(chunks)));
-    req.on('error', rejectBody);
-  });
-}
-
-function writeAtomicSync(targetPath: string, data: Buffer | string): void {
-  mkdirSync(dirname(targetPath), { recursive: true });
-  const tmp = `${targetPath}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, data);
-  renameSync(tmp, targetPath);
-}
-
 const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
   const path = req.url?.split('?')[0];
   if (
@@ -144,6 +136,12 @@ const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
     path !== '/api/mcp-live-selection'
   ) {
     return next();
+  }
+  if (!isAllowedLoopbackMcpRequest({ host: req.headers.host, origin: req.headers.origin })) {
+    res.statusCode = 403;
+    res.setHeader('content-type', 'application/json');
+    res.end(JSON.stringify({ ok: false, error: 'Forbidden: MCP live bridge requires loopback Host and Origin.' }));
+    return;
   }
   const method = (req.method ?? 'GET').toUpperCase();
   res.setHeader('cache-control', 'no-store');
@@ -161,7 +159,7 @@ const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
       return;
     }
     if (method === 'POST') {
-      void readReqBody(req).then(buf => {
+      void readBoundedReqBody(req, MCP_LIVE_MAX_SELECTION_BYTES).then(buf => {
         try {
           const parsed = JSON.parse(buf.toString('utf8')) as Record<string, unknown>;
           mcpLatestSelection = {
@@ -174,7 +172,7 @@ const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
             updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
           };
           if (mcpSelectionSidecarPath) {
-            writeAtomicSync(mcpSelectionSidecarPath, `${JSON.stringify(mcpLatestSelection, null, 2)}\n`);
+            writeAtomicFileSafeSync(mcpSelectionSidecarPath, `${JSON.stringify(mcpLatestSelection, null, 2)}\n`);
           }
           broadcastMcpSse('selection-updated', mcpLatestSelection);
           res.setHeader('content-type', 'application/json');
@@ -184,6 +182,10 @@ const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
           res.setHeader('content-type', 'application/json');
           res.end(JSON.stringify({ ok: false, error: 'Invalid selection JSON.' }));
         }
+      }).catch(err => {
+        res.statusCode = err instanceof PayloadTooLargeError ? 413 : 400;
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'Request error.' }));
       });
       return;
     }
@@ -212,14 +214,14 @@ const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
   }
 
   if (path === '/api/mcp-live-doc' && method === 'POST') {
-    void readReqBody(req).then(buf => {
+    void readBoundedReqBody(req, MCP_LIVE_MAX_DOC_BYTES).then(buf => {
       if (!buf.length) {
         res.statusCode = 400;
         res.end('Empty .bcad document payload.');
         return;
       }
       try {
-        writeAtomicSync(mcpDocPath, buf);
+        writeAtomicFileSafeSync(mcpDocPath, buf);
         const status = readMcpStatus();
         mcpLastBroadcastStamp = status.stamp;
         broadcastMcpSse('doc-updated', status);
@@ -229,6 +231,9 @@ const mcpLiveMiddleware: Connect.NextHandleFunction = (req, res, next) => {
         res.statusCode = 500;
         res.end('Failed to save MCP document.');
       }
+    }).catch(err => {
+      res.statusCode = err instanceof PayloadTooLargeError ? 413 : 400;
+      res.end(err instanceof Error ? err.message : 'Request error.');
     });
     return;
   }

@@ -29,6 +29,7 @@ import {
   executeLoadedPluginIntoDoc,
   fetchPluginRegistry,
   inspectLoadedPluginCatalog,
+  isAllowedLoopbackDevPluginUrl,
   loadAndRegisterStudioPlugin,
   loadPersistedInstalledPlugins,
   PLUGIN_MARKETPLACE_SITE_URL,
@@ -171,11 +172,12 @@ export function PluginMarketplaceDialog({
       setActiveRunnerId(entry.id);
       setParamValues(defaultValuesForPluginSchema(loaded.paramSchema));
       if (deepLinkPluginId === entry.id) onConsumeDeepLink?.();
+      const sriMatched = loaded.sriStatus === 'verified';
       onNotice?.({
         title: entry.trust === 'local-dev' ? `Reloaded ${entry.name}` : `Installed ${entry.name}`,
-        hint: entry.trust === 'local-dev'
-          ? `Loaded live loopback ESM bundle (${loaded.verifiedSha384.slice(0, 18)}…).`
-          : `Verified ${loaded.verifiedSha384.slice(0, 22)}… via SHA-384 SRI.`,
+        hint: sriMatched
+          ? `Verified ${loaded.verifiedSha384.slice(0, 22)}… via SHA-384 SRI.`
+          : `Loaded unsigned local loopback bundle (${loaded.verifiedSha384.slice(0, 18)}…).`,
         detail: '',
       });
     } catch (err) {
@@ -234,6 +236,10 @@ export function PluginMarketplaceDialog({
   const handleLoadCustomUrl = useCallback(async () => {
     const trimmed = devUrl.trim();
     if (!trimmed) return;
+    if (!isAllowedLoopbackDevPluginUrl(trimmed)) {
+      setErrorBanner('Blocked non-loopback developer plugin URL. Only http://localhost or http://127.0.0.1 URLs are permitted.');
+      return;
+    }
     const customEntry = createDevPluginRegistryEntry(trimmed);
     await handleInstallPlugin(customEntry, { cacheBust: true });
     setDevUrl('');
@@ -594,8 +600,8 @@ export function PluginMarketplaceDialog({
                       </>
                     );
                   })()}
-                  {activeLoaded.entry.trust !== 'local-dev' && (
-                    <Badge variant="secondary" className="font-mono text-[9.5px]">
+                  {activeLoaded.sriStatus === 'verified' && (
+                    <Badge variant="secondary" className="font-mono text-[9.5px]" data-plugin-sri-verified="true">
                       SHA-384 Verified
                     </Badge>
                   )}

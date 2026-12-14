@@ -67,7 +67,7 @@ export function StudioExtensionHostPanel({
   useEffect(() => {
     if (!safeIframeUrl) return;
     const onMessage = (event: MessageEvent) => {
-      if (iframeRef.current?.contentWindow && event.source !== iframeRef.current.contentWindow) return;
+      if (!iframeRef.current?.contentWindow || event.source !== iframeRef.current.contentWindow || event.origin !== 'null') return;
       const response = handleStudioExtensionBridgeMessage(event.data, studioUi.capabilities, handlers);
       if (!response) return;
       iframeRef.current?.contentWindow?.postMessage(response, '*');
