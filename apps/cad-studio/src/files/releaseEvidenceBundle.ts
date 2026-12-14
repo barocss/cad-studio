@@ -624,18 +624,52 @@ export async function buildReleaseEvidenceBundle(
 
 // ——— Zero-dependency ZIP reader (stored & deflate-raw) + cryptographic bundle verifier ———
 
-async function inflateRaw(compressed: Uint8Array): Promise<Uint8Array> {
+export interface ZipReadLimits {
+  readonly maxEntries?: number;
+  readonly maxEntryBytes?: number;
+  readonly maxTotalBytes?: number;
+}
+
+export const DEFAULT_ZIP_MAX_ENTRIES = 256;
+export const DEFAULT_ZIP_MAX_ENTRY_BYTES = 32 * 1024 * 1024; // 32 MiB per entry
+export const DEFAULT_ZIP_MAX_TOTAL_BYTES = 64 * 1024 * 1024; // 64 MiB cumulative archive
+
+/** Validates a ZIP entry path against path traversal, absolute paths, backslashes, NUL bytes, and empty names. */
+export function isSafeZipEntryPath(name: string): boolean {
+  if (!name || name.length > 1024) return false;
+  if (name.includes('\0') || name.includes('\\')) return false;
+  if (name.startsWith('/') || /^[A-Za-z]:/.test(name)) return false;
+  const segments = name.split('/');
+  for (const seg of segments) {
+    if (!seg || seg === '.' || seg === '..') return false;
+  }
+  return true;
+}
+
+async function inflateRaw(compressed: Uint8Array, maxBytes: number): Promise<Uint8Array> {
   const copy = new Uint8Array(compressed.byteLength);
   copy.set(compressed);
   const stream = new Blob([copy]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
   const chunks: Uint8Array[] = [];
   const reader = stream.getReader();
   let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel('ZIP_BOMB_EXCEEDED');
+        throw new Error(`ZIP_BOMB_EXCEEDED: Decompressed entry exceeds ${maxBytes} byte limit.`);
+      }
+      chunks.push(value);
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Ignore already released lock
+    }
   }
   const out = new Uint8Array(total);
   let offset = 0;
@@ -646,8 +680,23 @@ async function inflateRaw(compressed: Uint8Array): Promise<Uint8Array> {
   return out;
 }
 
-/** Read all files from a standard ZIP archive produced by `writeZip` (stored or deflate-raw). */
-export async function readZipEntries(zipBytes: Uint8Array): Promise<Map<string, Uint8Array>> {
+/**
+ * Read all files from a standard ZIP archive produced by `writeZip` (stored or deflate-raw).
+ * Enforces strict entry-count, per-entry/cumulative decompression byte caps (ZIP bomb protection),
+ * full header/payload bounds checking, duplicate-entry rejection, and safe relative path validation.
+ */
+export async function readZipEntries(
+  zipBytes: Uint8Array,
+  limits?: ZipReadLimits,
+): Promise<Map<string, Uint8Array>> {
+  const maxEntries = limits?.maxEntries ?? DEFAULT_ZIP_MAX_ENTRIES;
+  const maxEntryBytes = limits?.maxEntryBytes ?? DEFAULT_ZIP_MAX_ENTRY_BYTES;
+  const maxTotalBytes = limits?.maxTotalBytes ?? DEFAULT_ZIP_MAX_TOTAL_BYTES;
+
+  if (zipBytes.byteLength < 22) {
+    throw new Error('Invalid ZIP archive: truncated buffer.');
+  }
+
   const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
   const out = new Map<string, Uint8Array>();
 
@@ -662,35 +711,83 @@ export async function readZipEntries(zipBytes: Uint8Array): Promise<Map<string, 
   if (eocdOffset < 0) throw new Error('Invalid ZIP archive: missing End of Central Directory.');
 
   const totalEntries = view.getUint16(eocdOffset + 10, true);
+  if (totalEntries > maxEntries) {
+    throw new Error(`ZIP_ENTRY_LIMIT_EXCEEDED: Archive declares ${totalEntries} entries (max ${maxEntries}).`);
+  }
+
   let cdOffset = view.getUint32(eocdOffset + 16, true);
+  if (cdOffset > eocdOffset) {
+    throw new Error('Invalid ZIP archive: central directory offset out of bounds.');
+  }
+
+  let totalDecodedBytes = 0;
 
   for (let i = 0; i < totalEntries; i++) {
+    if (cdOffset + 46 > zipBytes.byteLength) {
+      throw new Error(`Invalid ZIP archive: central directory header ${i} out of bounds.`);
+    }
     if (view.getUint32(cdOffset, true) !== 0x02014b50) {
       throw new Error(`Invalid ZIP central directory header at entry ${i}.`);
     }
     const method = view.getUint16(cdOffset + 10, true);
     const compressedSize = view.getUint32(cdOffset + 20, true);
+    const uncompressedSize = view.getUint32(cdOffset + 24, true);
     const nameLen = view.getUint16(cdOffset + 28, true);
     const extraLen = view.getUint16(cdOffset + 30, true);
     const commentLen = view.getUint16(cdOffset + 32, true);
     const localHeaderOffset = view.getUint32(cdOffset + 42, true);
-    const name = dec.decode(zipBytes.subarray(cdOffset + 46, cdOffset + 46 + nameLen));
-    cdOffset += 46 + nameLen + extraLen + commentLen;
 
+    const nameEnd = cdOffset + 46 + nameLen;
+    const nextCdOffset = nameEnd + extraLen + commentLen;
+    if (nextCdOffset > zipBytes.byteLength) {
+      throw new Error(`Invalid ZIP archive: central directory entry ${i} exceeds buffer bounds.`);
+    }
+    const name = dec.decode(zipBytes.subarray(cdOffset + 46, nameEnd));
+    cdOffset = nextCdOffset;
+
+    if (!isSafeZipEntryPath(name)) {
+      throw new Error(`ZIP_UNSAFE_PATH: Rejected unsafe ZIP entry path "${name}".`);
+    }
+    if (out.has(name)) {
+      throw new Error(`ZIP_DUPLICATE_ENTRY: Duplicate ZIP entry "${name}" is not allowed.`);
+    }
+    if (uncompressedSize > maxEntryBytes) {
+      throw new Error(`ZIP_BOMB_EXCEEDED: Entry "${name}" declares ${uncompressedSize} bytes (max ${maxEntryBytes}).`);
+    }
+    if (localHeaderOffset + 30 > zipBytes.byteLength) {
+      throw new Error(`Invalid ZIP archive: local file header for "${name}" out of bounds.`);
+    }
     if (view.getUint32(localHeaderOffset, true) !== 0x04034b50) {
       throw new Error(`Invalid ZIP local file header for ${name}.`);
     }
     const localNameLen = view.getUint16(localHeaderOffset + 26, true);
     const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
     const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
-    const raw = zipBytes.subarray(dataStart, dataStart + compressedSize);
+    const dataEnd = dataStart + compressedSize;
+    if (dataStart > zipBytes.byteLength || dataEnd > zipBytes.byteLength || dataEnd < dataStart) {
+      throw new Error(`Invalid ZIP archive: payload bounds exceeded for "${name}".`);
+    }
+
+    const remainingBudget = maxTotalBytes - totalDecodedBytes;
+    const entryBudget = Math.min(maxEntryBytes, remainingBudget);
+    const raw = zipBytes.subarray(dataStart, dataEnd);
+    let decoded: Uint8Array;
     if (method === 0) {
-      out.set(name, raw.slice());
+      if (raw.byteLength > entryBudget) {
+        throw new Error(`ZIP_BOMB_EXCEEDED: Stored entry "${name}" exceeds byte budget (${entryBudget}).`);
+      }
+      decoded = raw.slice();
     } else if (method === 8) {
-      out.set(name, await inflateRaw(raw));
+      decoded = await inflateRaw(raw, entryBudget);
     } else {
       throw new Error(`Unsupported ZIP compression method ${method} for ${name}.`);
     }
+
+    totalDecodedBytes += decoded.byteLength;
+    if (totalDecodedBytes > maxTotalBytes) {
+      throw new Error(`ZIP_BOMB_EXCEEDED: Cumulative archive size exceeds ${maxTotalBytes} byte limit.`);
+    }
+    out.set(name, decoded);
   }
   return out;
 }
