@@ -5,7 +5,7 @@ import {
   OBLIQUE_SHOCK_PRESETS,
   evaluateObliqueShockPanel,
   evaluatePrandtlMeyerPanel,
-} from '../src/ui/supersonicShockPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/supersonicShockPanelModel';
 
 test('evaluates attached & detached supersonic oblique shock presets with theta-beta-M SVG (#3099)', () => {
   for (const preset of OBLIQUE_SHOCK_PRESETS) {

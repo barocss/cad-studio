@@ -6,7 +6,7 @@ import {
   evaluateFanOperatingPoint,
   FAN_OP_DEFAULTS,
   FAN_UNIT_PRESETS,
-} from '../src/ui/hvacFanMixPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/hvacFanMixPanelModel';
 
 test('HVAC Fan-System Operating Point & Adiabatic Air Mixing (#3232): solves Q*/dP & mixed psychrometrics', () => {
   for (const preset of FAN_UNIT_PRESETS) {

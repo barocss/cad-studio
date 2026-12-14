@@ -7,7 +7,7 @@ import {
   evaluateFdtdPanel,
   evaluateMbdNvhPanel,
   evaluateSpectralDispersionPanel,
-} from '../src/ui/spectralFdtdMbdPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/spectralFdtdMbdPanelModel';
 
 test('Domain Analysis Labs (#3132): spectral dispersion, FDTD EMI/dipole & MBD/NVH modal acoustics', () => {
   const sf11 = evaluateSpectralDispersionPanel('n-sf11', 42, 25);

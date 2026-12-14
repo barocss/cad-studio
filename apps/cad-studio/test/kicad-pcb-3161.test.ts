@@ -6,7 +6,7 @@ import {
   KICAD_BOARD_PRESETS,
   buildKicadBoardStudioDoc,
   evaluateKicadPcbSource,
-} from '../src/ui/kicadPcbPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/kicadPcbPanelModel';
 
 test('Native KiCad .kicad_pcb Importer (#3161): parses presets, encodes GLB & builds watertight 3D PCB solids', () => {
   for (const preset of KICAD_BOARD_PRESETS) {

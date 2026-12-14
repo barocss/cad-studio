@@ -5,7 +5,7 @@ import {
   RF_LINE_PRESETS,
   runEmiEnclosureShieldingCalc,
   runRfTransmissionLineCalc,
-} from '../src/ui/ecadRfEmiPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/ecadRfEmiPanelModel';
 
 test('RF microstrip & stripline solver computes ~50 Ohm impedance, delay & loss (#3082)', () => {
   for (const preset of RF_LINE_PRESETS) {

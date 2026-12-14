@@ -5,7 +5,7 @@ import {
   getSliderPlanetaryPreset,
   SLIDER_PLANETARY_DEFAULTS,
   SLIDER_PLANETARY_PRESETS,
-} from '../src/ui/sliderPlanetaryPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/sliderPlanetaryPanelModel';
 
 describe('sliderPlanetaryPanelModel', () => {
   it('computes slider-crank kinematics, Grashof class, and planetary tooth solutions for all presets', () => {

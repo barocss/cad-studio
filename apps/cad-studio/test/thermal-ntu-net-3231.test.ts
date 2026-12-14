@@ -7,7 +7,7 @@ import {
   HX_NTU_DEFAULTS,
   THERMAL_NET_DEFAULTS,
   THERMAL_NET_PRESETS,
-} from '../src/ui/thermalNtuNetPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/thermalNtuNetPanelModel';
 
 test('Thermal Resistance Network & Heat Exchanger ε-NTU (#3231): solves nodal temps & NTU curves', () => {
   for (const preset of THERMAL_NET_PRESETS) {

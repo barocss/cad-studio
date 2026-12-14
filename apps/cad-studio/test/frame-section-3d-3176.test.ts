@@ -6,7 +6,7 @@ import {
   FRAME_PROFILE_PRESETS,
   buildFrameMemberStudioDoc,
   evaluateFrameProfilePanel,
-} from '../src/ui/frameSection3dPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/frameSection3dPanelModel';
 
 test('Structural Frame Profile & 3D Member Builder (#3176): all 6 profiles evaluate & build watertight 3D beams + 3-bar portal', () => {
   for (const preset of FRAME_PROFILE_PRESETS) {

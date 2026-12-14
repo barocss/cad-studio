@@ -8,7 +8,7 @@ import {
   evaluateCycloidalPanel,
   evaluateHarmonicPanel,
   getCycloidalPreset,
-} from '../src/ui/precisionDrivesPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/precisionDrivesPanelModel';
 
 test('evaluates all cycloidal reducer presets and builds a live watertight 3D B-rep disc (#3097)', () => {
   for (const preset of CYCLOIDAL_PRESETS) {

@@ -5,7 +5,7 @@ import {
   evaluateGpuCurveUv01,
   GPU_CURVE_UV01_DEFAULTS,
   NATIVE_UV01_PRESETS,
-} from '../src/ui/gpuCurveUv01PanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/gpuCurveUv01PanelModel';
 
 test('GPU uniform curve preview & native surface UV01 material compiler (#3261)', () => {
   assert.equal(CURVE_ARC_PRESETS.length, 2);

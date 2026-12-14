@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   GPU_BVH_INSTANCING_DEFAULTS,
   runGpuBvhAndInstancingBenchmark,
-} from '../src/ui/gpuBvhInstancingPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/gpuBvhInstancingPanelModel';
 
 test('GPU Scene BVH Raycast & Instanced Batch Profiler (#3194): matches linear ray hits 100% & batches draw calls', () => {
   const res = runGpuBvhAndInstancingBenchmark(GPU_BVH_INSTANCING_DEFAULTS);

@@ -10,7 +10,7 @@ import {
   getBellevillePreset,
   getHertzPreset,
   getTorsionPreset,
-} from '../src/ui/contactSpringsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/contactSpringsPanelModel';
 
 test('evaluates all Hertzian 3D contact presets across sphere, line, and crossed-cylinder regimes (#3081)', () => {
   for (const preset of HERTZ_PRESETS) {

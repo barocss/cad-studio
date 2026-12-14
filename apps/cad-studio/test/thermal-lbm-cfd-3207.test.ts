@@ -7,7 +7,7 @@ import {
   LBM_OBSTACLE_PRESETS,
   THERMAL_3D_DEFAULTS,
   THERMAL_3D_PRESETS,
-} from '../src/ui/thermalLbmCfdPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/thermalLbmCfdPanelModel';
 
 test('3D Thermal Conduction FEA & 2D LBM CFD (#3207): solves steady heat, LBM wake & WGSL', () => {
   for (const preset of THERMAL_3D_PRESETS) {

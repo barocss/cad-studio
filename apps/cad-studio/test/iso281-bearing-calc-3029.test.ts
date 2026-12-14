@@ -4,7 +4,7 @@ import {
   ISO281_BEARING_PRESETS,
   formatBearingHours,
   runIso281BearingCalculation,
-} from '../src/ui/engineeringCalcPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/engineeringCalcPanelModel';
 
 test('ISO 281 Bearing Life evaluates all 5 catalog presets with ball (p=3) vs roller (p=10/3) exponents (#3029)', () => {
   for (const preset of ISO281_BEARING_PRESETS) {

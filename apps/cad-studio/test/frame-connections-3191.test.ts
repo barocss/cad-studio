@@ -6,7 +6,7 @@ import {
   FRAME_CONNECTION_PRESETS,
   buildFrameConnectionStudioDoc,
   evaluateFrameConnection,
-} from '../src/ui/frameConnectionsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/frameConnectionsPanelModel';
 
 test('Structural Frame Connections 3D Builder (#3191): builds watertight Base Plate, Splice, Clevis Lug & Tube Clamp', () => {
   for (const preset of FRAME_CONNECTION_PRESETS) {

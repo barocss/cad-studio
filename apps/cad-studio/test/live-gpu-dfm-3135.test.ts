@@ -6,7 +6,7 @@ import {
   PULL_AXIS_OPTIONS,
   analyzeLiveDocGpuDfm,
   extractLiveDocBodyMeshes,
-} from '../src/ui/liveGpuDfmPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/liveGpuDfmPanelModel';
 
 function makeTwoBodyAssemblyDoc(): StudioDoc {
   let doc = emptyDoc();

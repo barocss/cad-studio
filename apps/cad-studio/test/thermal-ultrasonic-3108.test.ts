@@ -9,7 +9,7 @@ import {
   evaluateInductionPanel,
   evaluateJominyPanel,
   evaluateUltrasonicHornPanel,
-} from '../src/ui/thermalUltrasonicPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/thermalUltrasonicPanelModel';
 
 test('Thermal & Ultrasonic Lab (#3108): ultrasonic horn presets solve & build watertight 3D revolved sonotrode', () => {
   for (const preset of ULTRASONIC_HORN_PRESETS) {

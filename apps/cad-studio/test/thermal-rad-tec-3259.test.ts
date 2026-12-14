@@ -3,7 +3,7 @@ import test from 'node:test';
 import {
   evaluateRadTecCurve,
   RAD_TEC_CURVE_DEFAULTS,
-} from '../src/ui/thermalRadTecPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/thermalRadTecPanelModel';
 
 test('Perpendicular plate view factor and Peltier TEC operating curve (#3259)', () => {
   const res = evaluateRadTecCurve(RAD_TEC_CURVE_DEFAULTS);

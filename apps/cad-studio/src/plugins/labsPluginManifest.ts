@@ -19,6 +19,11 @@ import {
 } from '@barocss/cad/plugin';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import {
+  CAE_SHOWCASE_LAB_IDS,
+  CAE_SHOWCASE_LAB_VIEWS_V3,
+  STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3,
+} from '@barocss/studio-plugin-labs-cae-showcase';
+import {
   KERNEL_QA_LAB_IDS,
   KERNEL_QA_LAB_VIEWS_V3,
   STUDIO_KERNEL_QA_LABS_PLUGIN_V3,
@@ -96,34 +101,7 @@ const EXTENSION_LAB_IDS: readonly VerificationLabId[] = Object.freeze([
   'fem-solid-validation',
 ]);
 
-const CAE_SHOWCASE_LAB_IDS: readonly VerificationLabId[] = Object.freeze([
-  'assembly-kinematics',
-  'additive-tpms-simp',
-  'ecad-mcad-harness',
-  'robotics-urdf-ik',
-  'piping-hvac',
-  'composite-ply-draping',
-  'bim-ergo-twin',
-  'gpu-physics-xr',
-  'engineering-calculators',
-  'space-frame-dsm',
-  'shrink-fit-vessel',
-  'battery-hx-thermal',
-  'rotor-vibration',
-  'aero-acoustics',
-  'contact-springs',
-  'optics-photonics',
-  'precision-drives',
-  'power-vacuum',
-  'thermal-ultrasonic',
-  'fluid-hvac',
-  'brakes-clutches',
-  'magnetic-piezo',
-  'linkages-hoists',
-  'steel-viv',
-  'mounts-seals',
-  'girders-cfs',
-]);
+const CAE_SHOWCASE_LAB_ID_LIST: readonly VerificationLabId[] = CAE_SHOWCASE_LAB_IDS;
 
 const KERNEL_QA_LAB_ID_LIST: readonly VerificationLabId[] = KERNEL_QA_LAB_IDS;
 
@@ -148,12 +126,12 @@ export const LABS_PLUGIN_PACK_MANIFESTS: readonly LabsPluginPackManifest[] = Obj
   }),
   Object.freeze({
     id: 'barocss.studio.labs.cae-showcase' as const,
-    name: 'BaroCSS CAE & Multiphysics Showcase',
-    version: '0.5.10',
+    name: STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3.name,
+    version: STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3.version,
     tier: 'cae-showcase' as const,
     enabledByDefault: false,
-    description: '26 opt-in specialty domain, multiphysics, mechanical calculator, and GPU showcase workbenches.',
-    labIds: CAE_SHOWCASE_LAB_IDS,
+    description: STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3.description ?? '26 opt-in specialty domain, multiphysics, mechanical calculator, and GPU showcase workbenches.',
+    labIds: CAE_SHOWCASE_LAB_ID_LIST,
   }),
   Object.freeze({
     id: 'barocss.studio.labs.kernel-qa' as const,
@@ -246,151 +224,77 @@ function labView(
  * All 59 Verification & CAE Labs registered as lazy `CadPluginV3` `inspector` views (`channel: 'lab'`).
  * Zero static imports: each chunk is fetched strictly on demand when opened by the user.
  */
-export const STUDIO_LAB_VIEWS_V3: readonly LazyViewSpec[] = Object.freeze([
-  // Domain & Plant Labs (14)
-  labView('assembly-kinematics', 'Assembly Kinematics', 1, () =>
-    import('../ui/AssemblyKinematicsLabPanel').then(m => ({ default: m.AssemblyKinematicsLabPanel })),
-  ),
-  labView('associative-drawing', 'Associative Drawing', 2, () =>
-    import('../ui/AssociativeDrawingLabPanel').then(m => ({ default: m.AssociativeDrawingLabPanel })),
-  ),
-  labView('direct-modeling', 'Direct Modeling', 3, () =>
-    import('../ui/DirectModelingLabPanel').then(m => ({ default: m.DirectModelingLabPanel })),
-  ),
-  labView('sheet-metal-nesting', 'Sheet Metal & Nesting', 4, () =>
-    import('../ui/SheetMetalNestingLabPanel').then(m => ({ default: m.SheetMetalNestingLabPanel })),
-  ),
-  labView('additive-tpms-simp', 'Additive TPMS & SIMP', 5, () =>
-    import('../ui/AdditiveTpmsSimpLabPanel').then(m => ({ default: m.AdditiveTpmsSimpLabPanel })),
-  ),
-  labView('ecad-mcad-harness', 'ECAD / MCAD Harness', 6, () =>
-    import('../ui/EcadMcadHarnessLabPanel').then(m => ({ default: m.EcadMcadHarnessLabPanel })),
-  ),
-  labView('robotics-urdf-ik', 'Robotics URDF & IK', 7, () =>
-    import('../ui/RoboticsUrdfIkLabPanel').then(m => ({ default: m.RoboticsUrdfIkLabPanel })),
-  ),
-  labView('reverse-engineering', 'Reverse Engineering', 8, () =>
-    import('../ui/ReverseEngineeringLabPanel').then(m => ({ default: m.ReverseEngineeringLabPanel })),
-  ),
-  labView('mold-design', 'Mold Design', 9, () =>
-    import('../ui/MoldDesignLabPanel').then(m => ({ default: m.MoldDesignLabPanel })),
-  ),
-  labView('tolerance-stackup', 'Tolerance Stack-Up', 10, () =>
-    import('../ui/ToleranceStackUpLabPanel').then(m => ({ default: m.ToleranceStackUpLabPanel })),
-  ),
-  labView('piping-hvac', 'Piping & HVAC', 11, () =>
-    import('../ui/PipingHvacLabPanel').then(m => ({ default: m.PipingHvacLabPanel })),
-  ),
-  labView('open-cad-scripting', 'Open CAD Scripting', 12, () =>
-    import('../ui/OpenCadScriptingLabPanel').then(m => ({ default: m.OpenCadScriptingLabPanel })),
-  ),
-  labView('composite-ply-draping', 'Composite Ply Draping', 13, () =>
-    import('../ui/CompositePlyDrapingLabPanel').then(m => ({ default: m.CompositePlyDrapingLabPanel })),
-  ),
-  labView('bim-ergo-twin', 'BIM / Ergo Twin', 14, () =>
-    import('../ui/BimErgoTwinLabPanel').then(m => ({ default: m.BimErgoTwinLabPanel })),
-  ),
+export const STUDIO_LAB_VIEWS_V3: readonly LazyViewSpec[] = Object.freeze(
+  [
+    // Core CAD & Official Extension Labs (17 — hosted in Studio core)
+    labView('associative-drawing', 'Associative Drawing', 2, () =>
+      import('../ui/AssociativeDrawingLabPanel').then(m => ({ default: m.AssociativeDrawingLabPanel })),
+    ),
+    labView('direct-modeling', 'Direct Modeling', 3, () =>
+      import('../ui/DirectModelingLabPanel').then(m => ({ default: m.DirectModelingLabPanel })),
+    ),
+    labView('sheet-metal-nesting', 'Sheet Metal & Nesting', 4, () =>
+      import('../ui/SheetMetalNestingLabPanel').then(m => ({ default: m.SheetMetalNestingLabPanel })),
+    ),
+    labView('reverse-engineering', 'Reverse Engineering', 8, () =>
+      import('../ui/ReverseEngineeringLabPanel').then(m => ({ default: m.ReverseEngineeringLabPanel })),
+    ),
+    labView('mold-design', 'Mold Design', 9, () =>
+      import('../ui/MoldDesignLabPanel').then(m => ({ default: m.MoldDesignLabPanel })),
+    ),
+    labView('tolerance-stackup', 'Tolerance Stack-Up', 10, () =>
+      import('../ui/ToleranceStackUpLabPanel').then(m => ({ default: m.ToleranceStackUpLabPanel })),
+    ),
+    labView('open-cad-scripting', 'Open CAD Scripting', 12, () =>
+      import('../ui/OpenCadScriptingLabPanel').then(m => ({ default: m.OpenCadScriptingLabPanel })),
+    ),
+    labView('structural-fea', 'Structural FEA', 15, () =>
+      import('../ui/StructuralFeaLabPanel').then(m => ({ default: m.StructuralFeaLabPanel })),
+    ),
+    labView('fem-solid-validation', 'FEM Solid Validation', 16, () =>
+      import('../ui/FemSolidValidationPanel').then(m => ({ default: m.FemSolidValidationPanel })),
+    ),
+    labView('assembly-preview-scaling', 'Assembly Preview Scaling', 17, () =>
+      import('../ui/AssemblyPreviewScalingPanel').then(m => ({ default: m.AssemblyPreviewScalingPanel })),
+    ),
+    labView('behavioral-modeling', 'Behavioral Modeling', 19, () =>
+      import('../ui/BehavioralModelingLabPanel').then(m => ({ default: m.BehavioralModelingLabPanel })),
+    ),
+    labView('ai-copilot', 'AI Copilot', 38, () =>
+      import('../ui/AiCopilotLabPanel').then(m => ({ default: m.AiCopilotLabPanel })),
+    ),
+    labView('multiplayer-collab', 'Multiplayer Collab', 39, () =>
+      import('../ui/MultiplayerCollabLabPanel').then(m => ({ default: m.MultiplayerCollabLabPanel })),
+    ),
+    labView('local-visual-review', 'Local Visual Review', 40, () =>
+      import('../ui/LocalVisualReviewPanel').then(m => ({ default: m.LocalVisualReviewPanel })),
+    ),
+    labView('webmcp-policy', 'WebMCP Policy', 41, () =>
+      import('../ui/WebMcpPolicyPanel').then(m => ({ default: m.WebMcpPolicyPanel })),
+    ),
+    labView('multi-agent-delivery', 'Multi-Agent Delivery', 42, () =>
+      import('../ui/MultiAgentDeliveryPanel').then(m => ({ default: m.MultiAgentDeliveryPanel })),
+    ),
+    labView('agent-benchmark', 'Agent Benchmark', 43, () =>
+      import('../ui/AgentBenchmarkPanel').then(m => ({ default: m.AgentBenchmarkPanel })),
+    ),
 
-  // Simulation & CAE Labs (23)
-  labView('structural-fea', 'Structural FEA', 15, () =>
-    import('../ui/StructuralFeaLabPanel').then(m => ({ default: m.StructuralFeaLabPanel })),
-  ),
-  labView('fem-solid-validation', 'FEM Solid Validation', 16, () =>
-    import('../ui/FemSolidValidationPanel').then(m => ({ default: m.FemSolidValidationPanel })),
-  ),
-  labView('assembly-preview-scaling', 'Assembly Preview Scaling', 17, () =>
-    import('../ui/AssemblyPreviewScalingPanel').then(m => ({ default: m.AssemblyPreviewScalingPanel })),
-  ),
-  labView('gpu-physics-xr', 'GPU Physics & XR', 18, () =>
-    import('../ui/GpuEngineShowcaseLabPanel').then(m => ({ default: m.GpuEngineShowcaseLabPanel })),
-  ),
-  labView('behavioral-modeling', 'Behavioral Modeling', 19, () =>
-    import('../ui/BehavioralModelingLabPanel').then(m => ({ default: m.BehavioralModelingLabPanel })),
-  ),
-  labView('engineering-calculators', 'Engineering Calculators', 20, () =>
-    import('../ui/EngineeringCalculatorsLabPanel').then(m => ({ default: m.EngineeringCalculatorsLabPanel })),
-  ),
-  labView('space-frame-dsm', 'Space Frame DSM', 21, () =>
-    import('../ui/SpaceFrameDsmLabPanel').then(m => ({ default: m.SpaceFrameDsmLabPanel })),
-  ),
-  labView('shrink-fit-vessel', 'Shrink Fit & Vessel', 22, () =>
-    import('../ui/ShrinkFitVesselLabPanel').then(m => ({ default: m.ShrinkFitVesselLabPanel })),
-  ),
-  labView('battery-hx-thermal', 'Battery HX Thermal', 23, () =>
-    import('../ui/BatteryHxThermalLabPanel').then(m => ({ default: m.BatteryHxThermalLabPanel })),
-  ),
-  labView('rotor-vibration', 'Rotor Vibration', 24, () =>
-    import('../ui/RotorVibrationLabPanel').then(m => ({ default: m.RotorVibrationLabPanel })),
-  ),
-  labView('aero-acoustics', 'Aero Acoustics', 25, () =>
-    import('../ui/AeroAcousticsLabPanel').then(m => ({ default: m.AeroAcousticsLabPanel })),
-  ),
-  labView('contact-springs', 'Contact & Springs', 26, () =>
-    import('../ui/ContactSpringsLabPanel').then(m => ({ default: m.ContactSpringsLabPanel })),
-  ),
-  labView('optics-photonics', 'Optics & Photonics', 27, () =>
-    import('../ui/OpticsPhotonicsLabPanel').then(m => ({ default: m.OpticsPhotonicsLabPanel })),
-  ),
-  labView('precision-drives', 'Precision Drives', 28, () =>
-    import('../ui/PrecisionDrivesLabPanel').then(m => ({ default: m.PrecisionDrivesLabPanel })),
-  ),
-  labView('power-vacuum', 'Power & Vacuum', 29, () =>
-    import('../ui/PowerVacuumLabPanel').then(m => ({ default: m.PowerVacuumLabPanel })),
-  ),
-  labView('thermal-ultrasonic', 'Thermal & Ultrasonic', 30, () =>
-    import('../ui/ThermalUltrasonicLabPanel').then(m => ({ default: m.ThermalUltrasonicLabPanel })),
-  ),
-  labView('fluid-hvac', 'Fluid HVAC', 31, () =>
-    import('../ui/FluidHvacLabPanel').then(m => ({ default: m.FluidHvacLabPanel })),
-  ),
-  labView('brakes-clutches', 'Brakes & Clutches', 32, () =>
-    import('../ui/BrakesClutchesLabPanel').then(m => ({ default: m.BrakesClutchesLabPanel })),
-  ),
-  labView('magnetic-piezo', 'Magnetic & Piezo', 33, () =>
-    import('../ui/MagneticPiezoLabPanel').then(m => ({ default: m.MagneticPiezoLabPanel })),
-  ),
-  labView('linkages-hoists', 'Linkages & Hoists', 34, () =>
-    import('../ui/LinkagesHoistsLabPanel').then(m => ({ default: m.LinkagesHoistsLabPanel })),
-  ),
-  labView('steel-viv', 'Steel VIV', 35, () =>
-    import('../ui/SteelVivLabPanel').then(m => ({ default: m.SteelVivLabPanel })),
-  ),
-  labView('mounts-seals', 'Mounts & Seals', 36, () =>
-    import('../ui/MountsSealsLabPanel').then(m => ({ default: m.MountsSealsLabPanel })),
-  ),
-  labView('girders-cfs', 'Girders & CFS', 37, () =>
-    import('../ui/GirdersCfsLabPanel').then(m => ({ default: m.GirdersCfsLabPanel })),
-  ),
+    // Non-Core CAE & Multiphysics Showcase Labs (26 — externally hosted in `@barocss/studio-plugin-labs-cae-showcase`)
+    ...CAE_SHOWCASE_LAB_VIEWS_V3,
 
-  // AI & Agents Labs (6)
-  labView('ai-copilot', 'AI Copilot', 38, () =>
-    import('../ui/AiCopilotLabPanel').then(m => ({ default: m.AiCopilotLabPanel })),
-  ),
-  labView('multiplayer-collab', 'Multiplayer Collab', 39, () =>
-    import('../ui/MultiplayerCollabLabPanel').then(m => ({ default: m.MultiplayerCollabLabPanel })),
-  ),
-  labView('local-visual-review', 'Local Visual Review', 40, () =>
-    import('../ui/LocalVisualReviewPanel').then(m => ({ default: m.LocalVisualReviewPanel })),
-  ),
-  labView('webmcp-policy', 'WebMCP Policy', 41, () =>
-    import('../ui/WebMcpPolicyPanel').then(m => ({ default: m.WebMcpPolicyPanel })),
-  ),
-  labView('multi-agent-delivery', 'Multi-Agent Delivery', 42, () =>
-    import('../ui/MultiAgentDeliveryPanel').then(m => ({ default: m.MultiAgentDeliveryPanel })),
-  ),
-  labView('agent-benchmark', 'Agent Benchmark', 43, () =>
-    import('../ui/AgentBenchmarkPanel').then(m => ({ default: m.AgentBenchmarkPanel })),
-  ),
-
-  // Kernel & Geometry Qualification Labs (16 — externally hosted in `@barocss/studio-plugin-labs-kernel-qa`)
-  ...KERNEL_QA_LAB_VIEWS_V3,
-]);
+    // Kernel & Geometry Qualification Labs (16 — externally hosted in `@barocss/studio-plugin-labs-kernel-qa`)
+    ...KERNEL_QA_LAB_VIEWS_V3,
+  ].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+);
 
 const VIEW_BY_ID = new Map<string, LazyViewSpec>(STUDIO_LAB_VIEWS_V3.map(v => [v.id, v]));
 
 /** Four disjoint official `CadPluginV3` Lab Packs contributing all 59 lazy views under `channel: 'lab'`. */
 export const STUDIO_LAB_PACK_PLUGINS_V3: readonly Readonly<CadPluginV3>[] = Object.freeze(
   LABS_PLUGIN_PACK_MANIFESTS.map(manifest => {
+    if (manifest.id === 'barocss.studio.labs.cae-showcase') {
+      return STUDIO_CAE_SHOWCASE_LABS_PLUGIN_V3;
+    }
     if (manifest.id === 'barocss.studio.labs.kernel-qa') {
       return STUDIO_KERNEL_QA_LABS_PLUGIN_V3;
     }

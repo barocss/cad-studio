@@ -5,7 +5,7 @@ import {
   getRotorTwoPlanePreset,
   ROTOR_BALANCE_ISOLATOR_DEFAULTS,
   ROTOR_TWO_PLANE_PRESETS,
-} from '../src/ui/rotorBalanceIsolatorPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/rotorBalanceIsolatorPanelModel';
 
 describe('rotorBalanceIsolatorPanelModel', () => {
   it('solves two-plane rotor trim weights and isolator sizing for all presets', () => {

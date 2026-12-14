@@ -7,7 +7,7 @@ import {
   evaluateTecPanel,
   getHeatPipePreset,
   getTecPreset,
-} from '../src/ui/tecHeatPipePanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/tecHeatPipePanelModel';
 
 test('evaluates all coupled Peltier TEC + heatsink presets (#3088)', () => {
   for (const preset of TEC_PRESETS) {

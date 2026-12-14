@@ -10,7 +10,7 @@ import {
   evaluateClutchPanel,
   evaluateDrumBrakePanel,
   evaluateWormGearPanel,
-} from '../src/ui/brakesClutchesPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/brakesClutchesPanelModel';
 
 test('Brakes & Clutches Lab (#3112): friction plate/cone clutches & band/capstan/drum brakes solve cleanly', () => {
   for (const preset of CLUTCH_PRESETS) {

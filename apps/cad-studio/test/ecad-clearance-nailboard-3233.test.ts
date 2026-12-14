@@ -4,7 +4,7 @@ import {
   ECAD_NAILBOARD_DEFAULTS,
   evaluateEcadNailboard,
   NAILBOARD_PRESETS,
-} from '../src/ui/ecadClearanceNailboardPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/ecadClearanceNailboardPanelModel';
 
 test('PCB Clearance, Thermal Via Path & Multi-Branch Harness Nailboard (#3233): audits clearance, vias & SVG', () => {
   for (const preset of NAILBOARD_PRESETS) {

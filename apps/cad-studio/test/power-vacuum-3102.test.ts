@@ -7,7 +7,7 @@ import {
   evaluateBusbarScPanel,
   evaluateMosfetPanel,
   evaluateVacuumPanel,
-} from '../src/ui/powerVacuumPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/powerVacuumPanelModel';
 
 test('evaluates all SiC/Si MOSFET switching thermal presets without thermal runaway (#3102)', () => {
   for (const preset of MOSFET_PRESETS) {

@@ -4,7 +4,7 @@ import {
   CFRP_KINEMATIC_DEFAULTS,
   CFRP_LAYUP_PRESETS,
   evaluateCfrpKinematicDxfPanel,
-} from '../src/ui/cfrpKinematicDxfPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/cfrpKinematicDxfPanelModel';
 
 describe('cfrpKinematicDrapingDxfPanelModel', () => {
   it('computes CLT stiffness, kinematic draping heatmap, and CNC ply DXF across layups', () => {

@@ -4,11 +4,11 @@ import {
   evaluatePumpOperating,
   PUMP_ARRANGEMENT_OPTIONS,
   PUMP_OPERATING_DEFAULTS,
-} from '../src/ui/pumpOperatingPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/pumpOperatingPanelModel';
 import {
   ECAD_NAILBOARD_DEFAULTS,
   evaluateEcadNailboard,
-} from '../src/ui/ecadClearanceNailboardPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/ecadClearanceNailboardPanelModel';
 
 test('Centrifugal pump operating point compares single/parallel/series and affinity scaling (#3241)', () => {
   assert.equal(PUMP_ARRANGEMENT_OPTIONS.length, 3);

@@ -4,7 +4,7 @@ import {
   evaluateHarnessRouteDiffPanel,
   HARNESS_ROUTE_DIFF_DEFAULTS,
   HARNESS_ROUTE_PRESETS,
-} from '../src/ui/harnessRouteDiffPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/harnessRouteDiffPanelModel';
 
 describe('harnessRouteDiffPanelModel', () => {
   it('routes 3D wire harnesses and computes bidirectional ECAD-MCAD IDX sync diffs', () => {

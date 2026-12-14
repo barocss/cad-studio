@@ -6,7 +6,7 @@ import {
   evaluateFlywheelPanel,
   evaluateJournalBearingPanel,
   getFlywheelPreset,
-} from '../src/ui/journalFlywheelPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/journalFlywheelPanelModel';
 
 test('evaluates all hydrodynamic journal bearing presets in full-hydrodynamic lubrication (#3107)', () => {
   for (const preset of JOURNAL_BEARING_PRESETS) {

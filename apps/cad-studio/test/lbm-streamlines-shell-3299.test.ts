@@ -4,7 +4,7 @@ import {
   evaluateLbmShellPanel,
   LBM_SHELL_DEFAULTS,
   LBM_SHELL_PRESETS,
-} from '../src/ui/lbmStreamlinesShellPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/lbmStreamlinesShellPanelModel';
 
 describe('lbmStreamlinesShellPanelModel', () => {
   it('traces RK4 LBM streamlines and computes analytical shell eigenmodes across all presets', () => {

@@ -5,7 +5,7 @@ import {
   buildSpaceFrameWireframeSvg,
   evaluateSpaceFrameDsm,
   formatSpaceFrameSf,
-} from '../src/ui/spaceFrameDsmPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/spaceFrameDsmPanelModel';
 
 test('3D Space Frame DSM solves all 3 structural presets with equilibrium residual near zero (#3027)', () => {
   for (const preset of SPACE_FRAME_PRESET_OPTIONS) {

@@ -4,7 +4,7 @@ import {
   CLOTH_UV_PRESETS,
   evaluateGpuClothUv,
   GPU_CLOTH_UV_DEFAULTS,
-} from '../src/ui/gpuClothUvPanelModel.ts';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/gpuClothUvPanelModel';
 
 test('GPU 17x17 cloth layer admission & Engine UV material compiler (#3255)', () => {
   assert.equal(CLOTH_UV_PRESETS.length, 3);

@@ -5,7 +5,7 @@ import {
   CAM_PRESETS,
   buildDiscCamStudioDoc,
   evaluateCamKinematicsPanel,
-} from '../src/ui/camKinematicsPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/camKinematicsPanelModel';
 
 test('Cam Profile & Follower Kinematics Designer (#3149): validates motion laws, curvature & builds watertight 3D Disc Cam', () => {
   assert.equal(CAM_PRESETS.length, 3);

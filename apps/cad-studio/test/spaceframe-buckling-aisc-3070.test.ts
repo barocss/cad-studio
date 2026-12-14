@@ -5,7 +5,7 @@ import {
   COLUMN_BUCKLING_PRESETS,
   runAiscBasePlateCalc,
   runEccentricColumnSecantCalc,
-} from '../src/ui/spaceFrameBucklingAiscModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/spaceFrameBucklingAiscModel';
 
 test('Eccentric column secant formula computes P-Delta B1, bowing deflection & load SF (#3070)', () => {
   for (const preset of COLUMN_BUCKLING_PRESETS) {

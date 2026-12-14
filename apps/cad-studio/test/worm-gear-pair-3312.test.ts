@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   evaluateWormGearPairPanel,
   WORM_GEAR_PAIR_DEFAULTS,
-} from '../src/ui/wormGearPairPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/wormGearPairPanelModel';
 
 describe('wormGearPairPanelModel', () => {
   it('verifies both throated ZA worm wheel and cylindrical ZI worm gear pairs cleanly', () => {

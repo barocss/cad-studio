@@ -5,7 +5,7 @@ import {
   HX_PRESETS,
   runBatteryPackThermalCalc,
   runHeatExchangerLmtdCalc,
-} from '../src/ui/batteryHxThermalPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/batteryHxThermalPanelModel';
 
 test('EV battery pack electro-thermal solver computes energy, heat rejection & runaway margin (#3061)', () => {
   const ev = runBatteryPackThermalCalc(BATTERY_PACK_PRESETS[0]);

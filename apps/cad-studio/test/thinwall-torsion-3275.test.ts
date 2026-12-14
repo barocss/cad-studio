@@ -5,7 +5,7 @@ import {
   getThinWallPreset,
   THIN_WALL_DEFAULTS,
   THIN_WALL_PRESETS,
-} from '../src/ui/thinWallTorsionPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/thinWallTorsionPanelModel';
 
 describe('thinWallTorsionPanelModel', () => {
   it('computes open-section shear center and multi-cell Bredt torsion for all presets', () => {

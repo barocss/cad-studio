@@ -4,7 +4,7 @@ import {
   STEPPED_SHAFT_PRESETS,
   formatShaftSf,
   runSteppedShaftCalculation,
-} from '../src/ui/steppedShaftPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/steppedShaftPanelModel';
 
 test('Stepped Shaft evaluates all 3 shaft presets with near-zero static equilibrium residual (#3043)', () => {
   for (const preset of STEPPED_SHAFT_PRESETS) {

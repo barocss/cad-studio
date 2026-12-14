@@ -4,7 +4,7 @@ import {
   formatSkinDepth,
   runBusbarAmpacityCalc,
   runPcbTraceAmpacityCalc,
-} from '../src/ui/ecadAmpacityPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/ecadAmpacityPanelModel';
 
 test('IPC-2221A PCB copper trace ampacity gives higher ΔT for internal layers than external layers (#3040)', () => {
   const ext = runPcbTraceAmpacityCalc({

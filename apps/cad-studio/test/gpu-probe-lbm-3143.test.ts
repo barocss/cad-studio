@@ -4,7 +4,7 @@ import {
   LBM_HEATSINK_PRESETS,
   evaluateInteractiveLbmPanel,
   probeRuntimeGpuHardware,
-} from '../src/ui/gpuProbeLbmPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/gpuProbeLbmPanelModel';
 
 test('Live WebGPU Hardware Probe & Interactive LBM Thermal-CFD (#3143)', async () => {
   assert.equal(LBM_HEATSINK_PRESETS.length, 3);

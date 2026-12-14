@@ -5,7 +5,7 @@ import {
   HELICAL_SPRING_3D_PRESETS,
   buildHelicalSpringStudioDoc,
   evaluateHelicalSpring3dPanel,
-} from '../src/ui/helicalSpring3dPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/helicalSpring3dPanelModel';
 
 test('3D Helical Spring Builder (#3154): solves spring dimensions and builds watertight 3D swept helical springs', () => {
   assert.equal(HELICAL_SPRING_3D_PRESETS.length, 3);

@@ -5,7 +5,7 @@ import {
   BREP_OVERHANG_DEFAULTS,
   BUILD_ORIENTATION_PRESETS,
   evaluateBrepOverhangFromBrep,
-} from '../src/ui/brepOverhangPanelModel';
+} from '@barocss/studio-plugin-labs-cae-showcase/ui/brepOverhangPanelModel';
 
 function makeRectBrep(w: number, d: number, h: number) {
   return extrudeProfileWithHoles({
