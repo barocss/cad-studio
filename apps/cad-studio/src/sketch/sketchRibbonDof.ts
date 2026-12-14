@@ -1,5 +1,6 @@
 import type { SketchState } from '../viewport/Viewport';
-import { computeSketchDofReport } from './sketchDofReport';
+import { getSketchShapes } from './sketch2dTransform';
+import { computeSketchDofReport, type SketchDofReport } from './sketchDofReport';
 
 export type RibbonDofTone = 'idle' | 'fully-defined' | 'under-defined' | 'over-constrained';
 
@@ -28,19 +29,23 @@ export const SKETCH_CONSTRAINT_PRESETS: readonly SketchConstraintPreset[] = Obje
   Object.freeze({ id: 'fix', label: 'Fix', shortLabel: 'Fix', glyph: '⚓', hint: 'Anchor a vertex or entity at its current coordinates' }),
 ]);
 
+export interface ComputeRibbonSketchDofOptions {
+  readonly dofReport?: SketchDofReport | null;
+}
+
 /**
  * Computes a live, zero-throw DOF summary for the Sketch ribbon solver status pill.
  * Uses `@barocss/cad-model/sketch`'s GCS diagnostics (`diagnoseSketchWithGcs`) so users
  * always see whether the sketch is Ready, Under-defined (N DOF), Fully defined, or Over-constrained.
  */
-export function computeRibbonSketchDofSummary(sketch: SketchState | null): RibbonSketchDofSummary {
+export function computeRibbonSketchDofSummary(
+  sketch: SketchState | null,
+  precomputed?: ComputeRibbonSketchDofOptions,
+): RibbonSketchDofSummary {
   if (!sketch) {
     return Object.freeze({ tone: 'idle', entityCount: 0, dof: 0, label: 'Sketch Ready' });
   }
-  const shapes = [
-    ...(sketch.done ?? []),
-    ...(sketch.shape ? [sketch.shape] : []),
-  ];
+  const shapes = getSketchShapes(sketch);
   if (shapes.length === 0) {
     return Object.freeze({ tone: 'idle', entityCount: 0, dof: 0, label: 'Ready · 0 entities' });
   }
@@ -56,7 +61,9 @@ export function computeRibbonSketchDofSummary(sketch: SketchState | null): Ribbo
     }
   }
 
-  const report = computeSketchDofReport(sketch);
+  const report = precomputed && 'dofReport' in precomputed
+    ? (precomputed.dofReport ?? null)
+    : computeSketchDofReport(sketch);
   if (!report) {
     return Object.freeze({
       tone: 'under-defined',

@@ -862,6 +862,8 @@
   "sketch.regionShade.toggledBoss": "영역을 돌출(보스)로 포함함",
   "sketch.regionShade.toggledHole": "영역을 구멍(제외)으로 전환함",
   "sketch.regionShade.toggledHint": "활성 {count}개 · {area} mm² · ⌘Z 실행 취소",
+  "sketch.regionShade.lastSolidRefusedTitle": "최소 1개의 활성 솔리드 영역이 필요합니다",
+  "sketch.regionShade.lastSolidRefusedHint": "마지막 솔리드 영역을 제외하려면 다른 영역을 먼저 추가하거나 활성화하세요",
   "sketch.extrudePreview.button": "바로 돌출",
   "sketch.extrudePreview.buttonTip": "2D 스케치 안에서 실시간 3D 돌출 미리보기 열기 (⇧E)",
   "sketch.extrudePreview.title": "돌출 미리보기",

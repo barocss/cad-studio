@@ -289,6 +289,7 @@ import { useStudioInspectionViews } from '../useStudioInspectionViews';
 import { useStudioKeyboard } from '../useStudioKeyboard';
 import { useStudioMeasurementReadouts, useStudioMeasurementSession } from '../useStudioMeasurementReadouts';
 import { useStudioNestedPartInspector } from '../useStudioNestedPartInspector';
+import { createTransientPreviewGate } from '../transientPreviewGate';
 import { useStudioPreferences } from '../useStudioPreferences';
 import { useQuickMeasurementPreference } from '../quickMeasurementPreference';
 import { useStudioProfilePresentation } from '../useStudioProfilePresentation';
@@ -1514,6 +1515,27 @@ export function useStudioSessionController() {
     () => workspace === 'Design' && !sketch && !active && !rendering && !drawing && !section && fresh && !busy && canQuickDrawOnSelection(ctx),
     [workspace, sketch, active, rendering, drawing, section, fresh, busy, ctx],
   );
+  const previewGateRef = useRef<ReturnType<typeof createTransientPreviewGate> | null>(null);
+  if (!previewGateRef.current) {
+    previewGateRef.current = createTransientPreviewGate();
+  }
+
+  const clearPreviewBodies = useCallback(() => {
+    previewGateRef.current?.invalidate();
+    setPreviewBodies(null);
+  }, [setPreviewBodies]);
+
+  const previewTransientDoc = useCallback((nextDoc: StudioDoc) => {
+    const gate = previewGateRef.current;
+    if (!gate) return;
+    const seq = gate.nextSeq();
+    const rev = revision.current++;
+    void engine.preview(nextDoc, rev).then(reply => {
+      if (!gate.isCurrent(seq) || !reply?.ok) return;
+      setPreviewBodies(reply.bodies);
+    }).catch(() => {});
+  }, [engine, setPreviewBodies]);
+
   const startQuickDrawOnFace = useCallback((tool: QuickDrawTool = 'rectangle'): boolean => {
     if (!canStartQuickDraw) return false;
     const launched = launchModelessQuickDraw(docNow.current, ctx, tool);
@@ -1523,12 +1545,12 @@ export function useStudioSessionController() {
     }
     discardFeatureDraft();
     setEditNode(null);
-    setPreviewBodies(null);
+    clearPreviewBodies();
     // Deliberately keep 3D perspective camera (no forced frameSketch); user can press N to snap normal-to-plane.
     setSketch(launched.sketch);
     setQuickDrawSession({ faceLabel: launched.faceLabel, heightMm: 10 });
     return true;
-  }, [canStartQuickDraw, ctx, discardFeatureDraft, setEditNode, setPreviewBodies, setSketch, setToast]);
+  }, [canStartQuickDraw, clearPreviewBodies, ctx, discardFeatureDraft, setEditNode, setSketch, setToast]);
 
   // Live 3D translucent extrusion preview while a closed profile is ready in Modeless Quick Draw
   useEffect(() => {
@@ -1540,20 +1562,19 @@ export function useStudioSessionController() {
       height: quickDrawSession.heightMm,
     });
     if (!built.ok) return;
+    const gate = previewGateRef.current;
+    if (!gate) return;
+    const seq = gate.nextSeq();
     const rev = revision.current++;
     void engine.preview(built.doc, rev).then(reply => {
-      if (cancelled || !reply?.ok) return;
+      if (cancelled || !gate.isCurrent(seq) || !reply?.ok) return;
       setPreviewBodies(reply.bodies);
     }).catch(() => {});
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      gate.invalidate();
+    };
   }, [quickDrawSession, sketch, quickDrawHasClosedProfile, engine]);
-
-  const previewTransientDoc = useCallback((nextDoc: StudioDoc) => {
-    const rev = revision.current++;
-    void engine.preview(nextDoc, rev).then(reply => {
-      if (reply?.ok) setPreviewBodies(reply.bodies);
-    }).catch(() => {});
-  }, [engine, setPreviewBodies]);
 
   const commitQuickDrawSolid = useCallback((action: QuickDrawSolidAction): boolean => {
     const activeSketch = sketchNowRef.current;
@@ -1566,16 +1587,16 @@ export function useStudioSessionController() {
     commitRef.current(built.doc);
     setSketch(null);
     setQuickDrawSession(null);
-    setPreviewBodies(null);
+    clearPreviewBodies();
     setSelection(emptySel);
     return true;
-  }, [canChangeDocument, setPreviewBodies, setSelection, setSketch, setToast]);
+  }, [canChangeDocument, clearPreviewBodies, setSelection, setSketch, setToast]);
 
   const launchQuickDrawDragHandle = useCallback(() => {
     const extrudeCmd = commands.find(cmd => cmd.id === 'extrude');
     if (!extrudeCmd) return;
     setQuickDrawSession(null);
-    setPreviewBodies(null);
+    clearPreviewBodies();
     sketchSession.sketchActions.finishSketch({
       onFinished: outcome => {
         if (!outcome.empty && outcome.sketchIndex !== undefined) {
@@ -4714,7 +4735,7 @@ export function useStudioSessionController() {
     snapStep, cycleSnapStep, contactStop, material, setMaterial,
     // Command, sketch, notices
     active, activeStore, setActive, sketch, setSketch, sketchGeneration, sketchModeButton,
-    previewBodies, setPreviewBodies, previewTransientDoc, chatPreviewDoc, setChatPreviewDoc, cutDraft, historyMenu, setHistoryMenu,
+    previewBodies, setPreviewBodies, clearPreviewBodies, previewTransientDoc, chatPreviewDoc, setChatPreviewDoc, cutDraft, historyMenu, setHistoryMenu,
     objectSnapKinds, setObjectSnapKinds, toast, setToast, clearOwnedNotice,
     // Actions & controllers
     canChangeDocument, pushUndo, setDoc, commit, commitRender, commitPrintPreview, commitPrintDirection,

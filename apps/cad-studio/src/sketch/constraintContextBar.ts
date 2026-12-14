@@ -29,7 +29,7 @@ import type { StudioMessageKey } from '../i18n/studioI18n';
 import { applyFloatingConstraintToSketch } from './canvasVectorNetwork';
 import { findSketchOpenEnds } from './openEnds';
 import { applyShapesToSketch, getSketchShapes } from './sketch2dTransform';
-import { computeSketchDofReport, type SketchDofItem, type SketchZoomBounds2D } from './sketchDofReport';
+import { computeSketchDofReport, type SketchDofItem, type SketchDofReport, type SketchZoomBounds2D } from './sketchDofReport';
 import { hasAutoExtrudableRegion } from './sketchUxV2';
 import { rectangleToPolygon } from './vectorNetworkSketch';
 
@@ -931,11 +931,19 @@ function pointZoomBox(x: number, y: number, halfSpan = 14): SketchZoomBounds2D {
   ] as const);
 }
 
+export interface ComputeSketchHealthOptions {
+  readonly dofReport?: SketchDofReport | null;
+  readonly regions?: readonly ReturnType<typeof detectSketchRegions>[number][];
+}
+
 /**
  * Computes the complete real-time Sketch Health & Stability Grade summary for the always-on
  * DOF Status Chip (`DOF N · Open N · Regions N · Extrude Ready`) and its clickable zoom targets (#202).
  */
-export function computeSketchHealthSummary(sketch: SketchState | null): SketchHealthSummary {
+export function computeSketchHealthSummary(
+  sketch: SketchState | null,
+  precomputed?: ComputeSketchHealthOptions,
+): SketchHealthSummary {
   if (!sketch) return EMPTY_HEALTH_SUMMARY;
   const shapes = getSketchShapes(sketch);
   if (shapes.length === 0) return EMPTY_HEALTH_SUMMARY;
@@ -947,10 +955,16 @@ export function computeSketchHealthSummary(sketch: SketchState | null): SketchHe
     else entityCount += 1;
   }
 
-  const dofReport = computeSketchDofReport(sketch);
+  const dofReport = precomputed && 'dofReport' in precomputed
+    ? (precomputed.dofReport ?? null)
+    : computeSketchDofReport(sketch);
   const openEndsReport = findSketchOpenEnds(sketch);
-  const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
-  const regions = eligible.length > 0 ? detectSketchRegions(eligible) : [];
+  const regions = precomputed?.regions !== undefined
+    ? precomputed.regions
+    : (() => {
+        const eligible = shapes.filter(s => !s.construction && s.kind !== 'text' && s.kind !== 'equation-curve');
+        return eligible.length > 0 ? detectSketchRegions(eligible) : [];
+      })();
   const canExtrude = regions.length > 0 || hasAutoExtrudableRegion(shapes, sketch.selectedRegionIds);
 
   const dof = dofReport ? dofReport.dof : Math.max(2, entityCount * 2);
