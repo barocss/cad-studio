@@ -171,7 +171,7 @@ export function StudioStageOverlays({
     pickProfile, openFromHistory, setHistoryMenu, openHistoryFeature, workspaceModeExit,
     inPlace, askDiscard, setAskDiscard, startInPlace, finishInPlaceSession, cancelInPlaceSession,
     stage, stageProgress, evalProgress, stopStage, cancelWork, ortho, lastMs, cursorSink,
-    inspection, viewDisplay, isolatedInstances, setIsolatedInstances, isolationReason,
+    inspection, viewDisplay, clearAnalysisOverlayForDisplayMode, isolatedInstances, setIsolatedInstances, isolationReason,
     isolationSelection, isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection,
     isolationContextMode, setIsolationContextMode, peekHiddenActive, peekHitStore,
     togglePeekHidden, toggleIsolateSelection, restoreHiddenUnderCursor,
@@ -348,6 +348,9 @@ export function StudioStageOverlays({
       'hidden-removed': 'hidden-lines-removed',
       xray: 'x-ray',
     };
+    if (viewDisplay.controls.onlyAnalysisOverlayBlocked) {
+      clearAnalysisOverlayForDisplayMode();
+    }
     viewDisplay.controls.setDisplayMode(modeMap[state.renderMode]);
     const overrideMap = new Map(state.bodyOverrides.map((ov) => [ov.bodyKey, ov]));
     const nextDoc = bodies.reduce((acc, b) => {
@@ -362,7 +365,7 @@ export function StudioStageOverlays({
     commit(nextDoc);
     setIsolatedBodyKeys([...state.isolatedBodyKeys]);
     setActiveDisplayStateId(state.id);
-  }, [bodies, commit, doc, setIsolatedBodyKeys, viewDisplay]);
+  }, [bodies, clearAnalysisOverlayForDisplayMode, commit, doc, setIsolatedBodyKeys, viewDisplay]);
 
   const handleDeleteDisplayState = useCallback((id: string) => {
     setDisplayStates((prev) => {
@@ -993,6 +996,9 @@ export function StudioStageOverlays({
         cornerRight={historyLayout.cornerRight}
         display={{
           ...viewDisplay.controls,
+          onClearAnalysisOverlay: viewDisplay.controls.onlyAnalysisOverlayBlocked
+            ? clearAnalysisOverlayForDisplayMode
+            : undefined,
           isolatedInstances,
           setIsolatedInstances,
           isolationReason,

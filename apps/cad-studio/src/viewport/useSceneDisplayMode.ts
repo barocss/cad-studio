@@ -4,7 +4,7 @@ import type { ViewportProps } from './Viewport';
 
 export type SceneDisplayMode = Pick<ViewportProps, 'displayMode' | 'requestedDisplayMode' | 'displayModeReason' | 'onDisplayModeStatus'>;
 
-interface SceneDisplayScope {
+export interface SceneDisplayScope {
   draggingInstance: boolean;
   assemblyEdit: boolean;
   outsideModel: boolean;
@@ -15,7 +15,7 @@ interface SceneDisplayScope {
   hasInstances: boolean;
 }
 
-function scopeReason(scope: SceneDisplayScope): string | undefined {
+export function scopeReason(scope: SceneDisplayScope): string | undefined {
   if (scope.draggingInstance) return 'CAD display modes are not available while an instance is dragged.';
   if (scope.assemblyEdit) return 'CAD display modes are not available during an assembly edit.';
   if (scope.outsideModel) return 'CAD display modes are available in Model view.';
@@ -24,12 +24,25 @@ function scopeReason(scope: SceneDisplayScope): string | undefined {
   if (scope.editorActive) return 'CAD display modes are not available while a sketch, cage or tool is being edited.';
 }
 
+/** True when an Analysis / Mould overlay is the ONLY condition blocking CAD display modes. */
+export function isOnlyAnalysisOverlayBlocked(scope: SceneDisplayScope): boolean {
+  return (
+    scope.analysisOverlay &&
+    !scope.draggingInstance &&
+    !scope.assemblyEdit &&
+    !scope.outsideModel &&
+    !scope.directOverlay &&
+    !scope.editorActive
+  );
+}
+
 /** Keep the session request and renderer feedback in step with the current display scope. */
 export function useSceneDisplayMode(scope: SceneDisplayScope) {
   const [displayMode, setDisplayMode] = useState<DisplayMode>('shaded-with-edges');
   const [displayOpen, setDisplayOpen] = useState(false);
   const [failure, setFailure] = useState<{ requested: DisplayMode; reason: string; context: string } | null>(null);
   const displayScopeReason = scopeReason(scope);
+  const onlyAnalysisOverlayBlocked = isOnlyAnalysisOverlayBlocked(scope);
   const context = JSON.stringify([displayScopeReason ?? null, scope.sectionClipped, scope.hasInstances]);
   const currentContext = useRef(context);
   currentContext.current = context;
@@ -48,6 +61,7 @@ export function useSceneDisplayMode(scope: SceneDisplayScope) {
     viewport,
     controls: {
       displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason, displayModeReason,
+      onlyAnalysisOverlayBlocked,
       displayModeNotice: displayModeReason,
       clearDisplayModeFailure: () => setFailure(null),
     },
