@@ -94,6 +94,24 @@ const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fre
   'Spacing 2': 'hud.field.spacing2',
   Side: 'hud.field.side',
   Normal: 'hud.field.normal',
+  'Width X': 'hud.field.widthX',
+  'Depth Y': 'hud.field.depthY',
+  'Height Z': 'hud.field.heightZ',
+  'At X': 'hud.field.atX',
+  'At Y': 'hud.field.atY',
+  'At Z': 'hud.field.atZ',
+  'Wall thickness': 'hud.field.wallThickness',
+  Wall: 'hud.field.wall',
+  Section: 'hud.field.section',
+  'Step roll-over': 'hud.field.stepRollOver',
+  'Keep top edge': 'hud.field.keepTopEdge',
+  'Face overflow': 'hud.field.faceOverflow',
+  'Solid representation': 'hud.field.solidRepresentation',
+  Start: 'hud.field.start',
+  End: 'hud.field.end',
+  Profile: 'hud.field.profile',
+  Path: 'hud.field.path',
+  'Start offset': 'hud.field.startOffset',
 });
 
 const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -105,10 +123,75 @@ const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fr
   Normal: 'hud.choice.normal',
   'Both sides': 'hud.choice.bothSides',
   Reverse: 'hud.choice.reverse',
+  Uniform: 'hud.choice.uniform',
+  Circular: 'hud.choice.circular',
+  Conic: 'hud.choice.conic',
+  'G2 curvature': 'hud.choice.g2Curvature',
+  Strict: 'hud.choice.strict',
+  Off: 'hud.choice.off',
+  On: 'hud.choice.on',
+  Faceted: 'hud.choice.faceted',
+  'Exact B-Rep': 'hud.choice.exactBrep',
+  Union: 'hud.choice.union',
+  Subtract: 'hud.choice.subtract',
+  'Subtract (keep tool)': 'hud.choice.subtractKeepTool',
+  Intersect: 'hud.choice.intersect',
+  'One side': 'hud.choice.oneSide',
+  Symmetric: 'hud.choice.symmetric',
+  'New body': 'hud.choice.newBody',
+  'Join to body': 'hud.choice.joinToBody',
+  'Cut from body': 'hud.choice.cutFromBody',
 });
 
 const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   'Target sheet': 'hud.field.targetSheet',
+  Edges: 'hud.step.edges',
+  Faces: 'hud.step.faces',
+  Face: 'hud.step.face',
+  Body: 'hud.step.body',
+  Bodies: 'hud.step.bodies',
+  Profile: 'hud.field.profile',
+  Path: 'hud.field.path',
+  Target: 'hud.step.target',
+  Tool: 'hud.step.tool',
+});
+
+const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'pick edges, a face, or a body': 'hud.stepText.pickEdgesFaceBody',
+  'pick edges': 'hud.guidance.badge.pickEdges',
+  'pick bodies': 'hud.guidance.badge.pickBodies',
+  'pick a face': 'hud.guidance.badge.pickFace',
+  'pick faces': 'hud.guidance.badge.pickFaces',
+  'the picked face': 'hud.stepText.pickedFace',
+});
+
+const HUD_GUIDANCE_BADGE_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'pick edges': 'hud.guidance.badge.pickEdges',
+  'pick faces': 'hud.guidance.badge.pickFaces',
+  'pick face': 'hud.guidance.badge.pickFace',
+  'pick profiles': 'hud.guidance.badge.pickProfiles',
+  'pick profile': 'hud.guidance.badge.pickProfile',
+  'pick path': 'hud.guidance.badge.pickPath',
+  'pick bodies': 'hud.guidance.badge.pickBodies',
+  'pick body': 'hud.guidance.badge.pickBody',
+});
+
+const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'Select one or more edges or a face in the 3D viewport to fillet.': 'hud.guidance.hint.fillet',
+  'Shift-click two faces in the 3D viewport to create a face fillet.': 'hud.guidance.hint.faceFillet',
+  'Select the flat top face of a rib or wall to round side-to-side.': 'hud.guidance.hint.fullRound',
+  'Select one or more edges or a face in the 3D viewport to chamfer.': 'hud.guidance.hint.chamfer',
+  'Select one or more open faces on the solid to shell.': 'hud.guidance.hint.shell',
+  'Select one or more side faces to taper along the pull direction.': 'hud.guidance.hint.draft',
+  'Select a flat face (±X, ±Y, or ±Z) where the hole enters.': 'hud.guidance.hint.hole',
+  'Shift-click two or more finished sketches or flat faces to loft.': 'hud.guidance.hint.loft',
+  'Select a finished sketch profile and a 3D curve path to sweep.': 'hud.guidance.hint.sweepProfile',
+  'Select a 3D curve (under Curves & Surfaces) as the sweep path.': 'hud.guidance.hint.sweepPath',
+  'Select a finished closed sketch to sweep into a bent pipe.': 'hud.guidance.hint.pipe',
+  'Select a flat face or finished closed sketch to revolve around an axis.': 'hud.guidance.hint.revolve',
+  'Select the target body first, then Shift-click the cutting body.': 'hud.guidance.hint.subtract',
+  'Shift-click two overlapping solid bodies to combine.': 'hud.guidance.hint.combine',
+  'Select a solid body in the viewport or Browser tree to mirror.': 'hud.guidance.hint.mirror',
 });
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
@@ -430,7 +513,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const statusContract = hasVisibleExprError ? 'invalid' : hasExprDraft ? 'stale'
     : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
   const statusLabel = hasVisibleExprError ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
-    : selectionGuidance ? selectionGuidance.badge
+    : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
     : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
   const hudTitle = active.fillet ? t('cmd.fillet') : localizedCommandTooltipLabel(active.cmd, t);
   return (
@@ -454,7 +537,10 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const pathError = step.label === 'Faces' ? faceSelectionFeedback?.text : step.label === 'Path' ? pathFeedback : step.label === 'Reference plane' ? planePickFeedback : undefined;
           const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
-          const displayStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
+          const humanizedStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
+          const displayStepText = HUD_STEP_TEXT_I18N[humanizedStepText]
+            ? t(HUD_STEP_TEXT_I18N[humanizedStepText])
+            : humanizedStepText;
           const stepHeading = shapedSourceScope && step.label === 'Edges'
             ? 'Selected source edges'
             : HUD_STEP_LABEL_I18N[step.label]
@@ -591,7 +677,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {selectionGuidance ? (
         <div className="small muted" role="status" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge} style={{ padding: '6px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line-soft)' }}>
-          {selectionGuidance.hint}
+          {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : selectionGuidance.hint}
         </div>
       ) : (
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />

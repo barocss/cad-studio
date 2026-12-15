@@ -80,6 +80,7 @@ export type SketchPhysicalKeyAction =
   | { readonly kind: 'join'; readonly smooth: boolean }
   | { readonly kind: 'outline-stroke' }
   | { readonly kind: 'slice' }
+  | { readonly kind: 'finish-sketch' }
   | { readonly kind: 'finish-and-extrude' }
   | { readonly kind: 'extrude-preview' }
   | { readonly kind: 'copy' }
@@ -168,6 +169,9 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
 
   // Mod chords (⌘/Ctrl)
   if (mod && !alt) {
+    if (event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter') {
+      return { kind: 'finish-sketch' };
+    }
     if (letter === 'j') return { kind: 'join', smooth: shift };
     if (shift && letter === 'e') return { kind: 'extrude-preview' };
     if (shift && letter === 'o') return { kind: 'outline-stroke' };

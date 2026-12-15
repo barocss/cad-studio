@@ -289,6 +289,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onToggleRegionShade?: () => void;
     readonly extrudePreview?: InSketchExtrudePreviewState | null;
     readonly onToggleExtrudePreview?: () => void;
+    readonly onFinishSketch?: () => void;
     readonly onFinishAndExtrude?: () => void;
     readonly onChangeExtrudePreview?: (patch: Partial<InSketchExtrudePreviewState>) => void;
     readonly onApplyExtrudePreview?: () => void;
@@ -2312,11 +2313,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const p0 = cam.project(d.line[0], w, h), p1 = cam.project(d.line[1], w, h), anchor = cam.project(d.anchor, w, h);
       if (![p0[0], p0[1], p1[0], p1[1], anchor[0], anchor[1]].every(Number.isFinite)) continue;
       const chipW = Math.max(40, d.text.length * 7.6 + 16), chipH = 22;
-      // Keep 3D dimension chip clear of the bottom-left status bar (.corner-left, #500).
+      // Keep 3D dimension chip clear of the bottom-left status bar + CPU badge (.corner-left, #500, #535).
       const chipX = anchor[0];
       let chipY = anchor[1];
-      if (chipY + chipH / 2 > h - 88 && chipX - chipW / 2 < 340) {
-        chipY = Math.max(chipH / 2 + 16, h - 94 - chipH / 2);
+      if (chipY + chipH / 2 > h - 136 && chipX - chipW / 2 < 360) {
+        chipY = Math.max(chipH / 2 + 16, h - 142 - chipH / 2);
       }
       const editingThis = !!props.modelDimEdit && props.modelDimEdit.sketchIndex === d.sketchIndex && props.modelDimEdit.key === d.key;
       items.push(
@@ -2582,6 +2583,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onToggleRegionShade={props.canvasVectorNetwork.onToggleRegionShade}
           extrudePreview={props.canvasVectorNetwork.extrudePreview}
           onToggleExtrudePreview={props.canvasVectorNetwork.onToggleExtrudePreview}
+          onFinishSketch={props.canvasVectorNetwork.onFinishSketch}
           onFinishAndExtrude={props.canvasVectorNetwork.onFinishAndExtrude}
           onChangeExtrudePreview={props.canvasVectorNetwork.onChangeExtrudePreview}
           onApplyExtrudePreview={props.canvasVectorNetwork.onApplyExtrudePreview}

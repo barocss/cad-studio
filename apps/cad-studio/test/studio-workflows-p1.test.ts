@@ -22,6 +22,9 @@ import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import { sameMeshes } from '../src/app/bodyResults';
 import { freeSketchProfile } from '../src/app/freeSketchProfile';
 import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
+import { arbitrateStudioKeyEvent } from '../src/app/commands/inputArbitrator';
+import { resolveSketchPhysicalKeyAction } from '../src/sketch/sketchErgonomics';
+import { filterSKeyActions } from '../src/app/sKeyShortcutBar';
 import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, updateOpenPathSweepSection } from '../src/sketch/openPathSweepBridge';
 import {
   appendSymmetryMirrorShape,
@@ -1238,11 +1241,11 @@ test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, 
     assert.equal(actions.some(a => a.id === 'hole'), false, '#499: open cylindrical surface must not show Hole quick action');
   }
 
-  // #500 [P2]: Sketch topbar constrains DOF pill & protects AI button; 3D dim chip clears bottom-left status zone
+  // #500 [P2] & #535 [P2]: Sketch topbar constrains DOF pill & protects AI button; 3D dim chip clears bottom-left status + CPU zone
   const stylesSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
   assert.match(stylesSrc, /\.topbar\.is-sketching \.ai-nav-btn \{ flex-shrink: 0; \}/, '#500: AI button must not clip in sketch topbar');
   const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
-  assert.match(vpSrc, /chipY \+ chipH \/ 2 > h - 88 && chipX - chipW \/ 2 < 340/, '#500: 3D dim chip must clear bottom-left status zone');
+  assert.match(vpSrc, /chipY \+ chipH \/ 2 > h - 136 && chipX - chipW \/ 2 < 360/, '#500/#535: 3D dim chip must clear bottom-left status + CPU zone');
 
   // #501 [P2]: Floating constraint bar hides while activeModifyPill (offset/mirror) is open
   const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
@@ -1500,4 +1503,54 @@ test('Solo Wave 11 (#527, #528, #4192): Bead preview refusal & i18n, FEA KPI hea
     assert.equal(subSteps[1]?.done, false, '#531: disjoint Subtract step must be blocked (done: false)');
     assert.throws(() => diffWrapped.build!(subCtx as never, { op: 'difference', target: '0', tool: '1', offset: 0 }), /overlap|겹치지/i);
   }
+});
+
+test('Solo Wave 12 (#533, #534, #535): 2D Sketch Ctrl+Enter & L shortcut routing, Fillet/3D Sketch dock clearance, and KO S-palette/Solid HUD i18n', () => {
+  // #533 [P1]: Mod+Enter resolves to finish-sketch in sketchErgonomics and capture-phase finish runs in useStudioKeyboard
+  assert.deepEqual(
+    resolveSketchPhysicalKeyAction({ key: 'Enter', code: 'Enter', ctrlKey: true }),
+    { kind: 'finish-sketch' },
+    '#533: Ctrl+Enter must resolve to finish-sketch',
+  );
+  assert.deepEqual(
+    resolveSketchPhysicalKeyAction({ key: 'Enter', code: 'NumpadEnter', metaKey: true }),
+    { kind: 'finish-sketch' },
+    '#533: Cmd+NumpadEnter must resolve to finish-sketch',
+  );
+  const kbdSrc = readFileSync(resolve(import.meta.dirname, '../src/app/useStudioKeyboard.ts'), 'utf8');
+  assert.match(kbdSrc, /isSketchFinishKeyEvent\(event\)[\s\S]*current\.current\.sketch\.finish\(\)/, '#533: capture-phase handler must dispatch sketch.finish() on Ctrl+Enter/Cmd+Enter');
+  // #533 [P1]: Tree-focused button in Sketch mode must allow L (Line) and other single-letter sketch shortcuts
+  const fakeTreeBtn = {
+    tagName: 'BUTTON',
+    getAttribute: () => null,
+    closest: (sel: string) => (sel === '[data-focus-scope]' ? { getAttribute: () => 'model-tree' } : null),
+  };
+  const treeLineDecision = arbitrateStudioKeyEvent(
+    { key: 'l', code: 'KeyL', shiftKey: false, ctrlKey: false, altKey: false, metaKey: false, target: fakeTreeBtn as unknown as EventTarget },
+    { mode: 'sketch', activeCommand: false, dialogBlocked: false, paletteOpen: false },
+  );
+  assert.equal(treeLineDecision.action, 'dispatch-viewport', '#533: L key from model-tree button in sketch mode must dispatch to viewport');
+
+  // #534 [P1]: 2D Fillet hides floating constraint bar & 3D Sketch dock clears viewport bottom toolbar
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /adaptiveConstraints\.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet'/, '#534: 2D Fillet must hide floating selection constraint bar');
+  const skelDockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SkeletonFloatingDock.tsx'), 'utf8');
+  assert.match(skelDockSrc, /bottom-\[168px\].*xl:bottom-\[156px\]/, '#534: 3D Sketch floating dock must sit cleanly above bottom viewport toolbar');
+
+  // #535 [P2]: KO translations for S-key palette, SKETCH & CURVES header, Solid HUD fields/choices/guidance, Box presets, and Sketch toasts
+  assert.equal(studioT('ko', 'cmd.box'), '박스');
+  assert.equal(studioT('ko', 'ribbon.splitSection.sketchCurves'), '스케치 및 커브');
+  assert.equal(studioT('ko', 'skeyBar.action.newSketch'), '새 스케치');
+  assert.equal(studioT('ko', 'skeyBar.action.boxPrimitive'), '박스 프리미티브');
+  assert.equal(studioT('ko', 'hud.field.widthX'), '너비 X');
+  assert.equal(studioT('ko', 'hud.field.wallThickness'), '벽 두께');
+  assert.equal(studioT('ko', 'hud.choice.subtractKeepTool'), '빼기 (도구 유지)');
+  assert.equal(studioT('ko', 'hud.guidance.badge.pickEdges'), '모서리 선택');
+  assert.equal(studioT('ko', 'hud.boxPresets.title'), '박스 프리셋');
+  assert.equal(studioT('ko', 'sketch.activeOutline'), '활성 윤곽');
+  assert.equal(studioT('ko', 'massSummary.pending', { pending: 1, total: 1 }), '계산 대기 (1/1)');
+  assert.equal(openChainGuidance({ kind: 'polygon', points: [[0, 0], [10, 0]], closed: false, pending: true }, 'arc', 'ko'), '마우스를 움직여 호를 굽히고 클릭해 배치하세요');
+  // S-key search matches localized Korean labels too
+  const koMatches = filterSKeyActions('empty', '박스', 10, item => (item.id === 'empty-box' ? studioT('ko', 'skeyBar.action.boxPrimitive') : item.label));
+  assert.ok(koMatches.some(a => a.id === 'empty-box'), '#535: S-key filter must match localized Korean labels');
 });

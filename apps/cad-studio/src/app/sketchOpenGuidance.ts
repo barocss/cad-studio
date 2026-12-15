@@ -3,7 +3,7 @@ import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studi
 type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
 /** Mirrors the existing Line/Arc pointer closure threshold; not a geometry validity test. */
 export function openChainGuidance(shape: Polygon, tool?: string, locale: StudioLocale = loadStudioLocale()): string {
-  if (shape.pending) return 'Move to bend the arc, click to place it';
+  if (shape.pending) return studioT(locale, 'sketch.openProfileBendArc');
   const canClose = shape.points.length >= 2 && (shape.points.length >= 3 || tool === 'arc' || shape.bulges?.some(Boolean));
   return studioT(locale, canClose ? 'sketch.openProfileClose' : 'sketch.openProfileNext');
 }

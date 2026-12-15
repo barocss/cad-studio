@@ -32,6 +32,8 @@ import {
   arbitrateStudioKeyEvent,
   classifyFocusedWidget,
   focusViewportScope,
+  isInlineDimensionEditorTarget,
+  isSketchFinishKeyEvent,
   isSketchNumberBoxTarget,
 } from './commands/inputArbitrator';
 import type { StudioNotice } from './studioNotice';
@@ -579,6 +581,29 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
     let sketchAction = false;
     const capture = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
+      // Issue #533: Intercept Ctrl+Enter / Cmd+Enter in capture phase while 2D Sketch is active
+      // so focused buttons/panels/inputs calling stopPropagation() cannot swallow Sketch Finish.
+      if (
+        current.current.sketch.current
+        && !current.current.dialog.blocked
+        && !current.current.dialog.paletteOpen
+        && isSketchFinishKeyEvent(event)
+        && !isInlineDimensionEditorTarget(event.target)
+        && !(typeof document !== 'undefined' && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0))
+      ) {
+        if (!event.repeat) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (typeof HTMLElement !== 'undefined' && event.target instanceof HTMLElement) {
+            event.target.blur();
+          }
+          current.current.sketch.finish();
+        } else {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+        }
+        return;
+      }
       if (event.key === 'Escape') {
         if (event.target instanceof Element && event.target.closest('.model-dim-editor')) return;
         if (!event.repeat) dismissed = current.current.dialog.dismissInspection();

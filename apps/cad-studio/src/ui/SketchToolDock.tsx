@@ -417,8 +417,8 @@ export function SketchToolDock({
       className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[8] flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
-      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202), cleared cleanly above Views bar */}
-      {(constraintConflict || adaptiveConstraints.hasSelection) && (
+      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202, #534), cleared cleanly above Views bar */}
+      {(constraintConflict || (adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet')) && (
         <div className="sketch-floating-constraint-pill pointer-events-none flex flex-col items-center gap-1.5">
           {constraintConflict && (
             <div
@@ -461,7 +461,7 @@ export function SketchToolDock({
             </div>
           )}
 
-          {adaptiveConstraints.hasSelection && activeModifyPill === null && (
+          {adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet' && (
             <div
               className="pointer-events-auto flex max-w-[min(94vw,860px)] flex-wrap items-center gap-1 rounded-xl border border-border/90 bg-popover/95 px-2.5 py-1.5 shadow-lg backdrop-blur-md"
               role="toolbar"

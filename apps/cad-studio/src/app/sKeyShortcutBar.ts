@@ -102,15 +102,21 @@ export function resolveSKeyContextMode(summary: SKeySelectionSummary): SKeyConte
   return 'empty';
 }
 
-function scoreActionMatch(item: SKeyActionItem, q: string, isPrimaryMode: boolean): number {
+function scoreActionMatch(
+  item: SKeyActionItem,
+  q: string,
+  isPrimaryMode: boolean,
+  localizedLabel?: string,
+): number {
   const label = item.label.toLowerCase();
+  const local = (localizedLabel ?? '').toLowerCase();
   const id = item.id.toLowerCase();
   const cmd = (item.commandId ?? item.sketchTool ?? '').toLowerCase();
   const bonus = isPrimaryMode ? 20 : 0;
 
-  if (label === q || cmd === q) return 100 + bonus;
-  if (label.startsWith(q) || cmd.startsWith(q)) return 80 + bonus;
-  if (label.includes(q) || id.includes(q) || cmd.includes(q)) return 60 + bonus;
+  if (label === q || (local && local === q) || cmd === q) return 100 + bonus;
+  if (label.startsWith(q) || (local && local.startsWith(q)) || cmd.startsWith(q)) return 80 + bonus;
+  if (label.includes(q) || (local && local.includes(q)) || id.includes(q) || cmd.includes(q)) return 60 + bonus;
   if (item.keywords.some((kw) => kw.toLowerCase().startsWith(q))) return 45 + bonus;
   if (item.keywords.some((kw) => kw.toLowerCase().includes(q))) return 30 + bonus;
   if (item.shortcut && item.shortcut.toLowerCase() === q) return 50 + bonus;
@@ -121,6 +127,7 @@ export function filterSKeyActions(
   mode: SKeyContextMode,
   query: string,
   maxResults = 10,
+  labelOf?: (item: SKeyActionItem) => string,
 ): SKeyActionItem[] {
   const trimmed = query.trim().toLowerCase();
   const primary = SKEY_CONTEXT_PALETTES[mode];
@@ -134,7 +141,7 @@ export function filterSKeyActions(
   for (const item of primary) {
     const key = `${item.commandId ?? ''}:${item.sketchTool ?? ''}:${item.label.toLowerCase()}`;
     seen.add(key);
-    const score = scoreActionMatch(item, trimmed, true);
+    const score = scoreActionMatch(item, trimmed, true, labelOf?.(item));
     if (score > 0) scored.push({ item, score });
   }
 
@@ -144,7 +151,7 @@ export function filterSKeyActions(
       const key = `${item.commandId ?? ''}:${item.sketchTool ?? ''}:${item.label.toLowerCase()}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      const score = scoreActionMatch(item, trimmed, false);
+      const score = scoreActionMatch(item, trimmed, false, labelOf?.(item));
       if (score > 0) scored.push({ item, score });
     }
   }
