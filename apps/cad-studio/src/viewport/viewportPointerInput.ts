@@ -282,6 +282,8 @@ interface PointerDrag {
   x0?: number;
   y0?: number;
   pointerId?: number;
+  /** Whether Shift was held at pointerdown so releasing Shift slightly before pointerup still performs additive picking (#398). */
+  shiftDown?: boolean;
   pivot?: Vec3;
   viaSpace?: boolean;
   lassoPoints?: [number, number][];
@@ -1866,7 +1868,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const hd = hit.kind === 'handle' ? propsRef.current.handles![hit.index] : undefined;
       const g = hit.kind === 'handle' ? undefined : propsRef.current.gizmo ?? undefined;
       const filter = propsRef.current.pickFilter;
-      const shiftPickHandle = !hd?.smartDirect && e.shiftKey && e.pointerType === 'mouse' && hd?.shiftPick && (filter === 'face' || filter === 'edge') ? hd : undefined;
+      const shiftPickHandle = !hd?.smartDirect && e.shiftKey && e.pointerType === 'mouse' && hd?.shiftPick && (!filter || filter === 'all' || filter === 'face' || filter === 'edge') ? hd : undefined;
       const historyPress = hd?.historyFilletProofPending ? historyFilletPendingPress(hd,projector(),!!shiftPickHandle) : undefined;
       if (historyPress === 'consume') {
         // Consume this gesture, even if evidence arrives before pointer-up.
@@ -1931,6 +1933,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       moved: false,
       x0: x,
       y0: y,
+      shiftDown: e.shiftKey,
       ...(armLassoRemove ? { lassoMode: 'remove' as const } : {}),
       ...(sketchDragDraw ? { sketchDragDraw } : {}),
     };
@@ -2314,7 +2317,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       request();
       return;
     }
-    const shiftPick = d.mode === 'gizmo' && d.shiftPickHandle && !d.moved;
+    const smartDirectShiftClick = d.mode === 'gizmo' && !!d.handleSmart && !d.moved && (e.shiftKey || !!d.handleShiftStart) && Math.hypot(x - d.x, y - d.y) <= 5;
+    const shiftPick = (d.mode === 'gizmo' && !!d.shiftPickHandle && !d.moved) || smartDirectShiftClick;
     if (d.mode === 'gizmo') setGizmoInteracting?.(false);
     if (d.mode === 'gizmo' && !shiftPick) {
       if (!(d.handleFromFaceSurface && !d.moved)) {
@@ -2750,30 +2754,31 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const d = (p: Vec3) => { const q = camera.current.project(p, w, h); return Math.hypot(q[0] - x, q[1] - y); };
       return d(a) <= d(b) ? a : b;
     };
+    const additivePick = e.shiftKey || !!shiftPick || !!d.shiftDown;
     syncDirect(r);
     const direct = r.pickDirect?.(x, y, camera.current) ?? null;
     if (direct) {
       const points = propsRef.current.direct?.find(item => item.id === direct && item.kind === 'curve')?.positions;
       const n = points?.length ?? 0;
       const endpointHint = points && n >= 6 ? nearEnd([points[0], points[1], points[2]], [points[n - 3], points[n - 2], points[n - 1]]) : undefined;
-      propsRef.current.onPick({ face: null, edge: null, point: null, direct, endpointHint }, e.shiftKey);
+      propsRef.current.onPick({ face: null, edge: null, point: null, direct, endpointHint }, additivePick);
       return;
     }
     const instance = r.pickInstanceFace?.(x, y, camera.current) ?? null;
-    if (instance) { propsRef.current.onPick({ face: null, edge: null, point: null, ...instancePickFields(instance) }, e.shiftKey); return; }
+    if (instance) { propsRef.current.onPick({ face: null, edge: null, point: null, ...instancePickFields(instance) }, additivePick); return; }
     const frontFace = prof ? r.pickFace(x, y, camera.current, viewState()) : undefined;
-    if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, e.shiftKey, prof.region); return; }
+    if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, additivePick, prof.region); return; }
     const hit = pickAt(r, x, y, frontFace), { face, edge } = hit, vertex = vertexAt(x, y, w, h, hit.front ?? hit);
     if (selectBandRail(edge)) return;
     if (vertex && !(propsRef.current.edgePickPriority && (edge || face))) {
-      propsRef.current.onPick({ face: null, edge: null, point: vertex.at, vertex }, e.shiftKey);
+      propsRef.current.onPick({ face: null, edge: null, point: vertex.at, vertex }, additivePick);
       return;
     }
     const edgeMesh = edge ? rendererBodies.current[edge.body]?.mesh : undefined;
     const faceMesh = face ? rendererBodies.current[face.body]?.mesh : undefined;
     const picked = edge && edgeMesh?.edges[edge.edge];
     const endpointHint = picked?.straight ? nearEnd(picked.a, picked.b) : undefined;
-    propsRef.current.onPick({ face, edge, edgeMesh, faceMesh, point: surfacePoint(x, y, w, h, face), endpointHint }, e.shiftKey || !!shiftPick);
+    propsRef.current.onPick({ face, edge, edgeMesh, faceMesh, point: surfacePoint(x, y, w, h, face), endpointHint }, additivePick);
   };
 
   /** Window selection left→right (fully inside), crossing right→left (touching). */

@@ -19,7 +19,7 @@ import type { FrameCost } from './frameCost';
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
-  type OverlayLabels, type OverlayLines, type OverlayPoints, type ThemeName, type ViewRenderer,
+  type OverlayLabels, type OverlayLines, type OverlayPoints, type SectionHatch, type ThemeName, type ViewRenderer,
   type ViewState,
 } from './viewportSceneShared';
 
@@ -59,6 +59,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayLineMap = new Map<string, OverlayLines>();
   private overlayPointMap = new Map<string, OverlayPoints>();
   private overlayLabelMap = new Map<string, OverlayLabels>();
+  private sectionHatchLines: SectionHatch | null = null;
   private lastRender: { camera: OrbitCamera; view: ViewState } | null = null;
   private displayMode: DisplayMode = 'shaded-with-edges';
   /** Depth (view-space distance) of the last raster, at raster resolution. */
@@ -76,7 +77,7 @@ export class CpuRenderer implements ViewRenderer {
   setState(view: ViewState): void { this.view = view; }
   trackFrameCost(_on: boolean): void { /* CPU backend does not count GPU frame cost. */ }
   frameCosts(): Partial<Record<DisplayMode, FrameCost>> { return {}; }
-  dispose(): void { this.bodies = []; this.instances = []; this.depth = null; }
+  dispose(): void { this.bodies = []; this.instances = []; this.depth = null; this.sectionHatchLines = null; }
 
   getDisplayModeStatus(): DisplayModeStatus {
     const view = this.view ?? { displayMode: this.displayMode };
@@ -124,7 +125,9 @@ export class CpuRenderer implements ViewRenderer {
   setDirect(items: unknown[]): void { this.unsupported('direct objects', items.length > 0); }
   setCanvases(canvases: readonly unknown[] | null): void { this.unsupported('reference canvases', !!canvases?.length); }
   setClip(clip: unknown): void { this.unsupported('section clip', !!clip); }
-  setSectionHatch(hatch: unknown): void { this.unsupported('section hatch', !!hatch); }
+  setSectionHatch(hatch: SectionHatch | null): void {
+    this.sectionHatchLines = hatch && hatch.length > 0 ? hatch : null;
+  }
   setMould(view: unknown): void { this.unsupported('mould view', !!view); }
   setAnalysis(mode: unknown): void { this.unsupported('surface analysis', !!mode); }
   setScalarMaps(maps: readonly unknown[] | null): void { this.unsupported('scalar maps', !!maps?.length); }
@@ -407,6 +410,23 @@ export class CpuRenderer implements ViewRenderer {
   }
 
   private drawOverlays(ctx: CanvasRenderingContext2D, toCss: (p: Vec3) => [number, number, number]): void {
+    if (this.sectionHatchLines && this.sectionHatchLines.length > 0) {
+      ctx.strokeStyle = this.theme === PALETTE.light ? 'rgba(37, 99, 235, 0.72)' : 'rgba(125, 180, 255, 0.78)';
+      ctx.lineWidth = 1.15;
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      for (const entry of this.sectionHatchLines) {
+        const seg = entry.segments;
+        for (let s = 0; s + 5 < seg.length; s += 6) {
+          const a = toCss([seg[s], seg[s + 1], seg[s + 2]]);
+          const b = toCss([seg[s + 3], seg[s + 4], seg[s + 5]]);
+          if (a[2] <= 0 || b[2] <= 0) continue;
+          ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+        }
+      }
+      ctx.stroke();
+    }
     for (const lines of this.overlayLineMap.values()) {
       ctx.strokeStyle = lines.color; ctx.lineWidth = lines.width;
       ctx.globalAlpha = lines.opacity ?? 1;

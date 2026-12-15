@@ -28,6 +28,11 @@ import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
 import { boundsOfProfilesAndPlanes } from '../src/viewport/viewportSceneShared';
+import { buildExportMenuItems } from '../src/ui/ExportMenu';
+import { encodeBodiesToGlb } from '../src/files/exportRuntime';
+import { ViewDisplayControls } from '../src/ui/ViewDisplayControls';
+import { applyFeatureHeroParamEdit, resolveSelectedFeatureHero } from '../src/ui/featureHeroModel';
+import { applyModelPickSelection } from '../src/viewport/useViewportPicking';
 
 test('Pipe (#410): buildPathPreservingSweepDocument saves open path sketch in pathDoc for Undo and linked sweep in nextDoc for Redo', () => {
   const openPolyline: SketchShape = {
@@ -448,4 +453,280 @@ test('P2 Batch 2 (#424 & #422): Selected planar face surface drag engages SmartD
   for (const id of ['horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'symmetric', 'equal', 'coincident']) {
     assert.ok(dockSrc.includes(`'${id}'`), `SketchToolDock geometric constraints must include ${id}`);
   }
+});
+
+test('barocss/cad v0.5.27 SDK rollout: 8-face thickened L-bend Unstitch->Sew (#4176), Extrude op/pocket Cut (#4171/#4172), tangent Intersect refusal (#4169)', () => {
+  // #4176: 3-pt open L-polyline (>50mm extent) -> surface-extrude 20mm -> thicken 2mm -> unstitch 8 sheets -> reversed sew -> 1 solid
+  let lDoc = emptyDoc();
+  lDoc = withNode(lDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[-25, 0], [15, 0], [15, 35]] });
+  lDoc = withNode(lDoc, { kind: 'surface-extrude', version: 1, sketch: 0, distance: 20 });
+  const evSheet = evaluateDoc(lDoc, 1);
+  assert.equal(evSheet.ok, true);
+  if (!evSheet.ok) return;
+
+  lDoc = withNode(lDoc, { kind: 'thicken', name: 'L-bend', parent: evSheet.bodies[0].ref!, thickness: 2, side: 'normal' });
+  const evThick = evaluateDoc(lDoc, 2);
+  assert.equal(evThick.ok, true);
+  if (!evThick.ok) return;
+  const thickVol = evThick.bodies[0].volume ?? 0;
+  assert.ok(thickVol > 2000, `Expected thickened L-bend solid volume > 2000, got ${thickVol}`);
+
+  lDoc = withNode(lDoc, { kind: 'unstitch-surface', parent: evThick.bodies[0].ref! });
+  const evSheets = evaluateDoc(lDoc, 3);
+  assert.equal(evSheets.ok, true);
+  if (!evSheets.ok) return;
+  assert.equal(evSheets.bodies.length, 8, 'Thickened L-bend unstitches into 8 sheets');
+
+  lDoc = withNode(lDoc, {
+    kind: 'sew',
+    targets: [...evSheets.bodies].reverse().map(b => b.ref!),
+  });
+  const evSew = evaluateDoc(lDoc, 4);
+  assert.equal(evSew.ok, true, '#4176: Reversed-order sew of 8 thickened L-bend sheets must succeed in v0.5.27');
+  if (!evSew.ok) return;
+  assert.equal(evSew.bodies.length, 1);
+  assert.equal(evSew.bodies[0].topology?.kind, 'solid');
+  assert.ok(Math.abs((evSew.bodies[0].volume ?? 0) - thickVol) < 5, '#4176: Sewn L-bend must preserve exact solid volume');
+
+  // #4171 / #4172: independent overlapping sketch exposes Operation (join/new/cut) & face-hosted interior pocket defaults to Cut
+  let pocketDoc = emptyDoc();
+  pocketDoc = withNode(pocketDoc, { kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] });
+  pocketDoc = withNode(pocketDoc, { kind: 'extrude', sketch: 0, height: 12 });
+  const evBase = evaluateDoc(pocketDoc, 5);
+  assert.equal(evBase.ok, true);
+  if (!evBase.ok) return;
+  const topFace = evBase.bodies[0].mesh.faces.find(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  assert.ok(topFace?.id);
+  const extrudeCmd = commands.find(c => c.id === 'extrude')!;
+
+  const indepDoc = withNode(pocketDoc, {
+    kind: 'sketch',
+    profile: 'rectangle',
+    plane: { origin: [0, 0, 12], xAxis: [1, 0, 0], yAxis: [0, 1, 0], normal: [0, 0, 1] },
+    min: [-8, -8],
+    max: [8, 8],
+  });
+  const indepCtx = { doc: indepDoc, bodies: evBase.bodies, selection: { faces: [], edges: [], bodies: [], sketches: [2] } };
+  const indepFields = typeof extrudeCmd.fields === 'function' ? extrudeCmd.fields(indepCtx, extrudeCmd.defaults?.(indepCtx) ?? {}) : extrudeCmd.fields ?? [];
+  const opField = indepFields.find(f => f.key === 'op');
+  assert.ok(opField && 'options' in opField, '#4171: independent overlapping sketch Extrude must expose Operation field');
+  const opValues = (opField as { options: readonly { value: string }[] }).options.map(o => o.value);
+  assert.ok(opValues.includes('join') && opValues.includes('new') && opValues.includes('cut'), '#4171: Operation field must include join/new/cut');
+
+  const hostedDoc = withNode(pocketDoc, {
+    kind: 'sketch',
+    profile: 'rectangle',
+    plane: { origin: [0, 0, 12], xAxis: [1, 0, 0], yAxis: [0, 1, 0], normal: [0, 0, 1] },
+    on: evBase.bodies[0].ref!,
+    min: [-8, -8],
+    max: [8, 8],
+  });
+  const pocketCtx = {
+    doc: hostedDoc,
+    bodies: evBase.bodies,
+    selection: { faces: [], edges: [], bodies: [], sketches: [2] },
+  };
+  const pocketDefaults = extrudeCmd.defaults?.(pocketCtx) ?? {};
+  assert.equal(pocketDefaults.op, 'cut', '#4172: face-hosted interior pocket sketch must default Extrude Operation to cut');
+
+  // #4169: tangent cylinders intersect is refused cleanly (no empty/0-body corruption)
+  let tanDoc = emptyDoc();
+  tanDoc = withNode(tanDoc, { kind: 'sketch', profile: 'circle', center: [-8, 0], radius: 8 });
+  tanDoc = withNode(tanDoc, { kind: 'extrude', sketch: 0, height: 20 });
+  tanDoc = withNode(tanDoc, { kind: 'sketch', profile: 'circle', center: [8, 0], radius: 8 });
+  tanDoc = withNode(tanDoc, { kind: 'extrude', sketch: 2, height: 20 });
+  const evTan = evaluateDoc(tanDoc, 6);
+  assert.equal(evTan.ok, true);
+  if (!evTan.ok) return;
+  const intersectCmd = commands.find(c => c.id === 'intersect')!;
+  const tanCtx = { doc: tanDoc, bodies: evTan.bodies, selection: { faces: [], edges: [], bodies: [0, 1] } };
+  let intersectRefused = !intersectCmd.available(tanCtx).ok;
+  if (!intersectRefused && intersectCmd.build) {
+    try {
+      const next = intersectCmd.build(tanCtx, intersectCmd.defaults?.(tanCtx) ?? {});
+      const evRes = evaluateDoc(next, 7);
+      if (!evRes.ok) intersectRefused = true;
+    } catch {
+      intersectRefused = true;
+    }
+  }
+  assert.equal(intersectRefused, true, '#4169: tangent cylinder intersect must refuse cleanly in v0.5.27');
+});
+
+test('Export menu exposes GLB (glTF 2.0) & Display States Reset button stays discoverable (#416)', () => {
+  const items = buildExportMenuItems({
+    stl: () => {},
+    glb: () => {},
+    step: () => {},
+  });
+  const glbItem = items.find(i => i.id === 'glb');
+  assert.ok(glbItem, '#416: Export menu must expose Export GLB');
+  assert.equal(glbItem.label, 'Export GLB');
+
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  const glb = encodeBodiesToGlb(ev.bodies, 1);
+  assert.ok(glb.bytes.byteLength > 100);
+  const view = new DataView(glb.bytes.buffer, glb.bytes.byteOffset, glb.bytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x46546c67, '#416: GLB header magic must equal glTF');
+  assert.equal(view.getUint32(4, true), 2, '#416: GLB version must equal 2');
+  assert.ok(glb.triangles > 0);
+
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+  };
+  let html = '';
+  try {
+    html = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ViewDisplayControls, {
+          doc,
+          onCommitDoc: () => {},
+          viewport: { current: null },
+          cornerRight: { current: null },
+          display: {
+            displayOpen: true,
+            setDisplayOpen: () => {},
+            displayMode: 'wireframe',
+            setDisplayMode: () => {},
+            effectiveDisplayMode: 'wireframe',
+            clearDisplayModeFailure: () => {},
+            isolatedInstances: undefined,
+            setIsolatedInstances: () => {},
+            isolationSelection: undefined,
+          },
+          view: {
+            ortho: false,
+            sketching: false,
+            ao: true,
+            setAo: () => {},
+            theme: 'dark',
+            setTheme: () => {},
+            rendering: false,
+            printing: false,
+            viewBackend: 'cpu',
+          },
+          section: {
+            section: null,
+            documentSession: 0,
+            setSection: () => {},
+            sectionHatchOn: false,
+            setSectionHatchOn: () => {},
+            sectionBox: { min: [0, 0, 0], max: [20, 20, 10] },
+            sectionFacePick: null,
+            setSectionFacePick: () => {},
+            sketchSection: () => {},
+            cameraEye: () => [0, 0, 100] as [number, number, number],
+          },
+          analysis: {
+            analysis: null,
+            setAnalysis: () => {},
+            mapKind: null,
+            setMapKind: () => {},
+            mapLegend: null,
+            mapScope: { kind: 'whole' } as never,
+            mapHover: null,
+            setMapHover: () => {},
+            mouldResult: null,
+            mouldSpread: 0,
+            setMouldSpread: () => {},
+          },
+          picking: {
+            pickFilter: 'all',
+            cyclePickFilter: () => {},
+            snapStep: 1,
+            cycleSnapStep: () => {},
+            setSelection: () => {},
+          },
+          navigation: {
+            navigationPreferences: { preset: 'barocss', invertZoom: false, spaceToPan: true } as never,
+            onUpdateNavigationPreferences: () => {},
+            onResetNavigationPreferences: () => {},
+          },
+        }),
+      ),
+    );
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+  assert.match(html, /data-display-state-reset="true"/, '#416: Display States Reset button must render cleanly when states exist or mode is non-default');
+});
+
+test('Ribbon tiles never crush below readable floor when narrow (#401)', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
+  assert.match(css, /\.tool\.ribbon-tile\s*\{[\s\S]*?flex:\s*0 0 auto;\s*flex-shrink:\s*0;/, '#401: ribbon tiles must not flex-shrink');
+  assert.match(css, /@media\s*\(max-width:\s*1360px\)\s*\{[\s\S]*?\.tool\.ribbon-tile\s*\{[\s\S]*?min-width:\s*54px;/, '#401: <=1360px ribbon tile min-width must stay >= 54px');
+  assert.match(css, /@media\s*\(max-width:\s*1360px\)\s*\{[\s\S]*?\.tool-btn-label\s*\{[\s\S]*?font-size:\s*11px;/, '#401: <=1360px ribbon label font-size must stay >= 11px');
+});
+
+test('Cylinder selection exposes inline Radius & Depth on Feature Hero Card and commits exact geometry (#400)', () => {
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 8 });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 24 });
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  const hero = resolveSelectedFeatureHero({
+    doc,
+    bodies: ev.bodies,
+    selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] },
+    editNode: null,
+  });
+  assert.ok(hero, '#400: selecting a Cylinder face must resolve its Feature Hero summary');
+  assert.equal(hero.nodeIndex, 1);
+  assert.equal(hero.sketchIndex, 0);
+  assert.deepEqual(hero.params.map(p => p.key), ['height', 'radius']);
+  assert.equal(hero.params[0].value, 24);
+  assert.equal(hero.params[1].value, 8);
+  assert.equal(hero.params[1].editable, true);
+
+  const edited = applyFeatureHeroParamEdit(doc, 1, 'radius', 12);
+  assert.equal(edited.ok, true);
+  if (!edited.ok) return;
+  const evEdited = evaluateDoc(edited.nextDoc, 2);
+  assert.equal(evEdited.ok, true);
+  if (!evEdited.ok) return;
+  const expectedVol = Math.PI * 12 * 12 * 24;
+  assert.ok(Math.abs((evEdited.bodies[0].volume ?? 0) - expectedVol) < 10, '#400: inline Radius edit must update Cylinder volume cleanly');
+});
+
+test('Loft Shift-click multi-face picking preserves selection on miss, avoids rim-edge hijack, and unlocks Loft (#398)', () => {
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [-12, -12], max: [12, 12] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+  doc = withNode(doc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 8, plane: { origin: [0, 0, 26], xAxis: [1, 0, 0], yAxis: [0, 1, 0], normal: [0, 0, 1] } });
+  doc = withNode(doc, { kind: 'extrude', sketch: 2, height: 10 });
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+  const boxTop = ev.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.9);
+  const cylBottom = ev.bodies[1].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] < -0.9);
+  assert.ok(boxTop >= 0 && cylBottom >= 0);
+
+  // 1. Plain click picks Box top face
+  let sel = applyModelPickSelection({ faces: [], edges: [], bodies: [] }, { face: { body: 0, face: boxTop }, edge: null }, false, 'all');
+  assert.equal(sel.faces.length, 1);
+
+  // 2. Shift+click that misses background keeps existing selection instead of resetting to Part Overview
+  sel = applyModelPickSelection(sel, { face: null, edge: null }, true, 'all');
+  assert.equal(sel.faces.length, 1, '#398: Shift+click miss must preserve existing face selection');
+
+  // 3. Shift+click near Cylinder face & rim edge prefers 2nd face so Loft accumulates 2 faces cleanly
+  sel = applyModelPickSelection(sel, { face: { body: 1, face: cylBottom }, edge: { body: 1, edge: 0 } }, true, 'all');
+  assert.equal(sel.faces.length, 2, '#398: Shift+click on 2nd face must accumulate 2 faces even when a rim edge is near the cursor');
+  assert.equal(sel.edges.length, 0);
+
+  const loftCmd = commands.find(c => c.id === 'loft')!;
+  const avail = loftCmd.available({ doc, bodies: ev.bodies, selection: sel });
+  assert.equal(avail.ok, true, '#398: 2 Shift-picked faces across Box & Cylinder must immediately unlock Loft');
 });

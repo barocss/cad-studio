@@ -22,6 +22,7 @@ const SEG_IDLE =
 
 export interface ExportMenuExchange {
   stl(): void;
+  glb?: () => Promise<void> | void;
   threeMf(): Promise<void> | void;
   sendToSlicer?: { run(): Promise<void> | void; label?: string; disabled?: boolean; title?: string };
   step(): Promise<void> | void;
@@ -55,6 +56,15 @@ export function buildExportMenuItems(exchange: ExportMenuExchange): ExportMenuIt
       disabled: false,
       run: () => exchange.stl(),
     },
+    ...(exchange.glb ? [{
+      id: 'glb',
+      group: 'cad' as const,
+      label: 'Export GLB',
+      description: 'glTF 2.0 3D · .glb',
+      icon: 'view_in_ar',
+      disabled: false,
+      run: () => void exchange.glb!(),
+    }] : []),
     {
       id: '3mf',
       group: 'cad',
