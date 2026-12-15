@@ -47,24 +47,24 @@ export interface NavigationPreferencesDialogProps {
   initialTab?: PreferencesDialogTab;
 }
 
-const ACTION_OPTIONS: { value: NavigationAction; label: string }[] = [
-  { value: 'orbit', label: 'Orbit' },
-  { value: 'pan', label: 'Pan' },
-  { value: 'zoom', label: 'Zoom' },
-  { value: 'nothing', label: 'Nothing' },
-];
+const ACTION_OPTIONS: ReadonlyArray<{ value: NavigationAction; labelKey: StudioI18nKey }> = Object.freeze([
+  { value: 'orbit', labelKey: 'navPrefs.action.orbit' },
+  { value: 'pan', labelKey: 'navPrefs.action.pan' },
+  { value: 'zoom', labelKey: 'navPrefs.action.zoom' },
+  { value: 'nothing', labelKey: 'navPrefs.action.nothing' },
+]);
 
-const ORBIT_AROUND_OPTIONS: { value: OrbitAroundMode; label: string; hint: string }[] = [
-  { value: 'view-center', label: 'View center', hint: 'Camera target' },
-  { value: 'cursor-point', label: 'Cursor point', hint: 'Surface or point under pointer' },
-  { value: 'origin', label: 'Origin', hint: 'World (0, 0, 0)' },
-];
+const ORBIT_AROUND_OPTIONS: ReadonlyArray<{ value: OrbitAroundMode; labelKey: StudioI18nKey; hintKey: StudioI18nKey }> = Object.freeze([
+  { value: 'view-center', labelKey: 'navPrefs.orbitAround.viewCenter', hintKey: 'navPrefs.orbitAround.viewCenterHint' },
+  { value: 'cursor-point', labelKey: 'navPrefs.orbitAround.cursorPoint', hintKey: 'navPrefs.orbitAround.cursorPointHint' },
+  { value: 'origin', labelKey: 'navPrefs.orbitAround.origin', hintKey: 'navPrefs.orbitAround.originHint' },
+]);
 
-const VIEW_LOCK_AXES: { axis: keyof ViewAngleLock; label: string }[] = [
-  { axis: 'yaw', label: 'Yaw' },
-  { axis: 'pitch', label: 'Pitch' },
-  { axis: 'roll', label: 'Roll' },
-];
+const VIEW_LOCK_AXES: ReadonlyArray<{ axis: keyof ViewAngleLock; labelKey: StudioI18nKey }> = Object.freeze([
+  { axis: 'yaw', labelKey: 'navPrefs.axis.yaw' },
+  { axis: 'pitch', labelKey: 'navPrefs.axis.pitch' },
+  { axis: 'roll', labelKey: 'navPrefs.axis.roll' },
+]);
 
 const STANDARD_BUTTON_COMBOS: readonly Pick<ButtonMappingRule, 'button' | 'shift' | 'ctrl' | 'alt'>[] = [
   { button: 'left', alt: true },
@@ -147,11 +147,11 @@ export function NavigationPreferencesPanel({
 
   return (
     <div className="nav-prefs-body">
-      <section className="nav-prefs-section" aria-label="CAD navigation presets">
+      <section className="nav-prefs-section" aria-label={t('navPrefs.presetSection')}>
         <div className="nav-prefs-head">
-          <h4>Mouse &amp; Trackpad Preset</h4>
+          <h4>{t('navPrefs.presetSection')}</h4>
           <span className="muted small">
-            {presetDef.label}{preferences.overrides.length > 0 ? ` (${preferences.overrides.length} custom)` : ''}
+            {presetDef.label}{preferences.overrides.length > 0 ? ` (${t('navPrefs.customCount', { count: preferences.overrides.length })})` : ''}
           </span>
         </div>
         <div className="nav-preset-grid" role="radiogroup" aria-label="Navigation presets">
@@ -174,9 +174,9 @@ export function NavigationPreferencesPanel({
         </div>
       </section>
 
-      <section className="nav-prefs-section nav-prefs-two-col" aria-label="Orbit and pan options">
+      <section className="nav-prefs-section nav-prefs-two-col" aria-label={t('navPrefs.orbitPanSection')}>
         <div className="nav-prefs-panel">
-          <h4>Orbit Style &amp; Pan</h4>
+          <h4>{t('navPrefs.orbitPanSection')}</h4>
           <label className="nav-check-row">
             <input
               type="checkbox"
@@ -184,8 +184,8 @@ export function NavigationPreferencesPanel({
               onChange={e => navigation.setFreeOrbit(e.target.checked)}
             />
             <span>
-              <b>Free Orbit</b>
-              <small className="muted">Trackball rotation through poles without gimbal lock</small>
+              <b>{t('navPrefs.freeOrbit')}</b>
+              <small className="muted">{t('navPrefs.freeOrbitDesc')}</small>
             </span>
           </label>
           <label className="nav-check-row">
@@ -195,20 +195,20 @@ export function NavigationPreferencesPanel({
               onChange={e => navigation.setSpaceToPan(e.target.checked)}
             />
             <span>
-              <b>Space-hold to Pan</b>
-              <small className="muted">Hold Space + Left-drag outside text inputs</small>
+              <b>{t('navPrefs.spaceToPan')}</b>
+              <small className="muted">{t('navPrefs.spaceToPanDesc')}</small>
             </span>
           </label>
           <label className="nav-check-row">
             <input
               type="checkbox"
-              aria-label="Auto look at sketch plane"
+              aria-label={t('navPrefs.autoLookAtSketch')}
               checked={preferences.autoLookAtSketch}
               onChange={e => navigation.setAutoLookAtSketch(e.target.checked)}
             />
             <span>
-              <b>Auto look at sketch plane</b>
-              <small className="muted">Align camera square to opened sketch plane and restore 3D view on exit</small>
+              <b>{t('navPrefs.autoLookAtSketch')}</b>
+              <small className="muted">{t('navPrefs.autoLookAtSketchDesc')}</small>
             </span>
           </label>
           {onReverseWheelZoomChange && (
@@ -219,19 +219,19 @@ export function NavigationPreferencesPanel({
                 onChange={e => onReverseWheelZoomChange(e.target.checked)}
               />
               <span>
-                <b>Reverse wheel zoom</b>
-                <small className="muted">Invert scroll wheel zoom direction</small>
+                <b>{t('navPrefs.reverseWheelZoom')}</b>
+                <small className="muted">{t('navPrefs.reverseWheelZoomDesc')}</small>
               </span>
             </label>
           )}
           {!navigation.persistent && (
-            <p className="muted small">Browser storage blocked; changes apply for this session only.</p>
+            <p className="muted small">{t('navPrefs.sessionOnly')}</p>
           )}
         </div>
 
         <div className="nav-prefs-panel">
-          <h4>Orbit Around</h4>
-          <div className="nav-segmented" role="radiogroup" aria-label="Orbit around">
+          <h4>{t('navPrefs.orbitAround')}</h4>
+          <div className="nav-segmented" role="radiogroup" aria-label={t('navPrefs.orbitAround')}>
             {ORBIT_AROUND_OPTIONS.map(opt => {
               const active = preferences.orbitAround === opt.value;
               return (
@@ -241,17 +241,17 @@ export function NavigationPreferencesPanel({
                   role="radio"
                   aria-checked={active}
                   className={active ? 'chip on' : 'chip'}
-                  title={opt.hint}
+                  title={t(opt.hintKey)}
                   onClick={() => navigation.setOrbitAround(opt.value)}
                 >
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </button>
               );
             })}
           </div>
 
-          <h4 style={{ marginTop: 10 }}>View Angle Lock</h4>
-          <div className="nav-lock-row" role="group" aria-label="View angle lock">
+          <h4 style={{ marginTop: 10 }}>{t('navPrefs.viewAngleLock')}</h4>
+          <div className="nav-lock-row" role="group" aria-label={t('navPrefs.viewAngleLock')}>
             {VIEW_LOCK_AXES.map(item => (
               <label key={item.axis} className="nav-lock-pill">
                 <input
@@ -259,7 +259,7 @@ export function NavigationPreferencesPanel({
                   checked={preferences.viewAngleLock[item.axis]}
                   onChange={e => navigation.setViewAngleLock(item.axis, e.target.checked)}
                 />
-                <span>{item.label}</span>
+                <span>{t(item.labelKey)}</span>
               </label>
             ))}
           </div>
@@ -428,12 +428,12 @@ export function NavigationPreferencesPanel({
         </div>
       </section>
 
-      <section className="nav-prefs-section" aria-label="Custom button overrides">
+      <section className="nav-prefs-section" aria-label={t('navPrefs.mappingsSection')}>
         <div className="nav-prefs-head">
-          <h4>Button Mappings &amp; Custom Overrides</h4>
+          <h4>{t('navPrefs.mappingsSection')}</h4>
           {preferences.overrides.length > 0 && (
             <Button variant="ghost" size="xs" onClick={navigation.resetOverrides}>
-              Reset overrides
+              {t('navPrefs.resetOverrides')}
             </Button>
           )}
         </div>
@@ -447,7 +447,7 @@ export function NavigationPreferencesPanel({
               <div key={key} className={overridden ? 'nav-binding-row overridden' : 'nav-binding-row'}>
                 <span className="mono nav-binding-combo">
                   {comboLabel}
-                  {overridden && <em className="nav-override-tag">Custom</em>}
+                  {overridden && <em className="nav-override-tag">{t('navPrefs.customBadge')}</em>}
                 </span>
                 <NativeSelect
                   className="nav-action-select"
@@ -459,7 +459,7 @@ export function NavigationPreferencesPanel({
                   })}
                 >
                   {ACTION_OPTIONS.map(opt => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                    <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
                   ))}
                 </NativeSelect>
                 <Button
@@ -467,24 +467,24 @@ export function NavigationPreferencesPanel({
                   variant="outline" size="xs"
                   disabled={!overridden}
                   onClick={() => navigation.clearButtonOverride(rule)}
-                  title="Revert to preset action"
+                  title={t('navPrefs.revertTip')}
                 >
-                  Reset
+                  {t('navPrefs.reset')}
                 </Button>
               </div>
             );
           })}
         </div>
 
-        <div className="nav-override-builder" aria-label="Add custom button override">
+        <div className="nav-override-builder" aria-label={t('navPrefs.applyOverride')}>
           <NativeSelect
             aria-label="Override mouse button"
             value={draftButton}
             onChange={e => setDraftButton(e.target.value as MouseButtonName)}
           >
-            <option value="left">Left</option>
-            <option value="middle">Middle</option>
-            <option value="right">Right</option>
+            <option value="left">{t('navPrefs.button.left')}</option>
+            <option value="middle">{t('navPrefs.button.middle')}</option>
+            <option value="right">{t('navPrefs.button.right')}</option>
           </NativeSelect>
           <label className="nav-mod-check">
             <input type="checkbox" checked={draftShift} onChange={e => setDraftShift(e.target.checked)} />
@@ -504,7 +504,7 @@ export function NavigationPreferencesPanel({
             onChange={e => setDraftAction(e.target.value as NavigationAction)}
           >
             {ACTION_OPTIONS.map(opt => (
-              <option key={opt.value} value={opt.value}>{opt.label}</option>
+              <option key={opt.value} value={opt.value}>{t(opt.labelKey)}</option>
             ))}
           </NativeSelect>
           <Button
@@ -518,7 +518,7 @@ export function NavigationPreferencesPanel({
               action: draftAction,
             })}
           >
-            Apply override
+            {t('navPrefs.applyOverride')}
           </Button>
         </div>
       </section>
@@ -537,6 +537,7 @@ export function NavigationPreferencesDialog({
   keymap,
   initialTab = 'navigation',
 }: NavigationPreferencesDialogProps) {
+  const t = useStudioT();
   const [activeTab, setActiveTab] = useState<PreferencesDialogTab>(initialTab);
   useEffect(() => {
     if (!open) return;
@@ -552,12 +553,12 @@ export function NavigationPreferencesDialog({
     <Dialog open={open} onOpenChange={next => { if (!next) onClose(); }}>
       <DialogContent
         className="card help nav-prefs-dialog"
-        aria-label="Navigation Preferences"
+        aria-label={t('navPrefs.title')}
         overlayClassName="help-scrim bg-black/35"
       >
         <div className="card-title">
           <DialogTitle className="text-[16px] font-semibold tracking-tight text-foreground">
-            {showKeymap ? 'Keymap & Keyboard Shortcuts' : showGestures ? 'Mouse Gestures & Shortcuts' : 'Navigation Preferences'}
+            {showKeymap ? t('navPrefs.titleKeymap') : showGestures ? t('navPrefs.titleGestures') : t('navPrefs.title')}
           </DialogTitle>
           <DialogDescription className="sr-only">
             Configure CAD mouse presets, keymap presets, custom keybindings, mouse gesture ring sectors, repeat command shortcut, Space pan, Free Orbit, pivot mode, and angle locks.
@@ -566,14 +567,14 @@ export function NavigationPreferencesDialog({
             variant="ghost"
             size="xs"
             onClick={onClose}
-            aria-label="Close navigation preferences"
-            title="Close preferences"
+            aria-label={t('navPrefs.closeAria')}
+            title={t('navPrefs.closeTip')}
           >
             <Icon name="close" small />
           </Button>
         </div>
         {(mouseGestures || keymap) && (
-          <div className="nav-segmented prefs-dialog-tabs" role="tablist" aria-label="Preferences sections">
+          <div className="nav-segmented prefs-dialog-tabs" role="tablist" aria-label={t('navPrefs.tabsAria')}>
             <Button
               type="button"
               variant={activeTab === 'navigation' ? 'secondary' : 'ghost'}
@@ -583,7 +584,7 @@ export function NavigationPreferencesDialog({
               className={activeTab === 'navigation' ? 'chip on h-[30px] border border-primary/50 bg-primary/15 px-3 text-[13px] font-semibold text-foreground' : 'chip h-[30px] px-3 text-[13px] font-medium text-[var(--text-2)]'}
               onClick={() => setActiveTab('navigation')}
             >
-              Navigation
+              {t('navPrefs.tabNavigation')}
             </Button>
             {mouseGestures && (
               <Button
@@ -595,7 +596,7 @@ export function NavigationPreferencesDialog({
                 className={activeTab === 'gestures' ? 'chip on h-[30px] border border-primary/50 bg-primary/15 px-3 text-[13px] font-semibold text-foreground' : 'chip h-[30px] px-3 text-[13px] font-medium text-[var(--text-2)]'}
                 onClick={() => setActiveTab('gestures')}
               >
-                Mouse Gestures
+                {t('navPrefs.tabGestures')}
               </Button>
             )}
             {keymap && (
@@ -608,7 +609,7 @@ export function NavigationPreferencesDialog({
                 className={activeTab === 'keymap' ? 'chip on h-[30px] border border-primary/50 bg-primary/15 px-3 text-[13px] font-semibold text-foreground' : 'chip h-[30px] px-3 text-[13px] font-medium text-[var(--text-2)]'}
                 onClick={() => setActiveTab('keymap')}
               >
-                Keymap &amp; Shortcuts
+                {t('navPrefs.tabKeymap')}
               </Button>
             )}
           </div>

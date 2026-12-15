@@ -25,6 +25,9 @@ import { InstanceInspector } from '../src/ui/InstanceInspector';
 import { InstancePanel } from '../src/ui/InstancePanel';
 import { ModelTools } from '../src/ui/ModelTools';
 import { NodeEditor } from '../src/ui/NodeEditor';
+import { StudioNoticeStack } from '../src/ui/StudioNoticeStack';
+import { NavigationPreferencesPanel } from '../src/ui/NavigationPreferencesDialog';
+import { DEFAULT_NAVIGATION_PREFERENCES } from '../src/viewport/navigationPreferences';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { StepExportPanel } from '../src/files/StepExportPanel';
@@ -1308,4 +1311,76 @@ test('i18n guard [16]: KO v0.5.24 Step B + #1329 live-QA polish (NodeEditor head
   ]) {
     assert.ok(cmdI18nSrc.includes(id), `commandI18n.ts must localize construction command "${id}"`);
   }
+});
+
+test('i18n guard [17]: KO recovery banner, inspection views reason & NavigationPreferencesDialog headers (#1354)', () => {
+  withMockLocale('ko', () => {
+    // 1. StudioNoticeStack recovery banner in KO
+    const recoveryHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(
+          StudioNoticeStack,
+          {
+            recovery: { savedAt: Date.UTC(2026, 11, 15, 9, 0, 0), fileName: 'Bracket-01.bcad' },
+            notice: null,
+            restoreRecovery: () => {},
+            discardRecovery: () => {},
+          },
+          null,
+        ),
+      ),
+    );
+    assert.ok(recoveryHtml.includes('aria-label="저장되지 않은 작업 복구"'), `KO recovery aria missing: ${recoveryHtml}`);
+    assert.ok(recoveryHtml.includes('>복원</button>'), `KO Restore button missing: ${recoveryHtml}`);
+    assert.ok(recoveryHtml.includes('>삭제</button>'), `KO Discard button missing: ${recoveryHtml}`);
+    assert.equal(recoveryHtml.includes('Recover unsaved work'), false);
+    assert.equal(recoveryHtml.includes('>Restore</button>'), false);
+    assert.equal(recoveryHtml.includes('>Discard</button>'), false);
+
+    // 2. NavigationPreferencesPanel headers in KO
+    const navHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NavigationPreferencesPanel, {
+          navigation: {
+            preferences: DEFAULT_NAVIGATION_PREFERENCES,
+            persistent: true,
+            setPreferences: () => {},
+            setPreset: () => {},
+            setFreeOrbit: () => {},
+            setOrbitAround: () => {},
+            setViewAngleLock: () => {},
+            setSpaceToPan: () => {},
+            setAutoLookAtSketch: () => {},
+            setButtonOverride: () => {},
+            clearButtonOverride: () => {},
+            resetOverrides: () => {},
+          },
+          reverseWheelZoom: false,
+          onReverseWheelZoomChange: () => {},
+        }),
+      ),
+    );
+    assert.ok(navHtml.includes('마우스 및 트랙패드 프리셋'), `KO preset header missing: ${navHtml}`);
+    assert.ok(navHtml.includes('회전 스타일 및 화면 이동'), `KO orbit/pan header missing: ${navHtml}`);
+    assert.ok(navHtml.includes('버튼 매핑 및 사용자 지정 재정의'), `KO mappings header missing: ${navHtml}`);
+    assert.ok(navHtml.includes('회전 중심'), `KO orbit around header missing: ${navHtml}`);
+    assert.ok(navHtml.includes('시점 각도 잠금'), `KO view angle lock header missing: ${navHtml}`);
+    assert.equal(navHtml.includes('Mouse &amp; Trackpad Preset'), false);
+    assert.equal(navHtml.includes('Orbit Style &amp; Pan'), false);
+    assert.equal(navHtml.includes('Button Mappings &amp; Custom Overrides'), false);
+  });
+
+  // 3. Static source guards
+  const inspSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/useStudioInspectionViews.ts'), 'utf8');
+  const noticeSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/StudioNoticeStack.tsx'), 'utf8');
+  const navSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NavigationPreferencesDialog.tsx'), 'utf8');
+  assert.equal(inspSrc.includes('Inspection views require ordinary base solids in idle Model view.'), false);
+  assert.equal(noticeSrc.includes('Recover unsaved work'), false);
+  assert.equal(navSrc.includes('Mouse &amp; Trackpad Preset'), false);
+  assert.equal(navSrc.includes('Orbit Style &amp; Pan'), false);
+  assert.equal(navSrc.includes('Button Mappings &amp; Custom Overrides'), false);
 });

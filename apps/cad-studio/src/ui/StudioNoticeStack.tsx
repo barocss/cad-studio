@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadClearancePresets';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 interface StudioNoticeStackProps {
   recovery: Pick<Recovery, 'savedAt' | 'fileName'> | null;
   notice: StudioNotice | null;
@@ -32,20 +33,21 @@ function coerceNoticeText(value: unknown): string {
 }
 
 export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRecovery, dismissNotice, onConvertMeshToCad, children }: StudioNoticeStackProps) {
+  const t = useStudioT();
   const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
   const waveADiag = parseWaveADiagnosticSummary(notice);
   const safeTitle = notice ? coerceNoticeText(notice.title) : '';
   const safeHint = notice ? coerceNoticeText(notice.hint) : '';
   const safeDetail = notice ? coerceNoticeText(notice.detail) : '';
   return <div className="toast-stack">
-    {recovery && <div className="toast card recovery" role="dialog" aria-label="Recover unsaved work">
+    {recovery && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')}>
       <Icon name="history" className="accent" />
       <div>
-        <div className="toast-title">Unsaved work from {new Date(recovery.savedAt).toLocaleString()}</div>
-        <div className="toast-hint">“{recovery.fileName}” was not saved. Restore it, or discard the copy.</div>
+        <div className="toast-title">{t('recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}</div>
+        <div className="toast-hint">{t('recovery.hint', { fileName: recovery.fileName })}</div>
         <div className="row-actions">
-          <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>Restore</Button>
-          <Button variant="outline" size="sm" onClick={discardRecovery}>Discard</Button>
+          <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>{t('recovery.restore')}</Button>
+          <Button variant="outline" size="sm" onClick={discardRecovery}>{t('recovery.discard')}</Button>
         </div>
       </div>
     </div>}
@@ -73,7 +75,7 @@ export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRe
           <Collapsible>
             <CollapsibleTrigger asChild>
               <Button type="button" variant="ghost" size="xs" className="mt-1 h-5 px-1 text-[10.5px] text-muted-foreground">
-                Details
+                {t('notice.details')}
               </Button>
             </CollapsibleTrigger>
             <CollapsibleContent>
