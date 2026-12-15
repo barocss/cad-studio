@@ -1178,6 +1178,13 @@ function StudioShell() {
   });
 
   const [dockTab, setDockTab] = useState<'inspect' | 'display' | 'labs'>('inspect');
+  // Auto-open and switch right dock to Properties whenever a history feature editor is opened (#448).
+  useEffect(() => {
+    if (editNode === null) return;
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [editNode, dockDocked, layout]);
   const [agentMcpSetupOpen, setAgentMcpSetupOpen] = useState(false);
   const openAgentMcpSetup = useCallback(() => setAgentMcpSetupOpen(true), []);
   const [deepLinkPluginId, setDeepLinkPluginId] = useState<string | null>(() =>

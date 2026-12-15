@@ -144,7 +144,7 @@ try {
       return window.__studioPickEdge?.(`n${ext}.side0|n${ext}.top`) ?? false;
     });
     assert.ok(picked, 'edge picked through the viewport pick path');
-    await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Shift+F'); await hudReady();
+    await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('Alt+F'); await hudReady();
     await field('Radius').fill('3'); await hudReady(); await page.waitForTimeout(300);
     await page.keyboard.press('Enter'); await idle();
     await page.waitForFunction(() => window.__studioDoc.nodes.at(-1)?.kind === 'fillet', null, { timeout: 20000 });

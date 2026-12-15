@@ -1,4 +1,5 @@
 import { featureLabel, fmt, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export interface HistoryChipSummary {
   /** Short feature title (e.g. "Extrude 26 mm" or "Hole"). */
@@ -71,6 +72,7 @@ export function buildHistoryChipSummary(
   doc: StudioDoc,
   nodeIndex: number,
   markerAt: number,
+  locale: StudioLocale = loadStudioLocale(),
 ): HistoryChipSummary {
   const node = doc.nodes[nodeIndex];
   const label = featureLabel(node, nodeIndex, doc.nodes);
@@ -88,8 +90,8 @@ export function buildHistoryChipSummary(
 
   const isSketch = node.kind === 'sketch' || node.kind === 'driven-sketch';
   const actionHint = isSketch
-    ? 'Click to pick/edit · Double-click to roll back here'
-    : 'Click to edit · Double-click to roll back here · Right-click for options';
+    ? studioT(locale, 'history.chip.hintSketch')
+    : studioT(locale, 'history.chip.hintFeature');
 
   const descParts = [stepTag, dims, status, actionHint].filter(Boolean);
   const desc = descParts.join(' · ');

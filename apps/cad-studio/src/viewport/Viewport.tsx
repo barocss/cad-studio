@@ -37,6 +37,7 @@ import { pmiDrawings, pmiFacingKey, pmiLabels } from './pmiGeometry';
 import { pmiSvgAnchorVisible, pmiSvgCameraKey, pmiSvgTextBounds, type PmiSvgCommit } from './pmiSvgBounds';
 import { printSceneBounds } from './printProjection';
 import { mergeBounds } from '../skeleton/skeletonBounds';
+import { boundsOfProfilesAndPlanes } from './viewportSceneShared';
 import { usePrintViewport } from './usePrintViewport';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { composeArcSweepExterior } from '@barocss/cad-model/engine/arcSweepExteriorDetail';
@@ -1533,7 +1534,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     }
     const bodyBounds = renderer.current?.bounds(!props.sketch && !props.render && !sourceProps.camActive) ?? null;
     const skelBounds = !props.sketch ? (p.skeletonBounds ?? null) : null;
-    return mergeBounds(bodyBounds, skelBounds);
+    const sketchPlaneBounds = !props.sketch
+      ? boundsOfProfilesAndPlanes(p.profiles, bodyBounds ? undefined : p.constructionPlanes)
+      : null;
+    return mergeBounds(mergeBounds(bodyBounds, skelBounds), sketchPlaneBounds);
   };
 
   useImperativeHandle(ref, () => ({
@@ -2268,13 +2272,18 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         );
       }
     }
-    // Finished sketches waiting for a feature: their outlines, the picked ones filled.
+    // Finished sketches waiting for a feature: their outlines, the picked closed ones filled (#445).
     if (!sk && props.profiles?.length) for (const p of props.profiles) {
       const rings = p.rings.map(r => r.map(v => cam.project(v, w, h)));
-      const fills = p.pickedRegions ? p.pickedRegions.flatMap(index => rings[index] ? [rings[index]] : []) : rings;
+      const isRingClosed = (index: number) => p.ringClosed?.[index] !== false;
+      const fills = p.pickedRegions
+        ? p.pickedRegions.flatMap(index => rings[index] && isRingClosed(index) ? [rings[index]] : [])
+        : rings.filter((_, index) => isRingClosed(index));
       items.push(<g key={'pf' + p.id} className={'profile' + (p.picked ? ' picked' : '')} data-profile={p.id} data-picked-regions={p.pickedRegions?.join(',')}>
-        {p.picked && <path d={fills.map(r => 'M' + r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')} fillRule="evenodd" className="profile-fill" />}
-        {rings.map((r, k) => <polygon key={k} points={r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')} className="profile-line" />)}</g>);
+        {p.picked && fills.length > 0 && <path d={fills.map(r => 'M' + r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join('L') + 'Z').join('')} fillRule="evenodd" className="profile-fill" />}
+        {rings.map((r, k) => isRingClosed(k)
+          ? <polygon key={k} points={r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')} className="profile-line" />
+          : <polyline key={k} points={r.map(q => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ')} fill="none" className="profile-line profile-line-open" data-open-path="true" />)}</g>);
     }
     // Selected feature / sketch driving dimensions projected in 3D model view (#1329).
     if (!sk && props.modelDims?.length) for (const d of props.modelDims) {

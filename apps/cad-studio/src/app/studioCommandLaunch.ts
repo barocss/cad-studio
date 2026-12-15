@@ -147,11 +147,19 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
           : prereq.action === 'sketch'
             ? `${prereq.reason} ${studioT(locale, 'prereq.hint.sketch')}`
             : prereq.reason;
-    if (prereq.action === 'pick' && view.onSelectPickFilter) {
-      if (/\bedge\b/i.test(prereq.pill) || /\bedge\b/i.test(avail.reason)) {
-        view.onSelectPickFilter('edge');
-      } else if (/\bface\b/i.test(prereq.pill) || /\bface\b/i.test(avail.reason)) {
-        view.onSelectPickFilter('face');
+    if (view.onSelectPickFilter) {
+      const needsSketchProfile = prereq.kind === 'sketch'
+        || prereq.kind === 'sketch-or-face'
+        || /\bsketch(?:es)?\b|\bprofile(?:s)?\b|스케치|프로파일/i.test(avail.reason);
+      if (needsSketchProfile) {
+        // Ensure sketch profiles are always pickable (e.g. Shift+click for Surface loft, #447).
+        view.onSelectPickFilter('all');
+      } else if (prereq.action === 'pick') {
+        if (/\bedge\b/i.test(prereq.pill) || /\bedge\b/i.test(avail.reason)) {
+          view.onSelectPickFilter('edge');
+        } else if (/\bface\b/i.test(prereq.pill) || /\bface\b/i.test(avail.reason)) {
+          view.onSelectPickFilter('face');
+        }
       }
     }
     view.notice({

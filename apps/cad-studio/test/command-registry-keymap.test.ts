@@ -146,9 +146,10 @@ describe('Layer 2 — KeymapResolver, CAD Presets, Custom Rebinding & Conflict D
   it('switches behavior cleanly across BaroCSS, Fusion 360, SolidWorks, and Blender presets', () => {
     assert.equal(KEYMAP_PRESETS.length, 4);
 
-    // BaroCSS Default
+    // BaroCSS Default (#442: both lowercase f and Shift+F / uppercase F execute Fit; Fillet uses Alt+F)
     assert.equal(resolveKeyEventToCommand(makeKeyEvent('f'), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'view.fit');
-    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f', { shiftKey: true }), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'feature.fillet');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('F', { shiftKey: true }), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'view.fit');
+    assert.equal(resolveKeyEventToCommand(makeKeyEvent('f', { altKey: true }), makeCtx({ mode: 'modeling' }), DEFAULT_KEYMAP_PREFERENCES), 'feature.fillet');
 
     // Fusion 360: F -> Fillet, F6 -> Fit, M -> Move, S -> Palette in Modeling, S -> Select in Sketch!
     const fusion: KeymapPreferences = { preset: 'fusion360', overrides: {} };

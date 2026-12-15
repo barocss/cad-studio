@@ -1,13 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { commands } from '@barocss/cad-model/app';
 import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { starterCommandForPrereq } from '../src/app/starterCatalogs';
 import { humanizeHudStepText } from '../src/app/humanizeEntityIds';
 import { formatBcadSaveToast, formatProjectSaveToast } from '../src/files/exportToastFormat';
-import { evaluateDoc } from '@barocss/cad-model/engine';
 import { xyPlane, type SketchShape } from '@barocss/cad-model/sketch';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import { sameMeshes } from '../src/app/bodyResults';
+import { freeSketchProfile } from '../src/app/freeSketchProfile';
+import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
 import { buildPathPreservingSweepDocument } from '../src/sketch/openPathSweepBridge';
 import {
   classifyOffsetDirectionForPoint,
@@ -16,6 +24,9 @@ import {
   pickSketchShapeOrSegmentAtPoint,
   resolveMirrorLineForCanvasClick,
 } from '../src/sketch/sketch2dTransform';
+import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
+import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
+import { boundsOfProfilesAndPlanes } from '../src/viewport/viewportSceneShared';
 
 test('Pipe (#410): buildPathPreservingSweepDocument saves open path sketch in pathDoc for Undo and linked sweep in nextDoc for Redo', () => {
   const openPolyline: SketchShape = {
@@ -177,4 +188,221 @@ test('P2 Batch 1 (#451, #452, #431): stage-bounded plane picker, 1024px topbar m
   assert.match(overlaysSrc, /Keep bottom DocumentTabStrip active tab synchronized/);
   const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
   assert.match(sessionSrc, /sketch\.sweepBridge\.liftedTitle/);
+});
+
+test('Shortcut F / Shift+F executes Fit-to-View without Fillet collision (#442)', () => {
+  const ctx = {
+    mode: 'modeling' as const,
+    hasSelection: false,
+    typing: false,
+    activeCommand: false,
+    measurementActive: false,
+    paletteOpen: false,
+    dialogBlocked: false,
+  };
+  const makeEvt = (key: string, mods: { shiftKey?: boolean; altKey?: boolean } = {}) => ({
+    key,
+    code: 'KeyF',
+    shiftKey: Boolean(mods.shiftKey),
+    ctrlKey: false,
+    altKey: Boolean(mods.altKey),
+    metaKey: false,
+  });
+  assert.equal(resolveKeyEventToCommand(makeEvt('f'), ctx, DEFAULT_KEYMAP_PREFERENCES), 'view.fit');
+  assert.equal(resolveKeyEventToCommand(makeEvt('F', { shiftKey: true }), ctx, DEFAULT_KEYMAP_PREFERENCES), 'view.fit');
+  assert.equal(resolveKeyEventToCommand(makeEvt('f', { altKey: true }), ctx, DEFAULT_KEYMAP_PREFERENCES), 'feature.fillet');
+});
+
+test('Status bar topology & sketch counts stay synced with committed bodies (#444)', () => {
+  const sheetBody = { key: 'b1', mesh: { positions: new Float32Array(0), indices: new Uint32Array(0) }, topology: { kind: 'sheet', openShells: 1 } } as unknown as BodyResult;
+  const solidBody = { key: 'b1', mesh: sheetBody.mesh, topology: { kind: 'solid', openShells: 0 } } as unknown as BodyResult;
+  assert.equal(sameMeshes([sheetBody], [solidBody]), false, '#444: topology transition sheet -> solid must invalidate drawnBodies');
+
+  let twoSketchDoc = emptyDoc();
+  twoSketchDoc = withNode(twoSketchDoc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 10 });
+  twoSketchDoc = withNode(twoSketchDoc, { kind: 'sketch', profile: 'circle', center: [30, 0], radius: 10 });
+
+  // While previewing an uncommitted 8-surface unstitch over a committed 1-solid body, status bar reports committed 1 solid.
+  const previewSheets = Array.from({ length: 8 }, (_, idx) => ({ ...sheetBody, key: `p${idx}` }));
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  const mem = new Map<string, string>([[STUDIO_LOCALE_STORAGE_KEY, 'ko']]);
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => { mem.set(k, v); },
+      removeItem: (k: string) => { mem.delete(k); },
+    },
+  };
+  let htmlCommitted = '';
+  let htmlSketches = '';
+  try {
+    htmlCommitted = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ViewportStatusBar, {
+          ortho: false,
+          busy: false,
+          slow: false,
+          modelUnavailable: false,
+          fresh: true,
+          doc: emptyDoc(),
+          bodies: [solidBody],
+          shownBodies: previewSheets,
+          previewing: true,
+          selection: { faces: [], edges: [], bodies: [] },
+          lastMs: 4,
+          hasInstances: false,
+          viewportInstances: [],
+          instanceEntries: new Map(),
+          placedBusy: false,
+          quickMeasurementEnabled: false,
+          cursorSink: { current: null },
+        }),
+      ),
+    );
+    htmlSketches = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ViewportStatusBar, {
+          ortho: false,
+          busy: false,
+          slow: false,
+          modelUnavailable: false,
+          fresh: true,
+          doc: twoSketchDoc,
+          bodies: [],
+          shownBodies: [],
+          freeSketchCount: 2,
+          selection: { faces: [], edges: [], bodies: [], sketches: [0] },
+          lastMs: 2,
+          hasInstances: false,
+          viewportInstances: [],
+          instanceEntries: new Map(),
+          placedBusy: false,
+          quickMeasurementEnabled: false,
+          cursorSink: { current: null },
+        }),
+      ),
+    );
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+  assert.match(htmlCommitted, /솔리드 1개/);
+  assert.doesNotMatch(htmlCommitted, /열린 곡면 8개/);
+  assert.match(htmlSketches, /스케치 2개/);
+});
+
+test('Open sketch paths mark ringClosed=[false] and never render filled polygons (#445)', () => {
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 0], [20, 0], [20, 20]] });
+  doc = withNode(doc, { kind: 'sketch', profile: 'polygon', closed: true, points: [[0, 0], [20, 0], [20, 20]] });
+  const openProf = freeSketchProfile(doc, 0);
+  const closedProf = freeSketchProfile(doc, 1);
+  assert.equal(openProf.rings.length, 1);
+  assert.deepEqual(openProf.ringClosed, [false]);
+  assert.equal(closedProf.rings.length, 1);
+  assert.deepEqual(closedProf.ringClosed, [true]);
+
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  assert.match(viewportSrc, /data-open-path="true"/, '#445: open sketch rings must render as <polyline data-open-path="true">');
+  assert.match(viewportSrc, /isRingClosed\(index\)/, '#445: fills must filter to closed rings only');
+});
+
+test('boundsOfProfilesAndPlanes frames sketch-only and offset-plane documents cleanly (#446)', () => {
+  const b = boundsOfProfilesAndPlanes(
+    [{ rings: [[[0, 0, 0], [40, 0, 0], [40, 30, 0]]] }],
+    [{ origin: [0, 0, 20], xAxis: [1, 0, 0], yAxis: [0, 1, 0], halfSize: 18 }],
+  );
+  assert.ok(b);
+  assert.equal(b.min[0], -18);
+  assert.equal(b.max[0], 40);
+  assert.equal(b.min[1], -18);
+  assert.equal(b.max[1], 30);
+  assert.equal(b.min[2], 0);
+  assert.equal(b.max[2], 20);
+
+  // Planar 2D sketch on Z=0 gets non-degenerate Z padding so camera.fit never collapses.
+  const flat = boundsOfProfilesAndPlanes([{ rings: [[[0, 0, 0], [20, 10, 0]]] }], undefined);
+  assert.ok(flat);
+  assert.ok(flat.max[2] - flat.min[2] >= 2);
+});
+
+test('Surface loft prereq auto-switches pickFilter to all & History chip opens visible editor (#447, #448)', () => {
+  const launchSrc = readFileSync(resolve(import.meta.dirname, '../src/app/studioCommandLaunch.ts'), 'utf8');
+  assert.match(launchSrc, /needsSketchProfile[\s\S]*view\.onSelectPickFilter\('all'\)/, '#447: sketch-requiring prereq must reset pickFilter to all');
+
+  const appSrc = readFileSync(resolve(import.meta.dirname, '../src/App.tsx'), 'utf8');
+  assert.match(appSrc, /if \(editNode === null\) return;\s*setDockTab\('inspect'\);/, '#448: opening editNode must focus inspect dock tab');
+
+  const colSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  const editorPos = colSrc.indexOf('data-history-feature-editor={editNode}');
+  const inspectorPos = colSrc.indexOf('<SelectionInspector');
+  assert.ok(editorPos > 0 && inspectorPos > 0 && editorPos < inspectorPos, '#448: HistoryFeatureEditor must render above SelectionInspector');
+
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [60, 30] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 12 });
+  const koSummary = buildHistoryChipSummary(doc, 1, 2, 'ko');
+  assert.match(koSummary.tooltip, /클릭하여 피처 편집/);
+});
+
+test('barocss/cad v0.5.26 SDK rollout: holed-solid Unstitch->Sew preserves hole (#4158) & disjoint Union refuses (#4163)', () => {
+  // #4158/#4159: plate with through-hole -> unstitch -> sew restores solid with hole volume preserved
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [-20, -20], max: [20, 20] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 10 });
+  doc = withNode(doc, { kind: 'sketch', profile: 'circle', center: [0, 0], radius: 5 });
+  doc = withNode(doc, { kind: 'extrude', sketch: 2, height: 10 });
+  doc = withNode(doc, { kind: 'difference', parent: { node: 1, side: 'solid' }, tool: { node: 3, side: 'solid' } });
+  const evHole = evaluateDoc(doc, 1);
+  assert.equal(evHole.ok, true);
+  if (!evHole.ok) return;
+  const volBefore = evHole.bodies[0].volume ?? 0;
+  assert.ok(volBefore > 14000 && volBefore < 16000, `Expected holed plate volume ~15214, got ${volBefore}`);
+
+  doc = withNode(doc, { kind: 'unstitch-surface', parent: { node: 4, side: 'solid' } });
+  const evUnstitch = evaluateDoc(doc, 2);
+  assert.equal(evUnstitch.ok, true);
+  if (!evUnstitch.ok) return;
+  assert.equal(evUnstitch.bodies.length, 8, '40x40x10 plate with through-hole unstitches into 8 sheet faces');
+
+  doc = withNode(doc, {
+    kind: 'sew',
+    targets: evUnstitch.bodies.map(b => b.ref!),
+  });
+  const evSew = evaluateDoc(doc, 3);
+  assert.equal(evSew.ok, true, '#4158/#4159: Sew of 8 unstitched holed-plate sheets must succeed in v0.5.26');
+  if (!evSew.ok) return;
+  assert.equal(evSew.bodies.length, 1);
+  assert.equal(evSew.bodies[0].topology?.kind, 'solid');
+  assert.ok(Math.abs((evSew.bodies[0].volume ?? 0) - volBefore) < 5, 'Sewn holed solid must preserve exact volume (hole preserved)');
+
+  // #4163: disjoint solid union is refused cleanly at command build in v0.5.26
+  let disjoint = emptyDoc();
+  disjoint = withNode(disjoint, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [10, 10] });
+  disjoint = withNode(disjoint, { kind: 'extrude', sketch: 0, height: 10 });
+  disjoint = withNode(disjoint, { kind: 'sketch', profile: 'rectangle', min: [50, 0], max: [60, 10] });
+  disjoint = withNode(disjoint, { kind: 'extrude', sketch: 2, height: 10 });
+  const evBodies = evaluateDoc(disjoint, 4);
+  assert.equal(evBodies.ok, true);
+  if (!evBodies.ok) return;
+  const unionCmd = commands.find(c => c.id === 'union')!;
+  const unionCtx = {
+    doc: disjoint,
+    bodies: evBodies.bodies,
+    selection: { faces: [], edges: [], bodies: [0, 1] },
+  };
+  const unionAvail = unionCmd.available(unionCtx);
+  let refused = !unionAvail.ok;
+  if (!refused && unionCmd.build) {
+    try {
+      unionCmd.build(unionCtx, unionCmd.defaults?.(unionCtx) ?? {});
+    } catch {
+      refused = true;
+    }
+  }
+  assert.equal(refused, true, '#4163: disjoint solid union must refuse cleanly in v0.5.26');
 });

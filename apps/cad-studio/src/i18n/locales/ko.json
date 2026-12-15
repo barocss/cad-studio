@@ -3191,5 +3191,7 @@
   "save.toastHint": "{size} · {solids} · BaroCSS CAD (.bcad)",
   "save.projectToastTitle": "{fileName} 저장됨",
   "save.projectToastHint": "로컬 프로젝트 작업 공간에 저장되었습니다.",
-  "sketch.emptyProfileTip": "돌출하려면 먼저 닫힌 스케치 프로파일(예: 사각형 R, 원 C)을 그리세요."
+  "sketch.emptyProfileTip": "돌출하려면 먼저 닫힌 스케치 프로파일(예: 사각형 R, 원 C)을 그리세요.",
+  "history.chip.hintSketch": "클릭하여 선택/편집 · 더블클릭으로 이 단계로 롤백",
+  "history.chip.hintFeature": "클릭하여 피처 편집 · 더블클릭으로 이 단계로 롤백 · 우클릭으로 옵션"
 }

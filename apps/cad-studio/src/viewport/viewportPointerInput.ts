@@ -229,7 +229,7 @@ export interface ViewportPointerProps {
   scalarMaps?: readonly ScalarMap[] | null;
   onHoverScalar?(value: number | null): void;
   /** Finished sketches and their selected material regions in world coordinates. */
-  profiles?: { id: number; rings: Vec3[][]; picked: boolean; outerCount: number; canPickRegion: boolean; retained: boolean; pickedRegions?: number[] }[];
+  profiles?: { id: number; rings: Vec3[][]; ringClosed?: readonly boolean[]; picked: boolean; outerCount: number; canPickRegion: boolean; retained: boolean; pickedRegions?: number[] }[];
   onPickProfile?(id: number | null, additive: boolean, region?: number): void;
   /**
    * A SubD cage being edited (R8.2, D81): drawn over the body (edges, vertices, the selection, what its validation
@@ -1358,14 +1358,22 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const regions: number[] = [];
       for (const [index, ring] of profile.rings.entries()) {
         const projected = ring.map(vertex => camera.current.project(vertex, w, h));
-        // Use the same even-odd rule as the sketch overlay, including holes.
-        if (insideRing(point, projected)) {
+        const closed = profile.ringClosed?.[index] !== false;
+        // Open paths have no interior fill and do not connect their last vertex back to the first (#445).
+        if (closed && insideRing(point, projected)) {
           inside = !inside;
           if (index < profile.outerCount) regions.push(index);
         }
-        for (let i = 0, j = projected.length - 1; i < projected.length; j = i++) {
-          const distance = segmentDistance(point, projected[i], projected[j]);
-          if (distance < nearest) { nearest = distance; edge = { id: profile.id, retained: profile.retained }; }
+        if (closed) {
+          for (let i = 0, j = projected.length - 1; i < projected.length; j = i++) {
+            const distance = segmentDistance(point, projected[i], projected[j]);
+            if (distance < nearest) { nearest = distance; edge = { id: profile.id, retained: profile.retained }; }
+          }
+        } else {
+          for (let i = 0; i < projected.length - 1; i++) {
+            const distance = segmentDistance(point, projected[i], projected[i + 1]);
+            if (distance < nearest) { nearest = distance; edge = { id: profile.id, retained: profile.retained }; }
+          }
         }
       }
       if (inside && fill === null) {
@@ -2676,7 +2684,8 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     // Finished sketch outlines and filled areas come before the bodies behind them.
     const filter = propsRef.current.sectionVertexPicking ? 'all' : propsRef.current.pickFilter ?? 'all';
-    const prof = filter === 'all' && !propsRef.current.sectionVertexPicking ? profileAt(x, y, w, h) : null;
+    const allowSketchProfiles = filter === 'all' || (filter === 'face' && propsRef.current.bodies.length === 0);
+    const prof = allowSketchProfiles && !propsRef.current.sectionVertexPicking ? profileAt(x, y, w, h) : null;
     if (prof && !prof.retained) { propsRef.current.onPickProfile?.(prof.id, e.shiftKey, prof.region); return; }
     const poles = propsRef.current.poles;
     if (poles?.length) {

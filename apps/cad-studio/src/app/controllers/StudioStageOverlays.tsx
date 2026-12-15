@@ -997,6 +997,8 @@ export function StudioStageOverlays({
         doc={doc}
         bodies={bodies}
         shownBodies={shownBodies}
+        previewing={Boolean(previewBodies)}
+        freeSketchCount={freeSketches.length}
         selection={selection}
         lastMs={lastMs}
         hasInstances={(doc.instances?.length ?? 0) > 0}
