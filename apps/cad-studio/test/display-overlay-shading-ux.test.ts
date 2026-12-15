@@ -187,3 +187,26 @@ test('styles.css provides unmistakable :disabled styling for shading & matcap ti
   assert.match(viewSrc, /onClearAnalysisOverlay\?\.\(\)/);
   assert.equal(/\b(figma|solidworks|fusion360|shapr|plasticity)\b/i.test(viewSrc), false);
 });
+
+test('ViewDisplayControls (#413): CPU backend enables shaded/x-ray/wireframe/HLR tiles while disabling WebGPU-only Technical & MatCap controls', () => {
+  const props = makeDisplayProps({});
+  props.view.viewBackend = 'cpu';
+  const html = renderToStaticMarkup(createElement(ViewDisplayControls, props));
+
+  // MatCap tiles (4) and Technical tile (1) must be disabled & marked data-display-mode-unsupported="cpu"
+  const matcapTiles = [...html.matchAll(/<button[^>]*class="[^"]*display-matcap-tile[^"]*"[^>]*>/g)].map(m => m[0]);
+  assert.equal(matcapTiles.length, 4);
+  for (const tag of matcapTiles) {
+    assert.match(tag, /\bdisabled\b/, `MatCap tile must be disabled on CPU backend: ${tag}`);
+    assert.match(tag, /data-display-mode-unsupported="cpu"/, `MatCap tile must carry unsupported attr: ${tag}`);
+  }
+
+  // Shading tiles: 5 supported on CPU (shaded-with-edges, x-ray, wireframe, hidden-lines-removed, hidden-lines-dashed), 1 disabled (technical)
+  const shadingTiles = [...html.matchAll(/<button[^>]*class="[^"]*display-shading-tile[^"]*"[^>]*>/g)].map(m => m[0]);
+  assert.equal(shadingTiles.length, 6);
+  const disabledShading = shadingTiles.filter(t => /\bdisabled\b/.test(t));
+  const enabledShading = shadingTiles.filter(t => !/\bdisabled\b/.test(t));
+  assert.equal(enabledShading.length, 5, '5 shading/line/x-ray tiles must stay enabled on CPU backend');
+  assert.equal(disabledShading.length, 1, 'only WebGPU-only technical tile must be disabled on CPU backend');
+  assert.match(html, /WebGPU only/, 'MatCap section badge clearly indicates WebGPU only on CPU backend');
+});

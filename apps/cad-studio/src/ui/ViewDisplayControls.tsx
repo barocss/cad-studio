@@ -17,6 +17,7 @@ import type { DragSelectMode, PickFilter } from '../app/useStudioPreferences';
 import { onBlockRender } from '../devRenders';
 import type { ViewportHandle } from '../viewport/Viewport';
 import { lineDisplayMode, type DisplayMode } from '../viewport/renderer';
+import { isCpuDisplayModeSupported } from '../viewport/viewportSceneShared';
 import { middlePlane, type Section } from '../viewport/sectionView';
 import { SECTION_SPAN_UNAVAILABLE } from '../viewport/sectionSpan';
 import type { MapSourceScope } from '../viewport/mapSourceScope';
@@ -267,6 +268,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
     }
   };
   const { ortho, sketching, ao, setAo, theme, setTheme, rendering, printing, viewBackend, wheelZoom, sketchReopenCamera, autoScaleSketchOnFirstDimension, sketchAlignmentGuides, quickMeasurement, navigationPreferences, mouseGesturePreferences, developerLabs, quickstartOnStartup, fitActiveSketch } = view;
+  const isCpuBackend = viewBackend === 'cpu';
+  const modeUnsupportedOnBackend = (mode: DisplayMode): boolean => isCpuBackend && !isCpuDisplayModeSupported(mode);
   const aoAvailable = !lineDisplayMode(effectiveDisplayMode), aoActive = aoAvailable && ao;
   const { section, documentSession, setSection, sectionHatchOn, setSectionHatchOn, sectionBox, sectionFacePick, setSectionFacePick, sketchSection, cameraEye, sectionExclusion, vertexMove } = sectionState;
   const { analysis, setAnalysis, mapKind, setMapKind, mapLegend, mapUnavailableReason, mapNote, mapScope, mapHover = null, mapHoverStore, setMapHover, mouldResult, mouldSpread, setMouldSpread } = analysisState;
@@ -417,25 +420,31 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       <NativeSelect aria-label={t('viewport.display.cadModeAria')} aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
                         data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason || canAutoClearOverlay}
                         onChange={event => selectDisplayMode(event.target.value as DisplayMode)}>
-                        {CAD_DISPLAY_MODES.map(mode => (
-                          <option key={mode.value} value={mode.value}>
-                            {DISPLAY_MODE_I18N[mode.value] ? t(DISPLAY_MODE_I18N[mode.value]) : mode.label}
-                          </option>
-                        ))}
+                        {CAD_DISPLAY_MODES.map(mode => {
+                          const unsupported = modeUnsupportedOnBackend(mode.value);
+                          const label = DISPLAY_MODE_I18N[mode.value] ? t(DISPLAY_MODE_I18N[mode.value]) : mode.label;
+                          return (
+                            <option key={mode.value} value={mode.value} disabled={unsupported}>
+                              {unsupported ? `${label} (WebGPU)` : label}
+                            </option>
+                          );
+                        })}
                       </NativeSelect>
                     </label>
                   </div>
                   <div className="display-shading-grid" role="group" aria-label={t('viewport.display.shadingStylesAria')}>
                     {SHADING_STYLE_TILES.map(tile => {
                       const active = effectiveDisplayMode === tile.value;
+                      const unsupported = modeUnsupportedOnBackend(tile.value);
                       return (
                         <button
                           key={tile.value}
                           type="button"
-                          className={`display-shading-tile${active ? ' active' : ''}`}
+                          className={`display-shading-tile${active ? ' active' : ''}${unsupported ? ' opacity-45 cursor-not-allowed' : ''}`}
                           aria-pressed={active}
-                          disabled={shadingControlsDisabled}
-                          title={t(tile.labelKey)}
+                          disabled={shadingControlsDisabled || unsupported}
+                          data-display-mode-unsupported={unsupported ? 'cpu' : undefined}
+                          title={unsupported ? t('viewport.cpu.displayModeFallback') : t(tile.labelKey)}
                           onClick={() => selectDisplayMode(tile.value)}
                         >
                           <ShadingModeGlyph mode={tile.value} />
@@ -448,19 +457,21 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                 <div className="display-section">
                   <div className="display-section-head">
                     <span className="display-section-title">{t('viewport.display.matcapStudio')}</span>
-                    <span className="display-section-badge">WebGPU</span>
+                    <span className="display-section-badge">{isCpuBackend ? t('viewport.cpu.webgpuOnlyBadge') : 'WebGPU'}</span>
                   </div>
                   <div className="display-matcap-grid" role="group" aria-label={t('viewport.display.matcapAria')}>
                     {MATCAP_SWATCHES.map(swatch => {
                       const active = effectiveDisplayMode === swatch.value;
+                      const unsupported = modeUnsupportedOnBackend(swatch.value);
                       return (
                         <button
                           key={swatch.value}
                           type="button"
-                          className={`display-matcap-tile${active ? ' active' : ''}`}
+                          className={`display-matcap-tile${active ? ' active' : ''}${unsupported ? ' opacity-45 cursor-not-allowed' : ''}`}
                           aria-pressed={active}
-                          disabled={shadingControlsDisabled}
-                          title={t(swatch.labelKey)}
+                          disabled={shadingControlsDisabled || unsupported}
+                          data-display-mode-unsupported={unsupported ? 'cpu' : undefined}
+                          title={unsupported ? t('viewport.cpu.displayModeFallback') : t(swatch.labelKey)}
                           onClick={() => selectDisplayMode(swatch.value)}
                         >
                           <span className={`display-matcap-sphere ${swatch.swatchClass}`} aria-hidden="true" />

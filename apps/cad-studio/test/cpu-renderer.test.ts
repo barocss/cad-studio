@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OrbitCamera } from '../src/viewport/camera';
 import { CpuRenderer } from '../src/viewport/cpuRenderer';
-import { starterDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
-import type { ViewState } from '../src/viewport/viewportSceneShared';
+import { isCpuDisplayModeSupported, type ViewState } from '../src/viewport/viewportSceneShared';
 
 // Node has no ImageData/document; the renderer only needs the pixel buffer shape.
 (globalThis as Record<string, unknown>).ImageData = class {
@@ -279,4 +279,64 @@ test('cpu renderer (#403): edgeOfSegment 2-per-segment stride & default frontOnl
   boxRenderer.setState({ ...view(), displayMode: 'wireframe' });
   const wireHit = boxRenderer.pickEdge(ox, oy, boxCam, { ...view(), displayMode: 'wireframe' }, 8);
   assert.equal(wireHit?.edge, 3, '#403: wireframe default pickEdge allows picking rear edge 3');
+});
+
+test('cpu renderer (#411, #413, #428): open surface picks from both front & back views, x-ray is translucent, and CPU mode support matrix is exact', () => {
+  // 1. CPU display mode support matrix (#413)
+  assert.equal(isCpuDisplayModeSupported('shaded-with-edges'), true);
+  assert.equal(isCpuDisplayModeSupported('x-ray'), true);
+  assert.equal(isCpuDisplayModeSupported('wireframe'), true);
+  assert.equal(isCpuDisplayModeSupported('hidden-lines-removed'), true);
+  assert.equal(isCpuDisplayModeSupported('hidden-lines-dashed'), true);
+  assert.equal(isCpuDisplayModeSupported('technical'), false);
+  assert.equal(isCpuDisplayModeSupported('matcap-clay'), false);
+  assert.equal(isCpuDisplayModeSupported('matcap-steel'), false);
+
+  // 2. Open surface (2-segment extruded sheet) raycast picking from BOTH front AND back views (#428)
+  let sheetDoc = emptyDoc();
+  sheetDoc = withNode(sheetDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[-20, 0], [0, 15], [20, 0]] });
+  sheetDoc = withNode(sheetDoc, { kind: 'surface-extrude', version: 1, sketch: 0, distance: 20 });
+  const ev = evaluateDoc(sheetDoc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('surface-extrude eval failed');
+  const sheetBody = ev.bodies[0];
+  assert.equal(sheetBody.topology?.kind, 'sheet');
+  assert.equal(sheetBody.mesh.faces.length, 2);
+
+  const canvas = stubCanvas(800, 600);
+  const renderer = new CpuRenderer(canvas);
+  const cam = new OrbitCamera();
+  renderer.setBodies([sheetBody]);
+  renderer.setState({ ...view(), displayMode: 'shaded-with-edges' });
+
+  // Test front view, back view, and 180-deg right-dragged orbit (both turntable and freeOrbit!)
+  const viewpoints: Array<{ label: string; setup: () => void }> = [
+    { label: 'front', setup: () => { cam.freeOrbit = false; cam.setView('front'); cam.fit(sheetBody.mesh.bounds.min, sheetBody.mesh.bounds.max); } },
+    { label: 'back', setup: () => { cam.freeOrbit = false; cam.setView('back'); cam.fit(sheetBody.mesh.bounds.min, sheetBody.mesh.bounds.max); } },
+    { label: 'orbit-180-turntable', setup: () => { cam.freeOrbit = false; cam.setView('front'); cam.fit(sheetBody.mesh.bounds.min, sheetBody.mesh.bounds.max); cam.orbit(Math.PI / 0.008, 0); } },
+    { label: 'orbit-180-free', setup: () => { cam.freeOrbit = true; cam.setView('front'); cam.fit(sheetBody.mesh.bounds.min, sheetBody.mesh.bounds.max); cam.orbit(Math.PI / 0.008, 0); } },
+  ];
+
+  for (const vp of viewpoints) {
+    vp.setup();
+    renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges' });
+    for (let fi = 0; fi < sheetBody.mesh.faces.length; fi++) {
+      const centroid = sheetBody.mesh.faces[fi].centroid;
+      const [sx, sy] = cam.project(centroid, 800, 600);
+      const hit = renderer.pickFace(sx, sy, cam, { ...view(), displayMode: 'shaded-with-edges' });
+      assert.ok(hit, `#428 (${vp.label}): face ${fi} must pick cleanly from centroid`);
+      assert.equal(hit.body, 0);
+      assert.equal(hit.face, fi, `#428 (${vp.label}): expected face ${fi}, got ${hit.face}`);
+      const pt = renderer.pickSurfacePoint(sx, sy, cam);
+      assert.ok(pt, `#428 (${vp.label}): pickSurfacePoint must hit open surface face ${fi}`);
+    }
+  }
+
+  // 3. X-Ray mode (#413): supported=true, renders translucent without populating opaque depth buffer
+  renderer.setState({ ...view(), displayMode: 'x-ray' });
+  assert.equal(renderer.getDisplayModeStatus().supported, true);
+  assert.equal(renderer.getDisplayModeStatus().effective, 'x-ray');
+  renderer.render(cam, { ...view(), displayMode: 'x-ray' });
+  const xrayDepth = (renderer as unknown as { depth: Float32Array }).depth;
+  assert.equal(xrayDepth.every(z => z === Infinity), true, '#413: x-ray translucent pass must not write opaque depth');
 });

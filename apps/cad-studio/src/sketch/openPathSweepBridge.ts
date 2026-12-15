@@ -13,6 +13,7 @@ import {
   type StudioDoc,
 } from '@barocss/cad-model/doc';
 import {
+  isDefaultPlane,
   openProfileOf,
   profileOf,
   skeletonPathToSweepCurve,
@@ -1516,6 +1517,71 @@ export function buildStandaloneSweepDocument(
     nextDoc: workingDoc,
     sweepNodeIndex,
     sectionSketchIndex,
+  };
+}
+
+/**
+ * Path-preserving Pipe / Sweep builder (#410):
+ * Saves the drawn path as an explicit SketchNode (`pathDoc`) before appending the section sketch
+ * and linked `sweep-curve` (`nextDoc`), so pressing Undo after creating a Pipe removes ONLY the
+ * 3D Pipe while preserving the original path sketch (and Redo cleanly restores the Pipe).
+ * Falls back to `buildStandaloneSweepDocument` if the drawn shape cannot be serialized as a sketch.
+ */
+export function buildPathPreservingSweepDocument(
+  doc: StudioDoc,
+  plane: SketchPlane,
+  shapes: readonly SketchShape[],
+  opts: OpenPathSweepOptions,
+):
+  | {
+      readonly ok: true;
+      readonly pathDoc: StudioDoc | null;
+      readonly nextDoc: StudioDoc;
+      readonly sweepNodeIndex: number;
+      readonly sectionSketchIndex: number;
+    }
+  | { readonly ok: false; readonly reason: string } {
+  const usable = shapes.filter(sh => !sh.construction);
+  if (usable.length > 0) {
+    const hasOpen = usable.some(sh => (sh.kind === 'polygon' && !sh.closed) || sh.kind === 'bezier' || sh.kind === 'equation-curve');
+    const profileRes = hasOpen
+      ? openProfileOf(usable, plane, doc.parameters ?? {})
+      : profileOf(usable, doc.parameters ?? {});
+    if (!('error' in profileRes)) {
+      const placedPathNode: SketchNode = {
+        ...profileRes.node,
+        ...(isDefaultPlane(plane)
+          ? {}
+          : {
+              plane: {
+                origin: [...plane.origin] as [number, number, number],
+                normal: [...plane.normal] as [number, number, number],
+                xAxis: [...plane.xAxis] as [number, number, number],
+              },
+            }),
+      };
+      const pathSketchIndex = doc.nodes.length;
+      const pathDoc = withNode(doc, placedPathNode);
+      const linked = buildOpenPathSweepDocument(pathDoc, pathSketchIndex, opts);
+      if (linked.ok) {
+        return {
+          ok: true,
+          pathDoc,
+          nextDoc: linked.nextDoc,
+          sweepNodeIndex: linked.sweepNodeIndex,
+          sectionSketchIndex: linked.sectionSketchIndex,
+        };
+      }
+    }
+  }
+  const standalone = buildStandaloneSweepDocument(doc, plane, shapes, opts);
+  if (!standalone.ok) return standalone;
+  return {
+    ok: true,
+    pathDoc: null,
+    nextDoc: standalone.nextDoc,
+    sweepNodeIndex: standalone.sweepNodeIndex,
+    sectionSketchIndex: standalone.sectionSketchIndex,
   };
 }
 

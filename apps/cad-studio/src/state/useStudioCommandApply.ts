@@ -49,7 +49,7 @@ interface StudioCommandApplyOptions {
     setSelection: Dispatch<SetStateAction<Selection>>;
     setDirectSel(selection: string[]): void;
     setSketch(sketch: null): void;
-    setToast(notice: StudioNotice): void;
+    setToast: Dispatch<SetStateAction<StudioNotice | null>>;
     holeCloseFocus(active: Active): void;
   };
   draft: {
@@ -136,6 +136,8 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       return;
     }
     if (!commitApply(active.cmd.id, next)) return;
+    // Clear any stale prerequisite inputPick popover from a previously blocked command (#427).
+    setToast(current => (current?.inputPick ? null : current));
     if (built.inverse) onDirectInverseApplied?.(built.inverse, doc);
     const clearSelection = shouldClearSelectionAfterApply(active.cmd.id);
     if (clearSelection) setSelection(emptySel);

@@ -52,6 +52,10 @@ export interface DisplayModeStatus { requested: DisplayMode; effective: DisplayM
 export const lineDisplayMode = (mode: DisplayMode): boolean =>
   mode === 'hidden-lines-removed' || mode === 'hidden-lines-dashed' || mode === 'wireframe';
 
+/** Display modes implemented natively by the CPU software renderer (`?renderer=cpu`, #402, #413). */
+export const isCpuDisplayModeSupported = (mode: DisplayMode): boolean =>
+  mode === 'shaded-with-edges' || lineDisplayMode(mode) || mode === 'x-ray';
+
 const DISPLAY_MODE_MATCAP_PRESET: Readonly<Partial<Record<DisplayMode, MatCapDisplayPreset>>> = {
   'matcap-clay': 'studio-clay',
   'matcap-steel': 'brushed-steel',

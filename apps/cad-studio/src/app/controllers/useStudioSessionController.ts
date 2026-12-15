@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
 import {
   buildOpenPathSweepDocument,
-  buildStandaloneSweepDocument,
+  buildPathPreservingSweepDocument,
   detachSweepToEmbeddedPath,
   findDependentOpenPathSweeps,
   isOpenPathSketchNode,
@@ -948,14 +948,16 @@ export function useStudioSessionController() {
   const [pendingSketchPlanePick, setPendingSketchPlanePick] = useState(false);
   const smartAutoCommitRef = useRef<{ cmdId: string; valueKey: string; value: number } | null>(null);
 
+  const clearSweepDraftRef = useRef<() => void>(() => {});
   const cancel = useCallback(() => {
     smartAutoCommitRef.current = null;
     setPendingSketchPlanePick(false);
+    clearSweepDraftRef.current();
     const running = activeStore.get();
     const command = running?.cmd;
     if (running?.independentExtrude) commandApply.clear();
     restoreOpener(running);
-    if (command) setToast(current => (current?.inputPick === command ? null : current));
+    if (command) setToast(current => (current?.inputPick ? null : current));
     discardDirectCandidateRef.current(); discardRouteRef.current(); setActive(null); setPreviewBodies(null); setPreviewInstances(null); setSketch(null);
   }, [activeStore, commandApply, restoreOpener, setActive, setPreviewBodies, setSketch, setToast]);
   const openRoute = () => { cancel(); poleEditor.clear(); routeEditor.open(directSel); };
@@ -1245,7 +1247,14 @@ export function useStudioSessionController() {
           heightMm: 6,
         }) ?? false;
       }
-      const singleSketchIdx = selection.sketches?.length === 1 ? selection.sketches[0] : undefined;
+      const singleSketchIdx = selection.sketches?.length === 1
+        ? selection.sketches[0]
+        : (() => {
+            const freeOpen = doc.nodes.flatMap((node, idx) =>
+              isOpenPathSketchNode(node) && findDependentOpenPathSweeps(doc, idx).length === 0 ? [idx] : [],
+            );
+            return freeOpen.length === 1 ? freeOpen[0] : undefined;
+          })();
       if (singleSketchIdx !== undefined && isOpenPathSketchNode(doc.nodes[singleSketchIdx])) {
         setPalette(false);
         return createOpenPathSweepFromDocSketchRef.current?.(singleSketchIdx, {
@@ -1281,7 +1290,7 @@ export function useStudioSessionController() {
           if (c.action !== 'assembly-cut') setCutDraft(null);
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
         },
-        clearInputNotice: c => setToast(current => (current?.inputPick === c ? null : current)),
+        clearInputNotice: () => setToast(current => (current?.inputPick ? null : current)),
         onStartSketch: () => {
           setToast(null);
           const sketchCmd = commands.find(command => command.id === 'sketch');
@@ -4182,7 +4191,7 @@ export function useStudioSessionController() {
       }
       const currentDoc = docNow.current;
       let built:
-        | { readonly ok: true; readonly nextDoc: StudioDoc; readonly sweepIndex: number }
+        | { readonly ok: true; readonly pathDoc: StudioDoc | null; readonly nextDoc: StudioDoc; readonly sweepIndex: number }
         | { readonly ok: false; readonly reason: string };
       if (session.kind === 'create') {
         const opts: OpenPathSweepOptions = optsOverride ?? {
@@ -4192,11 +4201,11 @@ export function useStudioSessionController() {
           widthMm: 8,
           heightMm: 6,
         };
-        const res = buildStandaloneSweepDocument(currentDoc, activeSketch.plane, shapes, opts);
-        built = res.ok ? { ok: true, nextDoc: res.nextDoc, sweepIndex: res.sweepNodeIndex } : res;
+        const res = buildPathPreservingSweepDocument(currentDoc, activeSketch.plane, shapes, opts);
+        built = res.ok ? { ok: true, pathDoc: res.pathDoc, nextDoc: res.nextDoc, sweepIndex: res.sweepNodeIndex } : res;
       } else {
         const res = updateEmbeddedPathSweep(currentDoc, session.sweepIndex, activeSketch.plane, shapes);
-        built = res.ok ? { ok: true, nextDoc: res.nextDoc, sweepIndex: session.sweepIndex } : res;
+        built = res.ok ? { ok: true, pathDoc: null, nextDoc: res.nextDoc, sweepIndex: session.sweepIndex } : res;
         if (built.ok && optsOverride) {
           const secUpdated = updateOpenPathSweepSection(built.nextDoc, session.sweepIndex, {
             profileKind: optsOverride.profileKind,
@@ -4212,7 +4221,7 @@ export function useStudioSessionController() {
           if (!secUpdated.ok) {
             built = secUpdated;
           } else {
-            built = { ok: true, nextDoc: secUpdated.nextDoc, sweepIndex: session.sweepIndex };
+            built = { ok: true, pathDoc: null, nextDoc: secUpdated.nextDoc, sweepIndex: session.sweepIndex };
           }
         }
       }
@@ -4221,6 +4230,7 @@ export function useStudioSessionController() {
         return true;
       }
       const targetDoc = built.nextDoc;
+      const intermediatePathDoc = built.pathDoc;
       const targetSweepIndex = built.sweepIndex;
       const expectedGen = sketchGeneration.current;
       const evalRev = revision.current++;
@@ -4231,6 +4241,11 @@ export function useStudioSessionController() {
           return;
         }
         if (!commit(targetDoc, true, false, true)) return;
+        // Preserve the original open path sketch as the immediate Undo target so Undo removes
+        // ONLY the 3D Pipe and keeps the drawn path intact while Redo restores the Pipe (#410).
+        if (intermediatePathDoc) {
+          setUndo(u => [...u.slice(-49), { doc: intermediatePathDoc, marker: null }]);
+        }
         const installed = docNow.current;
         const installedKey = evaluationKey(prefixDoc(installed, installed.nodes.length));
         evaluationEvidence.accept(evalRev, installed, installedKey, reply);
@@ -4258,7 +4273,7 @@ export function useStudioSessionController() {
       });
       return true;
     },
-    [claimBodies, commit, docNow, engine, evaluationEvidence, openEmbeddedSweepPathEditor, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setSketch, setToast, sketchGeneration],
+    [claimBodies, commit, docNow, engine, evaluationEvidence, openEmbeddedSweepPathEditor, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setSketch, setToast, setUndo, sketchGeneration],
   );
   finishEmbeddedSweepRef.current = commitEmbeddedSweepFromSketch;
 
@@ -4271,7 +4286,7 @@ export function useStudioSessionController() {
         setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sweep3DUnavailable'), hint: built.reason, detail: '' });
         return false;
       }
-      if (!commit(built.nextDoc, true, true, true)) return false;
+      if (!commit(built.nextDoc, true, false, true)) return false;
       setSelection(emptySel);
       setEditNode(built.sweepNodeIndex);
       const locale = loadStudioLocale();
@@ -4299,6 +4314,11 @@ export function useStudioSessionController() {
     readonly opts: OpenPathSweepOptions;
     readonly existingSweepIndex?: number;
   } | null>(null);
+  clearSweepDraftRef.current = () => {
+    setEmbeddedSweepSession(null);
+    setPendingOpenPathSweep(null);
+    setPendingSketchLaunch(null);
+  };
 
   const launchOpenPathSweepFromSketch = useCallback(
     (opts: OpenPathSweepOptions) => {
