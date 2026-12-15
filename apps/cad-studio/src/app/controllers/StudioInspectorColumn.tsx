@@ -1,4 +1,4 @@
-import { Profiler, Suspense, lazy, useEffect } from 'react';
+import { Profiler, Suspense, useEffect } from 'react';
 import { featureLabel, fmt } from '@barocss/cad-model/engine/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
@@ -14,7 +14,8 @@ import { onBlockRender } from '../../devRenders';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
-const InterferenceInspector = lazy(() => import('../../ui/MeasurementInspector').then(m => ({ default: m.InterferenceInspector })));
+import { SilentLazyBoundary, lazyNamed } from '../resilientLazy';
+const InterferenceInspector = lazyNamed(() => import('../../ui/MeasurementInspector'), 'InterferenceInspector');
 import { NamedSectionViews } from '../../ui/NamedSectionViews';
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
@@ -38,38 +39,38 @@ import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
-const BomPanel = lazy(() => import('../../ui/BomPanel').then(m => ({ default: m.BomPanel })));
-const HistoryFeatureEditor = lazy(() => import('../../ui/HistoryFeatureEditor').then(m => ({ default: m.HistoryFeatureEditor })));
-const InstanceInspector = lazy(() => import('../../ui/InstanceInspector').then(m => ({ default: m.InstanceInspector })));
-const SelectedInstancesPanel = lazy(() => import('../../ui/SelectedInstancesPanel').then(m => ({ default: m.SelectedInstancesPanel })));
-const OpenPathSweepCard = lazy(() => import('../../ui/OpenPathSweepCard').then(m => ({ default: m.OpenPathSweepCard })));
-const ClearancePanel = lazy(() => import('../../viewport/ClearancePanel').then(m => ({ default: m.ClearancePanel })));
-const RobotInspector = lazy(() => import('../../robot/RobotInspector').then(m => ({ default: m.RobotInspector })));
-const AssemblyCutHud = lazy(() => import('../../ui/AssemblyCutHud').then(m => ({ default: m.AssemblyCutHud })));
-const AssemblyStepsPanel = lazy(() => import('../../ui/AssemblyStepsPanel').then(m => ({ default: m.AssemblyStepsPanel })));
-const BridgeCurvePanel = lazy(() => import('../../ui/BridgeCurvePanel').then(m => ({ default: m.BridgeCurvePanel })));
-const CagePanel = lazy(() => import('../../ui/CagePanel').then(m => ({ default: m.CagePanel })));
-const DirectFillPanel = lazy(() => import('../../ui/DirectFillPanel').then(m => ({ default: m.DirectFillPanel })));
-const DirectInspector = lazy(() => import('../../ui/DirectInspector').then(m => ({ default: m.DirectInspector })));
-const GravityExperimentPanel = lazy(() => import('../../ui/GravityExperimentPanel').then(m => ({ default: m.GravityExperimentPanel })));
-const InsetSourceReview = lazy(() => import('../../ui/InsetSourceReview').then(m => ({ default: m.InsetSourceReview })));
-const KicadPcbPanel = lazy(() => import('../../ui/KicadPcbPanel').then(m => ({ default: m.KicadPcbPanel })));
-const LibraryPanel = lazy(() => import('../../ui/LibraryPanel').then(m => ({ default: m.LibraryPanel })));
-const ManufactureWorkspacePanel = lazy(() => import('../../ui/ManufactureWorkspacePanel').then(m => ({ default: m.ManufactureWorkspacePanel })));
-const SimulateWorkspacePanel = lazy(() => import('../../ui/SimulateWorkspacePanel').then(m => ({ default: m.SimulateWorkspacePanel })));
-const MatePanel = lazy(() => import('../../ui/MatePanel').then(m => ({ default: m.MatePanel })));
-const MidpointSketchReview = lazy(() => import('../../ui/MidpointSketchReview').then(m => ({ default: m.MidpointSketchReview })));
-const ReferenceCanvasPanel = lazy(() => import('../../ui/ReferenceCanvasPanel').then(m => ({ default: m.ReferenceCanvasPanel })));
-const StepAssemblyCheckPanel = lazy(() => import('../../ui/StepAssemblyCheckPanel').then(m => ({ default: m.StepAssemblyCheckPanel })));
-const SkeletonPanel = lazy(() => import('../../ui/SkeletonPanel').then(m => ({ default: m.SkeletonPanel })));
-const loadStudioSketchInspector = () => import('../../ui/StudioSketchInspector').then(m => ({ default: m.StudioSketchInspector }));
-const StudioSketchInspector = lazy(loadStudioSketchInspector);
-const SketchTransformPanel = lazy(() => import('../../ui/SketchTransformPanel').then(m => ({ default: m.SketchTransformPanel })));
-const VariantsPanel = lazy(() => import('../../ui/VariantsPanel').then(m => ({ default: m.VariantsPanel })));
-const RenderPanel = lazy(() => import('../../ui/RenderPanel').then(m => ({ default: m.RenderPanel })));
-const AssemblySdkInspectorSection = lazy(() =>
-  import('../../ui/AssemblySdkInspectorSection').then(m => ({ default: m.AssemblySdkInspectorSection })),
-);
+const loadHistoryFeatureEditor = () => import('../../ui/HistoryFeatureEditor');
+const loadOpenPathSweepCard = () => import('../../ui/OpenPathSweepCard');
+const loadStudioSketchInspector = () => import('../../ui/StudioSketchInspector');
+const BomPanel = lazyNamed(() => import('../../ui/BomPanel'), 'BomPanel');
+const HistoryFeatureEditor = lazyNamed(loadHistoryFeatureEditor, 'HistoryFeatureEditor');
+const InstanceInspector = lazyNamed(() => import('../../ui/InstanceInspector'), 'InstanceInspector');
+const SelectedInstancesPanel = lazyNamed(() => import('../../ui/SelectedInstancesPanel'), 'SelectedInstancesPanel');
+const OpenPathSweepCard = lazyNamed(loadOpenPathSweepCard, 'OpenPathSweepCard');
+const ClearancePanel = lazyNamed(() => import('../../viewport/ClearancePanel'), 'ClearancePanel');
+const RobotInspector = lazyNamed(() => import('../../robot/RobotInspector'), 'RobotInspector');
+const AssemblyCutHud = lazyNamed(() => import('../../ui/AssemblyCutHud'), 'AssemblyCutHud');
+const AssemblyStepsPanel = lazyNamed(() => import('../../ui/AssemblyStepsPanel'), 'AssemblyStepsPanel');
+const BridgeCurvePanel = lazyNamed(() => import('../../ui/BridgeCurvePanel'), 'BridgeCurvePanel');
+const CagePanel = lazyNamed(() => import('../../ui/CagePanel'), 'CagePanel');
+const DirectFillPanel = lazyNamed(() => import('../../ui/DirectFillPanel'), 'DirectFillPanel');
+const DirectInspector = lazyNamed(() => import('../../ui/DirectInspector'), 'DirectInspector');
+const GravityExperimentPanel = lazyNamed(() => import('../../ui/GravityExperimentPanel'), 'GravityExperimentPanel');
+const InsetSourceReview = lazyNamed(() => import('../../ui/InsetSourceReview'), 'InsetSourceReview');
+const KicadPcbPanel = lazyNamed(() => import('../../ui/KicadPcbPanel'), 'KicadPcbPanel');
+const LibraryPanel = lazyNamed(() => import('../../ui/LibraryPanel'), 'LibraryPanel');
+const ManufactureWorkspacePanel = lazyNamed(() => import('../../ui/ManufactureWorkspacePanel'), 'ManufactureWorkspacePanel');
+const SimulateWorkspacePanel = lazyNamed(() => import('../../ui/SimulateWorkspacePanel'), 'SimulateWorkspacePanel');
+const MatePanel = lazyNamed(() => import('../../ui/MatePanel'), 'MatePanel');
+const MidpointSketchReview = lazyNamed(() => import('../../ui/MidpointSketchReview'), 'MidpointSketchReview');
+const ReferenceCanvasPanel = lazyNamed(() => import('../../ui/ReferenceCanvasPanel'), 'ReferenceCanvasPanel');
+const StepAssemblyCheckPanel = lazyNamed(() => import('../../ui/StepAssemblyCheckPanel'), 'StepAssemblyCheckPanel');
+const SkeletonPanel = lazyNamed(() => import('../../ui/SkeletonPanel'), 'SkeletonPanel');
+const StudioSketchInspector = lazyNamed(loadStudioSketchInspector, 'StudioSketchInspector');
+const SketchTransformPanel = lazyNamed(() => import('../../ui/SketchTransformPanel'), 'SketchTransformPanel');
+const VariantsPanel = lazyNamed(() => import('../../ui/VariantsPanel'), 'VariantsPanel');
+const RenderPanel = lazyNamed(() => import('../../ui/RenderPanel'), 'RenderPanel');
+const AssemblySdkInspectorSection = lazyNamed(() => import('../../ui/AssemblySdkInspectorSection'), 'AssemblySdkInspectorSection');
 
 /**
  * Single-purpose Right Contextual Inspector (#934):
@@ -183,20 +184,26 @@ export function StudioInspectorColumn({
     : undefined;
   const hasFrameBody = surface === 'manufacture' && doc.nodes.some(n => n.kind === 'frame' || n.kind === 'frame-member');
 
-  // Preload StudioSketchInspector on idle so entering 2D Sketch mode never flashes "Loading workspace…" (#168).
+  // Preload frequently used lazy inspector panels on idle so entering Sketch or creating/editing Sweep/History never flashes "Loading workspace…" (#168, #474).
   useEffect(() => {
+    const preload = () => {
+      void loadStudioSketchInspector().catch(() => {});
+      void loadOpenPathSweepCard().catch(() => {});
+      void loadHistoryFeatureEditor().catch(() => {});
+    };
     const win = window as unknown as { requestIdleCallback?: (cb: () => void) => number; cancelIdleCallback?: (id: number) => void };
     if (typeof win.requestIdleCallback === 'function') {
-      const id = win.requestIdleCallback(() => { void loadStudioSketchInspector(); });
+      const id = win.requestIdleCallback(preload);
       return () => win.cancelIdleCallback?.(id);
     }
-    const timer = window.setTimeout(() => { void loadStudioSketchInspector(); }, 600);
+    const timer = window.setTimeout(preload, 600);
     return () => window.clearTimeout(timer);
   }, []);
 
   return (
     <Profiler id="right-col" onRender={onBlockRender}>
       <div className="right-col" data-inspector-surface={surface}>
+        <SilentLazyBoundary key={surface}>
         <Suspense fallback={surface === 'sketch' ? null : <div className="muted small" style={{ padding: 12 }}>Loading workspace…</div>}>
         {surface === 'inset-review' && insetReview && (
           <InsetSourceReview review={insetReview} cancel={() => insetRelink.cancel(true)} apply={insetRelink.apply} />
@@ -853,57 +860,67 @@ export function StudioInspectorColumn({
                   );
                   return (
                     <div className="px-2.5 pt-2">
-                      <OpenPathSweepCard
-                        key={`live-sweep-${sweepIndex}`}
-                        mode="live-edit"
-                        initialMeta={meta}
-                        isPathClosed={isSweepPathClosed(doc, meta)}
-                        closedProfileOptions={closedOpts}
-                        onUpdateSection={patch => { c.editOpenPathSweepSection(sweepIndex, patch); }}
-                        onEditPathSketch={() => {
-                          setToast(null);
-                          c.openEmbeddedSweepPathEditor(sweepIndex);
-                        }}
-                        onEditSectionSketch={() => {
-                          setToast(null);
-                          sketchSession.sketchActions.editSketch(meta.sectionSketch, doc, { enterPathEdit: false });
-                        }}
-                        onDetachPath={
-                          meta.pathSketch !== null
-                            ? () => {
-                                setToast(null);
-                                c.detachOpenPathSweep(sweepIndex);
-                              }
-                            : undefined
-                        }
-                        onLiftTo3DPath={
-                          meta.pathSkeleton === null || meta.pathSkeleton === undefined
-                            ? () => {
-                                setToast(null);
-                                c.liftSweepPathTo3D(sweepIndex);
-                              }
-                            : undefined
-                        }
-                      />
+                      <SilentLazyBoundary key={`live-sweep-boundary-${sweepIndex}`}>
+                        <Suspense fallback={null}>
+                          <OpenPathSweepCard
+                            key={`live-sweep-${sweepIndex}`}
+                            mode="live-edit"
+                            initialMeta={meta}
+                            isPathClosed={isSweepPathClosed(doc, meta)}
+                            closedProfileOptions={closedOpts}
+                            onUpdateSection={patch => { c.editOpenPathSweepSection(sweepIndex, patch); }}
+                            onEditPathSketch={() => {
+                              setToast(null);
+                              c.openEmbeddedSweepPathEditor(sweepIndex);
+                            }}
+                            onEditSectionSketch={() => {
+                              setToast(null);
+                              sketchSession.sketchActions.editSketch(meta.sectionSketch, doc, { enterPathEdit: false });
+                            }}
+                            onDetachPath={
+                              meta.pathSketch !== null
+                                ? () => {
+                                    setToast(null);
+                                    c.detachOpenPathSweep(sweepIndex);
+                                  }
+                                : undefined
+                            }
+                            onLiftTo3DPath={
+                              meta.pathSkeleton === null || meta.pathSkeleton === undefined
+                                ? () => {
+                                    setToast(null);
+                                    c.liftSweepPathTo3D(sweepIndex);
+                                  }
+                                : undefined
+                            }
+                          />
+                        </Suspense>
+                      </SilentLazyBoundary>
                     </div>
                   );
                 })()}
                 {openPathSweepTarget?.kind === 'sketch-node' && (
                   <div className="px-2.5 pt-2">
-                    <OpenPathSweepCard
-                      key={`open-sketch-${openPathSweepTarget.sketchIndex}`}
-                      mode="sketch-node"
-                      closedProfileOptions={listClosedProfileSketchOptions(doc, openPathSweepTarget.sketchIndex)}
-                      onCreateSweep={opts => { c.createOpenPathSweepFromDocSketch(openPathSweepTarget.sketchIndex, opts); }}
-                      onEditPathSketch={() =>
-                        sketchSession.sketchActions.editSketch(openPathSweepTarget.sketchIndex, doc, { enterPathEdit: true })
-                      }
-                    />
+                    <SilentLazyBoundary key={`open-sketch-boundary-${openPathSweepTarget.sketchIndex}`}>
+                      <Suspense fallback={null}>
+                        <OpenPathSweepCard
+                          key={`open-sketch-${openPathSweepTarget.sketchIndex}`}
+                          mode="sketch-node"
+                          closedProfileOptions={listClosedProfileSketchOptions(doc, openPathSweepTarget.sketchIndex)}
+                          onCreateSweep={opts => { c.createOpenPathSweepFromDocSketch(openPathSweepTarget.sketchIndex, opts); }}
+                          onEditPathSketch={() =>
+                            sketchSession.sketchActions.editSketch(openPathSweepTarget.sketchIndex, doc, { enterPathEdit: true })
+                          }
+                        />
+                      </Suspense>
+                    </SilentLazyBoundary>
                   </div>
                 )}
                 {editNode !== null && (
                   <div className="px-2.5 pt-2" data-history-feature-editor={editNode}>
-                    <HistoryFeatureEditor
+                    <SilentLazyBoundary key={`history-editor-boundary-${editNode}`}>
+                      <Suspense fallback={null}>
+                        <HistoryFeatureEditor
                       model={{ doc, evaluated, commandDoc, editNode, fresh, busy, workerSession, effectiveParameters }}
                       owner={{
                         document: () => docNow.current,
@@ -964,6 +981,8 @@ export function StudioInspectorColumn({
                         }),
                       }}
                     />
+                      </Suspense>
+                    </SilentLazyBoundary>
                   </div>
                 )}
                 <SelectionInspector
@@ -1280,6 +1299,7 @@ export function StudioInspectorColumn({
           </>
         )}
         </Suspense>
+        </SilentLazyBoundary>
       </div>
     </Profiler>
   );

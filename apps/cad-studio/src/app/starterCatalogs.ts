@@ -6,9 +6,11 @@
  * Loading happens only on an explicit user click (in the Library panel or a prerequisite notice).
  */
 import type { Command, Ctx } from '@barocss/cad-model/app';
-import type { StudioDoc } from '@barocss/cad-model/doc';
+import { usesOf, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { probeClass1ParametricInverse } from './directEditInverseBridge';
+import { isOpenPathSketchNode } from '../sketch/openPathSweepBridge';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { editBearingRows } from '@barocss/cad-model/engine';
 import { editConnectorRows } from '@barocss/cad-model/engine';
 import { editDriveRows } from '@barocss/cad-model/engine';
@@ -160,10 +162,39 @@ const STARTER_HOLLOW: DomainStarterAction = { commandId: 'hollow', label: 'Hollo
 const STARTER_FRAME: DomainStarterAction = { commandId: 'frame', label: 'Create Frame first' };
 const STARTER_SHAFT: DomainStarterAction = { commandId: 'shaft', label: 'Create Shaft first' };
 
-/** Studio-level command availability, adding library gating for Mount and direct standalone entry for Sweep/Pipe (#153). */
+function targetSketchForSheetPlate(ctx: Ctx) {
+  const { nodes } = ctx.doc;
+  const sel = ctx.selection.sketches;
+  if (sel?.length === 1) {
+    const node = nodes[sel[0]];
+    return node?.kind === 'sketch' && !node.suppressed ? node : null;
+  }
+  if (sel && sel.length > 1) return null;
+  const used = new Set<number>();
+  for (const node of nodes) {
+    if (node.suppressed) continue;
+    for (const ref of usesOf(node, nodes)) used.add(ref);
+  }
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const node = nodes[i];
+    if (node?.kind === 'sketch' && !node.suppressed && !used.has(i)) return node;
+  }
+  return null;
+}
+
+/** Studio-level command availability, adding library gating for Mount, open-path guard for Sheet plate (#473), and direct standalone entry for Sweep/Pipe (#153). */
 export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } | { ok: false; reason: string } {
   if (cmd.id === 'mount' && !(ctx.doc.mounts?.rows?.length)) {
     return MOUNT_ROWS_REQUIRED;
+  }
+  if (cmd.id === 'sheet-plate') {
+    const targetSketch = targetSketchForSheetPlate(ctx);
+    if (targetSketch && isOpenPathSketchNode(targetSketch)) {
+      return {
+        ok: false,
+        reason: studioT(loadStudioLocale(), 'prereq.sheetPlateClosedProfile'),
+      };
+    }
   }
   if (cmd.id === 'sweep-curve' || cmd.id === 'pipe') {
     return { ok: true };

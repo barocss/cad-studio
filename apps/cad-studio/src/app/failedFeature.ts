@@ -95,6 +95,15 @@ const APPENDED_PREVIEW_KINDS = new Set<ModelNode['kind']>([
   'union',
   'difference',
   'intersect',
+  'sheet-base',
+  'sheet-contour',
+  'sheet-convert',
+  'sheet-flange',
+  'sheet-bend',
+  'sheet-hem',
+  'sheet-jog',
+  'sheet-path-flange',
+  'sheet-lofted-flange',
 ]);
 
 /** Resolve a reported feature in the evaluated input and the command's accepted history. */
