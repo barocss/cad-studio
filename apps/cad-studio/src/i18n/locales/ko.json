@@ -2658,5 +2658,11 @@
   "nodeEditor.reset": "재설정",
   "stepExport.staleHint": "설계 또는 파일 이름이 변경되었습니다. 현재 STEP을 다시 준비하세요.",
   "stepExport.notPreparedTitle": "STEP 준비되지 않음",
-  "stepExport.writeFailedTitle": "STEP 파일을 작성할 수 없습니다"
+  "stepExport.writeFailedTitle": "STEP 파일을 작성할 수 없습니다",
+  "nodeEditor.linkedInsetAria": "연결된 인셋",
+  "nodeEditor.sketchTarget": "스케치 대상",
+  "nodeEditor.appliedInsetDistance": "적용된 인셋 거리",
+  "nodeEditor.pendingBearing": "현재 베어링 및 하우징 확인 중…",
+  "nodeEditor.parameterUpdateRefused": "파라미터 업데이트 거부됨",
+  "instancePanel.drivenPatternNotice": "패턴으로 배치된 인스턴스입니다. 원본 시드를 이동·숨기거나 패턴을 편집하세요(건너뛰기로 제외 가능)."
 }

@@ -263,7 +263,7 @@ export function applySheetUnfoldMethod(
         : { unfoldMethod: 'allowance' as const, bendAllowance: spec.value, referenceAngleDeg: 90 };
   try {
     const resolved = resolvePressBrakeUnfoldRule(input, thickness, bendRadius);
-    const roundedK = Math.round(resolved.kFactor * 10000) / 10000;
+    const roundedK = Math.round(resolved.kFactor * 1e6) / 1e6;
     const { bendTable: _dropTable, ...rest } = node;
     void _dropTable;
     const next = { ...rest, kFactor: roundedK } as SheetRuleNode;
@@ -338,6 +338,7 @@ const SheetUnfoldControls = memo(function SheetUnfoldControls({
         <NumericDraftInput
           key={`sheet-unfold-${method}`}
           commitOnChange
+          commitTolerance={method === 'k_factor' ? 1e-6 : 0.005}
           disabled={disabled}
           ariaLabel={
             method === 'k_factor'
@@ -350,14 +351,16 @@ const SheetUnfoldControls = memo(function SheetUnfoldControls({
           value={activeValue}
           rule={method === 'k_factor' ? RULE_K_FACTOR : RULE_PRESS_BRAKE_MM}
           className="h-7 w-24 px-2 text-right font-mono text-[12px]"
+          onRevert={() => setErrorMsg(null)}
           onCommit={v => {
             const res = applySheetUnfoldMethod(node, { unfoldMethod: method, value: v }, parameters);
             if (!res.ok) {
               setErrorMsg(res.error || t('v0523.sheet.outOfRange'));
-              return;
+              return false;
             }
             setErrorMsg(null);
             onPatch(res.node);
+            return true;
           }}
         />
       </label>

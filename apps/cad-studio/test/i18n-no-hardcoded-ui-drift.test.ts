@@ -21,12 +21,14 @@ import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
 import { CMD_HINT_I18N_KEY, CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 import { FilletTypeFields } from '../src/ui/FilletTypeFields';
+import { InstancePanel } from '../src/ui/InstancePanel';
 import { ModelTools } from '../src/ui/ModelTools';
 import { NodeEditor } from '../src/ui/NodeEditor';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { StepExportPanel } from '../src/files/StepExportPanel';
 import { createStepPreparation } from '../src/files/stepExportPreparation';
+import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
 import type { ModelExportController } from '../src/files/useModelExports';
 
 const SRC_ROOT = path.resolve(process.cwd(), 'src');
@@ -677,4 +679,151 @@ test('i18n guard [10]: KO NodeEditor buttons/labels & STEP stale error toast (#3
   currentName = 'Bracket-02';
   withMockLocale('ko', () => { prep.download(); });
   assert.ok(staleNotice.includes('설계 또는 파일 이름이 변경되었습니다'), `Expected KO stale STEP notice, got: ${staleNotice}`);
+});
+
+test('i18n guard [11]: KO NodeEditor inset/pending, historyFeatureApply refusal & InstancePanel driven pattern (#370)', async () => {
+  const base = starterDoc();
+
+  // 1. NodeEditor default pendingLabel + linked inset labels in KO
+  withMockLocale('ko', () => {
+    const sketchIdx = base.nodes.length;
+    const insetDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'sketch',
+          profile: 'polygon',
+          points: [[2, 2], [10, 2], [10, 10], [2, 10]],
+          on: { node: 1, face: 'n1.top' },
+          association: { kind: 'face-inset', face: 'n1.top', insetMM: 2 },
+        },
+        {
+          kind: 'extrude',
+          sketch: sketchIdx,
+          height: 5,
+        },
+      ],
+    } as unknown as typeof base;
+    const htmlKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: insetDoc.nodes,
+          index: insetDoc.nodes.length - 1,
+          parameters: insetDoc.parameters,
+          pending: true,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(htmlKo.includes('aria-label="연결된 인셋"'), `KO Linked inset aria missing: ${htmlKo}`);
+    assert.ok(htmlKo.includes('<span>스케치 대상</span>'), `KO Sketch target missing: ${htmlKo}`);
+    assert.ok(htmlKo.includes('현재 베어링 및 하우징 확인 중…'), `KO pendingLabel missing: ${htmlKo}`);
+    assert.equal(htmlKo.includes('Sketch target'), false);
+    assert.equal(htmlKo.includes('Applied inset distance'), false);
+    assert.equal(htmlKo.includes('Checking the current bearing and housing'), false);
+
+    // 1b. Read-only Applied inset distance row when linkedInsetMM field is absent
+    const fallbackInsetDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'sketch',
+          profile: 'polygon',
+          points: [[2, 2], [10, 2], [10, 10], [2, 10]],
+          on: { node: 1, face: 'n1.top' },
+          association: { kind: 'face-inset', face: 'n1.top', insetMM: undefined },
+        },
+      ],
+    } as unknown as typeof base;
+    const htmlFallbackKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: fallbackInsetDoc.nodes,
+          index: sketchIdx,
+          parameters: fallbackInsetDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(htmlFallbackKo.includes('<span>적용된 인셋 거리</span>'), `KO Applied inset distance missing: ${htmlFallbackKo}`);
+    assert.equal(htmlFallbackKo.includes('Applied inset distance'), false);
+
+    // Source guard: zero hardcoded English regressions for #370
+    const nodeEditorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NodeEditor.tsx'), 'utf8');
+    const historyApplySrc = fs.readFileSync(path.join(SRC_ROOT, 'state/historyFeatureApply.ts'), 'utf8');
+    const instancePanelSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/InstancePanel.tsx'), 'utf8');
+    assert.equal(nodeEditorSrc.includes('aria-label="Linked inset"'), false);
+    assert.equal(nodeEditorSrc.includes('>Sketch target<'), false);
+    assert.equal(nodeEditorSrc.includes('>Applied inset distance<'), false);
+    assert.equal(nodeEditorSrc.includes('Checking the current bearing and housing'), false);
+    assert.equal(historyApplySrc.includes("'Parameter update refused'"), false);
+    assert.equal(instancePanelSrc.includes('Placed by its pattern'), false);
+
+    // 2. InstancePanel driven pattern notice in KO
+    const drivenHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(InstancePanel, {
+          inst: {
+            id: 'p_copy',
+            name: 'Bracket Copy',
+            doc: base,
+            position: [20, 0, 0],
+            rotation: [0, 0, 0],
+            pattern: { id: 'pat1', index: 1 },
+          },
+          bodies: [],
+          onChange: () => {},
+          onDuplicate: () => {},
+          onRemove: () => {},
+        }),
+      ),
+    );
+    assert.ok(drivenHtml.includes('패턴으로 배치된 인스턴스입니다.'), `KO driven pattern notice missing: ${drivenHtml}`);
+    assert.equal(drivenHtml.includes('Placed by its pattern'), false);
+  });
+
+  // 3. historyFeatureApply parameter refusal title in KO
+  const applyFn = createHistoryFeatureApply({
+    model: { doc: base, evaluated: base, editNode: 1, fresh: true, busy: false },
+    owner: {
+      document: () => base,
+      evaluated: () => base,
+      marker: () => null,
+      variant: () => null,
+      scope: () => ({}),
+      worker: () => 1,
+      open: () => ({}),
+    },
+    worker: {
+      engine: { evaluate: async () => null, part: async () => null } as never,
+      nextRevision: () => 1,
+    },
+    changes: {
+      canChangeDocument: () => true,
+      commit: () => true,
+      applyRoundedInsetEdit: () => false,
+      stageFeatureCandidate: () => {},
+    },
+  });
+  let failure: Awaited<ReturnType<typeof applyFn>>;
+  withMockLocale('ko', () => {
+    failure = applyFn(base.nodes, () => true, undefined, {
+      assignments: [{ name: '123invalid', value: 10, expr: null }],
+      promotions: [],
+    });
+  });
+  const resolved = await failure;
+  assert.equal(resolved?.title, '파라미터 업데이트 거부됨');
 });

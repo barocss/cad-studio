@@ -70,7 +70,7 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
         }
       } catch (err) {
         return Promise.resolve({
-          title: 'Parameter update refused',
+          title: studioT(loadStudioLocale(), 'nodeEditor.parameterUpdateRefused'),
           hint: err instanceof Error ? err.message : 'Invalid parameter expression.',
           detail: '',
         });

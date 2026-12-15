@@ -7,6 +7,7 @@ import { FIELD } from './panelStyles';
 import { resetInstancePlacement } from './instancePlacement';
 import { liveDraggedInstance, type LiveInstanceDrag } from '../assembly/liveInstanceDrag';
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 /** A placed part: its name, position and rotation (applied on Enter or when a box is left), duplicate, hide, remove. */
 export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, onRemove, onGround, shared = 0, pending, onEditPart, onIndependent, onRevision, onAccept, onDismiss, pattern, rigidity, joints, physical, looks, notes, revisionNotes }: {
@@ -32,6 +33,7 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
   notes?: ReactNode;
   revisionNotes?: ReactNode;
 }) {
+  const t = useStudioT();
   const driven = !!inst.pattern;
   const shown = liveDraggedInstance(inst, liveDrag);
   const volume = bodies?.reduce((v, b) => v + (b.volume ?? 0), 0);
@@ -72,7 +74,7 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
       {!driven && physical}
       {looks}
       {notes}
-      {driven ? <div className="kv muted small">Placed by its pattern: move or hide the seed, or edit the pattern (Skip leaves this one out).</div> : <>
+      {driven ? <div className="kv muted small">{t('instancePanel.drivenPatternNotice')}</div> : <>
       <div className="card-title" style={{ marginTop: 8 }}>POSITION · MM</div>
       {(['X', 'Y', 'Z'] as const).map((a, k) => <InstanceField key={a} owner={inst} label={a} value={shown.position[k]} onCommit={v => onChange({ ...inst, position: inst.position.map((x, j) => j === k ? Number(v) : x) as [number, number, number] })} />)}
       <div className="card-title" style={{ marginTop: 8 }}>ROTATION · ° (X, THEN Y, THEN Z)</div>
