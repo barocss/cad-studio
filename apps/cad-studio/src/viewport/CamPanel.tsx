@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import type { ToolShape } from '@barocss/cad-model/machining/camPackage';
+import type { StockRow } from '@barocss/cad-model/engine/doc';
 import type { CamOptions } from './camDisplay';
 import { camOmissionsOf, camStatusOmissionSuffix, formatCamRefusal } from './camOmissions';
 import type { CamState } from './camPreview';
@@ -15,6 +17,15 @@ const KINDS: ToolShape['kind'][] = ['flat', 'ball', 'bull'];
 const MAX_INLINE_OMISSIONS = 3;
 const mm = (v: number, d = 3) => `${+v.toFixed(d)} mm`;
 
+export interface CamStockControls {
+  readonly rows: readonly StockRow[];
+  readonly allowance?: number;
+  readonly partSize: readonly [number, number, number] | null;
+  onAutoSet(paddingMm?: number): void;
+  onSetBlock(size: [number, number, number], allowanceMm?: number): void;
+  onClear(): void;
+}
+
 /** Humanizes raw kernel CAM refusal codes (e.g. STOCK_NONE_LOADED / set_stock, #507) for UI display. */
 export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTranslateFn): string | undefined {
   if (!raw) return raw;
@@ -24,8 +35,8 @@ export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTrans
   return raw;
 }
 
-export function CamPanel({ options, onOptions, state, reason }: {
-  options: CamOptions; onOptions(patch: Partial<CamOptions>): void; state: CamState; reason?: string;
+export function CamPanel({ options, onOptions, state, reason, stock }: {
+  options: CamOptions; onOptions(patch: Partial<CamOptions>): void; state: CamState; reason?: string; stock?: CamStockControls;
 }) {
   const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
@@ -33,12 +44,97 @@ export function CamPanel({ options, onOptions, state, reason }: {
   const omissions = camOmissionsOf(pkg, activeSetup);
   const statusSuffix = camStatusOmissionSuffix(omissions, activeSetup?.setup);
   const move = d && d.setup.moves[Math.min(Math.floor(d.progress), d.setup.moves.length - 1)];
-  const tool = options.tool, setTool = (patch: Partial<NonNullable<CamOptions['tool']>> | null) => onOptions({ tool: patch ? { ...tool, ...patch } : undefined });
+  const tool = options.tool;
+  const setTool = (patch: Partial<NonNullable<CamOptions['tool']>> | null) => {
+    onOptions({ tool: patch ? { ...(tool ?? {}), ...patch } : undefined });
+  };
   const statusMessage = humanizeCamStatusMessage(reason ?? state.error, t);
-  return <div className="card" aria-label="CNC preview" style={{ padding: '6px 10px', maxWidth: 420 }}>
+  const firstBlock = stock?.rows.find((row): row is Extract<StockRow, { kind: 'block' }> => row.kind === 'block');
+  const defaultBlock: [number, number, number] = firstBlock
+    ? [...firstBlock.size]
+    : stock?.partSize
+      ? [Math.ceil(stock.partSize[0] + 10), Math.ceil(stock.partSize[1] + 10), Math.ceil(stock.partSize[2] + 6)]
+      : [80, 48, 16];
+  const [blockDims, setBlockDims] = useState<[number, number, number]>(defaultBlock);
+  useEffect(() => {
+    if (firstBlock) setBlockDims([...firstBlock.size]);
+    else if (stock?.partSize) {
+      setBlockDims([Math.ceil(stock.partSize[0] + 10), Math.ceil(stock.partSize[1] + 10), Math.ceil(stock.partSize[2] + 6)]);
+    }
+  }, [firstBlock?.size[0], firstBlock?.size[1], firstBlock?.size[2], stock?.partSize?.[0], stock?.partSize?.[1], stock?.partSize?.[2]]);
+
+  return <div className="card flex flex-col gap-2" aria-label="CNC preview" style={{ padding: '8px 10px', maxWidth: 420 }}>
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
     <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t('cam.displayEstimate')}</div>
-    <div role="status">{statusMessage ?? (state.stage !== 'ready' ? t('cam.pending') : `Move ${Math.min(count, Math.floor(d!.progress) + 1)} of ${count} · ${move?.kind ?? ''}${statusSuffix}`)}</div>
+    <div role="status" className="text-[12px] leading-snug">{statusMessage ?? (state.stage !== 'ready' ? t('cam.pending') : `Move ${Math.min(count, Math.floor(d!.progress) + 1)} of ${count} · ${move?.kind ?? ''}${statusSuffix}`)}</div>
+    {stock && (
+      <div className="flex flex-col gap-1.5 rounded-md border border-border/70 bg-background/60 p-2" data-cam-stock-card="true">
+        <div className="flex items-center justify-between gap-2 text-[11.5px] font-semibold">
+          <span>{t('cam.stock.title')}</span>
+          {firstBlock && (
+            <span className="font-mono text-[11px] font-normal text-muted-foreground">
+              {firstBlock.size[0]} × {firstBlock.size[1]} × {firstBlock.size[2]} mm
+            </span>
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            type="button"
+            variant={firstBlock ? 'outline' : 'default'}
+            size="xs"
+            data-cam-auto-stock="true"
+            disabled={!stock.partSize}
+            onClick={() => stock.onAutoSet(5)}
+          >
+            {t('cam.stock.autoSet')}
+          </Button>
+          {firstBlock && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-cam-clear-stock="true"
+              onClick={() => stock.onClear()}
+            >
+              {t('cam.stock.clear')}
+            </Button>
+          )}
+        </div>
+        <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+          {(['X', 'Y', 'Z'] as const).map((axis, idx) => (
+            <label key={axis} className="flex flex-col gap-0.5 text-muted-foreground">
+              <span>{axis} (mm)</span>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                aria-label={`Stock ${axis} (mm)`}
+                className="h-7 w-full rounded border border-border bg-background px-1.5 font-mono text-[12px] text-foreground"
+                value={blockDims[idx]}
+                onChange={e => {
+                  const n = e.target.valueAsNumber;
+                  if (!Number.isFinite(n) || n <= 0) return;
+                  setBlockDims(prev => {
+                    const next: [number, number, number] = [...prev];
+                    next[idx] = n;
+                    return next;
+                  });
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-cam-apply-stock="true"
+          onClick={() => stock.onSetBlock(blockDims, stock.allowance ?? 2)}
+        >
+          {t('cam.stock.applyBlock')}
+        </Button>
+      </div>
+    )}
     {omissions.hasActiveOmissions && <div className="cam-omissions" role="alert" data-cam-omissions>
       {omissions.activeRefusals.length > 0 && <>
         <div className="cam-omissions-title">
@@ -70,20 +166,31 @@ export function CamPanel({ options, onOptions, state, reason }: {
     </div>}
     {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
       {setups.map((s, i) => <option key={s.setup} value={i}>{s.setup} · {s.moves.length} moves</option>)}</NativeSelect></label>}
-    <div><label>{t('cam.progress')} <input aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={!count || !!reason}
+    <div className="flex items-center gap-1.5"><label className="flex flex-1 items-center gap-1.5 text-[12px]">{t('cam.progress')} <input className="flex-1 min-w-0" aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={!count || !!reason}
       onChange={e => onOptions({ progress: e.target.valueAsNumber })} /></label>
       <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={!count || !!reason} onClick={() => onOptions({ progress: count })}>{t('cam.end')}</Button></div>
-    <label>{t('cam.grid')} <input aria-label="CNC grid pitch (mm)" type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
+    <label className="flex items-center gap-1.5 text-[12px]">{t('cam.grid')} <input aria-label="CNC grid pitch (mm)" type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
       onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm</label>
-    <div>
-      <label><input type="checkbox" aria-label="Set the CNC tool" checked={!!tool} onChange={e => setTool(e.target.checked ? { kind: pkg?.tool.kind ?? 'flat', diameter: pkg?.tool.diameter ?? 6 } : null)} /> {t('cam.setTool')}</label>
-      {tool && <>
+    <div className="flex flex-col gap-1.5">
+      <label htmlFor="cam-set-tool-checkbox" className="flex items-center gap-2 cursor-pointer select-none text-[12px]">
+        <input
+          id="cam-set-tool-checkbox"
+          data-cam-set-tool="true"
+          type="checkbox"
+          className="size-3.5 cursor-pointer accent-primary"
+          aria-label="Set the CNC tool"
+          checked={!!tool}
+          onChange={e => setTool(e.target.checked ? { kind: pkg?.tool.kind ?? 'flat', diameter: pkg?.tool.diameter ?? 6 } : null)}
+        />
+        <span>{t('cam.setTool')}</span>
+      </label>
+      {tool && <div className="flex flex-wrap items-center gap-1.5 pl-5 text-[12px]" data-cam-tool-controls="true">
         <NativeSelect aria-label="CNC tool shape" value={tool.kind ?? 'flat'} onChange={e => setTool({ kind: e.target.value as ToolShape['kind'], cornerRadius: undefined })}>{KINDS.map(k => <option key={k} value={k}>{k}</option>)}</NativeSelect>
         <input aria-label="CNC tool diameter (mm)" type="number" min="0.1" step="0.5" value={tool.diameter ?? pkg?.tool.diameter ?? 6} style={{ width: 56 }}
           onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) setTool({ diameter: n }); }} /> Ø mm
         {tool.kind === 'bull' && <><input aria-label="CNC tool corner radius (mm)" type="number" min="0.05" step="0.25" value={tool.cornerRadius ?? (tool.diameter ?? 6) / 4} style={{ width: 56 }}
           onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) setTool({ cornerRadius: n }); }} /> r mm</>}
-      </>}
+      </div>}
     </div>
     {d && <div role={d.removal.overcutCells ? 'alert' : undefined}>{d.removal.overcutCells
       ? `Overcut on computed paths: ${d.removal.overcutCells} cells, ${d.removal.overcutVolume.toFixed(1)} mm³ cut from the part (red)`

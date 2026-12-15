@@ -9,7 +9,8 @@ import {
   type SetStateAction,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -63,6 +64,14 @@ function finalizeTemplateDoc(doc: StudioDoc): StudioDoc {
   return hasExplicitOutputs ? doc : { ...doc, outputs: prefixDoc(doc, doc.nodes.length).outputs };
 }
 
+const TEMPLATE_CATEGORY_I18N: Readonly<Record<TemplateGalleryCategory, StudioMessageKey>> = Object.freeze({
+  all: 'templates.cat.all',
+  parametric: 'templates.cat.parametric',
+  assemblies: 'templates.cat.assemblies',
+  robots: 'templates.cat.robots',
+  starters: 'templates.cat.starters',
+});
+
 export function TemplateGalleryModal({
   doc,
   templateName,
@@ -76,6 +85,7 @@ export function TemplateGalleryModal({
   originFocus,
   focusOnOpen,
 }: TemplateGalleryModalProps) {
+  const t = useStudioT();
   const [category, setCategory] = useState<TemplateGalleryCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedRevision, setSavedRevision] = useState(0);
@@ -146,13 +156,13 @@ export function TemplateGalleryModal({
       entry,
     }));
     const saved: GalleryActionItem[] = savedTemplates().map(entry => ({
-      ...templateMetaForEntry(entry.name, 'Saved locally in this browser', 'starters'),
+      ...templateMetaForEntry(entry.name, t('templates.savedLocally'), 'starters'),
       id: `saved:${entry.name}`,
       kind: 'saved',
       savedDoc: entry.doc,
     }));
     return [...parametric, ...assemblies, ...robots, ...builtIn, ...saved];
-  }, [savedRevision]);
+  }, [savedRevision, t]);
 
   const categoryCounts = useMemo(() => countTemplateCategories(allItems), [allItems]);
   const filteredItems = useMemo(
@@ -192,9 +202,9 @@ export function TemplateGalleryModal({
               <Icon name="library_add" small />
             </span>
             <div>
-              <h2 className="tpl-gallery-title">Templates</h2>
+              <h2 className="tpl-gallery-title">{t('templates.title')}</h2>
               <p className="tpl-gallery-sub">
-                Choose a parametric part, engineering assembly, or robot mechanism to start modeling.
+                {t('templates.subtitle')}
               </p>
             </div>
           </div>
@@ -206,8 +216,8 @@ export function TemplateGalleryModal({
                 ref={searchInput}
                 type="text"
                 className="tpl-gallery-search-input"
-                aria-label="Search templates"
-                placeholder="Search flange, piping, robot…"
+                aria-label={t('templates.searchAria')}
+                placeholder={t('templates.searchPlaceholder')}
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
                 onKeyDown={e => {
@@ -225,7 +235,7 @@ export function TemplateGalleryModal({
                   variant="ghost"
                   size="xs"
                   className="tpl-gallery-search-clear"
-                  aria-label="Clear template search"
+                  aria-label={t('templates.clearSearch')}
                   onClick={() => {
                     setSearchQuery('');
                     searchInput.current?.focus();
@@ -238,8 +248,8 @@ export function TemplateGalleryModal({
             <ToolIconButton
               size="tiny"
               className="tpl-gallery-close"
-              aria-label="Close templates"
-              title="Close (Esc)"
+              aria-label={t('templates.closeAria')}
+              title={t('templates.closeTitle')}
               onClick={() => onClose(true)}
             >
               <Icon name="close" small />
@@ -247,7 +257,7 @@ export function TemplateGalleryModal({
           </div>
         </div>
 
-        <div className="tpl-gallery-tabs" role="tablist" aria-label="Template categories">
+        <div className="tpl-gallery-tabs" role="tablist" aria-label={t('templates.categoriesAria')}>
           {TEMPLATE_CATEGORY_TABS.map(tab => {
             const active = category === tab.id;
             const count = categoryCounts[tab.id];
@@ -262,7 +272,7 @@ export function TemplateGalleryModal({
                 className={'tpl-gallery-tab' + (active ? ' active' : '')}
                 onClick={() => setCategory(tab.id)}
               >
-                <span>{tab.label}</span>
+                <span>{t(TEMPLATE_CATEGORY_I18N[tab.id])}</span>
                 <span className="tpl-gallery-tab-count">{count}</span>
               </Button>
             );
@@ -272,7 +282,7 @@ export function TemplateGalleryModal({
         <div className="tpl-gallery-body">
           {filteredItems.length === 0 ? (
             <div className="tpl-gallery-empty">
-              <p>No templates match “{searchQuery.trim()}”.</p>
+              <p>{t('templates.noMatch', { query: searchQuery.trim() })}</p>
               <Button
                 variant="ghost"
                 size="sm"
@@ -282,7 +292,7 @@ export function TemplateGalleryModal({
                   searchInput.current?.focus();
                 }}
               >
-                Show all templates
+                {t('templates.showAll')}
               </Button>
             </div>
           ) : (
@@ -345,12 +355,12 @@ export function TemplateGalleryModal({
         </div>
 
         <div className="tpl-gallery-footer">
-          <span className="tpl-gallery-footer-label">Save current part as template</span>
+          <span className="tpl-gallery-footer-label">{t('templates.saveCurrentLabel')}</span>
           <div className="tpl-gallery-save-form">
             <Input
               className="kv-input"
-              aria-label="Template name"
-              placeholder="Keep this part as…"
+              aria-label={t('templates.nameAria')}
+              placeholder={t('templates.namePlaceholder')}
               value={templateName}
               onChange={e => setTemplateName(e.target.value)}
               onKeyDown={e => {
@@ -360,7 +370,7 @@ export function TemplateGalleryModal({
             <Button
               variant="ghost"
               size="sm"
-              aria-label="Save as a template"
+              aria-label={t('templates.saveAria')}
               disabled={!templateName.trim()}
               onClick={() => {
                 const locale = loadStudioLocale();
@@ -374,7 +384,7 @@ export function TemplateGalleryModal({
                 onClose(false);
               }}
             >
-              Save template
+              {t('templates.saveBtn')}
             </Button>
           </div>
         </div>

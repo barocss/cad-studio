@@ -16,7 +16,7 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
 import { SilentLazyBoundary, lazyNamed } from '../resilientLazy';
 const InterferenceInspector = lazyNamed(() => import('../../ui/MeasurementInspector'), 'InterferenceInspector');
-import { NamedSectionViews } from '../../ui/NamedSectionViews';
+const NamedSectionViews = lazyNamed(() => import('../../ui/NamedSectionViews'), 'NamedSectionViews');
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
 import type { ContextPrimaryActionId } from '../../ui/featureHeroModel';
@@ -502,6 +502,65 @@ export function StudioInspectorColumn({
               onOptions: patchCam,
               state: camState,
               reason: camReason,
+              stock: (() => {
+                const visible = bodies.filter(b => b.mesh.indices.length > 0 && !lookOf(doc, b).hidden);
+                const partSize: [number, number, number] | null = visible.length > 0
+                  ? (() => {
+                    let minX = Infinity, minY = Infinity, minZ = Infinity;
+                    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+                    for (const b of visible) {
+                      const bb = b.mesh.bounds;
+                      if (bb.min[0] < minX) minX = bb.min[0];
+                      if (bb.min[1] < minY) minY = bb.min[1];
+                      if (bb.min[2] < minZ) minZ = bb.min[2];
+                      if (bb.max[0] > maxX) maxX = bb.max[0];
+                      if (bb.max[1] > maxY) maxY = bb.max[1];
+                      if (bb.max[2] > maxZ) maxZ = bb.max[2];
+                    }
+                    return Number.isFinite(minX)
+                      ? [Math.max(1, maxX - minX), Math.max(1, maxY - minY), Math.max(1, maxZ - minZ)]
+                      : null;
+                  })()
+                  : null;
+                return {
+                  rows: doc.machining?.stock ?? [],
+                  allowance: doc.machining?.allowance,
+                  partSize,
+                  onAutoSet: (paddingMm = 5) => {
+                    if (!partSize) return;
+                    const xyPad = paddingMm * 2;
+                    const zPad = Math.max(4, Math.round(paddingMm * 1.2));
+                    const size: [number, number, number] = [
+                      Math.ceil(partSize[0] + xyPad),
+                      Math.ceil(partSize[1] + xyPad),
+                      Math.ceil(partSize[2] + zPad),
+                    ];
+                    commit({
+                      ...doc,
+                      machining: {
+                        version: 1,
+                        allowance: 2,
+                        stock: [{ id: 'studio-auto-block', kind: 'block', size, source: 'Studio Auto Stock' }],
+                      },
+                    });
+                  },
+                  onSetBlock: (size, allowanceMm = 2) => {
+                    commit({
+                      ...doc,
+                      machining: {
+                        version: 1,
+                        allowance: allowanceMm,
+                        stock: [{ id: 'studio-custom-block', kind: 'block', size, source: 'Studio Block Stock' }],
+                      },
+                    });
+                  },
+                  onClear: () => {
+                    const next = { ...doc };
+                    delete next.machining;
+                    commit(next);
+                  },
+                };
+              })(),
             }}
             exports={{
               threeMf: () => void exportThreeMf(),

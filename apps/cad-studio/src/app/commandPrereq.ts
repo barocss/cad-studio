@@ -76,10 +76,25 @@ const FALLBACK_PREREQ_META: Omit<CommandPrereq, 'reason' | 'pill'> & { readonly 
   action: 'pick',
 };
 
+/** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546). */
+function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
+  if (/^select one mesh body\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.meshBody');
+  }
+  if (/^select a solid, surface, or mesh body to slice\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.sliceBody');
+  }
+  if (/^select or create a solid body to convert to a mesh\b/i.test(cleaned)) {
+    return studioT(locale, 'prereq.reason.solidToMesh');
+  }
+  return cleaned;
+}
+
 /** Classify any command's unavailable reason into structured prerequisite metadata. */
 export function classifyCommandPrereq(rawReason: string, locale: StudioLocale = loadStudioLocale()): CommandPrereq {
-  const reason = cleanPrereqReason(rawReason);
-  const lower = reason.toLowerCase();
+  const cleaned = cleanPrereqReason(rawReason);
+  const reason = localizePrereqReason(cleaned, locale);
+  const lower = cleaned.toLowerCase();
   for (const rule of PREREQ_RULES) {
     if (rule.pattern.test(lower)) {
       const { pillKey, ...rest } = rule.meta;

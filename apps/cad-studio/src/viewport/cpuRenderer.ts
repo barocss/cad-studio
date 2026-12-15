@@ -17,6 +17,11 @@ import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
 import type { ScalarMap } from './scalarMaps';
+import type { PrintDisplay } from './printDisplay';
+import { PrintOverlayGeometry } from './printOverlayGeometry';
+import type { CamDisplay } from './camDisplay';
+import { CamOverlayGeometry } from './camOverlayGeometry';
+import type { OverlayDrawing } from './overlayDrawing';
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
@@ -137,6 +142,10 @@ export class CpuRenderer implements ViewRenderer {
   private overlayLabelMap = new Map<string, OverlayLabels>();
   private sectionHatchLines: SectionHatch | null = null;
   private scalarMapByBody = new Map<string, ScalarMap>();
+  private printOverlay = new PrintOverlayGeometry();
+  private printDrawings: OverlayDrawing[] = [];
+  private camOverlay = new CamOverlayGeometry();
+  private camDrawings: OverlayDrawing[] = [];
   private lastRender: { camera: OrbitCamera; view: ViewState } | null = null;
   private displayMode: DisplayMode = 'shaded-with-edges';
   /** Depth (view-space distance) of the last raster, at raster resolution. */
@@ -154,7 +163,14 @@ export class CpuRenderer implements ViewRenderer {
   setState(view: ViewState): void { this.view = view; }
   trackFrameCost(_on: boolean): void { /* CPU backend does not count GPU frame cost. */ }
   frameCosts(): Partial<Record<DisplayMode, FrameCost>> { return {}; }
-  dispose(): void { this.bodies = []; this.instances = []; this.depth = null; this.sectionHatchLines = null; }
+  dispose(): void {
+    this.bodies = [];
+    this.instances = [];
+    this.depth = null;
+    this.sectionHatchLines = null;
+    this.printDrawings = [];
+    this.camDrawings = [];
+  }
 
   getDisplayModeStatus(): DisplayModeStatus {
     const view = this.view ?? { displayMode: this.displayMode };
@@ -222,8 +238,12 @@ export class CpuRenderer implements ViewRenderer {
   setRegions(mesh: unknown): void { this.unsupported('hole regions', !!mesh); }
   setProposalOverlay(view: unknown): void { this.unsupported('proposal overlay', !!view); }
   setClearanceDisplay(display: unknown): void { this.unsupported('clearance display', !!display); }
-  setPrintDisplay(display: unknown): void { this.unsupported('print display', !!display); }
-  setCamDisplay(display: unknown): void { this.unsupported('CAM display', !!display); }
+  setPrintDisplay(display: PrintDisplay | null): void {
+    this.printDrawings = this.printOverlay.update(display);
+  }
+  setCamDisplay(display: CamDisplay | null): void {
+    this.camDrawings = this.camOverlay.update(display);
+  }
   setAnnotationDrawings(drawings: readonly unknown[] | null): void { this.unsupported('annotation drawings', !!drawings?.length); }
   setPcbDrawings(drawings: readonly unknown[] | null): void { this.unsupported('PCB drawings', !!drawings?.length); }
   setIsoclines(lines: readonly unknown[] | null): void { this.unsupported('isoclines', !!lines?.length); }
@@ -540,6 +560,62 @@ export class CpuRenderer implements ViewRenderer {
     }
   }
 
+  /** Render world-space Print/CAM OverlayDrawings on the 2D CPU canvas (#545). */
+  private drawOverlayDrawings(
+    ctx: CanvasRenderingContext2D,
+    toCss: (p: Vec3) => [number, number, number],
+    drawings: readonly OverlayDrawing[],
+  ): void {
+    for (const d of drawings) {
+      const pos = d.positions;
+      if (!pos.length) continue;
+      const [r, g, b] = d.color;
+      const rgba = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${d.opacity ?? 1})`;
+      if (d.topology === 'triangles' || d.indices) {
+        // Render translucent triangle overlays (tool flute/shank, overcut, remaining stock wireframe) cleanly on CPU.
+        const isSolidHighlight = d.name.startsWith('tool:') || d.name === 'overcut';
+        const step = isSolidHighlight ? 1 : 4;
+        ctx.fillStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${(d.opacity ?? 0.5) * (isSolidHighlight ? 0.55 : 0.18)})`;
+        ctx.strokeStyle = `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${(d.opacity ?? 0.5) * (isSolidHighlight ? 0.85 : 0.25)})`;
+        ctx.lineWidth = isSolidHighlight ? 1 : 0.75;
+        ctx.beginPath();
+        const idx = d.indices;
+        const triCount = idx ? Math.floor(idx.length / 3) : Math.floor(pos.length / 9);
+        for (let t = 0; t < triCount; t += step) {
+          const i0 = (idx ? idx[t * 3] : t * 3) * 3;
+          const i1 = (idx ? idx[t * 3 + 1] : t * 3 + 1) * 3;
+          const i2 = (idx ? idx[t * 3 + 2] : t * 3 + 2) * 3;
+          const a = toCss([pos[i0], pos[i0 + 1], pos[i0 + 2]]);
+          const bPt = toCss([pos[i1], pos[i1 + 1], pos[i1 + 2]]);
+          const c = toCss([pos[i2], pos[i2 + 1], pos[i2 + 2]]);
+          if (a[2] <= 0 || bPt[2] <= 0 || c[2] <= 0) continue;
+          ctx.moveTo(a[0], a[1]);
+          ctx.lineTo(bPt[0], bPt[1]);
+          ctx.lineTo(c[0], c[1]);
+          ctx.closePath();
+        }
+        ctx.fill();
+        if (isSolidHighlight) ctx.stroke();
+        continue;
+      }
+      ctx.strokeStyle = rgba;
+      ctx.lineWidth = d.width ?? 1.25;
+      ctx.globalAlpha = 1;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      for (let s = 0; s + 5 < pos.length; s += 6) {
+        const a = toCss([pos[s], pos[s + 1], pos[s + 2]]);
+        const bPt = toCss([pos[s + 3], pos[s + 4], pos[s + 5]]);
+        if (a[2] <= 0 || bPt[2] <= 0) continue;
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(bPt[0], bPt[1]);
+      }
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 1;
+  }
+
   private drawOverlays(ctx: CanvasRenderingContext2D, toCss: (p: Vec3) => [number, number, number]): void {
     if (this.sectionHatchLines && this.sectionHatchLines.length > 0) {
       ctx.strokeStyle = this.theme === PALETTE.light ? 'rgba(37, 99, 235, 0.72)' : 'rgba(125, 180, 255, 0.78)';
@@ -558,6 +634,8 @@ export class CpuRenderer implements ViewRenderer {
       }
       ctx.stroke();
     }
+    if (this.printDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, this.printDrawings);
+    if (this.camDrawings.length > 0) this.drawOverlayDrawings(ctx, toCss, this.camDrawings);
     for (const lines of this.overlayLineMap.values()) {
       ctx.strokeStyle = lines.color; ctx.lineWidth = lines.width;
       ctx.globalAlpha = lines.opacity ?? 1;

@@ -127,6 +127,8 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   'invert-selection': 'cad-invert-selection',
   'remove-history': 'cad-remove-history',
   'cell-grid': 'cad-cell-grid',
+  'solid-to-mesh': 'cad-decimate',
+  'mesh-repair': 'build',
   'convert-mesh-to-cad': 'cad-box',
   solid: 'cad-box',
 };

@@ -327,7 +327,7 @@ export const DOMAIN_RIBBON_GROUPS: Record<Exclude<DesignRibbonDomainId, 'solid' 
     { label: 'Detail', ids: collectRibbonItemIds(PLASTIC_DETAIL_ITEMS), items: PLASTIC_DETAIL_ITEMS },
   ],
   mesh: [
-    { label: 'Reverse', ids: ['convert-mesh-to-cad', 'fit-mesh-section', 'decimate'] },
+    { label: 'Reverse', ids: ['solid-to-mesh', 'mesh-repair', 'convert-mesh-to-cad', 'fit-mesh-section', 'decimate'] },
     { label: 'Print Prep', ids: ['hollow', 'lattice', 'split-bed', 'cell-grid'] },
   ],
   frames: [
@@ -532,6 +532,8 @@ export const RIBBON_SHORT_LABELS: Readonly<Record<string, string>> = {
   'jaw-coupling': 'Jaw Coupling',
   'wing-nut': 'Wing Nut',
   'rod-end': 'Rod End',
+  'solid-to-mesh': 'To Mesh',
+  'mesh-repair': 'Repair',
   'convert-mesh-to-cad': 'To B-Rep',
   'fit-mesh-section': 'Fit Section',
   decimate: 'Simplify',

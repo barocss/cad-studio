@@ -61,8 +61,8 @@ function KpiGrid({ metrics, columns = 3, className, ...props }: KpiGridProps) {
             <div className="text-[10.5px] font-semibold uppercase tracking-[0.03em] leading-tight break-keep text-muted-foreground">
               {item.label}
             </div>
-            <div className="flex items-baseline justify-between gap-1">
-              <span className="truncate font-mono text-[12px] font-bold text-foreground tabular-nums">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-1.5 gap-y-0.5">
+              <span className="whitespace-nowrap font-mono text-[12px] font-bold text-foreground tabular-nums">
                 {item.value}
               </span>
               {item.badge && (

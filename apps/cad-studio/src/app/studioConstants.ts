@@ -103,6 +103,34 @@ export const ADD_ASSEMBLY_MATE_COMMAND: Command = {
   available: () => OK,
 };
 
+export const SOLID_TO_MESH_COMMAND: Command = {
+  id: 'solid-to-mesh',
+  label: 'Convert to Mesh',
+  icon: 'cad-decimate',
+  group: 'modify',
+  keywords: 'mesh convert solid faceted tessellate stl obj 메시 솔리드 변환 복구 스무딩',
+  hint: 'Convert the active solid body into an editable faceted mesh body for Simplify, Repair, or B-Rep reverse engineering',
+  available: ctx => {
+    const picked = ctx.selection.bodies.map(i => ctx.bodies[i]).find(b => b && b.family !== 'faceted' && b.mesh.indices.length > 0);
+    const fallback = ctx.bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
+    return picked || fallback ? OK : { ok: false, reason: 'Select or create a solid body to convert to a mesh.' };
+  },
+};
+
+export const MESH_REPAIR_COMMAND: Command = {
+  id: 'mesh-repair',
+  label: 'Repair Mesh',
+  icon: 'build',
+  group: 'modify',
+  keywords: 'mesh repair heal diagnose weld smooth stl obj 메시 복구 진단 스무딩',
+  hint: 'Diagnose and repair a mesh body (weld vertices, remove degenerates, fill holes, and remove floaters)',
+  available: ctx => (
+    ctx.doc.nodes.some(n => n.kind === 'mesh')
+      ? OK
+      : { ok: false, reason: 'Select one mesh body (an imported STL, OBJ or scan).' }
+  ),
+};
+
 /** The studio's own commands in the palette, after the model's (G17's 3D sketch). */
 export const PALETTE_EXTRA = [
   SKETCH3D_COMMAND,
@@ -114,6 +142,8 @@ export const PALETTE_EXTRA = [
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   ISOLATE_SELECTION_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
+  SOLID_TO_MESH_COMMAND,
+  MESH_REPAIR_COMMAND,
   TOGGLE_DOC_UNITS_COMMAND,
   ADD_ASSEMBLY_MATE_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,

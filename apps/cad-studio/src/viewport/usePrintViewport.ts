@@ -7,7 +7,7 @@ import type { ViewportProps as Props } from './Viewport';
 import { printPointToModel, projectPrintBodies } from './printProjection';
 
 // Stable empty display inputs must not retrigger renderer uploads on unrelated renders.
-const NO_BODIES: BodyResult[] = [], NO_HANDLES: FeatureHandle[] = [], NO_PROFILES: NonNullable<Props['profiles']> = [];
+const NO_HANDLES: FeatureHandle[] = [], NO_PROFILES: NonNullable<Props['profiles']> = [];
 const NO_SELECTION: Props['selection'] = { faces: [], edges: [], bodies: [] };
 
 /** The selection as the print view's bodies number their faces and edges. */
@@ -50,5 +50,11 @@ export function usePrintViewport(sourceProps: Props): Props {
     [sourceProps.bodies, sourceProps.printDisplay?.summaryKey, sourceProps.printDisplay?.top, sourceProps.printDisplay?.printed]);
   const printSel = useMemo(() => projection ? printSelection(sourceProps.selection, projection) : null, [sourceProps.selection, projection]);
   const printColors = useMemo(() => projection ? printFaceColors(sourceProps.faceColors, projection) : undefined, [sourceProps.faceColors, projection]);
-  return useMemo(() => projection ? printViewportProps(sourceProps, projection, printSel!, printColors) : sourceProps.printActive ? { ...sourceProps, bodies: NO_BODIES, selection: NO_SELECTION, gizmo: null, handles: NO_HANDLES, profiles: NO_PROFILES, threads: undefined, underlays: undefined, cloud: null, poles: undefined } : sourceProps, [sourceProps, projection, printSel, printColors]);
+  return useMemo(() => projection
+    ? printViewportProps(sourceProps, projection, printSel!, printColors)
+    : sourceProps.printActive
+      // Keep source bodies visible while the print-layer worker is computing or unavailable (#545)
+      // instead of clearing the 3D viewport to an empty canvas.
+      ? { ...sourceProps, selection: NO_SELECTION, gizmo: null, handles: NO_HANDLES, profiles: NO_PROFILES, threads: undefined, underlays: undefined, cloud: null, poles: undefined }
+      : sourceProps, [sourceProps, projection, printSel, printColors]);
 }

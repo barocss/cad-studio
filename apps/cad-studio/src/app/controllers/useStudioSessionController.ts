@@ -1408,6 +1408,52 @@ export function useStudioSessionController() {
           const target = pickedSheet ?? bodies.find(b => Boolean(b.flat));
           if (target) setFlatView(target.key);
         },
+        convertSolidToMesh: () => {
+          const pickedSolid = selectedBodies(selection)
+            .map(idx => bodies[idx])
+            .find(b => Boolean(b && b.family !== 'faceted' && b.mesh.indices.length > 0));
+          const target = pickedSolid ?? bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
+          if (!target) return;
+          const meshName = `${bodyName(doc, target)} Mesh`;
+          const nextDoc: StudioDoc = {
+            ...doc,
+            nodes: [
+              ...doc.nodes,
+              {
+                kind: 'mesh',
+                name: meshName,
+                unit: 'mm',
+                positions: Array.from(target.mesh.positions),
+                indices: Array.from(target.mesh.indices),
+                representation: 'facets',
+              },
+            ],
+          };
+          commit(nextDoc);
+          const nextBodyIndex = bodies.length;
+          setSelection({ faces: [], edges: [], bodies: [nextBodyIndex] });
+          const locale = loadStudioLocale();
+          setToast({
+            title: studioT(locale, 'toast.solidToMeshTitle'),
+            hint: studioT(locale, 'toast.solidToMeshHint', {
+              name: meshName,
+              triangles: String(Math.floor(target.mesh.indices.length / 3)),
+            }),
+            detail: '',
+          });
+        },
+        repairMesh: () => {
+          const pickedMesh = selectedBodies(selection)
+            .map(idx => bodies[idx])
+            .find(b => Boolean(b && b.family === 'faceted'));
+          let nodeIdx = pickedMesh ? refOf(pickedMesh).node : -1;
+          if (nodeIdx < 0 || doc.nodes[nodeIdx]?.kind !== 'mesh') {
+            for (let i = doc.nodes.length - 1; i >= 0; i--) {
+              if (doc.nodes[i]?.kind === 'mesh') { nodeIdx = i; break; }
+            }
+          }
+          if (nodeIdx >= 0) void editRepair(nodeIdx);
+        },
         cut: () => { cancel(); openCut(null); },
         interference: () => {
           const pickedBaseBodies = selectedBodies(selection);

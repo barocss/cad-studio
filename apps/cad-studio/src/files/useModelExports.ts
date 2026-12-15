@@ -4,7 +4,6 @@ import { printSourceScope } from '../viewport/printSettings';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { editableStepSourceShape } from '@barocss/cad-model/engine/editableStepSource';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult, StudioStepRootScope } from '@barocss/cad-model/engine/evaluate';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
@@ -411,7 +410,16 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         fallback.length ? `${fallback.join(', ')} ${fallback.length === 1 ? 'was' : 'were'} written from the on-screen mesh (the kernel’s tessellation refused ${fallback.length === 1 ? 'it' : 'them'}).` : null,
         split ? 'A body whose pieces only touch along an edge or a point is written as one STL a piece; 3MF keeps them in one file as separate objects.' : null,
       ];
-      onNotice({ title: `${captured.format === 'ascii-named-faces' ? 'ASCII Named-Face STL' : 'STL'} written: ${prepared.length} file${prepared.length === 1 ? '' : 's'} (${formatByteSize(totalStlBytes)})`, hint: hints.filter(Boolean).join(' '), detail: '' });
+      const locale = loadStudioLocale();
+      onNotice({
+        title: studioT(
+          locale,
+          captured.format === 'ascii-named-faces' ? 'toast.stlExportAsciiWritten' : 'toast.stlExportWritten',
+          { count: String(prepared.length), size: formatByteSize(totalStlBytes) },
+        ),
+        hint: hints.filter(Boolean).join(' '),
+        detail: '',
+      });
     } catch (error) {
       if (current()) refuse('STL export could not finish.', error instanceof Error ? error.message : String(error));
     } finally {
@@ -577,7 +585,16 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         !assemblyLoss && captured.variability ? 'Variant definitions are omitted.' : null,
         open ? `${open} edges are not closed: the slicer may repair it.` : null,
       ];
-      latest.onNotice({ title: `3MF written: ${count}, ${s.triangles.toLocaleString()} triangles · ${threeMfSize}`, hint: hints.filter(Boolean).join(' '), detail: '' });
+      const locale = loadStudioLocale();
+      latest.onNotice({
+        title: studioT(locale, 'toast.threeMfExportWritten', {
+          count,
+          triangles: s.triangles.toLocaleString(),
+          size: threeMfSize,
+        }),
+        hint: hints.filter(Boolean).join(' '),
+        detail: '',
+      });
     } catch (e) {
       latest.onNotice({ title: 'Could not write 3MF', hint: e instanceof Error ? e.message : String(e), detail: '' });
     }
@@ -806,8 +823,27 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
     askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportGlb, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
-    editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || editableStepSourceShape(doc)
+    editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || hasEditableStepSourceShape(doc)
       ? { run: reviewEditableCopy, disabled: busy || !fresh || editablePreview?.stage === 'checking' } : undefined };
+}
+
+function hasEditableStepSourceShape(doc: StudioDoc): boolean {
+  const [node, scale] = doc.nodes;
+  if (node?.kind !== 'import' || node.suppressed || node.held || (node.solids ?? 1) !== 1 || doc.instances?.length) return false;
+  if (doc.nodes.length === 1) return true;
+  if (
+    doc.nodes.length === 2
+    && scale?.kind === 'scale'
+    && !scale.suppressed
+    && !scale.held
+    && scale.parent.node === 0
+    && scale.parent.side === 'solid'
+    && scale.pivot?.length === 3
+    && scale.pivot.every(value => value === 0)
+  ) {
+    return scale.factor === 10 || scale.factor === 25.4;
+  }
+  return false;
 }
 
 export type ModelExportController = ReturnType<typeof useModelExports>;

@@ -45,7 +45,7 @@ import { SKETCH_TOOL_GROUPS, switchTool, TOOLS } from '../app/sketchControls';
 import { getShortcutLabel, getSketchToolShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { GROUP_COMMANDS, SHEET_FLAT_PATTERN_COMMAND, TOOL_GROUPS } from '../app/studioConstants';
+import { GROUP_COMMANDS, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, TOOL_GROUPS } from '../app/studioConstants';
 import type {
   DomainPackId,
   StudioWorkspace,
@@ -128,6 +128,8 @@ const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
   PROJECT_TO_SKETCH,
   SKETCH_AT_MIDPOINT,
   SHEET_FLAT_PATTERN_COMMAND,
+  SOLID_TO_MESH_COMMAND,
+  MESH_REPAIR_COMMAND,
 ];
 const SKETCH_LAUNCH_FEATURES = SKETCH_LAUNCH_FEATURE_IDS
   .map(id => commands.find(c => c.id === id))
