@@ -3906,39 +3906,55 @@ export function useStudioSessionController() {
   const [pendingSkeletonEdit, setPendingSkeletonEdit] = useState<{
     readonly expectedDoc: StudioDoc;
     readonly skeletonIndex: number;
+    readonly sweepIndex?: number;
   } | null>(null);
 
   useEffect(() => {
     if (!pendingSkeletonEdit) return;
     if (doc !== pendingSkeletonEdit.expectedDoc) return;
-    const targetIdx = pendingSkeletonEdit.skeletonIndex;
+    const { skeletonIndex: targetIdx, sweepIndex: targetSweepIdx } = pendingSkeletonEdit;
     setPendingSkeletonEdit(null);
+    if (targetSweepIdx !== undefined) {
+      const sweepBodyIdx = bodiesRef.current.findIndex(b => b.ref?.node === targetSweepIdx);
+      if (sweepBodyIdx >= 0) {
+        setSelection({ faces: [], edges: [], bodies: [sweepBodyIdx] });
+      }
+      return;
+    }
     if (doc.nodes[targetIdx]?.kind === 'skeleton') {
       skel.begin(targetIdx);
     }
-  }, [doc, pendingSkeletonEdit, skel]);
+  }, [bodiesRef, doc, pendingSkeletonEdit, setSelection, skel]);
 
   const liftSweepPathTo3D = useCallback(
     (sweepIndex: number) => {
       if (!canChangeDocument()) return false;
+      const locale = loadStudioLocale();
       const res = lift2DSweepPathTo3D(docNow.current, sweepIndex);
       if (!res.ok) {
-        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotLiftPath3D'), hint: res.reason, detail: '' });
+        setToast({ title: studioT(locale, 'sessionToast.cannotLiftPath3D'), hint: res.reason, detail: '' });
         return false;
       }
       setEditNode(null);
       setActive(null);
       setPreviewBodies(null);
-      setSelection(emptySel);
-      if (res.nextDoc !== docNow.current) {
-        setPendingSkeletonEdit({ expectedDoc: res.nextDoc, skeletonIndex: res.skeletonIndex });
-        commit(res.nextDoc);
-      } else {
-        skel.begin(res.skeletonIndex);
+      const keepBodyIdx = bodiesRef.current.findIndex(b => b.ref?.node === res.sweepIndex);
+      if (keepBodyIdx >= 0) {
+        setSelection({ faces: [], edges: [], bodies: [keepBodyIdx] });
       }
+      if (res.nextDoc !== docNow.current) {
+        setPendingSkeletonEdit({ expectedDoc: res.nextDoc, skeletonIndex: res.skeletonIndex, sweepIndex: res.sweepIndex });
+        commit(res.nextDoc);
+      }
+      setToast({
+        title: studioT(locale, 'sketch.sweepBridge.liftedTitle'),
+        hint: studioT(locale, 'sketch.sweepBridge.liftedHint'),
+        detail: '',
+        autoDismissMs: 3600,
+      });
       return true;
     },
-    [canChangeDocument, commit, docNow, setActive, setEditNode, setPreviewBodies, setSelection, setToast, skel],
+    [bodiesRef, canChangeDocument, commit, docNow, setActive, setEditNode, setPreviewBodies, setSelection, setToast],
   );
 
   const createSweepFromSelectedEdges = useCallback(

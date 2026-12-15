@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { humanizeHudStepText } from '../app/humanizeEntityIds';
 import type { Recovery } from '../app/recovery';
 import type { StudioNotice } from '../app/studioNotice';
 import { Icon } from './atoms';
@@ -10,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadClearancePresets';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 interface StudioNoticeStackProps {
+  doc?: StudioDoc;
   recovery: Pick<Recovery, 'savedAt' | 'fileName'> | null;
   notice: StudioNotice | null;
   restoreRecovery(): void;
@@ -32,12 +35,12 @@ function coerceNoticeText(value: unknown): string {
   return String(value);
 }
 
-export function StudioNoticeStack({ recovery, notice, restoreRecovery, discardRecovery, dismissNotice, onConvertMeshToCad, children }: StudioNoticeStackProps) {
+export function StudioNoticeStack({ doc, recovery, notice, restoreRecovery, discardRecovery, dismissNotice, onConvertMeshToCad, children }: StudioNoticeStackProps) {
   const t = useStudioT();
   const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
   const waveADiag = parseWaveADiagnosticSummary(notice);
-  const safeTitle = notice ? coerceNoticeText(notice.title) : '';
-  const safeHint = notice ? coerceNoticeText(notice.hint) : '';
+  const safeTitle = notice ? humanizeHudStepText(coerceNoticeText(notice.title), doc) : '';
+  const safeHint = notice ? humanizeHudStepText(coerceNoticeText(notice.hint), doc) : '';
   const safeDetail = notice ? coerceNoticeText(notice.detail) : '';
   return <div className="toast-stack">
     {recovery && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')}>

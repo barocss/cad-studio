@@ -2159,6 +2159,36 @@
   display: contents;
 }
 
+/* Compact desktop topbar spacing at 1024px–1180px so EN/KO `AI` button never clips right edge (#451) */
+@media (max-width: 1180px) {
+  .studio.ia-3panel .topbar {
+    gap: 5px;
+    padding: 0 8px;
+  }
+  .studio.ia-3panel .topbar .brand {
+    font-size: 13px;
+  }
+  .studio.ia-3panel .topbar .doc-tab {
+    min-width: 68px;
+    max-width: 112px;
+    padding: 0 6px;
+  }
+  .studio.ia-3panel .topbar .doc-tab input {
+    width: 8ch;
+  }
+  .studio.ia-3panel .topbar .mode button {
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  .studio.ia-3panel .topbar .ai-nav-btn {
+    padding: 0 8px;
+  }
+  .studio.ia-3panel .topbar .ai-nav-btn [data-slot='shortcut-keys'],
+  .studio.ia-3panel .topbar .ai-nav-btn .kbd {
+    display: none;
+  }
+}
+
 /* Mobile / Narrow Viewport Responsive HUD & Topbar Reachability (#500) */
 @media (max-width: 768px) {
   .studio.ia-3panel .topbar {
@@ -2194,6 +2224,7 @@
     padding: 0 7px;
     font-size: 12px;
   }
+  .studio.ia-3panel .topbar .ai-nav-btn [data-slot='shortcut-keys'],
   .studio.ia-3panel .topbar .ai-nav-btn .kbd {
     display: none;
   }

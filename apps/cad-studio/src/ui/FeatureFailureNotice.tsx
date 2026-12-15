@@ -1,5 +1,5 @@
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { humanizeFaceName } from '../app/humanizeEntityIds';
+import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
 import type { FeatureFailure } from '../app/failedFeature';
 import {
   formatDiagnosticValue,
@@ -43,15 +43,18 @@ export function FeatureFailureNotice({
   const metricLabels = diagnosticMetricLabels(kd, 'Measured');
   const hasActions = Boolean((safeRepair && onApplySafeRepair) || onAskAi);
 
+  const displayTitle = humanizeHudStepText(error.title, doc);
+  const displayHint = humanizeHudStepText(error.hint, doc);
+
   return (
     <div id={id} className="hud-error" role="status" data-diagnostic-code={kd.diagnosticCode}>
       <div className="hud-error-head">
-        <div className="hud-error-title">{error.title}</div>
+        <div className="hud-error-title">{displayTitle}</div>
         {kd.diagnosticCode && (
           <span className="hud-error-code mono">{kd.diagnosticCode}</span>
         )}
       </div>
-      <div>{error.hint}</div>
+      <div>{displayHint}</div>
       {error.failedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: error.failedFeature })}</div>}
 
       {(kd.measured !== undefined || kd.limit !== undefined || entities.length > 0) && (

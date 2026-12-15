@@ -433,9 +433,11 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={
               workspace.closedProfileReady
                 ? t('sketch.extrudePreview.buttonTip')
-                : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
-                  ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
-                  : t('diag.openProfile')
+                : (workspace.sketchElementCount ?? 0) === 0
+                  ? t('sketch.emptyProfileTip')
+                  : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
+                    ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
+                    : t('diag.openProfile')
             }
             onClick={workspace.onToggleExtrudePreview}
           >
@@ -452,9 +454,11 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={
               workspace.closedProfileReady
                 ? t('sketch.extrudePreview.finishAndExtrudeTip')
-                : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
-                  ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
-                  : t('diag.openProfile')
+                : (workspace.sketchElementCount ?? 0) === 0
+                  ? t('sketch.emptyProfileTip')
+                  : workspace.sketchDiagnostics && workspace.sketchDiagnostics.totalIssueCount > 0
+                    ? formatExplainableDiagnosticSummary(workspace.sketchDiagnostics, (k, vars) => t(k as StudioI18nKey, vars))
+                    : t('diag.openProfile')
             }
             onClick={workspace.finishAndExtrude}
           >
