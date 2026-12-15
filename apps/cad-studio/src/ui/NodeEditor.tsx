@@ -437,14 +437,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       </div>}
       {node?.kind === 'face-end-extrude' && readFaceEndDistance && <Button variant="outline" size="sm" type="button" disabled={pending || readingEnd || !!node.suppressed}
         onClick={() => void detach()}>{t('nodeEditor.detachToDistance')}</Button>}
-      {planeAttachment && <div role="group" aria-label="Plane attachment" data-plane-attachment-status={planeAttachment.status}>
-        <div className="field"><span>Plane</span><span>{planeAttachment.sourceLabel}</span></div>
+      {planeAttachment && <div role="group" aria-label={t('nodeEditor.planeAttachmentAria')} data-plane-attachment-status={planeAttachment.status}>
+        <div className="field"><span>{t('nodeEditor.plane')}</span><span>{planeAttachment.sourceLabel}</span></div>
         {planeAttachment.status !== 'ok' && <div className="hud-error" role="status">{planeAttachment.reason}</div>}
         <div className="row-actions">
           {planeAttachment.canFreezeFixedPlane && <Button variant="outline" size="sm" type="button" data-action="use-fixed-plane" disabled={ordinaryLocked || changed}
-            onClick={() => applyFixedPlane()}>Use fixed plane</Button>}
+            onClick={() => applyFixedPlane()}>{t('nodeEditor.useFixedPlane')}</Button>}
           {planeAttachment.status !== 'ok' && !planeAttachment.canFreezeFixedPlane && <Button variant="outline" size="sm" type="button" data-action="rebind-xy-plane" disabled={ordinaryLocked || changed}
-            onClick={() => applyFixedPlane({ origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] })}>Use XY fixed plane</Button>}
+            onClick={() => applyFixedPlane({ origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] })}>{t('nodeEditor.useXyFixedPlane')}</Button>}
         </div>
       </div>}
       {savedFeatureEdit && <Button variant="outline" size="sm" type="button" disabled={pending || changed}

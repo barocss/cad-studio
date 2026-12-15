@@ -5,7 +5,7 @@ import type { DrawingFrame } from '@barocss/cad-model/drawing/controls';
 import type { DrawingDatumTarget } from '@barocss/cad-model/drawing/datumTargets';
 import type { DetailParent, DrawingDetail } from '@barocss/cad-model/drawing/detail';
 import type { SnapPoint } from '@barocss/cad-model/drawing/dimensions';
-import { detailLetter, isDetailRef, isSectionRef, sectionLetter, type CentreRef, type CircleSeparationMode, type CylinderFaceRef, type DetailShape, type DimPoint, type DimView, type DrawingDimension, type DrawingHoleTableMember, type DrawingSettings, type DrawingViews, type EdgeConditionDirection, type EdgeConditionSign, type EdgeRef, type PictorialViewId, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing/types';
+import { detailLetter, flatPatternId, isDetailRef, isFlatPatternRef, isSectionRef, sectionLetter, type CentreRef, type CircleSeparationMode, type CylinderFaceRef, type DetailShape, type DimPoint, type DimView, type DrawingDimension, type DrawingHoleTableMember, type DrawingSettings, type DrawingViews, type EdgeConditionDirection, type EdgeConditionSign, type EdgeRef, type PictorialViewId, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing/types';
 import { allViewsFor } from '@barocss/cad-model/drawing/views';
 import type { DrawingDimensionPair } from '../../app/drawingDimensionGroup';
 
@@ -91,7 +91,7 @@ export interface EdgeConditionDraft {
 }
 
 const ALL_VIEWS_LABELS = allViewsFor();
-export const viewLabel = (v: DimView | PictorialViewId) => isSectionRef(v) ? `section ${sectionLetter(v)}–${sectionLetter(v)}` : isDetailRef(v) ? `detail ${detailLetter(v)}` : `${ALL_VIEWS_LABELS[v].label.toLowerCase()} view`;
+export const viewLabel = (v: DimView | PictorialViewId) => isSectionRef(v) ? `section ${sectionLetter(v)}–${sectionLetter(v)}` : isDetailRef(v) ? `detail ${detailLetter(v)}` : isFlatPatternRef(v) ? `flat pattern ${flatPatternId(v)}` : `${ALL_VIEWS_LABELS[v].label.toLowerCase()} view`;
 export const detailFor = (settings: DrawingSettings, view: DimView) => isDetailRef(view) ? settings.details?.find(d => d.id === detailLetter(view)) : undefined;
 export const showDetailHidden = (settings: DrawingSettings, view: DimView) => {
   const detail = detailFor(settings, view);

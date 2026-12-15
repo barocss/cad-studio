@@ -1,9 +1,10 @@
+import { Suspense, lazy } from 'react';
 import type { Evaluate } from '@barocss/cad-model/chat/tools';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { hostOf } from '@barocss/cad-model/engine/occurrences';
 import { nestedCard, singleNested } from '../assembly/nestedSelection';
 import { useFaceDiagnosisAttachment } from '../chat/useFaceDiagnosisAttachment';
-import { NestedPartPanel } from '../ui/NestedPartPanel';
+const NestedPartPanel = lazy(() => import('../ui/NestedPartPanel').then(m => ({ default: m.NestedPartPanel })));
 import type { InstanceEvaluationSource } from '../viewport/instanceEvaluation';
 import { samePlacement } from './bodyResults';
 import type { PlacedBodyMap } from './usePlacedBodyEvaluation';
@@ -40,11 +41,11 @@ export function useStudioNestedPartInspector({ model, instances, view, approval,
         placementEdit.commit(hosts, [part]);
       },
     } : undefined;
-    if (card) panel = <NestedPartPanel key={workerSession} card={card} doc={shown} placement={placement} evaluate={cutting ? undefined : evaluate}
+    if (card) panel = <Suspense fallback={null}><NestedPartPanel key={workerSession} card={card} doc={shown} placement={placement} evaluate={cutting ? undefined : evaluate}
       onEditHostInPlace={onEditHostInPlace ? () => onEditHostInPlace(host) : undefined}
       onAttachFaceDiagnosis={enabled && !approval.chatRunning ? selection => {
         if (diagnosis.attach(selection, doc)) approval.openChat();
-      } : undefined} />;
+      } : undefined} /></Suspense>;
   }
   return { panel, diagnosis };
 }

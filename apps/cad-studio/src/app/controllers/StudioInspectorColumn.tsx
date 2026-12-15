@@ -13,7 +13,7 @@ import { onBlockRender } from '../../devRenders';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
-import { InterferenceInspector } from '../../ui/MeasurementInspector';
+const InterferenceInspector = lazy(() => import('../../ui/MeasurementInspector').then(m => ({ default: m.InterferenceInspector })));
 import { NamedSectionViews } from '../../ui/NamedSectionViews';
 import { RebuildPanel } from '../../ui/RebuildPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';

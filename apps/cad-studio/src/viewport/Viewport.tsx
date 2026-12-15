@@ -80,7 +80,8 @@ import type { CageMode, CageSelection, StudioCage } from '@barocss/cad-model/sub
 import type { CageValidation } from '@barocss/cad';
 import type { Analysis } from './analysis';
 import { recordCanvas } from './recordVideo';
-import { drawSketchOverlay, fmtLen, type SketchBandCache } from './sketchOverlay';
+import type { SketchBandCache } from './sketchOverlay';
+const fmtLen = (v: number) => String(Math.round(v * 10) / 10);
 import { modelSketchSnaps, type ModelSketchSnaps } from './modelSketchSnaps';
 import type { ModelSnapTarget2D } from '../sketch/sketch2dTransform';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
@@ -509,6 +510,17 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const props = usePrintViewport(sourceProps);
   const studioT = useStudioT();
   const [measureDriveEdit, setMeasureDriveEdit] = useState<{ key: string; draft: string; error: string | null } | null>(null);
+  const sketchOverlayMod = useRef<typeof import('./sketchOverlay') | null>(null);
+  const [, setSketchOverlayReady] = useState(0);
+  useEffect(() => {
+    if (!props.sketch || sketchOverlayMod.current) return;
+    let alive = true;
+    void import('./sketchOverlay').then(mod => {
+      sketchOverlayMod.current = mod;
+      if (alive) setSketchOverlayReady(v => v + 1);
+    });
+    return () => { alive = false; };
+  }, [props.sketch]);
   const measureDriveInputRef = useRef<HTMLInputElement | null>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const renderer = useRef<ViewRenderer | null>(null);
@@ -1683,7 +1695,7 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const extension = props.sketchSnaps?.extension.read(sk);
     const referenceHit = reference?.preview ? { at: reference.preview, kind: 'calculated' as const }
       : reference?.picking && twoPointHover.current?.points === reference.points ? twoPointHover.current.hit : null;
-    const editor = sk ? drawSketchOverlay({
+    const editor = sk && sketchOverlayMod.current ? sketchOverlayMod.current.drawSketchOverlay({
       sk, shape: pointDrag ?? (drag.current.mode === 'spline' ? liveShape.current : sk.shape), cam, w, h, rail: sketchRail.current, dimensionArea,
       draft: reference ? { cursor: referenceHit?.at ?? null, snap: referenceHit } : sketchDraft.current, bezierPoles: bezierDraft.current.poles, ellipse: ellipseDraft.current, centreArc: carc.current,
       extensionGuide: extension?.stage === 'guide' ? extension.guide : undefined,

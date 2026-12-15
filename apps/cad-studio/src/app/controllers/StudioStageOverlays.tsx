@@ -4,7 +4,6 @@ import type { StudioDoc } from '@barocss/cad-model/doc';
 import { useStoreValue, type ValueStore } from '../../state/valueStore';
 import type { HiddenCursorHit } from '../../viewport/hiddenUnderCursor';
 import { refOf, selectedBodies } from '@barocss/cad-model/app/commands';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
 import { featureLabel } from '@barocss/cad-model/engine/doc';
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { SmartDirectHandleSpec, SmartEdgePrimaryMode, SmartFacePrimaryMode } from '../../viewport/smartDirectManipulator';
@@ -667,7 +666,7 @@ export function StudioStageOverlays({
             engine={engine}
             doc={{ ...evaluated, instances: doc.instances, assemblyCuts: doc.assemblyCuts }}
             bodies={bodies}
-            settings={doc.drawing ?? defaultDrawing()}
+            settings={doc.drawing}
             modelInput={evaluated}
             workerSession={workerSession}
             sourceCurrent={fresh && !busy && marker === null && !variants.showing}

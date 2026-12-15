@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import type { DrivenDimensionSpec, StudioDoc } from '@barocss/cad-model/doc';
 import { setDrivenDimension } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -6,9 +6,10 @@ import type { ProjectStore } from '../storage/store';
 import { measurementLineFor, type useLiveMeasurement } from '../state/useLiveMeasurement';
 import { usePinnedFaceReadout, usePinnedFaceSession } from '../state/usePinnedFaceMeasurement';
 import { usePinnedMass } from '../state/usePinnedMass';
-import { MeasurementInspector, PinnedMeasurement } from '../ui/MeasurementInspector';
-import { MeshCircleInspector } from '../ui/MeshCircleInspector';
-import { PinnedMassControls } from '../ui/PinnedMassControls';
+const MeasurementInspector = lazy(() => import('../ui/MeasurementInspector').then(m => ({ default: m.MeasurementInspector })));
+const PinnedMeasurement = lazy(() => import('../ui/MeasurementInspector').then(m => ({ default: m.PinnedMeasurement })));
+const MeshCircleInspector = lazy(() => import('../ui/MeshCircleInspector').then(m => ({ default: m.MeshCircleInspector })));
+const PinnedMassControls = lazy(() => import('../ui/PinnedMassControls').then(m => ({ default: m.PinnedMassControls })));
 import type { MeasurePickFilter } from '../ui/measurePickHint';
 import type { MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
@@ -134,22 +135,24 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
       }
     : undefined;
   const panel = hasActiveMeasurement && measure ? (
-    meshCircle.mode
-      ? <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
-          requireStl={meshCircle.mode === 'stl'} onRequireStl={checked => changeCircle(checked ? 'stl' : 'evaluated', [])}
-          onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
-      : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
-          pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
-          approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
-          onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
-          canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />
+    <Suspense fallback={null}>
+      {meshCircle.mode
+        ? <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
+            requireStl={meshCircle.mode === 'stl'} onRequireStl={checked => changeCircle(checked ? 'stl' : 'evaluated', [])}
+            onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
+        : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
+            pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
+            approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
+            onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
+            canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />}
+    </Suspense>
   ) : null;
-  const pinnedPanel = (showPinnedMass || showPinnedFace) ? <>
+  const pinnedPanel = (showPinnedMass || showPinnedFace) ? <Suspense fallback={null}>
     {showPinnedMass && <PinnedMassControls pinned={massPin.pinned} result={massPin.result}
       canPin={massPin.canPin} onPin={massPin.pin} onClear={massPin.clear} />}
     {showPinnedFace && <PinnedMeasurement distance={pinnedNormalDistance}
       onClear={pinnedFaces.clear} onSendToAi={sendPinnedToAi} />}
-  </> : null;
+  </Suspense> : null;
   const parallelDrivePlan = hasActiveMeasurement && onDriveParallelFace
     ? resolveParallelFaceDrivePlan(measure, live.items, live.result)
     : null;

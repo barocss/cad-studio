@@ -37,7 +37,7 @@ import { createStudioStore, StudioStoreProvider } from './state/store';
 import { useVariantExplorer } from './state/useVariantExplorer';
 import { indexedDbBlobStore } from './ui/blobStore';
 import { parseDevPluginQueryParam, parseInstallPluginQueryParam } from './plugins/studioPluginHost';
-import { Hud } from './ui/Hud';
+const Hud = lazy(() => import('./ui/Hud').then(m => ({ default: m.Hud })));
 import { ModelTools } from './ui/ModelTools';
 import { NamedSectionViews } from './ui/NamedSectionViews';
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
@@ -1319,30 +1319,32 @@ function StudioShell() {
   }
 
   const hud = active && (
-    <Hud
-      filletEndpoints={filletEndpointLocations}
-      extraParameters={drivenState.values}
-      store={activeStore}
-      onChange={changeHudValue}
-      onExpressionDraft={setHudExpressionDraft}
-      onFilletType={changeFillet}
-      onRemoveFilletEdge={removeFilletEdge}
-      onSelectAllBodyEdges={selectAllBodyEdges}
-      onLocateFilletEdge={locateFilletEdge}
-      onRadiusMode={mode => { const a = activeStore.get(); if (a?.fillet) changeFillet(a.fillet.type, mode); }}
-      onFramePreview={owner => { if (activeStore.get() === owner && owner.preview === 'ok') viewport.current?.fit(); }}
-      onFile={uploadFont}
-      onHoleOptions={applyHoleOptions} onLoadFastenerSizes={loadHoleFastenerSizes} onBoxPreset={applyBoxPreset}
-      placeOnFaceActions={placeOnFace.hudActions}
-      onApply={applyHud}
-      onCancel={cancel}
-      errorDiagnostic={featureDiagnostic.inlineDiagnostic}
-      onApplySafeRepair={featureDiagnostic.applySafeRepair}
-      onAskAiRepair={featureDiagnostic.askAi}
-      onFocusDiagnosticEntity={featureDiagnostic.focusEntity}
-      onSwapCombineBodies={c.swapCombineBodies}
-      contactStop={contactStop}
-    />
+    <Suspense fallback={null}>
+      <Hud
+        filletEndpoints={filletEndpointLocations}
+        extraParameters={drivenState.values}
+        store={activeStore}
+        onChange={changeHudValue}
+        onExpressionDraft={setHudExpressionDraft}
+        onFilletType={changeFillet}
+        onRemoveFilletEdge={removeFilletEdge}
+        onSelectAllBodyEdges={selectAllBodyEdges}
+        onLocateFilletEdge={locateFilletEdge}
+        onRadiusMode={mode => { const a = activeStore.get(); if (a?.fillet) changeFillet(a.fillet.type, mode); }}
+        onFramePreview={owner => { if (activeStore.get() === owner && owner.preview === 'ok') viewport.current?.fit(); }}
+        onFile={uploadFont}
+        onHoleOptions={applyHoleOptions} onLoadFastenerSizes={loadHoleFastenerSizes} onBoxPreset={applyBoxPreset}
+        placeOnFaceActions={placeOnFace.hudActions}
+        onApply={applyHud}
+        onCancel={cancel}
+        errorDiagnostic={featureDiagnostic.inlineDiagnostic}
+        onApplySafeRepair={featureDiagnostic.applySafeRepair}
+        onAskAiRepair={featureDiagnostic.askAi}
+        onFocusDiagnosticEntity={featureDiagnostic.focusEntity}
+        onSwapCombineBodies={c.swapCombineBodies}
+        contactStop={contactStop}
+      />
+    </Suspense>
   );
 
   const stageController = { ...c, hud };
