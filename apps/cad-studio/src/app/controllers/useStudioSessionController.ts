@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
+import { classifyCommandPrereq } from '../commandPrereq';
 import { shouldAutoFitLoadedDocument } from '../projectOpenFit';
 import {
   buildOpenPathSweepDocument,
@@ -570,6 +571,14 @@ export function useStudioSessionController() {
         : { title: studioT(locale, 'sessionToast.noRecoveryTitle'), hint: studioT(locale, 'sessionToast.noRecoveryHint'), detail: '' });
     });
   }, [recoveryOff, setToast]);
+  useEffect(() => {
+    const onBeforeChunkReload = () => {
+      if (!dirtyNow.current || inPlaceNow.current || embedConfig.embed) return;
+      persistLocalRecovery(fileNameNow.current, docNow.current, () => true);
+    };
+    window.addEventListener('barocss:before-chunk-reload', onBeforeChunkReload);
+    return () => window.removeEventListener('barocss:before-chunk-reload', onBeforeChunkReload);
+  }, [docNow, dirtyNow, fileNameNow, inPlaceNow, embedConfig.embed, persistLocalRecovery]);
   useEffect(() => {
     if (!dirty || inPlace || embedConfig.embed) return;
     if (project.view.part) {
@@ -2297,10 +2306,22 @@ export function useStudioSessionController() {
     if (active || sketch || busy || !fresh || modelUnavailable || variants.showing) return;
     const family = filletType(pending.id);
     const avail = family ? filletLaunchAvailability(ctx, family) : studioCommandAvailability(pending, ctx);
-    if (!avail.ok) return;
+    if (!avail.ok) {
+      const hasPick = selection.faces.length > 0 || selection.edges.length > 0 || selection.bodies.length > 0 || (selection.sketches?.length ?? 0) > 0;
+      if (hasPick) {
+        const locale = loadStudioLocale();
+        const prereq = classifyCommandPrereq(avail.reason, locale);
+        const nextHint = `${prereq.reason} ${studioT(locale, 'prereq.hint.pick')}`;
+        armedPickNoticeRef.current = { notice, selection };
+        if (nextHint !== notice.hint) {
+          setToast(current => (current === notice ? { ...current, hint: nextHint } : current));
+        }
+      }
+      return;
+    }
     armedPickNoticeRef.current = null;
     startRef.current(pending);
-  }, [notice, selection, ctx, active, sketch, busy, fresh, modelUnavailable, variants.showing]);
+  }, [notice, selection, ctx, active, sketch, busy, fresh, modelUnavailable, variants.showing, setToast]);
   const selectManufactureTab = useCallback((nextTab: ManufactureTab) => {
     setManufactureTab(nextTab);
     if (nextTab === 'print') setPreviewMode('print');

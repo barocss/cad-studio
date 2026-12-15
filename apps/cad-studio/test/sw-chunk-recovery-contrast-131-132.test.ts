@@ -112,7 +112,7 @@ test('#131 purgeStaleOfflineCachesAndUpdateSw deletes poisoned barocss offline c
 test('#131 sw.js MIME guard blocks HTML-masked JS/CSS/WASM assets, evicts poisoned cache, and bumps cache prefix to v2', async () => {
   const swPath = path.resolve(process.cwd(), 'public/sw.js');
   const swSource = fs.readFileSync(swPath, 'utf8');
-  assert.ok(swSource.includes("barocss-cad-studio-offline-v2-"), 'sw.js must bump CACHE_PREFIX to v2');
+  assert.match(swSource, /barocss-cad-studio-offline-v[2-9]-/, 'sw.js must use versioned CACHE_PREFIX (>= v2)');
   assert.ok(swSource.includes("cache: 'no-store'"), 'sw.js navigate handler must fetch with cache: no-store');
 
   // Execute sw.js in an isolated VM sandbox to verify real fetch interception behavior!

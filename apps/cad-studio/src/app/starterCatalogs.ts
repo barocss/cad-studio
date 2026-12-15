@@ -196,6 +196,22 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
       };
     }
   }
+  if (cmd.id === 'surface-patch' && ctx.selection.edges.length === 0 && ctx.selection.faces.length > 0) {
+    // Selecting an existing open/sheet face (instead of boundary edges of a hole/loop) fails in the kernel (#480).
+    const hasUnsuitableFace = ctx.selection.faces.some(f => {
+      const body = ctx.bodies[f.body];
+      if (!body) return true;
+      if (body.topology?.kind === 'sheet') return true;
+      const face = body.mesh.faces[f.face];
+      return face?.kind !== 'plane';
+    });
+    if (hasUnsuitableFace) {
+      return {
+        ok: false,
+        reason: studioT(loadStudioLocale(), 'prereq.surfacePatchClosedLoop'),
+      };
+    }
+  }
   if (cmd.id === 'sweep-curve' || cmd.id === 'pipe') {
     return { ok: true };
   }

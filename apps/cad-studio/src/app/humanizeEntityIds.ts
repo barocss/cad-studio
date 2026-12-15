@@ -3,6 +3,7 @@ import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
 const BARE_NODE_ID_RE = /\b(n\d+)\b(?=\s*(?:·|$|[,;:)\]]))/g;
+const BODY_KEY_PART_RE = /\bb(\d+)(?:_part(\d+)|_(neg|pos))?\b/g;
 const COMPOSITE_SUFFIX_RE = /^(band[AB]|crown|patch|facet)/i;
 
 const NODE_KIND_TITLES: Readonly<Record<string, string>> = Object.freeze({
@@ -158,5 +159,17 @@ export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
     });
   }
   out = out.replace(BARE_NODE_ID_RE, (_m, nodeId: string) => resolveFeatureName(doc, nodeId) ?? 'Feature');
+  out = out.replace(BODY_KEY_PART_RE, (full, idxStr: string, partStr?: string, sideStr?: string) => {
+    const customName = doc?.bodies?.[full]?.name?.trim();
+    if (customName) return customName;
+    const nodeIdx = Number(idxStr);
+    const base = Number.isFinite(nodeIdx) && doc?.nodes?.[nodeIdx]
+      ? (resolveFeatureName(doc, doc.nodes[nodeIdx].id ?? `n${nodeIdx + 1}`) ?? `Body ${nodeIdx + 1}`)
+      : `Body ${Number.isFinite(nodeIdx) ? nodeIdx + 1 : ''}`.trim();
+    if (partStr !== undefined) return `${base} #${Number(partStr) + 1}`;
+    if (sideStr === 'neg') return `${base} (-)`;
+    if (sideStr === 'pos') return `${base} (+)`;
+    return base;
+  });
   return out;
 }

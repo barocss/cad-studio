@@ -473,8 +473,11 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
   };
   const dragTrim = (source: DragTrimOwner, plan: DragTrimPlan) => {
     if (source.sketch !== sketch || source.doc !== doc || source.scope !== acceptanceScope || !ownsSketch()) return;
-    if ('error' in plan) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimStroke'), hint: plan.error, detail: '' }); return; }
-    if (plan.intervals.length) replaceDraftShapes(source.sketch, plan.shapes);
+    if ('error' in plan) { setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimStroke'), hint: plan.error, detail: '', autoDismissMs: 3600 }); return; }
+    if (plan.intervals.length) {
+      setToast(null);
+      replaceDraftShapes(source.sketch, plan.shapes);
+    }
   };
   /** Trims, extends or splits the piece of the sketch at `at` (plane mm); open pieces meeting end to end join. */
   const trimSketch = (op: 'trim' | 'extend' | 'split', at: [number, number], tol: number) => {
@@ -489,9 +492,11 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
         title: studioT(locale, op === 'trim' ? 'sketchToast.nothingToTrim' : op === 'extend' ? 'sketchToast.nothingToExtend' : 'sketchToast.nothingToSplit'),
         hint: r.error,
         detail: '',
+        autoDismissMs: 3600,
       });
       return;
     }
+    setToast(null);
     replaceDraftShapes(sketch, r.shapes);
   };
   const trimSelectedEdge = (active: SketchState) => {
@@ -501,7 +506,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const { shapes, protectedShapes } = sketchCutInputs(active);
     const restriction = directTrimRestriction(active);
     if (restriction) {
-      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimLine'), hint: restriction, detail: '' });
+      setToast({ title: studioT(loadStudioLocale(), 'sketchToast.cannotTrimLine'), hint: restriction, detail: '', autoDismissMs: 3600 });
       return false;
     }
     const shape = shapes.indexOf(active.shape), side = pick.i;
@@ -511,9 +516,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const result = trimAt(shapes, at, 1e-6, protectedShapes, { shape, side }, protectedShapes);
     if ('error' in result) {
       const locale = loadStudioLocale();
-      setToast({ title: studioT(locale, 'sketchToast.cannotTrimLine'), hint: studioT(locale, 'sketchToast.trimMidpointHint'), detail: '' });
+      setToast({ title: studioT(locale, 'sketchToast.cannotTrimLine'), hint: studioT(locale, 'sketchToast.trimMidpointHint'), detail: '', autoDismissMs: 3600 });
       return false;
     }
+    setToast(null);
     replaceDraftShapes(sketch, result.shapes);
     return true;
   };
@@ -799,10 +805,14 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       joinedEquationCurveUsed = profile.node.profile === 'loop' && profile.node.closed !== false && shapes.some(s => s.kind === 'polygon' && !s.construction && !s.closed);
       baseProfileNode = textItems.length > 0 ? { ...profile.node, texts: textItems } as SketchNode : profile.node;
     }
-    // Construction shapes, Béziers, and standalone open Equation Curves are kept with the sketch. A joined open Equation Curve consumed by profile: 'loop' is not duplicated into construction.
+    // Construction shapes, Béziers, standalone open Equation Curves, AND any unconsumed non-construction
+    // open shapes (3-pt arcs, split/extended open lines/polylines alongside a closed profile, #476) are kept
+    // with the sketch so Finish -> Edit Sketch re-entry never silently drops authored open geometry.
     let refs = banded ? [] : shapes
-      .filter(x => (x.construction && x.kind !== 'text') || (x.kind === 'bezier' && profileKindForBezier !== 'curve')
-        || (x.kind === 'equation-curve' && !shapeNode(x, docWithParams.parameters) && !joinedEquationCurveUsed))
+      .filter(x => (x.construction && x.kind !== 'text')
+        || (x.kind === 'bezier' && profileKindForBezier !== 'curve')
+        || (x.kind === 'equation-curve' && !shapeNode(x, docWithParams.parameters) && !joinedEquationCurveUsed)
+        || (!allowOpenFinish && !x.construction && x.kind === 'polygon' && !x.closed && !joinedEquationCurveUsed && !shapeNode(x, docWithParams.parameters)))
       .map(x => {
         const clean = x.kind === 'bezier' && x.construction ? (({ construction: _c, ...rest }) => rest as SketchShape)(x) : x;
         if ('offsetOf' in clean) {

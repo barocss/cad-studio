@@ -227,7 +227,11 @@ function parseNumericBoundsFromText(
     }
   } else if (family === 'chamfer') {
     const raw1 = values?.d ?? values?.distance ?? (node?.kind === 'chamfer' ? (node as { distance?: unknown }).distance : undefined);
-    const raw2 = values?.d2 ?? values?.distance2 ?? (node?.kind === 'chamfer' ? (node as { distance2?: unknown }).distance2 : undefined);
+    const isTwoDist = values?.profile === 'two-distance'
+      || (values?.profile === undefined && node?.kind === 'chamfer' && (node as { distance2?: unknown }).distance2 !== undefined);
+    const raw2 = isTwoDist
+      ? (values?.d2 ?? values?.distance2 ?? (node?.kind === 'chamfer' ? (node as { distance2?: unknown }).distance2 : undefined))
+      : undefined;
     const n1 = typeof raw1 === 'number' || (typeof raw1 === 'string' && raw1 !== '') ? Number(raw1) : NaN;
     const n2 = typeof raw2 === 'number' || (typeof raw2 === 'string' && raw2 !== '') ? Number(raw2) : NaN;
     const picked = Number.isFinite(n2) && (!Number.isFinite(n1) || n2 > n1) ? n2 : n1;
