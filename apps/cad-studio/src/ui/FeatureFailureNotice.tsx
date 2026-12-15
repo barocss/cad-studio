@@ -10,6 +10,7 @@ import {
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 
 export interface FeatureFailureNoticeProps {
@@ -43,16 +44,36 @@ export function FeatureFailureNotice({
   const metricLabels = diagnosticMetricLabels(kd, 'Measured');
   const hasActions = Boolean((safeRepair && onApplySafeRepair) || onAskAi);
 
-  const displayTitle = humanizeHudStepText(error.title, doc);
-  const displayHint = humanizeHudStepText(error.hint, doc);
+  const codeUpper = (kd.diagnosticCode ?? '').toUpperCase();
+  const localizedCodeMap: Record<string, { titleKey: StudioI18nKey; hintKey: StudioI18nKey; badgeKey: StudioI18nKey }> = {
+    BEAD_TOO_NARROW: { titleKey: 'diagnostic.beadTooNarrow.title', hintKey: 'diagnostic.beadTooNarrow.hint', badgeKey: 'diagnostic.beadTooNarrow.badge' },
+    BEAD_TOO_DEEP: { titleKey: 'diagnostic.beadTooDeep.title', hintKey: 'diagnostic.beadTooDeep.hint', badgeKey: 'diagnostic.beadTooDeep.badge' },
+    SHELL_NO_HOLLOW: { titleKey: 'diagnostic.shellNoHollow.title', hintKey: 'diagnostic.shellNoHollow.hint', badgeKey: 'diagnostic.shellNoHollow.badge' },
+    HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
+  };
+  const mappedCode = localizedCodeMap[codeUpper];
+  const isGenericBuildFailure = /^The kernel could not build this$/i.test(error.title.trim());
+  const isGenericHint = /^Undo the last change, or adjust the values and try again\.?$/i.test(error.hint.trim());
+
+  const displayTitle = mappedCode && isGenericBuildFailure
+    ? t(mappedCode.titleKey)
+    : isGenericBuildFailure
+      ? t('diagnostic.genericBuildFailed.title')
+      : humanizeHudStepText(error.title, doc);
+  const displayHint = mappedCode && isGenericHint
+    ? t(mappedCode.hintKey)
+    : isGenericHint
+      ? t('diagnostic.genericBuildFailed.hint')
+      : humanizeHudStepText(error.hint, doc);
+  const displayBadge = mappedCode ? t(mappedCode.badgeKey) : kd.diagnosticCode;
   const displayFailedFeature = error.failedFeature ? humanizeHudStepText(error.failedFeature, doc) : undefined;
 
   return (
     <div id={id} className="hud-error" role="status" data-diagnostic-code={kd.diagnosticCode}>
       <div className="hud-error-head">
         <div className="hud-error-title">{displayTitle}</div>
-        {kd.diagnosticCode && (
-          <span className="hud-error-code mono">{kd.diagnosticCode}</span>
+        {displayBadge && (
+          <span className="hud-error-code mono">{displayBadge}</span>
         )}
       </div>
       <div>{displayHint}</div>

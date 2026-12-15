@@ -58,18 +58,18 @@ function KpiGrid({ metrics, columns = 3, className, ...props }: KpiGridProps) {
               KPI_TONE_CLASS[tone],
             )}
           >
-            <div className="flex items-center justify-between gap-1">
-              <span className="truncate text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-                {item.label}
+            <div className="text-[10.5px] font-semibold uppercase tracking-[0.03em] leading-tight break-keep text-muted-foreground">
+              {item.label}
+            </div>
+            <div className="flex items-baseline justify-between gap-1">
+              <span className="truncate font-mono text-[12px] font-bold text-foreground tabular-nums">
+                {item.value}
               </span>
               {item.badge && (
                 <span className={cn('shrink-0 rounded px-1 py-px text-[9.5px] font-semibold', KPI_BADGE_CLASS[tone])}>
                   {item.badge}
                 </span>
               )}
-            </div>
-            <div className="truncate font-mono text-[12px] font-bold text-foreground tabular-nums">
-              {item.value}
             </div>
             {item.sub && (
               <div className="truncate text-[10.5px] text-muted-foreground">{item.sub}</div>

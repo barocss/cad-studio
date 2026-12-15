@@ -1553,6 +1553,63 @@ export function mirrorCopyShapesAcrossLine(
   return { ok: true, shapes: next, addedIndices };
 }
 
+function isGeometricallySameShape(a: SketchShape, b: SketchShape): boolean {
+  if (a.kind !== b.kind) return false;
+  const eps = 1e-3;
+  const ptEq = (p: readonly [number, number], q: readonly [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]) < eps;
+  switch (a.kind) {
+    case 'circle':
+      return b.kind === 'circle' && ptEq(a.c, b.c) && Math.abs(a.r - b.r) < eps;
+    case 'rectangle':
+      return b.kind === 'rectangle' && ptEq(a.a, b.a) && ptEq(a.b, b.b);
+    case 'slot':
+      return b.kind === 'slot' && Math.abs(a.r - b.r) < eps && ((ptEq(a.a, b.a) && ptEq(a.b, b.b)) || (ptEq(a.a, b.b) && ptEq(a.b, b.a)));
+    case 'polygon': {
+      if (b.kind !== 'polygon' || a.closed !== b.closed || a.points.length !== b.points.length) return false;
+      if (a.ellipse && b.ellipse) {
+        return ptEq(a.ellipse.center, b.ellipse.center)
+          && Math.abs(a.ellipse.rx - b.ellipse.rx) < eps
+          && Math.abs(a.ellipse.ry - b.ellipse.ry) < eps;
+      }
+      return a.points.every(p => b.points.some(q => ptEq(p, q)));
+    }
+    case 'bezier':
+      return b.kind === 'bezier' && a.poles.length === b.poles.length && a.poles.every((p, i) => ptEq(p, b.poles[i]));
+    case 'text':
+      return b.kind === 'text' && ptEq(a.at, b.at) && a.text === b.text;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Mirror a newly drawn primitive shape across the active 2D Sketch live symmetry axis
+ * (`'y'` mirrors across vertical X=0; `'x'` mirrors across horizontal Y=0) (#530).
+ * Skips self-symmetric shapes (e.g. circle centered on the axis or symmetric rectangle)
+ * so duplicate overlapping shapes are never created.
+ */
+export function appendSymmetryMirrorShape(
+  sketch: SketchState,
+  drawnIndex: number,
+  axis: 'off' | 'x' | 'y',
+): { readonly sketch: SketchState; readonly addedIndex: number } | null {
+  if (axis === 'off') return null;
+  const shapes = getSketchShapes(sketch);
+  if (drawnIndex < 0 || drawnIndex >= shapes.length) return null;
+  const src = shapes[drawnIndex];
+  const lineA: P2 = axis === 'y' ? [0, -100] : [-100, 0];
+  const lineB: P2 = axis === 'y' ? [0, 100] : [100, 0];
+  const res = mirrorCopyShapesAcrossLine(shapes, [drawnIndex], lineA, lineB);
+  if (!res.ok || res.addedIndices.length === 0) return null;
+  const addedIndex = res.addedIndices[0];
+  const mirrored = res.shapes[addedIndex];
+  if (isGeometricallySameShape(src, mirrored)) return null;
+  return {
+    sketch: applyShapesToSketch(sketch, res.shapes, drawnIndex),
+    addedIndex,
+  };
+}
+
 /**
  * Resolve the mirror axis line `[lineA, lineB]` for Step 2 of interactive Mirror mouse-flow (#419):
  * - If the pointer hits an edge/line segment (on a guide line or any shape edge), uses that exact segment.

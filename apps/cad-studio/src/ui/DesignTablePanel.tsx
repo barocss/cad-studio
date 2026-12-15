@@ -17,6 +17,7 @@ import {
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
 import type { StudioNotice } from '../app/studioNotice';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   createBlankConfigurationRow,
   exportRowsToCsv,
@@ -48,6 +49,7 @@ export function DesignTablePanel({
   onApplyDoc,
   onNotice,
 }: DesignTablePanelProps) {
+  const t = useStudioT();
   const [rows, setRows] = useState<DesignConfigurationRow[]>(() => seedDesignTableRows(doc));
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
   const [report, setReport] = useState<DesignTableEvaluationReport | null>(null);
@@ -233,7 +235,7 @@ export function DesignTablePanel({
         open
         summary={
           <span className="flex w-full items-center gap-1.5">
-            <span>Design Table</span>
+            <span>{t('tree.designTableHead')}</span>
             {summaryBadge}
           </span>
         }

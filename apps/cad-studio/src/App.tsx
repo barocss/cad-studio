@@ -62,7 +62,7 @@ import { buildConstructionPlaneVisuals } from './viewport/constructionPlanes';
 import { useMcpLiveBridge } from './app/useMcpLiveBridge';
 import { useDesktopNativeIntegration } from './desktop/useDesktopNativeIntegration';
 import { shouldShowCompactPreview } from './app/workspaceIa';
-import { getSketchShapes } from './sketch/sketch2dTransform';
+import { appendSymmetryMirrorShape, getSketchShapes } from './sketch/sketch2dTransform';
 import {
   DEFAULT_SKETCH_TOOL_LOCKED,
   resolvePostDrawSketchTransition,
@@ -485,6 +485,7 @@ function StudioShell() {
     readonly selectNewest: boolean;
     readonly allowInstantSizing: boolean;
     readonly drawnShape: SketchShape | null;
+    readonly symmetryAxis: SymmetryAxis;
   } | null>(null);
 
   // Resolve the newly drawn shape index AFTER React commits the finalized sketch.
@@ -499,6 +500,13 @@ function StudioShell() {
     pendingPostDrawRef.current = null;
     const matchedIdx = pending.drawnShape ? allShapes.indexOf(pending.drawnShape) : -1;
     const newestIdx = matchedIdx >= 0 ? matchedIdx : allShapes.length - 1;
+    // Live 2D Sketch symmetry mirroring (`Sym Y` / `Sym X`) for all primitive tools (#530).
+    const mirrored = pending.symmetryAxis !== 'off'
+      ? appendSymmetryMirrorShape(sketch, newestIdx, pending.symmetryAxis)
+      : null;
+    if (mirrored) {
+      setSketch(mirrored.sketch);
+    }
     if (pending.selectNewest) {
       setSelectedSketchShapeIndices([newestIdx]);
     }
@@ -507,7 +515,7 @@ function StudioShell() {
     } else {
       setInstantSizingShapeIndex(null);
     }
-  }, [sketch]);
+  }, [setSketch, sketch]);
 
   // Sync canvasVectorMode + selection immediately when Sweep "Edit Path Sketch" requests auto Path Edit Mode (#151)
   useEffect(() => {
@@ -544,13 +552,14 @@ function StudioShell() {
         selectNewest: transition.shouldReturnToSelect,
         allowInstantSizing: transition.allowInstantSizing,
         drawnShape: sketchSession.liveShape.current,
+        symmetryAxis: sketchSymmetryAxis,
       };
       if (transition.shouldReturnToSelect) {
         selectSketchTool('select');
         setCanvasVectorMode('select');
       }
     },
-    [canvasVectorMode, selectSketchTool, sketchSession.liveShape, sketchToolLocked],
+    [canvasVectorMode, selectSketchTool, sketchSession.liveShape, sketchSymmetryAxis, sketchToolLocked],
   );
 
   const handleToggleSketchToolLocked = useCallback(() => {

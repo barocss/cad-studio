@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Icon } from './atoms';
 import { ReferencePlacementFields } from './ReferencePlacementFields';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface ReferencesPanelProps {
   set: ReferenceSet;
@@ -31,12 +32,13 @@ export interface ReferencesPanelProps {
 const num = (v: string, d: number) => { const x = Number(v); return Number.isFinite(x) ? x : d; };
 
 export function ReferencesPanel(p: ReferencesPanelProps) {
+  const t = useStudioT();
   const [face, setFace] = useState<Record<string, string>>({});
   const [kind, setKind] = useState<Record<string, 'plane' | 'axis' | 'point'>>({});
   const [offset, setOffset] = useState<Record<string, string>>({});
   const counts = p.verdicts ? { violated: p.verdicts.filter(v => v.verdict === 'violated').length, undecided: p.verdicts.filter(v => v.verdict === 'undecided').length } : null;
   return <div className="references" role="region" aria-label="Reference bodies">
-    <div className="ol-head specify-head">Reference bodies {(p.set.references.length > 0 || p.set.datums.length > 0 || p.set.keepouts.length > 0) && <span className="muted" aria-label="Reference bodies summary">{p.set.references.length} · {p.set.datums.length} datums · {p.set.keepouts.length} keep-outs{counts && (counts.violated || counts.undecided) ? ` · ${counts.violated} violated, ${counts.undecided} undecided` : ''}</span>}
+    <div className="ol-head specify-head">{t('tree.referenceBodiesHead')} {(p.set.references.length > 0 || p.set.datums.length > 0 || p.set.keepouts.length > 0) && <span className="muted" aria-label="Reference bodies summary">{p.set.references.length} · {p.set.datums.length} datums · {p.set.keepouts.length} keep-outs{counts && (counts.violated || counts.undecided) ? ` · ${counts.violated} violated, ${counts.undecided} undecided` : ''}</span>}
       <label className="tool tiny" data-tip="Add a reference (STEP, STL or OBJ, mm)"><input type="file" aria-label="Add reference" accept=".step,.stp,.stl,.obj" hidden onChange={e => { const f = e.target.files?.[0]; if (f) p.onAddFile(f); e.target.value = ''; }} /><Icon name="add" small /></label></div>
     {p.set.references.map(r => {
       const faces = (p.local.get(r.id) ?? []).flatMap(b => b.mesh.faces), at = r.at, refUnits = referenceUnitProvenance(r);

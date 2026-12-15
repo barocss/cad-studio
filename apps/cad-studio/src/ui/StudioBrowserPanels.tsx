@@ -12,6 +12,7 @@ import { ReferenceDecisions } from './ReferenceDecisions';
 import { ReferencesPanel } from './ReferencesPanel';
 import { RequirementsBrowser } from './RequirementsBrowser';
 import { SpecifyPanel } from './SpecifyPanel';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 interface StudioBrowserPanelsProps {
   section?: 'all' | 'specs' | 'history';
@@ -33,6 +34,7 @@ interface StudioBrowserPanelsProps {
 
 /** Render the model Browser's document panels, partitioned into Specs or Versions tabs (#934). */
 export function StudioBrowserPanels({ section = 'all', doc, bodies, specification, drafts, references, requirements, history, decisions }: StudioBrowserPanelsProps) {
+  const t = useStudioT();
   const { confirmBrief, ...answers } = specification;
   const brief = readBrief(doc.brief);
 
@@ -58,7 +60,7 @@ export function StudioBrowserPanels({ section = 'all', doc, bodies, specificatio
     {brief && (
       <details className="specs-brief-details">
         <summary className="ol-head specify-head specs-brief-summary">
-          Design brief
+          {t('tree.designBriefHead')}
         </summary>
         <BriefPanel brief={brief} onConfirm={confirmBrief} />
       </details>

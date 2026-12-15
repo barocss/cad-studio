@@ -695,7 +695,7 @@ export function ParametersPanel({
     <aside className="card props" aria-label="Parameters panel">
       <div className="card-title">
         <span className="cad-scope-row">
-          PARAMETERS <InfoTip title="Using parameters" desc="Bind any feature field via ƒ in the feature editor, or reference parameters inside formulas." auditId="parameters-usage-help" />
+          {t('tree.parametersHead')} <InfoTip title="Using parameters" desc="Bind any feature field via ƒ in the feature editor, or reference parameters inside formulas." auditId="parameters-usage-help" />
         </span>
         <ToolIconButton size="tiny" aria-label="Close parameters" onClick={onClose}>
           <Icon name="close" small />
