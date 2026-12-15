@@ -26,6 +26,7 @@ import {
   type Selection,
 } from '@barocss/cad-model/app';
 import { iconFor } from './featureIcon';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { buildHistoryChipSummary } from './historyChipSummary';
 import { rollbackMarkerFromPointerX, type HistoryChipSpan } from './historyRollbackDrag';
@@ -54,6 +55,7 @@ interface FeatureHistoryBarProps {
 }
 
 export function FeatureHistoryBar({ busy = false, doc, selection, editNode, highlightedNodeIndices, marker, keepLater = false, source, layout, actions }: FeatureHistoryBarProps) {
+  const t = useStudioT();
   const { innerSteps, freeSketches } = source;
   const { historyBar, historyRows, setHistoryRows, historyLabels, setHistoryLabels, historyHidden } = layout;
   const { pickProfile, openHistorySketch, setMarker, setKeepLater, setHistoryMenu, openHistoryFeature, rememberFocus, takeFocus, onHoverNode } = actions;
@@ -486,7 +488,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
           title="Organize history into named display groups (session-only, does not alter geometry or Undo)"
           onClick={() => setGroupPanelOpen(o => !o)}
         >
-          <span>Groups{projected.activeGroupCount > 0 ? ` (${projected.activeGroupCount})` : ''}</span>
+          <span>{t('historyBar.groups')}{projected.activeGroupCount > 0 ? ` (${projected.activeGroupCount})` : ''}</span>
         </button>
         {projected.issueTargets.length > 0 && (
           <button

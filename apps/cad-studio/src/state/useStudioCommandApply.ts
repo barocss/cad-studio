@@ -51,6 +51,7 @@ interface StudioCommandApplyOptions {
     setSketch(sketch: null): void;
     setToast: Dispatch<SetStateAction<StudioNotice | null>>;
     holeCloseFocus(active: Active): void;
+    onFirstBodyCreated?(): void;
   };
   draft: {
     fontUpload: FontUpload;
@@ -65,7 +66,7 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
   const { doc, evaluated, docNow, evaluatedRef, acceptanceScope, markerNow, fresh, busy, massReady,
     canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate } = model;
   const { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection,
-    setDirectSel, setSketch, setToast, holeCloseFocus } = view;
+    setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated } = view;
   const { fontUpload, hudValues, setRestart } = draft;
   const { lastTyped, handleDrag } = commandPreview;
   const setActive = activeStore.set;
@@ -136,8 +137,8 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       return;
     }
     if (!commitApply(active.cmd.id, next)) return;
-    // Clear any stale prerequisite inputPick popover from a previously blocked command (#427).
-    setToast(current => (current?.inputPick ? null : current));
+    // Clear any stale prerequisite inputPick or transient history replay toast (#427, #440).
+    setToast(current => (current?.inputPick || current?.autoDismissMs ? null : current));
     if (built.inverse) onDirectInverseApplied?.(built.inverse, doc);
     const clearSelection = shouldClearSelectionAfterApply(active.cmd.id);
     if (clearSelection) setSelection(emptySel);
@@ -178,11 +179,15 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
           setSelection(sel => carrySelection(sel, acceptedBodies, acceptedPreview));
         }
       }
+      const wasEmpty = acceptedBodies.length === 0 && acceptedPreview.length > 0;
       setBodies(acceptedPreview); claimBodies.current = true;
+      if (wasEmpty && onFirstBodyCreated) {
+        requestAnimationFrame(() => onFirstBodyCreated());
+      }
     }
     holeCloseFocus(active);
     setActive(null); setPreviewBodies(null); setPreviewInstances?.(null); setSketch(null);
-  }, [activeStore, commandApply, holeCloseFocus, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
+  }, [activeStore, commandApply, holeCloseFocus, onFirstBodyCreated, commitApply, previewBodies, bodies, bearingRootCurrent, commandDoc, setSketch, acceptanceScope, doc, evaluated, commandPreview.retire, stageFeatureCandidate, fresh, busy, massReady]);
   const uploadFont = useCallback(async (key: string, file: File) => {
     const captured = activeStore.get();
     if (!captured || key !== 'font') return;

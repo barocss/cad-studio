@@ -69,6 +69,8 @@ export interface ViewportStatusBarProps {
   readonly cursorSink: MutableRefObject<((p: Vec3 | null) => void) | null>;
   readonly navigationControls?: StatusBarNavigationControls;
   readonly repeatCommand?: StatusBarRepeatCommand;
+  /** Active viewport rendering backend ('webgpu' | 'webgl2' | 'cpu' | null) for explicit CPU indicator (#435). */
+  readonly viewBackend?: 'webgpu' | 'webgl2' | 'cpu' | null;
   /** Collapse navigation controls behind a compact single-row `Nav ▾` popover to maximize 3D canvas area. */
   readonly compactNav?: boolean;
 }
@@ -94,6 +96,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   cursorSink,
   navigationControls,
   repeatCommand,
+  viewBackend = null,
   compactNav = false,
 }: ViewportStatusBarProps) {
   const t = useStudioT();
@@ -145,6 +148,17 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     instanceEntries,
     placedBusy,
   });
+
+  const localizedStatusText = statusText
+    .replace(/^Perspective\b/, t('statusBar.perspShort'))
+    .replace(/^Orthographic\b/, t('statusBar.orthoShort'))
+    .replace(/\b(\d+)\s+solids\b/g, (_m, n) => t('statusBar.solidsCount', { count: n }))
+    .replace(/\b(\d+)\s+solid\b/g, (_m, n) => t('statusBar.solidCount', { count: n }))
+    .replace(/\b(\d+)\s+open surfaces\b/g, (_m, n) => t('statusBar.openSurfacesCount', { count: n }))
+    .replace(/\b(\d+)\s+open surface\b/g, (_m, n) => t('statusBar.openSurfaceCount', { count: n }))
+    .replace(/\b(\d+)\s+surfaces\b/g, (_m, n) => t('statusBar.surfacesCount', { count: n }))
+    .replace(/\b(\d+)\s+surface\b/g, (_m, n) => t('statusBar.surfaceCount', { count: n }))
+    .replace(/\b0 bodies\b/g, t('statusBar.zeroBodies'));
 
   const nav = navigationControls?.navigation;
   const navPrefs = nav?.preferences;
@@ -286,8 +300,18 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
             </span>
           )}
           <div className="corner-left-row" ref={navAnchorRef}>
-            <span className="mono muted corner-status-text" title={statusText}>
-              {statusText.replace(/^Perspective\b/, t('statusBar.perspShort')).replace(/^Orthographic\b/, t('statusBar.orthoShort'))}
+            {viewBackend === 'cpu' && (
+              <span
+                className="inline-flex shrink-0 items-center rounded border border-primary/50 bg-primary/15 px-1.5 py-0.5 font-mono text-[10.5px] font-semibold leading-none text-[var(--studio-accent-text)]"
+                role="status"
+                data-renderer-backend="cpu"
+                title={t('viewport.cpu.badgeTip')}
+              >
+                {t('viewport.cpu.badge')}
+              </span>
+            )}
+            <span className="mono muted corner-status-text" title={localizedStatusText}>
+              {localizedStatusText}
             </span>
           {nav && navPrefs && (
             <div className="nav-popover-anchor">
@@ -339,8 +363,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         </>
       ) : (
         <>
-          <span className="mono muted" title={statusText}>
-            {statusText}
+          <span className="mono muted" title={localizedStatusText}>
+            {localizedStatusText}
             {!modelUnavailable && <CursorReadout sink={cursorSink} />}
           </span>
           {nav && navPrefs && (

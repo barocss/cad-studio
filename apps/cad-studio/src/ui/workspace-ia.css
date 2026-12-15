@@ -568,18 +568,18 @@
   white-space: nowrap;
 }
 
-/* Stacked command tiles: 28px CAD icon + 12px label + calm neutral prereq hint */
+/* Stacked command tiles: 28px CAD icon + 12px label + top-right corner prereq badge (#437) */
 .studio.ia-3panel .toolbar.command-ribbon .tool.ribbon-tile {
   position: relative;
   display: inline-flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start !important;
-  gap: 4px;
+  justify-content: center !important;
+  gap: 5px;
   width: auto;
-  min-width: 58px;
+  min-width: 62px;
   height: 70px !important;
-  padding: 6px 8px 4px !important;
+  padding: 12px 8px 6px !important;
   border-radius: 7px;
   border: 1px solid transparent;
   background: transparent;
@@ -622,16 +622,20 @@
 }
 
 .studio.ia-3panel .toolbar.command-ribbon .tool.ribbon-tile .ribbon-prereq-badge {
+  position: absolute;
+  top: 2px;
+  right: 3px;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   margin-top: 0;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 4px;
   background: var(--ui-secondary);
   border: 1px solid var(--line-soft);
   color: var(--muted);
-  font: 500 10px/1.1 var(--sans);
+  font: 600 9px/1.15 var(--sans);
   letter-spacing: 0.01em;
   pointer-events: none;
   opacity: 0.92;
@@ -1284,7 +1288,7 @@
 }
 
 .sketch-focus-pill .sketch-dof-pill {
-  max-width: 170px;
+  max-width: 280px;
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
@@ -1340,7 +1344,7 @@
     display: none;
   }
   .topbar.is-sketching .sketch-focus-pill .sketch-dof-pill {
-    max-width: 145px;
+    max-width: 220px;
   }
 }
 
@@ -1349,7 +1353,7 @@
     display: none;
   }
   .topbar.is-sketching .sketch-focus-pill .sketch-dof-pill {
-    max-width: 110px;
+    max-width: 150px;
   }
   .topbar.is-sketching .sketch-focus-pill .sketch-pill-aux-label {
     display: none;

@@ -416,6 +416,15 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                 <div className="display-section">
                   <div className="display-section-head">
                     <span className="display-section-title">{t('viewport.display.shadingStyle')}</span>
+                    {isCpuBackend && (
+                      <span
+                        className="display-section-badge border-primary/50! bg-primary/15! text-[var(--studio-accent-text)]!"
+                        data-display-renderer-badge="cpu"
+                        title={t('viewport.cpu.badgeTip')}
+                      >
+                        {t('viewport.cpu.activeBadge')}
+                      </span>
+                    )}
                     <label className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.cadModeAria')}</span>
                       <NativeSelect aria-label={t('viewport.display.cadModeAria')} aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
                         data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason || canAutoClearOverlay}

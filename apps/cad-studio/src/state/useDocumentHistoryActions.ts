@@ -84,7 +84,13 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     invalidateWork();
     undoEntry(entry, doc, marker);
     if (!entry.documentBoundary) {
-      onReplayNotice?.({ title: studioT(locale, 'history.undoneTitle', { action }), hint: studioT(locale, 'history.pressRedoHint'), detail: '' });
+      onReplayNotice?.({
+        title: studioT(locale, 'history.undoneTitle', { action }),
+        hint: studioT(locale, 'history.pressRedoHint'),
+        detail: '',
+        autoDismissMs: 3600,
+        documentSource: { doc: entry.doc },
+      });
     }
   }, [undo, doc, marker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
 
@@ -100,7 +106,13 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     setRedo(stack => stack.slice(0, -1));
     restoreHistoryEntry(entry);
     if (!entry.documentBoundary) {
-      onReplayNotice?.({ title: studioT(locale, 'history.redoneTitle', { action }), hint: studioT(locale, 'history.pressUndoHint'), detail: '' });
+      onReplayNotice?.({
+        title: studioT(locale, 'history.redoneTitle', { action }),
+        hint: studioT(locale, 'history.pressUndoHint'),
+        detail: '',
+        autoDismissMs: 3600,
+        documentSource: { doc: entry.doc },
+      });
     }
   }, [redo, doc, marker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
 

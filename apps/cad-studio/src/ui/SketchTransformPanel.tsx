@@ -36,6 +36,7 @@ import {
   flattenSketchBooleanGroup,
   type SketchBooleanOp,
 } from '../sketch/vectorNetworkSketch';
+import { isUndoRedoKeyEvent } from '../app/commands/inputArbitrator';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
@@ -225,6 +226,10 @@ function NumCell({
         onBlur={commit}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+          if (isUndoRedoKeyEvent(e)) {
+            setDraft(null);
+            return;
+          }
           e.stopPropagation();
           if (e.key === 'Enter') {
             e.preventDefault();

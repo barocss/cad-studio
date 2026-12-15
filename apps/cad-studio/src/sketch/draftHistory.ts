@@ -97,10 +97,11 @@ function placementPartition(step: DraftStep): boolean {
   // Undo/Redo retains the current tool, so an earlier placement's shape can be active
   // under another placement tool. Identity comes from the ordered owners, not the tool label.
   return (step.tool === 'ellipse' || step.tool === 'rectangle' || step.tool === 'circle' || step.tool === 'slot' || step.tool === 'carc' || step.tool === 'polygon')
-    && (!step.shape || completedEllipse(step.shape) || completedSingleArc(step.shape) || step.shape.kind === 'rectangle' || step.shape.kind === 'circle' || step.shape.kind === 'slot');
+    && (!step.shape || completedEllipse(step.shape) || completedSingleArc(step.shape) || step.shape.kind === 'rectangle' || step.shape.kind === 'circle' || step.shape.kind === 'slot' || isSettled(step.shape));
 }
 function samePlacementOwner(a: SketchShape, b: SketchShape): boolean {
   if (a === b) return true;
+  if (sameAuthoredShapeInSelect(a, b)) return true;
   if (!(completedEllipse(a) && completedEllipse(b)) && !(completedSingleArc(a) && completedSingleArc(b))) return false;
   // switchTool only adds pending:false. Every geometry/source member retains exact identity.
   const keys = Object.keys(a).filter(key => key !== 'pending');

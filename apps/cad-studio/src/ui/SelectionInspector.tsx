@@ -1,7 +1,8 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { selectedFaceGeometry } from './selectedFaceGeometry';
 import { bodyTopologyLabel, nativeBoundaryLabel } from './bodyTopologyLabel';
-import { Children, Suspense, lazy, memo, useId, useState, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { Children, Suspense, memo, useId, useState, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { SilentLazyBoundary, lazyNamed } from '../app/resilientLazy';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   assessDocumentPrintFacePlacement,
@@ -45,8 +46,9 @@ import {
   type ContextPrimaryActionId,
 } from './featureHeroModel';
 
-const CotsPhysicalOverrideControls = lazy(() =>
-  import('./CotsPhysicalOverrideControls').then(m => ({ default: m.CotsPhysicalOverrideControls })),
+const CotsPhysicalOverrideControls = lazyNamed(
+  () => import('./CotsPhysicalOverrideControls'),
+  'CotsPhysicalOverrideControls',
 );
 interface SelectionInspectorProps {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[]; fresh: boolean; busy: boolean; massReady: boolean };
@@ -699,15 +701,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <b className="insp-metric-val">{boundsStr}</b>
                     </div>
                   </div>
-                  <Suspense fallback={null}>
-                    <CotsPhysicalOverrideControls
-                      doc={doc}
-                      target={{ kind: 'body', bodyKey: b.key }}
-                      calculatedMassKg={massState.status === 'included' ? massGToKg(massState.properties.mass) : undefined}
-                      calculatedComMm={massState.status === 'included' ? massState.properties.centroid : undefined}
-                      onCommitDoc={next => { commit(next); }}
-                    />
-                  </Suspense>
+                  <SilentLazyBoundary>
+                    <Suspense fallback={null}>
+                      <CotsPhysicalOverrideControls
+                        doc={doc}
+                        target={{ kind: 'body', bodyKey: b.key }}
+                        calculatedMassKg={massState.status === 'included' ? massGToKg(massState.properties.mass) : undefined}
+                        calculatedComMm={massState.status === 'included' ? massState.properties.centroid : undefined}
+                        onCommitDoc={next => { commit(next); }}
+                      />
+                    </Suspense>
+                  </SilentLazyBoundary>
 
                   {b.volume !== null && b.volumeBasis && (
                     <div className="kv warn" aria-label={t('inspector.body.volumeBasisAria')} title={t('inspector.body.volumeBasisMeshTitle')}>

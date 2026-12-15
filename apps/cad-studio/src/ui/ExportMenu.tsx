@@ -269,7 +269,7 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
     }}
   >
     <Icon name="download" small={!inOverflow} />
-    {!inOverflow && <span>Export</span>}
+    {!inOverflow && <span>{t('topbar.exportBtn')}</span>}
     <span className="export-caret" aria-hidden="true">▾</span>
   </ToolIconButton>;
 

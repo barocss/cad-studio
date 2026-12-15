@@ -1,4 +1,5 @@
-import { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
+import { SilentLazyBoundary, lazyNamed } from './resilientLazy';
 import type { DrivenDimensionSpec, StudioDoc } from '@barocss/cad-model/doc';
 import { setDrivenDimension } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -6,10 +7,10 @@ import type { ProjectStore } from '../storage/store';
 import { measurementLineFor, type useLiveMeasurement } from '../state/useLiveMeasurement';
 import { usePinnedFaceReadout, usePinnedFaceSession } from '../state/usePinnedFaceMeasurement';
 import { usePinnedMass } from '../state/usePinnedMass';
-const MeasurementInspector = lazy(() => import('../ui/MeasurementInspector').then(m => ({ default: m.MeasurementInspector })));
-const PinnedMeasurement = lazy(() => import('../ui/MeasurementInspector').then(m => ({ default: m.PinnedMeasurement })));
-const MeshCircleInspector = lazy(() => import('../ui/MeshCircleInspector').then(m => ({ default: m.MeshCircleInspector })));
-const PinnedMassControls = lazy(() => import('../ui/PinnedMassControls').then(m => ({ default: m.PinnedMassControls })));
+const MeasurementInspector = lazyNamed(() => import('../ui/MeasurementInspector'), 'MeasurementInspector');
+const PinnedMeasurement = lazyNamed(() => import('../ui/MeasurementInspector'), 'PinnedMeasurement');
+const MeshCircleInspector = lazyNamed(() => import('../ui/MeshCircleInspector'), 'MeshCircleInspector');
+const PinnedMassControls = lazyNamed(() => import('../ui/PinnedMassControls'), 'PinnedMassControls');
 import type { MeasurePickFilter } from '../ui/measurePickHint';
 import type { MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
@@ -135,24 +136,26 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
       }
     : undefined;
   const panel = hasActiveMeasurement && measure ? (
-    <Suspense fallback={null}>
-      {meshCircle.mode
-        ? <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
-            requireStl={meshCircle.mode === 'stl'} onRequireStl={checked => changeCircle(checked ? 'stl' : 'evaluated', [])}
-            onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
-        : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
-            pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
-            approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
-            onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
-            canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />}
-    </Suspense>
+    <SilentLazyBoundary>
+      <Suspense fallback={null}>
+        {meshCircle.mode
+          ? <MeshCircleInspector state={meshCircle.state} ready={meshCircle.ready}
+              requireStl={meshCircle.mode === 'stl'} onRequireStl={checked => changeCircle(checked ? 'stl' : 'evaluated', [])}
+              onReset={meshCircle.reset} onBack={() => changeCircle(null, [])} onClose={() => changeCircle(null, null)} />
+          : <MeasurementInspector onMeshCircle={() => changeCircle('evaluated', [])}
+              pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
+              approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
+              onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
+              canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />}
+      </Suspense>
+    </SilentLazyBoundary>
   ) : null;
-  const pinnedPanel = (showPinnedMass || showPinnedFace) ? <Suspense fallback={null}>
+  const pinnedPanel = (showPinnedMass || showPinnedFace) ? <SilentLazyBoundary><Suspense fallback={null}>
     {showPinnedMass && <PinnedMassControls pinned={massPin.pinned} result={massPin.result}
       canPin={massPin.canPin} onPin={massPin.pin} onClear={massPin.clear} />}
     {showPinnedFace && <PinnedMeasurement distance={pinnedNormalDistance}
       onClear={pinnedFaces.clear} onSendToAi={sendPinnedToAi} />}
-  </Suspense> : null;
+  </Suspense></SilentLazyBoundary> : null;
   const parallelDrivePlan = hasActiveMeasurement && onDriveParallelFace
     ? resolveParallelFaceDrivePlan(measure, live.items, live.result)
     : null;

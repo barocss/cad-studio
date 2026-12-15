@@ -149,7 +149,11 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     if (origin === 'rectangle-start' || origin === 'circle-start' || origin === 'slot-start' || origin === 'arc-start') shapePlacement.current = draft
       ? { doc: draftDoc, generation, kind: origin === 'arc-start' ? 'polygon' : origin === 'slot-start' ? 'slot' : origin === 'circle-start' ? 'circle' : 'rectangle', before: draftHistoryState(draftDoc, draft, prev) } : null;
     const placement = shapePlacement.current;
-    if (placementEvent && draft && placement?.doc === draftDoc && placement.generation === generation && placement.kind === r.shape?.kind) {
+    const placementMatches = Boolean(
+      placement && placement.doc === draftDoc && placement.kind === r.shape?.kind
+      && (placement.generation === generation || draft?.shape === prev),
+    );
+    if (placementEvent && draft && placement && placementMatches) {
       const next = { ...detachSketchLink(draft), editDim: null, shape: r.shape,
         ...(keep ? { done: joinOpen(draftShapeOrder({ ...draft, shape: keep })), activeOutlineIndex: undefined } : {}) };
       // Draft history also records a degenerate two-click rectangle. Geometry validation
@@ -166,8 +170,9 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     shapePlacement.current = null;
     const recordEdit = !keep && ((isSettled(prev) && isSettled(r.shape)) || resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
     const geometryChanged = prev !== r.shape && JSON.stringify(prev) !== JSON.stringify(r.shape);
+    const panelShapeEdit = fromPanel && !keep && (resizedRectangle || changedCircle || changedSlot || changedBezier || changedEquation);
     const confirmedPlacement = origin === 'open-spline-fit-point' || origin === 'open-arc-radius' || origin === 'open-line-length' || origin === 'line-point' || origin === 'chord-circle' || origin === 'ellipse-finish' || origin === 'centre-arc-finish';
-    if (draft && (confirmedPlacement || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length))) && (geometryChanged || keep)) {
+    if (draft && (confirmedPlacement || panelShapeEdit || (recordEdit && (draft.association || draft.associationDetached || draft.offsets?.length))) && (geometryChanged || keep)) {
       const nextDone = keep ? joinOpen(draftShapeOrder({ ...draft, shape: keep })) : draft.done;
       const nextActiveIndex = keep ? undefined : draft.activeOutlineIndex;
       const synced = syncActiveDraftOffsets(draft, r.shape, nextDone, nextActiveIndex, draftDoc.parameters);

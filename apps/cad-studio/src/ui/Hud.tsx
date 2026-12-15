@@ -67,6 +67,26 @@ import { ContactStopHudRow } from './ContactStopControl';
 import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
 import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+
+const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  Distance: 'hud.field.distance',
+  Type: 'hud.field.type',
+  Radius: 'hud.field.radius',
+  'Radius (mm)': 'hud.field.radiusMm',
+  Angle: 'hud.field.angle',
+  Thickness: 'hud.field.thickness',
+  Depth: 'hud.field.depth',
+  Diameter: 'hud.field.diameter',
+  Draft: 'hud.field.draft',
+  Direction: 'hud.field.direction',
+  Operation: 'hud.field.operation',
+  Extent: 'hud.field.extent',
+  'Tangent propagation': 'hud.field.tangentPropagation',
+  'Variable radius': 'hud.field.variableRadius',
+  Count: 'hud.field.count',
+  Spacing: 'hud.field.spacing',
+});
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import { isCombineCommandId } from '../app/combineCommand';
@@ -366,7 +386,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <option value="">ƒ</option>{paramNames.map(n => <option key={n} value={n}>{n} ({docParams[n]})</option>)}
         </NativeSelect>}</span>;
     }
-    return <label key={field.key} className="field"><span>{field.label}</span>
+    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label] ? t(HUD_FIELD_LABEL_I18N[field.label]) : field.label;
+    return <label key={field.key} className="field"><span>{localizedFieldLabel}</span>
       <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
       {exprError && <span className="hud-error col-span-2" id={exprErrorId} role="status">{exprError}</span>}
       {!exprError && exprHint && <span className="muted small col-span-2" id={exprHintId}>{exprHint}</span>}

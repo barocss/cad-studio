@@ -49,7 +49,7 @@ export function isStaleChunkError(cause: unknown): boolean {
  * Purge poisoned Service Worker offline caches and prompt SW update before reloading (#131).
  * Always completes within `timeoutMs` so a stuck Cache/SW API can never block reload.
  */
-export async function purgeStaleOfflineCachesAndUpdateSw(timeoutMs = 500): Promise<void> {
+export async function purgeStaleOfflineCachesAndUpdateSw(timeoutMs = 150): Promise<void> {
   const work = (async () => {
     try {
       if (typeof caches !== 'undefined' && typeof caches.keys === 'function') {
