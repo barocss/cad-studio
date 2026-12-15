@@ -464,6 +464,11 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         >
                           <ShadingModeGlyph mode={tile.value} />
                           <span>{t(tile.shortKey)}</span>
+                          {unsupported && (
+                            <span className="text-[9px] font-medium leading-none text-muted-foreground" data-display-tile-reason="webgpu">
+                              WebGPU
+                            </span>
+                          )}
                         </button>
                       );
                     })}

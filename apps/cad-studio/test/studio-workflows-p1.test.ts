@@ -43,6 +43,8 @@ import { applyModelPickSelection } from '../src/viewport/useViewportPicking';
 import { activateNamedDisplayStateOnDoc, saveNamedDisplayStateOnDoc } from '../src/app/v0524DocumentStates';
 import { preserveBoxMade } from '../src/state/historyFeatureApply';
 import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
+import { humanizeCamStatusMessage } from '../src/viewport/CamPanel';
+import { localizedRibbonLabel } from '../src/ui/commandI18n';
 import { applyInlineSegmentDimension, importSketchToVectorNetwork } from '../src/sketch/canvasVectorNetwork';
 import { arbitrateStudioKeyEvent, isSketchFinishKeyEvent } from '../src/app/commands/inputArbitrator';
 import { bodyTopologyLabel } from '../src/ui/bodyTopologyLabel';
@@ -1246,5 +1248,49 @@ test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, 
   assert.match(topBarSrc, /text-emerald-300/, '#502: healthy banner must use high-contrast text-emerald-300 in dark theme');
   assert.equal(studioT('ko', 'sketch.dof.circleLabel', { index: 1 }), '원 1');
   assert.equal(studioT('ko', 'sketch.dof.circleDetail'), '중심(X/Y) 및 지름 자유');
-  assert.equal(studioT('ko', 'sketch.dof.regionLabel', { index: 1 }), '영역 1');
+  assert.equal(studioT('ko', 'sketch.dof.regionLabel', { index: 1 }), '영역 {index}'.replace('{index}', '1'));
+});
+
+test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup, Assembly palette preload/fallback, CPU FEA 3D map, CAM error humanization, layout & KO i18n', () => {
+  // #504 [P1]: Viewport clears overlayPoints for all CAGE_LINE_KEYS & clearAcceptedDrafts cancels cageEd
+  const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  assert.match(vpSrc, /if \(!points\.some\(p => p\[0\] === k\)\) r\.setOverlayPoints\?\.\(k, null\);/, '#504: Viewport must clear overlayPoints on cage exit');
+  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(ctrlSrc, /clearAcceptedDrafts:\s*\(\)\s*=>\s*\{\s*cageEdRef\.current\?\.cancel\(\);/, '#504: clearAcceptedDrafts must cancel active SubD cage editor');
+
+  // #505 [P1] & #508 [P2]: Palette preload + visible Suspense fallback & OS-aware ShortcutKeys (zero tofu ⌥V / ⇧⌘K)
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  assert.match(overlaysSrc, /role="dialog" aria-label=\{studioT\(studioLocale, 'palette\.title'\)\}/, '#505: Palette Suspense fallback must show immediate dialog while chunk loads');
+  const toolsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ModelTools.tsx'), 'utf8');
+  assert.match(toolsSrc, /<ShortcutKeys keys="Alt\+V" \/>/, '#508: RibbonVariantsButton must use ShortcutKeys instead of raw <Kbd>⌥V</Kbd>');
+  assert.match(toolsSrc, /<ShortcutKeys keys="Shift\+Mod\+K" \/>/, '#508: All tools button must use ShortcutKeys instead of raw <Kbd>⇧⌘K</Kbd>');
+  assert.doesNotMatch(toolsSrc, /<Kbd>⌥V<\/Kbd>/, '#508: no raw ⌥V glyph in ModelTools');
+
+  // #506 [P1]: mapLegend enabled for CPU backend alongside WebGPU
+  assert.match(ctrlSrc, /\(viewBackend === 'webgpu' \|\| viewBackend === 'cpu'\)/, '#506: FEA/Twin mapLegend must render on CPU backend');
+
+  // #507 [P2]: Raw STOCK_NONE_LOADED / set_stock error is humanized cleanly in EN & KO
+  const rawStockErr = 'STOCK_NONE_LOADED: No stock loaded on model (set_stock); none is built in';
+  const koCam = humanizeCamStatusMessage(rawStockErr, (k, v) => studioT('ko', k, v));
+  const enCam = humanizeCamStatusMessage(rawStockErr, (k, v) => studioT('en', k, v));
+  assert.ok(koCam && !koCam.includes('STOCK_NONE_LOADED') && !koCam.includes('set_stock'), `#507 KO cam error leaked raw code: ${koCam}`);
+  assert.ok(enCam && !enCam.includes('STOCK_NONE_LOADED') && !enCam.includes('set_stock'), `#507 EN cam error leaked raw code: ${enCam}`);
+
+  // #508 [P2]: STL Export centered dialog z-index, Display tech tile WebGPU badge, STEP button nowrap
+  const stylesSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(stylesSrc, /\.toast\.stl-export-dialog \{[^}]*z-index:\s*25;/, '#508: STL export dialog must sit centered above viewport floating bars');
+  const displaySrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ViewDisplayControls.tsx'), 'utf8');
+  assert.match(displaySrc, /data-display-tile-reason="webgpu"/, '#508: disabled CPU shading tiles (Tech) must display inline WebGPU badge');
+  const stepSrc = readFileSync(resolve(import.meta.dirname, '../src/files/StepExportPanel.tsx'), 'utf8');
+  assert.match(stepSrc, /primary whitespace-nowrap \[word-break:keep-all\]/, '#508: STEP export button must not line-break Korean text');
+
+  // #509 [P2]: Mesh/SubD/Select commands, Viewport split, SectionBar, CAM & FEA localized in KO
+  const toSubdCmd = commands.find(c => c.id === 'subd-from-body')!;
+  const toBrepCmd = commands.find(c => c.id === 'convert-mesh-to-cad')!;
+  assert.equal(localizedRibbonLabel(toSubdCmd, (k, v) => studioT('ko', k, v)), 'SubD 변환');
+  assert.equal(localizedRibbonLabel(toBrepCmd, (k, v) => studioT('ko', k, v)), 'B-Rep 변환');
+  assert.equal(studioT('ko', 'viewport.layout.fourUp'), '4분할');
+  assert.equal(studioT('ko', 'sectionBar.excludeSelected'), '선택한 인스턴스 제외');
+  assert.equal(studioT('ko', 'simulate.kpi.safety'), '안전계수');
+  assert.equal(studioT('ko', 'simulate.hide3dMap'), '3D 맵 숨기기');
 });

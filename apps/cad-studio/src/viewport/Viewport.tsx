@@ -1489,7 +1489,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   useEffect(() => {
     const r = renderer.current; if (!r?.setOverlayLines) return;
     const lines = props.cage && !sketching ? cageLines(props.cage) : [], points = props.cage && !sketching && r.setOverlayPoints ? cagePoints(props.cage) : [];
-    for (const k of CAGE_LINE_KEYS) if (!lines.some(l => l[0] === k) && !points.some(p => p[0] === k)) r.setOverlayLines(k, null);
+    for (const k of CAGE_LINE_KEYS) {
+      if (!lines.some(l => l[0] === k)) r.setOverlayLines(k, null);
+      if (!points.some(p => p[0] === k)) r.setOverlayPoints?.(k, null);
+    }
     for (const [k, l] of lines) r.setOverlayLines(k, l);
     for (const [k, p] of points) r.setOverlayPoints!(k, p);
     request();

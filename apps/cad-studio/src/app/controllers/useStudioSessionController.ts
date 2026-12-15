@@ -2154,7 +2154,7 @@ export function useStudioSessionController() {
     intent: replacement, currentScope: () => workOwnership.current.scope, documentIdentity: currentDocumentIdentity, project,
     invalidateDocumentWork, commit: next => commit(next, false, true),
     cancelStepExport: () => cancelStepExportRef.current(),
-    clearAcceptedDrafts: () => { cancelStlExportRef.current(); resetDocumentSection(); clearBodyClipboard(); clearDocumentOpenNotice(); resetDocumentDraft(); },
+    clearAcceptedDrafts: () => { cageEdRef.current?.cancel(); cancelStlExportRef.current(); resetDocumentSection(); clearBodyClipboard(); clearDocumentOpenNotice(); resetDocumentDraft(); },
     clearCheckpointReview: () => setCheckpointReview(null), clearCompareBase: () => setCompareBase(null), setFileName,
     resetAcceptedView: () => {
       setInstanceBodies(new Map());
@@ -2899,9 +2899,9 @@ export function useStudioSessionController() {
     : feaMapActive && simulationOutcome?.ok
       ? simulationOutcome.scalarMaps
       : analysisScalarMaps;
-  const mapLegend = twinMapActive && digitalTwinScalarMaps && viewBackend === 'webgpu'
+  const mapLegend = twinMapActive && digitalTwinScalarMaps && (viewBackend === 'webgpu' || viewBackend === 'cpu')
     ? digitalTwinScalarMaps[0] ?? null
-    : feaMapActive && simulationOutcome?.ok && viewBackend === 'webgpu'
+    : feaMapActive && simulationOutcome?.ok && (viewBackend === 'webgpu' || viewBackend === 'cpu')
       ? simulationOutcome.scalarMaps[0] ?? null
       : analysisMapLegend;
   const mapScope = mapSourceScope({ shownBodies, sectionBodies, sectionExactShown, gpuSection });

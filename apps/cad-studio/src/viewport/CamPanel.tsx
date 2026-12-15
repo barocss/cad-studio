@@ -3,6 +3,7 @@ import type { CamOptions } from './camDisplay';
 import { camOmissionsOf, camStatusOmissionSuffix, formatCamRefusal } from './camOmissions';
 import type { CamState } from './camPreview';
 import { CAM_TOOL_NOSE_RINGS, CAM_TOOL_SECTORS } from './camToolGeometry';
+import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -14,19 +15,30 @@ const KINDS: ToolShape['kind'][] = ['flat', 'ball', 'bull'];
 const MAX_INLINE_OMISSIONS = 3;
 const mm = (v: number, d = 3) => `${+v.toFixed(d)} mm`;
 
+/** Humanizes raw kernel CAM refusal codes (e.g. STOCK_NONE_LOADED / set_stock, #507) for UI display. */
+export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTranslateFn): string | undefined {
+  if (!raw) return raw;
+  if (/STOCK_NONE_LOADED|\bset_stock\b/i.test(raw)) {
+    return t('cam.error.noStock');
+  }
+  return raw;
+}
+
 export function CamPanel({ options, onOptions, state, reason }: {
   options: CamOptions; onOptions(patch: Partial<CamOptions>): void; state: CamState; reason?: string;
 }) {
+  const t = useStudioT();
   const pkg = reason ? undefined : state.package, d = reason ? null : state.display, count = state.count ?? 0, setups = pkg?.setups ?? [];
   const activeSetup = d?.setup ?? (setups.length > 0 ? setups[Math.min(options.setup, setups.length - 1)] : undefined);
   const omissions = camOmissionsOf(pkg, activeSetup);
   const statusSuffix = camStatusOmissionSuffix(omissions, activeSetup?.setup);
   const move = d && d.setup.moves[Math.min(Math.floor(d.progress), d.setup.moves.length - 1)];
   const tool = options.tool, setTool = (patch: Partial<NonNullable<CamOptions['tool']>> | null) => onOptions({ tool: patch ? { ...tool, ...patch } : undefined });
+  const statusMessage = humanizeCamStatusMessage(reason ?? state.error, t);
   return <div className="card" aria-label="CNC preview" style={{ padding: '6px 10px', maxWidth: 420 }}>
     {/* (G12d / #63: state the production limit and material legend once; keep metrics, path colors, omissions, and additional limits in Details.) */}
-    <div role="note"><span className="nfp-chip">NOT FOR PRODUCTION</span> display estimate, no G-code</div>
-    <div role="status">{reason ?? state.error ?? (state.stage !== 'ready' ? 'Pending · the current program is not ready' : `Move ${Math.min(count, Math.floor(d!.progress) + 1)} of ${count} · ${move?.kind ?? ''}${statusSuffix}`)}</div>
+    <div role="note"><span className="nfp-chip">{t('cam.notForProduction')}</span> {t('cam.displayEstimate')}</div>
+    <div role="status">{statusMessage ?? (state.stage !== 'ready' ? t('cam.pending') : `Move ${Math.min(count, Math.floor(d!.progress) + 1)} of ${count} · ${move?.kind ?? ''}${statusSuffix}`)}</div>
     {omissions.hasActiveOmissions && <div className="cam-omissions" role="alert" data-cam-omissions>
       {omissions.activeRefusals.length > 0 && <>
         <div className="cam-omissions-title">
@@ -56,15 +68,15 @@ export function CamPanel({ options, onOptions, state, reason }: {
         )}
       </>}
     </div>}
-    {setups.length > 0 && <label>Setup <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
+    {setups.length > 0 && <label>{t('cam.setup')} <NativeSelect aria-label="CNC setup" value={Math.min(options.setup, setups.length - 1)} onChange={e => onOptions({ setup: Number(e.target.value), progress: 0 })}>
       {setups.map((s, i) => <option key={s.setup} value={i}>{s.setup} · {s.moves.length} moves</option>)}</NativeSelect></label>}
-    <div><label>Progress <input aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={!count || !!reason}
+    <div><label>{t('cam.progress')} <input aria-label="CNC progress" type="range" min={0} max={count} step={0.05} value={Math.min(options.progress, count)} disabled={!count || !!reason}
       onChange={e => onOptions({ progress: e.target.valueAsNumber })} /></label>
-      <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={!count || !!reason} onClick={() => onOptions({ progress: count })}>End</Button></div>
-    <label>Grid <input aria-label="CNC grid pitch (mm)" type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
-      onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm asked</label>
+      <Button variant="outline" size="xs" aria-label="CNC progress to the end" disabled={!count || !!reason} onClick={() => onOptions({ progress: count })}>{t('cam.end')}</Button></div>
+    <label>{t('cam.grid')} <input aria-label="CNC grid pitch (mm)" type="number" min="0.05" step="0.1" value={options.cellPitch} style={{ width: 64 }}
+      onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0) onOptions({ cellPitch: n }); }} /> mm</label>
     <div>
-      <label><input type="checkbox" aria-label="Set the CNC tool" checked={!!tool} onChange={e => setTool(e.target.checked ? { kind: pkg?.tool.kind ?? 'flat', diameter: pkg?.tool.diameter ?? 6 } : null)} /> Set tool</label>
+      <label><input type="checkbox" aria-label="Set the CNC tool" checked={!!tool} onChange={e => setTool(e.target.checked ? { kind: pkg?.tool.kind ?? 'flat', diameter: pkg?.tool.diameter ?? 6 } : null)} /> {t('cam.setTool')}</label>
       {tool && <>
         <NativeSelect aria-label="CNC tool shape" value={tool.kind ?? 'flat'} onChange={e => setTool({ kind: e.target.value as ToolShape['kind'], cornerRadius: undefined })}>{KINDS.map(k => <option key={k} value={k}>{k}</option>)}</NativeSelect>
         <input aria-label="CNC tool diameter (mm)" type="number" min="0.1" step="0.5" value={tool.diameter ?? pkg?.tool.diameter ?? 6} style={{ width: 56 }}
@@ -79,8 +91,8 @@ export function CamPanel({ options, onOptions, state, reason }: {
         ? 'No overcut on computed paths (skipped operations not machined; to the field\'s resolution)'
         : 'No overcut on computed paths (to the field\'s resolution)'}</div>}
     {/* (G12c: compact — the colours as chips; the tool, the removal's terms and the limits behind Details.) */}
-    <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#e0a030' }} />stock left</span><span className="legend-chip"><i style={{ background: '#f02120' }} />cut below the part</span><span className="legend-chip"><i style={{ background: '#9aa0a8' }} />the part</span></div>
-    <details className="panel-details"><summary>Details</summary>
+    <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#e0a030' }} />{t('cam.legend.stockLeft')}</span><span className="legend-chip"><i style={{ background: '#f02120' }} />{t('cam.legend.overcut')}</span><span className="legend-chip"><i style={{ background: '#9aa0a8' }} />{t('cam.legend.part')}</span></div>
+    <details className="panel-details"><summary>{t('cam.details')}</summary>
     {pkg && <div>Tool {pkg.tool.kind} Ø{+pkg.tool.diameter.toFixed(3)} · corner {+pkg.tool.cornerRadius.toFixed(3)} · flute {+pkg.tool.fluteLength.toFixed(3)} · shank Ø{+pkg.tool.shankDiameter.toFixed(3)} ({pkg.tool.basis.shape === 'given' ? 'given' : 'estimated'}; shank shown as one diameter, estimated; no holder)</div>}
     {d && <div>Removed {d.removal.removedVolume.toFixed(1)} mm³ (grid estimate) · grid {d.removal.nx} × {d.removal.ny} at {mm(d.removal.cellPitch)} · samples every {mm(d.removal.sampleSpacing)} · ±{mm(d.removal.lateralUncertainty)} across
       {'kind' in pkg!.stock && <> · stock {pkg!.stock.kind}</>} · safe Z {mm(d.setup.safeZ.value, 2)} (estimated)</div>}

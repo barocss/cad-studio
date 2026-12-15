@@ -5,7 +5,7 @@ import test from 'node:test';
 import { OrbitCamera } from '../src/viewport/camera';
 import { CpuRenderer } from '../src/viewport/cpuRenderer';
 import { meshCrossesBox } from '../src/viewport/boxSelectionCrossing';
-import { commandById } from '@barocss/cad-model/app/commands';
+import { commandById } from '@barocss/cad-model/app';
 import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { isCpuDisplayModeSupported, type ViewState } from '../src/viewport/viewportSceneShared';
@@ -438,4 +438,64 @@ test('cpu renderer (#456): 51.2x0x20 open surface picks directly in isometric pe
     true,
     '#456: perspective crossing box across open surface interior must hit via meshCrossesBox',
   );
+});
+
+test('cpu renderer (#504, #506): clearing overlay points removes SubD dots & setScalarMaps renders 3D FEA stress colors', () => {
+  let capturedPixels: Uint8ClampedArray | null = null;
+  let arcCalls = 0;
+  const ctx = {
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() {}, arc() { arcCalls++; }, fill() {}, fillText() {}, setLineDash() {},
+    putImageData(img: { data: Uint8ClampedArray }) { capturedPixels = img.data; },
+    strokeStyle: '', fillStyle: '', lineWidth: 1,
+    globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+  };
+  const canvas = {
+    clientWidth: 200, clientHeight: 200, width: 200, height: 200,
+    getContext: () => ctx,
+    toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+  } as unknown as HTMLCanvasElement;
+  const origCreate = (globalThis as Record<string, unknown>).document;
+  (globalThis as Record<string, unknown>).document = { createElement: () => canvas };
+  try {
+    const renderer = new CpuRenderer(canvas);
+    const cam = new OrbitCamera();
+    cam.fit([0, 0, 0], [20, 20, 20]);
+    const b = boxBody();
+    renderer.setBodies([b]);
+
+    // #504: overlay points draw when set, and disappear completely when cleared with null
+    renderer.setOverlayPoints('cage:v:plain', { positions: new Float32Array([10, 10, 20]), color: [0.3, 0.6, 1], size: 5, over: true });
+    renderer.render(cam, view());
+    assert.ok(arcCalls >= 1, '#504 precondition: SubD control point draws when active');
+    arcCalls = 0;
+    renderer.setOverlayPoints('cage:v:plain', null);
+    renderer.render(cam, view());
+    assert.equal(arcCalls, 0, '#504: clearing overlay points must draw 0 residual control points');
+
+    // #506: setScalarMaps renders real 3D stress colors (not unsupported stub!)
+    const vertCount = b.mesh.positions.length / 3;
+    const values = new Float32Array(vertCount).fill(15.8);
+    renderer.setScalarMaps([{
+      body: b.key,
+      per: 'vertex',
+      values,
+      unit: 'MPa',
+      range: [0, 20],
+      thresholds: [],
+      legend: { title: 'Von Mises Stress', stops: [[0, '#2563eb'], [10, '#22c55e'], [20, '#ef4444']] },
+    }]);
+    assert.equal(renderer.unsupportedFeatures.has('scalar maps'), false, '#506: scalarMaps must be supported natively on CPU renderer');
+    renderer.render(cam, view());
+    assert.ok(capturedPixels, '#506: raster output must exist');
+    // Look for warm reddish/yellowish FEA stress pixels (R > B + 40) from value=15.8 between green & red stops
+    let warmPixels = 0;
+    const data = capturedPixels as unknown as Uint8ClampedArray;
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] > data[i + 2] + 40 && data[i] > 80) warmPixels++;
+    }
+    assert.ok(warmPixels > 50, `#506: expected FEA stress map warm pixels on CPU render, got ${warmPixels}`);
+  } finally {
+    (globalThis as Record<string, unknown>).document = origCreate;
+  }
 });

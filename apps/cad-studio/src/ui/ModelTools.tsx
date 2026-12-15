@@ -51,7 +51,7 @@ import type {
   StudioWorkspace,
 } from '../app/workspaceIa';
 import type { SketchState, SketchTool } from '../viewport/Viewport';
-import { Icon, Kbd } from './atoms';
+import { Icon, ShortcutKeys } from './atoms';
 import { commandIconName } from './commandIcons';
 import { CommandButtons, ToolButton, commandStates } from './ToolButton';
 import { useStudioT } from '../i18n/StudioLocaleContext';
@@ -420,6 +420,8 @@ function InspectButtons({ bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, vari
   </>;
 }
 
+const preloadPaletteChunk = () => { void import('./Palette'); };
+
 function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'variantsLauncher'>) {
   const t = useStudioT();
   if (!variantsLauncher?.visible) return null;
@@ -432,13 +434,13 @@ function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'varia
       aria-label="Explore design variants"
       aria-pressed={variantsLauncher.open}
       data-tip={t('ribbon.variantsTip')}
-      data-tip-key="⌥V"
+      data-tip-key="Alt+V"
       data-tip-desc={t('ribbon.variantsExploreDesc')}
       onClick={variantsLauncher.onOpen}
     >
       <Icon name="hub" small />
       <span>{t('ribbon.variantsTip')}</span>
-      <Kbd>⌥V</Kbd>
+      <ShortcutKeys keys="Alt+V" />
     </ToolIconButton>
   );
 }
@@ -550,13 +552,15 @@ function SimulateCommandRail({ command, openPalette, variantsLauncher }: Pick<Mo
         {openPalette && (
           <ToolIconButton
             className="model-group-trigger justify-between px-1.5"
+            onPointerEnter={preloadPaletteChunk}
+            onFocus={preloadPaletteChunk}
             onClick={openPalette}
             aria-label="Command palette"
             data-tip={t('ribbon.paletteTip')}
-            data-tip-key="⇧⌘K"
+            data-tip-key="Shift+Mod+K"
             data-tip-desc={t('ribbon.paletteDesc')}
           >
-            <span>{t('ribbon.allTools')}</span><Kbd>⇧⌘K</Kbd>
+            <span>{t('ribbon.allTools')}</span><ShortcutKeys keys="Shift+Mod+K" />
           </ToolIconButton>
         )}
       </div>
@@ -638,13 +642,15 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
         {openPalette && (
           <ToolIconButton
             className="model-group-trigger justify-between px-1.5"
+            onPointerEnter={preloadPaletteChunk}
+            onFocus={preloadPaletteChunk}
             onClick={openPalette}
             aria-label="Command palette"
             data-tip={t('ribbon.paletteTip')}
-            data-tip-key="⇧⌘K"
+            data-tip-key="Shift+Mod+K"
             data-tip-desc={t('ribbon.paletteDesc')}
           >
-            <span>{t('ribbon.allTools')}</span><Kbd>⇧⌘K</Kbd>
+            <span>{t('ribbon.allTools')}</span><ShortcutKeys keys="Shift+Mod+K" />
           </ToolIconButton>
         )}
       </div>
@@ -672,13 +678,15 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
         {openPalette && (
           <ToolIconButton
             className="model-group-trigger justify-between px-1.5"
+            onPointerEnter={preloadPaletteChunk}
+            onFocus={preloadPaletteChunk}
             onClick={openPalette}
             aria-label="Command palette"
             data-tip={t('ribbon.paletteTip')}
-            data-tip-key="⇧⌘K"
+            data-tip-key="Shift+Mod+K"
             data-tip-desc={t('ribbon.paletteDesc')}
           >
-            <span>{t('ribbon.allTools')}</span><Kbd>⇧⌘K</Kbd>
+            <span>{t('ribbon.allTools')}</span><ShortcutKeys keys="Shift+Mod+K" />
           </ToolIconButton>
         )}
       </div>
@@ -980,11 +988,13 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
         {openPalette && (
           <ToolIconButton
             className="model-group-trigger justify-between px-1.5"
+            onPointerEnter={preloadPaletteChunk}
+            onFocus={preloadPaletteChunk}
             onClick={openPalette}
             aria-label="Command palette"
           >
             <span>{t('ribbon.search')}</span>
-            <Kbd>⇧⌘K</Kbd>
+            <ShortcutKeys keys="Shift+Mod+K" />
           </ToolIconButton>
         )}
       </div>

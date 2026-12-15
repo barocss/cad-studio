@@ -16,6 +16,7 @@ import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
+import type { ScalarMap } from './scalarMaps';
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
@@ -33,6 +34,31 @@ const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0
 const dot = (a: Vec3, b: Vec3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const unit = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function parseHexRgb(hex: string, fallback: RGB = [0.55, 0.58, 0.62]): RGB {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return fallback;
+  const n = parseInt(m[1], 16);
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
+}
+
+function sampleScalarMapColor(map: ScalarMap, value: number): RGB {
+  const stops = map.legend.stops;
+  if (!Number.isFinite(value) || stops.length === 0) return parseHexRgb(map.missing ?? '#6e7681');
+  if (value <= stops[0][0]) return parseHexRgb(map.below ?? stops[0][1]);
+  const last = stops.length - 1;
+  if (value >= stops[last][0]) return parseHexRgb(map.above ?? stops[last][1]);
+  for (let i = 0; i < last; i++) {
+    const [v0, c0] = stops[i];
+    const [v1, c1] = stops[i + 1];
+    if (value <= v1) {
+      const span = v1 - v0;
+      const t = span > 1e-12 ? Math.max(0, Math.min(1, (value - v0) / span)) : 0;
+      return mix(parseHexRgb(c0), parseHexRgb(c1), t);
+    }
+  }
+  return parseHexRgb(stops[last][1]);
+}
 
 /** Fast slab test against a padded world AABB (handles 0-thickness planar open surfaces cleanly, #479). */
 function rayHitsAabb(
@@ -108,6 +134,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayPointMap = new Map<string, OverlayPoints>();
   private overlayLabelMap = new Map<string, OverlayLabels>();
   private sectionHatchLines: SectionHatch | null = null;
+  private scalarMapByBody = new Map<string, ScalarMap>();
   private lastRender: { camera: OrbitCamera; view: ViewState } | null = null;
   private displayMode: DisplayMode = 'shaded-with-edges';
   /** Depth (view-space distance) of the last raster, at raster resolution. */
@@ -178,7 +205,11 @@ export class CpuRenderer implements ViewRenderer {
   }
   setMould(view: unknown): void { this.unsupported('mould view', !!view); }
   setAnalysis(mode: unknown): void { this.unsupported('surface analysis', !!mode); }
-  setScalarMaps(maps: readonly unknown[] | null): void { this.unsupported('scalar maps', !!maps?.length); }
+  setScalarMaps(maps: readonly ScalarMap[] | null): void {
+    this.scalarMapByBody.clear();
+    if (!maps?.length) return;
+    for (const m of maps) this.scalarMapByBody.set(m.body, m);
+  }
   setThreads(lines: Float32Array): void { this.unsupported('thread rings', lines.length > 0); }
   setRegions(mesh: unknown): void { this.unsupported('hole regions', !!mesh); }
   setProposalOverlay(view: unknown): void { this.unsupported('proposal overlay', !!view); }
@@ -300,21 +331,41 @@ export class CpuRenderer implements ViewRenderer {
       const mesh = d.body.mesh;
       const pos = mesh.positions, idx = mesh.indices, faceOf = mesh.faceOfVertex;
       const base: RGB = (d.index >= 0 ? view.bodyColors?.get(d.index) : undefined) ?? this.theme.base;
+      const sm = this.scalarMapByBody.get(d.body.key);
       if (!lineOnly && !wireContext) {
-        for (let t = 0; t < idx.length; t += 3) {
-          const vs = [idx[t], idx[t + 1], idx[t + 2]];
-          const world = vs.map(v => this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d.index, view));
-          const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
-          const face = Math.round(faceOf[vs[0]]);
-          let color: RGB = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
-          const shade = 0.38 + 0.62 * Math.abs(dot(n, light));
-          color = [color[0] * shade, color[1] * shade, color[2] * shade];
-          if (d.selected) color = mix(color, this.theme.selection, 0.28);
-          if (d.index >= 0 && view.hoverBody === d.index) color = mix(color, this.theme.selectionHover, 0.12);
-          if (d.index >= 0 && selectedFaces.has(`${d.index}:${face}`)) color = mix(color, this.theme.selection, 0.64);
-          else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) color = mix(color, this.theme.selectionHover, 0.3);
-          const scr = world.map(project);
-          this.rasterTriangle(px, depth, w, h, scr, color, alpha);
+        if (sm) {
+          const sPos = sm.mesh?.positions ?? pos;
+          const sIdx = sm.mesh?.indices ?? idx;
+          const vals = sm.values;
+          for (let t = 0; t < sIdx.length; t += 3) {
+            const i0 = sIdx[t], i1 = sIdx[t + 1], i2 = sIdx[t + 2];
+            const world = [i0, i1, i2].map(v => this.place([sPos[v * 3], sPos[v * 3 + 1], sPos[v * 3 + 2]], d.index, view));
+            const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
+            const triIdx = t / 3;
+            const scalar = sm.per === 'triangle'
+              ? vals[triIdx]
+              : (vals[i0] + vals[i1] + vals[i2]) / 3;
+            const raw = sampleScalarMapColor(sm, scalar);
+            const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
+            const color: RGB = [raw[0] * shade, raw[1] * shade, raw[2] * shade];
+            this.rasterTriangle(px, depth, w, h, world.map(project), color, alpha);
+          }
+        } else {
+          for (let t = 0; t < idx.length; t += 3) {
+            const vs = [idx[t], idx[t + 1], idx[t + 2]];
+            const world = vs.map(v => this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d.index, view));
+            const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
+            const face = Math.round(faceOf[vs[0]]);
+            let color: RGB = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
+            const shade = 0.38 + 0.62 * Math.abs(dot(n, light));
+            color = [color[0] * shade, color[1] * shade, color[2] * shade];
+            if (d.selected) color = mix(color, this.theme.selection, 0.28);
+            if (d.index >= 0 && view.hoverBody === d.index) color = mix(color, this.theme.selectionHover, 0.12);
+            if (d.index >= 0 && selectedFaces.has(`${d.index}:${face}`)) color = mix(color, this.theme.selection, 0.64);
+            else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) color = mix(color, this.theme.selectionHover, 0.3);
+            const scr = world.map(project);
+            this.rasterTriangle(px, depth, w, h, scr, color, alpha);
+          }
         }
       } else if (lineOnly && this.displayMode !== 'wireframe') {
         // Depth-occluding silhouette fill for hidden-line modes (wireframe draws edges only, zero triangle fill, #402).

@@ -136,10 +136,10 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
           </ul>
         </div>}
         {step.source && <p className="cad-audit-item" aria-label="STEP source revision">Source revision: {step.source} (embedded in FILE_DESCRIPTION).</p>}
-        <p className="cad-audit-item">Geometry profile: no semantic PMI or named datum transfer. Generated face names are separate from user labels.</p>
+        <p className="cad-audit-item">{t('stepExport.geometryProfileNote')}</p>
         <p className="cad-audit-item" aria-label="STEP continuity inspection">{stepContinuityNotice}</p>
       </AuditDisclosure>
     </>}
-    <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
+    <div className="row-actions"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
   </section>;
 }
