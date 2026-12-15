@@ -88,7 +88,7 @@ export function SectionViewAddRow({ sectionViews, locked, ui: { newName, setNewN
 /** One named section view row. */
 export function SectionViewRow({ sectionViews, locked, ui: { editingId, setEditingId, editDraft, setEditDraft, submitRename }, view }: SectionRowProps & { view: NamedSectionViewsController['views'][number] }) {
   const isEditing = editingId === view.id;
-  const summary = formatSectionViewSummary(view);
+  const summary = formatSectionViewSummary(view, sectionViews.liveSection, sectionViews.activeIds.length);
   return (
     <div className={'ol-row' + (view.active ? ' sel' : '')} data-section-view={view.id}>
       <button

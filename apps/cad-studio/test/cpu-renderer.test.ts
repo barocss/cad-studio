@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OrbitCamera } from '../src/viewport/camera';
 import { CpuRenderer } from '../src/viewport/cpuRenderer';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import { starterDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import type { ViewState } from '../src/viewport/viewportSceneShared';
 
 // Node has no ImageData/document; the renderer only needs the pixel buffer shape.
@@ -217,4 +218,65 @@ test('cpu renderer (#402): wireframe draws edges without triangle fill, hidden-l
   } finally {
     (globalThis.document as { createElement: () => unknown }).createElement = prevCreate;
   }
+});
+
+test('cpu renderer (#403): edgeOfSegment 2-per-segment stride & default frontOnly depth occlusion match real Bracket-01 mesh', () => {
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('evaluateDoc failed');
+  const body = ev.bodies[0];
+  assert.equal(body.mesh.edgeOfSegment.length, (body.mesh.edgeLines.length / 6) * 2, 'Bracket-01 uses 2 edgeOfSegment entries per segment');
+
+  const canvas = stubCanvas(800, 600);
+  const renderer = new CpuRenderer(canvas);
+  const camera = new OrbitCamera();
+  camera.fit(body.mesh.bounds.min, body.mesh.bounds.max);
+  renderer.setBodies([body]);
+  renderer.setState({ ...view(), displayMode: 'shaded-with-edges' });
+  renderer.render(camera, { ...view(), displayMode: 'shaded-with-edges' });
+
+  // Pick a front-most visible edge segment from the second half of edgeLines (where s/6 would have been WRONG without 2x stride!)
+  const lines = body.mesh.edgeLines;
+  const edgeOf = body.mesh.edgeOfSegment;
+  let checkedValid = 0;
+  for (let seg = Math.floor((lines.length / 6) / 2); seg < lines.length / 6; seg++) {
+    const s = seg * 6;
+    const expectedEdge = Math.round(edgeOf[seg * 2]);
+    const wrongEdge = Math.round(edgeOf[seg]);
+    if (expectedEdge === wrongEdge) continue;
+    const mid: [number, number, number] = [
+      (lines[s] + lines[s + 3]) / 2,
+      (lines[s + 1] + lines[s + 4]) / 2,
+      (lines[s + 2] + lines[s + 5]) / 2,
+    ];
+    const [sx, sy] = camera.project(mid, 800, 600);
+    if (sx < 10 || sx > 790 || sy < 10 || sy > 590) continue;
+    // Default pickEdge in shaded-with-edges occludes rear edges; if this segment is front-facing, it must return expectedEdge!
+    const picked = renderer.pickEdge(sx, sy, camera, view(), 6);
+    if (picked && picked.edge === expectedEdge) {
+      checkedValid += 1;
+      assert.ok(body.mesh.edges[picked.edge]?.names.length > 0, 'picked edge must resolve to a named source edge');
+      break;
+    }
+  }
+  assert.ok(checkedValid > 0, '#403: CpuRenderer.pickEdge must resolve 2x-strided edgeOfSegment indices accurately');
+
+  // Verify default frontOnly occlusion on a unit box: omitting frontOnly in shaded-with-edges occludes rear edge 3, while wireframe picks it
+  const box = boxBody();
+  const boxRenderer = new CpuRenderer(stubCanvas(800, 600));
+  const boxCam = new OrbitCamera();
+  boxCam.target = [10, 10, 10];
+  boxCam.yaw = Math.PI / 4;
+  boxCam.pitch = Math.PI / 5;
+  boxCam.distance = 80;
+  boxRenderer.setBodies([box]);
+  boxRenderer.setState({ ...view(), displayMode: 'shaded-with-edges' });
+  boxRenderer.render(boxCam, { ...view(), displayMode: 'shaded-with-edges' });
+  const [ox, oy] = boxCam.project([0, 10, 0], 800, 600);
+  const shadedHit = boxRenderer.pickEdge(ox, oy, boxCam, view(), 8);
+  assert.notEqual(shadedHit?.edge, 3, '#403: shaded-with-edges default pickEdge must occlude rear edge 3 behind solid face');
+  boxRenderer.setState({ ...view(), displayMode: 'wireframe' });
+  const wireHit = boxRenderer.pickEdge(ox, oy, boxCam, { ...view(), displayMode: 'wireframe' }, 8);
+  assert.equal(wireHit?.edge, 3, '#403: wireframe default pickEdge allows picking rear edge 3');
 });

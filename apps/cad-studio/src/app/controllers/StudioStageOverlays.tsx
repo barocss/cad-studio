@@ -1,6 +1,7 @@
 import { memo, Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bodyName, commands, lookOf, withLook } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { constructionPlaneIndices } from '@barocss/cad-model/engine';
 import { useStoreValue, type ValueStore } from '../../state/valueStore';
 import type { HiddenCursorHit } from '../../viewport/hiddenUnderCursor';
 import { refOf, selectedBodies } from '@barocss/cad-model/app/commands';
@@ -1453,6 +1454,13 @@ export function StudioStageOverlays({
           <SketchPlanePickerOverlay
             open={c.pendingSketchPlanePick}
             onPickPlane={c.confirmSketchPlanePick}
+            constructionPlanes={constructionPlaneIndices(doc.nodes)
+              .filter(idx => !doc.nodes[idx]?.suppressed)
+              .map(idx => ({
+                nodeIndex: idx,
+                label: featureLabel(doc.nodes[idx], idx, doc.nodes),
+              }))}
+            onPickConstructionPlane={c.confirmSketchConstructionPlanePick}
             onCancel={c.cancelSketchPlanePick}
           />
         </Suspense>
@@ -1602,19 +1610,19 @@ export function SmartDirectBanner({
               {t('smartDirect.banner.chamfer')}
             </Button>
           </span>
-          <span className="min-w-0 truncate text-[var(--muted)]">
+          <span className="smart-direct-pill-hint min-w-0 truncate text-[var(--muted)]">
             {hasEdgeSlide ? t('smartDirect.banner.dragGreenArrowWithSlide') : t('smartDirect.banner.dragGreenArrow')}
           </span>
         </>
       ) : primary.kind === 'cylinder-resize' ? (
         <>
           <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.resizeDiameter')}</span>
-          <span className="min-w-0 truncate text-[var(--muted)]">{primary.hint}</span>
+          <span className="smart-direct-pill-hint min-w-0 truncate text-[var(--muted)]">{primary.hint}</span>
         </>
       ) : primary.kind === 'fillet-radius' || primary.kind === 'revolve-angle' || primary.kind === 'sweep-resize' ? (
         <>
           <span className="shrink-0 font-semibold text-[var(--fg)]">{primary.label}</span>
-          <span className="min-w-0 truncate text-[var(--muted)]">{primary.hint}</span>
+          <span className="smart-direct-pill-hint min-w-0 truncate text-[var(--muted)]">{primary.hint}</span>
         </>
       ) : (primary.kind === 'face-extrude' || primary.kind === 'face-push-pull') && primary.shiftCommandId ? (
         <>
@@ -1643,7 +1651,7 @@ export function SmartDirectBanner({
               {t('smartDirect.banner.offset')}
             </Button>
           </span>
-          <span className="min-w-0 truncate text-[var(--muted)]">
+          <span className="smart-direct-pill-hint min-w-0 truncate text-[var(--muted)]">
             {smartFaceMode === 'extrude'
               ? t('smartDirect.banner.faceExtrudeHint')
               : t('smartDirect.banner.faceOffsetHint')}
@@ -1652,12 +1660,12 @@ export function SmartDirectBanner({
       ) : primary.kind === 'face-extrude' ? (
         <>
           <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.extrudeCutTitle')}</span>
-          <span className="min-w-0 truncate text-[var(--muted)]">{t('smartDirect.banner.extrudeCutHint')}</span>
+          <span className="smart-direct-pill-hint min-w-0 truncate text-[var(--muted)]">{t('smartDirect.banner.extrudeCutHint')}</span>
         </>
       ) : (
         <>
           <span className="shrink-0 font-semibold text-[var(--fg)]">{t('smartDirect.banner.offsetFaceTitle')}</span>
-          <span className="min-w-0 truncate text-[var(--muted)]">{t('smartDirect.banner.offsetFaceHint')}</span>
+          <span className="smart-direct-pill-hint min-w-0 truncate text-[var(--muted)]">{t('smartDirect.banner.offsetFaceHint')}</span>
         </>
       )}
     </div>

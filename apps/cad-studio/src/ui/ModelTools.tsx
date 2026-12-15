@@ -79,6 +79,39 @@ const DOMAIN_DESC_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, Studio
   subd: 'ribbon.domainDesc.subd',
 });
 
+const RIBBON_GROUP_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  Create: 'ribbon.group.create',
+  Edit: 'ribbon.group.edit',
+  Detail: 'ribbon.group.detail',
+  Base: 'ribbon.group.base',
+  Bend: 'ribbon.group.bend',
+  Form: 'ribbon.group.form',
+  Joinery: 'ribbon.group.joinery',
+  Enclosure: 'ribbon.group.enclosure',
+  Openings: 'ribbon.group.openings',
+  Reverse: 'ribbon.group.reverse',
+  'Print Prep': 'ribbon.group.printPrep',
+  Sketch: 'ribbon.group.sketch',
+  Members: 'ribbon.group.members',
+  Connections: 'ribbon.group.connections',
+  Primitives: 'ribbon.group.primitives',
+});
+
+const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'surface-create-split': 'ribbon.splitSection.surfaceCreate',
+  'surface-patch-split': 'ribbon.splitSection.surfacePatch',
+  'surface-blend-split': 'ribbon.splitSection.surfaceBlend',
+  'surface-trim-split': 'ribbon.splitSection.surfaceTrim',
+  'surface-sew-split': 'ribbon.splitSection.surfaceSew',
+  'surface-solidify-split': 'ribbon.splitSection.surfaceSolidify',
+  'sheet-flange-split': 'ribbon.splitSection.sheetFlange',
+  'sheet-bend-split': 'ribbon.splitSection.sheetBend',
+  'sheet-gusset-split': 'ribbon.splitSection.sheetGusset',
+  'sheet-stamp-split': 'ribbon.splitSection.sheetStamp',
+  'sheet-punch-split': 'ribbon.splitSection.sheetPunch',
+  'sheet-joinery-split': 'ribbon.splitSection.sheetJoinery',
+});
+
 const SKETCH_LAUNCH_FEATURE_IDS = ['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve'] as const;
 const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
   SKETCH3D_COMMAND,
@@ -362,7 +395,7 @@ function SplitToolButton({
         className="rail-sublist ribbon-dropdown"
         ariaLabel={`${spec.label} menu`}
       >
-        <div className="ribbon-menu-section">{spec.sectionTitle}</div>
+        <div className="ribbon-menu-section">{SPLIT_SECTION_TITLE_I18N_KEY[spec.id] ? t(SPLIT_SECTION_TITLE_I18N_KEY[spec.id]) : spec.sectionTitle}</div>
         <CommandButtons list={items} {...commandStates(items, ctx)} activeId={activeId} showLabel showShortcut {...menuHandlers} />
       </RibbonFlyoutPortal>
     </div>
@@ -1148,13 +1181,8 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
       {effectiveDomain !== 'solid' && effectiveDomain !== 'parts' && (
         <>
           {DOMAIN_RIBBON_GROUPS[effectiveDomain].map(group => {
-            const groupLabel = group.label === 'Create'
-              ? t('ribbon.group.create')
-              : group.label === 'Edit'
-                ? t('ribbon.group.edit')
-                : group.label === 'Detail'
-                  ? t('ribbon.group.detail')
-                  : group.label;
+            const groupKey = RIBBON_GROUP_I18N_KEY[group.label];
+            const groupLabel = groupKey ? t(groupKey) : group.label;
             return (
               <div key={group.label} className="ribbon-group" role="group" aria-label={`${effectiveDomain} ${groupLabel} commands`}>
                 <div className="ribbon-group-items">

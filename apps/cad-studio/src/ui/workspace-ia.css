@@ -941,7 +941,7 @@
 
 .studio.ia-3panel .corner-left {
   left: calc(14px + var(--strip-w, 0px));
-  max-width: min(380px, max(272px, calc(100% - 410px)));
+  max-width: min(480px, max(300px, calc(100% - 360px)));
 }
 
 /* Prevent the repeat-last-command chip from overflowing across Display in .corner-right. */
@@ -1977,12 +1977,24 @@
   white-space: nowrap;
 }
 
-/* At compact desktop widths (e.g. 1024×768), drop SmartDirectBanner cleanly onto the second row below 1-Up/2-Up/4-Up Quad so it stays well clear of the top-right View Cube. */
+/* At compact desktop widths (e.g. 1024×768), drop SmartDirectBanner cleanly onto the second row below 1-Up/2-Up/4-Up Quad so it stays well clear of the top-right View Cube, and push toasts below it with 0px overlap (#408). */
 @media (max-width: 1279px) {
   .smart-direct-pill {
     top: calc(var(--chrome-top, 166px) + 46px);
     left: calc(14px + var(--strip-w, 0px));
     max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 160px);
+  }
+  .studio.ia-3panel:has([data-smart-direct-pill]) .toast-stack {
+    top: max(
+      calc(var(--chrome-top, 166px) + 86px),
+      calc(var(--in-place-status-bottom, 0px) + 8px)
+    );
+  }
+}
+
+@media (max-width: 1180px) {
+  .smart-direct-pill .smart-direct-pill-hint {
+    display: none;
   }
 }
 

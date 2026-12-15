@@ -940,7 +940,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (filter === 'face' || filter === 'body') return { face: under, edge: null };
     const radius = edgePickRadius(filter, !!under, !!propsRef.current.edgePickPriority);
     const edge = r.pickEdge(x, y, cameraNow, view, radius);
-    if (filter === 'edge') return { face: null, edge };
+    if (filter === 'edge') return { face: edge ? null : (propsRef.current.edgePickPriority ? under : null), edge };
     if (!edge) return { face: under, edge: null };
     // The front face owns its corners when the closest edge belongs to a different body.
     if (under && under.body !== edge.body) return { face: null, edge, front: { face: under, edge: null } };
@@ -2705,7 +2705,10 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, e.shiftKey, prof.region); return; }
     const hit = pickAt(r, x, y, frontFace), { face, edge } = hit, vertex = vertexAt(x, y, w, h, hit.front ?? hit);
     if (selectBandRail(edge)) return;
-    if (vertex) { propsRef.current.onPick({ face: null, edge: null, point: vertex.at, vertex }, e.shiftKey); return; }
+    if (vertex && !(propsRef.current.edgePickPriority && (edge || face))) {
+      propsRef.current.onPick({ face: null, edge: null, point: vertex.at, vertex }, e.shiftKey);
+      return;
+    }
     const edgeMesh = edge ? rendererBodies.current[edge.body]?.mesh : undefined;
     const faceMesh = face ? rendererBodies.current[face.body]?.mesh : undefined;
     const picked = edge && edgeMesh?.edges[edge.edge];

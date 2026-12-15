@@ -8,6 +8,7 @@ import { flushSync } from 'react-dom';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Kbd } from './atoms';
 import { findToolDiagramCard, ToolDiagramHoverBlock } from './toolDiagramCards';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 interface Tip {
   title: string;
@@ -87,6 +88,7 @@ export function computeTooltipPlacement(args: {
 }
 
 export function TooltipLayer() {
+  const t = useStudioT();
   const descriptionId = useId();
   const [tip, setTip] = useState<Tip | null>(null);
   useEffect(() => {
@@ -182,7 +184,7 @@ export function TooltipLayer() {
             {shortcutKey && <Kbd>{shortcutKey}</Kbd>}
             {tip.prereq
               ? <span className="tooltip-pill tooltip-pill-prereq">{tip.prereq}</span>
-              : tip.ready ? <span className="tooltip-pill tooltip-pill-ready">Ready</span> : null}
+              : tip.ready ? <span className="tooltip-pill tooltip-pill-ready">{t('tooltip.ready')}</span> : null}
           </div>
           {tip.desc && <div className="tooltip-desc">{tip.desc}</div>}
           {diagramCard && <ToolDiagramHoverBlock card={diagramCard} />}

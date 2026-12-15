@@ -1958,6 +1958,24 @@ export function useStudioSessionController() {
     setPreviewBodies(null);
     if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
   }, [discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
+  const confirmSketchConstructionPlanePick = useCallback((constructionPlaneRef: number) => {
+    setPendingSketchPlanePick(false);
+    const launch = prepareSketchLaunch({
+      command: 'sketch',
+      doc: docNow.current,
+      ctx: { doc: docNow.current, bodies: bodiesRef.current, selection: emptySel },
+      hasPlacedSelection: false,
+      constructionPlaneRef,
+    });
+    if (!launch.ok) {
+      setToast(launch.notice);
+      return;
+    }
+    discardFeatureDraft();
+    setSketch(launch.sketch);
+    setPreviewBodies(null);
+    if (autoLookAtSketchRef.current) viewport.current?.frameSketch(...launch.bounds, launch.sketch.plane);
+  }, [discardFeatureDraft, setSketch, setPreviewBodies, setToast]);
   const cancelSketchPlanePick = useCallback(() => setPendingSketchPlanePick(false), []);
   const pickSketchPlaneFace = useCallback((face: { body: number; face: number }) => {
     if (!pendingSketchPlanePick) return false;
@@ -4970,7 +4988,7 @@ export function useStudioSessionController() {
     sectionClip, sectionLiveView, sectionHatchLines, sectionDrag, sketchSection, cameraEye,
     sectionExclusionControls, sectionVertex,
     viewportSelection, modelSelection, regions, threads, profiles,
-    pendingSketchPlanePick, confirmSketchPlanePick, cancelSketchPlanePick, swapCombineBodies,
+    pendingSketchPlanePick, confirmSketchPlanePick, confirmSketchConstructionPlanePick, cancelSketchPlanePick, swapCombineBodies,
     modelDims, editingModelDim, openModelDim, commitModelDim, cancelModelDim,
     gizmo, handles, dragTransforms,
     meshAssembly, viewportInstances, viewportPlacements, distanceMatePreview, placedPreviewEnabled,

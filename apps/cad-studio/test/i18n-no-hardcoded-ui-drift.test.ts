@@ -30,6 +30,14 @@ import { NavigationPreferencesPanel } from '../src/ui/NavigationPreferencesDialo
 import { DEFAULT_NAVIGATION_PREFERENCES } from '../src/viewport/navigationPreferences';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
+import { SketchPlanePickerOverlay } from '../src/ui/SketchPlanePickerOverlay';
+import { FeatureFailureNotice } from '../src/ui/FeatureFailureNotice';
+import { Hud } from '../src/ui/Hud';
+import { filletPickFailure } from '../src/app/filletPickFailure';
+import { newFilletActive } from '../src/app/filletFamily';
+import { formatSectionViewSummary } from '../src/app/namedSectionViews';
+import { createValueStore } from '../src/state/valueStore';
+import { DOMAIN_INLINE_COMMAND_IDS } from '../src/app/designRibbonDomains';
 import { StepExportPanel } from '../src/files/StepExportPanel';
 import { createStepPreparation } from '../src/files/stepExportPreparation';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
@@ -1514,4 +1522,162 @@ test('i18n guard [18]: Step A KO coverage (#392, #393, #395, #397, #1401, #1420,
   assert.equal(navDlgSrc.includes('aria-label="Override mouse button"'), false, '#392: NavigationPreferencesDialog must localize override button aria-label');
   assert.equal(topBarSrc.includes("'Peek Model Tree'"), false, '#393: StudioTopBar must localize Peek Model Tree');
   assert.equal(sketchPanelSrc.includes('Finish open path (Thin extrude)'), false, '#397: SketchPanel must localize Finish open path button');
+});
+
+test('i18n guard [19]: Step B P1/P2 sweep (#403, #404, #405, #406, #407, #408, #417, #418)', () => {
+  // 1. #404: All 25 Sheet Metal ribbon commands registered in BOTH CMD_LABEL_I18N_KEY & CMD_HINT_I18N_KEY
+  for (const id of DOMAIN_INLINE_COMMAND_IDS.sheet) {
+    assert.ok(CMD_LABEL_I18N_KEY[id], `#404: Sheet command "${id}" missing from CMD_LABEL_I18N_KEY`);
+    assert.ok(CMD_HINT_I18N_KEY[id], `#404: Sheet command "${id}" missing from CMD_HINT_I18N_KEY`);
+  }
+
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('evaluateDoc failed');
+  const ctx: Ctx = { doc, bodies: ev.bodies, selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] } };
+
+  withMockLocale('ko', () => {
+    // 2. #403: filletPickFailure localized in KO
+    const edgeActive = newFilletActive('edge', {
+      doc,
+      bodies: ev.bodies,
+      selection: { faces: [], edges: [{ body: 0, edge: 0 }], bodies: [] },
+    });
+    const koFail = filletPickFailure(edgeActive);
+    assert.equal(koFail.title, '선택이 변경되지 않았습니다');
+    assert.ok(koFail.hint.includes('원본 바디의 변경되지 않은 면 또는 모서리'));
+    assert.ok(koFail.hint.includes('선택한 모서리 편집'));
+
+    // 3. #404: Sheet Metal ribbon renders KO group footers and KO tile labels
+    const sheetHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ModelTools, {
+          workspace: 'Design',
+          initialDomain: 'sheet',
+          sketch: null,
+          setSketch: () => {},
+          clearSketchProfile: () => {},
+          sketchWorkspace: { request: () => {}, rememberFocus: () => {} },
+          command: {
+            ctx,
+            current: true,
+            activeId: null,
+            startTool: () => {},
+            toolDragStart: () => {},
+            toolDragEnd: () => {},
+          },
+          panels: {
+            bomOpen: false,
+            setBomOpen: () => {},
+            rebuildOpen: false,
+            setRebuildOpen: () => {},
+            variantsOpen: false,
+            setVariantsOpen: () => {},
+          },
+        }),
+      ),
+    );
+    for (const expected of ['베이스', '굽힘', '성형', '결합', '시트 플레이트', '시트 프로파일', '판금 변환', '플랜지']) {
+      assert.ok(sheetHtml.includes(expected), `#404: Sheet ribbon KO missing "${expected}"`);
+    }
+
+    // 4. #405: SketchPlanePickerOverlay renders user-created Offset plane alongside XY/XZ/YZ
+    const planePickerHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SketchPlanePickerOverlay, {
+          open: true,
+          onPickPlane: () => {},
+          constructionPlanes: [{ nodeIndex: 3, label: 'Offset plane · 20 mm' }],
+          onPickConstructionPlane: () => {},
+          onCancel: () => {},
+        }),
+      ),
+    );
+    assert.ok(planePickerHtml.includes('Offset plane · 20 mm'), '#405: SketchPlanePickerOverlay must list construction planes');
+    assert.ok(planePickerHtml.includes('data-sketch-construction-plane="3"'), '#405: construction plane button attribute missing');
+
+    // 5. #406 + #407: Face-selected Fillet HUD shows consistent 4 / 14 edge count & KO status/title
+    const faceFilletActive = newFilletActive('edge', ctx);
+    faceFilletActive.preview = 'ok';
+    faceFilletActive.filletScope = {
+      picked: ['e0', 'e1', 'e2', 'e3'],
+      added: [],
+    };
+    const hudHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(Hud, {
+          store: createValueStore(faceFilletActive),
+          onChange: () => {},
+          onApply: () => {},
+          onCancel: () => {},
+          onFile: () => {},
+          onFilletType: () => {},
+          onRadiusMode: () => {},
+        }),
+      ),
+    );
+    assert.ok(hudHtml.includes('필렛'), '#407: Fillet HUD title must be localized in KO');
+    assert.ok(hudHtml.includes('미리보기'), '#407: HUD preview status badge must be localized in KO');
+    assert.ok(hudHtml.includes('4 / 14개 엣지 선택됨'), `#406: Fillet HUD must show 4 / 14 (not 0 / 14) on face selection: ${hudHtml}`);
+    assert.equal(hudHtml.includes('0 / 14개 엣지 선택됨'), false, '#406: Conflicting 0 / 14 count must not appear');
+
+    // 6. #407: FeatureFailureNotice KO labels
+    const failHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FeatureFailureNotice, {
+          error: { title: 'Test failure', hint: 'Fix radius', detail: 'kernel detail raw', failedFeature: 'Fillet 1' },
+          onAskAi: () => {},
+        }),
+      ),
+    );
+    assert.ok(failHtml.includes('AI로 수정 요청'), '#407: Ask AI to fix must be localized in KO');
+    assert.ok(failHtml.includes('커널 상세'), '#407: Kernel detail must be localized in KO');
+    assert.ok(failHtml.includes('실패한 피처 · Fillet 1'), '#407: Failed feature label must be localized in KO');
+  });
+
+  // 7. #408: Compact 1024px CSS pushes .toast-stack below .smart-direct-pill
+  const iaCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/workspace-ia.css'), 'utf8');
+  assert.ok(iaCss.includes('.studio.ia-3panel:has([data-smart-direct-pill]) .toast-stack'), '#408: workspace-ia.css must offset toast-stack below smart-direct-pill at compact widths');
+  assert.ok(iaCss.includes('.smart-direct-pill .smart-direct-pill-hint'), '#408: compact media query must hide long trailing hint');
+
+  // 8. #417: StudioInspectorColumn checks refPlaneNode for planeRef before falling back to XY
+  const inspSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.ok(inspSrc.includes('const refPlaneNode = skNode.planeRef !== undefined ? doc.nodes[skNode.planeRef] : undefined'), '#417: Inspector must show construction plane label for planeRef sketches');
+
+  // 9. #418: formatSectionViewSummary reflects live viewport section drag & axis switch
+  const savedSectionView = {
+    id: 'sec-1',
+    name: 'Section 1',
+    mode: 'plane' as const,
+    planes: [{ normal: [0, 1, 0] as [number, number, number], offset: 16 }],
+    active: true,
+  };
+  assert.equal(formatSectionViewSummary(savedSectionView), 'Y ≥ 16');
+  assert.equal(
+    formatSectionViewSummary(
+      savedSectionView,
+      { mode: 'plane', planes: [{ normal: [0, 1, 0], offset: 0.5 }] },
+      1,
+    ),
+    'Y ≥ 0.5',
+    '#418: Section summary must sync with live Y drag',
+  );
+  assert.equal(
+    formatSectionViewSummary(
+      savedSectionView,
+      { mode: 'plane', planes: [{ normal: [1, 0, 0], offset: 32 }] },
+      1,
+    ),
+    'X ≥ 32',
+    '#418: Section summary must sync with live X axis switch',
+  );
 });

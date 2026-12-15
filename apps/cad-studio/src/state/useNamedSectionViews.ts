@@ -170,6 +170,7 @@ export function useNamedSectionViews({
   return {
     views,
     activeIds,
+    liveSection: section,
     hasLiveSection: !!section && section.planes.length > 0,
     canCreate: !disabledReason && views.length < MAX_SECTION_VIEWS,
     disabledReason,
