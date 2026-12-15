@@ -610,6 +610,13 @@ function detectDirectSemanticConflict(
   return null;
 }
 
+export function requiredEntityCountForConstraint(id: AdaptiveConstraintId): 1 | 2 {
+  if (id === 'horizontal' || id === 'vertical' || id === 'fix' || id === 'dimension') {
+    return 1;
+  }
+  return 2;
+}
+
 /**
  * Applies an adaptive constraint with immediate solver preview & conflict refusal (#202 Acceptance Criterion 2).
  * Never mutates the original sketch when a conflict is detected; returns the conflicting constraint
@@ -621,10 +628,13 @@ export function applyAdaptiveConstraintWithConflictCheck(
   selectionContext?: AdaptiveConstraintSelectionContext,
 ): AdaptiveConstraintApplyResult {
   const allShapes = getSketchShapes(sketch);
+  const validShapeIndices = (selectionContext?.selectedShapeIndices ?? []).filter(
+    i => i >= 0 && i < allShapes.length,
+  );
   const targetShapeIndex =
     selectionContext?.isPathEditing && selectionContext.pathEditShapeIndex !== null && selectionContext.pathEditShapeIndex !== undefined
       ? selectionContext.pathEditShapeIndex
-      : selectionContext?.selectedShapeIndices?.[0];
+      : validShapeIndices[0];
 
   // If applying to a shape selected in Object Mode (even if it sits in `sketch.done`), resolve it cleanly
   const targetShape =
@@ -634,6 +644,190 @@ export function applyAdaptiveConstraintWithConflictCheck(
       : sketch.shape);
 
   const dofBefore = computeSketchDofReport(sketch)?.dof ?? 0;
+
+  // Issue #537 [P1]: Multi-shape Object-Mode 2-entity geometric constraints across separate open lines,
+  // circles, or rectangles (e.g. box-selecting 2 lines and clicking Parallel / Perpendicular / Equal / Coincident / Distance).
+  if (!sketch.picked?.length && !selectionContext?.isPathEditing && validShapeIndices.length >= 2) {
+    const selectedEntries = validShapeIndices.map(idx => ({ idx, shape: allShapes[idx]! }));
+    const openLines = selectedEntries.filter(
+      (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenStraightLine(e.shape),
+    );
+    const round2 = (n: number) => Math.round(n * 100) / 100;
+    const commitMultiShapes = (updates: ReadonlyMap<number, SketchShape>, customSummary?: string): AdaptiveConstraintApplyResult => {
+      const nextShapes = allShapes.map((sh, i) => updates.get(i) ?? sh);
+      const next = applyShapesToSketch(sketch, nextShapes, validShapeIndices[0]!, { preserveRegions: true });
+      const dofAfter = computeSketchDofReport(next)?.dof ?? dofBefore;
+      return {
+        ok: true,
+        next,
+        summary: customSummary ?? cT('sketch.constraint.appliedSummary', {
+          name: localizedConstraintName(constraintId),
+          before: dofBefore,
+          after: dofAfter,
+        }),
+        dofBefore,
+        dofAfter,
+      };
+    };
+
+    if ((constraintId === 'parallel' || constraintId === 'perpendicular') && openLines.length >= 2) {
+      const ref = openLines[0]!.shape;
+      const [a0, a1] = ref.points;
+      const rdx = a1[0] - a0[0];
+      const rdy = a1[1] - a0[1];
+      const rLen = Math.hypot(rdx, rdy);
+      if (rLen > 1e-6) {
+        const ux = rdx / rLen;
+        const uy = rdy / rLen;
+        const tx = constraintId === 'parallel' ? ux : -uy;
+        const ty = constraintId === 'parallel' ? uy : ux;
+        const refIsH = Boolean(ref.hv?.h?.includes(0)) || Math.abs(rdy) < 1e-5;
+        const refIsV = Boolean(ref.hv?.v?.includes(0)) || Math.abs(rdx) < 1e-5;
+        const updates = new Map<number, SketchShape>();
+        for (const item of openLines.slice(1)) {
+          const [b0, b1] = item.shape.points;
+          const bdx = b1[0] - b0[0];
+          const bdy = b1[1] - b0[1];
+          const bLen = Math.hypot(bdx, bdy);
+          if (bLen <= 1e-6) continue;
+          const sign = bdx * tx + bdy * ty >= 0 ? 1 : -1;
+          const mx = (b0[0] + b1[0]) * 0.5;
+          const my = (b0[1] + b1[1]) * 0.5;
+          const hx = tx * sign * bLen * 0.5;
+          const hy = ty * sign * bLen * 0.5;
+          const nextPts: [number, number][] = [
+            [round2(mx - hx), round2(my - hy)],
+            [round2(mx + hx), round2(my + hy)],
+          ];
+          const nextHv =
+            constraintId === 'parallel'
+              ? (refIsH ? { h: [0], v: [] } : refIsV ? { h: [], v: [0] } : item.shape.hv)
+              : (refIsH ? { h: [], v: [0] } : refIsV ? { h: [0], v: [] } : item.shape.hv);
+          updates.set(item.idx, {
+            ...item.shape,
+            points: nextPts,
+            ...(nextHv ? { hv: nextHv } : {}),
+          });
+        }
+        if (updates.size > 0) {
+          return commitMultiShapes(updates);
+        }
+      }
+    }
+
+    if (constraintId === 'equal') {
+      if (openLines.length >= 2) {
+        const [a0, a1] = openLines[0]!.shape.points;
+        const targetLen = Math.hypot(a1[0] - a0[0], a1[1] - a0[1]);
+        if (targetLen > 1e-4) {
+          const targetRounded = round2(targetLen);
+          const updates = new Map<number, SketchShape>();
+          updates.set(openLines[0]!.idx, {
+            ...openLines[0]!.shape,
+            lengths: { ...(openLines[0]!.shape.lengths ?? {}), 0: targetRounded },
+          });
+          for (const item of openLines.slice(1)) {
+            const [b0, b1] = item.shape.points;
+            const bdx = b1[0] - b0[0];
+            const bdy = b1[1] - b0[1];
+            const bLen = Math.hypot(bdx, bdy);
+            const ux = bLen > 1e-6 ? bdx / bLen : 1;
+            const uy = bLen > 1e-6 ? bdy / bLen : 0;
+            const mx = (b0[0] + b1[0]) * 0.5;
+            const my = (b0[1] + b1[1]) * 0.5;
+            const hx = ux * targetLen * 0.5;
+            const hy = uy * targetLen * 0.5;
+            updates.set(item.idx, {
+              ...item.shape,
+              points: [
+                [round2(mx - hx), round2(my - hy)],
+                [round2(mx + hx), round2(my + hy)],
+              ],
+              lengths: { ...(item.shape.lengths ?? {}), 0: targetRounded },
+            });
+          }
+          return commitMultiShapes(updates);
+        }
+      }
+      const circles = selectedEntries.filter(
+        (e): e is { idx: number; shape: Extract<SketchShape, { kind: 'circle' }> } => e.shape.kind === 'circle',
+      );
+      if (circles.length >= 2) {
+        const targetR = circles[0]!.shape.r;
+        const updates = new Map<number, SketchShape>();
+        for (const item of circles.slice(1)) {
+          updates.set(item.idx, { ...item.shape, r: targetR });
+        }
+        if (updates.size > 0) return commitMultiShapes(updates);
+      }
+      const rects = selectedEntries.filter(
+        (e): e is { idx: number; shape: Extract<SketchShape, { kind: 'rectangle' }> } => e.shape.kind === 'rectangle',
+      );
+      if (rects.length >= 2) {
+        const w0 = Math.abs(rects[0]!.shape.b[0] - rects[0]!.shape.a[0]);
+        const h0 = Math.abs(rects[0]!.shape.b[1] - rects[0]!.shape.a[1]);
+        const updates = new Map<number, SketchShape>();
+        for (const item of rects.slice(1)) {
+          const cx = (item.shape.a[0] + item.shape.b[0]) * 0.5;
+          const cy = (item.shape.a[1] + item.shape.b[1]) * 0.5;
+          updates.set(item.idx, {
+            ...item.shape,
+            a: [round2(cx - w0 * 0.5), round2(cy - h0 * 0.5)],
+            b: [round2(cx + w0 * 0.5), round2(cy + h0 * 0.5)],
+          });
+        }
+        if (updates.size > 0) return commitMultiShapes(updates);
+      }
+    }
+
+    if (constraintId === 'coincident' && openLines.length >= 2) {
+      const refPts = openLines[0]!.shape.points;
+      const moveItem = openLines[1]!;
+      const movPts = moveItem.shape.points;
+      let bestDist = Infinity;
+      let bestRef = refPts[0]!;
+      let bestMovIdx = 0;
+      for (const rp of refPts) {
+        for (let mi = 0; mi < movPts.length; mi++) {
+          const mp = movPts[mi]!;
+          const d = Math.hypot(rp[0] - mp[0], rp[1] - mp[1]);
+          if (d < bestDist) {
+            bestDist = d;
+            bestRef = rp;
+            bestMovIdx = mi;
+          }
+        }
+      }
+      const nextPts = movPts.map((p, i) => (i === bestMovIdx ? [bestRef[0], bestRef[1]] as [number, number] : p));
+      const updates = new Map<number, SketchShape>([[moveItem.idx, { ...moveItem.shape, points: nextPts }]]);
+      return commitMultiShapes(updates);
+    }
+
+    if ((constraintId === 'horizontal' || constraintId === 'vertical') && openLines.length >= 2) {
+      const updates = new Map<number, SketchShape>();
+      for (const item of openLines) {
+        const [a, b] = item.shape.points;
+        const nextPoints: [number, number][] = constraintId === 'horizontal'
+          ? [[a[0], a[1]], [b[0], a[1]]]
+          : [[a[0], a[1]], [a[0], b[1]]];
+        updates.set(item.idx, {
+          ...item.shape,
+          points: nextPoints,
+          hv: constraintId === 'horizontal' ? { h: [0], v: [] } : { h: [], v: [0] },
+        });
+      }
+      return commitMultiShapes(updates);
+    }
+
+    if (constraintId === 'distance' && openLines.length >= 2) {
+      const [a0, a1] = openLines[0]!.shape.points;
+      const [b0, b1] = openLines[1]!.shape.points;
+      const ma: [number, number] = [(a0[0] + a1[0]) * 0.5, (a0[1] + a1[1]) * 0.5];
+      const mb: [number, number] = [(b0[0] + b1[0]) * 0.5, (b0[1] + b1[1]) * 0.5];
+      const distMm = round2(Math.hypot(mb[0] - ma[0], mb[1] - ma[1]));
+      return commitMultiShapes(new Map(), `${localizedConstraintName('distance')}: ${distMm} mm`);
+    }
+  }
 
   // Handle Dimension (`치수` / `Dim`) cleanly on single line / arc / circle / rectangle
   if (constraintId === 'dimension' && targetShape) {

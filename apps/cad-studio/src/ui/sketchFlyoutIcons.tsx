@@ -2,7 +2,7 @@ import type { SketchTool } from '@barocss/cad-model/sketch';
 import type { ModifyFlyoutItemId } from '../sketch/sketchToolDockModel';
 
 export type SketchShapeFlyoutIconId =
-  | Extract<SketchTool, 'rectangle' | 'circle' | 'arc' | 'carc' | 'slot' | 'polygon' | 'text'>
+  | Extract<SketchTool, 'rectangle' | 'circle' | 'ellipse' | 'arc' | 'carc' | 'slot' | 'polygon' | 'text'>
   | 'pencil'
   | 'trace-image';
 
@@ -11,6 +11,7 @@ export type SketchFlyoutIconId = SketchShapeFlyoutIconId | ModifyFlyoutItemId;
 export const SKETCH_SHAPE_FLYOUT_ICON_IDS: readonly SketchShapeFlyoutIconId[] = Object.freeze([
   'rectangle',
   'circle',
+  'ellipse',
   'arc',
   'carc',
   'slot',
@@ -67,6 +68,14 @@ export function SketchFlyoutIcon({
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
           <circle cx="10" cy="10" r="6.75" stroke="currentColor" strokeWidth="1.75" />
           <circle cx="10" cy="10" r="1.4" fill="currentColor" />
+        </svg>
+      );
+
+    case 'ellipse':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <ellipse cx="10" cy="10" rx="7.25" ry="4.75" stroke="currentColor" strokeWidth="1.75" />
+          <circle cx="10" cy="10" r="1.35" fill="currentColor" />
         </svg>
       );
 

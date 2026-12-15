@@ -9,6 +9,7 @@ import {
   type SketchState,
   type SolveResult,
 } from '@barocss/cad-model/sketch';
+import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
@@ -478,6 +479,18 @@ export function computeSketchDofReport(
     [...(sketch.done ?? [])].reverse().find(sh => !sh.construction) ??
     null;
   if (!activeShape) return null;
+  // Parametric Ellipses are tessellated into 64 tangent arcs for profile evaluation; skip the
+  // generic polygon GCS solver so a single ellipse never raises a 64-segment complexity warning (#538).
+  if (activeShape.kind === 'polygon' && Boolean(activeShape.ellipse) && !activeShape.pending && ellipseMatches(activeShape)) {
+    return Object.freeze({
+      status: 'fully-constrained' as const,
+      dof: 0,
+      redundantCount: 0,
+      summaryLabel: studioT(loadStudioLocale(), 'sketch.summary.ellipse'),
+      items: EMPTY_ITEMS,
+      conflictIds: EMPTY_STRINGS,
+    });
+  }
   const settled = isSettled(activeShape);
   const solved = settled ? solveShape(activeShape) : null;
   let gcsDiagnostics: GcsSketchDiagnostics | null = null;
