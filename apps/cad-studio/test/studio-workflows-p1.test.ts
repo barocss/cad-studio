@@ -6,7 +6,6 @@ import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 import { starterCommandForPrereq } from '../src/app/starterCatalogs';
 import { humanizeHudStepText } from '../src/app/humanizeEntityIds';
 import { formatBcadSaveToast, formatProjectSaveToast } from '../src/files/exportToastFormat';
-import { emptyDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { xyPlane, type SketchShape } from '@barocss/cad-model/sketch';
 import { buildPathPreservingSweepDocument } from '../src/sketch/openPathSweepBridge';
