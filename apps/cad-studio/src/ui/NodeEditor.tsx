@@ -423,20 +423,20 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         <input type="number" step="any" aria-label={t('nodeEditor.sourceWidth')} value={typed.sourceWidth ?? insetSourceWidth} disabled={pending}
           onChange={event => { retireEvaluation(); setTyped(values => ({ ...values, sourceWidth: event.target.value })); }} /><em>mm</em>
       </span></div>}
-      {linearPattern && <div className="field"><span>Distance mode</span>
-        <NativeSelect aria-label="Distance mode" value={linearPattern.kind === 'linear-pattern' ? 'spacing' : 'span'} disabled={pending}
+      {linearPattern && <div className="field"><span>{t('nodeEditor.distanceMode')}</span>
+        <NativeSelect aria-label={t('nodeEditor.distanceMode')} value={linearPattern.kind === 'linear-pattern' ? 'spacing' : 'span'} disabled={pending}
           onChange={event => changeDistanceMode(event.target.value as LinearPatternDistanceMode)}>
-          <option value="spacing">Spacing</option>
-          <option value="span">Total span</option>
+          <option value="spacing">{t('nodeEditor.distanceModeSpacing')}</option>
+          <option value="span">{t('nodeEditor.distanceModeSpan')}</option>
         </NativeSelect>
       </div>}
       {node?.kind === 'sew' && <SewSourceList names={node.names} />}
       {splitProblem && <p role="status" className="hud-error">{splitProblem}</p>}
       {node?.kind === 'face-end-extrude' && <div className="field">
-        <span>End face</span><span>{node.target.face}</span>
+        <span>{t('nodeEditor.endFace')}</span><span>{node.target.face}</span>
       </div>}
       {node?.kind === 'face-end-extrude' && readFaceEndDistance && <Button variant="outline" size="sm" type="button" disabled={pending || readingEnd || !!node.suppressed}
-        onClick={() => void detach()}>Detach to Distance</Button>}
+        onClick={() => void detach()}>{t('nodeEditor.detachToDistance')}</Button>}
       {planeAttachment && <div role="group" aria-label="Plane attachment" data-plane-attachment-status={planeAttachment.status}>
         <div className="field"><span>Plane</span><span>{planeAttachment.sourceLabel}</span></div>
         {planeAttachment.status !== 'ok' && <div className="hud-error" role="status">{planeAttachment.reason}</div>}

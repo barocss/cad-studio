@@ -1052,3 +1052,89 @@ test('i18n guard [13]: KO InstanceInspector Rigid/Flexible, InstancePanel reset/
   assert.equal(nodeEditorSrc.includes('>Replace inset source<'), false);
   assert.equal(nodeEditorSrc.includes('>Detach inset<'), false);
 });
+
+test('i18n guard [14]: KO NodeEditor linear-pattern Distance mode & SelectionInspector aria-labels (#376)', () => {
+  const base = starterDoc();
+  const ev = evaluateDoc(base);
+  withMockLocale('ko', () => {
+    // 1. NodeEditor linear-pattern Distance mode + options in KO
+    const patDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'linear-pattern',
+          parent: { node: 1, side: 'solid' },
+          count: 3,
+          step: [15, 0, 0],
+        },
+      ],
+    } as unknown as typeof base;
+    const patHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: patDoc.nodes,
+          index: patDoc.nodes.length - 1,
+          parameters: patDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(patHtml.includes('<span>거리 모드</span>'), `KO Distance mode label missing: ${patHtml}`);
+    assert.ok(patHtml.includes('aria-label="거리 모드"'), `KO Distance mode aria missing: ${patHtml}`);
+    assert.ok(patHtml.includes('>간격</option>'), `KO Spacing option missing: ${patHtml}`);
+    assert.ok(patHtml.includes('>전체 범위</option>'), `KO Total span option missing: ${patHtml}`);
+    assert.equal(patHtml.includes('Distance mode'), false);
+    assert.equal(patHtml.includes('>Spacing<'), false);
+    assert.equal(patHtml.includes('>Total span<'), false);
+
+    // 2. SelectionInspector body & pending-mass KO aria-labels
+    const pendingBodies = ev.bodies.map(b => ({ ...b, volume: null, massRef: 1, volumeBasis: { basis: 'display mesh' as const, bound: 0.5 } }));
+    const bodyHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SelectionInspector, {
+          model: { doc: base, evaluated: base, bodies: pendingBodies, fresh: true, busy: false, massReady: false },
+          selection: { faces: [], edges: [], bodies: [0] },
+          materialSettings: { material: 'steel', setMaterial: () => {} },
+          display: { showBox: false, setShowBox: () => {}, inertiaAt: 'centre', setInertiaAt: () => {} },
+          changes: {
+            commit: () => true,
+            setSelection: () => {},
+            edgesToCurves: () => {},
+            loadBendTable: async () => {},
+            setFlatView: () => {},
+            setCutListView: () => {},
+            separate: () => {},
+          },
+        }),
+      ),
+    );
+    assert.ok(bodyHtml.includes('aria-label="바운딩 박스 표시"'), `KO showBox aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="바디 질량 상태"'), `KO massStatus aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="질량 계산 중"'), `KO massPending aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="바디 위상"'), `KO topology aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="바디 식별자"'), `KO identity aria missing: ${bodyHtml}`);
+    assert.equal(bodyHtml.includes('Show the bounding box'), false);
+    assert.equal(bodyHtml.includes('Body mass status'), false);
+    assert.equal(bodyHtml.includes('Mass pending'), false);
+    assert.equal(bodyHtml.includes('Volume basis'), false);
+  });
+
+  // 3. Static source regression guards across NodeEditor.tsx & SelectionInspector.tsx
+  const nodeEditorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NodeEditor.tsx'), 'utf8');
+  const selInspSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/SelectionInspector.tsx'), 'utf8');
+
+  assert.equal(nodeEditorSrc.includes('Distance mode'), false);
+  assert.equal(nodeEditorSrc.includes('>Spacing<'), false);
+  assert.equal(nodeEditorSrc.includes('>Total span<'), false);
+  assert.equal(selInspSrc.includes('Show the bounding box'), false);
+  assert.equal(selInspSrc.includes('Body mass status'), false);
+  assert.equal(selInspSrc.includes("'Mass pending'"), false);
+  assert.equal(selInspSrc.includes('Volume basis'), false);
+});

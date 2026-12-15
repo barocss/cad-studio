@@ -2709,5 +2709,16 @@
   "instancePanel.remove": "제거",
   "nodeEditor.replaceInsetSource": "인셋 원본 교체",
   "nodeEditor.detachInset": "인셋 연결 해제",
-  "nodeEditor.sourceWidth": "원본 너비"
+  "nodeEditor.sourceWidth": "원본 너비",
+  "nodeEditor.distanceMode": "거리 모드",
+  "nodeEditor.distanceModeSpacing": "간격",
+  "nodeEditor.distanceModeSpan": "전체 범위",
+  "nodeEditor.endFace": "끝 면",
+  "nodeEditor.detachToDistance": "거리로 분리",
+  "inspector.body.showBoxAria": "바운딩 박스 표시",
+  "inspector.body.massStatusAria": "바디 질량 상태",
+  "inspector.body.massPendingAria": "질량 계산 중",
+  "inspector.body.volumeBasisAria": "부피 기준",
+  "inspector.body.topologyAria": "바디 위상",
+  "inspector.body.identityAria": "바디 식별자"
 }

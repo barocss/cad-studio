@@ -2709,5 +2709,16 @@
   "instancePanel.remove": "Remove",
   "nodeEditor.replaceInsetSource": "Replace inset source",
   "nodeEditor.detachInset": "Detach inset",
-  "nodeEditor.sourceWidth": "Source width"
+  "nodeEditor.sourceWidth": "Source width",
+  "nodeEditor.distanceMode": "Distance mode",
+  "nodeEditor.distanceModeSpacing": "Spacing",
+  "nodeEditor.distanceModeSpan": "Total span",
+  "nodeEditor.endFace": "End face",
+  "nodeEditor.detachToDistance": "Detach to Distance",
+  "inspector.body.showBoxAria": "Show the bounding box",
+  "inspector.body.massStatusAria": "Body mass status",
+  "inspector.body.massPendingAria": "Mass pending",
+  "inspector.body.volumeBasisAria": "Volume basis",
+  "inspector.body.topologyAria": "Body topology",
+  "inspector.body.identityAria": "Body identity"
 }
