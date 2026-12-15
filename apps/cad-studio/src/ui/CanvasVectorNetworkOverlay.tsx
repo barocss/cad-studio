@@ -512,6 +512,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [hoverWorld, setHoverWorld] = useState<P2 | null>(null);
   const [suppressGuides, setSuppressGuides] = useState(false);
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(DEFAULT_SKETCH_FILLET_RADIUS_MM);
+  const filletRadiusRef = useRef<number>(filletRadiusMm);
+  filletRadiusRef.current = filletRadiusMm;
+  const handleChangeFilletRadiusMm = useCallback((nextRadius: number) => {
+    filletRadiusRef.current = nextRadius;
+    setFilletRadiusMm(nextRadius);
+  }, []);
   const [filletFirstSegment, setFilletFirstSegment] = useState<FilletSegmentHit | null>(null);
   const [activeModifyPill, setActiveModifyPillState] = useState<ModifyInlinePillKind>(null);
   const [pendingConstraintId, setPendingConstraintId] = useState<AdaptiveConstraintId | null>(null);
@@ -2060,10 +2066,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       if (activeMode === 'fillet') {
         event.stopPropagation();
         const currentSketch = latestSketchRef.current;
+        const activeFilletRadius = filletRadiusRef.current;
         const cornerTol = Math.max(hitTolMm * 1.4, 2.5);
         const directCorner = findFilletCornerTarget(currentSketch, pt, cornerTol);
         if (directCorner) {
-          const res = evaluateInteractiveCornerFillet(currentSketch, directCorner, filletRadiusMm);
+          const res = evaluateInteractiveCornerFillet(currentSketch, directCorner, activeFilletRadius);
           setFilletFirstSegment(null);
           if (res.ok) {
             applyShapesUpdate(res.nextShapes);
@@ -2078,7 +2085,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           if (filletFirstSegment) {
             const pairCorner = resolveFilletCornerFromTwoSegments(currentSketch, filletFirstSegment, segHit);
             if (pairCorner) {
-              const res = evaluateInteractiveCornerFillet(currentSketch, pairCorner, filletRadiusMm);
+              const res = evaluateInteractiveCornerFillet(currentSketch, pairCorner, activeFilletRadius);
               setFilletFirstSegment(null);
               if (res.ok) {
                 applyShapesUpdate(res.nextShapes);
@@ -2305,21 +2312,29 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     },
     [
       activeMode,
+      activeModifyPill,
+      applyShapesUpdate,
       clearLongPressTimer,
       commitNetworkToSketch,
       contextMenu,
       enterPathEditMode,
+      filletFirstSegment,
+      filletRadiusMm,
+      handleApplyAdaptiveConstraint,
       handleToggleRegionBossHole,
       instantSizingIndex,
       isPathEditing,
       isSelectDirect,
       modelSnapTargets,
+      modifyTargetIndices,
+      offsetDistInput,
       onChangeSelectedShapes,
       onClearInstantSizing,
       onNotify,
       onPointerPassthrough,
       onUpdateSketch,
       openSketchContextMenu,
+      pendingConstraintId,
       pxPerMm,
       regionShadeEnabled,
       shapes,
@@ -5506,7 +5521,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onSliceSelection={handleSliceSelected}
         onRequestFilletPathEdit={handleRequestFilletPathEdit}
         filletRadiusMm={filletRadiusMm}
-        onChangeFilletRadiusMm={setFilletRadiusMm}
+        onChangeFilletRadiusMm={handleChangeFilletRadiusMm}
         activeModifyPill={activeModifyPill}
         onChangeActiveModifyPill={handleChangeActiveModifyPill}
         modifyStepHintKey={modifyStepHintKey}

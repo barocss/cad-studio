@@ -1,5 +1,5 @@
 import { arcOf, sampleOutline, type P2, type Polygon, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { getSketchShapes } from './sketch2dTransform';
 import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
 
@@ -273,6 +273,24 @@ function extractInsertedFilletArc(after: Polygon, cornerPoint: P2): FilletArcPre
 }
 
 /**
+ * Localizes kernel `roundCorner` / `applyVertexCornerRadius` English refusal text
+ * (e.g. `R4 does not fit there: the edges are too short (at most R3.9).`) into EN/KO (#555).
+ */
+export function localizeCornerFilletError(raw: string, locale: StudioLocale = loadStudioLocale()): string {
+  const fitMatch = /^R([0-9.]+)\s+does not fit there:.*\(at most R([0-9.]+)\)\.?$/i.exec(raw.trim());
+  if (fitMatch) {
+    return studioT(locale, 'sketch.fillet.err.radiusTooLarge', { r: fitMatch[1], max: fitMatch[2] });
+  }
+  if (/at least 0\.25\s*mm/i.test(raw)) {
+    return studioT(locale, 'sketch.fillet.err.minRadius');
+  }
+  if (/does not fit|too short|collinear|parallel/i.test(raw)) {
+    return studioT(locale, 'sketch.fillet.err.invalidCorner');
+  }
+  return raw;
+}
+
+/**
  * Evaluates (for live preview or click commit) an exact analytic 2D corner fillet on `target`
  * with radius `radius` mm. Auto-promotes Rectangles to 4-vertex closed Polygons with exact circular arcs.
  */
@@ -293,7 +311,7 @@ export function evaluateInteractiveCornerFillet(
   }
   const applied = applyVertexCornerRadius(promoted.poly, [target.vertexIndex], radius);
   if (!applied.ok) {
-    return { ok: false, target, radius, reason: applied.reason };
+    return { ok: false, target, radius, reason: localizeCornerFilletError(applied.reason, locale) };
   }
   const nextShapes = shapes.map((s, idx) => (idx === target.shapeIndex ? applied.shape : s));
   return {
