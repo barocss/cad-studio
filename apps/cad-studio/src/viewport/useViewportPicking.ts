@@ -26,6 +26,46 @@ import type { ScenePickingActions } from './sceneSelection';
 import { applyLassoSelectionUpdate, type LassoEnclosedResult, type LassoSelectionMode } from './lassoSelection';
 import type { SelectOtherCandidate } from './selectOther';
 
+export type ModelPickFilter = 'all' | 'face' | 'edge' | 'body';
+
+/**
+ * Pure selection transition for a viewport face/edge pick (#398).
+ * - Additive (`Shift+click`) on empty background keeps the existing selection instead of resetting.
+ * - Explicit `face` filter always toggles/accumulates faces cleanly.
+ * - When already building a multi-face selection (e.g. Loft / Blend), prefers `hit.face` over a nearby rim `hit.edge`.
+ */
+export function applyModelPickSelection(
+  prev: Selection,
+  hit: { readonly face: { body: number; face: number } | null; readonly edge: { body: number; edge: number } | null },
+  additive: boolean,
+  pickFilter: ModelPickFilter,
+): Selection {
+  if (!hit.face && !hit.edge) return additive ? prev : emptySel;
+  if (pickFilter === 'body') {
+    const b = hit.face?.body ?? hit.edge!.body;
+    const list = selectedBodies(prev);
+    return { faces: [], edges: [], bodies: additive ? (list.includes(b) ? list.filter(x => x !== b) : [...list, b]) : [b] };
+  }
+  if (additive) {
+    const toggle = <T,>(list: T[], x: T, same: (a: T, b: T) => boolean) =>
+      list.some(y => same(x, y)) ? list.filter(y => !same(x, y)) : [...list, x];
+    if (pickFilter === 'face' && hit.face) {
+      return { ...emptySel, faces: toggle(prev.faces, hit.face, (a, b) => a.body === b.body && a.face === b.face), edges: prev.edges };
+    }
+    if (!prev.bodies.length) {
+      if (hit.face && prev.faces.length > 0 && prev.edges.length === 0 && pickFilter !== 'edge') {
+        return { ...emptySel, faces: toggle(prev.faces, hit.face, (a, b) => a.body === b.body && a.face === b.face), edges: prev.edges };
+      }
+      if (hit.edge) return { ...emptySel, faces: prev.faces, edges: toggle(prev.edges, hit.edge, (a, b) => a.body === b.body && a.edge === b.edge) };
+      return { ...emptySel, faces: toggle(prev.faces, hit.face!, (a, b) => a.body === b.body && a.face === b.face), edges: prev.edges };
+    }
+    const b = hit.face?.body ?? hit.edge!.body;
+    const list = selectedBodies(prev);
+    return { faces: [], edges: [], bodies: list.includes(b) ? list.filter(x => x !== b) : [...list, b] };
+  }
+  return hit.edge ? { faces: [], edges: [hit.edge], bodies: [] } : { faces: [hit.face!], edges: [], bodies: [] };
+}
+
 export interface ViewportMenu {
   at: { x: number; y: number };
   selection: Selection;
@@ -205,22 +245,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     // A corner: picked on its own (Shift adds or takes back another).
     if (hit.vertex) { const v = hit.vertex; if (nativeVertexReady) bindNativeVertexPick(v, doc); setPick(null); setSelection(prev => { const list = prev.vertices ?? [], same = (a: typeof v) => a.body === v.body && a.at.every((x, k) => Math.abs(x - v.at[k]) < 1e-9); return { ...emptySel, vertices: additive ? (list.some(same) ? list.filter(a => !same(a)) : [...list, v]) : [v] }; }); return; }
     if (!sectionRef.current && hit.face && (nativePlanePickState.current.midpointReady || nativePlanePickState.current.insetReady)) bindMidpointPick(hit.face, doc, viewBodiesRef.current[hit.face.body]);
-    setSelection(prev => {
-      if (!hit.face && !hit.edge) return emptySel;
-      // Bodies only: the body under the click (Shift adds or takes it back).
-      if (pickFilterRef.current === 'body') { const b = hit.face?.body ?? hit.edge!.body, list = selectedBodies(prev); return { faces: [], edges: [], bodies: additive ? (list.includes(b) ? list.filter(x => x !== b) : [...list, b]) : [b] }; }
-      if (additive) {
-        // Toggle the hit by type unless the selection already contains explicit bodies.
-        const toggle = <T,>(list: T[], x: T, same: (a: T, b: T) => boolean) => list.some(y => same(x, y)) ? list.filter(y => !same(x, y)) : [...list, x];
-        if (!prev.bodies.length) {
-          if (hit.edge) return { ...emptySel, faces: prev.faces, edges: toggle(prev.edges, hit.edge, (a, b) => a.body === b.body && a.edge === b.edge) };
-          return { ...emptySel, faces: toggle(prev.faces, hit.face!, (a, b) => a.body === b.body && a.face === b.face), edges: prev.edges };
-        }
-        const b = hit.face?.body ?? hit.edge!.body; const list = selectedBodies(prev);
-        return { faces: [], edges: [], bodies: list.includes(b) ? list.filter(x => x !== b) : [...list, b] };
-      }
-      return hit.edge ? { faces: [], edges: [hit.edge], bodies: [] } : { faces: [hit.face!], edges: [], bodies: [] };
-    });
+    setSelection(prev => applyModelPickSelection(prev, hit, additive, pickFilterRef.current));
   }, [meshCirclePick, activeStore, measure, measureNativeReady, measureInstances, assembly, doc, modelUnavailable, nativeVertexReady, nativePlanePickState, viewBodiesRef, sectionPickRef, sectionVertexPick, scene.bodies, scene.rendering, onFilletPick, onReferenceFacePick, onRevolveAxisPick, onTransformFacePick, onPickSketchPlaneFace, retargetSweep]);
 
   // The viewport, Browser and History use the same action for a finished sketch.

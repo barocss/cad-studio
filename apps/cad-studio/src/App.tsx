@@ -1501,6 +1501,7 @@ function StudioShell() {
           }}
           exchange={{
             stl: askStlExport,
+            glb: modelExports.exportGlb,
             threeMf: exportThreeMf,
             sendToSlicer: {
               run: async () => { await modelExports.sendToSlicer(); },

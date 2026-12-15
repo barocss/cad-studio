@@ -531,14 +531,22 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   <div className="display-section display-section-divider" data-doc-display-states="true">
                     <div className="display-section-head">
                       <span className="display-section-title">{t('v0524.displayStates.title')}</span>
-                      {docDisplayStates.activeId !== null && (
+                      {(docDisplayStates.activeId !== null || docDisplayStates.states.length > 0 || displayMode !== 'shaded-with-edges') && (
                         <Button
                           type="button"
                           size="xs"
                           variant="ghost"
                           data-display-state-reset="true"
-                          className="h-6 shrink-0 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground"
-                          onClick={() => onCommitDoc(activateNamedDisplayStateOnDoc(doc, null).doc)}
+                          disabled={docDisplayStates.activeId === null && displayMode === 'shaded-with-edges'}
+                          className="h-6 shrink-0 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground disabled:opacity-45"
+                          onClick={() => {
+                            if (docDisplayStates.activeId !== null) {
+                              onCommitDoc(activateNamedDisplayStateOnDoc(doc, null).doc);
+                            }
+                            if (displayMode !== 'shaded-with-edges') {
+                              selectDisplayMode('shaded-with-edges');
+                            }
+                          }}
                         >
                           {t('v0524.displayStates.resetDefault')}
                         </Button>

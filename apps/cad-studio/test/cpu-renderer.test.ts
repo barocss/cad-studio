@@ -340,3 +340,38 @@ test('cpu renderer (#411, #413, #428): open surface picks from both front & back
   const xrayDepth = (renderer as unknown as { depth: Float32Array }).depth;
   assert.equal(xrayDepth.every(z => z === Infinity), true, '#413: x-ray translucent pass must not write opaque depth');
 });
+
+test('cpu renderer (#416): setSectionHatch renders section hatch segments instead of marking unsupported', () => {
+  const moveTos: Array<[number, number]> = [];
+  const lineTos: Array<[number, number]> = [];
+  let strokeCount = 0;
+  const ctx = {
+    setTransform() {}, drawImage() {}, beginPath() {},
+    moveTo(x: number, y: number) { moveTos.push([x, y]); },
+    lineTo(x: number, y: number) { lineTos.push([x, y]); },
+    stroke() { strokeCount += 1; }, arc() {}, fill() {}, fillText() {}, setLineDash() {},
+    putImageData() {}, strokeStyle: '', fillStyle: '', lineWidth: 1,
+    globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+  };
+  const canvas = {
+    clientWidth: 800, clientHeight: 600, width: 800, height: 600,
+    getContext: () => ctx,
+    toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+  } as unknown as HTMLCanvasElement;
+
+  const renderer = new CpuRenderer(canvas);
+  const cam = new OrbitCamera();
+  cam.target = [10, 10, 10];
+  cam.distance = 80;
+  renderer.setBodies([boxBody()]);
+  renderer.setSectionHatch([
+    { body: 0, segments: new Float32Array([0, 0, 10, 20, 20, 10, 0, 10, 10, 10, 20, 10]) },
+  ]);
+  assert.equal(renderer.unsupportedFeatures.has('section hatch'), false, '#416: section hatch is supported on CPU backend');
+
+  renderer.render(cam, view());
+  assert.ok(strokeCount >= 1 && moveTos.length >= 2 && lineTos.length >= 2, '#416: CPU renderer must project and stroke section hatch lines');
+
+  renderer.setSectionHatch(null);
+  renderer.dispose();
+});

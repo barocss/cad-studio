@@ -160,6 +160,54 @@ export function resolveSelectedFeatureHero({
           editable: h.editable,
         });
       }
+      if (sketchIndex !== undefined) {
+        const skNode = doc.nodes[sketchIndex];
+        if (skNode?.kind === 'sketch' && skNode.profile === 'circle') {
+          const r = numericDimValue(skNode.radius, parameters);
+          if (r) {
+            params.push({
+              key: 'radius',
+              labelKey: 'inspector.hero.radius',
+              value: round3(r.value),
+              unit: 'mm',
+              min: 0.1,
+              step: 1,
+              editable: r.editable,
+            });
+          }
+        }
+      }
+      break;
+    }
+    case 'surface-extrude': {
+      sketchIndex = typeof node.sketch === 'number' ? node.sketch : undefined;
+      const d = numericDimValue(node.distance, parameters);
+      if (d) {
+        params.push({
+          key: 'distance',
+          labelKey: 'inspector.hero.depth',
+          value: round3(d.value),
+          unit: 'mm',
+          min: 0.1,
+          step: 1,
+          editable: d.editable,
+        });
+      }
+      break;
+    }
+    case 'thicken': {
+      const t = numericDimValue(node.thickness, parameters);
+      if (t) {
+        params.push({
+          key: 'thickness',
+          labelKey: 'inspector.hero.wall',
+          value: round3(t.value),
+          unit: 'mm',
+          min: 0.05,
+          step: 0.5,
+          editable: t.editable,
+        });
+      }
       break;
     }
     case 'revolve': {
@@ -332,9 +380,25 @@ export function applyFeatureHeroParamEdit(
   if (!node) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
 
   let updated: ModelNode | null = null;
+  if (node.kind === 'extrude' && paramKey === 'radius') {
+    if (nextValue <= 0 || typeof node.sketch !== 'number') return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    const skNode = doc.nodes[node.sketch];
+    if (!skNode || skNode.kind !== 'sketch' || skNode.profile !== 'circle') {
+      return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    }
+    const nextNodes = doc.nodes.slice();
+    nextNodes[node.sketch] = { ...skNode, radius: nextValue };
+    return { ok: true, nextDoc: { ...doc, nodes: nextNodes } };
+  }
   if (node.kind === 'extrude' && paramKey === 'height') {
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, height: nextValue };
+  } else if (node.kind === 'surface-extrude' && paramKey === 'distance') {
+    if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    updated = { ...node, distance: nextValue };
+  } else if (node.kind === 'thicken' && paramKey === 'thickness') {
+    if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    updated = { ...node, thickness: nextValue };
   } else if (node.kind === 'revolve' && paramKey === 'angle') {
     if (nextValue <= 0 || nextValue > 360) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, angle: nextValue };
