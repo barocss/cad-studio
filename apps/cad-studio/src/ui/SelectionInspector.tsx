@@ -444,9 +444,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     onChange={e => { const pct = Number(e.currentTarget.value); commit(withLook(doc, b, { opacity: pct >= 100 ? undefined : pct / 100 })); }} />
                   <span className="mono">{opacityPct}%</span>
                 </span></label>
-                <label className="kv"><span>{t('inspector.body.bounds')} <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></span><span className="kv-check"><Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} /> {t('inspector.body.box')}</span></label>
-                <div className="kv" aria-label="Body topology">{t('inspector.body.type')} <b>{bodyTopologyLabel(b)}</b></div>
-                <div className="kv" aria-label="Body identity">{t('inspector.diag.identity')} <b>{b.key} · {pcRef}</b></div>
+                <label className="kv"><span>{t('inspector.body.bounds')} <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></span><span className="kv-check"><Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} /> {t('inspector.body.box')}</span></label>
+                <div className="kv" aria-label={t('inspector.body.topologyAria')}>{t('inspector.body.type')} <b>{bodyTopologyLabel(b)}</b></div>
+                <div className="kv" aria-label={t('inspector.body.identityAria')}>{t('inspector.diag.identity')} <b>{b.key} · {pcRef}</b></div>
                 <div className="kv" aria-label="Body units">{t('inspector.diag.units')} <b>{pcUnits.summary}</b></div>
                 <PointCloudInspector doc={doc} body={b} commit={commit} onFit={fitBounds} />
               </div>;
@@ -483,7 +483,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 <div className="insp-group">
                   <div className="insp-row-head">
                     <span className="insp-label">{t('inspector.body.name')}</span>
-                    <span className="insp-pill" aria-label="Body topology">{bodyTopologyLabel(b)}</span>
+                    <span className="insp-pill" aria-label={t('inspector.body.topologyAria')}>{bodyTopologyLabel(b)}</span>
                   </div>
                   <Input
                     aria-label="Name"
@@ -525,7 +525,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </Button>
                     <label className={'insp-toggle-pill whitespace-nowrap' + (showBox ? ' on' : '')} title={t('inspector.body.showBoxTip')}>
                       <Checkbox
-                        aria-label="Show the bounding box"
+                        aria-label={t('inspector.body.showBoxAria')}
                         checked={showBox}
                         onChange={e => setShowBox(e.target.checked)}
                       />
@@ -611,9 +611,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   </div>
 
                   <div className="insp-metrics">
-                    <div className="insp-metric" aria-label="Body mass status">
+                    <div className="insp-metric" aria-label={t('inspector.body.massStatusAria')}>
                       <span className="insp-metric-label">{t('inspector.mass')}</span>
-                      <b className="insp-metric-val" aria-label={massState.status === 'pending' && !doc.bodies?.[b.key]?.physicalOverride ? 'Mass pending' : undefined}>
+                      <b className="insp-metric-val" aria-label={massState.status === 'pending' && !doc.bodies?.[b.key]?.physicalOverride ? t('inspector.body.massPendingAria') : undefined}>
                         {doc.bodies?.[b.key]?.physicalOverride
                           ? `${fmt(Math.round(doc.bodies[b.key].physicalOverride!.massKg * 1000 * 10) / 10)} g`
                           : massVal}
@@ -621,7 +621,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </div>
                     <div className="insp-metric">
                       <span className="insp-metric-label">{t('inspector.volume')}</span>
-                      <b className="insp-metric-val" aria-label={b.volume === null && b.massRef !== undefined ? 'Mass pending' : undefined}>{volVal}</b>
+                      <b className="insp-metric-val" aria-label={b.volume === null && b.massRef !== undefined ? t('inspector.body.massPendingAria') : undefined}>{volVal}</b>
                     </div>
                     <div className="insp-metric" title={b.areaBasis === 'display mesh' ? t('inspector.body.areaBasisMesh') : t('inspector.body.areaBasisExact')}>
                       <span className="insp-metric-label">{t('inspector.body.surface')}</span>
@@ -651,7 +651,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   </Suspense>
 
                   {b.volume !== null && b.volumeBasis && (
-                    <div className="kv warn" aria-label="Volume basis" title={t('inspector.body.volumeBasisMeshTitle')}>
+                    <div className="kv warn" aria-label={t('inspector.body.volumeBasisAria')} title={t('inspector.body.volumeBasisMeshTitle')}>
                       {t('inspector.body.fromMesh')} <b>± {b.volumeBasis.bound === null ? '?' : quantityText(b.volumeBasis.bound, fmt(Math.round(b.volumeBasis.bound * 10) / 10))} mm³</b>
                     </div>
                   )}
@@ -714,7 +714,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
                     <summary>{t('inspector.body.diagnostics')}</summary>
                     <div className="insp-accordion-body">
-                      <div className="kv" aria-label="Body identity" title={t('inspector.diag.identityTip', { bodyKey: idProv.bodyKey, featureRef: idProv.featureRef, lookKey: idProv.lookKey })}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
+                      <div className="kv" aria-label={t('inspector.body.identityAria')} title={t('inspector.diag.identityTip', { bodyKey: idProv.bodyKey, featureRef: idProv.featureRef, lookKey: idProv.lookKey })}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
                       <div className="kv" aria-label="Body units" title={t('inspector.diag.unitsTip', { applied: idProv.units.appliedSystem, source: idProv.units.sourceUnit })}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
                       <div className="kv muted" aria-label="Native boundaries">{nativeBoundaryLabel(b)}</div>
                       <div className="kv">{t('inspector.diag.meshFaces')} <b>{b.mesh.faces.length}</b></div>
@@ -803,7 +803,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <b className="insp-metric-val">{partBoundsStr}</b>
                     </div>
                     <label className={'insp-toggle-pill insp-toggle-pill-sm whitespace-nowrap' + (showBox ? ' on' : '')}>
-                      <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
+                      <Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} />
                       <span>{t('inspector.box')}</span>
                     </label>
                   </div>
@@ -818,7 +818,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         <b className="insp-metric-val">{partBoundsStr}</b>
                       </div>
                       <label className={'insp-toggle-pill insp-toggle-pill-sm whitespace-nowrap' + (showBox ? ' on' : '')}>
-                        <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
+                        <Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} />
                         <span>{t('inspector.box')}</span>
                       </label>
                     </div>
