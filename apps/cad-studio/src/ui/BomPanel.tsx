@@ -16,6 +16,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 type Choice = 'bought' | 'made' | 'default';
 const valueOf = (c: Choice) => c === 'bought' ? true : c === 'made' ? false : null;
 const fmt = (x: number) => `${+x.toFixed(1)}`;
@@ -26,6 +27,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   doc: StudioDoc; name: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;
   onCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void;
 }) {
+  const t = useStudioT();
   const key = useMemo(() => ({}), [doc, name]);
   const current = useRef<object | null>(null);
   useLayoutEffect(() => {
@@ -40,18 +42,17 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const data = latest?.data ?? null, error = latest?.error ?? null;
   useEffect(() => {
     let live = true;
-    const t = setTimeout(() => {
-      bomPanelData(doc, callbacks.current.evaluate, name).then(data => {
-        if (live && current.current === key) setResult({ key, data, error: null });
-      }, error => {
-        if (!live || current.current !== key) return;
-        const message = error instanceof Error ? error.message : String(error);
-        setResult({ key, data: null, error: message });
-        callbacks.current.onError('Could not work out the BOM', message);
-      });
-    }, 200);
-    return () => { live = false; clearTimeout(t); };
+    bomPanelData(doc, callbacks.current.evaluate, name).then(data => {
+      if (live && current.current === key) setResult({ key, data, error: null });
+    }, error => {
+      if (!live || current.current !== key) return;
+      const message = error instanceof Error ? error.message : String(error);
+      setResult({ key, data: null, error: message });
+      callbacks.current.onError('Could not work out the BOM', message);
+    });
+    return () => { live = false; };
   }, [doc, name, key]);
+  const formatBomItemName = (raw: string) => (/^b\d+$/.test(raw) ? (name || t('bom.basePart')) : raw);
   const why = (parts: readonly string[]) => (data?.view.elements ?? []).filter(e => parts.includes(`${e.part}:${e.item}`)).flatMap(e => e.why).filter((w, i, a) => a.indexOf(w) === i).join('; ');
   const parentName = (path: string) => data?.view.parts.find(p => p.id === path)?.name ?? path;
   const choose = (parts: readonly string[], c: Choice) => {
@@ -63,10 +64,10 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
       <option value="bought">bought</option><option value="made">made</option><option value="default">default</option></NativeSelect>);
   const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
   return <aside className="card props bom-panel" aria-label="BOM panel">
-    <div className="card-title">BILL OF MATERIALS <ToolIconButton size="tiny" aria-label="Close BOM" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
-    {!data && error === null && <div className="empty" role="status">Working out the BOM…</div>}
-    {error !== null && <div className="empty warn" role="alert">Could not work out the BOM: {error}</div>}
-    {!data && <div className="row-actions"><Button variant="ghost" aria-label="Export purchase list" disabled>Export purchase list</Button></div>}
+    <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
+    {!data && error === null && <div className="empty" role="status">{t('bom.working')}</div>}
+    {error !== null && <div className="empty warn" role="alert">{t('bom.errorPrefix')}: {error}</div>}
+    {!data && <div className="row-actions"><Button variant="ghost" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}
     {data && <>
       <Table className="bom-table" aria-label="BOM lines">
         <colgroup><col className="w-6" /><col /><col className="w-10" /><col className="w-[11%]" /><col className="w-[22%]" /><col className="w-[5.25rem]" /></colgroup>
@@ -77,9 +78,10 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
           const fastener = l.kind === 'fastener', element = (l.kind !== undefined && !fastener) || !!l.plate;
           const w = fastener ? (data.view.parts.find(p => p.id === l.parts[0])?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
           const row = [l.row, l.catalogue].filter(Boolean).join(' · ') || '—';
+          const displayItem = formatBomItemName(l.item);
           return <TableRow key={k} aria-label={`BOM line ${k + 1}`}>
             <TableCell className="mono">{k + 1}</TableCell>
-            <TableCell title={[l.parent ? `${parentName(l.parent)} ›` : '', l.item, l.size].filter(Boolean).join(' ')} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{l.item}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · assembly</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {l.lumps} lumps</span> : null}</TableCell>
+            <TableCell title={[l.parent ? `${parentName(l.parent)} ›` : '', displayItem, l.size].filter(Boolean).join(' ')} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · assembly</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {l.lumps} lumps</span> : null}</TableCell>
             <TableCell className="mono">{l.qty}</TableCell>
             <TableCell title={row}>{row}</TableCell>
             <TableCell title={[l.source, w].filter(Boolean).join(' — ')}>{l.source}{l.source && l.estimate ? ' · ' : ''}{l.estimate ? <span className="warn">estimate</span> : (!l.source ? '—' : null)}</TableCell>

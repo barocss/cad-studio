@@ -81,7 +81,8 @@ test('#157: StudioInspectorColumn uses stable OpenPathSweepCard key (no unmount/
   const detachFnBody = controllerSrc.slice(detachFnStart, afterDetach);
 
   assert.ok(
-    editFnBody.includes('commit(res.nextDoc, true, false, true)'),
+    editFnBody.includes('commit(res.nextDoc, true, false, true)')
+      || editFnBody.includes('commitRef.current(res.nextDoc, true, false, true)'),
     'editOpenPathSweepSection must commit with whole = false',
   );
   assert.equal(

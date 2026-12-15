@@ -14,6 +14,7 @@ import {
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { selectedBodies, refOf, type Selection } from '@barocss/cad-model/app/commands';
 import { BODY_COLOURS, bodyMaterialOf, bodyName, lookOf, withLook } from '@barocss/cad-model/app/bodies';
+import { formatBodyTopologyName } from './BodyBrowserRows';
 import { bodyIdentityProvenance, bodyUnitProvenance, inertiaGmm2ToKgM2, massGToKg } from '@barocss/cad-model/app';
 import { inertiaAbout, sig3 } from '@barocss/cad-model/app/mass';
 import { measureItem } from '@barocss/cad-model/app/measure';
@@ -298,7 +299,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           {(() => {
             const rawFace = sel1.face.nativePlaneName ?? sel1.face.name;
             const friendlyFace = humanizeFaceName(rawFace, doc);
-            const bodyLabel = bodyName(doc, sel1.body);
+            const bodyLabel = formatBodyTopologyName(bodyName(doc, sel1.body), sel1.body, t('common.surface'));
             const displayTarget = friendlyFace.startsWith(bodyLabel) ? friendlyFace : `${bodyLabel} · ${friendlyFace}`;
             return (
               <div id={faceScopeId} className="muted small" style={{ overflowWrap: 'anywhere' }} aria-label="Face property and colour target" title={`${bodyLabel} (${sel1.body.key}) · ${rawFace}`}>
@@ -521,7 +522,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         <Icon name={showBodyDetails ? 'expand_more' : 'chevron_right'} small />
                         <span className="truncate">{t('inspector.body.title')}</span>
                       </span>
-                      <span className="max-w-[140px] truncate text-[11px] font-normal text-muted-foreground">{bodyName(doc, b)}</span>
+                      <span className="max-w-[140px] truncate text-[11px] font-normal text-muted-foreground">{formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'))}</span>
                     </Button>
                   ) : null}
                   <div className={sel1 ? 'space-y-1.5 pt-1' : 'space-y-1.5'} hidden={!showBodyDetails}>
@@ -532,10 +533,10 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <Input
                     aria-label={t('inspector.body.nameAria')}
                     className="w-full"
-                    key={b.key + bodyName(doc, b)}
-                    defaultValue={bodyName(doc, b)}
+                    key={b.key + formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'))}
+                    defaultValue={formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'))}
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
-                    onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== bodyName(doc, b)) commit(withLook(doc, b, { name: v })); }}
+                    onBlur={e => { const v = e.currentTarget.value.trim(); const currentDisplay = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface')); if (v !== currentDisplay) commit(withLook(doc, b, { name: v })); }}
                   />
                   <div className="insp-toggle-bar" role="group" aria-label="Body visibility toggles">
                     <label className={'insp-toggle-pill' + (!look.hidden ? ' on' : '')}>

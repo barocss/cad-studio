@@ -3468,5 +3468,17 @@
   "tooltip.selectSharpEdges": "Select all sharp edges exceeding the dihedral angle threshold",
   "tooltip.invertSelection": "Invert the current selection of bodies, faces, or edges",
   "tooltip.fitClass": "Inspect ISO 286 shaft/hole tolerance fit class for a cylindrical feature",
-  "tooltip.fitPair": "Inspect clearance or interference fit between a mating shaft and hole pair"
+  "tooltip.fitPair": "Inspect clearance or interference fit between a mating shaft and hole pair",
+  "combine.err.sheetNotSupported": "Select solid bodies to combine — open surfaces cannot use solid booleans (use Sew or Thicken first).",
+  "combine.err.disjointUnion": "The selected bodies do not touch or overlap in 3D — move them into contact before running Union.",
+  "combine.err.disjointIntersect": "The selected bodies do not overlap in 3D — Intersect would produce an empty result. Move them into overlap first.",
+  "prereq.solidFaceRequired": "Select a planar face on a solid body — open surfaces must be stitched (Sew) or thickened (Thicken) first.",
+  "diagnostic.domeHoledFace": "Cannot create a dome on a face with inner holes. Pick a planar face without inner cutouts.",
+  "bom.title": "BILL OF MATERIALS",
+  "bom.close": "Close BOM",
+  "bom.working": "Working out the BOM…",
+  "bom.errorPrefix": "Could not work out the BOM",
+  "bom.exportPurchaseList": "Export purchase list",
+  "bom.basePart": "Base part",
+  "common.surface": "surface"
 }

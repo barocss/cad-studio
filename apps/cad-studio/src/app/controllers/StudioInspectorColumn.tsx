@@ -576,7 +576,11 @@ export function StudioInspectorColumn({
             <BomPanel
               doc={doc}
               name={fileName}
-              evaluate={d => engine.part(d, revision.current++, 'read')}
+              evaluate={d => (
+                d === doc && bodies.length > 0 && fresh && !busy && bodies.every(b => b.mass !== null)
+                  ? Promise.resolve({ ok: true as const, revision: revision.current++, wallTime: 0, bodies })
+                  : engine.part(d, revision.current++, 'read')
+              )}
               onCommit={next => commit(next, false)}
               onClose={() => setBomOpen(false)}
               onError={(title, hint) => setToast({ title, hint, detail: '', documentSource: { doc, name: fileName } })}

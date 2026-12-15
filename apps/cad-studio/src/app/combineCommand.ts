@@ -1,5 +1,6 @@
 import {
   bodyName,
+  commandById,
   refOf,
   selectedBodies,
   type Command,
@@ -16,6 +17,22 @@ const COMBINE_IDS: ReadonlySet<string> = new Set<CombineOperation>(['union', 'di
 
 export function isCombineCommandId(id: string | null | undefined): id is CombineOperation {
   return typeof id === 'string' && COMBINE_IDS.has(id);
+}
+
+function boundsOverlapOrTouch3D(
+  a: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
+  b: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
+  strictOverlap: boolean,
+): boolean {
+  const eps = strictOverlap ? 1e-6 : -1e-4;
+  for (let k = 0; k < 3; k++) {
+    if (strictOverlap) {
+      if (a.max[k] <= b.min[k] + eps || b.max[k] <= a.min[k] + eps) return false;
+    } else {
+      if (a.max[k] < b.min[k] + eps || b.max[k] < a.min[k] + eps) return false;
+    }
+  }
+  return true;
 }
 
 function combineOpOptions(): { value: CombineOperation; label: string }[] {
@@ -102,14 +119,30 @@ export function wrapCombineCommand(base: Command): Command {
       const targetIdx = parseBodyIndex(values.target, ctx.bodies.length);
       const toolIdx = parseBodyIndex(values.tool, ctx.bodies.length);
       const same = targetIdx >= 0 && targetIdx === toolIdx;
-      const targetName = targetIdx >= 0 ? bodyName(ctx.doc, ctx.bodies[targetIdx]) : studioT(locale, 'combine.field.target');
-      const toolName = toolIdx >= 0 ? bodyName(ctx.doc, ctx.bodies[toolIdx]) : studioT(locale, 'combine.field.tool');
+      const targetBody = targetIdx >= 0 ? ctx.bodies[targetIdx] : undefined;
+      const toolBody = toolIdx >= 0 ? ctx.bodies[toolIdx] : undefined;
+      const targetName = targetBody ? bodyName(ctx.doc, targetBody) : studioT(locale, 'combine.field.target');
+      const toolName = toolBody ? bodyName(ctx.doc, toolBody) : studioT(locale, 'combine.field.tool');
+      const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
+      const hasSheet = targetBody?.topology?.kind === 'sheet' || toolBody?.topology?.kind === 'sheet';
+      const disjointUnion = !same && !hasSheet && op === 'union' && targetBody && toolBody
+        && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, false);
+      const disjointIntersect = !same && !hasSheet && op === 'intersect' && targetBody && toolBody
+        && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, true);
       return [
-        { label: studioT(locale, 'combine.step.target'), text: targetName, done: targetIdx >= 0 },
+        { label: studioT(locale, 'combine.step.target'), text: targetName, done: targetIdx >= 0 && targetBody?.topology?.kind !== 'sheet' },
         {
           label: studioT(locale, 'combine.step.tool'),
-          text: same ? studioT(locale, 'combine.step.pickDifferent', { name: toolName }) : toolName,
-          done: toolIdx >= 0 && !same,
+          text: same
+            ? studioT(locale, 'combine.step.pickDifferent', { name: toolName })
+            : hasSheet
+              ? studioT(locale, 'combine.err.sheetNotSupported')
+              : disjointUnion
+                ? studioT(locale, 'combine.err.disjointUnion')
+                : disjointIntersect
+                  ? studioT(locale, 'combine.err.disjointIntersect')
+                  : toolName,
+          done: toolIdx >= 0 && !same && !hasSheet && !disjointUnion && !disjointIntersect,
         },
       ];
     },
@@ -136,9 +169,32 @@ export function wrapCombineCommand(base: Command): Command {
       if (targetIdx === toolIdx) {
         throw new Error(studioT(locale, 'combine.err.mustBeDifferent'));
       }
+      const targetBody = ctx.bodies[targetIdx];
+      const toolBody = ctx.bodies[toolIdx];
+      if (targetBody?.topology?.kind === 'sheet' || toolBody?.topology?.kind === 'sheet') {
+        throw new Error(studioT(locale, 'combine.err.sheetNotSupported'));
+      }
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
-      const a = refOf(ctx.bodies[targetIdx]);
-      const b = refOf(ctx.bodies[toolIdx]);
+      // Enforce @barocss/cad-model's disjoint-union (#523 / cad#4163) and empty/disjoint-intersect (#518 / cad#4169)
+      // guards by delegating union & intersect to the canonical SDK command with the chosen body pair.
+      if (op === 'union' || op === 'intersect') {
+        if (op === 'union' && targetBody && toolBody && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, false)) {
+          throw new Error(studioT(locale, 'combine.err.disjointUnion'));
+        }
+        if (op === 'intersect' && targetBody && toolBody && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, true)) {
+          throw new Error(studioT(locale, 'combine.err.disjointIntersect'));
+        }
+        const canonical = commandById(op);
+        if (canonical?.build) {
+          const pairCtx: Ctx = {
+            ...ctx,
+            selection: { faces: [], edges: [], bodies: [targetIdx, toolIdx] },
+          };
+          return canonical.build(pairCtx, values);
+        }
+      }
+      const a = refOf(targetBody);
+      const b = refOf(toolBody);
       const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);
       const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
       const node: ModelNode = op === 'difference'

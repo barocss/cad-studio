@@ -519,7 +519,7 @@ export function StudioStageOverlays({
           ? 'drawing'
           : workspace === 'Assemble'
             ? 'assembly'
-            : workspace === 'Design'
+            : workspace === 'Design' || workspace === 'Render' || workspace === 'Manufacture' || workspace === 'Simulate'
               ? 'part'
               : null;
       if (!targetKind) return prev;

@@ -3468,5 +3468,17 @@
   "tooltip.selectSharpEdges": "지정한 이면각 이상의 날카로운 모서리를 선택합니다",
   "tooltip.invertSelection": "현재 선택된 바디·면·모서리를 반전합니다",
   "tooltip.fitClass": "원통 형상의 ISO 286 축/구멍 끼워맞춤 공차 등급을 검사합니다",
-  "tooltip.fitPair": "결합되는 축과 구멍 쌍의 간극 또는 억지 끼워맞춤을 분석합니다"
+  "tooltip.fitPair": "결합되는 축과 구멍 쌍의 간극 또는 억지 끼워맞춤을 분석합니다",
+  "combine.err.sheetNotSupported": "솔리드 바디만 결합할 수 있습니다 — 열린 곡면은 먼저 봉합(Sew) 또는 두께 주기(Thicken)를 적용하세요.",
+  "combine.err.disjointUnion": "선택한 두 바디가 3D 공간에서 접촉하거나 겹치지 않습니다 — 합집합 전에 바디가 닿도록 이동하세요.",
+  "combine.err.disjointIntersect": "선택한 두 바디가 3D 공간에서 겹치지 않아 교집합 결과가 비어 있습니다 — 원본 바디 보호를 위해 실행이 차단되었습니다.",
+  "prereq.solidFaceRequired": "솔리드 바디의 평면을 선택하세요 — 열린 곡면은 먼저 봉합(Sew) 또는 두께 주기(Thicken)가 필요합니다.",
+  "diagnostic.domeHoledFace": "내부 구멍이 있는 면에는 돔을 생성할 수 없습니다. 구멍이 없는 평면을 선택하세요.",
+  "bom.title": "자재 명세서 (BOM)",
+  "bom.close": "BOM 닫기",
+  "bom.working": "BOM을 계산하는 중…",
+  "bom.errorPrefix": "BOM을 계산할 수 없습니다",
+  "bom.exportPurchaseList": "구매 목록 내보내기",
+  "bom.basePart": "기준 파트",
+  "common.surface": "곡면"
 }

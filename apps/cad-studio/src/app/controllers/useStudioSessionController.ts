@@ -2339,9 +2339,10 @@ export function useStudioSessionController() {
   }, [docNow, setManufactureTab, setMapKind, setPreviewMode]);
 
   const handleWorkspaceChanged = useCallback((nextWorkspace: StudioWorkspace) => {
+    setToast(null);
     setPreviewMode(current => resolvePreviewModeForWorkspace(current, nextWorkspace, manufactureTab));
     if (nextWorkspace === 'Simulate') setPickFilter('face');
-  }, [manufactureTab, setPickFilter, setPreviewMode]);
+  }, [manufactureTab, setPickFilter, setPreviewMode, setToast]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,
@@ -3732,7 +3733,31 @@ export function useStudioSessionController() {
     instances: { entries: instanceBodies, sources: instanceSources },
     selection: { model: selection, instances: instanceSel, direct: directSel, selectBodies: indices => { setDirectSel([]); setInstanceSel([]); setSelection({ faces: [], edges: [], bodies: indices }); } },
     browser: { open: browserOpen, setOpen: setBrowserOpen },
-    history: { switchWhenReady: workspaceModeExit.switchWhenReady, readFeatureDraft: readFeatureTransitionDraft, cutIntent: cutSourceIntent, select: setSelection, openEditor: setEditNode },
+    history: {
+      switchWhenReady: workspaceModeExit.switchWhenReady,
+      readFeatureDraft: readFeatureTransitionDraft,
+      cutIntent: cutSourceIntent,
+      select: setSelection,
+      openEditor: index => {
+        // Mirror timeline feature-edit preparation so clicking any child feature row (e.g. Draft)
+        // in the Left Model Tree cleanly enters feature editing without getting occluded by panels
+        // or non-Design workspace surfaces (#511).
+        projectionRequest.current++;
+        cancelNativeReview();
+        setInstanceSel([]);
+        setDirectSel([]);
+        assembly.cancel();
+        setBomOpen(false);
+        setLibraryOpen(false);
+        setParamsOpen(false);
+        setActive(null);
+        if (workspace !== 'Design') {
+          setWorkspace('Design');
+          setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
+        }
+        setEditNode(index);
+      },
+    },
     conditions: {
       currentModel: fresh && !busy && !workerFailure && shownDoc === doc && marker === null,
       editing: !!(active || sketch || editNode !== null || instanceEdit || renaming || parameterEdit || assembly.draft || cutDraft),
@@ -4333,7 +4358,7 @@ export function useStudioSessionController() {
       const targetSweepIndex = built.sweepIndex;
       const expectedGen = sketchGeneration.current;
       const evalRev = revision.current++;
-      void engine.preview(targetDoc, evalRev).then(
+      void engine.part(targetDoc, evalRev, 'read').then(
         reply => {
           if (docNow.current !== currentDoc || sketchGeneration.current !== expectedGen) return;
           if (!reply.ok) {
@@ -4465,10 +4490,10 @@ export function useStudioSessionController() {
       }
       const seq = ++sweepEditSeqRef.current;
       const evalRev = revision.current++;
-      // Pre-validate candidate on the dedicated preview lane (`engine.preview`) so concurrent `engine.evaluate`
-      // calls never supersede and silently drop the user's `Apply Sweep` click (#472), then commit via fresh
-      // `commitRef.current` so Undo/Redo & post-commit mass evaluation stay 100% consistent.
-      void engine.preview(res.nextDoc, evalRev).then(
+      // Pre-validate candidate on the dedicated `part:read` lane so concurrent `engine.evaluate`
+      // calls never supersede the user's `Apply Sweep` click (#472) AND exact mass/volume are computed
+      // immediately rather than returning `preview`'s null mass/volume (`---`, #516).
+      void engine.part(res.nextDoc, evalRev, 'read').then(
         reply => {
           if (seq !== sweepEditSeqRef.current || docNow.current !== currentDoc) return;
           if (!reply.ok) {

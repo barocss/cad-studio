@@ -320,8 +320,53 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
 };
 
 const COMBINE_WRAPPED = new WeakMap<Command, Command>();
+const SOLID_FACE_WRAPPED = new WeakMap<Command, Command>();
 
-/** Resolve Studio command wrappers (`revolve` direct face + `union`/`difference`/`intersect` interactive Combine HUD). */
+const SOLID_FACE_ONLY_COMMAND_IDS: ReadonlySet<string> = new Set([
+  'vent',
+  'mounting-boss',
+  'lip-groove',
+  'snap-fit',
+  'snap-groove',
+  'crush-rib',
+  'keyhole-slot',
+  'captive-nut-slot',
+  'panel-cutout',
+  'cable-grommet',
+  'plastic-rest',
+  'living-hinge',
+  'rib',
+  'face-dome',
+]);
+
+function hasPickedOpenSheetFace(ctx: Ctx): boolean {
+  return ctx.selection.faces.some(f => {
+    const body = ctx.bodies[f.body];
+    return Boolean(body && (body.topology?.kind === 'sheet' || (body.topology?.openShells ?? 0) > 0));
+  });
+}
+
+function wrapSolidFaceOnlyCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      if (hasPickedOpenSheetFace(ctx)) {
+        return { ok: false, reason: studioT(loadStudioLocale(), 'prereq.solidFaceRequired') };
+      }
+      return base.available(ctx);
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        if (hasPickedOpenSheetFace(ctx)) {
+          throw new Error(studioT(loadStudioLocale(), 'prereq.solidFaceRequired'));
+        }
+        return base.build!(ctx, values);
+      },
+    } : {}),
+  };
+}
+
+/** Resolve Studio command wrappers (`revolve` direct face, `union`/`difference`/`intersect` Combine HUD, and solid-face open-sheet guards). */
 export function resolveStudioCommand(cmd: Command): Command {
   if (cmd.id === 'revolve') return STUDIO_REVOLVE_COMMAND;
   if (isCombineCommandId(cmd.id)) {
@@ -329,6 +374,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapCombineCommand(cmd);
       COMBINE_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (SOLID_FACE_ONLY_COMMAND_IDS.has(cmd.id)) {
+    let wrapped = SOLID_FACE_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapSolidFaceOnlyCommand(cmd);
+      SOLID_FACE_WRAPPED.set(cmd, wrapped);
     }
     return wrapped;
   }

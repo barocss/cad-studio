@@ -433,6 +433,24 @@ export function arbitrateStudioKeyEvent(
     ) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Issue #519: When focus sits on a non-text body/feature row button inside the Left Model Tree,
+    // allow single-key modeling/context-bar shortcuts (e.g. G, P, M, U, D, I, C, E, Shift+F) to dispatch
+    // directly instead of being swallowed by button focus while keeping Arrow/Space/Enter/Tab tree navigation
+    // and inline rename <input> strictly isolated.
+    const maybeImeTree = event as Partial<KeyboardEvent>;
+    if (
+      scope === 'model-tree'
+      && ctx.mode === 'modeling'
+      && !modifier
+      && !event.altKey
+      && !maybeImeTree.isComposing
+      && maybeImeTree.keyCode !== 229
+      && !isControlOwnedKey(event)
+      && (widget === 'none' || isPlainToolbarButton(target))
+      && (/^[a-z]$/i.test(event.key) || /^Key[A-Z]$/.test(event.code ?? ''))
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Issue #72 Bug #5: In Sketch mode, clicking a Dock chip/button (e.g. Paint Bucket or Boolean)
     // must not swallow unmodified canvas-first shortcuts (`E` Extrude, `B` Paint Bucket, `P` Pen).
     // Text inputs, sliders, selects, and IME composition remain strictly isolated.
@@ -444,7 +462,7 @@ export function arbitrateStudioKeyEvent(
       && !event.shiftKey
       && !maybeIme.isComposing
       && maybeIme.keyCode !== 229
-      && (lower === 'e' || lower === 'b' || lower === 'p')
+      && (lower === 'e' || lower === 'b' || lower === 'p' || lower === 'x' || event.code === 'KeyX')
       && (widget === 'none' || isPlainToolbarButton(target))
     ) {
       return { action: 'dispatch-viewport', scope };
