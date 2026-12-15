@@ -48,23 +48,33 @@ export interface NumericDraftInputProps {
    * user's raw text buffer (`""`, `"-"`, `"0."`, `"1.0"`), enabling 1-click Apply/Reset (#365).
    */
   readonly commitOnChange?: boolean;
+  /**
+   * Tolerance when matching an incoming `value` prop back to our own most recent emission,
+   * preventing snap-back on derived/round-tripped fields like thick-sheet BD/BA (#369).
+   */
+  readonly commitTolerance?: number;
+  /** Invoked whenever `Escape`, `blur`, or `Enter` reverts an invalid/rejected draft back to `value` (#369). */
+  readonly onRevert?: () => void;
   readonly ariaLabel: string;
   readonly className?: string;
   readonly dataAttr?: Readonly<Record<string, string>>;
-  readonly onCommit: (next: number) => void;
+  /** Return `false` if domain-level validation rejects the value (keeps draft editable and clears on revert). */
+  readonly onCommit: (next: number) => boolean | void;
 }
 
 /**
- * Buffered text-draft numeric input for CAD parameters (#363, #365).
+ * Buffered text-draft numeric input for CAD parameters (#363, #365, #369).
  * Preserves intermediate strings (`""`, `"-"`, `"0."`, `"1"`) while typing,
- * commits valid finite values cleanly without snap-back, reverts invalid drafts on `blur`,
- * and cancels `Escape`-aborted edits back to the pre-focus value.
+ * commits valid finite values cleanly without snap-back, reverts invalid/rejected drafts
+ * on `blur` or `Escape` (notifying `onRevert`), and preserves focus text across derived round-trips.
  */
 export const NumericDraftInput = memo(function NumericDraftInput({
   value,
   rule = {},
   disabled = false,
   commitOnChange = false,
+  commitTolerance = 0,
+  onRevert,
   ariaLabel,
   className,
   dataAttr,
@@ -75,27 +85,41 @@ export const NumericDraftInput = memo(function NumericDraftInput({
   const focusValueRef = useRef<number | null>(null);
 
   useEffect(() => {
-    if (lastEmittedRef.current !== null && lastEmittedRef.current === value) {
+    if (lastEmittedRef.current !== null && Math.abs(lastEmittedRef.current - value) <= commitTolerance) {
       lastEmittedRef.current = null;
       return;
     }
     lastEmittedRef.current = null;
     setDraft(null);
-  }, [value]);
+  }, [value, commitTolerance]);
 
   const emit = (next: number) => {
-    if (next === value) return;
+    if (next === value) return true;
     lastEmittedRef.current = next;
-    onCommit(next);
+    const accepted = onCommit(next);
+    if (accepted === false) {
+      lastEmittedRef.current = null;
+      return false;
+    }
+    return true;
   };
 
   const commitOrRevert = (raw: string) => {
     const parsed = validateNumericDraft(raw, rule);
     setDraft(null);
     focusValueRef.current = null;
-    if (parsed !== null && parsed !== value) {
-      lastEmittedRef.current = null;
-      onCommit(parsed);
+    if (parsed === null) {
+      onRevert?.();
+      return;
+    }
+    if (parsed === value) {
+      onRevert?.();
+      return;
+    }
+    lastEmittedRef.current = null;
+    const accepted = onCommit(parsed);
+    if (accepted === false) {
+      onRevert?.();
     }
   };
 
@@ -115,6 +139,7 @@ export const NumericDraftInput = memo(function NumericDraftInput({
         focusValueRef.current = null;
         lastEmittedRef.current = null;
         setDraft(null);
+        onRevert?.();
         if (commitOnChange && restore !== null && restore !== value) {
           onCommit(restore);
         }
@@ -134,7 +159,10 @@ export const NumericDraftInput = memo(function NumericDraftInput({
         setDraft(null);
         if (stepped !== value) {
           lastEmittedRef.current = null;
-          onCommit(stepped);
+          const accepted = onCommit(stepped);
+          if (accepted === false) onRevert?.();
+        } else {
+          onRevert?.();
         }
       }
     }
@@ -160,8 +188,9 @@ export const NumericDraftInput = memo(function NumericDraftInput({
         setDraft(raw);
         if (commitOnChange) {
           const parsed = validateNumericDraft(raw, rule);
-          if (parsed !== null && parsed !== value) {
-            emit(parsed);
+          if (parsed !== null) {
+            if (parsed !== value) emit(parsed);
+            else onRevert?.();
           }
         }
       }}

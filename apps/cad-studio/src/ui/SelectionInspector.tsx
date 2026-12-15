@@ -523,7 +523,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <Icon name={locked ? 'lock' : 'lock_open'} small />
                       {locked ? t('inspector.body.locked') : t('inspector.body.lock')}
                     </Button>
-                    <label className={'insp-toggle-pill' + (showBox ? ' on' : '')} title={t('inspector.body.showBoxTip')}>
+                    <label className={'insp-toggle-pill whitespace-nowrap' + (showBox ? ' on' : '')} title={t('inspector.body.showBoxTip')}>
                       <Checkbox
                         aria-label="Show the bounding box"
                         checked={showBox}
@@ -802,7 +802,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <span className="insp-metric-label block">{t('inspector.bounds')}</span>
                       <b className="insp-metric-val">{partBoundsStr}</b>
                     </div>
-                    <label className={'insp-toggle-pill insp-toggle-pill-sm' + (showBox ? ' on' : '')}>
+                    <label className={'insp-toggle-pill insp-toggle-pill-sm whitespace-nowrap' + (showBox ? ' on' : '')}>
                       <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
                       <span>{t('inspector.box')}</span>
                     </label>
@@ -817,7 +817,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         <span className="insp-metric-label block">{t('inspector.bounds')}</span>
                         <b className="insp-metric-val">{partBoundsStr}</b>
                       </div>
-                      <label className={'insp-toggle-pill insp-toggle-pill-sm' + (showBox ? ' on' : '')}>
+                      <label className={'insp-toggle-pill insp-toggle-pill-sm whitespace-nowrap' + (showBox ? ' on' : '')}>
                         <Checkbox aria-label="Show the bounding box" checked={showBox} onChange={e => setShowBox(e.target.checked)} />
                         <span>{t('inspector.box')}</span>
                       </label>

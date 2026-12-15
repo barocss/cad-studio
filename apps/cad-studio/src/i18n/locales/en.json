@@ -2658,5 +2658,11 @@
   "nodeEditor.reset": "Reset",
   "stepExport.staleHint": "The design or file name changed. Prepare the current STEP again.",
   "stepExport.notPreparedTitle": "STEP not prepared",
-  "stepExport.writeFailedTitle": "Could not write STEP"
+  "stepExport.writeFailedTitle": "Could not write STEP",
+  "nodeEditor.linkedInsetAria": "Linked inset",
+  "nodeEditor.sketchTarget": "Sketch target",
+  "nodeEditor.appliedInsetDistance": "Applied inset distance",
+  "nodeEditor.pendingBearing": "Checking the current bearing and housing…",
+  "nodeEditor.parameterUpdateRefused": "Parameter update refused",
+  "instancePanel.drivenPatternNotice": "Placed by its pattern: move or hide the seed, or edit the pattern (Skip leaves this one out)."
 }

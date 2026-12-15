@@ -22,6 +22,42 @@ import { instanceLookRows } from '../state/useInstanceLooks';
 import { InstancePanel } from './InstancePanel';
 import { InstancePatternControls } from './InstancePattern';
 import { InstanceLooksControls } from './InstanceLooks';
+import { massGToKg } from '@barocss/cad-model/app';
+import { summarizeGroupMass } from './massSummary';
+
+const DEFAULT_BODY_DENSITY_G_CM3 = 2.7; // Aluminium 6061 default matching SelectionInspector
+const DEG_TO_RAD = Math.PI / 180;
+
+/**
+ * Invert an instance's world placement (`world = Rz(rz)·Ry(ry)·Rx(rx)·local + position`)
+ * so world-placed body centroids map back to local part coordinates (`centerOfMassLocal`).
+ */
+export function worldToInstanceLocal(
+  world: readonly [number, number, number],
+  position: readonly [number, number, number],
+  rotation: readonly [number, number, number],
+): [number, number, number] {
+  let x = world[0] - position[0];
+  let y = world[1] - position[1];
+  let z = world[2] - position[2];
+  const rz = -rotation[2] * DEG_TO_RAD;
+  if (rz !== 0) {
+    const c = Math.cos(rz), s = Math.sin(rz);
+    [x, y] = [c * x - s * y, s * x + c * y];
+  }
+  const ry = -rotation[1] * DEG_TO_RAD;
+  if (ry !== 0) {
+    const c = Math.cos(ry), s = Math.sin(ry);
+    [x, z] = [c * x + s * z, -s * x + c * z];
+  }
+  const rx = -rotation[0] * DEG_TO_RAD;
+  if (rx !== 0) {
+    const c = Math.cos(rx), s = Math.sin(rx);
+    [y, z] = [c * y - s * z, s * y + c * z];
+  }
+  const clean = (v: number) => (Math.abs(v) < 1e-9 ? 0 : Math.round(v * 1e6) / 1e6);
+  return [clean(x), clean(y), clean(z)];
+}
 import { InstanceJointsControls } from './InstanceJoints';
 import { CotsPhysicalOverrideControls } from './CotsPhysicalOverrideControls';
 import { NodeEditor } from './NodeEditor';
@@ -112,11 +148,20 @@ export function InstanceInspector({ model, bearing, assembly, changes, onNotice:
     joints={inst.doc.instances?.length || inst.joints ? <InstanceJointsControls inst={inst}
       onSet={values => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: values }), 'Joints not changed')}
       onReset={() => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: {}, replace: true }), 'Joints not changed')} /> : undefined}
-    physical={<CotsPhysicalOverrideControls
-      doc={doc}
-      target={{ kind: 'instance', instanceId: inst.id }}
-      onCommitDoc={next => { commitInstances(next.instances ?? list); }}
-    />}
+    physical={(() => {
+      const summary = entry?.bodies?.length
+        ? summarizeGroupMass(inst.doc, entry.bodies, DEFAULT_BODY_DENSITY_G_CM3)
+        : null;
+      return (
+        <CotsPhysicalOverrideControls
+          doc={doc}
+          target={{ kind: 'instance', instanceId: inst.id }}
+          calculatedMassKg={summary?.properties ? massGToKg(summary.properties.mass) : undefined}
+          calculatedComMm={summary?.properties ? worldToInstanceLocal(summary.properties.centroid, inst.position, inst.rotation) : undefined}
+          onCommitDoc={next => { commitInstances(next.instances ?? list); }}
+        />
+      );
+    })()}
     onRevision={async file => {
       const request = ++revisionRead.current;
       const current = () => request === revisionRead.current && revisionOwner.current.doc === doc && revisionOwner.current.selectedId === selectedId && !revisionOwner.current.blocked;

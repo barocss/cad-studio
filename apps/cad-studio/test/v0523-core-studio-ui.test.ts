@@ -21,9 +21,14 @@ import {
   evaluateDoc,
 } from '@barocss/cad-model/engine';
 import {
+  bendAllowance,
+  bendDeduction,
+} from '@barocss/cad-sheet';
+import {
   applyInlineParamToFeatureWithStack,
   applyInlineParamToSketchWithStack,
 } from '../src/app/inlineDimensionHelper';
+import { InstanceInspector, worldToInstanceLocal } from '../src/ui/InstanceInspector';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { STUDIO_LOCALE_STORAGE_KEY, type StudioLocale } from '../src/i18n/studioI18n';
 import {
@@ -212,10 +217,27 @@ describe('v0.5.23 Core Kernel Studio UI wiring (Step B)', () => {
       massKg: 0.68,
       provenance: 'measured',
     });
-    assert.equal(instPhys.ok, true);
+    assert.ok(instPhys.ok);
     if (instPhys.ok) {
       assert.equal(instPhys.doc.instances?.[0].physicalOverride?.massKg, 0.68);
     }
+
+    // #369: worldToInstanceLocal converts world-placed instance centroid back into local part frame (centerOfMassLocal)
+    assert.deepEqual(
+      worldToInstanceLocal([110, 30, 10], [60, 0, 0], [0, 0, 0]),
+      [50, 30, 10],
+      'Translated instance centroid must map back to local part frame',
+    );
+    assert.deepEqual(
+      worldToInstanceLocal([10, 70, 30], [10, 20, 30], [0, 0, 90]),
+      [50, 0, 0],
+      'Z-rotated + translated instance centroid must invert Rz(90)',
+    );
+    assert.deepEqual(
+      worldToInstanceLocal([10, 20, 40], [10, 20, 30], [90, 0, 90]),
+      [0, 10, 0],
+      'Compound Rz(90)·Rx(90) placement must invert cleanly',
+    );
 
     const cotsKoHtml = withLocale('ko', () =>
       renderToStaticMarkup(
@@ -262,6 +284,59 @@ describe('v0.5.23 Core Kernel Studio UI wiring (Step B)', () => {
     // Out-of-range Bend Deduction cleanly refused without throwing
     const badBd = applySheetUnfoldMethod(sheetBase, { unfoldMethod: 'deduction', value: 25 });
     assert.equal(badBd.ok, false);
+
+    // #369 (2): Thick sheet (thickness = 8 mm, R = 4 mm) keeps BD/BA round-trip exact to 3 decimals (no ±0.001 snap-back!)
+    const thickSheet: Extract<ModelNode, { kind: 'sheet-base' }> = {
+      kind: 'sheet-base',
+      sketch: 0,
+      thickness: 8,
+      bendRadius: 4,
+      kFactor: 0.4,
+    };
+    const bdThick = applySheetUnfoldMethod(thickSheet, { unfoldMethod: 'deduction', value: 13.5 });
+    assert.equal(bdThick.ok, true);
+    if (!bdThick.ok) throw new Error(bdThick.error);
+    const roundTrippedBd = Math.round(bendDeduction(Math.PI / 2, 4, 8, bdThick.node.kFactor!) * 1000) / 1000;
+    assert.equal(roundTrippedBd, 13.5, `Thick sheet BD must round-trip without ±0.001 drift, got ${roundTrippedBd}`);
+    const baThick = applySheetUnfoldMethod(thickSheet, { unfoldMethod: 'allowance', value: 11.25 });
+    assert.equal(baThick.ok, true);
+    if (!baThick.ok) throw new Error(baThick.error);
+    const roundTrippedBa = Math.round(bendAllowance(Math.PI / 2, 4, 8, baThick.node.kFactor!) * 1000) / 1000;
+    assert.equal(roundTrippedBa, 11.25, `Thick sheet BA must round-trip without ±0.001 drift, got ${roundTrippedBa}`);
+
+    // #369 (3): InstanceInspector passes real evaluated calculatedMassKg & calculatedComMm (never 0.1 kg fallback!)
+    const partDoc = starterDoc();
+    const evPart = evaluateDoc(partDoc);
+    assert.equal(evPart.ok, true);
+    if (!evPart.ok) throw new Error('starterDoc eval failed');
+    const asmWithInst: StudioDoc = {
+      ...emptyDoc(),
+      instances: [{ id: 'part_1', name: 'Bracket', doc: partDoc, position: [0, 0, 0], rotation: [0, 0, 0] }],
+    };
+    const instHtml = withLocale('ko', () =>
+      renderToStaticMarkup(
+        createElement(
+          StudioLocaleProvider,
+          null,
+          createElement(InstanceInspector, {
+            model: { doc: asmWithInst, selectedId: 'part_1', entry: { bodies: evPart.bodies } },
+            bearing: { selected: null, blocked: false, pending: false, close: () => {}, apply: async () => {} },
+            assembly: { ground: () => undefined, without: () => {} },
+            changes: {
+              commitInstances: () => true,
+              commitParts: () => true,
+              commitAssembly: () => true,
+              patternEdit: () => undefined,
+              startInPlace: () => {},
+              clearSelection: () => {},
+            },
+            onNotice: () => {},
+          }),
+        ),
+      ),
+    );
+    assert.ok(instHtml.includes('data-cots-controls="instance"'), 'InstanceInspector must mount COTS controls');
+    assert.equal(instHtml.includes('value="0.1"'), false, 'InstanceInspector must not fall back to 0.1 kg when evaluated bodies exist');
 
     const sheetKoHtml = withLocale('ko', () =>
       renderToStaticMarkup(
