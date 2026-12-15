@@ -48,12 +48,13 @@ import { orthographicSketchScale } from './sketchOutlinePick';
 import { sweepCylinderScale } from './cylinderProjection';
 import { modelFitArea, stageVisibleBox } from './modelFitArea';
 import type { FrameCost } from './frameCost';
-import { PROPOSAL_ADDED, PROPOSAL_CHIP_STEP, PROPOSAL_REMOVED, Renderer, proposalChips, type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem, type MouldShown, type OverlayLabels, type OverlayLines, type OverlayPoints, type SectionHatch, type ThemeName, type ViewRenderer, type ViewState, type RenderPathTraceSession } from './renderer';
+import { PROPOSAL_ADDED, PROPOSAL_CHIP_STEP, PROPOSAL_REMOVED, Renderer, proposalChips, type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem, type MouldShown, type OverlayLabels, type OverlayLines, type OverlayPoints, type SectionHatch, type ThemeName, type ViewBackend, type ViewRenderer, type ViewState, type RenderPathTraceSession } from './renderer';
 import type { CanvasVisual, ConnectionHighlights, IsolationContextMode, PeekHiddenTarget } from './viewportSceneShared';
 import type { HiddenCursorHit } from './hiddenUnderCursor';
 import type { ScalarMap } from './scalarMaps';
 import { analysisKeyOf } from './analysis';
 import { GpuRenderer } from './gpuRenderer';
+import { CpuRenderer } from './cpuRenderer';
 import type { RenderCamera } from '@barocss/cad-model/engine/render';
 import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
 import { directBezierDisplay } from './directBezierDisplay';
@@ -150,7 +151,7 @@ export interface ViewportHandle {
   /** Toggle fast interactive shading (skipping screen-space AO/contact shadows) during playback; false settles full quality. */
   setAnimating?(active: boolean): void;
   /** Which renderer draws: WebGPU, the WebGL2 fallback, or none yet. */
-  readonly backend: 'webgpu' | 'webgl2' | null;
+  readonly backend: ViewBackend | null;
   /** Display capability diagnosis; unsupported requests retain the prior mode and section state. */
   getDisplayModeStatus(): DisplayModeStatus | null;
   /** The engine's overlay lines shown, segments a key (G7; WebGPU; for the flow). */
@@ -219,7 +220,7 @@ interface Props extends ViewportPointerProps, MarkHandlers {
   onRecoveryNotice?(notice: ViewportRecoveryNotice): void;
   onProjectionChange?(orthographic: boolean): void;
   /** Which renderer draws, once one has started (G10: what WebGL2 does not draw is said in the app). */
-  onBackend?(backend: 'webgpu' | 'webgl2'): void;
+  onBackend?(backend: ViewBackend): void;
   selection: { faces: FaceRef[]; edges: EdgeRef[]; bodies: number[] };
   /** Keep the Band rail within viewport selection while other tools own model picks. */
   bandRailPicking?: boolean;
@@ -532,9 +533,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   const renderer = useRef<ViewRenderer | null>(null);
   // (O10: tracking asked for before the renderer is made applies to it once it is.)
   const frameCostOn = useRef(false);
-  const [backend, setBackend] = useState<'webgpu' | 'webgl2' | null>(null);
-  const [startupBackend, setStartupBackend] = useState<'webgpu' | 'webgl2'>(() =>
-    new URLSearchParams(location.search).get('renderer') === 'webgl2' || !('gpu' in navigator) ? 'webgl2' : 'webgpu');
+  const [backend, setBackend] = useState<ViewBackend | null>(null);
+  const [startupBackend, setStartupBackend] = useState<ViewBackend>(() => {
+    const asked = new URLSearchParams(location.search).get('renderer');
+    return asked === 'cpu' ? 'cpu' : asked === 'webgl2' || !('gpu' in navigator) ? 'webgl2' : 'webgpu';
+  });
   const [displayStatus, setDisplayStatus] = useState<DisplayModeStatus | null>(null);
   const theme = useRef<ThemeName>('dark'), ao = useRef(true);
   /** The theme as state, for the overlay lines whose colour follows it (G7). */
@@ -1151,12 +1154,13 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   useEffect(() => () => { const done = focusPick.current; focusPick.current = null; done?.(null); }, []);
   useEffect(input.listenForSketchKeys, []);
 
-  // WebGPU (the @barocss/gpu viewer) when the browser has it, else WebGL2; ?renderer=webgl2 forces the latter.
+  // WebGPU (the @barocss/gpu viewer) when the browser has it, else WebGL2, else the CPU software
+  // renderer (#388); ?renderer=webgl2|cpu forces one of the fallbacks.
   useEffect(() => {
     const target = canvas.current!;
     let live = true, observer: ResizeObserver | null = null, recoveryOwner: object | null = null;
     let ownedRenderer: ViewRenderer | null = null;
-    const start = (r: ViewRenderer, name: 'webgpu' | 'webgl2') => {
+    const start = (r: ViewRenderer, name: ViewBackend) => {
       if (!live) { r.dispose?.(); return; }
       const owner = recoveryOwner = {};
       ownedRenderer = renderer.current = r;
@@ -1170,8 +1174,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         // A canvas that has acquired a WebGPU context cannot acquire WebGL2.
         if (live) setStartupBackend('webgl2');
       });
+    } else if (startupBackend === 'cpu') {
+      try { start(new CpuRenderer(target), 'cpu'); } catch (e) { setError(String(e)); }
     } else {
-      try { start(new Renderer(target), 'webgl2'); } catch (e) { setError(String(e)); }
+      // A canvas that has acquired a WebGL2 context cannot acquire a 2D context, so the CPU
+      // fallback needs a fresh canvas element swapped in for the failed one.
+      try { start(new Renderer(target), 'webgl2'); } catch { if (live) setStartupBackend('cpu'); }
     }
     return () => {
       live = false; recoveryOwner = null; observer?.disconnect(); ownedRenderer?.dispose?.();

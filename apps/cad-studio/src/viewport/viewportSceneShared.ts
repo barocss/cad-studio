@@ -242,7 +242,10 @@ export interface ConnectionHighlights {
   base?: boolean;
 }
 
-/** What the viewport draws with: the WebGL2 Renderer (`renderer.ts`), or the WebGPU one (`gpuRenderer.ts`). */
+/** Which renderer backend draws the viewport: WebGPU, the WebGL2 fallback, or the CPU software renderer (#388). */
+export type ViewBackend = 'webgpu' | 'webgl2' | 'cpu';
+
+/** What the viewport draws with: the WebGPU (`gpuRenderer.ts`), WebGL2 (`renderer.ts`), or CPU (`cpuRenderer.ts`) renderer. */
 export interface ViewRenderer {
   /** Private Studio feedback, after a recovered frame and its device queue have completed. */
   setRecoveryHost?(host: (notice: ViewportRecoveryNotice) => void): void;

@@ -74,6 +74,7 @@ import {
   type SectionClip,
   type SectionHatch,
   type ThemeName,
+  type ViewBackend,
   type ViewRenderer,
   type ViewState,
 } from './viewportSceneShared';
@@ -100,6 +101,7 @@ export type {
   SectionClip,
   SectionHatch,
   ThemeName,
+  ViewBackend,
   ViewRenderer,
   ViewState,
 };

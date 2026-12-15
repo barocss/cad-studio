@@ -1,0 +1,104 @@
+// CPU software renderer (#388): rasterizes and raycast-picks without any GPU.
+// Runs headless with a stub 2D canvas — the renderer must not touch WebGPU/WebGL.
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { OrbitCamera } from '../src/viewport/camera';
+import { CpuRenderer } from '../src/viewport/cpuRenderer';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { ViewState } from '../src/viewport/viewportSceneShared';
+
+// Node has no ImageData/document; the renderer only needs the pixel buffer shape.
+(globalThis as Record<string, unknown>).ImageData = class {
+  data: Uint8ClampedArray;
+  constructor(public width: number, public height: number) {
+    this.data = new Uint8ClampedArray(width * height * 4);
+  }
+};
+
+function stubCtx() {
+  return {
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() {}, arc() {}, fill() {}, fillText() {}, setLineDash() {},
+    putImageData() {}, strokeStyle: '', fillStyle: '', lineWidth: 1,
+    globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+  };
+}
+function stubCanvas(width = 800, height = 600) {
+  return {
+    clientWidth: width, clientHeight: height, width, height,
+    getContext: () => stubCtx(),
+    toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+  } as unknown as HTMLCanvasElement;
+}
+(globalThis as Record<string, unknown>).document = { createElement: () => stubCanvas() };
+
+/** A 20×20×20 box at the origin as a BodyResult-shaped display mesh. */
+function boxBody(): BodyResult {
+  const c = [
+    [0, 0, 0], [20, 0, 0], [20, 20, 0], [0, 20, 0],
+    [0, 0, 20], [20, 0, 20], [20, 20, 20], [0, 20, 20],
+  ];
+  // faces: bottom, top, front, back, left, right (two triangles each)
+  const quads = [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [3, 2, 6, 7], [0, 3, 7, 4], [1, 5, 6, 2]];
+  const positions: number[] = [], normals: number[] = [], faceOfVertex: number[] = [], indices: number[] = [];
+  quads.forEach((q, face) => {
+    const base = positions.length / 3;
+    for (const v of q) { positions.push(...c[v]); normals.push(0, 0, 1); faceOfVertex.push(face); }
+    indices.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  });
+  const edgePairs = [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4], [0, 4], [1, 5], [2, 6], [3, 7]];
+  const edgeLines: number[] = [], edgeOfSegment: number[] = [];
+  edgePairs.forEach(([a, b], edge) => { edgeLines.push(...c[a], ...c[b]); edgeOfSegment.push(edge); });
+  return {
+    key: 'b0', family: 'planar', volume: 8000, mass: null,
+    mesh: {
+      positions: new Float64Array(positions), normals: new Float32Array(normals),
+      faceOfVertex: new Float32Array(faceOfVertex), indices: new Uint32Array(indices),
+      faces: [], edgeLines: new Float64Array(edgeLines),
+      edgeOfSegment: new Float32Array(edgeOfSegment), edges: [],
+      bounds: { min: [0, 0, 0], max: [20, 20, 20] },
+    },
+  } as unknown as BodyResult;
+}
+
+const view = (): ViewState => ({
+  hoverFace: null, hoverEdge: null, selectedFaces: [], selectedEdges: [], selectedBodies: [],
+  offsets: new Map(), ghostBodies: new Set(),
+});
+
+test('cpu renderer renders a body and raycast-picks its face and edge', () => {
+  const renderer = new CpuRenderer(stubCanvas());
+  const camera = new OrbitCamera();
+  camera.fit([0, 0, 0], [20, 20, 20]);
+  renderer.setBodies([boxBody()]);
+  renderer.setState(view());
+  renderer.render(camera, view());
+
+  const [cx, cy] = camera.project([10, 10, 20], 800, 600);
+  const face = renderer.pickFace(cx, cy, camera, view());
+  assert.ok(face, 'centre of the top face picks a face');
+  assert.equal(face.body, 0);
+
+  const [ex, ey] = camera.project([10, 0, 20], 800, 600);
+  const edge = renderer.pickEdge(ex, ey, camera, view(), 8);
+  assert.ok(edge, 'a point on the top-front edge picks an edge');
+  assert.equal(edge.body, 0);
+
+  assert.equal(renderer.pickFace(2, 2, camera, view()), null, 'empty corner picks nothing');
+  const point = renderer.pickSurfacePoint(cx, cy, camera);
+  assert.ok(point && Math.abs(point[2] - 20) < 1e-6, 'surface point lies on the top face');
+
+  const bounds = renderer.bounds();
+  assert.deepEqual(bounds?.min, [0, 0, 0]);
+  assert.deepEqual(bounds?.max, [20, 20, 20]);
+});
+
+test('cpu renderer records unsupported optional surfaces instead of pretending', () => {
+  const renderer = new CpuRenderer(stubCanvas());
+  renderer.setClip(null);
+  assert.equal(renderer.unsupportedFeatures.size, 0, 'clearing a surface is not unsupported use');
+  renderer.setDirect([{} as never]);
+  assert.ok(renderer.unsupportedFeatures.has('direct objects'));
+  assert.equal(renderer.backend, 'cpu');
+  assert.deepEqual(renderer.frameCosts(), {});
+});
