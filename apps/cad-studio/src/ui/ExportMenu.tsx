@@ -1,9 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type KeyboardEvent, type SetStateAction } from 'react';
+import type { CacheSaveMode } from '@barocss/cad-model/engine';
+import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useExclusivePopover } from '../app/popoverBus';
+import { readCacheSaveMode, writeCacheSaveMode } from '../app/v0524DocumentStates';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
+
+const CACHE_MODES: ReadonlyArray<readonly [CacheSaveMode, StudioI18nKey, StudioI18nKey]> = Object.freeze([
+  ['embedded', 'v0524.cache.embedded', 'v0524.cache.hint.embedded'],
+  ['store', 'v0524.cache.store', 'v0524.cache.hint.store'],
+  ['none', 'v0524.cache.none', 'v0524.cache.hint.none'],
+]);
+
+const SEG_ACTIVE =
+  'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
+const SEG_IDLE =
+  'border border-transparent bg-transparent text-muted-foreground hover:bg-secondary/70 hover:text-foreground font-medium';
 
 export interface ExportMenuExchange {
   stl(): void;
@@ -163,12 +178,19 @@ function enabledMenuButtons(container: HTMLElement | null): HTMLButtonElement[] 
 export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, onCloseOverflow }: ExportMenuProps) {
   const t = useStudioT();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const [cacheMode, setCacheMode] = useState<CacheSaveMode>(() => readCacheSaveMode());
   const open = state ? state.open : internalOpen;
   const setOpen = state ? state.setOpen : setInternalOpen;
   const anchor = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const focusOnOpen = useRef(false);
+
+  const selectCacheMode = (mode: CacheSaveMode) => {
+    setCacheMode(mode);
+    writeCacheSaveMode(mode);
+  };
+  const activeCacheHint = CACHE_MODES.find(([m]) => m === cacheMode)?.[2] ?? 'v0524.cache.hint.embedded';
 
   const items = buildExportMenuItems(exchange);
   const cadItems = items.filter(item => item.group === 'cad');
@@ -296,6 +318,35 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
               </div>
             </>
           )}
+          <div className="export-sep" role="separator" />
+          <div className="flex flex-col gap-1.5 px-2.5 py-2" data-trusted-cache-section="true">
+            <span className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+              {t('v0524.cache.title')}
+            </span>
+            <div
+              className="grid grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+              role="group"
+              aria-label={t('v0524.cache.title')}
+            >
+              {CACHE_MODES.map(([mode, labelKey]) => (
+                <Button
+                  key={mode}
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-pressed={cacheMode === mode}
+                  data-cache-save-mode={mode}
+                  className={`h-6 rounded px-1.5 text-[11.5px] ${cacheMode === mode ? SEG_ACTIVE : SEG_IDLE}`}
+                  onClick={() => selectCacheMode(mode)}
+                >
+                  {t(labelKey)}
+                </Button>
+              ))}
+            </div>
+            <p className="text-[11px] leading-snug text-muted-foreground" data-cache-save-hint={cacheMode}>
+              {t(activeCacheHint)}
+            </p>
+          </div>
         </div>
       )}
     </span>

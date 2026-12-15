@@ -2,6 +2,25 @@ import { captureScalarHandleDrag, historyFilletPendingPress, scalarHandleDragVal
 import { beginWorldAngleDrag, ownsWorldAngleDrag, turnPlaneRadial, turnPlaneStep, worldAngleDragValue, type WorldAngleDrag } from './localTurnDrag';
 import { wheelZoomFactor } from './wheelZoomPreference';
 import { DEFAULT_NAVIGATION_PREFERENCES, resolvePointerNavigationAction, type NavigationPreferences } from './navigationPreferences';
+
+/**
+ * Clamp an interactive zoom-in factor (`factor < 1`) so the camera eye stops cleanly
+ * before clipping through the nearest solid surface under the cursor (`#3876`).
+ */
+export function clampZoomFactorAtSurface(
+  factor: number,
+  cameraDist: number,
+  surfaceDist: number | null | undefined,
+  minClearanceMm = 2.5,
+): number {
+  if (!Number.isFinite(factor) || factor >= 1) return factor;
+  if (!Number.isFinite(cameraDist) || cameraDist <= 0) return factor;
+  if (surfaceDist === null || surfaceDist === undefined || !Number.isFinite(surfaceDist)) return factor;
+  const clearance = Math.max(0.25, minClearanceMm);
+  const maxStep = Math.max(0, surfaceDist - clearance);
+  const minAllowedFactor = Math.min(1, Math.max(0.05, 1 - maxStep / cameraDist));
+  return Math.max(factor, minAllowedFactor);
+}
 import {
   DEFAULT_MOUSE_GESTURE_PREFERENCES,
   activeGestureSlots,
@@ -1593,17 +1612,22 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
   };
 
   const resolveOrbitPivot = (x: number, y: number, w: number, h: number): Vec3 | undefined => {
-    const mode = propsRef.current.navigationPreferences?.orbitAround ?? 'view-center';
-    if (mode === 'view-center') return undefined;
+    const navPrefs = propsRef.current.navigationPreferences;
+    const mode = navPrefs?.orbitAround ?? 'view-center';
     if (mode === 'origin') return [0, 0, 0];
+    const traceSurface = mode === 'cursor-point' || (navPrefs?.tracedPivot ?? true);
+    if (!traceSurface) return undefined;
     const r = renderer.current;
     if (r && !propsRef.current.sketch) {
       const surfaceHit = r.pickSurfacePoint?.(x, y, camera.current);
       if (surfaceHit) return surfaceHit;
-      const { face } = pickAt(r, x, y);
-      const planeHit = surfacePoint(x, y, w, h, face);
-      if (planeHit) return planeHit;
+      if (mode === 'cursor-point') {
+        const { face } = pickAt(r, x, y);
+        const planeHit = surfacePoint(x, y, w, h, face);
+        if (planeHit) return planeHit;
+      }
     }
+    if (mode !== 'cursor-point') return undefined;
     const cam = camera.current;
     cam.aspect = w / Math.max(1, h);
     const { origin, dir } = cam.ray((x / w) * 2 - 1, 1 - (y / h) * 2);
@@ -1616,6 +1640,22 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       }
     }
     return undefined;
+  };
+
+  const applyGuardedZoom = (rawFactor: number, x: number, y: number, w: number, h: number) => {
+    let factor = rawFactor;
+    const stopAtModel = propsRef.current.navigationPreferences?.stopZoomAtModel ?? true;
+    if (stopAtModel && factor < 1 && !propsRef.current.sketch && !camera.current.ortho) {
+      const hit = renderer.current?.pickSurfacePoint?.(x, y, camera.current);
+      if (hit) {
+        const eye = camera.current.eye();
+        const surfaceDist = Math.hypot(hit[0] - eye[0], hit[1] - eye[1], hit[2] - eye[2]);
+        factor = clampZoomFactorAtSurface(factor, camera.current.distance, surfaceDist);
+      }
+    }
+    const nx = (x / Math.max(1, w)) * 2 - 1;
+    const ny = 1 - (y / Math.max(1, h)) * 2;
+    camera.current.zoom(factor, nx, ny);
   };
 
   const beginCameraDrag = (
@@ -1933,9 +1973,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       if (dy !== 0) {
         const dirSign = propsRef.current.reverseWheelZoom ? -1 : 1;
         const factor = Math.pow(1.01, dy * dirSign);
-        const nx = ((d.x0 ?? x) / Math.max(1, w)) * 2 - 1;
-        const ny = 1 - ((d.y0 ?? y) / Math.max(1, h)) * 2;
-        camera.current.zoom(factor, nx, ny);
+        applyGuardedZoom(factor, d.x0 ?? x, d.y0 ?? y, w, h);
       }
       d.x = x; d.y = y; d.moved = true; moving.current(); request(); return;
     }
@@ -2750,7 +2788,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (drag.current.hit?.kind === 'turn-along' || drag.current.worldAngleDrag) cancelGizmo('invalid-projection');
     if (drag.current.circleChord) drag.current.moved = true;
     const { x, y, w, h } = local(e);
-    camera.current.zoom(wheelZoomFactor(e, propsRef.current.reverseWheelZoom), (x / w) * 2 - 1, 1 - (y / h) * 2); moving.current(); request();
+    applyGuardedZoom(wheelZoomFactor(e, propsRef.current.reverseWheelZoom), x, y, w, h); moving.current(); request();
   };
 
   const endDragTrim = (pointer: number) => {

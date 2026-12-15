@@ -94,7 +94,7 @@ export function commandNumberRule(command: string, key: string, operation?: unkn
   if (command === 'wing-nut' && (key === 'boreDiameter' || key === 'boreDepth' || key === 'flangeHeight')) return 'nonnegative-mm';
   if (command === 'rod-end' && (key === 'boreDiameter' || key === 'ballWidth' || key === 'headDiameter' || key === 'headThickness' || key === 'centerToEnd' || key === 'shankDiameter' || key === 'shankBoreDiameter' || key === 'shankBoreDepth')) return 'positive';
   if (command === 'rod-end' && key === 'wrenchFlat') return 'nonnegative-mm';
-  if (command === 'cell-grid' && (key === 'pitch' || key === 'cellSize' || key === 'wallWidth' || key === 'ribWidth' || key === 'depth' || key === 'width' || key === 'height')) return 'positive';
+  if (command === 'cell-grid' && (key === 'pitch' || key === 'pitchX' || key === 'pitchY' || key === 'cellSize' || key === 'wallWidth' || key === 'ribWidth' || key === 'web' || key === 'depth' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'shell' && key.startsWith('wall:')) return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
 }

@@ -1,0 +1,412 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server.edge';
+import {
+  createCommandStack,
+  currentDoc,
+  emptyDoc,
+  pushSnapshot,
+  redo as redoStack,
+  starterDoc,
+  undo as undoStack,
+  withNode,
+  type ModelNode,
+  type StudioDoc,
+} from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
+import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import {
+  listClosedCellSketches,
+  patchCellGridNode,
+  TierAKernelControls,
+} from '../src/ui/TierAKernelControls';
+import {
+  DEFAULT_NAVIGATION_PREFERENCES,
+  DEFAULT_SIX_DOF_PREFERENCES,
+  isValidOpenAxisUrl,
+  sanitizeNavigationPreferences,
+  type NavigationPreferencesState,
+} from '../src/viewport/navigationPreferences';
+import { NavigationPreferencesPanel } from '../src/ui/NavigationPreferencesDialog';
+import { clampZoomFactorAtSurface } from '../src/viewport/viewportPointerInput';
+import {
+  activateNamedDisplayStateOnDoc,
+  addDocumentContactPair,
+  encodeDocumentWithStudioCache,
+  getDocumentContactSetsSummary,
+  getSessionTrustedCacheStore,
+  listDocumentDisplayStates,
+  readCacheSaveMode,
+  removeDocumentContactPair,
+  removeNamedDisplayStateOnDoc,
+  saveNamedDisplayStateOnDoc,
+  setDocumentContactAllComponents,
+  toggleDocumentContactSets,
+  writeCacheSaveMode,
+} from '../src/app/v0524DocumentStates';
+import { ExportMenu } from '../src/ui/ExportMenu';
+import { ContactStopToolbarChip } from '../src/ui/ContactStopControl';
+
+function withLocale<T>(locale: 'en' | 'ko', fn: () => T): T {
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  const store = new Map<string, string>([[STUDIO_LOCALE_STORAGE_KEY, locale]]);
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    },
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  };
+  try {
+    return fn();
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+}
+
+test('v0.5.24 #3861: Cell-Grid custom sketch + anisotropic pitch + stagger/flip/clip real B-Rep eval & KO UI', () => {
+  const baseNodes: ModelNode[] = [
+    { kind: 'sketch', name: 'Base Plate', profile: 'rectangle', min: [-30, -20], max: [30, 20] },
+    { kind: 'extrude', sketch: 0, height: 6 },
+    {
+      kind: 'sketch',
+      name: 'Custom Cell',
+      profile: 'polygon',
+      points: [[-3, -2], [3, -2], [4, 2], [-2, 2]],
+    },
+    {
+      kind: 'sketch',
+      name: 'Open Path Ignored',
+      profile: 'polygon',
+      points: [[0, 0], [5, 0], [5, 5]],
+      closed: false,
+    },
+  ];
+
+  const baseCellGrid: Extract<ModelNode, { kind: 'cell-grid' }> = {
+    kind: 'cell-grid',
+    parent: { node: 1, side: 'solid' },
+    face: 'n1.top',
+    mode: 'cut',
+    cellShape: 'diamond',
+    pitch: 12,
+    wallWidth: 2,
+    depth: 3,
+    margin: 4,
+  };
+
+  const candidates = listClosedCellSketches([...baseNodes, baseCellGrid], 4);
+  assert.deepEqual(
+    candidates.map(c => c.index),
+    [0, 2],
+    'only earlier closed sketches are eligible as custom cell sketches',
+  );
+
+  const patched = patchCellGridNode(
+    baseCellGrid,
+    {
+      cellShape: 'sketch',
+      cellSketch: 2,
+      pitchX: 14,
+      pitchY: 11,
+      web: 2,
+      stagger: 0.5,
+      cellAngle: 15,
+      flip: true,
+      clip: 'free',
+    },
+    2,
+  );
+  assert.equal(patched.cellShape, 'sketch');
+  assert.equal(patched.cellSketch, 2);
+  assert.equal(patched.pitchX, 14);
+  assert.equal(patched.pitchY, 11);
+  assert.equal(patched.web, 2);
+  assert.equal(patched.stagger, 0.5);
+  assert.equal(patched.cellAngle, 15);
+  assert.equal(patched.flip, true);
+  assert.equal(patched.clip, 'free');
+
+  // Verify real kernel evaluation succeeds with custom sketch + stagger + flip + free clip
+  let doc: StudioDoc = emptyDoc();
+  for (const n of baseNodes) doc = withNode(doc, n);
+  const extrudeId = doc.nodes[1]?.id ?? 'n2';
+  doc = withNode(doc, { ...patched, face: `${extrudeId}.top` });
+  const ev = evaluateDoc(doc);
+  assert.equal(ev.ok, true, ev.ok ? '' : `cell-grid eval failed: ${ev.error.detail}`);
+  if (ev.ok) {
+    assert.ok(ev.bodies.length >= 1, 'cell-grid produces solid body');
+    assert.ok((ev.bodies[0].volume ?? 0) > 0, 'cell-grid solid has positive volume');
+  }
+
+  // Switching away from sketch clears cellSketch cleanly
+  const backToHex = patchCellGridNode(patched, { cellShape: 'hex', flip: false, stagger: 0, cellAngle: 0 });
+  assert.equal(backToHex.cellShape, 'hex');
+  assert.equal(backToHex.cellSketch, undefined);
+  assert.equal(backToHex.flip, undefined);
+  assert.equal(backToHex.stagger, undefined);
+  assert.equal(backToHex.cellAngle, undefined);
+
+  // Verify KO UI renders all custom sketch / stagger / flip / clip controls cleanly
+  const html = withLocale('ko', () =>
+    renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(TierAKernelControls, {
+          node: patched,
+          nodes: [...baseNodes, patched],
+          nodeIndex: 4,
+          parameters: {},
+          onPatch: () => {},
+        }),
+      ),
+    ),
+  );
+  assert.ok(html.includes('data-tier-a-control="cell-grid"'));
+  assert.ok(html.includes('셀 그리드 격자'));
+  assert.ok(html.includes('사용자 스케치'));
+  assert.ok(html.includes('Custom Cell (#3)'));
+  assert.ok(html.includes('온전한 셀만'));
+  assert.ok(html.includes('경계 자유 자르기'));
+  assert.ok(html.includes('교대 미러 반전'));
+  assert.ok(html.includes('교대 반전'));
+});
+
+test('v0.5.24 #3876: Navigation preferences 6-DoF + Surface Pivot + stopZoomAtModel math & KO dialog', () => {
+  assert.equal(DEFAULT_NAVIGATION_PREFERENCES.tracedPivot, true);
+  assert.equal(DEFAULT_NAVIGATION_PREFERENCES.stopZoomAtModel, true);
+  assert.equal(DEFAULT_NAVIGATION_PREFERENCES.keepHorizonLevel, true);
+  assert.equal(DEFAULT_NAVIGATION_PREFERENCES.sixDof.enabled, false);
+  assert.equal(DEFAULT_NAVIGATION_PREFERENCES.sixDof.transport, 'auto');
+
+  assert.equal(isValidOpenAxisUrl('ws://127.0.0.1:8181'), true);
+  assert.equal(isValidOpenAxisUrl('wss://localhost:9443/axis'), true);
+  assert.equal(isValidOpenAxisUrl('http://127.0.0.1:8181'), false);
+  assert.equal(isValidOpenAxisUrl('not-a-url'), false);
+
+  const sanitized = sanitizeNavigationPreferences({
+    tracedPivot: false,
+    stopZoomAtModel: false,
+    keepHorizonLevel: false,
+    sixDof: {
+      enabled: true,
+      transport: 'openaxis',
+      openAxisUrl: 'https://bad-protocol.example',
+      translationSensitivity: 99,
+      rotationSensitivity: -3,
+      deadzone: 0.9,
+      invertZoom: true,
+    },
+  });
+  assert.equal(sanitized.tracedPivot, false);
+  assert.equal(sanitized.stopZoomAtModel, false);
+  assert.equal(sanitized.keepHorizonLevel, false);
+  assert.equal(sanitized.sixDof.enabled, true);
+  assert.equal(sanitized.sixDof.transport, 'openaxis');
+  assert.equal(sanitized.sixDof.openAxisUrl, DEFAULT_SIX_DOF_PREFERENCES.openAxisUrl);
+  assert.equal(sanitized.sixDof.translationSensitivity, 5);
+  assert.equal(sanitized.sixDof.rotationSensitivity, 0.1);
+  assert.equal(sanitized.sixDof.deadzone, 0.45);
+  assert.equal(sanitized.sixDof.invertZoom, true);
+
+  // stopZoomAtModel exact math:
+  // Zooming out (factor >= 1) is never restricted
+  assert.equal(clampZoomFactorAtSurface(1.25, 100, 1.0, 2.5), 1.25);
+  // Already at or inside min clearance -> factor clamped to 1 (stops cleanly)
+  assert.equal(clampZoomFactorAtSurface(0.8, 100, 2.0, 2.5), 1);
+  // Surface 12.5 mm away with 2.5 mm clearance -> max travel 10 mm out of 100 mm -> min factor 0.9
+  assert.ok(Math.abs(clampZoomFactorAtSurface(0.5, 100, 12.5, 2.5) - 0.9) < 1e-9);
+  // Requested zoom-in step smaller than remaining clearance -> unchanged
+  assert.equal(clampZoomFactorAtSurface(0.95, 100, 12.5, 2.5), 0.95);
+
+  const navState: NavigationPreferencesState = {
+    preferences: { ...DEFAULT_NAVIGATION_PREFERENCES, sixDof: { ...DEFAULT_SIX_DOF_PREFERENCES, enabled: true } },
+    persistent: true,
+    setPreferences: () => {},
+    setPreset: () => {},
+    setFreeOrbit: () => {},
+    setOrbitAround: () => {},
+    setViewAngleLock: () => {},
+    setSpaceToPan: () => {},
+    setAutoLookAtSketch: () => {},
+    setTracedPivot: () => {},
+    setStopZoomAtModel: () => {},
+    setKeepHorizonLevel: () => {},
+    setSixDof: () => {},
+    setButtonOverride: () => {},
+    clearButtonOverride: () => {},
+    resetOverrides: () => {},
+  };
+
+  const html = withLocale('ko', () =>
+    renderToStaticMarkup(
+      createElement(StudioLocaleProvider, null, createElement(NavigationPreferencesPanel, { navigation: navState })),
+    ),
+  );
+  assert.ok(html.includes('data-nav-v0524-section="true"'));
+  assert.ok(html.includes('표면 피벗 · 줌 정지'));
+  assert.ok(html.includes('모델 표면에서 줌 정지'));
+  assert.ok(html.includes('6-DoF 컨트롤러 (WebHID · OpenAxis)'));
+  assert.ok(html.includes('OpenAxis WebSocket URL'));
+});
+
+test('v0.5.24 #3890: Named Display States save/activate/delete with 1-step Undo/Redo', () => {
+  const initial: StudioDoc = {
+    ...starterDoc(),
+    bodies: { b0: { color: '#3b82f6', opacity: 1 } },
+  };
+  let stack = createCommandStack(initial);
+
+  const saved1 = saveNamedDisplayStateOnDoc(currentDoc(stack), 'Default Look');
+  stack = pushSnapshot(stack, saved1.doc, 'Save display state');
+  assert.equal(listDocumentDisplayStates(currentDoc(stack)).states.length, 1);
+  assert.equal(listDocumentDisplayStates(currentDoc(stack)).activeId, saved1.state.id);
+
+  // Hide body and save second state
+  const hiddenDoc: StudioDoc = {
+    ...currentDoc(stack),
+    bodies: { b0: { color: '#3b82f6', hidden: true, opacity: 0.4 } },
+  };
+  const saved2 = saveNamedDisplayStateOnDoc(hiddenDoc, 'Ghost Inspection');
+  stack = pushSnapshot(stack, saved2.doc, 'Save ghost state');
+  assert.equal(listDocumentDisplayStates(currentDoc(stack)).states.length, 2);
+
+  // Switch back to Default Look
+  const switched = activateNamedDisplayStateOnDoc(currentDoc(stack), saved1.state.id);
+  stack = pushSnapshot(stack, switched.doc, 'Switch display state');
+  assert.equal(currentDoc(stack).activeDisplayStateId, saved1.state.id);
+  assert.equal(currentDoc(stack).bodies?.b0?.hidden, false);
+
+  // Undo restores Ghost Inspection state cleanly
+  stack = undoStack(stack);
+  assert.equal(currentDoc(stack).activeDisplayStateId, saved2.state.id);
+  assert.equal(currentDoc(stack).bodies?.b0?.hidden, true);
+
+  // Redo reapplies Default Look
+  stack = redoStack(stack);
+  assert.equal(currentDoc(stack).activeDisplayStateId, saved1.state.id);
+
+  // Delete removes state cleanly
+  const afterDelete = removeNamedDisplayStateOnDoc(currentDoc(stack), saved1.state.id);
+  assert.equal(listDocumentDisplayStates(afterDelete).states.length, 1);
+  assert.equal(afterDelete.activeDisplayStateId, undefined);
+});
+
+test('v0.5.24 #3862: Assembly Contact Sets toggle, scope switch, pair add/remove, Undo/Redo & KO toolbar chip', () => {
+  const part = starterDoc();
+  const asmDoc: StudioDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'p1', name: 'Housing', doc: part, position: [0, 0, 0], rotation: [0, 0, 0] },
+      { id: 'p2', name: 'Cover', doc: part, position: [40, 0, 0], rotation: [0, 0, 0] },
+      { id: 'p3', name: 'Bracket', doc: part, position: [80, 0, 0], rotation: [0, 0, 0] },
+    ],
+  };
+
+  let stack = createCommandStack(asmDoc);
+  assert.equal(getDocumentContactSetsSummary(currentDoc(stack)).enabled, false);
+
+  const enabled = toggleDocumentContactSets(currentDoc(stack), true, { allComponents: true, clearanceMm: 0.5 });
+  stack = pushSnapshot(stack, enabled.doc, 'Enable contact sets');
+  assert.equal(getDocumentContactSetsSummary(currentDoc(stack)).enabled, true);
+  assert.equal(getDocumentContactSetsSummary(currentDoc(stack)).resolvedPairs.length, 3);
+
+  // Switch to selected pairs and add one pair
+  const scoped = setDocumentContactAllComponents(currentDoc(stack), false);
+  const paired = addDocumentContactPair(scoped.doc, 'p1', 'p2');
+  assert.equal(paired.ok, true);
+  if (paired.ok) {
+    stack = pushSnapshot(stack, paired.doc, 'Select contact pair');
+    assert.equal(getDocumentContactSetsSummary(currentDoc(stack)).resolvedPairs.length, 1);
+    const removed = removeDocumentContactPair(currentDoc(stack), 'p2', 'p1');
+    assert.equal(removed.ok, true);
+    if (removed.ok) {
+      assert.equal(removed.summary.resolvedPairs.length, 0);
+    }
+  }
+
+  // Undo restores all-components 3 active pairs
+  stack = undoStack(stack);
+  assert.equal(getDocumentContactSetsSummary(currentDoc(stack)).allComponents, true);
+  assert.equal(getDocumentContactSetsSummary(currentDoc(stack)).resolvedPairs.length, 3);
+
+  // KO render of ContactStopToolbarChip with assembly doc
+  const html = withLocale('ko', () =>
+    renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ContactStopToolbarChip, {
+          controller: {
+            enabled: true,
+            clearanceMm: 0.5,
+            feedback: null,
+            toggle: () => {},
+            setEnabled: () => {},
+            setClearanceMm: () => {},
+            setFeedback: () => {},
+          },
+          doc: currentDoc(stack),
+          onCommitDoc: () => {},
+        }),
+      ),
+    ),
+  );
+  assert.ok(html.includes('data-assembly-contact-sets="true"'));
+  assert.ok(html.includes('접촉 세트 비활성화'));
+  assert.ok(html.includes('모든 컴포넌트'));
+  assert.ok(html.includes('활성 접촉 쌍 3개'));
+});
+
+test('v0.5.24 #3869: Trusted Geometry Cache mode persistence, encode modes & ExportMenu KO render', () => {
+  const store = new Map<string, string>();
+  const mockStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => void store.set(k, v),
+  };
+
+  assert.equal(readCacheSaveMode(mockStorage), 'embedded');
+  assert.equal(writeCacheSaveMode('store', mockStorage), true);
+  assert.equal(readCacheSaveMode(mockStorage), 'store');
+  assert.equal(writeCacheSaveMode('none', mockStorage), true);
+  assert.equal(readCacheSaveMode(mockStorage), 'none');
+
+  const doc = starterDoc();
+  const noneBytes = encodeDocumentWithStudioCache(doc, { mode: 'none' });
+  assert.equal(noneBytes[0], 0x7b, 'none mode emits clean plain JSON .bcad');
+
+  const memStore = getSessionTrustedCacheStore();
+  const storeBytes = encodeDocumentWithStudioCache(doc, { mode: 'store', cacheStore: memStore });
+  assert.equal(storeBytes[0], 0x7b, 'store mode keeps .bcad pure reproducible JSON');
+
+  const embeddedBytes = encodeDocumentWithStudioCache(doc, { mode: 'embedded' });
+  assert.ok(embeddedBytes.byteLength > noneBytes.byteLength, 'embedded mode includes binary trusted cache chunks');
+
+  const html = withLocale('ko', () =>
+    renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ExportMenu, {
+          defaultOpen: true,
+          exchange: {
+            stl: () => {},
+            threeMf: () => {},
+            step: () => {},
+          },
+        }),
+      ),
+    ),
+  );
+  assert.ok(html.includes('data-trusted-cache-section="true"'));
+  assert.ok(html.includes('신뢰 지오메트리 캐시'));
+  assert.ok(html.includes('파일 내장'));
+  assert.ok(html.includes('로컬 저장소'));
+  assert.ok(html.includes('사용 안 함'));
+});

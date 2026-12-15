@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+import { NumericDraftInput, type NumericDraftRule } from './NumericDraftInput';
 import { MouseGesturePreferencesPanel } from './MouseGesturePreferencesPanel';
 import { KeymapPreferencesPanel } from './KeymapPreferencesPanel';
 import type { KeymapPreferencesState } from '../app/commands/useKeymapPreferences';
 import type { RepeatShortcutPreferenceState } from '../app/repeatCommand';
 import type { MouseGesturePreferencesState } from '../viewport/mouseGestureRing';
 import {
+  DEFAULT_SIX_DOF_PREFERENCES,
   NAVIGATION_PRESETS,
   buttonRuleKey,
   formatButtonRuleCombo,
+  isValidOpenAxisUrl,
   normalizeButtonRule,
   presetDefinitionOf,
   resolveEffectiveBindings,
@@ -19,6 +26,8 @@ import {
   type NavigationAction,
   type NavigationPreferencesState,
   type OrbitAroundMode,
+  type SixDofPreferences,
+  type SixDofTransport,
   type ViewAngleLock,
 } from '../viewport/navigationPreferences';
 
@@ -75,17 +84,49 @@ export interface NavigationPreferencesPanelProps {
   onReverseWheelZoomChange?: (reverse: boolean) => void;
 }
 
+const SIX_DOF_TRANSPORTS: ReadonlyArray<readonly [SixDofTransport, StudioI18nKey]> = Object.freeze([
+  ['auto', 'v0524.nav.sixDofTransport.auto'],
+  ['webhid', 'v0524.nav.sixDofTransport.webhid'],
+  ['openaxis', 'v0524.nav.sixDofTransport.openaxis'],
+]);
+
+const RULE_SIX_DOF_SENS: NumericDraftRule = Object.freeze({ min: 0.1, max: 5, step: 0.1 });
+const RULE_SIX_DOF_DEADZONE: NumericDraftRule = Object.freeze({ min: 0, max: 0.45, step: 0.02 });
+const SEG_ACTIVE =
+  'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
+const SEG_IDLE =
+  'border border-transparent bg-transparent text-muted-foreground hover:bg-secondary/70 hover:text-foreground font-medium';
+
 export function NavigationPreferencesPanel({
   navigation,
   reverseWheelZoom,
   onReverseWheelZoomChange,
 }: NavigationPreferencesPanelProps) {
+  const t = useStudioT();
   const { preferences } = navigation;
+  const sixDof = preferences.sixDof ?? DEFAULT_SIX_DOF_PREFERENCES;
   const [draftButton, setDraftButton] = useState<MouseButtonName>('middle');
   const [draftShift, setDraftShift] = useState(false);
   const [draftCtrl, setDraftCtrl] = useState(false);
   const [draftAlt, setDraftAlt] = useState(false);
   const [draftAction, setDraftAction] = useState<NavigationAction>('pan');
+  const [openAxisDraft, setOpenAxisDraft] = useState(sixDof.openAxisUrl);
+  useEffect(() => {
+    setOpenAxisDraft(sixDof.openAxisUrl);
+  }, [sixDof.openAxisUrl]);
+
+  const webHidAvailable = typeof navigator !== 'undefined' && 'hid' in navigator;
+  const openAxisValid = isValidOpenAxisUrl(openAxisDraft);
+  const updateTracedPivot = (v: boolean) =>
+    navigation.setTracedPivot ? navigation.setTracedPivot(v) : navigation.setPreferences(prev => ({ ...prev, tracedPivot: v }));
+  const updateStopZoom = (v: boolean) =>
+    navigation.setStopZoomAtModel ? navigation.setStopZoomAtModel(v) : navigation.setPreferences(prev => ({ ...prev, stopZoomAtModel: v }));
+  const updateKeepHorizon = (v: boolean) =>
+    navigation.setKeepHorizonLevel ? navigation.setKeepHorizonLevel(v) : navigation.setPreferences(prev => ({ ...prev, keepHorizonLevel: v }));
+  const updateSixDof = (patch: Partial<SixDofPreferences>) =>
+    navigation.setSixDof
+      ? navigation.setSixDof(patch)
+      : navigation.setPreferences(prev => ({ ...prev, sixDof: { ...(prev.sixDof ?? DEFAULT_SIX_DOF_PREFERENCES), ...patch } }));
 
   const presetDef = presetDefinitionOf(preferences.preset);
   const overrideMap = new Map<string, ButtonMappingRule>(
@@ -222,6 +263,168 @@ export function NavigationPreferencesPanel({
               </label>
             ))}
           </div>
+        </div>
+      </section>
+
+      <section className="nav-prefs-section nav-prefs-two-col" aria-label={t('v0524.nav.surfaceSection')} data-nav-v0524-section="true">
+        <div className="nav-prefs-panel" data-nav-surface-panel="true">
+          <h4>{t('v0524.nav.surfaceSection')}</h4>
+          <label className="nav-check-row">
+            <Checkbox
+              aria-label={t('v0524.nav.tracedPivot')}
+              data-nav-traced-pivot="true"
+              checked={preferences.tracedPivot ?? true}
+              onCheckedChange={checked => updateTracedPivot(Boolean(checked))}
+            />
+            <span>
+              <b>{t('v0524.nav.tracedPivot')}</b>
+              <small className="muted">{t('v0524.nav.tracedPivotDesc')}</small>
+            </span>
+          </label>
+          <label className="nav-check-row">
+            <Checkbox
+              aria-label={t('v0524.nav.stopZoomAtModel')}
+              data-nav-stop-zoom="true"
+              checked={preferences.stopZoomAtModel ?? true}
+              onCheckedChange={checked => updateStopZoom(Boolean(checked))}
+            />
+            <span>
+              <b>{t('v0524.nav.stopZoomAtModel')}</b>
+              <small className="muted">{t('v0524.nav.stopZoomAtModelDesc')}</small>
+            </span>
+          </label>
+          <label className="nav-check-row">
+            <Checkbox
+              aria-label={t('v0524.nav.keepHorizonLevel')}
+              data-nav-keep-horizon="true"
+              checked={preferences.keepHorizonLevel ?? true}
+              onCheckedChange={checked => updateKeepHorizon(Boolean(checked))}
+            />
+            <span>
+              <b>{t('v0524.nav.keepHorizonLevel')}</b>
+              <small className="muted">{t('v0524.nav.keepHorizonLevelDesc')}</small>
+            </span>
+          </label>
+        </div>
+
+        <div className="nav-prefs-panel" data-nav-six-dof-panel="true">
+          <h4>{t('v0524.nav.sixDofTitle')}</h4>
+          <label className="nav-check-row">
+            <Checkbox
+              aria-label={t('v0524.nav.sixDofEnable')}
+              data-six-dof-enabled="true"
+              checked={sixDof.enabled}
+              onCheckedChange={checked => updateSixDof({ enabled: Boolean(checked) })}
+            />
+            <span>
+              <b>{t('v0524.nav.sixDofEnable')}</b>
+              <small className="muted">{t('v0524.nav.sixDofEnableDesc')}</small>
+            </span>
+          </label>
+          <p className="muted small" data-six-dof-webhid-status={webHidAvailable ? 'ready' : 'unavailable'}>
+            {webHidAvailable ? t('v0524.nav.sixDofWebHidReady') : t('v0524.nav.sixDofWebHidUnavailable')}
+          </p>
+
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <span className="text-[12px] font-medium text-muted-foreground">{t('v0524.nav.sixDofTransport')}</span>
+            <div
+              className="grid grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5"
+              role="group"
+              aria-label={t('v0524.nav.sixDofTransport')}
+            >
+              {SIX_DOF_TRANSPORTS.map(([tr, key]) => (
+                <Button
+                  key={tr}
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-pressed={sixDof.transport === tr}
+                  data-six-dof-transport={tr}
+                  className={`h-6 rounded px-2 text-[11.5px] ${sixDof.transport === tr ? SEG_ACTIVE : SEG_IDLE}`}
+                  onClick={() => updateSixDof({ transport: tr })}
+                >
+                  {t(key)}
+                </Button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 pt-1">
+            <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
+              <span>{t('v0524.nav.sixDofTransSens')}</span>
+              <NumericDraftInput
+                key="six-dof-trans"
+                commitOnChange
+                ariaLabel={t('v0524.nav.sixDofTransSens')}
+                dataAttr={{ 'data-six-dof-trans-sens': 'true' }}
+                value={sixDof.translationSensitivity}
+                rule={RULE_SIX_DOF_SENS}
+                className="h-7 px-1.5 text-right font-mono text-[12px]"
+                onCommit={v => updateSixDof({ translationSensitivity: v })}
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
+              <span>{t('v0524.nav.sixDofRotSens')}</span>
+              <NumericDraftInput
+                key="six-dof-rot"
+                commitOnChange
+                ariaLabel={t('v0524.nav.sixDofRotSens')}
+                dataAttr={{ 'data-six-dof-rot-sens': 'true' }}
+                value={sixDof.rotationSensitivity}
+                rule={RULE_SIX_DOF_SENS}
+                className="h-7 px-1.5 text-right font-mono text-[12px]"
+                onCommit={v => updateSixDof({ rotationSensitivity: v })}
+              />
+            </label>
+            <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
+              <span>{t('v0524.nav.sixDofDeadzone')}</span>
+              <NumericDraftInput
+                key="six-dof-deadzone"
+                commitOnChange
+                ariaLabel={t('v0524.nav.sixDofDeadzone')}
+                dataAttr={{ 'data-six-dof-deadzone': 'true' }}
+                value={sixDof.deadzone}
+                rule={RULE_SIX_DOF_DEADZONE}
+                className="h-7 px-1.5 text-right font-mono text-[12px]"
+                onCommit={v => updateSixDof({ deadzone: v })}
+              />
+            </label>
+          </div>
+
+          <label className="nav-check-row pt-1">
+            <Checkbox
+              aria-label={t('v0524.nav.sixDofInvertZoom')}
+              data-six-dof-invert-zoom="true"
+              checked={sixDof.invertZoom}
+              onCheckedChange={checked => updateSixDof({ invertZoom: Boolean(checked) })}
+            />
+            <span>
+              <b>{t('v0524.nav.sixDofInvertZoom')}</b>
+            </span>
+          </label>
+
+          {sixDof.transport !== 'webhid' && (
+            <label className="flex flex-col gap-1 pt-1 text-[11.5px] text-muted-foreground">
+              <span>{t('v0524.nav.sixDofOpenAxisUrl')}</span>
+              <Input
+                type="text"
+                aria-label={t('v0524.nav.sixDofOpenAxisUrl')}
+                data-six-dof-openaxis-url="true"
+                value={openAxisDraft}
+                className="h-7 px-2 font-mono text-[12px]"
+                onChange={e => {
+                  const next = e.target.value;
+                  setOpenAxisDraft(next);
+                  if (isValidOpenAxisUrl(next)) updateSixDof({ openAxisUrl: next.trim() });
+                }}
+              />
+              {!openAxisValid && (
+                <span role="alert" className="text-[11px] text-destructive">
+                  {t('v0524.nav.sixDofInvalidUrl')}
+                </span>
+              )}
+            </label>
+          )}
         </div>
       </section>
 

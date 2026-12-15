@@ -1,10 +1,21 @@
 import type { ChangeEvent, KeyboardEvent } from 'react';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Icon } from './atoms';
 import { formatContactStopBadge } from '../viewport/gizmoContactStop';
 import type { ContactStopController } from '../viewport/useContactStopController';
+import {
+  getDocumentContactSetsSummary,
+  setDocumentContactAllComponents,
+  toggleDocumentContactSets,
+} from '../app/v0524DocumentStates';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+
+const SEG_ACTIVE =
+  'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
+const SEG_IDLE =
+  'border border-transparent bg-transparent text-muted-foreground hover:bg-secondary/70 hover:text-foreground font-medium';
 
 function keepToggleKeys(event: KeyboardEvent<HTMLButtonElement>) {
   if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();
@@ -14,9 +25,19 @@ function keepToggleKeys(event: KeyboardEvent<HTMLButtonElement>) {
  * Viewport bottom-right toolbar chip for toggling Collision-Aware Contact Stop
  * and setting minimum clearance margin (mm).
  */
-export function ContactStopToolbarChip({ controller }: { controller: ContactStopController }) {
+export function ContactStopToolbarChip({
+  controller,
+  doc,
+  onCommitDoc,
+}: {
+  controller: ContactStopController;
+  doc?: StudioDoc;
+  onCommitDoc?: (next: StudioDoc) => void;
+}) {
   const t = useStudioT();
   const { enabled, clearanceMm, toggle, setClearanceMm } = controller;
+  const hasAssemblyInstances = Boolean(doc?.instances && doc.instances.length > 0);
+  const contactSummary = doc && hasAssemblyInstances ? getDocumentContactSetsSummary(doc) : null;
   const onClearanceChange = (event: ChangeEvent<HTMLInputElement>) => {
     const raw = event.currentTarget.value;
     setClearanceMm(raw === '' ? 0 : Number(raw));
@@ -54,6 +75,61 @@ export function ContactStopToolbarChip({ controller }: { controller: ContactStop
           />
           <span className="contact-stop-clearance-unit mono">mm</span>
         </label>
+      )}
+      {doc && onCommitDoc && contactSummary && (
+        <div
+          className="flex flex-wrap items-center gap-1 rounded-md border border-border/70 bg-background/60 px-1.5 py-0.5"
+          role="group"
+          aria-label={t('v0524.contactSets.title')}
+          data-assembly-contact-sets="true"
+        >
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed={contactSummary.enabled}
+            data-contact-sets-toggle={contactSummary.enabled ? 'on' : 'off'}
+            className={`h-6 rounded px-1.5 text-[11.5px] ${contactSummary.enabled ? SEG_ACTIVE : SEG_IDLE}`}
+            onKeyDown={keepToggleKeys}
+            onClick={() => {
+              const res = toggleDocumentContactSets(doc, !contactSummary.enabled, { clearanceMm });
+              onCommitDoc(res.doc);
+            }}
+          >
+            {contactSummary.enabled ? t('v0524.contactSets.disable') : t('v0524.contactSets.enable')}
+          </Button>
+          {contactSummary.enabled && (
+            <>
+              <div className="grid grid-cols-2 gap-0.5 rounded border border-border/70 bg-background/80 p-0.5">
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  aria-pressed={contactSummary.allComponents}
+                  data-contact-sets-scope="all"
+                  className={`h-5 rounded px-1.5 text-[11px] ${contactSummary.allComponents ? SEG_ACTIVE : SEG_IDLE}`}
+                  onClick={() => onCommitDoc(setDocumentContactAllComponents(doc, true).doc)}
+                >
+                  {t('v0524.contactSets.allComponents')}
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  aria-pressed={!contactSummary.allComponents}
+                  data-contact-sets-scope="pairs"
+                  className={`h-5 rounded px-1.5 text-[11px] ${!contactSummary.allComponents ? SEG_ACTIVE : SEG_IDLE}`}
+                  onClick={() => onCommitDoc(setDocumentContactAllComponents(doc, false).doc)}
+                >
+                  {t('v0524.contactSets.selectedPairs')}
+                </Button>
+              </div>
+              <span className="font-mono text-[11px] text-muted-foreground" data-contact-sets-pairs={contactSummary.resolvedPairs.length}>
+                {t('v0524.contactSets.activePairs', { count: contactSummary.resolvedPairs.length })}
+              </span>
+            </>
+          )}
+        </div>
       )}
     </div>
   );

@@ -1234,3 +1234,78 @@ test('i18n guard [15]: KO NodeEditor Plane attachment & SelectionInspector remai
   assert.equal(selInspSrc.includes('aria-label="Mass in SI"'), false);
   assert.equal(selInspSrc.includes('aria-label="Inertia in SI"'), false);
 });
+
+test('i18n guard [16]: KO v0.5.24 Step B + #1329 live-QA polish (NodeEditor header/fields, boundaries, construction planes, Exit sketch)', () => {
+  const base = starterDoc();
+  const ev = evaluateDoc(base);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) return;
+
+  withMockLocale('ko', () => {
+    // 1. NodeEditor EDIT FEATURE header, Close editor aria, and localized field labels (Width/Depth)
+    const nodeHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: base.nodes,
+          index: 0,
+          doc: base,
+          parameters: base.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(nodeHtml.includes('피처 편집'), `KO EDIT FEATURE missing: ${nodeHtml}`);
+    assert.ok(nodeHtml.includes('aria-label="편집기 닫기"'), `KO Close editor aria missing: ${nodeHtml}`);
+    assert.equal(nodeHtml.includes('EDIT FEATURE'), false);
+    assert.equal(nodeHtml.includes('aria-label="Close editor"'), false);
+
+    // 2. SelectionInspector native boundary edges in KO
+    const bodyHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SelectionInspector, {
+          model: { doc: base, evaluated: base, bodies: ev.bodies, fresh: true, busy: false, massReady: true },
+          selection: { faces: [], edges: [], bodies: [0] },
+          materialSettings: { material: 'steel', setMaterial: () => {} },
+          display: { showBox: false, setShowBox: () => {}, inertiaAt: 'centre', setInertiaAt: () => {} },
+          changes: {
+            commit: () => true,
+            setSelection: () => {},
+            edgesToCurves: () => {},
+            loadBendTable: async () => {},
+            setFlatView: () => {},
+            setCutListView: () => {},
+            separate: () => {},
+          },
+        }),
+      ),
+    );
+    assert.ok(bodyHtml.includes('원본 경계 모서리'), `KO native boundary edges missing: ${bodyHtml}`);
+    assert.equal(bodyHtml.includes('native boundary edges'), false);
+  });
+
+  // 3. Static source regression guards for Step B + #1329
+  const nodeEditorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NodeEditor.tsx'), 'utf8');
+  const topBarSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/StudioTopBar.tsx'), 'utf8');
+  const cmdI18nSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/commandI18n.ts'), 'utf8');
+  assert.equal(nodeEditorSrc.includes('>EDIT FEATURE '), false);
+  assert.equal(nodeEditorSrc.includes('aria-label="Close editor"'), false);
+  assert.equal(topBarSrc.includes('aria-label="Exit sketch"'), false);
+  for (const id of [
+    'offset-plane',
+    'plane-along-path',
+    'tangent-plane',
+    'plane-at-angle',
+    'three-point-plane',
+    'midplane',
+    'construct-point',
+    'construct-axis',
+  ]) {
+    assert.ok(cmdI18nSrc.includes(id), `commandI18n.ts must localize construction command "${id}"`);
+  }
+});
