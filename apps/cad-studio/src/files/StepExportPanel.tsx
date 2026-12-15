@@ -76,7 +76,7 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     <label className="kv"><span>{t('stepExport.rootBodies')}</span><NativeSelect aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
       <option value="all">{t('stepExport.rootAll')}</option><option value="visible">{t('stepExport.rootVisible')}</option>
     </NativeSelect></label>
-    {step.hasMeshes && <label className="kv"><span className="cad-scope-row">{t('stepExport.meshBodies')} <InfoTip title="Mesh export" desc="Auto uses planar faces for small closed meshes, tessellation otherwise." auditId="step-mesh-auto-help" /></span><NativeSelect aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
+    {step.hasMeshes && <label className="kv"><span className="cad-scope-row">{t('stepExport.meshBodies')} <InfoTip title={t('stepExport.meshTipTitle')} desc={t('stepExport.meshTipDesc')} auditId="step-mesh-auto-help" /></span><NativeSelect aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
       <option value="auto">{t('stepExport.meshAuto')}</option><option value="tessellated">{t('stepExport.meshTessellated')}</option><option value="planar">{t('stepExport.meshPlanar')}</option>
     </NativeSelect></label>}
     {step.stage === 'preparing' && <p role="status">{t('stepExport.preparing')}</p>}
