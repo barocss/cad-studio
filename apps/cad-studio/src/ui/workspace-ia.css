@@ -933,15 +933,54 @@
   top: calc(var(--chrome-top, 80px) + 10px);
 }
 
-/* Keep floating command HUD cleanly below the top-right ViewCube when the right Dock is collapsed. */
+/* Floating compact command card anchored cleanly below top-right ViewCube so the right Dock stays 100% stable (#432). */
 .studio.ia-3panel .stage > .hud {
-  top: calc(var(--chrome-top, 80px) + 106px);
-  max-height: calc(100vh - var(--chrome-top, 80px) - 180px);
+  top: calc(var(--chrome-top, 166px) + 114px);
+  right: calc(14px + var(--dock-strip-w, 0px));
+  width: min(296px, calc(100% - 28px));
+  max-height: calc(100vh - var(--chrome-top, 166px) - 216px);
+  z-index: 16;
+  background: color-mix(in srgb, var(--studio-surface, #1d2129) 92%, transparent);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.44);
 }
 
+.studio.ia-3panel .stage > .hud .hud-actions {
+  position: sticky;
+  bottom: -12px;
+  margin-inline: -12px;
+  padding: 8px 12px;
+  background: var(--studio-surface, #1d2129);
+  border-top: 1px solid var(--line-soft);
+}
+
+/* Smooth anti-flicker fade for bottom contextual action chips during active commands/drags (#432). */
+.ctx-chips-fade {
+  transition: opacity 150ms ease;
+}
+.ctx-chips-fade[data-hidden="true"] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Keep Sheet Flat Pattern & Cut List modals above viewport toolbars and centered cleanly below top chrome (#420). */
+.studio.ia-3panel .toast.flat-pattern,
+.studio.ia-3panel .toast.cut-list {
+  top: calc(50% + var(--chrome-top, 166px) / 2);
+  max-height: calc(100% - var(--chrome-top, 166px) - 76px);
+  overflow-y: auto;
+  z-index: 35;
+}
+
+/* Keep bottom-left status + Repeat-Last-Command chip cleanly separated from Display in .corner-right at 1440x900 (#429). */
 .studio.ia-3panel .corner-left {
   left: calc(14px + var(--strip-w, 0px));
-  max-width: min(480px, max(300px, calc(100% - 360px)));
+  max-width: min(360px, max(220px, calc(100% - 548px)));
+}
+
+.studio.ia-3panel .corner-left-row {
+  flex-wrap: wrap;
+  row-gap: 4px;
 }
 
 /* Prevent the repeat-last-command chip from overflowing across Display in .corner-right. */
@@ -1975,16 +2014,27 @@
   max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 370px);
   overflow: hidden;
   white-space: nowrap;
+  transition: opacity 150ms ease;
+}
+
+.smart-direct-pill[data-inactive="true"] {
+  opacity: 0;
+  pointer-events: none !important;
 }
 
 /* At compact desktop widths (e.g. 1024×768), drop SmartDirectBanner cleanly onto the second row below 1-Up/2-Up/4-Up Quad so it stays well clear of the top-right View Cube, and push toasts below it with 0px overlap (#408). */
 @media (max-width: 1279px) {
+  .studio.ia-3panel .stage > .hud {
+    top: calc(var(--chrome-top, 166px) + 114px);
+    width: min(268px, calc(100% - 24px));
+    max-height: calc(100vh - var(--chrome-top, 166px) - 252px);
+  }
   .smart-direct-pill {
     top: calc(var(--chrome-top, 166px) + 46px);
     left: calc(14px + var(--strip-w, 0px));
     max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 160px);
   }
-  .studio.ia-3panel:has([data-smart-direct-pill]) .toast-stack {
+  .studio.ia-3panel:has([data-smart-direct-pill]:not([data-inactive="true"])) .toast-stack {
     top: max(
       calc(var(--chrome-top, 166px) + 86px),
       calc(var(--in-place-status-bottom, 0px) + 8px)

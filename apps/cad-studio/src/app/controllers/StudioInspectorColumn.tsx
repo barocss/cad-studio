@@ -148,7 +148,7 @@ export function StudioInspectorColumn({
 
   const surface = resolveInspectorSurface({
     workspace,
-    hasActiveCommand: !!active,
+    hasActiveCommand: false,
     stepAsk: !!stepAsk,
     routePanelOpen,
     hasInsetReview: !!insetReview,

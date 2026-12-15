@@ -1646,7 +1646,7 @@ test('i18n guard [19]: Step B P1/P2 sweep (#403, #404, #405, #406, #407, #408, #
 
   // 7. #408: Compact 1024px CSS pushes .toast-stack below .smart-direct-pill
   const iaCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/workspace-ia.css'), 'utf8');
-  assert.ok(iaCss.includes('.studio.ia-3panel:has([data-smart-direct-pill]) .toast-stack'), '#408: workspace-ia.css must offset toast-stack below smart-direct-pill at compact widths');
+  assert.ok(iaCss.includes('.studio.ia-3panel:has([data-smart-direct-pill]:not([data-inactive="true"])) .toast-stack'), '#408: workspace-ia.css must offset toast-stack below smart-direct-pill at compact widths');
   assert.ok(iaCss.includes('.smart-direct-pill .smart-direct-pill-hint'), '#408: compact media query must hide long trailing hint');
 
   // 8. #417: StudioInspectorColumn checks refPlaneNode for planeRef before falling back to XY
@@ -1680,4 +1680,84 @@ test('i18n guard [19]: Step B P1/P2 sweep (#403, #404, #405, #406, #407, #408, #
     'X ≥ 32',
     '#418: Section summary must sync with live X axis switch',
   );
+});
+
+test('i18n guard [20]: #432 anti-flicker stable dock + floating HUD + inspector density diet + #420 + #429', () => {
+  const doc = starterDoc();
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('evaluateDoc failed');
+
+  const baseInspectorProps = {
+    model: { doc, evaluated: doc, bodies: ev.bodies, fresh: true, busy: false, massReady: true },
+    materialSettings: { material: 'steel', setMaterial: () => {} },
+    display: { showBox: false, setShowBox: () => {}, inertiaAt: 'centre' as const, setInertiaAt: () => {} },
+    changes: {
+      commit: () => true,
+      setSelection: () => {},
+      edgesToCurves: () => {},
+      loadBendTable: async () => {},
+      setFlatView: () => {},
+      setCutListView: () => {},
+      separate: () => {},
+      fitBounds: () => {},
+    },
+  };
+
+  // 1. #432-4: Face selection collapses Body details & Material/Mass/COTS accordions by default
+  const faceHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      null,
+      createElement(SelectionInspector, {
+        ...baseInspectorProps,
+        selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] },
+      }),
+    ),
+  );
+  assert.ok(faceHtml.includes('data-body-details-toggle="true"'), '#432-4: face selection must show collapsible Body details toggle');
+  assert.ok(faceHtml.includes('data-material-mass-toggle="true"'), '#432-4: face selection must show collapsible Material/Mass toggle');
+  assert.ok(faceHtml.includes('aria-expanded="false"'), '#432-4: secondary Body & Material sections must default collapsed on face selection');
+
+  // 2. #432-4: Direct body selection keeps Body & Material/Mass expanded
+  const bodyHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      null,
+      createElement(SelectionInspector, {
+        ...baseInspectorProps,
+        selection: { faces: [], edges: [], bodies: [0] },
+      }),
+    ),
+  );
+  assert.equal(bodyHtml.includes('data-body-details-toggle="true"'), false, '#432-4: direct body selection keeps body details expanded');
+
+  // 3. #429 Part B: Part Overview bounds card uses stacked vertical layout so bounds text never collides with Bounding Box toggle
+  const partHtml = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      null,
+      createElement(SelectionInspector, {
+        ...baseInspectorProps,
+        selection: { faces: [], edges: [], bodies: [] },
+      }),
+    ),
+  );
+  assert.ok(partHtml.includes('data-part-bounds-card="true"'), '#429: Part overview bounds card must render stacked bounds card');
+  assert.ok(partHtml.includes('!flex-col'), '#429: Part overview bounds card must stack header+checkbox above value');
+
+  // 4. #432-1, #432-2, #432-3, #420, #429 Part A static contract guards
+  const appSrc = fs.readFileSync(path.join(SRC_ROOT, 'App.tsx'), 'utf8');
+  const stageSrc = fs.readFileSync(path.join(SRC_ROOT, 'app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  const vpSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/Viewport.tsx'), 'utf8');
+  const iaCss = fs.readFileSync(path.join(SRC_ROOT, 'ui/workspace-ia.css'), 'utf8');
+
+  assert.equal(appSrc.includes('(dockDocked && !layout.dockCollapsed && !!hud)'), false, '#432-1: active command HUD must NOT hide right dock tabs');
+  assert.equal(appSrc.includes('dockDocked && !layout.dockCollapsed && hud ? hud :'), false, '#432-1: active command HUD must NOT replace right dock inspector');
+  assert.ok(appSrc.includes('disabled: !!active'), '#432-3: variantsLauncher must stay mounted and disable in-place during active command');
+  assert.ok(stageSrc.includes('className="ctx-chips-fade"'), '#432-3: ContextualActionChips must fade via CSS instead of unmounting on active command');
+  assert.ok(stageSrc.includes('data-inactive={inactive ? \'true\' : \'false\'}'), '#432-3: SmartDirectBanner must fade via data-inactive instead of unmounting');
+  assert.ok(vpSrc.includes('const hotForMarks = !g && !liveDragBox && boxed'), '#432-2: Viewport must suppress duplicate hover readout when HandleValueBox is open');
+  assert.ok(iaCss.includes('.studio.ia-3panel .toast.flat-pattern') && iaCss.includes('z-index: 35;'), '#420: Flat pattern modal must sit above 1-Up/2-Up/4-Up toolbar');
+  assert.ok(iaCss.includes('calc(100% - 548px)'), '#429: corner-left must reserve space for corner-right Display bar');
 });
