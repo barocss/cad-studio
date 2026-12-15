@@ -1,6 +1,7 @@
 import { emptyBodyExportHint } from '@barocss/cad-model/engine/emptyBodyExportHint';
 import { hasExportTriangles, hasStlTriangles } from '@barocss/cad-model/engine/exportMeshAdmission';
 import { printSourceScope } from '../viewport/printSettings';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { editableStepSourceShape } from '@barocss/cad-model/engine/editableStepSource';
@@ -129,7 +130,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   if (!stepControl.current) stepControl.current = createStepPreparation({
     current: () => currentStepOwner(stepLatest.current),
     step: (d, name, meshes, rootScope) => stepLatest.current.engine.step(d, name, meshes, rootScope), changed: setStepPreview,
-    notice: hint => stepLatest.current.onNotice({ title: 'STEP not prepared', hint, detail: '' }),
+    notice: hint => stepLatest.current.onNotice({ title: studioT(loadStudioLocale(), 'stepExport.notPreparedTitle'), hint, detail: '' }),
     download: (bytes, name, captured, verification) => {
       downloadBytes(bytes, name, 'model/step');
       const latest = stepLatest.current;
@@ -262,7 +263,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
       const exportName = `${fileName}-selected`;
       const result = await engine.step(scopedDoc, exportName, lastStepMeshes(), 'visible');
       if ('error' in result) {
-        onNotice({ title: 'Could not write STEP', hint: result.error, detail: '' });
+        onNotice({ title: studioT(loadStudioLocale(), 'stepExport.writeFailedTitle'), hint: result.error, detail: '' });
         return;
       }
       const bytes = new TextEncoder().encode(result.text);
@@ -275,7 +276,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         verification: result.verification,
       }));
     } catch (error) {
-      onNotice({ title: 'Could not write STEP', hint: error instanceof Error ? error.message : String(error), detail: '' });
+      onNotice({ title: studioT(loadStudioLocale(), 'stepExport.writeFailedTitle'), hint: error instanceof Error ? error.message : String(error), detail: '' });
     }
   };
   const exportStepFile = async (choice?: StepMeshes, rootScope: StudioStepRootScope = 'all') => {

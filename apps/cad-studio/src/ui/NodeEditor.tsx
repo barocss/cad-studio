@@ -54,7 +54,9 @@ import { evaluateExpressionDraft } from '../app/hudExpressionDraft';
 import type { HudExpressionDraft } from '../app/commandState';
 import {
   allocateNextDimensionSymbol,
+  applyInlineParamToFeatureField,
   evaluateInlineFieldInput,
+  splitInlineParamAssignment,
   unitKindForFieldMeta,
   wouldReferenceCreateCycle,
 } from '../app/inlineDimensionHelper';
@@ -70,9 +72,11 @@ import { detachNodeToFixedPlane, inspectPlaneAttachment } from '@barocss/cad-mod
 import { NativeSelect } from '@/components/ui/native-select';
 
 import { Button } from '@/components/ui/button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 export interface InlineParameterBatchItem {
   assignments: { name: string; value: number; expr: string | null }[];
   promotions: StagedDimensionPromotion[];
+  renames?: readonly { readonly from: string; readonly to: string }[];
 }
 function invalidInteger(value: number, range: { min: number; max: number }): boolean {
   return !Number.isInteger(value) || value < range.min || value > range.max;
@@ -80,6 +84,7 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 
 export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel = 'Checking the current bearing and housing…' }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: object | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
   // The draft is the whole node list: a sketch dimension changes the sketch the feature is made from.
+  const t = useStudioT();
   const [draft, setDraft] = useState<ModelNode[]>(nodes);
   const [stationDraftOrigin, setStationDraftOrigin] = useState({nodes,index});
   // What is typed in a number box until it reads as a number (so a box can be cleared and retyped).
@@ -87,6 +92,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const [exprDrafts, setExprDrafts] = useState<Record<string, HudExpressionDraft>>({});
   const [pendingParams, setPendingParams] = useState<Record<string, { value: number; expr: string | null }>>({});
   const [pendingPromos, setPendingPromos] = useState<StagedDimensionPromotion[]>([]);
+  const [pendingRenames, setPendingRenames] = useState<{ from: string; to: string }[]>([]);
   const [lengthProblem, setLengthProblem] = useState<string | null>(null);
   const recoveredLengths = useRef<FeatureTriangleRecoveries>(new WeakMap());
   const [modeProblem, setModeProblem] = useState<string | null>(null);
@@ -109,7 +115,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     recoveredLengths.current = new WeakMap();
     return () => { request.current = null; };
   }, [nodes, index]);
-  useEffect(() => { setStationDraftOrigin({nodes,index}); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setEvaluation(null); setModeProblem(null); setLengthProblem(null); setReadingEnd(false); setLoftGuideChoice(null); }, [nodes, index]);
+  useEffect(() => { setStationDraftOrigin({nodes,index}); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setEvaluation(null); setModeProblem(null); setLengthProblem(null); setReadingEnd(false); setLoftGuideChoice(null); }, [nodes, index]);
   const current = evaluation?.nodes === nodes && evaluation.index === index ? evaluation : null;
   useLayoutEffect(() => {
     const opener = current?.opener, error = current?.error;
@@ -249,7 +255,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   };
   const names = Object.keys(effectiveParameters), filletType = nodeFilletType(draft[index]);
   const sourceWidth = typed.sourceWidth === undefined ? insetSourceWidth : Number(typed.sourceWidth);
-  const changed = draft !== nodes || sourceWidth !== insetSourceWidth || Object.keys(pendingParams).length > 0 || pendingPromos.length > 0;
+  const changed = draft !== nodes || sourceWidth !== insetSourceWidth || Object.keys(pendingParams).length > 0 || pendingPromos.length > 0 || pendingRenames.length > 0;
   const hasInsetDraft = !!onRelinkInset && Object.keys(typed).length > 0;
   const insetSketch = original?.kind === 'extrude' ? nodes[original.sketch] : original;
   const insetBinding = insetSketch?.kind === 'sketch' ? insetSketch.association : undefined;
@@ -336,10 +342,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     request.current = ticket;
     const ownsDraft = () => request.current === ticket;
     const inlineBatch: InlineParameterBatchItem | undefined =
-      Object.keys(pendingParams).length > 0 || pendingPromos.length > 0
+      Object.keys(pendingParams).length > 0 || pendingPromos.length > 0 || pendingRenames.length > 0
         ? {
             assignments: Object.entries(pendingParams).map(([name, e]) => ({ name, value: e.value, expr: e.expr })),
             promotions: pendingPromos,
+            ...(pendingRenames.length > 0 ? { renames: pendingRenames } : {}),
           }
         : undefined;
     const result = onApply(draft, ownsDraft, sourceWidth, inlineBatch);
@@ -388,8 +395,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       </div>}
       {node?.kind === 'hole' && <HoleHistoryInputs hole={node} doc={doc} index={index} editableEnds={fieldKeySet.has('end')}
         drillDiameter={typed.dia ?? (diameterField?.kind === 'number' ? diameterField.get(draft) : undefined)} />}
-      {node?.kind === 'extrude' && node.cutDepth === 'through' && !fieldKeySet.has('cutDepthMode') && <div className="field"><span>Depth</span><span>Through all</span></div>}
-      {node?.kind === 'fillet' && node.radii && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Endpoint locations are unavailable in this editing context.'}} />}
+      {node?.kind === 'extrude' && node.cutDepth === 'through' && !fieldKeySet.has('cutDepthMode') && <div className="field"><span>{t('nodeEditor.depth')}</span><span>{t('nodeEditor.throughAll')}</span></div>}
+      {node?.kind === 'fillet' && node.radii && <FilletEndpointNotice locations={filletEndpoints ?? { reason: t('nodeEditor.filletEndpointsUnavailable') }} />}
       {filletType && <FilletTypeFields type={filletType} mode={draft[index]?.kind === 'fillet' && draft[index].radii ? 'varying' : 'constant'} section={node?.kind === 'fillet' ? node.section : undefined} continuity={node?.kind === 'fillet' ? node.continuity : undefined} hideSection={fieldKeySet.has('filletSection')} hideMode={fieldKeySet.has('filletRadiusMode')} fixed />}
       <TierAKernelControls
         node={node}
@@ -400,9 +407,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           setDraft(current => current.map((item, k) => (k === index ? patched : item)));
         }}
       />
-      {onEditSketch && <Button variant="outline" size="sm" aria-label="Edit sketch" title="Reopen source sketch" onClick={() => { retireEvaluation(); onEditSketch(); }}><Icon name="draw" small /> Edit sketch</Button>}
+      {onEditSketch && <Button variant="outline" size="sm" aria-label={t('nodeEditor.editSketch')} title={t('nodeEditor.reopenSketchTip')} onClick={() => { retireEvaluation(); onEditSketch(); }}><Icon name="draw" small /> {t('nodeEditor.editSketch')}</Button>}
       {insetBinding && insetTarget !== undefined && insetTargetNode && <div role="group" aria-label="Linked inset">
-        <div className="field"><span>Inset source face</span><span className="break-all">{insetBinding.face}</span></div>
+        <div className="field"><span>{t('nodeEditor.insetSourceFace')}</span><span className="break-all">{insetBinding.face}</span></div>
         <div className="field"><span>Sketch target</span><span>{featureLabel(insetTargetNode, insetTarget, nodes)} ({featureId(nodes, insetTarget)})</span></div>
         {(!insetField || draftingInsetDistance) && <div className="field"><span>Applied inset distance</span><span>{insetBinding.insetMM} mm</span></div>}
         {insetRelinkProblem && !draftingInsetDistance && <p className="small muted">{insetRelinkProblem}</p>}
@@ -594,6 +601,45 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               });
             };
             const commitFieldExpr = (raw: string, draftPromos?: readonly StagedDimensionPromotion[]) => {
+              // #3889: Delegate pure `name = expr` feature-field assignments to `@barocss/cad-model`'s
+              // `applyInlineParamToFeatureField` so exclusive `dN` auto-dims rename cleanly and units resolve.
+              if (doc && !(draftPromos && draftPromos.length > 0) && splitInlineParamAssignment(raw)) {
+                const candidateDoc: StudioDoc = {
+                  ...doc,
+                  nodes: draft,
+                  parameters: effectiveParameters,
+                  parameterExpressions: effectiveDoc.parameterExpressions,
+                };
+                const applied = applyInlineParamToFeatureField(
+                  candidateDoc,
+                  { feature: index, field: f.key },
+                  raw,
+                  {
+                    unitKind,
+                    ownedParameterName: boundParamName,
+                    allowZero: true,
+                    allowNegative: true,
+                  },
+                );
+                if (applied.ok && applied.parameterName) {
+                  const nextPending = { ...pendingParams };
+                  const val = applied.doc.parameters[applied.parameterName];
+                  const expr = applied.doc.parameterExpressions?.[applied.parameterName] ?? null;
+                  if (applied.action === 'rename' && applied.renamedFrom) {
+                    delete nextPending[applied.renamedFrom];
+                    setPendingRenames(prev => [...prev, { from: applied.renamedFrom!, to: applied.parameterName! }]);
+                  }
+                  if (typeof val === 'number' && Number.isFinite(val)) {
+                    nextPending[applied.parameterName] = { value: val, expr };
+                  }
+                  retireEvaluation();
+                  setPendingParams(nextPending);
+                  setDraft(applied.doc.nodes);
+                  setTyped(m => Object.fromEntries(Object.entries(m).filter(([k]) => k !== f.key)));
+                  setFieldExpr(null);
+                  return;
+                }
+              }
               const promoMap = new Map<string, StagedDimensionPromotion>();
               for (const p of draftPromos ?? []) promoMap.set(p.symbol, p);
               const evalDraft = evaluateInlineFieldInput({
@@ -771,7 +817,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}
         </div>
-      ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? 'Edit the profile dimensions with Edit sketch.' : savedFeatureEdit ? `Use ${savedFeatureEdit.label} to edit the saved group.` : 'This feature has no editable dimensions.'}</div>}
+      ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? t('nodeEditor.editProfileWithSketch') : savedFeatureEdit ? t('nodeEditor.editSavedGroup', { label: savedFeatureEdit.label }) : t('nodeEditor.noEditableDimensions')}</div>}
       {node?.kind === 'linear-span-pattern' && <LinearSpanSpacing span={node.span} count={node.count} />}
       {draft[index]?.kind === 'fill-feature-pattern' && <FillPatternHints />}
       {editorNotes.length > 0 && (
@@ -810,7 +856,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           setTyped({});
           onDiagnosticError?.(null);
         }} />}
-        {(fields.length > 0 || node?.kind === 'surface-emboss') && <div className="row-actions"><Button ref={applyButton} variant="default" size="sm" className="primary" disabled={!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || !!lengthProblem || (current !== null && (!current.error || node?.kind === 'extrude' && current.error.historyField === 'draft'))} onClick={event => apply(event.currentTarget)}>Apply</Button><Button ref={resetButton} variant="outline" size="sm" disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked} onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setLengthProblem(null); setLoftGuideChoice(null); }}>Reset</Button></div>}
+        {(fields.length > 0 || node?.kind === 'surface-emboss') && <div className="row-actions"><Button ref={applyButton} variant="default" size="sm" className="primary" disabled={!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || !!lengthProblem || (current !== null && (!current.error || node?.kind === 'extrude' && current.error.historyField === 'draft'))} onClick={event => apply(event.currentTarget)}>{t('nodeEditor.apply')}</Button><Button ref={resetButton} variant="outline" size="sm" disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked} onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setLengthProblem(null); setLoftGuideChoice(null); }}>{t('nodeEditor.reset')}</Button></div>}
       </div>
     </div>
   );

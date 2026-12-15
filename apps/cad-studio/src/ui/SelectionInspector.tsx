@@ -1,7 +1,7 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import { selectedFaceGeometry } from './selectedFaceGeometry';
 import { bodyTopologyLabel, nativeBoundaryLabel } from './bodyTopologyLabel';
-import { Children, memo, useId, useState, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
+import { Children, Suspense, lazy, memo, useId, useState, type ReactNode, type Dispatch, type SetStateAction, type MouseEventHandler } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   assessDocumentPrintFacePlacement,
@@ -44,6 +44,10 @@ import {
   resolveSelectedFeatureHero,
   type ContextPrimaryActionId,
 } from './featureHeroModel';
+
+const CotsPhysicalOverrideControls = lazy(() =>
+  import('./CotsPhysicalOverrideControls').then(m => ({ default: m.CotsPhysicalOverrideControls })),
+);
 interface SelectionInspectorProps {
   model: { doc: StudioDoc; evaluated: StudioDoc; bodies: BodyResult[]; fresh: boolean; busy: boolean; massReady: boolean };
   selection: Selection;
@@ -609,7 +613,11 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <div className="insp-metrics">
                     <div className="insp-metric" aria-label="Body mass status">
                       <span className="insp-metric-label">{t('inspector.mass')}</span>
-                      <b className="insp-metric-val" aria-label={massState.status === 'pending' ? 'Mass pending' : undefined}>{massVal}</b>
+                      <b className="insp-metric-val" aria-label={massState.status === 'pending' && !doc.bodies?.[b.key]?.physicalOverride ? 'Mass pending' : undefined}>
+                        {doc.bodies?.[b.key]?.physicalOverride
+                          ? `${fmt(Math.round(doc.bodies[b.key].physicalOverride!.massKg * 1000 * 10) / 10)} g`
+                          : massVal}
+                      </b>
                     </div>
                     <div className="insp-metric">
                       <span className="insp-metric-label">{t('inspector.volume')}</span>
@@ -621,13 +629,26 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </div>
                     <div className="insp-metric insp-metric-wide">
                       <span className="insp-metric-label">{t('inspector.comMm')}</span>
-                      <b className="insp-metric-val">{comVal}</b>
+                      <b className="insp-metric-val">
+                        {doc.bodies?.[b.key]?.physicalOverride?.centerOfMassLocal
+                          ? doc.bodies[b.key].physicalOverride!.centerOfMassLocal!.map(v => fmt(Math.round(v * 100) / 100)).join(', ')
+                          : comVal}
+                      </b>
                     </div>
                     <div className="insp-metric insp-metric-wide" title={bb.basis === 'native' ? t('inspector.bounds.basisNativeMm') : t('inspector.bounds.basisMeshMm')}>
                       <span className="insp-metric-label">{t('inspector.bounds')}</span>
                       <b className="insp-metric-val">{boundsStr}</b>
                     </div>
                   </div>
+                  <Suspense fallback={null}>
+                    <CotsPhysicalOverrideControls
+                      doc={doc}
+                      target={{ kind: 'body', bodyKey: b.key }}
+                      calculatedMassKg={massState.status === 'included' ? massGToKg(massState.properties.mass) : undefined}
+                      calculatedComMm={massState.status === 'included' ? massState.properties.centroid : undefined}
+                      onCommitDoc={next => { commit(next); }}
+                    />
+                  </Suspense>
 
                   {b.volume !== null && b.volumeBasis && (
                     <div className="kv warn" aria-label="Volume basis" title={t('inspector.body.volumeBasisMeshTitle')}>

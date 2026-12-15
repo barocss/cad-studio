@@ -22,9 +22,11 @@ import { createStudioHistoryControls, describeHistoryAction } from '../src/state
 import { CMD_HINT_I18N_KEY, CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 import { FilletTypeFields } from '../src/ui/FilletTypeFields';
 import { ModelTools } from '../src/ui/ModelTools';
+import { NodeEditor } from '../src/ui/NodeEditor';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { StepExportPanel } from '../src/files/StepExportPanel';
+import { createStepPreparation } from '../src/files/stepExportPreparation';
 import type { ModelExportController } from '../src/files/useModelExports';
 
 const SRC_ROOT = path.resolve(process.cwd(), 'src');
@@ -600,4 +602,79 @@ test('i18n guard [9]: KO PR #360/#361 chrome — statusBar repeat tooltip, StepE
       assert.ok(editKo.includes(expected), `KO FilletTypeFields (editable) missing "${expected}": ${editKo}`);
     }
   });
+});
+
+test('i18n guard [10]: KO NodeEditor buttons/labels & STEP stale error toast (#366)', async () => {
+  const base = starterDoc();
+  const holeIdx = base.nodes.findIndex(n => n.kind === 'hole');
+  assert.ok(holeIdx >= 0);
+
+  withMockLocale('ko', () => {
+    const holeEditorKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: base.nodes,
+          index: holeIdx,
+          parameters: base.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onEditSketch: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(holeEditorKo.includes('>적용<'), `KO NodeEditor missing 적용: ${holeEditorKo}`);
+    assert.ok(holeEditorKo.includes('>재설정<'), `KO NodeEditor missing 재설정: ${holeEditorKo}`);
+    assert.ok(holeEditorKo.includes('스케치 편집'), `KO NodeEditor missing 스케치 편집: ${holeEditorKo}`);
+    assert.equal(holeEditorKo.includes('>Apply<'), false, 'KO NodeEditor must not leak >Apply<');
+    assert.equal(holeEditorKo.includes('>Reset<'), false, 'KO NodeEditor must not leak >Reset<');
+    assert.equal(holeEditorKo.includes('Edit sketch'), false, 'KO NodeEditor must not leak Edit sketch');
+
+    // Through-all extrude cut Depth / Through all label
+    const throughCutDoc = {
+      ...base,
+      nodes: [...base.nodes, { kind: 'extrude', sketch: 0, cut: true, cutDepth: 'through' }],
+    } as unknown as typeof base;
+    const throughKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: throughCutDoc.nodes,
+          index: throughCutDoc.nodes.length - 1,
+          parameters: throughCutDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(throughKo.includes('<span>깊이</span><span>전체 관통</span>'), `KO Through all missing: ${throughKo}`);
+  });
+
+  // Stale STEP download notice in KO
+  let currentName = 'Bracket-01';
+  let staleNotice = '';
+  const prep = createStepPreparation({
+    current: () => ({
+      doc: base,
+      shown: base,
+      evaluated: base,
+      name: currentName,
+      fresh: true,
+      hasBody: true,
+      hasMeshes: false,
+      hasVisibleMeshes: false,
+    }),
+    step: async () => ({ text: 'ISO-10303-21;', omitted: [] }),
+    changed: () => {},
+    notice: msg => { staleNotice = msg; },
+    download: () => {},
+  });
+  await prep.prepare('auto', 'all');
+  currentName = 'Bracket-02';
+  withMockLocale('ko', () => { prep.download(); });
+  assert.ok(staleNotice.includes('설계 또는 파일 이름이 변경되었습니다'), `Expected KO stale STEP notice, got: ${staleNotice}`);
 });
