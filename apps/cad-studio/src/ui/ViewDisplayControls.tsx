@@ -2,7 +2,14 @@ import { NamedInspectionViews } from './NamedInspectionViews';
 import type { useStudioInspectionViews } from '../app/useStudioInspectionViews';
 import { Profiler, useEffect, useState, type ComponentProps, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import {
+  activateNamedDisplayStateOnDoc,
+  listDocumentDisplayStates,
+  removeNamedDisplayStateOnDoc,
+  saveNamedDisplayStateOnDoc,
+} from '../app/v0524DocumentStates';
 import type { Selection, Command, Ctx, Values } from '@barocss/cad-model/app/commands';
 import { commandById } from '@barocss/cad-model/app/commands';
 import { CAD_DISPLAY_MODES, emptySel } from '../app/studioConstants';
@@ -223,6 +230,7 @@ export interface ViewPickingControls {
 export interface ViewDisplayControlsProps {
   inspection?: ReturnType<typeof useStudioInspectionViews>;
   doc: StudioDoc;
+  onCommitDoc?: (next: StudioDoc) => void;
   viewport: RefObject<ViewportHandle | null>;
   cornerRight: RefObject<HTMLDivElement | null>;
   display: ViewDisplayState;
@@ -234,7 +242,7 @@ export interface ViewDisplayControlsProps {
 }
 
 /** The existing corner view/display controls; all state and viewport ownership remain in App. */
-export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, display, view, section: sectionState, analysis: analysisState, picking, explodeStore }: ViewDisplayControlsProps) {
+export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, cornerRight, display, view, section: sectionState, analysis: analysisState, picking, explodeStore }: ViewDisplayControlsProps) {
   const t = useStudioT();
   const { displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason,
     displayModeReason, onlyAnalysisOverlayBlocked, onClearAnalysisOverlay, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
@@ -272,6 +280,8 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
   const [selectOpen, setSelectOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [displayTab, setDisplayTab] = useState<'viewport' | 'preferences'>('viewport');
+  const [displayStateDraft, setDisplayStateDraft] = useState('');
+  const docDisplayStates = listDocumentDisplayStates(doc);
   useExclusivePopover('display', displayOpen, () => setDisplayOpen(false));
   useExclusivePopover('select', selectOpen, () => setSelectOpen(false));
   useExclusivePopover('tools', toolsOpen, () => setToolsOpen(false));
@@ -492,6 +502,101 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
                     <NamedInspectionViews inspection={inspection} selectedKeys={inspection.selectedKeys} />
                   </div>
                 )}
+                {onCommitDoc && (
+                  <div className="display-section display-section-divider" data-doc-display-states="true">
+                    <div className="display-section-head">
+                      <span className="display-section-title">{t('v0524.displayStates.title')}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        type="text"
+                        value={displayStateDraft}
+                        placeholder={t('v0524.displayStates.namePlaceholder')}
+                        aria-label={t('v0524.displayStates.namePlaceholder')}
+                        data-display-state-input="true"
+                        className="h-7 flex-1 px-2 text-[12px]"
+                        onKeyDown={event => {
+                          event.stopPropagation();
+                          if (event.key === 'Enter' && displayStateDraft.trim()) {
+                            const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft);
+                            onCommitDoc(saved.doc);
+                            setDisplayStateDraft('');
+                          }
+                        }}
+                        onChange={event => setDisplayStateDraft(event.target.value)}
+                      />
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        data-display-state-save="true"
+                        className="h-7 shrink-0 px-2 text-[11.5px]"
+                        onClick={() => {
+                          const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft);
+                          onCommitDoc(saved.doc);
+                          setDisplayStateDraft('');
+                        }}
+                      >
+                        {t('v0524.displayStates.saveCurrent')}
+                      </Button>
+                    </div>
+                    {docDisplayStates.states.length === 0 ? (
+                      <p className="text-[11.5px] text-muted-foreground" data-display-state-empty="true">
+                        {t('v0524.displayStates.empty')}
+                      </p>
+                    ) : (
+                      <div className="flex flex-col gap-1" role="list" aria-label={t('v0524.displayStates.title')}>
+                        {docDisplayStates.states.map(state => {
+                          const isActive = docDisplayStates.activeId === state.id;
+                          return (
+                            <div
+                              key={state.id}
+                              role="listitem"
+                              className="flex items-center justify-between gap-1.5 rounded-md border border-border/60 bg-background/60 px-1.5 py-1"
+                              data-display-state-row={state.id}
+                            >
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="ghost"
+                                aria-pressed={isActive}
+                                data-display-state-activate={state.id}
+                                className={`h-6 flex-1 justify-start truncate px-1.5 text-[12px] ${
+                                  isActive
+                                    ? 'border border-primary/70 bg-primary/20 font-semibold text-[var(--studio-accent-text)]'
+                                    : 'text-foreground hover:bg-secondary/70'
+                                }`}
+                                onClick={() => {
+                                  const next = activateNamedDisplayStateOnDoc(doc, state.id);
+                                  onCommitDoc(next.doc);
+                                }}
+                              >
+                                <span className="truncate">{state.name}</span>
+                                {isActive && (
+                                  <span className="ml-auto shrink-0 text-[10.5px] opacity-90">
+                                    {t('v0524.displayStates.active')}
+                                  </span>
+                                )}
+                              </Button>
+                              <Button
+                                type="button"
+                                size="xs"
+                                variant="ghost"
+                                aria-label={t('v0524.displayStates.delete')}
+                                title={t('v0524.displayStates.delete')}
+                                data-display-state-delete={state.id}
+                                className="h-6 w-6 shrink-0 p-0 text-muted-foreground hover:text-destructive"
+                                onClick={() => onCommitDoc(removeNamedDisplayStateOnDoc(doc, state.id))}
+                              >
+                                <Icon name="close" small />
+                              </Button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
               </>
             ) : (
               <>
@@ -589,7 +694,7 @@ export function ViewDisplayControls({ inspection, doc, viewport, cornerRight, di
             onClick={cycleSnapStep}>
             <Icon name="adjust" small />{snapStep ? `Grid ${fmt(snapStep)} mm` : 'Grid off'}
           </Button>
-          {contactStop && <ContactStopToolbarChip controller={contactStop} />}
+          {contactStop && <ContactStopToolbarChip controller={contactStop} doc={doc} onCommitDoc={onCommitDoc} />}
           <span className="chip mono">mm</span>
         </div>
         {!rendering && (

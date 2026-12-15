@@ -169,7 +169,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           <Button
             variant={workspace.treePeekOpen ? 'secondary' : 'ghost'}
             size="sm"
-            className="sketch-tree-peek-btn"
+            className="sketch-tree-peek-btn w-auto shrink-0"
             data-sketch-tree-peek="true"
             aria-label={workspace.treePeekOpen ? 'Hide Model Tree' : 'Peek Model Tree'}
             aria-pressed={Boolean(workspace.treePeekOpen)}
@@ -414,7 +414,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             title={t('topbar.lookAtTip', { key: lookAtKeyLabel })}
             onClick={workspace.lookAtSketch}
           >
-            <Icon name="filter_center_focus" small />{t('topbar.lookAt')} <ShortcutKeys keys={lookAtKeyLabel} />
+            <Icon name="filter_center_focus" small /><span className="sketch-pill-aux-label">{t('topbar.lookAt')}</span> <ShortcutKeys keys={lookAtKeyLabel} className="sketch-aux-shortcut" />
           </Button>
         )}
         {workspace.onToggleExtrudePreview && (
@@ -439,7 +439,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             }
             onClick={workspace.onToggleExtrudePreview}
           >
-            <Icon name="cad-extrude" small />{t('sketch.extrudePreview.button')} <ShortcutKeys keys="⇧⌘E" />
+            <Icon name="cad-extrude" small /><span className="sketch-pill-aux-label">{t('sketch.extrudePreview.button')}</span> <ShortcutKeys keys="⇧⌘E" className="sketch-aux-shortcut" />
           </Button>
         )}
         {workspace.finishAndExtrude && (
@@ -458,7 +458,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             }
             onClick={workspace.finishAndExtrude}
           >
-            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="⇧E" />
+            <Icon name="cad-extrude" small />{t('cmd.extrude')} <ShortcutKeys keys="⇧E" className="sketch-aux-shortcut" />
           </Button>
         )}
         <Button
@@ -497,7 +497,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           </>
         )}
         {workspace.cancelSketch && (
-          <Button variant="ghost" size="sm" className="sketch-exit-btn" onClick={workspace.cancelSketch} aria-label="Exit sketch">
+          <Button variant="ghost" size="sm" className="sketch-exit-btn" onClick={workspace.cancelSketch} aria-label={t('topbar.exitSketch')} title={t('topbar.exitSketch')}>
             <Icon name="close" small />
           </Button>
         )}

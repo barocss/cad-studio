@@ -2,16 +2,22 @@
 // Callers must recheck their owner after awaiting these helpers, immediately before any adoption or UI write.
 import { emptyDoc, prefixDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { encodeStudioFile, readStudioFileWithCache } from '@barocss/cad-model/engine/container';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { readStudioFileWithCache } from '@barocss/cad-model/engine/container';
+import type { BodyResult, CacheSaveMode } from '@barocss/cad-model/engine';
+import { encodeDocumentWithStudioCache } from '../app/v0524DocumentStates';
 import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
 import { isSplitCapFace } from '@barocss/cad-model/engine/rematch';
 import { verifyReferences, type Problem } from '@barocss/cad-model/engine/references';
 import type { StoredInsetReply } from '../engine/client';
 import { downloadBytes, saveBytes, type SaveFileOutcome } from '../ui/files';
 
-export function writeDocumentFile(doc: StudioDoc, name: string, cachedBodies?: readonly BodyResult[]): void {
-  const bytes = encodeStudioFile(doc, cachedBodies?.length ? { cachedBodies } : undefined);
+export function writeDocumentFile(
+  doc: StudioDoc,
+  name: string,
+  cachedBodies?: readonly BodyResult[],
+  cacheMode?: CacheSaveMode,
+): void {
+  const bytes = encodeDocumentWithStudioCache(doc, { cachedBodies, mode: cacheMode });
   downloadBytes(bytes, name, bytes[0] === 0x7b ? 'application/json' : 'application/octet-stream');
 }
 
@@ -20,8 +26,9 @@ export async function saveDocumentFileWithMeta(
   doc: StudioDoc,
   name: string,
   cachedBodies?: readonly BodyResult[],
+  cacheMode?: CacheSaveMode,
 ): Promise<{ outcome: SaveFileOutcome; bytes: number }> {
-  const bytes = encodeStudioFile(doc, cachedBodies?.length ? { cachedBodies } : undefined);
+  const bytes = encodeDocumentWithStudioCache(doc, { cachedBodies, mode: cacheMode });
   const outcome = await saveBytes(bytes, name, bytes[0] === 0x7b ? 'application/json' : 'application/octet-stream');
   return { outcome, bytes: bytes.byteLength };
 }
@@ -30,8 +37,9 @@ export async function saveDocumentFile(
   doc: StudioDoc,
   name: string,
   cachedBodies?: readonly BodyResult[],
+  cacheMode?: CacheSaveMode,
 ): Promise<SaveFileOutcome> {
-  return (await saveDocumentFileWithMeta(doc, name, cachedBodies)).outcome;
+  return (await saveDocumentFileWithMeta(doc, name, cachedBodies, cacheMode)).outcome;
 }
 
 /** Preserve the two admission checkpoints: a superseded read must not proceed to container decoding. */

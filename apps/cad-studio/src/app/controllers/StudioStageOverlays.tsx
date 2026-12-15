@@ -994,6 +994,7 @@ export function StudioStageOverlays({
       <ViewDisplayControls
         inspection={inspection}
         doc={doc}
+        onCommitDoc={commit}
         viewport={viewport}
         cornerRight={historyLayout.cornerRight}
         display={{

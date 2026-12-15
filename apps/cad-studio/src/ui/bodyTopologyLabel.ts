@@ -14,6 +14,14 @@ export function bodyTopologyCounts(bodies: readonly Body[]): string {
   for (const body of bodies) { const label = bodyTopologyLabel(body).toLowerCase(); counts.set(label, (counts.get(label) ?? 0) + 1); }
   return counts.size ? [...counts].map(([label, count]) => `${count} ${count === 1 ? label : label === 'body · topology unknown' ? 'bodies · topology unknown' : label === 'mixed solid/surface body' ? 'mixed solid/surface bodies' : label + 's'}`).join(' · ') : '0 bodies';
 }
-export function nativeBoundaryLabel(body: Body): string {
-  return body.topology?.boundaryEdges == null ? 'Native boundary count unknown' : `${body.topology.boundaryEdges} native boundary edges`;
+export function nativeBoundaryLabel(
+  body: Body,
+  t?: (key: 'inspector.body.nativeBoundaries' | 'inspector.body.nativeBoundariesUnknown', vars?: Record<string, string | number>) => string,
+): string {
+  if (body.topology?.boundaryEdges == null) {
+    return t ? t('inspector.body.nativeBoundariesUnknown') : 'Native boundary count unknown';
+  }
+  return t
+    ? t('inspector.body.nativeBoundaries', { count: body.topology.boundaryEdges })
+    : `${body.topology.boundaryEdges} native boundary edges`;
 }

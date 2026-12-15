@@ -716,7 +716,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <div className="insp-accordion-body">
                       <div className="kv" aria-label={t('inspector.body.identityAria')} title={t('inspector.diag.identityTip', { bodyKey: idProv.bodyKey, featureRef: idProv.featureRef, lookKey: idProv.lookKey })}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
                       <div className="kv" aria-label={t('inspector.body.unitsAria')} title={t('inspector.diag.unitsTip', { applied: idProv.units.appliedSystem, source: idProv.units.sourceUnit })}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
-                      <div className="kv muted" aria-label={t('inspector.body.nativeBoundariesAria')}>{nativeBoundaryLabel(b)}</div>
+                      <div className="kv muted" aria-label={t('inspector.body.nativeBoundariesAria')}>{nativeBoundaryLabel(b, (k, vars) => t(k, vars))}</div>
                       <div className="kv">{t('inspector.diag.meshFaces')} <b>{b.mesh.faces.length}</b></div>
                       <PointTest mesh={b.mesh} />
                     </div>

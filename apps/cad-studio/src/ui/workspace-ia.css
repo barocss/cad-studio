@@ -1233,7 +1233,7 @@
   align-items: center;
   gap: 4px;
   height: 26px;
-  padding: 0 3px 0 7px;
+  padding: 0 3px 0 6px;
   border-radius: 6px;
   border: 1px solid var(--accent);
   background: var(--accent-soft);
@@ -1241,26 +1241,84 @@
   font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
-  flex-shrink: 0;
+  flex: 0 0 auto;
 }
 
-.sketch-focus-pill .sketch-look-at-btn {
+.sketch-focus-pill .sketch-dof-pill {
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.sketch-focus-pill .sketch-dof-pill > span:nth-child(3) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sketch-focus-pill .sketch-look-at-btn,
+.sketch-focus-pill .sketch-extrude-preview-btn,
+.sketch-focus-pill .sketch-quick-extrude {
   height: 20px;
   padding: 0 6px;
   font-size: 11px;
   gap: 3px;
+  flex-shrink: 0;
+}
+
+.sketch-focus-pill .sketch-aux-shortcut {
+  display: none;
 }
 
 .sketch-focus-pill .finish {
   height: 20px;
-  padding: 0 8px;
+  padding: 0 7px;
   font-size: 11px;
+  flex-shrink: 0;
 }
 
 .sketch-focus-pill .sketch-exit-btn {
   height: 20px;
   width: 20px;
   padding: 0;
+  flex-shrink: 0;
+}
+
+/* Keep Finish + Exit Sketch + AI 100% visible without right-edge clipping or overlap at 1440px and 1024px (#1329) */
+.topbar.is-sketching {
+  gap: 5px;
+  padding: 0 8px;
+}
+
+.topbar.is-sketching .grow {
+  min-width: 0;
+  flex: 1 1 0;
+}
+
+@media (max-width: 1520px) {
+  .topbar.is-sketching .brand {
+    display: none;
+  }
+  .topbar.is-sketching .sketch-focus-pill .sketch-dof-pill {
+    max-width: 145px;
+  }
+}
+
+@media (max-width: 1240px) {
+  .topbar.is-sketching .doc-tab {
+    display: none;
+  }
+  .topbar.is-sketching .sketch-focus-pill .sketch-dof-pill {
+    max-width: 110px;
+  }
+  .topbar.is-sketching .sketch-focus-pill .sketch-pill-aux-label {
+    display: none;
+  }
+  .topbar.is-sketching .sketch-focus-pill .sketch-look-at-btn,
+  .topbar.is-sketching .sketch-focus-pill .sketch-extrude-preview-btn {
+    padding: 0 4px;
+  }
 }
 
 /* Unified 5-State Floating Selection Action Pill (#174) */

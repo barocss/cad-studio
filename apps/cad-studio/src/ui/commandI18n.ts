@@ -58,6 +58,15 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   mate: 'cmd.mate',
   explode: 'cmd.explode',
   interference: 'cmd.interference',
+  'offset-plane': 'ctxMenu.cmd.offset-plane',
+  'plane-along-path': 'ctxMenu.cmd.plane-along-path',
+  'tangent-plane': 'ctxMenu.cmd.tangent-plane',
+  'plane-at-angle': 'ctxMenu.cmd.plane-at-angle',
+  'three-point-plane': 'ctxMenu.cmd.three-point-plane',
+  midplane: 'ctxMenu.cmd.midplane',
+  'construct-point': 'ctxMenu.cmd.construct-point',
+  'construct-axis': 'ctxMenu.cmd.construct-axis',
+  'cell-grid': 'ctxMenu.cmd.cell-grid',
 });
 
 /** Tooltip-specific label override where the tile shows a shorter label than the full command name. */
@@ -119,6 +128,15 @@ export const CMD_HINT_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object
   mate: 'tooltip.mate',
   explode: 'tooltip.explode',
   interference: 'tooltip.interference',
+  'offset-plane': 'tooltip.offsetPlane',
+  'plane-along-path': 'tooltip.planeAlongPath',
+  'tangent-plane': 'tooltip.tangentPlane',
+  'plane-at-angle': 'tooltip.planeAtAngle',
+  'three-point-plane': 'tooltip.threePointPlane',
+  midplane: 'tooltip.midplane',
+  'construct-point': 'tooltip.constructPoint',
+  'construct-axis': 'tooltip.constructAxis',
+  'cell-grid': 'tooltip.cellGrid',
 });
 
 export function localizedRibbonLabel(c: Command, t: StudioTranslateFn): string {

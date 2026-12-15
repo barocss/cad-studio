@@ -15,6 +15,38 @@ export type NavigationPresetId =
 export type NavigationAction = 'orbit' | 'pan' | 'zoom' | 'nothing';
 export type MouseButtonName = 'left' | 'middle' | 'right';
 export type OrbitAroundMode = 'view-center' | 'cursor-point' | 'origin';
+export type SixDofTransport = 'auto' | 'webhid' | 'openaxis';
+
+export interface SixDofPreferences {
+  enabled: boolean;
+  transport: SixDofTransport;
+  openAxisUrl: string;
+  translationSensitivity: number;
+  rotationSensitivity: number;
+  deadzone: number;
+  invertZoom: boolean;
+}
+
+export const DEFAULT_SIX_DOF_PREFERENCES: Readonly<SixDofPreferences> = Object.freeze({
+  enabled: false,
+  transport: 'auto',
+  openAxisUrl: 'ws://127.0.0.1:8181',
+  translationSensitivity: 1,
+  rotationSensitivity: 1,
+  deadzone: 0.08,
+  invertZoom: false,
+});
+
+export function isValidOpenAxisUrl(url: string): boolean {
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'ws:' || parsed.protocol === 'wss:';
+  } catch {
+    return false;
+  }
+}
 
 export interface ViewAngleLock {
   yaw: boolean;
@@ -44,6 +76,14 @@ export interface NavigationPreferences {
   spaceToPan: boolean;
   /** Automatically align camera square to opened sketch plane and restore 3D view on exit. */
   autoLookAtSketch: boolean;
+  /** Trace the 3D solid surface under the cursor as the orbit pivot (#3876). */
+  tracedPivot: boolean;
+  /** Prevent interactive dolly/wheel zoom from clipping through the nearest solid surface (#3876). */
+  stopZoomAtModel: boolean;
+  /** Lock camera roll to world up during 6-DoF and turntable orbit (#3876). */
+  keepHorizonLevel: boolean;
+  /** Optional 6-DoF desktop motion controller settings (WebHID / OpenAxis) (#3876). */
+  sixDof: SixDofPreferences;
 }
 
 export interface NavigationPresetDefinition {
@@ -161,6 +201,10 @@ export const DEFAULT_NAVIGATION_PREFERENCES: NavigationPreferences = {
   viewAngleLock: { ...DEFAULT_VIEW_ANGLE_LOCK },
   spaceToPan: true,
   autoLookAtSketch: true,
+  tracedPivot: true,
+  stopZoomAtModel: true,
+  keepHorizonLevel: true,
+  sixDof: { ...DEFAULT_SIX_DOF_PREFERENCES },
 };
 
 export interface PointerGestureInput {
@@ -291,12 +335,38 @@ function isOrbitAroundMode(value: unknown): value is OrbitAroundMode {
   return value === 'view-center' || value === 'cursor-point' || value === 'origin';
 }
 
+function isSixDofTransport(value: unknown): value is SixDofTransport {
+  return value === 'auto' || value === 'webhid' || value === 'openaxis';
+}
+
+function clampFinite(value: unknown, fallback: number, min: number, max: number): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(num * 1000) / 1000));
+}
+
+function sanitizeSixDofPreferences(raw: unknown): SixDofPreferences {
+  if (!raw || typeof raw !== 'object') return { ...DEFAULT_SIX_DOF_PREFERENCES };
+  const obj = raw as Record<string, unknown>;
+  const rawUrl = typeof obj.openAxisUrl === 'string' ? obj.openAxisUrl.trim() : '';
+  return {
+    enabled: Boolean(obj.enabled),
+    transport: isSixDofTransport(obj.transport) ? obj.transport : DEFAULT_SIX_DOF_PREFERENCES.transport,
+    openAxisUrl: isValidOpenAxisUrl(rawUrl) ? rawUrl : DEFAULT_SIX_DOF_PREFERENCES.openAxisUrl,
+    translationSensitivity: clampFinite(obj.translationSensitivity, DEFAULT_SIX_DOF_PREFERENCES.translationSensitivity, 0.1, 5),
+    rotationSensitivity: clampFinite(obj.rotationSensitivity, DEFAULT_SIX_DOF_PREFERENCES.rotationSensitivity, 0.1, 5),
+    deadzone: clampFinite(obj.deadzone, DEFAULT_SIX_DOF_PREFERENCES.deadzone, 0, 0.45),
+    invertZoom: Boolean(obj.invertZoom),
+  };
+}
+
 export function sanitizeNavigationPreferences(raw: unknown): NavigationPreferences {
   if (!raw || typeof raw !== 'object') {
     return {
       ...DEFAULT_NAVIGATION_PREFERENCES,
       overrides: [],
       viewAngleLock: { ...DEFAULT_VIEW_ANGLE_LOCK },
+      sixDof: { ...DEFAULT_SIX_DOF_PREFERENCES },
     };
   }
   const obj = raw as Record<string, unknown>;
@@ -337,6 +407,10 @@ export function sanitizeNavigationPreferences(raw: unknown): NavigationPreferenc
     },
     spaceToPan: obj.spaceToPan === undefined ? true : Boolean(obj.spaceToPan),
     autoLookAtSketch: obj.autoLookAtSketch === undefined ? true : Boolean(obj.autoLookAtSketch),
+    tracedPivot: obj.tracedPivot === undefined ? true : Boolean(obj.tracedPivot),
+    stopZoomAtModel: obj.stopZoomAtModel === undefined ? true : Boolean(obj.stopZoomAtModel),
+    keepHorizonLevel: obj.keepHorizonLevel === undefined ? true : Boolean(obj.keepHorizonLevel),
+    sixDof: sanitizeSixDofPreferences(obj.sixDof),
   };
 }
 
@@ -374,6 +448,10 @@ export interface NavigationPreferencesState {
   setViewAngleLock: (axis: keyof ViewAngleLock, locked: boolean) => void;
   setSpaceToPan: (spaceToPan: boolean) => void;
   setAutoLookAtSketch: (autoLookAtSketch: boolean) => void;
+  setTracedPivot?: (tracedPivot: boolean) => void;
+  setStopZoomAtModel?: (stopZoomAtModel: boolean) => void;
+  setKeepHorizonLevel?: (keepHorizonLevel: boolean) => void;
+  setSixDof?: (patch: Partial<SixDofPreferences>) => void;
   setButtonOverride: (rule: ButtonMappingRule) => void;
   clearButtonOverride: (rule: Pick<ButtonMappingRule, 'button' | 'shift' | 'ctrl' | 'alt'>) => void;
   resetOverrides: () => void;
@@ -436,6 +514,22 @@ export function useNavigationPreferences(): NavigationPreferencesState {
     setPreferences(prev => ({ ...prev, autoLookAtSketch }));
   }, [setPreferences]);
 
+  const setTracedPivot = useCallback((tracedPivot: boolean) => {
+    setPreferences(prev => ({ ...prev, tracedPivot }));
+  }, [setPreferences]);
+
+  const setStopZoomAtModel = useCallback((stopZoomAtModel: boolean) => {
+    setPreferences(prev => ({ ...prev, stopZoomAtModel }));
+  }, [setPreferences]);
+
+  const setKeepHorizonLevel = useCallback((keepHorizonLevel: boolean) => {
+    setPreferences(prev => ({ ...prev, keepHorizonLevel }));
+  }, [setPreferences]);
+
+  const setSixDof = useCallback((patch: Partial<SixDofPreferences>) => {
+    setPreferences(prev => ({ ...prev, sixDof: { ...prev.sixDof, ...patch } }));
+  }, [setPreferences]);
+
   const setButtonOverride = useCallback((rule: ButtonMappingRule) => {
     setPreferences(prev => withButtonOverride(prev, rule));
   }, [setPreferences]);
@@ -458,6 +552,10 @@ export function useNavigationPreferences(): NavigationPreferencesState {
     setViewAngleLock,
     setSpaceToPan,
     setAutoLookAtSketch,
+    setTracedPivot,
+    setStopZoomAtModel,
+    setKeepHorizonLevel,
+    setSixDof,
     setButtonOverride,
     clearButtonOverride,
     resetOverrides,

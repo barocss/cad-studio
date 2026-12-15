@@ -73,6 +73,19 @@ import { NativeSelect } from '@/components/ui/native-select';
 
 import { Button } from '@/components/ui/button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+
+const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  Width: 'nodeEditor.field.width',
+  Depth: 'nodeEditor.field.depth',
+  'Corner X': 'nodeEditor.field.cornerX',
+  'Corner Y': 'nodeEditor.field.cornerY',
+  Height: 'nodeEditor.field.height',
+  Radius: 'nodeEditor.field.radius',
+  Diameter: 'nodeEditor.field.diameter',
+  Angle: 'nodeEditor.field.angle',
+  Thickness: 'nodeEditor.field.thickness',
+});
 export interface InlineParameterBatchItem {
   assignments: { name: string; value: number; expr: string | null }[];
   promotions: StagedDimensionPromotion[];
@@ -379,7 +392,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         remove(event.target);
       }
     }}>
-      <div className="card-title" style={{ marginTop: 10 }}>EDIT FEATURE <ToolIconButton size="tiny" aria-label="Close editor" onClick={close}><Icon name="close" small /></ToolIconButton></div>
+      <div className="card-title" style={{ marginTop: 10 }}>{t('nodeEditor.editFeature')} <ToolIconButton size="tiny" aria-label={t('nodeEditor.closeEditor')} onClick={close}><Icon name="close" small /></ToolIconButton></div>
       {node?.kind === 'revolve' && !fieldKeySet.has('sketchAxis') && <div className="field"><span>Axis</span><span>{node.axisRef
         ? `Linked edge ${node.axisRef.edge}` : node.dir ? 'Fixed edge' : `Sketch ${node.axis.toUpperCase()}`}</span></div>}
       {node?.kind === 'loft' && node.sections.length === 2 && !node.guide && <div className="field"><span>Mode</span><span>{node.guides ? 'Two guides' : 'Ruled · 2 sections'}</span></div>}
@@ -400,6 +413,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {filletType && <FilletTypeFields type={filletType} mode={draft[index]?.kind === 'fillet' && draft[index].radii ? 'varying' : 'constant'} section={node?.kind === 'fillet' ? node.section : undefined} continuity={node?.kind === 'fillet' ? node.continuity : undefined} hideSection={fieldKeySet.has('filletSection')} hideMode={fieldKeySet.has('filletRadiusMode')} fixed />}
       <TierAKernelControls
         node={node}
+        nodes={draft}
+        nodeIndex={index}
         parameters={effectiveParameters}
         disabled={ordinaryLocked || !!node?.suppressed}
         onPatch={patched => {
@@ -556,6 +571,8 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const refusedHistoryField = current?.error?.historyField === f.key;
         const extrudeFailure = node?.kind === 'extrude' && f.key === 'draft' && refusedHistoryField ? current?.error : undefined;
         const parsedLabel = splitFieldLabel(f.label);
+        const labelKey = NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
+        const localizedDisplayLabel = labelKey ? t(labelKey) : parsedLabel.displayLabel;
         const currentNumeric = f.kind === 'number' ? Number(typed[f.key] ?? f.get(draft)) : NaN;
         const isZeroAuto = f.kind === 'number' && !!parsedLabel.zeroMeaning && currentNumeric === 0;
         return (
@@ -567,10 +584,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           {opposedLength && <div id={opposedId} role="status" className="col-span-2 hud-error">{opposedLength}</div>}
           {extrudeFailure && <span className="col-span-2"><FeatureFailureNotice id={historyErrorId} error={extrudeFailure} /></span>}
           <span className="cad-scope-row">
-            <span>{parsedLabel.displayLabel}</span>
+            <span>{localizedDisplayLabel}</span>
             {(parsedLabel.zeroMeaning || parsedLabel.hint) && (
               <InfoTip
-                title={parsedLabel.displayLabel}
+                title={localizedDisplayLabel}
                 desc={parsedLabel.zeroMeaning ? `0 = ${parsedLabel.zeroMeaning}` : parsedLabel.hint!}
                 auditId={`field-hint-${f.key}`}
               />
