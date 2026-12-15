@@ -28,7 +28,6 @@ export function createStudioDocumentEntryActions({ sessionBlocked, switchWhenRea
         if (!replace(next)) return;
         const cleanTitle = title?.trim();
         template.setFileName(cleanTitle && cleanTitle !== 'Blank part' ? cleanTitle : 'Untitled');
-        setTimeout(template.fit, 300);
       }, { originFocus: focus });
     },
     toggleVersions() {

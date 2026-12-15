@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { applyBeforeUnloadDirtyGuard, formatDocumentWindowTitle } from '../documentDirtyGuard';
+import { shouldAutoFitLoadedDocument } from '../projectOpenFit';
 import {
   buildOpenPathSweepDocument,
   buildPathPreservingSweepDocument,
@@ -3309,6 +3310,43 @@ export function useStudioSessionController() {
     sources: acceptedPlacedSketchSnaps(doc, instanceBodies, instanceSources, viewportInstances),
     current: () => docNow.current === doc && workerSessionNow.current === workerSession,
   } : undefined), [placedSnapsEligible, viewportInstances, doc, instanceBodies, instanceSources, workerSession]);
+
+  // Auto-fit newly loaded templates/files/projects strictly after async body & placed-instance evaluation settles (#475).
+  const prevDocGenForAutoFitRef = useRef(docGeneration);
+  const pendingAutoFitGenRef = useRef<number | null>(null);
+  if (prevDocGenForAutoFitRef.current !== docGeneration) {
+    prevDocGenForAutoFitRef.current = docGeneration;
+    pendingAutoFitGenRef.current = docGeneration;
+  }
+  useEffect(() => {
+    const hasGeometry = bodies.length > 0
+      || viewportInstances.length > 0
+      || doc.nodes.some(node => node.kind === 'sketch' || node.kind === 'driven-sketch' || node.kind === 'skeleton');
+    if (pendingAutoFitGenRef.current === docGeneration && fresh && !busy && !placedBusy && !hasGeometry) {
+      pendingAutoFitGenRef.current = null;
+      return;
+    }
+    if (!shouldAutoFitLoadedDocument({
+      pendingGeneration: pendingAutoFitGenRef.current,
+      currentGeneration: docGeneration,
+      fresh,
+      busy,
+      placedBusy,
+      hasGeometry,
+      cameraClaimedByInspection: inspectionCameraClaimedGen.current === docGeneration,
+      suppressedByMode: !!sketch || rendering || drawing || previewMode === 'print' || previewMode === 'cnc',
+    })) {
+      return;
+    }
+    const targetGen = docGeneration;
+    const raf = window.requestAnimationFrame(() => {
+      if (pendingAutoFitGenRef.current !== targetGen || docGenerationNow.current !== targetGen) return;
+      pendingAutoFitGenRef.current = null;
+      if (inspectionCameraClaimedGen.current === targetGen) return;
+      viewport.current?.fit();
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [docGeneration, fresh, busy, placedBusy, bodies, viewportInstances, doc, sketch, rendering, drawing, previewMode, viewport]);
 
   const meshBoxCrossing = !modelUnavailable && viewBodies === drawnBodies && viewportInstances.length === 0 && previewMode === 'none'
     && !active && !sketch && !drawing && !section && !measure && !inPlace && !assembly.draft
