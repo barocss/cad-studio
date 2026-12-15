@@ -272,8 +272,8 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
                       data-sketch-diag-summary="true"
                       className={
                         diagCount > 0
-                          ? 'mt-1.5 rounded-md border border-amber-500/50 bg-amber-500/15 px-2 py-1.5 text-[12px] font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200'
-                          : 'mt-1.5 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2 py-1 text-[12px] text-emerald-900 dark:border-emerald-500/35 dark:bg-emerald-500/10 dark:text-emerald-200'
+                          ? 'mt-1.5 rounded-md border border-amber-400/50 bg-amber-500/15 px-2 py-1.5 text-[12px] font-medium text-amber-200 [:root[data-theme="light"]_&]:border-amber-500/50 [:root[data-theme="light"]_&]:text-amber-900'
+                          : 'mt-1.5 rounded-md border border-emerald-400/50 bg-emerald-500/15 px-2 py-1 text-[12px] font-medium text-emerald-300 [:root[data-theme="light"]_&]:border-emerald-500/50 [:root[data-theme="light"]_&]:text-emerald-800'
                       }
                     >
                       {explainableSummary}

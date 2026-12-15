@@ -1041,12 +1041,13 @@ export function computeSketchHealthSummary(
   }
 
   // 4. Enclosed extrudable regions
+  const regionLocale = loadStudioLocale();
   for (const [idx, reg] of regions.entries()) {
     const span = Math.max(16, Math.sqrt(Math.max(1, reg.area)) * 0.9);
     jumpItems.push({
       id: `region:${reg.id}:${idx}`,
       category: 'region',
-      label: `Region ${idx + 1}`,
+      label: studioT(regionLocale, 'sketch.dof.regionLabel', { index: idx + 1 }),
       detail: `${Math.round(reg.area)} mm²`,
       bounds: pointZoomBox(reg.centroid[0], reg.centroid[1], span),
     });

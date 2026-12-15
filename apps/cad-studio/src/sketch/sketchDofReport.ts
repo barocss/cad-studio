@@ -10,6 +10,8 @@ import {
   type SolveResult,
 } from '@barocss/cad-model/sketch';
 
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+
 export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
 
 export interface SketchMobilitySnapshot {
@@ -256,6 +258,7 @@ export function buildSketchDofReport({
       });
     }
     if (shape.kind === 'circle') {
+      const locale = loadStudioLocale();
       const bounds = sketchEntityZoomBounds(shape, { kind: 'circle', i: 0 }) ?? undefined;
       return Object.freeze({
         status: 'under-constrained',
@@ -266,8 +269,8 @@ export function buildSketchDofReport({
           Object.freeze({
             id: 'circle:0',
             kind: 'circle',
-            label: 'Circle 1',
-            detail: 'free centre (X/Y) & diameter',
+            label: studioT(locale, 'sketch.dof.circleLabel', { index: 1 }),
+            detail: studioT(locale, 'sketch.dof.circleDetail'),
             pick: { kind: 'circle', i: 0 } as SketchPick,
             bounds,
           }),
@@ -276,6 +279,7 @@ export function buildSketchDofReport({
       });
     }
     if (shape.kind === 'slot') {
+      const locale = loadStudioLocale();
       const bounds = sketchEntityZoomBounds(shape, { kind: 'edge', i: 0 }) ?? undefined;
       return Object.freeze({
         status: 'under-constrained',
@@ -286,8 +290,8 @@ export function buildSketchDofReport({
           Object.freeze({
             id: 'edge:0',
             kind: 'edge',
-            label: 'Slot profile',
-            detail: 'free centre, length, angle & width',
+            label: studioT(locale, 'sketch.dof.slotLabel'),
+            detail: studioT(locale, 'sketch.dof.slotDetail'),
             pick: { kind: 'edge', i: 0 } as SketchPick,
             bounds,
           }),

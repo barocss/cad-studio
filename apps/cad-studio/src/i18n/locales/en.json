@@ -3379,5 +3379,10 @@
   "hud.choice.reverse": "Reverse",
   "sketch.openPolyline": "Open polyline",
   "sketch.openProfileClose": "Open profile · click the first point to close",
-  "sketch.openProfileNext": "Open profile · add the next point"
+  "sketch.openProfileNext": "Open profile · add the next point",
+  "sketch.dof.circleLabel": "Circle {index}",
+  "sketch.dof.circleDetail": "free centre (X/Y) & diameter",
+  "sketch.dof.slotLabel": "Slot profile",
+  "sketch.dof.slotDetail": "free centre, length, angle & width",
+  "sketch.dof.regionLabel": "Region {index}"
 }

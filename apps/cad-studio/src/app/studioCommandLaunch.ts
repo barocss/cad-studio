@@ -1,4 +1,4 @@
-import { applySelectCommand } from '@barocss/cad-model/app';
+import { applySelectCommand, lookOf } from '@barocss/cad-model/app';
 import { subdNodeOf, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app/commands';
 import type { MeasurePick } from '@barocss/cad-model/app/measure';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
@@ -230,8 +230,37 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
     const sharpEdgeAngleDeg = initial && typeof initial.thresholdDeg === 'number'
       ? initial.thresholdDeg
       : view.sharpEdgeAngle;
-    const next = applySelectCommand(cmd.id, ctx, { sharpEdgeAngleDeg });
-    if (next) entry.select(next.selection, next.instanceSelection);
+    const isHiddenBodyIdx = (idx: number) => {
+      const b = bodies[idx];
+      return !b || Boolean(lookOf(doc, b).hidden);
+    };
+    // Ensure hidden bodies (including alias-keyed body looks) are excluded from selection commands (#497).
+    const hiddenDocBodies: Record<string, typeof doc.bodies extends Record<string, infer T> | undefined ? T : never> = { ...(doc.bodies ?? {}) };
+    for (const b of bodies) {
+      if (lookOf(doc, b).hidden) {
+        hiddenDocBodies[b.key] = { ...(hiddenDocBodies[b.key] ?? {}), hidden: true };
+      }
+    }
+    const visibleSelectCtx: Ctx = {
+      ...ctx,
+      doc: { ...doc, bodies: hiddenDocBodies },
+      selection: {
+        ...ctx.selection,
+        bodies: (ctx.selection.bodies ?? []).filter(i => !isHiddenBodyIdx(i)),
+        faces: (ctx.selection.faces ?? []).filter(f => !isHiddenBodyIdx(f.body)),
+        edges: (ctx.selection.edges ?? []).filter(e => !isHiddenBodyIdx(e.body)),
+      },
+    };
+    const next = applySelectCommand(cmd.id, visibleSelectCtx, { sharpEdgeAngleDeg });
+    if (next) {
+      const filteredSelection: Selection = {
+        ...next.selection,
+        bodies: (next.selection.bodies ?? []).filter(i => !isHiddenBodyIdx(i)),
+        faces: (next.selection.faces ?? []).filter(f => !isHiddenBodyIdx(f.body)),
+        edges: (next.selection.edges ?? []).filter(e => !isHiddenBodyIdx(e.body)),
+      };
+      entry.select(filteredSelection, next.instanceSelection);
+    }
     view.closePalette();
     return true;
   }

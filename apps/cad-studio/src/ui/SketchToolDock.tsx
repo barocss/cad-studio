@@ -461,7 +461,7 @@ export function SketchToolDock({
             </div>
           )}
 
-          {adaptiveConstraints.hasSelection && (
+          {adaptiveConstraints.hasSelection && activeModifyPill === null && (
             <div
               className="pointer-events-auto flex max-w-[min(94vw,860px)] flex-wrap items-center gap-1 rounded-xl border border-border/90 bg-popover/95 px-2.5 py-1.5 shadow-lg backdrop-blur-md"
               role="toolbar"

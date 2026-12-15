@@ -3379,5 +3379,10 @@
   "hud.choice.reverse": "반대 방향",
   "sketch.openPolyline": "열린 폴리선",
   "sketch.openProfileClose": "열린 프로파일 · 첫 점을 클릭해 닫기",
-  "sketch.openProfileNext": "열린 프로파일 · 다음 점을 추가하세요"
+  "sketch.openProfileNext": "열린 프로파일 · 다음 점을 추가하세요",
+  "sketch.dof.circleLabel": "원 {index}",
+  "sketch.dof.circleDetail": "중심(X/Y) 및 지름 자유",
+  "sketch.dof.slotLabel": "슬롯 프로파일",
+  "sketch.dof.slotDetail": "중심·길이·각도·너비 자유",
+  "sketch.dof.regionLabel": "영역 {index}"
 }

@@ -413,7 +413,8 @@ export class CpuRenderer implements ViewRenderer {
     if (a[2] <= 0 || b[2] <= 0) return;
     let occluded = false;
     if (depthAt) {
-      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mz = (a[2] + b[2]) / 2;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      const mz = (2 * a[2] * b[2]) / (a[2] + b[2]);
       occluded = mz > depthAt(mx, my) + Math.max(0.5, mz * 0.01);
       if (occluded && !dashedRear) return;
     }
@@ -726,7 +727,12 @@ export class CpuRenderer implements ViewRenderer {
         const dist2 = ddx * ddx + ddy * ddy;
         if (dist2 > r2) continue;
         const dist = Math.sqrt(dist2);
-        const depth = za + (zb - za) * t;
+        // Perspective-correct depth interpolation along screen-space t (#496):
+        // linear `za + (zb - za) * t` strictly overestimates depth on oblique edges
+        // (Jensen's inequality), causing visible front/boundary edges to self-occlude.
+        const depth = camera.ortho
+          ? za + (zb - za) * t
+          : (za * zb) / ((1 - t) * zb + t * za);
         const edgeIdx = Math.round(edgeOf[(s / 6) * edgeStride]);
         const key = `${bodyPrefix}${edgeIdx}`;
         const prev = candidates.get(key);
@@ -750,11 +756,16 @@ export class CpuRenderer implements ViewRenderer {
     for (const c of ordered) {
       const tol = Math.max(0.25, c.depth * 0.01);
       // Confirm occlusion analytically via exact CPU raycast so hidden rear edges behind
-      // solid faces never steal picks while visible front/silhouette edges stay crisp (#411).
+      // solid faces never steal picks while visible front/silhouette/boundary edges stay crisp (#411, #496).
       const hit = this.rayHit(c.px, c.py, camera, view, instancesOnly);
       if (hit) {
-        const hitDepth = (hit.point[0] - eyeX) * fwdX + (hit.point[1] - eyeY) * fwdY + (hit.point[2] - eyeZ) * fwdZ;
-        if (c.depth > hitDepth + tol) continue;
+        const edgeFaces = c.d.body.mesh.edges[c.edge]?.faces;
+        const hitOwnEdgeFace = hit.d === c.d && edgeFaces !== undefined
+          && (hit.face === edgeFaces[0] || hit.face === edgeFaces[1]);
+        if (!hitOwnEdgeFace) {
+          const hitDepth = (hit.point[0] - eyeX) * fwdX + (hit.point[1] - eyeY) * fwdY + (hit.point[2] - eyeZ) * fwdZ;
+          if (c.depth > hitDepth + tol) continue;
+        }
       }
       return { d: c.d, edge: c.edge, dist: c.dist };
     }
