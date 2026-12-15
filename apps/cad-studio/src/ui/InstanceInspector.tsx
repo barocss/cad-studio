@@ -118,12 +118,12 @@ export function InstanceInspector({ model, bearing, assembly, changes, onNotice:
     shared={inst.part ? sharing(doc, inst.part.id).length : 0} pending={inst.part ? doc.pendingParts?.[inst.part.id] : undefined}
     onEditPart={() => startInPlace(inst.id)} onIndependent={() => commitParts(makeIndependent(doc, inst.id))}
     pattern={<InstancePatternControls key={inst.id} inst={inst} pattern={doc.instancePatterns?.find(p => p.seed === inst.id)} occurrenceOf={inst.pattern ? doc.instancePatterns?.find(p => p.id === inst.pattern!.id) : undefined}
-      onAdd={o => patternEdit(() => addInstancePattern(doc, o), 'Pattern not changed', true)} onEdit={o => patternEdit(() => editInstancePattern(doc, o), 'Pattern not changed', true)}
+      onAdd={o => patternEdit(() => addInstancePattern(doc, o), studioT(loadStudioLocale(), 'toast.patternNotChanged'), true)} onEdit={o => patternEdit(() => editInstancePattern(doc, o), studioT(loadStudioLocale(), 'toast.patternNotChanged'), true)}
       onDelete={id => patternEdit(() => deleteInstancePattern(doc, id))} onSkip={() => { patternEdit(() => skipOccurrence(doc, inst.id)); clearSelection(); }} />}
     looks={<InstanceLooksControls occurrence={inst.id} rows={instanceLookRows(inst, entry, doc)} readOnly={!!inst.pattern}
       held={heldLooksForInstance(doc, inst.id)}
-      onSet={(key, patch) => patternEdit(() => setInstanceLook(doc, { part: inst.id, body: key, patch }), 'Look not changed')}
-      onReset={(key, field) => patternEdit(() => resetInstanceLook(doc, { part: inst.id, body: key, field }), 'Look not changed')} />}
+      onSet={(key, patch) => patternEdit(() => setInstanceLook(doc, { part: inst.id, body: key, patch }), studioT(loadStudioLocale(), 'toast.lookNotChanged'))}
+      onReset={(key, field) => patternEdit(() => resetInstanceLook(doc, { part: inst.id, body: key, field }), studioT(loadStudioLocale(), 'toast.lookNotChanged'))} />}
     rigidity={inst.doc.instances?.length ? (() => {
       const mode = instanceRigidity(inst);
       return (
@@ -133,11 +133,11 @@ export function InstanceInspector({ model, bearing, assembly, changes, onNotice:
             <Button variant={mode === 'rigid' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'rigid'}
               disabled={!!inst.pattern}
               title="Freeze internal child parts together as one rigid body during mate solving"
-              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'rigid' }), 'Occurrence mode not changed')}>Rigid</Button>
+              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'rigid' }), studioT(loadStudioLocale(), 'toast.occurrenceModeNotChanged'))}>Rigid</Button>
             <Button variant={mode === 'flexible' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'flexible'}
               disabled={!!inst.pattern}
               title="Articulate internal joints per occurrence and solve child DOFs live inside parent mates"
-              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'flexible' }), 'Occurrence mode not changed')}>Flexible</Button>
+              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'flexible' }), studioT(loadStudioLocale(), 'toast.occurrenceModeNotChanged'))}>Flexible</Button>
           </div>
           <div className="kv muted small">
             {mode === 'flexible' ? 'Flexible: internal joints articulate independently and solve live with parent mates.' : 'Rigid: internal parts move together as a single rigid body.'}
@@ -146,8 +146,8 @@ export function InstanceInspector({ model, bearing, assembly, changes, onNotice:
       );
     })() : undefined}
     joints={inst.doc.instances?.length || inst.joints ? <InstanceJointsControls inst={inst}
-      onSet={values => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: values }), 'Joints not changed')}
-      onReset={() => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: {}, replace: true }), 'Joints not changed')} /> : undefined}
+      onSet={values => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: values }), studioT(loadStudioLocale(), 'toast.jointsNotChanged'))}
+      onReset={() => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: {}, replace: true }), studioT(loadStudioLocale(), 'toast.jointsNotChanged'))} /> : undefined}
     physical={(() => {
       const summary = entry?.bodies?.length
         ? summarizeGroupMass(inst.doc, entry.bodies, DEFAULT_BODY_DENSITY_G_CM3)
