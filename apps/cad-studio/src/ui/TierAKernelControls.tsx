@@ -1,16 +1,48 @@
-import { memo, useEffect, useState, type KeyboardEvent } from 'react';
+import { memo, useMemo, useState } from 'react';
+import {
+  formatThreadCallout,
+  listThreadCatalog,
+  lookupThreadCatalog,
+} from '@barocss/cad-model/app';
 import {
   dimNumber,
   type ModelNode,
   type SurfaceEmbossNode,
 } from '@barocss/cad-model/doc';
+import {
+  bendAllowance,
+  bendDeduction,
+  resolvePressBrakeUnfoldRule,
+  type ResolvedPressBrakeRule,
+  type SheetUnfoldMethod,
+} from '@barocss/cad-sheet';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
+import {
+  formatNumericDraft,
+  NumericDraftInput,
+  stepNumericDraft,
+  validateNumericDraft,
+  type NumericDraftInputProps,
+  type NumericDraftRule,
+} from './NumericDraftInput';
+
+export {
+  formatNumericDraft,
+  NumericDraftInput,
+  stepNumericDraft,
+  validateNumericDraft,
+  type NumericDraftInputProps,
+  type NumericDraftRule,
+};
 
 type ExtrudeNode = Extract<ModelNode, { kind: 'extrude' }>;
 type HoleNode = Extract<ModelNode, { kind: 'hole' }>;
 type FilletNode = Extract<ModelNode, { kind: 'fillet' }>;
+type FaceThreadNode = Extract<ModelNode, { kind: 'face-thread' }>;
+type SheetRuleNode = Extract<ModelNode, { kind: 'sheet-base' | 'sheet-contour' | 'sheet-convert' }>;
 
 const SEG_ACTIVE =
   'border border-primary/70 bg-primary/20 text-[var(--studio-accent-text)] font-semibold hover:bg-primary/25';
@@ -162,136 +194,287 @@ export function patchSurfaceEmbossNode(
   return next;
 }
 
-export interface NumericDraftRule {
-  readonly min?: number;
-  readonly max?: number;
-  readonly exclusiveMin?: number;
-  readonly exclusiveMax?: number;
-  readonly step?: number;
-}
-
-export function formatNumericDraft(value: number): string {
-  return Number.isFinite(value) ? String(value) : '0';
-}
-
-export function validateNumericDraft(raw: string, rule: NumericDraftRule = {}): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n)) return null;
-  if (rule.min !== undefined && n < rule.min) return null;
-  if (rule.max !== undefined && n > rule.max) return null;
-  if (rule.exclusiveMin !== undefined && !(n > rule.exclusiveMin)) return null;
-  if (rule.exclusiveMax !== undefined && !(n < rule.exclusiveMax)) return null;
-  return n;
-}
-
-/** Step a numeric draft value by ±step while respecting validation bounds. */
-export function stepNumericDraft(
-  currentText: string,
-  fallbackValue: number,
-  direction: 1 | -1,
-  rule: NumericDraftRule,
-): number | null {
-  if (!rule.step) return null;
-  const base = validateNumericDraft(currentText, {}) ?? fallbackValue;
-  const candidate = Math.round((base + direction * rule.step) * 1e6) / 1e6;
-  return validateNumericDraft(String(candidate), rule);
-}
-
 const RULE_POSITIVE_HALF: NumericDraftRule = Object.freeze({ exclusiveMin: 0, step: 0.5 });
 const RULE_COUNTERSINK_ANGLE: NumericDraftRule = Object.freeze({ exclusiveMin: 1, exclusiveMax: 179, step: 5 });
 const RULE_OFFSET: NumericDraftRule = Object.freeze({ step: 1 });
 const RULE_ROTATION: NumericDraftRule = Object.freeze({ step: 5 });
+const RULE_K_FACTOR: NumericDraftRule = Object.freeze({ min: 0, max: 1, step: 0.02 });
+const RULE_PRESS_BRAKE_MM: NumericDraftRule = Object.freeze({ min: 0, step: 0.1 });
 
-export interface NumericDraftInputProps {
-  readonly value: number;
-  readonly rule?: NumericDraftRule;
-  readonly disabled?: boolean;
-  readonly ariaLabel: string;
-  readonly className?: string;
-  readonly dataAttr?: Readonly<Record<string, string>>;
-  readonly onCommit: (next: number) => void;
+const THREAD_SERIES_GROUPS: ReadonlyArray<readonly [string, StudioI18nKey]> = Object.freeze([
+  ['iso-metric', 'v0523.thread.seriesIso'],
+  ['unc', 'v0523.thread.seriesUnc'],
+  ['unf', 'v0523.thread.seriesUnf'],
+  ['bspp', 'v0523.thread.seriesBspp'],
+  ['bspt', 'v0523.thread.seriesBspt'],
+  ['npt', 'v0523.thread.seriesNpt'],
+]);
+
+const HOLE_THREAD_SERIES: ReadonlySet<string> = new Set(['iso-metric', 'unc', 'unf']);
+
+/** Switch a Face Thread node cleanly between `Cosmetic` (lightweight PMI/ring) and `Modeled` (3D helix) (`#3858`). */
+export function setFaceThreadMode(node: FaceThreadNode, mode: 'cosmetic' | 'modeled'): FaceThreadNode {
+  return { ...node, mode };
 }
 
-/**
- * Buffered text-draft numeric input for CAD parameters (#363).
- * Preserves intermediate strings (`""`, `"-"`, `"0."`, `"1"`) while typing,
- * commits valid finite values once on `Enter` or `blur`, and reverts invalid or
- * `Escape`-cancelled drafts cleanly back to the model value.
- */
-export const NumericDraftInput = memo(function NumericDraftInput({
-  value,
-  rule = {},
-  disabled = false,
-  ariaLabel,
-  className,
-  dataAttr,
-  onCommit,
-}: NumericDraftInputProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-
-  useEffect(() => {
-    setDraft(null);
-  }, [value]);
-
-  const commitOrRevert = (raw: string) => {
-    const parsed = validateNumericDraft(raw, rule);
-    setDraft(null);
-    if (parsed !== null && parsed !== value) {
-      onCommit(parsed);
-    }
+/** Apply a standard ISO/UNC/UNF/BSP/NPT catalog preset onto a `face-thread` node (`#3858`). */
+export function applyFaceThreadPreset(node: FaceThreadNode, designation: string): FaceThreadNode {
+  const entry = lookupThreadCatalog(designation);
+  if (!entry) return node;
+  return {
+    ...node,
+    designation: entry.designation,
+    diameter: entry.majorDiameterMM,
+    pitch: entry.pitchMM,
+    flankAngle: entry.flankAngleDeg,
   };
+}
 
-  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      e.stopPropagation();
-      commitOrRevert(draft ?? formatNumericDraft(value));
-      return;
-    }
-    if (e.key === 'Escape') {
-      if (draft !== null) {
-        e.preventDefault();
-        e.stopPropagation();
-        e.nativeEvent?.stopImmediatePropagation?.();
-        setDraft(null);
-      }
-      return;
-    }
-    if (!disabled && rule.step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-      e.preventDefault();
-      e.stopPropagation();
-      const stepped = stepNumericDraft(
-        draft ?? formatNumericDraft(value),
-        value,
-        e.key === 'ArrowUp' ? 1 : -1,
-        rule,
-      );
-      if (stepped !== null) {
-        setDraft(null);
-        if (stepped !== value) onCommit(stepped);
-      }
-    }
-  };
+/** Apply or clear a standard tapped-hole thread preset onto a `hole` node (`#3858`). */
+export function applyHoleThreadPreset(node: HoleNode, designation: string | null): HoleNode {
+  const next: HoleNode = { ...node };
+  if (!designation) {
+    delete next.thread;
+    return next;
+  }
+  const entry = lookupThreadCatalog(designation);
+  if (!entry) return node;
+  next.thread = entry.designation;
+  const tapDrill = entry.tapDrillMM ?? entry.minorDiameterMM;
+  if (Number.isFinite(tapDrill) && tapDrill > 0) {
+    next.radius = Math.round((tapDrill / 2) * 1000) / 1000;
+  }
+  return next;
+}
+
+/** Convert and apply a Press-Brake Unfold Method (`k_factor` | `deduction` | `allowance`) to a Sheet Metal base/rule node (`#3868`). */
+export function applySheetUnfoldMethod(
+  node: SheetRuleNode,
+  spec: { readonly unfoldMethod: SheetUnfoldMethod; readonly value: number },
+  parameters: Readonly<Record<string, number>> = {},
+): { readonly ok: true; readonly node: SheetRuleNode; readonly resolved: ResolvedPressBrakeRule } | { readonly ok: false; readonly error: string } {
+  const thickness = node.thickness !== undefined ? dimNumber(node.thickness, parameters) : 2;
+  const bendRadius = dimNumber(node.bendRadius, parameters);
+  const input =
+    spec.unfoldMethod === 'k_factor'
+      ? { unfoldMethod: 'k_factor' as const, kFactor: spec.value }
+      : spec.unfoldMethod === 'deduction'
+        ? { unfoldMethod: 'deduction' as const, bendDeduction: spec.value, referenceAngleDeg: 90 }
+        : { unfoldMethod: 'allowance' as const, bendAllowance: spec.value, referenceAngleDeg: 90 };
+  try {
+    const resolved = resolvePressBrakeUnfoldRule(input, thickness, bendRadius);
+    const roundedK = Math.round(resolved.kFactor * 10000) / 10000;
+    const { bendTable: _dropTable, ...rest } = node;
+    void _dropTable;
+    const next = { ...rest, kFactor: roundedK } as SheetRuleNode;
+    return { ok: true, node: next, resolved };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message.replace(/^\[\w+\]\s*/, '') : String(err),
+    };
+  }
+}
+
+const SheetUnfoldControls = memo(function SheetUnfoldControls({
+  node,
+  parameters,
+  disabled,
+  onPatch,
+}: {
+  readonly node: SheetRuleNode;
+  readonly parameters: Readonly<Record<string, number>>;
+  readonly disabled: boolean;
+  readonly onPatch: (next: ModelNode) => void;
+}) {
+  const t = useStudioT();
+  const [method, setMethod] = useState<SheetUnfoldMethod>('k_factor');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const thickness = node.thickness !== undefined ? dimNumber(node.thickness, parameters) : 2;
+  const bendRadius = dimNumber(node.bendRadius, parameters);
+  const kCurrent = typeof node.kFactor === 'number' && Number.isFinite(node.kFactor) ? node.kFactor : 0.4;
+  const ba90 = Math.round(bendAllowance(Math.PI / 2, bendRadius, thickness, kCurrent) * 1000) / 1000;
+  const bd90 = Math.round(bendDeduction(Math.PI / 2, bendRadius, thickness, kCurrent) * 1000) / 1000;
+  const activeValue = method === 'k_factor' ? kCurrent : method === 'deduction' ? bd90 : ba90;
 
   return (
-    <Input
-      type="text"
-      inputMode="decimal"
-      autoComplete="off"
-      spellCheck={false}
-      disabled={disabled}
-      aria-label={ariaLabel}
-      value={draft ?? formatNumericDraft(value)}
-      className={className}
-      {...dataAttr}
-      onChange={e => setDraft(e.target.value)}
-      onBlur={() => {
-        if (draft !== null) commitOrRevert(draft);
-      }}
-      onKeyDown={handleKeyDown}
-    />
+    <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/40 p-2" data-tier-a-control="sheet-unfold-method">
+      <span className="text-[12px] font-medium text-muted-foreground">{t('v0523.sheet.unfoldMethod')}</span>
+      <div className="grid grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5" role="group" aria-label={t('v0523.sheet.unfoldMethod')}>
+        {(
+          [
+            ['k_factor', 'v0523.sheet.kFactor'],
+            ['deduction', 'v0523.sheet.bendDeduction'],
+            ['allowance', 'v0523.sheet.bendAllowance'],
+          ] as const
+        ).map(([m, key]) => (
+          <Button
+            key={m}
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            aria-pressed={method === m}
+            data-sheet-unfold-method={m}
+            className={`h-6 rounded px-1 text-[11px] ${method === m ? SEG_ACTIVE : SEG_IDLE}`}
+            onClick={() => {
+              setMethod(m);
+              setErrorMsg(null);
+            }}
+          >
+            {t(key)}
+          </Button>
+        ))}
+      </div>
+
+      <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+        <span>
+          {method === 'k_factor'
+            ? t('v0523.sheet.kFactor')
+            : method === 'deduction'
+              ? `${t('v0523.sheet.bd90')} (mm)`
+              : `${t('v0523.sheet.ba90')} (mm)`}
+        </span>
+        <NumericDraftInput
+          key={`sheet-unfold-${method}`}
+          commitOnChange
+          disabled={disabled}
+          ariaLabel={
+            method === 'k_factor'
+              ? t('v0523.sheet.kFactor')
+              : method === 'deduction'
+                ? t('v0523.sheet.bd90')
+                : t('v0523.sheet.ba90')
+          }
+          dataAttr={{ 'data-sheet-unfold-value': method }}
+          value={activeValue}
+          rule={method === 'k_factor' ? RULE_K_FACTOR : RULE_PRESS_BRAKE_MM}
+          className="h-7 w-24 px-2 text-right font-mono text-[12px]"
+          onCommit={v => {
+            const res = applySheetUnfoldMethod(node, { unfoldMethod: method, value: v }, parameters);
+            if (!res.ok) {
+              setErrorMsg(res.error || t('v0523.sheet.outOfRange'));
+              return;
+            }
+            setErrorMsg(null);
+            onPatch(res.node);
+          }}
+        />
+      </label>
+
+      <p className="font-mono text-[11px] text-muted-foreground" data-sheet-unfold-readout="true">
+        {t('v0523.sheet.equivalent', {
+          k: kCurrent.toFixed(3),
+          ba: ba90.toFixed(2),
+          bd: bd90.toFixed(2),
+        })}
+      </p>
+      {errorMsg && <p role="alert" className="text-[11.5px] text-destructive">{errorMsg}</p>}
+    </div>
+  );
+});
+
+const FaceThreadControls = memo(function FaceThreadControls({
+  node,
+  parameters,
+  disabled,
+  onPatch,
+}: {
+  readonly node: FaceThreadNode;
+  readonly parameters: Readonly<Record<string, number>>;
+  readonly disabled: boolean;
+  readonly onPatch: (next: ModelNode) => void;
+}) {
+  const t = useStudioT();
+  const mode = node.mode ?? 'modeled';
+  const catalog = useMemo(() => listThreadCatalog(), []);
+  const matched = node.designation ? lookupThreadCatalog(node.designation) : undefined;
+  const callout = useMemo(() => {
+    const d = node.diameter !== undefined ? dimNumber(node.diameter, parameters) : matched?.majorDiameterMM;
+    const p = node.pitch !== undefined ? dimNumber(node.pitch, parameters) : matched?.pitchMM;
+    if (d && p) {
+      return formatThreadCallout({
+        designation: node.designation ?? matched?.designation ?? `M${d}x${p}`,
+        hand: node.hand ?? 'right',
+        series: matched?.series,
+        effectiveDepthMM: node.length !== undefined ? dimNumber(node.length, parameters) : undefined,
+        fullLength: node.length === undefined,
+      });
+    }
+    return node.designation ?? '';
+  }, [node, parameters, matched]);
+
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border/70 bg-background/40 p-2" data-tier-a-control="face-thread">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] font-medium text-muted-foreground">{t('v0523.thread.mode')}</span>
+        <div className="grid grid-cols-2 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5" role="group" aria-label={t('v0523.thread.mode')}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            aria-pressed={mode === 'cosmetic'}
+            data-thread-mode="cosmetic"
+            className={`h-6 rounded px-2 text-[11.5px] ${mode === 'cosmetic' ? SEG_ACTIVE : SEG_IDLE}`}
+            onClick={() => onPatch(setFaceThreadMode(node, 'cosmetic'))}
+          >
+            {t('v0523.thread.cosmetic')}
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            disabled={disabled}
+            aria-pressed={mode === 'modeled'}
+            data-thread-mode="modeled"
+            className={`h-6 rounded px-2 text-[11.5px] ${mode === 'modeled' ? SEG_ACTIVE : SEG_IDLE}`}
+            onClick={() => onPatch(setFaceThreadMode(node, 'modeled'))}
+          >
+            {t('v0523.thread.modeled')}
+          </Button>
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground">
+        {mode === 'cosmetic' ? t('v0523.thread.cosmeticHint') : t('v0523.thread.modeledHint')}
+      </p>
+
+      <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+        <span>{t('v0523.thread.preset')}</span>
+        <NativeSelect
+          aria-label={t('v0523.thread.preset')}
+          data-thread-preset="face-thread"
+          disabled={disabled}
+          value={matched?.designation ?? ''}
+          className="h-7 w-36 font-mono text-[12px]"
+          onChange={e => {
+            if (e.target.value) onPatch(applyFaceThreadPreset(node, e.target.value));
+          }}
+        >
+          <option value="">{t('v0523.thread.custom')}</option>
+          {THREAD_SERIES_GROUPS.map(([series, labelKey]) => {
+            const items = catalog.filter(entry => entry.series === series);
+            if (!items.length) return null;
+            return (
+              <optgroup key={series} label={t(labelKey)}>
+                {items.map(entry => (
+                  <option key={entry.designation} value={entry.designation}>
+                    {entry.designation}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
+        </NativeSelect>
+      </label>
+
+      {callout && (
+        <div className="flex items-center justify-between gap-2 text-[11.5px] text-muted-foreground">
+          <span>{t('v0523.thread.callout')}</span>
+          <span className="font-mono font-semibold text-foreground" data-thread-callout="true">{callout}</span>
+        </div>
+      )}
+    </div>
   );
 });
 
@@ -357,14 +540,48 @@ export const TierAKernelControls = memo(function TierAKernelControls({
     );
   }
 
-  // 2. Through-Hole Far-Side Seat (#3866)
-  if (node.kind === 'hole' && node.depth === undefined) {
+  // 2. Hole Standard Thread Preset (#3858) & Through-Hole Far-Side Seat (#3866)
+  if (node.kind === 'hole') {
+    const isThrough = node.depth === undefined;
     const kind = farSeatKindOf(node.far);
     const farObj = node.far && node.far !== 'same' ? node.far : null;
     const farDia = farObj ? dimNumber(farObj.diameter, parameters) : Math.round((dimNumber(node.radius, parameters) * 2 + 4) * 100) / 100;
     const farDepth = farObj?.type === 'counterbore' ? dimNumber(farObj.depth, parameters) : 3;
     const farAngle = farObj?.type === 'countersink' && farObj.angle !== undefined ? dimNumber(farObj.angle, parameters) : 90;
+    const matchedThread = node.thread ? lookupThreadCatalog(node.thread) : undefined;
+    const holeCatalog = listThreadCatalog().filter(entry => HOLE_THREAD_SERIES.has(entry.series));
     return (
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/40 p-2" data-tier-a-control="hole-thread-preset">
+          <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
+            <span>{t('v0523.thread.preset')}</span>
+            <NativeSelect
+              aria-label={t('v0523.thread.preset')}
+              data-thread-preset="hole"
+              disabled={disabled}
+              value={matchedThread?.designation ?? ''}
+              className="h-7 w-36 font-mono text-[12px]"
+              onChange={e => onPatch(applyHoleThreadPreset(node, e.target.value || null))}
+            >
+              <option value="">{t('v0523.thread.none')}</option>
+              {THREAD_SERIES_GROUPS.filter(([series]) => HOLE_THREAD_SERIES.has(series)).map(([series, labelKey]) => {
+                const items = holeCatalog.filter(entry => entry.series === series);
+                if (!items.length) return null;
+                return (
+                  <optgroup key={series} label={t(labelKey)}>
+                    {items.map(entry => (
+                      <option key={entry.designation} value={entry.designation}>
+                        {entry.designation}
+                      </option>
+                    ))}
+                  </optgroup>
+                );
+              })}
+            </NativeSelect>
+          </label>
+        </div>
+
+        {isThrough && (
       <div className="flex flex-col gap-1.5 rounded-lg border border-border/70 bg-background/40 p-2" data-tier-a-control="hole-far-seat">
         <span className="text-[12px] font-medium text-muted-foreground">{t('tierA.hole.farSeat')}</span>
         <div className="grid grid-cols-3 gap-0.5 rounded-md border border-border/70 bg-background/80 p-0.5" role="group" aria-label={t('tierA.hole.farSeat')}>
@@ -396,6 +613,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
               <span>{t('tierA.hole.farDiameter')} (mm)</span>
               <NumericDraftInput
                 key="far-dia"
+                commitOnChange
                 disabled={disabled}
                 ariaLabel={t('tierA.hole.farDiameter')}
                 dataAttr={{ 'data-hole-far-dia': 'true' }}
@@ -410,6 +628,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
                 <span>{t('tierA.hole.farDepth')} (mm)</span>
                 <NumericDraftInput
                   key="far-depth"
+                  commitOnChange
                   disabled={disabled}
                   ariaLabel={t('tierA.hole.farDepth')}
                   dataAttr={{ 'data-hole-far-depth': 'true' }}
@@ -424,6 +643,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
                 <span>{t('tierA.hole.farAngle')} (°)</span>
                 <NumericDraftInput
                   key="far-angle"
+                  commitOnChange
                   disabled={disabled}
                   ariaLabel={t('tierA.hole.farAngle')}
                   dataAttr={{ 'data-hole-far-angle': 'true' }}
@@ -435,6 +655,8 @@ export const TierAKernelControls = memo(function TierAKernelControls({
               </label>
             )}
           </div>
+        )}
+      </div>
         )}
       </div>
     );
@@ -549,6 +771,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
             <span>{t('tierA.emboss.depth')} (mm)</span>
             <NumericDraftInput
               key="emboss-depth"
+              commitOnChange
               disabled={disabled}
               ariaLabel={t('tierA.emboss.depth')}
               dataAttr={{ 'data-emboss-depth': 'true' }}
@@ -622,6 +845,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
             <span>{t('tierA.emboss.offsetX')} (mm)</span>
             <NumericDraftInput
               key="emboss-offset-x"
+              commitOnChange
               disabled={disabled}
               ariaLabel={t('tierA.emboss.offsetX')}
               dataAttr={{ 'data-emboss-offset-x': 'true' }}
@@ -635,6 +859,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
             <span>{t('tierA.emboss.offsetY')} (mm)</span>
             <NumericDraftInput
               key="emboss-offset-y"
+              commitOnChange
               disabled={disabled}
               ariaLabel={t('tierA.emboss.offsetY')}
               dataAttr={{ 'data-emboss-offset-y': 'true' }}
@@ -648,6 +873,7 @@ export const TierAKernelControls = memo(function TierAKernelControls({
             <span>{t('tierA.emboss.rotation')} (°)</span>
             <NumericDraftInput
               key="emboss-rotation"
+              commitOnChange
               disabled={disabled}
               ariaLabel={t('tierA.emboss.rotation')}
               dataAttr={{ 'data-emboss-rotation': 'true' }}
@@ -660,6 +886,16 @@ export const TierAKernelControls = memo(function TierAKernelControls({
         </div>
       </div>
     );
+  }
+
+  // 5. Face Thread Cosmetic vs Modeled + ISO/UNC/UNF/BSP/NPT Preset (#3858)
+  if (node.kind === 'face-thread') {
+    return <FaceThreadControls node={node} parameters={parameters} disabled={disabled} onPatch={onPatch} />;
+  }
+
+  // 6. Sheet Metal Unfold Method: K-Factor | Bend Deduction | Bend Allowance (#3868)
+  if (node.kind === 'sheet-base' || node.kind === 'sheet-contour' || node.kind === 'sheet-convert') {
+    return <SheetUnfoldControls node={node} parameters={parameters} disabled={disabled} onPatch={onPatch} />;
   }
 
   return null;

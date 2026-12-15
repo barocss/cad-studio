@@ -23,6 +23,7 @@ import { InstancePanel } from './InstancePanel';
 import { InstancePatternControls } from './InstancePattern';
 import { InstanceLooksControls } from './InstanceLooks';
 import { InstanceJointsControls } from './InstanceJoints';
+import { CotsPhysicalOverrideControls } from './CotsPhysicalOverrideControls';
 import { NodeEditor } from './NodeEditor';
 import { Icon } from './atoms';
 import { Button } from '@/components/ui/button';
@@ -111,6 +112,11 @@ export function InstanceInspector({ model, bearing, assembly, changes, onNotice:
     joints={inst.doc.instances?.length || inst.joints ? <InstanceJointsControls inst={inst}
       onSet={values => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: values }), 'Joints not changed')}
       onReset={() => patternEdit(() => setInstanceJoints(doc, { part: inst.id, joints: {}, replace: true }), 'Joints not changed')} /> : undefined}
+    physical={<CotsPhysicalOverrideControls
+      doc={doc}
+      target={{ kind: 'instance', instanceId: inst.id }}
+      onCommitDoc={next => { commitInstances(next.instances ?? list); }}
+    />}
     onRevision={async file => {
       const request = ++revisionRead.current;
       const current = () => request === revisionRead.current && revisionOwner.current.doc === doc && revisionOwner.current.selectedId === selectedId && !revisionOwner.current.blocked;

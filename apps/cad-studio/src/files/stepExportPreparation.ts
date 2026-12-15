@@ -1,6 +1,7 @@
 // Private Studio preparation state. Bytes stay here until the explicit download action.
-import type { StudioStep, StudioStepRootScope } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioStep, StudioStepRootScope } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 export type StepMeshes = 'auto' | 'tessellated' | 'planar';
 export interface StepOwner { doc: StudioDoc; shown: StudioDoc; evaluated: StudioDoc; name: string; fresh: boolean; hasBody: boolean; hasMeshes: boolean; hasVisibleMeshes: boolean }
 export interface StepPreview {
@@ -71,7 +72,7 @@ export function createStepPreparation(options: Options) {
   };
   const download = () => {
     if (!captured || !bytes || preview?.stage !== 'ready') return;
-    if (!sameOwner(captured, options.current())) { cancel(); options.notice('The design or file name changed. Prepare the current STEP again.'); return; }
+    if (!sameOwner(captured, options.current())) { cancel(); options.notice(studioT(loadStudioLocale(), 'stepExport.staleHint')); return; }
     const owner = captured, prepared = bytes, verification = preview.verification; discard(); options.changed(null);
     options.download(prepared, `${owner.name}.step`, owner.doc, verification);
   };

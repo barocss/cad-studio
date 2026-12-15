@@ -28,7 +28,7 @@ import { changesFixedSpanCountAndLength, preparePairedFixedSpanHoleEdit } from '
 import { rectangularCutEditProblem } from '../app/rectangularCutEdit';
 import { preparePatternNodeCandidate } from '../app/directCurveCandidate';
 import { linkedInsetHistoryFailure, failedFeatureText, loftHistoryFailure, splitDependentHoleFailure, holeDepthContactFailure } from '../app/failedFeature';
-import { applyInlineParameterBatch } from '@barocss/cad-model/engine';
+import { applyInlineParameterBatch, renameParameter } from '@barocss/cad-model/engine';
 import { applyPromotedModelDimsToNodes } from '../viewport/modelSketchDimensions';
 import { isRectangleFinishResize, isRectangleFinishHeightResize, proveRectangleFinishResize } from './rectangleFinishResize';
 import { runTnpRematchCheck, type TnpReviewQueueItem } from '../app/tnpReviewQueue';
@@ -54,13 +54,20 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
   return (nodes, ownsDraft, sourceWidth, inlineParams) => {
     let workingDoc = doc;
     let workingNodes = nodes;
-    if (inlineParams && (inlineParams.assignments.length > 0 || inlineParams.promotions.length > 0)) {
+    if (inlineParams && (inlineParams.assignments.length > 0 || inlineParams.promotions.length > 0 || (inlineParams.renames?.length ?? 0) > 0)) {
       const batch = [
         ...inlineParams.promotions.map(p => ({ name: p.symbol, value: p.value, expr: null as string | null })),
         ...inlineParams.assignments,
       ];
       try {
-        workingDoc = applyInlineParameterBatch(doc, batch);
+        for (const r of inlineParams.renames ?? []) {
+          if (Object.hasOwn(workingDoc.parameters, r.from)) {
+            workingDoc = renameParameter(workingDoc, r.from, r.to);
+          }
+        }
+        if (batch.length > 0) {
+          workingDoc = applyInlineParameterBatch(workingDoc, batch);
+        }
       } catch (err) {
         return Promise.resolve({
           title: 'Parameter update refused',

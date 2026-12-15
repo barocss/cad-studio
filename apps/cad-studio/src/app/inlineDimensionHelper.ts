@@ -1,4 +1,11 @@
 import {
+  applyInlineParamToFeatureField,
+  applyInlineParamToFeatureWithStack,
+  applyInlineParamToSketchDimension,
+  applyInlineParamToSketchWithStack,
+  type InlineParamApplyResult,
+} from '@barocss/cad-model/app';
+import {
   applyInlineParameterAssignment,
   applyInlineParameterBatch,
   dimFromExpression,
@@ -6,6 +13,7 @@ import {
   nextDimensionSymbol,
   parseInlineParameterInput,
   singleParameterOfDim,
+  splitInlineParamAssignment,
   type DimensionUnitKind,
   type InlineInputParseResult,
   type InlineParameterAssignment,
@@ -14,6 +22,10 @@ import type { Dim, ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import type { StagedDimensionPromotion } from './expressionReferenceBridge';
 
 export {
+  applyInlineParamToFeatureField,
+  applyInlineParamToFeatureWithStack,
+  applyInlineParamToSketchDimension,
+  applyInlineParamToSketchWithStack,
   applyInlineParameterAssignment,
   applyInlineParameterBatch,
   dimFromExpression,
@@ -21,8 +33,10 @@ export {
   nextDimensionSymbol,
   parseInlineParameterInput,
   singleParameterOfDim,
+  splitInlineParamAssignment,
   type DimensionUnitKind,
   type InlineInputParseResult,
+  type InlineParamApplyResult,
   type InlineParameterAssignment,
 };
 

@@ -9,7 +9,7 @@ import { liveDraggedInstance, type LiveInstanceDrag } from '../assembly/liveInst
 import { Button } from '@/components/ui/button';
 
 /** A placed part: its name, position and rotation (applied on Enter or when a box is left), duplicate, hide, remove. */
-export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, onRemove, onGround, shared = 0, pending, onEditPart, onIndependent, onRevision, onAccept, onDismiss, pattern, rigidity, joints, looks, notes, revisionNotes }: {
+export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, onRemove, onGround, shared = 0, pending, onEditPart, onIndependent, onRevision, onAccept, onDismiss, pattern, rigidity, joints, physical, looks, notes, revisionNotes }: {
   inst: PartInstance; bodies: BodyResult[] | undefined; liveDrag?: LiveInstanceDrag | null;
   onChange(next: PartInstance): void; onDuplicate(): void; onRemove(): void;
   /** Fixes it in place (mates never move it) or frees it. */
@@ -25,6 +25,8 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
   rigidity?: ReactNode;
   /** Its own joint values when it is a sub-assembly with joints (roadmap 10 4). */
   joints?: ReactNode;
+  /** COTS Physical Override & Collision Proxy controls (#3877). */
+  physical?: ReactNode;
   /** Its appearance as this occurrence has it (roadmap 10 ①), over its definition's. */
   looks?: ReactNode;
   notes?: ReactNode;
@@ -67,6 +69,7 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
       {pattern}
       {!driven && rigidity}
       {!driven && joints}
+      {!driven && physical}
       {looks}
       {notes}
       {driven ? <div className="kv muted small">Placed by its pattern: move or hide the seed, or edit the pattern (Skip leaves this one out).</div> : <>

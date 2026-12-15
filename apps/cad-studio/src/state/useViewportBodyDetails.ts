@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
-import { threadLines, threadsOf } from '@barocss/cad-model/app/threads';
+import { cosmeticThreadOverlays, threadsOf } from '@barocss/cad-model/app';
 import type { ModelNode, PartInstance, StudioDoc } from '@barocss/cad-model/doc';
-import type { BodyResult } from '@barocss/cad-model/engine';
+import { flattenAssembly, hostOf, type BodyResult } from '@barocss/cad-model/engine';
 import { fastenerSizesOf } from '@barocss/cad-model/engine/fastenerSizeRows';
-import { flattenAssembly } from '@barocss/cad-model/engine/flatten';
-import { hostOf } from '@barocss/cad-model/engine';
 import { nestedBodyIndexes } from '../assembly/nestedSelection';
 import { FADED } from '../viewport/displayPolicy';
 import type { InstanceRenderLook, InstanceRenderLooks } from '../viewport/instanceLook';
@@ -42,10 +40,15 @@ export function useViewportBodyDetails({ doc, nodes, bodies, instances, instance
   const { view, cpu, showHatch, spacing, excludedInstances } = section;
   const threads = useMemo(() => {
     if (rendering || view || previewBodies) return new Float32Array();
-    const own = threadsOf(nodes, fastenerSizesOf(doc)), lines: number[] = [];
-    for (const body of bodies) lines.push(...threadLines(own, body.mesh));
+    const sizes = fastenerSizesOf(doc), lines: number[] = [];
+    for (const body of bodies) {
+      const own = threadsOf(nodes, sizes, body.cosmeticThreads);
+      for (const overlay of cosmeticThreadOverlays(own, body.mesh)) {
+        lines.push(...overlay.lineSegments);
+      }
+    }
     return new Float32Array(lines);
-  }, [bodies, nodes, doc.fastenerSizes, rendering, view, previewBodies]);
+  }, [bodies, nodes, doc, rendering, view, previewBodies]);
 
   const steppedNestedLooks = useMemo(() => {
     const hiddenNested = steps?.hiddenNested, fadedNested = steps?.fadedNested;
@@ -97,9 +100,17 @@ export function useViewportBodyDetails({ doc, nodes, bodies, instances, instance
     return instances.map(instance => {
       const definition = doc.instances?.find(item => item.id === instance.id);
       if (!definition) return instance;
-      const threads = threadsOf(flattenAssembly(definition.doc).nodes, { ...fastenerSizesOf(doc), ...fastenerSizesOf(definition.doc) });
+      const instNodes = flattenAssembly(definition.doc).nodes;
+      const instSizes = { ...fastenerSizesOf(doc), ...fastenerSizesOf(definition.doc) };
       const lines: number[] = [];
-      for (const body of instance.bodies) if (!effectiveLooks.get(instance.id)?.get(body.key)?.hidden) lines.push(...threadLines(threads, body.mesh));
+      for (const body of instance.bodies) {
+        if (!effectiveLooks.get(instance.id)?.get(body.key)?.hidden) {
+          const threads = threadsOf(instNodes, instSizes, body.cosmeticThreads);
+          for (const overlay of cosmeticThreadOverlays(threads, body.mesh)) {
+            lines.push(...overlay.lineSegments);
+          }
+        }
+      }
       return lines.length ? { ...instance, threads: new Float32Array(lines) } : instance;
     });
   }, [instances, doc.instances, rendering, view, previewBodies, cpu, showHatch, spacing, effectiveLooks, excludedInstances]);
