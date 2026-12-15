@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { VisibleBox } from './GizmoMarks';
 
 // Cursor-anchored inline gizmo dimension input:
@@ -13,6 +14,8 @@ interface Props {
   at: [number, number]; width: number; height: number;
   /** Visible canvas box not covered by docked panels; clamps the value box inside it when provided. */
   bounds?: VisibleBox | null;
+  /** Floating command HUD rect in canvas-local px to avoid overlapping (#467). */
+  avoidRect?: VisibleBox | null;
   /** Auto-focus and select the box when opened via click/release on a handle. */
   autoFocus?: boolean;
   /** True while the pointer is actively dragging the 3D gizmo handle. */
@@ -42,6 +45,14 @@ export interface HandleValueBoxPlacement extends HandleValueBoxQuadrant {
  * 32 px quadrant hysteresis, and optional quadrant lock during active gizmo drags so the box
  * never ping-pongs left↔right or above↔below mid-drag.
  */
+function rectsOverlap(
+  a: { left: number; top: number; right: number; bottom: number },
+  b: VisibleBox,
+  gap = 8,
+): boolean {
+  return a.left < b.right + gap && a.right > b.left - gap && a.top < b.bottom + gap && a.bottom > b.top - gap;
+}
+
 export function clampHandleValueBoxPosition(
   at: readonly [number, number],
   width: number,
@@ -49,6 +60,7 @@ export function clampHandleValueBoxPosition(
   bounds?: VisibleBox | null,
   preferred?: HandleValueBoxQuadrant | null,
   lockQuadrant = false,
+  avoidRect?: VisibleBox | null,
 ): HandleValueBoxPlacement {
   const visLeft = Math.max(0, bounds?.left ?? 0);
   const visRight = Math.min(width, bounds?.right ?? width);
@@ -93,8 +105,35 @@ export function clampHandleValueBoxPosition(
     sideY = at[1] + 14 + BOX_H <= bottomLimit ? 'below' : 'above';
   }
 
-  const left = Math.min(maxLeft, Math.max(minLeft, sideX === 'right' ? at[0] + 18 : at[0] - 18 - BOX_W));
-  const top = Math.min(maxTop, Math.max(minTop, sideY === 'below' ? at[1] + 14 : at[1] - 14 - BOX_H));
+  let left = Math.min(maxLeft, Math.max(minLeft, sideX === 'right' ? at[0] + 18 : at[0] - 18 - BOX_W));
+  let top = Math.min(maxTop, Math.max(minTop, sideY === 'below' ? at[1] + 14 : at[1] - 14 - BOX_H));
+
+  // Avoid overlapping an active floating command dialog (.hud) such as Revolve or Hole (#467).
+  if (avoidRect && rectsOverlap({ left, top, right: left + BOX_W, bottom: top + BOX_H }, avoidRect)) {
+    const gap = 12;
+    const candidates: Array<{ left: number; top: number }> = [
+      { left: Math.min(maxLeft, Math.max(minLeft, avoidRect.right + gap)), top },
+      { left, top: Math.min(maxTop, Math.max(minTop, avoidRect.bottom + gap)) },
+      { left, top: Math.min(maxTop, Math.max(minTop, avoidRect.top - BOX_H - gap)) },
+      { left: Math.min(maxLeft, Math.max(minLeft, avoidRect.left - BOX_W - gap)), top },
+      { left: Math.min(maxLeft, Math.max(minLeft, avoidRect.right + gap)), top: minTop },
+    ];
+    let best: { left: number; top: number; dist: number } | null = null;
+    for (const cand of candidates) {
+      if (rectsOverlap({ left: cand.left, top: cand.top, right: cand.left + BOX_W, bottom: cand.top + BOX_H }, avoidRect, 4)) {
+        continue;
+      }
+      const dist = Math.hypot(cand.left + BOX_W / 2 - at[0], cand.top + BOX_H / 2 - at[1]);
+      if (!best || dist < best.dist) best = { ...cand, dist };
+    }
+    if (best) {
+      left = best.left;
+      top = best.top;
+      sideX = left >= at[0] ? 'right' : 'left';
+      sideY = top >= at[1] ? 'below' : 'above';
+    }
+  }
+
   return { left, top, sideX, sideY };
 }
 
@@ -103,7 +142,8 @@ export function isInlineNumericTriggerKey(key: string): boolean {
   return key.length === 1 && ((key >= '0' && key <= '9') || key === '-' || key === '.');
 }
 
-export function HandleValueBox({ label, value, unit, at, width, height, bounds, autoFocus = false, dragging = false, onType }: Props) {
+export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, autoFocus = false, dragging = false, onType }: Props) {
+  const t = useStudioT();
   const [draft, setDraft] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
@@ -129,7 +169,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
   const preferredQuadrant = dragging
     ? (lockedQuadrantRef.current ?? lastQuadrantRef.current)
     : lastQuadrantRef.current;
-  const placement = clampHandleValueBoxPosition(at, width, height, bounds, preferredQuadrant, dragging && lockedQuadrantRef.current !== null);
+  const placement = clampHandleValueBoxPosition(at, width, height, bounds, preferredQuadrant, dragging && lockedQuadrantRef.current !== null, avoidRect);
   const { left, top } = placement;
   lastQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
   if (dragging && lockedQuadrantRef.current === null) {
@@ -174,7 +214,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
         <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground">{unit}</span>
       </label>
       <span className="truncate text-[10px] leading-3 text-muted-foreground">
-        {dragging ? 'Dragging · Type exact value · Enter applies' : 'Type value · Enter applies · Esc cancels'}
+        {dragging ? t('handleBox.hintDragging') : t('handleBox.hintIdle')}
       </span>
     </div>
   );

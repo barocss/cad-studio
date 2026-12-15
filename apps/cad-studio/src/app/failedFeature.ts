@@ -90,6 +90,11 @@ const APPENDED_PREVIEW_KINDS = new Set<ModelNode['kind']>([
   'band-surface',
   'blend-surface',
   'network-surface',
+  'split',
+  'separate',
+  'union',
+  'difference',
+  'intersect',
 ]);
 
 /** Resolve a reported feature in the evaluated input and the command's accepted history. */

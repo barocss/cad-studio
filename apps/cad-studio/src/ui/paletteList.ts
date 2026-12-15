@@ -3,6 +3,8 @@
 // within a rank.
 import { commands as all, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { studioCommandAvailability } from '../app/starterCatalogs';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
+import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 import { paletteOrder } from './paletteRank';
 
 const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'surface-extrude', 'revolve', 'loft', 'sweep-curve', 'pipe']);
@@ -14,7 +16,9 @@ export function paletteList(
   ctx: Ctx,
   commands: readonly Command[] = all,
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean },
+  locale: StudioLocale = loadStudioLocale(),
 ): { c: Command; a: ReturnType<Command['available']> }[] {
+  const tr = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT(locale, key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
   const av = new Map(commands.map(c => {
     const base = studioCommandAvailability(c, ctx);
     if (c.id === 'explode-text' && autoFinishSketch) {
@@ -28,5 +32,15 @@ export function paletteList(
     }
     return [c, base] as const;
   }));
-  return paletteOrder(commands.map(c => ({ c, ok: av.get(c)!.ok })), q).map(({ c }) => ({ c, a: av.get(c)! }));
+  return paletteOrder(
+    commands.map(c => {
+      const tipLabel = localizedCommandTooltipLabel(c, tr);
+      const shortLabel = localizedRibbonLabel(c, tr);
+      const extraLabels: string[] = [];
+      if (tipLabel && tipLabel !== c.label) extraLabels.push(tipLabel);
+      if (shortLabel && shortLabel !== c.label && shortLabel !== tipLabel) extraLabels.push(shortLabel);
+      return { c, ok: av.get(c)!.ok, ...(extraLabels.length > 0 ? { extraLabels } : {}) };
+    }),
+    q,
+  ).map(({ c }) => ({ c, a: av.get(c)! }));
 }

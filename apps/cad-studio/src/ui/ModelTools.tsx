@@ -582,40 +582,40 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
             <ToolIconButton
               state={assembleActions.stepsActive ? 'on' : 'idle'}
               className="model-command justify-start"
-              aria-label="Assembly steps"
+              aria-label={t('assemble.toolbar.steps')}
               data-tip={t('ribbon.stepsTip')}
               data-tip-desc={t('ribbon.stepsDesc')}
               onClick={assembleActions.openSteps}
             >
-              <Icon name="list" small /><span>Steps</span>
+              <Icon name="list" small /><span>{t('assemble.toolbar.steps')}</span>
             </ToolIconButton>
             <ToolIconButton
               state={assembleActions.clearanceActive ? 'on' : 'idle'}
               className="model-command justify-start"
-              aria-label="Clearance preview"
+              aria-label={t('assemble.toolbar.clearance')}
               data-tip={t('ribbon.clearanceTip')}
               data-tip-desc={t('ribbon.clearanceDesc')}
               onClick={assembleActions.toggleClearance}
             >
-              <Icon name="straighten" small /><span>Clearance</span>
+              <Icon name="straighten" small /><span>{t('assemble.toolbar.clearance')}</span>
             </ToolIconButton>
           </>
         )}
         <ToolIconButton
           state={panels.bomOpen ? 'on' : 'idle'}
           className="model-command justify-start"
-          aria-label="Bill of materials"
+          aria-label={t('assemble.toolbar.bom')}
           data-tip={t('ribbon.bomTip')}
           data-tip-desc={t('ribbon.bomFullDesc')}
           onClick={() => panels.setBomOpen(v => !v)}
         >
-          <Icon name="cad-bom" small /><span>BOM</span>
+          <Icon name="cad-bom" small /><span>{t('assemble.toolbar.bom')}</span>
         </ToolIconButton>
         {domainPacks && (
           <ToolIconButton
             state={jointsActive && !panels.bomOpen ? 'on' : 'idle'}
             className="model-command justify-start"
-            aria-label="Joints and kinematics"
+            aria-label={t('assemble.toolbar.joints')}
             data-tip={t('ribbon.jointsTip')}
             data-tip-desc={t('ribbon.jointsDesc')}
             onClick={() => {
@@ -627,7 +627,7 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
               }
             }}
           >
-            <Icon name="settings" small /><span>Joints</span>
+            <Icon name="settings" small /><span>{t('assemble.toolbar.joints')}</span>
           </ToolIconButton>
         )}
       </WorkspaceCommandScrollStrip>

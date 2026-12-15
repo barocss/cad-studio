@@ -18,7 +18,7 @@ import { smoothScrewAngleField } from '@barocss/cad-model/app/smoothLoftTurn';
 import { holeResultPieces } from '../app/holeResultPieces';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
-import { dropStaleMade, prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { dropStaleMade, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
 import type { NodeEditor } from '../ui/NodeEditor';
@@ -46,6 +46,62 @@ interface Options {
     applyRoundedInsetEdit(nodes?: StudioDoc['nodes'], sourceWidth?: number): boolean | void;
     stageFeatureCandidate(candidate: NonNullable<ReturnType<typeof preparePatternNodeCandidate>>): void };
 }
+/**
+ * Preserve `made: { command: 'box', values }` metadata when a Box primitive's rectangular sketch or
+ * extrude height is re-edited so its Inspector / History label stays `Box W×D×H` instead of degrading
+ * into `Extrude H` (#469).
+ */
+export function preserveBoxMade(
+  beforeNodes: readonly ModelNode[],
+  afterNodes: readonly ModelNode[],
+): ModelNode[] {
+  let changed = false;
+  const out = afterNodes.map((node, index) => {
+    const prev = beforeNodes[index];
+    if (
+      prev?.kind !== 'extrude'
+      || prev.made?.command !== 'box'
+      || node.kind !== 'extrude'
+      || node.made?.command === 'box'
+    ) {
+      return node;
+    }
+    const sk = afterNodes[node.sketch];
+    if (!sk || sk.kind !== 'sketch' || sk.profile !== 'rectangle') return node;
+    const prevVals = prev.made.values ?? {};
+    const round6 = (v: number) => Math.round(v * 1e6) / 1e6;
+    const w = typeof sk.min[0] === 'number' && typeof sk.max[0] === 'number'
+      ? round6(Math.abs(sk.max[0] - sk.min[0]))
+      : prevVals.w;
+    const d = typeof sk.min[1] === 'number' && typeof sk.max[1] === 'number'
+      ? round6(Math.abs(sk.max[1] - sk.min[1]))
+      : prevVals.d;
+    const h = typeof node.height === 'number' ? round6(node.height) : prevVals.h;
+    const x = typeof sk.min[0] === 'number' && typeof sk.max[0] === 'number'
+      ? round6(Math.min(sk.min[0], sk.max[0]))
+      : prevVals.x;
+    const y = typeof sk.min[1] === 'number' && typeof sk.max[1] === 'number'
+      ? round6(Math.min(sk.min[1], sk.max[1]))
+      : prevVals.y;
+    changed = true;
+    return {
+      ...node,
+      made: {
+        command: 'box',
+        values: {
+          ...prevVals,
+          ...(w !== undefined ? { w } : {}),
+          ...(d !== undefined ? { d } : {}),
+          ...(h !== undefined ? { h } : {}),
+          ...(x !== undefined ? { x } : {}),
+          ...(y !== undefined ? { y } : {}),
+        },
+      },
+    };
+  });
+  return changed ? out : [...afterNodes];
+}
+
 /** History edit admission; central commit remains in App and is called only for an owned accepted result. */
 export function createHistoryFeatureApply({ model, owner, worker, changes }: Options): Apply {
   const { doc, evaluated, editNode, fresh, busy } = model;
@@ -176,9 +232,12 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
     if (cutProblem) return Promise.resolve(cutProblem);
     const hint = holePatternEditProblem(doc.nodes[editNode], patternEdit.nodes[editNode], doc.parameters);
     if (hint) return Promise.resolve({ title: 'The Hole pattern is invalid', hint, detail: '' });
-    const editedNodes = preserveOpenPathSweepMade(
+    const editedNodes = preserveBoxMade(
       workingDoc.nodes,
-      dropStaleMade(workingDoc.nodes, patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes),
+      preserveOpenPathSweepMade(
+        workingDoc.nodes,
+        dropStaleMade(workingDoc.nodes, patternEdit.nodes === nodes ? workingNodes : patternEdit.nodes),
+      ),
     );
     const previousSplit = workingDoc.nodes[editNode], nextSplit = editedNodes[editNode];
     const splitOutputChanged = previousSplit?.kind === 'split' && nextSplit?.kind === 'split'

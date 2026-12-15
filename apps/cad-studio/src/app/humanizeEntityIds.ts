@@ -2,6 +2,7 @@ import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 
 const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
 const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
+const BARE_NODE_ID_RE = /\b(n\d+)\b(?=\s*(?:·|$|[,;:)\]]))/g;
 const COMPOSITE_SUFFIX_RE = /^(band[AB]|crown|patch|facet)/i;
 
 const NODE_KIND_TITLES: Readonly<Record<string, string>> = Object.freeze({
@@ -156,5 +157,6 @@ export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
       return NODE_KIND_TITLES[lower] ?? `${lower[0].toUpperCase()}${lower.slice(1)}`;
     });
   }
+  out = out.replace(BARE_NODE_ID_RE, (_m, nodeId: string) => resolveFeatureName(doc, nodeId) ?? 'Feature');
   return out;
 }

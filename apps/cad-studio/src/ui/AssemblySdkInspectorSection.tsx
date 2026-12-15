@@ -20,6 +20,7 @@ import {
   SDK_ASSEMBLY_BOM_MODES,
 } from '../assembly/sdkAssemblyBridge';
 import { downloadBytes } from './files';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD } from './panelStyles';
 
 export interface AssemblySdkInspectorSectionProps {
@@ -37,6 +38,7 @@ export function AssemblySdkInspectorSection({
   onSelectBodies,
   onSelectInstance,
 }: AssemblySdkInspectorSectionProps) {
+  const t = useStudioT();
   const [bomMode, setBomMode] = useState<AssemblyBomMode>('per-parent');
   const [explodePct, setExplodePct] = useState<number>(0);
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
@@ -101,7 +103,7 @@ export function AssemblySdkInspectorSection({
       aria-label="Assembly Solver, Interference & BOM"
     >
       <div className="card-title flex items-center justify-between gap-1">
-        <span>ASSEMBLY SOLVER &amp; BOM</span>
+        <span>{t('assemble.panel.title')}</span>
         <Badge
           variant={interference.hasCollision ? 'destructive' : 'secondary'}
           data-sdk-interference-badge="true"
@@ -110,29 +112,29 @@ export function AssemblySdkInspectorSection({
           className="font-mono text-[9.5px]"
         >
           {interference.hasCollision
-            ? `${interference.collisionPairCount} collision${interference.collisionPairCount === 1 ? '' : 's'}`
+            ? t('assemble.panel.collisions', { count: interference.collisionPairCount })
             : interference.intentionalPairCount > 0
-              ? `${interference.intentionalPairCount} press-fit ✓`
-              : '0 collisions'}
+              ? t('assemble.panel.pressFit', { count: interference.intentionalPairCount })
+              : t('assemble.panel.zeroCollisions')}
         </Badge>
       </div>
 
       {/* Solver & Clearance Telemetry */}
       <div className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-muted/20 p-1.5 text-center font-mono text-[10px]">
         <div>
-          <div className="text-[9px] uppercase text-muted-foreground">Parts</div>
+          <div className="text-[9px] uppercase text-muted-foreground">{t('assemble.panel.parts')}</div>
           <div className="font-semibold text-foreground" data-sdk-assembly-parts={bom.totalPartCount}>
-            {bom.totalPartCount} ({bom.uniquePartCount} uniq)
+            {bom.totalPartCount} ({bom.uniquePartCount})
           </div>
         </div>
         <div>
-          <div className="text-[9px] uppercase text-muted-foreground">Min Clear</div>
+          <div className="text-[9px] uppercase text-muted-foreground">{t('assemble.panel.minClear')}</div>
           <div className="font-semibold text-foreground" data-sdk-min-clearance="true">
             {Number.isFinite(clearance.minClearanceMm) ? `${clearance.minClearanceMm.toFixed(2)} mm` : '—'}
           </div>
         </div>
         <div>
-          <div className="text-[9px] uppercase text-muted-foreground">Total Mass</div>
+          <div className="text-[9px] uppercase text-muted-foreground">{t('assemble.panel.totalMass')}</div>
           <div className="font-semibold text-foreground">
             {(bom.totalMassKg * 1000).toFixed(1)} g
           </div>
@@ -141,9 +143,9 @@ export function AssemblySdkInspectorSection({
 
       {/* #29179 Press-fit inference toggle */}
       <label className="mt-1.5 flex items-center justify-between gap-2 text-[10.5px] text-muted-foreground">
-        <span>Auto-classify thin press-fits (≤ 0.05 mm)</span>
+        <span>{t('assemble.panel.autoPressFit')}</span>
         <Checkbox
-          aria-label="Auto-classify thin press-fit overlaps"
+          aria-label={t('assemble.panel.autoPressFit')}
           data-sdk-infer-pressfit="true"
           checked={inferPressFit}
           onCheckedChange={checked => setInferPressFit(checked)}
@@ -154,7 +156,7 @@ export function AssemblySdkInspectorSection({
       {activePairs.length > 0 && (
         <div className="mt-1.5 flex flex-col gap-1" data-sdk-clash-list="true">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-            <span>Pair Classification</span>
+            <span>{t('assemble.panel.pairClass')}</span>
             <span className="font-mono">
               {interference.totalCollisionVolumeMm3.toFixed(1)} mm³ clash
             </span>
@@ -194,10 +196,10 @@ export function AssemblySdkInspectorSection({
       {/* #30863 BOM Rollup Mode */}
       <div className="mt-2 flex flex-col gap-1">
         <label className={FIELD}>
-          <span>BOM Mode</span>
+          <span>{t('assemble.panel.bomMode')}</span>
           <NativeSelect
             className={CONTROL}
-            aria-label="Assembly BOM rollup mode"
+            aria-label={t('assemble.panel.bomMode')}
             data-sdk-bom-mode
             value={bomMode}
             onChange={e => setBomMode(e.target.value as AssemblyBomMode)}
@@ -212,9 +214,9 @@ export function AssemblySdkInspectorSection({
           <TableHeader>
             <TableRow>
               <TableHead className="w-7">#</TableHead>
-              <TableHead>Part</TableHead>
-              <TableHead className="w-10 text-right">Qty</TableHead>
-              <TableHead className="w-14 text-right">Mass</TableHead>
+              <TableHead>{t('assemble.panel.colPart')}</TableHead>
+              <TableHead className="w-10 text-right">{t('assemble.panel.colQty')}</TableHead>
+              <TableHead className="w-14 text-right">{t('assemble.panel.colMass')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -247,7 +249,7 @@ export function AssemblySdkInspectorSection({
       {/* Explode Transform Telemetry + STEP AP242 Export */}
       <div className="mt-2 flex flex-col gap-1 border-t border-border/60 pt-1.5">
         <div className="flex items-center justify-between gap-2 text-[10.5px]">
-          <span className="text-muted-foreground">Explode Factor</span>
+          <span className="text-muted-foreground">{t('assemble.panel.explodeFactor')}</span>
           <span className="font-mono text-foreground" data-sdk-explode-readout="true">
             {explodePct}%{explodePct > 0 ? ` (max ${maxDispMm.toFixed(1)} mm)` : ''}
           </span>
@@ -273,7 +275,7 @@ export function AssemblySdkInspectorSection({
             data-sdk-export-ap242
             onClick={handleExportStep}
           >
-            Export STEP AP242
+            {t('assemble.panel.exportStepAp242')}
           </Button>
         </div>
       </div>
