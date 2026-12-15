@@ -675,6 +675,9 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
 .measure-item + .measure-item { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
 
 .topbar { position: absolute; top: 0; left: var(--chat-col-w, 0px); right: 0; height: 38px; overflow-x: clip; display: flex; align-items: center; gap: 10px; padding: 0 12px; background: var(--panel-solid); border-bottom: 1px solid var(--line-soft); z-index: 8; }
+.topbar:has(.export-menu),
+.topbar:has(.tools-more),
+.topbar:has(.templates) { z-index: 40; }
 .topbar.is-sketching { gap: 6px; padding: 0 8px; }
 .topbar.is-sketching .doc-tab { min-width: 72px; padding: 0 5px 0 7px; }
 .topbar.is-sketching .doc-tab input { width: 9ch; }

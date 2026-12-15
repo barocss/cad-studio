@@ -14,7 +14,7 @@ import { ViewportStatusBar } from '../../ui/ViewportStatusBar';
 import { ContextMenu } from '../../ui/ContextMenu';
 import { switchTool } from '../sketchControls';
 import { FeatureHistoryBar } from '../../ui/FeatureHistoryBar';
-import { FloatingProposalBar } from '../../ui/FloatingProposalBar';
+const FloatingProposalBar = lazy(() => import('../../ui/FloatingProposalBar').then(m => ({ default: m.FloatingProposalBar })));
 import { InPlaceEditStatus } from '../../ui/InPlaceEditStatus';
 import { summarizeEditDiffOverlay } from '../editChangeDiffHelpers';
 import { Icon, Kbd } from '../../ui/atoms';
@@ -1184,16 +1184,18 @@ export function StudioStageOverlays({
       )}
 
       {!rendering && !drawing && !sketch && (
-        <FloatingProposalBar
-          controller={proposals}
-          doc={doc}
-          bodies={bodies}
-          fresh={fresh}
-          massReady={massReady}
-          placedPreviewEnabled={placedPreviewEnabled}
-          reviewRecovery={proposalReviewRecovery}
-          shortcutsDisabled={help || palette || spatialPinPrompt.open || !!active || !!sketch || rendering || drawing}
-        />
+        <Suspense fallback={null}>
+          <FloatingProposalBar
+            controller={proposals}
+            doc={doc}
+            bodies={bodies}
+            fresh={fresh}
+            massReady={massReady}
+            placedPreviewEnabled={placedPreviewEnabled}
+            reviewRecovery={proposalReviewRecovery}
+            shortcutsDisabled={help || palette || spatialPinPrompt.open || !!active || !!sketch || rendering || drawing}
+          />
+        </Suspense>
       )}
       {(() => {
         const bannerSpecs = smartDirectSpecs.length > 0

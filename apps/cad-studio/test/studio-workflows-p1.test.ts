@@ -42,7 +42,8 @@ import {
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
-import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
+import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, MESH_REPAIR_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
+import { camPackage } from '@barocss/cad-model/machining/camPackage';
 import { runCageOpWithInitialOffset } from '../src/subd/useCageEditor';
 import { startSession } from '@barocss/cad-model/subd/cageEdit';
 import { describeHistoryAction, formatOsShortcut } from '../src/state/studioHistoryControls';
@@ -1670,4 +1671,71 @@ test('Solo Wave 14 (#540, #541, #542, #543): SubD extrude initial offset & To-Su
   assert.equal(studioT('ko', 'export.item.step'), 'STEP 내보내기');
   assert.equal(studioT('ko', 'tabs.default.variablesBom'), '변수·BOM');
   assert.equal(studioT('ko', 'drawing.aiBar.autoDim'), '자동 치수');
+});
+
+test('Solo Wave 15 (#545, #546, #547): Manufacture viewport preservation & CAM stock/CPU preview, Solid-to-Mesh & KO prereqs, FEA KPI no-clip & Export menu z-index', () => {
+  // #545 [P1]: Print viewport keeps source bodies visible while printDisplay is pending; CPU renderer implements print & CAM overlays; CAM stock setup produces real CNC moves
+  const printVpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/usePrintViewport.ts'), 'utf8');
+  assert.ok(!printVpSrc.includes('bodies: NO_BODIES'), '#545: usePrintViewport must not clear bodies to NO_BODIES while printDisplay is pending');
+  const cpuSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpuRenderer.ts'), 'utf8');
+  assert.match(cpuSrc, /PrintOverlayGeometry/, '#545: CpuRenderer must support PrintOverlayGeometry');
+  assert.match(cpuSrc, /CamOverlayGeometry/, '#545: CpuRenderer must support CamOverlayGeometry');
+  const camPanelSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/CamPanel.tsx'), 'utf8');
+  assert.match(camPanelSrc, /data-cam-auto-stock="true"/, '#545: CamPanel must expose 1-click Auto-Set Stock button');
+  assert.match(camPanelSrc, /data-cam-set-tool="true"/, '#545: CamPanel must expose accessible Set CNC tool checkbox');
+
+  const bracket = starterDoc();
+  const evBracket = evaluateDoc(bracket, 0);
+  assert.equal(evBracket.ok, true);
+  if (evBracket.ok && evBracket.bodies[0]) {
+    const bb = evBracket.bodies[0].mesh.bounds;
+    const stockSize: [number, number, number] = [
+      Math.ceil(bb.max[0] - bb.min[0] + 10),
+      Math.ceil(bb.max[1] - bb.min[1] + 10),
+      Math.ceil(bb.max[2] - bb.min[2] + 6),
+    ];
+    const camPkg = camPackage({
+      ...bracket,
+      machining: { version: 1, allowance: 2, stock: [{ id: 'studio-auto-block', kind: 'block', size: stockSize, source: 'Studio Auto Stock' }] },
+    }, evBracket.bodies, {});
+    assert.ok(!('refused' in camPkg.stock), '#545: auto stock block must satisfy chooseStock');
+    assert.ok((camPkg.setups[0]?.moves.length ?? 0) > 10, '#545: auto stock block must generate real CNC moves on Bracket-01');
+
+    // #546 [P2]: Convert Solid to Mesh creates real faceted mesh body accepted by decimate & convert-mesh-to-cad; KO prereq has zero EN mixing
+    assert.ok(DOMAIN_RIBBON_GROUPS.mesh[0]?.ids.includes('solid-to-mesh'), '#546: Mesh ribbon must expose solid-to-mesh');
+    assert.ok(DOMAIN_RIBBON_GROUPS.mesh[0]?.ids.includes('mesh-repair'), '#546: Mesh ribbon must expose mesh-repair');
+    assert.ok(PALETTE_EXTRA.some(c => c.id === SOLID_TO_MESH_COMMAND.id && c.keywords?.includes('메시')), '#546: palette must include solid-to-mesh with KO keyword');
+    assert.ok(PALETTE_EXTRA.some(c => c.id === MESH_REPAIR_COMMAND.id && c.keywords?.includes('복구')), '#546: palette must include mesh-repair with KO keyword');
+
+    const meshDoc = withNode(bracket, {
+      kind: 'mesh',
+      name: 'Bracket-01 Mesh',
+      unit: 'mm',
+      positions: Array.from(evBracket.bodies[0].mesh.positions),
+      indices: Array.from(evBracket.bodies[0].mesh.indices),
+      representation: 'facets',
+    });
+    const evMesh = evaluateDoc(meshDoc, 1);
+    assert.equal(evMesh.ok, true);
+    if (evMesh.ok) {
+      const meshIdx = evMesh.bodies.findIndex(b => b.family === 'faceted');
+      assert.ok(meshIdx >= 0, '#546: solid-to-mesh must produce a faceted mesh body');
+      const decCmd = commands.find(c => c.id === 'decimate')!;
+      const toBrepCmd = commands.find(c => c.id === 'convert-mesh-to-cad')!;
+      const meshCtx = { doc: meshDoc, bodies: evMesh.bodies, curves: [], selection: { bodies: [meshIdx], faces: [], edges: [] } } as never;
+      assert.equal(decCmd.available(meshCtx).ok, true, '#546: decimate must be available on converted mesh body');
+      assert.equal(toBrepCmd.available(meshCtx).ok, true, '#546: convert-mesh-to-cad must be available on converted mesh body');
+    }
+    const koPrereq = classifyCommandPrereq('Select one mesh body (an imported STL, OBJ or scan).', 'ko');
+    assert.ok(!/Select one mesh body/i.test(koPrereq.reason), '#546: KO mesh prerequisite must be fully localized without English mixing');
+  }
+
+  // #547 [P2]: FEA KPI value never truncates; topbar elevates above toast-stack when export menu is open; STL/3MF toasts & templates localized in KO
+  const kpiSrc = readFileSync(resolve(import.meta.dirname, '../../../packages/barocss-studio-ui/src/kpi.tsx'), 'utf8');
+  assert.ok(!kpiSrc.includes('truncate font-mono text-[12px] font-bold'), '#547: KPI numeric value must not truncate digits (e.g. 73.15x -> 73...)');
+  const cssSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(cssSrc, /\.topbar:has\(\.export-menu\)[\s\S]*z-index:\s*40/, '#547: topbar must elevate above toast-stack when export-menu is open');
+  assert.ok(studioT('ko', 'toast.stlExportWritten', { count: '1', size: '13.4 KB' }).includes('내보내기 완료'));
+  assert.ok(studioT('ko', 'toast.threeMfExportWritten', { count: '1', triangles: '144', size: '77.2 KB' }).includes('내보내기 완료'));
+  assert.equal(studioT('ko', 'templates.title'), '템플릿');
 });

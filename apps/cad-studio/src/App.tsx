@@ -39,7 +39,7 @@ import { indexedDbBlobStore } from './ui/blobStore';
 import { parseDevPluginQueryParam, parseInstallPluginQueryParam } from './plugins/studioPluginHost';
 const Hud = lazy(() => import('./ui/Hud').then(m => ({ default: m.Hud })));
 import { ModelTools } from './ui/ModelTools';
-import { NamedSectionViews } from './ui/NamedSectionViews';
+const NamedSectionViews = lazy(() => import('./ui/NamedSectionViews').then(m => ({ default: m.NamedSectionViews })));
 import { StudioNoticeStack } from './ui/StudioNoticeStack';
 import { StudioTopBar } from './ui/StudioTopBar';
 import { sketchProfileSummary } from './ui/sketchSettledStatus';
@@ -1790,7 +1790,9 @@ function StudioShell() {
                 annotations={{ enabled: pmiEnabled, onEnabledChange: setPmiEnabled, reason: pmiReason, error: pmiSheet.error, busy: pmiSheet.busy, items: pmiItems, sheetOnly: pmiSheet.annotations?.left.length, selected: pmiSelected }}
               />
             )}
-            <NamedSectionViews sectionViews={c.sectionViews} />
+            <Suspense fallback={null}>
+              <NamedSectionViews sectionViews={c.sectionViews} />
+            </Suspense>
             {c.measurementReadouts.pinnedPanel}
           </>
         ) : (
