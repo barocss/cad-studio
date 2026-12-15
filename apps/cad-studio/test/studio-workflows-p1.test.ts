@@ -40,6 +40,8 @@ import {
   resolveMirrorLineForCanvasClick,
 } from '../src/sketch/sketch2dTransform';
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
+import { localizeProjectionError, projectBodyFaceFootprintToXy } from '../src/app/launchDerivedSketch';
+import { localizeCornerFilletError } from '../src/sketch/sketchCornerFillet';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
 import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, MESH_REPAIR_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
@@ -1820,4 +1822,63 @@ test('Solo Wave 16 (#549, #550, #551, #552): Knurl palette & Undo unblocking, Ho
   assert.equal(studioT('ko', 'diagnostic.parameter.badge'), '범위 초과');
   assert.equal(studioT('ko', 'diagnostic.validation.gtZeroMm'), '0 mm보다 큰 값을 입력하세요.');
   assert.equal(studioT('ko', 'diagnostic.validation.lengthLimit', { limit: '10000' }), '길이는 ±10000 mm 이내로 입력해야 합니다.');
+});
+
+test('Wave 17 regressions (#553 Quickstart yields to selection & chip stacking, #554 Bracket-01 XY footprint fallback + KO error, #555 Fillet ref/deps + KO error)', () => {
+  // #553 [P1]: Selecting a face/body/edge hides QuickstartOverlay so it never intercepts ContextualActionChips (`이 면에 스케치 S`), and chips stop pointerDown + stack at z-index >= 13
+  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.ok(
+    sessionSrc.includes('const hasViewportSelection =') && sessionSrc.includes('&& !hasViewportSelection'),
+    '#553: showQuickstart must yield whenever a face/edge/body/vertex/sketch is selected in the viewport',
+  );
+  const chipsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ContextualActionChips.tsx'), 'utf8');
+  assert.ok(
+    chipsSrc.includes('onPointerDown={event => event.stopPropagation()}'),
+    '#553: ContextualActionChips container must stop pointerDown propagation',
+  );
+  const iaCss = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
+  assert.match(
+    iaCss,
+    /\.context-chips\s*\{[\s\S]*?z-index:\s*13;/,
+    '#553: .context-chips must stack above .quickstart-layer (z-index: 12)',
+  );
+
+  // #554 [P1]: Bracket-01 (64x32 + Hole Ø8) analytic horizontal-face XY footprint projection succeeds with outer polygon + circular hole, and refusal strings strip [VALUE] & localize in KO
+  const bracketDoc = starterDoc();
+  const bracketEv = evaluateDoc(bracketDoc, 0);
+  assert.equal(bracketEv.ok, true);
+  if (bracketEv.ok) {
+    const projected = projectBodyFaceFootprintToXy(bracketEv.bodies[0]);
+    assert.ok(projected, '#554: Bracket-01 must project cleanly onto XY via horizontal planar face fallback');
+    assert.equal(projected.shape.kind, 'polygon', '#554: outer footprint must be exact polygon');
+    const holeCircle = projected.done.find(s => s.kind === 'circle');
+    assert.ok(holeCircle && holeCircle.kind === 'circle', '#554: Bracket-01 Ø8 hole must be preserved as exact analytic circle');
+    assert.ok(Math.abs(holeCircle.r - 4) < 1e-6, `#554: expected hole radius 4 mm, got ${holeCircle.r}`);
+    assert.ok(Math.abs(holeCircle.c[0] - 32) < 1e-6 && Math.abs(holeCircle.c[1] - 16) < 1e-6, '#554: hole center must map to (32, 16) on XY');
+  }
+  const koErr = localizeProjectionError('[VALUE] Project to sketch: the solid needs straight axis-aligned native edges.', 'ko');
+  assert.ok(!koErr.includes('[VALUE]') && !koErr.includes('Project to sketch'), `#554: raw [VALUE]/English must not leak in KO: ${koErr}`);
+  assert.ok(koErr.includes('XY 스케치 평면'), `#554: KO projection error must be localized: ${koErr}`);
+
+  // #555 [P2]: 2D Sketch Fillet reads latest filletRadiusRef (zero stale R4 closure after R4->R2), pill stops pointerDown, and oversize fillet refusal localizes to KO
+  const overlaySrc = readFileSync(resolve(import.meta.dirname, '../src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
+  assert.ok(
+    overlaySrc.includes('const filletRadiusRef = useRef<number>(filletRadiusMm);')
+    && overlaySrc.includes('const activeFilletRadius = filletRadiusRef.current;'),
+    '#555: handleSvgPointerDown must read live filletRadiusRef.current',
+  );
+  assert.ok(
+    overlaySrc.includes('filletFirstSegment,\n      filletRadiusMm,'),
+    '#555: handleSvgPointerDown dependency array must include filletRadiusMm and filletFirstSegment',
+  );
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(
+    dockSrc,
+    /data-sketch-fillet-pill="true"\s+onPointerDown=\{e => e\.stopPropagation\(\)\}/,
+    '#555: fillet radius pill must stop pointerDown propagation to canvas',
+  );
+  const koFilletErr = localizeCornerFilletError('R4 does not fit there: the edges are too short (at most R3.9).', 'ko');
+  assert.equal(koFilletErr, 'R4 반지름이 이 모서리에 맞지 않습니다 (최대 R3.9 mm).', '#555: oversize corner fillet refusal must be localized to KO');
+  const enFilletErr = localizeCornerFilletError('R4 does not fit there: the edges are too short (at most R3.9).', 'en');
+  assert.equal(enFilletErr, 'R4 does not fit this corner (maximum R3.9 mm).');
 });

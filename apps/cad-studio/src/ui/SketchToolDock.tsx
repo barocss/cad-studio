@@ -567,6 +567,7 @@ export function SketchToolDock({
           role="toolbar"
           aria-label={t('sketch.modify.fillet')}
           data-sketch-fillet-pill="true"
+          onPointerDown={e => e.stopPropagation()}
         >
           <span className="text-[12px] font-medium text-muted-foreground">{t('sketch.constraints.radius')}</span>
           {(() => {

@@ -217,6 +217,7 @@ export function ContextualActionChips({
       aria-label={t('pill.aria')}
       data-contextual-chips
       data-selection-pill-entity={entityState ?? undefined}
+      onPointerDown={event => event.stopPropagation()}
     >
       {entityState && (
         <span className="context-pill-entity" data-selection-pill-badge={entityState}>

@@ -4869,7 +4869,17 @@ export function useStudioSessionController() {
     selectQuickFitPreset(chosen, parsed.paramOverrides);
   }, [embedConfig.embed, selectQuickFitPreset, setQuickFitMode]);
 
+  const hasViewportSelection =
+    selection.bodies.length > 0
+    || selection.faces.length > 0
+    || selection.edges.length > 0
+    || (selection.vertices?.length ?? 0) > 0
+    || (selection.sketches?.length ?? 0) > 0
+    || instanceSel.length > 0
+    || directSel.length > 0
+    || skeletonSel.length > 0;
   const showQuickstart = !quickFitMode && !quickstartDismissed && workspace === 'Design' && isInitialStarterWorkspace(doc)
+    && !hasViewportSelection
     && !sketch && !skel.session && !cageEd.session && !drawing && !rendering && !active && !palette && !help && !chat && !project.opening();
   const handleQuickstartPrompt = (prompt: string) => {
     setQuickstartDismissed(true);
