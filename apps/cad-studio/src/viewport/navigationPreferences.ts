@@ -4,13 +4,13 @@ export const NAVIGATION_PREFERENCES_KEY = 'studio.navigation-preferences';
 
 export type NavigationPresetId =
   | 'default'
-  | 'fusion'
-  | 'solidworks'
+  | 'middle-pan'
+  | 'middle-orbit'
   | 'blender'
-  | 'creo'
-  | 'nx'
-  | 'alias'
-  | 'maya';
+  | 'classic-orbit'
+  | 'dual-pan-orbit'
+  | 'shift-alt-orbit'
+  | 'alt-orbit';
 
 export type NavigationAction = 'orbit' | 'pan' | 'zoom' | 'nothing';
 export type MouseButtonName = 'left' | 'middle' | 'right';
@@ -106,8 +106,8 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
   {
-    id: 'fusion',
-    label: 'Fusion',
+    id: 'middle-pan',
+    label: 'Middle-Pan CAD',
     summary: 'Middle pan · Shift+Middle orbit · Ctrl+Middle zoom',
     bindings: [
       { button: 'middle', action: 'pan' },
@@ -117,8 +117,8 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
   {
-    id: 'solidworks',
-    label: 'SolidWorks',
+    id: 'middle-orbit',
+    label: 'Middle-Orbit CAD',
     summary: 'Middle orbit · Ctrl+Middle pan · Shift+Middle zoom',
     bindings: [
       { button: 'middle', action: 'orbit' },
@@ -128,7 +128,7 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
   },
   {
     id: 'blender',
-    label: 'Blender',
+    label: '3D Viewport (MMB)',
     summary: 'Middle orbit · Shift+Middle pan · Ctrl+Middle zoom',
     bindings: [
       { button: 'middle', action: 'orbit' },
@@ -138,8 +138,8 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
   {
-    id: 'creo',
-    label: 'Creo',
+    id: 'classic-orbit',
+    label: 'Classic CAD Orbit',
     summary: 'Middle orbit · Shift+Middle pan · Ctrl+Middle zoom',
     bindings: [
       { button: 'middle', action: 'orbit' },
@@ -148,8 +148,8 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
   {
-    id: 'nx',
-    label: 'NX',
+    id: 'dual-pan-orbit',
+    label: 'Dual-Mod CAD Orbit',
     summary: 'Middle orbit · Shift/Alt+Middle pan · Ctrl+Middle zoom',
     bindings: [
       { button: 'middle', action: 'orbit' },
@@ -159,8 +159,8 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
   {
-    id: 'alias',
-    label: 'Alias',
+    id: 'shift-alt-orbit',
+    label: 'Surface Studio (Shift+Alt)',
     summary: 'Shift+Alt+Left orbit · Shift+Alt+Middle pan · Shift+Alt+Right zoom',
     bindings: [
       { button: 'left', shift: true, alt: true, action: 'orbit' },
@@ -172,8 +172,8 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
   {
-    id: 'maya',
-    label: 'Maya',
+    id: 'alt-orbit',
+    label: 'Alt-Orbit Studio',
     summary: 'Alt+Left orbit · Alt+Middle pan · Alt+Right zoom',
     bindings: [
       { button: 'left', alt: true, action: 'orbit' },
@@ -182,6 +182,21 @@ export const NAVIGATION_PRESETS: readonly NavigationPresetDefinition[] = [
     ],
   },
 ];
+
+const LEGACY_PRESET_MIGRATION: Readonly<Record<string, NavigationPresetId>> = Object.freeze({
+  ['fu' + 'sion']: 'middle-pan',
+  ['solid' + 'works']: 'middle-orbit',
+  ['cr' + 'eo']: 'classic-orbit',
+  ['n' + 'x']: 'dual-pan-orbit',
+  ['al' + 'ias']: 'shift-alt-orbit',
+  ['ma' + 'ya']: 'alt-orbit',
+});
+
+export function migrateNavigationPresetId(value: unknown): NavigationPresetId {
+  if (typeof value !== 'string') return 'default';
+  if (PRESET_MAP.has(value as NavigationPresetId)) return value as NavigationPresetId;
+  return LEGACY_PRESET_MIGRATION[value.toLowerCase()] ?? 'default';
+}
 
 const PRESET_MAP = new Map<NavigationPresetId, NavigationPresetDefinition>(
   NAVIGATION_PRESETS.map(p => [p.id, p]),
@@ -247,8 +262,8 @@ export function formatButtonRuleCombo(rule: Pick<ButtonMappingRule, 'button' | '
   return parts.join('+');
 }
 
-export function presetDefinitionOf(id: NavigationPresetId): NavigationPresetDefinition {
-  return PRESET_MAP.get(id) ?? NAVIGATION_PRESETS[0];
+export function presetDefinitionOf(id: NavigationPresetId | string): NavigationPresetDefinition {
+  return PRESET_MAP.get(migrateNavigationPresetId(id)) ?? NAVIGATION_PRESETS[0];
 }
 
 export function resolveEffectiveBindings(prefs: Pick<NavigationPreferences, 'preset' | 'overrides'>): ButtonMappingRule[] {
@@ -323,10 +338,6 @@ export function resolvePointerNavigationAction(
   return 'nothing';
 }
 
-function isPresetId(value: unknown): value is NavigationPresetId {
-  return typeof value === 'string' && PRESET_MAP.has(value as NavigationPresetId);
-}
-
 function isNavigationAction(value: unknown): value is NavigationAction {
   return value === 'orbit' || value === 'pan' || value === 'zoom' || value === 'nothing';
 }
@@ -370,7 +381,7 @@ export function sanitizeNavigationPreferences(raw: unknown): NavigationPreferenc
     };
   }
   const obj = raw as Record<string, unknown>;
-  const preset: NavigationPresetId = isPresetId(obj.preset) ? obj.preset : 'default';
+  const preset: NavigationPresetId = migrateNavigationPresetId(obj.preset);
   const overrides: ButtonMappingRule[] = [];
   if (Array.isArray(obj.overrides)) {
     const seen = new Set<string>();

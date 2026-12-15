@@ -8,7 +8,7 @@ import {
   type StudioDoc,
 } from '@barocss/cad-model/doc';
 import { defaultDrawing } from '@barocss/cad-model/drawing';
-import { MATERIAL_TEMPLATE, readRender } from '@barocss/cad-model/engine/render';
+import { readRender } from '@barocss/cad-model/engine/render';
 import { standardPlane } from '@barocss/cad-model/sketch';
 import {
   buildPackAndGoArchive,
@@ -99,7 +99,7 @@ test('buildPackAndGoArchive bundles .bcad, sub-parts, drawing, canvases, custom 
     ],
     render: readRender({
       materials: {
-        anodizedBlue: MATERIAL_TEMPLATE,
+        anodizedBlue: '/* preserved legacy material fixture */',
       },
     }),
   };

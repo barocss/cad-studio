@@ -11,6 +11,7 @@
 // can start. Optional ViewRenderer surfaces this backend does not draw (direct objects,
 // section clip, mould, analysis maps, proposal overlay, …) are explicit no-ops recorded in
 // `unsupportedFeatures` instead of silently pretending to work.
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, type PaletteColors } from './displayPolicy';
@@ -81,8 +82,13 @@ export class CpuRenderer implements ViewRenderer {
 
   getDisplayModeStatus(): DisplayModeStatus {
     const view = this.view ?? { displayMode: this.displayMode };
-    return displayModeStatus(view, this.displayMode,
-      'The CPU renderer draws shaded-with-edges and line modes; other display modes keep the previous look.');
+    const requested = view.displayMode ?? 'shaded-with-edges';
+    const cpuSupported = requested === 'shaded-with-edges' || lineDisplayMode(requested) || requested === 'x-ray';
+    return displayModeStatus(
+      view,
+      this.displayMode,
+      cpuSupported ? undefined : studioT(loadStudioLocale(), 'viewport.cpu.displayModeFallback'),
+    );
   }
 
   // ---- optional surfaces: real ones first, then explicit no-ops ----
@@ -262,8 +268,8 @@ export class CpuRenderer implements ViewRenderer {
           const scr = world.map(project);
           this.rasterTriangle(px, depth, w, h, scr, color, alpha);
         }
-      } else if (lineOnly) {
-        // Faint fill so silhouettes separate from the backdrop (lineModeFill).
+      } else if (lineOnly && this.displayMode !== 'wireframe') {
+        // Depth-occluding silhouette fill for hidden-line modes (wireframe draws edges only, zero triangle fill, #402).
         for (let t = 0; t < idx.length; t += 3) {
           const world = [idx[t], idx[t + 1], idx[t + 2]].map(v =>
             this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d.index, view));
@@ -354,16 +360,20 @@ export class CpuRenderer implements ViewRenderer {
 
   private strokeSegment(
     ctx: CanvasRenderingContext2D, a: [number, number, number], b: [number, number, number],
-    color: RGB, alpha: number, depthAt?: (x: number, y: number) => number, width = 1,
+    color: RGB, alpha: number, depthAt?: (x: number, y: number) => number, width = 1, dashedRear = false,
   ): void {
     if (a[2] <= 0 || b[2] <= 0) return;
+    let occluded = false;
     if (depthAt) {
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2, mz = (a[2] + b[2]) / 2;
-      if (mz > depthAt(mx, my) + Math.max(0.5, mz * 0.01)) return;
+      occluded = mz > depthAt(mx, my) + Math.max(0.5, mz * 0.01);
+      if (occluded && !dashedRear) return;
     }
-    ctx.strokeStyle = `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
+    ctx.strokeStyle = `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${occluded ? alpha * 0.42 : alpha})`;
     ctx.lineWidth = width;
+    if (occluded && dashedRear) ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+    if (occluded && dashedRear) ctx.setLineDash([]);
   }
 
   private drawEdges(
@@ -373,18 +383,25 @@ export class CpuRenderer implements ViewRenderer {
   ): void {
     const selected = new Set(view.selectedEdges.map(e => `${e.body}:${e.edge}`));
     const hover = view.hoverEdge ? `${view.hoverEdge.body}:${view.hoverEdge.edge}` : null;
+    const hideUnselectedEdges = (this.displayMode as string) === 'shaded';
+    const isWireframe = this.displayMode === 'wireframe';
+    const isHiddenDashed = this.displayMode === 'hidden-lines-dashed';
+    const edgeDepthTest = isWireframe ? undefined : depthAt;
     for (const d of this.drawBodies(view)) {
       if (!this.bodyVisible(d, view)) continue;
       const mesh = d.body.mesh;
       const lines = mesh.edgeLines, edgeOf = mesh.edgeOfSegment;
       for (let s = 0; s + 5 < lines.length; s += 6) {
         const edge = Math.round(edgeOf[s / 6]);
+        const key = d.index >= 0 ? `${d.index}:${edge}` : '';
+        const isSelected = selected.has(key);
+        const isHover = hover === key;
+        if (hideUnselectedEdges && !isSelected && !isHover) continue;
         const a = toCss(this.place([lines[s], lines[s + 1], lines[s + 2]], d.index, view));
         const b = toCss(this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d.index, view));
-        const key = d.index >= 0 ? `${d.index}:${edge}` : '';
-        if (selected.has(key)) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5);
-        else if (hover === key) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2);
-        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : 0.75, depthAt);
+        if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5);
+        else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2);
+        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : 0.75, edgeDepthTest, 1, isHiddenDashed);
       }
     }
   }
@@ -492,23 +509,33 @@ export class CpuRenderer implements ViewRenderer {
     return this.pickInstanceFace(x, y, camera)?.id ?? null;
   }
 
-  pickEdge(x: number, y: number, camera: OrbitCamera, view: ViewState, radius = 6, _frontOnly = false): EdgeRef | null {
-    const hit = this.pickEdgeIn(x, y, camera, view, radius, false);
+  pickEdge(x: number, y: number, camera: OrbitCamera, view: ViewState, radius = 6, frontOnly = false): EdgeRef | null {
+    const hit = this.pickEdgeIn(x, y, camera, view, radius, false, frontOnly);
     return hit ? { body: hit.d.index, edge: hit.edge } : null;
   }
 
   pickInstanceEdge(x: number, y: number, camera: OrbitCamera, radius = 6): { id: string; body: number; edge: number } | null {
     const view = this.view;
     if (!view) return null;
-    const hit = this.pickEdgeIn(x, y, camera, view, radius, true);
+    const hit = this.pickEdgeIn(x, y, camera, view, radius, true, false);
     return hit?.d.instanceId ? { id: hit.d.instanceId, body: hit.d.instanceBody ?? 0, edge: hit.edge } : null;
   }
 
+  private sampleRasterDepth(sx: number, sy: number, cssW: number, cssH: number): number {
+    if (!this.depth || this.rasterW <= 0 || this.rasterH <= 0) return Infinity;
+    const rx = Math.round((sx / cssW) * this.rasterW);
+    const ry = Math.round((sy / cssH) * this.rasterH);
+    if (rx < 0 || ry < 0 || rx >= this.rasterW || ry >= this.rasterH) return Infinity;
+    return this.depth[ry * this.rasterW + rx];
+  }
+
   private pickEdgeIn(
-    x: number, y: number, camera: OrbitCamera, view: ViewState, radius: number, instancesOnly: boolean,
+    x: number, y: number, camera: OrbitCamera, view: ViewState, radius: number, instancesOnly: boolean, frontOnly = false,
   ): { d: DrawBody; edge: number; dist: number } | null {
     const cssW = Math.max(1, this.canvas.clientWidth), cssH = Math.max(1, this.canvas.clientHeight);
     camera.aspect = cssW / cssH;
+    const eye = camera.eye();
+    const forward = unit(sub(camera.target, eye));
     let best: { d: DrawBody; edge: number; dist: number; depth: number } | null = null;
     for (const d of this.drawBodies(view)) {
       if (instancesOnly !== (d.index < 0)) continue;
@@ -519,13 +546,23 @@ export class CpuRenderer implements ViewRenderer {
       for (let s = 0; s + 5 < lines.length; s += 6) {
         const a3 = this.place([lines[s], lines[s + 1], lines[s + 2]], d.index, view);
         const b3 = this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d.index, view);
+        const za = dot(sub(a3, eye), forward);
+        const zb = dot(sub(b3, eye), forward);
+        if (za <= 0 || zb <= 0) continue;
         const a = camera.project(a3, cssW, cssH), b = camera.project(b3, cssW, cssH);
         const abx = b[0] - a[0], aby = b[1] - a[1];
         const len2 = abx * abx + aby * aby;
         const t = len2 > 0 ? Math.max(0, Math.min(1, ((x - a[0]) * abx + (y - a[1]) * aby) / len2)) : 0;
-        const dist = Math.hypot(x - (a[0] + abx * t), y - (a[1] + aby * t));
+        const px = a[0] + abx * t;
+        const py = a[1] + aby * t;
+        const dist = Math.hypot(x - px, y - py);
         if (dist > radius) continue;
-        const depth = a[2] + (b[2] - a[2]) * t;
+        const depth = za + (zb - za) * t;
+        if (frontOnly) {
+          const rasterZ = this.sampleRasterDepth(px, py, cssW, cssH);
+          const tol = Math.max(0.5, depth * 0.015);
+          if (depth > rasterZ + tol) continue;
+        }
         if (!best || dist < best.dist - 1 || (dist <= best.dist + 1 && depth < best.depth)) {
           best = { d, edge: Math.round(edgeOf[s / 6]), dist, depth };
         }

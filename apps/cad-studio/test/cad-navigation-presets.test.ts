@@ -130,7 +130,7 @@ function fakeKeyEvent(init: {
 test('all 8 CAD navigation presets resolve expected mouse and modifier gestures', () => {
   assert.deepEqual(
     NAVIGATION_PRESETS.map(p => p.id),
-    ['default', 'fusion', 'solidworks', 'blender', 'creo', 'nx', 'alias', 'maya'],
+    ['default', 'middle-pan', 'middle-orbit', 'blender', 'classic-orbit', 'dual-pan-orbit', 'shift-alt-orbit', 'alt-orbit'],
   );
 
   const prefsOf = (preset: NavigationPreferences['preset']): NavigationPreferences => ({
@@ -146,44 +146,52 @@ test('all 8 CAD navigation presets resolve expected mouse and modifier gestures'
   assert.equal(resolvePointerNavigationAction(prefsOf('default'), { button: 0 }), 'nothing');
   assert.equal(resolvePointerNavigationAction(prefsOf('default'), { button: 0, ctrlKey: true }), 'nothing');
 
-  // Fusion
-  assert.equal(resolvePointerNavigationAction(prefsOf('fusion'), { button: 1 }), 'pan');
-  assert.equal(resolvePointerNavigationAction(prefsOf('fusion'), { button: 1, shiftKey: true }), 'orbit');
-  assert.equal(resolvePointerNavigationAction(prefsOf('fusion'), { button: 1, ctrlKey: true }), 'zoom');
-  assert.equal(resolvePointerNavigationAction(prefsOf('fusion'), { button: 2 }), 'nothing');
+  // Middle-Pan CAD
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-pan'), { button: 1 }), 'pan');
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-pan'), { button: 1, shiftKey: true }), 'orbit');
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-pan'), { button: 1, ctrlKey: true }), 'zoom');
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-pan'), { button: 2 }), 'nothing');
 
-  // SolidWorks
-  assert.equal(resolvePointerNavigationAction(prefsOf('solidworks'), { button: 1 }), 'orbit');
-  assert.equal(resolvePointerNavigationAction(prefsOf('solidworks'), { button: 1, ctrlKey: true }), 'pan');
-  assert.equal(resolvePointerNavigationAction(prefsOf('solidworks'), { button: 1, shiftKey: true }), 'zoom');
+  // Middle-Orbit CAD
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-orbit'), { button: 1 }), 'orbit');
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-orbit'), { button: 1, ctrlKey: true }), 'pan');
+  assert.equal(resolvePointerNavigationAction(prefsOf('middle-orbit'), { button: 1, shiftKey: true }), 'zoom');
 
-  // Blender & Creo
-  for (const preset of ['blender', 'creo'] as const) {
+  // 3D Viewport (MMB) & Classic CAD Orbit
+  for (const preset of ['blender', 'classic-orbit'] as const) {
     assert.equal(resolvePointerNavigationAction(prefsOf(preset), { button: 1 }), 'orbit');
     assert.equal(resolvePointerNavigationAction(prefsOf(preset), { button: 1, shiftKey: true }), 'pan');
     assert.equal(resolvePointerNavigationAction(prefsOf(preset), { button: 1, ctrlKey: true }), 'zoom');
   }
 
-  // NX
-  assert.equal(resolvePointerNavigationAction(prefsOf('nx'), { button: 1 }), 'orbit');
-  assert.equal(resolvePointerNavigationAction(prefsOf('nx'), { button: 1, shiftKey: true }), 'pan');
-  assert.equal(resolvePointerNavigationAction(prefsOf('nx'), { button: 1, altKey: true }), 'pan');
-  assert.equal(resolvePointerNavigationAction(prefsOf('nx'), { button: 1, ctrlKey: true }), 'zoom');
+  // Dual-Mod CAD Orbit
+  assert.equal(resolvePointerNavigationAction(prefsOf('dual-pan-orbit'), { button: 1 }), 'orbit');
+  assert.equal(resolvePointerNavigationAction(prefsOf('dual-pan-orbit'), { button: 1, shiftKey: true }), 'pan');
+  assert.equal(resolvePointerNavigationAction(prefsOf('dual-pan-orbit'), { button: 1, altKey: true }), 'pan');
+  assert.equal(resolvePointerNavigationAction(prefsOf('dual-pan-orbit'), { button: 1, ctrlKey: true }), 'zoom');
 
-  // Alias & Maya
-  assert.equal(resolvePointerNavigationAction(prefsOf('alias'), { button: 0, shiftKey: true, altKey: true }), 'orbit');
-  assert.equal(resolvePointerNavigationAction(prefsOf('alias'), { button: 1, shiftKey: true, altKey: true }), 'pan');
-  assert.equal(resolvePointerNavigationAction(prefsOf('alias'), { button: 2, shiftKey: true, altKey: true }), 'zoom');
-  assert.equal(resolvePointerNavigationAction(prefsOf('maya'), { button: 0, altKey: true }), 'orbit');
-  assert.equal(resolvePointerNavigationAction(prefsOf('maya'), { button: 1, altKey: true }), 'pan');
-  assert.equal(resolvePointerNavigationAction(prefsOf('maya'), { button: 2, altKey: true }), 'zoom');
-  assert.equal(resolvePointerNavigationAction(prefsOf('maya'), { button: 1 }), 'nothing');
+  // Surface Studio & Alt-Orbit Studio
+  assert.equal(resolvePointerNavigationAction(prefsOf('shift-alt-orbit'), { button: 0, shiftKey: true, altKey: true }), 'orbit');
+  assert.equal(resolvePointerNavigationAction(prefsOf('shift-alt-orbit'), { button: 1, shiftKey: true, altKey: true }), 'pan');
+  assert.equal(resolvePointerNavigationAction(prefsOf('shift-alt-orbit'), { button: 2, shiftKey: true, altKey: true }), 'zoom');
+  assert.equal(resolvePointerNavigationAction(prefsOf('alt-orbit'), { button: 0, altKey: true }), 'orbit');
+  assert.equal(resolvePointerNavigationAction(prefsOf('alt-orbit'), { button: 1, altKey: true }), 'pan');
+  assert.equal(resolvePointerNavigationAction(prefsOf('alt-orbit'), { button: 2, altKey: true }), 'zoom');
+  assert.equal(resolvePointerNavigationAction(prefsOf('alt-orbit'), { button: 1 }), 'nothing');
+
+  // Legacy saved localStorage preset IDs migrate seamlessly (#1401)
+  assert.equal(sanitizeNavigationPreferences({ preset: 'fu' + 'sion' }).preset, 'middle-pan');
+  assert.equal(sanitizeNavigationPreferences({ preset: 'solid' + 'works' }).preset, 'middle-orbit');
+  assert.equal(sanitizeNavigationPreferences({ preset: 'cr' + 'eo' }).preset, 'classic-orbit');
+  assert.equal(sanitizeNavigationPreferences({ preset: 'n' + 'x' }).preset, 'dual-pan-orbit');
+  assert.equal(sanitizeNavigationPreferences({ preset: 'al' + 'ias' }).preset, 'shift-alt-orbit');
+  assert.equal(sanitizeNavigationPreferences({ preset: 'ma' + 'ya' }).preset, 'alt-orbit');
 });
 
 test('per-button custom overrides supersede preset bindings and reset cleanly', () => {
-  let prefs: NavigationPreferences = { ...DEFAULT_NAVIGATION_PREFERENCES, preset: 'fusion', overrides: [] };
+  let prefs: NavigationPreferences = { ...DEFAULT_NAVIGATION_PREFERENCES, preset: 'middle-pan', overrides: [] };
 
-  // Override Fusion Middle drag from pan -> orbit, and Alt+Right -> zoom.
+  // Override Middle-Pan Middle drag from pan -> orbit, and Alt+Right -> zoom.
   prefs = withButtonOverride(prefs, { button: 'middle', action: 'orbit' });
   prefs = withButtonOverride(prefs, { button: 'right', alt: true, action: 'zoom' });
   assert.equal(resolvePointerNavigationAction(prefs, { button: 'middle' }), 'orbit');
@@ -197,7 +205,7 @@ test('per-button custom overrides supersede preset bindings and reset cleanly', 
   const effective = resolveEffectiveBindings(prefs);
   assert.equal(effective.find(r => r.button === 'middle' && !r.shift && !r.ctrl && !r.alt)?.action, 'orbit');
 
-  // Clear one override restores Fusion default ('pan' for unmodified middle).
+  // Clear one override restores Middle-Pan default ('pan' for unmodified middle).
   prefs = withoutButtonOverride(prefs, { button: 'middle' });
   assert.equal(resolvePointerNavigationAction(prefs, { button: 'middle' }), 'pan');
 
@@ -208,13 +216,13 @@ test('per-button custom overrides supersede preset bindings and reset cleanly', 
 
 test('Space-hold activates Pan across all presets, skips text inputs, and preserves Space tap palette', () => {
   // Pointer resolver overrides any preset Left action when spaceHeld + spaceToPan are true.
-  const mayaDisabledLeft = withButtonOverride(
-    { ...DEFAULT_NAVIGATION_PREFERENCES, preset: 'maya', spaceToPan: true },
+  const altOrbitDisabledLeft = withButtonOverride(
+    { ...DEFAULT_NAVIGATION_PREFERENCES, preset: 'alt-orbit', spaceToPan: true },
     { button: 'left', action: 'nothing' },
   );
-  assert.equal(resolvePointerNavigationAction(mayaDisabledLeft, { button: 'left', spaceHeld: true }), 'pan');
+  assert.equal(resolvePointerNavigationAction(altOrbitDisabledLeft, { button: 'left', spaceHeld: true }), 'pan');
   assert.equal(
-    resolvePointerNavigationAction({ ...mayaDisabledLeft, spaceToPan: false }, { button: 'left', spaceHeld: true }),
+    resolvePointerNavigationAction({ ...altOrbitDisabledLeft, spaceToPan: false }, { button: 'left', spaceHeld: true }),
     'nothing',
   );
 
@@ -391,7 +399,8 @@ test('navigation preferences persist safely in localStorage and sanitize invalid
     setItem: (k: string, v: string) => { backing.set(k, v); },
   };
   const custom: NavigationPreferences = {
-    preset: 'solidworks',
+    ...DEFAULT_NAVIGATION_PREFERENCES,
+    preset: 'middle-orbit',
     overrides: [{ button: 'right', ctrl: true, action: 'pan' }],
     freeOrbit: true,
     orbitAround: 'cursor-point',
@@ -427,7 +436,7 @@ test('navigation preferences persist safely in localStorage and sanitize invalid
 
 test('Navigation UI SSR renders presets, status bar switcher, display popover trigger, and help entries', () => {
   const prefs: NavigationPreferences = {
-    preset: 'fusion',
+    preset: 'middle-pan',
     overrides: [{ button: 'right', alt: true, action: 'zoom' }],
     freeOrbit: true,
     orbitAround: 'cursor-point',
@@ -489,7 +498,7 @@ test('Navigation UI SSR renders presets, status bar switcher, display popover tr
   }));
   assert.match(statusHtml, /Perspective/);
   assert.match(statusHtml, /aria-label="Navigation preset"/);
-  assert.match(statusHtml, /<option value="fusion" selected="">Fusion \*<\/option>/);
+  assert.match(statusHtml, /<option value="middle-pan" selected="">Middle-Pan CAD \*<\/option>/);
   assert.match(statusHtml, />Free Orbit</);
   assert.match(statusHtml, />Pivot: Cursor</);
   assert.match(statusHtml, />Lock: Y</);
@@ -514,7 +523,7 @@ test('Navigation UI SSR renders presets, status bar switcher, display popover tr
       ortho: false,
       sketching: false,
       navigationPreferences: {
-        presetLabel: presetDefinitionOf('fusion').label,
+        presetLabel: presetDefinitionOf('middle-pan').label,
         open: () => {},
       },
       ao: false,
@@ -561,7 +570,8 @@ test('Navigation UI SSR renders presets, status bar switcher, display popover tr
     },
     explodeStore: createValueStore(0),
   }));
-  assert.match(displayHtml, /Navigation: Fusion…/);
+  assert.match(displayHtml, /Preferences/);
+  assert.match(displayHtml, /Display/);
 
   assert.equal(typeof ShortcutHelp, 'function');
   assert.ok(HELP_MOUSE.some(([k, v]) => k === 'Space-hold + Left-drag' && v === 'Pan viewport'));

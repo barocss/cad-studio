@@ -171,7 +171,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
             size="sm"
             className="sketch-tree-peek-btn w-auto shrink-0"
             data-sketch-tree-peek="true"
-            aria-label={workspace.treePeekOpen ? 'Hide Model Tree' : 'Peek Model Tree'}
+            aria-label={workspace.treePeekOpen ? t('topbar.hideModelTree') : t('topbar.peekModelTree')}
             aria-pressed={Boolean(workspace.treePeekOpen)}
             title={t('topbar.toggleTreeNavTip')}
             onClick={workspace.onToggleTreePeek}

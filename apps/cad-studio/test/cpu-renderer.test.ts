@@ -102,3 +102,119 @@ test('cpu renderer records unsupported optional surfaces instead of pretending',
   assert.equal(renderer.backend, 'cpu');
   assert.deepEqual(renderer.frameCosts(), {});
 });
+
+test('cpu renderer (#395): frontOnly rejects occluded back edges, shaded hides unselected edges, KO status localized', () => {
+  const strokedWidths: number[] = [];
+  const ctx = {
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() { strokedWidths.push(this.lineWidth); }, arc() {}, fill() {}, fillText() {}, setLineDash() {},
+    putImageData() {}, strokeStyle: '', fillStyle: '', lineWidth: 1,
+    globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+  };
+  const canvas = {
+    clientWidth: 800, clientHeight: 600, width: 800, height: 600,
+    getContext: () => ctx,
+    toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+  } as unknown as HTMLCanvasElement;
+
+  const renderer = new CpuRenderer(canvas);
+  const camera = new OrbitCamera();
+  // Look straight down onto the top face (Z=20) so bottom edges (Z=0) are directly occluded behind the box.
+  camera.target = [10, 10, 10];
+  camera.yaw = Math.PI / 4;
+  camera.pitch = Math.PI / 5;
+  camera.distance = 80;
+  renderer.setBodies([boxBody()]);
+  renderer.setState(view());
+  renderer.render(camera, view());
+
+  // The far bottom corner (0, 20, 0) / edge (0,20,0)-(0,0,0) or (0,20,0)-(20,20,0) lies behind the solid box.
+  // Pick its midpoint directly through the box with frontOnly=true: occluded back edge must be rejected.
+  const farBackMid: [number, number, number] = [0, 10, 0];
+  const [bx, by] = camera.project(farBackMid, 800, 600);
+  const frontOnlyHit = renderer.pickEdge(bx, by, camera, view(), 8, true);
+  // If any edge hits under frontOnly=true, it cannot be the occluded back-bottom edge (index 3: [0,20,0]-[0,0,0]).
+  if (frontOnlyHit) {
+    assert.notEqual(frontOnlyHit.edge, 3, 'frontOnly=true must not pick occluded back-bottom edge through front face');
+  }
+
+  // Visible front-top edge (index 4: [0,0,20]-[20,0,20]) must still pick cleanly under frontOnly=true!
+  const [fx, fy] = camera.project([10, 0, 20], 800, 600);
+  const frontVisible = renderer.pickEdge(fx, fy, camera, view(), 8, true);
+  assert.ok(frontVisible, 'visible front-top edge picks cleanly under frontOnly=true');
+
+  // Shaded mode hides unselected edges while keeping selected edges visible.
+  strokedWidths.length = 0;
+  (renderer as unknown as { displayMode: string }).displayMode = 'shaded';
+  renderer.render(camera, { ...view(), selectedEdges: [{ body: 0, edge: 4 }] });
+  const selectedStrokes = strokedWidths.filter(w => w === 2.5);
+  assert.ok(selectedStrokes.length >= 1, 'shaded mode still strokes selected edges');
+
+  // Unsupported mode (e.g. technical) returns localized KO fallback when KO locale is active.
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: { getItem: (k: string) => (k === 'barocss.studio.locale.v1' ? 'ko' : null) },
+  };
+  try {
+    renderer.setState({ ...view(), displayMode: 'technical' });
+    const status = renderer.getDisplayModeStatus();
+    assert.equal(status.supported, false);
+    assert.match(status.reason ?? '', /CPU 렌더러/);
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+});
+
+test('cpu renderer (#402): wireframe draws edges without triangle fill, hidden-lines-removed & hidden-lines-dashed honor depth occlusion', () => {
+  let lastImg: ImageData | null = null;
+  let dashedCalls = 0;
+  let totalEdgeStrokes = 0;
+  const ctx = {
+    setTransform() {}, drawImage() {}, beginPath() {}, moveTo() {}, lineTo() {},
+    stroke() { totalEdgeStrokes += 1; }, arc() {}, fill() {}, fillText() {},
+    setLineDash(seg: number[]) { if (seg.length > 0) dashedCalls += 1; },
+    putImageData(img: ImageData) { lastImg = img; }, strokeStyle: '', fillStyle: '', lineWidth: 1,
+    globalAlpha: 1, font: '', imageSmoothingEnabled: true,
+  };
+  const canvas = {
+    clientWidth: 800, clientHeight: 600, width: 800, height: 600,
+    getContext: () => ctx,
+    toBlob: (cb: (b: Blob | null) => void) => cb(new Blob(['png'])),
+  } as unknown as HTMLCanvasElement;
+  const prevCreate = (globalThis.document as { createElement: () => unknown }).createElement;
+  (globalThis.document as { createElement: () => unknown }).createElement = () => canvas;
+  try {
+    const renderer = new CpuRenderer(canvas);
+    const camera = new OrbitCamera();
+    camera.fit([0, 0, 0], [20, 20, 20]);
+    renderer.setBodies([boxBody()]);
+
+    // 1. Wireframe: supported=true, draws edges WITHOUT rasterizing shaded/fill triangles (depth buffer stays all Infinity)
+    renderer.setState({ ...view(), displayMode: 'wireframe' });
+    assert.equal(renderer.getDisplayModeStatus().supported, true);
+    totalEdgeStrokes = 0;
+    renderer.render(camera, { ...view(), displayMode: 'wireframe' });
+    const wireDepth = (renderer as unknown as { depth: Float32Array }).depth;
+    assert.equal(wireDepth.every(z => z === Infinity), true, '#402: wireframe must NOT fill triangles into depth buffer');
+    assert.ok(totalEdgeStrokes >= 12, '#402: wireframe draws all box edges');
+
+    // 2. Hidden lines removed: supported=true, fills depth buffer and hides occluded rear edges
+    renderer.setState({ ...view(), displayMode: 'hidden-lines-removed' });
+    assert.equal(renderer.getDisplayModeStatus().supported, true);
+    totalEdgeStrokes = 0;
+    renderer.render(camera, { ...view(), displayMode: 'hidden-lines-removed' });
+    const hlrDepth = (renderer as unknown as { depth: Float32Array }).depth;
+    assert.ok(hlrDepth.some(z => z < Infinity), '#402: hidden-lines-removed populates depth buffer for occlusion');
+    assert.ok(lastImg !== null);
+
+    // 3. Hidden lines dashed: supported=true, strokes occluded rear edges with dash pattern
+    dashedCalls = 0;
+    renderer.setState({ ...view(), displayMode: 'hidden-lines-dashed' });
+    assert.equal(renderer.getDisplayModeStatus().supported, true);
+    renderer.render(camera, { ...view(), displayMode: 'hidden-lines-dashed' });
+    assert.ok(dashedCalls > 0, '#402: hidden-lines-dashed draws occluded rear edges with dashed stroke');
+  } finally {
+    (globalThis.document as { createElement: () => unknown }).createElement = prevCreate;
+  }
+});

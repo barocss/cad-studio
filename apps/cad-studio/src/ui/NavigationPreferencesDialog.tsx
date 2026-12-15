@@ -156,10 +156,10 @@ export function NavigationPreferencesPanel({
         <div className="nav-prefs-head">
           <h4>{t('navPrefs.presetSection')}</h4>
           <span className="muted small">
-            {presetDef.label}{preferences.overrides.length > 0 ? ` (${t('navPrefs.customCount', { count: preferences.overrides.length })})` : ''}
+            {t(`navPrefs.preset.${presetDef.id}.label` as StudioI18nKey)}{preferences.overrides.length > 0 ? ` (${t('navPrefs.customCount', { count: preferences.overrides.length })})` : ''}
           </span>
         </div>
-        <div className="nav-preset-grid" role="radiogroup" aria-label="Navigation presets">
+        <div className="nav-preset-grid" role="radiogroup" aria-label={t('navPrefs.presetsAria')}>
           {NAVIGATION_PRESETS.map(p => {
             const active = preferences.preset === p.id;
             return (
@@ -171,8 +171,8 @@ export function NavigationPreferencesPanel({
                 className={active ? 'nav-preset-card on' : 'nav-preset-card'}
                 onClick={() => navigation.setPreset(p.id)}
               >
-                <span className="nav-preset-name">{p.label}</span>
-                <span className="nav-preset-summary">{p.summary}</span>
+                <span className="nav-preset-name">{t(`navPrefs.preset.${p.id}.label` as StudioI18nKey)}</span>
+                <span className="nav-preset-summary">{t(`navPrefs.preset.${p.id}.summary` as StudioI18nKey)}</span>
               </button>
             );
           })}
@@ -508,7 +508,7 @@ export function NavigationPreferencesPanel({
 
         <div className="nav-override-builder" aria-label={t('navPrefs.applyOverride')}>
           <NativeSelect
-            aria-label="Override mouse button"
+            aria-label={t('navPrefs.overrideButtonAria')}
             value={draftButton}
             onChange={e => setDraftButton(e.target.value as MouseButtonName)}
           >
@@ -529,7 +529,7 @@ export function NavigationPreferencesPanel({
             <span>Alt</span>
           </label>
           <NativeSelect
-            aria-label="Override action"
+            aria-label={t('navPrefs.overrideActionAria')}
             value={draftAction}
             onChange={e => setDraftAction(e.target.value as NavigationAction)}
           >
@@ -591,7 +591,7 @@ export function NavigationPreferencesDialog({
             {showKeymap ? t('navPrefs.titleKeymap') : showGestures ? t('navPrefs.titleGestures') : t('navPrefs.title')}
           </DialogTitle>
           <DialogDescription className="sr-only">
-            Configure CAD mouse presets, keymap presets, custom keybindings, mouse gesture ring sectors, repeat command shortcut, Space pan, Free Orbit, pivot mode, and angle locks.
+            {t('navPrefs.dialogDescription')}
           </DialogDescription>
           <Button
             variant="ghost"

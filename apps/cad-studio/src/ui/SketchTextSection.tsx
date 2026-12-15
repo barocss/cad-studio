@@ -27,7 +27,9 @@ interface SketchTextSectionProps {
 
 function firstDocumentFont(doc: StudioDoc): FontSource | null {
   for (const node of doc.nodes) {
-    if (node.kind === 'text' || node.kind === 'text-relief') return node.font;
+    if ((node.kind === 'text' || node.kind === 'text-relief') && node.font && typeof node.font === 'object' && 'blob' in node.font) {
+      return node.font;
+    }
     if (node.kind === 'sketch' && node.texts?.length) return node.texts[0].font;
   }
   return null;

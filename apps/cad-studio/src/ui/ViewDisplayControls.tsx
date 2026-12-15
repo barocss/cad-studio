@@ -506,6 +506,18 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   <div className="display-section display-section-divider" data-doc-display-states="true">
                     <div className="display-section-head">
                       <span className="display-section-title">{t('v0524.displayStates.title')}</span>
+                      {docDisplayStates.activeId !== null && (
+                        <Button
+                          type="button"
+                          size="xs"
+                          variant="ghost"
+                          data-display-state-reset="true"
+                          className="h-6 shrink-0 px-1.5 text-[11.5px] text-muted-foreground hover:text-foreground"
+                          onClick={() => onCommitDoc(activateNamedDisplayStateOnDoc(doc, null).doc)}
+                        >
+                          {t('v0524.displayStates.resetDefault')}
+                        </Button>
+                      )}
                     </div>
                     <div className="flex min-w-0 items-center gap-1.5">
                       <Input
@@ -567,7 +579,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                                     : 'text-foreground hover:bg-secondary/70'
                                 }`}
                                 onClick={() => {
-                                  const next = activateNamedDisplayStateOnDoc(doc, state.id);
+                                  const next = activateNamedDisplayStateOnDoc(doc, isActive ? null : state.id);
                                   onCommitDoc(next.doc);
                                 }}
                               >
@@ -690,9 +702,9 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
       <div className="card viewport-tools-popover" role="dialog" aria-label="Snap and inspection tools">
         <div className="viewport-tools-row">
           <span className="viewport-tools-label">Snap &amp; Units</span>
-          <Button size="sm" variant="secondary" className="chip snap" aria-label="Grid snap" data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
+          <Button size="sm" variant="secondary" className="chip snap" aria-label={t('viewport.gridSnap.aria')} data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
             onClick={cycleSnapStep}>
-            <Icon name="adjust" small />{snapStep ? `Grid ${fmt(snapStep)} mm` : 'Grid off'}
+            <Icon name="adjust" small />{snapStep ? t('viewport.gridSnap.on', { step: fmt(snapStep) }) : t('viewport.gridSnap.off')}
           </Button>
           {contactStop && <ContactStopToolbarChip controller={contactStop} doc={doc} onCommitDoc={onCommitDoc} />}
           <span className="chip mono">mm</span>
@@ -795,7 +807,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
           <Icon name="adjust" small />
           {analysis ? (analysis === 'zebra' ? 'Zebra' : analysis === 'draft' ? 'Draft' : analysis === 'curvature' ? 'Curv' : 'Overhang')
             : mapKind ? mapKind[0].toUpperCase() + mapKind.slice(1)
-            : snapStep ? `${fmt(snapStep)} mm` : 'Grid off'}
+            : snapStep ? `${fmt(snapStep)} mm` : t('viewport.gridSnap.off')}
         </Button>
         </div>
       </div></Profiler>;

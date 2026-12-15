@@ -1,12 +1,15 @@
-import type { ChangeEvent, KeyboardEvent } from 'react';
+import { useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
 import { Icon } from './atoms';
 import { formatContactStopBadge } from '../viewport/gizmoContactStop';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import {
+  addDocumentContactPair,
   getDocumentContactSetsSummary,
+  removeDocumentContactPair,
   setDocumentContactAllComponents,
   toggleDocumentContactSets,
 } from '../app/v0524DocumentStates';
@@ -36,11 +39,36 @@ export function ContactStopToolbarChip({
 }) {
   const t = useStudioT();
   const { enabled, clearanceMm, toggle, setClearanceMm } = controller;
-  const hasAssemblyInstances = Boolean(doc?.instances && doc.instances.length > 0);
+  const instances = doc?.instances ?? [];
+  const hasAssemblyInstances = instances.length > 0;
   const contactSummary = doc && hasAssemblyInstances ? getDocumentContactSetsSummary(doc) : null;
+  const [pairA, setPairA] = useState<string>('');
+  const [pairB, setPairB] = useState<string>('');
+  const resolvedPairA = instances.some(i => i.id === pairA) ? pairA : (instances[0]?.id ?? '');
+  const resolvedPairB = instances.some(i => i.id === pairB && i.id !== resolvedPairA)
+    ? pairB
+    : (instances.find(i => i.id !== resolvedPairA)?.id ?? '');
+  const instanceLabelOf = (id: string) => {
+    const inst = instances.find(i => i.id === id);
+    return inst?.name?.trim() ? inst.name : id;
+  };
+  const syncDocClearance = (nextClearance: number) => {
+    if (!doc || !onCommitDoc || !contactSummary?.enabled) return;
+    if (!Number.isFinite(nextClearance) || nextClearance < 0) return;
+    if (Math.abs(contactSummary.clearanceMm - nextClearance) < 1e-9) return;
+    const res = toggleDocumentContactSets(doc, true, {
+      allComponents: contactSummary.allComponents,
+      clearanceMm: nextClearance,
+    });
+    onCommitDoc(res.doc);
+  };
   const onClearanceChange = (event: ChangeEvent<HTMLInputElement>) => {
     const raw = event.currentTarget.value;
-    setClearanceMm(raw === '' ? 0 : Number(raw));
+    const next = raw === '' ? 0 : Number(raw);
+    setClearanceMm(next);
+  };
+  const commitClearanceToDoc = () => {
+    syncDocClearance(clearanceMm);
   };
   return (
     <div className={'contact-stop-group' + (enabled ? ' on' : '')} role="group" aria-label="Contact Stop">
@@ -71,7 +99,11 @@ export function ContactStopToolbarChip({
             className="contact-stop-clearance-input mono"
             value={String(clearanceMm)}
             onChange={onClearanceChange}
-            onKeyDown={event => event.stopPropagation()}
+            onBlur={commitClearanceToDoc}
+            onKeyDown={event => {
+              event.stopPropagation();
+              if (event.key === 'Enter') commitClearanceToDoc();
+            }}
           />
           <span className="contact-stop-clearance-unit mono">mm</span>
         </label>
@@ -127,6 +159,78 @@ export function ContactStopToolbarChip({
               <span className="font-mono text-[11px] text-muted-foreground" data-contact-sets-pairs={contactSummary.resolvedPairs.length}>
                 {t('v0524.contactSets.activePairs', { count: contactSummary.resolvedPairs.length })}
               </span>
+              {!contactSummary.allComponents && (
+                <div className="flex flex-wrap items-center gap-1 pt-0.5" data-contact-sets-pair-editor="true">
+                  {instances.length >= 2 && (
+                    <>
+                      <NativeSelect
+                        aria-label={t('v0524.contactSets.firstComponent')}
+                        data-contact-pair-a="true"
+                        className="h-6 max-w-[110px] px-1 text-[11px]"
+                        value={resolvedPairA}
+                        onChange={e => setPairA(e.target.value)}
+                      >
+                        {instances.map(inst => (
+                          <option key={inst.id} value={inst.id}>{instanceLabelOf(inst.id)}</option>
+                        ))}
+                      </NativeSelect>
+                      <NativeSelect
+                        aria-label={t('v0524.contactSets.secondComponent')}
+                        data-contact-pair-b="true"
+                        className="h-6 max-w-[110px] px-1 text-[11px]"
+                        value={resolvedPairB}
+                        onChange={e => setPairB(e.target.value)}
+                      >
+                        {instances.filter(inst => inst.id !== resolvedPairA).map(inst => (
+                          <option key={inst.id} value={inst.id}>{instanceLabelOf(inst.id)}</option>
+                        ))}
+                      </NativeSelect>
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="outline"
+                        data-contact-pair-add="true"
+                        disabled={!resolvedPairA || !resolvedPairB || resolvedPairA === resolvedPairB}
+                        className="h-6 px-1.5 text-[11px]"
+                        onClick={() => {
+                          if (!resolvedPairA || !resolvedPairB || resolvedPairA === resolvedPairB) return;
+                          const res = addDocumentContactPair(doc, resolvedPairA, resolvedPairB);
+                          if (res.ok) onCommitDoc(res.doc);
+                        }}
+                      >
+                        {t('v0524.contactSets.addPair')}
+                      </Button>
+                    </>
+                  )}
+                  {contactSummary.pairs.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1" data-contact-sets-pair-list="true">
+                      {contactSummary.pairs.map(([a, b]) => (
+                        <span
+                          key={`${a}:${b}`}
+                          className="inline-flex items-center gap-1 rounded border border-border/70 bg-secondary/40 px-1.5 py-0.5 text-[11px]"
+                          data-contact-pair-item={`${a}:${b}`}
+                        >
+                          <span className="truncate max-w-[140px]">{instanceLabelOf(a)} ↔ {instanceLabelOf(b)}</span>
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            aria-label={t('v0524.contactSets.removePair')}
+                            data-contact-pair-remove={`${a}:${b}`}
+                            className="h-4 w-4 p-0 text-muted-foreground hover:text-destructive"
+                            onClick={() => {
+                              const res = removeDocumentContactPair(doc, a, b);
+                              if (res.ok) onCommitDoc(res.doc);
+                            }}
+                          >
+                            <Icon name="close" small />
+                          </Button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </>
           )}
         </div>

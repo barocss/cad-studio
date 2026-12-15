@@ -1704,6 +1704,25 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       beginCameraDrag(navAction, x, y, w, h);
       return;
     }
+    if (e.button === 0 && e.altKey && !e.shiftKey && !e.ctrlKey) {
+      const gesturePrefs = propsRef.current.mouseGesturePreferences ?? DEFAULT_MOUSE_GESTURE_PREFERENCES;
+      const armedLeft = canTriggerMouseGestureRing(
+        gesturePrefs,
+        navPrefs,
+        { button: e.button, shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey, spaceHeld: false },
+        {
+          placing: Boolean(propsRef.current.placing || propsRef.current.placeOnFace?.active),
+          cage: Boolean(propsRef.current.cage),
+          focusPick: Boolean(focusPick.current),
+          disabled: Boolean(propsRef.current.render && !propsRef.current.sketch),
+        },
+      );
+      if (armedLeft) {
+        clearHoldSelect();
+        drag.current = { mode: 'gesture-arm', x, y, moved: false, x0: x, y0: y, pointerId: e.pointerId };
+        return;
+      }
+    }
     if (e.button === 1 || e.button === 2) {
       clearHoldSelect();
       if (e.button === 2) {

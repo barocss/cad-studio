@@ -331,32 +331,38 @@ test('Mouse Gesture Ring coexists safely with #1340 CAD Navigation Presets and b
   assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('default'), { button: 2, altKey: true }), true);
   assert.equal(describeActiveGestureTrigger(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('default')).activeLabel, 'Alt + Right-drag');
 
-  // SolidWorks, Fusion, Blender, Creo, NX leave plain Right-drag unbound: Gesture Ring activates on plain Right-drag!
-  for (const preset of ['solidworks', 'fusion', 'blender', 'creo', 'nx'] as const) {
+  // Middle-Orbit, Middle-Pan, 3D Viewport, Classic CAD Orbit, Dual-Mod leave plain Right-drag unbound: Gesture Ring activates on plain Right-drag!
+  for (const preset of ['middle-orbit', 'middle-pan', 'blender', 'classic-orbit', 'dual-pan-orbit'] as const) {
     assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf(preset), { button: 2 }), true, `${preset} plain right-drag`);
     assert.equal(describeActiveGestureTrigger(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf(preset)).activeLabel, 'Right-drag');
   }
 
-  // Maya & Alias bind Alt+Right-drag to Zoom: plain Right-drag triggers Gesture Ring, Alt+Right-drag stays Zoom!
-  for (const preset of ['maya', 'alias'] as const) {
+  // Alt-Orbit & Surface Studio bind Alt+Right-drag to Zoom: plain Right-drag triggers Gesture Ring, Alt+Right-drag stays Zoom!
+  for (const preset of ['alt-orbit', 'shift-alt-orbit'] as const) {
     assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf(preset), { button: 2 }), true);
     assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf(preset), { button: 2, altKey: true }), false);
   }
 
-  // Custom override binding right-drag to orbit on SolidWorks blocks Gesture Ring in Auto mode.
-  const solidworksRightOrbit = withButtonOverride(navOf('solidworks'), { button: 'right', action: 'orbit' });
-  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, solidworksRightOrbit, { button: 2 }), false);
+  // Mac-friendly Option/Alt + Left-drag trigger activates on primary button + Alt (#1421)
+  const macTrackpadPrefs: MouseGesturePreferences = { ...DEFAULT_MOUSE_GESTURE_PREFERENCES, trigger: 'alt-left-drag' };
+  assert.equal(canTriggerMouseGestureRing(macTrackpadPrefs, navOf('default'), { button: 0, altKey: true }), true);
+  assert.equal(canTriggerMouseGestureRing(macTrackpadPrefs, navOf('default'), { button: 0 }), false);
+  assert.equal(describeActiveGestureTrigger(macTrackpadPrefs, navOf('default')).activeLabel, 'Option / Alt + Left-drag');
+
+  // Custom override binding right-drag to orbit on Middle-Orbit blocks Gesture Ring in Auto mode.
+  const middleOrbitRightOrbit = withButtonOverride(navOf('middle-orbit'), { button: 'right', action: 'orbit' });
+  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, middleOrbitRightOrbit, { button: 2 }), false);
 
   // Unbinding right-drag on Default allows plain Right-drag Gesture Ring in Auto mode.
   const defaultRightUnbound = withButtonOverride(navOf('default'), { button: 'right', action: 'nothing' });
   assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, defaultRightUnbound, { button: 2 }), true);
 
   // Disabled gesture ring or active placement/cage/focusPick never triggers.
-  assert.equal(canTriggerMouseGestureRing({ ...DEFAULT_MOUSE_GESTURE_PREFERENCES, enabled: false }, navOf('solidworks'), { button: 2 }), false);
-  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('solidworks'), { button: 2 }, { placing: true }), false);
-  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('solidworks'), { button: 2 }, { cage: true }), false);
-  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('solidworks'), { button: 2 }, { focusPick: true }), false);
-  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('solidworks'), { button: 0 }), false);
+  assert.equal(canTriggerMouseGestureRing({ ...DEFAULT_MOUSE_GESTURE_PREFERENCES, enabled: false }, navOf('middle-orbit'), { button: 2 }), false);
+  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('middle-orbit'), { button: 2 }, { placing: true }), false);
+  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('middle-orbit'), { button: 2 }, { cage: true }), false);
+  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('middle-orbit'), { button: 2 }, { focusPick: true }), false);
+  assert.equal(canTriggerMouseGestureRing(DEFAULT_MOUSE_GESTURE_PREFERENCES, navOf('middle-orbit'), { button: 0 }), false);
 });
 
 test('Mouse Gesture Ring customization rebinds slots, persists in localStorage, and sanitizes invalid payloads', () => {
@@ -428,7 +434,7 @@ test('MouseGestureRingOverlay, Preferences dialog, ViewportStatusBar, and Shortc
   assert.match(ringDeadzoneHtml, /Finish/);
 
   const navState: NavigationPreferencesState = {
-    preferences: { ...DEFAULT_NAVIGATION_PREFERENCES, preset: 'solidworks' },
+    preferences: { ...DEFAULT_NAVIGATION_PREFERENCES, preset: 'middle-orbit' },
     persistent: true,
     setPreferences: () => {},
     setPreset: () => {},

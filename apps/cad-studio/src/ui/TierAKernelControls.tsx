@@ -19,6 +19,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import {
   formatNumericDraft,
@@ -83,7 +84,9 @@ export function listClosedCellSketches(
   for (let i = 0; i < limit; i++) {
     const item = nodes[i];
     if (!item || !isClosedCellSketchNode(item)) continue;
-    const rawName = 'name' in item && typeof item.name === 'string' && item.name.trim() ? item.name.trim() : `Sketch ${i + 1}`;
+    const rawName = 'name' in item && typeof item.name === 'string' && item.name.trim()
+      ? item.name.trim()
+      : studioT(loadStudioLocale(), 'v0524.cellGrid.sketchFallback', { index: i + 1 });
     out.push({ index: i, label: `${rawName} (#${i + 1})` });
   }
   return out;

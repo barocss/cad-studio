@@ -275,9 +275,12 @@ export function activateNamedDisplayStateOnDoc(
   };
 }
 
-/** Delete a named Display State immutably from `doc` (`#3890`). */
+/** Delete a named Display State immutably from `doc`, clearing stale overrides if it was active (`#3890`, `#391`). */
 export function removeNamedDisplayStateOnDoc(doc: StudioDoc, displayStateId: string): StudioDoc {
-  return deleteDisplayState(doc, displayStateId);
+  const wasActive = doc.activeDisplayStateId === displayStateId;
+  const afterDelete = deleteDisplayState(doc, displayStateId);
+  if (!wasActive) return afterDelete;
+  return activateNamedDisplayStateOnDoc(afterDelete, null).doc;
 }
 
 // ---------------------------------------------------------------------------

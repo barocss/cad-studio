@@ -626,4 +626,119 @@ test('v0.5.24 #385: keepHorizonLevel clamps camera roll & live 6-DoF controller 
   assert.equal(wsClosed, true, 'dispose closes OpenAxis WebSocket');
   assert.equal(hidClosed, true, 'dispose closes WebHID device');
   assert.equal(ctrl.getStatus().active, false);
+
+  // #387: OpenAxis-only error followed immediately by close preserves 'error' state instead of resetting to 'idle'
+  const errListeners = new Map<string, Set<(ev: unknown) => void>>();
+  const errWs: WebSocketLike = {
+    addEventListener(type, fn) {
+      if (!errListeners.has(type)) errListeners.set(type, new Set());
+      errListeners.get(type)!.add(fn);
+    },
+    removeEventListener(type, fn) { errListeners.get(type)?.delete(fn); },
+    close() {},
+  };
+  const errCtrl = createStudioSixDofController({
+    host: {
+      getCamera: () => sixCam,
+      getViewportHeight: () => 800,
+      pickCenterSurfaceDistance: () => 50,
+      isSketchMode: () => false,
+      isWindowFocused: () => true,
+      onCameraMoved: () => {},
+    },
+    config: {
+      sixDof: { ...DEFAULT_SIX_DOF_PREFERENCES, enabled: true, transport: 'openaxis', openAxisUrl: 'ws://127.0.0.1:8181' },
+      keepHorizonLevel: true,
+      stopZoomAtModel: true,
+      freeOrbit: true,
+      viewAngleLock: { yaw: false, pitch: false, roll: false },
+    },
+    createWebSocket: () => errWs,
+  });
+  for (const fn of errListeners.get('error') ?? []) fn({});
+  assert.equal(errCtrl.getStatus().connectionState, 'error');
+  for (const fn of errListeners.get('close') ?? []) fn({});
+  assert.equal(errCtrl.getStatus().connectionState, 'error', '#387: onClose after onError preserves error status');
+  await errCtrl.dispose();
+});
+
+test('Step A (#391, #394, #1421, #1433): active Display State delete cleanup, Contact Sets pair UI, ribbon order, offset-plane sketch sync', async () => {
+  const { DESIGN_RIBBON_DOMAINS } = await import('../src/app/designRibbonDomains');
+  const { freeSketchProfile } = await import('../src/app/freeSketchProfile');
+
+  // #1421: Core geometry paradigms first (solid, surface, mesh, subd), then specialized domains
+  assert.deepEqual(
+    DESIGN_RIBBON_DOMAINS.map(d => d.id),
+    ['solid', 'surface', 'mesh', 'subd', 'sheet', 'plastic', 'frames', 'parts'],
+  );
+
+  // #391: Deleting an ACTIVE Display State clears body & instance overrides cleanly
+  const part = starterDoc();
+  const withInst: StudioDoc = {
+    ...part,
+    bodies: { 'n1.solid': { name: 'Housing', hidden: true, color: '#ff0000', opacity: 0.35 } },
+    instances: [{ id: 'occ-1', name: 'A', doc: part, at: [0, 0, 0], hidden: true } as unknown as NonNullable<StudioDoc['instances']>[number]],
+  };
+  const saved = saveNamedDisplayStateOnDoc(withInst, 'Hidden State');
+  assert.equal(saved.doc.activeDisplayStateId, saved.state.id);
+  const afterDelete = removeNamedDisplayStateOnDoc(saved.doc, saved.state.id);
+  assert.equal(afterDelete.activeDisplayStateId, undefined);
+  assert.equal(afterDelete.bodies?.['n1.solid']?.hidden, undefined, '#391: active delete clears body hidden');
+  assert.equal(afterDelete.bodies?.['n1.solid']?.color, undefined, '#391: active delete clears body color');
+  assert.equal(afterDelete.bodies?.['n1.solid']?.opacity, undefined, '#391: active delete clears body opacity');
+  assert.equal(afterDelete.bodies?.['n1.solid']?.name, 'Housing', '#391: preserves non-display-state body name');
+  assert.equal(afterDelete.instances?.[0]?.hidden, undefined, '#391: active delete clears instance hidden');
+
+  // #394: Selected pairs mode renders pair add/remove controls and commits clearance sync
+  const twoInstDoc: StudioDoc = {
+    ...part,
+    instances: [
+      { id: 'occ-a', name: 'Bracket', doc: part, at: [0, 0, 0] } as unknown as NonNullable<StudioDoc['instances']>[number],
+      { id: 'occ-b', name: 'Pin', doc: part, at: [40, 0, 0] } as unknown as NonNullable<StudioDoc['instances']>[number],
+    ],
+  };
+  const enabled = toggleDocumentContactSets(twoInstDoc, true, { allComponents: false, clearanceMm: 1.5 });
+  const paired = addDocumentContactPair(enabled.doc, 'occ-a', 'occ-b');
+  assert.equal(paired.ok, true);
+  if (paired.ok) {
+    const html = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ContactStopToolbarChip, {
+          controller: {
+            enabled: true,
+            clearanceMm: 1.5,
+            feedback: null,
+            toggle: () => {},
+            setEnabled: () => {},
+            setClearanceMm: () => {},
+            setFeedback: () => {},
+          },
+          doc: paired.doc,
+          onCommitDoc: () => {},
+        }),
+      ),
+    );
+    assert.ok(html.includes('data-contact-sets-pair-editor="true"'), '#394: Selected pairs editor rendered');
+    assert.ok(html.includes('data-contact-pair-add="true"'), '#394: Add pair button rendered');
+    assert.ok(html.includes('data-contact-pair-remove="occ-a:occ-b"'), '#394: Remove pair button rendered');
+  }
+
+  // #1433: Sketch with planeRef pointing to Offset Plane Z=40 renders finished profile rings at Z=40!
+  const offsetDoc: StudioDoc = {
+    ...emptyDoc(),
+    nodes: [
+      {
+        kind: 'offset-plane',
+        source: { kind: 'plane', plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] } },
+        offset: 40,
+      } as unknown as StudioDoc['nodes'][number],
+      { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20], planeRef: 0 } as unknown as StudioDoc['nodes'][number],
+    ],
+  };
+  const prof = freeSketchProfile(offsetDoc, 1);
+  assert.ok(prof.rings.length > 0, '#1433: offset-plane sketch produces 3D profile rings');
+  const firstZ = prof.rings[0][0][2];
+  assert.ok(Math.abs(firstZ - 40) < 1e-6, `#1433: offset-plane sketch rings sit at Z=40 (got ${firstZ})`);
 });

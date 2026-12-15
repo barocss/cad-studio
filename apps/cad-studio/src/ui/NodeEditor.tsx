@@ -393,9 +393,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       }
     }}>
       <div className="card-title" style={{ marginTop: 10 }}>{t('nodeEditor.editFeature')} <ToolIconButton size="tiny" aria-label={t('nodeEditor.closeEditor')} onClick={close}><Icon name="close" small /></ToolIconButton></div>
-      {node?.kind === 'revolve' && !fieldKeySet.has('sketchAxis') && <div className="field"><span>Axis</span><span>{node.axisRef
-        ? `Linked edge ${node.axisRef.edge}` : node.dir ? 'Fixed edge' : `Sketch ${node.axis.toUpperCase()}`}</span></div>}
-      {node?.kind === 'loft' && node.sections.length === 2 && !node.guide && <div className="field"><span>Mode</span><span>{node.guides ? 'Two guides' : 'Ruled · 2 sections'}</span></div>}
+      {node?.kind === 'revolve' && !fieldKeySet.has('sketchAxis') && <div className="field"><span>{t('nodeEditor.axisLabel')}</span><span>{node.axisRef
+        ? t('nodeEditor.linkedEdge', { edge: node.axisRef.edge }) : node.dir ? t('nodeEditor.fixedEdge') : t('nodeEditor.sketchAxis', { axis: node.axis.toUpperCase() })}</span></div>}
+      {node?.kind === 'loft' && node.sections.length === 2 && !node.guide && <div className="field"><span>{t('nodeEditor.modeLabel')}</span><span>{node.guides ? t('nodeEditor.loftTwoGuides') : t('nodeEditor.loftRuledTwoSections')}</span></div>}
       {node?.kind === 'sweep-curve' && <SweepHistoryInputs sweep={node} profile={draft[node.sketch]} parameters={parameters} />}
       {sharedHolePair && <div role="group" aria-label="Shared hole layout">
         <div className="small">{sharedHolePair.first.id} · Ø{Number(sharedHolePair.first.radius) * 2} through + {sharedHolePair.second.id} · Ø{Number(sharedHolePair.second.radius) * 2}, depth {String(sharedHolePair.second.depth)} mm.</div>

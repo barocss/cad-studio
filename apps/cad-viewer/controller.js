@@ -1,5 +1,4 @@
 import { createViewer } from '@barocss/viewer';
-import { compileMeshMaterial } from '@barocss/gpu';
 import { parseSource, readSource, admitSource } from './source.js';
 import { createPngExport } from './png-export.js';
 import { createReviewFile, readReviewFile, ReviewSourceMismatchError, REVIEW_FILE_LIMIT } from './review-file.js';
@@ -14,9 +13,11 @@ export const sameRef = (a, b) => a?.kind === b?.kind && a?.modelId === b?.modelI
   && (a?.surfaceId ?? a?.curveId) === (b?.surfaceId ?? b?.curveId);
 const surfaceKey = ref => JSON.stringify([ref.modelId, ref.surfaceId]);
 const presets = {
-  blue: '@shader #viewer_blue { @fragment { color: #2867D8; } }',
-  copper: '@shader #viewer_copper { @fragment { color: #B87333; } }',
+  blue: Object.freeze({ color: Object.freeze([0x28 / 255, 0x67 / 255, 0xd8 / 255]), metallic: 0.1, roughness: 0.45 }),
+  copper: Object.freeze({ color: Object.freeze([0xb8 / 255, 0x73 / 255, 0x33 / 255]), metallic: 0.85, roughness: 0.3 }),
 };
+const sameColor = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === 3 && b.length === 3
+  && a.every((value, index) => Math.abs(value - b[index]) < 1e-4);
 const viewDirections = {
   iso: { direction: [1, 1, 1].map(value => value / Math.sqrt(3)), up: [0, 1, 0] },
   front: { direction: [0, 0, 1], up: [0, 1, 0] },
@@ -181,7 +182,7 @@ export function createViewerController({ canvas, stage, onChange }) {
       const stamp = JSON.stringify([appearanceTarget, binding || null]);
       if (stamp !== appearanceBinding) {
         appearancePreset = binding
-          ? Object.keys(presets).find(key => presets[key] === binding.binding.material.source) || 'default' : 'default';
+          ? Object.keys(presets).find(key => sameColor(presets[key].color, binding.binding?.color)) || 'default' : 'default';
         appearanceBinding = stamp;
       }
       if (active?.kind === 'assembly') appearanceNote = 'Material changes are unavailable for assembly instances.';
@@ -767,9 +768,8 @@ export function createViewerController({ canvas, stage, onChange }) {
       if (appearancePreset === 'default') viewer.setSurfaceMaterial(ref, null);
       else {
         if (!Object.hasOwn(presets, appearancePreset)) throw new Error('Choose an appearance.');
-        const compiled = compileMeshMaterial(presets[appearancePreset]);
-        if (!compiled.ok) throw new Error('The appearance could not be compiled.');
-        viewer.setSurfaceMaterial(ref, { material: compiled.material, uniforms: {} });
+        const preset = presets[appearancePreset];
+        viewer.setSurfaceMaterial(ref, { color: [...preset.color], metallic: preset.metallic, roughness: preset.roughness });
       }
     }, 'Appearance applied.'); },
     async downloadReview() {

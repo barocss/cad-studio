@@ -9,7 +9,7 @@ import { createViewportRecovery, type ViewportRecoveryNotice } from './viewportR
 // and ground come from the settings instead of the theme's modelling look.
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
 import { ACCENT, BODY_HOVER_MIX, BODY_SELECTION_MIX, EDGE_OPACITY, FADED, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, ISOLATION_WIREFRAME_EDGE_OPACITY, PICKED_EDGE_WIDTH, SELECT_MIX, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
-import { clipBox, createViewer, invert, multiply, rotation, studioEnvironment, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
+import { clipBox, createViewer, invert, multiply, studioEnvironment, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
 import { analysisKeyOf, overhang, surfaceAnalysisOptionsOf, type Analysis } from './analysis';
 import { BASE } from '@barocss/cad-model/assembly/mates';
 import { faceRuns, paintFaces, type FaceRuns, type Painted } from './facePaint';
@@ -26,11 +26,9 @@ import type { CamDisplay } from './camDisplay';
 import { CamOverlayGeometry } from './camOverlayGeometry';
 import { overlayTriangles, type OverlayDrawing } from './overlayDrawing';
 
-import type { MaterialShaderResult, SceneView } from '@barocss/gpu';
-
 type GpuComputeExtras = Pick<
   typeof import('@barocss/gpu'),
-  'MATCAP_SURFACE_SHADERS' | 'TECHNICAL_GOOCH_SURFACE_SHADER' | 'selectPartIsoHatch' | 'materialShader' | 'showScene'
+  'MATCAP_SURFACE_SHADERS' | 'TECHNICAL_GOOCH_SURFACE_SHADER' | 'selectPartIsoHatch'
 >;
 let gpuComputeExtrasCache: GpuComputeExtras | null = null;
 let gpuComputeExtrasPromise: Promise<GpuComputeExtras> | null = null;
@@ -251,9 +249,6 @@ export class GpuRenderer implements ViewRenderer {
   /** A shadow catcher under the bodies (the ground their shadow falls on). */
   private ground: Mesh | null = null;
   private settings: RenderSettings | null = null;
-  /** The props scene (render settings' CSS source), and what it was made from. */
-  private props: { view: SceneView; source: string; scale: number } | null = null;
-  private shaders = new Map<string, MaterialShaderResult>();
   /** Direct curves and surfaces: their meshes by object id, and the control nets of the selected ones. */
   private direct: { id: string; mesh: Mesh; kind: 'curve' | 'surface'; selected: boolean }[] = [];
   private controls: Mesh[] = [];
@@ -399,7 +394,6 @@ export class GpuRenderer implements ViewRenderer {
       this.paint(b, new Map()); b.state = '';
     }
     if (this.ground) { this.ground.material = { opacity: env ? 0.68 : t.shadow }; this.ground.visible = env ? env.ground : true; }
-    this.showProps();
     this.paintInstances();
     this.viewer.requestRender();
   }
@@ -849,39 +843,6 @@ export class GpuRenderer implements ViewRenderer {
     return { result, surface, edges, points, highlights: [], geometries, sig, state: '', runs: faceRuns(m.faceOfVertex), painted: null };
   }
 
-  /**
-   * The props of the render settings: their CSS scene, Y up, turned into the part's Z-up world at
-   * sceneScale mm to the unit. A source that does not compile keeps the props shown before.
-   */
-  private showProps(): void {
-    const r = this.settings, source = r?.scene.trim() ?? '';
-    if (!r || !source) { this.props?.view.dispose(); this.props = null; return; }
-    if (this.props && this.props.source === source && this.props.scale === r.sceneScale) return;
-    const k = r.sceneScale, place = multiply(rotation([1, 0, 0], Math.PI / 2), Float64Array.from([k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, 0, 0, 0, 1]));
-    if (this.props && this.props.scale === r.sceneScale) {
-      if (this.props.view.update(source).ok) this.props.source = source;
-      return;
-    }
-    const extras = requestGpuComputeExtras(() => this.onGpuExtrasReady());
-    if (!extras) return;
-    try {
-      const view = extras.showScene(this.viewer, source, { fit: false, background: false, transform: place });
-      this.props?.view.dispose();
-      this.props = { view, source, scale: k };
-    } catch { /* A refused source: the panel shows its diagnostics. */ }
-  }
-
-  /** A material's shader (compiled once per source), or nothing when it does not compile. */
-  private shaderOf(name: string | undefined) {
-    const source = name ? this.settings?.materials[name] : undefined;
-    if (!source) return null;
-    const extras = requestGpuComputeExtras(() => this.onGpuExtrasReady());
-    if (!extras) return null;
-    let compiled = this.shaders.get(source);
-    if (!compiled) { compiled = extras.materialShader(source); this.shaders.set(source, compiled); }
-    return compiled.ok ? compiled.shader : null;
-  }
-
   private gpuExtrasScheduled = false;
   private onGpuExtrasReady(): void {
     if (this.disposed || this.gpuExtrasScheduled) return;
@@ -890,7 +851,6 @@ export class GpuRenderer implements ViewRenderer {
       this.gpuExtrasScheduled = false;
       if (this.disposed) return;
       this.applyClip();
-      this.showProps();
       for (const b of this.bodies) b.state = '';
       if (this.view) this.setState(this.view);
       this.paintInstances();
@@ -976,7 +936,7 @@ export class GpuRenderer implements ViewRenderer {
         : modeShader
           ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, doubleSided: isSheet, map: null, alphaCutoff: 0, ...finishOf(null, null) }
           : look
-            ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: this.shaderOf(look.shader), doubleSided: !!look.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: look.cutout ?? 0, ...finishOf(look, b.result.mesh.positions) }
+            ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: null, doubleSided: !!look.twoSided || isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, look, b), alphaCutoff: look.cutout ?? 0, ...finishOf(look, b.result.mesh.positions) }
             : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, doubleSided: isSheet, map: this.mapFor(b.surface.geometry, b.result.mesh, null, b), alphaCutoff: 0, ...finishOf(null, null) };
       // Keep the original pick opacity while x-ray changes only its appearance.
       b.surface.pickTransparent = fadeContext || ghost || baseOpacity < 1;
@@ -1979,7 +1939,7 @@ export class GpuRenderer implements ViewRenderer {
           ? { color: '#ffffff', metallic: 0, roughness: 1, opacity: 1, shader: null, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
           : modeShader
             ? { color: '#ffffff', metallic: 0, roughness: 0.85, opacity: baseOpacity, shader: modeShader, unlit: true, map: null, alphaCutoff: 0, ...finishOf(null, null) }
-            : look ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: this.shaderOf(look.shader), doubleSided: !!look.twoSided, map: dm && !shared ? this.mapFor(m.geometry, dm, look, tiles) : null, alphaCutoff: look.cutout ?? 0, ...finishOf(look, dm?.positions ?? null) }
+            : look ? { color: look.color, metallic: look.metallic, roughness: look.roughness, opacity: baseOpacity, shader: null, doubleSided: !!look.twoSided, map: dm && !shared ? this.mapFor(m.geometry, dm, look, tiles) : null, alphaCutoff: look.cutout ?? 0, ...finishOf(look, dm?.positions ?? null) }
             : { color: '#ffffff', metallic: 0, roughness: 0.62, opacity: baseOpacity, shader: this.analysis, unlit: !!this.analysis, map: null, alphaCutoff: 0, ...finishOf(null, null) };
         // X-ray changes appearance only; picks retain the original material's transparency policy.
         m.pickTransparent = fadeContext || ghost || baseOpacity < 1;
