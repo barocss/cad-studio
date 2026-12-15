@@ -80,6 +80,7 @@ export function encodeDocumentWithStudioCache(
   }
   if (mode === 'store') {
     return encodeStudioFile(doc, {
+      ...(options?.cachedBodies?.length ? { cachedBodies: options.cachedBodies } : {}),
       cache: 'store',
       cacheStore: options?.cacheStore ?? getSessionTrustedCacheStore(),
     });
@@ -158,47 +159,77 @@ export function saveNamedDisplayStateOnDoc(
   return { doc: switched.doc, state };
 }
 
-/** Switch the active named Display State and apply its resolved visibility/appearance overrides onto `doc` (`#3890`). */
+/** Switch the active named Display State and apply its resolved visibility/appearance overrides onto `doc` (`#3890`, `#381`). */
 export function activateNamedDisplayStateOnDoc(
   doc: StudioDoc,
   displayStateId: string | null,
 ): { readonly doc: StudioDoc; readonly diagnostics: readonly DisplayStateDiagnostic[] } {
   const switched = switchDisplayState(doc, displayStateId);
-  if (!displayStateId) return switched;
-  const resolved = resolveEffectiveDisplayState(switched.doc, { displayStateId });
+  const targetState = displayStateId
+    ? (switched.doc.displayStates ?? []).find(state => state.id === displayStateId) ?? null
+    : null;
 
-  let nextDoc = switched.doc;
-  const resolvedBodyKeys = Object.keys(resolved.bodies);
-  if (resolvedBodyKeys.length > 0 || (nextDoc.bodies && Object.keys(nextDoc.bodies).length > 0)) {
-    const nextBodies = { ...(nextDoc.bodies ?? {}) };
-    for (const [bodyKey, look] of Object.entries(nextBodies)) {
-      if (look.hidden && !resolved.bodies[bodyKey]) {
-        const { hidden: _drop, ...rest } = look;
-        void _drop;
-        nextBodies[bodyKey] = rest;
-      }
-    }
-    for (const [bodyKey, entry] of Object.entries(resolved.bodies)) {
-      const prev = nextBodies[bodyKey] ?? {};
-      nextBodies[bodyKey] = {
-        ...prev,
-        hidden: entry.hidden,
-        ...(entry.color !== undefined ? { color: entry.color } : {}),
-        ...(entry.opacity !== undefined ? { opacity: entry.opacity } : {}),
-      };
-    }
-    nextDoc = { ...nextDoc, bodies: nextBodies };
+  // Unknown displayStateId leaves doc unchanged with structured diagnostic warning.
+  if (displayStateId !== null && !targetState) {
+    return switched;
   }
 
-  if (nextDoc.instances?.length && Object.keys(resolved.occurrences).length > 0) {
+  let nextDoc: StudioDoc = switched.doc;
+
+  // Reset stale body display-state overrides (hidden, color, opacity) before applying targetState,
+  // preserving non-display-state fields (name, material, physics, etc.).
+  const allBodyKeys = new Set<string>([
+    ...Object.keys(nextDoc.bodies ?? {}),
+    ...Object.keys(targetState?.bodies ?? {}),
+  ]);
+  if (allBodyKeys.size > 0) {
+    const nextBodies: NonNullable<StudioDoc['bodies']> = {};
+    for (const bodyKey of allBodyKeys) {
+      const prev = nextDoc.bodies?.[bodyKey];
+      const baseLook: Record<string, unknown> = {};
+      if (prev) {
+        for (const [k, v] of Object.entries(prev)) {
+          if (k === 'hidden' || k === 'color' || k === 'opacity') continue;
+          if (v !== undefined) baseLook[k] = v;
+        }
+      }
+      const entry = targetState?.bodies?.[bodyKey];
+      if (entry) {
+        if (entry.hidden !== undefined) baseLook.hidden = entry.hidden;
+        if (entry.color !== undefined) baseLook.color = entry.color;
+        if (entry.opacity !== undefined) baseLook.opacity = entry.opacity;
+      }
+      if (Object.keys(baseLook).length > 0) {
+        nextBodies[bodyKey] = baseLook as NonNullable<StudioDoc['bodies']>[string];
+      }
+    }
+    nextDoc = Object.keys(nextBodies).length > 0
+      ? { ...nextDoc, bodies: nextBodies }
+      : { ...nextDoc, bodies: undefined };
+  }
+
+  // Reset hidden flags on all assembly instances before applying targetState.occurrences,
+  // so switching to a state with empty occurrences or clearing to default restores visibility.
+  if (nextDoc.instances?.length) {
     nextDoc = {
       ...nextDoc,
       instances: nextDoc.instances.map(inst => {
-        const occ = resolved.occurrences[inst.id];
-        return occ ? { ...inst, hidden: occ.hidden } : { ...inst, hidden: false };
+        const occ = targetState?.occurrences?.[inst.id];
+        const hidden = occ?.hidden === true;
+        if (hidden) return { ...inst, hidden: true };
+        if (inst.hidden !== undefined) {
+          const { hidden: _drop, ...rest } = inst;
+          void _drop;
+          return rest;
+        }
+        return inst;
       }),
     };
   }
+
+  const resolved = resolveEffectiveDisplayState(nextDoc, {
+    displayStateId: displayStateId ?? undefined,
+  });
 
   return {
     doc: nextDoc,

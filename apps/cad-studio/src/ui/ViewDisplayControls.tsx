@@ -507,14 +507,14 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     <div className="display-section-head">
                       <span className="display-section-title">{t('v0524.displayStates.title')}</span>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <Input
                         type="text"
                         value={displayStateDraft}
                         placeholder={t('v0524.displayStates.namePlaceholder')}
                         aria-label={t('v0524.displayStates.namePlaceholder')}
                         data-display-state-input="true"
-                        className="h-7 flex-1 px-2 text-[12px]"
+                        className="h-7 min-w-0 flex-1 px-2 text-[12px]"
                         onKeyDown={event => {
                           event.stopPropagation();
                           if (event.key === 'Enter' && displayStateDraft.trim()) {
@@ -530,7 +530,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         size="xs"
                         variant="outline"
                         data-display-state-save="true"
-                        className="h-7 shrink-0 px-2 text-[11.5px]"
+                        className="h-7 shrink-0 whitespace-nowrap px-2.5 text-[11.5px]"
                         onClick={() => {
                           const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft);
                           onCommitDoc(saved.doc);

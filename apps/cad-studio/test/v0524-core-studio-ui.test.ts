@@ -14,7 +14,7 @@ import {
   type ModelNode,
   type StudioDoc,
 } from '@barocss/cad-model/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine';
+import { evaluateDoc, MemoryTrustedCacheStore } from '@barocss/cad-model/engine';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import {
@@ -282,6 +282,40 @@ test('v0.5.24 #3890: Named Display States save/activate/delete with 1-step Undo/
   stack = pushSnapshot(stack, switched.doc, 'Switch display state');
   assert.equal(currentDoc(stack).activeDisplayStateId, saved1.state.id);
   assert.equal(currentDoc(stack).bodies?.b0?.hidden, false);
+  assert.equal(currentDoc(stack).bodies?.b0?.opacity, 1);
+
+  // #381: Switching to a state without color/opacity overrides resets prior body overrides
+  // AND restores hidden instances even when target occurrences is empty, and null clears back to default.
+  const styledAsm: StudioDoc = {
+    ...starterDoc(),
+    bodies: { b0: { name: 'Main Body', color: '#ff3366', opacity: 0.35, hidden: true } },
+    instances: [
+      { id: 'inst1', name: 'Cover', doc: starterDoc(), position: [0, 0, 0], rotation: [0, 0, 0], hidden: true },
+    ],
+    displayStates: [
+      { id: 'clean-state', name: 'Clean State', bodies: { b0: { hidden: false } } },
+      { id: 'empty-state', name: 'Empty State' },
+    ],
+    activeDisplayStateId: 'styled',
+  };
+  const toClean = activateNamedDisplayStateOnDoc(styledAsm, 'clean-state');
+  assert.equal(toClean.doc.bodies?.b0?.name, 'Main Body', 'preserves non-display-state body metadata');
+  assert.equal(toClean.doc.bodies?.b0?.hidden, false, 'restores body visibility');
+  assert.equal(toClean.doc.bodies?.b0?.color, undefined, 'clears stale color override');
+  assert.equal(toClean.doc.bodies?.b0?.opacity, undefined, 'clears stale opacity override');
+  assert.equal(Boolean(toClean.doc.instances?.[0]?.hidden), false, 'restores hidden instance when occurrences is empty');
+
+  const toEmpty = activateNamedDisplayStateOnDoc(styledAsm, 'empty-state');
+  assert.equal(Boolean(toEmpty.doc.bodies?.b0?.hidden), false, 'empty state restores hidden body');
+  assert.equal(toEmpty.doc.bodies?.b0?.color, undefined, 'empty state clears stale color');
+  assert.equal(Boolean(toEmpty.doc.instances?.[0]?.hidden), false, 'empty state restores hidden instance');
+
+  const clearedDefault = activateNamedDisplayStateOnDoc(styledAsm, null);
+  assert.equal(clearedDefault.doc.activeDisplayStateId, undefined, 'null clears activeDisplayStateId');
+  assert.equal(Boolean(clearedDefault.doc.bodies?.b0?.hidden), false, 'null restores body visibility');
+  assert.equal(clearedDefault.doc.bodies?.b0?.color, undefined, 'null clears stale body color');
+  assert.equal(clearedDefault.doc.bodies?.b0?.opacity, undefined, 'null clears stale body opacity');
+  assert.equal(Boolean(clearedDefault.doc.instances?.[0]?.hidden), false, 'null restores hidden instance');
 
   // Undo restores Ghost Inspection state cleanly
   stack = undoStack(stack);
@@ -378,14 +412,31 @@ test('v0.5.24 #3869: Trusted Geometry Cache mode persistence, encode modes & Exp
   assert.equal(readCacheSaveMode(mockStorage), 'none');
 
   const doc = starterDoc();
-  const noneBytes = encodeDocumentWithStudioCache(doc, { mode: 'none' });
+  const evalRes = evaluateDoc(doc);
+  assert.equal(evalRes.ok, true);
+  const cachedBodies = evalRes.ok ? evalRes.bodies : [];
+
+  const noneBytes = encodeDocumentWithStudioCache(doc, { mode: 'none', cachedBodies });
   assert.equal(noneBytes[0], 0x7b, 'none mode emits clean plain JSON .bcad');
 
-  const memStore = getSessionTrustedCacheStore();
-  const storeBytes = encodeDocumentWithStudioCache(doc, { mode: 'store', cacheStore: memStore });
+  // #382: mode === 'store' forwards cachedBodies + writes content-addressed bodies & display meshes to cacheStore
+  const isolatedStore = new MemoryTrustedCacheStore();
+  let capturedMeshKey: string | null = null;
+  const origPutDisplayMesh = isolatedStore.putDisplayMesh.bind(isolatedStore);
+  isolatedStore.putDisplayMesh = (key: string, bytes: Uint8Array) => {
+    capturedMeshKey = key;
+    origPutDisplayMesh(key, bytes);
+  };
+  const storeBytes = encodeDocumentWithStudioCache(doc, { mode: 'store', cachedBodies, cacheStore: isolatedStore });
   assert.equal(storeBytes[0], 0x7b, 'store mode keeps .bcad pure reproducible JSON');
+  assert.ok(isolatedStore.stats().manifestCount >= 1, 'store mode persists trusted cache manifest');
+  assert.ok(isolatedStore.stats().bodyCount >= 1, 'store mode persists content-addressed B-Rep bodies');
+  assert.ok(capturedMeshKey !== null && isolatedStore.getDisplayMesh(capturedMeshKey) !== null, 'store mode forwards cachedBodies display mesh to cacheStore');
 
-  const embeddedBytes = encodeDocumentWithStudioCache(doc, { mode: 'embedded' });
+  const memStore = getSessionTrustedCacheStore();
+  assert.ok(memStore instanceof MemoryTrustedCacheStore);
+
+  const embeddedBytes = encodeDocumentWithStudioCache(doc, { mode: 'embedded', cachedBodies });
   assert.ok(embeddedBytes.byteLength > noneBytes.byteLength, 'embedded mode includes binary trusted cache chunks');
 
   const html = withLocale('ko', () =>

@@ -5,6 +5,7 @@ import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { RenderCamera } from '@barocss/cad-model/engine/render';
 import type { ProjectStore } from '../storage/store';
 import { useNamedInspection } from '../state/useNamedInspection';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 interface InspectionInputs {
   model: {
@@ -25,6 +26,7 @@ const EMPTY_VIEWS: readonly InspectionView[] = [];
 
 /** Tie persisted named inspection views to the current Model, document, and open intent. */
 export function useStudioInspectionViews({ model, session, availability, live, getCamera, commitViews, onClaimCamera }: InspectionInputs) {
+  const t = useStudioT();
   const { doc, bodies, selected } = model;
   const { generation, worker, project } = session;
   const owner = useMemo(() => ({}), [generation, worker, project]);
@@ -35,11 +37,11 @@ export function useStudioInspectionViews({ model, session, availability, live, g
     commit: (next: readonly { id: string; name: string; camera: RenderCamera; visibleKeys: readonly string[] }[]) =>
       commitViews(next.map(view => ({ id: view.id, name: view.name, camera: view.camera, visibleKeys: [...view.visibleKeys] }))),
   }), [savedViews, commitViews]);
-  const reason = availability.pending ? 'Wait for the current Model result.'
+  const reason = availability.pending ? t('viewport.inspection.reasonPending')
     : availability.blocked || doc.instances?.length || !bodies.length
       || bodies.some(body => body.topology?.kind !== 'solid' || body.ref?.side !== 'solid'
         || !doc.nodes[body.ref.node]?.id || doc.nodes[body.ref.node]?.held || doc.nodes[body.ref.node]?.suppressed)
-      ? 'Inspection views require ordinary base solids in idle Model view.' : undefined;
+      ? t('viewport.inspection.reasonOrdinarySolids') : undefined;
   const openIntent = live.open.current;
   const inspection = useNamedInspection({
     owner,
