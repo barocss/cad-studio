@@ -496,7 +496,7 @@ export class CpuRenderer implements ViewRenderer {
         const dist = dot(e2, q) * inv;
         if (dist <= 0 || (best && dist >= best.dist)) continue;
         best = {
-          d, face: Math.round(faceOf[vs[0]]), dist,
+          d, face: Math.round(faceOf[vs[0]] ?? 0), dist,
           point: [origin[0] + dir[0] * dist, origin[1] + dir[1] * dist, origin[2] + dir[2] * dist],
         };
       }

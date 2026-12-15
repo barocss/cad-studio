@@ -23,7 +23,7 @@ import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { captureMeasureTarget, type MeasureTarget } from './measureTargets';
 import { currentNativePlanePick, SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
-import { ISOLATE_SELECTION_COMMAND, PEEK_HIDDEN_UNDER_CURSOR_COMMAND, SHOW_HIDDEN_UNDER_CURSOR_COMMAND } from './studioConstants';
+import { ISOLATE_SELECTION_COMMAND, PEEK_HIDDEN_UNDER_CURSOR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SHOW_HIDDEN_UNDER_CURSOR_COMMAND } from './studioConstants';
 import type { StudioNotice } from './studioNotice';
 import { prepareStudioFeatureCommand } from './useStudioCommandEntry';
 import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
@@ -76,6 +76,7 @@ interface StudioCommandLaunch {
     showHiddenUnderCursor?(): void;
     peekHiddenUnderCursor?(): void;
     isolateSelection?(): void;
+    openFlatPattern?(): void;
     cut(): void;
     interference(): void;
     cage(index: number): void;
@@ -159,6 +160,13 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
           view.onSelectPickFilter('edge');
         } else if (/\bface\b/i.test(prereq.pill) || /\bface\b/i.test(avail.reason)) {
           view.onSelectPickFilter('face');
+        } else if (
+          prereq.kind === 'surface'
+          || prereq.kind === 'body'
+          || /\bsurface\b|\bsheet\b|\bbody\b|\bbodies\b|곡면|시트|바디/i.test(avail.reason)
+        ) {
+          // Ensure open surfaces & bodies are immediately pickable even if filter was left on 'edge' (#456).
+          view.onSelectPickFilter('all');
         }
       }
     }
@@ -183,6 +191,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   if (cmd.id === SHOW_HIDDEN_UNDER_CURSOR_COMMAND.id) { entry.showHiddenUnderCursor?.(); return true; }
   if (cmd.id === PEEK_HIDDEN_UNDER_CURSOR_COMMAND.id) { entry.peekHiddenUnderCursor?.(); return true; }
   if (cmd.id === ISOLATE_SELECTION_COMMAND.id) { entry.isolateSelection?.(); return true; }
+  if (cmd.id === SHEET_FLAT_PATTERN_COMMAND.id) { entry.openFlatPattern?.(); return true; }
   if (cmd.action === 'sketch') {
     if (
       entry.pickSketchPlane

@@ -86,6 +86,20 @@ const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fre
   'Variable radius': 'hud.field.variableRadius',
   Count: 'hud.field.count',
   Spacing: 'hud.field.spacing',
+  'Distance mode': 'hud.field.distanceMode',
+  'Total span': 'hud.field.totalSpan',
+  Result: 'hud.field.result',
+  'Count 2 (1: single row)': 'hud.field.count2',
+  'Direction 2': 'hud.field.direction2',
+  'Spacing 2': 'hud.field.spacing2',
+});
+
+const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  Spacing: 'hud.choice.spacing',
+  'Total span': 'hud.choice.totalSpan',
+  'One body': 'hud.choice.oneBody',
+  'Separate bodies': 'hud.choice.separateBodies',
+  'Join to plate': 'hud.choice.joinPlate',
 });
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
@@ -268,7 +282,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         stepNativeSelect(event, next => onChange(field.key, next, active));
       } : undefined}>
       {field.options.map(option => <option key={option.value} value={option.value}>
-        {alignTargetName && field.key === 'target' && option.value === 'face' ? alignTargetName : option.label}
+        {alignTargetName && field.key === 'target' && option.value === 'face'
+          ? alignTargetName
+          : HUD_CHOICE_LABEL_I18N[option.label]
+            ? t(HUD_CHOICE_LABEL_I18N[option.label])
+            : option.label}
       </option>)}
     </NativeSelect>;
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={field.label} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;

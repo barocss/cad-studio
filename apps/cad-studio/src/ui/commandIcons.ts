@@ -53,6 +53,7 @@ const COMMAND_ICONS: Readonly<Record<string, string>> = {
   'sheet-half-shear': 'cad-sheet-half-shear',
   'sheet-lance-tab': 'cad-sheet-lance-tab',
   'sheet-flat-cut': 'cad-sheet-flat-cut',
+  'sheet-flat-pattern': 'cad-sheet-plate',
   'sheet-dimple': 'cad-sheet-dimple',
   'sheet-perforate': 'cad-sheet-perforate',
   'belt-drive': 'cad-belt',

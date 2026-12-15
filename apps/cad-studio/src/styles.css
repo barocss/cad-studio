@@ -18,8 +18,10 @@ button { font: inherit; color: inherit; }
 
 .studio {
   position: relative;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
   display: flex;
   user-select: none;
   -webkit-user-select: none;
@@ -37,15 +39,15 @@ button { font: inherit; color: inherit; }
 }
 /* (G12a: the three columns — the chat column, then the stage: the top bar, the viewport and everything placed over it,
    positioned in the stage as they were in the window.) */
-.stage { position: relative; flex: 1 1 auto; min-width: 0; height: 100vh; overflow: hidden; }
-.chat-col { order: -1; box-sizing: border-box; position: relative; flex: none; height: 100vh; display: flex; flex-direction: column; background: var(--panel-solid); border-right: 1px solid var(--line); z-index: 4; }
+.stage { position: relative; flex: 1 1 auto; min-width: 0; height: 100%; overflow: hidden; }
+.chat-col { order: -1; box-sizing: border-box; position: relative; flex: none; height: 100%; display: flex; flex-direction: column; background: var(--panel-solid); border-right: 1px solid var(--line); z-index: 4; }
 .chat-col:not(.open) { position: absolute; left: 0; top: 0; z-index: 6; }
 /* (A strip over the stage's edge takes the pointer only on its buttons: a click beside them reaches the viewport.) */
 .chat-col:not(.open), .dock-strip { pointer-events: none; }
 .chat-col:not(.open) button, .dock-strip button { pointer-events: auto; }
 /* (G12b: the right dock — docked beside the centre, or a strip at the stage's right edge whose button opens it as a sheet
    over the viewport. Its panels sit flat in one scrolling column: no shadows, a divider between them.) */
-.dock { order: 1; position: relative; flex: none; box-sizing: border-box; height: calc(100vh - 36px); margin-top: 36px; display: flex; flex-direction: column; background: var(--panel-solid); border-left: 1px solid var(--line); z-index: 4; }
+.dock { order: 1; position: relative; flex: none; box-sizing: border-box; height: calc(100% - 36px); margin-top: 36px; display: flex; flex-direction: column; background: var(--panel-solid); border-left: 1px solid var(--line); z-index: 4; }
 .dock.sheet { position: absolute; top: 0; margin-top: 36px; z-index: 7; box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35); }
 .dock-scroll { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 .dock-body { display: flex; flex-direction: column; }
@@ -94,7 +96,7 @@ button { font: inherit; color: inherit; }
 .insp-empty-hint { padding: 9px 10px; border-radius: 7px; border: 1px dashed var(--line); color: var(--muted); font: 400 12.5px/1.45 var(--sans); }
 .insp-annotation-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--line-soft); background: var(--studio-field, var(--bg)); font: 500 12.5px var(--sans); color: var(--text-2); cursor: pointer; }
 .insp-annotation-row input[type="checkbox"] { width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
-.dock-strip { position: absolute; right: 0; top: 36px; box-sizing: border-box; height: calc(100vh - 36px); display: flex; flex-direction: column; align-items: center; padding: 8px 0; background: var(--panel-solid); border-left: 1px solid var(--line); z-index: 6; }
+.dock-strip { position: absolute; right: 0; top: 36px; box-sizing: border-box; height: calc(100% - 36px); display: flex; flex-direction: column; align-items: center; padding: 8px 0; background: var(--panel-solid); border-left: 1px solid var(--line); z-index: 6; }
 .dock .outliner, .dock .right-col, .dock .hud { position: static; width: auto; max-height: none; }
 .dock .right-col { display: flex; flex-direction: column; gap: 0; }
 /* (G12c: a dock section — a header that folds it, its summary chip — and the Preview & analysis section's switch and panels,
