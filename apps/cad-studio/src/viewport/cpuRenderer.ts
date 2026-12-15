@@ -17,7 +17,7 @@ import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
 import {
-  displayModeStatus, isBodyIsolatedOut, lineDisplayMode, viewportPixelRatio,
+  displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
   type OverlayLabels, type OverlayLines, type OverlayPoints, type ThemeName, type ViewRenderer,
   type ViewState,
@@ -61,10 +61,8 @@ export class CpuRenderer implements ViewRenderer {
   private overlayLabelMap = new Map<string, OverlayLabels>();
   private lastRender: { camera: OrbitCamera; view: ViewState } | null = null;
   private displayMode: DisplayMode = 'shaded-with-edges';
-  /** Depth (view-space distance) of the last raster, at raster resolution, for edge occlusion. */
+  /** Depth (view-space distance) of the last raster, at raster resolution. */
   private depth: Float32Array | null = null;
-  private rasterW = 0;
-  private rasterH = 0;
   private offscreen: HTMLCanvasElement | null = null;
 
   constructor(private canvas: HTMLCanvasElement) {
@@ -83,7 +81,7 @@ export class CpuRenderer implements ViewRenderer {
   getDisplayModeStatus(): DisplayModeStatus {
     const view = this.view ?? { displayMode: this.displayMode };
     const requested = view.displayMode ?? 'shaded-with-edges';
-    const cpuSupported = requested === 'shaded-with-edges' || lineDisplayMode(requested) || requested === 'x-ray';
+    const cpuSupported = isCpuDisplayModeSupported(requested);
     return displayModeStatus(
       view,
       this.displayMode,
@@ -215,7 +213,6 @@ export class CpuRenderer implements ViewRenderer {
     // Raster resolution: backing size, capped; the offscreen is upscaled to the canvas.
     const scale = Math.min(1, Math.sqrt(MAX_RASTER_PIXELS / (backW * backH)));
     const w = Math.max(1, Math.round(backW * scale)), h = Math.max(1, Math.round(backH * scale));
-    this.rasterW = w; this.rasterH = h;
     const img = new ImageData(w, h);
     const px = img.data;
     const depth = new Float32Array(w * h).fill(Infinity);
@@ -385,8 +382,9 @@ export class CpuRenderer implements ViewRenderer {
     const hover = view.hoverEdge ? `${view.hoverEdge.body}:${view.hoverEdge.edge}` : null;
     const hideUnselectedEdges = (this.displayMode as string) === 'shaded';
     const isWireframe = this.displayMode === 'wireframe';
+    const isXRay = this.displayMode === 'x-ray';
     const isHiddenDashed = this.displayMode === 'hidden-lines-dashed';
-    const edgeDepthTest = isWireframe ? undefined : depthAt;
+    const edgeDepthTest = isWireframe || isXRay ? undefined : depthAt;
     for (const d of this.drawBodies(view)) {
       if (!this.bodyVisible(d, view)) continue;
       const mesh = d.body.mesh;
@@ -403,7 +401,7 @@ export class CpuRenderer implements ViewRenderer {
         const b = toCss(this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d.index, view));
         if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5);
         else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2);
-        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : 0.75, edgeDepthTest, 1, isHiddenDashed);
+        else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed);
       }
     }
   }
@@ -524,16 +522,8 @@ export class CpuRenderer implements ViewRenderer {
     return hit?.d.instanceId ? { id: hit.d.instanceId, body: hit.d.instanceBody ?? 0, edge: hit.edge } : null;
   }
 
-  private sampleRasterDepth(sx: number, sy: number, cssW: number, cssH: number): number {
-    if (!this.depth || this.rasterW <= 0 || this.rasterH <= 0) return Infinity;
-    const rx = Math.round((sx / cssW) * this.rasterW);
-    const ry = Math.round((sy / cssH) * this.rasterH);
-    if (rx < 0 || ry < 0 || rx >= this.rasterW || ry >= this.rasterH) return Infinity;
-    return this.depth[ry * this.rasterW + rx];
-  }
-
   private pickEdgeIn(
-    x: number, y: number, camera: OrbitCamera, view: ViewState, radius: number, instancesOnly: boolean, frontOnly = false,
+    x: number, y: number, camera: OrbitCamera, view: ViewState, radius: number, instancesOnly: boolean, occlude = false,
   ): { d: DrawBody; edge: number; dist: number } | null {
     const cssW = Math.max(1, this.canvas.clientWidth), cssH = Math.max(1, this.canvas.clientHeight);
     camera.aspect = cssW / cssH;
@@ -563,13 +553,19 @@ export class CpuRenderer implements ViewRenderer {
         const dist = Math.hypot(x - px, y - py);
         if (dist > radius) continue;
         const depth = za + (zb - za) * t;
-        if (frontOnly) {
-          const rasterZ = this.sampleRasterDepth(px, py, cssW, cssH);
-          const tol = Math.max(0.5, depth * 0.015);
-          if (depth > rasterZ + tol) continue;
+        if (occlude) {
+          const tol = Math.max(0.25, depth * 0.01);
+          // Confirm occlusion analytically via exact CPU raycast so hidden rear edges behind
+          // solid faces never steal picks while visible front/silhouette edges stay crisp (#411).
+          const hit = this.rayHit(px, py, camera, view, instancesOnly);
+          if (hit) {
+            const hitDepth = dot(sub(hit.point, eye), forward);
+            if (depth > hitDepth + tol) continue;
+          }
         }
+        const edgeIdx = Math.round(edgeOf[(s / 6) * edgeStride]);
         if (!best || dist < best.dist - 1 || (dist <= best.dist + 1 && depth < best.depth)) {
-          best = { d, edge: Math.round(edgeOf[(s / 6) * edgeStride]), dist, depth };
+          best = { d, edge: edgeIdx, dist, depth };
         }
       }
     }

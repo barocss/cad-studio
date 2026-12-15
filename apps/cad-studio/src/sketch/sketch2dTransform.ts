@@ -1278,6 +1278,312 @@ export function mirrorCopySelectedShapes(
   return { ok: true, shapes: next, addedIndices };
 }
 
+function pointToSegmentDistSq(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  if (len2 <= 1e-12) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2));
+  const cx = ax + dx * t;
+  const cy = ay + dy * t;
+  return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+}
+
+function pointInPolygon2D(px: number, py: number, pts: readonly (readonly [number, number])[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i];
+    const [xj, yj] = pts[j];
+    const intersect = (yi > py) !== (yj > py)
+      && px < ((xj - xi) * (py - yi)) / ((yj - yi) || 1e-12) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+function shapeBoundarySegments(sh: SketchShape): [P2, P2][] {
+  switch (sh.kind) {
+    case 'rectangle': {
+      const minX = Math.min(sh.a[0], sh.b[0]);
+      const maxX = Math.max(sh.a[0], sh.b[0]);
+      const minY = Math.min(sh.a[1], sh.b[1]);
+      const maxY = Math.max(sh.a[1], sh.b[1]);
+      const p0: P2 = [minX, minY];
+      const p1: P2 = [maxX, minY];
+      const p2: P2 = [maxX, maxY];
+      const p3: P2 = [minX, maxY];
+      return [[p0, p1], [p1, p2], [p2, p3], [p3, p0]];
+    }
+    case 'polygon': {
+      const segs: [P2, P2][] = [];
+      const n = sh.points.length;
+      if (n < 2) return segs;
+      const count = sh.closed ? n : n - 1;
+      for (let i = 0; i < count; i++) {
+        segs.push([sh.points[i], sh.points[(i + 1) % n]]);
+      }
+      return segs;
+    }
+    case 'bezier': {
+      const segs: [P2, P2][] = [];
+      for (let i = 0; i + 1 < sh.poles.length; i++) {
+        segs.push([sh.poles[i], sh.poles[i + 1]]);
+      }
+      return segs;
+    }
+    case 'slot':
+      return [[sh.a, sh.b]];
+    default:
+      return [];
+  }
+}
+
+export interface SketchMousePickHit {
+  readonly shapeIndex: number;
+  readonly segment?: readonly [P2, P2];
+  readonly distanceMm: number;
+}
+
+/**
+ * Pure 2D sketch hit-test for interactive Modify mouse-flow tools (`Offset` / `Mirror`, #419).
+ * Prefers nearest boundary/edge segment within `tolMm`, falling back to interior containment
+ * for closed shapes so clicking either an edge or the interior reliably picks the shape.
+ */
+export function pickSketchShapeOrSegmentAtPoint(
+  shapes: readonly SketchShape[],
+  pt: readonly [number, number],
+  tolMm: number,
+): SketchMousePickHit | null {
+  const [px, py] = pt;
+  const tolSq = tolMm * tolMm;
+  let bestEdge: SketchMousePickHit | null = null;
+  let bestInterior: SketchMousePickHit | null = null;
+
+  for (let i = shapes.length - 1; i >= 0; i--) {
+    const sh = shapes[i];
+    if (!sh) continue;
+    const segs = shapeBoundarySegments(sh);
+    for (const seg of segs) {
+      const d2 = pointToSegmentDistSq(px, py, seg[0][0], seg[0][1], seg[1][0], seg[1][1]);
+      if (d2 <= tolSq) {
+        const dist = Math.sqrt(d2);
+        if (!bestEdge || dist < bestEdge.distanceMm) {
+          bestEdge = { shapeIndex: i, segment: seg, distanceMm: dist };
+        }
+      }
+    }
+    if (sh.kind === 'circle') {
+      const r = typeof sh.r === 'number' ? sh.r : 0;
+      const distToCenter = Math.hypot(px - sh.c[0], py - sh.c[1]);
+      const rimDist = Math.abs(distToCenter - r);
+      if (rimDist <= tolMm && (!bestEdge || rimDist < bestEdge.distanceMm)) {
+        bestEdge = { shapeIndex: i, distanceMm: rimDist };
+      } else if (distToCenter < r && !bestInterior) {
+        bestInterior = { shapeIndex: i, distanceMm: distToCenter };
+      }
+    } else if (sh.kind === 'rectangle') {
+      const minX = Math.min(sh.a[0], sh.b[0]);
+      const maxX = Math.max(sh.a[0], sh.b[0]);
+      const minY = Math.min(sh.a[1], sh.b[1]);
+      const maxY = Math.max(sh.a[1], sh.b[1]);
+      if (px >= minX && px <= maxX && py >= minY && py <= maxY && !bestInterior) {
+        bestInterior = { shapeIndex: i, distanceMm: 0 };
+      }
+    } else if (sh.kind === 'slot') {
+      const r = typeof sh.r === 'number' ? sh.r : 0;
+      const dist = Math.sqrt(pointToSegmentDistSq(px, py, sh.a[0], sh.a[1], sh.b[0], sh.b[1]));
+      if (Math.abs(dist - r) <= tolMm && (!bestEdge || Math.abs(dist - r) < bestEdge.distanceMm)) {
+        bestEdge = { shapeIndex: i, segment: [sh.a, sh.b], distanceMm: Math.abs(dist - r) };
+      } else if (dist <= r && !bestInterior) {
+        bestInterior = { shapeIndex: i, distanceMm: dist };
+      }
+    } else if (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3) {
+      if (pointInPolygon2D(px, py, sh.points) && !bestInterior) {
+        bestInterior = { shapeIndex: i, distanceMm: 0 };
+      }
+    }
+  }
+  return bestEdge ?? bestInterior;
+}
+
+/**
+ * Determine whether a canvas click/hover point lies `'inward'` or `'outward'` relative to the
+ * selected sketch shape(s) for interactive 2-click Offset mouse-flow (#419).
+ */
+export function classifyOffsetDirectionForPoint(
+  shapes: readonly SketchShape[],
+  targetIndices: readonly number[],
+  pt: readonly [number, number],
+): 'inward' | 'outward' {
+  const [px, py] = pt;
+  for (const idx of targetIndices) {
+    const sh = shapes[idx];
+    if (!sh) continue;
+    if (sh.kind === 'rectangle') {
+      const minX = Math.min(sh.a[0], sh.b[0]);
+      const maxX = Math.max(sh.a[0], sh.b[0]);
+      const minY = Math.min(sh.a[1], sh.b[1]);
+      const maxY = Math.max(sh.a[1], sh.b[1]);
+      if (px > minX && px < maxX && py > minY && py < maxY) return 'inward';
+    } else if (sh.kind === 'circle') {
+      const r = typeof sh.r === 'number' ? sh.r : 0;
+      if (Math.hypot(px - sh.c[0], py - sh.c[1]) < r) return 'inward';
+    } else if (sh.kind === 'slot') {
+      const r = typeof sh.r === 'number' ? sh.r : 0;
+      if (Math.sqrt(pointToSegmentDistSq(px, py, sh.a[0], sh.a[1], sh.b[0], sh.b[1])) < r) return 'inward';
+    } else if (sh.kind === 'polygon' && sh.closed && sh.points.length >= 3) {
+      if (pointInPolygon2D(px, py, sh.points)) return 'inward';
+    }
+  }
+  return 'outward';
+}
+
+/**
+ * Exact analytic 2D reflection of selected sketch shape(s) across an arbitrary axis line
+ * through `lineA -> lineB` (#419). Preserves exact rectangles for axis-aligned mirrors,
+ * converts oblique reflected rectangles to exact 4-vertex polygons, and negates arc bulges.
+ */
+export function mirrorCopyShapesAcrossLine(
+  shapes: readonly SketchShape[],
+  selectedIndices: readonly number[],
+  lineA: readonly [number, number],
+  lineB: readonly [number, number],
+): { readonly ok: true; readonly shapes: SketchShape[]; readonly addedIndices: number[] } | { readonly ok: false; readonly reason: string } {
+  const dx = lineB[0] - lineA[0];
+  const dy = lineB[1] - lineA[1];
+  const len = Math.hypot(dx, dy);
+  if (!Number.isFinite(len) || len < 1e-6) return { ok: false, reason: 'degenerate-axis' };
+  const ux = dx / len;
+  const uy = dy / len;
+  const axisAngleRad = Math.atan2(uy, ux);
+  const axisAligned = Math.abs(ux) < 1e-5 || Math.abs(uy) < 1e-5;
+
+  const targets = selectedIndices.length > 0
+    ? selectedIndices.filter(i => i >= 0 && i < shapes.length)
+    : shapes.length > 0 ? [shapes.length - 1] : [];
+  if (targets.length === 0) return { ok: false, reason: 'no-shape' };
+
+  const mirrorPt = (p: readonly [number, number]): [number, number] => {
+    const vx = p[0] - lineA[0];
+    const vy = p[1] - lineA[1];
+    const proj = vx * ux + vy * uy;
+    return [
+      round2(lineA[0] + 2 * proj * ux - vx),
+      round2(lineA[1] + 2 * proj * uy - vy),
+    ];
+  };
+
+  const next = [...shapes];
+  const addedIndices: number[] = [];
+  for (const idx of targets) {
+    const sh = structuredClone(shapes[idx]);
+    let mirrored: SketchShape;
+    switch (sh.kind) {
+      case 'circle':
+        mirrored = { ...sh, c: mirrorPt(sh.c) };
+        break;
+      case 'rectangle': {
+        if (axisAligned) {
+          const a = mirrorPt(sh.a);
+          const b = mirrorPt(sh.b);
+          mirrored = {
+            ...sh,
+            a: [Math.min(a[0], b[0]), Math.min(a[1], b[1])],
+            b: [Math.max(a[0], b[0]), Math.max(a[1], b[1])],
+          };
+        } else {
+          const minX = Math.min(sh.a[0], sh.b[0]);
+          const maxX = Math.max(sh.a[0], sh.b[0]);
+          const minY = Math.min(sh.a[1], sh.b[1]);
+          const maxY = Math.max(sh.a[1], sh.b[1]);
+          mirrored = {
+            kind: 'polygon',
+            closed: true,
+            points: [
+              mirrorPt([minX, minY]),
+              mirrorPt([maxX, minY]),
+              mirrorPt([maxX, maxY]),
+              mirrorPt([minX, maxY]),
+            ],
+          };
+        }
+        break;
+      }
+      case 'slot':
+        mirrored = { ...sh, a: mirrorPt(sh.a), b: mirrorPt(sh.b) };
+        break;
+      case 'polygon':
+        mirrored = {
+          ...sh,
+          points: sh.points.map(mirrorPt),
+          ...(sh.bulges ? { bulges: sh.bulges.map(b => -b) } : {}),
+          ...(sh.circles ? { circles: sh.circles.map(c => ({ ...c, c: mirrorPt(c.c) })) } : {}),
+          ...(sh.spline ? { spline: { ...sh.spline, fit: sh.spline.fit.map(mirrorPt) } } : {}),
+          ...(sh.ellipse
+            ? {
+                ellipse: {
+                  ...sh.ellipse,
+                  center: mirrorPt(sh.ellipse.center),
+                  angle: round2(2 * axisAngleRad - sh.ellipse.angle),
+                },
+              }
+            : {}),
+        };
+        break;
+      case 'bezier':
+        mirrored = { ...sh, poles: sh.poles.map(mirrorPt) };
+        break;
+      case 'text':
+        mirrored = { ...sh, at: mirrorPt(sh.at) };
+        break;
+      default:
+        mirrored = sh;
+        break;
+    }
+    addedIndices.push(next.length);
+    next.push(mirrored);
+  }
+  return { ok: true, shapes: next, addedIndices };
+}
+
+/**
+ * Resolve the mirror axis line `[lineA, lineB]` for Step 2 of interactive Mirror mouse-flow (#419):
+ * - If the pointer hits an edge/line segment (on a guide line or any shape edge), uses that exact segment.
+ * - Otherwise infers the nearest bounding-box side toward the clicked point (left/right -> vertical mirror
+ *   axis; top/bottom -> horizontal mirror axis) so clicking a side completes the mirror cleanly.
+ */
+export function resolveMirrorLineForCanvasClick(
+  shapes: readonly SketchShape[],
+  targetIndices: readonly number[],
+  pt: readonly [number, number],
+  tolMm: number,
+): readonly [P2, P2] | null {
+  const hit = pickSketchShapeOrSegmentAtPoint(shapes, pt, tolMm);
+  if (hit?.segment) return hit.segment;
+  const box = computeSelectionBounds(shapes, targetIndices);
+  if (!box) return null;
+  const cx = (box.minX + box.maxX) * 0.5;
+  const cy = (box.minY + box.maxY) * 0.5;
+  const dx = pt[0] - cx;
+  const dy = pt[1] - cy;
+  const halfW = Math.max(1e-3, (box.maxX - box.minX) * 0.5);
+  const halfH = Math.max(1e-3, (box.maxY - box.minY) * 0.5);
+  // Compare normalized distance from center so aspect ratio doesn't skew side choice.
+  if (Math.abs(dx) / halfW >= Math.abs(dy) / halfH) {
+    const axisX = dx >= 0 ? box.maxX : box.minX;
+    return [[axisX, box.minY], [axisX, box.maxY]];
+  }
+  const axisY = dy >= 0 ? box.maxY : box.minY;
+  return [[box.minX, axisY], [box.maxX, axisY]];
+}
+
 /** Toggle `construction` guide state on selected shape indices (#128). */
 export function toggleConstructionOnShapes(
   shapes: readonly SketchShape[],

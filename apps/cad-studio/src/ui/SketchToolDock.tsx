@@ -55,6 +55,13 @@ export interface SketchToolDockProps {
   readonly onChangeFilletRadiusMm?: (radiusMm: number) => void;
   readonly requestedModifyPill?: ModifyInlinePillKind;
   readonly onClearRequestedModifyPill?: () => void;
+  readonly activeModifyPill?: ModifyInlinePillKind;
+  readonly onChangeActiveModifyPill?: (pill: ModifyInlinePillKind) => void;
+  readonly modifyStepHintKey?: StudioMessageKey | null;
+  readonly offsetDistInput?: string;
+  readonly onChangeOffsetDistInput?: (value: string) => void;
+  readonly offsetDir?: 'outward' | 'inward';
+  readonly onChangeOffsetDir?: (dir: 'outward' | 'inward') => void;
   readonly onApplyModifyOffset?: (signedDistanceMm: number) => void;
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
@@ -238,6 +245,13 @@ export function SketchToolDock({
   onChangeFilletRadiusMm,
   requestedModifyPill = null,
   onClearRequestedModifyPill,
+  activeModifyPill: controlledModifyPill,
+  onChangeActiveModifyPill,
+  modifyStepHintKey = null,
+  offsetDistInput: controlledOffsetDistInput,
+  onChangeOffsetDistInput,
+  offsetDir: controlledOffsetDir,
+  onChangeOffsetDir,
   onApplyModifyOffset,
   onApplyModifyMirror,
   onApplyFloatingConstraint,
@@ -248,9 +262,25 @@ export function SketchToolDock({
 }: SketchToolDockProps) {
   const t = useStudioT();
   const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | null>(null);
-  const [activeModifyPill, setActiveModifyPill] = useState<ModifyInlinePillKind>(null);
-  const [offsetDistInput, setOffsetDistInput] = useState('2');
-  const [offsetDir, setOffsetDir] = useState<'outward' | 'inward'>('outward');
+  const [internalModifyPill, setInternalModifyPill] = useState<ModifyInlinePillKind>(null);
+  const activeModifyPill = controlledModifyPill !== undefined ? controlledModifyPill : internalModifyPill;
+  const setActiveModifyPill = (next: ModifyInlinePillKind | ((cur: ModifyInlinePillKind) => ModifyInlinePillKind)) => {
+    const resolved = typeof next === 'function' ? next(activeModifyPill) : next;
+    if (onChangeActiveModifyPill) onChangeActiveModifyPill(resolved);
+    else setInternalModifyPill(resolved);
+  };
+  const [internalOffsetDistInput, setInternalOffsetDistInput] = useState('2');
+  const offsetDistInput = controlledOffsetDistInput !== undefined ? controlledOffsetDistInput : internalOffsetDistInput;
+  const setOffsetDistInput = (next: string) => {
+    if (onChangeOffsetDistInput) onChangeOffsetDistInput(next);
+    else setInternalOffsetDistInput(next);
+  };
+  const [internalOffsetDir, setInternalOffsetDir] = useState<'outward' | 'inward'>('outward');
+  const offsetDir = controlledOffsetDir !== undefined ? controlledOffsetDir : internalOffsetDir;
+  const setOffsetDir = (next: 'outward' | 'inward') => {
+    if (onChangeOffsetDir) onChangeOffsetDir(next);
+    else setInternalOffsetDir(next);
+  };
   const [filletRadiusInput, setFilletRadiusInput] = useState(String(filletRadiusMm));
   const filletSkipNextBlurRef = useRef(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -262,16 +292,19 @@ export function SketchToolDock({
   useEffect(() => {
     if (requestedModifyPill !== null) {
       setOpenFlyout(null);
-      setActiveModifyPill(cur => (cur === requestedModifyPill ? null : requestedModifyPill));
+      const nextPill = activeModifyPill === requestedModifyPill ? null : requestedModifyPill;
+      if (onChangeActiveModifyPill) onChangeActiveModifyPill(nextPill);
+      else setInternalModifyPill(nextPill);
       onClearRequestedModifyPill?.();
     }
-  }, [onClearRequestedModifyPill, requestedModifyPill]);
+  }, [activeModifyPill, onChangeActiveModifyPill, onClearRequestedModifyPill, requestedModifyPill]);
 
   useEffect(() => {
     if (activeCanvasMode === 'fillet' && activeModifyPill !== null) {
-      setActiveModifyPill(null);
+      if (onChangeActiveModifyPill) onChangeActiveModifyPill(null);
+      else setInternalModifyPill(null);
     }
-  }, [activeCanvasMode, activeModifyPill]);
+  }, [activeCanvasMode, activeModifyPill, onChangeActiveModifyPill]);
 
   const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
   const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
@@ -282,12 +315,14 @@ export function SketchToolDock({
     pathEditVertexCount,
     pathEditSegmentCount,
   });
-  const contextHint = t(resolveSketchContextHintKey({
-    tool: sketch.tool,
-    canvasVectorMode: activeCanvasMode,
-    selectedCount,
-    isPathEditing,
-  }));
+  const contextHint = modifyStepHintKey
+    ? t(modifyStepHintKey)
+    : t(resolveSketchContextHintKey({
+        tool: sketch.tool,
+        canvasVectorMode: activeCanvasMode,
+        selectedCount,
+        isPathEditing,
+      }));
 
   useEffect(() => {
     if (!openFlyout && !activeModifyPill) return;
@@ -568,8 +603,13 @@ export function SketchToolDock({
           <Button
             type="button"
             size="xs"
-            variant={offsetDir === 'outward' ? 'secondary' : 'ghost'}
-            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            variant="ghost"
+            className={`h-[28px] rounded-full border px-2.5 text-[12.5px] ${
+              offsetDir === 'outward'
+                ? 'border-primary bg-primary/18 font-semibold text-[var(--studio-accent-text)]'
+                : 'border-transparent text-muted-foreground'
+            }`}
+            aria-pressed={offsetDir === 'outward'}
             data-sketch-offset-dir="outward"
             onClick={() => setOffsetDir('outward')}
           >
@@ -578,8 +618,13 @@ export function SketchToolDock({
           <Button
             type="button"
             size="xs"
-            variant={offsetDir === 'inward' ? 'secondary' : 'ghost'}
-            className="h-[28px] rounded-full px-2.5 text-[12.5px]"
+            variant="ghost"
+            className={`h-[28px] rounded-full border px-2.5 text-[12.5px] ${
+              offsetDir === 'inward'
+                ? 'border-primary bg-primary/18 font-semibold text-[var(--studio-accent-text)]'
+                : 'border-transparent text-muted-foreground'
+            }`}
+            aria-pressed={offsetDir === 'inward'}
             data-sketch-offset-dir="inward"
             onClick={() => setOffsetDir('inward')}
           >
@@ -671,12 +716,17 @@ export function SketchToolDock({
         </div>
       )}
 
-      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375 — crisp 12px) */}
+      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419 — crisp 12px, highlighted for active Offset/Mirror step) */}
       <div
-        className="pointer-events-none max-w-full truncate rounded-full border border-border/55 bg-popover/82 px-3.5 py-1 text-[12px] font-normal tracking-tight text-muted-foreground shadow-sm backdrop-blur-md"
+        className={`pointer-events-none max-w-full truncate rounded-full border px-3.5 py-1 text-[12px] tracking-tight shadow-sm backdrop-blur-md ${
+          activeModifyPill !== null
+            ? 'border-primary/65 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
+            : 'border-border/55 bg-popover/82 font-normal text-muted-foreground'
+        }`}
         role="status"
         aria-live="polite"
         data-sketch-hint-bar="true"
+        data-sketch-active-modify-tool={activeModifyPill ?? undefined}
       >
         {contextHint}
       </div>
