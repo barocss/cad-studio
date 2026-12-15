@@ -13,7 +13,7 @@ interface Source {
   section: Section;
   bodies: readonly BodyResult[];
   shown: readonly BodyResult[];
-  backend: 'webgl2' | 'webgpu';
+  backend: 'webgpu' | 'webgl2' | 'cpu';
   open: object;
   worker: number;
 }

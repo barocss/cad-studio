@@ -44,7 +44,7 @@ interface StudioSectionVertexOptions extends Omit<SectionVertexOptions, 'source'
     exactShown: boolean;
     shownBodies: DisplayOptions['shownBodies'];
     sectionBodies: DisplayOptions['sectionBodies'];
-    backend: 'webgl2' | 'webgpu' | null;
+    backend: 'webgpu' | 'webgl2' | 'cpu' | null;
   };
   selection: Pick<SectionSelection, 'sectionVertexPick' | 'sectionCornerMeshes'>;
   open: RefObject<object>;

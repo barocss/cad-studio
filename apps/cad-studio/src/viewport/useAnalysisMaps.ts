@@ -14,7 +14,7 @@ export function useAnalysisMaps({ doc, evaluated, shownBodies, mapKind, renderin
   rendering: boolean; sketch: SketchState | null; previewBodies: BodyResult[] | null; viewport: RefObject<ViewportHandle | null>;
   engine: EngineClient; revision: { current: number }; lanes: Lanes; mouldResult: MouldResult;
   setMouldResult: Dispatch<SetStateAction<MouldResult>>; mouldSpread: number; halvesShownRef: RefObject<boolean>;
-  viewBackend: 'webgpu' | 'webgl2' | null;
+  viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null;
 }) {
   // (G25b: on WebGPU the access map is the GPU's estimate, the CPU's when there is no device; the panels keep the CPU's numbers.)
   const mapsShown = (mapKind === 'thickness' || mapKind === 'draft' || mapKind === 'access') && !rendering && !sketch && !previewBodies;

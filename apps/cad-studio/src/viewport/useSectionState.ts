@@ -3,7 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { createValueStore, useStoreValue } from '../state/valueStore';
 import { isValidSection, type Section } from './sectionView';
-export function useSectionState(viewBackend: 'webgpu' | 'webgl2' | null) {
+export function useSectionState(viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null) {
   // (G19: one plane, a box or two or three planes — the kept region their intersection; the next face click sets plane `sectionFacePick`.)
   // (Dev/test: the exact section held back, and the CPU's path forced, to compare the two clips through one viewer.)
   const [sectionDebug, setSectionDebug] = useState({ hold: false, cpu: false });

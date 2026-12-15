@@ -25,7 +25,7 @@ export interface ViewportSliceState {
   ortho: boolean;
   fov: number;
   ao: boolean;
-  viewBackend: 'webgpu' | 'webgl2' | null;
+  viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null;
   previewMode: PreviewMode;
   clearanceNear: number;
   camOptions: CamOptions;

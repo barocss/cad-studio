@@ -37,7 +37,7 @@ export interface UseStudioChatAndHealthParams {
   inPlace: boolean;
   marker: number | null;
   viewport: RefObject<ViewportHandle | null>;
-  viewBackend: 'webgpu' | 'webgl2' | null;
+  viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null;
   effectiveDisplayMode: DisplayMode;
   section: StudioTurnContextInput['section'];
   sectionLive: { get(): StudioTurnContextInput['section'] };
