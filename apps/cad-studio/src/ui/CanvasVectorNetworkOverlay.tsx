@@ -3554,8 +3554,8 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
             );
           })}
 
-          {/* Hover Analytic Area & Perimeter Floating Readout Badge (#98 — offset above centroid so handles stay crisp) */}
-          {(regionShadeEnabled || activeMode === 'paint-bucket') && regionShadeEval.hoveredRegion && !isDragging && (() => {
+          {/* Hover Analytic Area & Perimeter Floating Readout Badge (#98; hidden during dimension mode / inline dim popover to prevent overlap #492) */}
+          {(regionShadeEnabled || activeMode === 'paint-bucket') && regionShadeEval.hoveredRegion && !isDragging && !inlineDim && !isDimensionMode && (() => {
             const reg = regionShadeEval.hoveredRegion;
             const anchorPt = hoverWorld ?? reg.centroid;
             const [rx, ry] = project(anchorPt);

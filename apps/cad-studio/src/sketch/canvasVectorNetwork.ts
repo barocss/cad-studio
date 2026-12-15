@@ -2575,6 +2575,9 @@ export function parseInlineDimensionFormula(
 /**
  * Apply a driving length to a straight Vector Network segment by scaling its end vertex
  * along its direction vector (used by Inline Canvas Dimension Input `D` — #95).
+ * When the segment belongs to an orthogonal 4-segment closed rectangle loop (#493),
+ * translates the opposite corner vertex by the exact same delta so all 4 right angles
+ * and parallel opposite edges are preserved instead of distorting into a trapezoid.
  */
 export function applyInlineSegmentDimension(
   net: CanvasVectorNetwork,
@@ -2595,10 +2598,64 @@ export function applyInlineSegmentDimension(
   if (curLen < EPS) return { ok: false, reason: 'Cannot dimension a zero-length segment.' };
   const ux = dx / curLen;
   const uy = dy / curLen;
+  const deltaLen = targetLengthMm - curLen;
+  const deltaX = ux * deltaLen;
+  const deltaY = uy * deltaLen;
+
+  // Detect orthogonal 4-edge rectangle loop containing `seg` (straight line segments only).
+  const isStraightSeg = (s: VectorNetworkSegment) => s.kind === 'line';
+  const otherEndpoint = (s: VectorNetworkSegment, vid: string) =>
+    s.startVertexId === vid ? s.endVertexId : s.endVertexId === vid ? s.startVertexId : null;
+  let movedEndCompanionId: string | null = null;
+  if (isStraightSeg(seg)) {
+    const incidentA = net.segments.filter(s => s.id !== seg.id && (s.startVertexId === va.id || s.endVertexId === va.id));
+    const incidentB = net.segments.filter(s => s.id !== seg.id && (s.startVertexId === vb.id || s.endVertexId === vb.id));
+    if (incidentA.length === 1 && incidentB.length === 1 && isStraightSeg(incidentA[0]) && isStraightSeg(incidentB[0])) {
+      const va2Id = otherEndpoint(incidentA[0], va.id);
+      const vb2Id = otherEndpoint(incidentB[0], vb.id);
+      if (va2Id && vb2Id && va2Id !== vb2Id && va2Id !== vb.id && vb2Id !== va.id) {
+        const oppSeg = net.segments.find(
+          s =>
+            s.id !== seg.id &&
+            s.id !== incidentA[0].id &&
+            s.id !== incidentB[0].id &&
+            ((s.startVertexId === va2Id && s.endVertexId === vb2Id) ||
+              (s.startVertexId === vb2Id && s.endVertexId === va2Id)),
+        );
+        const va2 = findVertex(net, va2Id);
+        const vb2 = findVertex(net, vb2Id);
+        if (oppSeg && isStraightSeg(oppSeg) && va2 && vb2) {
+          const ax = va2.x - va.x, ay = va2.y - va.y, aLen = Math.hypot(ax, ay);
+          const bx = vb2.x - vb.x, by = vb2.y - vb.y, bLen = Math.hypot(bx, by);
+          const ox = vb2.x - va2.x, oy = vb2.y - va2.y, oLen = Math.hypot(ox, oy);
+          if (aLen > EPS && bLen > EPS && oLen > EPS) {
+            const perpA = Math.abs((ax / aLen) * ux + (ay / aLen) * uy) < 1e-3;
+            const perpB = Math.abs((bx / bLen) * ux + (by / bLen) * uy) < 1e-3;
+            const parallelOpp = Math.abs((ox / oLen) * uy - (oy / oLen) * ux) < 1e-3;
+            const sameSideLen = Math.abs(oLen - curLen) < 1e-2 && Math.abs(aLen - bLen) < 1e-2;
+            if (perpA && perpB && parallelOpp && sameSideLen) {
+              movedEndCompanionId = vb2.id;
+            }
+          }
+        }
+      }
+    }
+  }
+
   const nextEnd: P2 = [round2(va.x + ux * targetLengthMm), round2(va.y + uy * targetLengthMm)];
+  let nextNet = moveVectorNetworkVertex(net, vb.id, nextEnd);
+  if (movedEndCompanionId) {
+    const vb2 = findVertex(nextNet, movedEndCompanionId);
+    if (vb2) {
+      nextNet = moveVectorNetworkVertex(nextNet, vb2.id, [
+        round2(vb2.x + deltaX),
+        round2(vb2.y + deltaY),
+      ]);
+    }
+  }
   return {
     ok: true,
-    next: moveVectorNetworkVertex(net, vb.id, nextEnd),
+    next: nextNet,
   };
 }
 

@@ -43,8 +43,12 @@ import { applyModelPickSelection } from '../src/viewport/useViewportPicking';
 import { activateNamedDisplayStateOnDoc, saveNamedDisplayStateOnDoc } from '../src/app/v0524DocumentStates';
 import { preserveBoxMade } from '../src/state/historyFeatureApply';
 import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
-import { profileOf, shapeNode } from '@barocss/cad-model/sketch/loops';
+import { applyInlineSegmentDimension, importSketchToVectorNetwork } from '../src/sketch/canvasVectorNetwork';
+import { arbitrateStudioKeyEvent, isSketchFinishKeyEvent } from '../src/app/commands/inputArbitrator';
+import { bodyTopologyLabel } from '../src/ui/bodyTopologyLabel';
+import { openChainGuidance } from '../src/app/sketchOpenGuidance';
+import { t as studioT } from '../src/i18n/studioI18n';
+import { profileOf, shapeNode, sketchShapes } from '@barocss/cad-model/sketch';
 import { CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 
 test('Pipe (#410): buildPathPreservingSweepDocument saves open path sketch in pathDoc for Undo and linked sweep in nextDoc for Redo', () => {
@@ -1033,4 +1037,73 @@ test('Solo Wave 6 (#476, #478/#482, #479, #480, #483, #485, #486): open sketch p
   assert.match(stylesSrc, /\.hud-step b \{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/, '#486: .hud-step b must not overlap target list');
   const sewLabel = humanizeHudStepText('b1_part0, b1_part1', sheetDoc);
   assert.doesNotMatch(sewLabel, /\bb1_part0\b/, '#486: sew target list must humanize b1_part0');
+
+  // #493 [P1]: Rectangle edge inline dimension preserves orthogonal 90° corners (no trapezoid distortion)
+  const rectNet = importSketchToVectorNetwork({
+    plane: xyPlane,
+    tool: 'dimension',
+    shape: { kind: 'rectangle', a: [0, 0], b: [39, 23] },
+    done: [],
+  });
+  const bottomSeg = rectNet.segments.find(s => {
+    const va = rectNet.vertices.find(v => v.id === s.startVertexId)!;
+    const vb = rectNet.vertices.find(v => v.id === s.endVertexId)!;
+    return Math.abs(va.y - vb.y) < 1e-6 && Math.abs(va.y) < 1e-6;
+  })!;
+  assert.ok(bottomSeg, '#493: rectangle bottom segment must exist');
+  const resized = applyInlineSegmentDimension(rectNet, bottomSeg.id, 45);
+  assert.equal(resized.ok, true, '#493: applying 45 mm to rectangle bottom edge must succeed');
+  if (resized.ok) {
+    const xs = resized.next.vertices.map(v => v.x).sort((a, b) => a - b);
+    const ys = resized.next.vertices.map(v => v.y).sort((a, b) => a - b);
+    assert.deepEqual(xs, [0, 0, 45, 45], '#493: both top and bottom edges must move to x=45 (staying orthogonal, never trapezoid)');
+    assert.deepEqual(ys, [0, 0, 23, 23], '#493: rectangle height must remain 23 mm');
+  }
+
+  // #491 [P2]: Ctrl+Enter / Cmd+Enter finishes 2D Sketch even when focus sits on a button/panel/number box
+  assert.equal(
+    isSketchFinishKeyEvent({ key: 'Enter', code: 'Enter', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false }),
+    true,
+  );
+  const mockBtn = { tagName: 'BUTTON', getAttribute: () => null, closest: () => null } as unknown as EventTarget;
+  const arbBtn = arbitrateStudioKeyEvent(
+    { key: 'Enter', code: 'Enter', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, target: mockBtn },
+    { mode: 'sketch', dialogBlocked: false, paletteOpen: false },
+  );
+  assert.equal(arbBtn.action, 'dispatch-viewport', '#491: Ctrl+Enter on toolbar button must dispatch to sketch finish');
+  const mockPanelBtn = {
+    tagName: 'BUTTON',
+    getAttribute: () => null,
+    closest: (sel: string) => (sel === '[data-focus-scope]' ? { getAttribute: () => 'inspector' } : null),
+  } as unknown as EventTarget;
+  const arbPanel = arbitrateStudioKeyEvent(
+    { key: 'Enter', code: 'Enter', ctrlKey: true, metaKey: false, shiftKey: false, altKey: false, target: mockPanelBtn },
+    { mode: 'sketch', dialogBlocked: false, paletteOpen: false },
+  );
+  assert.equal(arbPanel.action, 'dispatch-viewport', '#491: Ctrl+Enter inside panel scope must dispatch to sketch finish');
+
+  // #490 [P2]: Display popover Korean headers & CPU badge must not character-wrap
+  assert.match(stylesSrc, /\.display-section-title \{[^}]*white-space:\s*nowrap;[^}]*word-break:\s*keep-all;/, '#490: display-section-title must not wrap Korean characters');
+  assert.match(stylesSrc, /\.display-section-badge \{[^}]*white-space:\s*nowrap;[^}]*word-break:\s*keep-all;/, '#490: display-section-badge must not wrap Korean characters');
+
+  // #492 [P2]: Hover region area badge hides during inline dimension mode & Hero Edit label is clean
+  const overlaySrc = readFileSync(resolve(import.meta.dirname, '../src/ui/CanvasVectorNetworkOverlay.tsx'), 'utf8');
+  assert.match(overlaySrc, /!isDragging && !inlineDim && !isDimensionMode/, '#492: hover area badge must hide during dimension mode / inline popover');
+  assert.equal(studioT('ko', 'inspector.hero.editFeature'), '피처 편집', '#492: Hero edit button must not show truncated 편집…');
+
+  // #487 & #484 [P2]: STEP Export nowrap + KO i18n keys for STL/Section/Surface/Topology/OpenProfile
+  const stepSrc = readFileSync(resolve(import.meta.dirname, '../src/files/StepExportPanel.tsx'), 'utf8');
+  assert.match(stepSrc, /whitespace-nowrap \[word-break:keep-all\]/, '#487: STEP export title must stay single-line');
+  assert.equal(
+    bodyTopologyLabel({ topology: { kind: 'surface', solids: 0, closedShells: 0, openShells: 1, boundaryEdges: 4 } }, k => studioT('ko', k)),
+    '열린 곡면',
+    '#484: Open surface topology label must localize to Korean',
+  );
+  assert.equal(
+    openChainGuidance({ kind: 'polygon', closed: false, points: [[0, 0], [10, 0], [10, 10]] }, 'line', 'ko'),
+    '열린 프로파일 · 첫 점을 클릭해 닫기',
+    '#484: Open profile guidance must localize to Korean',
+  );
+  assert.equal(studioT('ko', 'stlExport.title'), 'STL 내보내기');
+  assert.equal(studioT('ko', 'massBadge.NO SOLIDS'), '솔리드 없음');
 });

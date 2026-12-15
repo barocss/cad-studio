@@ -1,13 +1,14 @@
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 
+type TopologyTranslate = (key: 'topology.solid' | 'topology.surface' | 'topology.openSurface' | 'topology.mixed' | 'topology.pointCloud' | 'topology.unknown') => string;
 type Body = Pick<BodyResult, 'topology'> & { family?: BodyResult['family'] };
-export function bodyTopologyLabel(body: Body): string {
-  if (body.family === 'point-cloud') return 'Point cloud';
-  const t = body.topology;
-  if (!t || t.kind === 'unknown') return 'Body · topology unknown';
-  if (t.kind === 'solid') return 'Solid';
-  if (t.kind === 'mixed') return 'Mixed solid/surface body';
-  return t.openShells ? 'Open surface' : 'Surface';
+export function bodyTopologyLabel(body: Body, t?: TopologyTranslate): string {
+  if (body.family === 'point-cloud') return t ? t('topology.pointCloud') : 'Point cloud';
+  const topo = body.topology;
+  if (!topo || topo.kind === 'unknown') return t ? t('topology.unknown') : 'Body · topology unknown';
+  if (topo.kind === 'solid') return t ? t('topology.solid') : 'Solid';
+  if (topo.kind === 'mixed') return t ? t('topology.mixed') : 'Mixed solid/surface body';
+  return topo.openShells ? (t ? t('topology.openSurface') : 'Open surface') : (t ? t('topology.surface') : 'Surface');
 }
 export function bodyTopologyCounts(bodies: readonly Body[]): string {
   const counts = new Map<string, number>();

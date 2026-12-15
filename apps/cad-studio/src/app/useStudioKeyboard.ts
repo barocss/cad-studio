@@ -368,17 +368,19 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     else model.clearSelection();
     return;
   }
-  if (key === 'Enter' && sketch.applyAction()) { event.preventDefault(); return; }
-  if (key === 'Enter' && typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement && target.closest('[data-workspace-mode]')) return;
-  if (key === 'Enter' && !dialog.paletteOpen && !(typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'file')) {
+  const isEnterKey = key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
+  if (isEnterKey && !modifier && sketch.applyAction()) { event.preventDefault(); return; }
+  if (isEnterKey && !modifier && typeof HTMLButtonElement !== 'undefined' && target instanceof HTMLButtonElement && target.closest('[data-workspace-mode]')) return;
+  if (isEnterKey && !dialog.paletteOpen && !(typeof HTMLInputElement !== 'undefined' && target instanceof HTMLInputElement && target.type === 'file')) {
     if (draft) {
-      if (typing) {
+      if (modifier && !event.altKey) {
+        // Issue #93 & #491: ⌘+Enter / Ctrl+Enter always finishes 2D Sketch cleanly (even if focus sits on a control or number box).
+        event.preventDefault();
+        if (typing && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
+        sketch.finish();
+      } else if (typing) {
         event.preventDefault();
         if (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) target.blur();
-      } else if (modifier) {
-        // Issue #93: Plain Enter never accidentally exits Sketch — only ⌘+Enter / Ctrl+Enter finishes.
-        event.preventDefault();
-        sketch.finish();
       } else if (hasActiveOpenSketchChain(draft) && draft.shape?.kind === 'polygon' && draft.shape.points.length >= 2) {
         // Plain Enter on an active open Line/Arc chain finishes the chain while keeping the tool armed.
         event.preventDefault();
