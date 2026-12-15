@@ -1759,5 +1759,5 @@ test('i18n guard [20]: #432 anti-flicker stable dock + floating HUD + inspector 
   assert.ok(stageSrc.includes('data-inactive={inactive ? \'true\' : \'false\'}'), '#432-3: SmartDirectBanner must fade via data-inactive instead of unmounting');
   assert.ok(vpSrc.includes('const hotForMarks = !g && !liveDragBox && boxed'), '#432-2: Viewport must suppress duplicate hover readout when HandleValueBox is open');
   assert.ok(iaCss.includes('.studio.ia-3panel .toast.flat-pattern') && iaCss.includes('z-index: 35;'), '#420: Flat pattern modal must sit above 1-Up/2-Up/4-Up toolbar');
-  assert.ok(iaCss.includes('calc(100% - 548px)'), '#429: corner-left must reserve space for corner-right Display bar');
+  assert.ok(/calc\(100% - (?:548|604)px\)/.test(iaCss), '#429/#453: corner-left must reserve space for corner-right Display bar');
 });

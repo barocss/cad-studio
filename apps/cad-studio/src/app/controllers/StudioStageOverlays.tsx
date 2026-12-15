@@ -1373,6 +1373,7 @@ export function StudioStageOverlays({
               commit,
               start,
               deleteSelection,
+              toggleSuppress,
               exportSelectedStep: indices => { void modelExports.exportSelectedBodiesStep(indices); },
               exportSelectedStl: () => modelExports.askSelectedStlExport(),
               setSelection,

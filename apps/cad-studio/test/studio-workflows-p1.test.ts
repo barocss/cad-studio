@@ -26,6 +26,7 @@ import {
 } from '../src/sketch/sketch2dTransform';
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
+import { SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
 import { boundsOfProfilesAndPlanes } from '../src/viewport/viewportSceneShared';
 
 test('Pipe (#410): buildPathPreservingSweepDocument saves open path sketch in pathDoc for Undo and linked sweep in nextDoc for Redo', () => {
@@ -405,4 +406,46 @@ test('barocss/cad v0.5.26 SDK rollout: holed-solid Unstitch->Sew preserves hole 
     }
   }
   assert.equal(refused, true, '#4163: disjoint solid union must refuse cleanly in v0.5.26');
+});
+
+test('P2 Batch 2 (#453 & #421): corner-left clears Display at 1440x900/1024x768 and Rib is exposed in Solid & Plastic ribbons', () => {
+  const css = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
+  assert.match(css, /\.studio\.ia-3panel \.corner-left[\s\S]*?calc\(100% - 604px\)/);
+  assert.match(css, /@media \(max-width: 1260px\)[\s\S]*?\.studio\.ia-3panel:not\(\.sketching-ui3\) \.corner-left[\s\S]*?bottom:\s*calc\(92px \+ var\(--history-height, 0px\)\)/);
+
+  assert.equal(SOLID_RIB_SPLIT.primaryId, 'rib');
+  assert.ok(SOLID_RIB_SPLIT.menuIds.includes('rib') && SOLID_RIB_SPLIT.menuIds.includes('web'));
+  const modelToolsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ModelTools.tsx'), 'utf8');
+  assert.match(modelToolsSrc, /spec=\{SOLID_RIB_SPLIT\}/);
+  assert.match(modelToolsSrc, /commandRowRef\.current\.scrollLeft = 0/);
+  const toolBtnSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ToolButton.tsx'), 'utf8');
+  assert.match(toolBtnSrc, /data-cmd-id=\{c\.id\}/);
+});
+
+test('P2 Batch 2 (#426): Feature Suppress/Unsuppress is wired across History menu, NodeEditor, Body menu & Left Tree with feedback', () => {
+  const histMenuSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureHistoryMenu.tsx'), 'utf8');
+  assert.match(histMenuSrc, /t\('history\.unsuppress'\)\s*:\s*t\('history\.suppress'\)/);
+  const nodeEditorSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEditorSrc, /data-feature-suppress="true"/);
+  const viewMenuSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ViewContextMenu.tsx'), 'utf8');
+  assert.match(viewMenuSrc, /history\.suppressFeature/);
+  const rowsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/BodyBrowserRows.tsx'), 'utf8');
+  assert.match(rowsSrc, /data-step-suppress=\{k\}/);
+  const histStateSrc = readFileSync(resolve(import.meta.dirname, '../src/state/useFeatureHistory.ts'), 'utf8');
+  assert.match(histStateSrc, /history\.suppressedToastTitle/);
+});
+
+test('P2 Batch 2 (#424 & #422): Selected planar face surface drag engages SmartDirect Push/Pull and Sketch dock exposes geometric constraints', () => {
+  const ptrSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/viewportPointerInput.ts'), 'utf8');
+  assert.match(ptrSrc, /handleFromFaceSurface/);
+  assert.match(ptrSrc, /picked\.face\.body === selFace\.body[\s\S]*?picked\.face\.face === selFace\.face/);
+  assert.match(ptrSrc, /if \(!\(d\.handleFromFaceSurface && !d\.moved\)\)/);
+
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /data-sketch-dock-tool="constraints"/);
+  assert.match(dockSrc, /data-sketch-dock-flyout="constraints"/);
+  assert.match(dockSrc, /data-sketch-modify-item="constraints"/);
+  for (const id of ['horizontal', 'vertical', 'parallel', 'perpendicular', 'tangent', 'symmetric', 'equal', 'coincident']) {
+    assert.ok(dockSrc.includes(`'${id}'`), `SketchToolDock geometric constraints must include ${id}`);
+  }
 });

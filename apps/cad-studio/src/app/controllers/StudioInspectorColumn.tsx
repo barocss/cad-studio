@@ -123,7 +123,7 @@ export function StudioInspectorColumn({
     stageFeatureCandidate, publishFilletStations, replacementEndpointLocations,
     historyEndpointLocations, historyAlign, oppositeRadiusPreview, readAlignHistoryTargets,
     heldDraftFace, shellFaceEditor, shellFaceReplacement, finishEdgeEditor, edgeReplacement,
-    reportNodeEditorDraft, deleteNode, deleteSelection, closeHistoryEditor, discardDirectCandidateRef,
+    reportNodeEditorDraft, deleteNode, toggleSuppress, deleteSelection, closeHistoryEditor, discardDirectCandidateRef,
     nodeEditorDraft, bearingEditScope, ownsEvaluatedSource,
     constraintInspection, sketchGeneration, objectSnapKinds, setObjectSnapKinds,
     usesNativeCrossings, placedSketchSnaps, setSketch, featureDiagnostic,
@@ -955,6 +955,7 @@ export function StudioInspectorColumn({
                         onAskAiRepair: resolved => featureDiagnostic.askAi(resolved),
                         pending: parameterEdit?.kind === 'direct',
                         onDelete: opener => deleteNode(editNode, opener),
+                        onToggleSuppress: () => { void toggleSuppress(editNode); },
                         onClose: () => closeHistoryEditor(() => {
                           heldDraftFace.cancel();
                           shellFaceEditor.cancel();

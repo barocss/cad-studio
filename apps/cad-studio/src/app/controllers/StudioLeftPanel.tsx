@@ -62,7 +62,7 @@ export function StudioLeftPanel({
     parameterActions, drivenState, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven, editChangeDiff,
     versionsVisible, project, makeVersion, compareBase, setCompareBase,
     evaluateVersion, checkpointReview, versionActions, cancelLocalCandidateReview, hideCandidatePreview,
-    candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteNode, deleteBodies, deleteSelection,
+    candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteNode, deleteBodies, deleteSelection, toggleSuppress, setHistoryMenu,
   } = c;
 
   const instances = doc.instances;
@@ -224,6 +224,8 @@ export function StudioLeftPanel({
                 editFeature: browserActions.editFeature,
                 deleteSelection,
                 deleteBody: bodyIndex => deleteBodies([bodyIndex]),
+                toggleSuppress: nodeIndex => { void toggleSuppress(nodeIndex); },
+                openStepMenu: (event, nodeIndex) => setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index: nodeIndex, focus: null, opener: event.currentTarget }),
                 openBodyMenu: (event, bodyIndices, title) => setMenu({ at: { x: event.clientX, y: event.clientY }, selection: { faces: [], edges: [], bodies: [...bodyIndices] }, title }),
               },
             },

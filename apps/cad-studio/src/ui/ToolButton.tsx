@@ -48,7 +48,7 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
     : showLabel
       ? 'model-command justify-start px-1.5'
       : undefined;
-  return <ToolIconButton className={cls} state={on ? 'on' : ok ? 'idle' : 'off'} aria-label={c.label}
+  return <ToolIconButton className={cls} state={on ? 'on' : ok ? 'idle' : 'off'} aria-label={c.label} data-cmd-id={c.id}
     data-tip={tipLabel} data-tip-key={shortcutLabel ?? ''} data-tip-off={prereq ? prereq.reason : reason} data-tip-desc={desc}
     data-tip-prereq={prereq ? prereq.pill : undefined} data-tip-ready={ok ? '1' : undefined} data-tip-cta={cta || undefined}
     data-tip-focus={focusHelp || undefined}

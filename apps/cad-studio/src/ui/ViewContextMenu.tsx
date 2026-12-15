@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction, RefObject } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { selectedBodies, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app/commands';
+import { refOf, selectedBodies, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app/commands';
 import { rotateCommand } from '@barocss/cad-model/app/rotateCommand';
 import { readMeasureTarget, sameMeasureOccurrence, type MeasureTarget, type PlacedMeasureSource } from '../app/measureTargets';
 import { lookOf, withLook } from '@barocss/cad-model/app/bodies';
@@ -35,7 +35,7 @@ interface ViewContextMenuProps {
   onEditInPlace?(id: string): void;
   onPrintFace?(): void;
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
-  changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: null): void };
+  changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; toggleSuppress?(nodeIndex: number): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: null): void };
 }
 
 function localizeMenuTitle(t: StudioTranslateFn, rawTitle: string): string {
@@ -55,7 +55,7 @@ function localizeMenuTitle(t: StudioTranslateFn, rawTitle: string): string {
 export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAttachSelectionToAi, onShowHiddenUnderCursor, onOpenSelectOther, onEditInPlace, onPrintFace, isolation, changes }: ViewContextMenuProps) {
   const t = useStudioT();
   const { doc, bodies, ctx, placed } = model;
-  const { commit, start, deleteSelection, exportSelectedStep, exportSelectedStl, setSelection, setMeasure, setEditNode } = changes;
+  const { commit, start, deleteSelection, toggleSuppress, exportSelectedStep, exportSelectedStl, setSelection, setMeasure, setEditNode } = changes;
   const source = menu?.measureSource;
   const picked = source?.doc === doc ? source.target : null;
   const occurrence = picked?.occurrence;
@@ -269,6 +269,19 @@ export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAtt
             tier: 'secondary' as const,
             run: toggleGhostPicked,
           },
+          ...(() => {
+            if (!toggleSuppress || pickedIndices.length !== 1) return [];
+            const b = bodies[pickedIndices[0]];
+            const nodeIdx = b ? refOf(b).node : -1;
+            const featureNode = nodeIdx >= 0 ? doc.nodes[nodeIdx] : undefined;
+            if (!featureNode || featureNode.kind === 'sketch' || featureNode.kind === 'driven-sketch' || featureNode.kind === 'split' || featureNode.kind === 'separate') return [];
+            return [{
+              label: featureNode.suppressed ? t('history.unsuppressFeature') : t('history.suppressFeature'),
+              icon: featureNode.suppressed ? 'visibility' : 'visibility_off',
+              tier: bodyPrimary,
+              run: () => { toggleSuppress(nodeIdx); },
+            }];
+          })(),
           ...(exportSelectedStep ? [{
             label: count > 1 ? t('ctxMenu.action.exportBodiesStep', { count }) : t('ctxMenu.action.exportBodyStep'),
             icon: 'download',

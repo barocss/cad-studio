@@ -26,6 +26,8 @@ export interface BodyBrowserRowsProps {
   changes: { commit(next: StudioDoc): boolean; commitVisibility(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setDirectSel: Dispatch<SetStateAction<string[]>>; setInstanceSel: Dispatch<SetStateAction<string[]>>;
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>): void;
     openBodyMenu?(event: MouseEvent<HTMLButtonElement>, bodyIndices: readonly number[], title: string): void;
+    openStepMenu?(event: MouseEvent<HTMLButtonElement>, nodeIndex: number): void;
+    toggleSuppress?(nodeIndex: number): void;
     deleteSelection?(): void;
     deleteBody?(bodyIndex: number): void;
     rememberFocus: PointerEventHandler<HTMLButtonElement>; editRepair(index: number): Promise<void> };
@@ -54,7 +56,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
   const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
   const expanded = useOptionalSelectionSelector(s => s.expanded, expandedProp);
-  const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, editFeature, openBodyMenu, deleteBody, rememberFocus, editRepair } = changes;
+  const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, editFeature, openBodyMenu, openStepMenu, toggleSuppress, deleteBody, rememberFocus, editRepair } = changes;
   const meshBadges = (bodyIndex: number, body: BodyResult, steps: readonly number[]) => {
     const index = [refOf(body).node, ...steps].find(step => evaluated.nodes[step]?.kind === 'mesh');
     if (index === undefined) return null;
@@ -193,10 +195,51 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   };
 
   const renderStep = (i: number, k: number) => {
-    const stepLabel = featureLabel(evaluated.nodes[k], k, evaluated.nodes);
+    const stepNode = evaluated.nodes[k];
+    const stepLabel = featureLabel(stepNode, k, evaluated.nodes);
     const isReader = highlightedNodeSet.has(k);
-    return <button data-node-index={k} data-param-reader={isReader ? 'true' : undefined} className={'ol ol-step' + (editNode === k ? ' sel' : '') + (isReader ? ' param-reader-highlight' : '')} onPointerDown={rememberFocus} onClick={event => editFeature(k, i, event)} title={stepLabel}>
-      <Icon name={iconFor(evaluated.nodes[k])} small /><span className="ol-label">{stepLabel}</span></button>;
+    const canSuppressStep = Boolean(
+      toggleSuppress
+      && stepNode
+      && stepNode.kind !== 'sketch'
+      && stepNode.kind !== 'driven-sketch'
+      && stepNode.kind !== 'split'
+      && stepNode.kind !== 'separate',
+    );
+    const isSuppressed = Boolean(stepNode?.suppressed);
+    return <div className={'ol-row ol-step-row' + (editNode === k ? ' sel' : '') + (isSuppressed ? ' hidden-obj' : '')}>
+      <button
+        data-node-index={k}
+        data-param-reader={isReader ? 'true' : undefined}
+        className={'ol ol-step' + (editNode === k ? ' sel' : '') + (isReader ? ' param-reader-highlight' : '')}
+        onPointerDown={rememberFocus}
+        onClick={event => editFeature(k, i, event)}
+        onContextMenu={openStepMenu ? event => {
+          event.preventDefault();
+          event.stopPropagation();
+          openStepMenu(event, k);
+        } : undefined}
+        title={stepLabel}
+      >
+        <Icon name={iconFor(stepNode)} small /><span className="ol-label">{stepLabel}</span>
+      </button>
+      {canSuppressStep && (
+        <ToolIconButton
+          size="tiny"
+          className={'ol-eye' + (isSuppressed ? ' on' : '')}
+          data-step-suppress={k}
+          aria-pressed={isSuppressed}
+          aria-label={isSuppressed ? `${t('history.unsuppress')} ${stepLabel}` : `${t('history.suppress')} ${stepLabel}`}
+          data-tip={isSuppressed ? t('history.unsuppress') : t('history.suppress')}
+          onClick={event => {
+            event.stopPropagation();
+            toggleSuppress?.(k);
+          }}
+        >
+          <Icon name={isSuppressed ? 'visibility' : 'visibility_off'} small />
+        </ToolIconButton>
+      )}
+    </div>;
   };
 
   const renderGroupRow = (group: string, bodyIndices: readonly number[], isExpanded: boolean) => {
