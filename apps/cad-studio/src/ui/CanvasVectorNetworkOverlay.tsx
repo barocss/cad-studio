@@ -193,6 +193,7 @@ export interface CanvasVectorNetworkOverlayProps {
   readonly onToggleRegionShade?: () => void;
   readonly extrudePreview?: InSketchExtrudePreviewState | null;
   readonly onToggleExtrudePreview?: () => void;
+  readonly onFinishSketch?: () => void;
   readonly onFinishAndExtrude?: () => void;
   readonly onChangeExtrudePreview?: (patch: Partial<InSketchExtrudePreviewState>) => void;
   readonly onApplyExtrudePreview?: () => void;
@@ -482,6 +483,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   onToggleRegionShade,
   extrudePreview = null,
   onToggleExtrudePreview,
+  onFinishSketch,
   onFinishAndExtrude,
   onChangeExtrudePreview,
   onApplyExtrudePreview,
@@ -1185,7 +1187,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
         return;
       }
-      if (typeof document !== 'undefined' && document.querySelector('[role="dialog"]')) {
+      if (
+        typeof document !== 'undefined'
+        && [...document.querySelectorAll('[role="dialog"]:not(.hud)')].some(el => el.getClientRects().length > 0)
+      ) {
         return;
       }
       const mod = event.metaKey || event.ctrlKey;
@@ -1226,6 +1231,16 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
 
       const action = resolveSketchPhysicalKeyAction(event);
       if (!action) return;
+
+      // Ctrl+Enter / ⌘+Enter — Finish 2D Sketch cleanly (#491, #533)
+      if (action.kind === 'finish-sketch') {
+        if (onFinishSketch) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          onFinishSketch();
+        }
+        return;
+      }
 
       // ⇧E — Finish Sketch & Extrude when a closed profile is ready (IME-safe, zero conflict with E Extend — #264)
       if (action.kind === 'finish-and-extrude') {
@@ -1420,11 +1435,13 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
 
-      // Canonical IME-safe 2D Sketch tools (L/A/Q/C/R/D/T/E/M) — works from Pen/Select/Bucket & Korean IME (#203)
+      // Canonical IME-safe 2D Sketch tools (L/A/Q/C/R/D/T/E/M) — works from Pen/Select/Bucket & Korean IME (#203, #533)
       if (action.kind === 'tool') {
         event.preventDefault();
         event.stopImmediatePropagation();
         setPathEditTarget(null);
+        handleChangeActiveModifyPill(null);
+        setFilletFirstSegment(null);
         onChangeMode(null);
         onSelectSketchTool(action.tool);
         return;
@@ -1601,6 +1618,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onChangeSelectedShapes,
     onClearInstantSizing,
     onCloseExtrudePreview,
+    onFinishSketch,
     onFinishAndExtrude,
     onNotify,
     onSelectSketchTool,
@@ -2897,10 +2915,12 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     commitNetworkToSketch(applied.next);
     setInlineDim(null);
     onNotify?.(
-      `Dimension set: ${parsed.value} mm`,
-      parsed.expression ? `Evaluated from =${parsed.expression}` : 'Segment length updated',
+      t('sketch.dim.setTitle', { value: parsed.value }),
+      parsed.expression
+        ? t('sketch.dim.setEvaluated', { expr: parsed.expression })
+        : t('sketch.dim.setUpdated'),
     );
-  }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onNotify, parameters, shapes]);
+  }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onNotify, parameters, shapes, t]);
 
   const topologySummary = useMemo(() => classifyVectorNetworkTopologyNodes(network), [network]);
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;

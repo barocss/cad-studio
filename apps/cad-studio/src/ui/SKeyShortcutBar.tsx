@@ -52,6 +52,54 @@ const SKEY_CONTEXT_I18N_KEYS: Readonly<Record<SKeyContextMode, StudioI18nKey>> =
   empty: 'skeyBar.context.empty',
 });
 
+const SKEY_ACTION_I18N_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'sk-line': 'skeyBar.action.skLine',
+  'sk-rect': 'skeyBar.action.skRect',
+  'sk-circle': 'skeyBar.action.skCircle',
+  'sk-arc': 'skeyBar.action.skArc',
+  'sk-dim': 'skeyBar.action.skDim',
+  'sk-offset': 'skeyBar.action.skOffset',
+  'sk-trim': 'skeyBar.action.skTrim',
+  'sk-mirror': 'skeyBar.action.skMirror',
+  'sk-finish': 'skeyBar.action.skFinish',
+  'face-sketch': 'skeyBar.action.faceSketch',
+  'face-extrude': 'cmd.extrude',
+  'face-shell': 'cmd.shell',
+  'face-hole': 'cmd.hole',
+  'face-offset': 'skeyBar.action.faceOffset',
+  'face-draft': 'cmd.draft',
+  'face-mirror': 'cmd.mirror',
+  'face-measure': 'cmd.measure',
+  'edge-fillet': 'cmd.fillet',
+  'edge-chamfer': 'cmd.chamfer',
+  'edge-measure': 'skeyBar.action.edgeMeasure',
+  'edge-split': 'cmd.split',
+  'edge-sweep': 'cmd.sweep',
+  'edge-sketch': 'skeyBar.action.newSketch',
+  'body-move': 'skeyBar.action.bodyMove',
+  'body-pattern': 'cmd.pattern',
+  'body-mirror': 'skeyBar.action.bodyMirror',
+  'body-boolean': 'cmd.boolean',
+  'body-shell': 'cmd.shell',
+  'body-split': 'skeyBar.action.bodySplit',
+  'body-section': 'cmd.section',
+  'body-measure': 'skeyBar.action.bodyMeasure',
+  'asm-mate': 'skeyBar.action.asmMate',
+  'asm-isolate': 'skeyBar.action.asmIsolate',
+  'asm-explode': 'cmd.explode',
+  'asm-pattern': 'skeyBar.action.asmPattern',
+  'asm-interference': 'cmd.interference',
+  'asm-measure': 'skeyBar.action.asmMeasure',
+  'empty-sketch': 'skeyBar.action.newSketch',
+  'empty-extrude': 'cmd.extrude',
+  'empty-revolve': 'cmd.revolve',
+  'empty-box': 'skeyBar.action.boxPrimitive',
+  'empty-cylinder': 'skeyBar.action.cylinderPrimitive',
+  'empty-fillet': 'cmd.fillet',
+  'empty-shell': 'cmd.shell',
+  'empty-measure': 'cmd.measure',
+});
+
 const DISPLAY_MODE_I18N_KEYS: Readonly<Record<DisplayStateRenderMode, StudioI18nKey>> = Object.freeze({
   shaded: 'skeyBar.displayMode.shaded',
   'shaded-edges': 'skeyBar.displayMode.shaded-edges',
@@ -87,9 +135,17 @@ export function SKeyShortcutBar({
   const [newDisplayName, setNewDisplayName] = useState('');
   const [newDisplayMode, setNewDisplayMode] = useState<DisplayStateRenderMode>('shaded-edges');
 
+  const actionLabel = (item: SKeyActionItem) => {
+    const key = SKEY_ACTION_I18N_KEYS[item.id];
+    return key ? t(key) : item.label;
+  };
+
   const actions = useMemo(
-    () => filterSKeyActions(contextMode, query, 10),
-    [contextMode, query],
+    () => filterSKeyActions(contextMode, query, 10, (item) => {
+      const key = SKEY_ACTION_I18N_KEYS[item.id];
+      return key ? t(key) : item.label;
+    }),
+    [contextMode, query, t],
   );
 
   useEffect(() => {
@@ -279,7 +335,7 @@ export function SKeyShortcutBar({
                     onClose();
                   }}
                 >
-                  <span className="truncate text-xs">{action.label}</span>
+                  <span className="truncate text-xs">{actionLabel(action)}</span>
                   {action.shortcut && <Kbd>{action.shortcut}</Kbd>}
                 </Button>
               ))}

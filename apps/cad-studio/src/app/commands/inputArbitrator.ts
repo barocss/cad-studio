@@ -451,8 +451,9 @@ export function arbitrateStudioKeyEvent(
     ) {
       return { action: 'dispatch-viewport', scope };
     }
-    // Issue #72 Bug #5: In Sketch mode, clicking a Dock chip/button (e.g. Paint Bucket or Boolean)
-    // must not swallow unmodified canvas-first shortcuts (`E` Extrude, `B` Paint Bucket, `P` Pen).
+    // Issue #72 Bug #5 & #533: In Sketch mode, clicking a Dock chip/button or reopening a Sketch
+    // from the Left Model Tree must not swallow unmodified single-letter 2D Sketch shortcuts
+    // (`L` Line, `R` Rect, `C` Circle, `A` Arc, `D` Dim, `F` Fillet, `V` Select, `P` Pen, `E`, `B`, `X`, etc.).
     // Text inputs, sliders, selects, and IME composition remain strictly isolated.
     const maybeIme = event as Partial<KeyboardEvent>;
     if (
@@ -462,7 +463,7 @@ export function arbitrateStudioKeyEvent(
       && !event.shiftKey
       && !maybeIme.isComposing
       && maybeIme.keyCode !== 229
-      && (lower === 'e' || lower === 'b' || lower === 'p' || lower === 'x' || event.code === 'KeyX')
+      && (/^[a-z]$/i.test(event.key) || /^Key[A-Z]$/.test(event.code ?? ''))
       && (widget === 'none' || isPlainToolbarButton(target))
     ) {
       return { action: 'dispatch-viewport', scope };

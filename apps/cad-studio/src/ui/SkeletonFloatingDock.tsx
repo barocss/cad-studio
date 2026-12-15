@@ -132,7 +132,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
 
   return (
     <div
-      className="pointer-events-none absolute inset-x-2 bottom-[148px] z-[18] flex max-w-[calc(100%-16px)] flex-col items-center gap-1.5 xl:bottom-[118px]"
+      className="pointer-events-none absolute inset-x-2 bottom-[168px] z-[18] flex max-w-[calc(100%-16px)] flex-col items-center gap-1.5 xl:bottom-[156px]"
       data-skeleton-floating-dock="true"
     >
       <div

@@ -637,7 +637,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
               </span></label>
             </div>
             <div className="flex items-center gap-1.5">
-              <label className="flex-1 text-[11px] text-muted-foreground">Corner R (mm)</label>
+              <label className="flex-1 text-[11px] text-muted-foreground">{t('sketch.transform.cornerR')} (mm)</label>
               <Input
                 type="number"
                 step="0.5"
@@ -826,12 +826,12 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       </Collapsible>
 
       {outlines.length > 1 &&
-        <label className={FIELD}><span>Active outline</span>
-          <NativeSelect className={CONTROL} aria-label="Active outline" value={activeOutline}
+        <label className={FIELD}><span>{t('sketch.activeOutline')}</span>
+          <NativeSelect className={CONTROL} aria-label={t('sketch.activeOutline')} value={activeOutline}
             onChange={event => onActivateOutline?.(Number(event.target.value))}
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-            {activeOutline === '' && <option disabled value="">Choose outline</option>}
-            {outlines.map(({ index }) => <option key={index} value={index}>Outline {index + 1}</option>)}
+            {activeOutline === '' && <option disabled value="">{t('sketch.chooseOutline')}</option>}
+            {outlines.map(({ index }) => <option key={index} value={index}>{t('sketch.outlineIndex', { index: index + 1 })}</option>)}
           </NativeSelect>
         </label>}
       {s && !finishError && !isDuplicateDofStatus && (

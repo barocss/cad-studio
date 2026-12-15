@@ -100,6 +100,12 @@ const RIBBON_GROUP_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.fr
 });
 
 const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  sketch: 'ribbon.splitSection.sketchCurves',
+  extrude: 'cmd.extrude',
+  loft: 'ribbon.splitSection.loftTurn',
+  fillet: 'ribbon.splitSection.filletRound',
+  'face-edit': 'ribbon.splitSection.directFaceEdit',
+  transform: 'ribbon.splitSection.moveAlign',
   'surface-sweep-split': 'ribbon.splitSection.surfaceCreate',
   'surface-create-split': 'ribbon.splitSection.surfaceCreate',
   'surface-patch-split': 'ribbon.splitSection.surfacePatch',

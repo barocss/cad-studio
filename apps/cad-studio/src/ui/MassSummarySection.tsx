@@ -1,6 +1,7 @@
 import { fmt } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cadContractAttrs } from './cadContract';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   formatMassBodyLabel,
   type ExcludedMassBody,
@@ -102,8 +103,9 @@ export function MassSummarySection({
   bodies: readonly BodyResult[];
   onSelectBody?: (bodyIndex: number) => void;
 }) {
+  const t = useStudioT();
   if (summary.kind === 'empty') return null;
-  const primaryLabel = scope === 'selection' ? 'Together' : 'Mass';
+  const primaryLabel = scope === 'selection' ? t('massSummary.together') : t('massSummary.mass');
 
   if (summary.kind === 'pending') {
     return (
@@ -120,7 +122,7 @@ export function MassSummarySection({
           {primaryLabel} <b aria-label="Mass pending">…</b>
         </div>
         <MassBodyList
-          title={`Pending (${summary.pending.length}/${summary.totalBodies})`}
+          title={t('massSummary.pending', { pending: summary.pending.length, total: summary.totalBodies })}
           tone="muted"
           ariaLabel="Pending mass bodies"
           items={summary.pending}
@@ -128,7 +130,7 @@ export function MassSummarySection({
           onSelectBody={onSelectBody}
         />
         <MassBodyList
-          title={`Unavailable (${summary.unavailable.length})`}
+          title={t('massSummary.unavailable', { count: summary.unavailable.length })}
           tone="warn"
           ariaLabel="Unavailable from mass"
           items={summary.unavailable}
@@ -136,7 +138,7 @@ export function MassSummarySection({
           onSelectBody={onSelectBody}
         />
         <MassBodyList
-          title={`Excluded (${summary.excluded.length})`}
+          title={t('massSummary.excluded', { count: summary.excluded.length })}
           tone="muted"
           ariaLabel="Excluded from mass"
           items={summary.excluded}

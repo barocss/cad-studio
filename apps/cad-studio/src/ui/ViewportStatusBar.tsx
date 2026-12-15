@@ -263,7 +263,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
           data-quick-measure-unit={quickReadout.unit}
         >
           <Icon name="straighten" small />
-          <span className="quick-measure-text">{quickReadout.text}</span>
+          <span className="quick-measure-text">
+            {quickReadout.text
+              .replace(/^Face · Area /, `${t('quickMeasure.faceAreaPrefix')} `)
+              .replace(/^Face · R /, `${t('quickMeasure.faceRadiusPrefix')} `)
+              .replace(/ · Area /, ` · ${t('quickMeasure.areaWord')} `)}
+          </span>
         </div>
       )}
       {gpuStats && gpuStats.active && (
