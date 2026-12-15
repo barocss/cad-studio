@@ -1384,3 +1384,134 @@ test('i18n guard [17]: KO recovery banner, inspection views reason & NavigationP
   assert.equal(navSrc.includes('Orbit Style &amp; Pan'), false);
   assert.equal(navSrc.includes('Button Mappings &amp; Custom Overrides'), false);
 });
+
+test('i18n guard [18]: Step A KO coverage (#392, #393, #395, #397, #1401, #1420, #1424)', async () => {
+  const { listClosedCellSketches } = await import('../src/ui/TierAKernelControls');
+  const { MouseGesturePreferencesPanel } = await import('../src/ui/MouseGesturePreferencesPanel');
+  const { DEFAULT_MOUSE_GESTURE_PREFERENCES } = await import('../src/viewport/mouseGestureRing');
+  const { DEFAULT_NAVIGATION_PREFERENCES, NAVIGATION_PRESETS } = await import('../src/viewport/navigationPreferences');
+  const { EdgeContinuity } = await import('../src/ui/EdgeContinuity');
+
+  // #1401: Zero third-party trademarks in navigationPreferences & MouseGesturePreferencesPanel
+  const navPrefSrc = fs.readFileSync(path.join(SRC_ROOT, 'viewport/navigationPreferences.ts'), 'utf8');
+  const gestureSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/MouseGesturePreferencesPanel.tsx'), 'utf8');
+  assert.equal(/figma|solidworks|fusion360|shapr|plasticity/i.test(navPrefSrc), false, '#1401: navigationPreferences.ts must contain zero trademarks');
+  assert.equal(/figma|solidworks|fusion360|shapr|plasticity/i.test(gestureSrc), false, '#1401: MouseGesturePreferencesPanel.tsx must contain zero trademarks');
+  for (const p of NAVIGATION_PRESETS) {
+    assert.equal(/solidworks|fusion|creo|alias|maya/i.test(p.label), false, `#1401: preset label must be neutral (${p.label})`);
+  }
+
+  // #392, #393, #1420, #1424 KO SSR checks
+  withMockLocale('ko', () => {
+    // #392: Cell-Grid unnamed sketch fallback
+    const cellSketches = listClosedCellSketches(
+      [{ kind: 'sketch', profile: 'rectangle', origin: [0, 0], width: 10, height: 10 } as unknown as ReturnType<typeof starterDoc>['nodes'][number]],
+      undefined,
+    );
+    assert.equal(cellSketches[0]?.label, '스케치 1 (#1)', '#392: KO Cell-Grid fallback must be 스케치 1 (#1)');
+
+    // #1420 / #1421: Mouse Gesture Ring KO + Mac Option/Alt + Left-drag trigger
+    const gestureHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(MouseGesturePreferencesPanel, {
+          navigation: {
+            preferences: DEFAULT_NAVIGATION_PREFERENCES,
+            persistent: true,
+            setPreferences: () => {},
+            setPreset: () => {},
+            setFreeOrbit: () => {},
+            setOrbitAround: () => {},
+            setViewAngleLock: () => {},
+            setSpaceToPan: () => {},
+            setAutoLookAtSketch: () => {},
+            setButtonOverride: () => {},
+            clearButtonOverride: () => {},
+            resetOverrides: () => {},
+          },
+          mouseGestures: {
+            preferences: DEFAULT_MOUSE_GESTURE_PREFERENCES,
+            persistent: true,
+            setPreferences: () => {},
+            setEnabled: () => {},
+            setSectorCount: () => {},
+            setTrigger: () => {},
+            setSlot: () => {},
+            resetDefaults: () => {},
+          },
+        }),
+      ),
+    );
+    for (const expected of ['3D 모델링 링', '스케치 모드 링', '3D 모델링 섹터', '위 (12시)', '오른쪽 (3시)', 'Option / Alt + 좌클릭 드래그 (트랙패드)']) {
+      assert.ok(gestureHtml.includes(expected), `#1420: KO MouseGesturePreferencesPanel missing "${expected}"`);
+    }
+    for (const leaked of ['>3D Modeling Ring<', '>Sketch Mode Ring<', '>Top (12h)<', '>Right (3h)<']) {
+      assert.equal(gestureHtml.includes(leaked), false, `#1420: KO MouseGesturePreferencesPanel leaked EN "${leaked}"`);
+    }
+
+    // #1424: EdgeContinuity KO summary
+    const ecHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(EdgeContinuity, {
+          picked: null,
+          read: async () => ({ edges: [] }),
+        }),
+      ),
+    );
+    assert.ok(ecHtml.includes('모서리 연속성'), '#1424: KO EdgeContinuity missing 모서리 연속성');
+
+    // #393: NodeEditor Revolve Axis & Loft Mode KO
+    const revDoc = {
+      ...starterDoc(),
+      nodes: [
+        { kind: 'sketch', profile: 'rectangle', min: [10, 0], max: [20, 10] },
+        { kind: 'revolve', sketch: 0, axis: 'y', angle: 360, dir: [0, 1, 0], point: [0, 0, 0] },
+        { kind: 'loft', sections: [0, 0] },
+      ],
+    } as unknown as ReturnType<typeof starterDoc>;
+    const revHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: revDoc.nodes,
+          index: 1,
+          parameters: revDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(revHtml.includes('<span>축</span><span>고정 모서리</span>'), `#393: KO Revolve axis missing: ${revHtml}`);
+    const loftHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: revDoc.nodes,
+          index: 2,
+          parameters: revDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(loftHtml.includes('<span>모드</span><span>직선 보간 · 2개 단면</span>'), `#393: KO Loft mode missing: ${loftHtml}`);
+  });
+
+  // Static source guards for #392, #393, #397
+  const viewSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/ViewDisplayControls.tsx'), 'utf8');
+  const navDlgSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NavigationPreferencesDialog.tsx'), 'utf8');
+  const topBarSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/StudioTopBar.tsx'), 'utf8');
+  const sketchPanelSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/SketchPanel.tsx'), 'utf8');
+  assert.equal(viewSrc.includes("'Grid off'"), false, '#392: ViewDisplayControls must not hardcode Grid off');
+  assert.equal(navDlgSrc.includes('aria-label="Navigation presets"'), false, '#392: NavigationPreferencesDialog must localize presets aria-label');
+  assert.equal(navDlgSrc.includes('aria-label="Override mouse button"'), false, '#392: NavigationPreferencesDialog must localize override button aria-label');
+  assert.equal(topBarSrc.includes("'Peek Model Tree'"), false, '#393: StudioTopBar must localize Peek Model Tree');
+  assert.equal(sketchPanelSrc.includes('Finish open path (Thin extrude)'), false, '#397: SketchPanel must localize Finish open path button');
+});

@@ -54,7 +54,6 @@ import type { HiddenCursorHit } from './hiddenUnderCursor';
 import type { ScalarMap } from './scalarMaps';
 import { analysisKeyOf } from './analysis';
 import { GpuRenderer } from './gpuRenderer';
-import { CpuRenderer } from './cpuRenderer';
 import type { RenderCamera } from '@barocss/cad-model/engine/render';
 import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
 import { directBezierDisplay } from './directBezierDisplay';
@@ -1175,7 +1174,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         if (live) setStartupBackend('webgl2');
       });
     } else if (startupBackend === 'cpu') {
-      try { start(new CpuRenderer(target), 'cpu'); } catch (e) { setError(String(e)); }
+      void import('./cpuRenderer').then(({ CpuRenderer }) => {
+        if (!live) return;
+        try { start(new CpuRenderer(target), 'cpu'); } catch (e) { setError(String(e)); }
+      }, e => { if (live) setError(String(e)); });
     } else {
       // A canvas that has acquired a WebGL2 context cannot acquire a 2D context, so the CPU
       // fallback needs a fresh canvas element swapped in for the failed one.

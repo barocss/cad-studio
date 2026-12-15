@@ -16,7 +16,7 @@ export const GESTURE_RING_LABEL_RADIUS_PX = 74;
 
 export type GestureSectorCount = 4 | 8;
 export type GestureContextMode = 'model' | 'sketch';
-export type GestureTriggerMode = 'auto' | 'right-drag' | 'alt-right-drag' | 'shift-right-drag';
+export type GestureTriggerMode = 'auto' | 'right-drag' | 'alt-right-drag' | 'shift-right-drag' | 'alt-left-drag';
 
 export type ModelGestureActionId =
   | 'sketch'
@@ -334,11 +334,15 @@ export function canTriggerMouseGestureRing(
     return false;
   }
   const button = mouseButtonName(input.button);
-  if (button !== 'right' || input.spaceHeld) return false;
-
+  if (input.spaceHeld) return false;
   const shift = Boolean(input.shiftKey);
   const ctrl = Boolean(input.ctrlKey);
   const alt = Boolean(input.altKey);
+  if (gesturePrefs.trigger === 'alt-left-drag') {
+    return button === 'left' && !shift && !ctrl && alt;
+  }
+  if (button !== 'right') return false;
+
   const navAction = resolvePointerNavigationAction(navPrefs, {
     button,
     shiftKey: shift,
@@ -410,6 +414,15 @@ export function describeActiveGestureTrigger(
     };
   }
 
+  if (gesturePrefs.trigger === 'alt-left-drag') {
+    return {
+      activeLabel: 'Option / Alt + Left-drag',
+      usesPlainRightDrag: false,
+      rightDragBoundByNav: plainRightNav !== 'nothing',
+      conflictNote: null,
+    };
+  }
+
   if (gesturePrefs.trigger === 'shift-right-drag') {
     return {
       activeLabel: shiftRightNav === 'nothing' ? 'Shift + Right-drag' : 'Blocked by Shift+Right navigation',
@@ -464,7 +477,7 @@ function sanitizeSlots<T extends GestureActionId>(
 }
 
 function isGestureTriggerMode(value: unknown): value is GestureTriggerMode {
-  return value === 'auto' || value === 'right-drag' || value === 'alt-right-drag' || value === 'shift-right-drag';
+  return value === 'auto' || value === 'right-drag' || value === 'alt-right-drag' || value === 'shift-right-drag' || value === 'alt-left-drag';
 }
 
 export function sanitizeMouseGesturePreferences(raw: unknown): MouseGesturePreferences {

@@ -1,7 +1,6 @@
 import { renderRangeHint } from './renderRangeHint';
 import { useEffect, useLayoutEffect, useRef, useState, useId, type RefObject } from 'react';
-import { compileGpu, materialShader } from '@barocss/gpu';
-import { APPEARANCES, MATERIAL_TEMPLATE, SCENE_TEMPLATE, anglesOf, directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, FINISH_KINDS, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/engine/render';
+import { APPEARANCES, anglesOf, directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, FINISH_KINDS, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/engine/render';
 import { pointShadowConflict, shadowRadiusHint } from './renderShadowHint';
 import { Icon } from './atoms';
 import type { RenderPathTraceSession } from '../viewport/renderer';
@@ -12,7 +11,6 @@ import { Input } from '@/components/ui/input';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
 import { StatusBanner } from '@/components/ui/panel';
-import { Textarea } from '@/components/ui/textarea';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 /** Validate the complete candidate before the document's undoable render change. */
@@ -391,7 +389,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
     } catch (error) { if (traceEpoch.current === epoch) setTraceError(error instanceof Error ? error.message : String(error)); }
   };
   const unavailableId = useId();
-  const [tab, setTab] = useState<'look' | 'lights' | 'scene' | 'source'>('look');
+  const [tab, setTab] = useState<'look' | 'lights' | 'scene'>('look');
   const [shadowErrors, setShadowErrors] = useState<Record<number, string>>({});
   const [lightError, setLightError] = useState<string | null>(null);
   const [radiusDrafts, setRadiusDrafts] = useState<Record<number, string>>({});
@@ -565,7 +563,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
         {traceError && <div role="alert" className="diag">{traceError}</div>}
       </div>}
       <DockTabs aria-label="Render settings sections" className="mb-2">
-        {(['look', 'lights', 'scene', 'source'] as const).map(t => (
+        {(['look', 'lights', 'scene'] as const).map(t => (
           <DockTab
             key={t}
             active={tab === t}
@@ -573,7 +571,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
             className="px-1.5 text-[11.5px]"
             onClick={() => setTab(t)}
           >
-            {t === 'look' ? 'Appearance' : t === 'lights' ? 'Lights' : t === 'scene' ? 'Scene' : 'Source'}
+            {t === 'look' ? 'Appearance' : t === 'lights' ? 'Lights' : 'Scene'}
           </DockTab>
         ))}
       </DockTabs>
@@ -654,11 +652,6 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
         </>}
         {slider('Clear coat', current.clearcoat ?? 0, v => setLook({ clearcoat: v > 0 ? v : undefined }))}
         {slider('Oil film', current.film ?? 0, v => setLook({ film: v > 0 ? v : undefined }))}
-        <label className={FIELD}><span>Shader</span>
-          <NativeSelect className={CONTROL} aria-label="Shader material" value={current.shader ?? ''} onChange={e => setLook({ shader: e.target.value || undefined })}>
-            <option value="">None</option>
-            {Object.keys(render.materials).map(n => <option key={n} value={n}>{n}</option>)}
-          </NativeSelect></label>
         {selectedKeys.some(k => render.appearances[k]) && <Button variant="ghost" onClick={clearLook}>Use the default appearance</Button>}
       </fieldset>}
 
@@ -712,8 +705,6 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
           <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'spot', position: [0, -80, 80], direction: [0, 0.7, -0.7], color: '#ffffff', intensity: 1.5, range: 0, angle: 30, penumbra: 0.3 }])}>Add spot</Button>
         </div>
       </div>}
-
-      {tab === 'source' && <SourceTab render={render} onChange={onChange} />}
 
       {tab === 'scene' && <div className="render-section [&>[data-slot=button]]:self-start">
         {color('Top', env.top, v => setEnv({ top: v }))}
@@ -793,56 +784,6 @@ const NO_POST: RenderPost = { grade: 'neutral', contrast: 1, saturation: 1, vign
 
 /** #rgb as #rrggbb (the colour input wants six digits). */
 const full = (h: Hex) => h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
-
-/** The scene's sources: props as a CSS-shaped scene, and authored @shader materials by name. Drafts apply when they compile. */
-function SourceTab({ render, onChange }: { render: RenderSettings; onChange(next: RenderSettings): void }) {
-  const [scene, setScene] = useState(render.scene);
-  const [sceneError, setSceneError] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, string>>(render.materials);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  useEffect(() => { setScene(render.scene); setDrafts(render.materials); }, [render.scene, render.materials]);
-  const applyScene = () => {
-    if (!scene.trim()) { setSceneError(null); onChange({ ...render, scene: '' }); return; }
-    const r = compileGpu({ kind: 'scene', source: scene, ...(/\bversion\s*:\s*1\s*;/.test(scene) ? { sourceVersion: 1 as const } : {}) });
-    if (!r.ok) { setSceneError(r.diagnostics.map(d => d.message).join('\n')); return; }
-    setSceneError(null); onChange({ ...render, scene });
-  };
-  const applyMaterial = (name: string) => {
-    const r = materialShader(drafts[name] ?? '');
-    if (!r.ok) { setErrors(e => ({ ...e, [name]: r.diagnostics.map(d => d.message).join('\n') })); return; }
-    setErrors(e => { const n = { ...e }; delete n[name]; return n; });
-    onChange({ ...render, materials: { ...render.materials, [name]: drafts[name] } });
-  };
-  const addMaterial = () => {
-    let n = 1; while (render.materials[`material${n}`]) n++;
-    onChange({ ...render, materials: { ...render.materials, [`material${n}`]: MATERIAL_TEMPLATE } });
-  };
-  const removeMaterial = (name: string) => {
-    const materials = { ...render.materials }; delete materials[name];
-    // Bodies that used it go back to no shader.
-    const strip = (a: Appearance) => a.shader === name ? { ...a, shader: undefined } : a;
-    onChange({ ...render, materials, defaultAppearance: strip(render.defaultAppearance), appearances: Object.fromEntries(Object.entries(render.appearances).map(([k, a]) => [k, strip(a)])) });
-  };
-  return <div className="render-section [&>[data-slot=button]]:self-start">
-    <div className="card-title">PROPS · CSS SCENE</div>
-    <Textarea variant="code" className="code" aria-label="Props source" spellCheck={false} rows={7} value={scene} placeholder="@scene props { version: 0; box #plinth; }" onChange={e => setScene(e.target.value)} />
-    {sceneError && <StatusBanner tone="danger">{sceneError}</StatusBanner>}
-    <label className={FIELD}><span>Unit</span><span className={NUM}><Input type="number" step="any" min={0.001} aria-label="Props scale" value={render.sceneScale}
-      onChange={e => { const v = Number(e.target.value); if (v > 0) onChange({ ...render, sceneScale: v }); }} /><em>mm</em></span></label>
-    <div className="flex flex-wrap gap-1">
-      <Button variant="default" disabled={scene === render.scene} onClick={applyScene}>Apply props</Button>
-      {!scene && <Button variant="ghost" onClick={() => setScene(SCENE_TEMPLATE)}>Example</Button>}
-    </div>
-    <div className="card-title" style={{ marginTop: 10 }}>MATERIALS · @SHADER</div>
-    {Object.keys(render.materials).map(name => <div className="light" key={name}>
-      <div className="card-title">{name}<Button variant="ghost" size="xs" aria-label={`Remove material ${name}`} onClick={() => removeMaterial(name)}><Icon name="close" small /></Button></div>
-      <Textarea variant="code" className="code" aria-label={`Material ${name} source`} spellCheck={false} rows={5} value={drafts[name] ?? ''} onChange={e => setDrafts(d => ({ ...d, [name]: e.target.value }))} />
-      {errors[name] && <StatusBanner tone="danger">{errors[name]}</StatusBanner>}
-      <Button variant="ghost" disabled={drafts[name] === render.materials[name]} onClick={() => applyMaterial(name)}>Apply {name}</Button>
-    </div>)}
-    <Button variant="ghost" onClick={addMaterial}>Add material</Button>
-  </div>;
-}
 
 /** Capture a PNG blob from an active PathTraceSession and immediately zero out its temporary canvas. */
 async function captureTracePng(

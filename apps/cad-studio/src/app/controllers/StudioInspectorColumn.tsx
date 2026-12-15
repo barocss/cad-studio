@@ -3,6 +3,7 @@ import { featureLabel, fmt } from '@barocss/cad-model/engine/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
+import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
 import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
@@ -957,11 +958,15 @@ export function StudioInspectorColumn({
               const shapes = sketchShapes(skNode as SketchNode);
               const shapeCount = (shapes.shape ? 1 : 0) + shapes.done.length;
               const label = featureLabel(skNode, skIdx, doc.nodes);
-              const planeLabel = !skNode.plane || Math.abs(skNode.plane.normal[2]) > 0.99
-                ? 'XY'
-                : Math.abs(skNode.plane.normal[1]) > 0.99
+              let effectivePlane = skNode.plane;
+              if (!effectivePlane && skNode.planeRef !== undefined) {
+                try { effectivePlane = evaluateConstructionPlaneNode(doc, skNode.planeRef).plane; } catch { /* fallback */ }
+              }
+              const planeLabel = !effectivePlane || Math.abs(effectivePlane.normal[2]) > 0.99
+                ? (effectivePlane && Math.abs(effectivePlane.origin[2]) > 1e-4 ? `XY (Z=${fmt(effectivePlane.origin[2])})` : 'XY')
+                : Math.abs(effectivePlane.normal[1]) > 0.99
                   ? 'XZ'
-                  : Math.abs(skNode.plane.normal[0]) > 0.99
+                  : Math.abs(effectivePlane.normal[0]) > 0.99
                     ? 'YZ'
                     : '3D';
               const extrudeCmd = commands.find(item => item.id === 'extrude');
@@ -1031,6 +1036,54 @@ export function StudioInspectorColumn({
                     >
                       {t('inspector.sketch.delete')}
                     </Button>
+                  </div>
+                </div>
+              );
+            })()}
+            {(selection.sketches?.length ?? 0) >= 2 && !selection.faces.length && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length && !skeletonSel.length && editNode === null && (() => {
+              const skIndices = selection.sketches ?? [];
+              const labels = skIndices
+                .map(i => (doc.nodes[i]?.kind === 'sketch' ? featureLabel(doc.nodes[i], i, doc.nodes) : null))
+                .filter((x): x is string => x !== null);
+              if (labels.length < 2) return null;
+              const surfaceLoftCmd = commands.find(item => item.id === 'surface-loft');
+              const loftCmd = commands.find(item => item.id === 'loft');
+              return (
+                <div className="insp-body part-summary" data-selected-sketches-card="true">
+                  <div className="insp-row-head">
+                    <span className="insp-group-title truncate" data-selected-sketches-status="true">
+                      {t('inspector.sketch.selectedMany', { count: labels.length })}
+                    </span>
+                  </div>
+                  <p className="text-[11.5px] text-muted-foreground">{t('inspector.sketch.multiHint')}</p>
+                  <div className="flex flex-wrap gap-1 pt-0.5">
+                    {labels.map((name, idx) => (
+                      <span key={`${name}-${idx}`} className="insp-pill">{name}</span>
+                    ))}
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 pt-1.5">
+                    {surfaceLoftCmd && (
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="xs"
+                        data-sketches-card-surface-loft="true"
+                        onClick={() => start(surfaceLoftCmd)}
+                      >
+                        {t('cmd.surfaceLoft')}
+                      </Button>
+                    )}
+                    {loftCmd && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        data-sketches-card-loft="true"
+                        onClick={() => start(loftCmd)}
+                      >
+                        {t('cmd.loft')}
+                      </Button>
+                    )}
                   </div>
                 </div>
               );

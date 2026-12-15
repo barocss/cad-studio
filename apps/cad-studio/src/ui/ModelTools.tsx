@@ -1147,16 +1147,25 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
 
       {effectiveDomain !== 'solid' && effectiveDomain !== 'parts' && (
         <>
-          {DOMAIN_RIBBON_GROUPS[effectiveDomain].map(group => (
-            <div key={group.label} className="ribbon-group" role="group" aria-label={`${effectiveDomain} ${group.label} commands`}>
-              <div className="ribbon-group-items">
-                {group.items
-                  ? group.items.map(renderDomainItem)
-                  : resolveCommandsById(group.ids, RIBBON_EXTRA_COMMANDS).map(renderStackedTile)}
+          {DOMAIN_RIBBON_GROUPS[effectiveDomain].map(group => {
+            const groupLabel = group.label === 'Create'
+              ? t('ribbon.group.create')
+              : group.label === 'Edit'
+                ? t('ribbon.group.edit')
+                : group.label === 'Detail'
+                  ? t('ribbon.group.detail')
+                  : group.label;
+            return (
+              <div key={group.label} className="ribbon-group" role="group" aria-label={`${effectiveDomain} ${groupLabel} commands`}>
+                <div className="ribbon-group-items">
+                  {group.items
+                    ? group.items.map(renderDomainItem)
+                    : resolveCommandsById(group.ids, RIBBON_EXTRA_COMMANDS).map(renderStackedTile)}
+                </div>
+                <div className="ribbon-group-footer">{groupLabel}</div>
               </div>
-              <div className="ribbon-group-footer">{group.label}</div>
-            </div>
-          ))}
+            );
+          })}
         </>
       )}
 

@@ -728,6 +728,19 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (openChain) {
       openChainTokenRef.current += 1;
       setFinishRefusal({ generation: requestedGeneration, message: openChainFinishGuidance(joined), openChainToken: openChainTokenRef.current });
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sketch.openContourToastTitle'),
+        hint: studioT(locale, 'sketch.openContourToastHint'),
+        detail: '',
+        action: {
+          label: studioT(locale, 'sketch.finishOpenPathBtn'),
+          run: () => {
+            setToast(null);
+            finishSketch({ allowOpen: true });
+          },
+        },
+      });
       return;
     }
     const shapes = withIds(joined, undefined, protectedShapes);

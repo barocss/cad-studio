@@ -103,6 +103,26 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       return;
     }
     next = withBindings.doc;
+    // When sewing parametric open sheet bodies (not direct surfaces), auto-hide consumed source open sheets
+    // in `next.bodies` so the resulting sewn body/solid does not overlap its consumed inputs (undoable via ⌘Z).
+    if (active.cmd.id === 'sew' && !active.ctx.direct?.length && !active.ctx.sewSnapshot) {
+      const consumedIndices = new Set<number>([
+        ...active.ctx.selection.bodies,
+        ...active.ctx.selection.faces.map(f => f.body),
+      ]);
+      const consumedKeys: string[] = [];
+      for (const bi of consumedIndices) {
+        const b = active.ctx.bodies[bi];
+        if (b && b.family === 'sheet') consumedKeys.push(b.key);
+      }
+      if (consumedKeys.length > 0) {
+        const nextBodies: NonNullable<StudioDoc['bodies']> = { ...(next.bodies ?? {}) };
+        for (const key of consumedKeys) {
+          nextBodies[key] = { ...(nextBodies[key] ?? {}), hidden: true };
+        }
+        next = { ...next, bodies: nextBodies };
+      }
+    }
     if (active.cmd.id === SHARED_HOLE_LAYOUT_EDIT && next === doc) {
       commandApply.clear(); setActive(null); setPreviewBodies(null); return;
     }

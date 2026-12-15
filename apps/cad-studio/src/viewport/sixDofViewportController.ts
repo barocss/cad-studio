@@ -414,8 +414,10 @@ export function createStudioSixDofController(options: StudioSixDofControllerOpti
     try {
       const socket = factory(url);
       ws = socket;
+      let hadError = false;
       const onOpen = () => {
         if (ws !== socket || disposed) return;
+        hadError = false;
         wsState = 'connected';
         emitStatus();
       };
@@ -427,6 +429,7 @@ export function createStudioSixDofController(options: StudioSixDofControllerOpti
       };
       const onError = () => {
         if (ws !== socket || disposed) return;
+        hadError = true;
         wsState = 'error';
         if (lastTransport === 'openaxis') lastTransport = null;
         emitStatus();
@@ -435,7 +438,9 @@ export function createStudioSixDofController(options: StudioSixDofControllerOpti
         if (ws !== socket) return;
         ws = null;
         wsUrl = null;
-        wsState = 'idle';
+        if (!hadError && wsState !== 'error') {
+          wsState = 'idle';
+        }
         if (lastTransport === 'openaxis') lastTransport = null;
         emitStatus();
       };

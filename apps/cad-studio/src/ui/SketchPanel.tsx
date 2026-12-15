@@ -867,9 +867,9 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       })()}
       {!sketch.band && onFinishOpenPath && s && ((s.kind === 'polygon' && !s.closed && !s.pending && s.points.length >= 2) || (s.kind === 'bezier' && wellFormedBezier(s))) && (
         <div className="cad-scope-row">
-          <Button type="button" variant="outline" size="sm" data-sketch-action
+          <Button type="button" variant="outline" size="sm" data-sketch-action data-finish-open-path="true"
             onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-            onClick={onFinishOpenPath}>Finish open path (Thin extrude)</Button>
+            onClick={onFinishOpenPath}>{t('sketch.finishOpenPathBtn')}</Button>
         </div>
       )}
       {!finishError && !splineError && error && errorClassification && <SketchRefusalDiagnostic refusal={{
