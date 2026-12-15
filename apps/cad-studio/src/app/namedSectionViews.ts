@@ -68,16 +68,24 @@ export function composeActiveSectionViews(views: readonly SectionView[]): {
   };
 }
 
-/** Concise human summary of a saved named section view (for Outliner / Inspector rows). */
-export function formatSectionViewSummary(view: SectionView): string {
-  if (view.mode === 'box') return `Box (${view.planes.length})`;
-  if (view.planes.length === 1) {
-    const p = view.planes[0];
+/** Concise human summary of a saved named section view (for Outliner / Inspector rows), synced with live viewport drag/axis changes (#418). */
+export function formatSectionViewSummary(
+  view: SectionView,
+  liveSection?: Section | null,
+  activeViewCount = 0,
+): string {
+  const effective: Pick<SectionView, 'mode' | 'planes'> =
+    view.active && activeViewCount === 1 && liveSection && liveSection.planes.length > 0
+      ? { mode: liveSection.mode, planes: toSavedSectionPlanes(liveSection) }
+      : view;
+  if (effective.mode === 'box') return `Box (${effective.planes.length})`;
+  if (effective.planes.length === 1) {
+    const p = effective.planes[0];
     const axis = planeAxis(savedPlaneToRuntime(p));
     if (axis) return `${'XYZ'[axis.k]} ${axis.keep === 'positive' ? '≥' : '≤'} ${fmt(axis.at)}`;
     return `Offset ${fmt(p.offset)}`;
   }
-  return `${view.mode === 'cutout' ? 'Cut-out' : 'Planes'} (${view.planes.length})`;
+  return `${effective.mode === 'cutout' ? 'Cut-out' : 'Planes'} (${effective.planes.length})`;
 }
 
 /** Create a new Named Section View from either a live section or a default axis plane through `box`. */

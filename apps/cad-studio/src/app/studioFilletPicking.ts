@@ -58,7 +58,7 @@ export function createStudioFilletPicking(options: StudioFilletPicking) {
       }
       const selection = prepareFilletPick(current, options.shownBodies(), hit, additive, options.clearApply);
       if (selection) replaceFilletSelection(transition, selection);
-      else options.notice(filletPickFailure(current));
+      else if (hit.face || hit.edge || hit.instance) options.notice(filletPickFailure(current));
       return true;
     },
     removeFilletEdge(owner: Active, edge: Edge) {

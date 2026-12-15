@@ -16,6 +16,7 @@ import { FilletTypeFields } from './FilletTypeFields';
 import { FilletPickedEdges } from './FilletPickedEdges';
 import type { FilletType, RadiusMode } from '../app/filletFamily';
 import { commandIconName } from './commandIcons';
+import { localizedCommandTooltipLabel } from './commandI18n';
 import { shownFields } from '@barocss/cad-model/app';
 import { bodyName } from '@barocss/cad-model/app';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app/offsetPlanePick';
@@ -380,12 +381,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const statusClass = hasVisibleExprError ? 'error' : hasExprDraft ? 'busy' : selectionGuidance ? 'input' : preview;
   const statusContract = hasVisibleExprError ? 'invalid' : hasExprDraft ? 'stale'
     : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
-  const statusLabel = hasVisibleExprError ? 'invalid' : hasExprDraft ? 'formula'
+  const statusLabel = hasVisibleExprError ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
     : selectionGuidance ? selectionGuidance.badge
-    : preview === 'busy' ? 'evaluating…' : preview === 'ok' ? 'preview' : preview === 'input' ? (replacingAxis ? 'pick edge' : active.cmd.id === 'snap-move' ? 'pick point/edge' : 'pick face') : 'refused';
+    : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
+  const hudTitle = active.fillet ? t('cmd.fillet') : localizedCommandTooltipLabel(active.cmd, t);
   return (
     <div className="card hud" role="dialog" aria-label={active.fillet ? 'Fillet' : active.cmd.label}>
-      <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{active.fillet ? 'Fillet' : active.cmd.label}
+      <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{hudTitle}
         <span className="grow" /><span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span></div>
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
         <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span>{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
@@ -433,7 +435,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         const pickedSet = new Set(
           active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
         );
-        const allSelected = sharpEdges.every(e => pickedSet.has(e.edge)) && pickedSet.size >= sharpEdges.length;
+        const effectivePickedCount = pickedSet.size > 0
+          ? pickedSet.size
+          : (edgeScope?.picked.length ?? 0);
+        const allSelected = (sharpEdges.every(e => pickedSet.has(e.edge)) && pickedSet.size >= sharpEdges.length)
+          || effectivePickedCount >= sharpEdges.length;
         const countLabel = t('hud.allEdgesCount').replace('{count}', String(sharpEdges.length));
         return (
           <div className="hud-steps" role="group" aria-label={t('hud.allEdgesAction')}>
@@ -448,7 +454,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               ) : (
                 <span className="text-[12px] text-muted-foreground">
                   {t('hud.pickedEdgesHint')
-                    .replace('{picked}', String(pickedSet.size))
+                    .replace('{picked}', String(effectivePickedCount))
                     .replace('{total}', String(sharpEdges.length))}
                 </span>
               )}

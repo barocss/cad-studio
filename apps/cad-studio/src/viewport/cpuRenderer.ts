@@ -14,7 +14,7 @@
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
-import { ACCENT, PALETTE, type PaletteColors } from './displayPolicy';
+import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
 import {
   displayModeStatus, isBodyIsolatedOut, lineDisplayMode, viewportPixelRatio,
@@ -391,8 +391,10 @@ export class CpuRenderer implements ViewRenderer {
       if (!this.bodyVisible(d, view)) continue;
       const mesh = d.body.mesh;
       const lines = mesh.edgeLines, edgeOf = mesh.edgeOfSegment;
+      const segCount = Math.floor(lines.length / 6);
+      const edgeStride = edgeOf.length === segCount * 2 ? 2 : 1;
       for (let s = 0; s + 5 < lines.length; s += 6) {
-        const edge = Math.round(edgeOf[s / 6]);
+        const edge = Math.round(edgeOf[(s / 6) * edgeStride]);
         const key = d.index >= 0 ? `${d.index}:${edge}` : '';
         const isSelected = selected.has(key);
         const isHover = hover === key;
@@ -509,8 +511,9 @@ export class CpuRenderer implements ViewRenderer {
     return this.pickInstanceFace(x, y, camera)?.id ?? null;
   }
 
-  pickEdge(x: number, y: number, camera: OrbitCamera, view: ViewState, radius = 6, frontOnly = false): EdgeRef | null {
-    const hit = this.pickEdgeIn(x, y, camera, view, radius, false, frontOnly);
+  pickEdge(x: number, y: number, camera: OrbitCamera, view: ViewState, radius = 6, frontOnly?: boolean): EdgeRef | null {
+    const occlude = frontOnly ?? !showsRearEdges(view.displayMode ?? this.displayMode);
+    const hit = this.pickEdgeIn(x, y, camera, view, radius, false, occlude);
     return hit ? { body: hit.d.index, edge: hit.edge } : null;
   }
 
@@ -543,6 +546,8 @@ export class CpuRenderer implements ViewRenderer {
       if (d.index >= 0 && (view.ghostBodies.has(d.index) || isBodyIsolatedOut(view, d.index))) continue;
       const mesh = d.body.mesh;
       const lines = mesh.edgeLines, edgeOf = mesh.edgeOfSegment;
+      const segCount = Math.floor(lines.length / 6);
+      const edgeStride = edgeOf.length === segCount * 2 ? 2 : 1;
       for (let s = 0; s + 5 < lines.length; s += 6) {
         const a3 = this.place([lines[s], lines[s + 1], lines[s + 2]], d.index, view);
         const b3 = this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d.index, view);
@@ -564,7 +569,7 @@ export class CpuRenderer implements ViewRenderer {
           if (depth > rasterZ + tol) continue;
         }
         if (!best || dist < best.dist - 1 || (dist <= best.dist + 1 && depth < best.depth)) {
-          best = { d, edge: Math.round(edgeOf[s / 6]), dist, depth };
+          best = { d, edge: Math.round(edgeOf[(s / 6) * edgeStride]), dist, depth };
         }
       }
     }

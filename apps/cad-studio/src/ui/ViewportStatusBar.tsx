@@ -41,11 +41,11 @@ export interface StatusBarRepeatCommand {
 }
 
 const ORBIT_PIVOT_ORDER: readonly OrbitAroundMode[] = ['view-center', 'cursor-point', 'origin'];
-const ORBIT_PIVOT_LABEL: Record<OrbitAroundMode, string> = {
-  'view-center': 'Center',
-  'cursor-point': 'Cursor',
-  origin: 'Origin',
-};
+const ORBIT_PIVOT_I18N_KEY = Object.freeze({
+  'view-center': 'statusBar.nav.pivotCenter',
+  'cursor-point': 'statusBar.nav.pivotCursor',
+  origin: 'statusBar.nav.pivotOrigin',
+} as const);
 
 export interface ViewportStatusBarProps {
   readonly ortho: boolean;
@@ -174,36 +174,36 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
         type="button"
         className={navPrefs.freeOrbit ? 'nav-status-btn on' : 'nav-status-btn'}
         aria-pressed={navPrefs.freeOrbit}
-        title="Toggle Free Orbit trackball mode"
+        title={t('statusBar.nav.freeOrbitTip')}
         onClick={() => nav.setFreeOrbit(!navPrefs.freeOrbit)}
       >
-        {navPrefs.freeOrbit ? 'Free Orbit' : 'Turntable'}
+        {navPrefs.freeOrbit ? t('statusBar.nav.freeOrbit') : t('statusBar.nav.turntable')}
       </button>
       <button
         type="button"
         className={navPrefs.orbitAround !== 'view-center' ? 'nav-status-btn on' : 'nav-status-btn'}
-        title="Cycle orbit pivot target"
-        aria-label={`Orbit around ${ORBIT_PIVOT_LABEL[navPrefs.orbitAround]}`}
+        title={t('statusBar.nav.pivotTip')}
+        aria-label={`Orbit around ${t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround])}`}
         onClick={() => {
           const idx = ORBIT_PIVOT_ORDER.indexOf(navPrefs.orbitAround);
           nav.setOrbitAround(ORBIT_PIVOT_ORDER[(idx + 1) % ORBIT_PIVOT_ORDER.length]);
         }}
       >
-        Pivot: {ORBIT_PIVOT_LABEL[navPrefs.orbitAround]}
+        {t('statusBar.nav.pivotValue', { target: t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround]) })}
       </button>
       {navigationControls?.onOpenGesturePreferences && (
         <button
           type="button"
           className={navigationControls.mouseGesturesEnabled ? 'nav-status-btn on' : 'nav-status-btn'}
           aria-label="Mouse gesture preferences"
-          title="Customize Mouse Gesture Ring & repeat shortcut"
+          title={t('statusBar.nav.gesturesTip')}
           onClick={() => {
             setNavOpen(false);
             navigationControls.onOpenGesturePreferences?.();
           }}
         >
           <Icon name="gesture" small />
-          <span>Gestures</span>
+          <span>{t('statusBar.nav.gestures')}</span>
         </button>
       )}
       {navigationControls?.onOpenPreferences && (
@@ -287,7 +287,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
           )}
           <div className="corner-left-row" ref={navAnchorRef}>
             <span className="mono muted corner-status-text" title={statusText}>
-              {statusText.replace(/^Perspective\b/, 'Persp').replace(/^Orthographic\b/, 'Ortho')}
+              {statusText.replace(/^Perspective\b/, t('statusBar.perspShort')).replace(/^Orthographic\b/, t('statusBar.orthoShort'))}
             </span>
           {nav && navPrefs && (
             <div className="nav-popover-anchor">
@@ -298,10 +298,10 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                 aria-label="Viewport navigation controls"
                 aria-haspopup="dialog"
                 aria-expanded={navOpen}
-                title={`Navigation: ${activePresetLabel} · ${navPrefs.freeOrbit ? 'Free Orbit' : 'Turntable'} · Pivot: ${ORBIT_PIVOT_LABEL[navPrefs.orbitAround]}`}
+                title={`${t('statusBar.nav.trigger')}: ${activePresetLabel} · ${navPrefs.freeOrbit ? t('statusBar.nav.freeOrbit') : t('statusBar.nav.turntable')} · ${t('statusBar.nav.pivotValue', { target: t(ORBIT_PIVOT_I18N_KEY[navPrefs.orbitAround]) })}`}
                 onClick={() => setNavOpen(v => !v)}
               >
-                <span>{activePresetLabel === 'Default' ? 'Nav' : activePresetLabel}</span>
+                <span>{activePresetLabel === 'Default' ? t('statusBar.nav.trigger') : activePresetLabel}</span>
                 <Icon name={navOpen ? 'expand_more' : 'expand_less'} small />
               </button>
               {navOpen && (

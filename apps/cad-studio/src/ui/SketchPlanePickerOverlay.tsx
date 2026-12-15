@@ -1,9 +1,18 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { PlaneKind } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { ShortcutKeys } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { ORIGIN_DATUM_PLANES } from '../sketch/sketchLaunch';
+
+export interface SketchConstructionPlaneOption {
+  readonly nodeIndex: number;
+  readonly label: string;
+}
+
+type HighlightTarget =
+  | { readonly kind: 'datum'; readonly plane: PlaneKind }
+  | { readonly kind: 'construction'; readonly nodeIndex: number };
 
 const ACTIVE_PLANE_BTN =
   'border-primary bg-primary/20 text-[var(--studio-accent-text)] font-semibold shadow-sm hover:bg-primary/25';
@@ -33,32 +42,58 @@ function DatumPlaneIcon({ plane }: { readonly plane: PlaneKind }) {
   );
 }
 
+function ConstructionPlaneIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <polygon points="10,3 17,7 10,11 3,7" fill="#7db4ff" fillOpacity="0.26" stroke="#7db4ff" strokeWidth="1.5" strokeLinejoin="round" />
+      <polyline points="3,12 10,16 17,12" stroke="#7db4ff" strokeOpacity="0.65" strokeWidth="1.25" strokeDasharray="2 2" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 interface Props {
   readonly open: boolean;
   readonly onPickPlane: (plane: PlaneKind) => void;
+  readonly constructionPlanes?: readonly SketchConstructionPlaneOption[];
+  readonly onPickConstructionPlane?: (nodeIndex: number) => void;
   readonly onCancel: () => void;
 }
 
 /**
- * In-viewport Origin Datum Plane Picker shown when starting `New Sketch` with no pre-selected face or plane
- * (Overhaul #6): lets users 1-click `XY (Top)`, `XZ (Front)`, or `YZ (Right)` (or press `1`/`2`/`3`/`Enter`),
- * or click any planar 3D body face in the viewport directly.
+ * In-viewport Origin & Construction Plane Picker shown when starting `New Sketch` with no pre-selected face or plane
+ * (Overhaul #6, #405): lets users 1-click `XY (Top)`, `XZ (Front)`, `YZ (Right)`, or any user-created datum/offset
+ * plane (or press `1`–`9` / `Arrow` / `Enter`), or click any planar 3D body face in the viewport directly.
  */
 export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
   open,
   onPickPlane,
+  constructionPlanes = [],
+  onPickConstructionPlane,
   onCancel,
 }: Props) {
   const t = useStudioT();
-  const [highlighted, setHighlighted] = useState<PlaneKind>('xy');
+  const options = useMemo<readonly HighlightTarget[]>(() => [
+    ...ORIGIN_DATUM_PLANES.map(item => ({ kind: 'datum' as const, plane: item.id })),
+    ...(onPickConstructionPlane
+      ? constructionPlanes.map(item => ({ kind: 'construction' as const, nodeIndex: item.nodeIndex }))
+      : []),
+  ], [constructionPlanes, onPickConstructionPlane]);
+  const [highlighted, setHighlighted] = useState<HighlightTarget>({ kind: 'datum', plane: 'xy' });
 
   useEffect(() => {
     if (!open) return;
-    setHighlighted('xy');
+    setHighlighted({ kind: 'datum', plane: 'xy' });
   }, [open]);
 
   useEffect(() => {
     if (!open) return;
+    const confirmTarget = (target: HighlightTarget) => {
+      if (target.kind === 'datum') onPickPlane(target.plane);
+      else onPickConstructionPlane?.(target.nodeIndex);
+    };
+    const isSame = (a: HighlightTarget, b: HighlightTarget) =>
+      a.kind === b.kind && (a.kind === 'datum' ? a.plane === (b as { plane: PlaneKind }).plane : a.nodeIndex === (b as { nodeIndex: number }).nodeIndex);
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.isComposing || e.keyCode === 229) return;
       const target = e.target as HTMLElement | null;
@@ -89,29 +124,53 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
         onPickPlane('yz');
         return;
       }
+      if (onPickConstructionPlane && constructionPlanes.length > 0) {
+        const digitMatch = /^Digit([4-9])$/.exec(e.code) ?? /^([4-9])$/.exec(e.key);
+        if (digitMatch) {
+          const idx = Number(digitMatch[1]) - 4;
+          const planeItem = constructionPlanes[idx];
+          if (planeItem) {
+            e.preventDefault();
+            e.stopPropagation();
+            onPickConstructionPlane(planeItem.nodeIndex);
+            return;
+          }
+        }
+      }
       if (e.code === 'ArrowRight' || e.code === 'Tab' || e.key === 'ArrowRight' || e.key === 'Tab') {
         e.preventDefault();
         e.stopPropagation();
-        setHighlighted(cur => (cur === 'xy' ? 'xz' : cur === 'xz' ? 'yz' : 'xy'));
+        setHighlighted(cur => {
+          const idx = options.findIndex(opt => isSame(opt, cur));
+          return options[(idx + 1) % options.length] ?? options[0];
+        });
         return;
       }
       if (e.code === 'ArrowLeft' || e.key === 'ArrowLeft') {
         e.preventDefault();
         e.stopPropagation();
-        setHighlighted(cur => (cur === 'xy' ? 'yz' : cur === 'yz' ? 'xz' : 'xy'));
+        setHighlighted(cur => {
+          const idx = options.findIndex(opt => isSame(opt, cur));
+          return options[(idx - 1 + options.length) % options.length] ?? options[0];
+        });
         return;
       }
       if (e.code === 'Enter' || e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();
-        onPickPlane(highlighted);
+        confirmTarget(highlighted);
       }
     };
     window.addEventListener('keydown', onKeyDown, true);
     return () => window.removeEventListener('keydown', onKeyDown, true);
-  }, [open, highlighted, onPickPlane, onCancel]);
+  }, [open, highlighted, options, constructionPlanes, onPickPlane, onPickConstructionPlane, onCancel]);
 
   if (!open) return null;
+
+  const confirmHighlighted = () => {
+    if (highlighted.kind === 'datum') onPickPlane(highlighted.plane);
+    else onPickConstructionPlane?.(highlighted.nodeIndex);
+  };
 
   return (
     <div
@@ -121,14 +180,14 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
       <div
         role="dialog"
         aria-label={`${t('cmd.sketch')} · ${t('sketch.panel.plane')}`}
-        className="pointer-events-auto flex flex-wrap items-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        className="pointer-events-auto flex max-w-[min(92vw,860px)] flex-wrap items-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
       >
         <span className="px-1 text-[12.5px] font-semibold text-foreground">
           {t('cmd.sketch')} · {t('sketch.panel.plane')}
         </span>
-        <div className="flex items-center gap-1" role="group" aria-label={t('sketch.panel.plane')}>
+        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('sketch.panel.plane')}>
           {ORIGIN_DATUM_PLANES.map(item => {
-            const active = highlighted === item.id;
+            const active = highlighted.kind === 'datum' && highlighted.plane === item.id;
             return (
               <Button
                 key={item.id}
@@ -138,7 +197,7 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
                 aria-pressed={active}
                 data-sketch-plane-option={item.id}
                 className={`h-8 gap-1.5 rounded-lg border px-2.5 text-[12.5px] ${active ? ACTIVE_PLANE_BTN : IDLE_PLANE_BTN}`}
-                onMouseEnter={() => setHighlighted(item.id)}
+                onMouseEnter={() => setHighlighted({ kind: 'datum', plane: item.id })}
                 onClick={() => onPickPlane(item.id)}
               >
                 <DatumPlaneIcon plane={item.id} />
@@ -147,6 +206,32 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
               </Button>
             );
           })}
+          {onPickConstructionPlane && constructionPlanes.length > 0 && (
+            <>
+              <span className="mx-0.5 h-5 w-px bg-border/80" aria-hidden="true" />
+              {constructionPlanes.map((item, idx) => {
+                const active = highlighted.kind === 'construction' && highlighted.nodeIndex === item.nodeIndex;
+                const shortcut = idx < 6 ? String(idx + 4) : null;
+                return (
+                  <Button
+                    key={item.nodeIndex}
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    aria-pressed={active}
+                    data-sketch-construction-plane={item.nodeIndex}
+                    className={`h-8 max-w-[220px] gap-1.5 rounded-lg border px-2.5 text-[12.5px] ${active ? ACTIVE_PLANE_BTN : IDLE_PLANE_BTN}`}
+                    onMouseEnter={() => setHighlighted({ kind: 'construction', nodeIndex: item.nodeIndex })}
+                    onClick={() => onPickConstructionPlane(item.nodeIndex)}
+                  >
+                    <ConstructionPlaneIcon />
+                    <span className="truncate">{item.label}</span>
+                    {shortcut && <ShortcutKeys keys={shortcut} className="ml-0.5 opacity-80" />}
+                  </Button>
+                );
+              })}
+            </>
+          )}
         </div>
         <Button
           type="button"
@@ -154,7 +239,7 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
           size="sm"
           data-sketch-plane-confirm="true"
           className="h-8 gap-1 rounded-lg px-2.5 text-[12.5px] font-semibold"
-          onClick={() => onPickPlane(highlighted)}
+          onClick={confirmHighlighted}
         >
           <span>{t('common.apply')}</span>
           <ShortcutKeys keys="Enter" className="opacity-85" />

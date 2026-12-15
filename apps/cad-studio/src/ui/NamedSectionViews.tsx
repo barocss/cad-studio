@@ -256,7 +256,7 @@ export function NamedSectionViews({
         {sectionViews.views.length > 0 ? (
           <div className="flex flex-col gap-1" role="list" aria-label={t('display.sectionViewsTitle')}>
             {sectionViews.views.map(view => {
-              const summary = formatSectionViewSummary(view);
+              const summary = formatSectionViewSummary(view, sectionViews.liveSection, sectionViews.activeIds.length);
               const isEditing = editingId === view.id;
               return (
                 <div key={view.id} role="listitem" className="rounded-md border border-border/60 bg-muted/20 px-1.5 py-1">

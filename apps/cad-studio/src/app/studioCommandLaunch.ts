@@ -26,6 +26,8 @@ import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';
 import { ISOLATE_SELECTION_COMMAND, PEEK_HIDDEN_UNDER_CURSOR_COMMAND, SHOW_HIDDEN_UNDER_CURSOR_COMMAND } from './studioConstants';
 import type { StudioNotice } from './studioNotice';
 import { prepareStudioFeatureCommand } from './useStudioCommandEntry';
+import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
+import { localizedCommandTooltipLabel } from '../ui/commandI18n';
 
 type SketchEntry = Extract<ReturnType<typeof prepareSketchLaunch>, { ok: true }>;
 type FeatureEntry = Parameters<typeof prepareStudioFeatureCommand>[0];
@@ -107,36 +109,43 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
 
   const vertices = cmd.id === 'sketch' ? resolveSketchLaunchVertices(doc, ctx, model.nativeVertexReady) : null;
   if (vertices?.ok === false) { view.notice(vertices.notice); return false; }
+  const locale = loadStudioLocale();
+  const translate = (key: StudioMessageKey, vars?: Record<string, string | number>) => studioT(locale, key, vars);
+  const cmdDisplayLabel = localizedCommandTooltipLabel(cmd, translate);
   view.closeWorkspaceDrafts(cmd);
   const family = filletType(cmd.id);
   if (family && (!fresh || busy)) {
-    view.notice({ title: 'Fillet not started', hint: 'Wait for the current part to finish evaluating.', detail: '' });
+    view.notice({
+      title: studioT(locale, 'fillet.notStartedTitle'),
+      hint: studioT(locale, 'fillet.notStartedHint'),
+      detail: '',
+    });
     return false;
   }
   const cut = prepareCutPatternLaunch({ command: cmd, ctx, doc, selection, intent: owner.cutIntent(), canUseEarlier: owner.canUseEarlierCut() });
   if ('notice' in cut) { view.notice(cut.notice); return false; }
   const avail = family ? filletLaunchAvailability(ctx, family) : studioCommandAvailability(cmd, ctx);
   if (!avail.ok) {
-    const prereq = classifyCommandPrereq(avail.reason);
+    const prereq = classifyCommandPrereq(avail.reason, locale);
     const catalogKind = prereq.action === 'library' ? catalogKindForCommand(cmd.id) : null;
     const starter = starterCommandForPrereq(cmd.id, avail.reason, doc);
     const action = prereq.action === 'library' && catalogKind && view.onLoadStarterCatalog
-      ? { label: `Load ${STARTER_CATALOG_LABELS[catalogKind]}`, run: () => view.onLoadStarterCatalog!(catalogKind, cmd) }
+      ? { label: studioT(locale, 'prereq.action.loadStarter', { name: STARTER_CATALOG_LABELS[catalogKind] }), run: () => view.onLoadStarterCatalog!(catalogKind, cmd) }
       : prereq.action === 'library' && view.onOpenLibrary
-        ? { label: 'Open Library', run: view.onOpenLibrary }
+        ? { label: studioT(locale, 'prereq.action.openLibrary'), run: view.onOpenLibrary }
         : starter && view.onStartCommandId
           ? { label: starter.label, run: () => view.onStartCommandId!(starter.commandId) }
           : prereq.action === 'sketch' && view.onStartSketch
-            ? { label: 'Start Sketch', run: view.onStartSketch }
+            ? { label: studioT(locale, 'prereq.action.startSketch'), run: view.onStartSketch }
             : undefined;
     const hint = prereq.action === 'library' && catalogKind && view.onLoadStarterCatalog
-      ? `${prereq.reason} Load starter estimate rows below to try it immediately, or upload your own file in Library.`
+      ? `${prereq.reason} ${studioT(locale, 'prereq.hint.library')}`
       : starter && view.onStartCommandId
-        ? `${prereq.reason} Click "${starter.label}" to create the required base geometry first.`
+        ? `${prereq.reason} ${studioT(locale, 'prereq.hint.starter', { label: starter.label })}`
         : prereq.action === 'pick'
-          ? `${prereq.reason} Select it in the viewport to start automatically.`
+          ? `${prereq.reason} ${studioT(locale, 'prereq.hint.pick')}`
           : prereq.action === 'sketch'
-            ? `${prereq.reason} Pick an existing target or start a sketch below.`
+            ? `${prereq.reason} ${studioT(locale, 'prereq.hint.sketch')}`
             : prereq.reason;
     if (prereq.action === 'pick' && view.onSelectPickFilter) {
       if (/\bedge\b/i.test(prereq.pill) || /\bedge\b/i.test(avail.reason)) {
@@ -146,7 +155,7 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
       }
     }
     view.notice({
-      title: `${cmd.label} — ${prereq.pill}`,
+      title: `${cmdDisplayLabel} — ${prereq.pill}`,
       hint,
       detail: '',
       inputPick: cmd,

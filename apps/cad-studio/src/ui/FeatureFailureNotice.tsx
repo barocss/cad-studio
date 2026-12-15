@@ -9,6 +9,7 @@ import {
   type ResolvedFeatureDiagnostic,
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 
 export interface FeatureFailureNoticeProps {
@@ -35,6 +36,7 @@ export function FeatureFailureNotice({
   onAskAi,
   onFocusEntity,
 }: FeatureFailureNoticeProps) {
+  const t = useStudioT();
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
   const { diagnostic: kd, safeRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
@@ -50,7 +52,7 @@ export function FeatureFailureNotice({
         )}
       </div>
       <div>{error.hint}</div>
-      {error.failedFeature && <div className="hud-error-feature">Failed feature · {error.failedFeature}</div>}
+      {error.failedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: error.failedFeature })}</div>}
 
       {(kd.measured !== undefined || kd.limit !== undefined || entities.length > 0) && (
         <div className="hud-error-meta mono">
@@ -97,7 +99,7 @@ export function FeatureFailureNotice({
               onClick={() => onAskAi(resolved)}
             >
               <Icon name="chat" small />
-              Ask AI to fix
+              {t('hud.askAiToFix')}
             </button>
           )}
         </div>
@@ -106,7 +108,7 @@ export function FeatureFailureNotice({
       {error.detail && (
         <details>
           <summary onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
-            Kernel detail
+            {t('hud.kernelDetail')}
           </summary>
           <code>{error.detail}</code>
         </details>

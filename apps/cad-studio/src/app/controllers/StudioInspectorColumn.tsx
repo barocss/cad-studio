@@ -958,17 +958,20 @@ export function StudioInspectorColumn({
               const shapes = sketchShapes(skNode as SketchNode);
               const shapeCount = (shapes.shape ? 1 : 0) + shapes.done.length;
               const label = featureLabel(skNode, skIdx, doc.nodes);
+              const refPlaneNode = skNode.planeRef !== undefined ? doc.nodes[skNode.planeRef] : undefined;
               let effectivePlane = skNode.plane;
               if (!effectivePlane && skNode.planeRef !== undefined) {
                 try { effectivePlane = evaluateConstructionPlaneNode(doc, skNode.planeRef).plane; } catch { /* fallback */ }
               }
-              const planeLabel = !effectivePlane || Math.abs(effectivePlane.normal[2]) > 0.99
-                ? (effectivePlane && Math.abs(effectivePlane.origin[2]) > 1e-4 ? `XY (Z=${fmt(effectivePlane.origin[2])})` : 'XY')
-                : Math.abs(effectivePlane.normal[1]) > 0.99
-                  ? 'XZ'
-                  : Math.abs(effectivePlane.normal[0]) > 0.99
-                    ? 'YZ'
-                    : '3D';
+              const planeLabel = refPlaneNode && skNode.planeRef !== undefined
+                ? featureLabel(refPlaneNode, skNode.planeRef, doc.nodes)
+                : !effectivePlane || Math.abs(effectivePlane.normal[2]) > 0.99
+                  ? (effectivePlane && Math.abs(effectivePlane.origin[2]) > 1e-4 ? `XY (Z=${fmt(effectivePlane.origin[2])} mm)` : 'XY')
+                  : Math.abs(effectivePlane.normal[1]) > 0.99
+                    ? (Math.abs(effectivePlane.origin[1]) > 1e-4 ? `XZ (Y=${fmt(effectivePlane.origin[1])} mm)` : 'XZ')
+                    : Math.abs(effectivePlane.normal[0]) > 0.99
+                      ? (Math.abs(effectivePlane.origin[0]) > 1e-4 ? `YZ (X=${fmt(effectivePlane.origin[0])} mm)` : 'YZ')
+                      : '3D';
               const extrudeCmd = commands.find(item => item.id === 'extrude');
               const revolveCmd = commands.find(item => item.id === 'revolve');
               return (
