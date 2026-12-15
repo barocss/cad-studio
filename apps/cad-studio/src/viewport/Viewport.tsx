@@ -1,4 +1,10 @@
 import { pmiGpuTextBounds, type PmiGpuCommit } from './pmiGpuBounds';
+import { DEFAULT_SIX_DOF_PREFERENCES } from './navigationPreferences';
+import {
+  publishSixDofRuntimeStatus,
+  registerSixDofWebHidRequester,
+} from './sixDofStatusStore';
+import type { StudioSixDofController } from './sixDofViewportController';
 import { canvasPlaneToWorld, type DocPlane, type StudioDoc } from '@barocss/cad-model/doc';
 import { hasActiveExpressionEditor, tryInsertDimensionReference, type StagedDimensionPromotion } from '../app/expressionReferenceBridge';
 import type { SketchShape } from '@barocss/cad-model/sketch';
@@ -1000,15 +1006,137 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const cam = camera.current;
     const nav = props.navigationPreferences;
     const nextFree = Boolean(nav?.freeOrbit);
+    const keepHorizon = nav?.keepHorizonLevel ?? true;
     const prevFree = cam.freeOrbit;
     cam.freeOrbit = nextFree;
-    cam.viewAngleLock = nav?.viewAngleLock ? { ...nav.viewAngleLock } : { yaw: false, pitch: false, roll: false };
+    cam.viewAngleLock = {
+      yaw: Boolean(nav?.viewAngleLock?.yaw),
+      pitch: Boolean(nav?.viewAngleLock?.pitch),
+      roll: Boolean(nav?.viewAngleLock?.roll || keepHorizon),
+    };
     if (prevFree && !nextFree) {
       cam.roll = 0;
       cam.pitch = Math.max(-Math.PI / 2 + 0.01, Math.min(Math.PI / 2 - 0.01, cam.pitch));
     }
+    if (keepHorizon) {
+      cam.levelHorizon();
+    }
     request();
-  }, [props.navigationPreferences?.freeOrbit, props.navigationPreferences?.viewAngleLock]);
+  }, [
+    props.navigationPreferences?.freeOrbit,
+    props.navigationPreferences?.viewAngleLock,
+    props.navigationPreferences?.keepHorizonLevel,
+  ]);
+
+  // Lazy-mount live 6-DoF controller (WebHID / OpenAxis) ONLY when enabled (#3876, #385).
+  const sixDofControllerRef = useRef<StudioSixDofController | null>(null);
+  const sixDofEnabled = Boolean(props.navigationPreferences?.sixDof?.enabled);
+  const sixDofTransport = props.navigationPreferences?.sixDof?.transport ?? DEFAULT_SIX_DOF_PREFERENCES.transport;
+  const sixDofOpenAxisUrl = props.navigationPreferences?.sixDof?.openAxisUrl ?? DEFAULT_SIX_DOF_PREFERENCES.openAxisUrl;
+  const sixDofTransSens = props.navigationPreferences?.sixDof?.translationSensitivity ?? DEFAULT_SIX_DOF_PREFERENCES.translationSensitivity;
+  const sixDofRotSens = props.navigationPreferences?.sixDof?.rotationSensitivity ?? DEFAULT_SIX_DOF_PREFERENCES.rotationSensitivity;
+  const sixDofDeadzone = props.navigationPreferences?.sixDof?.deadzone ?? DEFAULT_SIX_DOF_PREFERENCES.deadzone;
+  const sixDofInvertZoom = props.navigationPreferences?.sixDof?.invertZoom ?? DEFAULT_SIX_DOF_PREFERENCES.invertZoom;
+  const sixDofKeepHorizon = props.navigationPreferences?.keepHorizonLevel ?? true;
+  const sixDofStopZoom = props.navigationPreferences?.stopZoomAtModel ?? true;
+  const sixDofFreeOrbit = Boolean(props.navigationPreferences?.freeOrbit);
+  const sixDofLockYaw = Boolean(props.navigationPreferences?.viewAngleLock?.yaw);
+  const sixDofLockPitch = Boolean(props.navigationPreferences?.viewAngleLock?.pitch);
+  const sixDofLockRoll = Boolean(props.navigationPreferences?.viewAngleLock?.roll);
+
+  useEffect(() => {
+    if (!sixDofEnabled) {
+      const existing = sixDofControllerRef.current;
+      sixDofControllerRef.current = null;
+      registerSixDofWebHidRequester(null);
+      if (existing) void existing.dispose();
+      publishSixDofRuntimeStatus({
+        active: false,
+        connectionState: 'idle',
+        activeTransport: null,
+        deviceCount: 0,
+        activeDeviceName: null,
+      });
+      return;
+    }
+
+    const runtimeConfig = {
+      sixDof: {
+        enabled: true,
+        transport: sixDofTransport,
+        openAxisUrl: sixDofOpenAxisUrl,
+        translationSensitivity: sixDofTransSens,
+        rotationSensitivity: sixDofRotSens,
+        deadzone: sixDofDeadzone,
+        invertZoom: sixDofInvertZoom,
+      },
+      keepHorizonLevel: sixDofKeepHorizon,
+      stopZoomAtModel: sixDofStopZoom,
+      freeOrbit: sixDofFreeOrbit,
+      viewAngleLock: { yaw: sixDofLockYaw, pitch: sixDofLockPitch, roll: sixDofLockRoll },
+    };
+
+    if (sixDofControllerRef.current) {
+      sixDofControllerRef.current.updateConfig(runtimeConfig);
+      return;
+    }
+
+    let cancelled = false;
+    void import('./sixDofViewportController').then(({ createStudioSixDofController }) => {
+      if (cancelled) return;
+      const ctrl = createStudioSixDofController({
+        host: {
+          getCamera: () => camera.current,
+          getViewportHeight: () => Math.max(1, canvas.current?.clientHeight ?? 600),
+          pickCenterSurfaceDistance: () => {
+            const c = canvas.current;
+            const r = renderer.current;
+            if (!c || !r) return null;
+            const hit = r.pickSurfacePoint?.(c.clientWidth / 2, c.clientHeight / 2, camera.current);
+            if (!hit) return null;
+            const eye = camera.current.eye();
+            return Math.hypot(hit[0] - eye[0], hit[1] - eye[1], hit[2] - eye[2]);
+          },
+          isSketchMode: () => Boolean(propsRef.current.sketch),
+          isWindowFocused: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
+          onCameraMoved: () => {
+            moving.current();
+            request();
+          },
+        },
+        config: runtimeConfig,
+        onStatusChange: status => publishSixDofRuntimeStatus(status),
+      });
+      sixDofControllerRef.current = ctrl;
+      registerSixDofWebHidRequester(() => ctrl.requestWebHidDevice());
+      publishSixDofRuntimeStatus(ctrl.getStatus());
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    sixDofEnabled,
+    sixDofTransport,
+    sixDofOpenAxisUrl,
+    sixDofTransSens,
+    sixDofRotSens,
+    sixDofDeadzone,
+    sixDofInvertZoom,
+    sixDofKeepHorizon,
+    sixDofStopZoom,
+    sixDofFreeOrbit,
+    sixDofLockYaw,
+    sixDofLockPitch,
+    sixDofLockRoll,
+  ]);
+
+  useEffect(() => () => {
+    const existing = sixDofControllerRef.current;
+    sixDofControllerRef.current = null;
+    registerSixDofWebHidRequester(null);
+    if (existing) void existing.dispose();
+  }, []);
   useEffect(() => {
     const c = canvas.current;
     if (!c) return;

@@ -9,14 +9,18 @@ import {
 } from '@barocss/cad-model/assembly';
 import {
   encodeStudioFile,
+  readStudioFileWithCache,
   type DisplayState,
   type DisplayStateEntry,
   type StudioDoc,
 } from '@barocss/cad-model/doc';
 import {
   MemoryTrustedCacheStore,
+  adoptTrustedGeometryCache,
+  computeTrustedCacheKey,
   deleteDisplayState,
   isValidCacheSaveMode,
+  readTrustedCacheFromStore,
   resolveEffectiveDisplayState,
   switchDisplayState,
   upsertDisplayState,
@@ -89,6 +93,40 @@ export function encodeDocumentWithStudioCache(
     ...(options?.cachedBodies?.length ? { cachedBodies: options.cachedBodies } : {}),
     cache: 'embedded',
   });
+}
+
+export type StudioReadCacheSource = 'embedded' | 'store' | 'none';
+
+/**
+ * Decode a `.bcad` file and hydrate cached bodies from either embedded container chunks
+ * or the session's content-addressed Trusted Geometry Cache store (`#3869`, `#384`).
+ */
+export async function readDocumentFileWithSessionCache(
+  bytes: Uint8Array,
+  cacheStore: TrustedGeometryCacheStore = getSessionTrustedCacheStore(),
+) {
+  const read = await readStudioFileWithCache(bytes);
+  if ('error' in read) return read;
+  if (read.cachedBodies?.length) {
+    return { ...read, cacheSource: 'embedded' as StudioReadCacheSource };
+  }
+  try {
+    const trustKey = computeTrustedCacheKey(read.doc);
+    const fromStore = readTrustedCacheFromStore(cacheStore, trustKey);
+    if (fromStore) {
+      const attempt = adoptTrustedGeometryCache(read.doc, fromStore);
+      if (attempt.adopted) {
+        return {
+          ...read,
+          ...(attempt.cachedBodies?.length ? { cachedBodies: attempt.cachedBodies } : {}),
+          cacheSource: 'store' as StudioReadCacheSource,
+        };
+      }
+    }
+  } catch {
+    // Fall back cleanly to uncached document read if cache store lookup fails.
+  }
+  return { ...read, cacheSource: 'none' as StudioReadCacheSource };
 }
 
 // ---------------------------------------------------------------------------

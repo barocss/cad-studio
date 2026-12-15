@@ -251,6 +251,24 @@ export class OrbitCamera {
     if (pivot && b0 && target0) this.applyPivotRotation(pivot, b0, target0);
   }
 
+  /** Level the camera horizon to world Z-up (zero roll) in both turntable and Free Orbit modes (#3876, #385). */
+  levelHorizon() {
+    this.roll = 0;
+    if (this.freeOrbit) {
+      const b1 = quatToBasis(this.ensureOrientation());
+      const h = cross(b1.forward, [0, 0, 1]);
+      if (Math.hypot(h[0], h[1], h[2]) > 1e-5) {
+        let hr = normalize(h);
+        if (dot(hr, b1.right) < 0) hr = [-hr[0], -hr[1], -hr[2]];
+        const hu = normalize(cross(hr, b1.forward));
+        this.setOrientationQuat(basisToQuat(hr, hu, [-b1.forward[0], -b1.forward[1], -b1.forward[2]]));
+      }
+    } else {
+      this.q = eulerToQuat(this.yaw, this.pitch, 0);
+      this.qEulerKey[0] = this.yaw; this.qEulerKey[1] = this.pitch; this.qEulerKey[2] = 0;
+    }
+  }
+
   rotateRoll(deltaRad: number, options?: Pick<OrbitOptions, 'pivot' | 'freeOrbit' | 'lock'>) {
     const lockRoll = options?.lock?.roll ?? this.viewAngleLock.roll;
     if (lockRoll || deltaRad === 0) return;

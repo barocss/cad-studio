@@ -2,9 +2,12 @@
 // Callers must recheck their owner after awaiting these helpers, immediately before any adoption or UI write.
 import { emptyDoc, prefixDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { readStudioFileWithCache } from '@barocss/cad-model/engine/container';
 import type { BodyResult, CacheSaveMode } from '@barocss/cad-model/engine';
-import { encodeDocumentWithStudioCache } from '../app/v0524DocumentStates';
+import {
+  encodeDocumentWithStudioCache,
+  getSessionTrustedCacheStore,
+  readDocumentFileWithSessionCache,
+} from '../app/v0524DocumentStates';
 import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
 import { isSplitCapFace } from '@barocss/cad-model/engine/rematch';
 import { verifyReferences, type Problem } from '@barocss/cad-model/engine/references';
@@ -46,7 +49,7 @@ export async function saveDocumentFile(
 export async function readDocumentFile(file: File, current: () => boolean) {
   const bytes = await file.arrayBuffer();
   if (!current()) return null;
-  const read = await readStudioFileWithCache(new Uint8Array(bytes));
+  const read = await readDocumentFileWithSessionCache(new Uint8Array(bytes), getSessionTrustedCacheStore());
   return current() ? read : null;
 }
 

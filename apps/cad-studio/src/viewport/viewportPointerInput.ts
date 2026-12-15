@@ -1956,10 +1956,15 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     if (d.mode === 'orbit') {
       if (x === d.x && y === d.y) return;
       const nav = propsRef.current.navigationPreferences;
+      const keepHorizon = nav?.keepHorizonLevel ?? true;
       camera.current.orbit(x - d.x, y - d.y, {
         pivot: d.pivot,
         freeOrbit: nav?.freeOrbit,
-        lock: nav?.viewAngleLock,
+        lock: {
+          yaw: Boolean(nav?.viewAngleLock?.yaw),
+          pitch: Boolean(nav?.viewAngleLock?.pitch),
+          roll: Boolean(nav?.viewAngleLock?.roll || keepHorizon),
+        },
       });
       d.x = x; d.y = y; d.moved = true; moving.current(); request(); return;
     }
