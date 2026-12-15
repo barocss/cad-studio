@@ -175,7 +175,7 @@ export interface ViewCameraControls {
   setTheme: StateSetter<'dark' | 'light'>;
   rendering: boolean;
   printing: boolean;
-  viewBackend: 'webgpu' | 'webgl2' | null;
+  viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null;
 }
 
 export interface ViewSectionControls {
