@@ -2702,6 +2702,7 @@ export function useStudioSessionController() {
     },
     cageKey: cageInputActive ? event => cageEd.onKey(event, keymapPreferences.preferences) : undefined,
     skeletonKey: sketch3dInputActive ? event => skel.onKey(event, (readFeature, close) => workspaceModeExit.switchWhenReady(close, { readFeature }), keymapPreferences.preferences) : undefined,
+    hasSkeletonTypedLength: sketch3dInputActive ? skel.hasTypedLength : undefined,
     quickDrawKey: canStartQuickDraw ? event => {
       const tool = mapKeyToQuickDrawTool(event.code, event.key);
       if (!tool) return false;

@@ -631,7 +631,7 @@ export function StudioInspectorColumn({
         )}
 
         {surface === 'skeleton' && skel.session && (
-          <SkeletonPanel editor={skel} name={skel.session.node === null ? 'new skeleton' : featureLabel(doc.nodes[skel.session.node], skel.session.node, doc.nodes)} />
+          <SkeletonPanel editor={skel} name={skel.session.node === null ? t('sketch3d.newSkeleton') : featureLabel(doc.nodes[skel.session.node], skel.session.node, doc.nodes)} />
         )}
 
         {surface === 'bridge-curve' && <BridgeCurvePanel bridge={bridge} />}

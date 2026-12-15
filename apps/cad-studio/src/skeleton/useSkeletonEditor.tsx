@@ -11,6 +11,7 @@ import type { Axis3, BoundConstraint3D, V3 } from '@barocss/cad-model/frames/ske
 import { checkSkeletonEdit, SKELETON_CODES, solvedSkeleton } from '@barocss/cad-model/frames/skeleton';
 import { firstProblem, isRefusal } from '@barocss/cad-model/engine/refusal';
 import type { ToolView, ViewportTool } from '../viewport/Viewport';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import {
   diagnoseDraft,
   dragSolve,
@@ -103,11 +104,21 @@ export function skeletonSessionNode(session: SkeletonSession, previous?: Skeleto
 
 export type SkeletonMode = 'draw' | 'select' | 'bend' | 'fillet';
 
-export function constraintNumberError(kind: BoundConstraint3D['kind'], raw: string): string | null {
-  if (!raw.trim()) return 'Enter a number.';
+export function constraintNumberError(
+  kind: BoundConstraint3D['kind'],
+  raw: string,
+  locale: StudioLocale = 'en',
+): string | null {
+  if (!raw.trim()) return studioT(locale, 'sketch3d.constraint.errorNumber');
   const value = Number(raw);
-  if (kind === 'angle') return Number.isFinite(value) && value > 0 && value < 180 ? null : 'Enter an angle greater than 0° and less than 180°.';
-  return Number.isFinite(value) && value > 0 ? null : 'Enter a value greater than 0 mm.';
+  if (kind === 'angle') {
+    return Number.isFinite(value) && value > 0 && value < 180
+      ? null
+      : studioT(locale, 'sketch3d.constraint.errorAngle');
+  }
+  return Number.isFinite(value) && value > 0
+    ? null
+    : studioT(locale, 'sketch3d.constraint.errorPositive');
 }
 
 function withConstraintNumber(c: BoundConstraint3D, value: number): BoundConstraint3D {
@@ -136,6 +147,8 @@ export interface SkeletonEditor {
   setAxis(a: Axis3 | null): void;
   /** Live inline numeric segment-length input typed while drawing a 3D Path segment (Overhaul #7). */
   readonly typedLength: string;
+  /** Synchronous check for an active inline numeric segment-length draft (avoids React render races on fast Enter). */
+  readonly hasTypedLength: () => boolean;
   /** Linked Pipe/Sweep features owned by the currently edited 3D Path node (Overhaul #7). */
   readonly linkedSweeps: readonly { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[];
   addConstraint(c: BoundConstraint3D): void;
@@ -258,6 +271,7 @@ export function useSkeletonEditor(
     typedLengthRef.current = next;
     setTypedLengthState(next);
   }, []);
+  const hasTypedLength = useCallback(() => typedLengthRef.current.length > 0, []);
   const linkedSweeps = useMemo(
     () => (session?.node !== null && session?.node !== undefined ? findSweepsUsingSkeleton(doc, session.node) : []),
     [doc, session?.node],
@@ -1138,6 +1152,10 @@ export function useSkeletonEditor(
         const res = reduceSkeletonTypedLengthKey(typedLengthRef.current, e);
         if (res.handled) {
           e.preventDefault();
+          e.stopPropagation();
+          if (typeof HTMLButtonElement !== 'undefined' && e.target instanceof HTMLButtonElement) {
+            e.target.blur();
+          }
           if (res.commit) {
             const lengthMm = parseTypedLength3D(res.next);
             const a = chain.current;
@@ -1318,6 +1336,7 @@ export function useSkeletonEditor(
     axis,
     setAxis,
     typedLength,
+    hasTypedLength,
     linkedSweeps,
     addConstraint,
     constraintInputs,

@@ -6,6 +6,7 @@ import { solveSketch3D, type Axis3, type BoundConstraint3D, type Constraint3D, t
 import { boundConstraints, boundRefusal, SKELETON_CODES } from '@barocss/cad-model/frames/skeleton';
 import { isRefusal } from '@barocss/cad-model/engine/refusal';
 import type { SkeletonSegmentCurve } from '@barocss/cad-model/doc';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export interface SkeletonDraft {
   points: V3[];
@@ -96,27 +97,44 @@ export const NO_SELECTION: Selection3D = { points: [], segments: [], constraints
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const vec = (d: SkeletonDraft, s: number) => sub(d.points[d.segments[s][1]], d.points[d.segments[s][0]]);
 /** The constraints the selection can take, each with its button's label: values as they are now. */
-export function offers(d: SkeletonDraft, sel: Selection3D, plane: WorkPlane): { label: string; constraint: BoundConstraint3D }[] {
+export function offers(
+  d: SkeletonDraft,
+  sel: Selection3D,
+  plane: WorkPlane,
+  locale: StudioLocale = 'en',
+): { label: string; constraint: BoundConstraint3D }[] {
   const out: { label: string; constraint: BoundConstraint3D }[] = [], P = sel.points, S = sel.segments;
   if (!P.length && S.length === 1) {
     const s = S[0], u = vec(d, s);
-    out.push({ label: 'Length', constraint: { kind: 'length', segment: s, value: r3(norm(u)) } });
-    for (const axis of ['x', 'y', 'z'] as const) out.push({ label: `Along ${axis.toUpperCase()}`, constraint: { kind: 'along', segment: s, axis } });
+    out.push({ label: studioT(locale, 'sketch3d.constraint.length'), constraint: { kind: 'length', segment: s, value: r3(norm(u)) } });
+    for (const axis of ['x', 'y', 'z'] as const) {
+      out.push({ label: studioT(locale, 'sketch3d.offer.alongAxis', { axis: axis.toUpperCase() }), constraint: { kind: 'along', segment: s, axis } });
+    }
   }
   if (!P.length && S.length === 2) {
     const [a, b] = S, u = vec(d, a), v = vec(d, b), deg = Math.acos(Math.max(-1, Math.min(1, dot(u, v) / (norm(u) * norm(v))))) * 180 / Math.PI;
-    out.push({ label: 'Parallel', constraint: { kind: 'parallel', a, b } }, { label: 'Perpendicular', constraint: { kind: 'perpendicular', a, b } });
-    if (deg > 0.5 && deg < 179.5) out.push({ label: 'Angle', constraint: { kind: 'angle', a, b, degrees: Math.round(deg * 10) / 10 } });
+    out.push(
+      { label: studioT(locale, 'sketch3d.constraint.parallel'), constraint: { kind: 'parallel', a, b } },
+      { label: studioT(locale, 'sketch3d.constraint.perpendicular'), constraint: { kind: 'perpendicular', a, b } },
+    );
+    if (deg > 0.5 && deg < 179.5) {
+      out.push({ label: studioT(locale, 'sketch3d.constraint.angle'), constraint: { kind: 'angle', a, b, degrees: Math.round(deg * 10) / 10 } });
+    }
   }
   if (P.length === 2 && !S.length) {
     const [a, b] = P;
-    out.push({ label: 'Coincident', constraint: { kind: 'coincident', a, b } }, { label: 'Distance', constraint: { kind: 'distance', a, b, value: r3(norm(sub(d.points[b], d.points[a]))) } });
+    out.push(
+      { label: studioT(locale, 'sketch3d.constraint.coincident'), constraint: { kind: 'coincident', a, b } },
+      { label: studioT(locale, 'sketch3d.constraint.distance'), constraint: { kind: 'distance', a, b, value: r3(norm(sub(d.points[b], d.points[a]))) } },
+    );
   }
   if (P.length === 1 && !S.length) {
     const p = P[0], at = d.points[p];
-    out.push({ label: 'Fix', constraint: { kind: 'fixed', point: p, at: [r3(at[0]), r3(at[1]), r3(at[2])] } });
-    out.push({ label: `On ${plane.toUpperCase()} plane`, constraint: { kind: 'on-plane', point: p, plane: { origin: [r3(at[0]), r3(at[1]), r3(at[2])], normal: PLANE_NORMAL[plane] } } });
-    for (const axis of ['x', 'y', 'z'] as const) out.push({ label: `On ${axis.toUpperCase()} axis`, constraint: { kind: 'on-axis', point: p, axis } });
+    out.push({ label: studioT(locale, 'sketch3d.offer.fix'), constraint: { kind: 'fixed', point: p, at: [r3(at[0]), r3(at[1]), r3(at[2])] } });
+    out.push({ label: studioT(locale, 'sketch3d.offer.onPlane', { plane: plane.toUpperCase() }), constraint: { kind: 'on-plane', point: p, plane: { origin: [r3(at[0]), r3(at[1]), r3(at[2])], normal: PLANE_NORMAL[plane] } } });
+    for (const axis of ['x', 'y', 'z'] as const) {
+      out.push({ label: studioT(locale, 'sketch3d.offer.onAxis', { axis: axis.toUpperCase() }), constraint: { kind: 'on-axis', point: p, axis } });
+    }
   }
   return out;
 }
@@ -168,12 +186,12 @@ export function constraintMarks(d: SkeletonDraft, project: (p: V3) => readonly n
 }
 
 /** The diagnosis in words, for the panel's chip. */
-export function statusText(s: Solve3D): string {
+export function statusText(s: Solve3D, locale: StudioLocale = 'en'): string {
   switch (s.status) {
-    case 'well': return 'Fully defined';
-    case 'under': return `Under-defined · ${s.dof} free`;
-    case 'over': return `Over-defined · ${s.redundant.length} redundant`;
-    case 'conflict': return `Conflict · ${s.unmet.length} unmet`;
+    case 'well': return studioT(locale, 'sketch3d.status.well');
+    case 'under': return studioT(locale, 'sketch3d.status.under', { dof: s.dof });
+    case 'over': return studioT(locale, 'sketch3d.status.over', { count: s.redundant.length });
+    case 'conflict': return studioT(locale, 'sketch3d.status.conflict', { count: s.unmet.length });
   }
 }
 

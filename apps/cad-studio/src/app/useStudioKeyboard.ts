@@ -100,6 +100,7 @@ export interface KeyboardBindings {
   };
   cageKey?: (event: KeyboardEvent) => boolean;
   skeletonKey?: (event: KeyboardEvent) => boolean;
+  hasSkeletonTypedLength?: () => boolean;
   quickDrawKey?: (event: KeyboardEvent) => boolean;
   placeOnFaceKey?: (event: KeyboardEvent) => boolean;
   hiddenUnderCursor?: { peek(on: boolean): void; restore(): void };
@@ -241,6 +242,13 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   }
 
   if (arbitration.action === 'blur-to-viewport') {
+    if (bindings.hasSkeletonTypedLength?.() && bindings.skeletonKey?.(event)) {
+      if (typeof arbitration.target.blur === 'function') {
+        arbitration.target.blur();
+      }
+      focusViewportScope(arbitration.target.ownerDocument);
+      return;
+    }
     event.preventDefault();
     if (typeof arbitration.target.blur === 'function') {
       arbitration.target.blur();
@@ -250,6 +258,14 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   }
 
   if (arbitration.action === 'block-native') {
+    if (
+      arbitration.reason !== 'dialog' &&
+      arbitration.reason !== 'text-input' &&
+      bindings.hasSkeletonTypedLength?.() &&
+      bindings.skeletonKey?.(event)
+    ) {
+      return;
+    }
     return;
   }
 
