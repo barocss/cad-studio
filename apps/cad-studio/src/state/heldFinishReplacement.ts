@@ -128,7 +128,7 @@ export function heldFinishReplacement(doc:StudioDoc,index:number,edge:DisplayEdg
  const sigs = heldName === undefined ? {} : { ...original.sigs };
  if (heldName !== undefined) delete sigs[heldName];
  sigs[candidate.name] = signature;
- const replacement={...feature,edges:names,sigs,
-  ...(original.kind==='fillet'&&original.radii&&candidate.endpoints?{radii:original.radii.map((control,i)=>({...control,at:[...(i===0?candidate.endpoints!.start:i===original.radii!.length-1?candidate.endpoints!.end:candidate.endpoints!.stations![i-1].at)] as [number,number,number]}))}:{})};
+ const replacement = { ...feature, edges: names, sigs,
+  ...(original.kind === 'fillet' && original.radii && candidate.endpoints ? { radii: original.radii.map((control, i) => ({ ...control, at: [...(i === 0 ? candidate.endpoints!.start : i === original.radii!.length - 1 ? candidate.endpoints!.end : candidate.endpoints!.stations![i - 1].at)] as [number, number, number] })) } : {}) } as ModelNode;
  return {...doc,nodes:doc.nodes.map((node,i)=>i===index?replacement:node)};
 }

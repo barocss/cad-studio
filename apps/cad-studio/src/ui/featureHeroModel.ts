@@ -164,7 +164,7 @@ export function resolveSelectedFeatureHero({
     }
     case 'revolve': {
       sketchIndex = typeof node.sketch === 'number' ? node.sketch : undefined;
-      if (Number.isFinite(node.angle)) {
+      if (typeof node.angle === 'number' && Number.isFinite(node.angle)) {
         params.push({
           key: 'angle',
           labelKey: 'inspector.hero.angle',
@@ -256,7 +256,7 @@ export function resolveSelectedFeatureHero({
       break;
     }
     case 'draft': {
-      if (Number.isFinite(node.angle)) {
+      if (typeof node.angle === 'number' && Number.isFinite(node.angle)) {
         params.push({
           key: 'angle',
           labelKey: 'inspector.hero.angle',
@@ -271,7 +271,7 @@ export function resolveSelectedFeatureHero({
       break;
     }
     case 'rotate': {
-      if (Number.isFinite(node.angle)) {
+      if (typeof node.angle === 'number' && Number.isFinite(node.angle)) {
         params.push({
           key: 'angle',
           labelKey: 'inspector.hero.angle',

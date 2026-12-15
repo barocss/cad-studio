@@ -6,7 +6,7 @@ import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
 
 function rectangularExtrusion(nodes: readonly ModelNode[], index: number, parameters: StudioDoc['parameters']) {
   const node = nodes[index];
-  if (node?.kind !== 'extrude' || node.suppressed || node.held || (node.draft ?? 0) !== 0) return null;
+  if (node?.kind !== 'extrude' || node.suppressed || node.held || (node.draft ?? 0) !== 0 || node.height === undefined) return null;
   const sketch = nodes[node.sketch];
   if (sketch?.kind !== 'sketch' || sketch.profile !== 'rectangle' || sketch.suppressed || sketch.held
     || sketch.on || sketch.association || sketch.outline || sketch.regions?.length || sketch.holes?.length
