@@ -434,7 +434,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               const opacityPct = Math.round((look.opacity ?? 1) * 100);
               const pcUnits = bodyUnitProvenance(doc, b), pcRef = b.ref ? `n${b.ref.node}.${b.ref.side}` : b.key;
               return <div key={b.key}>
-                <label className="kv">{t('inspector.body.name')} <Input className="kv-input" aria-label="Name" key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
+                <label className="kv">{t('inspector.body.name')} <Input className="kv-input" aria-label={t('inspector.body.nameAria')} key={b.key + bodyName(doc, b)} defaultValue={bodyName(doc, b)}
                   onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
                   onBlur={e => { const v = e.currentTarget.value.trim(); if (v !== bodyName(doc, b)) commit(withLook(doc, b, { name: v })); }} /></label>
                 <label className="kv">{t('inspector.body.visible')} <Checkbox checked={!look.hidden} onChange={e => { if (!commit(withLook(doc, b, { hidden: !e.target.checked }))) return; if (!e.target.checked) setSelection(emptySel); }} /></label>
@@ -447,7 +447,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                 <label className="kv"><span>{t('inspector.body.bounds')} <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></span><span className="kv-check"><Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} /> {t('inspector.body.box')}</span></label>
                 <div className="kv" aria-label={t('inspector.body.topologyAria')}>{t('inspector.body.type')} <b>{bodyTopologyLabel(b)}</b></div>
                 <div className="kv" aria-label={t('inspector.body.identityAria')}>{t('inspector.diag.identity')} <b>{b.key} · {pcRef}</b></div>
-                <div className="kv" aria-label="Body units">{t('inspector.diag.units')} <b>{pcUnits.summary}</b></div>
+                <div className="kv" aria-label={t('inspector.body.unitsAria')}>{t('inspector.diag.units')} <b>{pcUnits.summary}</b></div>
                 <PointCloudInspector doc={doc} body={b} commit={commit} onFit={fitBounds} />
               </div>;
             }
@@ -486,7 +486,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <span className="insp-pill" aria-label={t('inspector.body.topologyAria')}>{bodyTopologyLabel(b)}</span>
                   </div>
                   <Input
-                    aria-label="Name"
+                    aria-label={t('inspector.body.nameAria')}
                     className="w-full"
                     key={b.key + bodyName(doc, b)}
                     defaultValue={bodyName(doc, b)}
@@ -692,13 +692,13 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <details className="insp-accordion body-inertia" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
                         <summary>{t('inspector.body.inertiaDetails')}</summary>
                         <div className="insp-accordion-body">
-                          {b.massMethod && <div className="kv" aria-label="Mass method">{t('inspector.diag.massMethod')} <b>{b.massMethod}</b></div>}
-                          {idProv.material.densityKgPerM3 !== null && <div className="kv muted" aria-label="Density SI">{t('inspector.diag.densitySi')} <b>{idProv.material.densityKgPerM3} kg/m³</b></div>}
-                          <label className="kv"><span>{t('inspector.diag.inertia')}</span><NativeSelect aria-label="Inertia about" className="w-[150px]" value={inertiaAt} onChange={e => setInertiaAt(e.target.value as 'centre' | 'origin')}><option value="centre">{t('inspector.diag.aboutCom')}</option><option value="origin">{t('inspector.diag.aboutOrigin')}</option></NativeSelect></label>
-                          <div className="kv inertia" aria-label="Moments of inertia">Ixx Iyy Izz <b>{[0, 1, 2].map(k => sig3(I[k][k])).join(' · ')} g·mm²</b></div>
+                          {b.massMethod && <div className="kv" aria-label={t('inspector.body.massMethodAria')}>{t('inspector.diag.massMethod')} <b>{b.massMethod}</b></div>}
+                          {idProv.material.densityKgPerM3 !== null && <div className="kv muted" aria-label={t('inspector.body.densitySiAria')}>{t('inspector.diag.densitySi')} <b>{idProv.material.densityKgPerM3} kg/m³</b></div>}
+                          <label className="kv"><span>{t('inspector.diag.inertia')}</span><NativeSelect aria-label={t('inspector.body.inertiaAboutAria')} className="w-[150px]" value={inertiaAt} onChange={e => setInertiaAt(e.target.value as 'centre' | 'origin')}><option value="centre">{t('inspector.diag.aboutCom')}</option><option value="origin">{t('inspector.diag.aboutOrigin')}</option></NativeSelect></label>
+                          <div className="kv inertia" aria-label={t('inspector.body.momentsOfInertiaAria')}>Ixx Iyy Izz <b>{[0, 1, 2].map(k => sig3(I[k][k])).join(' · ')} g·mm²</b></div>
                           <div className="kv inertia muted">Ixy Iyz Ixz <b>{[[0, 1], [1, 2], [0, 2]].map(([i, j]) => sig3(I[i][j], Math.max(I[0][0], I[1][1], I[2][2]))).join(' · ')}</b></div>
-                          <div className="kv inertia muted" aria-label="Mass in SI">{t('inspector.diag.massSi')} <b>{sig3(massGToKg(mp.mass))} kg</b></div>
-                          <div className="kv inertia muted" aria-label="Inertia in SI">Ixx..Izz SI <b>{[0, 1, 2].map(k => Isi[k][k].toExponential(2)).join(' · ')} kg·m²</b></div>
+                          <div className="kv inertia muted" aria-label={t('inspector.body.massSiAria')}>{t('inspector.diag.massSi')} <b>{sig3(massGToKg(mp.mass))} kg</b></div>
+                          <div className="kv inertia muted" aria-label={t('inspector.body.inertiaSiAria')}>Ixx..Izz SI <b>{[0, 1, 2].map(k => Isi[k][k].toExponential(2)).join(' · ')} kg·m²</b></div>
                         </div>
                       </details>
                     );
@@ -715,8 +715,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <summary>{t('inspector.body.diagnostics')}</summary>
                     <div className="insp-accordion-body">
                       <div className="kv" aria-label={t('inspector.body.identityAria')} title={t('inspector.diag.identityTip', { bodyKey: idProv.bodyKey, featureRef: idProv.featureRef, lookKey: idProv.lookKey })}>{t('inspector.diag.identity')} <b>{idProv.bodyKey} · {idProv.featureRef}</b></div>
-                      <div className="kv" aria-label="Body units" title={t('inspector.diag.unitsTip', { applied: idProv.units.appliedSystem, source: idProv.units.sourceUnit })}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
-                      <div className="kv muted" aria-label="Native boundaries">{nativeBoundaryLabel(b)}</div>
+                      <div className="kv" aria-label={t('inspector.body.unitsAria')} title={t('inspector.diag.unitsTip', { applied: idProv.units.appliedSystem, source: idProv.units.sourceUnit })}>{t('inspector.diag.units')} <b>{idProv.units.summary}</b></div>
+                      <div className="kv muted" aria-label={t('inspector.body.nativeBoundariesAria')}>{nativeBoundaryLabel(b)}</div>
                       <div className="kv">{t('inspector.diag.meshFaces')} <b>{b.mesh.faces.length}</b></div>
                       <PointTest mesh={b.mesh} />
                     </div>

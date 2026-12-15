@@ -1,7 +1,12 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { stripHistory } from '@barocss/cad-model/chat/proposals';
-import { readDrawing } from '@barocss/cad-model/drawing/types';
+import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
 import { collectRecoveryBlobs } from '@barocss/cad-model/engine/blobs';
+
+const readDrawingLazy = async (raw: DrawingSettings) => {
+  const { readDrawing } = await import('@barocss/cad-model/drawing/types');
+  return readDrawing(raw);
+};
 import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
 import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
 import { directOpenProblems } from '@barocss/cad-model/engine';
@@ -387,8 +392,10 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
     const v = await verifyDocumentFile(opened, d => engine.part(d, nextRevision(), 'refs'), current);
     if (!v || !current()) return;
     if (!v.changes.length && !v.problems.length) return;
+    const normalizedDrawing = v.doc.drawing ? await readDrawingLazy(v.doc.drawing) : undefined;
+    if (!current()) return;
     const cur = docNow.current;
-    const next = { ...v.doc, render: cur.render, ...(v.doc.drawing ? { drawing: readDrawing(v.doc.drawing) } : {}) };
+    const next = { ...v.doc, render: cur.render, ...(normalizedDrawing ? { drawing: normalizedDrawing } : {}) };
     // Apply only to this accepted dispatch, before any later edit or replacement.
     if (cur.print === undefined) delete next.print; else next.print = cur.print;
     if (cur.printPreview === undefined) delete next.printPreview; else next.printPreview = cur.printPreview;
@@ -747,7 +754,9 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
           await ensureNodePluginsLoaded(source, resolveStudioPluginNode);
           if (!owner.isCurrent()) return false;
         }
-        const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(source.drawing ? { drawing: readDrawing(source.drawing) } : {}) };
+        const normalizedDrawing = source.drawing ? await readDrawingLazy(source.drawing) : undefined;
+        if (!owner.isCurrent()) return false;
+        const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(normalizedDrawing ? { drawing: normalizedDrawing } : {}) };
         ownership.requestNativeOpen(() => {
           if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
           setFileName(restored.name || stripPackAndGoExtension(file.name));
@@ -808,7 +817,9 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       const prepared = await prepareSignedFinishOpen(parsed, d => engine.part(d, nextRevision(), 'refs'), owner.isCurrent);
       if (!owner.isCurrent()) return false;
       const source = prepared?.doc ?? parsed;
-      const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(source.drawing ? { drawing: readDrawing(source.drawing) } : {}) };
+      const normalizedDrawing = source.drawing ? await readDrawingLazy(source.drawing) : undefined;
+      if (!owner.isCurrent()) return false;
+      const acceptedDoc = { ...source, ...(source.render ? { render: readRender(source.render) } : {}), ...(normalizedDrawing ? { drawing: normalizedDrawing } : {}) };
       const directProblems = directOpenProblems(acceptedDoc.direct);
       if (read.cachedBodies?.length) stageInstantOpenBodies(acceptedDoc, read.cachedBodies);
       ownership.requestNativeOpen(() => {

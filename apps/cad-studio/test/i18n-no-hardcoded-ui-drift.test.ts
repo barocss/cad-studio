@@ -1138,3 +1138,99 @@ test('i18n guard [14]: KO NodeEditor linear-pattern Distance mode & SelectionIns
   assert.equal(selInspSrc.includes("'Mass pending'"), false);
   assert.equal(selInspSrc.includes('Volume basis'), false);
 });
+
+test('i18n guard [15]: KO NodeEditor Plane attachment & SelectionInspector remaining aria-labels (#378)', () => {
+  const base = starterDoc();
+  const ev = evaluateDoc(base);
+  withMockLocale('ko', () => {
+    // 1. NodeEditor plane-attached sketch in KO
+    const planeIdx = base.nodes.length;
+    const attachedDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'plane',
+          id: 'p_ref',
+          origin: [0, 0, 10],
+          normal: [0, 0, 1],
+        },
+        {
+          kind: 'sketch',
+          profile: 'rectangle',
+          min: [4, 4],
+          max: [20, 20],
+          planeRef: { node: planeIdx },
+        },
+      ],
+    } as unknown as typeof base;
+    const planeHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          doc: attachedDoc,
+          nodes: attachedDoc.nodes,
+          index: attachedDoc.nodes.length - 1,
+          parameters: attachedDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.ok(planeHtml.includes('aria-label="평면 부착"'), `KO Plane attachment aria missing: ${planeHtml}`);
+    assert.ok(planeHtml.includes('<span>평면</span>'), `KO Plane label missing: ${planeHtml}`);
+    assert.equal(planeHtml.includes('aria-label="Plane attachment"'), false);
+    assert.equal(planeHtml.includes('<span>Plane</span>'), false);
+
+    // 2. SelectionInspector body remaining KO aria-labels
+    const bodyHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(SelectionInspector, {
+          model: { doc: base, evaluated: base, bodies: ev.bodies, fresh: true, busy: false, massReady: true },
+          selection: { faces: [], edges: [], bodies: [0] },
+          materialSettings: { material: 'steel', setMaterial: () => {} },
+          display: { showBox: false, setShowBox: () => {}, inertiaAt: 'centre', setInertiaAt: () => {} },
+          changes: {
+            commit: () => true,
+            setSelection: () => {},
+            edgesToCurves: () => {},
+            loadBendTable: async () => {},
+            setFlatView: () => {},
+            setCutListView: () => {},
+            separate: () => {},
+          },
+        }),
+      ),
+    );
+    assert.ok(bodyHtml.includes('aria-label="이름"'), `KO Name aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="바디 단위"'), `KO Body units aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="네이티브 경계"'), `KO Native boundaries aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="질량 계산 방식"'), `KO Mass method aria missing: ${bodyHtml}`);
+    assert.ok(bodyHtml.includes('aria-label="관성 기준점"'), `KO Inertia about aria missing: ${bodyHtml}`);
+    assert.equal(bodyHtml.includes('aria-label="Name"'), false);
+    assert.equal(bodyHtml.includes('aria-label="Body units"'), false);
+    assert.equal(bodyHtml.includes('aria-label="Native boundaries"'), false);
+    assert.equal(bodyHtml.includes('aria-label="Mass method"'), false);
+    assert.equal(bodyHtml.includes('aria-label="Inertia about"'), false);
+  });
+
+  // 3. Static source regression guards across NodeEditor.tsx & SelectionInspector.tsx
+  const nodeEditorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NodeEditor.tsx'), 'utf8');
+  const selInspSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/SelectionInspector.tsx'), 'utf8');
+
+  assert.equal(nodeEditorSrc.includes('aria-label="Plane attachment"'), false);
+  assert.equal(nodeEditorSrc.includes('<span>Plane</span>'), false);
+  assert.equal(selInspSrc.includes('aria-label="Name"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Body units"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Native boundaries"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Mass method"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Density SI"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Inertia about"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Moments of inertia"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Mass in SI"'), false);
+  assert.equal(selInspSrc.includes('aria-label="Inertia in SI"'), false);
+});

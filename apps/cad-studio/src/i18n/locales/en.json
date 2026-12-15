@@ -2720,5 +2720,18 @@
   "inspector.body.massPendingAria": "Mass pending",
   "inspector.body.volumeBasisAria": "Volume basis",
   "inspector.body.topologyAria": "Body topology",
-  "inspector.body.identityAria": "Body identity"
+  "inspector.body.identityAria": "Body identity",
+  "nodeEditor.planeAttachmentAria": "Plane attachment",
+  "nodeEditor.plane": "Plane",
+  "nodeEditor.useFixedPlane": "Use fixed plane",
+  "nodeEditor.useXyFixedPlane": "Use XY fixed plane",
+  "inspector.body.nameAria": "Name",
+  "inspector.body.unitsAria": "Body units",
+  "inspector.body.nativeBoundariesAria": "Native boundaries",
+  "inspector.body.massMethodAria": "Mass method",
+  "inspector.body.densitySiAria": "Density SI",
+  "inspector.body.inertiaAboutAria": "Inertia about",
+  "inspector.body.momentsOfInertiaAria": "Moments of inertia",
+  "inspector.body.massSiAria": "Mass in SI",
+  "inspector.body.inertiaSiAria": "Inertia in SI"
 }

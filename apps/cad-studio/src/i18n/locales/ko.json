@@ -2720,5 +2720,18 @@
   "inspector.body.massPendingAria": "질량 계산 중",
   "inspector.body.volumeBasisAria": "부피 기준",
   "inspector.body.topologyAria": "바디 위상",
-  "inspector.body.identityAria": "바디 식별자"
+  "inspector.body.identityAria": "바디 식별자",
+  "nodeEditor.planeAttachmentAria": "평면 부착",
+  "nodeEditor.plane": "평면",
+  "nodeEditor.useFixedPlane": "고정 평면 사용",
+  "nodeEditor.useXyFixedPlane": "XY 고정 평면 사용",
+  "inspector.body.nameAria": "이름",
+  "inspector.body.unitsAria": "바디 단위",
+  "inspector.body.nativeBoundariesAria": "네이티브 경계",
+  "inspector.body.massMethodAria": "질량 계산 방식",
+  "inspector.body.densitySiAria": "밀도 (SI)",
+  "inspector.body.inertiaAboutAria": "관성 기준점",
+  "inspector.body.momentsOfInertiaAria": "관성 모멘트",
+  "inspector.body.massSiAria": "질량 (SI)",
+  "inspector.body.inertiaSiAria": "관성 모멘트 (SI)"
 }
