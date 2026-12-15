@@ -26,6 +26,62 @@ interface FeatureHistoryOptions {
   };
   onNotice(notice: FriendlyError & { autoDismissMs?: number }, options?: { acceptedDocument: true }): void;
 }
+function collectNodeAncestors(nodes: StudioDoc['nodes'], startIndex: number): number[] {
+  const seen = new Set<number>();
+  const stack: number[] = [];
+  if (Number.isInteger(startIndex) && startIndex >= 0 && startIndex < nodes.length) {
+    seen.add(startIndex);
+    stack.push(startIndex);
+  }
+  while (stack.length > 0) {
+    const idx = stack.pop()!;
+    const node = nodes[idx];
+    if (!node) continue;
+    for (const parentIdx of parentsOf(node)) {
+      if (parentIdx >= 0 && parentIdx < nodes.length && !seen.has(parentIdx)) {
+        seen.add(parentIdx);
+        stack.push(parentIdx);
+      }
+    }
+  }
+  return [...seen].sort((a, b) => b - a);
+}
+
+/**
+ * Computes the feature node indices exclusively owned by `targetBodyIndices`, excluding any
+ * ancestor nodes still required by surviving non-target bodies (#557). Prevents deleting a
+ * derived child body (e.g. `Surface patch · G1`) from cascading into parent solids (`Bracket-01`).
+ */
+export function selectExclusiveBodyDeleteIndices(
+  nodes: StudioDoc['nodes'],
+  bodies: readonly BodyResult[],
+  targetBodyIndices: readonly number[],
+): number[] {
+  const uniqueTargets = [...new Set(targetBodyIndices.filter(k => k >= 0 && k < bodies.length))];
+  if (!uniqueTargets.length) return [];
+  const targetSet = new Set(uniqueTargets);
+  const survivingAncestors = new Set<number>();
+  for (let bi = 0; bi < bodies.length; bi++) {
+    if (targetSet.has(bi)) continue;
+    const otherBody = bodies[bi];
+    if (!otherBody) continue;
+    for (const idx of collectNodeAncestors(nodes, refOf(otherBody).node)) {
+      survivingAncestors.add(idx);
+    }
+  }
+  const targetAncestors = new Set<number>();
+  for (const k of uniqueTargets) {
+    const targetBody = bodies[k];
+    if (!targetBody) continue;
+    const fromBodyNodes = bodyNodes(nodes, refOf(targetBody).node);
+    const seed = fromBodyNodes.length ? fromBodyNodes : collectNodeAncestors(nodes, refOf(targetBody).node);
+    for (const idx of seed) {
+      if (!survivingAncestors.has(idx)) targetAncestors.add(idx);
+    }
+  }
+  return [...targetAncestors].sort((a, b) => b - a);
+}
+
 /** Feature history operations retain their original validation and central acceptance callbacks. */
 export function useFeatureHistory({ model, worker, suppression, changes, onNotice: setToast }: FeatureHistoryOptions) {
   const { doc, marker, bodies, selection, skeletonSelection } = model;
@@ -172,8 +228,14 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       return;
     }
     const nodes = doc.nodes;
-    const indices = [...new Set(uniqueTargets.flatMap(k => (bodies[k] ? bodyNodes(nodes, refOf(bodies[k]).node) : [])))];
-    if (!indices.length) return;
+    const indices = selectExclusiveBodyDeleteIndices(nodes, bodies, uniqueTargets);
+    if (!indices.length) {
+      // Every node of the targeted body is a parent of another surviving body — route through
+      // deleteNode so the dependent-deletion confirmation dialog warns the user explicitly (#557).
+      const rootTarget = bodies[uniqueTargets[0]];
+      if (rootTarget) deleteNode(refOf(rootTarget).node, null);
+      return;
+    }
     const what = uniqueTargets.length === 1 ? 'the body' : `${uniqueTargets.length} bodies`;
     const r = deleteFeatures(doc, indices);
     if ('error' in r) { setToast({ title: `Cannot delete ${what}`, hint: r.error, detail: '' }); return; }

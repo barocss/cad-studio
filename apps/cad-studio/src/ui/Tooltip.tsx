@@ -7,8 +7,21 @@ import { useEffect, useId, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Kbd } from './atoms';
-import { findToolDiagramCard, ToolDiagramHoverBlock } from './toolDiagramCards';
+import type * as ToolDiagramCardsModule from './toolDiagramCards';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+
+let cachedDiagramModule: typeof ToolDiagramCardsModule | null = null;
+let diagramModulePromise: Promise<typeof ToolDiagramCardsModule> | null = null;
+function loadToolDiagramCards(): Promise<typeof ToolDiagramCardsModule> {
+  if (cachedDiagramModule) return Promise.resolve(cachedDiagramModule);
+  if (!diagramModulePromise) {
+    diagramModulePromise = import('./toolDiagramCards').then(mod => {
+      cachedDiagramModule = mod;
+      return mod;
+    });
+  }
+  return diagramModulePromise;
+}
 
 interface Tip {
   title: string;
@@ -169,9 +182,17 @@ export function TooltipLayer() {
       window.clearTimeout(timer);
     };
   }, [descriptionId]);
+  const [diagramMod, setDiagramMod] = useState<typeof ToolDiagramCardsModule | null>(() => cachedDiagramModule);
+  useEffect(() => {
+    if (!tip || diagramMod) return;
+    let alive = true;
+    void loadToolDiagramCards().then(mod => { if (alive) setDiagramMod(mod); });
+    return () => { alive = false; };
+  }, [tip, diagramMod]);
   if (!tip) return null;
   const { box } = tip;
-  const diagramCard = findToolDiagramCard(tip.title);
+  const diagramCard = diagramMod ? diagramMod.findToolDiagramCard(tip.title) : null;
+  const ToolDiagramBlock = diagramMod?.ToolDiagramHoverBlock;
   const shortcutKey = tip.key || diagramCard?.shortcut;
   return <TooltipProvider>
     <Tooltip open>
@@ -187,7 +208,7 @@ export function TooltipLayer() {
               : tip.ready ? <span className="tooltip-pill tooltip-pill-ready">{t('tooltip.ready')}</span> : null}
           </div>
           {tip.desc && <div className="tooltip-desc">{tip.desc}</div>}
-          {diagramCard && <ToolDiagramHoverBlock card={diagramCard} />}
+          {diagramCard && ToolDiagramBlock && <ToolDiagramBlock card={diagramCard} />}
           {tip.off && <div className="tooltip-off">{tip.off}</div>}
           {tip.cta && <div className="tooltip-cta">{tip.cta}</div>}
         </div>

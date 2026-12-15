@@ -111,14 +111,14 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>
       <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flat.bends.length, t: f2(flat.thickness), k: flat.kFactor ?? '—' })} · {flat.fixedFace}</div>
-      {onEditSharedRules && <div className="toast-hint">All bends use this profile’s shared thickness, inner radius and K-factor or bend table.
+      {onEditSharedRules && <div className="toast-hint">{t('flatPattern.sharedRulesHint')}
         <Button variant="ghost" onClick={onEditSharedRules}>{t('flatPattern.editSharedRules')}</Button>
       </div>}
       {bendActions.length > 0 && <div aria-label="Flange bend sources">
         {bendActions.map(action => <div className="toast-hint" key={action.featureId} aria-label={`Bend source ${action.featureId}`}>
-          <span>{action.featureId} · Radius: {action.radiusSource} · {action.ruleSource}</span>
+          <span>{action.featureId} · {t('flatPattern.radiusLabel')}: {action.radiusSource} · {action.ruleSource}</span>
           <Button variant="ghost" disabled={action.disabled} onClick={action.onEdit} aria-label={`Open Flange ${action.featureId} in History`}>{t('flatPattern.openInHistory')}</Button>
-          <Button variant="ghost" disabled={action.disabled} onClick={action.onEditRules} aria-label={`Open sheet rules for ${action.featureId} in History`}>Open sheet rules in History</Button>
+          <Button variant="ghost" disabled={action.disabled} onClick={action.onEditRules} aria-label={`Open sheet rules for ${action.featureId} in History`}>{t('flatPattern.openSheetRules')}</Button>
         </div>)}
       </div>}
       <svg aria-label="Flat pattern drawing" viewBox={`${f2(-m)} ${f2(-m)} ${f2(w + 2 * m)} ${f2(h + 2 * m)}`} style={{ width: '100%', maxHeight: '42vh', margin: '8px 0', background: 'var(--surface-2, transparent)' }}>
@@ -194,37 +194,37 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
       <div className="flex flex-wrap items-center gap-2" style={{ marginBottom: 6 }}>
         <NativeSelect
           className={CONTROL}
-          aria-label="Flat DXF profile"
+          aria-label={t('flatPattern.dxfProfileAria')}
           value={profile}
           onChange={e => onProfileChange(e.target.value as FlatPatternDxfProfile)}
-          title="Default keeps legacy OUTLINE; Shop separates OUTER_CUT / INNER_CUT + bend/included angles; Cut-only omits bend lines and notes"
+          title={t('flatPattern.dxfProfileTip')}
         >
-          <option value="default">Default (OUTLINE)</option>
-          <option value="shop">Shop (OUTER/INNER + Incl)</option>
-          <option value="cut-only">Cut-only (no bends/notes)</option>
+          <option value="default">{t('flatPattern.profile.default')}</option>
+          <option value="shop">{t('flatPattern.profile.shop')}</option>
+          <option value="cut-only">{t('flatPattern.profile.cutOnly')}</option>
         </NativeSelect>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
-          <input type="checkbox" className={TICK} aria-label="Include bend lines" checked={showBendLines} disabled={isCutOnly} onChange={e => setIncludeBendLines(e.target.checked)} />
-          <span>Bend lines</span>
+          <input type="checkbox" className={TICK} aria-label={t('flatPattern.bendLines')} checked={showBendLines} disabled={isCutOnly} onChange={e => setIncludeBendLines(e.target.checked)} />
+          <span>{t('flatPattern.bendLines')}</span>
         </label>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
-          <input type="checkbox" className={TICK} aria-label="Include bend notes" checked={showBendNotes} disabled={isCutOnly} onChange={e => setIncludeBendNotes(e.target.checked)} />
-          <span>Bend notes</span>
+          <input type="checkbox" className={TICK} aria-label={t('flatPattern.bendNotes')} checked={showBendNotes} disabled={isCutOnly} onChange={e => setIncludeBendNotes(e.target.checked)} />
+          <span>{t('flatPattern.bendNotes')}</span>
         </label>
         <label className="inline-flex items-center gap-1.5 text-[11px] whitespace-nowrap cursor-pointer">
-          <input type="checkbox" className={TICK} aria-label="Include included angle" checked={includeIncludedAngle} disabled={isCutOnly || !includeBendNotes} onChange={e => setIncludeIncludedAngle(e.target.checked)} />
-          <span>Included angle</span>
+          <input type="checkbox" className={TICK} aria-label={t('flatPattern.includedAngle')} checked={includeIncludedAngle} disabled={isCutOnly || !includeBendNotes} onChange={e => setIncludeIncludedAngle(e.target.checked)} />
+          <span>{t('flatPattern.includedAngle')}</span>
         </label>
       </div>
-      <div className="toast-hint" role="note" aria-label="Flat DXF role boundary" style={{ marginBottom: 6 }}>
-        Bend angle = rotation from flat; Included angle = 180° − bend angle. DXF cut layers (OUTER_CUT / INNER_CUT) and entity order are descriptive only — not a CAM toolpath guarantee.
+      <div className="toast-hint" role="note" aria-label={t('flatPattern.dxfRoleAria')} style={{ marginBottom: 6 }}>
+        {t('flatPattern.dxfRoleNote')}
       </div>
       <div className="flex flex-wrap gap-1">
-        <Button variant="default" aria-label="Export flat DXF" onClick={exportDxf} title="Export flat DXF in mm using the selected profile and options">DXF</Button>
-        <NativeSelect className={CONTROL} aria-label="Flat DXF version" value={version} onChange={e => setVersion(e.target.value as DxfVersion)} title="DXF 2000, or R12 for older programs">
+        <Button variant="default" aria-label={t('flatPattern.exportDxfAria')} onClick={exportDxf} title={t('flatPattern.exportDxfTip')}>DXF</Button>
+        <NativeSelect className={CONTROL} aria-label={t('flatPattern.dxfVersionAria')} value={version} onChange={e => setVersion(e.target.value as DxfVersion)} title={t('flatPattern.dxfVersionTip')}>
           <option value="AC1015">2000</option><option value="AC1009">R12</option>
         </NativeSelect>
-        <Button variant="ghost" aria-label="Close the flat pattern" onClick={onClose}>Close</Button>
+        <Button variant="ghost" aria-label={t('common.close')} onClick={onClose}>{t('common.close')}</Button>
       </div>
     </div>
   </div>;

@@ -3,8 +3,11 @@ import { Button } from '@/components/ui/button';
 import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
 import { emptySel } from '../app/studioConstants';
 import type { PickFilter } from '../app/useStudioPreferences';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import type { DragSelectMode } from '../viewport/lassoSelection';
 import { Icon, Kbd } from './atoms';
+import { localizedCommandTooltipDesc, localizedCommandTooltipLabel } from './commandI18n';
 
 export interface SelectMenuProps {
   open: boolean;
@@ -25,11 +28,11 @@ export interface SelectMenuProps {
   onClearSelection(selection: Selection): void;
 }
 
-const PICK_FILTER_CHOICES: readonly { value: PickFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'face', label: 'Faces' },
-  { value: 'edge', label: 'Edges' },
-  { value: 'body', label: 'Bodies' },
+const PICK_FILTER_CHOICES: readonly { value: PickFilter; labelKey: StudioI18nKey }[] = [
+  { value: 'all', labelKey: 'selectMenu.filter.all' },
+  { value: 'face', labelKey: 'selectMenu.filter.faces' },
+  { value: 'edge', labelKey: 'selectMenu.filter.edges' },
+  { value: 'body', labelKey: 'selectMenu.filter.bodies' },
 ];
 
 export function SelectMenu({
@@ -50,6 +53,7 @@ export function SelectMenu({
   hasSelection,
   onClearSelection,
 }: SelectMenuProps) {
+  const t = useStudioT();
   const rootRef = useRef<HTMLDivElement>(null);
   const [angleDraft, setAngleDraft] = useState(() => String(sharpEdgeAngle));
   useEffect(() => { setAngleDraft(String(sharpEdgeAngle)); }, [sharpEdgeAngle]);
@@ -86,40 +90,40 @@ export function SelectMenu({
   };
 
   return (
-    <div ref={rootRef} className="card select-menu" role="dialog" aria-label="Select menu">
+    <div ref={rootRef} className="card select-menu" role="dialog" aria-label={t('selectMenu.aria')}>
       <div className="select-menu-section">
-        <div className="cap">Drag selection</div>
+        <div className="cap">{t('selectMenu.dragSelection')}</div>
         <div className="select-menu-row">
           <Button
             size="sm"
             variant={dragSelectMode === 'box' ? 'default' : 'ghost'}
             className={dragSelectMode === 'box' ? 'on' : ''}
-            aria-label="Box select mode"
+            aria-label={t('selectMenu.boxAria')}
             aria-pressed={dragSelectMode === 'box'}
             onClick={() => onChangeDragSelectMode('box')}
           >
-            <Icon name="select_box" small />Box
+            <Icon name="select_box" small />{t('selectMenu.box')}
           </Button>
           <Button
             size="sm"
             variant={dragSelectMode === 'lasso' ? 'default' : 'ghost'}
             className={dragSelectMode === 'lasso' ? 'on' : ''}
-            aria-label="Freehand Lasso"
+            aria-label={t('selectMenu.lassoAria')}
             aria-pressed={dragSelectMode === 'lasso'}
             onClick={() => onChangeDragSelectMode('lasso')}
           >
-            <Icon name="lasso_select" small />Lasso
+            <Icon name="lasso_select" small />{t('selectMenu.lasso')}
           </Button>
         </div>
         <div className="muted small">
           {dragSelectMode === 'lasso'
-            ? 'Drag to draw loop · Shift adds · Alt removes'
-            : 'Drag rectangle (Shift adds); switch to Lasso for freehand'}
+            ? t('selectMenu.lassoHint')
+            : t('selectMenu.boxHint')}
         </div>
       </div>
 
       <div className="select-menu-section">
-        <div className="cap">Pick filter</div>
+        <div className="cap">{t('selectMenu.pickFilter')}</div>
         <div className="select-menu-pills">
           {PICK_FILTER_CHOICES.map(item => (
             <Button
@@ -130,20 +134,20 @@ export function SelectMenu({
               aria-pressed={pickFilter === item.value}
               onClick={() => onChangePickFilter(item.value)}
             >
-              {item.label}
+              {t(item.labelKey)}
             </Button>
           ))}
         </div>
       </div>
 
       <div className="select-menu-section">
-        <div className="cap">Sharp edges</div>
+        <div className="cap">{t('selectMenu.sharpEdges')}</div>
         <div className="select-menu-sharp">
           <label className="select-angle-field">
-            <span className="muted small">Angle &gt;</span>
+            <span className="muted small">{t('selectMenu.angleGt')}</span>
             <input
               type="number"
-              aria-label="Sharp edge dihedral angle threshold"
+              aria-label={t('selectMenu.angleAria')}
               min={0}
               max={180}
               step={5}
@@ -170,18 +174,18 @@ export function SelectMenu({
           <Button
             size="sm"
             variant="secondary"
-            aria-label="Select Sharp Edges"
+            aria-label={t('selectMenu.selectSharpEdges')}
             disabled={!sharpEdgesAvailable}
-            title={sharpEdgesAvailable ? 'Select sharp edges above threshold' : sharpEdgesReason}
+            title={sharpEdgesAvailable ? t('selectMenu.selectSharpEdgesTip') : sharpEdgesReason}
             onClick={() => onSelectSharpEdges(commitAngle(angleDraft))}
           >
-            <Icon name="cad-sharp-edges" small />Select Sharp Edges
+            <Icon name="cad-sharp-edges" small />{t('selectMenu.selectSharpEdges')}
           </Button>
         </div>
       </div>
 
       <div className="select-menu-section">
-        <div className="cap">Topology &amp; selection</div>
+        <div className="cap">{t('selectMenu.topologySelection')}</div>
         <div className="select-menu-actions">
           {selectionCommands.map(cmd => {
             const avail = cmd.available(ctx);
@@ -191,11 +195,11 @@ export function SelectMenu({
                 type="button"
                 className="ctx-item select-menu-cmd"
                 disabled={!avail.ok}
-                title={avail.ok ? cmd.hint : avail.reason}
+                title={avail.ok ? localizedCommandTooltipDesc(cmd, t) : avail.reason}
                 onClick={() => onRunSelectCommand(cmd)}
               >
                 <Icon name={cmd.icon} small />
-                <span>{cmd.label}</span>
+                <span>{localizedCommandTooltipLabel(cmd, t)}</span>
                 <span className="grow" />
                 {cmd.shortcut && <Kbd>{cmd.shortcut}</Kbd>}
               </button>
@@ -208,7 +212,7 @@ export function SelectMenu({
             onClick={() => onClearSelection(emptySel)}
           >
             <Icon name="deselect" small />
-            <span>Clear selection</span>
+            <span>{t('selectMenu.clearSelection')}</span>
             <span className="grow" />
             <Kbd>Esc</Kbd>
           </button>

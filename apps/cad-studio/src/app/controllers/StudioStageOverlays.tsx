@@ -11,7 +11,7 @@ import type { SmartDirectHandleSpec, SmartEdgePrimaryMode, SmartFacePrimaryMode 
 import { onBlockRender } from '../../devRenders';
 import { ContextualActionChips } from '../../ui/ContextualActionChips';
 import { ViewportStatusBar } from '../../ui/ViewportStatusBar';
-import { ContextMenu } from '../../ui/ContextMenu';
+const ContextMenu = lazy(() => import('../../ui/ContextMenu').then(m => ({ default: m.ContextMenu })));
 import { switchTool } from '../sketchControls';
 import { FeatureHistoryBar } from '../../ui/FeatureHistoryBar';
 const FloatingProposalBar = lazy(() => import('../../ui/FloatingProposalBar').then(m => ({ default: m.FloatingProposalBar })));
@@ -28,7 +28,7 @@ import {
 } from '../fluentTopologySelectors';
 import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
 import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
-import { Timeline } from '../../ui/Timeline';
+const Timeline = lazy(() => import('../../ui/Timeline').then(m => ({ default: m.Timeline })));
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
 import { readDrawing } from '@barocss/cad-model/drawing/types';
 import { ADD_ASSEMBLY_MATE_COMMAND, emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA, TOGGLE_DOC_UNITS_COMMAND } from '../studioConstants';
@@ -794,18 +794,20 @@ export function StudioStageOverlays({
         const i = selectedBodies(selection)[0], b = i !== undefined ? bodies[i] : undefined;
         const ref = b ? refOf(b) : null, node = ref ? evaluated.nodes[ref.node] : null;
         return (
-          <Timeline
-            animation={render.animation}
-            time={time}
-            playing={playing}
-            bodyKey={b?.key ?? null}
-            bodyLabel={node && ref ? featureLabel(node, ref.node, evaluated.nodes) : b?.key ?? ''}
-            onTime={t => { setPlaying(false); setTime(t); }}
-            onPlay={play}
-            onChange={a => commitRender({ ...render, animation: a })}
-            exporting={videoBusy}
-            onExportVideo={exportRenderVideo}
-          />
+          <Suspense fallback={null}>
+            <Timeline
+              animation={render.animation}
+              time={time}
+              playing={playing}
+              bodyKey={b?.key ?? null}
+              bodyLabel={node && ref ? featureLabel(node, ref.node, evaluated.nodes) : b?.key ?? ''}
+              onTime={t => { setPlaying(false); setTime(t); }}
+              onPlay={play}
+              onChange={a => commitRender({ ...render, animation: a })}
+              exporting={videoBusy}
+              onExportVideo={exportRenderVideo}
+            />
+          </Suspense>
         );
       })()}
 
@@ -1382,6 +1384,7 @@ export function StudioStageOverlays({
         </Suspense>
       )}
       {sketch && sketchSession.sketchMenu && (
+        <Suspense fallback={null}>
         <ContextMenu
           at={sketchSession.sketchMenu.at}
           title="SKETCH"
@@ -1436,6 +1439,7 @@ export function StudioStageOverlays({
             },
           ]}
         />
+        </Suspense>
       )}
       {!modelUnavailable && menu && (
         <Suspense fallback={null}>

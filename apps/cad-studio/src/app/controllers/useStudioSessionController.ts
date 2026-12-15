@@ -234,6 +234,7 @@ import {
   type TnpReviewQueueItem,
 } from '../tnpReviewQueue';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
+import { localizedCommandTooltipLabel } from '../../ui/commandI18n';
 import { featureLabel } from '@barocss/cad-model/doc';
 import {
   analyzeQuickDrawRegions,
@@ -1339,7 +1340,9 @@ export function useStudioSessionController() {
           commit(res.doc);
           setToast({
             title: studioT(locale, 'sessionToast.starterLoadedTitle', { label: STARTER_CATALOG_LABELS[kind] }),
-            hint: studioT(locale, 'sessionToast.starterLoadedHint', { cmd: retryCommand.label }),
+            hint: studioT(locale, 'sessionToast.starterLoadedHint', {
+              cmd: localizedCommandTooltipLabel(retryCommand, (k, vars) => studioT(locale, k, vars)),
+            }),
             detail: '',
             inputPick: retryCommand,
           });

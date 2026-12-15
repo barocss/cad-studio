@@ -107,9 +107,13 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
 
   const renderBodyRow = (b: BodyResult, i: number) => {
     if (!fresh) {
-      const staleName = bodyName(namesDoc, b);
+      const liveDoc = doc.nodes.length ? doc : namesDoc;
+      const staleName = formatBodyTopologyName(bodyName(liveDoc, b), b, t('common.surface'));
+      const staleDisplay = formatTreeBodyDisplayName(staleName);
+      const staleLast = lastFeature(liveDoc, b);
+      const showStaleLast = Boolean(staleLast && staleLast !== staleName && staleLast !== staleDisplay && formatTreeBodyDisplayName(staleLast) !== staleDisplay);
       return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? `${staleName} — Evaluating the part: this is the body before the change` : `${staleName} — The part did not evaluate: this is the last good body`}>
-        <span className="ol-eye" /><span className="ol-swatch" /><span className="ol"><span className="ol-label">{staleName}</span></span></div>;
+        <span className="ol-eye" /><span className="ol-swatch" /><span className="ol"><span className="ol-label">{staleDisplay}{showStaleLast ? <span className="muted"> · {staleLast}</span> : null}</span></span></div>;
     }
     const sel = selectedSet.has(i), look = lookOf(doc, b), locked = isBodyLocked(doc, b);
     const pick = (e: React.MouseEvent) => {
@@ -208,8 +212,9 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   };
 
   const renderStep = (i: number, k: number) => {
-    const stepNode = evaluated.nodes[k];
-    const stepLabel = featureLabel(stepNode, k, evaluated.nodes);
+    const stepNodes = doc.nodes.length ? doc.nodes : evaluated.nodes;
+    const stepNode = stepNodes[k] ?? evaluated.nodes[k];
+    const stepLabel = featureLabel(stepNode, k, stepNodes);
     const isReader = highlightedNodeSet.has(k);
     const canSuppressStep = Boolean(
       toggleSuppress

@@ -1206,21 +1206,21 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 />
               ))}
             </div>
-            <div className="ribbon-group-footer">Transmission</div>
+            <div className="ribbon-group-footer">{t('ribbon.group.transmission')}</div>
           </div>
 
-          <div className="ribbon-group" role="group" aria-label="Hardware commands">
+          <div className="ribbon-group" role="group" aria-label={t('ribbon.group.hardware')}>
             <div className="ribbon-group-items">
               {PARTS_HARDWARE_SPLITS.map(renderDomainItem)}
             </div>
-            <div className="ribbon-group-footer">Hardware</div>
+            <div className="ribbon-group-footer">{t('ribbon.group.hardware')}</div>
           </div>
 
-          <div className="ribbon-group" role="group" aria-label="Mechanism commands">
+          <div className="ribbon-group" role="group" aria-label={t('ribbon.group.mechanisms')}>
             <div className="ribbon-group-items">
               {PARTS_MECHANISM_SPLITS.map(renderDomainItem)}
             </div>
-            <div className="ribbon-group-footer">Mechanisms</div>
+            <div className="ribbon-group-footer">{t('ribbon.group.mechanisms')}</div>
           </div>
         </>
       )}
