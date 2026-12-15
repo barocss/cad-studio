@@ -3048,6 +3048,7 @@
   "prereq.hint.pick": "뷰포트에서 대상을 선택하면 자동으로 시작됩니다.",
   "prereq.hint.sketch": "기존 대상을 선택하거나 아래에서 스케치를 시작하세요.",
   "prereq.sheetPlateClosedProfile": "닫힌 스케치 프로파일을 선택하세요. 열린 경로로는 시트 플레이트를 만들 수 없습니다.",
+  "prereq.surfacePatchClosedLoop": "패치할 2개 이상의 닫힌 경계 모서리 루프를 선택하세요.",
   "hud.status.invalid": "오류",
   "hud.status.formula": "수식",
   "hud.status.evaluating": "계산 중…",

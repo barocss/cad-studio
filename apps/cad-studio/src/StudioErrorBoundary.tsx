@@ -82,6 +82,12 @@ export async function purgeStaleOfflineCachesAndUpdateSw(timeoutMs = 150): Promi
 
 function reloadAfterPurge(): void {
   if (typeof window === 'undefined' || typeof window.location?.reload !== 'function') return;
+  try {
+    // Allow active session autosave to flush synchronously before any fallback reload (#478, #482).
+    window.dispatchEvent(new Event('barocss:before-chunk-reload'));
+  } catch {
+    // Ignore event dispatch failures.
+  }
   let reloaded = false;
   const doReload = () => {
     if (reloaded) return;

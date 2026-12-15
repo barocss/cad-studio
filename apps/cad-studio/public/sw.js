@@ -6,6 +6,8 @@
 const LEGACY_CACHE_PREFIX = 'barocss-cad-studio-offline-';
 const CACHE_PREFIX = 'barocss-cad-studio-offline-v3-';
 const FALLBACK_CACHE_NAME = `${CACHE_PREFIX}shell-v3`;
+/** Keep active + up to 2 prior deploy caches so open tabs never hit 503 on hashed chunks mid-session (#478, #482). */
+const MAX_RETAINED_DEPLOY_CACHES = 3;
 const CORE_SHELL_URLS = [
   './',
   './index.html',
@@ -91,9 +93,14 @@ self.addEventListener('activate', event => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
+      const currentGenKeys = keys.filter(key => key.startsWith(CACHE_PREFIX) && key !== activeCacheName);
+      // Retain up to (MAX_RETAINED_DEPLOY_CACHES - 1) most recent prior v3 caches so already-open tabs
+      // keep resolving their immutable hashed lazy chunks across live redeploys without triggering reloads (#478, #482).
+      const retainCount = Math.max(0, MAX_RETAINED_DEPLOY_CACHES - 1);
+      const retainedPrior = new Set(currentGenKeys.slice(-retainCount));
       await Promise.all(
         keys
-          .filter(key => key.startsWith(LEGACY_CACHE_PREFIX) && key !== activeCacheName)
+          .filter(key => key.startsWith(LEGACY_CACHE_PREFIX) && key !== activeCacheName && !retainedPrior.has(key))
           .map(key => caches.delete(key)),
       );
       await self.clients.claim();

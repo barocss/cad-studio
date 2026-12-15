@@ -42,7 +42,9 @@ import { applyFeatureHeroParamEdit, resolveSelectedFeatureHero } from '../src/ui
 import { applyModelPickSelection } from '../src/viewport/useViewportPicking';
 import { activateNamedDisplayStateOnDoc, saveNamedDisplayStateOnDoc } from '../src/app/v0524DocumentStates';
 import { preserveBoxMade } from '../src/state/historyFeatureApply';
-import { failedFeatureText } from '../src/app/failedFeature';
+import { resolveFeatureDiagnostic } from '../src/app/featureDiagnostic';
+import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
+import { profileOf, shapeNode } from '@barocss/cad-model/sketch/loops';
 import { CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 
 test('Pipe (#410): buildPathPreservingSweepDocument saves open path sketch in pathDoc for Undo and linked sweep in nextDoc for Redo', () => {
@@ -946,4 +948,89 @@ test('P0/P1/P2 (#474, #472, #473): resilient inspector lazy boundaries, preview-
   // #473 defense-in-depth: uncommitted sheet-base preview must not leak "n2 · no matching history step"
   const sheetPreviewNodes = [...sweepDoc.nodes, { kind: 'sheet-base' as const, sketch: 1, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 }];
   assert.equal(failedFeatureText('n2', sheetPreviewNodes, sweepDoc.nodes), undefined, '#473: appended sheet-base preview must not leak raw no matching history step');
+});
+
+test('Solo Wave 6 (#476, #478/#482, #479, #480, #483, #485, #486): open sketch preservation, SW cache retention, patch/draft prereqs, chamfer diagnostic & sew layout', () => {
+  // #476: Finishing a closed polygon sketch alongside a 3-pt arc and split open lines preserves all open shapes across reopen + extrude
+  const closedPoly: SketchShape = { kind: 'polygon', closed: true, points: [[0, 0], [35, 0], [35, 20], [0, 20]], ids: ['e1', 'e2', 'e3', 'e4'] };
+  const threePtArc: SketchShape = { kind: 'polygon', closed: false, points: [[50, 0], [65, 10]], bulges: [0.45, 0], ids: ['e5'] };
+  const openLine: SketchShape = { kind: 'polygon', closed: false, points: [[0, 30], [20, 30]], ids: ['e6'] };
+  const bezier: SketchShape = { kind: 'bezier', poles: [[5, 35], [15, 45], [25, 35], [35, 45]] };
+  const shapes: SketchShape[] = [closedPoly, threePtArc, openLine, bezier];
+  const prof = profileOf(shapes);
+  assert.equal('error' in prof, false, '#476: closed polygon profileOf must succeed');
+  if ('error' in prof) return;
+  const refs = shapes.filter(x =>
+    (x.construction && x.kind !== 'text')
+    || x.kind === 'bezier'
+    || (!x.construction && x.kind === 'polygon' && !x.closed && !shapeNode(x, {})),
+  );
+  assert.equal(refs.length, 3, '#476: 3-pt arc, open line, and bezier must all be preserved in construction refs');
+  const savedNode = { ...prof.node, construction: refs };
+  const reopened = sketchShapes(savedNode, {});
+  const allReopened = [...(reopened.shape ? [reopened.shape] : []), ...reopened.done];
+  assert.equal(allReopened.length, 4, '#476: reopening sketch must restore all 4 elements (closed poly + 3-pt arc + open line + bezier)');
+  assert.ok(allReopened.some(s => s.kind === 'polygon' && !s.closed && s.bulges?.[0] === 0.45), '#476: 3-pt arc must survive reopen intact');
+  assert.ok(allReopened.some(s => s.kind === 'polygon' && !s.closed && s.points.length === 2 && !s.bulges?.some(Boolean)), '#476: open line must survive reopen intact');
+  // Verify sketch node with preserved open shapes still evaluates and extrudes cleanly
+  let sketchDoc = emptyDoc();
+  sketchDoc = withNode(sketchDoc, savedNode);
+  sketchDoc = withNode(sketchDoc, { kind: 'extrude', sketch: 0, height: 10 });
+  const ev = evaluateDoc(sketchDoc, 1);
+  assert.equal(ev.ok, true, '#476: sketch with preserved open shapes must evaluate and extrude cleanly');
+
+  // #478 & #482: sw.js retains prior deploy caches for open tabs + StudioErrorBoundary flushes recovery before reload
+  const swSrc = readFileSync(resolve(import.meta.dirname, '../public/sw.js'), 'utf8');
+  assert.match(swSrc, /MAX_RETAINED_DEPLOY_CACHES\s*=\s*3/, '#478/#482: sw.js must retain prior deploy caches across live updates');
+  assert.match(swSrc, /retainedPrior\.has\(key\)/, '#478/#482: sw.js activate must keep recent prior caches alive for open tabs');
+  const ebSrc = readFileSync(resolve(import.meta.dirname, '../src/StudioErrorBoundary.tsx'), 'utf8');
+  assert.match(ebSrc, /barocss:before-chunk-reload/, '#478/#482: StudioErrorBoundary must flush autosave before any chunk reload');
+
+  // #480: Surface Patch refuses open-surface face pre-selection with clean prerequisite prompt instead of kernel error
+  let sheetDoc = emptyDoc();
+  sheetDoc = withNode(sheetDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 0], [30, 0]] });
+  sheetDoc = withNode(sheetDoc, { kind: 'surface-extrude', version: 1, sketch: 0, distance: 15 });
+  const evSheet = evaluateDoc(sheetDoc, 1);
+  assert.equal(evSheet.ok, true);
+  if (!evSheet.ok) return;
+  const patchCmd = commands.find(c => c.id === 'surface-patch')!;
+  const patchAvail = studioCommandAvailability(patchCmd, {
+    doc: sheetDoc,
+    bodies: evSheet.bodies,
+    selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] },
+  });
+  assert.equal(patchAvail.ok, false, '#480: Surface Patch must refuse open-surface face pre-selection');
+
+  // #483: Chamfer diagnostic Requested value reflects active `distance` (1 mm / 2 mm), never hidden default `distance2: 4`
+  const diag2 = resolveFeatureDiagnostic({
+    error: { title: 'Refused', hint: 'CONE_TOP_CHAMFER_SCOPE', detail: '[CONE_TOP_CHAMFER_SCOPE] edge e1', code: 'CAPABILITY' },
+    bodies: [],
+    commandId: 'chamfer',
+    values: { profile: 'equal', distance: 2, distance2: 4 },
+  });
+  assert.equal(diag2.diagnostic.measured, 2, '#483: equal chamfer distance=2 must report Requested 2 mm, not 4 mm');
+  const diag1 = resolveFeatureDiagnostic({
+    error: { title: 'Refused', hint: 'CONE_TOP_CHAMFER_SCOPE', detail: '[CONE_TOP_CHAMFER_SCOPE] edge e1', code: 'CAPABILITY' },
+    bodies: [],
+    commandId: 'chamfer',
+    values: { profile: 'equal', distance: 1, distance2: 4 },
+  });
+  assert.equal(diag1.diagnostic.measured, 1, '#483: equal chamfer distance=1 must report Requested 1 mm, not 4 mm');
+  const diagTwo = resolveFeatureDiagnostic({
+    error: { title: 'Refused', hint: 'CONE_TOP_CHAMFER_SCOPE', detail: '[CONE_TOP_CHAMFER_SCOPE] edge e1', code: 'CAPABILITY' },
+    bodies: [],
+    commandId: 'chamfer',
+    values: { profile: 'two-distance', distance: 1, distance2: 4 },
+  });
+  assert.equal(diagTwo.diagnostic.measured, 4, '#483: two-distance chamfer still reports max(distance, distance2)=4 mm');
+
+  // #485: trimSketch clears stale failure toast on success and sets autoDismissMs on failure
+  const sketchActionsSrc = readFileSync(resolve(import.meta.dirname, '../src/sketch/useSketchActions.ts'), 'utf8');
+  assert.match(sketchActionsSrc, /sketchToast\.nothingToTrim[\s\S]*?autoDismissMs:\s*3600[\s\S]*?setToast\(null\);\s*\n\s*replaceDraftShapes\(sketch, r\.shapes\)/, '#485: trimSketch must clear toast on success and auto-dismiss failure');
+
+  // #486: .hud-step label has flex-shrink:0/white-space:nowrap and humanizeHudStepText humanizes b3_part0
+  const stylesSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(stylesSrc, /\.hud-step b \{[^}]*flex-shrink:\s*0;[^}]*white-space:\s*nowrap;/, '#486: .hud-step b must not overlap target list');
+  const sewLabel = humanizeHudStepText('b1_part0, b1_part1', sheetDoc);
+  assert.doesNotMatch(sewLabel, /\bb1_part0\b/, '#486: sew target list must humanize b1_part0');
 });

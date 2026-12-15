@@ -3048,6 +3048,7 @@
   "prereq.hint.pick": "Select it in the viewport to start automatically.",
   "prereq.hint.sketch": "Pick an existing target or start a sketch below.",
   "prereq.sheetPlateClosedProfile": "Select a closed sketch profile — open paths cannot create a sheet plate.",
+  "prereq.surfacePatchClosedLoop": "Select a closed loop of 2 or more boundary edges to patch.",
   "hud.status.invalid": "invalid",
   "hud.status.formula": "formula",
   "hud.status.evaluating": "evaluating…",
