@@ -416,11 +416,11 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         {onRelinkInset && <p className="small muted">{t('nodeEditor.relinkInsetHint')}</p>}
       </div>}
       {onRelinkInset && <Button variant="outline" size="sm" type="button" disabled={pending || changed || hasInsetDraft || onRelinkInset.reviewing}
-        onClick={event => { retireEvaluation(); onRelinkInset.start(event.currentTarget); }}>Replace inset source</Button>}
+        onClick={event => { retireEvaluation(); onRelinkInset.start(event.currentTarget); }}>{t('nodeEditor.replaceInsetSource')}</Button>}
       {onDetachInset && <Button variant="outline" size="sm" type="button" disabled={pending || changed || incompleteInset}
-        onClick={() => { retireEvaluation(); onDetachInset(); }}>Detach inset</Button>}
-      {insetSourceWidth !== undefined && <div className="field"><span>Source width</span><span className="num">
-        <input type="number" step="any" aria-label="Source width" value={typed.sourceWidth ?? insetSourceWidth} disabled={pending}
+        onClick={() => { retireEvaluation(); onDetachInset(); }}>{t('nodeEditor.detachInset')}</Button>}
+      {insetSourceWidth !== undefined && <div className="field"><span>{t('nodeEditor.sourceWidth')}</span><span className="num">
+        <input type="number" step="any" aria-label={t('nodeEditor.sourceWidth')} value={typed.sourceWidth ?? insetSourceWidth} disabled={pending}
           onChange={event => { retireEvaluation(); setTyped(values => ({ ...values, sourceWidth: event.target.value })); }} /><em>mm</em>
       </span></div>}
       {linearPattern && <div className="field"><span>Distance mode</span>

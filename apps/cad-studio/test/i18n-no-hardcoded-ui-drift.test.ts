@@ -21,6 +21,7 @@ import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
 import { CMD_HINT_I18N_KEY, CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 import { FilletTypeFields } from '../src/ui/FilletTypeFields';
+import { InstanceInspector } from '../src/ui/InstanceInspector';
 import { InstancePanel } from '../src/ui/InstancePanel';
 import { ModelTools } from '../src/ui/ModelTools';
 import { NodeEditor } from '../src/ui/NodeEditor';
@@ -917,4 +918,137 @@ test('i18n guard [12]: KO NodeEditor delete/preview/relink, InstancePanel positi
   assert.equal(instanceInspectorSrc.includes("'Look not changed'"), false);
   assert.equal(instanceInspectorSrc.includes("'Occurrence mode not changed'"), false);
   assert.equal(historyApplySrc.includes("'Invalid parameter expression.'"), false);
+});
+
+test('i18n guard [13]: KO InstanceInspector Rigid/Flexible, InstancePanel reset/actions & NodeEditor inset buttons (#374)', () => {
+  const base = starterDoc();
+  withMockLocale('ko', () => {
+    // 1. InstanceInspector Rigid/Flexible sub-assembly controls in KO
+    const subAsmDoc = {
+      ...base,
+      instances: [
+        {
+          id: 'child_1',
+          name: 'Child Bracket',
+          doc: base,
+          position: [0, 0, 0] as [number, number, number],
+          rotation: [0, 0, 0] as [number, number, number],
+        },
+      ],
+    };
+    const rootDoc = {
+      ...emptyDoc(),
+      instances: [
+        {
+          id: 'sub_1',
+          name: 'Subassembly 1',
+          doc: subAsmDoc,
+          position: [10, 20, 30] as [number, number, number],
+          rotation: [0, 0, 0] as [number, number, number],
+        },
+      ],
+    };
+    const inspHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(InstanceInspector, {
+          model: { doc: rootDoc, selectedId: 'sub_1', entry: { bodies: [] } },
+          bearing: {
+            selected: null,
+            blocked: false,
+            pending: false,
+            close: () => {},
+            apply: async () => {},
+          },
+          assembly: {
+            ground: () => undefined,
+            without: () => [],
+          },
+          changes: {
+            commitInstances: () => true,
+            commitParts: () => true,
+            commitAssembly: () => true,
+            patternEdit: () => undefined,
+            startInPlace: () => {},
+            clearSelection: () => {},
+          },
+          onNotice: () => {},
+        }),
+      ),
+    );
+    assert.ok(inspHtml.includes('aria-label="서브어셈블리 배치 모드"'), `KO occurrence mode aria missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('배치 모드'), `KO occurrence mode heading missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('>강체</button>'), `KO Rigid button missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('>유연</button>'), `KO Flexible button missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('강체: 내부 파트가 하나의 강체처럼 함께 움직입니다.'), `KO Rigid description missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('aria-label="인스턴스 배치 초기화"'), `KO Reset placement aria missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('어셈블리에서 이 인스턴스의 위치와 회전을 0으로 초기화합니다.'), `KO Reset placement tip missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('>배치 초기화</button>'), `KO Reset placement label missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('>복제</button>'), `KO Duplicate label missing: ${inspHtml}`);
+    assert.ok(inspHtml.includes('>제거</button>'), `KO Remove label missing: ${inspHtml}`);
+    assert.equal(inspHtml.includes('OCCURRENCE MODE'), false);
+    assert.equal(inspHtml.includes('>Rigid</button>'), false);
+    assert.equal(inspHtml.includes('>Flexible</button>'), false);
+    assert.equal(inspHtml.includes('Reset instance placement'), false);
+    assert.equal(inspHtml.includes('Reset placement'), false);
+
+    // 2. NodeEditor Replace inset source / Detach inset / Source width in KO
+    const sketchIdx = base.nodes.length;
+    const insetDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'sketch',
+          profile: 'polygon',
+          points: [[2, 2], [10, 2], [10, 10], [2, 10]],
+          on: { node: 1, face: 'n1.top' },
+          association: { kind: 'face-inset', face: 'n1.top', insetMM: 2 },
+        },
+        {
+          kind: 'extrude',
+          sketch: sketchIdx,
+          height: 5,
+        },
+      ],
+    } as unknown as typeof base;
+    const nodeHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: insetDoc.nodes,
+          index: insetDoc.nodes.length - 1,
+          parameters: insetDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+          onRelinkInset: { reviewing: false, start: () => {}, cancel: () => {} },
+          onDetachInset: () => {},
+          insetSourceWidth: 20,
+        }),
+      ),
+    );
+    assert.ok(nodeHtml.includes('>인셋 원본 교체</button>'), `KO Replace inset source missing: ${nodeHtml}`);
+    assert.ok(nodeHtml.includes('>인셋 연결 해제</button>'), `KO Detach inset missing: ${nodeHtml}`);
+    assert.ok(nodeHtml.includes('<span>원본 너비</span>'), `KO Source width missing: ${nodeHtml}`);
+    assert.equal(nodeHtml.includes('Replace inset source'), false);
+    assert.equal(nodeHtml.includes('Detach inset'), false);
+    assert.equal(nodeHtml.includes('Source width'), false);
+  });
+
+  // 3. Static source regression guards across all 3 #374 files
+  const instanceInspectorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/InstanceInspector.tsx'), 'utf8');
+  const instancePanelSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/InstancePanel.tsx'), 'utf8');
+  const nodeEditorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NodeEditor.tsx'), 'utf8');
+
+  assert.equal(instanceInspectorSrc.includes('OCCURRENCE MODE'), false);
+  assert.equal(instanceInspectorSrc.includes('>Rigid<'), false);
+  assert.equal(instanceInspectorSrc.includes('>Flexible<'), false);
+  assert.equal(instanceInspectorSrc.includes('Freeze internal child parts together'), false);
+  assert.equal(instancePanelSrc.includes('Reset instance placement'), false);
+  assert.equal(instancePanelSrc.includes('Set this instance’s position and rotation to zero'), false);
+  assert.equal(nodeEditorSrc.includes('>Replace inset source<'), false);
+  assert.equal(nodeEditorSrc.includes('>Detach inset<'), false);
 });

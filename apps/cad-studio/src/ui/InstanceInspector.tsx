@@ -1,5 +1,6 @@
 import { InstanceRevisionNotes } from './InstanceRevisionNotes';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { InstanceBriefNotes } from './InstanceBriefNotes';
 import { checkPartDelete } from '@barocss/cad-model/frames/skeleton';
 import { firstProblem } from '@barocss/cad-model/engine/refusal';
@@ -81,6 +82,7 @@ interface Props {
 }
 /** Composes placed-part controls. App retains selection and all accepted-document/undo ownership. */
 export function InstanceInspector({ model, bearing, assembly, changes, onNotice: setToast }: Props) {
+  const t = useStudioT();
   const { doc, selectedId, entry, liveDrag } = model;
   const { selected: selectedBearingEdit, blocked: bearingBlocked, pending: instanceEditPending,
     close: closeBearing, apply: applyInstanceBearing } = bearing;
@@ -127,20 +129,20 @@ export function InstanceInspector({ model, bearing, assembly, changes, onNotice:
     rigidity={inst.doc.instances?.length ? (() => {
       const mode = instanceRigidity(inst);
       return (
-        <div className="flex flex-col gap-1 rounded-md border border-border p-2" role="group" aria-label="Subassembly occurrence mode">
-          <div className="card-title">OCCURRENCE MODE</div>
+        <div className="flex flex-col gap-1 rounded-md border border-border p-2" role="group" aria-label={t('instanceInspector.occurrenceModeAria')}>
+          <div className="card-title">{t('instanceInspector.occurrenceMode')}</div>
           <div className="row-actions" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             <Button variant={mode === 'rigid' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'rigid'}
               disabled={!!inst.pattern}
-              title="Freeze internal child parts together as one rigid body during mate solving"
-              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'rigid' }), studioT(loadStudioLocale(), 'toast.occurrenceModeNotChanged'))}>Rigid</Button>
+              title={t('instanceInspector.rigidTip')}
+              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'rigid' }), studioT(loadStudioLocale(), 'toast.occurrenceModeNotChanged'))}>{t('instanceInspector.rigid')}</Button>
             <Button variant={mode === 'flexible' ? 'secondary' : 'ghost'} size="sm" aria-pressed={mode === 'flexible'}
               disabled={!!inst.pattern}
-              title="Articulate internal joints per occurrence and solve child DOFs live inside parent mates"
-              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'flexible' }), studioT(loadStudioLocale(), 'toast.occurrenceModeNotChanged'))}>Flexible</Button>
+              title={t('instanceInspector.flexibleTip')}
+              onClick={() => patternEdit(() => setInstanceRigidity(doc, { part: inst.id, rigidity: 'flexible' }), studioT(loadStudioLocale(), 'toast.occurrenceModeNotChanged'))}>{t('instanceInspector.flexible')}</Button>
           </div>
           <div className="kv muted small">
-            {mode === 'flexible' ? 'Flexible: internal joints articulate independently and solve live with parent mates.' : 'Rigid: internal parts move together as a single rigid body.'}
+            {mode === 'flexible' ? t('instanceInspector.flexibleDescription') : t('instanceInspector.rigidDescription')}
           </div>
         </div>
       );
