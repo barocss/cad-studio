@@ -1283,6 +1283,7 @@ export function StudioStageOverlays({
                 }
                 return;
               }
+              setPalette(false);
               start(cmd);
             }}
             onClose={() => setPalette(false)}
@@ -1341,7 +1342,10 @@ export function StudioStageOverlays({
             close={() => setHistoryMenu(null)}
             beforeEdit={action => workspaceModeExit.switchWhenReady(action, { originFocus: historyMenu?.focus, readFeature: readFeatureTransitionDraft })}
             editors={{
-              setEditNode,
+              setEditNode: index => {
+                if (index === null) setEditNode(null);
+                else c.openFeatureEditor(index);
+              },
               setInstanceSel,
               setDirectSel,
               editSketch: sketchSession.sketchActions.editSketch,
@@ -1371,9 +1375,7 @@ export function StudioStageOverlays({
             onSelectNode={index => setDependencyNode(index)}
             onHoverNode={handleDependencyHover}
             onEditNode={index => {
-              setEditNode(index);
-              setInstanceSel([]);
-              setDirectSel([]);
+              c.openFeatureEditor(index);
             }}
             onDeleteNode={index => deleteNode(index, null)}
           />

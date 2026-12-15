@@ -180,7 +180,8 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
         }
       }
       const wasEmpty = acceptedBodies.length === 0 && acceptedPreview.length > 0;
-      setBodies(acceptedPreview); claimBodies.current = true;
+      const seededPreview = acceptedPreview.map(b => (b.volume === null && b.massRef === undefined ? { ...b, massRef: -1 } : b));
+      setBodies(seededPreview); claimBodies.current = true;
       if (wasEmpty && onFirstBodyCreated) {
         requestAnimationFrame(() => onFirstBodyCreated());
       }

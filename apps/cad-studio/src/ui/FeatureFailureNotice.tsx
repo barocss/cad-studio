@@ -45,28 +45,53 @@ export function FeatureFailureNotice({
   const hasActions = Boolean((safeRepair && onApplySafeRepair) || onAskAi);
 
   const codeUpper = (kd.diagnosticCode ?? '').toUpperCase();
-  const localizedCodeMap: Record<string, { titleKey: StudioI18nKey; hintKey: StudioI18nKey; badgeKey: StudioI18nKey }> = {
+  const localizedCodeMap: Record<string, { titleKey?: StudioI18nKey; hintKey?: StudioI18nKey; badgeKey: StudioI18nKey }> = {
     BEAD_TOO_NARROW: { titleKey: 'diagnostic.beadTooNarrow.title', hintKey: 'diagnostic.beadTooNarrow.hint', badgeKey: 'diagnostic.beadTooNarrow.badge' },
     BEAD_TOO_DEEP: { titleKey: 'diagnostic.beadTooDeep.title', hintKey: 'diagnostic.beadTooDeep.hint', badgeKey: 'diagnostic.beadTooDeep.badge' },
     SHELL_NO_HOLLOW: { titleKey: 'diagnostic.shellNoHollow.title', hintKey: 'diagnostic.shellNoHollow.hint', badgeKey: 'diagnostic.shellNoHollow.badge' },
     HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
+    GENERIC_REFUSAL: { badgeKey: 'diagnostic.genericRefusal.badge' },
+    PARAMETER: { badgeKey: 'diagnostic.parameter.badge' },
+    BAD_VALUE: { badgeKey: 'diagnostic.parameter.badge' },
+    INPUT: { badgeKey: 'diagnostic.genericRefusal.badge' },
   };
   const mappedCode = localizedCodeMap[codeUpper];
-  const isGenericBuildFailure = /^The kernel could not build this$/i.test(error.title.trim());
-  const isGenericHint = /^Undo the last change, or adjust the values and try again\.?$/i.test(error.hint.trim());
+  const rawTitle = error.title.trim();
+  const rawHint = error.hint.trim();
+  const isGenericBuildFailure = /^The kernel could not build this$/i.test(rawTitle);
+  const isGenericHint = /^Undo the last change, or adjust the values and try again\.?$/i.test(rawHint);
 
-  const displayTitle = mappedCode && isGenericBuildFailure
+  const localizeValidationTitle = (title: string): string | null => {
+    if (/^Enter a value$/i.test(title)) return t('diagnostic.validation.enterValue');
+    if (/^The value is out of range$/i.test(title)) return t('diagnostic.validation.outOfRange');
+    const validMatch = /^Enter a valid (.+)$/i.exec(title);
+    if (validMatch) return t('diagnostic.validation.enterValid', { field: validMatch[1] });
+    return null;
+  };
+  const localizeValidationHint = (hint: string): string | null => {
+    if (/^Greater than 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.gtZeroMm');
+    if (/^Any number except 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.nonZeroMm');
+    const emptyMatch = /^(.+) is empty\.?$/i.exec(hint);
+    if (emptyMatch) return t('diagnostic.validation.fieldEmpty', { field: emptyMatch[1] });
+    const limitMatch = /^Lengths are limited to ±?([0-9.,]+)\s*mm\.?$/i.exec(hint);
+    if (limitMatch) return t('diagnostic.validation.lengthLimit', { limit: limitMatch[1] });
+    return null;
+  };
+
+  const displayTitle = mappedCode?.titleKey && isGenericBuildFailure
     ? t(mappedCode.titleKey)
     : isGenericBuildFailure
       ? t('diagnostic.genericBuildFailed.title')
-      : humanizeHudStepText(error.title, doc);
-  const displayHint = mappedCode && isGenericHint
+      : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
+  const displayHint = mappedCode?.hintKey && isGenericHint
     ? t(mappedCode.hintKey)
     : isGenericHint
       ? t('diagnostic.genericBuildFailed.hint')
-      : humanizeHudStepText(error.hint, doc);
+      : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
   const displayBadge = mappedCode ? t(mappedCode.badgeKey) : kd.diagnosticCode;
-  const displayFailedFeature = error.failedFeature ? humanizeHudStepText(error.failedFeature, doc) : undefined;
+  const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
+    ? humanizeHudStepText(error.failedFeature, doc)
+    : undefined;
 
   return (
     <div id={id} className="hud-error" role="status" data-diagnostic-code={kd.diagnosticCode}>

@@ -44,6 +44,9 @@ import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
 import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, MESH_REPAIR_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
 import { camPackage } from '@barocss/cad-model/machining/camPackage';
+import { resolveStudioDirectEditInverse, DIRECT_INVERSE_MODE_KEY } from '../src/app/directEditInverseBridge';
+import { describeHistoryAction } from '../src/state/studioHistoryControls';
+import { FeatureFailureNotice } from '../src/ui/FeatureFailureNotice';
 import { runCageOpWithInitialOffset } from '../src/subd/useCageEditor';
 import { startSession } from '@barocss/cad-model/subd/cageEdit';
 import { describeHistoryAction, formatOsShortcut } from '../src/state/studioHistoryControls';
@@ -1424,7 +1427,7 @@ test('Wave 10 + v0.5.29: To SubD watertight (#4185), Combine disjoint union/inte
   const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
   assert.match(ctrlSrc, /void engine\.part\(res\.nextDoc, evalRev, 'read'\)/, '#516: editOpenPathSweepSection must use engine.part(read) so mass/volume are computed immediately');
   assert.match(ctrlSrc, /handleWorkspaceChanged[\s\S]{0,120}setToast\(null\)/, '#522: switching workspaces/document tabs must clear stale prerequisite toast');
-  assert.match(ctrlSrc, /openEditor: index => \{[\s\S]{0,900}setEditNode\(index\)/, '#511: clicking child feature in Left Tree must prepare workspace/panels before opening editor');
+  assert.match(ctrlSrc, /(?:openFeatureEditor = useCallback\(\(index: number\) =>|openEditor: index =>) \{[\s\S]{0,1100}setEditNode\(index\)/, '#511: clicking child feature in Left Tree must prepare workspace/panels before opening editor');
 
   // #521: arm-2r identical placed instances roll up consistently in SDK assembly BOM
   const arm2r = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/samples/robots/arm-2r.bcad'), 'utf8'));
@@ -1738,4 +1741,83 @@ test('Solo Wave 15 (#545, #546, #547): Manufacture viewport preservation & CAM s
   assert.ok(studioT('ko', 'toast.stlExportWritten', { count: '1', size: '13.4 KB' }).includes('내보내기 완료'));
   assert.ok(studioT('ko', 'toast.threeMfExportWritten', { count: '1', triangles: '144', size: '77.2 KB' }).includes('내보내기 완료'));
   assert.equal(studioT('ko', 'templates.title'), '템플릿');
+});
+
+test('Solo Wave 16 (#549, #550, #551, #552): Knurl palette & Undo unblocking, Hole Offset Face direct/parametric parity, Feature Edit menu & Backspace guard, Mirror history & KO validation', () => {
+  // #550 [P1]: Offset Face on Bracket-01 Hole inner cylinder — direct-offset (+1) succeeds with signatures, and parametric (+0) -1mm (material taken off) enlarges hole Ø8 -> Ø10
+  const bracket = starterDoc();
+  const ev0 = evaluateDoc(bracket, 0);
+  assert.equal(ev0.ok, true);
+  if (ev0.ok && ev0.bodies[0]) {
+    const holeFace = ev0.bodies[0].mesh.faces.find(f => f.kind === 'curved');
+    assert.ok(holeFace, 'Bracket-01 must have curved Hole side face');
+    const ctx = { doc: bracket, bodies: ev0.bodies, curves: [], selection: { bodies: [], faces: [{ body: 0, face: holeFace!.index }], edges: [] } } as never;
+
+    const paramMinus = resolveStudioDirectEditInverse('offset-face', ctx, { d: -1 });
+    assert.ok(paramMinus && paramMinus.activeMode === 'parametric');
+    const evParamMinus = evaluateDoc(paramMinus!.doc, 1);
+    assert.equal(evParamMinus.ok, true, '#550: parametric -1mm on hole inner wall must evaluate');
+    const holeNodeAfter = paramMinus!.doc.nodes.find(n => n.kind === 'hole');
+    assert.equal(holeNodeAfter?.kind === 'hole' ? holeNodeAfter.radius : null, 5, '#550: -1mm (material taken off) must enlarge Ø8 hole to R=5 (Ø10), not shrink to Ø6');
+
+    const directPlus2 = resolveStudioDirectEditInverse('offset-face', ctx, { d: 2, [DIRECT_INVERSE_MODE_KEY]: 'direct-offset' });
+    assert.ok(directPlus2 && directPlus2.activeMode === 'direct-offset', '#550: direct-offset mode must be available on Hole inner cylinder');
+    const evDirectPlus2 = evaluateDoc(directPlus2!.doc, 2);
+    assert.equal(evDirectPlus2.ok, true, '#550: direct-offset +2mm on Hole inner cylinder must succeed without BAD_VALUE signature refusal');
+
+    const directMinus1 = resolveStudioDirectEditInverse('offset-face', ctx, { d: -1, [DIRECT_INVERSE_MODE_KEY]: 'direct-offset' });
+    assert.ok(directMinus1 && directMinus1.activeMode === 'direct-offset');
+    const evDirectMinus1 = evaluateDoc(directMinus1!.doc, 3);
+    assert.equal(evDirectMinus1.ok, true, '#550: direct-offset -1mm on Hole inner cylinder must succeed');
+    if (evParamMinus.ok && evDirectMinus1.ok) {
+      assert.ok(Math.abs((evParamMinus.bodies[0]?.volume ?? 0) - (evDirectMinus1.bodies[0]?.volume ?? 0)) < 1, '#550: parametric (+0) and direct (+1) -1mm on Hole must match volume');
+    }
+  }
+
+  // #549 [P1]: Command Palette arms pick-requiring commands (e.g. Knurl) instead of ignoring Enter/click; worker recovery restarts blocked slow worker on Undo
+  const paletteSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/Palette.tsx'), 'utf8');
+  assert.match(paletteSrc, /runPaletteSelection\(blocked,\s*true,/, '#549: Palette must allow non-blocked commands to run & arm inputPick');
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  assert.match(overlaysSrc, /setPalette\(false\);\s*start\(cmd\);/, '#549: Palette selection must close palette before start(cmd)');
+  const recSrc = readFileSync(resolve(import.meta.dirname, '../src/state/useStudioWorkerRecovery.ts'), 'utf8');
+  assert.match(recSrc, /if \(wasBlockedSlow && busy\)/, '#549: invalidateDocumentWork must restart stalled worker during Undo');
+
+  // #551 [P1]: FeatureHistoryMenu Edit routes through unified openFeatureEditor; NodeEditor stops Backspace/Delete propagation inside number inputs
+  assert.match(overlaysSrc, /c\.openFeatureEditor\(index\)/, '#551: FeatureHistoryMenu Edit must invoke unified openFeatureEditor');
+  const nodeEdSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/NodeEditor.tsx'), 'utf8');
+  assert.match(nodeEdSrc, /e\.key === 'Backspace' \|\| e\.key === 'Delete'[\s\S]*e\.stopPropagation\(\)/, '#551: NodeEditor numeric inputs must stop Backspace/Delete propagation');
+
+  // #552 [P2]: Mirror Undo label reads "대칭 복사" (not "선형 패턴"), multi-node preview omits "no matching history step", and validation errors hide raw GENERIC_REFUSAL/PARAMETER codes
+  const cylCmd = commands.find(c => c.id === 'cylinder')!;
+  const cCtx = { doc: emptyDoc(), bodies: [], curves: [], selection: { bodies: [], faces: [], edges: [] } } as never;
+  const cDoc = cylCmd.build!(cCtx, cylCmd.defaults!(cCtx));
+  const cEv = evaluateDoc(cDoc, 0);
+  assert.equal(cEv.ok, true);
+  if (cEv.ok) {
+    const mirCmd = commands.find(c => c.id === 'mirror')!;
+    const mCtx = { doc: cDoc, bodies: cEv.bodies, curves: [], selection: { bodies: [0], faces: [], edges: [] } } as never;
+    const mDoc = mirCmd.build!(mCtx, mirCmd.defaults!(mCtx));
+    assert.equal(describeHistoryAction(cDoc, mDoc, 'ko'), '대칭 복사', '#552: Mirror Undo action must read 대칭 복사, not 선형 패턴');
+    assert.equal(describeHistoryAction(cDoc, mDoc, 'en'), 'Mirror');
+  }
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const bDoc = boxCmd.build!(cCtx, boxCmd.defaults!(cCtx));
+  assert.equal(failedFeatureText(bDoc.nodes[1]?.id, bDoc.nodes, []), undefined, '#552: uncommitted multi-node Box preview must not emit no matching history step');
+
+  const html = renderToStaticMarkup(
+    createElement(
+      StudioLocaleProvider,
+      null,
+      createElement(FeatureFailureNotice, {
+        error: { title: 'Enter a valid Width X', hint: 'Greater than 0 mm.', detail: '', code: 'GENERIC_REFUSAL', failedFeature: 'Feature · no matching history step' },
+      }),
+    ),
+  );
+  assert.ok(!html.includes('>GENERIC_REFUSAL<'), '#552: raw GENERIC_REFUSAL code must not render visibly in UI');
+  assert.ok(html.includes('Check Input'), '#552: GENERIC_REFUSAL badge must render humanized label');
+  assert.ok(!html.includes('no matching history step'), '#552: raw no matching history step must not render');
+  assert.equal(studioT('ko', 'diagnostic.genericRefusal.badge'), '입력 확인');
+  assert.equal(studioT('ko', 'diagnostic.parameter.badge'), '범위 초과');
+  assert.equal(studioT('ko', 'diagnostic.validation.gtZeroMm'), '0 mm보다 큰 값을 입력하세요.');
+  assert.equal(studioT('ko', 'diagnostic.validation.lengthLimit', { limit: '10000' }), '길이는 ±10000 mm 이내로 입력해야 합니다.');
 });

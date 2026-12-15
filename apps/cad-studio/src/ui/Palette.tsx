@@ -54,8 +54,8 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
             const displayLabel = filletType(c.id) ? t('cmd.fillet') : localizedCommandTooltipLabel(c, t);
             return (
             <CommandItem key={c.id} value={c.id} className={'pl-item' + (a.ok && !blocked ? '' : ' off')} aria-describedby={blocked ? reasonId : undefined}
-              onMouseDown={event => { if (blocked || !a.ok) event.preventDefault(); }}
-              onSelect={() => runPaletteSelection(blocked, a.ok, () => {
+              onMouseDown={event => { if (blocked) event.preventDefault(); }}
+              onSelect={() => runPaletteSelection(blocked, true, () => {
                 if (packId) onActivateDomainPack?.(packId);
                 onRun(c);
               }, () => input.current?.focus())}>

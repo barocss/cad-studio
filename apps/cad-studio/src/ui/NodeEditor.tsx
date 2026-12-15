@@ -737,6 +737,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
               />
             : <input ref={element => element?.setCustomValidity(interiorProblem ?? ((rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? featureNumberRange(rule) + '.' : ''))} type="number" step={f.integerRange ? 1 : "any"} min={f.integerRange?.min ?? numberBounds.min} max={f.integerRange?.max ?? numberBounds.max} aria-label={f.label} aria-describedby={extrudeFailure ? historyErrorId : description} aria-invalid={!!extrudeFailure || !!opposedLength || typed[f.key]?.trim() === '' || invalidCounts.includes(f) || invalidDimension || !!interiorProblem || failedGuideX || countersinkFieldInvalid || (f.key === 'olen2' && !!lengthProblem) || undefined} data-loft-guide-gap={failedGuideX || undefined} value={typed[f.key] ?? f.get(draft)} disabled={ordinaryLocked || !!boundParamName} onChange={e => changeNumber(f, e.target.value)}
                 onKeyDown={e => {
+                  if (e.key === 'Backspace' || e.key === 'Delete') {
+                    e.stopPropagation();
+                    return;
+                  }
                   if (e.metaKey || e.ctrlKey || e.altKey) return;
                   const curVal = String(typed[f.key] ?? f.get(draft));
                   if (isFeatureExpressionTriggerKey(e.key, curVal, e.currentTarget.selectionStart, e.currentTarget.selectionEnd)) {

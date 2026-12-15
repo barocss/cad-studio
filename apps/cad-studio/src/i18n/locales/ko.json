@@ -2399,7 +2399,7 @@
   "history.feature.shell": "쉘",
   "history.feature.hole": "구멍",
   "history.feature.pipe": "파이프",
-  "history.feature.mirror": "대칭",
+  "history.feature.mirror": "대칭 복사",
   "history.feature.duplicate": "복제",
   "history.feature.linearPattern": "선형 패턴",
   "history.feature.circularPattern": "원형 패턴",
@@ -3835,5 +3835,14 @@
   "templates.nameAria": "템플릿 이름",
   "templates.namePlaceholder": "저장할 템플릿 이름…",
   "templates.saveAria": "템플릿으로 저장",
-  "templates.saveBtn": "템플릿 저장"
+  "templates.saveBtn": "템플릿 저장",
+  "diagnostic.genericRefusal.badge": "입력 확인",
+  "diagnostic.parameter.badge": "범위 초과",
+  "diagnostic.validation.enterValue": "값을 입력하세요",
+  "diagnostic.validation.outOfRange": "입력 범위를 초과했습니다",
+  "diagnostic.validation.enterValid": "올바른 {field} 값을 입력하세요",
+  "diagnostic.validation.gtZeroMm": "0 mm보다 큰 값을 입력하세요.",
+  "diagnostic.validation.nonZeroMm": "0 mm 이외의 숫자를 입력하세요.",
+  "diagnostic.validation.fieldEmpty": "{field} 값이 비어 있습니다.",
+  "diagnostic.validation.lengthLimit": "길이는 ±{limit} mm 이내로 입력해야 합니다."
 }

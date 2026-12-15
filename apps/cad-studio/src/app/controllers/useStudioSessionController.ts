@@ -3773,6 +3773,32 @@ export function useStudioSessionController() {
     else if (layout.dockCollapsed) layout.setDockCollapsed(false);
   }, [cageActive, dockDocked, layout.setDockSheet, layout.dockCollapsed, layout.setDockCollapsed]);
 
+  const openFeatureEditor = useCallback((index: number) => {
+    // Unified feature-edit preparation shared by Left Tree click, right-click Context Menu "Edit",
+    // and Dependency Inspector (#511, #551): clears conflicting overlays/panels, ensures Design workspace,
+    // selects the owning body if none is selected, and opens HistoryFeatureEditor in the right dock.
+    projectionRequest.current++;
+    cancelNativeReview();
+    setInstanceSel([]);
+    setDirectSel([]);
+    assembly.cancel();
+    setBomOpen(false);
+    setLibraryOpen(false);
+    setParamsOpen(false);
+    setRebuildOpen(false);
+    setVariantsOpen(false);
+    setActive(null);
+    if (workspace !== 'Design') {
+      setWorkspace('Design');
+      setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
+    }
+    const ownerBodyIdx = bodiesRef.current.findIndex(b => refOf(b).node === index);
+    if (ownerBodyIdx >= 0) {
+      setSelection(sel => (sel.bodies.length > 0 ? sel : { faces: [], edges: [], bodies: [ownerBodyIdx] }));
+    }
+    setEditNode(index);
+  }, [assembly, bodiesRef, cancelNativeReview, manufactureTab, setActive, setBomOpen, setDirectSel, setEditNode, setInstanceSel, setLibraryOpen, setParamsOpen, setPreviewMode, setRebuildOpen, setSelection, setVariantsOpen, setWorkspace, workspace]);
+
   const bodyRevealOpenIntent = openIntent.current;
   const browserActions = useBrowserActions({
     model: { doc, evaluated, bodies, generation: docGeneration, workerSession, openIntent: bodyRevealOpenIntent },
@@ -3784,25 +3810,7 @@ export function useStudioSessionController() {
       readFeatureDraft: readFeatureTransitionDraft,
       cutIntent: cutSourceIntent,
       select: setSelection,
-      openEditor: index => {
-        // Mirror timeline feature-edit preparation so clicking any child feature row (e.g. Draft)
-        // in the Left Model Tree cleanly enters feature editing without getting occluded by panels
-        // or non-Design workspace surfaces (#511).
-        projectionRequest.current++;
-        cancelNativeReview();
-        setInstanceSel([]);
-        setDirectSel([]);
-        assembly.cancel();
-        setBomOpen(false);
-        setLibraryOpen(false);
-        setParamsOpen(false);
-        setActive(null);
-        if (workspace !== 'Design') {
-          setWorkspace('Design');
-          setPreviewMode(current => resolvePreviewModeForWorkspace(current, 'Design', manufactureTab));
-        }
-        setEditNode(index);
-      },
+      openEditor: openFeatureEditor,
     },
     conditions: {
       currentModel: fresh && !busy && !workerFailure && shownDoc === doc && marker === null,
@@ -5121,7 +5129,7 @@ export function useStudioSessionController() {
     filletPickedEdgeHighlight, replacementEndpointLocations, historyEndpointLocations, publishFilletStations,
     toolDragStart, toolDragEnd, onSpot, placeOnFace,
     sketchSession, referenceCanvases, constraintInspection, usesNativeCrossings, crossingBodies, placedSketchSnaps, sketchGhost,
-    editNode, setEditNode, nodeEditorDraft, reportNodeEditorDraft, openFromHistory, closeHistoryEditor,
+    editNode, setEditNode, openFeatureEditor, nodeEditorDraft, reportNodeEditorDraft, openFromHistory, closeHistoryEditor,
     openHistoryFeature, readFeatureTransitionDraft, historyControls, historyLayout,
     deleteNode, deleteBodies, separate, reorder, toggleSuppress, removeHistory, cascade, setCascade, deleteCascade, deleteSelection,
     workspaceModeExit, requestWorkspace, requestSketchWorkspace,

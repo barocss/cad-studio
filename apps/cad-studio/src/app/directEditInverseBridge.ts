@@ -116,13 +116,22 @@ export function resolveStudioDirectEditInverse(
   const probeDelta = isZero ? 1 : target.delta;
   const body = ctx.bodies[target.bodyIdx];
   const bodyRef = body ? refOf(body) : undefined;
+  const pick = ctx.selection.faces[0];
+  const targetFace = pick ? ctx.bodies[pick.body]?.mesh.faces[pick.face] : undefined;
+  // For internal cylindrical bores (e.g. Hole side walls), offset-face +d adds material (shrinking
+  // bore radius r - d) while -d removes material (enlarging bore radius r + |d|). Negate the
+  // parametric delta passed to resolveDirectEditInverse so Hole.radius matches offset-face sign (#550).
+  const isInternalBoreOffset = cmdId === 'offset-face'
+    && targetFace?.exact?.kind === 'cylinder'
+    && (targetFace.exact.out ?? 1) < 0;
+  const inverseDelta = isInternalBoreOffset ? -probeDelta : probeDelta;
 
   let resolution: InverseEditResolution;
   try {
     resolution = resolveDirectEditInverse(
       ctx.doc,
       { face: target.faceName, body: bodyRef },
-      { delta: probeDelta },
+      { delta: inverseDelta },
       { bodies: ctx.bodies, includeDirectAlternative: true },
     );
   } catch {
@@ -131,7 +140,9 @@ export function resolveStudioDirectEditInverse(
 
   const parametricCandidate = resolution.candidates.find(c => c.kind === 'parametric') ?? null;
   let directCandidate = resolution.candidates.find(c => c.kind === 'direct-offset') ?? null;
-  if (parametricCandidate && !directCandidate && cmdId === 'offset-face') {
+  // Always build offset-face direct candidates via offsetCmd.build() so face signatures are
+  // captured (preventing BAD_VALUE "stored individual signature" refusals on curved/hole faces, #550).
+  if (cmdId === 'offset-face') {
     const offsetCmd = commands.find(c => c.id === 'offset-face');
     if (offsetCmd?.build) {
       try {
@@ -157,6 +168,7 @@ export function resolveStudioDirectEditInverse(
         }
       } catch {
         // Keep parametric-only when direct offset is unavailable (e.g. Fillet blend, Revolve cap, Sweep wall).
+        if (parametricCandidate) directCandidate = null;
       }
     }
   }

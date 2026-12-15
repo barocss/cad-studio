@@ -62,6 +62,7 @@ export function useStudioWorkerRecovery({ busy, setBusy, work, parameters, worke
     clearProgress?.();
   }, [abortRef, clearProgress]);
   const invalidateDocumentWork = useCallback(() => {
+    const wasBlockedSlow = slow;
     abortInFlightEvaluation();
     ownership.current = invalidateWork(ownership.current);
     undoFor.current = null;
@@ -72,7 +73,14 @@ export function useStudioWorkerRecovery({ busy, setBusy, work, parameters, worke
     evidence.clearHandoff();
     evidence.discardUninstalled();
     setBusy(false);
-  }, [abortInFlightEvaluation, ownership, undoFor, completion, request, edit, setEdit, evidence, setBusy]);
+    // If a slow synchronous kernel op (e.g. heavy Knurl boolean) is blocking the single worker thread,
+    // terminate and respawn immediately so Ctrl+Z / Undo never stalls behind it (#549).
+    if (wasBlockedSlow && busy) {
+      invalidateWorkerResults();
+      const ready = worker.engine.restart();
+      if (ready) worker.setFailure(null);
+    }
+  }, [slow, busy, abortInFlightEvaluation, ownership, undoFor, completion, request, edit, setEdit, evidence, setBusy, worker]);
 
   // Pending work and cached geometry belong to the original worker session.
   const invalidateWorkerResults = () => {
