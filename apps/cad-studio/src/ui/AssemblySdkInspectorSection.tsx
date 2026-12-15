@@ -39,7 +39,7 @@ export function AssemblySdkInspectorSection({
   onSelectInstance,
 }: AssemblySdkInspectorSectionProps) {
   const t = useStudioT();
-  const [bomMode, setBomMode] = useState<AssemblyBomMode>('per-parent');
+  const [bomMode, setBomMode] = useState<AssemblyBomMode>('flat');
   const [explodePct, setExplodePct] = useState<number>(0);
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
 

@@ -11,6 +11,7 @@ import {
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
 import { Icon } from '../ui/atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 export interface ErrorDiagnosticActions {
@@ -172,6 +173,7 @@ export function ErrorDiagnosticCallout({
   onFocusEntity,
   onDismiss,
 }: ErrorDiagnosticCalloutProps) {
+  const t = useStudioT();
   const { diagnostic, failure, safeRepair, entities, summary } = resolved;
   const metricLabels = diagnosticMetricLabels(diagnostic, 'Requested');
   const unit = diagnostic.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
@@ -249,10 +251,10 @@ export function ErrorDiagnosticCallout({
               key={entity.id}
               type="button"
               className="error-diag-entity-chip mono"
-              title={`Focus offending ${entity.kind} ${entity.id}`}
+              title={`Focus offending ${entity.kind} ${entity.label ?? entity.id}`}
               onClick={() => onFocusEntity?.(entity, resolved)}
             >
-              {entity.id}
+              {entity.label ?? entity.id}
             </button>
           ))}
         </div>
@@ -277,7 +279,7 @@ export function ErrorDiagnosticCallout({
             onClick={() => onAskAi(resolved)}
           >
             <Icon name="chat" small />
-            Ask AI to fix
+            {t('hud.askAiToFix')}
           </button>
         )}
       </div>
@@ -285,7 +287,7 @@ export function ErrorDiagnosticCallout({
       {failure.detail && (
         <details className="error-diag-detail">
           <summary onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>
-            Kernel detail
+            {t('hud.kernelDetail')}
           </summary>
           <code>{failure.detail}</code>
         </details>

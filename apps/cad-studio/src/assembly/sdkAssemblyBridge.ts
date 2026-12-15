@@ -68,11 +68,19 @@ function extractBrepsFromDoc(doc: StudioDoc): readonly { readonly id: string; re
   }
 }
 
+function canonicalInstanceShapeKey(instDoc: StudioDoc): string {
+  const params = Object.keys(instDoc.parameters ?? {})
+    .sort()
+    .map(k => [k, instDoc.parameters[k]]);
+  return JSON.stringify({ nodes: instDoc.nodes, parameters: params });
+}
+
 function addInstanceToAssembly(
   target: Assembly,
   inst: StudioInstance,
   mappings: Map<string, SdkAssemblyPartMapping>,
   parentPrefix: string,
+  canonicalByShape: Map<string, { readonly name: string; readonly partNumber: string }>,
 ): number {
   const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
   const scopedPath = parentPrefix ? `${parentPrefix}/${safeId}` : safeId;
@@ -105,7 +113,7 @@ function addInstanceToAssembly(
       count++;
     }
     for (const nested of childInstances) {
-      count += addInstanceToAssembly(sub, nested, mappings, scopedPath);
+      count += addInstanceToAssembly(sub, nested, mappings, scopedPath, canonicalByShape);
     }
     if (count > 0) {
       target.addSubassembly(safeId, sub, {
@@ -119,9 +127,21 @@ function addInstanceToAssembly(
   }
 
   if (childBreps.length === 1) {
+    const explicitNumber = inst.doc.drawing?.titleBlock?.number;
+    const shapeKey = canonicalInstanceShapeKey(inst.doc);
+    let canonical = explicitNumber ? undefined : canonicalByShape.get(shapeKey);
+    const rawName = inst.name || safeId;
+    const partNumber = explicitNumber
+      ?? canonical?.partNumber
+      ?? rawName.toUpperCase().replace(/\s+/g, '-');
+    const displayName = canonical?.name ?? rawName;
+    if (!explicitNumber && !canonical) {
+      canonical = { name: displayName, partNumber };
+      canonicalByShape.set(shapeKey, canonical);
+    }
     target.addPart(safeId, childBreps[0].brep, {
-      name: inst.name || safeId,
-      partNumber: inst.doc.drawing?.titleBlock?.number || (inst.name || safeId).toUpperCase().replace(/\s+/g, '-'),
+      name: displayName,
+      partNumber,
       material: inst.doc.drawing?.titleBlock?.material || 'Aluminum 6061',
       density: DEFAULT_DENSITY_KG_M3,
       transform: { position: pos, rotationDeg: rotDeg },
@@ -147,10 +167,13 @@ export function buildAndSolveStudioSdkAssembly(
   let totalAdded = 0;
 
   const rootBreps = extractBrepsFromDoc(doc);
+  const canonicalByShape = new Map<string, { readonly name: string; readonly partNumber: string }>();
   for (let i = 0; i < rootBreps.length; i++) {
     const partId = `body_${i + 1}`;
     const body = bodies[i];
-    const displayName = (body?.key && doc.bodies?.[body.key]?.name) || `Body ${i + 1}`;
+    const displayName =
+      (body?.key && doc.bodies?.[body.key]?.name)
+      || (rootBreps.length === 1 ? assemblyName : `${assemblyName} #${i + 1}`);
     asm.addPart(partId, rootBreps[i].brep, {
       name: displayName,
       partNumber: doc.drawing?.titleBlock?.number
@@ -165,7 +188,7 @@ export function buildAndSolveStudioSdkAssembly(
   }
 
   for (const inst of doc.instances ?? []) {
-    totalAdded += addInstanceToAssembly(asm, inst, mappings, '');
+    totalAdded += addInstanceToAssembly(asm, inst, mappings, '', canonicalByShape);
   }
 
   if (totalAdded === 0) return null;

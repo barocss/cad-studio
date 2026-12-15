@@ -5,8 +5,11 @@ import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { commands } from '@barocss/cad-model/app';
-import { emptyDoc, featureLabel, withNode } from '@barocss/cad-model/doc';
+import { emptyDoc, featureLabel, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { resolveStudioCommand } from '../src/app/directFaceRevolve';
+import { formatBodyTopologyName } from '../src/ui/BodyBrowserRows';
+import { evaluateStudioSdkAssembly } from '../src/assembly/sdkAssemblyBridge';
 import { starterCommandForPrereq, studioCommandAvailability } from '../src/app/starterCatalogs';
 import { classifyCommandPrereq } from '../src/app/commandPrereq';
 import { failedFeatureText } from '../src/app/failedFeature';
@@ -892,9 +895,9 @@ test('P0/P1/P2 (#474, #472, #473): resilient inspector lazy boundaries, preview-
     '#474: StudioErrorBoundary must recognize named-export undefined chunk errors',
   );
 
-  // #472: editOpenPathSweepSection uses dedicated engine.preview lane + fresh commitRef.current (never dropped by latestEval)
+  // #472 / #516: editOpenPathSweepSection uses dedicated engine.part('read') lane + fresh commitRef.current (never dropped by latestEval, immediate mass/volume)
   const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
-  assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?engine\.preview\(res\.nextDoc, evalRev\)/, '#472: Sweep Apply must pre-validate via engine.preview');
+  assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?engine\.part\(res\.nextDoc, evalRev, 'read'\)/, '#472/#516: Sweep Apply must pre-validate via dedicated part:read lane');
   assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?commitRef\.current\(res\.nextDoc, true, false, true\)/, '#472: Sweep Apply must commit via fresh commitRef.current');
 
   // #472 geometry roundtrip: 3-pt open arc -> Pipe Ø8 -> update Ø12×2 hollow pipe -> exact hollow volume + updated body name
@@ -1293,4 +1296,134 @@ test('Solo Wave 9 (#504, #505, #506, #507, #508, #509): SubD cage point cleanup,
   assert.equal(studioT('ko', 'sectionBar.excludeSelected'), '선택한 인스턴스 제외');
   assert.equal(studioT('ko', 'simulate.kpi.safety'), '안전계수');
   assert.equal(studioT('ko', 'simulate.hide3dMap'), '3D 맵 숨기기');
+});
+
+test('Wave 10 + v0.5.29: To SubD watertight (#4185), Combine disjoint union/intersect (#523/#518), Vent open-sheet (#513), Dome diagnostic (#515), Tree keys/edit (#519/#511), Pipe mass (#516), BOM parity (#521), Tab/Toast sync (#510/#522)', () => {
+  // v0.5.29 cad#4185: Bracket-01 -> To SubD builds a closed manifold solid (0 open boundary edges) & hides source body
+  const bracket = starterDoc();
+  const bracketEval = evaluateDoc(bracket, 1, 8, false);
+  assert.equal(bracketEval.ok, true);
+  if (bracketEval.ok) {
+    const toSubd = commands.find(c => c.id === 'subd-from-body')!;
+    const subDoc = toSubd.build(
+      { doc: bracket, bodies: bracketEval.bodies, selection: { faces: [], edges: [], bodies: [0] }, view: 'iso' },
+      toSubd.defaults?.({ doc: bracket, bodies: bracketEval.bodies, selection: { faces: [], edges: [], bodies: [0] }, view: 'iso' }) ?? {},
+    );
+    const subEval = evaluateDoc(subDoc, 2, 8, false);
+    assert.equal(subEval.ok, true);
+    if (subEval.ok) {
+      const subdBody = subEval.bodies.find(b => b.topology?.kind === 'solid' && b.key !== bracketEval.bodies[0].key);
+      assert.ok(subdBody, 'v0.5.29 #4185: Bracket-01 To SubD must produce a solid SubD body');
+      assert.equal(subdBody.topology?.boundaryEdges, 0, 'v0.5.29 #4185: To SubD must have 0 open boundary edges');
+      assert.equal(subDoc.bodies?.[bracketEval.bodies[0].key]?.hidden, true, 'v0.5.29 #4185: source body must be hidden to prevent Z-fighting');
+    }
+  }
+
+  const planeXY = xyPlane();
+  // #523 & #518: Studio Combine HUD refuses disjoint Union & disjoint Intersect (preserving both source bodies)
+  const disjointDoc = withNode(
+    withNode(
+      withNode(
+        withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 32], plane: planeXY }),
+        { kind: 'extrude', sketch: 0, height: 8 },
+      ),
+      { kind: 'sketch', profile: 'circle', center: [88, 16], radius: 8, plane: planeXY },
+    ),
+    { kind: 'extrude', sketch: 2, height: 24 },
+  );
+  const disjointEval = evaluateDoc(disjointDoc, 3, 8, false);
+  assert.equal(disjointEval.ok, true);
+  if (disjointEval.ok) {
+    assert.equal(disjointEval.bodies.length, 2);
+    const unionCmd = resolveStudioCommand(commands.find(c => c.id === 'union')!);
+    const intersectCmd = resolveStudioCommand(commands.find(c => c.id === 'intersect')!);
+    const pairCtx = { doc: disjointDoc, bodies: disjointEval.bodies, selection: { faces: [], edges: [], bodies: [0, 1] }, view: 'iso' as const };
+    assert.throws(
+      () => unionCmd.build(pairCtx, { op: 'union', target: '0', tool: '1', offset: 0 }),
+      /touch or overlap|접촉하거나 겹치지/,
+      '#523: Combine Union must refuse disjoint bodies 16mm apart',
+    );
+    assert.throws(
+      () => intersectCmd.build(pairCtx, { op: 'intersect', target: '0', tool: '1', offset: 0 }),
+      /overlap|겹치지/,
+      '#518: Combine Intersect must refuse disjoint bodies rather than deleting both',
+    );
+  }
+
+  // #513: Vent/Grill refuses open-sheet faces upfront + formatBodyTopologyName replaces `solid N` with `surface N`
+  const openSheetDoc = withNode(
+    withNode(emptyDoc(), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 20], plane: planeXY }),
+    { kind: 'surface-extrude', sketch: 0, distance: 12 },
+  );
+  const sheetEval = evaluateDoc(openSheetDoc, 4, 8, false);
+  assert.equal(sheetEval.ok, true);
+  if (sheetEval.ok && sheetEval.bodies[0]) {
+    const ventCmd = resolveStudioCommand(commands.find(c => c.id === 'vent')!);
+    const sheetFaceCtx = { doc: openSheetDoc, bodies: sheetEval.bodies, selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }, view: 'iso' as const };
+    const avail = ventCmd.available(sheetFaceCtx);
+    assert.equal(avail.ok, false, '#513: Vent/Grill must reject open sheet faces before kernel error');
+    assert.equal(
+      formatBodyTopologyName('Extrude 8 · solid 2', sheetEval.bodies[0], '곡면'),
+      'Extrude 8 · 곡면 2',
+      '#513: open sheet body name must display surface/곡면 instead of solid',
+    );
+  }
+
+  // #515: Dome on holed face produces localized summary (no raw n1.top) + Viewport suppresses duplicate HUD callout
+  if (bracketEval.ok) {
+    const diag = resolveFeatureDiagnostic({
+      error: {
+        title: 'The kernel could not build this',
+        hint: 'Undo the last change',
+        detail: 'dome: picked face has 1 inner hole loop(s); dome on faces with holes is not supported',
+        code: 'CAPABILITY',
+      },
+      bodies: bracketEval.bodies,
+      doc: bracket,
+      selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] },
+      commandId: 'face-dome',
+      origin: 'hud',
+    });
+    assert.ok(
+      diag.summary.includes('inner holes') || diag.summary.includes('내부 구멍'),
+      `#515: Dome holed-face diagnostic summary should explain inner holes clearly, got: ${diag.summary}`,
+    );
+  }
+  const viewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  assert.match(viewportSrc, /if \(diag\.origin !== 'hud'\)/, '#515: Viewport must suppress duplicate floating callout when active HUD card already renders it');
+
+  // #519: Left Model Tree button focus dispatches single-key modeling shortcuts (G, P, I, U, D, Shift+F)
+  const fakeTreeBtn = {
+    tagName: 'BUTTON',
+    getAttribute: (a: string) => (a === 'data-focus-scope' ? 'model-tree' : null),
+    closest: (sel: string) => (sel === '[data-focus-scope]' ? { getAttribute: () => 'model-tree' } : null),
+  } as unknown as EventTarget;
+  for (const [key, code, shiftKey] of [['g', 'KeyG', false], ['p', 'KeyP', false], ['i', 'KeyI', false], ['F', 'KeyF', true]] as const) {
+    const decision = arbitrateStudioKeyEvent(
+      { key, code, shiftKey, ctrlKey: false, altKey: false, metaKey: false, target: fakeTreeBtn },
+      { mode: 'modeling', dialogBlocked: false, paletteOpen: false, activeCommand: false },
+    );
+    assert.equal(decision.action, 'dispatch-viewport', `#519: key ${key} on focused tree button must dispatch viewport shortcut`);
+  }
+
+  // #510 & #516 & #522 & #511 source contracts
+  const overlaysSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  assert.match(overlaysSrc, /workspace === 'Design' \|\| workspace === 'Render' \|\| workspace === 'Manufacture' \|\| workspace === 'Simulate'/, '#510: Render/Manufacture/Simulate must sync bottom tab to Part Studio');
+  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(ctrlSrc, /void engine\.part\(res\.nextDoc, evalRev, 'read'\)/, '#516: editOpenPathSweepSection must use engine.part(read) so mass/volume are computed immediately');
+  assert.match(ctrlSrc, /handleWorkspaceChanged[\s\S]{0,120}setToast\(null\)/, '#522: switching workspaces/document tabs must clear stale prerequisite toast');
+  assert.match(ctrlSrc, /openEditor: index => \{[\s\S]{0,900}setEditNode\(index\)/, '#511: clicking child feature in Left Tree must prepare workspace/panels before opening editor');
+
+  // #521: arm-2r identical placed instances roll up consistently in SDK assembly BOM
+  const arm2r = JSON.parse(readFileSync(resolve(import.meta.dirname, '../src/samples/robots/arm-2r.bcad'), 'utf8'));
+  const armEval = evaluateDoc(arm2r, 5, 8, false);
+  assert.equal(armEval.ok, true);
+  if (armEval.ok) {
+    const sdkReport = evaluateStudioSdkAssembly(arm2r, armEval.bodies, { assemblyName: '2R planar arm', bomMode: 'flat' });
+    assert.ok(sdkReport, '#521: arm-2r SDK assembly report must evaluate');
+    const linkRow = sdkReport.bom.rows.find(r => r.name === 'a');
+    assert.equal(linkRow?.quantity, 2, '#521: identical placed links a & b must roll up to Qty 2 matching BILL OF MATERIALS');
+    const baseRow = sdkReport.bom.rows.find(r => r.name === '2R planar arm');
+    assert.equal(baseRow?.quantity, 1, '#521: base part must use document name instead of raw Body 1 / b3');
+  }
 });

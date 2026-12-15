@@ -495,6 +495,23 @@ test('cpu renderer (#504, #506): clearing overlay points removes SubD dots & set
       if (data[i] > data[i + 2] + 40 && data[i] > 80) warmPixels++;
     }
     assert.ok(warmPixels > 50, `#506: expected FEA stress map warm pixels on CPU render, got ${warmPixels}`);
+
+    // #520: setInstanceTransforms transforms placed assembly instance bounds & rendering on CPU backend
+    renderer.setBodies([]);
+    renderer.setInstances([{ id: 'link-a', bodies: [b] }], []);
+    const bBefore = renderer.bounds();
+    assert.ok(bBefore, '#520: instance bounds must exist before transform');
+    const tx = new Float64Array([
+      1, 0, 0, 0,
+      0, 1, 0, 0,
+      0, 0, 1, 0,
+      50, 25, 0, 1,
+    ]);
+    renderer.setInstanceTransforms(new Map([['link-a', tx]]));
+    const bAfter = renderer.bounds();
+    assert.ok(bAfter, '#520: instance bounds must exist after transform');
+    assert.ok(Math.abs((bAfter.min[0] - bBefore.min[0]) - 50) < 1e-6, `#520: X translation must apply (+50), got ${bAfter.min[0] - bBefore.min[0]}`);
+    assert.ok(Math.abs((bAfter.min[1] - bBefore.min[1]) - 25) < 1e-6, `#520: Y translation must apply (+25), got ${bAfter.min[1] - bBefore.min[1]}`);
   } finally {
     (globalThis as Record<string, unknown>).document = origCreate;
   }

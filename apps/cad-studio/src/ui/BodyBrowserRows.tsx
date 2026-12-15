@@ -51,6 +51,16 @@ export function formatTreeBodyDisplayName(rawName: string): string {
   return rawName;
 }
 
+/**
+ * Formats an auto-generated multi-piece body name so open sheet/surface bodies (e.g. from Unstitch)
+ * display `surface N` / `곡면 N` instead of misleading `solid N` (#513).
+ */
+export function formatBodyTopologyName(rawName: string, body: BodyResult, surfaceLabel: string): string {
+  const isSheet = body.topology?.kind === 'sheet' || (body.topology?.openShells ?? 0) > 0;
+  if (!isSheet) return rawName;
+  return rawName.replace(/\s·\ssolid\s(\d+)$/, ` · ${surfaceLabel} $1`);
+}
+
 export function useBodyRowRenderers({ model, selection, rows, changes, registerBodyRow }: BodyBrowserRowsProps) {
   const t = useStudioT();
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
@@ -117,7 +127,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     };
     const steps = bodySteps(evaluated.nodes, refOf(b).node), open = expandedSet.has(b.key);
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
-    const name = bodyName(doc, b), last = lastFeature(doc, b);
+    const name = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface')), last = lastFeature(doc, b);
     const displayName = formatTreeBodyDisplayName(name);
     const showLast = Boolean(last && last !== name && last !== displayName && formatTreeBodyDisplayName(last) !== displayName);
     const fullLabel = last ? `${name} · ${last}` : name;
@@ -213,7 +223,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         data-param-reader={isReader ? 'true' : undefined}
         className={'ol ol-step' + (editNode === k ? ' sel' : '') + (isReader ? ' param-reader-highlight' : '')}
         onPointerDown={rememberFocus}
-        onClick={event => editFeature(k, i, event)}
+        onClick={event => { event.stopPropagation(); editFeature(k, i, event); }}
         onContextMenu={openStepMenu ? event => {
           event.preventDefault();
           event.stopPropagation();

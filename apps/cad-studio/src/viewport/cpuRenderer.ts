@@ -129,6 +129,8 @@ export class CpuRenderer implements ViewRenderer {
   private bodies: BodyResult[] = [];
   private instances: InstanceItem[] = [];
   private selectedInstances: readonly string[] = [];
+  private instanceTransforms: ReadonlyMap<string, Float64Array> | null = null;
+  private instancePreview: { id: string; matrix: Float64Array } | null = null;
   private view: ViewState | null = null;
   private overlayLineMap = new Map<string, OverlayLines>();
   private overlayPointMap = new Map<string, OverlayPoints>();
@@ -169,6 +171,12 @@ export class CpuRenderer implements ViewRenderer {
 
   setInstances(items: InstanceItem[], selected: readonly string[]): void {
     this.instances = items; this.selectedInstances = selected;
+  }
+  setInstanceTransforms(transforms: ReadonlyMap<string, Float64Array> | null): void {
+    this.instanceTransforms = transforms;
+  }
+  setInstancePreview(preview: { id: string; matrix: Float64Array } | null): void {
+    this.instancePreview = preview;
   }
   setOverlayLines(key: string, lines: OverlayLines | null): void {
     if (lines) this.overlayLineMap.set(key, lines); else this.overlayLineMap.delete(key);
@@ -223,17 +231,40 @@ export class CpuRenderer implements ViewRenderer {
 
   // ---- geometry helpers ----
 
-  /** A body-local point in the world: gizmo transform (column-major) then offset. */
-  private place(p: Vec3, index: number, view: ViewState): Vec3 {
+  /** Active column-major 4×4 transform for a body or placed assembly instance (#520). */
+  private matrixOf(d: DrawBody, view: ViewState): Float64Array | undefined {
+    if (d.index >= 0) return view.transforms?.get(d.index);
+    const id = d.instanceId;
+    if (!id) return undefined;
+    const pose = this.instanceTransforms?.get(id);
+    const drag = this.instancePreview?.id === id ? this.instancePreview.matrix : undefined;
+    if (drag && pose) {
+      const out = new Float64Array(16);
+      for (let col = 0; col < 4; col++) {
+        for (let row = 0; row < 4; row++) {
+          out[col * 4 + row] =
+            drag[row] * pose[col * 4]
+            + drag[4 + row] * pose[col * 4 + 1]
+            + drag[8 + row] * pose[col * 4 + 2]
+            + drag[12 + row] * pose[col * 4 + 3];
+        }
+      }
+      return out;
+    }
+    return drag ?? pose;
+  }
+
+  /** A body-local or placed-instance point in the world: transform (column-major) then offset. */
+  private place(p: Vec3, d: DrawBody, view: ViewState): Vec3 {
     let [x, y, z] = p;
-    const m = index >= 0 ? view.transforms?.get(index) : undefined;
+    const m = this.matrixOf(d, view);
     if (m) {
       const nx = m[0] * x + m[4] * y + m[8] * z + m[12];
       const ny = m[1] * x + m[5] * y + m[9] * z + m[13];
       const nz = m[2] * x + m[6] * y + m[10] * z + m[14];
       x = nx; y = ny; z = nz;
     }
-    const o = index >= 0 ? view.offsets.get(index) : undefined;
+    const o = d.index >= 0 ? view.offsets.get(d.index) : undefined;
     if (o) { x += o[0]; y += o[1]; z += o[2]; }
     return [x, y, z];
   }
@@ -270,8 +301,8 @@ export class CpuRenderer implements ViewRenderer {
     for (const d of this.drawBodies(view ?? { selectedBodies: [], offsets: new Map(), ghostBodies: new Set(), hoverFace: null, hoverEdge: null, selectedFaces: [], selectedEdges: [] })) {
       if (visibleOnly && view && !this.bodyVisible(d, view)) continue;
       const b = d.body.mesh.bounds;
-      const lo = view ? this.place(b.min, d.index, view) : b.min;
-      const hi = view ? this.place(b.max, d.index, view) : b.max;
+      const lo = view ? this.place(b.min, d, view) : b.min;
+      const hi = view ? this.place(b.max, d, view) : b.max;
       if (!min || !max) { min = [...lo] as Vec3; max = [...hi] as Vec3; continue; }
       for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], lo[k], hi[k]); max[k] = Math.max(max[k], lo[k], hi[k]); }
     }
@@ -339,7 +370,7 @@ export class CpuRenderer implements ViewRenderer {
           const vals = sm.values;
           for (let t = 0; t < sIdx.length; t += 3) {
             const i0 = sIdx[t], i1 = sIdx[t + 1], i2 = sIdx[t + 2];
-            const world = [i0, i1, i2].map(v => this.place([sPos[v * 3], sPos[v * 3 + 1], sPos[v * 3 + 2]], d.index, view));
+            const world = [i0, i1, i2].map(v => this.place([sPos[v * 3], sPos[v * 3 + 1], sPos[v * 3 + 2]], d, view));
             const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
             const triIdx = t / 3;
             const scalar = sm.per === 'triangle'
@@ -353,7 +384,7 @@ export class CpuRenderer implements ViewRenderer {
         } else {
           for (let t = 0; t < idx.length; t += 3) {
             const vs = [idx[t], idx[t + 1], idx[t + 2]];
-            const world = vs.map(v => this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d.index, view));
+            const world = vs.map(v => this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d, view));
             const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
             const face = Math.round(faceOf[vs[0]]);
             let color: RGB = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
@@ -371,7 +402,7 @@ export class CpuRenderer implements ViewRenderer {
         // Depth-occluding silhouette fill for hidden-line modes (wireframe draws edges only, zero triangle fill, #402).
         for (let t = 0; t < idx.length; t += 3) {
           const world = [idx[t], idx[t + 1], idx[t + 2]].map(v =>
-            this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d.index, view));
+            this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d, view));
           this.rasterTriangle(px, depth, w, h, world.map(project), this.theme.lineModeFill, 1);
         }
       }
@@ -500,8 +531,8 @@ export class CpuRenderer implements ViewRenderer {
         const isSelected = selected.has(key);
         const isHover = hover === key;
         if (hideUnselectedEdges && !isSelected && !isHover) continue;
-        const a = toCss(this.place([lines[s], lines[s + 1], lines[s + 2]], d.index, view));
-        const b = toCss(this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d.index, view));
+        const a = toCss(this.place([lines[s], lines[s + 1], lines[s + 2]], d, view));
+        const b = toCss(this.place([lines[s + 3], lines[s + 4], lines[s + 5]], d, view));
         if (isSelected) this.strokeSegment(ctx, a, b, this.theme.selection, 1, undefined, 2.5);
         else if (isHover) this.strokeSegment(ctx, a, b, this.theme.selectionHover, 1, undefined, 2);
         else this.strokeSegment(ctx, a, b, lineOnly ? this.theme.lineModeEdge : this.theme.edge, lineOnly ? 0.95 : isXRay ? 0.65 : 0.75, edgeDepthTest, 1, isHiddenDashed);
@@ -582,7 +613,7 @@ export class CpuRenderer implements ViewRenderer {
       if (!this.bodyVisible(d, view)) continue;
       if (d.index >= 0 && (view.ghostBodies.has(d.index) || isBodyIsolatedOut(view, d.index))) continue;
       const mesh = d.body.mesh;
-      const m = d.index >= 0 ? view.transforms?.get(d.index) : undefined;
+      const m = this.matrixOf(d, view);
       const o = d.index >= 0 ? view.offsets.get(d.index) : undefined;
       const offX = o ? o[0] : 0, offY = o ? o[1] : 0, offZ = o ? o[2] : 0;
 
@@ -742,7 +773,7 @@ export class CpuRenderer implements ViewRenderer {
       const lines = mesh.edgeLines, edgeOf = mesh.edgeOfSegment;
       const segCount = Math.floor(lines.length / 6);
       const edgeStride = edgeOf.length === segCount * 2 ? 2 : 1;
-      const m = d.index >= 0 ? view.transforms?.get(d.index) : undefined;
+      const m = this.matrixOf(d, view);
       const o = d.index >= 0 ? view.offsets.get(d.index) : undefined;
       const offX = o ? o[0] : 0, offY = o ? o[1] : 0, offZ = o ? o[2] : 0;
       const bodyPrefix = d.index >= 0 ? `${d.index}:` : `i:${d.instanceId ?? ''}:${d.instanceBody ?? 0}:`;

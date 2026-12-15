@@ -4,13 +4,13 @@
 // and falls back to deterministic extraction for the top kernel refusal families
 // (Shell, Fillet/Chamfer, Draft, Sew, Frame butt-joint) so Studio always highlights
 // offending 3D entities/locations with actionable 1-click recovery.
-import type { Selection, Values } from '@barocss/cad-model/app/commands';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { isShellNode } from '@barocss/cad-model/engine';
+import { bodyName, type Selection, type Values } from '@barocss/cad-model/app';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { isShellNode, type BodyResult, type Vec3 } from '@barocss/cad-model/engine';
 import type { FeatureFailure } from './failedFeature';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
+import { humanizeFaceName } from './humanizeEntityIds';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 /** Unit for numeric bounds carried by a structured `KernelDiagnostic` (compatible with #907). */
 export type KernelDiagnosticUnit = 'mm' | 'deg' | 'count' | 'ratio';
@@ -46,6 +46,7 @@ export interface SafeLimitRepair {
 
 export interface ResolvedDiagnosticEntity {
   readonly id: string;
+  readonly label?: string;
   readonly kind: 'face' | 'edge' | 'body' | 'point';
   readonly centroid?: readonly [number, number, number];
   readonly segments?: readonly (readonly [Vec3, Vec3])[];
@@ -282,6 +283,7 @@ function selectionEntityIds(selection: Selection | undefined, bodies: readonly B
 export function resolveDiagnosticEntities(
   entityIds: readonly string[],
   bodies: readonly BodyResult[],
+  doc?: StudioDoc,
 ): ResolvedDiagnosticEntity[] {
   const out: ResolvedDiagnosticEntity[] = [];
   const seen = new Set<string>();
@@ -332,8 +334,10 @@ export function resolveDiagnosticEntities(
           if (!touches) continue;
           segments.push([edge.a, edge.b] as const);
         }
+        const readableFace = doc ? humanizeFaceName(id, doc) : undefined;
         out.push({
           id,
+          ...(readableFace && readableFace !== id ? { label: readableFace } : {}),
           kind: 'face',
           centroid: [face.centroid[0], face.centroid[1], face.centroid[2]],
           ...(segments.length > 0 ? { segments } : {}),
@@ -347,8 +351,10 @@ export function resolveDiagnosticEntities(
       // 3. Body key match (e.g. "b1")
       if (body.key === id) {
         const { min, max } = mesh.bounds;
+        const readableBody = doc ? bodyName(doc, body) : undefined;
         out.push({
           id,
+          ...(readableBody && readableBody !== id ? { label: readableBody } : {}),
           kind: 'body',
           centroid: [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2],
           bodyIndex: bIdx,
@@ -459,11 +465,18 @@ function buildDiagnosticSummary(
   diagnostic: KernelDiagnostic,
   failure: FeatureFailure,
   safeRepair: SafeLimitRepair | null,
+  entities: readonly ResolvedDiagnosticEntity[] = [],
 ): string {
+  const locale = loadStudioLocale();
+  const detailText = `${failure.title} ${failure.detail} ${failure.hint}`;
+  if (/dome:.*inner hole loop/i.test(detailText) || /dome on faces with holes is not supported/i.test(detailText)) {
+    return studioT(locale, 'diagnostic.domeHoledFace');
+  }
   const familyLabel = family === 'generic'
     ? failure.title
     : family[0].toUpperCase() + family.slice(1);
-  const entityLabel = diagnostic.entityIds?.[0];
+  const firstEntity = entities[0];
+  const entityLabel = firstEntity?.label ?? diagnostic.entityIds?.[0];
   const unit = diagnostic.unit ?? (family === 'draft' ? 'deg' : 'mm');
 
   if (family === 'shell' && diagnostic.measured !== undefined && safeRepair) {
@@ -515,7 +528,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
       ? parsedIds
       : selIds;
 
-  const entities = resolveDiagnosticEntities(entityIds, bodies);
+  const entities = resolveDiagnosticEntities(entityIds, bodies, input.doc);
   const parsedBounds = parseNumericBoundsFromText(family, fullText, values, node);
   const measured = native?.measured ?? parsedBounds.measured;
   let limit = native?.limit ?? parsedBounds.limit;
@@ -606,7 +619,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     ?? segmentMid
     ?? fallbackBodyCenter;
 
-  const summary = buildDiagnosticSummary(family, diagnostic, error, safeRepair);
+  const summary = buildDiagnosticSummary(family, diagnostic, error, safeRepair, entities);
   const aiChips = entities
     .filter((e): e is ResolvedDiagnosticEntity & { kind: 'face' | 'edge' | 'body' } => e.kind !== 'point')
     .slice(0, 6)

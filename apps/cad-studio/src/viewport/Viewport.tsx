@@ -1822,17 +1822,22 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           resolved={diag}
           projectSegment={(a, b) => projectOverlaySegment(cam, a, b, w, h)}
           projectPoint={projectPt}
-          calloutAnchor={projectedAnchor ? pos.leaderTarget : null}
+          calloutAnchor={diag.origin !== 'hud' && projectedAnchor ? pos.leaderTarget : null}
         />,
       );
-      errorCallout = (
-        <ErrorDiagnosticCallout
-          key="error-diagnostic-callout"
-          resolved={diag}
-          position={{ left: pos.left, top: pos.top }}
-          {...props.errorDiagnosticActions}
-        />
-      );
+      // When the active feature HUD card already displays this exact diagnostic (`origin === 'hud'`),
+      // suppress the duplicate viewport callout so it never clips behind the right HUD card or covers
+      // inline dimension inputs (#515).
+      if (diag.origin !== 'hud') {
+        errorCallout = (
+          <ErrorDiagnosticCallout
+            key="error-diagnostic-callout"
+            resolved={diag}
+            position={{ left: pos.left, top: pos.top }}
+            {...props.errorDiagnosticActions}
+          />
+        );
+      }
     }
     const sk = props.sketch;
     const workArea = sk?.editDim ? modelFitArea(c) : undefined;
