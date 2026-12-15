@@ -2493,7 +2493,7 @@ try {
     await page.waitForFunction(() => window.__studioDoc.nodes.length === 2 && /Box/.test(document.querySelector('.outliner')?.textContent ?? ''), null, { timeout: 15000 }); await idle();
     assert.ok(await page.evaluate(() => window.__studioSelectFace('n1.top')));
     await page.waitForFunction(() => /SELECTION · FACE/i.test(document.querySelector('[aria-label="Selection"]')?.textContent ?? ''), null, { timeout: 5000 });
-    await press('Shift+F'); await hudReady(); await page.waitForTimeout(250); await press('Enter');
+    await press('Alt+F'); await hudReady(); await page.waitForTimeout(250); await press('Enter');
     await page.waitForFunction(() => window.__studioDoc.nodes.at(-1)?.kind === 'fillet', null, { timeout: 20000 }); await idle();
     // Pick the box's side (the box feature), drag its width arrow.
     assert.ok(await page.evaluate(() => window.__studioSelectFace('n1.side0')));

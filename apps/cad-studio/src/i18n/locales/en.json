@@ -3191,5 +3191,7 @@
   "save.toastHint": "{size} · {solids} · BaroCSS CAD (.bcad)",
   "save.projectToastTitle": "Saved {fileName}",
   "save.projectToastHint": "Saved to local project workspace.",
-  "sketch.emptyProfileTip": "Draw a closed sketch profile (e.g. Rectangle R or Circle C) first."
+  "sketch.emptyProfileTip": "Draw a closed sketch profile (e.g. Rectangle R or Circle C) first.",
+  "history.chip.hintSketch": "Click to pick/edit · Double-click to roll back here",
+  "history.chip.hintFeature": "Click to edit · Double-click to roll back here · Right-click for options"
 }

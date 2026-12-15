@@ -56,6 +56,10 @@ export interface ViewportStatusBarProps {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly shownBodies: readonly BodyResult[];
+  /** True while transient previewBodies are rendered; keeps status bar topology synced with committed bodies (#444). */
+  readonly previewing?: boolean;
+  /** Number of free/unconsumed sketches in the active document for sketch-only status bar accuracy (#444). */
+  readonly freeSketchCount?: number;
   readonly selection: Selection;
   readonly lastMs: number;
   readonly hasInstances: boolean;
@@ -85,6 +89,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   doc,
   bodies,
   shownBodies,
+  previewing = false,
+  freeSketchCount,
   selection,
   lastMs,
   hasInstances,
@@ -135,19 +141,25 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     return () => window.clearInterval(id);
   }, [largeAssemblyActive, getGpuDrivenStats]);
 
+  const authoritativeBodies = previewing ? bodies : shownBodies;
   const statusText = meshOccurrences ? `${ortho ? 'Orthographic' : 'Perspective'} · ${meshOccurrences.toLocaleString('en-US')} mesh occurrences` : resolveStatusBarReadout({
     ortho,
     busy,
     slow,
     modelUnavailable,
     rootBodiesCount: bodies.length,
-    shownBodies,
+    shownBodies: authoritativeBodies,
     lastMs,
     hasInstances,
     viewportInstances,
     instanceEntries,
     placedBusy,
   });
+
+  const sketchCount = freeSketchCount ?? doc.nodes.filter(n => n.kind === 'sketch' || n.kind === 'driven-sketch').length;
+  const zeroBodiesLabel = authoritativeBodies.length === 0 && !hasInstances && sketchCount > 0
+    ? `${t('statusBar.zeroBodies')} · ${sketchCount === 1 ? t('selCtx.sketchOne') : t('selCtx.sketchMany', { count: sketchCount })}`
+    : t('statusBar.zeroBodies');
 
   const localizedStatusText = statusText
     .replace(/^Perspective\b/, t('statusBar.perspShort'))
@@ -158,7 +170,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     .replace(/\b(\d+)\s+open surface\b/g, (_m, n) => t('statusBar.openSurfaceCount', { count: n }))
     .replace(/\b(\d+)\s+surfaces\b/g, (_m, n) => t('statusBar.surfacesCount', { count: n }))
     .replace(/\b(\d+)\s+surface\b/g, (_m, n) => t('statusBar.surfaceCount', { count: n }))
-    .replace(/\b0 bodies\b/g, t('statusBar.zeroBodies'));
+    .replace(/\b0 bodies\b/g, zeroBodiesLabel);
 
   const nav = navigationControls?.navigation;
   const navPrefs = nav?.preferences;

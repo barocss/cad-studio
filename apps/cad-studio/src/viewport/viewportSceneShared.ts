@@ -827,3 +827,56 @@ export function hexToRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 }
+
+/**
+ * Compute world-space bounds for finished 2D sketch profiles and construction planes (#446),
+ * ensuring Fit-to-View frames sketch-only and datum-plane-only documents cleanly.
+ */
+export function boundsOfProfilesAndPlanes(
+  profiles: readonly { readonly rings: readonly (readonly Vec3[])[] }[] | undefined,
+  planes: readonly { readonly origin: Vec3; readonly xAxis: Vec3; readonly yAxis: Vec3; readonly halfSize: number }[] | undefined,
+): { min: Vec3; max: Vec3 } | null {
+  const min: Vec3 = [Infinity, Infinity, Infinity];
+  const max: Vec3 = [-Infinity, -Infinity, -Infinity];
+  let any = false;
+  const include = (p: Vec3) => {
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) return;
+    any = true;
+    if (p[0] < min[0]) min[0] = p[0];
+    if (p[1] < min[1]) min[1] = p[1];
+    if (p[2] < min[2]) min[2] = p[2];
+    if (p[0] > max[0]) max[0] = p[0];
+    if (p[1] > max[1]) max[1] = p[1];
+    if (p[2] > max[2]) max[2] = p[2];
+  };
+  if (profiles) {
+    for (const profile of profiles) {
+      for (const ring of profile.rings) {
+        for (const pt of ring) include(pt);
+      }
+    }
+  }
+  if (planes) {
+    for (const pl of planes) {
+      const h = Math.max(1, pl.halfSize);
+      for (const sx of [-1, 1] as const) {
+        for (const sy of [-1, 1] as const) {
+          include([
+            pl.origin[0] + pl.xAxis[0] * sx * h + pl.yAxis[0] * sy * h,
+            pl.origin[1] + pl.xAxis[1] * sx * h + pl.yAxis[1] * sy * h,
+            pl.origin[2] + pl.xAxis[2] * sx * h + pl.yAxis[2] * sy * h,
+          ]);
+        }
+      }
+    }
+  }
+  if (!any) return null;
+  // Pad flat planar bounds slightly so OrbitCamera.fit never divides by zero on 2D sketches.
+  for (let k = 0; k < 3; k++) {
+    if (max[k] - min[k] < 1e-3) {
+      min[k] -= 1;
+      max[k] += 1;
+    }
+  }
+  return { min, max };
+}

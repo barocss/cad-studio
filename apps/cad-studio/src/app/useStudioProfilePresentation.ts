@@ -23,9 +23,9 @@ export function useStudioProfilePresentation(
   const retainedProfiles = useMemo(() => new Set(evaluated.nodes.flatMap(node =>
     node.kind === 'region-extrude' ? [node.sketch] : [])), [evaluated.nodes]);
   const profiles = useMemo(() => sketch ? [] : freeSketches.map(index => {
-    const { rings, outerCount, canPickRegion } = freeSketchProfile(evaluated, index, parameters);
+    const { rings, outerCount, canPickRegion, ringClosed } = freeSketchProfile(evaluated, index, parameters);
     const pickedRegions = canPickRegion && profileRegions?.sketch === index ? profileRegions.indices : undefined;
-    return { id: index, rings, picked: !!sketches?.includes(index), outerCount, canPickRegion, pickedRegions, retained: retainedProfiles.has(index) };
+    return { id: index, rings, ringClosed, picked: !!sketches?.includes(index), outerCount, canPickRegion, pickedRegions, retained: retainedProfiles.has(index) };
   }), [freeSketches, evaluated, parameters, sketches, profileRegions, retainedProfiles, sketch]);
   return { freeSketches, innerSteps, profiles };
 }

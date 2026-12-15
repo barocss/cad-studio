@@ -4,7 +4,40 @@ import { currentPocketSketch, resolveAssociativeSketch, resolveFitMeshSectionSke
 import { profileRings } from '@barocss/cad-model/app/profiles';
 import { isRefusal } from '@barocss/cad-model/engine/refusal';
 
-type Profile = { rings: ReturnType<typeof profileRings>; outerCount: number; canPickRegion: boolean };
+type Profile = {
+  rings: ReturnType<typeof profileRings>;
+  outerCount: number;
+  canPickRegion: boolean;
+  /** Parallel to `rings`: true for closed profile loops, false for open paths (#445). */
+  ringClosed: readonly boolean[];
+};
+
+const OPEN_SKETCH_PROFILE_KINDS: ReadonlySet<string> = Object.freeze(
+  new Set(['arc', 'spline', 'bezier', 'equation']),
+);
+
+function isSketchEntryOpen(entry: { profile?: string; closed?: boolean } | undefined): boolean {
+  if (!entry) return false;
+  if (entry.profile === 'polygon' && entry.closed === false) return true;
+  if (typeof entry.profile === 'string' && OPEN_SKETCH_PROFILE_KINDS.has(entry.profile)) return true;
+  return false;
+}
+
+function buildRingClosedFlags(
+  node: SketchNode | Extract<StudioDoc['nodes'][number], { kind: 'driven-sketch' }> | undefined,
+  ringCount: number,
+): readonly boolean[] {
+  if (ringCount === 0) return [];
+  if (!node || node.kind !== 'sketch') return Array.from({ length: ringCount }, () => true);
+  const flags: boolean[] = [!isSketchEntryOpen(node)];
+  if (Array.isArray(node.regions)) {
+    for (const region of node.regions) {
+      flags.push(!isSketchEntryOpen(region as { profile?: string; closed?: boolean }));
+    }
+  }
+  while (flags.length < ringCount) flags.push(true);
+  return flags.slice(0, ringCount);
+}
 const resolved = new WeakMap<StudioDoc, Map<number, SketchNode | null>>();
 const profiles = new WeakMap<StudioDoc, WeakMap<StudioDoc['parameters'], Map<number, Profile>>>();
 
@@ -17,7 +50,7 @@ export function freeSketchProfile(doc: StudioDoc, index: number, parameters = do
   const cached = byIndex.get(index);
   if (cached) return cached;
   const stored = doc.nodes[index];
-  if (stored?.kind !== 'sketch' && stored?.kind !== 'driven-sketch' && stored?.kind !== 'fit-mesh-section') return { rings: [], outerCount: 1, canPickRegion: false };
+  if (stored?.kind !== 'sketch' && stored?.kind !== 'driven-sketch' && stored?.kind !== 'fit-mesh-section') return { rings: [], outerCount: 1, canPickRegion: false, ringClosed: [] };
   let node: SketchNode | Extract<StudioDoc['nodes'][number], { kind: 'driven-sketch' }> | undefined = stored.kind === 'fit-mesh-section' ? undefined : stored;
   const linked = stored.kind === 'fit-mesh-section' || (stored.kind === 'sketch' && (stored.association !== undefined || !!stored.pocketFloor));
   if (linked) {
@@ -36,7 +69,7 @@ export function freeSketchProfile(doc: StudioDoc, index: number, parameters = do
       } catch { sources.set(index, null); }
     }
     const source = sources.get(index);
-    if (!source) { const empty = { rings: [], outerCount: 1, canPickRegion: false }; byIndex.set(index, empty); return empty; }
+    if (!source) { const empty = { rings: [], outerCount: 1, canPickRegion: false, ringClosed: [] }; byIndex.set(index, empty); return empty; }
     node = source;
   }
   if (node?.kind === 'sketch' && node.planeRef !== undefined && !node.plane) {
@@ -67,7 +100,8 @@ export function freeSketchProfile(doc: StudioDoc, index: number, parameters = do
   }
   const sketch = node as SketchNode;
   const outerCount = (sketch.regions?.length ?? 0) + 1;
-  const result = { rings, outerCount, canPickRegion: outerCount > 1 && !!sketch.sideTags?.regions && !sketch.holes?.length };
+  const ringClosed = buildRingClosedFlags(node, rings.length);
+  const result = { rings, outerCount, canPickRegion: outerCount > 1 && !!sketch.sideTags?.regions && !sketch.holes?.length, ringClosed };
   byIndex.set(index, result);
   return result;
 }

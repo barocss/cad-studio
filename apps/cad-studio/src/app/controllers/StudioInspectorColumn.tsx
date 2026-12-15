@@ -901,6 +901,70 @@ export function StudioInspectorColumn({
                     />
                   </div>
                 )}
+                {editNode !== null && (
+                  <div className="px-2.5 pt-2" data-history-feature-editor={editNode}>
+                    <HistoryFeatureEditor
+                      model={{ doc, evaluated, commandDoc, editNode, fresh, busy, workerSession, effectiveParameters }}
+                      owner={{
+                        document: () => docNow.current,
+                        evaluated: () => evaluatedRef.current,
+                        marker: () => markerNow.current,
+                        variant: () => shownVariant.current,
+                        worker: () => workerSessionNow.current,
+                        hasDraft: () => !!nodeEditorDraft.current,
+                        bodies: () => bodiesRef.current,
+                        open: () => openIntent.current,
+                        scope: () => bearingEditScope.current,
+                        ownsEvaluatedSource,
+                      }}
+                      commands={{
+                        ctx,
+                        discardFeatureDraft,
+                        closeForCommand: () => setEditNode(null),
+                        setActive,
+                        editSketch: sketchSession.sketchActions.editSketch,
+                        replaceAxis: replaceRevolveAxis ? () => void startRevolveAxisReplacement() : undefined,
+                        editPivotFace: editPivotFace ? () => void editPivotFace() : undefined,
+                      }}
+                      inset={{
+                        roundedPending: !!parameterEdit?.roundedInset,
+                        detach: applyRoundedInsetEdit,
+                        problem: insetSource.problem,
+                        relink: insetSource.start ? { start: insetSource.start, cancel: insetRelink.cancel, reviewing: !!insetReview } : undefined,
+                      }}
+                      worker={{ engine, nextRevision: () => revision.current++ }}
+                      onNotice={setToast}
+                      changes={{
+                        canChangeDocument,
+                        commit,
+                        stageFeatureCandidate,
+                        onTnpReviewItems: c.tnpReview.setFromRematch,
+                        onOpenTnpReview: c.tnpReview.reopen,
+                        onNotice: n => { if (!inPlaceNow.current) setToast(n); },
+                      }}
+                      editor={{
+                        onFilletStations: publishFilletStations,
+                        filletEndpoints: replacementEndpointLocations ?? historyEndpointLocations,
+                        alignPreview: historyAlign,
+                        oppositeRadiusPreview,
+                        readAlignTargets: readAlignHistoryTargets,
+                        draftFaceReplacement: heldDraftFace.available ? heldDraftFace : undefined,
+                        shellFaceReplacement,
+                        edgeReplacement,
+                        onDraft: reportNodeEditorDraft,
+                        onAskAiRepair: resolved => featureDiagnostic.askAi(resolved),
+                        pending: parameterEdit?.kind === 'direct',
+                        onDelete: opener => deleteNode(editNode, opener),
+                        onClose: () => closeHistoryEditor(() => {
+                          heldDraftFace.cancel();
+                          shellFaceEditor.cancel();
+                          finishEdgeEditor.cancel();
+                          discardDirectCandidateRef.current();
+                        }),
+                      }}
+                    />
+                  </div>
+                )}
                 <SelectionInspector
                   model={{ doc, evaluated, bodies, fresh, busy, massReady }}
                   selection={selection}
@@ -1206,68 +1270,6 @@ export function StudioInspectorColumn({
             })()}
             {edgeInspection.panel}
             {edgeInspection.combControls}
-            {editNode !== null && (
-              <HistoryFeatureEditor
-                model={{ doc, evaluated, commandDoc, editNode, fresh, busy, workerSession, effectiveParameters }}
-                owner={{
-                  document: () => docNow.current,
-                  evaluated: () => evaluatedRef.current,
-                  marker: () => markerNow.current,
-                  variant: () => shownVariant.current,
-                  worker: () => workerSessionNow.current,
-                  hasDraft: () => !!nodeEditorDraft.current,
-                  bodies: () => bodiesRef.current,
-                  open: () => openIntent.current,
-                  scope: () => bearingEditScope.current,
-                  ownsEvaluatedSource,
-                }}
-                commands={{
-                  ctx,
-                  discardFeatureDraft,
-                  closeForCommand: () => setEditNode(null),
-                  setActive,
-                  editSketch: sketchSession.sketchActions.editSketch,
-                  replaceAxis: replaceRevolveAxis ? () => void startRevolveAxisReplacement() : undefined,
-                  editPivotFace: editPivotFace ? () => void editPivotFace() : undefined,
-                }}
-                inset={{
-                  roundedPending: !!parameterEdit?.roundedInset,
-                  detach: applyRoundedInsetEdit,
-                  problem: insetSource.problem,
-                  relink: insetSource.start ? { start: insetSource.start, cancel: insetRelink.cancel, reviewing: !!insetReview } : undefined,
-                }}
-                worker={{ engine, nextRevision: () => revision.current++ }}
-                onNotice={setToast}
-                changes={{
-                  canChangeDocument,
-                  commit,
-                  stageFeatureCandidate,
-                  onTnpReviewItems: c.tnpReview.setFromRematch,
-                  onOpenTnpReview: c.tnpReview.reopen,
-                  onNotice: n => { if (!inPlaceNow.current) setToast(n); },
-                }}
-                editor={{
-                  onFilletStations: publishFilletStations,
-                  filletEndpoints: replacementEndpointLocations ?? historyEndpointLocations,
-                  alignPreview: historyAlign,
-                  oppositeRadiusPreview,
-                  readAlignTargets: readAlignHistoryTargets,
-                  draftFaceReplacement: heldDraftFace.available ? heldDraftFace : undefined,
-                  shellFaceReplacement,
-                  edgeReplacement,
-                  onDraft: reportNodeEditorDraft,
-                  onAskAiRepair: resolved => featureDiagnostic.askAi(resolved),
-                  pending: parameterEdit?.kind === 'direct',
-                  onDelete: opener => deleteNode(editNode, opener),
-                  onClose: () => closeHistoryEditor(() => {
-                    heldDraftFace.cancel();
-                    shellFaceEditor.cancel();
-                    finishEdgeEditor.cancel();
-                    discardDirectCandidateRef.current();
-                  }),
-                }}
-              />
-            )}
                 </SelectionInspector>
               </>
             );

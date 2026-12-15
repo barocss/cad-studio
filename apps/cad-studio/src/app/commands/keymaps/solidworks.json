@@ -6,11 +6,11 @@
   "summary": "F Zoom to Fit, S Command Search, L Line, R Rectangle, C Circle, D Dimension, E Extrude",
   "extends": "barocss",
   "overrides": {
-    "view.fit": ["F"],
+    "view.fit": ["F", "Shift+F"],
     "general.openPalette": ["S", "Space", "Shift+Mod+K"],
     "feature.sketch": ["Shift+S"],
     "select.sharpEdges": ["Shift+Alt+S"],
-    "feature.fillet": ["Shift+F"],
+    "feature.fillet": ["Alt+F"],
     "feature.move": ["M"],
     "feature.mirror": ["Shift+M"],
     "inspect.measure": ["Alt+Shift+M"]

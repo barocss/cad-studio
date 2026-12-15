@@ -25,6 +25,8 @@ import type { MapKind, ScalarMap } from '../viewport/scalarMaps';
 import type { ValueStore } from '../state/valueStore';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioMessageKey } from '../i18n/studioI18n';
+import { getShortcutLabel } from '../app/commands/keymap';
+import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { Icon } from './atoms';
 import { InfoTip } from './InfoTip';
 import { ExplodeButton } from './ExplodeButton';
@@ -245,6 +247,9 @@ export interface ViewDisplayControlsProps {
 /** The existing corner view/display controls; all state and viewport ownership remain in App. */
 export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, cornerRight, display, view, section: sectionState, analysis: analysisState, picking, explodeStore }: ViewDisplayControlsProps) {
   const t = useStudioT();
+  const activeKeymap = useActiveKeymap();
+  const fitShortcutLabel = getShortcutLabel('view.fit', activeKeymap) ?? 'F';
+  const frameAllTitle = t('viewport.frameAllTip').replace(/\([^)]+\)\s*$/, `(${fitShortcutLabel})`);
   const { displayOpen, setDisplayOpen, displayMode, setDisplayMode, effectiveDisplayMode, displayScopeReason,
     displayModeReason, onlyAnalysisOverlayBlocked, onClearAnalysisOverlay, displayModeNotice, clearDisplayModeFailure, isolatedInstances, setIsolatedInstances, isolationReason, isolationSelection,
     isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden } = display;
@@ -778,7 +783,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
             onClick={() => viewport.current?.faceActiveSketch()}><Icon name="filter_center_focus" small /></Button>}
           {sketching && fitActiveSketch && <Button size="sm" variant="ghost" aria-label={t('viewport.lookAtAndFitSketch')} title={t('viewport.lookAtAndFitSketchTip')}
             onPointerDown={event => event.preventDefault()} onKeyDown={keepViewToggleKeys} onClick={() => sketchCameraAction(fitActiveSketch)}><Icon name="my_location" small /></Button>}
-          <Button size="sm" variant="ghost" onClick={() => viewport.current?.fit()} title={t('viewport.frameAllTip')}><Icon name="fit_screen" small /></Button>
+          <Button size="sm" variant="ghost" onClick={() => viewport.current?.fit()} title={frameAllTitle}><Icon name="fit_screen" small /></Button>
           <Button size="sm" variant={section ? 'default' : 'ghost'} className={section ? 'on' : ''} aria-label={t('viewport.sectionView')} data-tip={t('viewport.sectionView')} data-tip-desc={t('viewport.sectionViewDesc')}
             onClick={toggleSection}>
             <Icon name="cad-split" small /></Button>

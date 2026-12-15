@@ -6,7 +6,15 @@ export type MassFields = Pick<BodyResult, 'volume' | 'mass' | 'centroid' | 'iner
 export function sameMeshes(a: readonly BodyResult[], b: readonly BodyResult[]): boolean {
   if (a === b) return true;
   if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i].mesh !== b[i].mesh || a[i].key !== b[i].key) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].mesh !== b[i].mesh
+      || a[i].key !== b[i].key
+      || a[i].family !== b[i].family
+      || a[i].topology?.kind !== b[i].topology?.kind
+      || a[i].topology?.openShells !== b[i].topology?.openShells
+    ) return false;
+  }
   return true;
 }
 /** O18: bodies with the masses that came for their refs (placed by their massPlace); the same array when none did. */
