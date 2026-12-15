@@ -78,6 +78,14 @@ export function wrapCombineCommand(base: Command): Command {
         { key: 'op', label: studioT(locale, 'combine.field.op'), kind: 'choice', options: combineOpOptions() },
         { key: 'target', label: studioT(locale, 'combine.field.target'), kind: 'choice', options: choices },
         { key: 'tool', label: studioT(locale, 'combine.field.tool'), kind: 'choice', options: choices },
+        {
+          key: 'offset',
+          label: studioT(locale, 'combine.field.clearanceOffset'),
+          kind: 'mm',
+          min: 0,
+          step: 0.1,
+          when: v => v.op === 'difference',
+        },
       ];
     },
     defaults(ctx: Ctx): Values {
@@ -86,6 +94,7 @@ export function wrapCombineCommand(base: Command): Command {
         op: defaultOp,
         target: String(target),
         tool: String(tool),
+        offset: 0,
       };
     },
     steps(ctx: Ctx, values: Values) {
@@ -130,8 +139,10 @@ export function wrapCombineCommand(base: Command): Command {
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
       const a = refOf(ctx.bodies[targetIdx]);
       const b = refOf(ctx.bodies[toolIdx]);
+      const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);
+      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
       const node: ModelNode = op === 'difference'
-        ? { kind: 'difference', parent: a, tool: b }
+        ? { kind: 'difference', parent: a, tool: b, ...(offset > 0 ? { offset } : {}) }
         : { kind: op, left: a, right: b };
       return withNode(ctx.doc, node);
     },

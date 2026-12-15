@@ -4,6 +4,7 @@ import { InfoTip } from '../ui/InfoTip';
 import { cadContractAttrs } from '../ui/cadContract';
 import type { StepFaceAssociation } from '@barocss/cad-model/engine/editableStepEvidence';
 import type { ModelExportController } from './useModelExports';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -53,6 +54,7 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
 
 /** One preparation panel in the existing right dock; only Export downloads. */
 export function StepExportPanel({ controller }: { controller: ModelExportController }) {
+  const t = useStudioT();
   const { editablePreview, stepPreview: step, clearStepAsk, exportStepFile, downloadStep } = controller;
   if (editablePreview) return <EditableStepCopyPanel controller={controller} preview={editablePreview} />;
   if (!step) return null;
@@ -80,6 +82,25 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     {step.stage === 'preparing' && <p role="status">Preparing STEP…</p>}
     {step.stage === 'error' && <p role="alert">{step.error}</p>}
     {step.stage === 'ready' && <>
+      {step.verification && (
+        <div
+          role="status"
+          data-step-verified-roundtrip={step.verification.status}
+          className={
+            step.verification.ok
+              ? 'inline-flex items-center gap-1.5 rounded-md border border-primary/50 bg-primary/15 px-2 py-1 text-[12px] font-semibold text-[var(--studio-accent-text)]'
+              : 'inline-flex items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-1 text-[12px] font-medium text-foreground'
+          }
+        >
+          <span>
+            {step.verification.ok
+              ? t('stepExport.verifiedRoundTrip')
+              : step.verification.status === 'warning'
+                ? t('stepExport.verifiedWarning', { count: step.verification.issues.length })
+                : t('stepExport.verifiedFailed', { count: step.verification.issues.length })}
+          </span>
+        </div>
+      )}
       {summary && <div className="muted small" aria-label="STEP included bodies">{summary}</div>}
       {step.losses.length > 0 && <>
         <div className="ol-head">Export caveats ({step.losses.length})</div>

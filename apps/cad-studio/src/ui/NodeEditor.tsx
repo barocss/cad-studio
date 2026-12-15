@@ -16,6 +16,7 @@ import { historyFilletInteriorProblems, type FilletInteriorKey } from '../app/fi
 import { countersinkHistoryProblem } from '../app/countersinkHistoryInput';
 import { nodeFilletType } from '../app/filletFamily';
 import { FilletTypeFields } from './FilletTypeFields';
+import { TierAKernelControls } from './TierAKernelControls';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { dimNumber, featureLabel, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import { featureId } from '@barocss/cad-model/engine/ids';
@@ -389,7 +390,16 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         drillDiameter={typed.dia ?? (diameterField?.kind === 'number' ? diameterField.get(draft) : undefined)} />}
       {node?.kind === 'extrude' && node.cutDepth === 'through' && !fieldKeySet.has('cutDepthMode') && <div className="field"><span>Depth</span><span>Through all</span></div>}
       {node?.kind === 'fillet' && node.radii && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Endpoint locations are unavailable in this editing context.'}} />}
-      {filletType && <FilletTypeFields type={filletType} mode={draft[index]?.kind === 'fillet' && draft[index].radii ? 'varying' : 'constant'} section={node?.kind === 'fillet' ? node.section : undefined} hideSection={fieldKeySet.has('filletSection')} hideMode={fieldKeySet.has('filletRadiusMode')} fixed />}
+      {filletType && <FilletTypeFields type={filletType} mode={draft[index]?.kind === 'fillet' && draft[index].radii ? 'varying' : 'constant'} section={node?.kind === 'fillet' ? node.section : undefined} continuity={node?.kind === 'fillet' ? node.continuity : undefined} hideSection={fieldKeySet.has('filletSection')} hideMode={fieldKeySet.has('filletRadiusMode')} fixed />}
+      <TierAKernelControls
+        node={node}
+        parameters={effectiveParameters}
+        disabled={ordinaryLocked || !!node?.suppressed}
+        onPatch={patched => {
+          retireEvaluation();
+          setDraft(current => current.map((item, k) => (k === index ? patched : item)));
+        }}
+      />
       {onEditSketch && <Button variant="outline" size="sm" aria-label="Edit sketch" title="Reopen source sketch" onClick={() => { retireEvaluation(); onEditSketch(); }}><Icon name="draw" small /> Edit sketch</Button>}
       {insetBinding && insetTarget !== undefined && insetTargetNode && <div role="group" aria-label="Linked inset">
         <div className="field"><span>Inset source face</span><span className="break-all">{insetBinding.face}</span></div>
