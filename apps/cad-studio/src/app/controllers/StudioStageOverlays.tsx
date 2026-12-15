@@ -169,7 +169,7 @@ export function StudioStageOverlays({
     instanceSel, setInstanceSel, setDirectSel, setEditNode, setMeasure, setToast, clearOwnedNotice,
     commit, commitDrawing, commitRender,
     referencePreview, clearReferencePreview, receiveReferenceLabels,
-    dockDocked, layout, hud, render, renderGeometryReady, renderShots, time, setTime, playing, setPlaying, play, videoBusy,
+    hud, render, renderGeometryReady, renderShots, time, setTime, playing, setPlaying, play, videoBusy,
     exportRenderVideo, viewport, historyLayout, editNode, highlightedReaders, innerSteps, freeSketches, setRowHover,
     pickProfile, openFromHistory, setHistoryMenu, openHistoryFeature, workspaceModeExit,
     inPlace, askDiscard, setAskDiscard, startInPlace, finishInPlaceSession, cancelInPlaceSession,
@@ -218,6 +218,11 @@ export function StudioStageOverlays({
   const [sKeyBarOpen, setSKeyBarOpen] = useState(false);
   const [sKeyCursor, setSKeyCursor] = useState({ x: 360, y: 240 });
   const pointerPosRef = useRef({ x: 360, y: 240 });
+  const [lastSmartDirectSpecs, setLastSmartDirectSpecs] = useState<readonly SmartDirectHandleSpec[]>([]);
+  useEffect(() => {
+    if (smartDirectSpecs.length > 0) setLastSmartDirectSpecs(smartDirectSpecs);
+    else if (!active) setLastSmartDirectSpecs([]);
+  }, [smartDirectSpecs, active]);
   const docStorageKey = fileName || 'untitled';
   const [selectionSets, setSelectionSets] = useState<NamedSelectionSet[]>(() => loadSelectionSets(docStorageKey));
   const [displayStates, setDisplayStates] = useState<DisplayStatePreset[]>(() => loadDisplayStates(docStorageKey));
@@ -683,7 +688,7 @@ export function StudioStageOverlays({
         </Suspense>
       )}
 
-      {(!dockDocked || layout.dockCollapsed) && hud}
+      {hud}
 
       {rendering && !sketch && (
         <Suspense fallback={null}>
@@ -860,14 +865,15 @@ export function StudioStageOverlays({
         rendering,
         drawing,
         sketching: !!sketch,
-        hasActiveCommand: !!active,
+        hasActiveCommand: false,
         proposalsGhost: !!proposals.ghost,
         variantExplorerOpen,
         sectionActive: !!section,
       }) && (
+        <div className="ctx-chips-fade" data-hidden={active ? 'true' : 'false'} aria-hidden={active ? true : undefined}>
         <ContextualActionChips
           ctx={ctx}
-          current={fresh && !busy && !variants.showing && !instanceSel.length}
+          current={fresh && !busy && !variants.showing && !instanceSel.length && !active}
           skeletonSelection={c.skeletonSel}
           onStart={cmd => start(cmd)}
           onStartSketch={requestSketchWorkspace}
@@ -935,6 +941,7 @@ export function StudioStageOverlays({
             setSelection(emptySel);
           }}
         />
+        </div>
       )}
 
       <PeekHiddenBanner store={peekHitStore} active={peekHiddenActive} doc={doc} bodies={bodies} />
@@ -1098,15 +1105,21 @@ export function StudioStageOverlays({
           shortcutsDisabled={help || palette || spatialPinPrompt.open || !!active || !!sketch || rendering || drawing}
         />
       )}
-      {!rendering && !drawing && !active && !sketch && smartDirectSpecs.length > 0 && (
-        <SmartDirectBanner
-          specs={smartDirectSpecs}
-          smartEdgeMode={smartEdgeMode}
-          setSmartEdgeMode={setSmartEdgeMode}
-          smartFaceMode={smartFaceMode}
-          setSmartFaceMode={setSmartFaceMode}
-        />
-      )}
+      {(() => {
+        const bannerSpecs = smartDirectSpecs.length > 0
+          ? smartDirectSpecs
+          : (active ? lastSmartDirectSpecs : []);
+        return !rendering && !drawing && !sketch && bannerSpecs.length > 0 ? (
+          <SmartDirectBanner
+            specs={bannerSpecs}
+            smartEdgeMode={smartEdgeMode}
+            setSmartEdgeMode={setSmartEdgeMode}
+            smartFaceMode={smartFaceMode}
+            setSmartFaceMode={setSmartFaceMode}
+            inactive={!!active}
+          />
+        ) : null;
+      })()}
       {!rendering && !drawing && !active && !sketch && (spatialPinPrompt.open || spatialPinPrompt.pins.length > 0) && (
         <Suspense fallback={null}>
           <SpatialPinPrompt
@@ -1561,6 +1574,7 @@ export interface SmartDirectBannerProps {
   readonly setSmartEdgeMode: (mode: SmartEdgePrimaryMode) => void;
   readonly smartFaceMode: SmartFacePrimaryMode;
   readonly setSmartFaceMode: (mode: SmartFacePrimaryMode) => void;
+  readonly inactive?: boolean;
 }
 
 export function SmartDirectBanner({
@@ -1569,6 +1583,7 @@ export function SmartDirectBanner({
   setSmartEdgeMode,
   smartFaceMode,
   setSmartFaceMode,
+  inactive = false,
 }: SmartDirectBannerProps) {
   const t = useStudioT();
   const primary = specs[0];
@@ -1577,9 +1592,11 @@ export function SmartDirectBanner({
   const hasEdgeSlide = specs.some(s => s.kind === 'edge-slide-face');
   return (
     <div
-      className="smart-direct-pill pointer-events-auto z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md"
+      className={'smart-direct-pill z-20 flex items-center gap-1.5 rounded-full border border-[var(--line-soft)] bg-[var(--studio-surface)]/92 px-2.5 py-1 text-[11px] shadow-md backdrop-blur-md ' + (inactive ? 'pointer-events-none' : 'pointer-events-auto')}
       data-smart-direct-pill
       data-smart-direct-kind={primary.kind}
+      data-inactive={inactive ? 'true' : 'false'}
+      aria-hidden={inactive ? true : undefined}
       role="toolbar"
       aria-label="Smart Direct Manipulation"
     >

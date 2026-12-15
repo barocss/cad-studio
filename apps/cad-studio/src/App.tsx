@@ -1171,7 +1171,7 @@ function StudioShell() {
   }, [bodies, doc.parameters, embedConfig.embed, fresh, modelUnavailable]);
 
   const showCompactPreview = shouldShowCompactPreview(workspace, {
-    hasActiveCommand: !!active,
+    hasActiveCommand: false,
     stepAsk: !!stepAsk,
     routePanelOpen,
     sketching: !!sketch,
@@ -1350,7 +1350,6 @@ function StudioShell() {
   const stageController = { ...c, hud };
 
   const hasDedicatedInspectorSurface =
-    (dockDocked && !layout.dockCollapsed && !!hud) ||
     !!stepAsk ||
     routePanelOpen ||
     !!sketch ||
@@ -1633,7 +1632,8 @@ function StudioShell() {
               }}
               variantsLauncher={{
                 open: variantExplorer.open,
-                visible: !sketch && !drawing && !rendering && !active && !c.showQuickstart && !ghost && doc.nodes.length > 0,
+                visible: !sketch && !drawing && !rendering && !c.showQuickstart && !ghost && doc.nodes.length > 0,
+                disabled: !!active,
                 onOpen: () => variantExplorer.openExplorer(),
               }}
             />
@@ -1695,7 +1695,7 @@ function StudioShell() {
           </div>
         ) : undefined}
       >
-        {dockDocked && !layout.dockCollapsed && hud ? hud : stepAsk ? (
+        {stepAsk ? (
           <Suspense fallback={null}><StepExportPanel controller={modelExports} /></Suspense>
         ) : routePanelOpen ? (
           <Suspense fallback={null}>

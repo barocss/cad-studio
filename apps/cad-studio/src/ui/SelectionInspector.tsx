@@ -158,7 +158,9 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
   const t = useStudioT();
   const faceScopeId = useId();
   const [facePrintOpen, setFacePrintOpen] = useState(false);
+  const [bodyDetailsOpen, setBodyDetailsOpen] = useState(false);
   const [bodyAppearanceOpen, setBodyAppearanceOpen] = useState(false);
+  const [materialMassOpen, setMaterialMassOpen] = useState(false);
   const hasActiveChild = Children.toArray(children).some(Boolean);
   const { doc, evaluated, bodies, fresh, busy, massReady } = model;
   const printPending = !fresh || busy;
@@ -404,10 +406,12 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           <div className="empty" aria-busy={busy || undefined} {...cadContractAttrs({ status: busy ? 'busy' : 'stale', scope: 'selection-mass' })}>{busy ? t('inspector.stale.updating') : t('inspector.stale.modelFailed')}</div>
         </>}
         {selBodies.length > 0 && fresh && <>
-          <div className="card-title" style={{ marginTop: sel1 ? 10 : 0 }}>
-            <span>{selBodies.length > 1 ? t('inspector.body.selectedCount', { count: selBodies.length }) : t('inspector.body.title')}</span>
-            {selBadge && <span className={`mass-badge ${selBadge.tone}`}>{selBadge.label}</span>}
-          </div>
+          {(!sel1 || selBodies.length > 1) && (
+            <div className="card-title" style={{ marginTop: sel1 ? 10 : 0 }}>
+              <span>{selBodies.length > 1 ? t('inspector.body.selectedCount', { count: selBodies.length }) : t('inspector.body.title')}</span>
+              {selBadge && <span className={`mass-badge ${selBadge.tone}`}>{selBadge.label}</span>}
+            </div>
+          )}
           {selMass && (() => {
             const box = nativeBoundsOf(selBodies);
             return <div className="selection-mass-summary">
@@ -476,11 +480,34 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
             const threadInfo = made?.command === 'fastener' ? fastenerThread(made.values, fastenerSizes) : null;
             const bodyPf = bodyPrintFace(doc, b);
             const pfStatus = bodyPf ? describePrintFaceStatus(printFacePlacement, b.key, bodyPf.face, printPending, t) : null;
+            const showBodyDetails = !sel1 || bodyDetailsOpen;
+            const showMaterialMass = !sel1 || materialMassOpen;
+            const massSummaryText = doc.bodies?.[b.key]?.physicalOverride
+              ? `${fmt(Math.round(doc.bodies[b.key].physicalOverride!.massKg * 1000 * 10) / 10)} g`
+              : massVal;
 
             return (
               <div key={b.key} className="insp-body">
-                {/* Identity & Quick Visibility */}
-                <div className="insp-group">
+                {/* Identity & Quick Visibility (Collapsed by default when a Face/Edge is selected — #432) */}
+                <div className="insp-group" data-body-details-disclosure="true">
+                  {sel1 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-6 w-full justify-between px-0 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      aria-expanded={showBodyDetails}
+                      data-body-details-toggle="true"
+                      onClick={() => setBodyDetailsOpen(v => !v)}
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1">
+                        <Icon name={showBodyDetails ? 'expand_more' : 'chevron_right'} small />
+                        <span className="truncate">{t('inspector.body.title')}</span>
+                      </span>
+                      <span className="max-w-[140px] truncate text-[11px] font-normal text-muted-foreground">{bodyName(doc, b)}</span>
+                    </Button>
+                  ) : null}
+                  <div className={sel1 ? 'space-y-1.5 pt-1' : 'space-y-1.5'} hidden={!showBodyDetails}>
                   <div className="insp-row-head">
                     <span className="insp-label">{t('inspector.body.name')}</span>
                     <span className="insp-pill" aria-label={t('inspector.body.topologyAria')}>{bodyTopologyLabel(b)}</span>
@@ -532,6 +559,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                       <span>{t('inspector.box')}</span>
                     </label>
                   </div>
+                  </div>
                 </div>
 
                 {/* Appearance (Collapsed by default for calm progressive disclosure — UX Overhaul #4) */}
@@ -579,18 +607,49 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   </div>
                 </div>
 
-                {/* Material & Physical Properties */}
-                <div className="insp-group">
-                  <div className="insp-row-head">
-                    <span className="insp-group-title">{t('inspector.body.materialAndMass')}</span>
-                    <span
-                      className="insp-density-tag"
-                      aria-label="Material density"
-                      title={idProv.material.densitySource ? t('inspector.material.densitySource', { source: idProv.material.densitySource, estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '' }) : undefined}
+                {/* Material & Physical Properties (Collapsed by default when a Face/Edge is selected — #432) */}
+                <div className="insp-group" data-material-mass-disclosure="true">
+                  {sel1 ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-6 w-full justify-between px-0 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                      aria-expanded={showMaterialMass}
+                      data-material-mass-toggle="true"
+                      onClick={() => setMaterialMassOpen(v => !v)}
                     >
-                      {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : 'Unknown'}
-                    </span>
-                  </div>
+                      <span className="inline-flex min-w-0 items-center gap-1">
+                        <Icon name={showMaterialMass ? 'expand_more' : 'chevron_right'} small />
+                        <span className="truncate">{t('inspector.body.materialAndMass')}</span>
+                      </span>
+                      <span className="shrink-0 font-mono text-[11px] font-normal text-muted-foreground">{massSummaryText}</span>
+                    </Button>
+                  ) : (
+                    <div className="insp-row-head">
+                      <span className="insp-group-title">{t('inspector.body.materialAndMass')}</span>
+                      <span
+                        className="insp-density-tag"
+                        aria-label="Material density"
+                        title={idProv.material.densitySource ? t('inspector.material.densitySource', { source: idProv.material.densitySource, estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '' }) : undefined}
+                      >
+                        {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : 'Unknown'}
+                      </span>
+                    </div>
+                  )}
+                  <div className={sel1 ? 'space-y-1.5 pt-1' : 'space-y-1.5'} hidden={!showMaterialMass}>
+                  {sel1 && (
+                    <div className="insp-row-head">
+                      <span className="insp-label">{t('inspector.body.materialAndMass')}</span>
+                      <span
+                        className="insp-density-tag"
+                        aria-label="Material density"
+                        title={idProv.material.densitySource ? t('inspector.material.densitySource', { source: idProv.material.densitySource, estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '' }) : undefined}
+                      >
+                        {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : 'Unknown'}
+                      </span>
+                    </div>
+                  )}
                   <div className="insp-material-row">
                     <NativeSelect
                       aria-label="Material"
@@ -680,6 +739,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   {b.flat && <div className="kv"><span>{t('inspector.body.flatPattern')} <b>{fmt(Math.round(b.flat.box.max[0] * 100) / 100)} × {fmt(Math.round(b.flat.box.max[1] * 100) / 100)}</b></span><Button type="button" size="xs" variant="secondary" aria-label="Show the flat pattern" data-tip={t('inspector.body.flatPattern')} data-tip-desc={t('inspector.body.flatPatternDesc')} onClick={() => setFlatView(b.key)}>{t('inspector.body.flatPatternBtn')}</Button></div>}
                   {b.cutPiece && <div className="kv"><span>{t('inspector.body.cutList')} <b>{fmt(Math.round(b.cutPiece.axisLength * 100) / 100)} mm</b></span><Button type="button" size="xs" variant="secondary" aria-label="Show the cut list" data-tip={t('inspector.body.cutList')} data-tip-desc={t('inspector.body.cutListDesc')} onClick={() => setCutListView(true)}>{t('inspector.body.cutList')}</Button></div>}
                   {b.pieces && <div className="kv"><span>{t('inspector.body.pieces')} <b>{b.pieces}</b></span><Button type="button" size="xs" variant="secondary" aria-label="Separate the pieces" data-tip={t('inspector.body.separate')} data-tip-desc={t('inspector.body.separateDesc')} onClick={() => separate(b)}>{t('inspector.body.separate')}</Button></div>}
+                  </div>
                 </div>
 
                 {/* Advanced Engineering & Diagnostics Accordions */}
@@ -797,30 +857,30 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <span className="insp-metric-label">{t('inspector.comMm')}</span>
                     <b className="insp-metric-val">{partMass.properties.centroid.map(v => fmt(Math.round(v * 100) / 100)).join(', ')}</b>
                   </div>
-                  <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
-                    <div className="min-w-0">
-                      <span className="insp-metric-label block">{t('inspector.bounds')}</span>
-                      <b className="insp-metric-val">{partBoundsStr}</b>
+                  <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1.5" data-part-bounds-card="true" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="insp-metric-label">{t('inspector.bounds')}</span>
+                      <label className={'insp-toggle-pill insp-toggle-pill-sm shrink-0 whitespace-nowrap' + (showBox ? ' on' : '')}>
+                        <Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} />
+                        <span>{t('inspector.box')}</span>
+                      </label>
                     </div>
-                    <label className={'insp-toggle-pill insp-toggle-pill-sm whitespace-nowrap' + (showBox ? ' on' : '')}>
-                      <Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} />
-                      <span>{t('inspector.box')}</span>
-                    </label>
+                    <b className="insp-metric-val block break-words">{partBoundsStr}</b>
                   </div>
                 </div>
               ) : (
                 <>
                   <MassSummarySection scope="part" summary={partMass} bodies={bodies} onSelectBody={selectBodyIndex} />
                   {partMass.kind !== 'pending' && (
-                    <div className="insp-metric insp-metric-wide" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
-                      <div className="min-w-0">
-                        <span className="insp-metric-label block">{t('inspector.bounds')}</span>
-                        <b className="insp-metric-val">{partBoundsStr}</b>
+                    <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1.5" data-part-bounds-card="true" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="insp-metric-label">{t('inspector.bounds')}</span>
+                        <label className={'insp-toggle-pill insp-toggle-pill-sm shrink-0 whitespace-nowrap' + (showBox ? ' on' : '')}>
+                          <Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} />
+                          <span>{t('inspector.box')}</span>
+                        </label>
                       </div>
-                      <label className={'insp-toggle-pill insp-toggle-pill-sm whitespace-nowrap' + (showBox ? ' on' : '')}>
-                        <Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} />
-                        <span>{t('inspector.box')}</span>
-                      </label>
+                      <b className="insp-metric-val block break-words">{partBoundsStr}</b>
                     </div>
                   )}
                 </>

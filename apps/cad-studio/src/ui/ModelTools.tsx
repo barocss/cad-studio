@@ -194,6 +194,7 @@ interface ModelToolsProps {
   variantsLauncher?: {
     open: boolean;
     visible: boolean;
+    disabled?: boolean;
     onOpen(): void;
   };
   surfaceAnalysis?: {
@@ -417,10 +418,12 @@ function InspectButtons({ bomOpen, setBomOpen, rebuildOpen, setRebuildOpen, vari
 function RibbonVariantsButton({ variantsLauncher }: Pick<ModelToolsProps, 'variantsLauncher'>) {
   const t = useStudioT();
   if (!variantsLauncher?.visible) return null;
+  const disabled = Boolean(variantsLauncher.disabled);
   return (
     <ToolIconButton
       state={variantsLauncher.open ? 'on' : 'idle'}
-      className="model-group-trigger ribbon-variants-btn"
+      className={'model-group-trigger ribbon-variants-btn' + (disabled ? ' opacity-45' : '')}
+      disabled={disabled}
       aria-label="Explore design variants"
       aria-pressed={variantsLauncher.open}
       data-tip={t('ribbon.variantsTip')}

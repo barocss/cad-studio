@@ -2361,34 +2361,10 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       items.push(...contactStopMarks(props.contactStopFeedback, projector(), w, h));
     }
     // The gizmo and feature handles, and while one is dragged what the drag means.
-    if (props.gizmo || props.handles?.length) {
-      const g = drag.current.mode === 'gizmo' ? drag.current : null, hit = g?.hit;
-      const readout = !g || !hit ? null : { at: [g.x, g.y] as [number, number], text: hit.kind === 'handle' ? (props.handles?.[hit.index] ? (() => {
-        const hd = props.handles![hit.index];
-        // Sync live drag readout pill with exact clamped Dock/preview value (`hd.value`), while preserving signed negative-flip labels (`Cut X mm`) (#168).
-        const rawVal = g.value ?? g.start ?? 0;
-        const shownVal =
-          hd.editing && Number.isFinite(hd.value) && !(rawVal < 0 && hd.value > 0)
-            ? hd.value
-            : rawVal;
-        return `${hd.label} ${hd.format(shownVal)}${hd.plane ? ', ' + hd.format(g.value2 ?? g.start2 ?? 0) : ''}`;
-      })() : '')
-        : hit.kind === 'move' ? `Δ${'XYZ'[hit.axis]} ${fmtLen(g.delta?.[hit.axis] ?? 0)} mm`
-        : hit.kind === 'move-along' ? `Δ${g.gizmo?.moveAlong?.label ?? ''} ${fmtLen(g.value ?? 0)} mm`
-        : hit.kind === 'turn-along' ? `${g.gizmo?.turnAlong?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
-        : hit.kind === 'plane' ? hit.axes.map(a => `Δ${'XYZ'[a]} ${fmtLen(g.delta?.[a] ?? 0)}`).join('  ') + ' mm'
-        : hit.kind === 'scale'
-          ? (props.gizmo?.scaleMode === 'non-uniform' && hit.axis !== null
-              ? `${'XYZ'[hit.axis]} × ${String(Math.round((g.factor ?? 1) * 100) / 100)}`
-              : `relative × ${String(Math.round((g.factor ?? 1) * 100) / 100)}`)
-          : `${'XYZ'[hit.axis]} ${fmtLen(g.degrees ?? 0)}°` };
-      // (The readout chip stays inside the part of the canvas not under the docked panel.)
-      const shows = !!readout || !!gizmoHot.current;
-      items.push(...gizmoMarks(props.gizmo, props.handles ?? [], projector(), g ? hit ?? null : gizmoHot.current, readout, g?.hit ? { hit: g.hit, degrees: g.degrees } : null, shows ? stageVisibleBox(c) : null));
-    }
-    // Cursor-anchored inline gizmo numeric input (#160):
+    // Cursor-anchored inline gizmo numeric input (#160, #432):
     // Hidden while actively dragging (live drag readout pill next to arrow shows the value) and parked
     // cleanly at the handle tip on click/release so users can type exact mm/deg values with Enter/Esc.
+    // When parked with HandleValueBox visible, suppress the redundant hover dim-chip for that handle (#432).
     const vb = valueBox.current;
     const isSmartTransition = !!vb && vb.id.startsWith('smart-');
     const sameOwner = (hd: FeatureHandle) =>
@@ -2415,6 +2391,36 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
     const valueEditor = boxed && boxedAt
       ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} />
       : null;
+    if (props.gizmo || props.handles?.length) {
+      const g = drag.current.mode === 'gizmo' ? drag.current : null, hit = g?.hit;
+      const readout = !g || !hit ? null : { at: [g.x, g.y] as [number, number], text: hit.kind === 'handle' ? (props.handles?.[hit.index] ? (() => {
+        const hd = props.handles![hit.index];
+        // Sync live drag readout pill with exact clamped Dock/preview value (`hd.value`), while preserving signed negative-flip labels (`Cut X mm`) (#168).
+        const rawVal = g.value ?? g.start ?? 0;
+        const shownVal =
+          hd.editing && Number.isFinite(hd.value) && !(rawVal < 0 && hd.value > 0)
+            ? hd.value
+            : rawVal;
+        return `${hd.label} ${hd.format(shownVal)}${hd.plane ? ', ' + hd.format(g.value2 ?? g.start2 ?? 0) : ''}`;
+      })() : '')
+        : hit.kind === 'move' ? `Δ${'XYZ'[hit.axis]} ${fmtLen(g.delta?.[hit.axis] ?? 0)} mm`
+        : hit.kind === 'move-along' ? `Δ${g.gizmo?.moveAlong?.label ?? ''} ${fmtLen(g.value ?? 0)} mm`
+        : hit.kind === 'turn-along' ? `${g.gizmo?.turnAlong?.label ?? ''} ${fmtLen(g.degrees ?? 0)}°`
+        : hit.kind === 'plane' ? hit.axes.map(a => `Δ${'XYZ'[a]} ${fmtLen(g.delta?.[a] ?? 0)}`).join('  ') + ' mm'
+        : hit.kind === 'scale'
+          ? (props.gizmo?.scaleMode === 'non-uniform' && hit.axis !== null
+              ? `${'XYZ'[hit.axis]} × ${String(Math.round((g.factor ?? 1) * 100) / 100)}`
+              : `relative × ${String(Math.round((g.factor ?? 1) * 100) / 100)}`)
+          : `${'XYZ'[hit.axis]} ${fmtLen(g.degrees ?? 0)}°` };
+      // Suppress redundant hover dim-chip when HandleValueBox is already open beside that parked handle (#432).
+      const hotForMarks = !g && !liveDragBox && boxed && gizmoHot.current?.kind === 'handle'
+        && props.handles?.[gizmoHot.current.index]?.id === boxed.id
+        ? null
+        : (g ? hit ?? null : gizmoHot.current);
+      // (The readout chip stays inside the part of the canvas not under the docked panel.)
+      const shows = !!readout || !!hotForMarks;
+      items.push(...gizmoMarks(props.gizmo, props.handles ?? [], projector(), hotForMarks, readout, g?.hit ? { hit: g.hit, degrees: g.degrees } : null, shows ? stageVisibleBox(c) : null));
+    }
     // 3D Spatial Review Pin markers projected onto the live viewport canvas (#87)
     if (!sk && props.reviewPins?.length && !(props.quadViewport && props.quadViewport.state.mode !== '1-up')) {
       for (const pin of props.reviewPins) {
