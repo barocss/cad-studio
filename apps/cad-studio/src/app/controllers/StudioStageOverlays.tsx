@@ -68,6 +68,7 @@ import {
   loadStudioLocale,
   saveStudioLocale,
   subscribeStudioLocale,
+  t as studioT,
   type StudioLocale,
 } from '../../i18n/studioI18n';
 import {
@@ -1228,7 +1229,13 @@ export function StudioStageOverlays({
       )}
 
       {palette && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={(
+            <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/25 pt-[18vh]" role="dialog" aria-label={studioT(studioLocale, 'palette.title')}>
+              <div className="card palette px-4 py-3 text-xs text-muted-foreground">{studioT(studioLocale, 'palette.title')}…</div>
+            </div>
+          )}
+        >
           <Palette
             ctx={ctx}
             execution={{ showingVariant: variants.showing, fresh, busy }}

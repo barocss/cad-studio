@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { FEA_MATERIALS } from '@barocss/cad-cae';
 import type {
   SimulationDisplayField,
@@ -145,6 +146,7 @@ export function SimulateWorkspacePanel({
   onSolve,
   onClearResults,
 }: SimulateWorkspacePanelProps) {
+  const t = useStudioT();
   const study: SimulationStudyDoc = doc.simulation ?? defaultSimulationStudy();
   const [advancedStudy, setAdvancedStudy] = useState<AdvancedStudyKind>('static');
   const [draftForceText, setDraftForceText] = useState('250');
@@ -614,21 +616,21 @@ export function SimulateWorkspacePanel({
         </div>
 
         <div style={{ marginTop: 8 }}>
-          <div className="muted small" style={{ fontWeight: 600 }}>Fixed Supports ({study.fixedFaces.length})</div>
-          {study.fixedFaces.length === 0 && <div className="muted small">None assigned yet.</div>}
+          <div className="muted small" style={{ fontWeight: 600 }}>{t('simulate.fixedSupports', { count: study.fixedFaces.length })}</div>
+          {study.fixedFaces.length === 0 && <div className="muted small">{t('simulate.noneAssigned')}</div>}
           {study.fixedFaces.map((f, idx) => (
             <div key={`${f.bodyKey}:${f.face}`} className="kv" style={{ alignItems: 'center', marginTop: 2 }}>
               <span className="text-[11px] font-medium" title={f.face}>{humanizeBrepFaceLabel(f.face)}</span>
               <Button type="button" size="xs" variant="ghost" aria-label={`Remove fixed support ${humanizeBrepFaceLabel(f.face)}`} onClick={() => removeFixedFace(idx)}>
-                Remove
+                {t('simulate.remove')}
               </Button>
             </div>
           ))}
         </div>
 
         <div style={{ marginTop: 8 }}>
-          <div className="muted small" style={{ fontWeight: 600 }}>Force Loads ({study.loads.length})</div>
-          {study.loads.length === 0 && <div className="muted small">None assigned yet.</div>}
+          <div className="muted small" style={{ fontWeight: 600 }}>{t('simulate.forceLoads', { count: study.loads.length })}</div>
+          {study.loads.length === 0 && <div className="muted small">{t('simulate.noneAssigned')}</div>}
           {study.loads.map(load => (
             <div key={load.id} className="kv" style={{ alignItems: 'center', gap: 4, marginTop: 2 }}>
               <span className="text-[11px] font-medium" title={load.target.face}>
@@ -656,7 +658,7 @@ export function SimulateWorkspacePanel({
       </div>
 
       <div className="block" style={{ marginTop: 10 }}>
-        <div className="block-title">SOLVER &amp; 3D WEBGPU OVERLAY</div>
+        <div className="block-title">{t('simulate.solverOverlayTitle')}</div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
           <Button
             type="button"
@@ -666,7 +668,7 @@ export function SimulateWorkspacePanel({
             disabled={!canSolve}
             onClick={() => { onOverlayEnabled(true); onSolve(); }}
           >
-            Solve FEA
+            {t('simulate.solveFea')}
           </Button>
           {outcome?.ok && (
             <Button
@@ -675,12 +677,12 @@ export function SimulateWorkspacePanel({
               variant="outline"
               onClick={() => onOverlayEnabled(!overlayEnabled)}
             >
-              {overlayEnabled ? 'Hide 3D Map' : 'Show 3D Map'}
+              {overlayEnabled ? t('simulate.hide3dMap') : t('simulate.show3dMap')}
             </Button>
           )}
           {outcome && (
             <Button type="button" size="sm" variant="ghost" onClick={onClearResults}>
-              Clear
+              {t('simulate.clear')}
             </Button>
           )}
         </div>
@@ -716,22 +718,22 @@ export function SimulateWorkspacePanel({
               metrics={[
                 {
                   id: 'von-mises',
-                  label: 'Von Mises',
+                  label: t('simulate.kpi.vonMises'),
                   value: `${outcome.fea.maxVonMisesMPa >= 10000 ? outcome.fea.maxVonMisesMPa.toExponential(1) : outcome.fea.maxVonMisesMPa.toFixed(1)} MPa`,
-                  sub: `Yield ${outcome.material.yieldStrengthMPa} MPa`,
+                  sub: t('simulate.kpi.yieldSub', { mpa: outcome.material.yieldStrengthMPa }),
                   tone: outcome.fea.converged && outcome.fea.maxVonMisesMPa <= outcome.material.yieldStrengthMPa ? 'neutral' : 'error',
                 },
                 {
                   id: 'safety-factor',
-                  label: 'Safety',
+                  label: t('simulate.kpi.safety'),
                   value: `${outcome.fea.minSafetyFactor.toFixed(2)}×`,
-                  sub: `Target ${outcome.targetSafetyFactor.toFixed(1)}×`,
+                  sub: t('simulate.kpi.targetSub', { sf: outcome.targetSafetyFactor.toFixed(1) }),
                   badge: !outcome.fea.converged ? 'WARN' : outcome.passesTargetSf ? 'PASS' : 'LOW',
                   tone: outcome.fea.converged && outcome.passesTargetSf ? 'ok' : 'error',
                 },
                 {
                   id: 'displacement',
-                  label: 'Disp.',
+                  label: t('simulate.kpi.disp'),
                   value: `${outcome.fea.maxDisplacementMM >= 1000 ? outcome.fea.maxDisplacementMM.toExponential(1) : outcome.fea.maxDisplacementMM.toFixed(3)} mm`,
                   sub: `${outcome.solveTimeMs} ms`,
                   tone: 'neutral',
@@ -740,24 +742,24 @@ export function SimulateWorkspacePanel({
             />
             <div className="mt-1.5 flex flex-col gap-0.5">
               <PropertyRow
-                label="Max Von Mises"
+                label={t('simulate.row.maxVonMises')}
                 value={`${outcome.fea.maxVonMisesMPa.toFixed(2)} MPa / ${outcome.material.yieldStrengthMPa} MPa`}
               />
               <PropertyRow
-                label="Min Safety Factor"
+                label={t('simulate.row.minSafetyFactor')}
                 tone={outcome.passesTargetSf ? 'ok' : 'danger'}
-                value={`${outcome.fea.minSafetyFactor.toFixed(2)}× (target ${outcome.targetSafetyFactor.toFixed(1)}×)`}
+                value={`${outcome.fea.minSafetyFactor.toFixed(2)}× (${t('simulate.kpi.targetSub', { sf: outcome.targetSafetyFactor.toFixed(1) })})`}
               />
               <PropertyRow
-                label="Max Displacement"
+                label={t('simulate.row.maxDisplacement')}
                 value={`${outcome.fea.maxDisplacementMM.toFixed(4)} mm`}
               />
               <PropertyRow
-                label="Mesh & PCG"
+                label={t('simulate.row.meshPcg')}
                 value={`${outcome.elementCount} H8 · ${outcome.fea.dofCount.toLocaleString()} DOF · ${outcome.fea.iterations} it (${outcome.solveTimeMs} ms)`}
               />
               <PropertyRow
-                label="Equilibrium"
+                label={t('simulate.row.equilibrium')}
                 value={`${outcome.fea.converged ? 'CONVERGED' : 'MAX ITER'} · |ΣF| ${outcome.reactionBalanceErrN} N · ${outcome.fixedNodeCount} fix / ${outcome.loadedNodeCount} load`}
               />
             </div>

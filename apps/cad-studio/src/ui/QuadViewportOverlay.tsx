@@ -1,4 +1,5 @@
 import { memo, useCallback, useMemo, useRef } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -67,6 +68,7 @@ export const QuadViewportOverlay = memo(function QuadViewportOverlay({
   onResetPaneCamera,
   projectWorldInPane,
 }: QuadViewportOverlayProps) {
+  const t = useStudioT();
   const visiblePanes = useMemo(() => getVisiblePanes(state), [state]);
   const webgpuReady = viewBackend === 'webgpu';
   const gpuPool = useMemo(
@@ -221,12 +223,12 @@ export const QuadViewportOverlay = memo(function QuadViewportOverlay({
               disabled={disabled}
               title={
                 disabled
-                  ? 'Multi-viewport rendering requires WebGPU shared-device acceleration'
+                  ? t('viewport.layout.requiresWebgpu')
                   : undefined
               }
               onClick={() => handleModeChange(mode)}
             >
-              {mode === '1-up' ? '1-Up' : mode === '2-up' ? '2-Up' : '4-Up Quad'}
+              {mode === '1-up' ? t('viewport.layout.oneUp') : mode === '2-up' ? t('viewport.layout.twoUp') : t('viewport.layout.fourUp')}
             </Button>
           );
         })}

@@ -48,7 +48,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     { value: 'visible', label: t('stlExport.targetVisible', { count: stlTargets.length - hiddenCount }) },
   ];
   return <>
-      {stlAsk && <div className="toast card recovery" role="dialog" aria-label="STL export" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
+      {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-label="STL export" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
         <Icon name="download" className="accent" />
         <div><div className="toast-title cad-scope-row">
           <span>{t('stlExport.title')}</span>
@@ -78,11 +78,11 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
             </label>
           )}
           <div className="toast-hint">
-            {stlTargets.length} {stlTargets.length === 1 ? 'body' : 'bodies'}
-            {hiddenCount > 0 ? ` (${hiddenCount} hidden)` : ''}
-            {hasOpen ? ' · open surface' : ''}
-            {stlFormat === 'ascii-named-faces' ? ' · named B-rep solid patches' : ''}
-            {stlOrientToBed ? ' · Z=0 bed oriented' : ''}
+            {stlTargets.length === 1 ? t('stlExport.bodyCountOne') : t('stlExport.bodyCountMany', { count: stlTargets.length })}
+            {hiddenCount > 0 ? t('stlExport.hiddenSuffix', { count: hiddenCount }) : ''}
+            {hasOpen ? t('stlExport.openSurfaceSuffix') : ''}
+            {stlFormat === 'ascii-named-faces' ? t('stlExport.namedPatchesSuffix') : ''}
+            {stlOrientToBed ? t('stlExport.bedOrientedSuffix') : ''}
             {stlApproximation ? ` · ${stlApproximation.compactSummary}` : ''}
           </div>
           <AuditDisclosure

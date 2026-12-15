@@ -99,7 +99,7 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
 }) {
   const t = useStudioT();
   const excluded = !!sectionExclusion?.ids.length;
-  const exclusionReason = 'Restore all section instances before changing section mode or sketching the section.';
+  const exclusionReason = t('sectionBar.exclusionReason');
   const set = (planes: (SectionPlane | null)[], mode = section.mode) => {
     const valid = planes.filter(p => p !== null);
     if (!valid.length || valid.length !== planes.length || valid.some(p => {
@@ -151,14 +151,14 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       </span>}
     </>}
     {section.mode === 'plane' && sectionExclusion && <div role="group" aria-label="Section instance exclusions">
-      <Button size="sm" variant="ghost" disabled={sectionExclusion.selectionReason !== null} onClick={() => { if (sectionExclusion.selectionReason === null) sectionExclusion.excludeSelected(); }}>Exclude selected instances</Button>
+      <Button size="sm" variant="ghost" disabled={sectionExclusion.selectionReason !== null} onClick={() => { if (sectionExclusion.selectionReason === null) sectionExclusion.excludeSelected(); }}>{t('sectionBar.excludeSelected')}</Button>
       {sectionExclusion.selectionReason && <p className="small muted" role="status">{sectionExclusion.selectionReason}</p>}
       {sectionExclusion.ids.map(id => <div key={id} className="small">
         <span>{sectionExclusion.labels.find(item => item.id === id)?.name ?? id} ({id})</span>{' '}
-        <Button size="sm" variant="ghost" aria-label={`Restore section for ${id}`} onClick={() => sectionExclusion.restore(id)}>Restore section</Button>
+        <Button size="sm" variant="ghost" aria-label={`Restore section for ${id}`} onClick={() => sectionExclusion.restore(id)}>{t('sectionBar.restoreSection')}</Button>
       </div>)}
-      {excluded && <><Button size="sm" variant="ghost" onClick={sectionExclusion.clear}>Restore all section instances</Button><p className="small muted" role="status">{exclusionReason}</p></>}
-      <p className="small muted">Display only; cleared on model edits or document changes.</p>
+      {excluded && <><Button size="sm" variant="ghost" onClick={sectionExclusion.clear}>{t('sectionBar.restoreAll')}</Button><p className="small muted" role="status">{exclusionReason}</p></>}
+      <p className="small muted">{t('sectionBar.displayOnlyNote')}</p>
     </div>}
     {section.mode === 'box' && <>
       <Button size="sm" variant="ghost" aria-label="Reset the section box" data-tip={t('section.resetBoxTip')} data-tip-desc={t('section.resetBoxDesc')} onClick={() => set(boxSection(box.min, box.max).planes, 'box')}><Icon name="restart_alt" small /></Button></>}
