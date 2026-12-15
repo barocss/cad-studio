@@ -2664,5 +2664,21 @@
   "nodeEditor.appliedInsetDistance": "Applied inset distance",
   "nodeEditor.pendingBearing": "Checking the current bearing and housing…",
   "nodeEditor.parameterUpdateRefused": "Parameter update refused",
-  "instancePanel.drivenPatternNotice": "Placed by its pattern: move or hide the seed, or edit the pattern (Skip leaves this one out)."
+  "nodeEditor.invalidParameterExpression": "Invalid parameter expression.",
+  "nodeEditor.deleteFeature": "Delete feature",
+  "nodeEditor.deleteFeatureTip": "Delete feature (Undo restores)",
+  "nodeEditor.relinkInsetHint": "Replace the source with an earlier planar face. Shape edits in Edit sketch detach the link.",
+  "nodeEditor.checkingBendRadiusPreview": "Checking bend radius preview…",
+  "nodeEditor.bendRadiusPreview": "Bend radius preview",
+  "nodeEditor.bendRadiusPreviewUnavailableCheck": "The bend radius preview is unavailable. Check the radius and flange length, or reset the draft.",
+  "nodeEditor.bendRadiusPreviewUnavailableSecondOnly": "The bend radius preview is unavailable. Edit only the second Flange’s own radius, or reset the draft.",
+  "nodeEditor.checkingAlignPreview": "Checking Align preview…",
+  "nodeEditor.alignPreview": "Align preview",
+  "instancePanel.drivenPatternNotice": "Placed by its pattern: move or hide the seed, or edit the pattern (Skip leaves this one out).",
+  "instancePanel.positionHeader": "POSITION · MM",
+  "instancePanel.rotationHeader": "ROTATION · ° (X, THEN Y, THEN Z)",
+  "toast.jointsNotChanged": "Joints not changed",
+  "toast.patternNotChanged": "Pattern not changed",
+  "toast.lookNotChanged": "Look not changed",
+  "toast.occurrenceModeNotChanged": "Occurrence mode not changed"
 }

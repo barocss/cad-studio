@@ -827,3 +827,94 @@ test('i18n guard [11]: KO NodeEditor inset/pending, historyFeatureApply refusal 
   const resolved = await failure;
   assert.equal(resolved?.title, '파라미터 업데이트 거부됨');
 });
+
+test('i18n guard [12]: KO NodeEditor delete/preview/relink, InstancePanel position/rotation & InstanceInspector/historyApply (#372)', () => {
+  const base = starterDoc();
+  withMockLocale('ko', () => {
+    // 1. NodeEditor delete button + tooltip + relink hint in KO
+    const sketchIdx = base.nodes.length;
+    const insetDoc = {
+      ...base,
+      nodes: [
+        ...base.nodes,
+        {
+          kind: 'sketch',
+          profile: 'polygon',
+          points: [[2, 2], [10, 2], [10, 10], [2, 10]],
+          on: { node: 1, face: 'n1.top' },
+          association: { kind: 'face-inset', face: 'n1.top', insetMM: 2 },
+        },
+        {
+          kind: 'extrude',
+          sketch: sketchIdx,
+          height: 5,
+        },
+      ],
+    } as unknown as typeof base;
+    const nodeHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: insetDoc.nodes,
+          index: insetDoc.nodes.length - 1,
+          parameters: insetDoc.parameters,
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+          onDelete: () => {},
+          onRelinkInset: { reviewing: false, start: () => {}, cancel: () => {} },
+        }),
+      ),
+    );
+    assert.ok(nodeHtml.includes('aria-label="피처 삭제"'), `KO Delete feature aria missing: ${nodeHtml}`);
+    assert.ok(nodeHtml.includes('title="피처 삭제 (실행 취소로 복구 가능)"'), `KO Delete feature tip missing: ${nodeHtml}`);
+    assert.ok(nodeHtml.includes('피처 삭제</button>'), `KO Delete feature label missing: ${nodeHtml}`);
+    assert.ok(nodeHtml.includes('원본을 이전 평면으로 교체하세요.'), `KO relink inset hint missing: ${nodeHtml}`);
+    assert.equal(nodeHtml.includes('Delete feature'), false);
+    assert.equal(nodeHtml.includes('Replace the source with an earlier planar face'), false);
+
+    // 2. InstancePanel POSITION / ROTATION headers in KO
+    const instHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(InstancePanel, {
+          inst: {
+            id: 'p_free',
+            name: 'Free Plate',
+            doc: base,
+            position: [10, 20, 30],
+            rotation: [0, 0, 0],
+          },
+          bodies: [],
+          onChange: () => {},
+          onDuplicate: () => {},
+          onRemove: () => {},
+        }),
+      ),
+    );
+    assert.ok(instHtml.includes('위치 · MM'), `KO POSITION header missing: ${instHtml}`);
+    assert.ok(instHtml.includes('회전 · ° (X, Y, Z 순)'), `KO ROTATION header missing: ${instHtml}`);
+    assert.equal(instHtml.includes('POSITION · MM'), false);
+    assert.equal(instHtml.includes('ROTATION · ° (X, THEN Y, THEN Z)'), false);
+  });
+
+  // 3. Static source regression guards across all 4 #372 files
+  const nodeEditorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/NodeEditor.tsx'), 'utf8');
+  const instancePanelSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/InstancePanel.tsx'), 'utf8');
+  const instanceInspectorSrc = fs.readFileSync(path.join(SRC_ROOT, 'ui/InstanceInspector.tsx'), 'utf8');
+  const historyApplySrc = fs.readFileSync(path.join(SRC_ROOT, 'state/historyFeatureApply.ts'), 'utf8');
+
+  assert.equal(nodeEditorSrc.includes('Delete feature'), false);
+  assert.equal(nodeEditorSrc.includes('Checking bend radius preview'), false);
+  assert.equal(nodeEditorSrc.includes('The bend radius preview is unavailable'), false);
+  assert.equal(nodeEditorSrc.includes('Replace the source with an earlier planar face'), false);
+  assert.equal(instancePanelSrc.includes('POSITION · MM'), false);
+  assert.equal(instancePanelSrc.includes('ROTATION · ° (X, THEN Y, THEN Z)'), false);
+  assert.equal(instanceInspectorSrc.includes("'Joints not changed'"), false);
+  assert.equal(instanceInspectorSrc.includes("'Pattern not changed'"), false);
+  assert.equal(instanceInspectorSrc.includes("'Look not changed'"), false);
+  assert.equal(instanceInspectorSrc.includes("'Occurrence mode not changed'"), false);
+  assert.equal(historyApplySrc.includes("'Invalid parameter expression.'"), false);
+});

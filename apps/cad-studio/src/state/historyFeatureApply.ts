@@ -69,9 +69,10 @@ export function createHistoryFeatureApply({ model, owner, worker, changes }: Opt
           workingDoc = applyInlineParameterBatch(workingDoc, batch);
         }
       } catch (err) {
+        const locale = loadStudioLocale();
         return Promise.resolve({
-          title: studioT(loadStudioLocale(), 'nodeEditor.parameterUpdateRefused'),
-          hint: err instanceof Error ? err.message : 'Invalid parameter expression.',
+          title: studioT(locale, 'nodeEditor.parameterUpdateRefused'),
+          hint: err instanceof Error ? err.message : studioT(locale, 'nodeEditor.invalidParameterExpression'),
           detail: '',
         });
       }

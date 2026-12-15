@@ -75,9 +75,9 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
       {looks}
       {notes}
       {driven ? <div className="kv muted small">{t('instancePanel.drivenPatternNotice')}</div> : <>
-      <div className="card-title" style={{ marginTop: 8 }}>POSITION · MM</div>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('instancePanel.positionHeader')}</div>
       {(['X', 'Y', 'Z'] as const).map((a, k) => <InstanceField key={a} owner={inst} label={a} value={shown.position[k]} onCommit={v => onChange({ ...inst, position: inst.position.map((x, j) => j === k ? Number(v) : x) as [number, number, number] })} />)}
-      <div className="card-title" style={{ marginTop: 8 }}>ROTATION · ° (X, THEN Y, THEN Z)</div>
+      <div className="card-title" style={{ marginTop: 8 }}>{t('instancePanel.rotationHeader')}</div>
       {(['X', 'Y', 'Z'] as const).map((a, k) => <InstanceField key={a} owner={inst} label={a} value={shown.rotation[k]} onCommit={v => onChange({ ...inst, rotation: inst.rotation.map((x, j) => j === k ? Number(v) : x) as [number, number, number] })} />)}
       <Button variant="ghost" aria-label="Reset instance placement" disabled={[...inst.position, ...inst.rotation].every(v => v === 0)}
         title="Set this instance’s position and rotation to zero in the assembly. Keeps its part definition; discards pending instance input. Undo restores the previous placement."

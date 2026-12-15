@@ -413,7 +413,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         <div className="field"><span>{t('nodeEditor.sketchTarget')}</span><span>{featureLabel(insetTargetNode, insetTarget, nodes)} ({featureId(nodes, insetTarget)})</span></div>
         {(!insetField || draftingInsetDistance) && <div className="field"><span>{t('nodeEditor.appliedInsetDistance')}</span><span>{insetBinding.insetMM} mm</span></div>}
         {insetRelinkProblem && !draftingInsetDistance && <p className="small muted">{insetRelinkProblem}</p>}
-        {onRelinkInset && <p className="small muted">Replace the source with an earlier planar face. Shape edits in Edit sketch detach the link.</p>}
+        {onRelinkInset && <p className="small muted">{t('nodeEditor.relinkInsetHint')}</p>}
       </div>}
       {onRelinkInset && <Button variant="outline" size="sm" type="button" disabled={pending || changed || hasInsetDraft || onRelinkInset.reviewing}
         onClick={event => { retireEvaluation(); onRelinkInset.start(event.currentTarget); }}>Replace inset source</Button>}
@@ -837,13 +837,13 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           ))}
         </AuditDisclosure>
       )}
-      {onDelete && <button className="ghost danger" disabled={ordinaryLocked} aria-label="Delete feature" title="Delete feature (Undo restores)" onClick={event => remove(event.currentTarget)}><Icon name="delete" small /> Delete feature</button>}
+      {onDelete && <button className="ghost danger" disabled={ordinaryLocked} aria-label={t('nodeEditor.deleteFeature')} title={t('nodeEditor.deleteFeatureTip')} onClick={event => remove(event.currentTarget)}><Icon name="delete" small /> {t('nodeEditor.deleteFeature')}</button>}
       {pending && <div className="empty" role="status">{pendingLabel ?? t('nodeEditor.pendingBearing')}</div>}
-      {!current && oppositeRadiusResult?.kind === 'pending' && <div role="status">Checking bend radius preview…</div>}
-      {!current && oppositeRadiusResult?.kind === 'ready' && <div role="status">Bend radius preview</div>}
-      {!current && oppositeRadiusChanged && (!canPreviewOppositeRadius || oppositeRadiusResult?.kind === 'refused') && <div role="status">The bend radius preview is unavailable. {canPreviewOppositeRadius ? 'Check the radius and flange length, or reset the draft.' : 'Edit only the second Flange’s own radius, or reset the draft.'}</div>}
-      {!current && alignResult?.kind === 'pending' && <div className="empty" role="status">Checking Align preview…</div>}
-      {!current && alignResult?.kind === 'ready' && <div className="small" role="status">Align preview</div>}
+      {!current && oppositeRadiusResult?.kind === 'pending' && <div role="status">{t('nodeEditor.checkingBendRadiusPreview')}</div>}
+      {!current && oppositeRadiusResult?.kind === 'ready' && <div role="status">{t('nodeEditor.bendRadiusPreview')}</div>}
+      {!current && oppositeRadiusChanged && (!canPreviewOppositeRadius || oppositeRadiusResult?.kind === 'refused') && <div role="status">{canPreviewOppositeRadius ? t('nodeEditor.bendRadiusPreviewUnavailableCheck') : t('nodeEditor.bendRadiusPreviewUnavailableSecondOnly')}</div>}
+      {!current && alignResult?.kind === 'pending' && <div className="empty" role="status">{t('nodeEditor.checkingAlignPreview')}</div>}
+      {!current && alignResult?.kind === 'ready' && <div className="small" role="status">{t('nodeEditor.alignPreview')}</div>}
       {!current && alignResult?.kind === 'error' && <FeatureFailureNotice error={alignResult.error} onAskAi={onAskAiRepair} />}
       <div ref={failureArea} className={current?.error?.linkedInsetFeature ? 'scroll-mb-2' : undefined}>
         {current?.error && !(node?.kind === 'extrude' && current.error.historyField === 'draft') && <FeatureFailureNotice id={guideGapError ? `${guideDescriptionId}-gap` : current.error.historyField ? historyErrorId : undefined} error={current.error} onAskAi={onAskAiRepair} onApplySafeRepair={(repair: SafeLimitRepair) => {
