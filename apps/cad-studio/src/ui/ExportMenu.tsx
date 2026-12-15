@@ -9,6 +9,18 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 
+const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  stl: 'export.item.stl',
+  glb: 'export.item.glb',
+  '3mf': 'export.item.3mf',
+  'send-to-slicer': 'export.item.slicer',
+  step: 'export.item.step',
+  'pack-and-go': 'export.item.packAndGo',
+  'release-evidence-bundle': 'export.item.releasePack',
+  'editable-copy': 'export.item.editableCopy',
+  iges: 'export.item.iges',
+});
+
 const CACHE_MODES: ReadonlyArray<readonly [CacheSaveMode, StudioI18nKey, StudioI18nKey]> = Object.freeze([
   ['embedded', 'v0524.cache.embedded', 'v0524.cache.hint.embedded'],
   ['store', 'v0524.cache.store', 'v0524.cache.hint.store'],
@@ -283,24 +295,28 @@ export function ExportMenu({ exchange, state, defaultOpen = false, inOverflow, o
     <span className="export-caret" aria-hidden="true">▾</span>
   </ToolIconButton>;
 
-  const renderItem = (item: ExportMenuItemDef) => (
-    <button
-      key={item.id}
-      type="button"
-      role="menuitem"
-      className="export-item"
-      aria-label={item.label}
-      disabled={item.disabled}
-      title={item.title}
-      onClick={() => choose(item)}
-    >
-      <Icon name={item.icon} small />
-      <span className="export-item-copy">
-        <span className="export-item-title">{item.label}</span>
-        <span className="export-item-desc">{item.description}</span>
-      </span>
-    </button>
-  );
+  const renderItem = (item: ExportMenuItemDef) => {
+    const labelKey = EXPORT_ITEM_LABEL_KEYS[item.id];
+    const displayLabel = labelKey ? t(labelKey) : item.label;
+    return (
+      <button
+        key={item.id}
+        type="button"
+        role="menuitem"
+        className="export-item"
+        aria-label={item.label}
+        disabled={item.disabled}
+        title={item.title}
+        onClick={() => choose(item)}
+      >
+        <Icon name={item.icon} small />
+        <span className="export-item-copy">
+          <span className="export-item-title">{displayLabel}</span>
+          <span className="export-item-desc">{item.description}</span>
+        </span>
+      </button>
+    );
+  };
 
   return (
     <span ref={anchor} className="export-anchor">

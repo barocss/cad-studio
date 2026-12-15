@@ -1,5 +1,6 @@
 // Inline floating AI Drawing Copilot bar at the top of .dw-canvas: Auto-Dim, Fix Issues, AI GD&T & Review.
 import { Icon } from '../atoms';
+import { useStudioT } from '../../i18n/StudioLocaleContext';
 
 export interface DrawingAiContext {
   sheetName: string;
@@ -62,6 +63,7 @@ export function DrawingAiCopilotBar({
   onFixIssues,
   onAskDrawingAi,
 }: DrawingAiCopilotBarProps) {
+  const t = useStudioT();
   const clean = issueCount === 0;
   const issueWord = issueCount === 1 ? 'Issue' : 'Issues';
   const autoDimAiOnly = !canAutoDimension && !!onAskDrawingAi;
@@ -88,7 +90,7 @@ export function DrawingAiCopilotBar({
           }}
         >
           <Icon name="straighten" small />
-          <span>Auto-Dim</span>
+          <span>{t('drawing.aiBar.autoDim')}</span>
         </button>
         {canAutoDimension && onAskDrawingAi && (
           <button

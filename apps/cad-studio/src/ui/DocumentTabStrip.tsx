@@ -134,20 +134,33 @@ export function DocumentTabStrip({
             );
           }
 
+          const partMatch = /^Part Studio\s+(\d+)$/.exec(tab.title);
+          const asmMatch = /^Assembly\s+(\d+)$/.exec(tab.title);
+          const dwgMatch = /^Drawing\s+(\d+)$/.exec(tab.title);
+          const displayTitle = partMatch
+            ? t(locale, 'tabs.default.partStudio', { n: partMatch[1]! })
+            : asmMatch
+              ? t(locale, 'tabs.default.assembly', { n: asmMatch[1]! })
+              : dwgMatch
+                ? t(locale, 'tabs.default.drawing', { n: dwgMatch[1]! })
+                : tab.title === 'Variables & BOM'
+                  ? t(locale, 'tabs.default.variablesBom')
+                  : tab.title;
+
           return (
             <Button
               key={tab.id}
               type="button"
               variant={isActive ? 'secondary' : 'ghost'}
               size="xs"
-              className="h-6 gap-1.5 px-2 text-xs whitespace-nowrap"
+              className="h-6 gap-1 px-1.5 text-[11.5px] whitespace-nowrap shrink-0"
               onClick={() => onSelectTab(tab)}
               onDoubleClick={() => beginRename(tab)}
             >
               <span className="inline-flex h-3.5 w-3.5 items-center justify-center rounded bg-primary/15 text-[9px] font-bold text-[var(--studio-accent-text)]">
                 {TAB_KIND_BADGE[tab.kind]}
               </span>
-              <span>{tab.title}</span>
+              <span>{displayTitle}</span>
             </Button>
           );
         })}

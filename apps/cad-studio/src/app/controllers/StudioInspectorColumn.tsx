@@ -745,8 +745,8 @@ export function StudioInspectorColumn({
         )}
 
         {surface === 'clearance' && (
-          <aside className="card props" aria-label="Clearance">
-            <div className="card-title">CLEARANCE</div>
+          <aside className="card props" aria-label={t('clearance.title')}>
+            <div className="card-title">{t('clearance.title')}</div>
             <ClearancePanel
               resetKey={doc}
               near={clearanceNear}
@@ -772,16 +772,68 @@ export function StudioInspectorColumn({
             <GravityExperimentPanel doc={doc} joints={robotMotion.jointTree.joints} />
           </>
         ) : (
-          <aside className="card props" aria-label="Joints">
+          <aside className="card props" aria-label={t('joints.title')}>
             <div className="card-title">
-              JOINTS
-              <ToolIconButton size="tiny" aria-label="Close joints" onClick={() => toggleDomainPack('robotics')}>
+              {t('joints.title')}
+              <ToolIconButton size="tiny" aria-label={t('joints.closeAria')} onClick={() => toggleDomainPack('robotics')}>
                 <Icon name="close" small />
               </ToolIconButton>
             </div>
-            <div className="empty">
-              No assembly joints yet. Place parts as instances and add mates (Concentric, Coincident, Distance) to build a kinematic joint tree, or open a Robot sample from Templates.
-            </div>
+            {(doc.instances?.length ?? 0) > 0 ? (
+              <MatePanel
+                assembly={assembly}
+                instances={doc.instances!}
+                instance={singleTop(instanceSel) ?? doc.instances![0]?.id}
+                onRefused={why => setToast({ title: studioT(loadStudioLocale(), 'toast.mateRefused'), hint: why, detail: '' })}
+              />
+            ) : (
+              <div className="space-y-2 p-2">
+                <div className="empty !p-0">
+                  {t('joints.emptyGuide')}
+                </div>
+                {bodies.length >= 1 && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="default"
+                    className="w-full"
+                    data-joints-convert-bodies="true"
+                    onClick={() => {
+                      if (!canChangeDocument()) return;
+                      const created = bodies.map((body, idx) => {
+                        const nodeIdx = refOf(body).node;
+                        const label = featureLabel(doc.nodes[nodeIdx]!, nodeIdx, doc.nodes);
+                        const partDoc = {
+                          format: doc.format,
+                          schema: doc.schema,
+                          units: doc.units,
+                          parameters: { ...doc.parameters },
+                          nodes: doc.nodes.slice(0, nodeIdx + 1),
+                          outputs: {},
+                        };
+                        return {
+                          id: `inst${idx + 1}`,
+                          name: label || `Part ${idx + 1}`,
+                          doc: partDoc,
+                          position: [0, 0, 0] as [number, number, number],
+                          rotation: [0, 0, 0] as [number, number, number],
+                          ...(idx === 0 ? { grounded: true as const } : {}),
+                        };
+                      });
+                      commit({ ...doc, nodes: [], instances: created }, true, false, true);
+                      setInstanceSel(created.length > 1 ? [created[1]!.id] : [created[0]!.id]);
+                      setToast({
+                        title: t('joints.convertedTitle', { count: created.length }),
+                        hint: t('joints.convertedHint'),
+                        detail: '',
+                      });
+                    }}
+                  >
+                    {t('joints.convertBodiesBtn', { count: bodies.length })}
+                  </Button>
+                )}
+              </div>
+            )}
           </aside>
         ))}
 

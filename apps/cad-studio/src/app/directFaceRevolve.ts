@@ -2,11 +2,13 @@ import {
   commands,
   extrudeProfile,
   revolveCommand,
+  selectedBodies,
   type Command,
   type Ctx,
   type Field,
   type Values,
 } from '@barocss/cad-model/app';
+import { refOf } from '@barocss/cad-model/app/bodyRef';
 import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
@@ -321,6 +323,39 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
 
 const COMBINE_WRAPPED = new WeakMap<Command, Command>();
 const SOLID_FACE_WRAPPED = new WeakMap<Command, Command>();
+const SUBD_CONVERT_WRAPPED = new WeakMap<Command, Command>();
+
+function isSelectedBodyAlreadySubd(ctx: Ctx): boolean {
+  const picked = selectedBodies(ctx.selection);
+  const targets = picked.length > 0 ? picked : (ctx.bodies.length === 1 ? [0] : []);
+  if (targets.length === 0) return false;
+  return targets.every(bi => {
+    const body = ctx.bodies[bi];
+    if (!body) return false;
+    const node = ctx.doc.nodes[refOf(body).node];
+    return node?.kind === 'subd';
+  });
+}
+
+function wrapSubdFromBodyCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      if (isSelectedBodyAlreadySubd(ctx)) {
+        return { ok: false, reason: studioT(loadStudioLocale(), 'prereq.alreadySubd') };
+      }
+      return base.available(ctx);
+    },
+    ...(base.build ? {
+      build(ctx: Ctx, values: Values) {
+        if (isSelectedBodyAlreadySubd(ctx)) {
+          throw new Error(studioT(loadStudioLocale(), 'prereq.alreadySubd'));
+        }
+        return base.build!(ctx, values);
+      },
+    } : {}),
+  };
+}
 
 const SOLID_FACE_ONLY_COMMAND_IDS: ReadonlySet<string> = new Set([
   'vent',
@@ -374,6 +409,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     if (!wrapped) {
       wrapped = wrapCombineCommand(cmd);
       COMBINE_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
+  if (cmd.id === 'subd-from-body') {
+    let wrapped = SUBD_CONVERT_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapSubdFromBodyCommand(cmd);
+      SUBD_CONVERT_WRAPPED.set(cmd, wrapped);
     }
     return wrapped;
   }

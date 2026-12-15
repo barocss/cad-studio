@@ -42,7 +42,9 @@ import {
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
-import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND } from '../src/app/studioConstants';
+import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
+import { runCageOpWithInitialOffset } from '../src/subd/useCageEditor';
+import { startSession } from '@barocss/cad-model/subd/cageEdit';
 import { describeHistoryAction, formatOsShortcut } from '../src/state/studioHistoryControls';
 import { paletteList } from '../src/ui/paletteList';
 import { clampHandleValueBoxPosition } from '../src/viewport/HandleValueBox';
@@ -1622,4 +1624,50 @@ test('Solo Wave 13 (#537, #538): Multi-shape Parallel/Perp/Equal constraints, ar
   assert.match(dockSrc, /activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null/, '#538: floating constraint bar must hide while flyout menu is open');
   assert.equal(studioT('ko', 'sketch.shape.ellipse'), '타원');
   assert.equal(studioT('ko', 'sketch.equation.title'), '수식 곡선');
+});
+
+test('Solo Wave 14 (#540, #541, #542, #543): SubD extrude initial offset & To-SubD guard, Assembly Joints/Mate UI, Section slider & mm/in units toggle, and KO/1280px polish', () => {
+  // #540 [P1]: To-SubD refuses already-SubD body immediately instead of hanging in busy state
+  let subdDoc = emptyDoc();
+  const subdBoxCmd = commands.find(c => c.id === 'subd-box')!;
+  const subdEmptyEv = evaluateDoc(subdDoc, 1);
+  assert.equal(subdEmptyEv.ok, true);
+  if (subdEmptyEv.ok) {
+    subdDoc = subdBoxCmd.build!({ doc: subdDoc, bodies: [], curves: [], selection: { bodies: [], faces: [], edges: [] } } as never, subdBoxCmd.defaults!({ doc: subdDoc, bodies: [], curves: [], selection: { bodies: [], faces: [], edges: [] } } as never));
+    const evSubd = evaluateDoc(subdDoc, 1);
+    assert.equal(evSubd.ok, true);
+    if (evSubd.ok && evSubd.bodies[0]) {
+      const toSubdWrapped = resolveStudioCommand(commands.find(c => c.id === 'subd-from-body')!);
+      const avail = toSubdWrapped.available({ doc: subdDoc, bodies: evSubd.bodies, curves: [], selection: { bodies: [0], faces: [], edges: [] } } as never);
+      assert.equal(avail.ok, false, '#540: To-SubD must refuse already-SubD body in available()');
+      // Cage Extrude immediately pops new face out by non-zero offset along face normal so kernel evaluation succeeds cleanly
+      const subdNode = subdDoc.nodes[0];
+      assert.equal(subdNode?.kind, 'subd');
+      if (subdNode?.kind === 'subd') {
+        const s0 = { ...startSession(0, subdNode.cage, subdNode.mirror), mode: 'face' as const, sel: { vertices: [], edges: [], faces: [0] } };
+        const s1 = runCageOpWithInitialOffset(s0, 'extrude');
+        assert.ok(s1.cage.positions.length > s0.cage.positions.length, '#540: extrude must add new vertices');
+        const nextDoc = { ...subdDoc, nodes: [{ ...subdNode, cage: s1.cage }] };
+        const evAfter = evaluateDoc(nextDoc, 1);
+        assert.equal(evAfter.ok, true, '#540: extruded SubD cage must evaluate cleanly in kernel with non-zero initial offset');
+      }
+    }
+  }
+
+  // #541 [P1] & #542 [P2]: Palette includes Add Mate / Joint & Switch Units (mm <-> in); SectionBar includes range slider; SNAP & UNITS toggles units
+  assert.ok(PALETTE_EXTRA.some(c => c.id === ADD_ASSEMBLY_MATE_COMMAND.id && c.keywords?.includes('메이트')), '#541: palette must include Mate/Joint command');
+  assert.ok(PALETTE_EXTRA.some(c => c.id === TOGGLE_DOC_UNITS_COMMAND.id && c.keywords?.includes('단위')), '#542: palette must include Units toggle command');
+  const inspSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.match(inspSrc, /data-joints-convert-bodies="true"/, '#541: Joints panel must provide 1-click convert-bodies-to-assembly & MatePanel UI');
+  const secSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SectionBar.tsx'), 'utf8');
+  assert.match(secSrc, /data-section-offset-slider="true"/, '#542: SectionBar must include interactive offset range slider');
+  const vdcSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ViewDisplayControls.tsx'), 'utf8');
+  assert.match(vdcSrc, /data-doc-unit-toggle="true"/, '#542: SNAP & UNITS must include clickable mm <-> in unit toggle');
+
+  // #543 [P2]: KO translations & 1280px truncation fixes
+  assert.equal(studioT('ko', 'joints.title'), '조인트 · 메이트');
+  assert.equal(studioT('ko', 'viewport.tools.snapUnits'), '스냅 및 단위');
+  assert.equal(studioT('ko', 'export.item.step'), 'STEP 내보내기');
+  assert.equal(studioT('ko', 'tabs.default.variablesBom'), '변수·BOM');
+  assert.equal(studioT('ko', 'drawing.aiBar.autoDim'), '자동 치수');
 });

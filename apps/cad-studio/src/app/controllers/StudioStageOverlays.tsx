@@ -30,7 +30,8 @@ import { StudioNoticeStack } from '../../ui/StudioNoticeStack';
 import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
 import { Timeline } from '../../ui/Timeline';
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
-import { emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA } from '../studioConstants';
+import { readDrawing } from '@barocss/cad-model/drawing/types';
+import { ADD_ASSEMBLY_MATE_COMMAND, emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA, TOGGLE_DOC_UNITS_COMMAND } from '../studioConstants';
 import { shouldShow3dStageChrome, shouldShowContextualActionChips } from '../workspaceIa';
 import { resolveSKeyContextMode, type SKeyActionItem } from '../sKeyShortcutBar';
 import {
@@ -1243,6 +1244,27 @@ export function StudioStageOverlays({
               if (cmd.id === OPEN_VERIFICATION_LABS_COMMAND.id) {
                 setPalette(false);
                 onOpenVerificationLabs?.();
+                return;
+              }
+              if (cmd.id === TOGGLE_DOC_UNITS_COMMAND.id) {
+                setPalette(false);
+                const nextUnits = doc.drawing?.units === 'inch' ? 'mm' : 'inch';
+                commit({ ...doc, drawing: { ...readDrawing(doc.drawing), units: nextUnits } }, true, false, true);
+                setToast({
+                  title: studioT(studioLocale, 'units.switchedTitle', { unit: nextUnits === 'inch' ? 'in' : 'mm' }),
+                  hint: studioT(studioLocale, 'units.switchedHint'),
+                  detail: '',
+                });
+                return;
+              }
+              if (cmd.id === ADD_ASSEMBLY_MATE_COMMAND.id) {
+                setPalette(false);
+                c.setWorkspace('Assemble');
+                if ((doc.instances?.length ?? 0) > 0) {
+                  c.assembly.start();
+                } else {
+                  c.activateDomainPack('robotics');
+                }
                 return;
               }
               if (isFluentSelectorCommandId(cmd.id)) {
