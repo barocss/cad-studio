@@ -3193,5 +3193,22 @@
   "save.projectToastHint": "Saved to local project workspace.",
   "sketch.emptyProfileTip": "Draw a closed sketch profile (e.g. Rectangle R or Circle C) first.",
   "history.chip.hintSketch": "Click to pick/edit · Double-click to roll back here",
-  "history.chip.hintFeature": "Click to edit · Double-click to roll back here · Right-click for options"
+  "history.chip.hintFeature": "Click to edit · Double-click to roll back here · Right-click for options",
+  "history.suppress": "Suppress",
+  "history.unsuppress": "Unsuppress",
+  "history.suppressFeature": "Suppress feature",
+  "history.unsuppressFeature": "Unsuppress feature",
+  "history.suppressedToastTitle": "{label} suppressed",
+  "history.suppressedToastHint": "Press ⌘Z to undo or unsuppress from History or the Tree.",
+  "history.unsuppressedToastTitle": "{label} restored",
+  "history.unsuppressedToastHint": "Feature restored into the active model.",
+  "history.menu.edit": "Edit",
+  "history.menu.editSketch": "Edit sketch",
+  "history.menu.delete": "Delete",
+  "sketch.dock.constraints": "Constrain",
+  "sketch.dock.constraintsTip": "Apply geometric constraints (Horizontal, Vertical, Parallel, Perpendicular, Tangent, Symmetric, Equal, Coincident)",
+  "sketch.constraints.menuTitle": "Geometric Constraints",
+  "sketch.constraints.selectPrompt": "Select sketch geometry to apply {label}: {reason}",
+  "sketch.modify.constraintsDesc": "Horizontal, vertical, parallel, perpendicular, tangent, symmetric & equal",
+  "ribbon.section.ribWeb": "Rib & Web"
 }

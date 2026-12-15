@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { featureLabel } from '@barocss/cad-model/engine/doc';
 import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app/commands';
 import { emptySel } from '../app/studioConstants';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { ContextMenu } from './ContextMenu';
 import type { HistoryMenuTarget } from './FeatureHistoryBar';
 interface FeatureHistoryMenuProps {
@@ -16,6 +17,7 @@ interface FeatureHistoryMenuProps {
   history: { toggleSuppress(index: number): void; reorder(index: number, direction: -1 | 1): void; setMarker(marker: number | null): void; deleteNode(index: number, opener: HTMLElement | null): void; removeHistory?(index: number): void; inspectDependencies?(index: number): void };
 }
 export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, beforeEdit, editors, history }: FeatureHistoryMenuProps) {
+  const t = useStudioT();
   const { setEditNode, setInstanceSel, setDirectSel, editSketch, exportSketchDxf, explodeText, cancel, beginSkeleton, setSelection } = editors;
   const { toggleSuppress, reorder, setMarker, deleteNode, removeHistory, inspectDependencies } = history;
   const totalNodes = doc.nodes.length;
@@ -27,19 +29,19 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
         const canOfferRemoveHistory = Boolean(bodyTarget?.ok && removeAnalysis && (removeAnalysis.ok || removeAnalysis.code !== 'REMOVE_HISTORY_ALREADY_BASE'));
         return <ContextMenu at={historyMenu.at} title={featureLabel(n, i, doc.nodes).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
-            { label: 'Edit', icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
+            { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
             ...(inspectDependencies ? [{ label: 'Parent/Child Dependencies', icon: 'account_tree', run: () => inspectDependencies(i) }] : []),
-            ...(sk !== null ? [{ label: 'Edit sketch', icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) }, { label: 'Export sketch DXF', icon: 'download', run: () => exportSketchDxf(sk) }] : []),
+            ...(sk !== null ? [{ label: t('history.menu.editSketch'), icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) }, { label: 'Export sketch DXF', icon: 'download', run: () => exportSketchDxf(sk) }] : []),
             ...(canExplodeText && explodeText ? [{ label: 'Explode text', icon: 'cad-explode-text', run: () => beforeEdit(() => explodeText(i)) }] : []),
             ...(n.kind === 'skeleton' ? [{ label: 'Edit in 3D sketch', icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
             // (A split's halves are separate bodies the model refers to: it stays.)
-            ...(n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'split' && n.kind !== 'separate' ? [{ label: n.suppressed ? 'Unsuppress' : 'Suppress', icon: n.suppressed ? 'visibility' : 'visibility_off', run: () => toggleSuppress(i) }] : []),
+            ...(n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'split' && n.kind !== 'separate' ? [{ label: n.suppressed ? t('history.unsuppress') : t('history.suppress'), icon: n.suppressed ? 'visibility' : 'visibility_off', run: () => toggleSuppress(i) }] : []),
             ...(canOfferRemoveHistory ? [{ label: 'Remove History', icon: 'cad-remove-history', run: () => removeHistory!(i) }] : []),
             { label: 'Move earlier', icon: 'arrow_back', run: () => reorder(i, -1) },
             { label: 'Move later', icon: 'arrow_forward', run: () => reorder(i, 1) },
             { label: 'Roll back to here', icon: 'undo', run: () => setMarker(i + 1 >= totalNodes ? null : i + 1) },
             ...(marker !== null ? [{ label: 'Roll to the end', icon: 'redo', run: () => setMarker(null) }] : []),
-            { label: 'Delete', icon: 'delete', shortcut: 'Del', run: () => deleteNode(i, historyMenu.opener) },
+            { label: t('history.menu.delete'), icon: 'delete', shortcut: 'Del', run: () => deleteNode(i, historyMenu.opener) },
           ]} />;
       })()}
 </>;

@@ -51,6 +51,14 @@ export const SOLID_SKETCH_SPLIT: RibbonSplitSpec = {
 
 export const SOLID_CREATE_DIRECT_IDS = ['revolve', 'sweep-curve', 'hole', 'pipe'] as const;
 
+export const SOLID_RIB_SPLIT: RibbonSplitSpec = {
+  id: 'solid-rib',
+  primaryId: 'rib',
+  label: 'Rib',
+  sectionTitle: 'Rib & Web',
+  menuIds: ['rib', 'web'],
+};
+
 export const SOLID_EXTRUDE_SPLIT: RibbonSplitSpec = {
   id: 'extrude',
   primaryId: 'extrude',

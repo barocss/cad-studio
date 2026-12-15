@@ -3,6 +3,7 @@ import { featureLabel, isSketchNode, parentsOf, prefixDoc, withNode, type ModelN
 import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { applyRemoveHistory, findBodyForFeatureNode } from '@barocss/cad-model/app';
 import { refOf, type Selection } from '@barocss/cad-model/app/commands';
 import { featureOfPick } from '@barocss/cad-model/app/editCommand';
@@ -23,7 +24,7 @@ interface FeatureHistoryOptions {
     setSkeletonSelection?: Dispatch<SetStateAction<number[]>>;
     setEditNode?: (value: number | null) => void;
   };
-  onNotice(notice: FriendlyError, options?: { acceptedDocument: true }): void;
+  onNotice(notice: FriendlyError & { autoDismissMs?: number }, options?: { acceptedDocument: true }): void;
 }
 /** Feature history operations retain their original validation and central acceptance callbacks. */
 export function useFeatureHistory({ model, worker, suppression, changes, onNotice: setToast }: FeatureHistoryOptions) {
@@ -121,7 +122,15 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
         }, { acceptedDocument: true });
         return;
       }
-      suppression.commit(next);
+      if (suppression.commit(next)) {
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, n.suppressed ? 'history.unsuppressedToastTitle' : 'history.suppressedToastTitle', { label }),
+          hint: studioT(locale, n.suppressed ? 'history.unsuppressedToastHint' : 'history.suppressedToastHint'),
+          detail: '',
+          autoDismissMs: 3200,
+        });
+      }
     } catch (error) {
       if (suppressionRequest.current === request && owns()) setToast({ title, hint: 'The feature history is unchanged.', detail: String(error) }, { acceptedDocument: true });
     }

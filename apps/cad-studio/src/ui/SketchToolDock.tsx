@@ -14,6 +14,7 @@ import {
   type ModifyInlinePillKind,
 } from '../sketch/sketchToolDockModel';
 import {
+  ADAPTIVE_CONSTRAINT_CATALOG,
   evaluateAdaptiveConstraintsForSelection,
   type AdaptiveConstraintId,
   type ConstraintConflictAlternative,
@@ -201,6 +202,39 @@ export function createFilletRadiusKeyBlurHandlers({
   };
 }
 
+const GEOMETRIC_CONSTRAINT_IDS: readonly AdaptiveConstraintId[] = Object.freeze([
+  'horizontal',
+  'vertical',
+  'parallel',
+  'perpendicular',
+  'tangent',
+  'symmetric',
+  'equal',
+  'coincident',
+  'fix',
+]);
+
+const DEFAULT_CONSTRAINT_REASON_KEYS: Readonly<Record<AdaptiveConstraintId, StudioMessageKey>> = Object.freeze({
+  horizontal: 'sketch.constraint.reason.needSingleLineOrTwoPoints',
+  vertical: 'sketch.constraint.reason.needSingleLineOrTwoPoints',
+  dimension: 'sketch.constraint.reason.needDimensionable',
+  coincident: 'sketch.constraint.reason.needTwoPointsOrCurve',
+  parallel: 'sketch.constraint.reason.needTwoStraightLines',
+  perpendicular: 'sketch.constraint.reason.needTwoStraightLines',
+  tangent: 'sketch.constraint.reason.needArcOrCircle',
+  equal: 'sketch.constraint.reason.needMatchingPair',
+  symmetric: 'sketch.constraint.reason.needTwoItemsAndAxis',
+  fix: 'sketch.constraint.reason.needSingleEntity',
+  distance: 'sketch.constraint.reason.needTwoEntities',
+});
+
+const GEOMETRIC_CONSTRAINT_SPECS = Object.freeze(
+  GEOMETRIC_CONSTRAINT_IDS.flatMap(id => {
+    const spec = ADAPTIVE_CONSTRAINT_CATALOG.find(item => item.id === id);
+    return spec ? [spec] : [];
+  }),
+);
+
 function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
   if (cur === 'off') return 'y';
   if (cur === 'y') return 'x';
@@ -261,7 +295,8 @@ export function SketchToolDock({
   onDismissConstraintConflict,
 }: SketchToolDockProps) {
   const t = useStudioT();
-  const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | null>(null);
+  const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | 'constraints' | null>(null);
+  const [constraintHintText, setConstraintHintText] = useState<string | null>(null);
   const [internalModifyPill, setInternalModifyPill] = useState<ModifyInlinePillKind>(null);
   const activeModifyPill = controlledModifyPill !== undefined ? controlledModifyPill : internalModifyPill;
   const setActiveModifyPill = (next: ModifyInlinePillKind | ((cur: ModifyInlinePillKind) => ModifyInlinePillKind)) => {
@@ -306,6 +341,10 @@ export function SketchToolDock({
     }
   }, [activeCanvasMode, activeModifyPill, onChangeActiveModifyPill]);
 
+  useEffect(() => {
+    setConstraintHintText(null);
+  }, [selectedCount]);
+
   const activeSlot = resolveActiveSketchDockSlot(sketch.tool, activeCanvasMode, activeModifyPill);
   const modifyDockLabel = t(resolveModifyDockLabelKey(sketch.tool, activeCanvasMode, activeModifyPill) as StudioMessageKey);
   const adaptiveConstraints = evaluateAdaptiveConstraintsForSelection(sketch, {
@@ -315,14 +354,16 @@ export function SketchToolDock({
     pathEditVertexCount,
     pathEditSegmentCount,
   });
-  const contextHint = modifyStepHintKey
-    ? t(modifyStepHintKey)
-    : t(resolveSketchContextHintKey({
-        tool: sketch.tool,
-        canvasVectorMode: activeCanvasMode,
-        selectedCount,
-        isPathEditing,
-      }));
+  const adaptiveById = new Map(adaptiveConstraints.items.map(item => [item.id, item]));
+  const contextHint = constraintHintText
+    ?? (modifyStepHintKey
+      ? t(modifyStepHintKey)
+      : t(resolveSketchContextHintKey({
+          tool: sketch.tool,
+          canvasVectorMode: activeCanvasMode,
+          selectedCount,
+          isPathEditing,
+        })));
 
   useEffect(() => {
     if (!openFlyout && !activeModifyPill) return;
@@ -719,7 +760,7 @@ export function SketchToolDock({
       {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419 — crisp 12px, highlighted for active Offset/Mirror step) */}
       <div
         className={`pointer-events-none max-w-full truncate rounded-full border px-3.5 py-1 text-[12px] tracking-tight shadow-sm backdrop-blur-md ${
-          activeModifyPill !== null
+          activeModifyPill !== null || constraintHintText !== null
             ? 'border-primary/65 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
             : 'border-border/55 bg-popover/82 font-normal text-muted-foreground'
         }`}
@@ -751,6 +792,7 @@ export function SketchToolDock({
           title={t('sketch.dock.selectTip')}
           onClick={() => {
             setOpenFlyout(null);
+            setConstraintHintText(null);
             onSelectSketchTool('select');
             onChangeCanvasMode(activeCanvasMode === 'select' ? null : 'select');
           }}
@@ -929,6 +971,99 @@ export function SketchToolDock({
           {t('sketch.dock.dim')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">D</span>
         </Button>
 
+        {/* Geometric Constraints Flyout (#422 — always discoverable: Horizontal/Vertical/Parallel/Perpendicular/Tangent/Symmetric/Equal/Coincident/Fix) */}
+        <div className="relative">
+          <Button
+            type="button"
+            size="xs"
+            variant={openFlyout === 'constraints' ? 'secondary' : 'ghost'}
+            className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
+            data-sketch-dock-tool="constraints"
+            aria-expanded={openFlyout === 'constraints'}
+            title={t('sketch.dock.constraintsTip')}
+            onClick={() => setOpenFlyout(cur => (cur === 'constraints' ? null : 'constraints'))}
+          >
+            {t('sketch.dock.constraints')} <span className="ml-0.5 text-[10px] opacity-75">▾</span>
+          </Button>
+          {openFlyout === 'constraints' && (
+            <div
+              className="absolute bottom-11 right-0 z-50 w-[308px] rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
+              role="menu"
+              aria-label={t('sketch.constraints.menuTitle')}
+              data-sketch-dock-flyout="constraints"
+            >
+              <div className="px-2.5 pb-1 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/85">
+                {t('sketch.constraints.menuTitle')}
+              </div>
+              <div className="space-y-0.5">
+                {GEOMETRIC_CONSTRAINT_SPECS.map(spec => {
+                  const evaluatedItem = adaptiveById.get(spec.id);
+                  const canApply = Boolean(evaluatedItem?.enabled);
+                  const reasonKey = evaluatedItem?.disabledReasonKey ?? DEFAULT_CONSTRAINT_REASON_KEYS[spec.id];
+                  const reasonText = t(reasonKey);
+                  return (
+                    <Button
+                      key={spec.id}
+                      type="button"
+                      size="xs"
+                      variant={evaluatedItem?.alreadyApplied ? 'secondary' : 'ghost'}
+                      className={`h-auto w-full justify-between gap-2 whitespace-normal rounded-lg px-2.5 py-1.5 text-left ${
+                        canApply ? 'text-foreground hover:bg-primary/10' : 'text-muted-foreground'
+                      }`}
+                      data-sketch-constraint-menu-item={spec.id}
+                      data-constraint-ready={canApply ? 'true' : 'false'}
+                      onClick={() => {
+                        setOpenFlyout(null);
+                        if (canApply) {
+                          setConstraintHintText(null);
+                          if (onApplyAdaptiveConstraint) {
+                            onApplyAdaptiveConstraint(spec.id);
+                          } else {
+                            onApplyFloatingConstraint?.({
+                              id: spec.id as FloatingConstraintAction['id'],
+                              label: t(spec.labelKey),
+                              shortLabel: t(spec.shortLabelKey),
+                              glyph: spec.glyph,
+                              hint: t(spec.labelKey),
+                            });
+                          }
+                          return;
+                        }
+                        // Switch cleanly to Select mode & guide user on required entities (zero dead click — #422).
+                        onChangeCanvasMode(null);
+                        onSelectSketchTool('select');
+                        setConstraintHintText(
+                          t('sketch.constraints.selectPrompt', {
+                            label: `${spec.glyph} ${t(spec.labelKey)}`,
+                            reason: reasonText,
+                          }),
+                        );
+                      }}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="inline-flex w-4 justify-center font-mono text-[13px] text-[var(--studio-accent-text)]" aria-hidden="true">
+                          {spec.glyph}
+                        </span>
+                        <span className="flex min-w-0 flex-col">
+                          <span className="text-[13px] font-medium leading-tight">{t(spec.labelKey)}</span>
+                          {!canApply && (
+                            <span className="text-[11.5px] font-normal leading-snug text-muted-foreground">
+                              {reasonText}
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      {evaluatedItem?.alreadyApplied && (
+                        <span className="font-sans text-[12px] font-semibold text-[var(--studio-accent-text)]" aria-hidden="true">✓</span>
+                      )}
+                    </Button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
         {/* Slot 7: Modify Flyout (T / F / X — 3 self-explanatory sections, zero dead buttons, dynamic dock label #128) */}
         <div className="relative">
           <Button
@@ -951,6 +1086,33 @@ export function SketchToolDock({
               aria-label="Sketch modify tools"
               data-sketch-dock-flyout="modify"
             >
+              <div data-sketch-modify-section="constraints">
+                <div className="px-2.5 pb-0.5 pt-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground/85">
+                  {t('sketch.constraints.menuTitle')}
+                </div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  className="h-auto w-full flex-col items-stretch gap-0.5 whitespace-normal rounded-lg px-2.5 py-1.5 text-left"
+                  data-sketch-modify-item="constraints"
+                  onClick={() => setOpenFlyout('constraints')}
+                >
+                  <div className="flex w-full items-start gap-2.5">
+                    <span className="mt-0.5 inline-flex w-4 justify-center font-mono text-[13px] text-[var(--studio-accent-text)]" aria-hidden="true">∥</span>
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <div className="flex w-full items-center justify-between gap-2">
+                        <span className="text-[13px] font-medium leading-tight">{t('sketch.constraints.menuTitle')}</span>
+                        <span className="text-[11px] text-muted-foreground" aria-hidden="true">▸</span>
+                      </div>
+                      <span className="text-[12px] font-normal leading-snug text-muted-foreground">
+                        {t('sketch.modify.constraintsDesc')}
+                      </span>
+                    </div>
+                  </div>
+                </Button>
+                <div className="my-1 border-t border-border/60" />
+              </div>
               {MODIFY_FLYOUT_SECTIONS.map((section, sectionIdx) => {
                 const sectionItems = MODIFY_FLYOUT_TOOLS.filter(it => it.section === section.id);
                 return (

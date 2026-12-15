@@ -311,6 +311,8 @@ interface PointerDrag {
   shiftPickHandle?: FeatureHandle;
   handleToValue?: FeatureHandle['toValue'];
   handleSmart?: boolean;
+  /** True when a smartDirect Push/Pull drag was armed directly on the selected face surface (#424). */
+  handleFromFaceSurface?: boolean;
   handleDragFn?: FeatureHandle['onDrag'];
   handleCancelFn?: FeatureHandle['onCancelDrag'];
   handleId?: string;
@@ -1827,7 +1829,39 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         }
       }
     }
-    const hit = e.button === 0 && !propsRef.current.sketch ? gizmoHit(x, y) : null;
+    let hit = e.button === 0 && !propsRef.current.sketch ? gizmoHit(x, y) : null;
+    let hitFromFaceSurface = false;
+    if (
+      !hit
+      && e.button === 0
+      && !e.shiftKey
+      && !e.altKey
+      && !e.ctrlKey
+      && !propsRef.current.sketch
+      && !propsRef.current.placing
+      && !propsRef.current.placeOnFace?.active
+      && !propsRef.current.cage
+      && navAction === 'nothing'
+      && renderer.current
+    ) {
+      const handles = propsRef.current.handles ?? [];
+      const selFaces = propsRef.current.selection?.faces ?? [];
+      const smartIndex = selFaces.length === 1
+        ? handles.findIndex(h => h.smartDirect)
+        : -1;
+      if (smartIndex >= 0) {
+        const picked = pickAt(renderer.current, x, y);
+        const selFace = selFaces[0];
+        if (
+          picked.face
+          && picked.face.body === selFace.body
+          && picked.face.face === selFace.face
+        ) {
+          hit = { kind: 'handle', index: smartIndex };
+          hitFromFaceSurface = true;
+        }
+      }
+    }
     if (hit) {
       const hd = hit.kind === 'handle' ? propsRef.current.handles![hit.index] : undefined;
       const g = hit.kind === 'handle' ? undefined : propsRef.current.gizmo ?? undefined;
@@ -1861,7 +1895,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       const scalarHandleDrag = historyPress === 'shift-pick-only' ? null : hd?.scalarDragSession ? captureScalarHandleDrag(hd, projector()) : undefined;
       drag.current = { mode: 'gizmo', x, y, moved: false, hit, shiftPickHandle, from: [x, y], last: [x, y], turned: 0, turnPlane, start: hd?.value, start2: hd?.plane?.value2,
         handleAt: hd ? [...hd.at] as Vec3 : undefined, handleDir: hd ? [...hd.dir] as Vec3 : undefined, handleToValue: hd?.toValue,
-        handleSmart: Boolean(hd?.smartDirect), handleDragFn: hd?.smartDirect ? hd.onDrag : undefined, handleCancelFn: hd?.onCancelDrag,
+        handleSmart: Boolean(hd?.smartDirect), handleFromFaceSurface: hitFromFaceSurface, handleDragFn: hd?.smartDirect ? hd.onDrag : undefined, handleCancelFn: hd?.onCancelDrag,
         handleId: hd?.id, handleOwner: hd?.owner, handleShiftStart: e.shiftKey,
         scalarHandleDrag, scalarDraft: scalarHandleDrag ? hd?.captureScalarDraft?.() : undefined,
         origin: propsRef.current.gizmo ? [...propsRef.current.gizmo.origin] as Vec3 : undefined, gizmo: g, pointerId: e.pointerId, sessionKey: g?.sessionKey };
@@ -2191,6 +2225,17 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const vertex = vertexAt(x, y, w, h, hit.front ?? hit);
     const next = { face: edge || vertex ? null : face, edge: vertex ? null : edge, vertex };
     if (!sameHover(prev, next)) { hover.current = next; r.setState(viewState()); request(); }
+    if (!d.mode && !propsRef.current.sketch && canvas.current) {
+      const selFaces = propsRef.current.selection?.faces ?? [];
+      const canSurfacePushPull = Boolean(
+        selFaces.length === 1
+        && face
+        && face.body === selFaces[0].body
+        && face.face === selFaces[0].face
+        && (propsRef.current.handles ?? []).some(h => h.smartDirect),
+      );
+      if (canSurfacePushPull) canvas.current.style.cursor = 'grab';
+    }
     const point = surfacePoint(x, y, w, h, face) ?? planePoint(x, y, w, h, 0);
     propsRef.current.onCursor(point);
     // (G6: the map's value under the pointer, for its legend.)
@@ -2271,7 +2316,13 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     }
     const shiftPick = d.mode === 'gizmo' && d.shiftPickHandle && !d.moved;
     if (d.mode === 'gizmo') setGizmoInteracting?.(false);
-    if (d.mode === 'gizmo' && !shiftPick) { gizmoDrag(x, y, e.shiftKey, true, d); request(); return; }
+    if (d.mode === 'gizmo' && !shiftPick) {
+      if (!(d.handleFromFaceSurface && !d.moved)) {
+        gizmoDrag(x, y, e.shiftKey, true, d);
+        request();
+        return;
+      }
+    }
     if (shiftPick && Math.hypot(x - d.x, y - d.y) > 5) return;
     if (d.mode === 'tool') { propsRef.current.tool?.up(x, y, toolView(), e); request(); return; }
     if (d.mode === 'spline') {

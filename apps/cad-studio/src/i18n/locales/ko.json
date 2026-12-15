@@ -3193,5 +3193,22 @@
   "save.projectToastHint": "로컬 프로젝트 작업 공간에 저장되었습니다.",
   "sketch.emptyProfileTip": "돌출하려면 먼저 닫힌 스케치 프로파일(예: 사각형 R, 원 C)을 그리세요.",
   "history.chip.hintSketch": "클릭하여 선택/편집 · 더블클릭으로 이 단계로 롤백",
-  "history.chip.hintFeature": "클릭하여 피처 편집 · 더블클릭으로 이 단계로 롤백 · 우클릭으로 옵션"
+  "history.chip.hintFeature": "클릭하여 피처 편집 · 더블클릭으로 이 단계로 롤백 · 우클릭으로 옵션",
+  "history.suppress": "억제",
+  "history.unsuppress": "억제 해제",
+  "history.suppressFeature": "피처 억제",
+  "history.unsuppressFeature": "피처 억제 해제",
+  "history.suppressedToastTitle": "{label} 억제됨",
+  "history.suppressedToastHint": "⌘Z로 실행 취소하거나 히스토리 또는 트리에서 억제를 해제하세요.",
+  "history.unsuppressedToastTitle": "{label} 억제 해제됨",
+  "history.unsuppressedToastHint": "피처가 활성 모델에 복원되었습니다.",
+  "history.menu.edit": "편집",
+  "history.menu.editSketch": "스케치 편집",
+  "history.menu.delete": "삭제",
+  "sketch.dock.constraints": "구속",
+  "sketch.dock.constraintsTip": "기하 구속 적용 (수평, 수직, 평행, 직교, 접선, 대칭, 같음, 일치)",
+  "sketch.constraints.menuTitle": "기하 구속",
+  "sketch.constraints.selectPrompt": "{label} 구속을 적용할 스케치 요소를 선택하세요: {reason}",
+  "sketch.modify.constraintsDesc": "수평·수직·평행·직교·접선·대칭·같음 구속 추가",
+  "ribbon.section.ribWeb": "리브 · 웹"
 }

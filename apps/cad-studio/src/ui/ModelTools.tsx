@@ -21,6 +21,7 @@ import {
   PARTS_MECHANISM_SPLITS,
   PARTS_SPLITS,
   SOLID_CREATE_DIRECT_IDS,
+  SOLID_RIB_SPLIT,
   SOLID_EXTRUDE_SPLIT,
   SOLID_FACE_SPLIT,
   SOLID_FILLET_SPLIT,
@@ -110,6 +111,7 @@ const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Ob
   'sheet-stamp-split': 'ribbon.splitSection.sheetStamp',
   'sheet-punch-split': 'ribbon.splitSection.sheetPunch',
   'sheet-joinery-split': 'ribbon.splitSection.sheetJoinery',
+  'solid-rib': 'ribbon.section.ribWeb',
 });
 
 const SKETCH_LAUNCH_FEATURE_IDS = ['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve'] as const;
@@ -754,6 +756,13 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
   };
 
   useEffect(() => {
+    if (commandRowRef.current) {
+      commandRowRef.current.scrollLeft = 0;
+    }
+    updateScrollState();
+  }, [effectiveDomain, updateScrollState]);
+
+  useEffect(() => {
     if (!openMenu) return;
     const onPointerDown = (event: globalThis.PointerEvent) => {
       const target = event.target;
@@ -1056,6 +1065,20 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
                 toolDragEnd={toolDragEnd}
               />
               {SOLID_CREATE_DIRECT_CMDS.map(renderStackedTile)}
+              <SplitToolButton
+                spec={SOLID_RIB_SPLIT}
+                ctx={ctx}
+                current={current}
+                activeId={activeId}
+                openMenu={openMenu}
+                stacked
+                unlocked={unlockedIds.has(SOLID_RIB_SPLIT.primaryId)}
+                onToggleMenu={toggleMenu}
+                onStartPrimary={startTool}
+                onStartFromMenu={startFromMenu}
+                toolDragStart={toolDragStart}
+                toolDragEnd={toolDragEnd}
+              />
               {carveAction && (
                 <ToolIconButton
                   state={carveAction.active ? 'on' : 'idle'}
