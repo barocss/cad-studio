@@ -48,6 +48,9 @@ import { arbitrateStudioKeyEvent, isSketchFinishKeyEvent } from '../src/app/comm
 import { bodyTopologyLabel } from '../src/ui/bodyTopologyLabel';
 import { openChainGuidance } from '../src/app/sketchOpenGuidance';
 import { t as studioT } from '../src/i18n/studioI18n';
+import { computeQuickMeasurement } from '../src/app/quickMeasurement';
+import { resolveContextPrimaryActions } from '../src/ui/featureHeroModel';
+import { launchStudioCommand } from '../src/app/studioCommandLaunch';
 import { profileOf, shapeNode, sketchShapes } from '@barocss/cad-model/sketch';
 import { CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 
@@ -1106,4 +1109,142 @@ test('Solo Wave 6 (#476, #478/#482, #479, #480, #483, #485, #486): open sketch p
   );
   assert.equal(studioT('ko', 'stlExport.title'), 'STL 내보내기');
   assert.equal(studioT('ko', 'massBadge.NO SOLIDS'), '솔리드 없음');
+});
+
+test('Solo Wave 8 (#496, #497, #498, #499, #500, #501, #502): CPU edge picking, hidden boundary filter, Part Studio tab doc swap, open surface no-hole, layout & dark contrast', () => {
+  // #496 [P1]: cpuRenderer uses perspective-correct edge depth & never self-occludes edge against its own adjacent face
+  const cpuSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/cpuRenderer.ts'), 'utf8');
+  assert.match(cpuSrc, /\(za \* zb\) \/ \(\(1 - t\) \* zb \+ t \* za\)/, '#496: pickEdgeIn must use perspective-correct depth interpolation');
+  assert.match(cpuSrc, /hitOwnEdgeFace/, '#496: edge must never be occluded by its own adjacent face');
+
+  // #497 [P1]: Select Boundary Edges excludes hidden bodies
+  let boxDoc = emptyDoc();
+  boxDoc = withNode(boxDoc, { kind: 'sketch', profile: 'polygon', closed: true, points: [[0, 0], [30, 0], [30, 20], [0, 20]] });
+  boxDoc = withNode(boxDoc, { kind: 'extrude', sketch: 0, height: 15 });
+  const evBox = evaluateDoc(boxDoc, 1);
+  assert.equal(evBox.ok, true);
+  if (!evBox.ok) return;
+  const topFaceIdx = evBox.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.99);
+  const unstitchCmd = commands.find(c => c.id === 'unstitch-surface')!;
+  const unstitchCtx = { doc: boxDoc, bodies: evBox.bodies, selection: { faces: [{ body: 0, face: topFaceIdx }], edges: [], bodies: [] } };
+  let splitDoc = unstitchCmd.build!(unstitchCtx, unstitchCmd.defaults?.(unstitchCtx) ?? {});
+  const evSplit = evaluateDoc(splitDoc, 1);
+  assert.equal(evSplit.ok, true);
+  if (!evSplit.ok) return;
+  assert.equal(evSplit.bodies.length, 2, '#497 setup: unstitch yields 2 open sheet bodies');
+  // Hide body 1 (top cap) and run select-boundary-edges
+  splitDoc = { ...splitDoc, bodies: { ...(splitDoc.bodies ?? {}), [evSplit.bodies[1].key]: { hidden: true } } };
+  const boundaryCmd = commands.find(c => c.id === 'select-boundary-edges')!;
+  let selectedEdges: readonly { body: number; edge: number }[] = [];
+  const ran = launchStudioCommand(boundaryCmd, undefined, {
+    model: {
+      doc: splitDoc,
+      evaluated: splitDoc,
+      ctx: { doc: splitDoc, bodies: evSplit.bodies, selection: { faces: [], edges: [], bodies: [] } },
+      selection: { faces: [], edges: [], bodies: [] },
+      bodies: evSplit.bodies,
+      unavailable: false,
+      fresh: true,
+      busy: false,
+      nativeVertexReady: true,
+      hasPlacedSelection: false,
+    },
+    owner: {
+      begin: () => 1,
+      canChangeDocument: () => true,
+      canUseEarlierCut: () => false,
+      cutIntent: () => null,
+      canStartLinkedInset: () => true,
+    },
+    view: {
+      sharpEdgeAngle: 30,
+      closePalette: () => {},
+      closeWorkspaceDrafts: () => {},
+      notice: () => {},
+      clearInputNotice: () => {},
+    },
+    entry: {
+      derived: () => ({} as never),
+      switchHeldCage: () => false,
+      sketch: () => {},
+      sketch3D: () => {},
+      steps: () => {},
+      cut: () => {},
+      interference: () => {},
+      cage: () => {},
+      measureReady: () => false,
+      measure: () => {},
+      select: sel => { selectedEdges = sel.edges; },
+      immediate: () => {},
+      feature: () => ({} as never),
+      activate: () => {},
+    },
+  });
+  assert.equal(ran, true);
+  assert.equal(selectedEdges.length, 4, '#497: only visible 5-face open sheet boundary edges (4) must be selected');
+  assert.ok(selectedEdges.every(e => e.body === 0), '#497: hidden body 1 edges must never be included');
+
+  // barocss/cad v0.5.28 rollout verification (#4182 extended rectangular loft trim Z=15 & #4180 linear-pattern Separate node)
+  let loftTrimDoc = emptyDoc();
+  loftTrimDoc = withNode(loftTrimDoc, { kind: 'sketch', profile: 'polygon', closed: true, points: [[0, 0], [30, 0], [30, 20], [0, 20]] });
+  loftTrimDoc = withNode(loftTrimDoc, { kind: 'sketch', profile: 'polygon', closed: true, points: [[3, 3], [27, 3], [27, 17], [3, 17]], plane: { origin: [0, 0, 30], normal: [0, 0, 1], xAxis: [1, 0, 0] } });
+  loftTrimDoc = withNode(loftTrimDoc, { kind: 'surface-loft', version: 1, sections: [0, 1] });
+  const evLoft0 = evaluateDoc(loftTrimDoc, 1);
+  assert.equal(evLoft0.ok, true, 'v0.5.28: surface-loft setup must succeed');
+  if (evLoft0.ok && evLoft0.bodies[0]) {
+    const extCmd = commands.find(c => c.id === 'extend-surface')!;
+    const extCtx = { doc: loftTrimDoc, bodies: evLoft0.bodies, selection: { bodies: [0], faces: [], edges: [] } };
+    loftTrimDoc = extCmd.build!(extCtx, { ...(extCmd.defaults?.(extCtx) ?? {}), side: 'u-max', distance: 2, mode: 'natural' });
+    const evExt = evaluateDoc(loftTrimDoc, 1);
+    assert.equal(evExt.ok, true, 'v0.5.28: extend-surface setup must succeed');
+    if (evExt.ok && evExt.bodies[0]) {
+      const trimCmd = commands.find(c => c.id === 'trim-surface')!;
+      const trimCtx = { doc: loftTrimDoc, bodies: evExt.bodies, selection: { bodies: [0], faces: [], edges: [] } };
+      loftTrimDoc = trimCmd.build!(trimCtx, { ...(trimCmd.defaults?.(trimCtx) ?? {}), toolKind: 'plane', planeOffset: 15, keep: 'positive' });
+      const evTrim = evaluateDoc(loftTrimDoc, 1);
+      assert.equal(evTrim.ok, true, 'v0.5.28 (#4182): extended rectangular loft trim Z=15 must succeed cleanly');
+    }
+  }
+
+  // #498 [P1]: DocumentTabStrip Part Studio tab switching swaps active StudioDoc per tab
+  const stageSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioStageOverlays.tsx'), 'utf8');
+  assert.match(stageSrc, /switchActivePartTabDoc/, '#498: StudioStageOverlays must swap per-tab StudioDoc on Part Studio tab switch');
+  assert.match(stageSrc, /c\.replaceDoc\(nextDoc,\s*'in-place'\)/, '#498: switching Part Studio tabs must replace active StudioDoc');
+
+  // #499 [P2]: Open cylindrical surface is never classified as 'Hole' and hides 'hole' quick action
+  let arcDoc = emptyDoc();
+  arcDoc = withNode(arcDoc, { kind: 'sketch', profile: 'loop', closed: false, segments: [{ kind: 'arc', start: [0, 0], end: [30, 0], center: [15, 0], direction: 'ccw' }], end: [30, 0] });
+  arcDoc = withNode(arcDoc, { kind: 'surface-extrude', version: 1, sketch: 0, distance: 20 });
+  const evArc = evaluateDoc(arcDoc, 1);
+  assert.equal(evArc.ok, true);
+  if (evArc.ok && evArc.bodies[0]) {
+    assert.equal(evArc.bodies[0].mesh.faces[0]?.kind, 'curved', '#499 setup: open 3-pt arc extrude produces a curved cylindrical open sheet');
+    const qm = computeQuickMeasurement({
+      doc: arcDoc,
+      bodies: evArc.bodies,
+      selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] },
+    });
+    assert.ok(qm, '#499: quick measurement should exist for open arc surface');
+    assert.doesNotMatch(qm.text, /^Hole\b/, '#499: open cylindrical surface must not be labeled Hole');
+    assert.match(qm.text, /^Surface\b/, '#499: open cylindrical surface must be labeled Surface');
+    const actions = resolveContextPrimaryActions({ faces: [{ body: 0, face: 0 }], edges: [], bodies: [] }, evArc.bodies);
+    assert.equal(actions.some(a => a.id === 'hole'), false, '#499: open cylindrical surface must not show Hole quick action');
+  }
+
+  // #500 [P2]: Sketch topbar constrains DOF pill & protects AI button; 3D dim chip clears bottom-left status zone
+  const stylesSrc = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(stylesSrc, /\.topbar\.is-sketching \.ai-nav-btn \{ flex-shrink: 0; \}/, '#500: AI button must not clip in sketch topbar');
+  const vpSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/Viewport.tsx'), 'utf8');
+  assert.match(vpSrc, /chipY \+ chipH \/ 2 > h - 88 && chipX - chipW \/ 2 < 340/, '#500: 3D dim chip must clear bottom-left status zone');
+
+  // #501 [P2]: Floating constraint bar hides while activeModifyPill (offset/mirror) is open
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /adaptiveConstraints\.hasSelection && activeModifyPill === null/, '#501: floating constraint bar must not overlap Offset options bar');
+
+  // #502 [P2]: GCS solver popover uses dark-mode high-contrast emerald/amber text & KO Circle/Region strings
+  const topBarSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/StudioTopBar.tsx'), 'utf8');
+  assert.match(topBarSrc, /text-emerald-300/, '#502: healthy banner must use high-contrast text-emerald-300 in dark theme');
+  assert.equal(studioT('ko', 'sketch.dof.circleLabel', { index: 1 }), '원 1');
+  assert.equal(studioT('ko', 'sketch.dof.circleDetail'), '중심(X/Y) 및 지름 자유');
+  assert.equal(studioT('ko', 'sketch.dof.regionLabel', { index: 1 }), '영역 1');
 });

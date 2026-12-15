@@ -447,6 +447,7 @@ function measureSingleEdge(
 }
 
 function measureSingleFace(
+  body: BodyResult,
   mesh: DisplayMesh,
   face: DisplayFace,
   fmtSpec: DisplayFormat,
@@ -472,15 +473,16 @@ function measureSingleFace(
   if (isCylindrical) {
     const diameter = boreDiameter ?? (exactCyl ? 2 * exactCyl.r : 2 * face.radius!);
     const radius = diameter / 2;
-    const isHole = boreDiameter !== undefined || exactCyl?.out === -1;
-    const tag = isHole ? 'Hole' : 'Cylinder';
+    const isOpenSurface = body.topology?.kind === 'sheet' || (body.topology?.openShells ?? 0) > 0;
+    const isHole = !isOpenSurface && (boreDiameter !== undefined || exactCyl?.out === -1);
+    const tag = isHole ? 'Hole' : isOpenSurface ? 'Surface' : 'Cylinder';
     const dTxt = lenText(diameter);
     const rTxt = lenText(radius);
     return {
       kind: 'face',
       unit: fmtSpec.unit,
       text: `${tag} · Ø ${dTxt} · Area ${aTxt}`,
-      title: `${isHole ? 'Cylindrical hole face' : 'Cylindrical face'} · Diameter ${dTxt} · Radius ${rTxt} · Area ${aTxt}`,
+      title: `${isHole ? 'Cylindrical hole face' : isOpenSurface ? 'Cylindrical surface' : 'Cylindrical face'} · Diameter ${dTxt} · Radius ${rTxt} · Area ${aTxt}`,
       metrics: {
         areaMm2: area,
         diameterMm: diameter,
@@ -1379,10 +1381,11 @@ export function computeQuickMeasurement({
     }
     if (faces.length === 1) {
       const sel = faces[0];
-      const mesh = bodies[sel.body]?.mesh;
+      const body = bodies[sel.body];
+      const mesh = body?.mesh;
       const face = mesh?.faces[sel.face];
-      if (!mesh || !face) return null;
-      return measureSingleFace(mesh, face, fmtSpec);
+      if (!body || !mesh || !face) return null;
+      return measureSingleFace(body, mesh, face, fmtSpec);
     }
     return null;
   }

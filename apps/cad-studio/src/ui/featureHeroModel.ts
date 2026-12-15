@@ -72,6 +72,11 @@ const PLANAR_FACE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
   Object.freeze({ id: 'shell', labelKey: 'inspector.action.shell' }),
 ]);
 
+const OPEN_PLANAR_FACE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
+  Object.freeze({ id: 'sketch', labelKey: 'inspector.action.sketch', primary: true }),
+  Object.freeze({ id: 'extrude', labelKey: 'inspector.action.extrude' }),
+]);
+
 const CURVED_FACE_ACTIONS: readonly ContextPrimaryAction[] = Object.freeze([
   Object.freeze({ id: 'hole', labelKey: 'inspector.action.hole', primary: true }),
   Object.freeze({ id: 'shell', labelKey: 'inspector.action.shell' }),
@@ -444,8 +449,11 @@ export function resolveContextPrimaryActions(
   const bodyIndices = selectedBodies(selection).filter(i => Boolean(bodies[i]));
   if (bodyIndices.length >= 2) return MULTI_BODY_ACTIONS;
   if (selection.faces.length >= 1 && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length) {
-    const face = bodies[selection.faces[0].body]?.mesh.faces[selection.faces[0].face];
-    if (!face) return EMPTY_ACTIONS;
+    const body = bodies[selection.faces[0].body];
+    const face = body?.mesh.faces[selection.faces[0].face];
+    if (!body || !face) return EMPTY_ACTIONS;
+    const isOpenSurface = body.topology?.kind === 'sheet' || (body.topology?.openShells ?? 0) > 0;
+    if (isOpenSurface) return face.kind === 'plane' ? OPEN_PLANAR_FACE_ACTIONS : EMPTY_ACTIONS;
     return face.kind === 'plane' ? PLANAR_FACE_ACTIONS : CURVED_FACE_ACTIONS;
   }
   if (selection.edges.length >= 1 && !selection.faces.length && !selection.bodies.length && !selection.vertices?.length) {

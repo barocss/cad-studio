@@ -5040,7 +5040,7 @@ export function useStudioSessionController() {
     previewBodies, setPreviewBodies, clearPreviewBodies, previewTransientDoc, chatPreviewDoc, setChatPreviewDoc, cutDraft, historyMenu, setHistoryMenu,
     objectSnapKinds, setObjectSnapKinds, toast, setToast, clearOwnedNotice,
     // Actions & controllers
-    canChangeDocument, pushUndo, setDoc, commit, commitRender, commitPrintPreview, commitPrintDirection,
+    canChangeDocument, pushUndo, setDoc, replaceDoc, commit, commitRender, commitPrintPreview, commitPrintDirection,
     commitDrawing, commitDirect, commitFitTables, commitInstances, commitParts, commitAssembly,
     stageFeatureCandidate, applyRoundedInsetEdit,
     start, startTool, cancel, apply, uploadFont, applyHoleOptions, loadHoleFastenerSizes, applyBoxPreset, changeHudValue, setHudExpressionDraft, applyHud,

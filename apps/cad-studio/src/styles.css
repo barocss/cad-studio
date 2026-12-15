@@ -679,6 +679,9 @@ select.param-bind { width: 44px; margin-left: 4px; font-size: 11px; padding: 2px
 .topbar.is-sketching .doc-tab { min-width: 72px; padding: 0 5px 0 7px; }
 .topbar.is-sketching .doc-tab input { width: 9ch; }
 .topbar.is-sketching .mode button { padding: 0 7px; font-size: 12px; }
+.topbar.is-sketching .sketch-pill { min-width: 0; max-width: calc(100vw - 380px); overflow: hidden; }
+.topbar.is-sketching .sketch-dof-pill { min-width: 0; max-width: min(260px, 24vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; }
+.topbar.is-sketching .ai-nav-btn { flex-shrink: 0; }
 .topbar.is-sketching .ai-nav-btn kbd { display: none; }
 /* (Above the panels under it, z 2–5: its menus — More shapes, More tools, Templates — drop over them; the palette's backdrop, z 10, still covers it.) */
 .brand { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 13px; letter-spacing: -0.01em; color: var(--text); }

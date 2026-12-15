@@ -2304,6 +2304,12 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       const p0 = cam.project(d.line[0], w, h), p1 = cam.project(d.line[1], w, h), anchor = cam.project(d.anchor, w, h);
       if (![p0[0], p0[1], p1[0], p1[1], anchor[0], anchor[1]].every(Number.isFinite)) continue;
       const chipW = Math.max(40, d.text.length * 7.6 + 16), chipH = 22;
+      // Keep 3D dimension chip clear of the bottom-left status bar (.corner-left, #500).
+      const chipX = anchor[0];
+      let chipY = anchor[1];
+      if (chipY + chipH / 2 > h - 88 && chipX - chipW / 2 < 340) {
+        chipY = Math.max(chipH / 2 + 16, h - 94 - chipH / 2);
+      }
       const editingThis = !!props.modelDimEdit && props.modelDimEdit.sketchIndex === d.sketchIndex && props.modelDimEdit.key === d.key;
       items.push(
         <g key={'mdl-' + d.id} style={{ pointerEvents: 'none' }}>
@@ -2360,8 +2366,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
         >
           <rect
             className="dim-chip"
-            x={anchor[0] - chipW / 2}
-            y={anchor[1] - chipH / 2}
+            x={chipX - chipW / 2}
+            y={chipY - chipH / 2}
             width={chipW}
             height={chipH}
             rx={5}
@@ -2369,8 +2375,8 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           />
           <text
             className="dim-text"
-            x={anchor[0]}
-            y={anchor[1] + 4}
+            x={chipX}
+            y={chipY + 4}
             fontSize={12}
             textAnchor="middle"
           >
