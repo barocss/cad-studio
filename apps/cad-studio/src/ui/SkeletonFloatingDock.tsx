@@ -62,6 +62,18 @@ function Pipe3DIcon() {
 const PLANES: readonly WorkPlane[] = Object.freeze(['xy', 'xz', 'yz']);
 
 /**
+ * Prevent pointer clicks on 3D Sketch dock buttons from stealing DOM focus away from the 3D canvas
+ * so inline numeric length entry (`30` + `Enter`) and `Tab` workplane cycling never re-activate a
+ * previously clicked toolbar button. Keyboard `Tab` navigation still focuses buttons normally.
+ */
+export function preventDockPointerFocus(e: { preventDefault: () => void }): void {
+  e.preventDefault();
+  if (typeof document !== 'undefined' && typeof HTMLButtonElement !== 'undefined' && document.activeElement instanceof HTMLButtonElement) {
+    document.activeElement.blur();
+  }
+}
+
+/**
  * Code-split (`React.lazy`) 3D Sketch Floating Tool Dock (#144):
  * Bottom-center ergonomic floating toolbar matching 2D `SketchToolDock` polish
  * (12–13px+ typography, `<ShortcutKeys>`, shadcn `<Button>`/`<Input>`, 100% EN/KO i18n).
@@ -140,6 +152,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
                 aria-pressed={active}
                 data-sketch3d-tool={item.id}
                 className={`h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                onMouseDown={preventDockPointerFocus}
                 onClick={() => editor.setMode(item.id)}
               >
                 {item.icon}
@@ -165,6 +178,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
                 aria-pressed={active}
                 data-sketch3d-plane={pl}
                 className={`h-7 rounded-md px-2 text-[12px] uppercase ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                onMouseDown={preventDockPointerFocus}
                 onClick={() => editor.setPlane(pl)}
               >
                 {pl}
@@ -177,6 +191,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
             size="xs"
             className="h-7 px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
             title={`${t('sketch3d.workplane')} (Tab)`}
+            onMouseDown={preventDockPointerFocus}
             onClick={() => editor.setPlane(nextPlane())}
           >
             <ShortcutKeys keys="Tab" />
@@ -196,6 +211,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
                 aria-pressed={active}
                 data-sketch3d-axis={ax}
                 className={`h-7 w-7 rounded-md p-0 text-[12px] font-semibold uppercase ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                onMouseDown={preventDockPointerFocus}
                 onClick={() => editor.setAxis(active ? null : ax)}
               >
                 {ax}
@@ -217,6 +233,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
                 aria-checked={editor.bendKind === 'arc'}
                 data-sketch3d-bend-kind="arc"
                 className={`h-7 rounded-md px-2 text-[12px] ${editor.bendKind === 'arc' ? ACTIVE_PILL : IDLE_PILL}`}
+                onMouseDown={preventDockPointerFocus}
                 onClick={() => editor.setBendKind('arc')}
               >
                 {t('sketch3d.bendMode.arc')}
@@ -229,6 +246,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
                 aria-checked={editor.bendKind === 'cubic-bezier'}
                 data-sketch3d-bend-kind="cubic-bezier"
                 className={`h-7 rounded-md px-2 text-[12px] ${editor.bendKind === 'cubic-bezier' ? ACTIVE_PILL : IDLE_PILL}`}
+                onMouseDown={preventDockPointerFocus}
                 onClick={() => editor.setBendKind('cubic-bezier')}
               >
                 {t('sketch3d.bendMode.bezier')}
@@ -282,6 +300,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
             data-sketch3d-update-pipe="true"
             data-sketch3d-finish="true"
             className="h-8 gap-1.5 rounded-lg px-3 text-[12.5px] font-semibold"
+            onMouseDown={preventDockPointerFocus}
             onClick={editor.apply}
           >
             <Pipe3DIcon />
@@ -296,6 +315,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
               disabled={!canSweep}
               data-sketch3d-create-pipe="true"
               className="h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] font-medium"
+              onMouseDown={preventDockPointerFocus}
               onClick={() => editor.finishAsSweep({ profileKind: 'circle', diameterMm: 8, wallMm: 0 })}
             >
               <Pipe3DIcon />
@@ -309,6 +329,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
               disabled={!canApply}
               data-sketch3d-finish="true"
               className="h-8 rounded-lg px-3 text-[12.5px] font-semibold"
+              onMouseDown={preventDockPointerFocus}
               onClick={editor.apply}
             >
               {t('sketch3d.finish')}
