@@ -16,7 +16,7 @@ export interface StudioCameraContext {
   yaw: number;
   pitch: number;
   fovY: number;
-  backend?: 'webgpu' | 'webgl2';
+  backend?: 'webgpu' | 'webgl2' | 'cpu';
   displayMode?: string;
 }
 
@@ -131,7 +131,7 @@ export const STUDIO_CONTEXT_LIMITS = {
 
 const VALID_MODES = new Set<string>(['model', 'sketch', 'drawing', 'render']);
 const VALID_PROJECTIONS = new Set<string>(['perspective', 'orthographic']);
-const VALID_BACKENDS = new Set<string>(['webgpu', 'webgl2']);
+const VALID_BACKENDS = new Set<string>(['webgpu', 'webgl2', 'cpu']);
 const VALID_SECTION_MODES = new Set<string>(['plane', 'box', 'planes', 'cutout']);
 const VALID_AXES = new Set<string>(['x', 'y', 'z']);
 const VALID_SEVERITIES = new Set<string>(['error', 'warning']);
@@ -177,7 +177,7 @@ export function cameraEyeFromRenderCamera(c: Pick<RenderCamera, 'target' | 'dist
 
 export function buildCameraContext(
   camera: RenderCamera | null | undefined,
-  options?: { eye?: Vec3 | null; backend?: 'webgpu' | 'webgl2' | null; displayMode?: string | null },
+  options?: { eye?: Vec3 | null; backend?: 'webgpu' | 'webgl2' | 'cpu' | null; displayMode?: string | null },
 ): StudioCameraContext | undefined {
   if (!camera) return undefined;
   const target = finiteVec3(camera.target);
@@ -254,7 +254,7 @@ export interface StudioTurnContextInput {
   rendering: boolean;
   camera: RenderCamera | null;
   cameraEye?: Vec3 | null;
-  backend?: 'webgpu' | 'webgl2' | null;
+  backend?: 'webgpu' | 'webgl2' | 'cpu' | null;
   displayMode?: string | null;
   section: Section | null;
   sectionExact?: boolean;
@@ -683,7 +683,7 @@ export function checkStudioTurnContext(value: unknown): string | null {
       if (typeof value.camera[k] !== 'number' || !Number.isFinite(value.camera[k])) return `"studioContext.camera.${k}" must be a finite number.`;
     }
     if (value.camera.backend !== undefined && (typeof value.camera.backend !== 'string' || !VALID_BACKENDS.has(value.camera.backend))) {
-      return '"studioContext.camera.backend" must be webgpu or webgl2.';
+      return '"studioContext.camera.backend" must be webgpu, webgl2 or cpu.';
     }
     if (value.camera.displayMode !== undefined && (typeof value.camera.displayMode !== 'string' || value.camera.displayMode.length > 64)) {
       return '"studioContext.camera.displayMode" must be a short string.';
