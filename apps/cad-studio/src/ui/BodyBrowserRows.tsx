@@ -127,7 +127,10 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     };
     const steps = bodySteps(evaluated.nodes, refOf(b).node), open = expandedSet.has(b.key);
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
-    const name = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface')), last = lastFeature(doc, b);
+    const rawLast = lastFeature(doc, b);
+    const terminalNode = doc.nodes[refOf(b).node];
+    const last = rawLast ?? (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
+    const name = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
     const displayName = formatTreeBodyDisplayName(name);
     const showLast = Boolean(last && last !== name && last !== displayName && formatTreeBodyDisplayName(last) !== displayName);
     const fullLabel = last ? `${name} · ${last}` : name;

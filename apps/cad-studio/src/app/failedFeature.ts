@@ -113,6 +113,10 @@ export function failedFeatureText(id: string | undefined, evaluated: readonly Mo
   const node = history[historyIndex];
   // An exact newly previewed Hole is not a missing History step. Keep unknown/generated IDs visible.
   if (historyIndex < 0 && evaluated[evaluatedIndex]?.kind === 'hole' && featureId(evaluated, evaluatedIndex) === id) return;
+  // Any newly appended uncommitted command preview node (single-node OR multi-node like Box sketch+extrude
+  // or Mirror translate+mirror+translate) is not a missing History step (#552).
+  if (historyIndex < 0 && evaluatedIndex >= history.length && evaluated.length > history.length
+    && history.every((n, i) => n === evaluated[i])) return;
   // An exact appended preview feature belongs to the uncommitted command preview, not a missing History step.
   const evaluatedKind = evaluated[evaluatedIndex]?.kind;
   if (historyIndex < 0 && evaluatedIndex === history.length && evaluated.length === history.length + 1

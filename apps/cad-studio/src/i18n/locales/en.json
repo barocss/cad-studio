@@ -3835,5 +3835,14 @@
   "templates.nameAria": "Template name",
   "templates.namePlaceholder": "Keep this part as…",
   "templates.saveAria": "Save as a template",
-  "templates.saveBtn": "Save template"
+  "templates.saveBtn": "Save template",
+  "diagnostic.genericRefusal.badge": "Check Input",
+  "diagnostic.parameter.badge": "Out of Range",
+  "diagnostic.validation.enterValue": "Enter a value",
+  "diagnostic.validation.outOfRange": "Value out of range",
+  "diagnostic.validation.enterValid": "Enter a valid {field}",
+  "diagnostic.validation.gtZeroMm": "Must be greater than 0 mm.",
+  "diagnostic.validation.nonZeroMm": "Enter any number except 0 mm.",
+  "diagnostic.validation.fieldEmpty": "{field} is empty.",
+  "diagnostic.validation.lengthLimit": "Lengths are limited to ±{limit} mm."
 }

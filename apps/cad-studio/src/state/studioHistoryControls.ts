@@ -135,7 +135,10 @@ function classifyNodeBatch(
 ): string | null {
   if (nodes.length === 0) return null;
   for (let i = nodes.length - 1; i >= 0; i--) {
-    const kind = nodes[i]?.kind;
+    const n = nodes[i];
+    const kind = n?.kind;
+    const madeCmd = n && 'made' in n ? n.made?.command : undefined;
+    if (kind === 'mirror' || madeCmd === 'mirror') return studioT(locale, 'history.feature.mirror');
     if (kind === 'linear-pattern' || kind === 'linear-span-pattern') return studioT(locale, 'history.feature.linearPattern');
     if (kind === 'circular-pattern') return studioT(locale, 'history.feature.circularPattern');
     if (kind === 'curve-body-pattern') return studioT(locale, 'history.feature.curvePattern');
