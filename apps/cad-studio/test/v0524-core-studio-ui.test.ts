@@ -30,6 +30,13 @@ import {
   type NavigationPreferencesState,
 } from '../src/viewport/navigationPreferences';
 import { NavigationPreferencesPanel } from '../src/ui/NavigationPreferencesDialog';
+import { OrbitCamera } from '../src/viewport/camera';
+import {
+  createStudioSixDofController,
+  type WebHidDeviceLike,
+  type WebHidInputReportEventLike,
+  type WebSocketLike,
+} from '../src/viewport/sixDofViewportController';
 import { clampZoomFactorAtSurface } from '../src/viewport/viewportPointerInput';
 import {
   activateNamedDisplayStateOnDoc,
@@ -39,6 +46,7 @@ import {
   getSessionTrustedCacheStore,
   listDocumentDisplayStates,
   readCacheSaveMode,
+  readDocumentFileWithSessionCache,
   removeDocumentContactPair,
   removeNamedDisplayStateOnDoc,
   saveNamedDisplayStateOnDoc,
@@ -460,4 +468,162 @@ test('v0.5.24 #3869: Trusted Geometry Cache mode persistence, encode modes & Exp
   assert.ok(html.includes('파일 내장'));
   assert.ok(html.includes('로컬 저장소'));
   assert.ok(html.includes('사용 안 함'));
+});
+
+test('v0.5.24 #384: store-mode save -> reopen hits getSessionTrustedCacheStore() with cachedBodies', async () => {
+  const doc = starterDoc();
+  const evalRes = evaluateDoc(doc);
+  assert.equal(evalRes.ok, true);
+  const cachedBodies = evalRes.ok ? evalRes.bodies : [];
+  assert.ok(cachedBodies.length >= 1);
+
+  const sessionStore = getSessionTrustedCacheStore();
+  const savedBytes = encodeDocumentWithStudioCache(doc, {
+    mode: 'store',
+    cachedBodies,
+    cacheStore: sessionStore,
+  });
+  assert.equal(savedBytes[0], 0x7b, 'store mode produces pure JSON .bcad');
+
+  const reopened = await readDocumentFileWithSessionCache(savedBytes, sessionStore);
+  assert.equal('error' in reopened, false);
+  if (!('error' in reopened)) {
+    assert.equal(reopened.cacheSource, 'store', 'reopening store-saved .bcad hits local session cacheStore');
+    assert.ok(Array.isArray(reopened.cachedBodies) && reopened.cachedBodies.length === cachedBodies.length, 'hydrated cachedBodies restored from store');
+  }
+
+  // Reopening with an empty unrelated store cleanly falls back to cacheSource: 'none' without throwing
+  const cold = await readDocumentFileWithSessionCache(savedBytes, new MemoryTrustedCacheStore());
+  assert.equal('error' in cold, false);
+  if (!('error' in cold)) {
+    assert.equal(cold.cacheSource, 'none');
+  }
+});
+
+test('v0.5.24 #385: keepHorizonLevel clamps camera roll & live 6-DoF controller drives camera via OpenAxis/WebHID and disposes cleanly', async () => {
+  // 1. keepHorizonLevel + levelHorizon keeps roll at 0 even in Free Orbit
+  const cam = new OrbitCamera();
+  cam.freeOrbit = true;
+  cam.rotateRoll(0.6, { freeOrbit: true, lock: { yaw: false, pitch: false, roll: false } });
+  assert.ok(Math.abs(cam.basis().right[2]) > 0.05, 'unlocked roll tilts horizon');
+  cam.levelHorizon();
+  assert.ok(Math.abs(cam.basis().right[2]) < 1e-5, 'levelHorizon restores world-Z horizontal right vector');
+  cam.orbit(45, 30, { freeOrbit: true, lock: { yaw: false, pitch: false, roll: true } });
+  assert.ok(Math.abs(cam.basis().right[2]) < 1e-5, 'orbit with keepHorizonLevel keeps right.z == 0');
+
+  // 2. Live 6-DoF controller connects OpenAxis + WebHID, drives camera, respects keepHorizonLevel/deadzone/sketchMode, and disposes cleanly
+  const wsListeners = new Map<string, Set<(ev: unknown) => void>>();
+  let wsClosed = false;
+  let connectedUrl: string | null = null;
+  const mockWs: WebSocketLike = {
+    addEventListener(type, fn) {
+      if (!wsListeners.has(type)) wsListeners.set(type, new Set());
+      wsListeners.get(type)!.add(fn);
+    },
+    removeEventListener(type, fn) {
+      wsListeners.get(type)?.delete(fn);
+    },
+    close() {
+      wsClosed = true;
+    },
+  };
+  const emitWs = (type: string, ev: unknown) => {
+    for (const fn of wsListeners.get(type) ?? []) fn(ev);
+  };
+
+  let hidClosed = false;
+  let hidInputListener: ((ev: WebHidInputReportEventLike) => void) | null = null;
+  const mockHidDev: WebHidDeviceLike = {
+    vendorId: 0x256f,
+    productId: 0xc635,
+    productName: 'Multi-Axis Test Controller',
+    opened: false,
+    async open() { (this as { opened: boolean }).opened = true; },
+    async close() { (this as { opened: boolean }).opened = false; hidClosed = true; },
+    addEventListener(_t, fn) { hidInputListener = fn; },
+    removeEventListener() { hidInputListener = null; },
+  };
+
+  const sixCam = new OrbitCamera();
+  let moveCount = 0;
+  let sketchMode = false;
+  let focused = true;
+
+  const ctrl = createStudioSixDofController({
+    host: {
+      getCamera: () => sixCam,
+      getViewportHeight: () => 800,
+      pickCenterSurfaceDistance: () => 50,
+      isSketchMode: () => sketchMode,
+      isWindowFocused: () => focused,
+      onCameraMoved: () => { moveCount += 1; },
+    },
+    config: {
+      sixDof: {
+        ...DEFAULT_SIX_DOF_PREFERENCES,
+        enabled: true,
+        transport: 'auto',
+        openAxisUrl: 'ws://127.0.0.1:8181',
+        deadzone: 0.1,
+      },
+      keepHorizonLevel: true,
+      stopZoomAtModel: true,
+      freeOrbit: true,
+      viewAngleLock: { yaw: false, pitch: false, roll: false },
+    },
+    hid: {
+      async getDevices() { return [mockHidDev]; },
+    },
+    createWebSocket: url => {
+      connectedUrl = url;
+      return mockWs;
+    },
+  });
+
+  // Flush microtasks for hid.getDevices()
+  await Promise.resolve();
+  await Promise.resolve();
+
+  assert.equal(connectedUrl, 'ws://127.0.0.1:8181', 'connects to configured OpenAxis URL');
+  emitWs('open', {});
+  assert.equal(ctrl.getStatus().connectionState, 'connected');
+  assert.equal(ctrl.getStatus().deviceCount, 2, 'tracks both WebHID and OpenAxis');
+
+  // Deadzone suppresses tiny noise
+  emitWs('message', { data: JSON.stringify({ tx: 0.05, ty: 0, tz: 0, rx: 0, ry: 0, rz: 0 }) });
+  assert.equal(moveCount, 0, 'sub-deadzone OpenAxis frame ignored');
+
+  // OpenAxis motion moves camera AND keepHorizonLevel blocks roll
+  const distBefore = sixCam.distance;
+  emitWs('message', { data: JSON.stringify({ tx: 0.5, ty: 0.2, tz: 0.6, rx: 0.4, ry: 0.5, rz: 0.9 }) });
+  assert.equal(moveCount, 1);
+  assert.ok(sixCam.distance < distBefore, 'positive tz zooms in');
+  assert.ok(Math.abs(sixCam.basis().right[2]) < 1e-5, 'keepHorizonLevel blocks 6-DoF roll');
+
+  // WebHID combined 12-byte report drives camera too
+  assert.ok(hidInputListener !== null, 'WebHID inputreport listener attached');
+  const buf = new ArrayBuffer(12);
+  const view = new DataView(buf);
+  view.setInt16(0, 200, true); // tx
+  view.setInt16(8, 180, true); // ry
+  hidInputListener!({ device: mockHidDev, reportId: 1, data: view });
+  assert.equal(moveCount, 2);
+
+  // Unfocused window drops input
+  focused = false;
+  assert.equal(ctrl.applyRawMotion({ tx: 300, ry: 200 }), false);
+  focused = true;
+
+  // Sketch mode blocks rotation while allowing pan
+  sketchMode = true;
+  const yawBeforeSketch = sixCam.yaw;
+  ctrl.applyRawMotion({ ry: 250 });
+  assert.equal(sixCam.yaw, yawBeforeSketch, '2D sketch mode blocks 6-DoF rotation');
+  sketchMode = false;
+
+  // Dispose closes WebSocket & WebHID device cleanly
+  await ctrl.dispose();
+  assert.equal(wsClosed, true, 'dispose closes OpenAxis WebSocket');
+  assert.equal(hidClosed, true, 'dispose closes WebHID device');
+  assert.equal(ctrl.getStatus().active, false);
 });

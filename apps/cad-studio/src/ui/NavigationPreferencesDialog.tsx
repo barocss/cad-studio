@@ -30,6 +30,10 @@ import {
   type SixDofTransport,
   type ViewAngleLock,
 } from '../viewport/navigationPreferences';
+import {
+  requestSixDofWebHidPairing,
+  useSixDofRuntimeStatus,
+} from '../viewport/sixDofStatusStore';
 
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -116,6 +120,7 @@ export function NavigationPreferencesPanel({
   }, [sixDof.openAxisUrl]);
 
   const webHidAvailable = typeof navigator !== 'undefined' && 'hid' in navigator;
+  const sixDofStatus = useSixDofRuntimeStatus();
   const openAxisValid = isValidOpenAxisUrl(openAxisDraft);
   const updateTracedPivot = (v: boolean) =>
     navigation.setTracedPivot ? navigation.setTracedPivot(v) : navigation.setPreferences(prev => ({ ...prev, tracedPivot: v }));
@@ -324,6 +329,31 @@ export function NavigationPreferencesPanel({
           <p className="muted small" data-six-dof-webhid-status={webHidAvailable ? 'ready' : 'unavailable'}>
             {webHidAvailable ? t('v0524.nav.sixDofWebHidReady') : t('v0524.nav.sixDofWebHidUnavailable')}
           </p>
+          {sixDof.enabled && (
+            <div className="flex items-center justify-between gap-2 pt-0.5" data-six-dof-live-status={sixDofStatus.connectionState}>
+              <span className="text-[11.5px] font-medium text-foreground">
+                {sixDofStatus.connectionState === 'connected'
+                  ? t('v0524.nav.sixDofStatusConnected', { name: sixDofStatus.activeDeviceName ?? '6-DoF' })
+                  : sixDofStatus.connectionState === 'connecting'
+                    ? t('v0524.nav.sixDofStatusConnecting')
+                    : sixDofStatus.connectionState === 'error'
+                      ? t('v0524.nav.sixDofStatusError')
+                      : t('v0524.nav.sixDofStatusWaiting')}
+              </span>
+              {webHidAvailable && sixDof.transport !== 'openaxis' && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-six-dof-pair-webhid="true"
+                  className="h-6 shrink-0 px-2 text-[11px]"
+                  onClick={() => void requestSixDofWebHidPairing()}
+                >
+                  {t('v0524.nav.sixDofPairWebHid')}
+                </Button>
+              )}
+            </div>
+          )}
 
           <div className="flex items-center justify-between gap-2 pt-1">
             <span className="text-[12px] font-medium text-muted-foreground">{t('v0524.nav.sixDofTransport')}</span>
