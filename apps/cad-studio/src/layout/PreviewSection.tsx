@@ -1,13 +1,18 @@
-import type { ComponentProps } from 'react';
+import { Suspense, lazy, type ComponentProps } from 'react';
 import { annotationCounts, printPreviewSummary } from '../app/previewStatus';
-import { AnalysisPanel } from '../viewport/AnalysisPanel';
-import { CamPanel } from '../viewport/CamPanel';
-import { ClearancePanel } from '../viewport/ClearancePanel';
-import { PrintPanel } from '../viewport/PrintPanel';
+import type { AnalysisPanel as AnalysisPanelType } from '../viewport/AnalysisPanel';
+import type { CamPanel as CamPanelType } from '../viewport/CamPanel';
+import type { ClearancePanel as ClearancePanelType } from '../viewport/ClearancePanel';
+import type { PrintPanel as PrintPanelType } from '../viewport/PrintPanel';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { DockSection } from './DockSection';
+
+const AnalysisPanel = lazy(() => import('../viewport/AnalysisPanel').then(m => ({ default: m.AnalysisPanel })));
+const CamPanel = lazy(() => import('../viewport/CamPanel').then(m => ({ default: m.CamPanel })));
+const ClearancePanel = lazy(() => import('../viewport/ClearancePanel').then(m => ({ default: m.ClearancePanel })));
+const PrintPanel = lazy(() => import('../viewport/PrintPanel').then(m => ({ default: m.PrintPanel })));
 
 /** The viewport's previews: one at a time (G12c). */
 export type PreviewMode = 'none' | 'cnc' | 'print' | 'clearance' | 'analysis';
@@ -33,10 +38,10 @@ interface AnnotationPreview {
 interface PreviewSectionProps {
   mode: PreviewMode;
   onMode(mode: PreviewMode): void;
-  print: ComponentProps<typeof PrintPanel>;
-  cam: ComponentProps<typeof CamPanel>;
-  clearance: ComponentProps<typeof ClearancePanel>;
-  analysis: ComponentProps<typeof AnalysisPanel>;
+  print: ComponentProps<typeof PrintPanelType>;
+  cam: ComponentProps<typeof CamPanelType>;
+  clearance: ComponentProps<typeof ClearancePanelType>;
+  analysis: ComponentProps<typeof AnalysisPanelType>;
   annotations: AnnotationPreview;
 }
 
@@ -94,7 +99,7 @@ export function PreviewSection({ mode, onMode, print, cam, clearance, analysis, 
           onChange={event => annotations.onEnabledChange(event.target.checked)}
         />
       </label>
-      {mode !== 'none' && panel}
+      {mode !== 'none' && <Suspense fallback={null}>{panel}</Suspense>}
       {!annotations.reason && overlayStatus}
     </DockSection>
   );

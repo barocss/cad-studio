@@ -157,7 +157,7 @@ import { useProject } from '../../storage/useProject';
 import { useWorkingVersionComparison } from '../../storage/useWorkingVersionComparison';
 import { useEditChangeDiff, type EditChangeDiffSource } from '../useEditChangeDiff';
 import { useCageEditor } from '../../subd/useCageEditor';
-import { bomHasLinkedHousing } from '../../ui/BomPanel';
+import { bomHasLinkedHousing } from '../../ui/bomLinkedHousing';
 import { browserStore } from '../../ui/browserStore';
 import { downloadBytes } from '../../ui/files';
 import { rebuildStoreOf } from '../../ui/RebuildPanel';

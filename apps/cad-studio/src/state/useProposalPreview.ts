@@ -7,7 +7,6 @@ import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
 import type { ProposalPart } from '@barocss/cad-model/chat/tools';
 import type { PersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
 import { proposalIsStale, proposalRevisionOf, rejectProposal } from '@barocss/cad-model/chat/proposals';
-import { racetrackAccessProposal } from '@barocss/cad-model/chat/racetrackAccessProposalReview';
 import { requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient, ProposalOverlay } from '../engine/client';
@@ -124,10 +123,11 @@ export function useProposalPreview({ model, worker, changes, chatRowFiles, displ
     if (!diffBase || !diffCandidate || !diffProposal) { setProposalDiff(null); return; }
     const at = nextRevision();
     const key = `${proposalRevisionOf(diffProposal)}|${requirementEvidenceRevision(diffCandidate)}`;
-    const review = racetrackAccessProposal(diffBase, diffProposal) ? diffProposal : undefined;
-    void lanes.run('proposal-diff', { revision: at, source: key },
-      () => engine.proposalDiff(diffBase, diffCandidate, at, { revision: evidenceRevision, proposal: key }, review),
-    ).then(reply => {
+    void lanes.run('proposal-diff', { revision: at, source: key }, async () => {
+      const { racetrackAccessProposal } = await import('@barocss/cad-model/chat/racetrackAccessProposalReview');
+      const review = racetrackAccessProposal(diffBase, diffProposal) ? diffProposal : undefined;
+      return engine.proposalDiff(diffBase, diffCandidate, at, { revision: evidenceRevision, proposal: key }, review);
+    }).then(reply => {
       if (!reply.stale) setProposalDiff('error' in reply.result ? null
         : { base: diffBase, candidate: diffCandidate, proposal: diffProposal, overlay: reply.result });
     });
