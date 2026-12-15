@@ -1392,6 +1392,11 @@ export function useStudioSessionController() {
         showHiddenUnderCursor: () => viewActionsRef.current.restoreHiddenUnderCursor(),
         peekHiddenUnderCursor: () => viewActionsRef.current.togglePeekHidden(),
         isolateSelection: () => viewActionsRef.current.toggleIsolateSelection(),
+        openFlatPattern: () => {
+          const pickedSheet = selectedBodies(selection).map(idx => bodies[idx]).find(b => Boolean(b?.flat));
+          const target = pickedSheet ?? bodies.find(b => Boolean(b.flat));
+          if (target) setFlatView(target.key);
+        },
         cut: () => { cancel(); openCut(null); },
         interference: () => {
           const pickedBaseBodies = selectedBodies(selection);

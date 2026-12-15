@@ -191,7 +191,7 @@ export function starterCommandForPrereq(commandId: string, rawReason: string, do
   const lower = rawReason.toLowerCase();
   if (
     (commandId === 'sheet-flange' || commandId === 'sheet-bend' || commandId === 'sheet-hem' || commandId === 'sheet-jog' || commandId === 'sheet-path-flange' || commandId === 'sheet-gusset' || commandId === 'sheet-corner-relief'
-      || commandId === 'sheet-bead' || commandId === 'sheet-louver' || commandId === 'sheet-dimple' || commandId === 'sheet-perforate')
+      || commandId === 'sheet-bead' || commandId === 'sheet-louver' || commandId === 'sheet-dimple' || commandId === 'sheet-perforate' || commandId === 'sheet-flat-pattern')
     && /\bsheet\b/.test(lower)
     && !hasActiveSheetMetalNode(doc)
   ) {

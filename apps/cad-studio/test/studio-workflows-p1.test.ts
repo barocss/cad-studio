@@ -26,7 +26,11 @@ import {
 } from '../src/sketch/sketch2dTransform';
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
-import { SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
+import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
+import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND } from '../src/app/studioConstants';
+import { describeHistoryAction, formatOsShortcut } from '../src/state/studioHistoryControls';
+import { paletteList } from '../src/ui/paletteList';
+import { clampHandleValueBoxPosition } from '../src/viewport/HandleValueBox';
 import { boundsOfProfilesAndPlanes } from '../src/viewport/viewportSceneShared';
 import { buildExportMenuItems } from '../src/ui/ExportMenu';
 import { encodeBodiesToGlb } from '../src/files/exportRuntime';
@@ -729,4 +733,64 @@ test('Loft Shift-click multi-face picking preserves selection on miss, avoids ri
   const loftCmd = commands.find(c => c.id === 'loft')!;
   const avail = loftCmd.available({ doc, bodies: ev.bodies, selection: sel });
   assert.equal(avail.ok, true, '#398: 2 Shift-picked faces across Box & Cylinder must immediately unlock Loft');
+});
+
+test('P1 Batch 4 (#456, #457, #458, #459, #460): CPU box picking, Sketch dock layout, Pattern Undo/OS shortcuts, Sheet Unfold & Frame HUD bounds', () => {
+  // #456: boxSelect runs meshCrossesBox in perspective too and studioCommandLaunch resets filter for surface/body prereqs
+  const ptrSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/viewportPointerInput.ts'), 'utf8');
+  assert.match(ptrSrc, /const useMeshCrossing = crossing && mouse && ordinaryModel && !!p\.meshBoxCrossing/);
+  const launchSrc = readFileSync(resolve(import.meta.dirname, '../src/app/studioCommandLaunch.ts'), 'utf8');
+  assert.match(launchSrc, /prereq\.kind === 'surface'/);
+
+  // #457: studio/stage use 100% height (never overflowing 100vh) and SketchToolDock carries explicit bottom positioning
+  const stylesCss = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(stylesCss, /\.stage \{[^}]*height:\s*100%/);
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3/);
+
+  // #458: Separate-body linear pattern undo/redo labels as Linear pattern (선형 패턴), never Move (이동), + OS-aware shortcuts
+  assert.equal(formatOsShortcut('⇧⌘Z', true), '⇧⌘Z');
+  assert.equal(formatOsShortcut('⌘Z', true), '⌘Z');
+  assert.equal(formatOsShortcut('⇧⌘Z', false), 'Ctrl+Shift+Z');
+  assert.equal(formatOsShortcut('⌘Z', false), 'Ctrl+Z');
+
+  let baseDoc = emptyDoc();
+  baseDoc = withNode(baseDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 10] });
+  baseDoc = withNode(baseDoc, { kind: 'extrude', sketch: 0, height: 15 });
+  const lpCmd = commands.find(c => c.id === 'linear-pattern')!;
+  const evBase = evaluateDoc(baseDoc, 1);
+  assert.equal(evBase.ok, true);
+  if (!evBase.ok) return;
+  const ctxBase = { doc: baseDoc, bodies: evBase.bodies, selection: { bodies: [0], faces: [], edges: [] } };
+  const sepDoc = lpCmd.build!(ctxBase, { axis: 'x', distanceMode: 'spacing', spacing: 85, count: 3, count2: 1, result: 'separate' });
+  assert.equal(describeHistoryAction(baseDoc, sepDoc, 'ko'), '선형 패턴');
+  assert.equal(describeHistoryAction(baseDoc, sepDoc, 'en'), 'Linear pattern');
+  const joinedDoc = lpCmd.build!(ctxBase, { axis: 'x', distanceMode: 'spacing', spacing: 85, count: 3, count2: 1, result: 'join' });
+  assert.equal(describeHistoryAction(baseDoc, joinedDoc, 'ko'), '선형 패턴');
+  assert.equal(describeHistoryAction(baseDoc, joinedDoc, 'en'), 'Linear pattern');
+
+  // #459: Sheet Metal Unfold / Flat pattern exposed in Sheet ribbon AND Command Search (unfold / flat / 전개)
+  const sheetIds = DOMAIN_RIBBON_GROUPS.sheet.flatMap(g => g.ids);
+  assert.ok(sheetIds.includes('sheet-flat-pattern'), 'Sheet ribbon must include sheet-flat-pattern');
+  assert.ok(PALETTE_EXTRA.includes(SHEET_FLAT_PATTERN_COMMAND), 'PALETTE_EXTRA must include SHEET_FLAT_PATTERN_COMMAND');
+  const allCmds = [...commands, ...PALETTE_EXTRA];
+  let sheetDoc = emptyDoc();
+  sheetDoc = withNode(sheetDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [25, 14] });
+  sheetDoc = withNode(sheetDoc, { kind: 'sheet-base', sketch: 0, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 });
+  const evSheet = evaluateDoc(sheetDoc, 1);
+  assert.equal(evSheet.ok, true);
+  if (!evSheet.ok) return;
+  const sheetCtx = { doc: sheetDoc, bodies: evSheet.bodies, selection: { bodies: [0], faces: [], edges: [] } };
+  for (const q of ['unfold', 'flat', '전개', '전개도']) {
+    const res = paletteList(q, sheetCtx, allCmds);
+    const match = res.find(r => r.c.id === 'sheet-flat-pattern');
+    assert.ok(match, `Command Search for "${q}" must include sheet-flat-pattern`);
+    assert.equal(match.a.ok, true, `sheet-flat-pattern must be available when sheet body exists (query "${q}")`);
+  }
+
+  // #460: Floating HUD max-height clears bottom viewport toolbar & history, and HandleValueBox clamps strictly inside stageVisibleBox
+  const wsCss = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
+  assert.match(wsCss, /\.studio\.ia-3panel \.stage > \.hud[\s\S]*?max-height:\s*calc\(100% - var\(--chrome-top, 166px\) - var\(--history-height, 0px\) - 182px\)/);
+  const clamped = clampHandleValueBoxPosition([260, 860], 880, 900, { left: 4, top: 170, right: 876, bottom: 770 });
+  assert.ok(clamped.top + 58 <= 770, `HandleValueBox bottom (${clamped.top + 58}) must stay strictly above bottom chrome (770)`);
 });

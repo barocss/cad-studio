@@ -61,6 +61,18 @@ export const ISOLATE_SELECTION_COMMAND: Command = {
   available: () => OK,
 };
 
+export const SHEET_FLAT_PATTERN_COMMAND: Command = {
+  id: 'sheet-flat-pattern',
+  label: 'Flat pattern (Unfold)',
+  icon: 'cad-sheet-plate',
+  group: 'inspect',
+  keywords: 'unfold flat pattern flatten sheet metal develop 전개 전개도 펼치기 판금',
+  hint: 'Unfold a sheet-metal body into its 2D flat pattern with bend lines and DXF export',
+  available: (ctx) => ctx.bodies.some(b => Boolean(b.flat))
+    ? OK
+    : { ok: false, reason: 'Create a sheet-metal plate, profile, or converted sheet body first to unfold its flat pattern.' },
+};
+
 export const OPEN_VERIFICATION_LABS_COMMAND: Command = {
   id: 'open-verification-labs',
   label: 'Open Verification & CAE Labs (59)',
@@ -81,6 +93,7 @@ export const PALETTE_EXTRA = [
   SHOW_HIDDEN_UNDER_CURSOR_COMMAND,
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   ISOLATE_SELECTION_COMMAND,
+  SHEET_FLAT_PATTERN_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,
 ];
 export const CAD_DISPLAY_MODES: readonly { readonly value: DisplayMode; readonly label: string }[] = [

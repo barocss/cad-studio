@@ -387,6 +387,20 @@ export function SketchToolDock({
     };
   }, [activeModifyPill, openFlyout]);
 
+  useEffect(() => {
+    // Guard against residual container scroll offsets pushing the bottom dock below the viewport fold (#457).
+    const dock = dockRef.current;
+    if (!dock || typeof document === 'undefined') return;
+    if (document.documentElement.scrollTop) document.documentElement.scrollTop = 0;
+    if (document.body.scrollTop) document.body.scrollTop = 0;
+    let node: HTMLElement | null = dock.parentElement;
+    while (node) {
+      if (node.scrollTop) node.scrollTop = 0;
+      if (node.classList.contains('studio')) break;
+      node = node.parentElement;
+    }
+  }, []);
+
   const handleApplyOffsetSubmit = () => {
     const raw = Number.parseFloat(offsetDistInput);
     if (!Number.isFinite(raw) || raw <= 0) return;
@@ -400,7 +414,7 @@ export function SketchToolDock({
   return (
     <div
       ref={dockRef}
-      className="sketch-tool-dock-wrap pointer-events-none flex w-full flex-col items-center gap-1 px-2"
+      className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[8] flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
       {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202), cleared cleanly above Views bar */}

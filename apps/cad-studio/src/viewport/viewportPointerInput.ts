@@ -2787,12 +2787,36 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
     const [lx, hx, ly, hy] = [Math.min(x0, x1), Math.max(x0, x1), Math.min(y0, y1), Math.max(y0, y1)];
     const crossing = x1 < x0; const picked: number[] = [];
     const p = propsRef.current, cam = camera.current;
+    cam.aspect = w / Math.max(1, h);
     const ordinaryModel = !p.printActive && !p.camActive && !p.clip && !p.render;
     const basis = ordinaryModel && !cam.ortho ? cam.basis() : null;
-    const crossingViewport = crossing && mouse && ordinaryModel && cam.ortho && p.meshBoxCrossing ? c.getBoundingClientRect() : null;
+    const useMeshCrossing = crossing && mouse && ordinaryModel && !!p.meshBoxCrossing;
     const box = { left: lx, right: hx, top: ly, bottom: hy };
     if (renderer.current) syncDisplayedBodies(renderer.current);
+    const view = viewState();
     const skipBodies = excludedBodies();
+    const placePoint = (pt: Vec3, bodyIndex: number): Vec3 => {
+      const m = view.transforms?.get(bodyIndex);
+      if (m) {
+        return [
+          m[0] * pt[0] + m[4] * pt[1] + m[8] * pt[2] + m[12],
+          m[1] * pt[0] + m[5] * pt[1] + m[9] * pt[2] + m[13],
+          m[2] * pt[0] + m[6] * pt[1] + m[10] * pt[2] + m[14],
+        ];
+      }
+      const o = view.offsets.get(bodyIndex);
+      return o ? [pt[0] + o[0], pt[1] + o[1], pt[2] + o[2]] : pt;
+    };
+    const projectPoint = (pt: Vec3, bodyIndex: number): Vec3 => {
+      const world = placePoint(pt, bodyIndex);
+      if (basis) {
+        const depth = (world[0] - basis.eye[0]) * basis.forward[0]
+          + (world[1] - basis.eye[1]) * basis.forward[1]
+          + (world[2] - basis.eye[2]) * basis.forward[2];
+        if (depth <= 1e-4) return [Number.NaN, Number.NaN, -1];
+      }
+      return cam.project(world, w, h);
+    };
     bodiesForMeshPicking().forEach((b, i) => {
       if ((ordinaryModel || p.printActive) && (p.hiddenBodies?.has(i) || skipBodies?.has(i))) return;
       const P = b.pointCloud?.positions ?? b.mesh.positions; let inside = 0, total = 0;
@@ -2805,15 +2829,25 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         if (crossing ? inside > 0 : inside === total && total > 0) picked.push(i);
         return;
       }
-      if (basis && bodyEntirelyBehindEye({ bounds: b.mesh.bounds, positions: P }, basis.eye, basis.forward)) return;
-      if (crossingViewport && !b.pointCloud) {
-        if (meshCrossesBox(b.mesh, box, point => cam.project(point, crossingViewport.width, crossingViewport.height))) picked.push(i);
+      if (basis && !view.offsets.has(i) && !view.transforms?.has(i)
+        && bodyEntirelyBehindEye({ bounds: b.mesh.bounds, positions: P }, basis.eye, basis.forward)) return;
+      if (useMeshCrossing && !b.pointCloud && b.mesh.indices.length >= 3) {
+        if (meshCrossesBox(b.mesh, box, point => projectPoint(point, i))) picked.push(i);
         return;
       }
-      const step = Math.max(3, Math.floor(P.length / 3 / 400) * 3);
-      for (let k = 0; k < P.length; k += step) {
-        const q = cam.project([P[k], P[k + 1], P[k + 2]], w, h); total++;
-        if (q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) inside++;
+      if (!b.pointCloud && b.mesh.indices.length > 0 && P.length / 3 <= 400) {
+        for (const index of new Set(b.mesh.indices)) {
+          const k = index * 3;
+          if (k + 2 >= P.length) continue;
+          const q = projectPoint([P[k], P[k + 1], P[k + 2]], i); total++;
+          if (q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) inside++;
+        }
+      } else {
+        const step = Math.max(3, Math.floor(P.length / 3 / 400) * 3);
+        for (let k = 0; k < P.length; k += step) {
+          const q = projectPoint([P[k], P[k + 1], P[k + 2]], i); total++;
+          if (q[0] >= lx && q[0] <= hx && q[1] >= ly && q[1] <= hy) inside++;
+        }
       }
       if (crossing ? inside > 0 : inside === total && total > 0) picked.push(i);
     });

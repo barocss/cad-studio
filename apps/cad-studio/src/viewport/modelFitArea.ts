@@ -22,14 +22,40 @@ export function modelFitArea(canvas: HTMLCanvasElement): CameraFitArea | undefin
     top: (top - box.top) / box.height, bottom: (bottom - box.top) / box.height };
 }
 
-/** The canvas-pixel box not covered by the docked panel (or its strip), inset by `inset`: where on-canvas chips stay readable. */
+/** The canvas-pixel box not covered by docked panels or persistent top/bottom chrome, inset by `inset`: where on-canvas chips stay readable (#460). */
 export function stageVisibleBox(canvas: HTMLCanvasElement, inset = 4): { left: number; top: number; right: number; bottom: number } {
   const box = canvas.getBoundingClientRect(), w = canvas.clientWidth, h = canvas.clientHeight;
   const studio = canvas.closest('.studio');
-  let right = w;
-  if (studio) for (const element of studio.querySelectorAll('.dock, .dock-strip')) {
-    const rect = element.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0 && rect.left > box.left && rect.left < box.right && rect.top < box.bottom && rect.bottom > box.top) right = Math.min(right, rect.left - box.left);
+  let top = 0, right = w, bottom = h;
+  if (studio) {
+    for (const element of studio.querySelectorAll('.dock, .dock-strip')) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.left > box.left && rect.left < box.right && rect.top < box.bottom && rect.bottom > box.top) {
+        right = Math.min(right, rect.left - box.left);
+      }
+    }
+    const toolbar = studio.querySelector('nav.toolbar');
+    const toolbarRect = toolbar?.getClientRects().length ? toolbar.getBoundingClientRect() : null;
+    const isHorizontalRibbon = !!toolbarRect && toolbarRect.width > toolbarRect.height * 2;
+    for (const element of studio.querySelectorAll('.topbar')) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.bottom > box.top && rect.bottom < box.bottom && rect.left < box.right && rect.right > box.left) {
+        top = Math.max(top, rect.bottom - box.top);
+      }
+    }
+    if (isHorizontalRibbon && toolbarRect && toolbarRect.bottom > box.top && toolbarRect.bottom < box.bottom) {
+      top = Math.max(top, toolbarRect.bottom - box.top);
+    }
+    for (const element of studio.querySelectorAll('.corner-right, .corner-left, .history, .document-tab-strip')) {
+      const rect = element.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0 && rect.top > box.top && rect.top < box.bottom && rect.left < box.right && rect.right > box.left) {
+        bottom = Math.min(bottom, rect.top - box.top);
+      }
+    }
   }
-  return { left: inset, top: inset, right: right - inset, bottom: h - inset };
+  if (bottom - inset <= top + inset + 64) {
+    top = 0;
+    bottom = h;
+  }
+  return { left: inset, top: top + inset, right: right - inset, bottom: bottom - inset };
 }

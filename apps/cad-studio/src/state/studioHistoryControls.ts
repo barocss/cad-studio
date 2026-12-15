@@ -1,7 +1,16 @@
 import type { MouseEvent } from 'react';
 import { describeChange } from '@barocss/cad-model/app/bodies';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { parseShortcutTokens } from '@barocss/studio-ui/kbd';
 import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
+
+/** Format a keyboard shortcut string OS-aware (`⇧⌘Z`/`⌘Z` on macOS, `Ctrl+Shift+Z`/`Ctrl+Z` on Windows/Linux — #458). */
+export function formatOsShortcut(spec: string, isMac?: boolean): string {
+  const tokens = parseShortcutTokens(spec, isMac !== undefined ? { isMac } : undefined);
+  if (tokens.length === 0) return spec;
+  const macGlyph = tokens.some(tok => tok === '⌘' || tok === '⇧' || tok === '⌥' || tok === '⌃');
+  return macGlyph ? tokens.join('') : tokens.join('+');
+}
 
 interface HistoryAvailability { undo: boolean; redo: boolean }
 interface EditorHistory {
@@ -47,6 +56,14 @@ const FEATURE_PREFIX_KEYS: readonly (readonly [RegExp, StudioI18nKey])[] = Objec
   [/^Shell\b/i, 'history.feature.shell'],
   [/^Hole\b/i, 'history.feature.hole'],
   [/^Pipe\b/i, 'history.feature.pipe'],
+  [/^Linear\s+cut\s+pattern\b/i, 'history.feature.linearCutPattern'],
+  [/^Rectangular\s+cut\s+pattern\b/i, 'history.feature.rectCutPattern'],
+  [/^Path\s+cut\s+pattern\b/i, 'history.feature.pathCutPattern'],
+  [/^Fill\s+cut\s+pattern\b/i, 'history.feature.fillCutPattern'],
+  [/^Linear\s+pattern\b/i, 'history.feature.linearPattern'],
+  [/^Circular\s+pattern\b/i, 'history.feature.circularPattern'],
+  [/^Curve\s+pattern\b/i, 'history.feature.curvePattern'],
+  [/^Duplicate\b/i, 'history.feature.duplicate'],
   [/^Mirror\b/i, 'history.feature.mirror'],
   [/^Pattern\b/i, 'history.feature.pattern'],
   [/^Draft\b/i, 'history.feature.draft'],
@@ -112,6 +129,41 @@ function describeDrawingAction(
   return studioT(locale, 'history.action.drawingEdit');
 }
 
+function classifyNodeBatch(
+  nodes: readonly StudioDoc['nodes'][number][],
+  locale: StudioLocale,
+): string | null {
+  if (nodes.length === 0) return null;
+  for (let i = nodes.length - 1; i >= 0; i--) {
+    const kind = nodes[i]?.kind;
+    if (kind === 'linear-pattern' || kind === 'linear-span-pattern') return studioT(locale, 'history.feature.linearPattern');
+    if (kind === 'circular-pattern') return studioT(locale, 'history.feature.circularPattern');
+    if (kind === 'curve-body-pattern') return studioT(locale, 'history.feature.curvePattern');
+    if (kind === 'linear-feature-pattern') return studioT(locale, 'history.feature.linearCutPattern');
+    if (kind === 'rectangular-feature-pattern') return studioT(locale, 'history.feature.rectCutPattern');
+    if (kind === 'curve-feature-pattern') return studioT(locale, 'history.feature.pathCutPattern');
+    if (kind === 'fill-feature-pattern') return studioT(locale, 'history.feature.fillCutPattern');
+  }
+  // Separate-body patterns append N-1 duplicated feature chains each ending in `translate` (linear) or `rotate` (circular) (#458).
+  if (nodes.length >= 2) {
+    const last = nodes[nodes.length - 1];
+    if (last?.kind === 'translate') {
+      const translateCount = nodes.filter(n => n.kind === 'translate').length;
+      if (translateCount >= 2) return studioT(locale, 'history.feature.linearPattern');
+      // A single duplicated chain (>1 node appended ending in translate) came from Duplicate or 2-copy Separate Linear Pattern.
+      const o = last.offset;
+      const axisAligned = Array.isArray(o) && o.length === 3
+        && ((o[0] !== 0 ? 1 : 0) + (o[1] !== 0 ? 1 : 0) + (o[2] !== 0 ? 1 : 0)) === 1;
+      return studioT(locale, axisAligned ? 'history.feature.linearPattern' : 'history.feature.duplicate');
+    }
+    if (last?.kind === 'rotate') {
+      const rotateCount = nodes.filter(n => n.kind === 'rotate').length;
+      if (rotateCount >= 2) return studioT(locale, 'history.feature.circularPattern');
+    }
+  }
+  return null;
+}
+
 /**
  * Produces a concise, localized, human-readable label describing the action between `before` and `after`
  * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm` / `돌출 15 mm`,
@@ -122,6 +174,14 @@ export function describeHistoryAction(
   after: StudioDoc,
   locale: StudioLocale = loadStudioLocale(),
 ): string {
+  if (after.nodes.length > before.nodes.length) {
+    const batch = classifyNodeBatch(after.nodes.slice(before.nodes.length), locale);
+    if (batch) return batch;
+  }
+  if (after.nodes.length < before.nodes.length) {
+    const removed = classifyNodeBatch(before.nodes.slice(after.nodes.length), locale);
+    if (removed) return studioT(locale, 'history.action.deleteFeature', { feature: removed });
+  }
   const base = describeChange(before, after);
   if (base !== 'change') {
     if (base === 'Remove History') return studioT(locale, 'history.action.removeHistory');

@@ -941,12 +941,12 @@
   top: calc(var(--chrome-top, 80px) + 10px);
 }
 
-/* Floating compact command card anchored cleanly below top-right ViewCube so the right Dock stays 100% stable (#432). */
+/* Floating compact command card anchored cleanly below top-right ViewCube and strictly above bottom viewport toolbar + history (#432, #460). */
 .studio.ia-3panel .stage > .hud {
   top: calc(var(--chrome-top, 166px) + 114px);
   right: calc(14px + var(--dock-strip-w, 0px));
   width: min(296px, calc(100% - 28px));
-  max-height: calc(100vh - var(--chrome-top, 166px) - 216px);
+  max-height: calc(100% - var(--chrome-top, 166px) - var(--history-height, 0px) - 182px);
   z-index: 16;
   background: color-mix(in srgb, var(--studio-surface, #1d2129) 92%, transparent);
   backdrop-filter: blur(12px);
@@ -1113,7 +1113,7 @@
   position: relative;
   flex: none;
   box-sizing: border-box;
-  height: calc(100vh - var(--chrome-top, 38px));
+  height: calc(100% - var(--chrome-top, 38px));
   margin-top: var(--chrome-top, 38px);
   display: flex;
   flex-direction: column;
@@ -1239,7 +1239,7 @@
 /* Align right Dock, collapsed Dock strip, and right AI Copilot column cleanly beneath the 2-tier Command Ribbon. */
 .studio.ia-3panel .dock,
 .studio.ia-3panel .dock-strip {
-  height: calc(100vh - var(--chrome-top, 38px));
+  height: calc(100% - var(--chrome-top, 38px));
   margin-top: var(--chrome-top, 38px);
 }
 
@@ -1258,7 +1258,7 @@
   order: 2;
   position: relative;
   flex: none;
-  height: calc(100vh - var(--chrome-top, 38px));
+  height: calc(100% - var(--chrome-top, 38px));
   margin-top: var(--chrome-top, 38px);
   border-right: 0;
   border-left: 1px solid var(--line);
@@ -1271,7 +1271,7 @@
   right: auto;
   top: auto;
   margin-top: var(--chrome-top, 38px);
-  height: calc(100vh - var(--chrome-top, 38px));
+  height: calc(100% - var(--chrome-top, 38px));
   z-index: 4;
   pointer-events: auto;
 }
@@ -2042,7 +2042,7 @@
   .studio.ia-3panel .stage > .hud {
     top: calc(var(--chrome-top, 166px) + 114px);
     width: min(268px, calc(100% - 24px));
-    max-height: calc(100vh - var(--chrome-top, 166px) - 252px);
+    max-height: calc(100% - var(--chrome-top, 166px) - var(--history-height, 0px) - 182px);
   }
   .smart-direct-pill {
     top: calc(var(--chrome-top, 166px) + 46px);
@@ -2146,14 +2146,26 @@
   box-sizing: border-box;
 }
 
-/* Bottom-Center 7-Slot 2D Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #117) */
+/* Bottom-Center 7-Slot 2D Sketch Tool Dock + Whisper-Quiet Hint Strip (#94, #117, #457) */
 .studio.ia-3panel .viewport .sketch-tool-dock-wrap {
   position: absolute;
-  bottom: 10px;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  left: 12px;
+  right: 12px;
   z-index: 8;
-  max-width: calc(100% - 24px);
+}
+
+@media (max-width: 1240px) {
+  .studio.ia-3panel .viewport [data-sketch-tool-dock="true"] {
+    max-width: 100%;
+    padding-inline: 4px;
+    gap: 1px;
+  }
+  .studio.ia-3panel .viewport [data-sketch-tool-dock="true"] > button,
+  .studio.ia-3panel .viewport [data-sketch-tool-dock="true"] > div > button {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
 }
 
 /* Float multi-selection constraint pill cleanly above the elevated bottom Views bar (>= 12px gap, 0px border touch — #113, #117, #202, #500) */

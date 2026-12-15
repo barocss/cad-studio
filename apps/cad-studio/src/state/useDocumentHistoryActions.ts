@@ -6,7 +6,7 @@ import { clearRecovery } from '../app/recovery';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ProjectDocumentBinding } from '../storage/useProject';
 import { carrySketchSelection } from './profileSelection';
-import { describeHistoryAction } from './studioHistoryControls';
+import { describeHistoryAction, formatOsShortcut } from './studioHistoryControls';
 import type { WorkHistory } from './workOwnership';
 
 type Entry = WorkHistory<StudioDoc>;
@@ -86,7 +86,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     if (!entry.documentBoundary) {
       onReplayNotice?.({
         title: studioT(locale, 'history.undoneTitle', { action }),
-        hint: studioT(locale, 'history.pressRedoHint'),
+        hint: studioT(locale, 'history.pressRedoHint', { shortcut: formatOsShortcut('⇧⌘Z') }),
         detail: '',
         autoDismissMs: 3600,
         documentSource: { doc: entry.doc },
@@ -108,7 +108,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     if (!entry.documentBoundary) {
       onReplayNotice?.({
         title: studioT(locale, 'history.redoneTitle', { action }),
-        hint: studioT(locale, 'history.pressUndoHint'),
+        hint: studioT(locale, 'history.pressUndoHint', { shortcut: formatOsShortcut('⌘Z') }),
         detail: '',
         autoDismissMs: 3600,
         documentSource: { doc: entry.doc },

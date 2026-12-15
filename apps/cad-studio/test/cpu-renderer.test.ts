@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OrbitCamera } from '../src/viewport/camera';
 import { CpuRenderer } from '../src/viewport/cpuRenderer';
+import { meshCrossesBox } from '../src/viewport/boxSelectionCrossing';
+import { commandById } from '@barocss/cad-model/app/commands';
 import { emptyDoc, starterDoc, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { isCpuDisplayModeSupported, type ViewState } from '../src/viewport/viewportSceneShared';
@@ -374,4 +376,66 @@ test('cpu renderer (#416): setSectionHatch renders section hatch segments instea
 
   renderer.setSectionHatch(null);
   renderer.dispose();
+});
+
+test('cpu renderer (#456): 51.2x0x20 open surface picks directly in isometric perspective & crosses drag-box without enclosing corners', () => {
+  // Exact #456 repro: open line 51.2 mm -> Surface Extrude 20 mm (planar 4-vertex open surface)
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[0, 0], [51.2, 0]] });
+  doc = withNode(doc, { kind: 'surface-extrude', version: 1, sketch: 0, distance: 20 });
+  const ev = evaluateDoc(doc, 1);
+  assert.equal(ev.ok, true);
+  if (!ev.ok) throw new Error('surface-extrude eval failed');
+  const sheet = ev.bodies[0];
+  assert.equal(sheet.topology?.kind, 'sheet');
+  assert.equal(sheet.mesh.positions.length, 12);
+
+  const canvas = stubCanvas(880, 900);
+  const renderer = new CpuRenderer(canvas);
+  const cam = new OrbitCamera();
+  cam.ortho = false;
+  cam.setView('iso');
+  cam.fit(sheet.mesh.bounds.min, sheet.mesh.bounds.max);
+  cam.aspect = 880 / 900;
+  renderer.setBodies([sheet]);
+  renderer.setState({ ...view(), displayMode: 'shaded-with-edges' });
+  renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges' });
+
+  // 1. Direct CPU click at face centroid picks face 0 from both front isometric and rear isometric views
+  const centroid = sheet.mesh.faces[0].centroid;
+  const [sx, sy] = cam.project(centroid, 880, 900);
+  const frontHit = renderer.pickFace(sx, sy, cam, { ...view(), displayMode: 'shaded-with-edges' });
+  assert.deepEqual(frontHit, { body: 0, face: 0 }, '#456: front iso direct click must pick open surface face');
+  const thickenCmd = commandById('thicken');
+  assert.ok(thickenCmd);
+  const thickenAvail = thickenCmd.available({
+    doc,
+    bodies: [sheet],
+    selection: { bodies: [], faces: [frontHit], edges: [] },
+  } as Parameters<typeof thickenCmd.available>[0]);
+  assert.equal(thickenAvail.ok, true, '#456: picking open surface face satisfies Thicken prerequisite');
+
+  // Rotate 180 deg to back side of open surface and verify double-sided pick
+  cam.orbit(Math.PI / 0.008, 0);
+  renderer.render(cam, { ...view(), displayMode: 'shaded-with-edges' });
+  const [bx, by] = cam.project(centroid, 880, 900);
+  const backHit = renderer.pickFace(bx, by, cam, { ...view(), displayMode: 'shaded-with-edges' });
+  assert.deepEqual(backHit, { body: 0, face: 0 }, '#456: rear iso direct click must also pick open surface face');
+
+  // 2. Perspective crossing drag-box across interior of 4-vertex open surface (WITHOUT enclosing any corner!)
+  cam.setView('iso');
+  cam.fit(sheet.mesh.bounds.min, sheet.mesh.bounds.max);
+  cam.aspect = 880 / 900;
+  const [mx, my] = cam.project(centroid, 880, 900);
+  const smallBox = { left: mx - 12, right: mx + 12, top: my - 12, bottom: my + 12 };
+  const anyCornerInside = [0, 3, 6, 9].some(k => {
+    const q = cam.project([sheet.mesh.positions[k], sheet.mesh.positions[k + 1], sheet.mesh.positions[k + 2]], 880, 900);
+    return q[0] >= smallBox.left && q[0] <= smallBox.right && q[1] >= smallBox.top && q[1] <= smallBox.bottom;
+  });
+  assert.equal(anyCornerInside, false, 'precondition: small crossing box encloses zero corner vertices');
+  assert.equal(
+    meshCrossesBox(sheet.mesh, smallBox, pt => cam.project(pt, 880, 900)),
+    true,
+    '#456: perspective crossing box across open surface interior must hit via meshCrossesBox',
+  );
 });
