@@ -15,7 +15,7 @@ const INITIAL_STATE: StudioErrorBoundaryState = { error: null };
 const STALE_CHUNK_RELOAD_KEY = 'barocss:vite-preload-reload-ts';
 const STALE_CHUNK_COOLDOWN_MS = 30_000;
 const OFFLINE_CACHE_PREFIX = 'barocss-cad-studio-offline-';
-const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading 'default'\)/i;
+const STALE_CHUNK_ERROR_RE = /Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk .* failed|ChunkLoadError|Unable to preload CSS|Cannot read properties of undefined \(reading '[A-Za-z0-9_$]+'\)/i;
 
 /**
  * Persisted transient panel keys cleared on ErrorBoundary recovery so a crashing
@@ -212,9 +212,17 @@ export class StudioErrorBoundary extends Component<StudioErrorBoundaryProps, Stu
   }
 
   override componentDidCatch(error: Error, info: ErrorInfo): void {
-    this.props.onError?.(error, info);
-    if (isStaleChunkError(error)) {
-      tryRecoverStaleChunkReload();
+    try {
+      this.props.onError?.(error, info);
+    } catch {
+      // Never allow an error callback to escape and unmount the root recovery UI (#474).
+    }
+    try {
+      if (isStaleChunkError(error)) {
+        tryRecoverStaleChunkReload();
+      }
+    } catch {
+      // Fall through cleanly to the rendered recovery UI.
     }
   }
 

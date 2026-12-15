@@ -500,7 +500,8 @@ export function useStudioSessionController() {
   const sketchModeButton = useRef<HTMLButtonElement>(null);
 
   const routeContext = useRef({ blocked: true });
-  const commitRef = useRef<(next: StudioDoc) => void>(() => {});
+  const commitRef = useRef<(next: StudioDoc, capture?: boolean, whole?: boolean, authored?: boolean) => boolean>(() => false);
+  const sweepEditSeqRef = useRef(0);
   const routeEditor = useRouteBundleEditor({
     owner: { docNow, blocked: routeContext, commandActive: () => !!activeStore.get() },
     worker: { engine, nextRevision: () => revision.current++ },
@@ -4311,46 +4312,52 @@ export function useStudioSessionController() {
       const targetSweepIndex = built.sweepIndex;
       const expectedGen = sketchGeneration.current;
       const evalRev = revision.current++;
-      void engine.evaluate(targetDoc, evalRev).then(reply => {
-        if (!reply || docNow.current !== currentDoc || sketchGeneration.current !== expectedGen) return;
-        if (!reply.ok) {
-          setToast(reply.error);
-          return;
-        }
-        if (!commit(targetDoc, true, false, true)) return;
-        // Preserve the original open path sketch as the immediate Undo target so Undo removes
-        // ONLY the 3D Pipe and keeps the drawn path intact while Redo restores the Pipe (#410).
-        if (intermediatePathDoc) {
-          setUndo(u => [...u.slice(-49), { doc: intermediatePathDoc, marker: null }]);
-        }
-        const installed = docNow.current;
-        const installedKey = evaluationKey(prefixDoc(installed, installed.nodes.length));
-        evaluationEvidence.accept(evalRev, installed, installedKey, reply);
-        setBodies(reply.bodies);
-        setProjectedCurves(reply.projectedCurves ?? []);
-        claimBodies.current = false;
-        setEmbeddedSweepSession(null);
-        setSketch(null);
-        const createdBodyIdx = reply.bodies.findIndex(b => refOf(b).node === targetSweepIndex);
-        setSelection(createdBodyIdx >= 0 ? { faces: [], edges: [], bodies: [createdBodyIdx] } : emptySel);
-        setEditNode(null);
-        const locale = loadStudioLocale();
-        setToast({
-          title: studioT(locale, session.kind === 'create' ? 'sessionToast.sweep3DCreated' : 'sessionToast.sweep3DRebuilt'),
-          hint: studioT(locale, 'sessionToast.sweep3DPathSectionHint'),
-          detail: '',
-          action: {
-            label: studioT(locale, 'sessionToast.editPathAction'),
-            run: () => {
-              setToast(null);
-              openEmbeddedSweepPathEditor(targetSweepIndex);
+      void engine.preview(targetDoc, evalRev).then(
+        reply => {
+          if (docNow.current !== currentDoc || sketchGeneration.current !== expectedGen) return;
+          if (!reply.ok) {
+            setToast(reply.error);
+            return;
+          }
+          if (!commitRef.current(targetDoc, true, false, true)) return;
+          // Preserve the original open path sketch as the immediate Undo target so Undo removes
+          // ONLY the 3D Pipe and keeps the drawn path intact while Redo restores the Pipe (#410).
+          if (intermediatePathDoc) {
+            setUndo(u => [...u.slice(-49), { doc: intermediatePathDoc, marker: null }]);
+          }
+          setBodies(reply.bodies);
+          setProjectedCurves(reply.projectedCurves ?? []);
+          claimBodies.current = false;
+          setEmbeddedSweepSession(null);
+          setSketch(null);
+          const createdBodyIdx = reply.bodies.findIndex(b => refOf(b).node === targetSweepIndex);
+          setSelection(createdBodyIdx >= 0 ? { faces: [], edges: [], bodies: [createdBodyIdx] } : emptySel);
+          setEditNode(null);
+          const locale = loadStudioLocale();
+          setToast({
+            title: studioT(locale, session.kind === 'create' ? 'sessionToast.sweep3DCreated' : 'sessionToast.sweep3DRebuilt'),
+            hint: studioT(locale, 'sessionToast.sweep3DPathSectionHint'),
+            detail: '',
+            action: {
+              label: studioT(locale, 'sessionToast.editPathAction'),
+              run: () => {
+                setToast(null);
+                openEmbeddedSweepPathEditor(targetSweepIndex);
+              },
             },
-          },
-        });
-      });
+          });
+        },
+        err => {
+          setToast({
+            title: studioT(loadStudioLocale(), 'sessionToast.sweep3DUnavailable'),
+            hint: err instanceof Error ? err.message : String(err ?? ''),
+            detail: '',
+          });
+        },
+      );
       return true;
     },
-    [claimBodies, commit, docNow, engine, evaluationEvidence, openEmbeddedSweepPathEditor, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setSketch, setToast, setUndo, sketchGeneration],
+    [claimBodies, docNow, engine, openEmbeddedSweepPathEditor, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setSketch, setToast, setUndo, sketchGeneration],
   );
   finishEmbeddedSweepRef.current = commitEmbeddedSweepFromSketch;
 
@@ -4435,34 +4442,43 @@ export function useStudioSessionController() {
         setToast({ title: studioT(loadStudioLocale(), 'sessionToast.cannotUpdateSweepProps'), hint: res.reason, detail: '' });
         return false;
       }
+      const seq = ++sweepEditSeqRef.current;
       const evalRev = revision.current++;
-      // Pre-evaluate candidate before committing so unsupported law/curvature never wipes BODIES to 0 (#153)
-      // AND reuse the pre-evaluated bodies via atomic handoff with whole = false & preserved inspector surface (#157)!
-      void engine.evaluate(res.nextDoc, evalRev).then(reply => {
-        if (!reply || docNow.current !== currentDoc) return;
-        if (!reply.ok) {
-          setToast(reply.error);
-          return;
-        }
-        const wasEditingSweep = editNodeNow.current === sweepIndex;
-        const prevBodies = bodiesRef.current;
-        if (!commit(res.nextDoc, true, false, true)) return;
-        if (wasEditingSweep) setEditNode(sweepIndex);
-        const installed = docNow.current;
-        const installedKey = evaluationKey(prefixDoc(installed, installed.nodes.length));
-        evaluationEvidence.accept(evalRev, installed, installedKey, reply);
-        setBodies(reply.bodies);
-        setProjectedCurves(reply.projectedCurves ?? []);
-        claimBodies.current = false;
-        setSelection(sel => {
-          const carried = carrySelection(sel, prevBodies, reply.bodies);
-          return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
-        });
-        setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sweepPropsUpdated'), hint: '', detail: '' });
-      });
+      // Pre-validate candidate on the dedicated preview lane (`engine.preview`) so concurrent `engine.evaluate`
+      // calls never supersede and silently drop the user's `Apply Sweep` click (#472), then commit via fresh
+      // `commitRef.current` so Undo/Redo & post-commit mass evaluation stay 100% consistent.
+      void engine.preview(res.nextDoc, evalRev).then(
+        reply => {
+          if (seq !== sweepEditSeqRef.current || docNow.current !== currentDoc) return;
+          if (!reply.ok) {
+            setToast(reply.error);
+            return;
+          }
+          const wasEditingSweep = editNodeNow.current === sweepIndex;
+          const prevBodies = bodiesRef.current;
+          if (!commitRef.current(res.nextDoc, true, false, true)) return;
+          if (wasEditingSweep) setEditNode(sweepIndex);
+          setBodies(reply.bodies);
+          setProjectedCurves(reply.projectedCurves ?? []);
+          claimBodies.current = false;
+          setSelection(sel => {
+            const carried = carrySelection(sel, prevBodies, reply.bodies);
+            return sel.sketchEdges && !carried.sketchEdges ? { ...carried, sketchEdges: sel.sketchEdges } : carried;
+          });
+          setToast({ title: studioT(loadStudioLocale(), 'sessionToast.sweepPropsUpdated'), hint: '', detail: '' });
+        },
+        err => {
+          if (seq !== sweepEditSeqRef.current) return;
+          setToast({
+            title: studioT(loadStudioLocale(), 'sessionToast.cannotUpdateSweepProps'),
+            hint: err instanceof Error ? err.message : String(err ?? ''),
+            detail: '',
+          });
+        },
+      );
       return true;
     },
-    [bodiesRef, canChangeDocument, claimBodies, commit, docNow, editNodeNow, engine, evaluationEvidence, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setToast],
+    [bodiesRef, canChangeDocument, claimBodies, docNow, editNodeNow, engine, revision, setBodies, setEditNode, setProjectedCurves, setSelection, setToast],
   );
 
   const detachOpenPathSweep = useCallback(

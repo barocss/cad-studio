@@ -7,7 +7,10 @@ import { resolve } from 'node:path';
 import { commands } from '@barocss/cad-model/app';
 import { emptyDoc, featureLabel, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
-import { starterCommandForPrereq } from '../src/app/starterCatalogs';
+import { starterCommandForPrereq, studioCommandAvailability } from '../src/app/starterCatalogs';
+import { classifyCommandPrereq } from '../src/app/commandPrereq';
+import { failedFeatureText } from '../src/app/failedFeature';
+import { isStaleChunkError } from '../src/StudioErrorBoundary';
 import { humanizeHudStepText } from '../src/app/humanizeEntityIds';
 import { formatBcadSaveToast, formatProjectSaveToast } from '../src/files/exportToastFormat';
 import { xyPlane, type SketchShape } from '@barocss/cad-model/sketch';
@@ -16,7 +19,7 @@ import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import { sameMeshes } from '../src/app/bodyResults';
 import { freeSketchProfile } from '../src/app/freeSketchProfile';
 import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
-import { buildPathPreservingSweepDocument } from '../src/sketch/openPathSweepBridge';
+import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, updateOpenPathSweepSection } from '../src/sketch/openPathSweepBridge';
 import {
   classifyOffsetDirectionForPoint,
   mirrorCopyShapesAcrossLine,
@@ -863,4 +866,84 @@ test('P1+P2 Batch 5 (#470 & #461): Korean Command Palette search matches localiz
   for (const id of ['duplicate', 'linear-pattern', 'circular-pattern', 'linear-feature-pattern', 'fill-feature-pattern', 'curve-feature-pattern', 'rectangular-feature-pattern', 'assembly-cut', 'hollow', 'lattice', 'split-bed', 'web']) {
     assert.ok(CMD_LABEL_I18N_KEY[id], `#461: CMD_LABEL_I18N_KEY must localize ${id}`);
   }
+});
+
+test('P0/P1/P2 (#474, #472, #473): resilient inspector lazy boundaries, preview-lane Sweep Apply, and Sheet Plate open-path pre-validation', () => {
+  // #474: StudioInspectorColumn isolates HistoryFeatureEditor & OpenPathSweepCard with lazyNamed + SilentLazyBoundary + Suspense(null)
+  const colSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.doesNotMatch(colSrc, /\blazy\(\s*\(\)\s*=>/, '#474: StudioInspectorColumn must use lazyNamed instead of fragile raw lazy()');
+  assert.match(colSrc, /SilentLazyBoundary key=\{`live-sweep-boundary-\$\{sweepIndex\}`\}/, '#474: OpenPathSweepCard must be isolated by SilentLazyBoundary');
+  assert.match(colSrc, /SilentLazyBoundary key=\{`history-editor-boundary-\$\{editNode\}`\}/, '#474: HistoryFeatureEditor must be isolated by SilentLazyBoundary');
+  assert.match(colSrc, /loadHistoryFeatureEditor\(\)\.catch/, '#474: HistoryFeatureEditor must be idle-preloaded');
+  assert.equal(
+    isStaleChunkError(new TypeError("Cannot read properties of undefined (reading 'HistoryFeatureEditor')")),
+    true,
+    '#474: StudioErrorBoundary must recognize named-export undefined chunk errors',
+  );
+
+  // #472: editOpenPathSweepSection uses dedicated engine.preview lane + fresh commitRef.current (never dropped by latestEval)
+  const ctrlSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?engine\.preview\(res\.nextDoc, evalRev\)/, '#472: Sweep Apply must pre-validate via engine.preview');
+  assert.match(ctrlSrc, /editOpenPathSweepSection[\s\S]*?commitRef\.current\(res\.nextDoc, true, false, true\)/, '#472: Sweep Apply must commit via fresh commitRef.current');
+
+  // #472 geometry roundtrip: 3-pt open arc -> Pipe Ø8 -> update Ø12×2 hollow pipe -> exact hollow volume + updated body name
+  let sweepDoc = emptyDoc();
+  sweepDoc = withNode(sweepDoc, { kind: 'sketch', profile: 'polygon', closed: true, points: [[0, 0], [30, 0], [15, 25]] });
+  sweepDoc = withNode(sweepDoc, { kind: 'sketch', profile: 'polygon', closed: false, points: [[-35, 0], [35, 0]], bulges: [0.5, 0] });
+  const built = buildOpenPathSweepDocument(sweepDoc, 1, { profileKind: 'circle', diameterMm: 8, wallMm: 0 });
+  assert.equal(built.ok, true);
+  if (!built.ok) return;
+  const evSolid = evaluateDoc(built.nextDoc, 1);
+  assert.equal(evSolid.ok, true);
+  if (!evSolid.ok) return;
+  const solidVol = evSolid.bodies[0].volume ?? 0;
+
+  const updated = updateOpenPathSweepSection(built.nextDoc, built.sweepNodeIndex, {
+    profileKind: 'circle',
+    diameterMm: 12,
+    wallMm: 2,
+  });
+  assert.equal(updated.ok, true, '#472: updateOpenPathSweepSection Ø8 -> Ø12×2 must succeed');
+  if (!updated.ok) return;
+  const evHollow = evaluateDoc(updated.nextDoc, 2);
+  assert.equal(evHollow.ok, true, '#472: hollow Pipe Ø12×2 must evaluate cleanly');
+  if (!evHollow.ok) return;
+  assert.equal(updated.nextDoc.bodies?.[`b${built.sweepNodeIndex}`]?.name, 'Pipe Ø12×2');
+  const hollowVol = evHollow.bodies[0].volume ?? 0;
+  // Area ratio of hollow (rOut=6, rIn=4 => π*(36-16)=20π) vs solid (r=4 => 16π) is exactly 1.25×!
+  assert.ok(Math.abs(hollowVol / solidVol - 1.25) < 0.05, `#472: expected hollow/solid volume ratio ~1.25, got ${(hollowVol / solidVol).toFixed(3)}`);
+
+  // #473: Sheet Plate pre-validates closed sketch profile (refuses open Sketch 2 cleanly, accepts closed Sketch 1) & suppresses raw n8 preview suffix
+  const sheetPlateCmd = commands.find(c => c.id === 'sheet-plate')!;
+  const prevWindow = (globalThis as Record<string, unknown>).window;
+  (globalThis as Record<string, unknown>).window = {
+    localStorage: { getItem: (k: string) => (k === STUDIO_LOCALE_STORAGE_KEY ? 'ko' : null) },
+  };
+  try {
+    const openAvail = studioCommandAvailability(sheetPlateCmd, {
+      doc: sweepDoc,
+      bodies: [],
+      selection: { faces: [], edges: [], bodies: [], sketches: [1] },
+    });
+    assert.equal(openAvail.ok, false, '#473: Sheet Plate must refuse open-path Sketch 2 before invoking kernel');
+    if (!openAvail.ok) {
+      assert.match(openAvail.reason, /닫힌 스케치 프로파일/, '#473: KO prerequisite reason must explain closed sketch profile');
+      const prereq = classifyCommandPrereq(openAvail.reason, 'ko');
+      assert.equal(prereq.pill, '필수: 닫힌 스케치');
+      assert.equal(prereq.action, 'pick');
+    }
+    const closedAvail = studioCommandAvailability(sheetPlateCmd, {
+      doc: sweepDoc,
+      bodies: [],
+      selection: { faces: [], edges: [], bodies: [], sketches: [0] },
+    });
+    assert.equal(closedAvail.ok, true, '#473: Sheet Plate must remain enabled on closed Sketch 1');
+  } finally {
+    if (prevWindow === undefined) delete (globalThis as Record<string, unknown>).window;
+    else (globalThis as Record<string, unknown>).window = prevWindow;
+  }
+
+  // #473 defense-in-depth: uncommitted sheet-base preview must not leak "n2 · no matching history step"
+  const sheetPreviewNodes = [...sweepDoc.nodes, { kind: 'sheet-base' as const, sketch: 1, thickness: 1.5, bendRadius: 1.5, kFactor: 0.5 }];
+  assert.equal(failedFeatureText('n2', sheetPreviewNodes, sweepDoc.nodes), undefined, '#473: appended sheet-base preview must not leak raw no matching history step');
 });

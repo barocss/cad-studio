@@ -58,6 +58,7 @@ const PREREQ_RULES: readonly PrereqRule[] = [
   { pattern: /\bshaft\b|\bkeyseat\b|\bgroove\b|\bbore\b|샤프트|축\s*또는\s*구멍|키홈/, meta: { kind: 'shaft', badge: 'Shaft', pillKey: 'prereq.pill.shaft', action: 'pick' } },
   { pattern: /\bplanar skin face\b|시트\s*면/, meta: { kind: 'face', badge: 'Face', pillKey: 'prereq.pill.sheetFace', action: 'pick' } },
   { pattern: /\bconnected edges\b.*\bsketch\b|모서리.*또는.*스케치/, meta: { kind: 'edge', badge: 'Ed/Sk', pillKey: 'prereq.pill.edgeOrSketch', action: 'pick' } },
+  { pattern: /\bclosed sketch profile\b|닫힌\s*스케치\s*프로파일/, meta: { kind: 'sketch', badge: 'Sk', pillKey: 'prereq.pill.closedSketch', action: 'pick' } },
   { pattern: /\bsketch(?:es)?\b|\bstandalone .*profile\b|\bclosed line-and-arc\b|스케치|프로파일/, meta: { kind: 'sketch', badge: 'Sk', pillKey: 'prereq.pill.sketch', action: 'sketch' } },
   { pattern: /\b1 or more edges\b|\bedge chain\b|모서리(?:를|가)?\s*1개\s*이상|연결된\s*모서리/, meta: { kind: 'edge', badge: 'Edge', pillKey: 'prereq.pill.edge', action: 'pick' } },
   { pattern: /\bopen surfaces?\b.*\bcannot\b|\buse trim for open surfaces\b|솔리드\s*바디/, meta: { kind: 'body', badge: 'Solid', pillKey: 'prereq.pill.solidBody', action: 'pick' } },

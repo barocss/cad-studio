@@ -135,21 +135,22 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   const activeKind: OpenPathProfileKind =
     profileKind === 'existing-sketch' && !allowExistingSketchTab ? 'circle' : profileKind;
 
+  const cleanNumeric = (raw: string): number => Number(raw.trim().replace(/(?:mm|°|×|x)$/i, '').trim());
   const parsePositive = (raw: string, fallback: number): number => {
-    const n = Number(raw);
+    const n = cleanNumeric(raw);
     return Number.isFinite(n) && n >= 0.4 ? Math.round(n * 100) / 100 : fallback;
   };
   const parseNonNegative = (raw: string): number => {
-    const n = Number(raw);
+    const n = cleanNumeric(raw);
     return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0;
   };
   const parseTwist = (raw: string): number => {
-    const n = Number(raw);
+    const n = cleanNumeric(raw);
     if (!Number.isFinite(n)) return 0;
     return Math.max(-180, Math.min(180, Math.round(n * 100) / 100));
   };
   const parseScale = (raw: string): number => {
-    const n = Number(raw);
+    const n = cleanNumeric(raw);
     if (!Number.isFinite(n) || n <= 0) return 1;
     return Math.max(0.1, Math.min(5, Math.round(n * 100) / 100));
   };
