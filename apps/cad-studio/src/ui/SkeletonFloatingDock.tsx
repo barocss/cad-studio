@@ -132,11 +132,11 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-[62px] z-[18] flex flex-col items-center gap-1.5 px-3"
+      className="pointer-events-none absolute inset-x-2 bottom-[44px] z-[18] flex max-w-[calc(100%-16px)] flex-col items-center gap-1.5"
       data-skeleton-floating-dock="true"
     >
       <div
-        className="pointer-events-auto flex flex-wrap items-center justify-center gap-1 rounded-xl border border-border/80 bg-card/95 px-2 py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-1 rounded-xl border border-border/80 bg-card/95 px-2 py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
         role="toolbar"
         aria-label={t('sketch3d.title')}
       >

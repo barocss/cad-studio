@@ -130,7 +130,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     current: () => currentStepOwner(stepLatest.current),
     step: (d, name, meshes, rootScope) => stepLatest.current.engine.step(d, name, meshes, rootScope), changed: setStepPreview,
     notice: hint => stepLatest.current.onNotice({ title: 'STEP not prepared', hint, detail: '' }),
-    download: (bytes, name, captured) => {
+    download: (bytes, name, captured, verification) => {
       downloadBytes(bytes, name, 'model/step');
       const latest = stepLatest.current;
       const placedSolids = (latest.model.shown.instances ?? [])
@@ -142,6 +142,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         bytes: bytes.byteLength,
         solidCount,
         draftWarning: draftWarning(captured),
+        verification,
       }));
     },
   });
@@ -271,6 +272,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         bytes: bytes.byteLength,
         solidCount: valid.length,
         draftWarning: draftWarning(scopedDoc),
+        verification: result.verification,
       }));
     } catch (error) {
       onNotice({ title: 'Could not write STEP', hint: error instanceof Error ? error.message : String(error), detail: '' });

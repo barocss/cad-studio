@@ -8,6 +8,8 @@ import { GPU_DRIVEN_INSTANCE_THRESHOLD } from '../viewport/meshAssembly';
 import { computeQuickMeasurement } from '../app/quickMeasurement';
 import { useExclusivePopover } from '../app/popoverBus';
 import { formatShortcutBinding, formatShortcutKbd, type RepeatableTarget } from '../app/repeatCommand';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { CMD_LABEL_I18N_KEY } from './commandI18n';
 import { Icon } from './atoms';
 import { CursorReadout } from './CursorReadout';
 import {
@@ -94,6 +96,15 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
   repeatCommand,
   compactNav = false,
 }: ViewportStatusBarProps) {
+  const t = useStudioT();
+  const repeatLabel = repeatCommand?.target
+    ? (() => {
+        const key = repeatCommand.target.kind === 'command'
+          ? CMD_LABEL_I18N_KEY[repeatCommand.target.commandId]
+          : undefined;
+        return key ? t(key) : repeatCommand.target.label;
+      })()
+    : '';
   const [navOpen, setNavOpen] = useState(false);
   const navAnchorRef = useRef<HTMLDivElement>(null);
   useExclusivePopover('nav', compactNav && navOpen, () => setNavOpen(false));
@@ -315,12 +326,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
               type="button"
               className="nav-status-btn repeat-status-btn"
               aria-label={`Repeat ${repeatCommand.target.label} (${formatShortcutBinding(repeatCommand.shortcut)})`}
-              title={`Repeat ${repeatCommand.target.label} (${formatShortcutBinding(repeatCommand.shortcut)})`}
+              title={`Repeat ${repeatLabel} (${formatShortcutBinding(repeatCommand.shortcut)})`}
               data-repeat-status={repeatCommand.target.label}
               onClick={repeatCommand.onRepeat}
             >
               <Icon name="restart_alt" small />
-              <span>{repeatCommand.target.label}</span>
+              <span>{repeatLabel}</span>
               <span className="mono repeat-status-key">{formatShortcutKbd(repeatCommand.shortcut)}</span>
             </button>
           )}
@@ -350,12 +361,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                   type="button"
                   className="nav-status-btn repeat-status-btn"
                   aria-label={`Repeat ${repeatCommand.target.label} (${formatShortcutBinding(repeatCommand.shortcut)})`}
-                  title={`Repeat ${repeatCommand.target.label} (${formatShortcutBinding(repeatCommand.shortcut)})`}
+                  title={`Repeat ${repeatLabel} (${formatShortcutBinding(repeatCommand.shortcut)})`}
                   data-repeat-status={repeatCommand.target.label}
                   onClick={repeatCommand.onRepeat}
                 >
                   <Icon name="restart_alt" small />
-                  <span>{repeatCommand.target.label}</span>
+                  <span>{repeatLabel}</span>
                   <span className="mono repeat-status-key">{formatShortcutKbd(repeatCommand.shortcut)}</span>
                 </button>
               )}

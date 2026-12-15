@@ -1,4 +1,6 @@
+import type { StudioStep } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 /** Formats a byte count into a concise human-readable file size (`420 B`, `18.4 KB`, `2.35 MB`). */
 export function formatByteSize(bytes: number): string {
@@ -20,19 +22,28 @@ export function formatStepExportToast(params: {
   bytes: number;
   solidCount: number;
   draftWarning?: string | null;
+  verification?: StudioStep['verification'];
+  locale?: StudioLocale;
 }): StudioNotice {
+  const locale = params.locale ?? loadStudioLocale();
   const size = formatByteSize(params.bytes);
   const solids = formatSolidCount(params.solidCount);
   if (params.draftWarning) {
     return {
-      title: 'STEP written as a draft',
-      hint: `${params.fileName} · ${size} · ${solids}. ${params.draftWarning}`,
+      title: studioT(locale, 'stepExport.toastDraftTitle'),
+      hint: studioT(locale, 'stepExport.toastDraftHint', {
+        fileName: params.fileName,
+        size,
+        solids,
+        draftWarning: params.draftWarning,
+      }),
       detail: '',
     };
   }
+  const verified = params.verification?.ok ? studioT(locale, 'stepExport.toastVerifiedSuffix') : '';
   return {
-    title: `STEP written: ${params.fileName}`,
-    hint: `${size} · ${solids} · Exact B-Rep geometry (STEP).`,
+    title: studioT(locale, 'stepExport.toastTitle', { fileName: params.fileName }),
+    hint: studioT(locale, 'stepExport.toastHint', { size, solids, verified }),
     detail: '',
   };
 }

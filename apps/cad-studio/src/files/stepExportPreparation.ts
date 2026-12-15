@@ -16,14 +16,15 @@ export interface StepPreview {
   error?: string;
   size?: number;
   scope?: StudioStep['scope'];
+  verification?: StudioStep['verification'];
 }
-type StepResult = Pick<StudioStep, 'text' | 'omitted' | 'omittedRootDatums'> & { source?: string; scope?: StudioStep['scope'] } | { error: string };
+type StepResult = Pick<StudioStep, 'text' | 'omitted' | 'omittedRootDatums'> & { source?: string; scope?: StudioStep['scope']; verification?: StudioStep['verification'] } | { error: string };
 interface Options {
   current(): StepOwner;
   step(doc: StudioDoc, name: string, meshes: StepMeshes, rootScope: StudioStepRootScope): Promise<StepResult>;
   changed(value: StepPreview | null): void;
   notice(hint: string): void;
-  download(bytes: Uint8Array, name: string, doc: StudioDoc): void;
+  download(bytes: Uint8Array, name: string, doc: StudioDoc, verification?: StudioStep['verification']): void;
 }
 function sameOwner(a: StepOwner, b: StepOwner): boolean { return b.fresh && b.hasBody && a.doc === b.doc && a.evaluated === b.evaluated && a.shown === b.shown && a.name === b.name; }
 function profile(text: string): string {
@@ -60,6 +61,7 @@ export function createStepPreparation(options: Options) {
       publish({ ...pending, stage: 'ready', profile: profile(result.text), losses: [...(result.omitted ?? [])],
         ...(result.omittedRootDatums?.length ? { omittedRootDatums: result.omittedRootDatums } : {}),
         ...(result.source ? { source: result.source } : {}),
+        ...(result.verification ? { verification: result.verification } : {}),
         size: bytes.byteLength, scope: result.scope ? { ...result.scope } : undefined });
     } catch (error) {
       if (generation !== ticket) return;
@@ -70,8 +72,8 @@ export function createStepPreparation(options: Options) {
   const download = () => {
     if (!captured || !bytes || preview?.stage !== 'ready') return;
     if (!sameOwner(captured, options.current())) { cancel(); options.notice('The design or file name changed. Prepare the current STEP again.'); return; }
-    const owner = captured, prepared = bytes; discard(); options.changed(null);
-    options.download(prepared, `${owner.name}.step`, owner.doc);
+    const owner = captured, prepared = bytes, verification = preview.verification; discard(); options.changed(null);
+    options.download(prepared, `${owner.name}.step`, owner.doc, verification);
   };
   return { prepare, download, cancel, reconcile, dispose: discard };
 }
