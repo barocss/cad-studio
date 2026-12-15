@@ -52,11 +52,31 @@ export function formatBcadSaveToast(params: {
   fileName: string;
   bytes: number;
   solidCount: number;
+  locale?: StudioLocale;
 }): StudioNotice {
+  const locale = params.locale ?? loadStudioLocale();
+  const displayName = params.fileName.endsWith('.bcad') ? params.fileName : `${params.fileName}.bcad`;
+  const solids = params.solidCount === 1
+    ? studioT(locale, 'statusBar.solidCount', { count: 1 })
+    : studioT(locale, 'statusBar.solidsCount', { count: Math.max(0, Math.round(params.solidCount)) });
+  return {
+    title: studioT(locale, 'save.toastTitle', { fileName: displayName }),
+    hint: studioT(locale, 'save.toastHint', { size: formatByteSize(params.bytes), solids }),
+    detail: '',
+    autoDismissMs: 4000,
+  };
+}
+
+export function formatProjectSaveToast(params: {
+  fileName: string;
+  locale?: StudioLocale;
+}): StudioNotice {
+  const locale = params.locale ?? loadStudioLocale();
   const displayName = params.fileName.endsWith('.bcad') ? params.fileName : `${params.fileName}.bcad`;
   return {
-    title: `Saved ${displayName}`,
-    hint: `${formatByteSize(params.bytes)} · ${formatSolidCount(params.solidCount)} · BaroCSS CAD (.bcad).`,
+    title: studioT(locale, 'save.projectToastTitle', { fileName: displayName }),
+    hint: studioT(locale, 'save.projectToastHint'),
     detail: '',
+    autoDismissMs: 4000,
   };
 }

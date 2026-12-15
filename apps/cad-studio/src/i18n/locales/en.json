@@ -3184,5 +3184,12 @@
   "hud.field.tangentPropagation": "Tangent propagation",
   "hud.field.variableRadius": "Variable radius",
   "hud.field.count": "Count",
-  "hud.field.spacing": "Spacing"
+  "hud.field.spacing": "Spacing",
+  "sketch.sweepBridge.liftedTitle": "Converted to 3D Path",
+  "sketch.sweepBridge.liftedHint": "The sweep path is now an independent 3D path. Use Edit Path to adjust vertices in 3D space.",
+  "save.toastTitle": "Saved {fileName}",
+  "save.toastHint": "{size} · {solids} · BaroCSS CAD (.bcad)",
+  "save.projectToastTitle": "Saved {fileName}",
+  "save.projectToastHint": "Saved to local project workspace.",
+  "sketch.emptyProfileTip": "Draw a closed sketch profile (e.g. Rectangle R or Circle C) first."
 }

@@ -28,7 +28,7 @@ import { unappliedSaveNotice } from './unappliedSaveNotice';
 import type { useProject } from '../storage/useProject';
 import { placedProposalPreview } from '../viewport/instanceEvaluation';
 import { prepareSignedFinishOpen, readDocumentFile, saveDocumentFileWithMeta, verifyDocumentFile, verifyStoredNativeOpen, writeDocumentFile } from './documentFile';
-import { formatBcadSaveToast } from './exportToastFormat';
+import { formatBcadSaveToast, formatProjectSaveToast } from './exportToastFormat';
 import { stageInstantOpenBodies } from './instantOpenCache';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { isImportedFile } from './importedFilePredicates';
@@ -147,11 +147,14 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
       return 'failed';
     }
   };
-  const projectSaveReceipt = (name: string, savedNotice: () => void) => {
+  const projectSaveReceipt = (name: string, savedNotice: () => boolean) => {
     const owner = { token: saveAcceptanceScope, doc, name };
     return () => {
       if (!currentDocumentSave(owner, saveDocumentToken.current, docNow.current, fileNameNow.current)) return;
-      setDirty(false); clearRecovery(); savedNotice();
+      setDirty(false); clearRecovery();
+      if (!savedNotice()) {
+        setToast(formatProjectSaveToast({ fileName: name }));
+      }
     };
   };
   const checkedSave = (title: string, write: (name: string) => boolean | Promise<boolean>): boolean | Promise<boolean> => {
@@ -190,12 +193,13 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
         }
         if (outcome === 'unconfirmed') {
           if (isCurrent) {
-            onUnconfirmedSave?.();
+            // Browser download fallback completed (#415, #425): clear unsaved indicator & show localized completion toast.
+            setDirty(false); clearRecovery(); void collectRecoveryBlobs(recoveryDoc);
             if (!savedNotice()) {
               setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: cached?.length ?? Object.keys(doc.outputs ?? {}).length }));
             }
           }
-          return false;
+          return true;
         }
         if (!isCurrent) return false;
         setDirty(false); clearRecovery(); void collectRecoveryBlobs(recoveryDoc);

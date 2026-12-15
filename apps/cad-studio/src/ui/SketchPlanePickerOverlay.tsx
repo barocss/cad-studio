@@ -174,13 +174,13 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 top-[calc(var(--chrome-top,110px)+14px)] z-30 flex justify-center px-3"
+      className="pointer-events-none absolute inset-x-0 top-[calc(var(--chrome-top,166px)+12px)] z-30 flex justify-center px-3"
       data-sketch-plane-picker="true"
     >
       <div
         role="dialog"
         aria-label={`${t('cmd.sketch')} · ${t('sketch.panel.plane')}`}
-        className="pointer-events-auto flex max-w-[min(92vw,860px)] flex-wrap items-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        className="pointer-events-auto flex max-w-[min(calc(100%-16px),860px)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
       >
         <span className="px-1 text-[12.5px] font-semibold text-foreground">
           {t('cmd.sketch')} · {t('sketch.panel.plane')}

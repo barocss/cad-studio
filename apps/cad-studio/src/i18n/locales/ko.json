@@ -3184,5 +3184,12 @@
   "hud.field.tangentPropagation": "접선 전파",
   "hud.field.variableRadius": "가변 반지름",
   "hud.field.count": "개수",
-  "hud.field.spacing": "간격"
+  "hud.field.spacing": "간격",
+  "sketch.sweepBridge.liftedTitle": "3D 패스로 전환됨",
+  "sketch.sweepBridge.liftedHint": "스윕 경로가 독립적인 3D 패스로 전환되었습니다. '패스 편집'으로 3D 공간에서 자유롭게 수정하세요.",
+  "save.toastTitle": "{fileName} 저장됨",
+  "save.toastHint": "{size} · {solids} · BaroCSS CAD (.bcad)",
+  "save.projectToastTitle": "{fileName} 저장됨",
+  "save.projectToastHint": "로컬 프로젝트 작업 공간에 저장되었습니다.",
+  "sketch.emptyProfileTip": "돌출하려면 먼저 닫힌 스케치 프로파일(예: 사각형 R, 원 C)을 그리세요."
 }

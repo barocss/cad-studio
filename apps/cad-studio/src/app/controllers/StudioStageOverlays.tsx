@@ -496,6 +496,30 @@ export function StudioStageOverlays({
     setDocumentTabs(loadDocumentTabs(docTabKey));
   }, [docTabKey]);
 
+  // Keep bottom DocumentTabStrip active tab synchronized when top workspace mode changes (#452).
+  useEffect(() => {
+    setDocumentTabs((prev) => {
+      const current = prev.tabs.find((tab) => tab.id === prev.activeTabId);
+      if (current?.workspaceTarget === workspace) return prev;
+      const targetKind: DocumentTabKind | null =
+        workspace === 'Draw'
+          ? 'drawing'
+          : workspace === 'Assemble'
+            ? 'assembly'
+            : workspace === 'Design'
+              ? 'part'
+              : null;
+      if (!targetKind) return prev;
+      const match =
+        prev.tabs.find((tab) => tab.kind === targetKind)
+        ?? prev.tabs.find((tab) => tab.workspaceTarget === workspace);
+      if (!match || match.id === prev.activeTabId) return prev;
+      const next = selectDocumentTab(prev, match.id);
+      saveDocumentTabs(docTabKey, next);
+      return next;
+    });
+  }, [docTabKey, workspace]);
+
   useEffect(() => subscribeStudioLocale(setStudioLocale), []);
 
   const updateDocumentTabs = useCallback((updater: (prev: DocumentTabWorkspaceState) => DocumentTabWorkspaceState) => {
@@ -1551,6 +1575,7 @@ export function StudioStageOverlays({
         </Suspense>
       )}
       <StudioNoticeStack
+        doc={doc}
         recovery={recovery}
         notice={workerFailure || (!cascade && !meshAsk && !repairAsk && !dxfAsk && !stepAsk && !stlAsk) ? toast : null}
         restoreRecovery={recoveryActions.restore}

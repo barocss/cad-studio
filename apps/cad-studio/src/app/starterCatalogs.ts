@@ -177,6 +177,15 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
   return cmd.available(ctx);
 }
 
+function hasActiveSheetMetalNode(doc?: StudioDoc): boolean {
+  if (!doc?.nodes?.length) return false;
+  return doc.nodes.some(node => {
+    if (node.suppressed) return false;
+    const madeCmd = (node as { made?: { command?: string } }).made?.command;
+    return node.kind.startsWith('sheet-') || Boolean(madeCmd?.startsWith('sheet-'));
+  });
+}
+
 /** Map a blocked cross-domain command to a 1-click starter command that creates its required base body. */
 export function starterCommandForPrereq(commandId: string, rawReason: string, doc?: StudioDoc): DomainStarterAction | null {
   const lower = rawReason.toLowerCase();
@@ -184,6 +193,7 @@ export function starterCommandForPrereq(commandId: string, rawReason: string, do
     (commandId === 'sheet-flange' || commandId === 'sheet-bend' || commandId === 'sheet-hem' || commandId === 'sheet-jog' || commandId === 'sheet-path-flange' || commandId === 'sheet-gusset' || commandId === 'sheet-corner-relief'
       || commandId === 'sheet-bead' || commandId === 'sheet-louver' || commandId === 'sheet-dimple' || commandId === 'sheet-perforate')
     && /\bsheet\b/.test(lower)
+    && !hasActiveSheetMetalNode(doc)
   ) {
     return STARTER_SHEET_PROFILE;
   }

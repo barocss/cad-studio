@@ -1,6 +1,7 @@
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 
-const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_[\]#+.|-]+)(?=$|[\s,;)→·—])/g;
+const FACE_TOKEN_RE = /\b(?:Face\s+)?(n\d+\.[A-Za-z0-9_.[\]#+.|-]+)(?=$|[\s,;:)"'\]→·—])/g;
+const INTERNAL_NODE_ID_RE = /\b(extrude|sketch|fillet|chamfer|shell|revolve|loft|sweep|hole|box|cylinder|sphere|sheet|surface|body)_\d+\b/gi;
 const COMPOSITE_SUFFIX_RE = /^(band[AB]|crown|patch|facet)/i;
 
 const NODE_KIND_TITLES: Readonly<Record<string, string>> = Object.freeze({
@@ -63,6 +64,9 @@ function describeFaceSuffix(suffix: string): string {
   if (clean === 'face') return 'Face';
   if (clean === 'cap' || clean === 'start' || clean === 'end') {
     return `${clean[0].toUpperCase()}${clean.slice(1)} cap`;
+  }
+  if (clean === 'cap.profile' || clean.endsWith('.profile')) {
+    return clean.startsWith('cap') ? 'Cap profile' : 'Profile';
   }
   if (clean.startsWith('in.')) {
     const inner = clean.slice(3).replace(/^n\d+\./, '');
@@ -135,6 +139,22 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc): string {
  * with human-readable feature & face names.
  */
 export function humanizeHudStepText(text: string, doc?: StudioDoc): string {
-  if (!text || !text.includes('.')) return text;
-  return text.replace(FACE_TOKEN_RE, (_match, token: string) => humanizeFaceName(token, doc));
+  if (!text) return text;
+  let out = text;
+  if (out.includes('.')) {
+    out = out.replace(FACE_TOKEN_RE, (_match, rawToken: string) => {
+      const trailingDot = rawToken.endsWith('.');
+      const token = trailingDot ? rawToken.slice(0, -1) : rawToken;
+      return `${humanizeFaceName(token, doc)}${trailingDot ? '.' : ''}`;
+    });
+  }
+  if (out.includes('_')) {
+    out = out.replace(INTERNAL_NODE_ID_RE, (full, kind: string) => {
+      const matched = resolveFeatureName(doc, full);
+      if (matched) return matched;
+      const lower = kind.toLowerCase();
+      return NODE_KIND_TITLES[lower] ?? `${lower[0].toUpperCase()}${lower.slice(1)}`;
+    });
+  }
+  return out;
 }
