@@ -29,7 +29,7 @@ export type ViewportSnapshotCaptureResult =
 export interface ViewportSnapshotSource {
   capture(): Promise<Blob | null>;
   getCamera?(): RenderCamera;
-  readonly backend?: 'webgpu' | 'webgl2' | null;
+  readonly backend?: 'webgpu' | 'webgl2' | 'cpu' | null;
 }
 
 export interface CaptureViewportOptions {
