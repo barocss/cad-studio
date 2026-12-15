@@ -83,6 +83,26 @@ export const OPEN_VERIFICATION_LABS_COMMAND: Command = {
   available: () => OK,
 };
 
+export const TOGGLE_DOC_UNITS_COMMAND: Command = {
+  id: 'toggle-doc-units',
+  label: 'Switch Units (mm ↔ in)',
+  icon: 'straighten',
+  group: 'inspect',
+  keywords: 'unit units mm inch in 단위 밀리미터 인치 치수',
+  hint: 'Toggle active document display and measurement units between millimetres (mm) and inches (in)',
+  available: () => OK,
+};
+
+export const ADD_ASSEMBLY_MATE_COMMAND: Command = {
+  id: 'add-assembly-mate',
+  label: 'Add Mate / Joint',
+  icon: 'link',
+  group: 'inspect',
+  keywords: 'mate joint assembly constrain coincident concentric distance revolute 메이트 조인트 어셈블리 구속',
+  hint: 'Open Assembly Joints & Mate tools to constrain parts with Coincident, Concentric, or Distance mates',
+  available: () => OK,
+};
+
 /** The studio's own commands in the palette, after the model's (G17's 3D sketch). */
 export const PALETTE_EXTRA = [
   SKETCH3D_COMMAND,
@@ -94,6 +114,8 @@ export const PALETTE_EXTRA = [
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   ISOLATE_SELECTION_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
+  TOGGLE_DOC_UNITS_COMMAND,
+  ADD_ASSEMBLY_MATE_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,
 ];
 export const CAD_DISPLAY_MODES: readonly { readonly value: DisplayMode; readonly label: string }[] = [

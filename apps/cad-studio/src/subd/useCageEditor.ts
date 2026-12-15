@@ -10,7 +10,10 @@ import { triangleMesh } from '@barocss/cad-model/engine/mesh';
 import { refOf } from '@barocss/cad-model/app/bodyRef';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { CageOverlay } from '../viewport/Viewport';
-import { cageEdgeSlideDirections, fullCage, previewTriangles, redoSession, runOp, select, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession } from '@barocss/cad-model/subd/cageEdit';
+import { dragged, cageEdgeSlideDirections, fullCage, previewTriangles, redoSession, runOp, select, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession } from '@barocss/cad-model/subd/cageEdit';
+import { cageLocalDirection } from '@barocss/cad-model/subd/cageLocalDirection';
+import { scale } from '@barocss/cad-model/engine/vec3';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { mirrorCage } from '@barocss/cad';
 import { Lanes } from '../engine/lanes';
 import { cageDoneReadiness, type CageBuildReceipt } from './cageCommitReadiness';
@@ -28,6 +31,29 @@ import type { StudioCommandContext, StudioCommandId } from '../app/commands/comm
 
 /** The cage's exact build: one lane, each step's build replacing the last. */
 const CAGE_LANE = 'cage';
+const INITIAL_EXTRUDE_OFFSET_MM = 4;
+
+/**
+ * Runs a SubD cage op; for `extrude`, immediately offsets the new cap along its outward face normal
+ * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
+ * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
+ */
+export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): CageSession {
+  const next = runOp(session, op);
+  if (op !== 'extrude') return next;
+  let dir: [number, number, number] = [0, 0, 1];
+  try {
+    dir = cageLocalDirection(next, 'face') as [number, number, number];
+  } catch {
+    dir = [0, 0, 1];
+  }
+  try {
+    const moved = dragged(next, scale(dir, INITIAL_EXTRUDE_OFFSET_MM), false);
+    return { ...next, cage: moved.cage, sel: moved.sel };
+  } catch {
+    return next;
+  }
+}
 type CageLoopDraft = { base: CageSession; value: string; error: string | null } & (
   { kind: 'insert' } | { kind: 'slide'; doc: StudioDoc; directions: ReturnType<typeof cageEdgeSlideDirections> }
 );
@@ -104,7 +130,14 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
         setExact({ of: session, doc, bodies: r.result.bodies });
         setBuildReceipt({ session, doc, status: 'success' });
       } else {
-        setBuildReceipt({ session, doc, status: 'error', reason: `${r.result.error.title}. ${r.result.error.hint} Adjust the cage or use Cage Undo. After Extrude, move the new boundary with the gizmo before Done. The draft has not been applied.` });
+        setBuildReceipt({
+          session,
+          doc,
+          status: 'error',
+          reason: studioT(loadStudioLocale(), 'cage.error.buildFailed', {
+            detail: `${r.result.error.title}. ${r.result.error.hint}`,
+          }),
+        });
       }
     }).catch(error => {
       if (!cancelled) setBuildReceipt({ session, doc, status: 'error', reason: `${error instanceof Error ? error.message : String(error)}. Adjust the cage or use Cage Undo; the draft has not been applied.` });
@@ -309,7 +342,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     if (matched === 'subd.mode.face') { setMode('face'); return true; }
     if (matched === 'subd.toggleSmooth') { e.preventDefault(); toggleSmooth(); return true; }
     const op = matched ? subdCommandToOp[matched] : undefined;
-    if (op) { e.preventDefault(); if (op === 'insert-loop') previewLoop('0.5'); else guard(s => runOp(s, op)); return true; }
+    if (op) { e.preventDefault(); if (op === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, op)); return true; }
     return false;
   }, [session, done, cancel, guard, fail, previewActive, loopDraft, transformDraft, bevelDraft, thickenDraft, flattenDraft, cancelLoop, cancelTransform, cancelBevel, cancelThicken, cancelFlatten, cancelInset, previewLoop, isDragging, cancelDrag, toggleSmooth, setMode]);
 
@@ -323,7 +356,7 @@ export function useCageEditor(doc: StudioDoc, preview: (d: StudioDoc) => Promise
     loopDraft, loopStatus: exactReadiness.reason, loopReady, beginSlide, previewLoop, applyLoop, cancelLoop,
     onPick: (hit, additive, grow) => guard(s => select(s, hit, additive, grow)),
     setMode, toggleSmooth,
-    op: o => { if (previewActive) return; if (o === 'insert-loop') previewLoop('0.5'); else guard(s => runOp(s, o)); },
+    op: o => { if (previewActive) return; if (o === 'insert-loop') previewLoop('0.5'); else guard(s => runCageOpWithInitialOffset(s, o)); },
     setCreaseWeight: percent => { if (previewActive) return; guard(s => applyCreaseWeight(s, percent)); },
     undo: () => guard(undoSession), redo: () => guard(redoSession),
     done, cancel, onKey,

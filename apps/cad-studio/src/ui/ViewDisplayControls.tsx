@@ -13,6 +13,7 @@ import {
 } from '../app/v0524DocumentStates';
 import type { Selection, Command, Ctx, Values } from '@barocss/cad-model/app/commands';
 import { commandById } from '@barocss/cad-model/app/commands';
+import { readDrawing } from '@barocss/cad-model/drawing/types';
 import { CAD_DISPLAY_MODES, emptySel } from '../app/studioConstants';
 import type { DragSelectMode, PickFilter } from '../app/useStudioPreferences';
 import { onBlockRender } from '../devRenders';
@@ -757,13 +758,28 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
     {toolsOpen && (
       <div className="card viewport-tools-popover" role="dialog" aria-label="Snap and inspection tools">
         <div className="viewport-tools-row">
-          <span className="viewport-tools-label">Snap &amp; Units</span>
+          <span className="viewport-tools-label">{t('viewport.tools.snapUnits')}</span>
           <Button size="sm" variant="secondary" className="chip snap" aria-label={t('viewport.gridSnap.aria')} data-tip={t('view.gridSnapTip')} data-tip-desc={t('view.gridSnapDesc')}
             onClick={cycleSnapStep}>
             <Icon name="adjust" small />{snapStep ? t('viewport.gridSnap.on', { step: fmt(snapStep) }) : t('viewport.gridSnap.off')}
           </Button>
           {contactStop && <ContactStopToolbarChip controller={contactStop} doc={doc} onCommitDoc={onCommitDoc} />}
-          <span className="chip mono">mm</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            className="chip mono"
+            data-doc-unit-toggle="true"
+            aria-label={t('viewport.tools.unitToggleAria')}
+            data-tip={t('viewport.tools.unitToggleTip')}
+            data-tip-desc={t('viewport.tools.unitToggleDesc')}
+            onClick={() => {
+              const nextUnit = doc.drawing?.units === 'inch' ? 'mm' : 'inch';
+              onCommitDoc?.({ ...doc, drawing: { ...readDrawing(doc.drawing), units: nextUnit } });
+            }}
+          >
+            {doc.drawing?.units === 'inch' ? 'in' : 'mm'}
+          </Button>
         </div>
         {!rendering && (
           <div className="viewport-tools-row">
@@ -771,24 +787,24 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
             <Button size="sm" variant={analysis === 'zebra' ? 'default' : 'ghost'} aria-label="Zebra stripes" className={analysis === 'zebra' ? 'on' : ''} data-tip={t('view.zebraTip')}
               data-tip-desc={t('view.zebraDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'zebra' ? null : 'zebra'); }}>
-              Zebra
+              {t('viewport.tools.zebra')}
             </Button>
             <Button size="sm" variant={analysis === 'curvature' ? 'default' : 'ghost'} aria-label="Curvature map" className={analysis === 'curvature' ? 'on' : ''} data-tip={t('view.curvatureTip')}
               data-tip-desc={t('view.curvatureDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'curvature' ? null : 'curvature'); }}>
-              Curv
+              {t('viewport.tools.curv')}
             </Button>
             <Button size="sm" variant={analysis === 'draft' || analysis === 'overhang' ? 'default' : 'ghost'} aria-label="Surface analysis" className={analysis === 'draft' || analysis === 'overhang' ? 'on' : ''} data-tip={analysis === 'draft' ? t('view.draftTip') : analysis === 'overhang' ? t('view.overhangTip') : t('view.draftOverhangTip')}
               data-tip-desc={t('view.draftOverhangDesc')}
               onClick={() => { setMapHover(null); setMouldSpread(0); setAnalysis(a => a === 'draft' ? (printing ? 'overhang' : null) : a === 'overhang' ? null : 'draft'); }}>
-              {analysis === 'overhang' ? 'Overhang' : 'Draft'}
+              {analysis === 'overhang' ? t('viewport.tools.overhang') : t('viewport.tools.draft')}
             </Button>
             {viewBackend === 'webgl2' ? (
-              <Button size="sm" variant="ghost" aria-label="Analysis map" disabled data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapWebglDesc')}>Maps</Button>
+              <Button size="sm" variant="ghost" aria-label="Analysis map" disabled data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapWebglDesc')}>{t('viewport.tools.maps')}</Button>
             ) : (
               <Button size="sm" variant={mapKind ? 'default' : 'ghost'} aria-label="Analysis map" className={mapKind ? 'on' : ''} data-tip={t('view.analysisMapTip')} data-tip-desc={t('view.analysisMapCycleDesc')}
                 onClick={() => { setMapHover(null); setMouldSpread(0); const pull = !!doc.mould?.pull; setMapKind(k => k === null ? 'thickness' : k === 'thickness' ? (pull ? 'draft' : 'access') : k === 'draft' ? 'access' : k === 'access' ? (pull ? 'parting' : null) : k === 'parting' ? 'halves' : null); }}>
-                {mapKind === 'thickness' ? 'Thickness' : mapKind === 'draft' ? 'Draft' : mapKind === 'access' ? 'Access' : mapKind === 'parting' ? 'Parting' : mapKind === 'halves' ? 'Halves' : 'Maps'}
+                {mapKind === 'thickness' ? t('viewport.tools.thickness') : mapKind === 'draft' ? t('viewport.tools.draft') : mapKind === 'access' ? t('viewport.tools.access') : mapKind === 'parting' ? t('viewport.tools.parting') : mapKind === 'halves' ? t('viewport.tools.halves') : t('viewport.tools.maps')}
               </Button>
             )}
           </div>
@@ -861,9 +877,9 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
           onClick={() => setToolsOpen(o => { if (!o) { setDisplayOpen(false); setSelectOpen(false); } return !o; })}
         >
           <Icon name="adjust" small />
-          {analysis ? (analysis === 'zebra' ? 'Zebra' : analysis === 'draft' ? 'Draft' : analysis === 'curvature' ? 'Curv' : 'Overhang')
-            : mapKind ? mapKind[0].toUpperCase() + mapKind.slice(1)
-            : snapStep ? `${fmt(snapStep)} mm` : t('viewport.gridSnap.off')}
+          {analysis ? (analysis === 'zebra' ? t('viewport.tools.zebra') : analysis === 'draft' ? t('viewport.tools.draft') : analysis === 'curvature' ? t('viewport.tools.curv') : t('viewport.tools.overhang'))
+            : mapKind ? (mapKind === 'thickness' ? t('viewport.tools.thickness') : mapKind === 'draft' ? t('viewport.tools.draft') : mapKind === 'access' ? t('viewport.tools.access') : mapKind === 'parting' ? t('viewport.tools.parting') : t('viewport.tools.halves'))
+            : snapStep ? `${fmt(snapStep)} ${doc.drawing?.units === 'inch' ? 'in' : 'mm'}` : t('viewport.gridSnap.off')}
         </Button>
         </div>
       </div></Profiler>;

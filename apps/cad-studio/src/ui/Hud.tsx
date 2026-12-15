@@ -112,6 +112,15 @@ const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fre
   Profile: 'hud.field.profile',
   Path: 'hud.field.path',
   'Start offset': 'hud.field.startOffset',
+  'Quads along a side': 'hud.field.quadsAlongSide',
+  'Spans per face': 'hud.field.spansPerFace',
+  'Crease angle': 'hud.field.creaseAngle',
+  Move: 'hud.field.move',
+  Onto: 'hud.field.onto',
+  Orientation: 'hud.field.orientation',
+  'Line up': 'hud.field.lineUp',
+  Spin: 'hud.field.spin',
+  Gap: 'hud.field.gap',
 });
 
 const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

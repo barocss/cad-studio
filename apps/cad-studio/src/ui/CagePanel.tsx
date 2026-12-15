@@ -81,17 +81,17 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       <option value="move">{t('cage.drag.move')}</option><option value="rotate">{t('cage.drag.rotate')}</option><option value="scale">{t('cage.drag.scale')}</option>
     </NativeSelect></label>}
     {!!n && dragSettings.tool === 'rotate' && <>
-      <label className={FIELD}><span>Rotate frame</span><NativeSelect className={CONTROL} aria-label="Rotate drag frame" value={rotation.frame} disabled={dragging}
+      <label className={FIELD}><span>{t('cage.rotateFrame')}</span><NativeSelect className={CONTROL} aria-label="Rotate drag frame" value={rotation.frame} disabled={dragging}
         onChange={event => rotation.setFrame(ROTATE_DRAG_FRAMES.find(frame => frame.value === event.target.value)?.value ?? 'world')}>
-        <option value="world">World axes</option>
+        <option value="world">{t('cage.worldAxes')}</option>
         {ROTATE_DRAG_FRAMES.map(frame => <option key={frame.value} value={frame.value}>{frame.label}</option>)}
       </NativeSelect></label>
       {rotation.reason && <div className="warn" role="status">{rotation.reason}.</div>}
     </>}
     {!!n && dragSettings.tool !== 'move' && <>
-      <label className={FIELD}><span>Pivot</span><NativeSelect className={CONTROL} aria-label={`${pivotTool} drag pivot`} value={pivot.mode} disabled={dragging}
+      <label className={FIELD}><span>{t('cage.pivot')}</span><NativeSelect className={CONTROL} aria-label={`${pivotTool} drag pivot`} value={pivot.mode} disabled={dragging}
         onChange={event => pivot.setMode(event.target.value === 'vertex' ? 'vertex' : 'centre')}>
-        <option value="centre">Selection centre</option><option value="vertex">Cage vertex</option>
+        <option value="centre">{t('cage.pivotCentre')}</option><option value="vertex">{t('cage.pivotVertex')}</option>
       </NativeSelect></label>
       {pivot.mode === 'vertex' && <label className={FIELD}><span>Vertex ID</span><input className={CONTROL} type="number" min="0" step="1"
         aria-label={`${pivotTool} drag vertex ID`} aria-invalid={!!pivot.reason} value={pivot.vertex} disabled={dragging}
@@ -99,27 +99,27 @@ export function CagePanel({ editor, name }: { editor: CageEditor; name: string }
       {pivot.reason && <div className="warn" role="status">{pivot.reason}</div>}
     </>}
     {dragSettings.tool === 'move' && s.mode === 'vertex' && <div className="space-y-1">
-      <label className="flex items-center gap-2"><input type="checkbox" checked={dragSettings.enabled} disabled={dragging} onChange={e => dragSettings.setEnabled(e.target.checked)} />Connected proportional drag</label>
-      {dragSettings.enabled && <label className={FIELD}><span>Drag graph radius mm</span><input className={CONTROL} type="number" min="0" step="1" value={dragSettings.radius} disabled={dragging} aria-invalid={!dragSettings.radiusValid} onChange={e => dragSettings.setRadius(e.target.value)} /></label>}
+      <label className="flex items-center gap-2"><input type="checkbox" checked={dragSettings.enabled} disabled={dragging} onChange={e => dragSettings.setEnabled(e.target.checked)} />{t('cage.proportionalDrag')}</label>
+      {dragSettings.enabled && <label className={FIELD}><span>{t('cage.dragRadius')}</span><input className={CONTROL} type="number" min="0" step="1" value={dragSettings.radius} disabled={dragging} aria-invalid={!dragSettings.radiusValid} onChange={e => dragSettings.setRadius(e.target.value)} /></label>}
       {dragSettings.enabled && !dragSettings.radiusValid && <div className="warn" role="status">Enter a radius greater than 0 mm.</div>}
     </div>}
     {dragSettings.tool === 'move' && s.mode !== 'vertex' && <>
-      <label className={FIELD}><span>Drag frame</span><NativeSelect className={CONTROL} aria-label="Drag frame" value={dragSettings.dragFrame} disabled={dragging}
+      <label className={FIELD}><span>{t('cage.dragFrame')}</span><NativeSelect className={CONTROL} aria-label="Drag frame" value={dragSettings.dragFrame} disabled={dragging}
         onChange={event => dragSettings.setDragFrame(localFrames.find(frame => frame.value === event.target.value)?.value ?? 'world')}>
-        <option value="world">World axes</option>
+        <option value="world">{t('cage.worldAxes')}</option>
         {localFrames.map(frame => <option key={frame.value} value={frame.value}>{frame.label}</option>)}
       </NativeSelect></label>
       {chosenFrame && dragSettings.frameReason && <div className="warn" role="status">{chosenFrame.label}: {dragSettings.frameReason}.</div>}
     </>}
     <div className={FIELD}><span>{t('cage.picked')}</span> <b aria-label="Picked">{what}</b></div>
-    {centre && <div className="muted small" aria-label="Picked cage centre">Picked centre: ({centre.map(value => Number(value.toFixed(3))).join(', ')}) mm</div>}
+    {centre && <div className="muted small" aria-label="Picked cage centre">{t('cage.pickedCentre')}: ({centre.map(value => Number(value.toFixed(3))).join(', ')}) mm</div>}
     {pickedEdges.length > 0 && <details className="small" aria-label="Picked edge creases">
-      <summary className={focusClass}>Picked edges: {sharpCount} sharp{semiSharpCount ? ` · ${semiSharpCount} semi-sharp` : ''} · {pickedEdges.length - sharpCount - semiSharpCount} smooth</summary>
+      <summary className={focusClass}>{t('cage.pickedEdges')}: {sharpCount} {t('cage.sharp')}{semiSharpCount ? ` · ${semiSharpCount} ${t('cage.semiSharp')}` : ''} · {pickedEdges.length - sharpCount - semiSharpCount} {t('cage.smooth')}</summary>
       <ul className="max-h-24 overflow-y-auto" aria-label="Individual picked edges">{pickedEdges.map(({ edge, centre: midpoint, sharp, weight }) =>
-        <li key={edge.join(':')}>Edge {edge.join('–')}: <b>{sharp ? 'Sharp' : weight > 0 ? `Semi-sharp (${weight}%)` : 'Smooth'}</b> · ({midpoint.map(value => Number(value.toFixed(3))).join(', ')}) mm</li>)}</ul>
+        <li key={edge.join(':')}>Edge {edge.join('–')}: <b>{sharp ? t('cage.sharp') : weight > 0 ? `${t('cage.semiSharp')} (${weight}%)` : t('cage.smooth')}</b> · ({midpoint.map(value => Number(value.toFixed(3))).join(', ')}) mm</li>)}</ul>
     </details>}
     {pickedEdges.length > 0 && <div className="space-y-1" role="group" aria-label="Crease weight">
-      <label className={FIELD}><span>Crease weight</span><span className="muted small">{avgCreaseWeight}%</span></label>
+      <label className={FIELD}><span>{t('cage.creaseWeight')}</span><span className="muted small">{avgCreaseWeight}%</span></label>
       <input type="range" min={0} max={100} step={5} aria-label="Crease weight percentage" value={avgCreaseWeight} disabled={dragging}
         onChange={e => editor.setCreaseWeight(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
       <div className="flex flex-wrap gap-1">{([0, 25, 50, 75, 100] as const).map(pct =>

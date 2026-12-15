@@ -138,6 +138,34 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
       <ToggleGroupItem key={m} value={m} disabled={excluded && m !== section.mode} className={section.mode === m ? 'on' : ''}
         {...(m === 'box' ? { 'data-tip': t('section.boxTip'), 'data-tip-desc': t('section.boxDesc'), 'data-tip-focus': '' } : m === 'cutout' ? { 'data-tip': t('section.cutoutTip'), 'data-tip-desc': t('section.cutoutDesc') } : {})}>{m === 'plane' ? t('sectionBar.plane') : m === 'box' ? t('sectionBar.box') : m === 'planes' ? t('sectionBar.planes') : t('sectionBar.cutout')}</ToggleGroupItem>)}</ToggleGroup>
     {section.mode === 'plane' && <>{axisButtons(0)}{faceButton(0)}{flip(0)}
+      {(() => {
+        const p = section.planes[0];
+        const range = p ? handleRange(p, box) : null;
+        if (!p || !range) return null;
+        const axis = planeAxis(p);
+        const curVal = axis ? axis.at : p.offset;
+        const step = Math.max(0.1, Number(((range.upper - range.lower) / 100).toFixed(2)));
+        return (
+          <label className="inline-flex items-center gap-1.5 px-1.5" aria-label={t('sectionBar.offsetAria')}>
+            <input
+              type="range"
+              data-section-offset-slider="true"
+              min={range.lower}
+              max={range.upper}
+              step={step}
+              value={Math.max(range.lower, Math.min(range.upper, curVal))}
+              className="h-4 w-24 accent-[var(--studio-accent-text)]"
+              onChange={event => {
+                const v = Number(event.currentTarget.value);
+                if (!Number.isFinite(v)) return;
+                const nextOffset = axis?.keep === 'negative' ? -v : v;
+                one(0, { ...p, offset: nextOffset });
+              }}
+            />
+            <span className="mono small text-[var(--text-2)]" data-section-offset-value="true">{fmt(Math.round(curVal * 10) / 10)} mm</span>
+          </label>
+        );
+      })()}
       {section.planes[0].face && <span className="mono muted" aria-label="Face-derived section position">{label(section.planes[0])}</span>}
       <SectionSketchControls key={JSON.stringify([documentSession, section])} excluded={excluded} onSketch={onSketch} /></>}
     {section.mode === 'plane' && vertexMove && <>
@@ -146,8 +174,8 @@ export function SectionBar({ section, documentSession, setSection, hatch, setHat
         onClick={vertexMove.active ? vertexMove.cancel : vertexMove.start}><Icon name="my_location" small /></Button>
       {vertexMove.active && <span className="cad-display-control">
         <span className="muted small" role="status">{vertexMove.message}</span>
-        <Button size="sm" onClick={vertexMove.apply} disabled={!vertexMove.canApply}>Apply section move</Button>
-        <Button size="sm" variant="ghost" onClick={vertexMove.cancel}>Cancel section move</Button>
+        <Button size="sm" onClick={vertexMove.apply} disabled={!vertexMove.canApply}>{t('sectionBar.applyMove')}</Button>
+        <Button size="sm" variant="ghost" onClick={vertexMove.cancel}>{t('sectionBar.cancelMove')}</Button>
       </span>}
     </>}
     {section.mode === 'plane' && sectionExclusion && <div role="group" aria-label="Section instance exclusions">

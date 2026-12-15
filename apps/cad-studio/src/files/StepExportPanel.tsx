@@ -80,10 +80,10 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     ...(step.hasMeshes ? ['mesh-bodies'] : []),
   ];
   return <section className="card" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title">
-      <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap [word-break:keep-all]">
-        <span>{t('stepExport.panelTitle')}</span>
-        {step.stage === 'ready' && <span className="muted font-normal">{step.profile}</span>}
+    <div className="card-title flex items-center justify-between gap-2">
+      <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden [word-break:keep-all]">
+        <span className="shrink-0 whitespace-nowrap">{t('stepExport.panelTitle')}</span>
+        {step.stage === 'ready' && <span className="muted min-w-0 truncate font-normal" title={step.profile}>{step.profile}</span>}
       </span>
       <Button variant="outline" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button>
     </div>

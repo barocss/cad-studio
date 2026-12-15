@@ -158,7 +158,7 @@ export function AssemblySdkInspectorSection({
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             <span>{t('assemble.panel.pairClass')}</span>
             <span className="font-mono">
-              {interference.totalCollisionVolumeMm3.toFixed(1)} mm³ clash
+              {t('assemble.panel.clashVol', { vol: interference.totalCollisionVolumeMm3.toFixed(1) })}
             </span>
           </div>
           {activePairs.slice(0, 5).map(pair => {
@@ -184,7 +184,7 @@ export function AssemblySdkInspectorSection({
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between text-[9.5px] text-muted-foreground">
-                  <span>Depth {pair.interferenceDepthMm.toFixed(3)} mm</span>
+                  <span>{t('assemble.panel.depthLabel', { depth: pair.interferenceDepthMm.toFixed(3) })}</span>
                   <span>{pair.interferenceVolumeMm3.toFixed(2)} mm³</span>
                 </div>
               </Button>
@@ -205,7 +205,9 @@ export function AssemblySdkInspectorSection({
             onChange={e => setBomMode(e.target.value as AssemblyBomMode)}
           >
             {SDK_ASSEMBLY_BOM_MODES.map(opt => (
-              <option key={opt.id} value={opt.id}>{opt.label}</option>
+              <option key={opt.id} value={opt.id}>
+                {opt.id === 'indented' ? t('assemble.bom.indented') : opt.id === 'flat' ? t('assemble.bom.flat') : t('assemble.bom.perParent')}
+              </option>
             ))}
           </NativeSelect>
         </label>
