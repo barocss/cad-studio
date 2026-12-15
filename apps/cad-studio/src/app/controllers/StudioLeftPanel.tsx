@@ -8,7 +8,7 @@ import { resolveLeftPanelTreeModel } from '../studioLiveTreeModel';
 import { LeftNavigationPanel } from '../../ui/LeftNavigationPanel';
 import { findDependentOpenPathSweepsBySkeleton } from '../../sketch/openPathSweepBridge';
 import { ModelBrowser } from '../../ui/ModelBrowser';
-import { SketchLayersPanel } from '../../ui/SketchLayersPanel';
+const SketchLayersPanel = lazy(() => import('../../ui/SketchLayersPanel').then(m => ({ default: m.SketchLayersPanel })));
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { countRenderedInstanceBodies, resolveBrowserBodyReadout } from '../../ui/studioBodyReadout';
 import type { StudioSessionController } from './useStudioSessionController';
@@ -179,6 +179,7 @@ export function StudioLeftPanel({
           )}
           <div className="min-h-0 flex-1 overflow-hidden">
             {showSketchElements && sketch && sketchLayers ? (
+              <Suspense fallback={null}>
               <SketchLayersPanel
                 sketch={sketch}
                 selectedShapeIndices={sketchLayers.selectedShapeIndices}
@@ -190,6 +191,7 @@ export function StudioLeftPanel({
                 onUpdateSketch={sketchLayers.onUpdateSketch}
                 onNotify={sketchLayers.onNotify}
               />
+              </Suspense>
             ) : (
         <ModelBrowser
           ref={referenceBrowser}

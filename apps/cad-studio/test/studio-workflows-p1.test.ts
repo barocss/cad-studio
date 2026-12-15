@@ -42,6 +42,8 @@ import {
 import { buildHistoryChipSummary } from '../src/ui/historyChipSummary';
 import { localizeProjectionError, projectBodyFaceFootprintToXy } from '../src/app/launchDerivedSketch';
 import { localizeCornerFilletError } from '../src/sketch/sketchCornerFillet';
+import { selectExclusiveBodyDeleteIndices } from '../src/state/useFeatureHistory';
+import { localizedCommandTooltipLabel, localizedRibbonLabel } from '../src/ui/commandI18n';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
 import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, MESH_REPAIR_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
@@ -1881,4 +1883,68 @@ test('Wave 17 regressions (#553 Quickstart yields to selection & chip stacking, 
   assert.equal(koFilletErr, 'R4 반지름이 이 모서리에 맞지 않습니다 (최대 R3.9 mm).', '#555: oversize corner fillet refusal must be localized to KO');
   const enFilletErr = localizeCornerFilletError('R4 does not fit there: the edges are too short (at most R3.9).', 'en');
   assert.equal(enFilletErr, 'R4 does not fit this corner (maximum R3.9 mm).');
+});
+
+test('Wave 18 regressions (#557 Surface Patch delete preserves parent Bracket-01, #558 live tree label sync & Round B KO localization)', () => {
+  // #557 [P1]: Deleting a derived child body (e.g. Surface patch · G1) must ONLY delete its exclusive node(s) and NEVER cascade into surviving parent bodies (Bracket-01 / Offset / Extend)
+  const doc0 = starterDoc();
+  const ev0 = evaluateDoc(doc0, 0);
+  assert.equal(ev0.ok, true);
+  if (ev0.ok) {
+    const topFace = ev0.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane' && f.normal[2] > 0.99);
+    const offsetCmd = commands.find(c => c.id === 'offset-surface')!;
+    const ctx0 = { doc: doc0, bodies: ev0.bodies, curves: [], selection: { bodies: [], faces: [{ body: 0, face: topFace }], edges: [] } } as never;
+    const doc1 = offsetCmd.build!(ctx0, { ...offsetCmd.defaults!(ctx0), distance: 5 });
+    const ev1 = evaluateDoc(doc1, 0);
+    assert.equal(ev1.ok, true);
+    if (ev1.ok && ev1.bodies.length >= 2) {
+      const offsetBodyIdx = ev1.bodies.length - 1;
+      const exclusive = selectExclusiveBodyDeleteIndices(doc1.nodes, ev1.bodies, [offsetBodyIdx]);
+      assert.deepEqual(exclusive, [doc1.nodes.length - 1], '#557: deleting derived offset surface must delete ONLY its own node, preserving Bracket-01');
+      // Deleting parent Bracket-01 while derived surface still exists yields [] so deleteBodies delegates to deleteNode warning dialog
+      const parentExclusive = selectExclusiveBodyDeleteIndices(doc1.nodes, ev1.bodies, [0]);
+      assert.deepEqual(parentExclusive, [], '#557: parent body whose nodes are required by surviving child body must route to dependent confirmation');
+    }
+  }
+
+  // #558A [P2]: BodyBrowserRows reads latest committed doc.nodes for both body rows (even while !fresh) and step rows so Mounting boss height 14->18 updates immediately
+  const rowsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/BodyBrowserRows.tsx'), 'utf8');
+  assert.ok(
+    rowsSrc.includes('const stepNodes = doc.nodes.length ? doc.nodes : evaluated.nodes;')
+    && rowsSrc.includes('const liveDoc = doc.nodes.length ? doc : namesDoc;'),
+    '#558A: BodyBrowserRows must read latest doc.nodes for immediate tree label sync after feature edits',
+  );
+
+  // #558B [P2]: SelectMenu, FlatPatternDialog, Parts ribbon groups, Plastic/Frame/Parts commands, Surface/Sheet/Plastic HUD params, Sheet notes, and starterLoadedHint KO localization
+  const koT = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizedRibbonLabel>[1];
+  for (const [id, expectedKo] of [
+    ['mounting-boss', '보스'],
+    ['snap-fit', '스냅핏'],
+    ['vent', '통풍구'],
+    ['panel-cutout', '패널 컷아웃'],
+    ['frame', '프레임'],
+    ['frame-member', '부재'],
+    ['gusset', '거셋'],
+    ['weld-bead', '용접 비드'],
+    ['gear', '기어'],
+    ['bearing', '베어링'],
+    ['fastener', '볼트·너트'],
+    ['spring', '스프링'],
+  ] as const) {
+    const cmd = commands.find(c => c.id === id);
+    assert.ok(cmd, `#558B: command ${id} must exist`);
+    assert.equal(localizedRibbonLabel(cmd, koT), expectedKo, `#558B: ${id} ribbon label must localize to KO`);
+  }
+  assert.equal(studioT('ko', 'selectMenu.dragSelection'), '드래그 선택');
+  assert.equal(studioT('ko', 'selectMenu.pickFilter'), '선택 필터');
+  assert.equal(studioT('ko', 'selectMenu.topologySelection'), '위상 및 선택');
+  assert.equal(studioT('ko', 'ribbon.group.transmission'), '동력 전달');
+  assert.equal(studioT('ko', 'ribbon.group.hardware'), '하드웨어');
+  assert.equal(studioT('ko', 'ribbon.group.mechanisms'), '기구');
+  assert.equal(studioT('ko', 'hud.choice.outwardNormal'), '바깥쪽 법선');
+  assert.equal(studioT('ko', 'hud.choice.g1Tangent'), 'G1 접선 연속');
+  assert.equal(studioT('ko', 'hud.field.bendRadiusInner'), '내부 굽힘 반지름');
+  const fastenerCmd = commands.find(c => c.id === 'fastener')!;
+  const starterHint = studioT('ko', 'sessionToast.starterLoadedHint', { cmd: localizedCommandTooltipLabel(fastenerCmd, koT) });
+  assert.ok(!starterHint.includes('을(를)') && starterHint.includes('볼트·너트'), `#558B: natural KO particle and localized command name required: ${starterHint}`);
 });

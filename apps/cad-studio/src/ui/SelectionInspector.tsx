@@ -210,6 +210,39 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
     const key = Object.hasOwn(map, raw) ? map[raw] : undefined;
     return key ? t(key) : raw;
   };
+  const localizeBodyNoteText = (raw: string, translate: typeof t): string => {
+    const sheetMatch = /^Sheet metal:\s*([0-9.]+ mm)\s+thick,\s*bends of inner radius\s*([0-9.]+ mm),\s*(?:K-factor\s*([0-9.]+)|K from bend table\s+(.+))$/i.exec(raw);
+    if (sheetMatch) {
+      return sheetMatch[3]
+        ? translate('inspector.note.sheetRulesK', { t: sheetMatch[1], r: sheetMatch[2], k: sheetMatch[3] })
+        : translate('inspector.note.sheetRulesTable', { t: sheetMatch[1], r: sheetMatch[2], table: sheetMatch[4] ?? '' });
+    }
+    if (/^K 0\.5 is an estimate/i.test(raw)) {
+      return translate('inspector.note.kEstimateWarn');
+    }
+    const flatMatch = /^Flat pattern\s*([0-9.]+)\s*×\s*([0-9.]+)\s*mm,\s*(\d+)\s+bends?(?:,\s*(\d+)\s+forms?)?$/i.exec(raw);
+    if (flatMatch) {
+      return flatMatch[4]
+        ? translate('inspector.note.flatSummaryForms', { w: flatMatch[1], h: flatMatch[2], bends: flatMatch[3], forms: flatMatch[4] })
+        : translate('inspector.note.flatSummary', { w: flatMatch[1], h: flatMatch[2], bends: flatMatch[3] });
+    }
+    const noFlatMatch = /^No flat pattern:\s*(.+)$/i.exec(raw);
+    if (noFlatMatch) {
+      return translate('inspector.note.noFlatPattern', { reason: noFlatMatch[1] });
+    }
+    const bendMatch = /^([^:]+):\s*([0-9.]+°),\s*allowance\s*([0-9.]+ mm),\s*setback\s*([0-9.]+ mm),\s*deduction\s*([0-9.-]+ mm)(.*)$/i.exec(raw);
+    if (bendMatch) {
+      return translate('inspector.note.bendDetail', {
+        name: bendMatch[1],
+        angle: bendMatch[2],
+        allowance: bendMatch[3],
+        setback: bendMatch[4],
+        deduction: bendMatch[5],
+        extra: bendMatch[6] ?? '',
+      });
+    }
+    return raw;
+  };
   const faceGeometry = sel1?.kind === 'face' && sel1.face ? selectedFaceGeometry(sel1.face, fresh) : null;
   const { length: faces } = selection.faces;
   const { length: edges } = selection.edges;
@@ -787,7 +820,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     <details className="insp-accordion body-inertia" data-sheet-notes onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>
                       <summary>{t('inspector.body.sheetBendNotes', { count: b.notes.length })}</summary>
                       <div className="insp-accordion-body">
-                        {b.notes.map((n, k) => <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">{n.warning && <Icon name="warning" small />} {n.text}</div>)}
+                        {b.notes.map((n, k) => <div key={k} className={'hint' + (n.warning ? ' warn' : ' muted')} aria-label="Generator note">{n.warning && <Icon name="warning" small />} {localizeBodyNoteText(n.text, t)}</div>)}
                       </div>
                     </details>
                   )}

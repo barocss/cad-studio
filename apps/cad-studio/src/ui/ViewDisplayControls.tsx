@@ -1,6 +1,6 @@
-import { NamedInspectionViews } from './NamedInspectionViews';
 import type { useStudioInspectionViews } from '../app/useStudioInspectionViews';
-import { Profiler, useEffect, useState, type ComponentProps, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
+import { Profiler, Suspense, lazy, useEffect, useState, type ComponentProps, type Dispatch, type KeyboardEvent, type RefObject, type SetStateAction } from 'react';
+const NamedInspectionViews = lazy(() => import('./NamedInspectionViews').then(m => ({ default: m.NamedInspectionViews })));
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
@@ -35,9 +35,11 @@ import { ExplodeButton } from './ExplodeButton';
 import { ContactStopToolbarChip } from './ContactStopControl';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { useExclusivePopover } from '../app/popoverBus';
-import { MapLegend, MouldLegend, ThicknessUnavailableLegend } from './MapLegend';
 import { SectionBar } from './SectionBar';
-import { SelectMenu } from './SelectMenu';
+const MapLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.MapLegend })));
+const MouldLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.MouldLegend })));
+const ThicknessUnavailableLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.ThicknessUnavailableLegend })));
+const SelectMenu = lazy(() => import('./SelectMenu').then(m => ({ default: m.SelectMenu })));
 
 import { NativeSelect } from '@/components/ui/native-select';
 
@@ -333,6 +335,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         {/* (What stands above the row, stacked so nothing overlaps: the maps' legends, the previews and display
             toggles, then the section bar nearest the row. None of it covers the history bar or the timeline.) */}
         <div className="corner-stack">
+    <Suspense fallback={null}>
     {mapLegend ? (
       <MapLegend map={mapLegend} hover={mapHover} hoverStore={mapHoverStore} scope={mapScope} note={mapNote} />
     ) : mapKind === 'thickness' && mapUnavailableReason ? (
@@ -361,6 +364,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
             onClearSelection={sel => { setSelection(sel); setSelectOpen(false); }}
           />
         )}
+    </Suspense>
         {/* (The previews' toggles stacked above the row, at its right: never over the history bar or the timeline.) */}
         {displayOpen && <div className="previews" role="group" aria-label={t('viewport.previewsGroup')}>
         {/* (G21's display mode and isolate, in the column too: the Views row stays as narrow as the history bar assumes.) */}
@@ -531,7 +535,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                 </div>
                 {inspection && (
                   <div className="display-section display-section-divider">
-                    <NamedInspectionViews inspection={inspection} selectedKeys={inspection.selectedKeys} />
+                    <Suspense fallback={null}><NamedInspectionViews inspection={inspection} selectedKeys={inspection.selectedKeys} /></Suspense>
                   </div>
                 )}
                 {onCommitDoc && (
