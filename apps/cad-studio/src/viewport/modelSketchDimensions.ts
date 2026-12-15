@@ -15,6 +15,7 @@ import {
   type SketchNode,
   type StudioDoc,
 } from '@barocss/cad-model/doc';
+import { preserveBoxMade } from '../state/historyFeatureApply';
 import {
   applyInlineParameterBatch,
   dimFromExpression,
@@ -1149,9 +1150,12 @@ export function applyModelSketchDimensionEdit({
   );
   if (!targetUpdate.ok) return targetUpdate;
 
-  const editedNodes = dropStaleMade(
+  const editedNodes = preserveBoxMade(
     workingNodes,
-    workingNodes.map((n, i) => (i === sketchIndex ? targetUpdate.sketch : n)),
+    dropStaleMade(
+      workingNodes,
+      workingNodes.map((n, i) => (i === sketchIndex ? targetUpdate.sketch : n)),
+    ),
   );
   let candidateDoc: StudioDoc = { ...workingDoc, nodes: editedNodes };
 

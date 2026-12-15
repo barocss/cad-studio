@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { commands } from '@barocss/cad-model/app';
-import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import { emptyDoc, featureLabel, withNode } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { starterCommandForPrereq } from '../src/app/starterCatalogs';
 import { humanizeHudStepText } from '../src/app/humanizeEntityIds';
@@ -37,6 +37,10 @@ import { encodeBodiesToGlb } from '../src/files/exportRuntime';
 import { ViewDisplayControls } from '../src/ui/ViewDisplayControls';
 import { applyFeatureHeroParamEdit, resolveSelectedFeatureHero } from '../src/ui/featureHeroModel';
 import { applyModelPickSelection } from '../src/viewport/useViewportPicking';
+import { activateNamedDisplayStateOnDoc, saveNamedDisplayStateOnDoc } from '../src/app/v0524DocumentStates';
+import { preserveBoxMade } from '../src/state/historyFeatureApply';
+import { failedFeatureText } from '../src/app/failedFeature';
+import { CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 
 test('Pipe (#410): buildPathPreservingSweepDocument saves open path sketch in pathDoc for Undo and linked sweep in nextDoc for Redo', () => {
   const openPolyline: SketchShape = {
@@ -793,4 +797,70 @@ test('P1 Batch 4 (#456, #457, #458, #459, #460): CPU box picking, Sketch dock la
   assert.match(wsCss, /\.studio\.ia-3panel \.stage > \.hud[\s\S]*?max-height:\s*calc\(100% - var\(--chrome-top, 166px\) - var\(--history-height, 0px\) - 182px\)/);
   const clamped = clampHandleValueBoxPosition([260, 860], 880, 900, { left: 4, top: 170, right: 876, bottom: 770 });
   assert.ok(clamped.top + 58 <= 770, `HandleValueBox bottom (${clamped.top + 58}) must stay strictly above bottom chrome (770)`);
+});
+
+test('P1+P2 Batch 5 (#466): Display States save and restore both body visibility and shading style', () => {
+  let doc = emptyDoc();
+  doc = withNode(doc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [25, 21] });
+  doc = withNode(doc, { kind: 'extrude', sketch: 0, height: 20 });
+  doc = { ...doc, bodies: { b1: { hidden: false } } };
+
+  const s1 = saveNamedDisplayStateOnDoc(doc, 'State1', { displayMode: 'shaded-with-edges' });
+  const hiddenDoc = { ...s1.doc, bodies: { b1: { hidden: true } } };
+  const s2 = saveNamedDisplayStateOnDoc(hiddenDoc, 'State2', { displayMode: 'wireframe' });
+
+  const backToS1 = activateNamedDisplayStateOnDoc(s2.doc, s1.state.id);
+  assert.equal(backToS1.doc.bodies?.b1?.hidden, false, '#466: State1 must restore body visible');
+  assert.equal(backToS1.displayMode, 'shaded-with-edges', '#466: State1 must restore saved shading style');
+
+  const backToS2 = activateNamedDisplayStateOnDoc(backToS1.doc, s2.state.id);
+  assert.equal(backToS2.doc.bodies?.b1?.hidden, true, '#466: State2 must restore body hidden');
+  assert.equal(backToS2.displayMode, 'wireframe', '#466: State2 must restore saved wireframe style');
+});
+
+test('P1+P2 Batch 5 (#467): HandleValueBox avoids overlapping active floating command dialog (.hud)', () => {
+  const bounds = { left: 260, top: 166, right: 1160, bottom: 820 };
+  const hudRect = { left: 274, top: 280, right: 574, bottom: 620 };
+  const pos = clampHandleValueBoxPosition([420, 420], 1440, 900, bounds, null, false, hudRect);
+  const overlapsHud = pos.left < hudRect.right && pos.left + 224 > hudRect.left && pos.top < hudRect.bottom && pos.top + 58 > hudRect.top;
+  assert.equal(overlapsHud, false, '#467: HandleValueBox must shift clear of floating .hud dialog');
+});
+
+test('P1+P2 Batch 5 (#468 & #469): Box re-edit keeps Box header, Split errors hide raw IDs, and Sketch Undo cancels 0x0 placement', () => {
+  const boxCmd = commands.find(c => c.id === 'box')!;
+  const baseDoc = boxCmd.build({ doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } }, { w: 32, d: 32, h: 40, x: 0, y: 0, z: 0 });
+  const editedSketch = { ...(baseDoc.nodes[0] as Extract<typeof baseDoc.nodes[0], { kind: 'sketch' }>), max: [20, 32] as [number, number] };
+  const strippedExtrude = { ...(baseDoc.nodes[1] as Extract<typeof baseDoc.nodes[1], { kind: 'extrude' }>) };
+  delete (strippedExtrude as { made?: unknown }).made;
+  const restored = preserveBoxMade(baseDoc.nodes, [editedSketch, strippedExtrude]);
+  assert.equal(featureLabel(restored[1], 1, restored), 'Box 20×32×40', '#469: Re-edited Box must keep Box W×D×H label');
+
+  const splitNode = { kind: 'split', parent: { node: 1, side: 'solid' }, axis: 'y', at: 30, id: 'n7' } as unknown as typeof baseDoc.nodes[0];
+  assert.equal(failedFeatureText('n7', [...baseDoc.nodes, splitNode], baseDoc.nodes), undefined, '#469: uncommitted preview split must not report missing history step n7');
+  const cleanMsg = humanizeHudStepText('The split plane misses the body · n5.side0 · n7', baseDoc);
+  assert.doesNotMatch(cleanMsg, /\bn5\.side0\b/);
+  assert.doesNotMatch(cleanMsg, /\bn7\b/);
+
+  const draftHistSrc = readFileSync(resolve(import.meta.dirname, '../src/sketch/useSketchDraftHistory.ts'), 'utf8');
+  assert.match(draftHistSrc, /if \(forward\) return;[\s\S]*?const before = shapePlacement\.current\.before;/, '#468: Undo mid-placement must cancel 0x0 rectangle cleanly');
+  const ptrSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/viewportPointerInput.ts'), 'utf8');
+  assert.match(ptrSrc, /Math\.abs\(nextRect\.b\[0\] - nextRect\.a\[0\]\) < 1e-4/, '#468: duplicate same-point click must never commit 0x0 rectangle');
+});
+
+test('P1+P2 Batch 5 (#470 & #461): Korean Command Palette search matches localized commands & Pattern/Assembly/Manufacture keys exist', () => {
+  const emptyCtx = { doc: emptyDoc(), bodies: [], selection: { faces: [], edges: [], bodies: [] } };
+  const koFillet = paletteList('필렛', emptyCtx, commands, undefined, 'ko');
+  assert.ok(koFillet.some(r => r.c.id === 'fillet'), '#470: searching 필렛 in KO mode must match fillet');
+  const koExtrude = paletteList('돌출', emptyCtx, commands, undefined, 'ko');
+  assert.ok(koExtrude.some(r => r.c.id === 'extrude'), '#470: searching 돌출 in KO mode must match extrude');
+  const koChamfer = paletteList('모따기', emptyCtx, commands, undefined, 'ko');
+  assert.ok(koChamfer.some(r => r.c.id === 'chamfer'), '#470: searching 모따기 in KO mode must match chamfer');
+  const koShell = paletteList('쉘', emptyCtx, commands, undefined, 'ko');
+  assert.ok(koShell.some(r => r.c.id === 'shell'), '#470: searching 쉘 in KO mode must match shell');
+  const enFillet = paletteList('fillet', emptyCtx, commands, undefined, 'ko');
+  assert.ok(enFillet.some(r => r.c.id === 'fillet'), '#470: English query fillet must still work in KO mode');
+
+  for (const id of ['duplicate', 'linear-pattern', 'circular-pattern', 'linear-feature-pattern', 'fill-feature-pattern', 'curve-feature-pattern', 'rectangular-feature-pattern', 'assembly-cut', 'hollow', 'lattice', 'split-bed', 'web']) {
+    assert.ok(CMD_LABEL_I18N_KEY[id], `#461: CMD_LABEL_I18N_KEY must localize ${id}`);
+  }
 });

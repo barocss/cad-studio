@@ -2659,11 +2659,21 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
           const prec = precisionLocked && s?.kind === 'rectangle'
             ? resolvePrecisionClickCommit({ mode: 'rectangle', state: precisionState, rawCursor: c, shape: s, parameters: params })
             : null;
+          const nextRect = prec?.kind === 'rectangle'
+            ? prec.shape
+            : s && s.kind === 'rectangle'
+              ? { ...s, b: c }
+              : null;
+          // Never commit a degenerate 0x0 rectangle on a duplicate same-point click (#468).
+          if (nextRect && (Math.abs(nextRect.b[0] - nextRect.a[0]) < 1e-4 || Math.abs(nextRect.b[1] - nextRect.a[1]) < 1e-4)) {
+            request();
+            return;
+          }
           drafting.current = false;
           sketchDraft.current.alignment = null;
           clearPrecisionDraft();
-          if (s && s.kind === 'rectangle') {
-            emit(prec?.kind === 'rectangle' ? prec.shape : { ...s, b: c }, false, 'rectangle-finish');
+          if (nextRect) {
+            emit(nextRect, false, 'rectangle-finish');
             propsRef.current.canvasVectorNetwork?.onPrimitiveFinished?.('rectangle-finish', e.shiftKey);
           }
         }

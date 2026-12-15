@@ -41,6 +41,7 @@ import { planeOf } from '@barocss/cad-model/app/profiles';
 import { extendAt, splitAt, trimAt } from '@barocss/cad-model/sketch/trim';
 import { rebindDims, sketchShapes } from '@barocss/cad-model/sketch/reopen';
 import { bandEdit, bandMake, bandRemove } from '../app/bandControls';
+import { preserveBoxMade } from '../state/historyFeatureApply';
 import { bandSketchNode } from '@barocss/cad-model/sketch/band';
 import { renameToTagged, withIds } from '@barocss/cad-model/sketch/entityIds';
 import { loadDirect } from '@barocss/cad-model/engine/directModule';
@@ -843,7 +844,10 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       }
       const beforeNodes = docWithParams.nodes;
       const replacedNodes = beforeNodes.map((n, k) => k === at ? replacement : n);
-      const editedNodes = preserveOpenPathSweepMade(beforeNodes, dropStaleMade(beforeNodes, replacedNodes));
+      const editedNodes = preserveBoxMade(
+        beforeNodes,
+        preserveOpenPathSweepMade(beforeNodes, dropStaleMade(beforeNodes, replacedNodes)),
+      );
       const editedBase = { ...docWithParams, nodes: editedNodes };
       const syncedSweeps = syncDependentOpenPathSweeps(editedBase, at, beforeNodes);
       const edited = syncedSweeps.doc;

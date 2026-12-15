@@ -7,6 +7,7 @@ import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   activateNamedDisplayStateOnDoc,
   listDocumentDisplayStates,
+  readDisplayModeFromState,
   removeNamedDisplayStateOnDoc,
   saveNamedDisplayStateOnDoc,
 } from '../app/v0524DocumentStates';
@@ -563,7 +564,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         onKeyDown={event => {
                           event.stopPropagation();
                           if (event.key === 'Enter' && displayStateDraft.trim()) {
-                            const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft);
+                            const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft, { displayMode });
                             onCommitDoc(saved.doc);
                             setDisplayStateDraft('');
                           }
@@ -577,7 +578,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         data-display-state-save="true"
                         className="h-7 shrink-0 whitespace-nowrap px-2.5 text-[11.5px]"
                         onClick={() => {
-                          const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft);
+                          const saved = saveNamedDisplayStateOnDoc(doc, displayStateDraft, { displayMode });
                           onCommitDoc(saved.doc);
                           setDisplayStateDraft('');
                         }}
@@ -593,12 +594,21 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                       <div className="flex flex-col gap-1" role="list" aria-label={t('v0524.displayStates.title')}>
                         {docDisplayStates.states.map(state => {
                           const isActive = docDisplayStates.activeId === state.id;
+                          const stateMode = readDisplayModeFromState(state);
+                          const modeLabel = stateMode
+                            ? t(
+                              SHADING_STYLE_TILES.find(m => m.value === stateMode)?.shortKey
+                                ?? MATCAP_SWATCHES.find(m => m.value === stateMode)?.shortKey
+                                ?? DISPLAY_MODE_I18N[stateMode],
+                            )
+                            : null;
                           return (
                             <div
                               key={state.id}
                               role="listitem"
                               className="flex items-center justify-between gap-1.5 rounded-md border border-border/60 bg-background/60 px-1.5 py-1"
                               data-display-state-row={state.id}
+                              data-display-state-mode={stateMode ?? undefined}
                             >
                               <Button
                                 type="button"
@@ -606,7 +616,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                                 variant="ghost"
                                 aria-pressed={isActive}
                                 data-display-state-activate={state.id}
-                                className={`h-6 flex-1 justify-start truncate px-1.5 text-[12px] ${
+                                className={`h-6 flex-1 justify-start gap-1.5 truncate px-1.5 text-[12px] ${
                                   isActive
                                     ? 'border border-primary/70 bg-primary/20 font-semibold text-[var(--studio-accent-text)]'
                                     : 'text-foreground hover:bg-secondary/70'
@@ -614,9 +624,17 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                                 onClick={() => {
                                   const next = activateNamedDisplayStateOnDoc(doc, isActive ? null : state.id);
                                   onCommitDoc(next.doc);
+                                  if (!isActive && next.displayMode && next.displayMode !== displayMode) {
+                                    selectDisplayMode(next.displayMode);
+                                  }
                                 }}
                               >
                                 <span className="truncate">{state.name}</span>
+                                {modeLabel && (
+                                  <span className="shrink-0 rounded bg-muted/70 px-1 py-0.5 text-[10px] font-normal text-muted-foreground">
+                                    {modeLabel}
+                                  </span>
+                                )}
                                 {isActive && (
                                   <span className="ml-auto shrink-0 text-[10.5px] opacity-90">
                                     {t('v0524.displayStates.active')}

@@ -1,4 +1,6 @@
 import { useState, type ComponentProps } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
@@ -22,6 +24,7 @@ import { PrintPanel } from '../viewport/PrintPanel';
 import type { MapKind } from '../viewport/scalarMaps';
 import { Icon } from './atoms';
 import { commandIconName } from './commandIcons';
+import { localizedCommandTooltipLabel } from './commandI18n';
 import {
   DEFAULT_MANUFACTURE_COST_QUOTE,
   ManufactureCostDfmPanel,
@@ -230,24 +233,26 @@ function QuickCommandButtons({
   ctx: Ctx;
   onStart(command: Command): void;
 }) {
+  const t = useStudioT();
   return (
     <div className="mfg-cmd-grid">
       {ids.map(id => {
         const cmd = findCmd(id);
         if (!cmd) return null;
         const avail = cmd.available(ctx);
+        const label = localizedCommandTooltipLabel(cmd, t);
         return (
           <Button
             key={id}
             size="sm"
             variant="outline"
             disabled={!avail.ok}
-            title={avail.ok ? cmd.hint ?? cmd.label : avail.reason}
+            title={avail.ok ? cmd.hint ?? label : avail.reason}
             className="mfg-cmd-btn"
             onClick={() => onStart(cmd)}
           >
             <Icon name={commandIconName(cmd.id, cmd.icon)} small />
-            <span>{cmd.label}</span>
+            <span>{label}</span>
           </Button>
         );
       })}
@@ -260,6 +265,15 @@ function QuickCommandButtons({
  * Consolidates 3D Print / 3MF / Hollow / Lattice / Bed-Split, Sheet Metal Flat Pattern,
  * Frame Cut-List, Mould/Casting, and CAM (badged Beta Preview · Not for Production).
  */
+const MFG_TAB_I18N_KEY: Readonly<Record<ManufactureTab, StudioI18nKey>> = Object.freeze({
+  print: 'mfg.tab.print',
+  sheet: 'mfg.tab.sheet',
+  frame: 'mfg.tab.frame',
+  mould: 'mfg.tab.mould',
+  cam: 'mfg.tab.cam',
+  cost: 'mfg.tab.cost',
+});
+
 export function ManufactureWorkspacePanel({
   tab,
   onTab,
@@ -275,18 +289,19 @@ export function ManufactureWorkspacePanel({
   mould,
   onFocusFinding,
 }: ManufactureWorkspacePanelProps) {
+  const t = useStudioT();
   const [costQuote, setCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   return (
-    <aside className="card props mfg-panel" aria-label="Manufacture" data-manufacture-panel>
+    <aside className="card props mfg-panel" aria-label={t('mfg.panel.title')} data-manufacture-panel>
       <div className="card-title">
-        <span>MANUFACTURE</span>
+        <span>{t('mfg.panel.title')}</span>
         {tab === 'cam' && <span className="mfg-beta-pill">Beta</span>}
       </div>
 
       <div
         className="mfg-tabs"
         role="tablist"
-        aria-label="Manufacture discipline"
+        aria-label={t('mfg.panel.title')}
         style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }}
       >
         {MANUFACTURE_TABS.map(item => {
@@ -300,7 +315,7 @@ export function ManufactureWorkspacePanel({
               className={'mfg-tab' + (active ? ' on' : '')}
               onClick={() => onTab(item.id)}
             >
-              <span>{item.label}</span>
+              <span>{t(MFG_TAB_I18N_KEY[item.id])}</span>
               {item.badge && <span className="mfg-beta-pill">{item.badge}</span>}
             </button>
           );
@@ -308,11 +323,11 @@ export function ManufactureWorkspacePanel({
       </div>
 
       {tab === 'print' && (
-        <div className="mfg-section" role="tabpanel" aria-label="Print">
+        <div className="mfg-section" role="tabpanel" aria-label={t('mfg.tab.print')}>
           <QuickCommandButtons ids={['hollow', 'lattice', 'split-bed']} ctx={ctx} onStart={onStartCommand} />
           <div className="mfg-actions-row">
             <Button size="sm" variant="default" onClick={exports.threeMf}>
-              <Icon name="download" small /> Export 3MF
+              <Icon name="download" small /> {t('mfg.print.export3mf')}
             </Button>
             <Button size="sm" variant="outline" onClick={exports.stl}>
               <Icon name="download" small /> STL
@@ -321,22 +336,22 @@ export function ManufactureWorkspacePanel({
           {(exports.onThreeMfObjectsMode || exports.onThreeMfEmbedThumbnail) && (
             <PanelCard aria-label="3MF options">
               {exports.onThreeMfObjectsMode && (
-                <FieldRow label="3MF objects">
+                <FieldRow label={t('mfg.print.threeMfObjects')}>
                   <NativeSelect
                     className="w-full max-w-[168px] min-w-0"
-                    aria-label="3MF object structure"
+                    aria-label={t('mfg.print.threeMfObjects')}
                     value={exports.threeMfObjectsMode ?? 'body'}
                     onChange={e => exports.onThreeMfObjectsMode!(e.target.value as ThreeMfObjectsMode)}
                   >
-                    <option value="body">Per body</option>
-                    <option value="component">Component (multi-material)</option>
+                    <option value="body">{t('mfg.print.perBody')}</option>
+                    <option value="component">{t('mfg.print.componentMultiMat')}</option>
                   </NativeSelect>
                 </FieldRow>
               )}
               {exports.onThreeMfEmbedThumbnail && (
                 <CheckboxField
-                  label="3MF thumbnail"
-                  aria-label="Embed PNG thumbnail in 3MF"
+                  label={t('mfg.print.threeMfThumb')}
+                  aria-label={t('mfg.print.threeMfThumb')}
                   checked={exports.threeMfEmbedThumbnail ?? true}
                   onChange={e => exports.onThreeMfEmbedThumbnail!(e.target.checked)}
                 />
@@ -347,15 +362,15 @@ export function ManufactureWorkspacePanel({
             const { config, busy: slicerBusy, lastHandoff, fileName, onConfig, onSend } = exports.slicer!;
             const uriPreview = buildSlicerHandoffUri(config, `${fileName}.${config.format}`);
             return (
-              <PanelCard aria-label="Send to Slicer">
-                <PanelHeader title="Send to Slicer" />
-                <FieldRow label="Slicer app">
+              <PanelCard aria-label={t('mfg.print.sendToSlicer')}>
+                <PanelHeader title={t('mfg.print.sendToSlicer')} />
+                <FieldRow label={t('mfg.print.slicerApp')}>
                   <Select
                     value={config.slicer}
                     disabled={slicerBusy}
                     onValueChange={value => onConfig({ slicer: value as SlicerId })}
                   >
-                    <SelectTrigger className="w-full max-w-[168px]" aria-label="Slicer target">
+                    <SelectTrigger className="w-full max-w-[168px]" aria-label={t('mfg.print.slicerApp')}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -365,7 +380,7 @@ export function ManufactureWorkspacePanel({
                     </SelectContent>
                   </Select>
                 </FieldRow>
-                <FieldRow label="Package">
+                <FieldRow label={t('mfg.print.package')}>
                   <Select
                     value={config.format}
                     disabled={slicerBusy}
@@ -373,7 +388,7 @@ export function ManufactureWorkspacePanel({
                   >
                     <SelectTrigger
                       className="w-full max-w-[168px]"
-                      aria-label="Slicer package format"
+                      aria-label={t('mfg.print.package')}
                       title="Multi-material component 3MF (.3mf) or oriented STL (.stl)"
                     >
                       <SelectValue />
@@ -385,9 +400,9 @@ export function ManufactureWorkspacePanel({
                   </Select>
                 </FieldRow>
                 <CheckboxField
-                  label="Auto-launch URI"
+                  label={t('mfg.print.autoLaunchUri')}
                   title="Attempt custom protocol URI launch in addition to downloading the oriented file"
-                  aria-label="Auto-launch external slicer URI"
+                  aria-label={t('mfg.print.autoLaunchUri')}
                   checked={config.autoLaunchUri}
                   disabled={slicerBusy}
                   onChange={e => onConfig({ autoLaunchUri: e.target.checked })}
@@ -397,7 +412,7 @@ export function ManufactureWorkspacePanel({
                 </div>
                 <div className="flex items-center gap-1.5">
                   <Button size="sm" variant="default" disabled={slicerBusy} onClick={onSend}>
-                    <Icon name="print" small /> {slicerBusy ? 'Preparing…' : 'Send to Slicer'}
+                    <Icon name="print" small /> {slicerBusy ? t('mfg.print.preparing') : t('mfg.print.sendToSlicer')}
                   </Button>
                 </div>
                 {lastHandoff && (
@@ -442,7 +457,7 @@ export function ManufactureWorkspacePanel({
         <div className="mfg-section" role="tabpanel" aria-label="Structural Frames">
           <div className="mfg-actions-row">
             <Button size="sm" variant="default" disabled={!frame.hasFrameBody} onClick={frame.openCutList}>
-              <Icon name="list" small /> Cut List
+              <Icon name="list" small /> {t('mfg.frame.cutList')}
             </Button>
           </div>
           <QuickCommandButtons
@@ -470,7 +485,7 @@ export function ManufactureWorkspacePanel({
               disabled={!mould.hasPull}
               onClick={() => mould.onMapKind(mould.mapKind === 'draft' ? null : 'draft')}
             >
-              Draft Map
+              {t('mfg.mould.draftMap')}
             </Button>
             <Button
               size="sm"
@@ -478,7 +493,7 @@ export function ManufactureWorkspacePanel({
               disabled={!mould.hasPull}
               onClick={() => mould.onMapKind(mould.mapKind === 'parting' ? null : 'parting')}
             >
-              Parting
+              {t('mfg.mould.parting')}
             </Button>
             <Button
               size="sm"
@@ -486,7 +501,7 @@ export function ManufactureWorkspacePanel({
               disabled={!mould.hasPull}
               onClick={() => mould.onMapKind(mould.mapKind === 'halves' ? null : 'halves')}
             >
-              Halves
+              {t('mfg.mould.halves')}
             </Button>
           </div>
           <QuickCommandButtons ids={['draft', 'split']} ctx={ctx} onStart={onStartCommand} />

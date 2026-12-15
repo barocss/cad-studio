@@ -2397,8 +2397,22 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
       : null;
     const boxedVal = liveDragBox ? (drag.current.value ?? liveDragBox.value) : (boxed?.value ?? 0);
     const shouldFocus = !liveDragBox && (Boolean(vb?.focus) || Boolean(activeEditingHandle));
+    const hudAvoidRect = (() => {
+      if (!c) return null;
+      const hudEl = c.closest('.stage')?.querySelector<HTMLElement>('.hud');
+      if (!hudEl) return null;
+      const hr = hudEl.getBoundingClientRect();
+      if (hr.width <= 0 || hr.height <= 0) return null;
+      const cr = c.getBoundingClientRect();
+      return {
+        left: hr.left - cr.left,
+        top: hr.top - cr.top,
+        right: hr.right - cr.left,
+        bottom: hr.bottom - cr.top,
+      };
+    })();
     const valueEditor = boxed && boxedAt
-      ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} />
+      ? <HandleValueBox key={boxed.id} label={boxed.label} value={boxedVal} unit={boxed.unit ?? ''} at={boxedAt} width={w} height={h} bounds={stageVisibleBox(c)} avoidRect={hudAvoidRect} autoFocus={shouldFocus} dragging={!!liveDragBox} onType={boxed.onType!} />
       : null;
     if (props.gizmo || props.handles?.length) {
       const g = drag.current.mode === 'gizmo' ? drag.current : null, hit = g?.hit;

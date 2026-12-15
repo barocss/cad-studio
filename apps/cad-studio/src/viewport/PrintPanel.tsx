@@ -11,6 +11,7 @@ import { PrintLayerHeight } from './PrintLayerHeight';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { Vec3 } from '@barocss/cad-model/engine/mesh';
 import type { PrintOptions, PrintState } from './usePrintLayers';
 import type { PrintPreviewPatch } from './printSettings';
@@ -76,6 +77,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
   placement?: PrintBedPlacementAssessment;
   printerControls?: PrintPrinterControls;
 }) {
+  const t = useStudioT();
   const [addOpen, setAddOpen] = useState(false);
   const [newName, setNewName] = useState('');
   const [newProcess, setNewProcess] = useState(() =>
@@ -117,7 +119,7 @@ export function PrintPanel({ options, onOptions, onDirection, state, reason, war
     {(printerControls || placement) && (
       <section className="print-placement-box" aria-label="Printer and bed placement">
         <div className="print-placement-header">
-          <span style={{ fontSize: 12, fontWeight: 600 }}>Printer &amp; Bed Placement</span>
+          <span style={{ fontSize: 12, fontWeight: 600 }}>{t('mfg.print.printerBedPlacement')}</span>
           {statusBadge && (
             <span className={`mass-badge ${statusBadge.tone}`} aria-label="Print placement status">
               {statusBadge.text}

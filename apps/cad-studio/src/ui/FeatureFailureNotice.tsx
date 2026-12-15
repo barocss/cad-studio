@@ -45,6 +45,7 @@ export function FeatureFailureNotice({
 
   const displayTitle = humanizeHudStepText(error.title, doc);
   const displayHint = humanizeHudStepText(error.hint, doc);
+  const displayFailedFeature = error.failedFeature ? humanizeHudStepText(error.failedFeature, doc) : undefined;
 
   return (
     <div id={id} className="hud-error" role="status" data-diagnostic-code={kd.diagnosticCode}>
@@ -55,7 +56,7 @@ export function FeatureFailureNotice({
         )}
       </div>
       <div>{displayHint}</div>
-      {error.failedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: error.failedFeature })}</div>}
+      {displayFailedFeature && <div className="hud-error-feature">{t('hud.failedFeature', { name: displayFailedFeature })}</div>}
 
       {(kd.measured !== undefined || kd.limit !== undefined || entities.length > 0) && (
         <div className="hud-error-meta mono">

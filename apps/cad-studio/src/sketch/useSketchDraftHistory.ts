@@ -224,7 +224,13 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     setSketchError(null);
     setSketch(next);
   };
-  const sketchHistoryAvailable = sketch ? sketchHistory.available(draftHistoryState(doc, sketch)) : null;
+  const baseHistoryAvail = sketch ? sketchHistory.available(draftHistoryState(doc, sketch)) : null;
+  const placementActiveForUndo = Boolean(
+    sketch && shapePlacement.current?.doc === doc && shapePlacement.current.generation === sketchGeneration.current,
+  );
+  const sketchHistoryAvailable = baseHistoryAvail
+    ? { undo: baseHistoryAvail.undo || placementActiveForUndo, redo: baseHistoryAvail.redo }
+    : null;
   const sketchHistoryGeneration = sketchGeneration.current;
   const replaySketchHistory = (forward: boolean, beforeReplay: () => void, frameRestoredPlane: (plane: SketchState['plane']) => void) => {
     if (!sketch || docNow.current !== doc) return;
@@ -233,9 +239,21 @@ export function useSketchDraftHistory({ doc, docNow, sketch, setSketch, sketchGe
     const pending = queued?.doc === doc && queued.generation === generation ? queued.draft : null;
     const draft = pending ?? (generation === sketchHistoryGeneration ? sketch : null);
     if (!draft) return;
-    // A corner/centre, Slot width or Arc bend stage is still a preview: keyboard Undo/Redo, like the disabled buttons,
-    // must not clear earlier completed history against this uncommitted shape.
-    if (shapePlacement.current?.doc === doc && shapePlacement.current.generation === generation) return;
+    // Undo during an uncommitted corner/centre/slot/arc placement cancels that in-progress shape cleanly
+    // without touching earlier completed history steps (#468). Redo stays ignored mid-placement.
+    if (shapePlacement.current?.doc === doc && shapePlacement.current.generation === generation) {
+      if (forward) return;
+      const before = shapePlacement.current.before;
+      shapePlacement.current = null;
+      beforeReplay();
+      const restored = restoreDraftHistory(draft, before);
+      if (restored.plane !== draft.plane) frameRestoredPlane(restored.plane);
+      liveShape.current = restored.shape;
+      setSketchError(null);
+      setSketch(restored);
+      queuedSketchHistory.current = { doc, generation: sketchGeneration.current, draft: restored };
+      return;
+    }
     beforeReplay();
     const current = draftHistoryState(doc, draft, pending ? pending.shape : liveShape.current);
     const step = forward ? sketchHistory.redo(current) : sketchHistory.undo(current);

@@ -30,7 +30,46 @@ import {
   type TrustedGeometryCacheStore,
 } from '@barocss/cad-model/engine';
 
+import type { DisplayMode } from '../viewport/viewportSceneShared';
+
 export const CACHE_SAVE_MODE_STORAGE_KEY = 'barocss.studio.cacheSaveMode.v1';
+
+const VALID_DISPLAY_MODES: ReadonlySet<string> = Object.freeze(new Set<DisplayMode>([
+  'shaded-with-edges',
+  'technical',
+  'x-ray',
+  'hidden-lines-removed',
+  'hidden-lines-dashed',
+  'wireframe',
+  'matcap-clay',
+  'matcap-steel',
+  'matcap-ceramic',
+  'matcap-anodized',
+]));
+
+const DISPLAY_MODE_TAG_RE = /^\[style:([a-z-]+)\]\s*/;
+
+/** Encode shading style cleanly into DisplayState.description so it persists across upsertDisplayState & .bcad save (#466). */
+export function encodeDisplayStateDescription(
+  displayMode?: DisplayMode,
+  userDescription?: string,
+): string | undefined {
+  const cleanUser = userDescription?.replace(DISPLAY_MODE_TAG_RE, '').trim() ?? '';
+  if (displayMode && VALID_DISPLAY_MODES.has(displayMode)) {
+    return cleanUser ? `[style:${displayMode}] ${cleanUser}` : `[style:${displayMode}]`;
+  }
+  return cleanUser || undefined;
+}
+
+/** Extract the saved shading style from a DisplayState, if present (#466). */
+export function readDisplayModeFromState(state?: DisplayState | null): DisplayMode | undefined {
+  if (!state?.description) return undefined;
+  const match = DISPLAY_MODE_TAG_RE.exec(state.description);
+  if (match && VALID_DISPLAY_MODES.has(match[1])) {
+    return match[1] as DisplayMode;
+  }
+  return undefined;
+}
 
 let sessionCacheStore: MemoryTrustedCacheStore | null = null;
 
@@ -158,11 +197,11 @@ function slugDisplayStateId(name: string, existingIds: ReadonlySet<string>): str
   return `${base}-${n}`;
 }
 
-/** Capture current document body/occurrence visibility & appearance into a named Display State (`#3890`). */
+/** Capture current document body/occurrence visibility, appearance & shading style into a named Display State (`#3890`, `#466`). */
 export function saveNamedDisplayStateOnDoc(
   doc: StudioDoc,
   rawName: string,
-  options?: { readonly id?: string; readonly description?: string },
+  options?: { readonly id?: string; readonly description?: string; readonly displayMode?: DisplayMode },
 ): { readonly doc: StudioDoc; readonly state: DisplayState } {
   const existing = doc.displayStates ?? [];
   const name = rawName.trim() || `State ${existing.length + 1}`;
@@ -184,10 +223,11 @@ export function saveNamedDisplayStateOnDoc(
     occurrences[inst.id] = { hidden: Boolean(inst.hidden) };
   }
 
+  const encodedDescription = encodeDisplayStateDescription(options?.displayMode, options?.description);
   const state: DisplayState = {
     id,
     name,
-    ...(options?.description ? { description: options.description } : {}),
+    ...(encodedDescription ? { description: encodedDescription } : {}),
     ...(Object.keys(bodies).length > 0 ? { bodies } : {}),
     ...(Object.keys(occurrences).length > 0 ? { occurrences } : {}),
   };
@@ -197,11 +237,11 @@ export function saveNamedDisplayStateOnDoc(
   return { doc: switched.doc, state };
 }
 
-/** Switch the active named Display State and apply its resolved visibility/appearance overrides onto `doc` (`#3890`, `#381`). */
+/** Switch the active named Display State and apply its resolved visibility/appearance overrides + shading style (`#3890`, `#381`, `#466`). */
 export function activateNamedDisplayStateOnDoc(
   doc: StudioDoc,
   displayStateId: string | null,
-): { readonly doc: StudioDoc; readonly diagnostics: readonly DisplayStateDiagnostic[] } {
+): { readonly doc: StudioDoc; readonly diagnostics: readonly DisplayStateDiagnostic[]; readonly displayMode?: DisplayMode } {
   const switched = switchDisplayState(doc, displayStateId);
   const targetState = displayStateId
     ? (switched.doc.displayStates ?? []).find(state => state.id === displayStateId) ?? null
@@ -269,9 +309,11 @@ export function activateNamedDisplayStateOnDoc(
     displayStateId: displayStateId ?? undefined,
   });
 
+  const savedMode = readDisplayModeFromState(targetState);
   return {
     doc: nextDoc,
     diagnostics: [...switched.diagnostics, ...resolved.diagnostics],
+    ...(savedMode ? { displayMode: savedMode } : {}),
   };
 }
 

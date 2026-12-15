@@ -13,6 +13,8 @@ import {
   getModelCommandShortcutLabel,
   type KeymapPreferences,
 } from '../app/commands/keymap';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { localizedCommandTooltipLabel } from './commandI18n';
 import { Icon, ShortcutKeys } from './atoms';
 
 /** `extra`: the studio's own commands, after the model's (G17's 3D sketch). (G12f: shadcn's Command — cmdk's keyboard
@@ -24,6 +26,8 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean };
   keymap?: KeymapPreferences;
 }) {
+  const t = useStudioT();
+  const locale = useStudioLocale();
   const [q, setQ] = useState('');
   const input = useRef<HTMLInputElement>(null), reasonId = useId();
   const reason = paletteExecutionReason(execution);
@@ -31,22 +35,23 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     const base = withStudioCommands(commands);
     return extra?.length ? [...base, ...extra] : base;
   }, [extra]);
-  const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch), q, ctx), [q, ctx, all, autoFinishSketch]);
+  const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch, locale), q, ctx), [q, ctx, all, autoFinishSketch, locale]);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="card palette top-[18vh] translate-y-0" overlayClassName="palette-backdrop bg-black/25"
-      aria-label="Command palette" aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
-      <DialogTitle className="sr">Command palette</DialogTitle>
+      aria-label={t('palette.title')} aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
+      <DialogTitle className="sr">{t('palette.title')}</DialogTitle>
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}
       <Command shouldFilter={false} loop onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}>
-        <label className="palette-input"><Icon name="search" small /><span className="sr">Search commands</span>
-          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder="Type a command…  hole, chamfer, pattern" /><ShortcutKeys keys="Esc" /></label>
+        <label className="palette-input"><Icon name="search" small /><span className="sr">{t('palette.searchLabel')}</span>
+          <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
           {reason && <div id={reasonId} className="px-2 py-2 text-xs text-muted-foreground" role="status">{reason}</div>}
-          {list.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground" role="status">No matching commands.</div>}
+          {list.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground" role="status">{t('palette.empty')}</div>}
           {list.map(({ c, a }) => {
             const blocked = paletteCommandBlocked(c, execution);
             const packId = domainPackForCommand(c.id);
             const packMeta = packId ? DOMAIN_PACKS.find(p => p.id === packId) : undefined;
+            const displayLabel = filletType(c.id) ? t('cmd.fillet') : localizedCommandTooltipLabel(c, t);
             return (
             <CommandItem key={c.id} value={c.id} className={'pl-item' + (a.ok && !blocked ? '' : ' off')} aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !a.ok) event.preventDefault(); }}
@@ -54,7 +59,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                 if (packId) onActivateDomainPack?.(packId);
                 onRun(c);
               }, () => input.current?.focus())}>
-              <Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{filletType(c.id) ? 'Fillet' : c.label}</span>{filletType(c.id) && <span className="muted">{FILLET_TYPES.find(t => t.value === filletType(c.id))!.label}</span>}
+              <Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{FILLET_TYPES.find(ft => ft.value === filletType(c.id))!.label}</span>}
               {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
                 <span className="pack-pill">{packMeta.shortLabel}</span>
               )}
