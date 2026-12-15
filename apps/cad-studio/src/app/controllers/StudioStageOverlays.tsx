@@ -17,7 +17,6 @@ import { FeatureHistoryBar } from '../../ui/FeatureHistoryBar';
 import { FloatingProposalBar } from '../../ui/FloatingProposalBar';
 import { InPlaceEditStatus } from '../../ui/InPlaceEditStatus';
 import { summarizeEditDiffOverlay } from '../editChangeDiffHelpers';
-import { ShortcutHelp } from '../../ui/ShortcutHelp';
 import { Icon, Kbd } from '../../ui/atoms';
 import { describeActiveGestureTrigger } from '../../viewport/mouseGestureRing';
 import { presetDefinitionOf } from '../../viewport/navigationPreferences';
@@ -111,6 +110,7 @@ const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
 const SketchPlanePickerOverlay = lazy(() => import('../../ui/SketchPlanePickerOverlay').then(m => ({ default: m.SketchPlanePickerOverlay })));
+const ShortcutHelp = lazy(() => import('../../ui/ShortcutHelp').then(m => ({ default: m.ShortcutHelp })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
   store,
@@ -1165,21 +1165,23 @@ export function StudioStageOverlays({
         </Suspense>
       )}
       {help && (
-        <ShortcutHelp
-          onClose={() => setHelp(false)}
-          repeatShortcut={repeatShortcutPref.shortcut}
-          gestureTriggerLabel={gestureTriggerSummary.activeLabel}
-          keymap={keymapPreferences.preferences}
-          onCustomizeKeymap={() => {
-            setHelp(false);
-            openPreferencesDialog('keymap');
-          }}
-          onOpenGuidedTutorial={openGuidedTutorial}
-          onOpenAgentMcpSetup={onOpenAgentMcpSetup ? () => {
-            setHelp(false);
-            onOpenAgentMcpSetup();
-          } : undefined}
-        />
+        <Suspense fallback={null}>
+          <ShortcutHelp
+            onClose={() => setHelp(false)}
+            repeatShortcut={repeatShortcutPref.shortcut}
+            gestureTriggerLabel={gestureTriggerSummary.activeLabel}
+            keymap={keymapPreferences.preferences}
+            onCustomizeKeymap={() => {
+              setHelp(false);
+              openPreferencesDialog('keymap');
+            }}
+            onOpenGuidedTutorial={openGuidedTutorial}
+            onOpenAgentMcpSetup={onOpenAgentMcpSetup ? () => {
+              setHelp(false);
+              onOpenAgentMcpSetup();
+            } : undefined}
+          />
+        </Suspense>
       )}
       {navPrefsOpen && (
         <Suspense fallback={null}>

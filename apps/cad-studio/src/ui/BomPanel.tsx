@@ -20,11 +20,7 @@ type Choice = 'bought' | 'made' | 'default';
 const valueOf = (c: Choice) => c === 'bought' ? true : c === 'made' ? false : null;
 const fmt = (x: number) => `${+x.toFixed(1)}`;
 
-/** Match Model's active linked-housing scope without reading/repairing a possibly refused reference. */
-export function bomHasLinkedHousing(doc: StudioDoc): boolean {
-  return doc.nodes.some(node => node.kind === 'bearing' && !node.suppressed && node.housingRef !== undefined)
-    || !!doc.instances?.some(instance => bomHasLinkedHousing(instance.doc));
-}
+export { bomHasLinkedHousing } from './bomLinkedHousing';
 
 export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   doc: StudioDoc; name: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;

@@ -13,16 +13,11 @@ import { onBlockRender } from '../../devRenders';
 import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../../ui/atoms';
-import { BomPanel } from '../../ui/BomPanel';
-import { HistoryFeatureEditor } from '../../ui/HistoryFeatureEditor';
-import { InstanceInspector } from '../../ui/InstanceInspector';
 import { InterferenceInspector } from '../../ui/MeasurementInspector';
 import { NamedSectionViews } from '../../ui/NamedSectionViews';
 import { RebuildPanel } from '../../ui/RebuildPanel';
-import { SelectedInstancesPanel } from '../../ui/SelectedInstancesPanel';
 import { SelectionInspector } from '../../ui/SelectionInspector';
 import type { ContextPrimaryActionId } from '../../ui/featureHeroModel';
-import { OpenPathSweepCard } from '../../ui/OpenPathSweepCard';
 import {
   findDependentOpenPathSweeps,
   findDependentOpenPathSweepsBySkeleton,
@@ -35,7 +30,6 @@ import {
   resolveOriginatingOpenPathSweep,
   resolveSelectedOpenPathSweepTarget,
 } from '../../sketch/openPathSweepBridge';
-import { ClearancePanel } from '../../viewport/ClearancePanel';
 import { supportsPlacedBoxSnapRotation } from '../../viewport/placedBoxSnap';
 import { NO_INSTANCES } from '../studioConstants';
 import { resolveInspectorSurface } from '../workspaceIa';
@@ -43,6 +37,12 @@ import { useStudioT } from '../../i18n/StudioLocaleContext';
 import type { StudioSessionController } from './useStudioSessionController';
 
 import { Button } from '@/components/ui/button';
+const BomPanel = lazy(() => import('../../ui/BomPanel').then(m => ({ default: m.BomPanel })));
+const HistoryFeatureEditor = lazy(() => import('../../ui/HistoryFeatureEditor').then(m => ({ default: m.HistoryFeatureEditor })));
+const InstanceInspector = lazy(() => import('../../ui/InstanceInspector').then(m => ({ default: m.InstanceInspector })));
+const SelectedInstancesPanel = lazy(() => import('../../ui/SelectedInstancesPanel').then(m => ({ default: m.SelectedInstancesPanel })));
+const OpenPathSweepCard = lazy(() => import('../../ui/OpenPathSweepCard').then(m => ({ default: m.OpenPathSweepCard })));
+const ClearancePanel = lazy(() => import('../../viewport/ClearancePanel').then(m => ({ default: m.ClearancePanel })));
 const RobotInspector = lazy(() => import('../../robot/RobotInspector').then(m => ({ default: m.RobotInspector })));
 const AssemblyCutHud = lazy(() => import('../../ui/AssemblyCutHud').then(m => ({ default: m.AssemblyCutHud })));
 const AssemblyStepsPanel = lazy(() => import('../../ui/AssemblyStepsPanel').then(m => ({ default: m.AssemblyStepsPanel })));
