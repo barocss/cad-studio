@@ -92,6 +92,8 @@ const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fre
   'Count 2 (1: single row)': 'hud.field.count2',
   'Direction 2': 'hud.field.direction2',
   'Spacing 2': 'hud.field.spacing2',
+  Side: 'hud.field.side',
+  Normal: 'hud.field.normal',
 });
 
 const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -100,6 +102,13 @@ const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.fr
   'One body': 'hud.choice.oneBody',
   'Separate bodies': 'hud.choice.separateBodies',
   'Join to plate': 'hud.choice.joinPlate',
+  Normal: 'hud.choice.normal',
+  'Both sides': 'hud.choice.bothSides',
+  Reverse: 'hud.choice.reverse',
+});
+
+const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  'Target sheet': 'hud.field.targetSheet',
 });
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
@@ -446,8 +455,13 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
           const displayStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
+          const stepHeading = shapedSourceScope && step.label === 'Edges'
+            ? 'Selected source edges'
+            : HUD_STEP_LABEL_I18N[step.label]
+              ? t(HUD_STEP_LABEL_I18N[step.label])
+              : step.label;
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
-            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{shapedSourceScope && step.label === 'Edges' ? 'Selected source edges' : step.label}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : undefined}>{displayStepText}</span>
+            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : undefined}>{displayStepText}</span>
           </div>;
         })}
       </div>}

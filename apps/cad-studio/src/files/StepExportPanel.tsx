@@ -9,7 +9,6 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { NativeSelect } from '@/components/ui/native-select';
 
 import { Button } from '@/components/ui/button';
-const bodyCount = (count: number, label: string) => `${count} ${label} ${count === 1 ? 'body' : 'bodies'}`;
 const roleLabels: Record<StepFaceAssociation['role'], string> = {
   'x-min': '−X side', 'x-max': '+X side', 'y-min': '−Y side', 'y-max': '+Y side',
   bottom: 'Bottom cap', top: 'Top cap', bore: 'Through bore',
@@ -61,8 +60,19 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
   const scope = step.scope;
   const excluded = scope?.excludedHiddenRootBodies ?? 0;
   const summary = scope && (step.rootScope === 'visible'
-    ? `${bodyCount(scope.rootBodies + scope.placedBodies, 'output')} · ${bodyCount(scope.rootBodies, 'visible root')} · ${excluded} hidden ${excluded === 1 ? 'root' : 'roots'} excluded · ${bodyCount(scope.placedBodies, 'placed')}`
-    : `${scope.rootBodies + scope.placedBodies} output bodies: ${scope.rootBodies} root bodies, including ${scope.hiddenRootBodies} hidden; ${scope.placedBodies} placed bodies from ${scope.occurrences} visible occurrences.`);
+    ? t('stepExport.summaryVisible', {
+        total: scope.rootBodies + scope.placedBodies,
+        roots: scope.rootBodies,
+        excluded,
+        placed: scope.placedBodies,
+      })
+    : t('stepExport.summaryAll', {
+        total: scope.rootBodies + scope.placedBodies,
+        roots: scope.rootBodies,
+        hidden: scope.hiddenRootBodies,
+        placed: scope.placedBodies,
+        occurrences: scope.occurrences,
+      }));
   const omittedCount = step.omittedRootDatums?.length ?? 0;
   const compatIds = [
     ...(step.losses.length ? ['has-losses'] : []),
@@ -70,9 +80,15 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     ...(step.hasMeshes ? ['mesh-bodies'] : []),
   ];
   return <section className="card" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title">{t('stepExport.panelTitle')} {step.stage === 'ready' && <span className="muted">{step.profile}</span>} <Button variant="outline" size="xs" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button></div>
-    <div className="kv"><span>{t('stepExport.file')}</span><b>{step.name}.step</b></div>
-    <div className="kv"><span>{t('stepExport.units')}</span><b>{t('stepExport.unitsValue')}</b></div>
+    <div className="card-title">
+      <span className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap [word-break:keep-all]">
+        <span>{t('stepExport.panelTitle')}</span>
+        {step.stage === 'ready' && <span className="muted font-normal">{step.profile}</span>}
+      </span>
+      <Button variant="outline" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button>
+    </div>
+    <div className="kv"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span><b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b></div>
+    <div className="kv"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="text-right">{t('stepExport.unitsValue')}</b></div>
     <label className="kv"><span>{t('stepExport.rootBodies')}</span><NativeSelect aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
       <option value="all">{t('stepExport.rootAll')}</option><option value="visible">{t('stepExport.rootVisible')}</option>
     </NativeSelect></label>

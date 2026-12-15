@@ -1,10 +1,11 @@
 import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
 /** Mirrors the existing Line/Arc pointer closure threshold; not a geometry validity test. */
-export function openChainGuidance(shape: Polygon, tool?: string): string {
+export function openChainGuidance(shape: Polygon, tool?: string, locale: StudioLocale = loadStudioLocale()): string {
   if (shape.pending) return 'Move to bend the arc, click to place it';
   const canClose = shape.points.length >= 2 && (shape.points.length >= 3 || tool === 'arc' || shape.bulges?.some(Boolean));
-  return canClose ? 'Open profile · click the first point to close' : 'Open profile · add the next point';
+  return studioT(locale, canClose ? 'sketch.openProfileClose' : 'sketch.openProfileNext');
 }
 /** Same unfinished material-chain eligibility as Finish. */
 export function unfinishedMaterialChains(shapes: readonly SketchShape[]): Polygon[] {

@@ -39,6 +39,7 @@ import { classifyBodyMass, summarizeGroupMass } from './massSummary';
 import { MassSummarySection, massSummaryBadge } from './MassSummarySection';
 import { quantityText } from './quantityText';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import { FeatureHeroCard } from './FeatureHeroCard';
 import {
   resolveContextPrimaryActions,
@@ -76,6 +77,20 @@ interface PrintFaceUiStatus {
   readonly buttonText: string;
   readonly bodySummary: string;
   readonly warningDetail?: string;
+}
+
+const MASS_BADGE_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  UPDATING: 'massBadge.UPDATING',
+  STALE: 'massBadge.STALE',
+  PENDING: 'massBadge.PENDING',
+  PARTIAL: 'massBadge.PARTIAL',
+  INCOMPLETE: 'massBadge.INCOMPLETE',
+  UNAVAILABLE: 'massBadge.UNAVAILABLE',
+  'NO SOLIDS': 'massBadge.NO SOLIDS',
+});
+function formatMassBadgeLabel(label: string, t: ReturnType<typeof useStudioT>): string {
+  const key = MASS_BADGE_I18N[label];
+  return key ? t(key) : label;
 }
 
 export function describePrintFaceStatus(
@@ -411,7 +426,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           {(!sel1 || selBodies.length > 1) && (
             <div className="card-title" style={{ marginTop: sel1 ? 10 : 0 }}>
               <span>{selBodies.length > 1 ? t('inspector.body.selectedCount', { count: selBodies.length }) : t('inspector.body.title')}</span>
-              {selBadge && <span className={`mass-badge ${selBadge.tone}`}>{selBadge.label}</span>}
+              {selBadge && <span className={`mass-badge ${selBadge.tone}`}>{formatMassBadgeLabel(selBadge.label, t)}</span>}
             </div>
           )}
           {selMass && (() => {
@@ -451,7 +466,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <span className="mono">{opacityPct}%</span>
                 </span></label>
                 <label className="kv"><span>{t('inspector.body.bounds')} <b>{quantityText(max[0] - min[0])} × {quantityText(max[1] - min[1])} × {quantityText(max[2] - min[2])} mm{bb.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></span><span className="kv-check"><Checkbox aria-label={t('inspector.body.showBoxAria')} checked={showBox} onChange={e => setShowBox(e.target.checked)} /> {t('inspector.body.box')}</span></label>
-                <div className="kv" aria-label={t('inspector.body.topologyAria')}>{t('inspector.body.type')} <b>{bodyTopologyLabel(b)}</b></div>
+                <div className="kv" aria-label={t('inspector.body.topologyAria')}>{t('inspector.body.type')} <b>{bodyTopologyLabel(b, t)}</b></div>
                 <div className="kv" aria-label={t('inspector.body.identityAria')}>{t('inspector.diag.identity')} <b>{b.key} · {pcRef}</b></div>
                 <div className="kv" aria-label={t('inspector.body.unitsAria')}>{t('inspector.diag.units')} <b>{pcUnits.summary}</b></div>
                 <PointCloudInspector doc={doc} body={b} commit={commit} onFit={fitBounds} />
@@ -512,7 +527,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                   <div className={sel1 ? 'space-y-1.5 pt-1' : 'space-y-1.5'} hidden={!showBodyDetails}>
                   <div className="insp-row-head">
                     <span className="insp-label">{t('inspector.body.name')}</span>
-                    <span className="insp-pill" aria-label={t('inspector.body.topologyAria')}>{bodyTopologyLabel(b)}</span>
+                    <span className="insp-pill" aria-label={t('inspector.body.topologyAria')}>{bodyTopologyLabel(b, t)}</span>
                   </div>
                   <Input
                     aria-label={t('inspector.body.nameAria')}
@@ -793,7 +808,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           <div className="part-summary" {...cadContractAttrs({ status: busy ? 'busy' : 'stale', scope: 'part-mass' })}>
             <div className="card-title">
               <span>{bodies.length === 1 ? t('inspector.stale.partHeaderOne') : t('inspector.stale.partHeaderMany', { count: bodies.length })}</span>
-              {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{partBadge.label}</span>}
+              {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{formatMassBadgeLabel(partBadge.label, t)}</span>}
             </div>
             <div className="empty" aria-busy={busy || undefined}>{busy ? t('inspector.stale.updating') : t('inspector.stale.modelFailed')}</div>
           </div>
@@ -846,7 +861,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     : t('inspector.bodyCountMany', { count: bodies.length })}
                 </span>
               </div>
-              {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{partBadge.label}</span>}
+              {partBadge && <span className={`mass-badge ${partBadge.tone}`}>{formatMassBadgeLabel(partBadge.label, t)}</span>}
               {partMass.kind === 'complete' && partMass.properties ? (
                 <div className="insp-metrics">
                   <div className="insp-metric">

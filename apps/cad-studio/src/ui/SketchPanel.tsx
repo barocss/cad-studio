@@ -1179,7 +1179,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       })()}
       {s?.kind === 'polygon' && !s.closed && !openLineEditable && s.points.some((_, i) => i < s.points.length - 1 && !(s.bulges?.[i] ?? 0)) && (
         <div className="cad-scope-row muted small">
-          <span>Open polyline</span>
+          <span>{t('sketch.openPolyline')}</span>
           <InfoTip title="Open polyline length" desc="Only the last segment of an unconstrained straight polyline is editable." auditId="sketch-open-polyline-help" />
         </div>
       )}

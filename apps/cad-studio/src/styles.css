@@ -959,8 +959,8 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   flex-wrap: nowrap;
   align-items: stretch;
   gap: 10px;
-  width: 348px;
-  max-width: min(356px, calc(100vw - 24px));
+  width: 376px;
+  max-width: min(384px, calc(100vw - 24px));
   max-height: min(560px, calc(100vh - 340px));
   padding: 10px;
   overflow: hidden;
@@ -1035,6 +1035,12 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  flex-wrap: nowrap;
+}
+.display-section-head .cad-display-control {
+  min-width: 0;
+  flex: 1 1 auto;
+  max-width: 154px;
 }
 .display-section-title {
   font-size: 10px;
@@ -1043,16 +1049,22 @@ details code { display: block; white-space: pre-wrap; word-break: break-word; fo
   text-transform: uppercase;
   color: var(--muted);
   user-select: none;
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
 }
 .display-section-badge {
   font-size: 9.5px;
   font-weight: 600;
   letter-spacing: 0.04em;
-  padding: 1px 5px;
+  padding: 1px 6px;
   border-radius: 999px;
   background: var(--bg);
   border: 1px solid var(--line);
   color: var(--muted);
+  white-space: nowrap;
+  word-break: keep-all;
+  flex-shrink: 0;
 }
 .display-shading-grid {
   display: grid;

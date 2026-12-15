@@ -14,6 +14,7 @@ import { Icon } from './atoms';
 import { CONTROL, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 const f2 = (v: number) => String(Math.round(v * 1000) / 1000);
 const fDeg = (v: number) => String(+v.toFixed(2));
@@ -37,6 +38,7 @@ export interface FlatPatternDialogProps {
 }
 
 export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bendActions = [] }: FlatPatternDialogProps) {
+  const t = useStudioT();
   const [version, setVersion] = useState<DxfVersion>('AC1015');
   const [profile, setProfile] = useState<FlatPatternDxfProfile>('default');
   const [includeBendLines, setIncludeBendLines] = useState<boolean>(true);
@@ -107,15 +109,15 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
   return <div className="toast card recovery flat-pattern" role="dialog" aria-label="Flat pattern">
     <Icon name="straighten" className="accent" />
     <div style={{ flex: 1, minWidth: 0 }}>
-      <div className="toast-title">Flat pattern · {name}</div>
-      <div className="toast-hint">{f2(w)} × {f2(h)} mm · {flat.bends.length} bend{flat.bends.length === 1 ? '' : 's'} · T {f2(flat.thickness)} mm, K {flat.kFactor ?? 'by bend table'} · seen from {flat.fixedFace}</div>
+      <div className="toast-title">{t('flatPattern.title', { name })}</div>
+      <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flat.bends.length, t: f2(flat.thickness), k: flat.kFactor ?? '—' })} · {flat.fixedFace}</div>
       {onEditSharedRules && <div className="toast-hint">All bends use this profile’s shared thickness, inner radius and K-factor or bend table.
-        <Button variant="ghost" onClick={onEditSharedRules}>Edit shared sheet rules</Button>
+        <Button variant="ghost" onClick={onEditSharedRules}>{t('flatPattern.editSharedRules')}</Button>
       </div>}
       {bendActions.length > 0 && <div aria-label="Flange bend sources">
         {bendActions.map(action => <div className="toast-hint" key={action.featureId} aria-label={`Bend source ${action.featureId}`}>
           <span>{action.featureId} · Radius: {action.radiusSource} · {action.ruleSource}</span>
-          <Button variant="ghost" disabled={action.disabled} onClick={action.onEdit} aria-label={`Open Flange ${action.featureId} in History`}>Open in History</Button>
+          <Button variant="ghost" disabled={action.disabled} onClick={action.onEdit} aria-label={`Open Flange ${action.featureId} in History`}>{t('flatPattern.openInHistory')}</Button>
           <Button variant="ghost" disabled={action.disabled} onClick={action.onEditRules} aria-label={`Open sheet rules for ${action.featureId} in History`}>Open sheet rules in History</Button>
         </div>)}
       </div>}

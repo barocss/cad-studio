@@ -215,14 +215,15 @@ export function FeatureHeroCard({
     <div className="insp-body mb-2.5" data-feature-hero-card="true">
       {hero && (
         <div className="insp-group" data-feature-hero-node={hero.nodeIndex}>
-          <div className="insp-row-head">
-            <span className="insp-group-title truncate">{hero.label}</span>
+          <div className="insp-row-head gap-1.5">
+            <span className="insp-group-title min-w-0 truncate">{hero.label}</span>
             <div className="flex shrink-0 items-center gap-1">
               {hero.sketchIndex !== undefined && onEditSketch && (
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
+                  className="shrink-0 whitespace-nowrap"
                   disabled={disabled}
                   data-feature-hero-edit-sketch="true"
                   onClick={() => onEditSketch(hero.sketchIndex!)}
@@ -235,6 +236,7 @@ export function FeatureHeroCard({
                   type="button"
                   variant="secondary"
                   size="xs"
+                  className="shrink-0 whitespace-nowrap"
                   disabled={disabled}
                   data-feature-hero-edit="true"
                   onClick={() => onOpenFeature(hero.nodeIndex)}

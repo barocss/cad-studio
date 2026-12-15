@@ -2,8 +2,10 @@ import type { useDirectFill } from '../app/useDirectFill';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { CONTROL, FIELD } from './panelStyles';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export function DirectFillPanel({ tool }: { tool: ReturnType<typeof useDirectFill> }) {
+  const t = useStudioT();
   if (!tool.picks) return null;
   if (!tool.shown) return <aside className="card props">
     <Button variant="ghost" onClick={() => tool.begin('tangent')}>Tangent Fill</Button>
@@ -30,12 +32,12 @@ export function DirectFillPanel({ tool }: { tool: ReturnType<typeof useDirectFil
     </label>}
     {guided && tool.preview.length > 0 && <>
       <div className="kv">G0 boundaries <b>{sides.map(side => side.name).join(', ')}</b></div>
-      <p className="muted small">Open surface</p>
+      <p className="muted small">{t('topology.openSurface')}</p>
     </>}
     {tool.error && <p role="alert" className="warn small">{tool.error}</p>}
     <div className="flex flex-wrap gap-1">
-      <Button variant="ghost" onClick={tool.cancel}>Cancel</Button>
-      <Button size="sm" onClick={tool.apply} disabled={!tool.preview.length}>Apply</Button>
+      <Button variant="ghost" onClick={tool.cancel}>{t('common.cancel')}</Button>
+      <Button size="sm" onClick={tool.apply} disabled={!tool.preview.length}>{t('common.apply')}</Button>
     </div>
   </aside>;
 }

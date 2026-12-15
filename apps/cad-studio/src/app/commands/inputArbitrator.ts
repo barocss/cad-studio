@@ -302,6 +302,15 @@ export function isUndoRedoKeyEvent(
   return false;
 }
 
+/** True when `event` is the Sketch Finish shortcut (`Ctrl+Enter` / `Cmd+Enter`, #491). */
+export function isSketchFinishKeyEvent(
+  event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
+): boolean {
+  const modifier = Boolean(event.metaKey || event.ctrlKey);
+  if (!modifier || event.altKey) return false;
+  return event.key === 'Enter' || event.code === 'Enter' || event.code === 'NumpadEnter';
+}
+
 /**
  * Runs the 5-Layer Studio Input Arbitrator for a live `KeyboardEvent`.
  */
@@ -371,6 +380,11 @@ export function arbitrateStudioKeyEvent(
     ) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) inside a non-inline-dim text/number input:
+    // route to viewport handler so the user can always finish Sketch via the displayed shortcut.
+    if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event) && !isInlineDimensionEditorTarget(target)) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Sketch Enter inside a non-dim-edit number box blurs the box (existing UX).
     if (ctx.mode === 'sketch' && event.key === 'Enter' && isSketchNumberBoxTarget(target)) {
       return { action: 'blur-to-viewport', target: target as HTMLElement };
@@ -395,6 +409,10 @@ export function arbitrateStudioKeyEvent(
     // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z / Ctrl+Y) from non-text panel elements
     // (e.g. clicking a tree row or inspector control then pressing Cmd+Z).
     if (isUndoRedoKeyEvent(event)) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) from dock/panel controls while sketching.
+    if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
     // Issue #154: When focus sits on a non-text row/button inside the Left Model Tree
@@ -449,6 +467,10 @@ export function arbitrateStudioKeyEvent(
     // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z / Ctrl+Y) even when focus sits on
     // a slider, color picker, select dropdown, checkbox, or workspace tab.
     if (isUndoRedoKeyEvent(event)) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) even when focus sits on a toolbar/dock button.
+    if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
     if (event.key === 'Escape') {
