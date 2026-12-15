@@ -75,7 +75,7 @@ export interface KeyboardEventLike {
 export type SketchPhysicalKeyAction =
   | { readonly kind: 'mode'; readonly mode: 'select' | 'pen' | 'pencil' | 'paint-bucket' | 'scale' | 'fillet' }
   | { readonly kind: 'modify'; readonly action: 'offset' | 'mirror' }
-  | { readonly kind: 'tool'; readonly tool: 'polygon' | 'arc' | 'carc' | 'circle' | 'rectangle' | 'dimension' | 'trim' | 'extend' | 'band' }
+  | { readonly kind: 'tool'; readonly tool: 'polygon' | 'arc' | 'carc' | 'circle' | 'ellipse' | 'rectangle' | 'dimension' | 'trim' | 'extend' | 'band' }
   | { readonly kind: 'construction' }
   | { readonly kind: 'join'; readonly smooth: boolean }
   | { readonly kind: 'outline-stroke' }
@@ -107,6 +107,7 @@ const CODE_TO_LETTER: Readonly<Record<string, string>> = Object.freeze({
   KeyE: 'e',
   KeyF: 'f',
   KeyH: 'h',
+  KeyI: 'i',
   KeyJ: 'j',
   KeyK: 'k',
   KeyL: 'l',
@@ -213,6 +214,7 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     case 'a': return { kind: 'tool', tool: 'arc' };
     case 'q': return { kind: 'tool', tool: 'carc' };
     case 'c': return { kind: 'tool', tool: 'circle' };
+    case 'i': return { kind: 'tool', tool: 'ellipse' };
     case 'r': return { kind: 'tool', tool: 'rectangle' };
     case 'd': return { kind: 'tool', tool: 'dimension' };
     case 't': return { kind: 'tool', tool: 'trim' };

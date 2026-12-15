@@ -42,6 +42,7 @@ export interface FloatingConstraintAction {
 export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
   Object.freeze({ tool: 'rectangle', label: 'Rectangle', shortcut: 'R' }),
   Object.freeze({ tool: 'circle', label: 'Circle', shortcut: 'C' }),
+  Object.freeze({ tool: 'ellipse', label: 'Ellipse', shortcut: 'I' }),
   Object.freeze({ tool: 'arc', label: 'Arc (3-Pt)', shortcut: 'A' }),
   Object.freeze({ tool: 'carc', label: 'Center Arc', shortcut: 'Q' }),
   Object.freeze({ tool: 'slot', label: 'Slot', shortcut: '⇧O' }),

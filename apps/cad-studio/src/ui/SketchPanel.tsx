@@ -431,14 +431,16 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
       </label>
     );
   };
-  const solved = useMemo(() => isSettled(s) ? solveShape(s) : null, [s]);
+  const isMatchedEllipse = s?.kind === 'polygon' && Boolean(s.ellipse) && !s.pending && ellipseMatches(s);
+  const solved = useMemo(() => (isSettled(s) && !isMatchedEllipse ? solveShape(s) : null), [s, isMatchedEllipse]);
   const gcsDiagnostics = useMemo(() => {
+    if (isMatchedEllipse) return null;
     try {
       return isSettled(s) ? diagnoseSketchWithGcs(s) : null;
     } catch {
       return null;
     }
-  }, [s]);
+  }, [s, isMatchedEllipse]);
   const mobilitySnapshot = useMemo(
     () => computeSketchMobility(s, Boolean(sketch.association)),
     [s, sketch.association],
@@ -1507,9 +1509,10 @@ function EquationCurveSection({
     }
   };
 
+  const t = useStudioT();
   return <>
     <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>
-      EQUATION CURVE <InfoTip title="Equation curve" desc="Parametric x(t), y(t) or explicit y = f(x) compiled into an exact cubic B-spline sketch profile." auditId="sketch-equation-help" />
+      {t('sketch.equation.title')} <InfoTip title={t('sketch.equation.infoTitle')} desc={t('sketch.equation.infoDesc')} auditId="sketch-equation-help" />
     </div>
     <div className="flex flex-wrap gap-1" role="group" aria-label="Equation curve mode" style={{ marginBottom: 6 }}>
       <button type="button" className={'chip' + (mode === 'parametric' ? ' on' : '')} aria-pressed={mode === 'parametric'}
@@ -1518,7 +1521,7 @@ function EquationCurveSection({
           setMode('parametric');
           setRangeUnit(nextUnit);
           if (s) applyCandidate({ mode: 'parametric', rangeUnit: nextUnit });
-        }}>Parametric (x(t), y(t))</button>
+        }}>{t('sketch.equation.parametric')}</button>
       <button type="button" className={'chip' + (mode === 'explicit' ? ' on' : '')} aria-pressed={mode === 'explicit'}
         onClick={() => {
           const nextUnit = rangeUnit === 'deg' || rangeUnit === 'rad' ? 'mm' : rangeUnit;
@@ -1531,7 +1534,7 @@ function EquationCurveSection({
           setMaxText(nextMax);
           setClose(nextClose);
           if (s) applyCandidate({ mode: 'explicit', yExpr: nextY, maxText: nextMax, rangeUnit: nextUnit, close: nextClose });
-        }}>Explicit y = f(x)</button>
+        }}>{t('sketch.equation.explicit')}</button>
     </div>
     <div className="flex flex-wrap gap-1" role="group" aria-label="Equation curve presets" style={{ marginBottom: 6 }}>
       {EQUATION_PRESETS.map(p => (
@@ -1558,7 +1561,7 @@ function EquationCurveSection({
         <Input aria-label={mode === 'parametric' ? 't max' : 'x max'} value={maxText} onChange={e => setMaxText(e.target.value)} onKeyDown={onEnterApply} />
       </label>
     </div>
-    <label className={FIELD}><span>Unit</span>
+    <label className={FIELD}><span>{t('sketch.equation.unit')}</span>
       <NativeSelect className={CONTROL} aria-label="Domain unit" value={rangeUnit}
         onChange={e => {
           const u = e.target.value as NonNullable<EquationCurveShape['rangeUnit']>;
@@ -1569,25 +1572,25 @@ function EquationCurveSection({
         <option value="mm">mm</option><option value="cm">cm</option><option value="m">m</option><option value="in">in</option><option value="ft">ft</option>
       </NativeSelect>
     </label>
-    <label className={FIELD}><span>Close</span>
+    <label className={FIELD}><span>{t('sketch.equation.close')}</span>
       <NativeSelect className={CONTROL} aria-label="Closure mode" value={close}
         onChange={e => {
           const c = e.target.value as NonNullable<EquationCurveShape['close']>;
           setClose(c);
           if (s) applyCandidate({ close: c });
         }}>
-        <option value="none">None (periodic / open)</option>
-        <option value="chord">Chord to start</option>
-        <option value="x-axis">Close to X axis</option>
-        <option value="y-axis">Close to Y axis</option>
+        <option value="none">{t('sketch.equation.closeNone')}</option>
+        <option value="chord">{t('sketch.equation.closeChord')}</option>
+        <option value="x-axis">{t('sketch.equation.closeX')}</option>
+        <option value="y-axis">{t('sketch.equation.closeY')}</option>
       </NativeSelect>
     </label>
-    <label className={FIELD}><span>Samples</span>
+    <label className={FIELD}><span>{t('sketch.equation.samples')}</span>
       <Input aria-label="Curve samples" type="number" min={8} max={512} step={1} value={samplesText}
         onChange={e => setSamplesText(e.target.value)} onKeyDown={onEnterApply} />
     </label>
     <Button type="button" variant="ghost" aria-label="Apply equation curve" onClick={() => applyCandidate()}>
-      {s ? 'Update curve' : 'Apply curve'}
+      {s ? t('sketch.equation.update') : t('sketch.equation.apply')}
     </Button>
     {localError && <p className="sk-band-err" role="alert">{localError}</p>}
   </>;
@@ -1635,18 +1638,25 @@ function SplineSection({ s, def, onShape, onFitShape, onError }: { s: Polygon; d
 }
 /** An ellipse outline's centre, semi-axes (mm) and the first axis's angle (degrees), applied on Enter or blur. */
 function EllipseSection({ s, def, onShape, onError }: { s: Polygon; def: EllipseDef; onShape(shape: SketchShape | null): void; onError(e: string | null): void }) {
+  const t = useStudioT();
   useEffect(() => () => onError(null), [onError]);
   const set = (key: 'cx' | 'cy' | 'rx' | 'ry' | 'angle', text: string) => {
     const v = Number(text); if (text === '' || !Number.isFinite(v)) return;
     applyEllipse(s, { center: [key === 'cx' ? v : def.center[0], key === 'cy' ? v : def.center[1]], rx: key === 'rx' ? v : def.rx, ry: key === 'ry' ? v : def.ry, angle: key === 'angle' ? v : def.angle }, onShape, onError);
   };
-  const fields: [Parameters<typeof set>[0], string, number][] = [['cx', 'Centre X', def.center[0]], ['cy', 'Centre Y', def.center[1]], ['rx', 'Rx', def.rx], ['ry', 'Ry', def.ry], ['angle', 'Angle', def.angle]];
+  const fields: [Parameters<typeof set>[0], string, string, number][] = [
+    ['cx', 'Centre X', t('sketch.field.centreX'), def.center[0]],
+    ['cy', 'Centre Y', t('sketch.field.centreY'), def.center[1]],
+    ['rx', 'Rx', t('sketch.ellipse.rx'), def.rx],
+    ['ry', 'Ry', t('sketch.ellipse.ry'), def.ry],
+    ['angle', 'Angle', t('hud.field.angle'), def.angle],
+  ];
   return <>
-    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>ELLIPSE <InfoTip title="Ellipse" desc="Rx is primary axis at angle from +X (max 1:5 ratio)." auditId="sketch-ellipse-help" /></div>
+    <div className="card-title cad-scope-row" style={{ marginTop: 10 }}>{t('sketch.ellipse.title')} <InfoTip title={t('sketch.shape.ellipse')} desc={t('sketch.ellipse.infoDesc')} auditId="sketch-ellipse-help" /></div>
     <div className="pts" role="group" aria-label="Ellipse" style={{ gridTemplateColumns: '64px minmax(0, 1fr)' }}>
-      {fields.map(([key, label, value]) => [
-        <span key={'l' + key}>{label}{key === 'angle' ? ' °' : ''}</span>,
-        <DraftInput key={key} label={label} value={String(round(value))} onCommit={t => set(key, t)} />,
+      {fields.map(([key, ariaLabel, displayLabel, value]) => [
+        <span key={'l' + key}>{displayLabel}{key === 'angle' ? ' °' : ''}</span>,
+        <DraftInput key={key} label={ariaLabel} value={String(round(value))} onCommit={val => set(key, val)} />,
       ])}
     </div>
   </>;

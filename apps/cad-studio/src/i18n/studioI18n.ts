@@ -18,6 +18,39 @@ export const STUDIO_LOCALE_STORAGE_KEY = 'barocss.studio.locale.v1';
 
 const localeListeners = new Set<(locale: StudioLocale) => void>();
 
+export function isMacRuntimePlatform(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const plat = (navigator as { userAgentData?: { platform?: string }; platform?: string }).userAgentData?.platform
+    ?? navigator.platform
+    ?? navigator.userAgent
+    ?? '';
+  return /mac|iphone|ipad|ipod/i.test(plat);
+}
+
+/**
+ * Replaces macOS modifier glyphs (`⌘`, `⌥`, `⇧`, `⌃`, `↵`, `⌫`) with crisp ASCII key labels
+ * on Linux / Windows so fonts without Apple-glyph coverage never show tofu (`⊠`) (#538).
+ */
+export function adaptShortcutGlyphsForPlatform(text: string, isMac: boolean = isMacRuntimePlatform()): string {
+  if (isMac || !/[⌘⌥⇧⌃↵⌫]/.test(text)) return text;
+  return text
+    .replace(/⇧⌘([A-Za-z0-9])/g, 'Ctrl+Shift+$1')
+    .replace(/⌥⌘([A-Za-z0-9])/g, 'Ctrl+Alt+$1')
+    .replace(/⌥\+⌘\+/g, 'Ctrl+Alt+')
+    .replace(/⌘↵/g, 'Ctrl+Enter')
+    .replace(/⇧⌫/g, 'Shift+Del')
+    .replace(/⌘([A-Za-z0-9])/g, 'Ctrl+$1')
+    .replace(/⌥([A-Za-z0-9])/g, 'Alt+$1')
+    .replace(/⇧([A-Za-z0-9])/g, 'Shift+$1')
+    .replace(/⌃([A-Za-z0-9])/g, 'Ctrl+$1')
+    .replace(/⌘/g, 'Ctrl')
+    .replace(/⌥/g, 'Alt')
+    .replace(/⇧/g, 'Shift')
+    .replace(/⌃/g, 'Ctrl')
+    .replace(/↵/g, 'Enter')
+    .replace(/⌫/g, 'Del');
+}
+
 export function t(
   locale: StudioLocale,
   key: StudioMessageKey,
@@ -30,7 +63,7 @@ export function t(
       template = template.replace(new RegExp(`\\{${paramKey}\\}`, 'g'), String(value));
     }
   }
-  return template;
+  return adaptShortcutGlyphsForPlatform(template);
 }
 
 const DIAGNOSTIC_CODE_MAP: Readonly<Record<string, StudioMessageKey>> = Object.freeze({

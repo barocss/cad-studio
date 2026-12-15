@@ -114,6 +114,7 @@ import { ShortcutKeys } from '@/components/ui/kbd';
 import {
   applyAdaptiveConstraintWithConflictCheck,
   applyConstraintConflictAlternative,
+  requiredEntityCountForConstraint,
   type AdaptiveConstraintId,
   type ConstraintConflictAlternative,
 } from '../sketch/constraintContextBar';
@@ -513,6 +514,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(DEFAULT_SKETCH_FILLET_RADIUS_MM);
   const [filletFirstSegment, setFilletFirstSegment] = useState<FilletSegmentHit | null>(null);
   const [activeModifyPill, setActiveModifyPillState] = useState<ModifyInlinePillKind>(null);
+  const [pendingConstraintId, setPendingConstraintId] = useState<AdaptiveConstraintId | null>(null);
   const [modifyTargetIndices, setModifyTargetIndices] = useState<readonly number[] | null>(null);
   const [offsetDistInput, setOffsetDistInput] = useState('2');
   const [offsetDir, setOffsetDir] = useState<'outward' | 'inward'>('outward');
@@ -1533,7 +1535,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         return;
       }
-      if (action.kind === 'escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0)) {
+      if (action.kind === 'escape' && (instantSizeDraft !== null || contextMenu !== null || isPathEditing || activeMode !== null || inlineDim !== null || validSelectedIndices.length > 0 || pendingConstraintId !== null)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         if (instantSizeDraft) {
@@ -1564,6 +1566,10 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         }
         if (activeModifyPill !== null) {
           handleChangeActiveModifyPill(null);
+          return;
+        }
+        if (pendingConstraintId !== null) {
+          setPendingConstraintId(null);
           return;
         }
         if (activeMode === 'fillet' && filletFirstSegment !== null) {
@@ -1626,6 +1632,7 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
     onUpdateSketch,
     extrudePreview?.open,
     filletFirstSegment,
+    pendingConstraintId,
     shapes,
     sketch.tool,
     snapStep,
@@ -1818,8 +1825,11 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
   }), [isPathEditing, network.selectedSegmentIds.length, network.selectedVertexIds.length, pathEditTarget, validSelectedIndices]);
 
   const handleApplyAdaptiveConstraint = useCallback(
-    (constraintId: AdaptiveConstraintId) => {
-      const res = applyAdaptiveConstraintWithConflictCheck(sketch, constraintId, adaptiveSelectionContext);
+    (constraintId: AdaptiveConstraintId, overrideSelectedIndices?: readonly number[]) => {
+      const ctx = overrideSelectedIndices
+        ? { ...adaptiveSelectionContext, selectedShapeIndices: overrideSelectedIndices }
+        : adaptiveSelectionContext;
+      const res = applyAdaptiveConstraintWithConflictCheck(sketch, constraintId, ctx);
       if (!res.ok) {
         setConstraintConflict({
           reason: res.reason,
@@ -1831,11 +1841,25 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         return;
       }
       setConstraintConflict(null);
+      setPendingConstraintId(null);
       onUpdateSketch(() => res.next);
       const constraintName = t(`sketch.constraint.${constraintId}` as Parameters<typeof t>[0]);
       onNotify?.(t('sketch.constraint.appliedTitle', { name: constraintName }), res.summary);
     },
     [adaptiveSelectionContext, onNotify, onUpdateSketch, sketch, t],
+  );
+
+  const handleArmConstraintTool = useCallback(
+    (constraintId: AdaptiveConstraintId) => {
+      setPathEditTarget(null);
+      handleChangeActiveModifyPill(null);
+      setFilletFirstSegment(null);
+      setConstraintConflict(null);
+      onSelectSketchTool('select');
+      onChangeMode('select');
+      setPendingConstraintId(constraintId);
+    },
+    [handleChangeActiveModifyPill, onChangeMode, onSelectSketchTool],
   );
 
   const handleApplyConstraintAlternative = useCallback(
@@ -2216,6 +2240,18 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
           }
           lastShapeTapRef.current = { shapeIndex: hitIdx, timeMs: nowMs, clientX: event.clientX, clientY: event.clientY };
           if (instantSizingIndex !== null) onClearInstantSizing?.();
+          // Issue #537 [P1]: Tool-first 2-entity constraint picking stays armed across clicks until required entities are picked.
+          if (pendingConstraintId !== null) {
+            const needed = requiredEntityCountForConstraint(pendingConstraintId);
+            const accumulated = validSelectedIndices.includes(hitIdx)
+              ? [...validSelectedIndices]
+              : [...validSelectedIndices, hitIdx];
+            onChangeSelectedShapes(accumulated);
+            if (accumulated.length >= needed) {
+              handleApplyAdaptiveConstraint(pendingConstraintId, accumulated);
+            }
+            return;
+          }
           let nextSel: number[];
           if (event.shiftKey) {
             nextSel = validSelectedIndices.includes(hitIdx)
@@ -4786,6 +4822,42 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
               </text>
             </g>
           )}
+          {/* Open-line H / V geometric constraint badges (#537): click to remove with Undo */}
+          {!isPathEditing && shapes.map((sh, shapeIdx) => {
+            if (sh.kind !== 'polygon' || sh.closed || sh.points.length !== 2) return null;
+            const isH = Boolean(sh.hv?.h?.includes(0));
+            const isV = Boolean(sh.hv?.v?.includes(0));
+            if (!isH && !isV) return null;
+            const p0 = project(sh.points[0]!);
+            const p1 = project(sh.points[1]!);
+            if (!p0.every(Number.isFinite) || !p1.every(Number.isFinite)) return null;
+            const mx = (p0[0] + p1[0]) * 0.5;
+            const my = (p0[1] + p1[1]) * 0.5;
+            const badgeX = mx + (isV ? 14 : 0);
+            const badgeY = my - (isH ? 14 : 0);
+            const glyph = isH ? 'H' : 'V';
+            return (
+              <g
+                key={`hv-badge-${shapeIdx}`}
+                className="pointer-events-auto cursor-pointer"
+                data-sketch-hv-badge={isH ? 'h' : 'v'}
+                onPointerDown={e => {
+                  e.stopPropagation();
+                  const nextShapes = shapes.map((item, idx) =>
+                    idx === shapeIdx && item.kind === 'polygon'
+                      ? { ...item, hv: { h: [], v: [] } }
+                      : item,
+                  );
+                  applyShapesUpdate(nextShapes);
+                  onNotify?.(t('sketch.constraint.removedTitle', { name: glyph }));
+                }}
+              >
+                <title>{t('sketch.constraint.removeBadgeTip', { name: glyph })}</title>
+                <rect x={badgeX - 9} y={badgeY - 9} width={18} height={18} rx={4} fill="#1d4ed8" stroke="#93c5fd" strokeWidth="1" />
+                <text x={badgeX} y={badgeY + 3.5} textAnchor="middle" fill="#ffffff" fontSize="10" fontWeight="700" fontFamily="IBM Plex Mono, monospace">{glyph}</text>
+              </g>
+            );
+          })}
           {/* Always-Visible Node Topology Markers (#97):
               - Branch / T-Junction (degree >= 3): crisp diamond ◆ using dark-mode-safe blue (#7db4ff / #2563eb)
               - Closed shared vertices (degree 2): subtle crisp filled circle on hover/active sketch */}
@@ -5446,6 +5518,9 @@ export const CanvasVectorNetworkOverlay = memo(function CanvasVectorNetworkOverl
         onApplyModifyMirror={handleApplyModifyMirror}
         onApplyFloatingConstraint={handleApplyFloatingConstraint}
         onApplyAdaptiveConstraint={handleApplyAdaptiveConstraint}
+        pendingConstraintId={pendingConstraintId}
+        onArmConstraintTool={handleArmConstraintTool}
+        onCancelPendingConstraint={() => setPendingConstraintId(null)}
         constraintConflict={constraintConflict}
         onApplyConstraintAlternative={handleApplyConstraintAlternative}
         onDismissConstraintConflict={() => setConstraintConflict(null)}

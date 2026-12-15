@@ -67,6 +67,9 @@ export interface SketchToolDockProps {
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
   readonly onApplyAdaptiveConstraint?: (constraintId: AdaptiveConstraintId) => void;
+  readonly pendingConstraintId?: AdaptiveConstraintId | null;
+  readonly onArmConstraintTool?: (constraintId: AdaptiveConstraintId) => void;
+  readonly onCancelPendingConstraint?: () => void;
   readonly constraintConflict?: {
     readonly reason: string;
     readonly conflictIds: readonly string[];
@@ -80,6 +83,7 @@ export interface SketchToolDockProps {
 const SHAPE_SHORT_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
   rectangle: 'sketch.shape.rectShort',
   circle: 'sketch.shape.circle',
+  ellipse: 'sketch.shape.ellipse',
   arc: 'sketch.shape.arcShort',
   carc: 'sketch.shape.carcShort',
   slot: 'sketch.shape.slot',
@@ -90,6 +94,7 @@ const SHAPE_SHORT_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.f
 const SHAPE_MENU_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
   rectangle: 'sketch.shape.rectangle',
   circle: 'sketch.shape.circle',
+  ellipse: 'sketch.shape.ellipse',
   arc: 'sketch.shape.arc',
   carc: 'sketch.shape.carc',
   slot: 'sketch.shape.slot',
@@ -290,6 +295,9 @@ export function SketchToolDock({
   onApplyModifyMirror,
   onApplyFloatingConstraint,
   onApplyAdaptiveConstraint,
+  pendingConstraintId = null,
+  onArmConstraintTool,
+  onCancelPendingConstraint,
   constraintConflict = null,
   onApplyConstraintAlternative,
   onDismissConstraintConflict,
@@ -355,7 +363,18 @@ export function SketchToolDock({
     pathEditSegmentCount,
   });
   const adaptiveById = new Map(adaptiveConstraints.items.map(item => [item.id, item]));
-  const contextHint = constraintHintText
+  const pendingConstraintSpec = pendingConstraintId
+    ? GEOMETRIC_CONSTRAINT_SPECS.find(spec => spec.id === pendingConstraintId) ?? null
+    : null;
+  const pendingConstraintHint = pendingConstraintSpec
+    ? t('sketch.constraints.armedHint', {
+        label: `${pendingConstraintSpec.glyph} ${t(pendingConstraintSpec.labelKey)}`,
+        picked: selectedCount,
+        needed: pendingConstraintId === 'horizontal' || pendingConstraintId === 'vertical' || pendingConstraintId === 'fix' ? 1 : 2,
+      })
+    : null;
+  const contextHint = pendingConstraintHint
+    ?? constraintHintText
     ?? (modifyStepHintKey
       ? t(modifyStepHintKey)
       : t(resolveSketchContextHintKey({
@@ -417,8 +436,8 @@ export function SketchToolDock({
       className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[8] flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
-      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202, #534), cleared cleanly above Views bar */}
-      {(constraintConflict || (adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet')) && (
+      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202, #534, #538), hidden when flyouts or fillet/modify bars open */}
+      {(constraintConflict || (adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null)) && (
         <div className="sketch-floating-constraint-pill pointer-events-none flex flex-col items-center gap-1.5">
           {constraintConflict && (
             <div
@@ -461,7 +480,7 @@ export function SketchToolDock({
             </div>
           )}
 
-          {adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet' && (
+          {adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null && (
             <div
               className="pointer-events-auto flex max-w-[min(94vw,860px)] flex-wrap items-center gap-1 rounded-xl border border-border/90 bg-popover/95 px-2.5 py-1.5 shadow-lg backdrop-blur-md"
               role="toolbar"
@@ -771,16 +790,17 @@ export function SketchToolDock({
         </div>
       )}
 
-      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419 — crisp 12px, highlighted for active Offset/Mirror step) */}
+      {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419, #537) */}
       <div
         className={`pointer-events-none max-w-full truncate rounded-full border px-3.5 py-1 text-[12px] tracking-tight shadow-sm backdrop-blur-md ${
-          activeModifyPill !== null || constraintHintText !== null
+          activeModifyPill !== null || constraintHintText !== null || pendingConstraintId !== null
             ? 'border-primary/65 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
             : 'border-border/55 bg-popover/82 font-normal text-muted-foreground'
         }`}
         role="status"
         aria-live="polite"
         data-sketch-hint-bar="true"
+        data-sketch-pending-constraint={pendingConstraintId ?? undefined}
         data-sketch-active-modify-tool={activeModifyPill ?? undefined}
       >
         {contextHint}
@@ -990,7 +1010,7 @@ export function SketchToolDock({
           <Button
             type="button"
             size="xs"
-            variant={openFlyout === 'constraints' ? 'secondary' : 'ghost'}
+            variant={openFlyout === 'constraints' || pendingConstraintId !== null ? 'secondary' : 'ghost'}
             className="h-[32px] rounded-xl px-1.5 text-[13px] font-medium"
             data-sketch-dock-tool="constraints"
             aria-expanded={openFlyout === 'constraints'}
@@ -1043,7 +1063,13 @@ export function SketchToolDock({
                           }
                           return;
                         }
-                        // Switch cleanly to Select mode & guide user on required entities (zero dead click — #422).
+                        // Arm tool-first constraint mode so multi-entity selection accumulates across clicks (#537).
+                        if (onArmConstraintTool) {
+                          setConstraintHintText(null);
+                          onArmConstraintTool(spec.id);
+                          return;
+                        }
+                        onCancelPendingConstraint?.();
                         onChangeCanvasMode(null);
                         onSelectSketchTool('select');
                         setConstraintHintText(

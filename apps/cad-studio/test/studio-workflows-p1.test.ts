@@ -18,12 +18,16 @@ import { humanizeHudStepText } from '../src/app/humanizeEntityIds';
 import { formatBcadSaveToast, formatProjectSaveToast } from '../src/files/exportToastFormat';
 import { xyPlane, type SketchShape } from '@barocss/cad-model/sketch';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
-import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
+import { STUDIO_LOCALE_STORAGE_KEY, adaptShortcutGlyphsForPlatform } from '../src/i18n/studioI18n';
 import { sameMeshes } from '../src/app/bodyResults';
 import { freeSketchProfile } from '../src/app/freeSketchProfile';
 import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
 import { arbitrateStudioKeyEvent } from '../src/app/commands/inputArbitrator';
 import { resolveSketchPhysicalKeyAction } from '../src/sketch/sketchErgonomics';
+import { applyAdaptiveConstraintWithConflictCheck, requiredEntityCountForConstraint } from '../src/sketch/constraintContextBar';
+import { computeSketchDofReport } from '../src/sketch/sketchDofReport';
+import { SHAPE_FLYOUT_TOOLS } from '../src/sketch/sketchToolDockModel';
+import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { filterSKeyActions } from '../src/app/sKeyShortcutBar';
 import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, updateOpenPathSweepSection } from '../src/sketch/openPathSweepBridge';
 import {
@@ -1553,4 +1557,69 @@ test('Solo Wave 12 (#533, #534, #535): 2D Sketch Ctrl+Enter & L shortcut routing
   // S-key search matches localized Korean labels too
   const koMatches = filterSKeyActions('empty', '박스', 10, item => (item.id === 'empty-box' ? studioT('ko', 'skeyBar.action.boxPrimitive') : item.label));
   assert.ok(koMatches.some(a => a.id === 'empty-box'), '#535: S-key filter must match localized Korean labels');
+});
+
+test('Solo Wave 13 (#537, #538): Multi-shape Parallel/Perp/Equal constraints, armed 2-entity constraint mode, Ellipse flyout & 0 solver warning, and Linux ASCII shortcut glyphs', () => {
+  // #537 [P1]: Two separate open straight lines in Object Mode accept Parallel, Perpendicular, and Equal cleanly
+  const lineA: SketchShape = { kind: 'polygon', closed: false, points: [[0, 0], [40, 0]], ids: ['e1'] };
+  const lineB: SketchShape = { kind: 'polygon', closed: false, points: [[10, 20], [30, 40]], ids: ['e2'] };
+  const twoLineSketch = {
+    plane: xyPlane(),
+    tool: 'select' as const,
+    done: [lineA],
+    shape: lineB,
+    picked: [],
+    editDim: null,
+  };
+  const parRes = applyAdaptiveConstraintWithConflictCheck(twoLineSketch, 'parallel', { selectedShapeIndices: [0, 1] });
+  assert.equal(parRes.ok, true, '#537: Parallel across 2 separate lines must succeed');
+  if (parRes.ok) {
+    const outShapes = getSketchShapes(parRes.next);
+    const bAfter = outShapes[1];
+    assert.equal(bAfter?.kind, 'polygon');
+    if (bAfter?.kind === 'polygon') {
+      assert.ok(Math.abs(bAfter.points[1]![1] - bAfter.points[0]![1]) < 1e-4, '#537: 2nd line must align parallel to horizontal 1st line');
+    }
+  }
+  const perpRes = applyAdaptiveConstraintWithConflictCheck(twoLineSketch, 'perpendicular', { selectedShapeIndices: [0, 1] });
+  assert.equal(perpRes.ok, true, '#537: Perpendicular across 2 separate lines must succeed');
+  if (perpRes.ok) {
+    const bAfter = getSketchShapes(perpRes.next)[1];
+    assert.equal(bAfter?.kind, 'polygon');
+    if (bAfter?.kind === 'polygon') {
+      assert.ok(Math.abs(bAfter.points[1]![0] - bAfter.points[0]![0]) < 1e-4, '#537: 2nd line must align vertical perpendicular to horizontal 1st line');
+    }
+  }
+  const eqRes = applyAdaptiveConstraintWithConflictCheck(twoLineSketch, 'equal', { selectedShapeIndices: [0, 1] });
+  assert.equal(eqRes.ok, true, '#537: Equal across 2 separate lines must succeed');
+  if (eqRes.ok) {
+    const bAfter = getSketchShapes(eqRes.next)[1];
+    assert.equal(bAfter?.kind, 'polygon');
+    if (bAfter?.kind === 'polygon') {
+      const lenB = Math.hypot(bAfter.points[1]![0] - bAfter.points[0]![0], bAfter.points[1]![1] - bAfter.points[0]![1]);
+      assert.ok(Math.abs(lenB - 40) < 0.1, `#537: 2nd line length must match 1st line (40 mm), got ${lenB}`);
+    }
+  }
+  assert.equal(requiredEntityCountForConstraint('horizontal'), 1);
+  assert.equal(requiredEntityCountForConstraint('perpendicular'), 2);
+  assert.equal(requiredEntityCountForConstraint('parallel'), 2);
+
+  // #538 [P2]: Ellipse appears in Shapes flyout (I), resolves via shortcut, and triggers zero 64-segment solver error
+  assert.ok(SHAPE_FLYOUT_TOOLS.some(item => item.tool === 'ellipse' && item.shortcut === 'I'), '#538: Ellipse (I) must be in SHAPE_FLYOUT_TOOLS');
+  assert.deepEqual(resolveSketchPhysicalKeyAction({ key: 'ㅑ', code: 'KeyI' }), { kind: 'tool', tool: 'ellipse' });
+  const ell = ellipseShape({ center: [0, 0], rx: 30, ry: 18, angle: 0 });
+  const ellReport = computeSketchDofReport({ plane: xyPlane(), tool: 'select', done: [], shape: ell, picked: [], editDim: null });
+  assert.ok(ellReport && ellReport.status === 'fully-constrained' && ellReport.conflictIds.length === 0, '#538: single Ellipse must not trigger 64-segment solver conflict');
+
+  // #538 [P2]: Non-macOS (Linux/Win) shortcut glyph adaptation replaces ⌥/⌘/⇧ cleanly without tofu
+  const linuxHint = adaptShortcutGlyphsForPlatform('드래그 이동 · ⌥+드래그 복제 · ⌘D 반복 · ⌘V 붙여넣기', false);
+  assert.doesNotMatch(linuxHint, /[⌥⌘⇧]/, '#538: Linux hint must contain zero macOS modifier glyphs');
+  assert.match(linuxHint, /Alt\+드래그 복제/, '#538: ⌥ must map to Alt on Linux');
+  assert.match(linuxHint, /Ctrl\+D 반복/, '#538: ⌘D must map to Ctrl+D on Linux');
+
+  // #538 [P2]: Floating constraint bar hides when Shapes/Constraints flyout is open
+  const dockSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/SketchToolDock.tsx'), 'utf8');
+  assert.match(dockSrc, /activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null/, '#538: floating constraint bar must hide while flyout menu is open');
+  assert.equal(studioT('ko', 'sketch.shape.ellipse'), '타원');
+  assert.equal(studioT('ko', 'sketch.equation.title'), '수식 곡선');
 });
