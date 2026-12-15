@@ -29,7 +29,7 @@ import { CadOperationAbortError, checkOutput, diagnoseMesh, inspectStepPresentat
 
 /** The STEP reply over the wire: the file, or the refusal's words (R7.3c: exportStudioStep throws; the wire keeps `{ error }`). */
 function stepReply(doc: StudioDoc, name: string, meshes?: 'auto' | 'tessellated' | 'planar', rootScope?: StudioStepRootScope): ReturnType<typeof exportStudioStep> | { error: string } {
-  try { return exportStudioStep(doc, { name, meshes, rootScope }); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
+  try { return exportStudioStep(doc, { name, meshes, rootScope, verify: true, verifyMode: 'warn' }); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; }
 }
 
 export interface DrawingAutoFixOptions {

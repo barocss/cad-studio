@@ -70,16 +70,16 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     ...(step.hasMeshes ? ['mesh-bodies'] : []),
   ];
   return <section className="card" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title">STEP EXPORT {step.stage === 'ready' && <span className="muted">{step.profile}</span>} <Button variant="outline" size="xs" aria-label="Close STEP export" onClick={clearStepAsk}>Close</Button></div>
-    <div className="kv"><span>File</span><b>{step.name}.step</b></div>
-    <div className="kv"><span>Units</span><b>mm · embedded (ISO 10303-21)</b></div>
-    <label className="kv"><span>Root bodies</span><NativeSelect aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
-      <option value="all">All root bodies</option><option value="visible">Visible root bodies</option>
+    <div className="card-title">{t('stepExport.panelTitle')} {step.stage === 'ready' && <span className="muted">{step.profile}</span>} <Button variant="outline" size="xs" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button></div>
+    <div className="kv"><span>{t('stepExport.file')}</span><b>{step.name}.step</b></div>
+    <div className="kv"><span>{t('stepExport.units')}</span><b>{t('stepExport.unitsValue')}</b></div>
+    <label className="kv"><span>{t('stepExport.rootBodies')}</span><NativeSelect aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
+      <option value="all">{t('stepExport.rootAll')}</option><option value="visible">{t('stepExport.rootVisible')}</option>
     </NativeSelect></label>
-    {step.hasMeshes && <label className="kv"><span className="cad-scope-row">Mesh bodies <InfoTip title="Mesh export" desc="Auto uses planar faces for small closed meshes, tessellation otherwise." auditId="step-mesh-auto-help" /></span><NativeSelect aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
-      <option value="auto">Auto</option><option value="tessellated">Tessellated</option><option value="planar">Planar faces</option>
+    {step.hasMeshes && <label className="kv"><span className="cad-scope-row">{t('stepExport.meshBodies')} <InfoTip title="Mesh export" desc="Auto uses planar faces for small closed meshes, tessellation otherwise." auditId="step-mesh-auto-help" /></span><NativeSelect aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
+      <option value="auto">{t('stepExport.meshAuto')}</option><option value="tessellated">{t('stepExport.meshTessellated')}</option><option value="planar">{t('stepExport.meshPlanar')}</option>
     </NativeSelect></label>}
-    {step.stage === 'preparing' && <p role="status">Preparing STEP…</p>}
+    {step.stage === 'preparing' && <p role="status">{t('stepExport.preparing')}</p>}
     {step.stage === 'error' && <p role="alert">{step.error}</p>}
     {step.stage === 'ready' && <>
       {step.verification && (
@@ -103,18 +103,18 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
       )}
       {summary && <div className="muted small" aria-label="STEP included bodies">{summary}</div>}
       {step.losses.length > 0 && <>
-        <div className="ol-head">Export caveats ({step.losses.length})</div>
+        <div className="ol-head">{t('stepExport.caveats', { count: step.losses.length })}</div>
         <ul aria-label="STEP loss report">{step.losses.map(loss => <li key={loss}>{loss}</li>)}</ul>
       </>}
       <AuditDisclosure
         auditId="step-export-notes"
         kind="compat"
-        summary="Profile & continuity notes"
+        summary={t('stepExport.notesSummary')}
         count={omittedCount || undefined}
         compatIds={compatIds}
       >
         {omittedCount > 0 && <div className="cad-audit-item">
-          <strong>Omitted root datums ({omittedCount}):</strong>
+          <strong>{t('stepExport.omittedDatums', { count: omittedCount })}</strong>
           <ul aria-label="Omitted root reference datums">
             {step.omittedRootDatums!.map(datum => <li key={datum.id}>{datum.name} · {datum.id} · {datum.kind}</li>)}
           </ul>
@@ -124,6 +124,6 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
         <p className="cad-audit-item" aria-label="STEP continuity inspection">{stepContinuityNotice}</p>
       </AuditDisclosure>
     </>}
-    <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={step.stage !== 'ready'} onClick={downloadStep}>Export</Button><Button variant="outline" size="sm" onClick={clearStepAsk}>Cancel</Button></div>
+    <div className="row-actions"><Button variant="default" size="sm" className="primary" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
   </section>;
 }
