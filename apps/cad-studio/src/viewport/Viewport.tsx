@@ -1543,7 +1543,21 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
   useImperativeHandle(ref, () => ({
     camera: camera.current,
     startSketchPrimitiveAt: input.startSketchPrimitiveAt,
-    fit(box) { propsRef.current.onUserCameraInteract?.(); const b = sourceProps.printActive ? boundsForFit() : box ?? boundsForFit(); if (b) fitBounds(b); request(); },
+    fit(box) {
+      propsRef.current.onUserCameraInteract?.();
+      const r = renderer.current;
+      if (r && !box && !sourceProps.printActive) {
+        syncDisplayedBodies(r);
+        const insts = propsRef.current.instances ?? [];
+        if (rendererInstances.current?.renderer !== r || rendererInstances.current.instances !== insts) {
+          r.setInstances?.(insts, propsRef.current.instanceSelection ?? []);
+          rendererInstances.current = { renderer: r, instances: insts };
+        }
+      }
+      const b = sourceProps.printActive ? boundsForFit() : box ?? boundsForFit();
+      if (b) fitBounds(b);
+      request();
+    },
     setView(name) {
       ++turning.current;
       propsRef.current.onUserCameraInteract?.();
