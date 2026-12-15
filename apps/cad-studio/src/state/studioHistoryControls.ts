@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import { describeChange } from '@barocss/cad-model/app/bodies';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 
 interface HistoryAvailability { undo: boolean; redo: boolean }
 interface EditorHistory {
@@ -30,11 +30,68 @@ function stableJsonChanged(a: unknown, b: unknown): boolean {
   }
 }
 
-function describeDrawingAction(before: StudioDoc['drawing'], after: StudioDoc['drawing']): string {
+const FEATURE_PREFIX_KEYS: readonly (readonly [RegExp, StudioI18nKey])[] = Object.freeze([
+  [/^3D\s+Sketch\b/i, 'history.feature.sketch3d'],
+  [/^Offset\s+Face\b/i, 'history.feature.offsetFace'],
+  [/^Replace\s+Face\b/i, 'history.feature.replaceFace'],
+  [/^Delete\s+Face\b/i, 'history.feature.deleteFace'],
+  [/^Pivot\s+Face\b/i, 'history.feature.pivotFace'],
+  [/^Split\s+Face\b/i, 'history.feature.splitFace'],
+  [/^Transform\s+Face\b/i, 'history.feature.transformFace'],
+  [/^Extrude\b/i, 'history.feature.extrude'],
+  [/^Revolve\b/i, 'history.feature.revolve'],
+  [/^Sweep\b/i, 'history.feature.sweep'],
+  [/^Loft\b/i, 'history.feature.loft'],
+  [/^Fillet\b/i, 'history.feature.fillet'],
+  [/^Chamfer\b/i, 'history.feature.chamfer'],
+  [/^Shell\b/i, 'history.feature.shell'],
+  [/^Hole\b/i, 'history.feature.hole'],
+  [/^Pipe\b/i, 'history.feature.pipe'],
+  [/^Mirror\b/i, 'history.feature.mirror'],
+  [/^Pattern\b/i, 'history.feature.pattern'],
+  [/^Draft\b/i, 'history.feature.draft'],
+  [/^Split\b/i, 'history.feature.split'],
+  [/^Rib\b/i, 'history.feature.rib'],
+  [/^Sketch\b/i, 'history.feature.sketch'],
+  [/^Skeleton\b/i, 'history.feature.skeleton'],
+  [/^Thread\b/i, 'history.feature.thread'],
+  [/^Dome\b/i, 'history.feature.dome'],
+  [/^Knurl\b/i, 'history.feature.knurl'],
+  [/^Move\b/i, 'history.feature.move'],
+  [/^Rotate\b/i, 'history.feature.rotate'],
+  [/^Scale\b/i, 'history.feature.scale'],
+  [/^Combine\b/i, 'history.feature.combine'],
+  [/^Union\b/i, 'history.feature.union'],
+  [/^Cut\b/i, 'history.feature.cut'],
+  [/^Intersect\b/i, 'history.feature.intersect'],
+  [/^Box\b/i, 'history.feature.box'],
+  [/^Cylinder\b/i, 'history.feature.cylinder'],
+  [/^Sphere\b/i, 'history.feature.sphere'],
+  [/^Cone\b/i, 'history.feature.cone'],
+  [/^Torus\b/i, 'history.feature.torus'],
+  [/^Depth\b/i, 'history.feature.depth'],
+]);
+
+function localizeFeatureLabel(label: string, locale: StudioLocale): string {
+  // Append unit `mm` for bare numeric Extrude / Shell / Chamfer / Depth dimensions like `Extrude 15`.
+  const withUnit = label.replace(/\b(Extrude|Shell|Chamfer|Depth)\s+(-?\d+(?:\.\d+)?)$/, '$1 $2 mm');
+  for (const [pattern, key] of FEATURE_PREFIX_KEYS) {
+    if (pattern.test(withUnit)) {
+      return withUnit.replace(pattern, studioT(locale, key));
+    }
+  }
+  return withUnit;
+}
+
+function describeDrawingAction(
+  before: StudioDoc['drawing'],
+  after: StudioDoc['drawing'],
+  locale: StudioLocale,
+): string {
   const prev = before as Record<string, unknown> | undefined;
   const next = after as Record<string, unknown> | undefined;
   if (stableJsonChanged(prev?.views, next?.views) || stableJsonChanged(prev?.viewOffsets, next?.viewOffsets)) {
-    return 'drawing view move';
+    return studioT(locale, 'history.action.drawingViewMove');
   }
   if (
     stableJsonChanged(prev?.dimensions, next?.dimensions)
@@ -42,7 +99,7 @@ function describeDrawingAction(before: StudioDoc['drawing'], after: StudioDoc['d
     || stableJsonChanged(prev?.frames, next?.frames)
     || stableJsonChanged(prev?.datumTargets, next?.datumTargets)
   ) {
-    return 'drawing dimension';
+    return studioT(locale, 'history.action.drawingDimension');
   }
   if (
     stableJsonChanged(prev?.sheets, next?.sheets)
@@ -50,21 +107,36 @@ function describeDrawingAction(before: StudioDoc['drawing'], after: StudioDoc['d
     || stableJsonChanged(prev?.scale, next?.scale)
     || stableJsonChanged(prev?.titleBlock, next?.titleBlock)
   ) {
-    return 'drawing sheet';
+    return studioT(locale, 'history.action.drawingSheet');
   }
-  return 'drawing edit';
+  return studioT(locale, 'history.action.drawingEdit');
 }
 
 /**
- * Produces a concise, human-readable label describing the action between `before` and `after`
- * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm`, `parameter wall = 3`,
- * `drawing view move`, `edit mate`, `material assignment`).
+ * Produces a concise, localized, human-readable label describing the action between `before` and `after`
+ * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm` / `돌출 15 mm`,
+ * `parameter wall = 3` / `파라미터 wall = 3`, `drawing view move` / `도면 뷰 이동`).
  */
-export function describeHistoryAction(before: StudioDoc, after: StudioDoc): string {
+export function describeHistoryAction(
+  before: StudioDoc,
+  after: StudioDoc,
+  locale: StudioLocale = loadStudioLocale(),
+): string {
   const base = describeChange(before, after);
   if (base !== 'change') {
-    // Append unit `mm` for bare numeric Extrude / Shell / Chamfer dimensions like `Extrude 15`.
-    return base.replace(/\b(Extrude|Shell|Chamfer|Depth)\s+(-?\d+(?:\.\d+)?)$/, '$1 $2 mm');
+    if (base === 'Remove History') return studioT(locale, 'history.action.removeHistory');
+    if (base === 'body look') return studioT(locale, 'history.action.bodyLook');
+    if (base.startsWith('delete ')) {
+      return studioT(locale, 'history.action.deleteFeature', {
+        feature: localizeFeatureLabel(base.slice('delete '.length), locale),
+      });
+    }
+    if (base.startsWith('edit ')) {
+      return studioT(locale, 'history.action.editFeature', {
+        feature: localizeFeatureLabel(base.slice('edit '.length), locale),
+      });
+    }
+    return localizeFeatureLabel(base, locale);
   }
   const prevParams = before.parameters ?? {};
   const nextParams = after.parameters ?? {};
@@ -76,42 +148,48 @@ export function describeHistoryAction(before: StudioDoc, after: StudioDoc): stri
   if (changedParams.length === 1) {
     const k = changedParams[0];
     const v = nextParams[k];
-    return typeof v === 'number' ? `parameter ${k} = ${v}` : `parameter ${k}`;
+    return typeof v === 'number'
+      ? studioT(locale, 'history.action.paramValue', { name: k, value: v })
+      : studioT(locale, 'history.action.param', { name: k });
   }
   if (changedParams.length > 1) {
-    return `${changedParams.length} parameters`;
+    return studioT(locale, 'history.action.paramsCount', { count: changedParams.length });
   }
   if (before.drawing !== after.drawing && stableJsonChanged(before.drawing, after.drawing)) {
-    return describeDrawingAction(before.drawing, after.drawing);
+    return describeDrawingAction(before.drawing, after.drawing, locale);
   }
   if ((before.mates?.length ?? 0) !== (after.mates?.length ?? 0)) {
-    return (after.mates?.length ?? 0) > (before.mates?.length ?? 0) ? 'add mate' : 'remove mate';
+    return (after.mates?.length ?? 0) > (before.mates?.length ?? 0)
+      ? studioT(locale, 'history.action.addMate')
+      : studioT(locale, 'history.action.removeMate');
   }
   if (before.mates !== after.mates && stableJsonChanged(before.mates, after.mates)) {
-    return 'edit mate';
+    return studioT(locale, 'history.action.editMate');
   }
   if ((before.instances?.length ?? 0) !== (after.instances?.length ?? 0)) {
     return (after.instances?.length ?? 0) > (before.instances?.length ?? 0)
-      ? 'place assembly part'
-      : 'remove assembly part';
+      ? studioT(locale, 'history.action.placeAssemblyPart')
+      : studioT(locale, 'history.action.removeAssemblyPart');
   }
   if (before.instances !== after.instances && stableJsonChanged(before.instances, after.instances)) {
-    return 'edit assembly part';
+    return studioT(locale, 'history.action.editAssemblyPart');
   }
   if (before.bodies !== after.bodies && stableJsonChanged(before.bodies, after.bodies)) {
-    return 'material assignment';
+    return studioT(locale, 'history.action.materialAssignment');
   }
   if (before.render !== after.render) {
     if (stableJsonChanged(before.render?.appearances, after.render?.appearances)) {
-      return 'material assignment';
+      return studioT(locale, 'history.action.materialAssignment');
     }
-    return 'render settings';
+    return studioT(locale, 'history.action.renderSettings');
   }
   if (before.process !== after.process) {
-    return after.process ? `process ${after.process}` : 'manufacturing process';
+    return after.process
+      ? studioT(locale, 'history.action.processNamed', { process: after.process })
+      : studioT(locale, 'history.action.manufacturingProcess');
   }
-  if (before.direct !== after.direct) return 'direct edit';
-  return 'change';
+  if (before.direct !== after.direct) return studioT(locale, 'history.action.directEdit');
+  return studioT(locale, 'history.action.change');
 }
 
 export function createStudioHistoryControls({ document, sketch, cage, skeleton }: HistoryControlsOptions) {
@@ -131,7 +209,7 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton }
       text: draftLabel
         ? studioT(locale, 'history.undoAction', { action: draftLabel })
         : undo
-          ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current) })
+          ? studioT(locale, 'history.undoAction', { action: describeHistoryAction(undo.doc, document.current, locale) })
           : studioT(locale, 'history.nothingToUndo'),
     },
     redo: {
@@ -139,7 +217,7 @@ export function createStudioHistoryControls({ document, sketch, cage, skeleton }
       text: draftLabel
         ? studioT(locale, 'history.redoAction', { action: draftLabel })
         : redo
-          ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc) })
+          ? studioT(locale, 'history.redoAction', { action: describeHistoryAction(document.current, redo.doc, locale) })
           : studioT(locale, 'history.nothingToRedo'),
     },
     replay(forward: boolean, event?: MouseEvent<HTMLButtonElement>) {

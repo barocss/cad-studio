@@ -18,7 +18,8 @@ import { emptyDoc, starterDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { Ctx } from '@barocss/cad-model/app';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
-import { createStudioHistoryControls } from '../src/state/studioHistoryControls';
+import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
+import { CMD_HINT_I18N_KEY, CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
 import { ModelTools } from '../src/ui/ModelTools';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 
@@ -375,10 +376,25 @@ test('i18n guard [7]: dynamic KO tooltips (Undo/Redo, Solid Ribbon, split carets
     assert.ok(tipMatches.length >= 25, `expected >= 25 ribbon data-tips, got ${tipMatches.length}`);
     const nonKoTips = tipMatches.filter(tip => !/[가-힣]/.test(tip));
     assert.deepEqual(nonKoTips, [], `Non-Korean data-tip found in KO Design/Solid ribbon: ${nonKoTips.join(', ')}`);
+    const descMatches = [...ribbonHtml.matchAll(/data-tip-desc="([^"]+)"/g)].map(m => m[1]);
+    assert.ok(descMatches.length >= 25, `expected >= 25 ribbon data-tip-desc, got ${descMatches.length}`);
+    const nonKoDescs = descMatches.filter(desc => !/[가-힣]/.test(desc));
+    assert.deepEqual(nonKoDescs, [], `Non-Korean data-tip-desc found in KO Design/Solid ribbon: ${nonKoDescs.join(' | ')}`);
     assert.doesNotMatch(ribbonHtml, /data-tip="[^"]*options"/);
     assert.match(ribbonHtml, /data-tip="스케치 옵션"/);
     assert.match(ribbonHtml, /data-tip="돌출 옵션"/);
     assert.match(ribbonHtml, /data-tip="면 오프셋"/);
+
+    // #356 permanent parity guard: every command in CMD_LABEL_I18N_KEY MUST have a KO hint in CMD_HINT_I18N_KEY
+    const labelIds = Object.keys(CMD_LABEL_I18N_KEY).sort();
+    const hintIds = Object.keys(CMD_HINT_I18N_KEY).sort();
+    assert.deepEqual(hintIds, labelIds, 'CMD_HINT_I18N_KEY must cover 100% of CMD_LABEL_I18N_KEY');
+    const koEntries = koLocale as Record<string, string>;
+    for (const id of labelIds) {
+      const hintKey = CMD_HINT_I18N_KEY[id];
+      const koHint = koEntries[hintKey] ?? '';
+      assert.ok(/[가-힣]/.test(koHint), `Command "${id}" -> "${hintKey}" must resolve to Korean hint, got "${koHint}"`);
+    }
 
     // SelectionInspector planar face type renders '평면'
     const planarFaceIdx = ev.bodies[0].mesh.faces.findIndex(f => f.kind === 'plane');
@@ -407,4 +423,78 @@ test('i18n guard [7]: dynamic KO tooltips (Undo/Redo, Solid Ribbon, split carets
     assert.match(faceHtml, /<b>평면<\/b>/);
     assert.doesNotMatch(faceHtml, /<b>Planar<\/b>/);
   });
+});
+
+test('i18n guard [8]: KO Undo/Redo history actions & tooltips localize every action kind without EN mixing (#355)', () => {
+  const base = starterDoc();
+  const extrudeAdded = {
+    ...base,
+    nodes: [...base.nodes, { kind: 'extrude', profile: 0, height: 15 }],
+  } as unknown as typeof base;
+  const extrudeEdited = {
+    ...extrudeAdded,
+    nodes: extrudeAdded.nodes.map((n, i) => (i === extrudeAdded.nodes.length - 1 ? { ...n, height: 22 } : n)),
+  } as unknown as typeof base;
+  const frozenBase = {
+    ...base,
+    nodes: [...base.nodes, { kind: 'base-feature', id: 'bf1', body: {} }],
+  } as unknown as typeof base;
+  const bodyLookDoc = { ...base, bodies: { b0: { color: '#ff0000' } } } as unknown as typeof base;
+  const paramOne = { ...base, parameters: { ...base.parameters, wall: 3 } };
+  const paramTwo = { ...base, parameters: { ...base.parameters, wall: 3, height: 20 } };
+  const drawView = { ...base, drawing: { views: [{ id: 'v1', x: 10, y: 20 }] } } as unknown as typeof base;
+  const drawDim = { ...drawView, drawing: { ...drawView.drawing, dimensions: [{ id: 'd1' }] } } as unknown as typeof base;
+  const drawSheet = { ...drawDim, drawing: { ...drawDim.drawing, scale: '1:2' } } as unknown as typeof base;
+  const drawOther = { ...drawSheet, drawing: { ...drawSheet.drawing, note: 'hi' } } as unknown as typeof base;
+  const mateAdd = { ...base, mates: [{ id: 'm1', kind: 'fixed' }] } as unknown as typeof base;
+  const mateEdit = { ...base, mates: [{ id: 'm1', kind: 'revolute' }] } as unknown as typeof base;
+  const instAdd = { ...base, instances: [{ id: 'i1', x: 0 }] } as unknown as typeof base;
+  const instEdit = { ...base, instances: [{ id: 'i1', x: 10 }] } as unknown as typeof base;
+  const renderApp = { ...base, render: { appearances: { b0: 'gold' } } } as unknown as typeof base;
+  const renderEnv = { ...base, render: { env: 'studio' } } as unknown as typeof base;
+  const procNamed = { ...base, process: 'cnc' } as unknown as typeof base;
+  const procCleared = { ...procNamed, process: undefined } as unknown as typeof base;
+  const directEdit = { ...base, direct: { id: 'd1' } } as unknown as typeof base;
+
+  withMockLocale('ko', () => {
+    assert.equal(describeHistoryAction(base, extrudeAdded), '돌출 15 mm');
+    assert.equal(describeHistoryAction(extrudeAdded, extrudeEdited), '돌출 22 mm 편집');
+    assert.equal(describeHistoryAction(extrudeAdded, base), '돌출 15 mm 삭제');
+    assert.equal(describeHistoryAction(base, frozenBase), '이력 제거');
+    assert.equal(describeHistoryAction(base, bodyLookDoc), '바디 외관');
+    assert.equal(describeHistoryAction(base, paramOne), '파라미터 wall = 3');
+    assert.equal(describeHistoryAction(base, paramTwo), '파라미터 2개');
+    assert.equal(describeHistoryAction(base, drawView), '도면 뷰 이동');
+    assert.equal(describeHistoryAction(drawView, drawDim), '도면 치수');
+    assert.equal(describeHistoryAction(drawDim, drawSheet), '도면 시트');
+    assert.equal(describeHistoryAction(drawSheet, drawOther), '도면 편집');
+    assert.equal(describeHistoryAction(base, mateAdd), '메이트 추가');
+    assert.equal(describeHistoryAction(mateAdd, mateEdit), '메이트 편집');
+    assert.equal(describeHistoryAction(mateEdit, base), '메이트 제거');
+    assert.equal(describeHistoryAction(base, instAdd), '어셈블리 부품 배치');
+    assert.equal(describeHistoryAction(instAdd, instEdit), '어셈블리 부품 편집');
+    assert.equal(describeHistoryAction(instEdit, base), '어셈블리 부품 제거');
+    assert.equal(describeHistoryAction(base, renderApp), '재질 지정');
+    assert.equal(describeHistoryAction(base, renderEnv), '렌더 설정');
+    assert.equal(describeHistoryAction(base, procNamed), '제조 공정 (cnc)');
+    assert.equal(describeHistoryAction(procNamed, procCleared), '제조 공정');
+    assert.equal(describeHistoryAction(base, directEdit), '직접 편집');
+    assert.equal(describeHistoryAction(base, base), '변경');
+
+    const controls = createStudioHistoryControls({
+      document: { current: renderApp, undo: [{ doc: base }], redo: [{ doc: paramTwo }], replay: () => {} },
+      sketch: { editing: false, availability: null, replay: () => {} },
+      cage: null,
+      skeleton: null,
+    });
+    assert.equal(controls.undo.text, '실행 취소: 재질 지정');
+    assert.equal(controls.redo.text, '다시 실행: 파라미터 2개');
+  });
+
+  // EN defaults stay byte-identical
+  assert.equal(describeHistoryAction(base, extrudeAdded, 'en'), 'Extrude 15 mm');
+  assert.equal(describeHistoryAction(base, paramOne, 'en'), 'parameter wall = 3');
+  assert.equal(describeHistoryAction(base, paramTwo, 'en'), '2 parameters');
+  assert.equal(describeHistoryAction(base, renderApp, 'en'), 'material assignment');
+  assert.equal(describeHistoryAction(base, directEdit, 'en'), 'direct edit');
 });

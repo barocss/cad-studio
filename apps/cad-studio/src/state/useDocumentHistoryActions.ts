@@ -79,11 +79,11 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     cancelReview();
     const entry = undo.at(-1);
     if (!entry) return;
-    const action = describeHistoryAction(entry.doc, doc);
+    const locale = loadStudioLocale();
+    const action = describeHistoryAction(entry.doc, doc, locale);
     invalidateWork();
     undoEntry(entry, doc, marker);
     if (!entry.documentBoundary) {
-      const locale = loadStudioLocale();
       onReplayNotice?.({ title: studioT(locale, 'history.undoneTitle', { action }), hint: studioT(locale, 'history.pressRedoHint'), detail: '' });
     }
   }, [undo, doc, marker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
@@ -92,14 +92,14 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     cancelReview();
     const entry = redo.at(-1);
     if (!entry) return;
-    const action = describeHistoryAction(doc, entry.doc);
+    const locale = loadStudioLocale();
+    const action = describeHistoryAction(doc, entry.doc, locale);
     invalidateWork();
     const nextUndoEntry = reverseHistoryEntry(entry, doc, marker);
     setUndo(stack => [...stack, nextUndoEntry]);
     setRedo(stack => stack.slice(0, -1));
     restoreHistoryEntry(entry);
     if (!entry.documentBoundary) {
-      const locale = loadStudioLocale();
       onReplayNotice?.({ title: studioT(locale, 'history.redoneTitle', { action }), hint: studioT(locale, 'history.pressUndoHint'), detail: '' });
     }
   }, [redo, doc, marker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
