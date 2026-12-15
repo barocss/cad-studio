@@ -11,6 +11,7 @@ import {
 import { START_CHAT_COMMAND } from '../chat/client';
 import { AiModelRouterSection } from './AiModelRouterSection';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import './quickstart.css';
@@ -52,6 +53,7 @@ export function AiRuntimePopover({
   onUpdateSettings,
   onRefreshLocal,
 }: AiRuntimePopoverProps) {
+  const t = useStudioT();
   const [internalOpen, setInternalOpen] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -119,7 +121,7 @@ export function AiRuntimePopover({
         onClick={() => setOpen(!isOpen)}
       >
         <span className={`ai-runtime-dot tone-${resolved.badgeTone}`} aria-hidden="true" />
-        <span className="ai-runtime-label">{!compact && resolved.mode === 'local-mcp' && resolved.enabled ? 'Local MCP Connected' : resolved.shortLabel}</span>
+        <span className="ai-runtime-label">{!compact && resolved.mode === 'local-mcp' && resolved.enabled ? 'Local MCP Connected' : resolved.mode === 'offline' ? t('aiRuntime.offline') : resolved.shortLabel}</span>
         <Icon name={isOpen ? 'expand_less' : 'expand_more'} small />
       </button>
 
@@ -151,7 +153,7 @@ export function AiRuntimePopover({
                 title={opt.hint}
                 onClick={() => setPreference(opt.id)}
               >
-                {opt.label}
+                {opt.id === 'offline' ? t('aiRuntime.offline') : opt.label}
               </button>
             ))}
           </div>

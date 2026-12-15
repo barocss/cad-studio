@@ -109,7 +109,7 @@ const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ d
 const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
-const SketchPlanePickerOverlay = lazy(() => import('../../ui/SketchPlanePickerOverlay').then(m => ({ default: m.SketchPlanePickerOverlay })));
+import { SketchPlanePickerOverlay } from '../../ui/SketchPlanePickerOverlay';
 const ShortcutHelp = lazy(() => import('../../ui/ShortcutHelp').then(m => ({ default: m.ShortcutHelp })));
 
 const PeekHiddenBanner = memo(function PeekHiddenBanner({
@@ -964,6 +964,7 @@ export function StudioStageOverlays({
       {shouldShow3dStageChrome(drawing) && (
       <ViewportStatusBar
         compactNav
+        viewBackend={viewBackend}
         ortho={ortho}
         busy={busy}
         slow={slow}
@@ -1463,20 +1464,18 @@ export function StudioStageOverlays({
         </Suspense>
       )}
       {c.pendingSketchPlanePick && !sketch && !active && !drawing && (
-        <Suspense fallback={null}>
-          <SketchPlanePickerOverlay
-            open={c.pendingSketchPlanePick}
-            onPickPlane={c.confirmSketchPlanePick}
-            constructionPlanes={constructionPlaneIndices(doc.nodes)
-              .filter(idx => !doc.nodes[idx]?.suppressed)
-              .map(idx => ({
-                nodeIndex: idx,
-                label: featureLabel(doc.nodes[idx], idx, doc.nodes),
-              }))}
-            onPickConstructionPlane={c.confirmSketchConstructionPlanePick}
-            onCancel={c.cancelSketchPlanePick}
-          />
-        </Suspense>
+        <SketchPlanePickerOverlay
+          open={c.pendingSketchPlanePick}
+          onPickPlane={c.confirmSketchPlanePick}
+          constructionPlanes={constructionPlaneIndices(doc.nodes)
+            .filter(idx => !doc.nodes[idx]?.suppressed)
+            .map(idx => ({
+              nodeIndex: idx,
+              label: featureLabel(doc.nodes[idx], idx, doc.nodes),
+            }))}
+          onPickConstructionPlane={c.confirmSketchConstructionPlanePick}
+          onCancel={c.cancelSketchPlanePick}
+        />
       )}
       {c.tnpReview.open && c.tnpReview.items.length > 0 && (
         <Suspense fallback={null}>

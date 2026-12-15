@@ -197,7 +197,6 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
                 aria-pressed={active}
                 data-sketch-plane-option={item.id}
                 className={`h-8 gap-1.5 rounded-lg border px-2.5 text-[12.5px] ${active ? ACTIVE_PLANE_BTN : IDLE_PLANE_BTN}`}
-                onMouseEnter={() => setHighlighted({ kind: 'datum', plane: item.id })}
                 onClick={() => onPickPlane(item.id)}
               >
                 <DatumPlaneIcon plane={item.id} />
@@ -221,7 +220,6 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
                     aria-pressed={active}
                     data-sketch-construction-plane={item.nodeIndex}
                     className={`h-8 max-w-[220px] gap-1.5 rounded-lg border px-2.5 text-[12.5px] ${active ? ACTIVE_PLANE_BTN : IDLE_PLANE_BTN}`}
-                    onMouseEnter={() => setHighlighted({ kind: 'construction', nodeIndex: item.nodeIndex })}
                     onClick={() => onPickConstructionPlane(item.nodeIndex)}
                   >
                     <ConstructionPlaneIcon />

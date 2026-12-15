@@ -271,7 +271,8 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
 
   const undoKey = modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ');
   const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY');
-  if ((undoKey || redoYKey) && typing) return;
+  const sketchNumberBoxUndo = Boolean(draft && numberBox && (undoKey || redoYKey));
+  if ((undoKey || redoYKey) && typing && !sketchNumberBoxUndo) return;
   if (!typing && event.altKey && !modifier && !event.shiftKey && (event.code === 'KeyM' || lower === 'm') && measurement.canFocus) {
     event.preventDefault(); measurement.focus(); return;
   }
@@ -295,8 +296,22 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
   if (bindings.cageKey?.(event)) return;
   if (bindings.skeletonKey?.(event)) return;
   if (!typing && !modifier && !event.altKey && !event.shiftKey && !active && !draft && bindings.quickDrawKey?.(event)) return;
-  if (undoKey) { event.preventDefault(); bindings.replayHistory(event.shiftKey); return; }
-  if (redoYKey) { event.preventDefault(); bindings.replayHistory(true); return; }
+  if (undoKey) {
+    event.preventDefault();
+    if (sketchNumberBoxUndo && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+      target.blur();
+    }
+    bindings.replayHistory(event.shiftKey);
+    return;
+  }
+  if (redoYKey) {
+    event.preventDefault();
+    if (sketchNumberBoxUndo && typeof HTMLElement !== 'undefined' && target instanceof HTMLElement) {
+      target.blur();
+    }
+    bindings.replayHistory(true);
+    return;
+  }
   if (modifier && lower === 'c' && !active && !draft && !typing) {
     const picked = selectedBodies(selection);
     const body = picked.length === 1 ? bodies[picked[0]] : undefined;

@@ -681,6 +681,19 @@ export function useStudioSessionController() {
     || (noticeSource.evaluated !== undefined && noticeSource.evaluated !== evaluated)
     || (!!placedNotice && (placedNotice.view !== shownDoc || placedNotice.workerSession !== workerSession))));
   useEffect(() => { if (noticeExpired) setToast(current => (current === notice ? null : current)); }, [noticeExpired, notice, setToast]);
+  useEffect(() => {
+    const delay = notice?.autoDismissMs;
+    if (!notice || !delay || delay <= 0) return;
+    const timer = window.setTimeout(() => {
+      setToast(current => (current === notice ? null : current));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [notice, setToast]);
+  useEffect(() => {
+    if (editNode !== null) {
+      setToast(current => (current?.autoDismissMs ? null : current));
+    }
+  }, [editNode, setToast]);
 
   const commandDoc = useMemo(() => directCommandDocument(evaluated, shownDoc), [evaluated, shownDoc.direct]);
   const { gpuSection, sectionExactShown, sectionBodies } = useSectionEvaluation({ section, sectionDragFrom, sectionDebug, sectionExact,
@@ -1188,7 +1201,7 @@ export function useStudioSessionController() {
   const { discardFeatureDraft, apply, uploadFont } = useStudioCommandApply({
     command: { activeStore, activeCommand: active?.cmd, commandApply, bearingRootCurrent, commandDoc },
     model: { doc, evaluated, docNow, evaluatedRef, markerNow, acceptanceScope, fresh, busy, massReady, canChangeDocument, commitApply, onDirectInverseApplied, stageFeatureCandidate },
-    view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus },
+    view: { commandPreview, bodies, previewBodies, claimBodies, setBodies, setPreviewBodies, setPreviewInstances, setSelection, setDirectSel, setSketch, setToast, holeCloseFocus, onFirstBodyCreated: () => viewport.current?.fit() },
     draft: { fontUpload, hudValues, setRestart },
   });
 
@@ -1286,6 +1299,7 @@ export function useStudioSessionController() {
         sharpEdgeAngle,
         closeWorkspaceDrafts: c => {
           setPendingSketchPlanePick(false);
+          setToast(current => (current?.autoDismissMs ? null : current));
           discardRouteRef.current(); setRoutePanelOpen(false);
           if (c.action !== 'assembly-cut') setCutDraft(null);
           setPalette(false); setRendering(false); setPlaying(false); setDrawing(false);
@@ -1293,6 +1307,10 @@ export function useStudioSessionController() {
         clearInputNotice: () => setToast(current => (current?.inputPick ? null : current)),
         onStartSketch: () => {
           setToast(null);
+          setEditNode(null);
+          setWorkspace('Design');
+          setRendering(false);
+          setDrawing(false);
           const sketchCmd = commands.find(command => command.id === 'sketch');
           if (sketchCmd) startRef.current(sketchCmd);
         },

@@ -11,6 +11,8 @@ export type StudioNotice = FriendlyError & {
   sketchGeneration?: number;
   /** A document-scoped open/import notice cleared when another document replaces it. */
   documentOpen?: true;
+  /** Optional auto-dismiss delay (ms) for transient status/history replay notices (#440). */
+  autoDismissMs?: number;
   documentSource?: { doc: StudioDoc; name?: string; evaluated?: StudioDoc; placed?: { view: StudioDoc; workerSession: number } };
 };
 

@@ -1763,7 +1763,11 @@ function StudioShell() {
                   pull: !!doc.mould?.pull,
                   dfmSummary,
                   instancingSummary: summarizeStudioInstancesBatching(doc),
-                  mapsReason: viewBackend === 'webgl2' ? 'The analysis maps are drawn with WebGPU; this browser draws with WebGL2.' : undefined,
+                  mapsReason: viewBackend === 'webgl2'
+                    ? t('view.analysisMapWebglDesc')
+                    : viewBackend === 'cpu'
+                      ? t('view.analysisMapCpuDesc')
+                      : undefined,
                 }}
                 annotations={{ enabled: pmiEnabled, onEnabledChange: setPmiEnabled, reason: pmiReason, error: pmiSheet.error, busy: pmiSheet.busy, items: pmiItems, sheetOnly: pmiSheet.annotations?.left.length, selected: pmiSelected }}
               />
