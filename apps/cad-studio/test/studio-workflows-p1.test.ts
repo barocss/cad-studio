@@ -24,7 +24,9 @@ import { freeSketchProfile } from '../src/app/freeSketchProfile';
 import { DEFAULT_KEYMAP_PREFERENCES, resolveKeyEventToCommand } from '../src/app/commands/keymap';
 import { buildOpenPathSweepDocument, buildPathPreservingSweepDocument, updateOpenPathSweepSection } from '../src/sketch/openPathSweepBridge';
 import {
+  appendSymmetryMirrorShape,
   classifyOffsetDirectionForPoint,
+  getSketchShapes,
   mirrorCopyShapesAcrossLine,
   offsetSelectedShapes,
   pickSketchShapeOrSegmentAtPoint,
@@ -1425,5 +1427,77 @@ test('Wave 10 + v0.5.29: To SubD watertight (#4185), Combine disjoint union/inte
     assert.equal(linkRow?.quantity, 2, '#521: identical placed links a & b must roll up to Qty 2 matching BILL OF MATERIALS');
     const baseRow = sdkReport.bom.rows.find(r => r.name === '2R planar arm');
     assert.equal(baseRow?.quantity, 1, '#521: base part must use document name instead of raw Body 1 / b3');
+  }
+});
+
+test('Solo Wave 11 (#527, #528, #4192): Bead preview refusal & i18n, FEA KPI header wrap + Cage/Simulate/Tree KO i18n, NEMA-17 4-hole circular pattern', () => {
+  // #527: Uncommitted sheet-bead preview must never leak "no matching history step", and BEAD_TOO_NARROW localizes cleanly
+  const baseDoc = starterDoc();
+  const beadPreview = [...baseDoc.nodes, { kind: 'sheet-bead', parent: { node: 1, side: 'solid' }, face: 'n1.top', width: 8, depth: 2.5 } as unknown as ModelNode];
+  assert.equal(failedFeatureText(`n${baseDoc.nodes.length}`, beadPreview, baseDoc.nodes), undefined, '#527: uncommitted sheet-bead preview must not report missing history step');
+  assert.equal(studioT('ko', 'diagnostic.beadTooNarrow.badge'), '폭 제한');
+  assert.match(studioT('ko', 'diagnostic.beadTooNarrow.title'), /비드 폭/);
+  const noticeSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FeatureFailureNotice.tsx'), 'utf8');
+  assert.match(noticeSrc, /BEAD_TOO_NARROW:\s*\{\s*titleKey:\s*'diagnostic\.beadTooNarrow\.title'/, '#527: FeatureFailureNotice must localize BEAD_TOO_NARROW');
+
+  // #528: KpiGrid header uses break-keep without truncate so "안전계수" never clips to "안전...", and Cage/Simulate/Tree use KO i18n
+  const kpiSrc = readFileSync(resolve(import.meta.dirname, '../../../packages/barocss-studio-ui/src/kpi.tsx'), 'utf8');
+  assert.match(kpiSrc, /break-keep text-muted-foreground/, '#528: KpiGrid label must use break-keep without truncate');
+  assert.equal(studioT('ko', 'simulate.headerFea'), '해석 · 구조 FEA');
+  assert.equal(studioT('ko', 'simulate.addFixed'), '+ 고정 지지');
+  assert.equal(studioT('ko', 'cage.mode.vertex'), '정점');
+  assert.equal(studioT('ko', 'cage.op.subdivide'), '세분화');
+  assert.equal(studioT('ko', 'cage.done'), '완료');
+  assert.equal(studioT('ko', 'tree.parametersHead'), '매개변수');
+  assert.equal(studioT('ko', 'tree.designTableHead'), '설계 테이블');
+  assert.equal(studioT('ko', 'tree.draftsHead'), '초안');
+  assert.equal(studioT('ko', 'tree.referenceBodiesHead'), '참조 바디');
+
+  // #4192 / studio#529: NEMA-17 starter bracket uses circular 4-hole bolt pattern so Auto-Dim avoids duplicate 8.5/39.5 dimensions
+  const qsSrc = readFileSync(resolve(import.meta.dirname, '../src/app/quickstartTemplates.ts'), 'utf8');
+  assert.match(qsSrc, /pattern:\s*\{\s*count:\s*4,\s*about:\s*\[24,\s*24\]\s*\}/, '#4192: NEMA-17 bracket must use circular 4-hole bolt pattern');
+
+  // #530 [P1]: 2D Sketch live symmetry mode ('y' & 'x') mirrors Circle, Rectangle, Slot, Arc across axis & skips self-symmetric shapes
+  const symSketchBase = {
+    plane: xyPlane(),
+    tool: 'circle' as const,
+    done: [{ kind: 'rectangle' as const, a: [0, 0] as [number, number], b: [64, 32] as [number, number] }],
+    shape: { kind: 'circle' as const, c: [15, 10] as [number, number], r: 6 },
+    picked: [],
+    editDim: null,
+  };
+  const mirY = appendSymmetryMirrorShape(symSketchBase, 1, 'y');
+  assert.ok(mirY, '#530: Circle at (15, 10) under Sym Y must produce mirrored twin');
+  const mirYShapes = getSketchShapes(mirY.sketch);
+  assert.equal(mirYShapes.length, 3, '#530: sketch must contain rectangle + original circle + mirrored circle');
+  const twinY = mirYShapes[mirY.addedIndex];
+  assert.equal(twinY.kind, 'circle');
+  if (twinY.kind === 'circle') {
+    assert.deepEqual(twinY.c, [-15, 10]);
+    assert.equal(twinY.r, 6);
+  }
+  const mirX = appendSymmetryMirrorShape(symSketchBase, 1, 'x');
+  assert.ok(mirX, '#530: Circle at (15, 10) under Sym X must produce mirrored twin at (15, -10)');
+  const twinX = getSketchShapes(mirX.sketch)[mirX.addedIndex];
+  assert.equal(twinX.kind, 'circle');
+  if (twinX.kind === 'circle') assert.deepEqual(twinX.c, [15, -10]);
+  // Self-symmetric circle centered on Y axis (x=0) must NOT create a duplicate overlapping circle
+  const selfSymSketch = { ...symSketchBase, shape: { kind: 'circle' as const, c: [0, 10] as [number, number], r: 6 } };
+  assert.equal(appendSymmetryMirrorShape(selfSymSketch, 1, 'y'), null, '#530: circle centered on Y axis must not duplicate');
+
+  // #531 [P1]: Combine > Subtract refuses disjoint bodies in both steps() and build() without deleting the tool body
+  let subDoc = emptyDoc();
+  subDoc = withNode(subDoc, { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [64, 32] });
+  subDoc = withNode(subDoc, { kind: 'extrude', sketch: 0, height: 8 });
+  subDoc = withNode(subDoc, { kind: 'sketch', profile: 'circle', center: [32, 16], radius: 6, plane: { origin: [0, 0, 30], normal: [0, 0, 1], xAxis: [1, 0, 0] } });
+  subDoc = withNode(subDoc, { kind: 'extrude', sketch: 2, height: 8, op: 'new' });
+  const subEv = evaluateDoc(subDoc, 1);
+  assert.equal(subEv.ok, true);
+  if (subEv.ok) {
+    const diffWrapped = resolveStudioCommand(commands.find(c => c.id === 'difference')!);
+    const subCtx = { doc: subDoc, bodies: subEv.bodies, curves: [], selection: { bodies: [0, 1], faces: [], edges: [] } };
+    const subSteps = diffWrapped.steps!(subCtx as never, { op: 'difference', target: '0', tool: '1', offset: 0 });
+    assert.equal(subSteps[1]?.done, false, '#531: disjoint Subtract step must be blocked (done: false)');
+    assert.throws(() => diffWrapped.build!(subCtx as never, { op: 'difference', target: '0', tool: '1', offset: 0 }), /overlap|겹치지/i);
   }
 });

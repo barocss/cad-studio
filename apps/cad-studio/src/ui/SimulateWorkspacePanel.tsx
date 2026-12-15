@@ -264,7 +264,7 @@ export function SimulateWorkspacePanel({
   return (
     <aside className="card props" aria-label="Simulate" data-simulate-workspace-panel="true">
       <div className="card-title" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-        <span>{mode === 'twin' ? 'SIMULATE · DIGITAL TWIN' : 'SIMULATE · STRUCTURAL FEA'}</span>
+        <span>{mode === 'twin' ? t('simulate.headerTwin') : t('simulate.headerFea')}</span>
         <StatusPill
           tone={badgeGood ? 'ok' : badgeWarn ? 'danger' : 'neutral'}
           dot={badgeGood || badgeWarn}
@@ -281,7 +281,7 @@ export function SimulateWorkspacePanel({
           cadTabId="simulate-fea"
           onClick={() => onMode('fea')}
         >
-          Structural FEA
+          {t('simulate.tabFea')}
         </DockTab>
         <DockTab
           active={mode === 'twin'}
@@ -289,7 +289,7 @@ export function SimulateWorkspacePanel({
           cadTabId="simulate-twin"
           onClick={() => onMode('twin')}
         >
-          Digital Twin
+          {t('simulate.tabTwin')}
         </DockTab>
       </DockTabs>
 
@@ -541,7 +541,7 @@ export function SimulateWorkspacePanel({
             disabled={!bodies.some(b => b.mesh.indices.length > 0)}
             onClick={runAutoCantilever}
           >
-            Auto-Setup &amp; Solve
+            {t('simulate.autoSetupSolve')}
           </Button>
         </div>
 
@@ -553,10 +553,10 @@ export function SimulateWorkspacePanel({
         >
           {picked ? (
             <>
-              Picked Face: <span className="mono">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
+              {t('simulate.pickedFace')} <span className="mono">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
             </>
           ) : (
-            'Click any B-Rep face in the 3D viewport to assign a Fixed Support or Force Load.'
+            t('simulate.pickFaceHint')
           )}
         </StatusBanner>
 
@@ -569,7 +569,7 @@ export function SimulateWorkspacePanel({
             disabled={!picked}
             onClick={addFixedFace}
           >
-            + Fixed Support
+            {t('simulate.addFixed')}
           </Button>
           <Button
             type="button"
@@ -579,13 +579,13 @@ export function SimulateWorkspacePanel({
             disabled={!picked || !validDraftForce}
             onClick={addForceLoad}
           >
-            + Force Load
+            {t('simulate.addLoad')}
           </Button>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 6, marginTop: 6 }}>
           <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span>Force (N)</span>
+            <span>{t('simulate.forceLabel')}</span>
             <Input
               type="number"
               aria-label="Force magnitude Newtons"
@@ -598,7 +598,7 @@ export function SimulateWorkspacePanel({
             />
           </label>
           <div className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span>Direction</span>
+            <span>{t('simulate.directionLabel')}</span>
             <Select
               value={draftDirection}
               onValueChange={value => setDraftDirection(value as SimulationLoadDirection)}
@@ -697,7 +697,7 @@ export function SimulateWorkspacePanel({
               data-simulate-field={f.id}
               onClick={() => updateStudy({ displayField: f.id }, !!outcome?.ok)}
             >
-              {f.label}
+              {t(`simulate.field.${f.id}`)}
             </Button>
           ))}
         </div>

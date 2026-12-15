@@ -125,10 +125,20 @@ export function wrapCombineCommand(base: Command): Command {
       const toolName = toolBody ? bodyName(ctx.doc, toolBody) : studioT(locale, 'combine.field.tool');
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
       const hasSheet = targetBody?.topology?.kind === 'sheet' || toolBody?.topology?.kind === 'sheet';
+      const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);
+      const offsetPad = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+      const paddedToolBounds = toolBody && offsetPad > 0
+        ? {
+            min: [toolBody.mesh.bounds.min[0] - offsetPad, toolBody.mesh.bounds.min[1] - offsetPad, toolBody.mesh.bounds.min[2] - offsetPad] as const,
+            max: [toolBody.mesh.bounds.max[0] + offsetPad, toolBody.mesh.bounds.max[1] + offsetPad, toolBody.mesh.bounds.max[2] + offsetPad] as const,
+          }
+        : toolBody?.mesh.bounds;
       const disjointUnion = !same && !hasSheet && op === 'union' && targetBody && toolBody
         && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, false);
       const disjointIntersect = !same && !hasSheet && op === 'intersect' && targetBody && toolBody
         && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, true);
+      const disjointDifference = !same && !hasSheet && op === 'difference' && targetBody && paddedToolBounds
+        && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, paddedToolBounds, true);
       return [
         { label: studioT(locale, 'combine.step.target'), text: targetName, done: targetIdx >= 0 && targetBody?.topology?.kind !== 'sheet' },
         {
@@ -141,8 +151,10 @@ export function wrapCombineCommand(base: Command): Command {
                 ? studioT(locale, 'combine.err.disjointUnion')
                 : disjointIntersect
                   ? studioT(locale, 'combine.err.disjointIntersect')
-                  : toolName,
-          done: toolIdx >= 0 && !same && !hasSheet && !disjointUnion && !disjointIntersect,
+                  : disjointDifference
+                    ? studioT(locale, 'combine.err.disjointDifference')
+                    : toolName,
+          done: toolIdx >= 0 && !same && !hasSheet && !disjointUnion && !disjointIntersect && !disjointDifference,
         },
       ];
     },
@@ -175,8 +187,31 @@ export function wrapCombineCommand(base: Command): Command {
         throw new Error(studioT(locale, 'combine.err.sheetNotSupported'));
       }
       const op: CombineOperation = isCombineCommandId(String(values.op)) ? (values.op as CombineOperation) : defaultOp;
-      // Enforce @barocss/cad-model's disjoint-union (#523 / cad#4163) and empty/disjoint-intersect (#518 / cad#4169)
-      // guards by delegating union & intersect to the canonical SDK command with the chosen body pair.
+      const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);
+      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
+      // Enforce @barocss/cad-model's disjoint-union (#523 / cad#4163), empty/disjoint-intersect (#518 / cad#4169),
+      // and disjoint-difference (#531) guards before mutating the document.
+      if (op === 'difference' && targetBody && toolBody) {
+        const paddedTool = offset > 0
+          ? {
+              min: [toolBody.mesh.bounds.min[0] - offset, toolBody.mesh.bounds.min[1] - offset, toolBody.mesh.bounds.min[2] - offset] as const,
+              max: [toolBody.mesh.bounds.max[0] + offset, toolBody.mesh.bounds.max[1] + offset, toolBody.mesh.bounds.max[2] + offset] as const,
+            }
+          : toolBody.mesh.bounds;
+        if (!boundsOverlapOrTouch3D(targetBody.mesh.bounds, paddedTool, true)) {
+          throw new Error(studioT(locale, 'combine.err.disjointDifference'));
+        }
+        if (offset === 0) {
+          const canonical = commandById('difference');
+          if (canonical?.build) {
+            const pairCtx: Ctx = {
+              ...ctx,
+              selection: { faces: [], edges: [], bodies: [targetIdx, toolIdx] },
+            };
+            return canonical.build(pairCtx, values);
+          }
+        }
+      }
       if (op === 'union' || op === 'intersect') {
         if (op === 'union' && targetBody && toolBody && !boundsOverlapOrTouch3D(targetBody.mesh.bounds, toolBody.mesh.bounds, false)) {
           throw new Error(studioT(locale, 'combine.err.disjointUnion'));
@@ -195,8 +230,6 @@ export function wrapCombineCommand(base: Command): Command {
       }
       const a = refOf(targetBody);
       const b = refOf(toolBody);
-      const rawOffset = values.offset === undefined || values.offset === '' ? 0 : Number(values.offset);
-      const offset = Number.isFinite(rawOffset) && rawOffset > 0 ? rawOffset : 0;
       const node: ModelNode = op === 'difference'
         ? { kind: 'difference', parent: a, tool: b, ...(offset > 0 ? { offset } : {}) }
         : { kind: op, left: a, right: b };

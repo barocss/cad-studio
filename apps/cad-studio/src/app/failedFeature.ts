@@ -116,7 +116,7 @@ export function failedFeatureText(id: string | undefined, evaluated: readonly Mo
   // An exact appended preview feature belongs to the uncommitted command preview, not a missing History step.
   const evaluatedKind = evaluated[evaluatedIndex]?.kind;
   if (historyIndex < 0 && evaluatedIndex === history.length && evaluated.length === history.length + 1
-    && (isShellKind(evaluatedKind) || (evaluatedKind !== undefined && APPENDED_PREVIEW_KINDS.has(evaluatedKind)))
+    && (isShellKind(evaluatedKind) || evaluatedKind?.startsWith('sheet-') || (evaluatedKind !== undefined && APPENDED_PREVIEW_KINDS.has(evaluatedKind)))
     && featureId(evaluated, evaluatedIndex) === id
     && history.every((n, i) => n === evaluated[i])) return;
   // A newly previewed Sew has copied source surfaces, but no accepted History step yet.

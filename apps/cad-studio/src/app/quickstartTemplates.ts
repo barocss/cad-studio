@@ -70,10 +70,7 @@ export function nema17BracketDoc(): StudioDoc {
     },
     { kind: 'extrude', sketch: 0, height: { parameter: 'thickness' } },
     { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [24, 24], radius: { parameter: 'pilot_radius' } },
-    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [8.5, 8.5], radius: { parameter: 'bolt_radius' } },
-    { kind: 'hole', parent: { node: 3, side: 'solid' }, center: [39.5, 8.5], radius: { parameter: 'bolt_radius' } },
-    { kind: 'hole', parent: { node: 4, side: 'solid' }, center: [8.5, 39.5], radius: { parameter: 'bolt_radius' } },
-    { kind: 'hole', parent: { node: 5, side: 'solid' }, center: [39.5, 39.5], radius: { parameter: 'bolt_radius' } },
+    { kind: 'hole', parent: { node: 2, side: 'solid' }, center: [8.5, 8.5], radius: { parameter: 'bolt_radius' }, pattern: { count: 4, about: [24, 24] } },
   ];
   return prefixDoc(doc, doc.nodes.length);
 }
