@@ -79,30 +79,30 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
       {(['X', 'Y', 'Z'] as const).map((a, k) => <InstanceField key={a} owner={inst} label={a} value={shown.position[k]} onCommit={v => onChange({ ...inst, position: inst.position.map((x, j) => j === k ? Number(v) : x) as [number, number, number] })} />)}
       <div className="card-title" style={{ marginTop: 8 }}>{t('instancePanel.rotationHeader')}</div>
       {(['X', 'Y', 'Z'] as const).map((a, k) => <InstanceField key={a} owner={inst} label={a} value={shown.rotation[k]} onCommit={v => onChange({ ...inst, rotation: inst.rotation.map((x, j) => j === k ? Number(v) : x) as [number, number, number] })} />)}
-      <Button variant="ghost" aria-label="Reset instance placement" disabled={[...inst.position, ...inst.rotation].every(v => v === 0)}
-        title="Set this instance’s position and rotation to zero in the assembly. Keeps its part definition; discards pending instance input. Undo restores the previous placement."
-        onPointerDown={e => e.preventDefault()} onClick={() => { const next = resetInstancePlacement(inst); if (next !== inst) onChange(next); }}>Reset placement</Button>
+      <Button variant="ghost" aria-label={t('instancePanel.resetPlacementAria')} disabled={[...inst.position, ...inst.rotation].every(v => v === 0)}
+        title={t('instancePanel.resetPlacementTip')}
+        onPointerDown={e => e.preventDefault()} onClick={() => { const next = resetInstancePlacement(inst); if (next !== inst) onChange(next); }}>{t('instancePanel.resetPlacement')}</Button>
       </>}
       {!driven && <>
-        <label className="kv"><span>Ghost</span><input type="checkbox" aria-label="Instance ghost pass-through" checked={!!inst.ghost}
-          title="Translucent pass-through; stays in mass, BOM and mates"
+        <label className="kv"><span>{t('instancePanel.ghost')}</span><input type="checkbox" aria-label={t('instancePanel.ghostAria')} checked={!!inst.ghost}
+          title={t('instancePanel.ghostTip')}
           onChange={e => onChange({ ...inst, ghost: e.target.checked ? true : undefined })} /></label>
         {(() => {
           const opacityPct = Math.round((inst.opacity ?? 1) * 100);
-          return <label className="kv"><span>Opacity</span><span className="kv-opacity">
-            <input type="range" aria-label="Instance opacity" min={10} max={100} step={1} value={opacityPct}
+          return <label className="kv"><span>{t('instancePanel.opacity')}</span><span className="kv-opacity">
+            <input type="range" aria-label={t('instancePanel.opacityAria')} min={10} max={100} step={1} value={opacityPct}
               onChange={e => { const pct = Number(e.currentTarget.value); onChange({ ...inst, opacity: pct >= 100 ? undefined : pct / 100 }); }} />
             <span className="mono">{opacityPct}%</span>
           </span></label>;
         })()}
       </>}
       <div className="row-actions" style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-        {onEditPart && <Button variant="secondary" title="Change the part itself with the other parts shown around it; Finish takes it into every instance sharing it" onClick={onEditPart}>Edit part</Button>}
-        <Button variant="ghost" onClick={onDuplicate}>Duplicate</Button>
-        {!driven && <Button variant="ghost" onClick={() => onChange({ ...inst, hidden: !inst.hidden })}>{inst.hidden ? 'Show' : 'Hide'}</Button>}
-        {!driven && <Button variant={inst.ghost ? 'secondary' : 'ghost'} aria-pressed={!!inst.ghost} onClick={() => onChange({ ...inst, ghost: inst.ghost ? undefined : true })}>{inst.ghost ? 'Solid pick' : 'Ghost'}</Button>}
-        {onGround && !driven && <Button variant={inst.grounded ? 'secondary' : 'ghost'} aria-pressed={!!inst.grounded} title="A fixed part stays where it is: mates move the other part" onClick={() => onGround(!inst.grounded)}>{inst.grounded ? 'Unfix' : 'Fix in place'}</Button>}
-        {!driven && <Button variant="ghost" onClick={onRemove}>Remove</Button>}
+        {onEditPart && <Button variant="secondary" title={t('instancePanel.editPartTip')} onClick={onEditPart}>{t('instancePanel.editPart')}</Button>}
+        <Button variant="ghost" onClick={onDuplicate}>{t('instancePanel.duplicate')}</Button>
+        {!driven && <Button variant="ghost" onClick={() => onChange({ ...inst, hidden: !inst.hidden })}>{inst.hidden ? t('instancePanel.show') : t('instancePanel.hide')}</Button>}
+        {!driven && <Button variant={inst.ghost ? 'secondary' : 'ghost'} aria-pressed={!!inst.ghost} onClick={() => onChange({ ...inst, ghost: inst.ghost ? undefined : true })}>{inst.ghost ? t('instancePanel.solidPick') : t('instancePanel.ghost')}</Button>}
+        {onGround && !driven && <Button variant={inst.grounded ? 'secondary' : 'ghost'} aria-pressed={!!inst.grounded} title={t('instancePanel.fixInPlaceTip')} onClick={() => onGround(!inst.grounded)}>{inst.grounded ? t('instancePanel.unfix') : t('instancePanel.fixInPlace')}</Button>}
+        {!driven && <Button variant="ghost" onClick={onRemove}>{t('instancePanel.remove')}</Button>}
       </div>
     </aside>
   );
