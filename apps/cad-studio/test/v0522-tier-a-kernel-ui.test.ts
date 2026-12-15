@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, it } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
@@ -299,6 +301,18 @@ describe('v0.5.22 Tier-A Core Kernel Studio UI wiring (Step B)', () => {
       renderToStaticMarkup(createElement(StudioLocaleProvider, null, createElement(StepExportPanel, { controller }))),
     );
     assert.ok(panelKo.includes('왕복 검증 완료'));
+    assert.ok(panelKo.includes('STEP 내보내기'));
+    assert.ok(panelKo.includes('프로파일 및 연속성 참고'));
+    assert.ok(panelKo.includes('>내보내기<'));
+
+    // Verify engine.worker.ts passes verify: true to exportStudioStep so live Bracket-01 STEP export surfaces verification!
+    const workerPath = resolve(
+      process.cwd().endsWith('cad-studio')
+        ? '../../packages/barocss-cad-worker/src/engine.worker.ts'
+        : 'packages/barocss-cad-worker/src/engine.worker.ts',
+    );
+    const workerSrc = readFileSync(workerPath, 'utf8');
+    assert.match(workerSrc, /exportStudioStep\([^)]*verify:\s*true/);
 
     prep.download();
     assert.equal(downloadedVerification?.ok, true);
