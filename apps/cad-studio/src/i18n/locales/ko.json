@@ -2580,5 +2580,22 @@
   "stepExport.notesSummary": "프로파일 및 연속성 참고",
   "stepExport.omittedDatums": "제외된 루트 기준 ({count}):",
   "stepExport.exportBtn": "내보내기",
-  "stepExport.cancelBtn": "취소"
+  "stepExport.cancelBtn": "취소",
+  "stepExport.meshTipTitle": "메시 내보내기",
+  "stepExport.meshTipDesc": "자동 모드는 작은 닫힌 메시에 평면을 사용하고, 그 외에는 테셀레이션을 사용합니다.",
+  "statusBar.repeatTooltip": "{label} 반복 ({shortcut})",
+  "tierA.fillet.type": "유형",
+  "tierA.fillet.typeEdge": "모서리",
+  "tierA.fillet.typeFace": "면",
+  "tierA.fillet.typeFullRound": "풀 라운드",
+  "tierA.fillet.radiusMode": "반지름 모드",
+  "tierA.fillet.constant": "일정",
+  "tierA.fillet.varying": "가변",
+  "tierA.fillet.section": "단면",
+  "tierA.fillet.sectionCircular": "원호",
+  "tierA.fillet.sectionConic": "원뿔 곡선",
+  "tierA.fillet.sectionG2": "곡률 (G2)",
+  "tierA.fillet.ariaType": "필렛 유형",
+  "tierA.fillet.ariaRadiusMode": "필렛 반지름 모드",
+  "tierA.fillet.ariaSection": "필렛 단면"
 }

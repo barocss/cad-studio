@@ -771,7 +771,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}
         </div>
-      ); }) : node?.kind !== 'face-end-extrude' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? 'Edit the profile dimensions with Edit sketch.' : savedFeatureEdit ? `Use ${savedFeatureEdit.label} to edit the saved group.` : 'This feature has no editable dimensions.'}</div>}
+      ); }) : node?.kind !== 'face-end-extrude' && node?.kind !== 'surface-emboss' && <div className="empty">{node?.kind === 'sweep-curve' && onEditSketch ? 'Edit the profile dimensions with Edit sketch.' : savedFeatureEdit ? `Use ${savedFeatureEdit.label} to edit the saved group.` : 'This feature has no editable dimensions.'}</div>}
       {node?.kind === 'linear-span-pattern' && <LinearSpanSpacing span={node.span} count={node.count} />}
       {draft[index]?.kind === 'fill-feature-pattern' && <FillPatternHints />}
       {editorNotes.length > 0 && (
@@ -810,7 +810,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           setTyped({});
           onDiagnosticError?.(null);
         }} />}
-        {fields.length > 0 && <div className="row-actions"><Button ref={applyButton} variant="default" size="sm" className="primary" disabled={!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || !!lengthProblem || (current !== null && (!current.error || node?.kind === 'extrude' && current.error.historyField === 'draft'))} onClick={event => apply(event.currentTarget)}>Apply</Button><Button ref={resetButton} variant="outline" size="sm" disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked} onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setLengthProblem(null); setLoftGuideChoice(null); }}>Reset</Button></div>}
+        {(fields.length > 0 || node?.kind === 'surface-emboss') && <div className="row-actions"><Button ref={applyButton} variant="default" size="sm" className="primary" disabled={!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || !!lengthProblem || (current !== null && (!current.error || node?.kind === 'extrude' && current.error.historyField === 'draft'))} onClick={event => apply(event.currentTarget)}>Apply</Button><Button ref={resetButton} variant="outline" size="sm" disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked} onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setLengthProblem(null); setLoftGuideChoice(null); }}>Reset</Button></div>}
       </div>
     </div>
   );

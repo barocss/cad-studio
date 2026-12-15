@@ -2580,5 +2580,22 @@
   "stepExport.notesSummary": "Profile & continuity notes",
   "stepExport.omittedDatums": "Omitted root datums ({count}):",
   "stepExport.exportBtn": "Export",
-  "stepExport.cancelBtn": "Cancel"
+  "stepExport.cancelBtn": "Cancel",
+  "stepExport.meshTipTitle": "Mesh export",
+  "stepExport.meshTipDesc": "Auto uses planar faces for small closed meshes, tessellation otherwise.",
+  "statusBar.repeatTooltip": "Repeat {label} ({shortcut})",
+  "tierA.fillet.type": "Type",
+  "tierA.fillet.typeEdge": "Edge",
+  "tierA.fillet.typeFace": "Face",
+  "tierA.fillet.typeFullRound": "Full round",
+  "tierA.fillet.radiusMode": "Radius mode",
+  "tierA.fillet.constant": "Constant",
+  "tierA.fillet.varying": "Varying",
+  "tierA.fillet.section": "Section",
+  "tierA.fillet.sectionCircular": "Circular",
+  "tierA.fillet.sectionConic": "Conic",
+  "tierA.fillet.sectionG2": "Curvature (G2)",
+  "tierA.fillet.ariaType": "Fillet type",
+  "tierA.fillet.ariaRadiusMode": "Fillet radius mode",
+  "tierA.fillet.ariaSection": "Fillet section"
 }

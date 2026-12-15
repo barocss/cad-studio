@@ -325,8 +325,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
             <button
               type="button"
               className="nav-status-btn repeat-status-btn"
-              aria-label={`Repeat ${repeatCommand.target.label} (${formatShortcutBinding(repeatCommand.shortcut)})`}
-              title={`Repeat ${repeatLabel} (${formatShortcutBinding(repeatCommand.shortcut)})`}
+              aria-label={t('statusBar.repeatTooltip', { label: repeatLabel, shortcut: formatShortcutBinding(repeatCommand.shortcut) })}
+              title={t('statusBar.repeatTooltip', { label: repeatLabel, shortcut: formatShortcutBinding(repeatCommand.shortcut) })}
               data-repeat-status={repeatCommand.target.label}
               onClick={repeatCommand.onRepeat}
             >
@@ -360,8 +360,8 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                 <button
                   type="button"
                   className="nav-status-btn repeat-status-btn"
-                  aria-label={`Repeat ${repeatCommand.target.label} (${formatShortcutBinding(repeatCommand.shortcut)})`}
-                  title={`Repeat ${repeatLabel} (${formatShortcutBinding(repeatCommand.shortcut)})`}
+                  aria-label={t('statusBar.repeatTooltip', { label: repeatLabel, shortcut: formatShortcutBinding(repeatCommand.shortcut) })}
+                  title={t('statusBar.repeatTooltip', { label: repeatLabel, shortcut: formatShortcutBinding(repeatCommand.shortcut) })}
                   data-repeat-status={repeatCommand.target.label}
                   onClick={repeatCommand.onRepeat}
                 >

@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { commands, type Ctx } from '@barocss/cad-model/app';
 import { emptyDoc, starterDoc, withNode, type ModelNode, type SurfaceEmbossNode } from '@barocss/cad-model/doc';
-import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine';
 import { wrapCombineCommand } from '../src/app/combineCommand';
 import { formatStepExportToast } from '../src/files/exportToastFormat';
 import { createStepPreparation } from '../src/files/stepExportPreparation';
@@ -16,13 +16,18 @@ import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { STUDIO_LOCALE_STORAGE_KEY, type StudioLocale } from '../src/i18n/studioI18n';
 import { FilletTypeFields } from '../src/ui/FilletTypeFields';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
+import { NodeEditor } from '../src/ui/NodeEditor';
 import {
+  formatNumericDraft,
+  NumericDraftInput,
   patchSurfaceEmbossNode,
   setExtrudeEndCondition,
   setFilletContinuity,
   setFilletCorner,
   setHoleFarSeat,
+  stepNumericDraft,
   TierAKernelControls,
+  validateNumericDraft,
 } from '../src/ui/TierAKernelControls';
 
 function withLocale<T>(locale: StudioLocale, fn: () => T): T {
@@ -371,5 +376,95 @@ describe('v0.5.22 Tier-A Core Kernel Studio UI wiring (Step B)', () => {
       ),
     );
     assert.ok(htmlKo.includes('<span>3D 스케치</span>'), `Expected KO repeat pill 3D 스케치 in: ${htmlKo}`);
+    assert.ok(htmlKo.includes('title="3D 스케치 반복 ('), `Expected KO repeat tooltip in: ${htmlKo}`);
+    assert.ok(htmlKo.includes('aria-label="3D 스케치 반복 ('), `Expected KO repeat aria-label in: ${htmlKo}`);
+    assert.equal(htmlKo.includes('Repeat 3D 스케치'), false, 'Repeat tooltip must not mix EN Repeat prefix in KO');
+  });
+
+  it('7. NumericDraftInput (#363): buffered text-draft validation, stepping & surface-emboss Apply wiring', () => {
+    const posRule = { exclusiveMin: 0, step: 0.5 } as const;
+    const angleRule = { exclusiveMin: 1, exclusiveMax: 179, step: 5 } as const;
+    const signedRule = { step: 1 } as const;
+
+    // Non-numeric / incomplete sign-only strings never commit on blur/Enter
+    for (const invalid of ['', ' ', '-', '.', 'abc', 'Infinity', 'NaN']) {
+      assert.equal(validateNumericDraft(invalid, signedRule), null, `expected null for "${invalid}"`);
+    }
+    // Positive rule: 0 / 0. / -1 rejected on commit, 0.5 accepted
+    assert.equal(validateNumericDraft('0', posRule), null);
+    assert.equal(validateNumericDraft('0.', posRule), null);
+    assert.equal(validateNumericDraft('-1', posRule), null);
+    assert.equal(validateNumericDraft('0.5', posRule), 0.5);
+    assert.equal(validateNumericDraft('14.25', posRule), 14.25);
+
+    // Countersink angle rule: 1 / 179 / 180 rejected, 120 accepted
+    assert.equal(validateNumericDraft('1', angleRule), null);
+    assert.equal(validateNumericDraft('179', angleRule), null);
+    assert.equal(validateNumericDraft('180', angleRule), null);
+    assert.equal(validateNumericDraft('120', angleRule), 120);
+    assert.equal(validateNumericDraft('82', angleRule), 82);
+
+    // Signed offsets & rotation accept negatives and 0
+    assert.equal(validateNumericDraft('-5', signedRule), -5);
+    assert.equal(validateNumericDraft('0', signedRule), 0);
+    assert.equal(validateNumericDraft('-45.5', { step: 5 }), -45.5);
+
+    // Step helper preserves bounds cleanly
+    assert.equal(stepNumericDraft('90', 90, 1, angleRule), 95);
+    assert.equal(stepNumericDraft('175', 175, 1, angleRule), null);
+    assert.equal(stepNumericDraft('0.5', 0.5, -1, posRule), null);
+    assert.equal(stepNumericDraft('0', 0, -1, signedRule), -1);
+    assert.equal(formatNumericDraft(-5), '-5');
+
+    // Rendered inputs use type="text" + inputMode="decimal" (never raw type="number" snap-back)
+    const draftHtml = renderToStaticMarkup(
+      createElement(NumericDraftInput, {
+        value: 90,
+        rule: angleRule,
+        ariaLabel: 'Far angle',
+        dataAttr: { 'data-hole-far-angle': 'true' },
+        onCommit: () => {},
+      }),
+    );
+    assert.ok(draftHtml.includes('type="text"'));
+    assert.ok(draftHtml.includes('inputMode="decimal"'));
+    assert.ok(draftHtml.includes('value="90"'));
+
+    const doc0 = starterDoc();
+    const holeIdx = doc0.nodes.findIndex(n => n.kind === 'hole');
+    const origHole = doc0.nodes[holeIdx] as Extract<ModelNode, { kind: 'hole' }>;
+    const farCsink = setHoleFarSeat(origHole, 'countersink', doc0.parameters, { diameter: 12, angle: 90 });
+    const holeControlsHtml = renderToStaticMarkup(
+      createElement(StudioLocaleProvider, null, createElement(TierAKernelControls, { node: farCsink, parameters: {}, onPatch: () => {} })),
+    );
+    assert.equal(holeControlsHtml.includes('type="number"'), false, 'Hole far-seat inputs must use buffered text draft inputs');
+    assert.ok(holeControlsHtml.includes('data-hole-far-angle="true"'));
+
+    const embossNode: SurfaceEmbossNode = {
+      kind: 'surface-emboss',
+      parent: { node: 0, side: 'solid' },
+      faces: ['cyl.side0'],
+      mode: 'emboss',
+      depth: 2,
+      projection: 'wrap',
+    };
+    const embossEditorHtml = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(NodeEditor, {
+          nodes: [embossNode],
+          index: 0,
+          parameters: {},
+          onApply: () => {},
+          onClose: () => {},
+          onRefuse: () => {},
+        }),
+      ),
+    );
+    assert.equal(embossEditorHtml.includes('type="number"'), false, 'Surface emboss inputs must use buffered text draft inputs');
+    assert.equal(embossEditorHtml.includes('This feature has no editable dimensions.'), false, 'Surface emboss must not display empty editable notice');
+    assert.ok(embossEditorHtml.includes('>Apply<'), 'Surface emboss NodeEditor must expose Apply button');
+    assert.ok(embossEditorHtml.includes('>Reset<'), 'Surface emboss NodeEditor must expose Reset button');
   });
 });

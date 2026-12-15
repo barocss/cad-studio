@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useEffect, useState, type KeyboardEvent } from 'react';
 import {
   dimNumber,
   type ModelNode,
@@ -162,12 +162,138 @@ export function patchSurfaceEmbossNode(
   return next;
 }
 
-function parseFinite(raw: string): number | null {
+export interface NumericDraftRule {
+  readonly min?: number;
+  readonly max?: number;
+  readonly exclusiveMin?: number;
+  readonly exclusiveMax?: number;
+  readonly step?: number;
+}
+
+export function formatNumericDraft(value: number): string {
+  return Number.isFinite(value) ? String(value) : '0';
+}
+
+export function validateNumericDraft(raw: string, rule: NumericDraftRule = {}): number | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const n = Number(trimmed);
-  return Number.isFinite(n) ? n : null;
+  if (!Number.isFinite(n)) return null;
+  if (rule.min !== undefined && n < rule.min) return null;
+  if (rule.max !== undefined && n > rule.max) return null;
+  if (rule.exclusiveMin !== undefined && !(n > rule.exclusiveMin)) return null;
+  if (rule.exclusiveMax !== undefined && !(n < rule.exclusiveMax)) return null;
+  return n;
 }
+
+/** Step a numeric draft value by ±step while respecting validation bounds. */
+export function stepNumericDraft(
+  currentText: string,
+  fallbackValue: number,
+  direction: 1 | -1,
+  rule: NumericDraftRule,
+): number | null {
+  if (!rule.step) return null;
+  const base = validateNumericDraft(currentText, {}) ?? fallbackValue;
+  const candidate = Math.round((base + direction * rule.step) * 1e6) / 1e6;
+  return validateNumericDraft(String(candidate), rule);
+}
+
+const RULE_POSITIVE_HALF: NumericDraftRule = Object.freeze({ exclusiveMin: 0, step: 0.5 });
+const RULE_COUNTERSINK_ANGLE: NumericDraftRule = Object.freeze({ exclusiveMin: 1, exclusiveMax: 179, step: 5 });
+const RULE_OFFSET: NumericDraftRule = Object.freeze({ step: 1 });
+const RULE_ROTATION: NumericDraftRule = Object.freeze({ step: 5 });
+
+export interface NumericDraftInputProps {
+  readonly value: number;
+  readonly rule?: NumericDraftRule;
+  readonly disabled?: boolean;
+  readonly ariaLabel: string;
+  readonly className?: string;
+  readonly dataAttr?: Readonly<Record<string, string>>;
+  readonly onCommit: (next: number) => void;
+}
+
+/**
+ * Buffered text-draft numeric input for CAD parameters (#363).
+ * Preserves intermediate strings (`""`, `"-"`, `"0."`, `"1"`) while typing,
+ * commits valid finite values once on `Enter` or `blur`, and reverts invalid or
+ * `Escape`-cancelled drafts cleanly back to the model value.
+ */
+export const NumericDraftInput = memo(function NumericDraftInput({
+  value,
+  rule = {},
+  disabled = false,
+  ariaLabel,
+  className,
+  dataAttr,
+  onCommit,
+}: NumericDraftInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft(null);
+  }, [value]);
+
+  const commitOrRevert = (raw: string) => {
+    const parsed = validateNumericDraft(raw, rule);
+    setDraft(null);
+    if (parsed !== null && parsed !== value) {
+      onCommit(parsed);
+    }
+  };
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      commitOrRevert(draft ?? formatNumericDraft(value));
+      return;
+    }
+    if (e.key === 'Escape') {
+      if (draft !== null) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.nativeEvent?.stopImmediatePropagation?.();
+        setDraft(null);
+      }
+      return;
+    }
+    if (!disabled && rule.step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+      e.preventDefault();
+      e.stopPropagation();
+      const stepped = stepNumericDraft(
+        draft ?? formatNumericDraft(value),
+        value,
+        e.key === 'ArrowUp' ? 1 : -1,
+        rule,
+      );
+      if (stepped !== null) {
+        setDraft(null);
+        if (stepped !== value) onCommit(stepped);
+      }
+    }
+  };
+
+  return (
+    <Input
+      type="text"
+      inputMode="decimal"
+      autoComplete="off"
+      spellCheck={false}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      value={draft ?? formatNumericDraft(value)}
+      className={className}
+      {...dataAttr}
+      onChange={e => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft !== null) commitOrRevert(draft);
+      }}
+      onKeyDown={handleKeyDown}
+    />
+  );
+});
 
 /**
  * Compact Tier-A v0.5.22 kernel controls mounted inside `NodeEditor`:
@@ -268,56 +394,43 @@ export const TierAKernelControls = memo(function TierAKernelControls({
           <div className="grid grid-cols-2 gap-1.5">
             <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
               <span>{t('tierA.hole.farDiameter')} (mm)</span>
-              <Input
-                type="number"
-                step="0.5"
-                min="0.5"
+              <NumericDraftInput
+                key="far-dia"
                 disabled={disabled}
-                aria-label={t('tierA.hole.farDiameter')}
-                data-hole-far-dia="true"
+                ariaLabel={t('tierA.hole.farDiameter')}
+                dataAttr={{ 'data-hole-far-dia': 'true' }}
                 value={farDia}
+                rule={RULE_POSITIVE_HALF}
                 className="h-7 px-2 font-mono text-[12px]"
-                onChange={e => {
-                  const v = parseFinite(e.target.value);
-                  if (v !== null && v > 0) onPatch(setHoleFarSeat(node, kind, parameters, { diameter: v }));
-                }}
+                onCommit={v => onPatch(setHoleFarSeat(node, kind, parameters, { diameter: v }))}
               />
             </label>
             {kind === 'counterbore' ? (
               <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
                 <span>{t('tierA.hole.farDepth')} (mm)</span>
-                <Input
-                  type="number"
-                  step="0.5"
-                  min="0.1"
+                <NumericDraftInput
+                  key="far-depth"
                   disabled={disabled}
-                  aria-label={t('tierA.hole.farDepth')}
-                  data-hole-far-depth="true"
+                  ariaLabel={t('tierA.hole.farDepth')}
+                  dataAttr={{ 'data-hole-far-depth': 'true' }}
                   value={farDepth}
+                  rule={RULE_POSITIVE_HALF}
                   className="h-7 px-2 font-mono text-[12px]"
-                  onChange={e => {
-                    const v = parseFinite(e.target.value);
-                    if (v !== null && v > 0) onPatch(setHoleFarSeat(node, 'counterbore', parameters, { depth: v }));
-                  }}
+                  onCommit={v => onPatch(setHoleFarSeat(node, 'counterbore', parameters, { depth: v }))}
                 />
               </label>
             ) : (
               <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
                 <span>{t('tierA.hole.farAngle')} (°)</span>
-                <Input
-                  type="number"
-                  step="5"
-                  min="10"
-                  max="170"
+                <NumericDraftInput
+                  key="far-angle"
                   disabled={disabled}
-                  aria-label={t('tierA.hole.farAngle')}
-                  data-hole-far-angle="true"
+                  ariaLabel={t('tierA.hole.farAngle')}
+                  dataAttr={{ 'data-hole-far-angle': 'true' }}
                   value={farAngle}
+                  rule={RULE_COUNTERSINK_ANGLE}
                   className="h-7 px-2 font-mono text-[12px]"
-                  onChange={e => {
-                    const v = parseFinite(e.target.value);
-                    if (v !== null && v > 1 && v < 179) onPatch(setHoleFarSeat(node, 'countersink', parameters, { angle: v }));
-                  }}
+                  onCommit={v => onPatch(setHoleFarSeat(node, 'countersink', parameters, { angle: v }))}
                 />
               </label>
             )}
@@ -434,19 +547,15 @@ export const TierAKernelControls = memo(function TierAKernelControls({
         {node.mode !== 'split-face' && (
           <label className="flex items-center justify-between gap-2 text-[12px] text-muted-foreground">
             <span>{t('tierA.emboss.depth')} (mm)</span>
-            <Input
-              type="number"
-              step="0.5"
-              min="0.05"
+            <NumericDraftInput
+              key="emboss-depth"
               disabled={disabled}
-              aria-label={t('tierA.emboss.depth')}
-              data-emboss-depth="true"
+              ariaLabel={t('tierA.emboss.depth')}
+              dataAttr={{ 'data-emboss-depth': 'true' }}
               value={depthVal}
+              rule={RULE_POSITIVE_HALF}
               className="h-7 w-24 px-2 text-right font-mono text-[12px]"
-              onChange={e => {
-                const v = parseFinite(e.target.value);
-                if (v !== null && v > 0) onPatch(patchSurfaceEmbossNode(node, { depth: v }));
-              }}
+              onCommit={v => onPatch(patchSurfaceEmbossNode(node, { depth: v }))}
             />
           </label>
         )}
@@ -511,52 +620,41 @@ export const TierAKernelControls = memo(function TierAKernelControls({
         <div className="grid grid-cols-3 gap-1.5">
           <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
             <span>{t('tierA.emboss.offsetX')} (mm)</span>
-            <Input
-              type="number"
-              step="1"
+            <NumericDraftInput
+              key="emboss-offset-x"
               disabled={disabled}
-              aria-label={t('tierA.emboss.offsetX')}
-              data-emboss-offset-x="true"
+              ariaLabel={t('tierA.emboss.offsetX')}
+              dataAttr={{ 'data-emboss-offset-x': 'true' }}
               value={node.offsetX ?? 0}
+              rule={RULE_OFFSET}
               className="h-7 px-1.5 text-right font-mono text-[12px]"
-              onChange={e => {
-                const v = parseFinite(e.target.value);
-                if (v !== null) onPatch(patchSurfaceEmbossNode(node, { offsetX: v }));
-              }}
+              onCommit={v => onPatch(patchSurfaceEmbossNode(node, { offsetX: v }))}
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
             <span>{t('tierA.emboss.offsetY')} (mm)</span>
-            <Input
-              type="number"
-              step="1"
+            <NumericDraftInput
+              key="emboss-offset-y"
               disabled={disabled}
-              aria-label={t('tierA.emboss.offsetY')}
-              data-emboss-offset-y="true"
+              ariaLabel={t('tierA.emboss.offsetY')}
+              dataAttr={{ 'data-emboss-offset-y': 'true' }}
               value={node.offsetY ?? 0}
+              rule={RULE_OFFSET}
               className="h-7 px-1.5 text-right font-mono text-[12px]"
-              onChange={e => {
-                const v = parseFinite(e.target.value);
-                if (v !== null) onPatch(patchSurfaceEmbossNode(node, { offsetY: v }));
-              }}
+              onCommit={v => onPatch(patchSurfaceEmbossNode(node, { offsetY: v }))}
             />
           </label>
           <label className="flex flex-col gap-0.5 text-[11.5px] text-muted-foreground">
             <span>{t('tierA.emboss.rotation')} (°)</span>
-            <Input
-              type="number"
-              step="5"
-              min="-360"
-              max="360"
+            <NumericDraftInput
+              key="emboss-rotation"
               disabled={disabled}
-              aria-label={t('tierA.emboss.rotation')}
-              data-emboss-rotation="true"
+              ariaLabel={t('tierA.emboss.rotation')}
+              dataAttr={{ 'data-emboss-rotation': 'true' }}
               value={node.rotationDeg ?? 0}
+              rule={RULE_ROTATION}
               className="h-7 px-1.5 text-right font-mono text-[12px]"
-              onChange={e => {
-                const v = parseFinite(e.target.value);
-                if (v !== null) onPatch(patchSurfaceEmbossNode(node, { rotationDeg: v }));
-              }}
+              onCommit={v => onPatch(patchSurfaceEmbossNode(node, { rotationDeg: v }))}
             />
           </label>
         </div>

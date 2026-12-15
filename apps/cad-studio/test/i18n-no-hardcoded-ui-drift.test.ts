@@ -20,8 +20,12 @@ import type { Ctx } from '@barocss/cad-model/app';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { createStudioHistoryControls, describeHistoryAction } from '../src/state/studioHistoryControls';
 import { CMD_HINT_I18N_KEY, CMD_LABEL_I18N_KEY } from '../src/ui/commandI18n';
+import { FilletTypeFields } from '../src/ui/FilletTypeFields';
 import { ModelTools } from '../src/ui/ModelTools';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
+import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
+import { StepExportPanel } from '../src/files/StepExportPanel';
+import type { ModelExportController } from '../src/files/useModelExports';
 
 const SRC_ROOT = path.resolve(process.cwd(), 'src');
 
@@ -497,4 +501,103 @@ test('i18n guard [8]: KO Undo/Redo history actions & tooltips localize every act
   assert.equal(describeHistoryAction(base, paramTwo, 'en'), '2 parameters');
   assert.equal(describeHistoryAction(base, renderApp, 'en'), 'material assignment');
   assert.equal(describeHistoryAction(base, directEdit, 'en'), 'direct edit');
+});
+
+test('i18n guard [9]: KO PR #360/#361 chrome — statusBar repeat tooltip, StepExportPanel mesh InfoTip & FilletTypeFields (#362)', () => {
+  const base = starterDoc();
+
+  withMockLocale('ko', () => {
+    // 1. ViewportStatusBar repeat button tooltip & aria-label
+    const statusKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(ViewportStatusBar, {
+          doc: base,
+          bodies: [],
+          shownBodies: [],
+          selection: { faces: [], edges: [], bodies: [] },
+          ortho: false,
+          modelUnavailable: false,
+          busy: false,
+          slow: false,
+          fresh: true,
+          lastMs: 8,
+          hasInstances: false,
+          viewportInstances: [],
+          instanceEntries: new Map(),
+          placedBusy: false,
+          quickMeasurementEnabled: false,
+          cursorSink: { current: null },
+          compactNav: true,
+          repeatCommand: {
+            target: { kind: 'command', commandId: 'sketch3d', label: '3D sketch', icon: 'polyline' },
+            shortcut: 'Shift+R',
+            onRepeat: () => {},
+          },
+        }),
+      ),
+    );
+    assert.ok(statusKo.includes('title="3D 스케치 반복 ('), `KO statusBar repeat title drifted: ${statusKo}`);
+    assert.ok(statusKo.includes('aria-label="3D 스케치 반복 ('), `KO statusBar repeat aria-label drifted: ${statusKo}`);
+    assert.equal(statusKo.includes('Repeat '), false, 'KO statusBar repeat must not contain English "Repeat " prefix');
+
+    // 2. StepExportPanel mesh InfoTip
+    const controller = {
+      editablePreview: null,
+      stepPreview: {
+        stage: 'ready',
+        name: 'MeshPart',
+        profile: 'AP214',
+        rootScope: 'all',
+        meshes: 'auto',
+        hasMeshes: true,
+        losses: [],
+      },
+      clearStepAsk: () => {},
+      exportStepFile: async () => {},
+      downloadStep: () => {},
+    } as unknown as ModelExportController;
+    const stepKo = renderToStaticMarkup(
+      createElement(StudioLocaleProvider, null, createElement(StepExportPanel, { controller })),
+    );
+    assert.ok(stepKo.includes('메시 내보내기'), `KO StepExportPanel mesh InfoTip title missing: ${stepKo}`);
+    assert.equal(stepKo.includes('Mesh export'), false, 'KO StepExportPanel must not leak "Mesh export"');
+    assert.equal(stepKo.includes('Auto uses planar faces'), false, 'KO StepExportPanel must not leak EN mesh tip desc');
+
+    // 3. FilletTypeFields fixed & editable modes
+    const fixedKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FilletTypeFields, { type: 'edge', mode: 'varying', continuity: 'g2', fixed: true }),
+      ),
+    );
+    for (const expected of ['유형', '모서리', '반지름 모드', '가변', '단면', '곡률 (G2)']) {
+      assert.ok(fixedKo.includes(expected), `KO FilletTypeFields (fixed) missing "${expected}": ${fixedKo}`);
+    }
+    for (const leaked of ['>Type<', '>Edge<', '>Radius mode<', '>Varying<', '>Section<', '>Curvature (G2)<']) {
+      assert.equal(fixedKo.includes(leaked), false, `KO FilletTypeFields (fixed) leaked EN "${leaked}"`);
+    }
+
+    const conicKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FilletTypeFields, { type: 'edge', mode: 'constant', section: { kind: 'conic', rho: 0.4 }, fixed: true }),
+      ),
+    );
+    assert.ok(conicKo.includes('일정') && conicKo.includes('원뿔 곡선'));
+
+    const editKo = renderToStaticMarkup(
+      createElement(
+        StudioLocaleProvider,
+        null,
+        createElement(FilletTypeFields, { type: 'full-round', mode: 'constant', onType: () => {}, onMode: () => {} }),
+      ),
+    );
+    for (const expected of ['유형', '모서리', '면', '풀 라운드']) {
+      assert.ok(editKo.includes(expected), `KO FilletTypeFields (editable) missing "${expected}": ${editKo}`);
+    }
+  });
 });
