@@ -473,3 +473,31 @@ x축 정렬 가지치기(clearanceMap.ts:174-178) 후 후보 쌍만 메쉬 거�
 
 - 로봇 층은 이 문서에서 가장 완성도 높은 층이다(도출·진단·FK/IK·동역학·내보내기 거부 체계). 남은 갭은 (a) MCP 미노출, (b) URDF/MJCF 가져오기 부재, (c) cylindrical 등 명시 거부의 UI 안내 수준, (d) 템플릿이 정적 바디로 제공되는 진입 문제(§6-1)다. 전부 기존 ASM 이슈 범위(로봇 템플릿·에이전트 표면·메이트 인정 규칙)의 보강 근거이며 신규 공백은 아니다.
 - 남은 미확인: ASM-QA-801 저장 파일 바이트 무결성(§8.4, E), 솔브 후 포즈의 접촉 초과 여부(§13.2, E), cylindrical 거부 사유의 UI 안내 문구(E).
+## 15. 구성·표시 상태·명명 포즈·분해·패턴/미러 엔진 심화 (2026-12-17 00:46 KST 회차, cad `b7cb029` / cad-studio `c08cca6` 정적 조사, main 델타 없음)
+
+### 15.1 구성(configuration)은 엔진 완비 + UI 존재 — 단 어셈블리 억제는 구성 행 경유만
+
+- 스키마 `doc/configurationTypes.ts:37-136`: 행(row)은 불변 `rowId`(삭제 시 `retiredRowIds`로 재사용 금지), 부모 행 상속(`parentId`), 파라미터+식(무eval), 피처 억제, 바디 외관, **occurrence 오버라이드**(자식 구성 선택·파라미터·`suppressed`·hidden·위치/회전·재질·partNumber), 표시 상태 바인딩, ERP 속성까지 담는다.
+- 엔진 `engine/configurations.ts`(1,833줄): 레거시 마이그레이션(:114), 검증(:325), 상속 해소(:505), 적용(:643 — occurrence 억제 시 인스턴스를 평가에서 제외 :724, 자식 문서 재귀 적용), 구성별 BOM(:939), 전 구성 평가(:1047-1092), CSV/JSON 왕복(:1497-1833). 즉 §9.1 "구성 행 억제는 UI 없음" 중 엔진 쪽은 완비다.
+- UI: `DesignTablePanel.tsx`(589줄)가 좌측 패널에 lazy 마운트된다(`StudioLeftPanel.tsx:17,291`). 다만 이 패널이 occurrence 오버라이드·억제까지 편집하는지, 파라미터 표 편집만인지는 미확인(E/다음 회차). 채팅 도구에는 구성 편집 도구가 없고(compare_versions의 configurations는 읽기 전용 diff, toolDefinitions.ts:572), MCP는 occurrence 구성 선택(set_occurrence_configuration, §5.2)과 export_variants만 있다 — 구성 행 자체의 생성·편집은 에이전트 표면에 없다.
+
+### 15.2 표시 상태가 두 벌이다 — 문서 필드 vs localStorage 프리셋
+
+- 문서 모델 쪽: `doc.displayStates/activeDisplayStateId` + `engine/displayStates.ts`(845줄) — 검증·upsert·전환·구성 바인딩·격리(isolation) 스택·유효 상태 해소(:106-845), 스키마는 occurrence 키(`sub1/p2` 경로 포함) 기반(`doc/displayStateTypes.ts:16-31`).
+- Studio UI 쪽: 별도 `DisplayStatePreset`(렌더 모드 shaded/wireframe/xray + 바디 오버라이드, `selectionSetsAndDisplayStates.ts:43-56`)을 **localStorage**에 문서 키별로 저장한다(:234-256, `StudioStageOverlays.tsx:230`). cad-studio 전수 grep에서 `doc.displayStates`를 읽거나 쓰는 UI 코드는 확인되지 않았다 — 사용자가 S키 바에서 만드는 표시 상태는 파일에 저장되지 않고 브라우저를 바꾸면 사라지는 구조로 보인다(미확인: v0524DocumentStates 경유 동기화 여부).
+- 같은 이중 구조가 §11 솔버 3중 구조와 같은 패턴이다: 문서 모델·엔진에는 정본이 있으나 UI는 별도 로컬 구현을 쓴다.
+
+### 15.3 명명 포즈(assemblyPositions)·분해 뷰 규격(explodedViews)은 도면 전용 소비
+
+- 스키마와 엔진 CRUD는 있다(`displayStateTypes.ts:58-85`, `displayStates.ts:453-501` upsert, 검증 :140-225). 그러나 비테스트 소비처는 도면 뷰 상태뿐이다(`drawing/viewState.ts:322,349,383` — 도면 뷰가 포즈/분해 규격을 참조해 렌더). cad-studio UI grep에서 assemblyPositions/explodedViews 언급 0건, 채팅·MCP 도구도 없다(§5.1 빈틈과 일치).
+- 실제 분해 동작은 규격과 무관한 방사형 오프셋이다: `assembly/explode.ts:28-42` 전체 바운딩박스 중심에서 인스턴스 중심 방향으로 k배 이동(중심과 겹치면 +Z로 size*0.5*k), 축/거리/단계 오버라이드(:44-66)와 트레일 라인(:67-)은 있으나 조립 축 방향 분해(예: 볼트 축 따라 빼기)는 오버라이드를 누가 만드는지 UI 경로 미확인. §4.3의 Explode 버튼 순환(0→×0.5→×1→×2)이 이 k를 바꾼다.
+
+### 15.4 패턴/미러 엔진 — 미러는 엔진 완비, 표면만 부재 재확인
+
+- `assembly/patterns.ts`(451줄): `expandPatterns`(:153)가 패턴·미러 파생 인스턴스를 평가 시 전개하고, 선형/원형 패턴 추가·편집·삭제·occurrence 건너뛰기(:263-323), 미러 추가·삭제(:340-386, `handed`면 반대손 지오메트리까지 — instances.ts:48, linkedDesign.ts:332에서 평가 반영), 구동 인스턴스 편집 거부·시드 메이트 거부 등 typed 거부(:387-451)까지 있다.
+- 즉 §4.4 "미러 UI 없음"은 엔진 부재가 아니라 표면 부재다. 채팅 도구에도 mirror가 없어(§5.1) 미러 문서는 스크립트/수동 JSON으로만 만들 수 있고, 타임라인 재생에서는 관계가 소실된다(§13.1). 패턴은 UI(InstancePattern)·채팅(pattern_part) 양쪽에 있다.
+
+### 15.5 판정
+
+- 구성·표시 상태·포즈·분해·미러 전부 "엔진/스키마는 상용 수준에 근접, 표면 연결이 부분적"이라는 같은 결론으로 수렴한다. 특히 표시 상태 이중 구현(localStorage 프리셋 vs 문서 필드)은 저장·공유 시 사용자 체감 결함이 될 수 있는 지점이다.
+- 신규 공백이 아니라 기존 ASM 범위(구성/표시 상태/에이전트 표면 완결성) 보강 근거다. 남은 미확인: DesignTablePanel의 occurrence 오버라이드 편집 범위, 표시 상태 프리셋의 문서 동기화 여부, 분해 축 오버라이드 UI 경로.
