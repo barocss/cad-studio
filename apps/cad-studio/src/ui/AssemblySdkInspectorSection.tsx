@@ -7,6 +7,7 @@ import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -27,20 +28,31 @@ export interface AssemblySdkInspectorSectionProps {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly name: string;
+  readonly explodeStore?: ValueStore<number>;
   readonly onSelectBodies?: (selection: Selection) => void;
   readonly onSelectInstance?: (instanceId: string) => void;
 }
+
+const FALLBACK_EXPLODE_STORE = createValueStore(0);
 
 export function AssemblySdkInspectorSection({
   doc,
   bodies,
   name,
+  explodeStore,
   onSelectBodies,
   onSelectInstance,
 }: AssemblySdkInspectorSectionProps) {
   const t = useStudioT();
   const [bomMode, setBomMode] = useState<AssemblyBomMode>('flat');
-  const [explodePct, setExplodePct] = useState<number>(0);
+  const [localExplodePct, setLocalExplodePct] = useState<number>(0);
+  const storeExplodeFactor = useStoreValue(explodeStore ?? FALLBACK_EXPLODE_STORE, Boolean(explodeStore));
+  const explodePct = explodeStore ? Math.round(Math.max(0, Math.min(1, storeExplodeFactor)) * 100) : localExplodePct;
+  const setExplodePct = (nextPct: number) => {
+    const clamped = Math.max(0, Math.min(100, Math.round(nextPct)));
+    if (explodeStore) explodeStore.set(clamped / 100);
+    else setLocalExplodePct(clamped);
+  };
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
 
   const report = useMemo(

@@ -9,7 +9,7 @@ import type { PickFilter } from '../app/useStudioPreferences';
  *   while thin faces remain pickable.
  */
 export function edgePickRadius(filter: PickFilter, hasFaceUnder: boolean, edgePriority = false): number {
-  if (filter === 'edge') return 10;
+  if (filter === 'edge') return 14;
   if (edgePriority) return hasFaceUnder ? 9 : 10;
   return hasFaceUnder ? 6 : 8;
 }

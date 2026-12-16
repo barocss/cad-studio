@@ -234,12 +234,14 @@ export function ContextualActionChips({
           className="context-chip"
           data-chip-id="quick-draw-on-face"
           data-quick-draw-trigger="true"
-          title={t('quickDraw.pillTip')}
+          aria-label={t('pill.action.quickDraw')}
           onClick={onQuickDrawOnFace}
         >
           <Icon name="cad-sketch" small />
-          <span>{t('pill.action.quickDraw')}</span>
-          <ShortcutKeys keys="R" />
+          <span className="context-chip-reveal">
+            <span>{t('pill.action.quickDraw')}</span>
+            <ShortcutKeys keys="R" />
+          </span>
         </Button>
       )}
 
@@ -254,15 +256,17 @@ export function ContextualActionChips({
             variant="ghost"
             className="context-chip"
             data-chip-id={command.id}
-            title={command.hint ?? localizedLabel}
+            aria-label={localizedLabel}
             onClick={event => {
               if (command.id === 'sketch' && onStartSketch) onStartSketch(event);
               else onStart(command, event);
             }}
           >
             <Icon name={commandIconName(command.id, command.icon)} small />
-            <span>{localizedLabel}</span>
-            {command.shortcut && <ShortcutKeys keys={command.shortcut} />}
+            <span className="context-chip-reveal">
+              <span>{localizedLabel}</span>
+              {command.shortcut && <ShortcutKeys keys={command.shortcut} />}
+            </span>
           </Button>
         );
       })}
@@ -275,11 +279,11 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="edge-pipe"
-          title={t('edgeAction.pipeTip')}
+          aria-label={t('pill.action.pipe')}
           onClick={onEdgePipe}
         >
           <Icon name="cad-pipe" small />
-          <span>{t('pill.action.pipe')}</span>
+          <span className="context-chip-reveal"><span>{t('pill.action.pipe')}</span></span>
         </Button>
       )}
       {showEdgeSweep && onEdgeSweep && (
@@ -289,11 +293,11 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="edge-sweep"
-          title={t('edgeAction.sweepTip')}
+          aria-label={t('pill.action.sweep')}
           onClick={onEdgeSweep}
         >
           <Icon name="cad-sweep" small />
-          <span>{t('pill.action.sweep')}</span>
+          <span className="context-chip-reveal"><span>{t('pill.action.sweep')}</span></span>
         </Button>
       )}
       {showEditSourceSketch && onEditSourceEdgeSketch && (
@@ -303,11 +307,11 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="edit-source-sketch"
-          title={t('edgeAction.editSourceSketchTip')}
+          aria-label={t('pill.action.editSourceSketch')}
           onClick={onEditSourceEdgeSketch}
         >
           <Icon name="edit" small />
-          <span>{t('pill.action.editSourceSketch')}</span>
+          <span className="context-chip-reveal"><span>{t('pill.action.editSourceSketch')}</span></span>
         </Button>
       )}
       {showCopyEdgeCurve && onCopyEdgeCurve && (
@@ -317,11 +321,11 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="copy-edge-curve"
-          title={t('pill.action.copyCurve')}
+          aria-label={t('pill.action.copyCurve')}
           onClick={onCopyEdgeCurve}
         >
           <Icon name="content_copy" small />
-          <span>{t('pill.action.copyCurve')}</span>
+          <span className="context-chip-reveal"><span>{t('pill.action.copyCurve')}</span></span>
         </Button>
       )}
 
@@ -335,10 +339,13 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="curve-edit-path"
+              aria-label={activeCurveTarget.kind === 'skeleton' ? t('pill.action.edit3DPath') : t('pill.action.editPath')}
               onClick={() => onEditCurvePath(activeCurveTarget)}
             >
               <Icon name="edit" small />
-              <span>{activeCurveTarget.kind === 'skeleton' ? t('pill.action.edit3DPath') : t('pill.action.editPath')}</span>
+              <span className="context-chip-reveal">
+                <span>{activeCurveTarget.kind === 'skeleton' ? t('pill.action.edit3DPath') : t('pill.action.editPath')}</span>
+              </span>
             </Button>
           )}
           {onCurvePipe && (
@@ -348,10 +355,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="curve-pipe"
+              aria-label={t('pill.action.pipe')}
               onClick={() => onCurvePipe(activeCurveTarget)}
             >
               <Icon name="cad-pipe" small />
-              <span>{t('pill.action.pipe')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.pipe')}</span></span>
             </Button>
           )}
           {onCurveSweep && (
@@ -361,10 +369,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="curve-sweep"
+              aria-label={t('pill.action.sweep')}
               onClick={() => onCurveSweep(activeCurveTarget)}
             >
               <Icon name="cad-sweep" small />
-              <span>{t('pill.action.sweep')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.sweep')}</span></span>
             </Button>
           )}
         </>
@@ -380,10 +389,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="vertex-3d-sketch"
+              aria-label={t('pill.action.start3DSketch')}
               onClick={onVertexStart3DSketch}
             >
               <Icon name="polyline" small />
-              <span>{t('pill.action.start3DSketch')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.start3DSketch')}</span></span>
             </Button>
           )}
           {canVertexHole && onVertexHole && (
@@ -393,10 +403,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="vertex-hole"
+              aria-label={t('pill.action.vertexHole')}
               onClick={onVertexHole}
             >
               <Icon name="cad-hole" small />
-              <span>{t('pill.action.vertexHole')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.vertexHole')}</span></span>
             </Button>
           )}
         </>
@@ -410,10 +421,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="vertex-3d-line"
+              aria-label={t('pill.action.vertex3DLine')}
               onClick={onVertex3DLine}
             >
               <Icon name="polyline" small />
-              <span>{t('pill.action.vertex3DLine')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.vertex3DLine')}</span></span>
             </Button>
           )}
           {onVertex3DPipe && (
@@ -423,10 +435,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="vertex-3d-pipe"
+              aria-label={t('pill.action.vertex3DPipe')}
               onClick={onVertex3DPipe}
             >
               <Icon name="cad-pipe" small />
-              <span>{t('pill.action.vertex3DPipe')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.vertex3DPipe')}</span></span>
             </Button>
           )}
           {onVertexMeasureDistance && (
@@ -436,10 +449,11 @@ export function ContextualActionChips({
               variant="ghost"
               className="context-chip"
               data-chip-id="vertex-measure"
+              aria-label={t('pill.action.measureDistance')}
               onClick={onVertexMeasureDistance}
             >
               <Icon name="straighten" small />
-              <span>{t('pill.action.measureDistance')}</span>
+              <span className="context-chip-reveal"><span>{t('pill.action.measureDistance')}</span></span>
             </Button>
           )}
         </>
@@ -451,10 +465,11 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="vertex-3pt-plane-sketch"
+          aria-label={t('pill.action.threePointPlaneSketch')}
           onClick={onVertexThreePointPlaneSketch}
         >
           <Icon name="layers" small />
-          <span>{t('pill.action.threePointPlaneSketch')}</span>
+          <span className="context-chip-reveal"><span>{t('pill.action.threePointPlaneSketch')}</span></span>
         </Button>
       )}
 
@@ -465,11 +480,13 @@ export function ContextualActionChips({
           variant="ghost"
           className={'context-chip' + (isolation.active ? ' active' : '')}
           data-chip-id="isolate"
-          title={isolation.active ? t('pill.action.restore') : t('pill.action.isolate')}
+          aria-label={isolation.active ? t('pill.action.restore') : t('pill.action.isolate')}
           onClick={isolation.toggle}
         >
           <Icon name="filter_center_focus" small />
-          <span>{isolation.active ? t('pill.action.restore') : t('pill.action.isolate')}</span>
+          <span className="context-chip-reveal">
+            <span>{isolation.active ? t('pill.action.restore') : t('pill.action.isolate')}</span>
+          </span>
         </Button>
       )}
       {showHide && onHideBodies && (
@@ -479,11 +496,11 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="hide"
-          title={t('pill.action.hide')}
+          aria-label={t('pill.action.hide')}
           onClick={onHideBodies}
         >
           <Icon name="visibility_off" small />
-          <span>{t('pill.action.hide')}</span>
+          <span className="context-chip-reveal"><span>{t('pill.action.hide')}</span></span>
         </Button>
       )}
       {showAskAi && onAskAi && (
@@ -493,12 +510,14 @@ export function ContextualActionChips({
           variant="ghost"
           className="context-chip"
           data-chip-id="ask-ai"
-          title={`${t('pill.action.askAi')} (${askAiShortcut || '⇧⌘L'})`}
+          aria-label={t('pill.action.askAi')}
           onClick={onAskAi}
         >
           <Icon name="chat" small />
-          <span>{t('pill.action.askAi')}</span>
-          {askAiShortcut && <ShortcutKeys keys={askAiShortcut} />}
+          <span className="context-chip-reveal">
+            <span>{t('pill.action.askAi')}</span>
+            {askAiShortcut && <ShortcutKeys keys={askAiShortcut} />}
+          </span>
         </Button>
       )}
     </div>

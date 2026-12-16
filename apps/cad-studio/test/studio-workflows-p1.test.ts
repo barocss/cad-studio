@@ -10,6 +10,11 @@ import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { resolveStudioCommand } from '../src/app/directFaceRevolve';
 import { formatBodyTopologyName } from '../src/ui/BodyBrowserRows';
 import { evaluateStudioSdkAssembly } from '../src/assembly/sdkAssemblyBridge';
+import { encodeDocumentWithStudioCache, readDocumentFileWithSessionCache } from '../src/app/v0524DocumentStates';
+import { ASSEMBLY_TEMPLATES } from '../src/app/templates';
+import { FILLET_LAUNCHER } from '../src/app/filletFamily';
+import { applyModelPickSelection } from '../src/viewport/useViewportPicking';
+import { edgePickRadius } from '../src/viewport/edgePickRadius';
 import { starterCommandForPrereq, studioCommandAvailability } from '../src/app/starterCatalogs';
 import { classifyCommandPrereq } from '../src/app/commandPrereq';
 import { failedFeatureText } from '../src/app/failedFeature';
@@ -1947,4 +1952,132 @@ test('Wave 18 regressions (#557 Surface Patch delete preserves parent Bracket-01
   const fastenerCmd = commands.find(c => c.id === 'fastener')!;
   const starterHint = studioT('ko', 'sessionToast.starterLoadedHint', { cmd: localizedCommandTooltipLabel(fastenerCmd, koT) });
   assert.ok(!starterHint.includes('을(를)') && starterHint.includes('볼트·너트'), `#558B: natural KO particle and localized command name required: ${starterHint}`);
+});
+
+test('Wave 19 regressions (#576/#581 convertSolidToMesh crash, #560 template .bcad save CONTAINER_DAMAGED, #563 edge pick filter, #564 STL modal clip, #561 explode sync, #579 assembly mate DOF, inline-hover contextual icon bar)', async () => {
+  // #576 / #581 [P0]: convertSolidToMesh must not select out-of-bounds bodies[bodies.length] before async re-evaluation
+  const sessionSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/useStudioSessionController.ts'), 'utf8');
+  assert.ok(
+    !sessionSrc.includes('bodies: [bodies.length]'),
+    '#576/#581: convertSolidToMesh must not select out-of-bounds bodies[bodies.length]',
+  );
+
+  // #560 [P0]: Saving any template (including 6-DOF Industrial Robot Arm) with embedded display-mesh cache must succeed and reopen with cache hit (no CONTAINER_DAMAGED)
+  const robotTpl = ASSEMBLY_TEMPLATES.find(t => /6-DOF/i.test(t.name));
+  assert.ok(robotTpl, '#560: 6-DOF Industrial Robot Arm template must exist');
+  const robotDoc = robotTpl!.doc();
+  const robotEv = evaluateDoc(robotDoc, 0);
+  assert.equal(robotEv.ok, true);
+  if (robotEv.ok) {
+    const bytes = encodeDocumentWithStudioCache(robotDoc, { cachedBodies: robotEv.bodies, mode: 'embedded' });
+    assert.ok(bytes.byteLength > 0, '#560: 6-DOF Robot Arm embedded .bcad save must succeed without CONTAINER_DAMAGED');
+    const reopened = await readDocumentFileWithSessionCache(bytes);
+    assert.ok(!('error' in reopened), '#560: saved 6-DOF Robot Arm .bcad must reopen cleanly');
+    if (!('error' in reopened)) {
+      assert.equal(reopened.cachedBodies?.length, robotEv.bodies.length, '#560: reopened .bcad must hydrate embedded cached bodies');
+    }
+  }
+
+  // #563 [P1]: Explicit pickFilter 'edge' must NEVER select a face (and 'face' must never select an edge), with generous 14px edge hit radius
+  const prevEmpty = { faces: [], edges: [], bodies: [] };
+  const faceOnlyHit = { face: { body: 0, face: 2 }, edge: null };
+  const edgeOnlyHit = { face: null, edge: { body: 0, edge: 5 } };
+  const bothHit = { face: { body: 0, face: 2 }, edge: { body: 0, edge: 5 } };
+  assert.deepEqual(applyModelPickSelection(prevEmpty, faceOnlyHit, false, 'edge'), prevEmpty, '#563: edge filter must never select a face when no edge was hit');
+  assert.deepEqual(applyModelPickSelection(prevEmpty, bothHit, false, 'edge'), { faces: [], edges: [{ body: 0, edge: 5 }], bodies: [] }, '#563: edge filter selects edge');
+  assert.deepEqual(applyModelPickSelection(prevEmpty, edgeOnlyHit, false, 'face'), prevEmpty, '#563: face filter must never select an edge');
+  assert.deepEqual(applyModelPickSelection(prevEmpty, bothHit, false, 'face'), { faces: [{ body: 0, face: 2 }], edges: [], bodies: [] }, '#563: face filter selects face');
+  assert.ok(edgePickRadius('edge', true, false) >= 12, '#563: explicit edge filter must use generous pixel hit radius');
+
+  // #564 [P1]: STL export modal uses fixed viewport positioning + max-height/overflow-y so top title is never clipped
+  const stylesCss = readFileSync(resolve(import.meta.dirname, '../src/styles.css'), 'utf8');
+  assert.match(
+    stylesCss,
+    /\.toast\.stl-export-dialog\s*\{[^}]*position:\s*fixed;[^}]*max-height:\s*calc\(100vh - 32px\);[^}]*overflow-y:\s*auto;/,
+    '#564: .toast.stl-export-dialog must stay viewport-fixed and vertically scrollable',
+  );
+
+  // #561 [P1]: AssemblySdkInspectorSection syncs with robotMotion.explodeStore and SceneViewport explodes multi-body root solids
+  const inspectorColSrc = readFileSync(resolve(import.meta.dirname, '../src/app/controllers/StudioInspectorColumn.tsx'), 'utf8');
+  assert.ok(
+    inspectorColSrc.includes('explodeStore={robotMotion.explodeStore}'),
+    '#561: AssemblySdkInspectorSection must be wired to robotMotion.explodeStore',
+  );
+  const sceneViewportSrc = readFileSync(resolve(import.meta.dirname, '../src/viewport/SceneViewport.tsx'), 'utf8');
+  assert.ok(
+    sceneViewportSrc.includes('const bodyExplodeOffsets = useMemo') && sceneViewportSrc.includes('offsets={bodyExplodeOffsets}'),
+    '#561: SceneViewport must apply radial explode offsets to multi-body root solids',
+  );
+
+  // #579 [P1]: buildAndSolveStudioSdkAssembly translates doc.mates into @barocss/cad/assembly mates so DOF drops below 6 DOF
+  const bracket = starterDoc();
+  const asmDoc = {
+    ...emptyDoc(),
+    instances: [
+      { id: 'inst_a', name: 'Base', doc: bracket, position: [0, 0, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], grounded: true },
+      { id: 'inst_b', name: 'Top', doc: bracket, position: [0, 0, 20] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], grounded: false },
+    ],
+  };
+  const unmated = evaluateStudioSdkAssembly(asmDoc, [], { assemblyName: 'MatedCheck' });
+  assert.ok(unmated, '#579: unmated 2-part assembly must evaluate');
+  assert.equal(unmated!.solved.degreesOfFreedom, 6, '#579: unmated 2-part assembly starts at 6 DOF');
+
+  const matedCoincident = evaluateStudioSdkAssembly({
+    ...asmDoc,
+    mates: [{
+      id: 'm1',
+      kind: 'coincident',
+      a: { part: 'inst_a', face: 'top', sig: { k: 'plane', p: [32, 16, 8], d: [0, 0, 1], s: 2000 } },
+      b: { part: 'inst_b', face: 'bottom', sig: { k: 'plane', p: [32, 16, 0], d: [0, 0, -1], s: 2000 } },
+    }],
+  }, [], { assemblyName: 'MatedCheck' });
+  assert.ok(matedCoincident, '#579: coincident-mated assembly must evaluate');
+  assert.ok(
+    matedCoincident!.solved.degreesOfFreedom < 6,
+    `#579: coincident mate must reduce DOF below 6 (got ${matedCoincident!.solved.degreesOfFreedom})`,
+  );
+
+  const matedLocked = evaluateStudioSdkAssembly({
+    ...asmDoc,
+    mates: [{
+      id: 'm2',
+      kind: 'lock',
+      a: { part: 'inst_a', face: 'top', sig: { k: 'plane', p: [32, 16, 8], d: [0, 0, 1], s: 2000 } },
+      b: { part: 'inst_b', face: 'bottom', sig: { k: 'plane', p: [32, 16, 0], d: [0, 0, -1], s: 2000 } },
+    }],
+  }, [], { assemblyName: 'MatedCheck' });
+  assert.ok(matedLocked, '#579: lock-mated assembly must evaluate');
+  assert.equal(matedLocked!.solved.degreesOfFreedom, 0, '#579: rigid/lock mate must fully constrain to 0 DOF');
+
+  // User-requested Option 3: 1-row icon-only contextual action pill with inline hover label reveal (no native title tooltip)
+  const chipsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ContextualActionChips.tsx'), 'utf8');
+  assert.ok(
+    chipsSrc.includes('className="context-chip-reveal"') && !chipsSrc.includes('title={`${action.label}'),
+    'Option 3: ContextualActionChips must reveal labels inline on hover without native title tooltips',
+  );
+  const iaCss = readFileSync(resolve(import.meta.dirname, '../src/ui/workspace-ia.css'), 'utf8');
+  assert.match(iaCss, /\.context-chip:hover \.context-chip-reveal/, 'Option 3: CSS must expand .context-chip-reveal on hover');
+
+  // User-requested cleanup: passive ribbon selection pill removed from ModelTools
+  const modelToolsSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/ModelTools.tsx'), 'utf8');
+  assert.ok(!modelToolsSrc.includes('ribbon-selection-chip'), 'Passive ribbon-selection-chip must be removed from ModelTools');
+
+  // #658 [P0]: Recovery restore clears Undo/Redo stack so Ctrl+Z never crosses back to boot starter Bracket-01
+  assert.match(sessionSrc, /#658:[\s\S]*?setUndo\(\[\]\);\s*setRedo\(\[\]\);/, '#658: recovery restore must reset Undo/Redo stacks');
+
+  // #566 / #672: Workspace switches close Assemble BOM, reset Explode on return to Design, and refit after leaving Draw
+  assert.ok(
+    sessionSrc.includes("if (nextWorkspace !== 'Assemble') setBomOpen(false);")
+    && sessionSrc.includes("if (nextWorkspace === 'Design' && explodeStore.get() !== 0) explodeStore.set(0);")
+    && sessionSrc.includes("if (drawing && nextWorkspace !== 'Draw')"),
+    '#566/#672: handleWorkspaceChanged must close BOM, reset explode on Design return, and refit after Draw',
+  );
+
+  // #679 / #624 / #611: FlatPatternDialog supports Escape close + defensive bounds/bends guards; openFlatPattern prefers visible sheet body
+  const flatSrc = readFileSync(resolve(import.meta.dirname, '../src/ui/FlatPatternDialog.tsx'), 'utf8');
+  assert.ok(flatSrc.includes("if (e.key === 'Escape')") && flatSrc.includes('flat.box?.max'), '#679/#611: FlatPatternDialog must dismiss on Escape and guard bounds');
+  assert.ok(sessionSrc.includes('!doc.bodies?.[b.key]?.hidden'), '#624: openFlatPattern must prefer visible sheet bodies');
+
+  // #570 [P2]: 3D Fillet launcher advertises Alt+F (not F, which is Fit-to-View)
+  assert.equal(FILLET_LAUNCHER.shortcut, 'Alt+F', '#570: FILLET_LAUNCHER shortcut must be Alt+F');
 });

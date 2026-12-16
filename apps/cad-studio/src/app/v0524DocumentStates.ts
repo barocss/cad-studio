@@ -9,6 +9,7 @@ import {
 } from '@barocss/cad-model/assembly';
 import {
   encodeStudioFile,
+  prefixDoc,
   readStudioFileWithCache,
   type DisplayState,
   type DisplayStateEntry,
@@ -104,6 +105,23 @@ export function writeCacheSaveMode(
 }
 
 /**
+ * Normalize document `outputs` to canonical `prefixDoc` keys (recursing through placed
+ * assembly instances) so `encodeDisplayMeshSnapshot`'s `evaluationKey` matches `readStudioDoc`'s
+ * canonical round-trip `outputs` on Safe Save verification and reopen (`#560`).
+ */
+function canonicalizeOutputsForSave(doc: StudioDoc): StudioDoc {
+  const canonicalOutputs = prefixDoc(doc, doc.nodes.length).outputs;
+  const instances = doc.instances?.length
+    ? doc.instances.map(inst => ({ ...inst, doc: canonicalizeOutputsForSave(inst.doc) }))
+    : doc.instances;
+  return {
+    ...doc,
+    outputs: canonicalOutputs,
+    ...(instances !== undefined ? { instances } : {}),
+  };
+}
+
+/**
  * Encode a `.bcad` document respecting the user's Trusted Geometry Cache mode (`#3869`):
  * - `'embedded'`: embeds display mesh & trusted B-Rep checkpoints inside `.bcad`
  * - `'store'`: writes exact cached bodies to local content-addressed store, keeping `.bcad` pure JSON
@@ -118,17 +136,18 @@ export function encodeDocumentWithStudioCache(
   },
 ): Uint8Array {
   const mode = options?.mode ?? readCacheSaveMode();
+  const normalizedDoc = canonicalizeOutputsForSave(doc);
   if (mode === 'none') {
-    return encodeStudioFile(doc, { cache: 'none' });
+    return encodeStudioFile(normalizedDoc, { cache: 'none' });
   }
   if (mode === 'store') {
-    return encodeStudioFile(doc, {
+    return encodeStudioFile(normalizedDoc, {
       ...(options?.cachedBodies?.length ? { cachedBodies: options.cachedBodies } : {}),
       cache: 'store',
       cacheStore: options?.cacheStore ?? getSessionTrustedCacheStore(),
     });
   }
-  return encodeStudioFile(doc, {
+  return encodeStudioFile(normalizedDoc, {
     ...(options?.cachedBodies?.length ? { cachedBodies: options.cachedBodies } : {}),
     cache: 'embedded',
   });
