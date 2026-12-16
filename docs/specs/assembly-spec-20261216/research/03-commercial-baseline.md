@@ -1,7 +1,7 @@
 # 03. BaroCSS Studio 어셈블리 상용 수준 기준선 (Commercial Baseline Checklist)
 
 - **작성일**: 2026-12-16
-- **근거 문서**: [`01-commercial-assembly.md`](./01-commercial-assembly.md) (SolidWorks, Fusion 360, Onshape, Inventor, Creo), [`02-researched-cad-assembly.md`](./02-researched-cad-assembly.md) (SolidCraft, AgentSCAD, Sculta, build123d, FreeCAD, OCCT 등; *`RonaldCAD`·`Mochi3D`는 참고 전용 — 백로그 금지 정책에 따라 본 기준선에서 완전 제외*)
+- **근거 문서**: [`01-commercial-assembly.md`](./01-commercial-assembly.md) (SolidWorks, Fusion 360, Onshape, Inventor, Creo), [`02-researched-cad-assembly.md`](./02-researched-cad-assembly.md) (SolidCraft, AgentSCAD, Sculta, build123d, FreeCAD, OCCT 등)
 - **용어 기준**: [`00-glossary.md`](../00-glossary.md)
 - **정의**: 본 프로젝트에서 **"상용 수준"**이란 아래 **45개 검증 가능한 체크리스트 항목(`ASM-BASE-001` ~ `ASM-BASE-045`)** 중 **P0(상용 필수) 100% 충족 + P1(경쟁력) 80% 이상 충족**을 의미한다.
 
@@ -137,3 +137,21 @@
 - D-9 정정: `cad#4388`은 barocss/cad v0.5.32에서 해결·종료 완료. ASM-BASE-042 예산은 회귀 방지 기준선으로 유지.
 - D-10 정정: 메이트 코드 16종, UI 노출 11종+Lock 별도. ASM-BASE-010에 UI 노출 집합 명시 필요.
 - D-3 정정: 저장 소실은 직렬화 결함이 아님(76KB .bcad에 instances/mates 포함 실물 확인). 복귀 경로·토스트 표시·파일 선택기가 실제 결함(ASM-17).
+
+## 9. 보완 기준선 2 (2026-12-16 23:46, Fusion·Inventor·NX 미확인 해소 반영)
+
+> 기존 ASM-BASE-001~055 무변경. 아래는 상용 조사 미확인 해소로 확인된 신규 요구만 뒤에 추가한 것이다. 근거 상세는 로컬 조사 문서 `01-commercial-assembly.md` 9~11절(Fusion·Inventor·NX)이며, 판정은 `design/06-gap-analysis.md` 보완 절 참조.
+
+| ID | 우선순위 | 요구 문장 | 검증 방법 | 근거 |
+|---|---|---|---|---|
+| `ASM-BASE-056` | P1 | 오류 귀속 정확성: 솔브 실패 시 지목되는 메이트가 실제 원인 집합에 속해야 하고, 생성 시점 충돌은 그 자리에서 경고해야 한다. | 원인 메이트를 아는 과구속 구성에서 지목 정확도 대조 | Fusion Rest 값 오귀속 반례 |
+| `ASM-BASE-057` | P1 | 일괄 강체화(Rigid Group 상당): 복수 인스턴스 상대 위치를 한 선언으로 잠그고, 잠금 집합 조회·편집과 인스턴스별 기본 상태(flexible/rigid) 표시가 가능해야 한다. | 3개 이상 일괄 잠금 후 드래그·집합 편집 | Fusion Rigid Group |
+| `ASM-BASE-058` | P1 | 대칭 메이트: 두 인스턴스 또는 인스턴스-기준 평면을 대칭 구속하고 평면 변경을 추종해야 한다(미러 복사와 별개). | 볼트 2개 대칭 구속 후 이동·평면 이동 거동 | Inventor Symmetry |
+| `ASM-BASE-059` | P1 | DOF 분석 표: 활성 레벨 전 인스턴스의 이동/회전 DOF를 표로 조회하고 행 선택 시 자유도 방향 운동을 애니메이션으로 보여줘야 한다. | 부분구속 구성에서 표 수치·애니메이션 방향 대조 | Inventor DOF Analysis + Animate Freedom |
+| `ASM-BASE-060` | P1 | 간섭 보고 탐색: 유형 필터, 항목별 무시(Ignore), 클릭 줌·하이라이트, 항목 무게중심 동시 보고가 가능해야 한다. | 나사 체결 포함 간섭 구성에서 필터·무시·줌 확인 | Inventor Analyze Interference |
+| `ASM-BASE-061` | P1 | 중복 구속 정책·분석 기본값: 중복 허용/오류 정책이 명시되고, 분석이 기본 켜짐이거나 꺼짐 시 완전구속 표시가 "미분석"으로 구분돼 거짓 완전구속이 없어야 하며, 중복 집합을 조회할 수 있어야 한다. | 중복 메이트 구성에서 판정·조회·정책 문구 대조 | Inventor opt-in 반례, NX 중복 허용 |
+| `ASM-BASE-062` | P1 | 패스너 크기 추론 배치: 구멍/축 호버 시 맞는 패스너 크기가 추론·미리보기되고 패턴 추종·동일 형상 일괄 배치가 가능해야 한다. | 구멍 호버 크기 추론 정확도와 패턴 일괄 배치 | Inventor AutoDrop |
+| `ASM-BASE-063` | P1 | 구성 선택 규칙: 인스턴스 구성/멤버 선택을 파라미터 식으로 구동하고 식 변경 시 자동 교체와 교체 보고가 이뤄져야 한다. | 파라미터 변경 시 멤버 자동 교체와 보고 확인 | NX Part Family |
+| `ASM-BASE-064` | P1 | 대체 범위·관계 유지 선택: 부품 대체 시 관계 유지 여부와 적용 범위(해당 인스턴스만/같은 파트 전부)를 명시 선택하고 유지 실패를 항목별 보고해야 한다. | 대체 모드별 메이트 유지 결과 대조 | NX SubstituteComponent |
+| `ASM-BASE-065` | P1 | DOF 계산 전제 표시: DOF 수치와 함께 계산 전제(미로딩/억제/경량 제외, 계산에서 빠진 메이트)가 표시돼야 한다. | 제외 메이트 포함 구성에서 DOF 표시와 전제 표기 확인 | NX 미로딩 구속 제외 함정 반례 |
+| `ASM-BASE-066` | P1 | 질량 신선도 추적: 질량·무게중심의 최신 여부와 계산 기준(표현/재료)이 상태로 표시되고 낡은 값·근사 값이 BOM·내보내기에서 구분돼야 한다. | 파트 수정 후 질량 상태 표시와 재계산 흐름 확인 | NX weight status |
