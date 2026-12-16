@@ -12,7 +12,7 @@
 | 계층 | 명칭 | 실행 주체 & 주기 | 핵심 목적 및 검증 범위 |
 | --- | --- | --- | --- |
 | **Layer 1** | **CI Vitest & 정적 게이트** | PR/Push 자동 실행 (`pnpm test`, `check:ui`, `check:sdk`, `type-check`, `check:bundle`) | 단위/통합 회귀 테스트, 한/영 i18n 키 100% 패리티 및 하드코딩 AST 드리프트 차단, CPU 레이캐스트 수학·번들 크기 상한(`< 5,000 KB gz`) 상시 방어 |
-| **Layer 2** | **Living QA Suite 로테이션 + P1 Verify Queue + 엔진 헤드리스 심화 QA** | 라이브 브라우저 에이전트 (`Round A → B → C` 순환) + **헤드리스 엔진 에이전트 (`Round E` 주기 실행)** | **최근 배포된 P1/P2 수정 건 즉시 재검증(Verify Queue)** + 6개 브라우저 스위트(`113개` TC)의 E2E 루프 점검 + **1개 엔진 헤드리스 심화 스위트(`18개` TC, 퍼징·불변식·어셈블리·극한 기하·스트레스)** 병행 |
+| **Layer 2** | **Living QA Suite 로테이션 + P1 Verify Queue + 엔진 헤드리스 심화 QA** | 라이브 브라우저 에이전트 (`Round A → B → C` 순환) + **헤드리스 엔진 에이전트 (`Round E` 주기 실행)** | **최근 배포된 P1/P2 수정 건 즉시 재검증(Verify Queue)** + 6개 브라우저 스위트(`113개` TC)의 E2E 루프 점검 + **1개 엔진 헤드리스 심화 스위트(`22개` TC, 퍼징·불변식·어셈블리·극한 기하·스트레스)** 병행 |
 | **Layer 3** | **탐색적(Exploratory) & 연쇄 조합 QA** | 자유 시나리오 / 복합 실무 모델링 & 적대적 기하 퍼징 | 정형 TC 사이의 경계 조합(예: `오프셋 평면 스케치 → 돌출 → 구멍 → Unstitch → 후면 피킹 → Sew → STEP/3MF 내보내기`), 비정상 수치/취소 연타, 극단 스케일·부동소수점 경계 결함 발굴 |
 
 ---
@@ -29,8 +29,8 @@
 | **Round B** | [`suites/04-sheet-plastic-frame-parts.md`](./suites/04-sheet-plastic-frame-parts.md) | **판금 · 플라스틱 · 프레임 · 표준 부품**: 판금 베이스 플레이트·플랜지·굽힘/헴/조그·비드/루버·전개도(Flat Pattern) 모달(`Esc` 닫기)·조이너리(탭앤슬롯/독본), 플라스틱 보스·립앤그루브·리브·스냅핏·벤트, 구조 프레임 부재·거싯·엔드캡·용접 비드, 표준 부품(기어/벨트/축/베어링/패스너) | **16** |
 | **Round C** | [`suites/05-mesh-subd-assembly-drawing-cam-cae.md`](./suites/05-mesh-subd-assembly-drawing-cam-cae.md) | **메쉬 · 서브디비전 · 어셈블리 · 도면 · 제조(CAM) · 해석(CAE) · 렌더**: 메쉬 변환 크래시 방어·B-Rep/단순화/할로우/래티스, SubD 프리미티브 & 케이지 편집(`Tab`/`1`/`2`/`3`), 어셈블리 배치/메이트/간섭/BOM·분해도 동기화, 2D 도면 투영/단면/치수/BOM/SVG·PDF·DXF, 제조(프린트/CAM), 구조 FEA 해석, 렌더 재질/조명 | **17** |
 | **Round C** | [`suites/06-viewport-cpu-io-ux.md`](./suites/06-viewport-cpu-io-ux.md) | **뷰포트 · CPU 렌더러 · 입출력 · 데스크톱 UX**: `?renderer=cpu` 표시 모드(모서리 음영/와이어프레임/은선/X-Ray 및 WebGPU 전용 배지), CPU 피킹 정밀도 & 모서리 선택 청크 안전성, 단면 보기 트리 동기화, 측정/검사, 저장/미저장 상태, STEP/STL/3MF/OBJ/GLB/DXF 입출력·왕복 무결성, 경계값 퍼징, 히스토리 억제/재편집, `1440×900` & `1024×768` 레이아웃, 한/영 번역·토스트, 마우스 제스처(`Option+좌드래그`) & ViewCube, 콘솔/네트워크 무오류 | **20** |
-| **Round E** | [`suites/07-cad-engine-headless.md`](./suites/07-cad-engine-headless.md) | **CAD 엔진 헤드리스 심화 QA (`barocss/cad`)**: B-Rep 불변식, 불리언 대수·직교/경사 원통(Steinmetz)·슬리버, 필렛/오목 챔퍼/쉘/구멍 한계, Unstitch→Sew, 곡면·로프트·스윕·두께, 2D GCS 솔버, 판금 전개, 프레임·표준 부품, 메쉬/SubD, STEP/DXF/GLB 왕복·악성 파서, 2D 투영·DFM·FEA, 어셈블리 기구학·공면 간섭, 극한 스케일·원거리 좌표, 구배/오프셋/박판/패턴/분할, 커널 퍼징·GC 누수 게이트 | **18** |
-| **합계** | **총 7개 Suite (`8`개 문서)** | **전 워크스페이스·리본 명령 1:1 커버리지 + 헤드리스 엔진 심화 검증** | **131 TCs** |
+| **Round E** | [`suites/07-cad-engine-headless.md`](./suites/07-cad-engine-headless.md) | **CAD 엔진 헤드리스 심화 QA (`barocss/cad`)**: B-Rep 불변식, 불리언 대수·직교/경사 원통(Steinmetz)·슬리버, 필렛/오목 챔퍼/쉘/구멍 한계, Unstitch→Sew, 곡면·로프트·스윕·두께, 2D GCS 솔버, 판금 전개, 프레임·표준 부품, 메쉬/SubD, STEP/DXF/GLB 왕복·악성 파서, 2D 투영·DFM·FEA, 어셈블리 기구학·공면 간섭, 극한 스케일·원거리 좌표, 구배/오프셋/박판/패턴/분할, CAM·G-Code·S-Curve, 금형 파팅·DFM, 구조 FEA 패치/외팔보, 판금 네스팅·Interop, 커널 퍼징·GC 누수 게이트 | **22** |
+| **합계** | **총 7개 Suite (`8`개 문서)** | **전 워크스페이스·리본 명령 1:1 커버리지 + 헤드리스 엔진 심화 검증** | **135 TCs** |
 
 ---
 
@@ -73,7 +73,8 @@
 | --- | --- | --- | --- |
 | **P1** | `barocss/cad#4198`, `#4197`, `#4196` | 둥근 사각형 상단 모따기 핀/플랩(`#4198`), 판금 변환 바디 플랜지 전개도 `C0 interior knot`(`#4197`), 관통 구멍 평면 통풍구 자기교차 루프(`#4196`) — `Round E` 엔진 심화 QA에서 상시 회귀 추적 | `TC-ENG-03`, `TC-ENG-07`, `TC-ENG-08` |
 | **P1** | `barocss/cad#4212`, `#4200`, `#4199` | 어셈블리 공면 높이 겹침(≤50%, 4000 mm³) 간섭 `"contact"` 거짓 음성(`#4212`), 내접 원통·박스 차집합 비유효 B-Rep 무음 반환(`#4200`), 바디 폭 초과 구멍 무음 빈 출력·분할(`#4199`) — `Round E` 엔진 심화 QA 상시 회귀 추적 | `TC-ENG-13`, `TC-ENG-02`, `TC-ENG-03` |
-| **P2** | `barocss/cad#4213` | 오목 L자 압출 전체 모서리 `chamfer` 0.2~1.5 mm 전 구간 `intermediate edge unavailable (SELECTION)` 실패(`#4213`) | `TC-ENG-14` |
+| **P1** | `barocss/cad#4231`, `#4232` | CAM `generatePocketToolpath2D` 음수·0 공구 지름 및 `NaN` 이송속도 무음 수용으로 포켓 외벽 과절삭 G-Code 생성(`#4231`), 금형 파팅 `analyzeMoldParting` `NaN` 구배각 전파·100% 구배 부족 오판 및 영벡터/`NaN` 이형 방향 무음 폴백(`#4232`) | `TC-ENG-19`, `TC-ENG-20` |
+| **P2** | `barocss/cad#4213`, `#4233` | 오목 L자 압출 전체 모서리 `chamfer` 0.2~1.5 mm 전 구간 `intermediate edge unavailable (SELECTION)` 실패(`#4213`), 모션 플래너 `planSCurveSegment1D` `Infinity` 거리 유한성 검증 누락(`#4233`) | `TC-ENG-14`, `TC-ENG-19` |
 
 ### 3.3 고위험 심화 집중 검증 항목 (`Deep Focus Queue` — 전 라운드 공통)
 
@@ -153,8 +154,8 @@ QA 카탈로그가 코드베이스와 함께 지속적으로 진화하도록 모
 당신은 BaroCSS CAD 엔진(`barocss/cad`)의 전담 헤드리스 심화 QA 엔지니어입니다.
 브라우저 없이 `barocss/cad` 최신 `main` 브랜치를 직접 빌드해 커널 API, 내장 퍼저(`fuzz-kernel.mjs`), 스트레스 게이트(`stress-gate.mjs`), 불변식 테스트 및 커스텀 적대적 기하 스트레스 스크립트를 실행하세요.
 
-1. `barocss/cad-studio`의 `docs/qa/suites/07-cad-engine-headless.md`를 읽어 `TC-ENG-01` ~ `TC-ENG-18` 기준을 확인합니다.
-2. 매 회차 시드 오프셋(`--seed-offset`)을 변경하며 퍼징·불변식·스트레스 게이트 및 18개 정형 TC + 연쇄 적대 시나리오를 실행합니다.
+1. `barocss/cad-studio`의 `docs/qa/suites/07-cad-engine-headless.md`를 읽어 `TC-ENG-01` ~ `TC-ENG-22` 기준을 확인합니다.
+2. 매 회차 시드 오프셋(`--seed-offset`)을 변경하며 퍼징·불변식·스트레스 게이트 및 22개 정형 TC + 연쇄 적대 시나리오를 실행합니다.
 3. 실제 코드 실행으로 재현된 순수 엔진 결함(미처리 예외, Silent Invalid B-Rep, 체적/위상 오차, 파서 크래시 등)만 `barocss/cad`의 기존 열린 이슈를 검색해 중복이 없을 때 `[QA-GEMINI-ENGINE][P0|P1|P2] 영역: 핵심 증상 요약`으로 등록합니다(동일 이슈 존재 시 댓글로만 추가 재현 시드/결과 기록).
 4. 타사 CAD 브랜드명 언급 금지 및 로컬 영구 로그 파일 저장 금지.
 ```
