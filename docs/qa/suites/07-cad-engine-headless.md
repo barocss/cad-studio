@@ -2,7 +2,7 @@
 
 > **대상 저장소**: `barocss/cad` (`@barocss/cad` 및 워크스페이스 하위 커널 패키지: `barocss-cad-sheet`, `barocss-cad-frames`, `barocss-cad-parts`, `barocss-cad-interop`, `barocss-cad-projection`, `barocss-cad-cae`, `barocss-physics`)
 > **실행 방식**: 브라우저 UI 없이 Node.js 환경에서 실행 가능한 통합 엔진 QA 하네스 **`pnpm qa:engine`** (`barocss/cad/scripts/qa-engine.mjs`, 6개 스위트 44 TCs + 6대 불변량 오라클, 상세 카탈로그 [`barocss/cad/docs/qa/INDEX.md`](https://github.com/barocss/cad/blob/main/docs/qa/INDEX.md)) 및 내장 퍼저(`fuzz:kernel`), 불변식 스위트(`check:kernel-invariants`), 스트레스 게이트(`test:stress`), 산업 코퍼스 감사(`audit:corpus`), 커스텀 적대적 기하 스트레스 스크립트를 직접 실행
-> **이슈 등록 대상**: 재현된 순수 기하·B-Rep·솔버·I/O·투영·해석·CAM 결함은 중복 검색 후 `barocss/cad`에 `[QA-GEMINI-ENGINE][P0|P1|P2] 영역: 핵심 증상 요약` 형식으로 등록
+> **이슈 등록 대상**: 재현된 순수 기하·B-Rep·솔버·I/O·투영·해석·CAM·물리 결함은 중복 검색 후 `barocss/cad`에 `[QA-GEMINI-ENGINE][P0|P1|P2] 영역: 핵심 증상 요약` 형식으로 등록
 
 ---
 
@@ -10,11 +10,11 @@
 
 1. `barocss/cad` 최신 `main` 브랜치를 클론하거나 pull합니다.
 2. `barocss/cad` 루트에서 **`pnpm qa:engine`** (`--suite=01..06`, `--json`, `--strict` 지원)을 먼저 실행해 6대 엔진 심화 QA 스위트(44 TCs) + Kernel Invariant Oracle 실시간 스코어카드를 확보합니다.
-3. 기본 내장 게이트(`fuzz-kernel.mjs`, `stress-gate.mjs`, `kernel-invariants-suite.mjs`, `audit-industrial-corpus.mjs`)와 아래 25개 정형 심화 TC + 탐색적 적대 시나리오를 실행합니다.
+3. 기본 내장 게이트(`fuzz-kernel.mjs`, `stress-gate.mjs`, `kernel-invariants-suite.mjs`, `audit-industrial-corpus.mjs`)와 아래 32개 정형 심화 TC + 탐색적 적대 시나리오를 실행합니다.
 
 ---
 
-## 2. 정형 엔진 심화 테스트 케이스 (`TC-ENG-01` ~ `TC-ENG-25`)
+## 2. 정형 엔진 심화 테스트 케이스 (`TC-ENG-01` ~ `TC-ENG-32`)
 
 | TC ID | 도메인 / 패키지 | 검증 시나리오 & 입력 조건 | 기대 결과 (PASS 기준) | 연관 이슈 |
 | --- | --- | --- | --- | --- |
@@ -24,7 +24,7 @@
 | `TC-ENG-04` | **Unstitch → Sew 왕복 복원** (`@barocss/cad`) | ① 관통 구멍 포함 다면 솔리드 ② 3점 호 곡면 돌출 + 두께 주기 솔리드(8면 이상) ③ 대형 스케일(`1000 mm+`) 및 역방향 법선 면 ④ `compressionSpring` 등 복잡 곡면 솔리드(`#4210`)를 `Unstitch` 후 전체 면 또는 1면 `Sew` 실행 | `SEW_UNMATCHED_EDGES`·비다양체 정점 오류 없이 수밀 솔리드 1개로 100% 복원, 원본 대비 체적 오차 `< 0.1%`, 열린 경계 엣지 0건 | `barocss/cad#4176`, `#4210` |
 | `TC-ENG-05` | **곡면 연산 & SSI 교차** (`@barocss/cad`) | 오프셋 평면 사각/원형 로프트(45° 비틀림·사각→팔각·3단 스무스·타원·중공), 90° 호 스윕·급곡률 자기접힘 거부, 구면/원통 패치 `Thicken(normal/reverse/both)` 및 곡률 초과(`[OFFSET_FOLDS]`)·`offsetSurfaceSheet` 역전 거부, 자유곡면 `solveFacePairSSI` 교차 | 모든 정상 단계에서 `NaN` 없는 유효 토폴로지·테셀레이션 삼각형 생성, `Thicken`/`offsetSurfaceSheet` 곡률 초과 및 스윕 급곡률 시 구조화 거부, 닫힌 매니폴드 솔리드 및 STEP 왕복 통과 | `barocss/cad#4182` |
 | `TC-ENG-06` | **2D 스케치 GCS 솔버 & 프로파일** (`@barocss/cad`) | 사각형/다각형에 수평·수직·평행·직각·같음·접선·치수 구속 조합 후 치수 변경(예: `39→45`), 과구속/충돌 구속·`NaN`/음수·길이 0 대칭축 투입, 모깎기·오프셋·미러 재편집 | 정상 구속 시 잔차 `< 1e-6` 수렴 및 직교/대칭 유지, 과구속·충돌·`NaN`·퇴화 입력 시 거짓 수렴(`converged=true`)·무한 루프 없이 진단 코드 반환, 닫힌 루프 추출 누락 0건 | `#493`, `#537`, `barocss/cad#4204`, `#4209` |
-| `TC-ENG-07` | **판금 굽힘·전개도·스탬핑** (`barocss-cad-sheet`) | ① 베이스 플레이트 + 다중 플랜지 + 헴 + 조그 ② 솔리드→판금 변환 바디에 플랜지 적용 후 전개도(`Flat Pattern`) 산출(`#4197`) ③ `flatPattern` STEP 왕복 후 재전개, 굽힘 허용치(BA/BD/OSSB)·DIN 6935 K-팩터 단조성 검증 | `C0 interior knot` 미분 오류 없이 전개도 생성, 전개도 평면 외곽선 닫힘 및 굽힘 허용치(BA/BD)에 부합하는 전개 치수 보존, `thickness ≤ 0`/`NaN` 명시 거부 | `barocss/cad#4197` |
+| `TC-ENG-07` | **판금 굽힘·전개도·스탬핑** (`barocss-cad-sheet`) | ① 베이스 플레이트 + 다중 플랜지 + 헴 + 조그 ② 솔리드→판금 변환 바디에 플랜지 적용 후 전개도(`Flat Pattern`) 산출(`#4197`) ③ `flatPattern` STEP 왕복 후 재전개, 굽힘 허용치(BA/BD/OSSB)·DIN 6935 K-팩터 단조성 검증 | `C0 interior knot` 미분 오류 없이 전개도 생성, 전개도 평면 외곽선 닫힘 및 굽힘 허용치(BA/BD)에 부합하는 전개 치수 보존, `thickness ≤ 0`/`NaN` 명시 거부 | `barocss/cad#4197`, `#4251` |
 | `TC-ENG-08` | **프레임 · 표준 부품 · 플라스틱 피처** (`barocss-cad-frames`, `barocss-cad-parts`, `@barocss/cad`) | 3D 프레임 경로에 단면 프로파일 + 연귀(Miter)/맞대기 트림 + 거싯 적용, 스퍼/헬리컬/베벨/내접 기어·압축 스프링·DIN 5480 스플라인·패스너 파라메트릭 생성, 관통 구멍 평면에 통풍구(`Vent`, `#4196`)·보스·리브 적용 | 프레임 트림 후 음수 길이·자기교차 0건, 표준 부품 치수 변경 시 결정론적 재생성 및 물리 한계(언더컷·코일 밀착) 거부, 구멍 인접 통풍구/리브 생성 시 자기교차 루프 오류 없이 성공 또는 명확한 가드 반환 | `barocss/cad#4196`, `#4203` |
 | `TC-ENG-09` | **메쉬 변환 · 단순화 · SubD** (`@barocss/cad`, `barocss-plugin-convergent-mesh`, `barocss-plugin-lattice-3mf`) | 솔리드 → `diagnoseMesh` → `decimateMesh(50%)` → 복구 → `To B-Rep` 왕복, `subdBrep(steps=1/2)`·크리즈 루프·오픈 5면체·비정상 케이지(`NaN`/삼각형/OOB) 입력 검증, SubD-NURBS ↔ 해석 원통 불리언 | 열린 경계 모서리·비다양체 엣지·퇴화 삼각형 0건, `subdBrep` 및 SubD 불리언 결과 엄격 B-Rep `valid: true`, 비정상 케이지 명시 거부 | `barocss/cad#4185`, `#4208`, `#4211`, `#4214`, `#4218` |
 | `TC-ENG-10` | **파일 교환 I/O 왕복 & 파서 퍼징** (`@barocss/cad/io`, `barocss-cad-interop`) | 복합 솔리드(구멍+필렛+쉘+곡면+직교 원통)를 `STEP`, `STL`(ASCII/Binary), `IGES`, `DXF`, `3MF`, `GLB`로 내보낸 뒤 재가져오기 + 절단·순환참조(`#1↔#2`)·`NaN/Inf`/`1e309`·바이너리 가비지·`0x7FFFFFFF` 삼각형 수 파서 퍼징 | 왕복 후 면 수/체적/바운딩박스 오차 `< 1%`, 손상·절단·순환참조 파일 입력 시 미처리 예외·스택 오버플로·무한 루프·메모리 폭주 0건 | — |
@@ -40,17 +40,24 @@
 | `TC-ENG-20` | **금형 파팅 · 구배/언더컷 · 멀티공정 DFM** (`barocss-cad-cae`) | ① `analyzeMoldParting`·`analyzeMoldDraftAndUndercuts`·`analyzeWallThicknessField`·`analyzeDfm` 정상 솔리드/메쉬 분석 ② 영벡터(`[0,0,0]`)·`NaN` 이형 방향 및 `minDraftAngleDeg: NaN` 적대 입력(`#4232`) ③ 수직 벽면·언더컷·박벽 모델의 구배/언더컷 면적 정확도 교차 검증 | 정상 모델에서 캐비티/코어/수직면 면적 합이 전체 표면적과 일치, 무효 이형 방향 및 `NaN` 구배각 입력 시 무음 폴백·`NaN` 전파 없이 명시적 오류 반환 | `barocss/cad#4232` |
 | `TC-ENG-21` | **구조 FEA 패치/외팔보 검증 · 열전도 · 경계 거부** (`barocss-cad-cae`) | ① 내장 검증 스위트 `runFemPatchTests()`·`runFemNegativeControls()`·`runFemCantileverValidationSuite()` 전수 통과 확인 ② `solveStructuralFea3D`·`solveThermalConduction3D`에 무구속 강체 모드, `NaN`/음수 탄성계수, 비압축성 푸아송비(`ν=0.5`), 비유한 중력/하중 입력 | 패치 테스트 잔차 `< 1e-12` 및 외팔보 이론해 정합, 무구속/비유한/비물리 재료 물성 입력 시 `RangeError` 등 구조화 거부(비유한 변위·응력·안전율 무음 반환 0건) | `barocss/cad#4229`, `#4230` |
 | `TC-ENG-22` | **판금 2D 네스팅 · 절곡 시퀀스 · GLB/도면 Interop** (`barocss-cad-sheet`, `barocss-cad-interop`) | ① `nestSheetParts2D` 정상 다중 파트 배치·초과 마진·음수 커프·`NaN` 커프·퇴화 공선 폴리곤 검증 ② `simulateBendSequence` 다중 플랜지 충돌 감지 ③ `encodeCadPreviewGlb`·`buildDrawingSheet`·`exportDrawingSheetDxf/Svg` 정상 출력 및 비유한 정점 거부 검증 | 네스팅 시 파트 간 겹침 0건 및 비유한 커프·시트 치수 거부, GLB 매직 헤더(`glTF`)·DXF/SVG 구조 무결성 유지 및 비유한 입력 차단 | `barocss/cad#4225` |
-| `TC-ENG-23` | **2D LBM 유동(CFD) · 3D 공간 프레임 구조 해석** (`barocss-cad-cae`) | ① `solveLbmCfd2D` 정상 채널 유동(24×12) 및 `steps=Infinity`/비유한 유속/영점성(`viscosity=0`) 경계 검증 ② `solveSpaceFrame3D` 정상 트러스/프레임 변위·부재력 및 영길이 부재·무구속·`NaN` 물성 거부 검증 | 정상 유동/프레임에서 모든 밀도·속도·변위 유한값 유지, 비정상 스텝·비유한 입력 구조화 거부 | — |
-| `TC-ENG-24` | **암시적 SDF 메싱 · 기구학 링크(4절)·로봇 IK** (`barocss-cad-cae`) | ① `sdfBox`/`sdfSphere`/`sdfUnion`/`sdfSubtract` → `extractImplicitSdfMesh` 정상 메쉬 추출(1,080+ 삼각형) 및 `cellSize ≤ 0`/`NaN`·`bounds: NaN` 거부 검증 ② `solveFourBarKinematics`·`classifyGrashofFourBar`·`solveInverseKinematics` 정상 풀이 및 삼각부등식 위배/`Infinity`/`NaN` 각도 거부 검증 | 정상 SDF 메쉬에 `NaN` 정점 0건, 비유한 셀 크기·경계·조립 불가 링크 길이 명시 거부 | — |
+| `TC-ENG-23` | **2D LBM 유동(CFD) · 3D 공간 프레임 구조 해석** (`barocss-cad-cae`) | ① `solveLbmCfd2D` 정상 채널 유동(24×12) 및 `steps=Infinity`/비유한 유속/영점성(`viscosity=0`) 경계 검증 ② `solveSpaceFrame3D` 정상 트러스/프레임 변위·부재력 및 영길이 부재·무구속·`NaN` 물성 거부 검증 | 정상 유동/프레임에서 모든 밀도·속도·변위 유한값 유지, 비정상 스텝·비유한 입력 구조화 거부 | `barocss/cad#4252` |
+| `TC-ENG-24` | **암시적 SDF 메싱 · 기구학 링크(4절)·로봇 IK** (`barocss-cad-cae`) | ① `sdfBox`/`sdfSphere`/`sdfUnion`/`sdfSubtract` → `extractImplicitSdfMesh` 정상 메쉬 추출(1,080+ 삼각형) 및 `cellSize ≤ 0`/`NaN`·`bounds: NaN` 거부 검증 ② `solveFourBarKinematics`·`classifyGrashofFourBar`·`solveInverseKinematics` 정상 풀이 및 삼각부등식 위배/`Infinity`/`NaN` 각도 거부 검증 | 정상 SDF 메쉬에 `NaN` 정점 0건, 비유한 셀 크기·경계·조립 불가 링크 길이 명시 거부 | `barocss/cad#4239`, `#4257` |
 | `TC-ENG-25` | **역설계 점군 피팅 · Kabsch/ICP 정합 · 최소 외접구 · Delaunay 2D** (`barocss-cad-cae`) | ① `fitPlaneFromPointCloud`·`fitSphereFromPointCloud` 정상 평면/구 피팅 및 `NaN`/`Infinity`/공선 점군 거부(`#4235`) ② `solveKabschAlignment`·`runIcpRegistration` 정상 강체 정합 및 `NaN`/`Infinity` 점군 거부(`#4237`) ③ `computeMinimumBoundingSphere3D` 정상 외접구 및 `NaN` 점 포함 시 `radius=0` 붕괴 방지(`#4236`) ④ `triangulateDelaunay2D` 정상·공선·중복 점군 검증 | 정상 점군 피팅·정합 오차 `< 1e-6`, 단일 `NaN`/`Infinity` 좌표 포함 시 `NaN` 전파·`maxError=0`·`radius=0` 퇴화 결과 무음 반환 0건 | `barocss/cad#4235`, `#4236`, `#4237` |
+| `TC-ENG-26` | **3D 열전도 경계조건 & 공간 프레임 비물리 물성 차단** (`barocss-cad-cae`) | ① `solveThermalConduction3D` 1D 정상 선형 온도 분포(`100°C → 0°C`) 검증 + `fixed-temp(NaN)`·`heat-flux(Infinity)`·`convection(h < 0)` 경계조건 적대 입력(`#4253`) ② `solveSpaceFrame3D` 외팔보 이론 처짐($FL^3/3EI$) 검증 + 음수 `youngsModulusMPa`, `areaMM2 = 0`, `poissonRatio = -1.0` 적대 입력(`#4252`) | 1D 열전도 평균 `50°C` 수렴 및 외팔보 처짐 오차 `< 1%`, 비유한/음수 경계조건·비물리 물성 입력 시 비물리 수렴(`converged=true`)·`NaN` 응력/반력 무음 반환 없이 명시적 거부 | `barocss/cad#4252`, `#4253` |
+| `TC-ENG-27` | **3D 고체 모달 & 선형 좌굴 FEA 경계 검증** (`barocss-cad-cae`) | ① `generateHexBoxFeaMesh` 외팔보·기둥에 `solveStructuralModal`(고유진동수 `f1`) 및 `solveLinearBuckling`(임계좌굴계수 `λ1`) 정상 풀이 ② 자유노드 `NaN` 좌표 거부, `referenceLoads`의 `forceN: [NaN, 0, 0]` 및 `modeCount: NaN`/음수 적대 입력(`#4254`) | 정상 모달/좌굴 해 유한·양수 반환 및 자유노드 `NaN` 야코비안 오류 거부, `NaN` 기준 하중 주입 시 `criticalLoadFactor=Infinity` 거짓 안전(False Safe) 무음 반환 0건 | `barocss/cad#4254` |
+| `TC-ENG-28` | **로봇 IK · LSCM 컨포멀 UV 언랩 · FMM 지오데식** (`barocss-cad-cae`) | ① `solveInverseKinematics` 2-Link 도달/미도달 + `NaN`/`Infinity` 목표 위치·자세·초기 관절각·가중치(`#4257`) ② `unwrapMeshConformalLscm` 평면 사각형 전개 + `NaN`/`Infinity` 정점 및 범위 초과/음수 인덱스(`#4256`) ③ `computeMeshGeodesicField` 대각 거리($10\sqrt{2}$) + `sourcePoints: [[NaN,NaN,NaN]]`·`NaN` 정점·음수 `weldTolerance`(`#4258`) | 정상 도달 오차 `< 1e-3` 및 지오데식 오차 `< 1%`, `NaN`/`Infinity` 목표·정점·소스점 및 OOB 인덱스에서 무음 폴백·`-Infinity` UV·미처리 `TypeError` 크래시 0건 | `barocss/cad#4256`, `#4257`, `#4258` |
+| `TC-ENG-29` | **헤르츠 접촉 · 변동진폭 피로 · 열저항/배관 열팽창** (`barocss-cad-cae`) | ① `analyzeHertzianContact` 구-평면/교차 원통 정상 접촉 압력 + `normalLoadN=Infinity`·음수 탄성계수·`nu=1.0`·`crossingAngleDeg=0` 적대 입력(`#4255`) ② `evaluateVariableAmplitudeFatigue` Rainflow/Goodman 정합성 ③ `solveThermalResistanceNetwork` 단절·음수 저항 차단 ④ `analyzeThermalPipeExpansion` ASME B31.3 기하 경계(`t >= Do/2`, `R <= 0`) 검증 | 정상 접촉·피로·열저항·배관 해석 이론치 일치, 비유한/음수/분모 0(`nu=1.0`, `angle=0°`) 입력 시 음수 접촉반경 및 `NaN`/`Infinity` 무음 반환 0건 | `barocss/cad#4255` |
+| `TC-ENG-30` | **파라메트릭 기계부품 & 표준 구조 프레임 경계 검증** (`barocss-cad-parts`, `barocss-cad-frames`) | ① `bevelGearDimensions`, `camProfile`, `buildHexStandoff`, `bearingEnvelope` 정상 생성 및 `teeth=0`, `module=NaN`, `baseRadius < 0` 거부 검증 ② `lookupStandardSection`(`W8x31`, `IPE200`, 미등록 코드) 및 `cutList` 비정상 입력 거부 검증 | 정상 표준 단면/기어/베어링 유효 출력 및 범위 외·비유한 치수 구조화 거부 | — |
+| `TC-ENG-31` | **판금 절곡 공식 · DIN 6935 · 네스팅 · 절곡순서** (`barocss-cad-sheet`) | ① `bendAllowance`/`bendDeduction`/`outsideSetback` 90° 이론치 검증 + `NaN` 각도/반지름, 음수 `R`/`T`, 범위 외 `K-factor`(`-0.5`, `1.5`), 180°(`Math.PI`) 헤밍 절곡 적대 입력(`#4251`) ② `din6935EffectiveKFactor`, `flatPattern`(`K > 1`, `K < 0`, `T < 0`), `nestSheetParts2D`, `simulateBendSequence` 경계 검증 | 90° BA/BD/OSSB 이론치 일치 및 `flatPattern`/`din6935` 가드 정상 동작, `bendAllowance`/`bendDeduction`/`outsideSetback`에서 음수 절곡 여유·`NaN` 무음 반환 0건 | `barocss/cad#4251`, `#4225` |
+| `TC-ENG-32` | **물리 엔진 BVH · Swept Contact · RK4 MBD · 월드 어드미션** (`barocss-physics`) | ① `buildContactStopBvh`·`querySweptContact` 정상 충돌 정지 거리 + `NaN` 정점 및 범위 초과 삼각형 인덱스(`[0,1,99]`) 적대 입력(`#4227`) ② `simulateHarmonicOscillatorRk4` 비감쇠 1주기 에너지 보존(`< 1e-6%`) 및 `dtS=0`·과다 스텝(`1e13`) 거부 ③ `createPhysicsWorld` 비유한 중력/`dt`·스키마 위반 거부 검증 | RK4 에너지 드리프트 `< 1e-6%`, `NaN` 정점·OOB 인덱스 입력 시 `NaN`/`Infinity` 오염 BVH 및 축소 AABB 무음 생성 0건 | `barocss/cad#4227` |
 
 ---
 
 ## 3. 탐색적 엔진 적대 테스트(Adversarial Fuzzing) 가이드
 
-정형 25개 TC 통과 후, 매 회차 **시드 오프셋(`--seed-offset`)을 변경**하거나 아래 적대 조합을 신규 스크립트로 추가 실행해 잠재 커널 버그를 발굴합니다:
+정형 32개 TC 통과 후, 매 회차 **시드 오프셋(`--seed-offset`)을 변경**하거나 아래 적대 조합을 신규 스크립트로 추가 실행해 잠재 커널 버그를 발굴합니다:
 - **연쇄 피처 조합**: `스케치(둥근 사각형+내부 홀) → 돌출 → 모따기 → 필렛 → 쉘 → 미러 → 선형 패턴 → 불리언 차집합 → STEP 왕복`
 - **극단 스케일 & 원점 이탈**: `0.05 mm` 마이크로 형상, `10,000 mm` 대형 구조물, 원점에서 `9,900 mm` 떨어진 좌표에서의 불리언/필렛/투영
 - **부동소수점 경계각 & 공면 충돌**: `0°`, `30°`, `45°`, `90°`, `180°`, `359.99°`, `360°` 회전/스윕, 공면 높이 `≤50%` 어셈블리 겹침 간섭, 거의 평행한(`1e-7 rad`) 두 면의 교차
-- **하위 패키지 적대 퍼징 (`cae`/`sheet`/`parts`/`interop`/`physics`)**: 음수·0·`NaN`·`Infinity` 공구 지름/이송속도/구배각/재료물성/이형방향/스캔 점군 투입 시 무음 과절삭·무음 폴백·`NaN` 전파·`radius=0` 붕괴 여부 점검
+- **하위 패키지 적대 퍼징 (`cae`/`sheet`/`parts`/`interop`/`physics`)**: 음수·0·`NaN`·`Infinity` 공구 지름/이송속도/구배각/재료물성/열경계/접촉각/K-factor/BVH 인덱스 투입 시 무음 과절삭·무음 폴백·`NaN` 전파·`radius=0` 붕괴 여부 점검
 - **다중 스텝 결정론성 & GC 누수**: 동일 입력 2회 연속 실행 시 STEP SHA-256 완전 일치 및 `--expose-gc` 50회 반복 후 순수 힙 증가량 점검
