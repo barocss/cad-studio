@@ -231,3 +231,151 @@
 3. **도면(Drawing) BOM ↔ 단면/치수/풍선 연동 코드 (`cad-studio#592`, `#656`)**: `미확인`.
 4. **3D 뷰포트 `Add mate` 2단계 레이캐스트/히트테스트 경로 (`cad-studio#722`)**: `MatePanel.tsx` 및 `useAssembly.ts` 상태만 확인, `Viewport.tsx` 내 메이트 드래프트 포인터 히트테스트 분기는 `미확인`.
 5. **대규모 어셈블리(100+ 인스턴스) 실측 메모리/FPS 및 WebGPU 인스턴싱 배치 여부**: `useScenePoses.ts:L12-L21`의 메시 공유 주석(`G1`, `G10`)은 확인했으나 실제 렌더러 배칭 구현과 성능 수치는 `미확인`.
+
+
+## 통합 병합 부록 (자체 조사, 2026-12-16 승인 반영)
+
+> ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
+## 8. 저장 후 어셈블리 소실(ASM-QA-801) 코드 원인 분석 (2026-12-16 심화)
+
+결론 먼저: **직렬화 층에서 인스턴스·메이트가 빠지는 경로는 확인되지 않았다. 소실은 "저장 파일을 다시 연 것"이 아니라 "새로고침이 부트 스타터 문서로 돌아가고, 저장 시 복구본이 지워져 되돌릴 길이 없는" 세션/문서 수명 층의 문제로 특정된다.** 단, 실제 저장 파일 바이트를 열어본 것은 아니므로 파일 자체의 무결성은 미확인이다(아래 검증 방법 참조).
+
+### 8.1 저장 경로 추적 — 인스턴스·메이트는 보존된다
+
+1. Studio 저장 진입: `useStudioDocumentFiles.ts:186` `saveLocalFile(doc, ...)` → `documentFile.ts:34` `encodeDocumentWithStudioCache(doc, ...)` → `v0524DocumentStates.ts:141-154` `encodeStudioFile(normalizedDoc, ...)`. 정규화 `canonicalizeOutputsForSave`(v0524DocumentStates.ts:113-122)는 outputs만 재계산하고 인스턴스 문서를 재귀 정규화할 뿐, instances/mates를 제거하지 않는다.
+2. 커널 인코딩: `container.ts:591-595` `encodeStudioFile`은 `storeAssembly(doc)` 후 인코딩한다. `assemblyFile.ts:36-76` `storeAssembly`는 중복 파트 문서가 있을 때만 테이블 형식(`barocss-cad-assembly`)으로 바꾸고, 인스턴스 메타데이터 전체를 유지한 채 `doc`만 인덱스로 교체한다(mapLinks :14-33). 중복이 없으면 문서를 그대로 반환한다(:74).
+3. 읽기 경로: `migrate.ts:72-79` `readStudioDoc`이 `loadAssembly`로 테이블을 복원하고, 검증 후 `{ ...upgradedDoc, outputs }`로 반환한다(:286) — 화이트리스트 재구성이 아니라 스프레드라 instances/mates가 그대로 통과한다.
+4. 왕복 테스트 존재: `container.test.ts:91-100` 인스턴스 2,047개 저장→재열기 개수 일치, `shared-assembly-file.test.ts` 공유 파트 문서 왕복. 즉 파일 왕복 자체는 테스트로 보장되는 영역이다.
+5. 저장 전 검증(Safe Save)도 왕복 읽기를 강제한다(`container.ts:136-186` validateSerializedDocRoundTrip). 인스턴스가 빠지는 인코딩이었다면 이 검증에서 걸렸을 가능성이 높다(단, 검증은 "읽히는가"이지 "인스턴스 수가 같은가"는 아님 — 미확인).
+
+### 8.2 토스트 "솔리드 0개"의 출처 — 파일 내용이 아니라 표시 수치
+
+- 토스트 솔리드 수는 `useStudioDocumentFiles.ts:199,207`에서 `cached?.length ?? Object.keys(doc.outputs ?? {}).length`다. 즉 캐시된 평가 바디 수, 없으면 문서 outputs 키 수다. **인스턴스 수는 세지 않는다.**
+- QA 흐름은 "Convert bodies to assembly parts"로 바디를 인스턴스로 변환한 상태였다. 베이스 노드가 인스턴스로 넘어가면 루트 문서의 outputs는 비거나 줄고, 캐시가 신선하지 않으면(`useStudioSessionController.ts:2270` getCachedBodies 조건) outputs 폴백이 0을 표시한다. 따라서 "솔리드 0개"는 파일에 어셈블리가 없다는 증거가 아니라, **어셈블리 문서에서 솔리드 수 표시가 인스턴스를 세지 않는 표시 결함**이다.
+
+### 8.3 새로고침 시 소실의 실제 경로
+
+1. 부트 문서는 항상 스타터다: `documentSlice.ts:69-72` `createDocumentSlice(initialDoc = starterDoc())`, fileName 'Bracket-01'. 새로고침 후 보인 64×32×8mm 박스+Ø8 홀은 이 스타터와 일치한다(QA 실측 수치와 동일).
+2. 미저장 작업은 복구본(localStorage `studio.recovery`)으로만 이어진다. 복구본 자체는 문서 전체를 담는다(`recovery.ts:51` `{ ...doc, nodes }` 스프레드 — instances/mates 포함).
+3. **저장이 성공하면 복구본을 지운다**: `useStudioDocumentFiles.ts:197,205` `setDirty(false); clearRecovery()`. 로컬 파일 저장은 브라우저 다운로드/파일 피커로 나가는 것이라, 새로고침 후 Studio가 그 파일을 자동으로 다시 열지 않는다.
+4. 따라서 QA 시나리오(저장 → 새로고침)는 코드상 정확히 이렇게 동작한다: 파일은 다운로드되고, 복구본은 삭제되고, 새로고침은 스타터 문서로 부트한다. 인스턴스·메이트가 "사라진" 것이 아니라 **저장한 문서를 다시 여는 경로가 새로고침에 없고, 그 사실을 알리는 안내도 없다.** 탭 구성이 유지된 것은 탭 메타데이터가 별도 localStorage 키(`documentTabs.ts:19` `barocss.studio.documentTabs.v1:`)에 남기 때문이다.
+
+### 8.4 판정과 남은 검증
+
+- 층위: 커널/직렬화 아님. **UI/세션 층** — (a) 저장 토스트가 인스턴스를 세지 않아 "솔리드 0개"로 오해를 부르고, (b) 저장 후 복구본 삭제로 새로고침 시 작업 문서로 복귀할 길이 없으며, (c) 그 상태 전이가 사용자에게 설명되지 않는다.
+- 미확인: 실제 다운로드된 `Bracket-01.bcad`(3KB) 안에 인스턴스·메이트가 들어 있는지. 검증 방법: 같은 흐름으로 저장한 파일을 Studio Open으로 다시 열어 인스턴스 2개·메이트 2개 유지 확인(E 담당 후속 케이스). 파일이 온전하면 ASM-QA-801은 "데이터 소실"이 아니라 "저장 후 복귀 경로 부재 + 표시 결함"으로 재분류해야 한다.
+- 프로젝트 저장소(project store)가 연결된 경우(`useStudioDocumentFiles.ts:185` project.save)는 별도 경로라 이 분석 범위 밖이다.
+
+## 9. 미확인 해소 심화 (2026-12-16, cad f264df3 / studio 15dc82e 정적 조사)
+
+### 9.1 억제(suppress) — 인스턴스/메이트 억제 없음, 구성 행 억제는 UI 없음
+
+- `PartInstance`에 suppressed 필드 없음(hidden/ghost/opacity뿐, types.ts:407-447). `Mate`에도 suppressed/enabled 없음(domainTypes.ts:31-69) — 메이트를 끄는 방법은 삭제뿐이다.
+- 구성 행 occurrence 억제는 엔진에 있다: `ConfigurationOccurrenceOverride.suppressed`(configurationTypes.ts:20-21), `applyConfigurationToDoc`가 억제 인스턴스를 제외(configurations.ts:643,724), BOM 반영(:939), CSV `$occSuppress:` 왕복. 단 (a) Studio UI 진입점 없음(studio grep 0건), (b) materialize 시 메이트는 걸러지지 않아 억제 파트의 메이트가 "One of its parts was removed." 문제로 보고된다(mates.ts:340), (c) 평가 경로는 구성을 자동 적용하지 않는다.
+
+### 9.2 경량 모드 — 사용자-facing 없음
+
+- PartInstance에 표현/LOD/지연 로딩 필드 없음, 인스턴스 문서는 항상 임베드(types.ts:409). 있는 것은 GPU 인스턴싱+250개 이상 컬링 텔레메트리(studio meshAssembly.ts:15-16,332-346, 풀 메시 배칭일 뿐 간략화 아님), Labs 감사 패널(AssemblyPreviewScalingPanel), 미연결 PLM HLOD 스트리밍 플러그인(cad barocss-plugin-plm-streaming, 액션은 `{ready:true}` 스텁, studio grep 0건).
+
+### 9.3 linkedDesigns — 엔진+MCP 완비, Studio UI 전무
+
+- 삽입 clobber 가드(linkedDesign.ts:448-452), refresh(:1430 — canonical 교체, rev 자동 증가, 전 occurrence 재materialize, 메이트 TopoKey 재타깃, 미해결 메이트 진단 반환), relink(:988, 형제 격리). 단 기대 rev/digest precondition이 없어 낡은 문서로 덮어도 막지 않고, 동일 문서 재refresh도 rev가 오른다(멱등 아님). stale 검사는 없고 구조 검증만 있다(linkedDesignCheck.ts).
+- 진입점은 MCP 전용(insert_linked_design/refresh_linked_designs/relink_occurrence/set_occurrence_configuration, cad-cli mcp.ts:2741-2894). Studio에는 linkedDesign 관련 문자열 자체가 0건 — 링크 삽입/갱신/재연결 UI가 없다.
+
+### 9.4 mechanismSolver/contactSolver UI 연결 재확인 — 미연결 확정, contactSets는 죽은 설정
+
+- 두 솔버 export 전수 grep: 비테스트 호출처는 contactSolver→mechanismSolver 내부 호출과 재export뿐, studio 0건. 실사용은 테스트 2개뿐.
+- ContactStopControl 실제 경로: ViewDisplayControls/Hud → useContactStopController.ts:65-76 → gizmoContactStop.ts:65,87 → cad-model `analysis/contactStop.ts:49` queryBodyContactStop (contactSolver 아님).
+- UI가 편집하는 `doc.contactSets`(ContactStopControl.tsx, v0524DocumentStates.ts:351-399)를 소비하는 코드는 미연결 contactSolver 내부뿐이라, UI에서 켠 contactSets는 실행되지 않는 죽은 설정이다.
+
+### 9.5 에이전트 도구·CLI·JSX 보완 (조사 2)
+
+- 간섭/BOM 전용 도구는 존재하나 `chat/assembly.ts`가 아닌 다른 chat 파일에 있다: `interference`(toolDefinitions.ts:368)는 베이스 파트 바디 쌍 범위라 배치 인스턴스 간 간섭이 아니다. 인스턴스 간은 `output_clearance`(outputDefinitions.ts:13, outputs.ts:79-82)인데 겹침 부피가 pending으로 남을 수 있다. BOM은 `output_bom`/`output_purchase_csv`(outputDefinitions.ts:11-12). 전부 Studio chat 전용이고 독립 MCP(structured 61종)에는 노출되지 않는다(mcp.ts:3459-3464).
+- CLI `check` 한계: 간섭 검사가 루트 평가 바디끼리만이라 배치 인스턴스 겹침을 보지 않고, `assemblyOk`는 솔브 문제만으로 판정해 겹침이 있어도 게이트를 통과한다(check.ts:255,310-331).
+- JSX DSL은 컴포넌트 34종 전부 단일 파트 피처, 중첩 Part도 불가(dsl-compiler.ts:1609-1635). 어셈블리 표현 없음 확정.
+- 열린 이슈 목록은 §6-5와 동일 범위(제목 키워드 기준, 본문 언급 누락 가능). cad 쪽 솔버 결함 이슈 다수가 커널 SDK 층(solveAssemblyMates3D/flattenAssembly) 소속이라는 점이 이중 구현 문제의 증거다.
+
+## 7. 미확인 항목 (다음 회차)
+
+- (해소 2026-12-16) mechanismSolver/contactSolver 스윕 계열은 비테스트 호출처가 없어 UI 미연결(§2.3). ContactStopControl은 별도 `queryBodyContactStop` 경로로 연결·기본 꺼짐(§2.4).
+- (해소 2026-12-16) 간섭/BOM 에이전트 도구 존재(§5.1), CLI는 검사·내보내기만(§5.3), JSX DSL은 파트 전용(§5.4), 독립 MCP에 배치·메이트·로봇 도구 없음(§5.2). 열린 이슈 목록 §6-5.
+- (해소 2026-12-16) 억제·경량·linkedDesigns·솔버 연결 심화는 §9. 요지: 인스턴스/메이트 억제 없음(구성 행 억제는 UI 없음), 경량 모드 없음, linkedDesigns는 MCP 전용·Studio UI 전무, contactSets UI는 죽은 설정.
+- (해소 2026-12-16) cad 커널 `src/assembly` SDK와 cad-model 주 솔버의 관계는 §11. 요지: 솔버가 3개(배치 정본은 cad-model 순차 솔버, 커널 LM 솔버는 손실 변환 브리지 경유 보고 전용, mechanismSolver는 미연결)이고, 브리지가 베이스 파트 메이트를 전부 버리는 결함이 있다.
+- ASM-QA-801 실제 저장 파일 바이트 무결성(§8.4) — 저장 파일을 Open으로 다시 여는 E 후속 검증 필요.
+- 타임라인 스크립트 재생의 어셈블리 충실도, 접촉 정지가 메이트 구속 드래그에도 적용되는지.
+
+## 10. 성능·TNP 측정 (2026-12-16 22:14 KST, cad f264df3 클론 코드 실행)
+
+실행 범위: cad-model 소스를 esbuild로 번들해 Node v24에서 직접 실행. 공유 CPU(1.5 vCPU)라 절대값은 상대 비교용. 장면: 베이스 플레이트 + 동일 박스 파트(20×10×4) 인스턴스 N개. 솔브는 워밍업 3회 후 반복 중앙값(p50)/p95. 면 테이블(faceTableOf)은 캐시된 상태(최초 1회 약 80ms, 이후 동일 파트 재사용 시 ~0ms).
+
+### 10.1 솔버 소요 (solveAssembly, mates.ts:331)
+
+| 인스턴스 | 메이트 | 별형(전부 베이스에 메이트) p50/p95 | 체인형(인스턴스끼리 직렬) p50/p95 | 문제 수 |
+|---|---|---|---|---|
+| 10 | 20/10 | 0.38 / 0.88 ms | 0.22 / 0.30 ms | 0 |
+| 50 | 100/50 | 1.35 / 1.86 ms | 1.44 / 1.95 ms | 0 |
+| 100 | 200/100 | 1.83 / 8.01 ms | 7.98 / 11.71 ms | 0 |
+| 500 | 1000/500 | 28.51 / 41.75 ms | 736 / 896 ms | 0 |
+
+- 별형은 대략 선형(100→500에서 약 16배, 메이트 5배). 체인형은 이차 이상으로 폭증(100→500에서 약 92배). 직렬 의존 깊이가 솔버 비용을 지배한다. 500 체인 0.74초는 드래그·편집 반응 예산을 크게 넘는다.
+- 수렴 개념 없음: 해석적 순차 솔브라 반복 수렴이 아니라 문제(problems) 목록 반환. 전 단계 문제 0건.
+
+### 10.2 간섭 전체 쌍 검사 (assemblyPlacedBodies + clearanceMap, team/clearanceMap.ts:86,172)
+
+x축 정렬 가지치기(clearanceMap.ts:174-178) 후 후보 쌍만 메쉬 거리(meshClearance, BVH) 계산. 겹침 부피의 정확 Boolean은 pending으로 미룸(같은 파일 머리 주석). 측정에는 배치 바디 평가(evaluatePart) 포함.
+
+| 인스턴스 | 간격 배치(겹침 없음) p50/p95 | 밀집 배치(겹침 쌍 다수) p50/p95 | 겹침 쌍(pending) |
+|---|---|---|---|
+| 10 | 9.9 / 28.0 ms | 9.3 / 33.7 ms | 9 |
+| 50 | 19.1 / 58.1 ms | 21.2 / 81.6 ms | 48 |
+| 100 | 37.1 / 94.7 ms | 24.0 / 59.5 ms | 96 |
+| 500 | 152.8 / 210.7 ms | 185.1 / 368.8 ms | 480 |
+
+- 가지치기가 동작해 전체 쌍 O(N²) 폭발은 없다. 500개에서도 0.15~0.19초. 단 겹침 부피 확정(fillOverlap, 쌍당 Boolean)은 측정 밖이며 pending 480쌍을 전부 채우는 비용은 별도다(곡면 파트는 쌍당 약 0.5초라는 코드 주석).
+- p95가 p50의 2~4배로 흔들리는 것은 공유 CPU 영향이 크다. 회귀 판정은 중앙값 비율로.
+
+### 10.3 TNP(참조 안정성, ASM-BASE-024) 메커니즘과 근거
+
+- 메이트 참조는 `MateRef { part, face, at?, sig?, was? }`(doc/domainTypes.ts:24-29). face는 `n1.top` 같은 피처 노드 기반 이름이다. 솔버는 이름으로 면 테이블을 조회할 뿐(mates.ts:357-359), sig/was는 솔브 경로에서 읽지 않는다(assembly/*.ts 전수 grep 0건).
+- 이름이 사라지면 메이트는 그 건만 문제로 지목된다: "One of its faces is no longer on the part (a feature was edited or removed)."(mates.ts:282). 전부 깨지지 않고 건별 지목은 된다.
+- 기하 재매칭은 링크 갱신 경로에만 있다: `rematchFaceKey`(assembly/linkedDesign.ts:761-801)가 정확 이름 → 기하 점수(종류·축·위치·반경) 순으로 preserved/retargeted/broken 3등급 진단(RELINK_MATE_*)을 낸다. 호출처는 relinkOccurrence(:1176)와 refreshLinkedDesigns(:1636)뿐이라, 인컨텍스트 편집·일반 파트 수정에는 재매칭이 적용되지 않는다.
+- 실측(같은 스크립트 실행): 박스 크기 변경, 구멍 추가, 구멍 이동·반경 변경 3개 시나리오에서 기존 면 이름 유지율 19/19, 19/19, 22/22, 메이트 2건 모두 문제 0으로 재솔브. 노드 기반 이름이라 파라미터 수정·피처 추가에는 강하다.
+- 근거 수준: 메커니즘(노드 이름 + 건별 지목 + 링크 경로 재매칭)은 코드로 확인, 단순 수정 유지율은 소규모 실측 3건. 피처 삭제·순서 변경·필렛 반경 변경·면 분할/병합 시나리오의 유지율은 미측정. design/06 024는 "미확인"에서 "부분"으로 올릴 근거가 있으나, 유지율 수치 확정은 표준 시나리오 집합(09 K01, 최소 10종) 측정이 선행돼야 한다.
+
+## 11. 솔버 3중 구조와 sdkAssemblyBridge 손실 변환 (2026-12-16, cad 06ab6ea / studio 15dc82e 정적 조사)
+
+§7 미확인 해소. 결론: **어셈블리 솔버가 3개 있고, 배치 정본은 가장 약한 것(cad-model 순차 솔버)이며, 가장 강한 것(커널 LM 동시 솔버)은 손실 변환 브리지를 거쳐 보고 전용으로만 쓰인다. 그 브리지는 베이스 파트에 걸린 메이트를 전부 버린다.**
+
+### 11.1 솔버 3개의 역할 분담
+
+| 솔버 | 위치 | 방식 | 실제 사용처 |
+|---|---|---|---|
+| cad-model `solveAssembly` | `packages/barocss-cad-model/src/assembly/mates.ts:331` | 방향성·순차·트리 전제, 루프 거부 (§2.2) | Studio 배치·드래그 정본 (`useAssembly.ts:78,149,161`) |
+| cad-model `mechanismSolver` | `packages/barocss-cad-model/src/assembly/mechanismSolver.ts` (804줄) | 동시 SE(3) LM, QR rank DOF·잉여 진단 | 비테스트 호출처 없음 (§2.3) |
+| 커널 `@barocss/cad/assembly` `solveAssembly` | `packages/barocss-cad/src/assembly/solver.ts:850` → `document/assembly-mate-solver.ts:871` `solveAssemblyMates3D` (1,287줄) | BFS 시딩 + SE(3) LM 동시 솔브, rank 기반 DOF | Studio 인스펙터 보고·도면 BOM (아래 11.3), 외부 SDK 소비자 |
+
+- 커널 SDK는 공개 서브패스다: `packages/barocss-cad/package.json` exports `./assembly`, 진입 `src/assembly/index.ts:1-8` ("Parametric Assembly Constraint Solver SDK, M4.1"). cad 레포 안에서 `@barocss/cad/assembly`를 import하는 비테스트 코드는 없고, 소비자 스모크(`scripts/consumer.mjs:42,44`)와 적합성 테스트(`test/assembly-constraint-solver.test.mjs`)만 있다. 즉 내부 사용처는 cad-studio 브리지뿐이다.
+- `solveAssemblyMates3D`의 다른 호출처는 cad-model 샘플 생성기 `app/assemblyKinematicsStress.ts:147,242,487`(슬라이더-크랭크 샘플 문서를 LM 솔브로 포즈 잡음)뿐이다. 사용자 문서 배치에는 쓰이지 않는다.
+
+### 11.2 커널 SDK가 주 솔버보다 강한 지점 (전부 코드 확인)
+
+- 메이트 13종: rigid/coincident/concentric/distance/revolute/slider/gear/rack-pinion/screw/belt-pulley/width/slot/cam-follower (`assembly/types.ts:76-89`). cad-model 16종과 집합이 다르다 — 커널에만 belt-pulley·width·revolute·slider가 있고, cad-model에만 angle/tangent/lock/ball/universal/cylindrical/path가 있다. 두 메이트 체계가 서로 번역 불가능한 부분을 가진다.
+- **한계(limits)가 메이트 자체에 있다**: revolute `limitsDeg`, slider `limitsMm`, 구동값 `angleDeg`/`travelMm`, 솔브 옵션 `drives`(mate ID별 구동), `clampLimits`(types.ts:141-167, 228-237). cad-model 메이트에는 한계 필드가 없다(§2.1). 상용 기준선의 관절 한계가 문서 모델이 아닌 커널 SDK에만 있는 셈이다.
+- **과구속 진단이 잉여/충돌을 구분한다**: 결과 `status: fully/under/over-constrained/conflicting`, `redundantMateIds`, `conflictingMateIds`, `underConstrainedBodyIds`, rank·DOF·잔차(`document/assembly-mate-solver.ts:144-179`, `assembly/types.ts:274-291`). 주 솔버에 없는 구분이다(§2.2).
+- 닫힌 루프를 푼다(LM 동시 솔브, solver.ts:1-2 머리 주석). 주 솔버는 루프를 거부한다(§2.2).
+- 분석도 SDK에 있다: 정확한 Boolean 간섭 부피+의도적 간섭 분류(press-fit/fastener/thread/weld, types.ts:293-358), 최소 간극, 계층 BOM(indented/flat/per-parent, types.ts:380-413), 분해 변환, STEP AP242 어셈블리 내보내기/가져오기(index.ts:29-43).
+- 단, 커널 SDK의 파트는 B-rep+앵커 기반(`AssemblyPartRecord`, types.ts:196-208)이라 StudioDoc 인스턴스(임베드 문서·구성·링크)를 직접 표현하지 못한다. 문서 모델과 SDK 모델 사이에 변환 층이 필수인 구조다.
+
+### 11.3 브리지 `sdkAssemblyBridge.ts` — 보고 전용 + 손실 변환 + 베이스 메이트 소실
+
+- 호출처는 둘뿐이다: `ui/AssemblySdkInspectorSection.tsx:59`(솔버 상태·DOF·간섭·BOM·분해·STEP 표시, :283에서 `solved.status`와 DOF만 표시)와 `ui/drawing/projectionSheetBridge.ts:325`(도면 BOM). **`solved.poses/transforms`를 문서에 되쓰는 코드는 studio 전수 grep 0건** — SDK 솔브 결과는 배치를 바꾸지 않는다. 두 솔버가 다른 배치를 내도 화면 배치는 주 솔버 것이고, 인스펙터 DOF·간섭·BOM은 SDK 것이라 서로 어긋날 수 있다.
+- 메이트 변환은 16종 중 9종만, 그마저 손실 변환이다(sdkAssemblyBridge.ts 메이트 루프): lock/fastened→rigid, coincident/tangent→coincident, concentric/cylindrical→concentric, distance→distance, ball/universal→revolute. **angle/cam/gear/rack-pinion/screw/path/slot 7종은 else 없이 조용히 버려진다.** ball(3DOF 회전)→revolute(1DOF)는 DOF를 실제보다 적게 보고하는 방향의 왜곡이다.
+- **베이스 파트 메이트 전량 소실**: Studio는 베이스 파트 메이트를 `a.part = 'base'`로 만든다(`useAssembly.ts:241`, 상수 `BASE='base'` mates.ts:56). 브리지 `resolveMatePartId`는 `''`와 `'root'`만 `body_1`로 매핑하고(sdkAssemblyBridge.ts:204), `'base'`는 `instancePartId`에 없어 null → 해당 메이트를 `continue`로 건너뛴다. 베이스에 거는 메이트가 가장 흔한 경우이므로, 인스펙터의 DOF·과구속 상태는 사실상 메이트 없는 어셈블리 기준으로 계산된다. 하위 어셈블리 내부 경로(`sub/part`) 참조도 같은 이유로 버려진다(최상위 인스턴스 ID만 맵에 있음).
+- 물성도 근사다: 밀도 고정 2700kg/m³, 재질 기본 'Aluminum 6061'(sdkAssemblyBridge.ts `DEFAULT_DENSITY_KG_M3`), 인스턴스 `physicalOverride`(COTS 질량, §1)는 브리지가 읽지 않는다. BOM 질량은 이 근사 기준이다.
+- 예외는 전부 삼킨다: 메이트 변환 try/catch, `evaluateStudioSdkAssembly` 전체 try/catch → null. 실패해도 사유가 UI에 남지 않는다.
+
+### 11.4 판정 (갭 분석 입력)
+
+- 층위 문제 확정: 닫힌 루프·과구속 잉여/충돌 구분·메이트 한계·정확 간섭 부피는 **엔진에 이미 있으나 배치 정본이 아닌 층**에 있고, 연결 브리지가 손실·소실을 일으킨다. §6-5에서 열린 결함 이슈가 양쪽 솔버에 갈라져 있던 이유가 이것이다.
+- 선택지는 셋으로 좁혀진다(결정은 규격 단계 몫): (a) 주 솔버를 커널 LM 솔버로 교체하고 문서 모델 메이트를 SDK 메이트로 번역 가능하게 확장, (b) mechanismSolver를 주 솔버 뒤에 붙여 루프·진단만 보강, (c) 현 구조 유지하되 브리지 손실(특히 'base' 소실)을 고치고 보고 수치의 신뢰 범위를 명시. 어느 쪽이든 'base' 소실은 단독 결함으로 먼저 고칠 수 있는 크기다 — 단, 이 단계에서는 등록하지 않는다(공통 규칙).
+- 미확인: 두 솔버 배치 불일치가 실제로 화면에서 드러난 사례(E 담당 QA에서 인스펙터 DOF 대조로 확인 가능), 커널 SDK 솔버의 대형 어셈블리 성능(§10 측정은 주 솔버 기준; SDK는 메이트 없는 바디를 Jacobian에서 제외하는 최적화가 solver.ts에 있으나 실측 없음).

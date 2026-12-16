@@ -408,3 +408,16 @@
 - build123d: https://raw.githubusercontent.com/build123d/build123d/main/src/build123d/joints.py
 - RonaldCAD / Mochi3D *(참고 전용 — 백로그 금지)*: https://ronaldcad.com · https://mochi3d.app (CAD 엔진 검색 결과 없음 확인)
 - BaroCSS 내부 기준선: `cad/packages/barocss-cad/src/assembly/types.ts`, `cad/packages/barocss-cad-model/src/assembly/`, `cad/packages/barocss-cad-model/src/chat/assembly.ts`, `cad/packages/barocss-cad-cli/src/mcp.ts`, `cad/docs/commands-reference.md`, `cad/docs/qa/suites/05-assembly-container-interop.md`, `cad-studio/docs/qa/suites/05-mesh-subd-assembly-drawing-cam-cae.md`
+
+
+## 통합 병합 부록 (자체 조사, 2026-12-16 승인 반영)
+
+> ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
+## 16. 미확인 해소 보완 (2026-12-16 추가 조사)
+
+상세 원본: `_parts/researched-unknowns.md`. 아래는 §1/§4/§5/§10/§14/§15의 해당 미확인을 갱신한다.
+
+- **SolidCraft — 대체로 해소** (공식 문서 docs.solidcraft.io/guide/assemblies.html, 접근 2026-12-16): 조인트별 자유도는 rigid 0, revolute/slider 1, cylindrical/pin_slot 2, planar/ball 3이며 부분 구속 Relations 누적도 지원한다. 한계 설정 가능(숫자·파라미터 식, Find Limits 자동 탐색 + `joint.find_limits`). **에이전트 수치 조회가 있다**: `joint.list`가 오커런스별 `dof`(루프·motion link 반영), `conflicts`, `floating`을 반환하고 구동 응답에도 자유도가 기본 포함된다. 따라서 §14의 "자유도/과구속 진단 에이전트 노출이 승부처" 전제는 성립하지 않는다 — SolidCraft는 이미 노출하고 있다. 부분 미확인: 중복 구속 지목·제거 제안식 전용 과구속 진단 UX는 확인 못 함(충돌은 `conflicts` 목록 + `stopped_by_loop/limit/contact` + `moved:false` 사유로 보고).
+- **Sculta — 해소, 상충 해소** (공식 GitHub wrong-nebula/sculta README, 접근 2026-12-16): analytic B-Rep STEP AP214 내보내기가 공식 명시됨(곡면 lift, OCCT 8.0 검증 주장, 패싯 폴백). 단 내부 커널은 다면체 메시/CSG이며 B-Rep은 내보내기 시 곡면 복원 방식이라 내부 보고서와 양립한다. "B-Rep 커널 CAD"로 읽으면 안 된다. 공식 저장소는 `wrong-nebula/sculta`이며 `RubelAhmed10/Sculta`는 확인 안 됐다. STEP 품질 자체는 미검증.
+- **ZeroCAD — 미확인 유지**: iPad 앱 실체는 확인(판매원 Yukihiro Sakabe, 배관 CAD, 이음쇠 배치·재료표·절단표 PDF·DXF, App Store v1.0.5). 브라우저판 "ZeroCAD 2.0" 공식 페이지를 일본어/영어 검색 6종으로 찾지 못해 동일성·에이전트 표면 모두 미확인. 해소 조건은 브라우저판 URL 확보. 동명 별개 제품(Black Zero Labs ZeroCAD, RestCAD) 혼동 금지 재확인.
+- **FreeCAD — 해소: 공식 MCP 없음으로 판정**: freecad.org·wiki.freecad.org·공식 GitHub 검색에서 MCP 근거 없음. 공식 표면은 Python API + 헤드리스(`FreeCADCmd`). 존재하는 MCP(neka-nat/freecad-mcp 등)는 전부 비공식 커뮤니티 프로젝트. 부재 판정은 검색 범위 내임을 명시한다.

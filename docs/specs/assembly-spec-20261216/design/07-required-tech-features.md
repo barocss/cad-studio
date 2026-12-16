@@ -60,3 +60,10 @@ flowchart LR
 | `FEAT-10` | **P2** | **M** | UI, 문서 모델 | **경량 모드 UI·성능 진단 패널 & 단일↔다중 링크 파일 분할/패키징**: 100+ 부품 자동/수동 경량 모드 토글, Onshape식 Performance Panel(파트별 로드·메이트 해석 시간 표시), 단일 `.bcad` ↔ 분리 링크 패키지 변환 | `ASM-BASE-007`, `042` — 대형 어셈블리 사용자 경험 완성 | `TECH-06` | 500-부품 경량 전환 + 성능 패널 프로파일링 + 분할/재패키징 왕복 테스트 |
 | `FEAT-11` | **P2** | **L** | 에이전트 표면 | **선언적 Code-CAD 어셈블리 DSL (`@barocss/cad-react` + Language DSL)**: `<Assembly>`, `<Instance>`, `<Mate>`, `<MateConnector>`, `<Joint>` JSX 프리미티브 및 텍스트 DSL 신설, `.bcad` 양방향 무손실 컴파일/역컴파일 | `ASM-BASE-041` — GUI ↔ MCP ↔ 코드 3중 단일 진실 원천 차별화 | `TECH-01`, `FEAT-07` | JSX/DSL 선언 → `.bcad` → Studio 편집 → 코드 재출력 동등성 테스트 |
 | `FEAT-12` | **P2** | **M** | UI, 솔버, 문서 모델 | **인컨텍스트 형상 투영(`publishedElements`)·파라미터 수식 바인딩·조립 매뉴얼 내보내기·`joint.reach`**: 스냅샷 컨텍스트 기반 형제 참조 투영(`cad#3451`), 메이트/한계 수식 바인딩, PDF/HTML 조립 설명서 내보내기(`cad#3754`), 역기구학 목표 도달(`joint.reach`) UI/MCP | `ASM-BASE-018`, `023`, `030`, `036` — 상용 고급·차별화 기능 마무리 | `TECH-05`, `TECH-07`, `FEAT-07` | 투영 갱신·수식 연동·PDF 매뉴얼·`joint.reach` 오차 < 0.1 mm 검증 |
+
+
+## 통합 병합 부록 (자체 조사, 2026-12-16 승인 반영)
+
+> ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
+
+신규 과제(기존 TECH/FEAT 뒤에 추가): 관계 층·무이동 선언(ASM-18), 한계 미리보기·안정 위치(ASM-19), skeleton·참조 채널링(ASM-20), 미완성 상태·구속 세트(ASM-21), 구성 표 CSV 왕복(ASM-22), 저장 복귀 경로·표시·파일 선택기(ASM-17, P0/W0).

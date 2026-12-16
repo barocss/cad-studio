@@ -146,3 +146,110 @@
 | [`shots/09-in-context-edit-ko.png`](./shots/09-in-context-edit-ko.png) | 인컨텍스트 편집(`파트 편집`) — `어셈블리` 리본 고정(설계 자동 전환 실패), `Finish`/`Cancel` 영문 |
 | [`shots/10-6r-solve-conflict.png`](./shots/10-6r-solve-conflict.png) | 공식 `6R arm` 템플릿 — `JOINTS 6` 정상이나 우측 `Solve: conflicting · 11 DOF` 거짓 오판정 |
 | [`shots/11-6dof-static-template.png`](./shots/11-6dof-static-template.png) | `6-DOF Industrial Robot Arm` — 바디 7개 정적 상태, `간섭 4건 (119131.8 MM³)`, `36 DOF` |
+
+
+## 통합 병합 부록 (자체 조사, 2026-12-16 승인 반영)
+
+> ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
+# Studio 어셈블리 full QA 보고서 (담당 E)
+
+- 작성 시작: 2026-12-16, subagent (E 담당 1차 — 케이스 설계 + 기존 실측 반영) / 2차 브라우저 실측 반영: 2026-12-16 21:35~21:42 KST / 3차 반영: 2026-12-16 21:52~22:01 KST / 4차 브라우저 실측 반영: 2026-12-16 22:14~22:18 KST
+- 환경: https://cad.barocss.com/?renderer=cpu, 한국어 UI, 데스크톱 (CPU 렌더러)
+- 케이스 목록·판정: [qa-cases.md](qa-cases.md), 스크린샷: shots/ 비어 있음 — 2차 실측 캡처는 브라우저에만 있고 파일로 저장되지 않음(2026-12-16 확인)
+
+## 수행 범위와 한계 (중요)
+
+1차 작성은 같은 날 부모 에이전트 브라우저 실측 두 회차(어셈블리 기본 흐름, 로봇팔 구성)를 케이스 체계에 옮긴 것이다. 2차(2026-12-16 21:35~21:42 KST, cad.barocss.com/?renderer=cpu, 한국어, 뷰포트 1920×959→1384×988 변동 기록)는 브라우저 full QA 보완 실측 결과를 반영했다: 메이트 전 종류, 조인트 직접 구성, 과구속, 인컨텍스트 편집, BOM 대조, 로봇 샘플 전수 포즈, 문서 흐름, UX 측정. 스크린샷은 브라우저 캡처에만 있고 파일로 없음(qa/shots/ 비어 있음). Ball/Universal/Cylindrical은 전환 실행만 하고 신규 생성은 미수행이며, 인컨텍스트 형상 수정 후 메이트 유지는 BLOCKED다.
+
+## 판정 분포 (2026-12-16 6차 기준)
+
+전체 82케이스: PASS 50 (부분·노출 포함), FAIL 21, BLOCKED 4, 미노출 6, 판정 보류 1(ASM-QA-405 성능 체감), 미수행 0. (6차 실측 22:47~22:53 KST: Tangent 생성·Lock 체결·메이트 값 편집/삭제·메이트 Undo/Redo PASS, 성능은 체감 관찰만)
+(1차 보고서의 "56케이스"는 오산이었다. 실제 케이스 수는 1차 시점 69개, 2차에 로봇 샘플 4개 추가로 73개, 3차에 4개 추가로 77개, 4차에 5개 추가로 82개.)
+
+## 핵심 FAIL
+
+1. **저장 후 새로고침 시 어셈블리 소실 (ASM-QA-801, 중대·재분류)**: 3차에서 재현 — 새 문서 부품2+메이트, Save 토스트 'Untitled.bcad 저장됨 / 2 KB · 솔리드 0개', 새로고침 후 Bracket-01 복귀, 인스턴스/메이트 소실, 복구 대화상자 없음. 단 코드 분석(04-current-state-code.md §8)상 파일 직렬화 결함이 아니라 저장 후 복귀 경로 부재 + 토스트 솔리드 수 표시 결함으로 재분류한다. 4차에서 저장 다운로드 PASS로 75KB .bcad 실제 파일을 확보했으나(ASM-QA-806), 재열기는 Open/Ctrl+O 파일 선택기 미노출로 BLOCKED(ASM-QA-807)라 파일 무결성 확정은 여전히 후속 검증 필요. 토스트 '솔리드 1개'는 인스턴스+메이트가 있어도 베이스만 세는 표시 결함으로 확정.
+2. **로봇 템플릿이 조립 상태가 아님 (ASM-QA-703)**: 어셈블리 분류 "6-DOF Industrial Robot Arm"은 정적 바디 7개, 인스턴스 0, 관절 미연결, 간섭 4건, 36 DOF.
+3. **Four-bar 루프 추종 실패 (ASM-QA-707)**: 포즈 적용 시 링크가 분리된다. 로봇 샘플 8개 중 6R 외 7개 포즈 검증에서 유일한 FAIL. Spherical wrist/Differential/Loop 이름은 목록에 미노출(ASM-QA-706/707).
+4. **Cylindrical 메이트 단독으로 조인트 불인정 (ASM-QA-303/208)**: 생성·전환은 되나 "MOTION_UNSUPPORTED … it is excluded." 경고와 함께 모션에서 제외. 단 Concentric+Coincident 직접 구성은 Continuous +Z 조인트로 인정되고 포즈 45° 적용까지 PASS(ASM-QA-301).
+5. **파트 삽입 전용 명령 부재 (ASM-QA-102)**: 팔레트 검색 결과 없음에 더해, Insert part 버튼은 삽입 대화상자 없이 BOM 패널만 연다. 라이브러리 Place(2클릭)가 사실상 유일 경로.
+6. **BOM 질량 불일치 (ASM-QA-604)**: 박스 부피·질량과 합산은 정확하나, 카탈로그 질량 1.1g 나사 삽입 시 총량이 +0.5g만 증가한다.
+7. **안내 문구 신뢰성 (ASM-QA-401/403/907)**: 과구속 안내는 기존 Angle 1을 "Fastened 2"로 잘못 표기하고, Rack/Screw는 성공 후에도 거부 토스트가 잔류한다. 거부 문구 자체(Gear 평면 참조, XY-XY 충돌)는 정확하다.
+8. **용어·선택 모델·언어 혼용 (ASM-QA-902/903/904)**: 파트/인스턴스/베이스 혼재, 클릭 대상이 모드 따라 부품↔면 전환, 영어 잔존.
+9. **패널 잘림·겹침 (ASM-QA-906)**: 인스펙터 가로 잘림, MATES 패널 하단 밀림, 트리 말줄임, 인컨텍스트 Finish 버튼 가림.
+10. **포즈 Undo 후 Redo 비활성 (ASM-QA-803)**, **하위 어셈블리 진입점 미노출 (ASM-QA-501)** — 3차: 우클릭 메뉴 없음, 팔레트 검색 무결과, 설계 노트에 nested excluded 명시.
+11. **Cam 구동 불가 (ASM-QA-204)**: 생성되나 unsolved, 구동 슬라이더 없음, CAM_NOT_SEATED 경고. Connector 기준은 [CONNECTOR_KIND] 오류.
+12. **Rack and Pinion 조건부 FAIL (ASM-QA-210)**: 고정 시 거부 문구 정확, 고정 해제 후 생성·구동 되나 자유도 'unsolved (mate conflict)'.
+13. **구성 전환 FAIL (ASM-QA-503)**: Row 추가/Apply 되나 오버라이드는 Name뿐, 숨김 상태가 구성 전환에 반영 안 됨.
+14. **호버 프리뷰 FAIL/미노출 (ASM-QA-908)**. 메이트 오류 표시는 배너+사유+코드 경고로 PASS이나 영어 문구 혼합(ASM-QA-909).
+15. **패스너 자동 배치 FAIL (ASM-QA-111, 4차)**: Insert 시 홀/슬롯이 아닌 옆에 배치되고 인스턴스가 아닌 바디로 들어간다. Place는 인스턴스로 들어가 두 경로의 결과 종류가 불일치한다.
+16. **접촉 정지 FAIL (ASM-QA-407, 4차)**: 드래그 메이트 추종(평면 슬라이드)은 PASS(ASM-QA-404)이나, 접촉 정지가 없어 상대 부품을 관통하고 경고도 없다.
+17. **표시 상태 복원 FAIL(부분) (ASM-QA-506, 4차)**: 표시 상태 전환과 기본 복원은 PASS이나 저장된 상태 클릭 복원은 FAIL.
+
+## 확인된 강점 (PASS 근거)
+
+- 메이트: Coincident/Distance/Angle/Fastened/Gear 신규 생성 PASS, 3차에서 Ball/Universal/Cylindrical/Screw 신규 생성 PASS(자유도 표시, Screw 구동 180° Δz 1.00mm). Gear 구동각 30°에서 A 30°/B -30° 연동. 메이트 생성은 약 7~8회 선택(ASM-QA-905).
+- 검사/교환(3차): 간섭 쌍별 겹침 부피 858.90mm³·침투 2.649mm 표시(겹침 전용 하이라이트 미확인), BOM 풍선 PASS(다단계 미확인), STEP 내보내기 PASS(19KB, 3 solids, 왕복 검증 완료; 인스턴스 2개인데 솔리드 3개 출력). STEP 가져오기는 파일 선택기 미노출로 BLOCKED(ASM-QA-805).
+- 조인트 직접 구성: Concentric+Coincident → Continuous +Z 인정, 포즈 45° 적용. 과구속·충돌 거부 안내 자체는 동작(문구 오표기는 별도 FAIL).
+- 인컨텍스트 편집 진입·복귀 PASS, 메이트 유지(형상 수정 후 유지는 BLOCKED).
+- 로봇 샘플 실제 목록 8개(2R, SCARA, 6R, Cartesian, Pan-tilt, Gear gripper, Four-bar, Gear-driven) 중 Four-bar 외 전부 포즈 적용 PASS.
+- 간섭 검사·분해 뷰·조립 단계 패널 동작, BOM 박스 수치 정확.
+- JOINTS 패널 Motion/Workspace/경로 충돌/URDF·MJCF·SDF·USD 내보내기 진입점 존재 (실행 검증 미수행).
+- 4차: 저장 다운로드 PASS(75KB .bcad 확보, ASM-QA-806), 분해 ×0.5/×1/×2 순환 PASS(×2에서 슬라이더 설명 0~100%와 불일치, ASM-QA-605), 조립 단계 재생 PASS(인스턴스만 단계 대상, 바디 거부, ASM-QA-606), 어셈블리 컷 체적 21,183→16,594mm³·삭제 시 복원(ASM-QA-607), 드래그 메이트 추종 평면 슬라이드 PASS(ASM-QA-404).
+
+## 미수행 축 (후속 회차 필수)
+
+인컨텍스트 형상 수정 후 메이트 유지(BLOCKED), Motion/Workspace/내보내기 실행(709), 관절 한계 직접 편집(304), 빈 어셈블리 탭 전환(BLOCKED), STEP 가져오기(BLOCKED, 파일 선택기 미노출), 저장 파일 재열기 확인(ASM-QA-807 BLOCKED), 정점-정점 측정, 메이트 다수 솔버 부하 성능(405 정밀 측정), Tangent 드래그 접촉 유지(213 미확정).
+
+
+## 배치 축 실측 (2026-12-16 21:34~21:52 KST, 뷰포트 1920×959, 한국어 UI)
+
+수행 9케이스(ASM-QA-103~109, 213, 214): PASS 6(복제·패턴·고정/해제·숨기기/고스트/불투명도·Tangent 노출·Lock 노출), FAIL 1(정렬/균등/중앙), BLOCKED 1(스냅/면에 배치), 미노출 1(인스턴스 미러). 스크린샷은 브라우저 캡처로만 확인, 파일 저장 없음(qa/shots/ 비어 있음).
+
+핵심 발견:
+1. **정렬·균등 배치·면 사이 중앙 정렬 FAIL (ASM-QA-106)**: 자유 파트 2·3개를 트리 다중 선택(SELECTED PARTS, "2 free"/"3 free")해도 "정렬 — 필수: 배치된 파트 / Select existing top-level placed parts only…" 토스트만 반복, 패널 미개방. 안내와 실제 선택 상태가 모순.
+2. **인스턴스 미러 미노출 (ASM-QA-104)**: "대칭 복사"는 바디 전용이라 인스턴스 선택 시 필수 조건 토스트만. 패턴은 PASS이나 인스턴스 미러 경로 없음.
+3. **스냅 이동·면에 배치 BLOCKED (ASM-QA-107)**: 모서리/면 피킹이 잡히지 않아 진행 불가. 피킹 정밀도 문제인지 기능 문제인지 이 환경에서 확정 불가.
+4. 복제·패턴·고정·숨기기·고스트·불투명도는 1클릭 토글로 PASS. 단 복제본 이름 "copy" 중복, 고스트 버튼명이 켜지면 "솔리드 선택"으로 바뀌는 용어 혼란, 배치 직후 원점 겹침으로 간섭 즉시 발생+카메라 과접근.
+5. Mate type 전체 노출 확인: Auto/Coincident/Concentric/Distance/Angle/Tangent/Cam/Fastened/Ball/Universal/Cylindrical/Path/Slot/Gear/Rack and Pinion/Screw. Lock은 목록 밖 별도 "Lock to/Base part/Lock".
+6. 겹침: 복구 다이얼로그("저장되지 않은 작업 복구…6-DOF Industrial Robot Arm")가 닫기 버튼 없이 뷰포트 좌상단을 전 과정 가림. 우측 패널 문장 가로 잘림("click a fac…"), 트리 이름 말줄임.
+
+다음 회차: 미수행 10건 중 슬라이드 조인트(302), 순환 참조(402), 드래그 반응성(404), flexible/rigid·구성(502/503), 간극·측정·어셈블리 컷(602/603/607), STEP 내보내기(802), 수치 편집(110) 우선.
+
+## 검사 축 실측 (2026-12-16 21:54~22:07 KST, 뷰포트 1920×959, 한국어 UI)
+
+수행 4케이스(ASM-QA-110, 602, 603, 607): PASS 4(부분 2 포함). 사전 구성: 기존 문서 Bracket-01(베이스 플레이트 64×32×8)에 T-slot profile 20 20×20 Place 후 수치 입력 X=100으로 분리(간극 26mm 상태). 스크린샷 파일 저장 없음(qa/shots/ 비어 있음). 저장/새로고침 미수행(801 소실 이슈 회피 지시).
+
+핵심 발견:
+1. **수치 편집·간극·측정·컷 모두 수치 정합 PASS**: 위치 X 0→100·회전 Z 45° 입력이 실제 이동/회전과 World/Bounds 갱신으로 반영(110). 간극은 자동 쌍 스캔 방식, Near 100에서 "mesh gap 26 mm"로 배치 거리와 정확히 일치(602). 측정은 면-면 거리 ≈27.86mm·각도 90.0°·ΔX 26.00으로 간극과 기하 정합, 모서리 길이 64.00mm 피킹 성공(603). 어셈블리 컷은 단면이 아닌 감산 컷으로, 인스턴스에 Ø10 관통 구멍 실제 적용·Edit/Delete 복귀 확인(607).
+2. **모드 전환 결함 (607)**: 측정 활성 중 "어셈블리 컷" 클릭 시 전환되지 않고 "끝 · T-slot profile 20 20×20 (p1/b0) 대상을 찾을 수 없습니다. 새 끝 대상을 선택하세요." 오류만 표시 — 측정을 수동 종료해야 진입 가능.
+3. **현재 모드 표시 신뢰성 (603/607)**: 측정·컷 수행 중에도 리본 하이라이트가 "간극"에 잔류. 측정 중 "Mate · Top Face · F Flip Z · Q 90°" 오버레이가 치수 라벨(≈27.86mm)과 겹침.
+4. 경미: 간극 기본 Near 1mm에서 임계값 상향 안내 없음, 간극/컷 패널 영어 혼재, 컷 적용 전 미리보기 없음, Delete cut 확인 다이얼로그 없음, 인스펙터 하단 잘림. 정점 클릭 시 면으로 잡혀 정점-정점 측정은 미완(1회 시도, 미확인).
+
+다음 회차: 미수행 5건 중 슬라이드 조인트(302), 순환 참조(402), flexible/rigid(502), 6-axis/Parallel gripper(708), 성능(405) 우선.
+
+## 조인트·솔버 축 실측 (2026-12-16 22:17~22:31 KST, 뷰포트 1920×959, 한국어 UI)
+
+수행 5케이스(ASM-QA-302, 402, 404 재확인, 502, 708): PASS 3(302/402 신규, 404 재확인), 미노출 2. 구성: Bracket-01 베이스에 T-slot profile 20 20×20, Slot nut M5 (20 series), Angle bracket 20 Place. 복구 다이얼로그는 누르지 않고 무시, 전 과정 좌상단 잔존. 스크린샷 파일 저장 없음(qa/shots/ 비어 있음). 저장/새로고침 미수행. 종료 시 문서는 gripper 템플릿으로 교체된 상태(저장 안 함).
+
+핵심 발견:
+1. **슬라이드 조인트 PASS (302)**: 수평면 Coincident 1개는 Prismatic+X/Y+Continuous+Z 3자유도로 분해 표시되고, 수직면 Coincident를 더하면 Freedom "free: 1 slide", JOINTS "Prismatic +X" 1개로 인정. Pose 10mm Apply는 미리보기(저장 배치 불변 안내 원문 확인). 회전(301)과 슬라이드 모두 메이트 조합으로 구성 가능, Cylindrical 단독 불인정(303)과 대비.
+2. **순환 참조 거부 PASS (402)**: A-B, B-C 생성 후 C-A 시도 시 "Can't mate these faces" / "It closes a loop: T-slot profile 20 20×20 is itself placed by mates to Angle bracket 20. Fix one of the parts or delete a mate in the loop." 로 거부, 메이트 수·위치 불변. 원인 지목+해결 행동 제시로 안내 품질 양호(영어 문구).
+3. **드래그 자유도 제한 재확인 (404)**: Prismatic+X 부품 드래그 시 X 0→29만 이동, 구속 방향 드래그는 불변, "Move X" 기즈모 표시. 단 메이트 면 위를 잡으면 드래그 대신 메이트 편집/"Select Other" 메뉴가 우선해 2회 실패 — 잡기 위치에 따른 선택 모델 혼란(903) 재확인.
+4. **flexible/rigid 미노출 (502)**: 인스턴스 패널·우클릭(메뉴 자체 없음)·팔레트 검색 모두 없음. 하위 어셈블리 미노출(501)과 함께 중첩 구조 축 전체가 비어 있음.
+5. **708 명칭 정정**: "6-axis Robot Arm"/"Parallel gripper" 템플릿은 검색 무결과로 존재하지 않음(이전 기록 정정). Gear-coupled gripper는 인스턴스 2개·JOINTS 2개 기어 결합 회전 구조로 정상 연결 상태.
+
+다음 회차: 미수행 1건 성능(405, 부품 수 증가 시 솔버/드래그 체감) + 부분 케이스 보완(Tangent 생성 213, Lock 체결 214, 조립 단계 재생 606, Motion/Workspace/내보내기 실행 709, 관절 한계 직접 편집 304, 메이트 Undo 경계 803).
+
+## 메이트 생명주기 보완 실측 (2026-12-16 22:47~22:53 KST, 뷰포트 1920×959, 한국어 UI)
+
+수행 5케이스(ASM-QA-213, 214, 201, 803, 405): PASS 4(213은 드래그 접촉 미확정 포함), 판정 보류 1(405 체감). 구성: Bracket-01에 T-slot profile 20 20×20, Screw boss M2 Place. 복구 다이얼로그 미조작 잔존, 저장/새로고침 미수행, 스크린샷 파일 저장 없음(qa/shots/ 비어 있음). 종료 시 인스턴스 22개·메이트 1개(Tangent만 잔존), 미저장 상태.
+
+핵심 발견:
+1. **Tangent 생성 PASS (213)**: Screw boss M2 원통면–베이스 상면 즉시 생성, Freedom "free: 2 slides · 2 turns", Z=10.2(상면 8+반경 2.2) 접촉 자세, 수치 이동 시 접촉 유지. 평면-평면은 "Tangent needs a round face…"로 정확히 거부. 단 캔버스 드래그는 메이트 편집 툴팁이 우선해 위치 변화가 없어 드래그 접촉 유지는 미확정 — 선택 모델 혼란(903) 재확인.
+2. **Lock 체결·해제 PASS (214)**: 체결 시 Freedom "fully placed by its mates", 수치 입력이 조용히 되돌아가고(오류 문구 없음) 드래그 불변. 해제는 Edit mate의 Delete mate뿐이라 "Lock 해제"라는 이름의 경로가 없음(용어/발견성 약점).
+3. **메이트 값 편집·삭제 PASS (201)**: Distance 10→25mm 편집이 Z 18→33 실제 이동으로 반영, 삭제 시 위치 유지·Freedom 복귀.
+4. **메이트 Undo/Redo PASS (803 부분)**: 생성 Undo→Redo, 삭제 Undo→Redo 모두 메이트 수·위치·Redo 활성 상태 일치, 토스트 원문 확인. 포즈 Undo 후 Redo 비활성 FAIL은 잔존해 803은 FAIL(부분) 유지.
+5. **성능 판정 보류 (405)**: 인스턴스 22개까지 복제·선택 체감 즉각, 오류 없음. 하단 "71 ms"는 개수와 무관하게 동일해 성능 수치로 쓸 수 없음. 복제본 이름 "copy copy copy…" 누적은 트리 가독성 결함.
+
+다음 회차: Motion/Workspace/내보내기 실행(709), 관절 한계 직접 편집(304), 인컨텍스트 형상 수정 후 메이트 유지, 정점-정점 측정, 메이트 다수 솔버 부하 성능 정밀 측정.

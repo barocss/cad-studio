@@ -242,3 +242,17 @@
 | `ASM-14` | P1 / M | Wave 2 | [barocss/cad#4417](https://github.com/barocss/cad/issues/4417) | — |
 | `ASM-15` | P2 / L | Wave 3 | [barocss/cad#4418](https://github.com/barocss/cad/issues/4418) | [barocss/cad-studio#752](https://github.com/barocss/cad-studio/issues/752) |
 | `ASM-16` | P2 / L | Wave 3 | [barocss/cad#4419](https://github.com/barocss/cad/issues/4419) | [barocss/cad-studio#753](https://github.com/barocss/cad-studio/issues/753) |
+
+
+## 통합 병합 부록 (자체 조사, 2026-12-16 승인 반영)
+
+> ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
+
+| Draft ID | 우선/규모 | Wave | 메인 GitHub 이슈 | 크로스레포 연동 이슈 (Linked Follow-up) |
+|---|:---:|:---:|---|---|
+| `ASM-17` | P0 / M | Wave 0 | [barocss/cad-studio#754](https://github.com/barocss/cad-studio/issues/754) | — |
+| `ASM-18` | P1 / M | Wave 2 | [barocss/cad-studio#755](https://github.com/barocss/cad-studio/issues/755) | — |
+| `ASM-19` | P2 / S | Wave 3 | [barocss/cad-studio#756](https://github.com/barocss/cad-studio/issues/756) | — |
+| `ASM-20` | P1 / M | Wave 2 | [barocss/cad-studio#757](https://github.com/barocss/cad-studio/issues/757) | — |
+| `ASM-21` | P1 / M | Wave 2 | [barocss/cad-studio#758](https://github.com/barocss/cad-studio/issues/758) | — |
+| `ASM-22` | P2 / S | Wave 3 | [barocss/cad-studio#759](https://github.com/barocss/cad-studio/issues/759) | — |
