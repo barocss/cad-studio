@@ -498,7 +498,7 @@
   "sketch.transform.smoothingPreset": "60% G2",
   "sketch.transform.tidyUp": "간격 정리",
   "sketch.transform.scaleFactor": "배율",
-  "sketch.transform.applyScale": "적용",
+  "sketch.transform.applyScale": "배율 적용",
   "sketch.outline.title": "선 윤곽선화",
   "sketch.outline.thickness": "두께",
   "sketch.outline.capRound": "둥근 끝",

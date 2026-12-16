@@ -135,7 +135,8 @@ export function resolveSelectedFeatureHero({
   if (selection.faces.length === 1 && !selection.edges.length && !selection.bodies.length && !selection.vertices?.length) {
     const faceSel = selection.faces[0];
     const resolved = resolveFaceSourceFeature(faceSel, bodies, doc);
-    nodeIndex = resolved?.nodeIndex ?? refOf(bodies[faceSel.body])?.node ?? null;
+    const faceBody = bodies[faceSel.body];
+    nodeIndex = resolved?.nodeIndex ?? (faceBody ? refOf(faceBody).node : null);
   } else if (selection.bodies.length === 1 && !selection.faces.length && !selection.edges.length && !selection.vertices?.length) {
     const body = bodies[selection.bodies[0]];
     nodeIndex = body ? refOf(body).node : null;

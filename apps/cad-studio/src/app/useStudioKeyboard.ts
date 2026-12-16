@@ -153,7 +153,9 @@ export function releaseSpacePan(
 /** A run of arrow keys grows the selected body's latest move in the same history step. */
 function nudge(model: KeyboardModel, index: number, key: string, step: number): void {
   const { doc, evaluated, bodies, marker, chatSelection, commit } = model;
-  const body = bodies[index], ref = refOf(body), top = evaluated.nodes[ref.node];
+  const body = bodies[index];
+  if (!body) return;
+  const ref = refOf(body), top = evaluated.nodes[ref.node];
   const offset: Vec3 = [key === 'ArrowRight' ? step : key === 'ArrowLeft' ? -step : 0,
     key === 'ArrowUp' ? step : key === 'ArrowDown' ? -step : 0,
     key === 'PageUp' ? step : key === 'PageDown' ? -step : 0];

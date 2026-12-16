@@ -498,7 +498,7 @@
   "sketch.transform.smoothingPreset": "60% G2",
   "sketch.transform.tidyUp": "Tidy Up",
   "sketch.transform.scaleFactor": "Scale",
-  "sketch.transform.applyScale": "Apply",
+  "sketch.transform.applyScale": "Apply scale",
   "sketch.outline.title": "Outline Stroke",
   "sketch.outline.thickness": "Width",
   "sketch.outline.capRound": "Round Cap",

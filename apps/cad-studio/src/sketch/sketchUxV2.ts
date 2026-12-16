@@ -1,5 +1,5 @@
 import type { SketchNode } from '@barocss/cad-model/doc';
-import { detectSketchRegions, profileOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
+import { arcOf, detectSketchRegions, profileOf, type P2, type Polygon, type SketchShape, type SketchState, type SketchTool } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from './canvasVectorNetwork';
 import { applyVertexCornerRadius, rectangleToPolygon } from './vectorNetworkSketch';
 import { t, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
@@ -294,7 +294,13 @@ export function applyRectCornerRadius(
   if (radiusMm < 0.05) {
     return { ok: true, shape, appliedRadius: 0, cornerCount: singleCornerIndex !== undefined ? 1 : 4 };
   }
-  const maxR = Math.max(0.25, Math.round(minSide * 0.48 * 100) / 100);
+  if (!Number.isFinite(minSide) || minSide < 0.52) {
+    return { ok: false, reason: 'Rectangle edges are too short for corner rounding.' };
+  }
+  const maxR = Math.round(minSide * 0.48 * 100) / 100;
+  if (maxR < 0.25) {
+    return { ok: false, reason: 'Rectangle edges are too short for corner rounding.' };
+  }
   const clampedR = Math.round(Math.min(radiusMm, maxR) * 100) / 100;
   const indices: readonly number[] = singleCornerIndex !== undefined ? [singleCornerIndex] : [0, 1, 2, 3];
   const res = applyVertexCornerRadius(poly, indices, clampedR);
@@ -310,7 +316,96 @@ export function applyRectCornerRadius(
 }
 
 /**
- * Apply uniform corner radius to all sharp vertices of a closed Polygon (for Transform Corner R input).
+ * Analytically reconstructs straight-flanked tangent corner fillet arcs back into their
+ * exact sharp corner vertices so existing Corner R values can be cleanly re-edited (e.g. R4 -> R2 or R0) (#697, #731).
+ */
+function unroundStraightTangentCornerArcs(poly: Polygon): { readonly poly: Polygon; readonly unroundedCount: number } {
+  const n = poly.points.length;
+  if (!poly.closed || n < 4 || !poly.bulges) return { poly, unroundedCount: 0 };
+  const dropSet = new Set<number>();
+  const replaceAt = new Map<number, [number, number]>();
+
+  for (let i = 0; i < n; i++) {
+    const b = poly.bulges[i] ?? 0;
+    if (!Number.isFinite(b) || Math.abs(b) <= 1e-4 || Math.abs(b) >= 0.999) continue;
+    const prevIdx = (i - 1 + n) % n;
+    const nextIdx = (i + 1) % n;
+    const afterIdx = (i + 2) % n;
+    if (Math.abs(poly.bulges[prevIdx] ?? 0) > 1e-4 || Math.abs(poly.bulges[nextIdx] ?? 0) > 1e-4) continue;
+    const p0 = poly.points[prevIdx];
+    const a = poly.points[i];
+    const q = poly.points[nextIdx];
+    const p3 = poly.points[afterIdx];
+    const d1x = a[0] - p0[0];
+    const d1y = a[1] - p0[1];
+    const d2x = p3[0] - q[0];
+    const d2y = p3[1] - q[1];
+    const l1 = Math.hypot(d1x, d1y);
+    const l2 = Math.hypot(d2x, d2y);
+    if (!Number.isFinite(l1) || !Number.isFinite(l2) || l1 < 1e-4 || l2 < 1e-4) continue;
+    const u1x = d1x / l1;
+    const u1y = d1y / l1;
+    const u2x = d2x / l2;
+    const u2y = d2y / l2;
+    const arc = arcOf([a[0], a[1]], [q[0], q[1]], b);
+    if (!arc || !Number.isFinite(arc.radius) || arc.radius <= 1e-4) continue;
+    const rAx = (a[0] - arc.center[0]) / arc.radius;
+    const rAy = (a[1] - arc.center[1]) / arc.radius;
+    const rBx = (q[0] - arc.center[0]) / arc.radius;
+    const rBy = (q[1] - arc.center[1]) / arc.radius;
+    if (Math.abs(u1x * rAx + u1y * rAy) > 0.08 || Math.abs(u2x * rBx + u2y * rBy) > 0.08) continue;
+    const det = u1x * u2y - u1y * u2x;
+    if (Math.abs(det) < 1e-4) continue;
+    const dx = q[0] - a[0];
+    const dy = q[1] - a[1];
+    const t = (dx * u2y - dy * u2x) / det;
+    const s = (u1x * dy - u1y * dx) / det;
+    if (!Number.isFinite(t) || !Number.isFinite(s) || t <= 1e-4 || s <= 1e-4 || t > arc.radius * 20 || s > arc.radius * 20) {
+      continue;
+    }
+    const px = Math.round((a[0] + t * u1x) * 1e6) / 1e6;
+    const py = Math.round((a[1] + t * u1y) * 1e6) / 1e6;
+    if (!Number.isFinite(px) || !Number.isFinite(py)) continue;
+    replaceAt.set(i, [px, py]);
+    dropSet.add(nextIdx);
+  }
+
+  if (replaceAt.size === 0) return { poly, unroundedCount: 0 };
+
+  const nextPoints: [number, number][] = [];
+  const nextBulges: number[] = [];
+  for (let k = 0; k < n; k++) {
+    if (dropSet.has(k)) continue;
+    const rep = replaceAt.get(k);
+    if (rep) {
+      nextPoints.push(rep);
+      nextBulges.push(0);
+    } else {
+      nextPoints.push([poly.points[k][0], poly.points[k][1]]);
+      nextBulges.push(poly.bulges[k] ?? 0);
+    }
+  }
+  if (nextPoints.length < 3) return { poly, unroundedCount: 0 };
+
+  const rebuilt: Polygon = {
+    ...poly,
+    points: nextPoints,
+    bulges: nextBulges,
+    lengths: undefined,
+    radii: undefined,
+    tangents: undefined,
+    equalRadii: undefined,
+    concentric: undefined,
+    hv: undefined,
+    rules: undefined,
+    ids: undefined,
+  };
+  return { poly: rebuilt, unroundedCount: replaceAt.size };
+}
+
+/**
+ * Apply uniform corner radius to all corners of a closed Polygon (for Transform Corner R input).
+ * Re-edits existing straight-flanked tangent corner fillets cleanly (including R4 -> R2 and R4 -> R0) (#697, #731).
  */
 export function applyPolygonAllCornerRadius(
   poly: Polygon,
@@ -319,24 +414,47 @@ export function applyPolygonAllCornerRadius(
   if (!poly.closed || poly.points.length < 3) {
     return { ok: false, reason: 'Only closed polygons support Corner R.' };
   }
-  if (!Number.isFinite(radiusMm) || radiusMm <= 0) {
-    return { ok: false, reason: 'Corner radius must be > 0 mm.' };
+  if (!Number.isFinite(radiusMm) || radiusMm < 0) {
+    return { ok: false, reason: 'Corner radius must be >= 0 mm.' };
   }
-  const n = poly.points.length;
+  const { poly: basePoly, unroundedCount } = unroundStraightTangentCornerArcs(poly);
+  if (radiusMm < 0.05) {
+    if (unroundedCount > 0) {
+      return { ok: true, shape: basePoly, appliedRadius: 0 };
+    }
+    return { ok: true, shape: poly, appliedRadius: 0 };
+  }
+  const n = basePoly.points.length;
   const sharpIndices: number[] = [];
+  let minSharpEdge = Infinity;
   for (let i = 0; i < n; i++) {
-    const prevBulge = poly.bulges?.[(i - 1 + n) % n] ?? 0;
-    const nextBulge = poly.bulges?.[i] ?? 0;
+    const prevIdx = (i - 1 + n) % n;
+    const nextIdx = (i + 1) % n;
+    const prevBulge = basePoly.bulges?.[prevIdx] ?? 0;
+    const nextBulge = basePoly.bulges?.[i] ?? 0;
     if (Math.abs(prevBulge) < 1e-4 && Math.abs(nextBulge) < 1e-4) {
-      sharpIndices.push(i);
+      const prev = basePoly.points[prevIdx];
+      const curr = basePoly.points[i];
+      const next = basePoly.points[nextIdx];
+      const l1 = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
+      const l2 = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
+      if (Number.isFinite(l1) && Number.isFinite(l2) && l1 >= 0.52 && l2 >= 0.52) {
+        sharpIndices.push(i);
+        minSharpEdge = Math.min(minSharpEdge, l1, l2);
+      }
     }
   }
   if (sharpIndices.length === 0) {
-    return { ok: false, reason: 'All corners are already rounded.' };
+    return { ok: false, reason: 'No roundable corners available at this size.' };
   }
-  const res = applyVertexCornerRadius(poly, sharpIndices, radiusMm);
+  const maxR = Math.round(minSharpEdge * 0.48 * 100) / 100;
+  if (!Number.isFinite(maxR) || maxR < 0.25) {
+    return { ok: false, reason: 'Edges are too short for corner rounding.' };
+  }
+  const clampedR = Math.round(Math.min(radiusMm, maxR) * 100) / 100;
+  const res = applyVertexCornerRadius(basePoly, sharpIndices, clampedR);
   if (!res.ok) return { ok: false, reason: res.reason };
-  return { ok: true, shape: res.shape, appliedRadius: radiusMm };
+  return { ok: true, shape: res.shape, appliedRadius: clampedR };
 }
 
 /** Estimate the current corner radius of a Rectangle (0) or rounded Polygon (mean arc radius, or 0 if sharp). */

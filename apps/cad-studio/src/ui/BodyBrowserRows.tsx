@@ -87,7 +87,10 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const selectedSet = useMemo(() => new Set(selectedList), [selectedList]);
   const anchorIndexRef = useRef<number | null>(null);
   const highlightedNodeSet = useMemo(() => new Set(highlightedNodes ?? []), [highlightedNodes]);
-  const stepsOf = useCallback((i: number) => bodySteps(evaluated.nodes, refOf(bodies[i]).node), [evaluated.nodes, bodies]);
+  const stepsOf = useCallback((i: number) => {
+    const body = bodies[i];
+    return body ? bodySteps(evaluated.nodes, refOf(body).node) : [];
+  }, [evaluated.nodes, bodies]);
   const setOpen = useCallback((key: string, open: boolean) => setExpanded(x => open ? (x.includes(key) ? x : [...x, key]) : x.filter(k => k !== key)), [setExpanded]);
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(() => new Set());
   const setGroupOpen = useCallback((group: string, open: boolean) => {
