@@ -13,7 +13,7 @@ import {
 } from '../app/v0524DocumentStates';
 import type { Selection, Command, Ctx, Values } from '@barocss/cad-model/app/commands';
 import { commandById } from '@barocss/cad-model/app/commands';
-import { readDrawing } from '@barocss/cad-model/drawing/types';
+import { readDrawing } from '@barocss/cad-model/drawing';
 import { CAD_DISPLAY_MODES, emptySel } from '../app/studioConstants';
 import type { DragSelectMode, PickFilter } from '../app/useStudioPreferences';
 import { onBlockRender } from '../devRenders';
@@ -871,8 +871,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         )}
         <Button
           size="sm"
-          variant={toolsOpen || !!analysis || !!mapKind || !!contactStop?.enabled ? 'default' : 'secondary'}
-          className={`chip snap${toolsOpen || !!analysis || !!mapKind || !!contactStop?.enabled ? ' on' : ''}`}
+          variant={toolsOpen || !!analysis || !!mapKind || !!contactStop?.enabled || !!doc.contactSets?.enabled ? 'default' : 'secondary'}
+          className={`chip snap${toolsOpen || !!analysis || !!mapKind || !!contactStop?.enabled || !!doc.contactSets?.enabled ? ' on' : ''}`}
           data-viewport-tools-trigger="true"
           aria-label={t('viewport.snapInspectAria')}
           aria-expanded={toolsOpen}

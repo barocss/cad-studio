@@ -21,6 +21,10 @@ export interface ContactStopController {
     obstacles: readonly BodyResult[];
     startOffset: Vec3;
     targetOffset: Vec3;
+    settingsOverride?: ContactStopSettings;
+    movingInstanceName?: string;
+    hitInstanceNames?: ReadonlyMap<string, string>;
+    contactSetMode?: 'all' | 'selected-pairs';
   }): Vec3;
 }
 
@@ -67,9 +71,13 @@ export function useContactStopController(): ContactStopController {
     obstacles: readonly BodyResult[];
     startOffset: Vec3;
     targetOffset: Vec3;
+    settingsOverride?: ContactStopSettings;
+    movingInstanceName?: string;
+    hitInstanceNames?: ReadonlyMap<string, string>;
+    contactSetMode?: 'all' | 'selected-pairs';
   }): Vec3 => {
-    const settings = settingsRef.current;
-    if (!settings.enabled) {
+    const settings = input.settingsOverride ?? settingsRef.current;
+    if (!settings.enabled || input.obstacles.length === 0) {
       setFeedback(current => (current ? null : current));
       return input.targetOffset;
     }

@@ -5,11 +5,19 @@ import type { Joint, JointTree, JointType } from '@barocss/cad-model/robot/joint
 import { jointSettingsOut } from '@barocss/cad-model/robot/units';
 import { sliderRange } from '@barocss/cad-model/robot/fk';
 import type { LinkInertia } from '@barocss/cad-model/robot/inertia';
+import type { JointSettings } from '@barocss/cad-model/robot';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  jointLimitDraftFromJoint,
+  jointLimitUnitsFor,
+  validateJointLimitDraft,
+  type JointLimitDraft,
+  type JointLimitValidationErrorCode,
+} from '../assembly/jointLimitEditor';
 
 const axisText = (a: readonly number[]) => { const k = a.findIndex(x => Math.abs(Math.abs(x) - 1) < 1e-9); return k >= 0 ? `${a[k] < 0 ? '−' : '+'}${'XYZ'[k]}` : `[${a.map(x => x.toFixed(3)).join(', ')}]`; };
 // (Conventions §2: a turning joint's range in degrees and its velocity in °/s, a slide's in mm and mm/s; each number to 4 significant figures.)
@@ -45,7 +53,7 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls }: {
+export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit }: {
   tree: JointTree; instances: PartInstance[]; onBase(base: string): void;
   values: Record<string, number>; onValue(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
@@ -71,10 +79,13 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
   frames?: FrameReadout[];
   /** The motion through the waypoints (RS2), when there is one to play, and its controls. */
   motion?: MotionReadout | null; motionControls?: MotionControls;
+  /** Saves (or clears, when null) per-joint limits/velocity/effort in user units into `doc.robot.joints`. */
+  onEditLimit?: (key: string, settings: JointSettings | null) => boolean | void;
 }) {
   const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
   const [homeReset, setHomeReset] = useState(0);
+  const [editingLimitKey, setEditingLimitKey] = useState<string | null>(null);
   const massLinks = links?.filter(l => l.part !== null) ?? [];
   const name = (link: string) => (link === BASE ? t('jointsPanel.basePart') : tree.links.find(l => l.id === link)?.name ?? instances.find(i => i.id === link)?.name ?? link);
   return (
@@ -88,18 +99,45 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
         </NativeSelect></label>
       {tree.joints.map(j => {
         const r = sliderRange(j), turn = j.type !== 'prismatic', v = values[j.key] ?? 0, shown = turn ? v * DEG : v;
+        const limitOpen = editingLimitKey === j.key;
         return (
           <div key={j.key} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
             <div className="kv gap-2">
               <span className="min-w-0 truncate">{name(j.parent)} → {name(j.child)}</span>
-              <b className="shrink-0 whitespace-nowrap">{t(`jointsPanel.type.${j.type}` as const)}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}</b>
+              <div className="flex shrink-0 items-center gap-1">
+                <b className="shrink-0 whitespace-nowrap">{t(`jointsPanel.type.${j.type}` as const)}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}</b>
+                {onEditLimit && j.type !== 'fixed' && (
+                  <Button
+                    type="button"
+                    variant={limitOpen ? 'secondary' : 'ghost'}
+                    size="xs"
+                    className="h-5 px-1.5 text-[10.5px]"
+                    aria-label={`Edit limits for joint ${j.key}`}
+                    aria-expanded={limitOpen}
+                    data-joint-limit-toggle={j.key}
+                    onClick={() => setEditingLimitKey(prev => (prev === j.key ? null : j.key))}
+                  >
+                    {limitOpen ? t('jointsPanel.closeLimits') : t('jointsPanel.editLimits')}
+                  </Button>
+                )}
+              </div>
             </div>
             {(j.mimic || j.limit) && (
-              <div className="muted text-[11px] leading-snug">
+              <div className="muted text-[11px] leading-snug" data-joint-limit-summary={j.key}>
                 {j.mimic ? (j.cam ? `follows ${j.mimic.joint} on its cam (${j.cam.mate})` : `follows ${j.mimic.joint} ×${j.mimic.multiplier.toFixed(4)}`) : null}
                 {j.mimic && j.limit ? ' · ' : null}
                 {j.limit ? limitText(j.limit, j.type) : null}
               </div>
+            )}
+            {onEditLimit && j.type !== 'fixed' && limitOpen && (
+              <JointLimitEditor
+                joint={j}
+                onSave={settings => {
+                  const accepted = onEditLimit(j.key, settings);
+                  if (accepted !== false) setEditingLimitKey(null);
+                }}
+                onCancel={() => setEditingLimitKey(null)}
+              />
             )}
             {holding && j.type !== 'fixed' && <div className="kv muted" aria-label={`Joint ${j.key} holding`}>{t('jointsPanel.holdingGravity', { value: fmtTorque((holding[j.key] ?? 0) * (turn ? 1000 : 1)), unit: turn ? 'N·mm' : 'N' })}</div>}
             {j.type !== 'fixed' && !j.mimic && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -239,3 +277,179 @@ function MotionSave({ saved, disabled, onSave }: { saved: readonly string[]; dis
     <Button variant="secondary" size="sm" aria-label="Save as motion" disabled={disabled} title={saved.includes(n) ? `Replace the saved motion “${n}”` : 'Keep this motion in the document, to play again'} onClick={() => { onSave(n); setName(''); }}>{t('jointsPanel.saveMotion')}</Button>
   </div>;
 }
+
+const LIMIT_ERROR_KEY: Record<JointLimitValidationErrorCode, 'jointsPanel.limitError.notFinite' | 'jointsPanel.limitError.pairRequired' | 'jointsPanel.limitError.lowerGteUpper' | 'jointsPanel.limitError.velocityPositive' | 'jointsPanel.limitError.effortPositive'> = {
+  not_finite: 'jointsPanel.limitError.notFinite',
+  pair_required: 'jointsPanel.limitError.pairRequired',
+  lower_gte_upper: 'jointsPanel.limitError.lowerGteUpper',
+  velocity_non_positive: 'jointsPanel.limitError.velocityPositive',
+  effort_non_positive: 'jointsPanel.limitError.effortPositive',
+};
+
+/** Inline editor for per-joint motion range, velocity, and effort limits in user units (#747 / ASM-08). */
+function JointLimitEditor({
+  joint,
+  onSave,
+  onCancel,
+}: {
+  joint: Joint;
+  onSave(settings: JointSettings | null): void;
+  onCancel(): void;
+}) {
+  const t = useStudioT();
+  const units = jointLimitUnitsFor(joint.type);
+  const errorId = useId();
+  const [draft, setDraft] = useState<JointLimitDraft>(() => jointLimitDraftFromJoint(joint));
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft(jointLimitDraftFromJoint(joint));
+    setError(null);
+  }, [joint.key, joint.type, joint.limit?.lower, joint.limit?.upper, joint.limit?.velocity, joint.limit?.effort]);
+
+  const updateField = (field: keyof JointLimitDraft, value: string) => {
+    setDraft(prev => ({ ...prev, [field]: value }));
+    setError(null);
+  };
+
+  const commit = () => {
+    const validated = validateJointLimitDraft(joint.type, draft);
+    if (!validated.ok) {
+      setError(t(LIMIT_ERROR_KEY[validated.code]));
+      return;
+    }
+    onSave(validated.settings);
+  };
+
+  const onFieldKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commit();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      onCancel();
+    }
+  };
+
+  return (
+    <div
+      className="my-1.5 rounded-md border border-border/80 bg-secondary/25 p-2 text-[11px]"
+      data-joint-limit-editor={joint.key}
+      onKeyDown={event => event.stopPropagation()}
+      onKeyUp={event => event.stopPropagation()}
+    >
+      <div className="grid grid-cols-2 gap-1.5">
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.limitMin', { unit: units.range })}</span>
+          <Input
+            type="number"
+            step="any"
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-limit-input="lower"
+            aria-label={`Joint ${joint.key} lower limit (${units.range})`}
+            aria-invalid={error !== null}
+            aria-describedby={error ? errorId : undefined}
+            value={draft.lower}
+            placeholder={joint.type === 'prismatic' ? '-50' : '-90'}
+            onChange={event => updateField('lower', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.limitMax', { unit: units.range })}</span>
+          <Input
+            type="number"
+            step="any"
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-limit-input="upper"
+            aria-label={`Joint ${joint.key} upper limit (${units.range})`}
+            aria-invalid={error !== null}
+            aria-describedby={error ? errorId : undefined}
+            value={draft.upper}
+            placeholder={joint.type === 'prismatic' ? '50' : '90'}
+            onChange={event => updateField('upper', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.limitVelocity', { unit: units.velocity })}</span>
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-limit-input="velocity"
+            aria-label={`Joint ${joint.key} velocity limit (${units.velocity})`}
+            aria-invalid={error !== null}
+            aria-describedby={error ? errorId : undefined}
+            value={draft.velocity}
+            placeholder={joint.type === 'prismatic' ? '100' : '90'}
+            onChange={event => updateField('velocity', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+        <label className="flex flex-col gap-0.5">
+          <span className="muted">{t('jointsPanel.limitEffort', { unit: units.effort })}</span>
+          <Input
+            type="number"
+            step="any"
+            min={0}
+            className="h-7 px-1.5 text-[11px] font-mono"
+            data-joint-limit-input="effort"
+            aria-label={`Joint ${joint.key} effort limit (${units.effort})`}
+            aria-invalid={error !== null}
+            aria-describedby={error ? errorId : undefined}
+            value={draft.effort}
+            placeholder={joint.type === 'prismatic' ? '50' : '5000'}
+            onChange={event => updateField('effort', event.target.value)}
+            onKeyDown={onFieldKeyDown}
+          />
+        </label>
+      </div>
+      {error && (
+        <div id={errorId} className="hud-error mt-1" role="alert" data-joint-limit-error={joint.key}>
+          {error}
+        </div>
+      )}
+      <div className="mt-2 flex flex-wrap items-center gap-1">
+        <Button
+          type="button"
+          variant="default"
+          size="xs"
+          className="h-6 px-2 text-[11px]"
+          data-joint-limit-save={joint.key}
+          aria-label={`Save limits for joint ${joint.key}`}
+          onClick={commit}
+        >
+          {t('jointsPanel.saveLimits')}
+        </Button>
+        {joint.limit && (
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            className="h-6 px-2 text-[11px]"
+            data-joint-limit-clear={joint.key}
+            aria-label={`Clear limits for joint ${joint.key}`}
+            onClick={() => onSave(null)}
+          >
+            {t('jointsPanel.clearLimits')}
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          className="h-6 px-2 text-[11px]"
+          data-joint-limit-cancel={joint.key}
+          aria-label={`Cancel limit edit for joint ${joint.key}`}
+          onClick={onCancel}
+        >
+          {t('jointsPanel.cancel')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+

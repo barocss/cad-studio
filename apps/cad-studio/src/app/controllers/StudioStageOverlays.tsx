@@ -66,6 +66,12 @@ import {
   type DocumentTabWorkspaceState,
 } from '../documentTabs';
 import {
+  createDocumentTabDocStore,
+  isDocOwningTabKind,
+  type DocumentTabDocStore,
+  type DocumentTabDocTransition,
+} from '../documentTabDocs';
+import {
   loadStudioLocale,
   saveStudioLocale,
   subscribeStudioLocale,
@@ -493,47 +499,51 @@ export function StudioStageOverlays({
   const docTabKey = fileName || 'untitled';
   const [documentTabs, setDocumentTabs] = useState<DocumentTabWorkspaceState>(() => loadDocumentTabs(docTabKey));
   const [studioLocale, setStudioLocale] = useState<StudioLocale>(() => loadStudioLocale());
-  const partTabDocsRef = useRef<Map<string, StudioDoc>>(new Map());
-  const activePartTabIdRef = useRef<string>(
-    documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId && t.kind === 'part')?.id
-    ?? documentTabs.tabs.find((t) => t.kind === 'part')?.id
-    ?? 'tab-part-1',
-  );
+  const documentTabsRef = useRef(documentTabs);
+  documentTabsRef.current = documentTabs;
+  const tabDocsRef = useRef<DocumentTabDocStore | null>(null);
+  if (!tabDocsRef.current) {
+    tabDocsRef.current = createDocumentTabDocStore(documentTabs);
+  }
+
+  const applyTabDocTransition = useCallback((transition: DocumentTabDocTransition) => {
+    if (!transition.changed || !transition.nextDoc) return;
+    c.replaceDoc(transition.nextDoc, 'in-place');
+    viewport.current?.fit();
+  }, [c, viewport]);
 
   useEffect(() => {
     const loaded = loadDocumentTabs(docTabKey);
     setDocumentTabs(loaded);
-    partTabDocsRef.current = new Map();
-    activePartTabIdRef.current =
-      loaded.tabs.find((t) => t.id === loaded.activeTabId && t.kind === 'part')?.id
-      ?? loaded.tabs.find((t) => t.kind === 'part')?.id
-      ?? 'tab-part-1';
+    tabDocsRef.current?.reset(loaded);
   }, [docTabKey]);
 
-  // Keep bottom DocumentTabStrip active tab synchronized when top workspace mode changes (#452).
+  // Keep bottom DocumentTabStrip active tab synchronized when top workspace mode changes (#452, #747).
   useEffect(() => {
-    setDocumentTabs((prev) => {
-      const current = prev.tabs.find((tab) => tab.id === prev.activeTabId);
-      if (current?.kind === 'bom' && (workspace === 'Assemble' || workspace === 'Design')) return prev;
-      if (current?.workspaceTarget === workspace) return prev;
-      const targetKind: DocumentTabKind | null =
-        workspace === 'Draw'
-          ? 'drawing'
-          : workspace === 'Assemble'
-            ? 'assembly'
-            : workspace === 'Design' || workspace === 'Render' || workspace === 'Manufacture' || workspace === 'Simulate'
-              ? 'part'
-              : null;
-      if (!targetKind) return prev;
-      const match =
-        prev.tabs.find((tab) => tab.kind === targetKind)
-        ?? prev.tabs.find((tab) => tab.workspaceTarget === workspace);
-      if (!match || match.id === prev.activeTabId) return prev;
-      const next = selectDocumentTab(prev, match.id);
-      saveDocumentTabs(docTabKey, next);
-      return next;
-    });
-  }, [docTabKey, workspace]);
+    const prev = documentTabsRef.current;
+    const current = prev.tabs.find((tab) => tab.id === prev.activeTabId);
+    if (current?.kind === 'bom' && (workspace === 'Assemble' || workspace === 'Design')) return;
+    if (current?.workspaceTarget === workspace) return;
+    const targetKind: DocumentTabKind | null =
+      workspace === 'Draw'
+        ? 'drawing'
+        : workspace === 'Assemble'
+          ? 'assembly'
+          : workspace === 'Design' || workspace === 'Render' || workspace === 'Manufacture' || workspace === 'Simulate'
+            ? 'part'
+            : null;
+    if (!targetKind) return;
+    const match =
+      prev.tabs.find((tab) => tab.kind === targetKind)
+      ?? prev.tabs.find((tab) => tab.workspaceTarget === workspace);
+    if (!match || match.id === prev.activeTabId) return;
+    if (isDocOwningTabKind(match.kind) && tabDocsRef.current) {
+      applyTabDocTransition(tabDocsRef.current.switchToTab(match, c.docNow.current));
+    }
+    const next = selectDocumentTab(prev, match.id);
+    saveDocumentTabs(docTabKey, next);
+    setDocumentTabs(next);
+  }, [applyTabDocTransition, c.docNow, docTabKey, workspace]);
 
   useEffect(() => subscribeStudioLocale(setStudioLocale), []);
 
@@ -544,17 +554,6 @@ export function StudioStageOverlays({
       return next;
     });
   }, [docTabKey]);
-
-  const switchActivePartTabDoc = useCallback((targetTabId: string, fallbackDoc?: StudioDoc) => {
-    const prevId = activePartTabIdRef.current;
-    if (targetTabId === prevId) return;
-    partTabDocsRef.current.set(prevId, c.docNow.current);
-    const nextDoc = partTabDocsRef.current.get(targetTabId) ?? fallbackDoc ?? emptyDoc();
-    partTabDocsRef.current.set(targetTabId, nextDoc);
-    activePartTabIdRef.current = targetTabId;
-    c.replaceDoc(nextDoc, 'in-place');
-    viewport.current?.fit();
-  }, [c, viewport]);
 
   const openBomTabSurface = useCallback(() => {
     c.showLeftTab('specs');
@@ -576,10 +575,10 @@ export function StudioStageOverlays({
   }, [c, workspace]);
 
   const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
-    updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
-    if (tab.kind === 'part') {
-      switchActivePartTabDoc(tab.id);
+    if (isDocOwningTabKind(tab.kind) && tabDocsRef.current) {
+      applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current));
     }
+    updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
     if (tab.kind === 'bom') {
       openBomTabSurface();
       return;
@@ -587,22 +586,22 @@ export function StudioStageOverlays({
     if (tab.workspaceTarget !== workspace) {
       c.requestWorkspace(tab.workspaceTarget);
     }
-  }, [c, openBomTabSurface, switchActivePartTabDoc, updateDocumentTabs, workspace]);
+  }, [applyTabDocTransition, c, openBomTabSurface, updateDocumentTabs, workspace]);
 
   const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
     const next = addDocumentTab(documentTabs, kind);
+    const added = next.tabs.find((t) => t.id === next.activeTabId);
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
-    if (kind === 'part') {
-      switchActivePartTabDoc(next.activeTabId, emptyDoc());
-      if (workspace !== 'Design') c.requestWorkspace('Design');
+    if (added && isDocOwningTabKind(kind) && tabDocsRef.current) {
+      applyTabDocTransition(tabDocsRef.current.addTab(added, c.docNow.current, emptyDoc()));
+      if (added.workspaceTarget !== workspace) c.requestWorkspace(added.workspaceTarget);
     } else if (kind === 'bom') {
       openBomTabSurface();
-    } else {
-      const added = next.tabs.find((t) => t.id === next.activeTabId);
-      if (added && added.workspaceTarget !== workspace) c.requestWorkspace(added.workspaceTarget);
+    } else if (added && added.workspaceTarget !== workspace) {
+      c.requestWorkspace(added.workspaceTarget);
     }
-  }, [c, docTabKey, documentTabs, openBomTabSurface, switchActivePartTabDoc, workspace]);
+  }, [applyTabDocTransition, c, docTabKey, documentTabs, openBomTabSurface, workspace]);
 
   const handleRenameDocumentTab = useCallback((tabId: string, nextTitle: string) => {
     updateDocumentTabs((prev) => renameDocumentTab(prev, tabId, nextTitle));
@@ -611,37 +610,32 @@ export function StudioStageOverlays({
   const handleDuplicateDocumentTab = useCallback((tabId: string) => {
     const sourceTab = documentTabs.tabs.find((t) => t.id === tabId);
     const next = duplicateDocumentTab(documentTabs, tabId);
+    const copyTab = next.tabs.find((t) => t.id === next.activeTabId);
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
-    if (sourceTab?.kind === 'part') {
-      const sourceDoc = tabId === activePartTabIdRef.current
-        ? c.docNow.current
-        : (partTabDocsRef.current.get(tabId) ?? emptyDoc());
-      switchActivePartTabDoc(next.activeTabId, sourceDoc);
+    if (sourceTab && copyTab && isDocOwningTabKind(sourceTab.kind) && tabDocsRef.current) {
+      applyTabDocTransition(tabDocsRef.current.duplicateTab(sourceTab, copyTab, c.docNow.current));
+      if (copyTab.workspaceTarget !== workspace) c.requestWorkspace(copyTab.workspaceTarget);
     }
-  }, [c, docTabKey, documentTabs, switchActivePartTabDoc]);
+  }, [applyTabDocTransition, c, docTabKey, documentTabs, workspace]);
 
   const handleReorderDocumentTab = useCallback((fromIndex: number, toIndex: number) => {
     updateDocumentTabs((prev) => reorderDocumentTab(prev, fromIndex, toIndex));
   }, [updateDocumentTabs]);
 
   const handleDeleteDocumentTab = useCallback((tabId: string) => {
+    const deletedTab = documentTabs.tabs.find((t) => t.id === tabId);
     const next = deleteDocumentTab(documentTabs, tabId);
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
-    partTabDocsRef.current.delete(tabId);
-    if (tabId === activePartTabIdRef.current) {
-      const nextPart =
-        next.tabs.find((t) => t.id === next.activeTabId && t.kind === 'part')
-        ?? next.tabs.find((t) => t.kind === 'part');
-      if (nextPart) {
-        const nextDoc = partTabDocsRef.current.get(nextPart.id) ?? emptyDoc();
-        activePartTabIdRef.current = nextPart.id;
-        c.replaceDoc(nextDoc, 'in-place');
-        viewport.current?.fit();
+    if (deletedTab && tabDocsRef.current) {
+      applyTabDocTransition(tabDocsRef.current.deleteTab(deletedTab, next, c.docNow.current));
+      const nextActive = next.tabs.find((t) => t.id === next.activeTabId);
+      if (nextActive && isDocOwningTabKind(nextActive.kind) && nextActive.workspaceTarget !== workspace) {
+        c.requestWorkspace(nextActive.workspaceTarget);
       }
     }
-  }, [c, docTabKey, documentTabs, viewport]);
+  }, [applyTabDocTransition, c, docTabKey, documentTabs, workspace]);
 
   const handleChangeStudioLocale = useCallback((next: StudioLocale) => {
     saveStudioLocale(next);

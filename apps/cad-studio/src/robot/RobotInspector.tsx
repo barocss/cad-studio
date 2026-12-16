@@ -11,6 +11,7 @@ import { JointsPanelLive } from '../ui/JointsPanelLive';
 import { draftPath, pathLimits, refuseMotionSweep, timedMotion, type LoopMotionContext } from '../state/motion';
 import { poseKinematics, type useJoints } from '../state/useJoints';
 import type { RobotExportController } from './useRobotExports';
+import { applyJointLimitToDoc, clampJointPoseToSettings } from '../assembly/jointLimitEditor';
 
 export interface RobotInspectorChanges {
   canChangeDocument(): boolean;
@@ -105,5 +106,23 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
         onExportMjcf={exportMjcfFile}
         onExportSdf={exportSdfFile}
         onExportUsd={exportUsdFile}
+        onEditLimit={(key, settings) => {
+          if (!canChangeDocument()) return false;
+          const joint = jointTree.joints.find(j => j.key === key);
+          if (!joint) return false;
+          const nextDoc = applyJointLimitToDoc(doc, key, settings);
+          pushUndo();
+          if (!setDoc(nextDoc)) return false;
+          setDirty(true);
+          stopMotion();
+          setJointPlaying(null);
+          setJointValues(prev => {
+            const current = prev[key];
+            if (current === undefined) return prev;
+            const clamped = clampJointPoseToSettings(joint.type, current, settings);
+            return clamped === current ? prev : { ...prev, [key]: clamped };
+          });
+          return true;
+        }}
         onBase={b => { if (!canChangeDocument()) return; const robot = { ...(doc.robot ?? { version: 1 as const }) }; if (b === BASE) delete robot.base; else robot.base = b; pushUndo(); if (!setDoc({ ...doc, robot })) return; setDirty(true); }} />;
 }

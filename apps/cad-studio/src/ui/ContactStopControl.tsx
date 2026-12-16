@@ -124,7 +124,9 @@ export function ContactStopToolbarChip({
             className={`h-6 rounded px-1.5 text-[11.5px] ${contactSummary.enabled ? SEG_ACTIVE : SEG_IDLE}`}
             onKeyDown={keepToggleKeys}
             onClick={() => {
-              const res = toggleDocumentContactSets(doc, !contactSummary.enabled, { clearanceMm });
+              const nextEnabled = !contactSummary.enabled;
+              const res = toggleDocumentContactSets(doc, nextEnabled, { clearanceMm });
+              if (!nextEnabled) controller.clearFeedback();
               onCommitDoc(res.doc);
             }}
           >
@@ -202,7 +204,7 @@ export function ContactStopToolbarChip({
                       </Button>
                     </>
                   )}
-                  {contactSummary.pairs.length > 0 && (
+                  {contactSummary.pairs.length > 0 ? (
                     <div className="flex flex-wrap items-center gap-1" data-contact-sets-pair-list="true">
                       {contactSummary.pairs.map(([a, b]) => (
                         <span
@@ -228,6 +230,10 @@ export function ContactStopToolbarChip({
                         </span>
                       ))}
                     </div>
+                  ) : (
+                    <span className="text-[10.5px] text-muted-foreground" data-contact-sets-empty-hint="true">
+                      {t('v0524.contactSets.selectedPairsHint')}
+                    </span>
                   )}
                 </div>
               )}
