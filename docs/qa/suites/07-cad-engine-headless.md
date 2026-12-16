@@ -1,7 +1,7 @@
 # Suite 07 — CAD 엔진 헤드리스 심화 QA (`Round E` — `barocss/cad`)
 
 > **대상 저장소**: `barocss/cad` (`@barocss/cad` 및 워크스페이스 하위 커널 패키지: `barocss-cad-sheet`, `barocss-cad-frames`, `barocss-cad-parts`, `barocss-cad-interop`, `barocss-cad-projection`, `barocss-cad-cae`, `barocss-physics`)
-> **실행 방식**: 브라우저 UI 없이 Node.js 환경에서 커널 API, 내장 퍼저(`fuzz:kernel`), 불변식 스위트(`check:kernel-invariants`), 스트레스 게이트(`test:stress`), 산업 코퍼스 감사(`audit:corpus`), 커스텀 적대적 기하 스트레스 스크립트를 직접 실행
+> **실행 방식**: 브라우저 UI 없이 Node.js 환경에서 실행 가능한 통합 엔진 QA 하네스 **`pnpm qa:engine`** (`barocss/cad/scripts/qa-engine.mjs`, 6개 스위트 44 TCs + 6대 불변량 오라클, 상세 카탈로그 [`barocss/cad/docs/qa/INDEX.md`](https://github.com/barocss/cad/blob/main/docs/qa/INDEX.md)) 및 내장 퍼저(`fuzz:kernel`), 불변식 스위트(`check:kernel-invariants`), 스트레스 게이트(`test:stress`), 산업 코퍼스 감사(`audit:corpus`), 커스텀 적대적 기하 스트레스 스크립트를 직접 실행
 > **이슈 등록 대상**: 재현된 순수 기하·B-Rep·솔버·I/O·투영·해석 결함은 중복 검색 후 `barocss/cad`에 `[QA-GEMINI-ENGINE][P0|P1|P2] 영역: 핵심 증상 요약` 형식으로 등록
 
 ---
@@ -9,7 +9,7 @@
 ## 1. 실행 전 환경 준비 (헤드리스 빌드)
 
 1. `barocss/cad` 최신 `main` 브랜치를 클론하거나 pull합니다.
-2. 워크스페이스에서 `pnpm run build:library` 또는 `esbuild`로 `packages/barocss-cad/dist` 및 검증 대상 패키지를 ESM 번들로 빌드합니다.
+2. `barocss/cad` 루트에서 **`pnpm qa:engine`** (`--suite=01..06`, `--json`, `--strict` 지원)을 먼저 실행해 6대 엔진 심화 QA 스위트(44 TCs) + Kernel Invariant Oracle 실시간 스코어카드를 확보합니다.
 3. 기본 내장 게이트(`fuzz-kernel.mjs`, `stress-gate.mjs`, `kernel-invariants-suite.mjs`, `audit-industrial-corpus.mjs`)와 아래 12개 정형 심화 TC + 탐색적 적대 시나리오를 실행합니다.
 
 ---
