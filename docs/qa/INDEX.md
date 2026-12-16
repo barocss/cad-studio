@@ -29,6 +29,7 @@
 | **Round B** | [`suites/04-sheet-plastic-frame-parts.md`](./suites/04-sheet-plastic-frame-parts.md) | **판금 · 플라스틱 · 프레임 · 표준 부품**: 판금 베이스 플레이트·플랜지·굽힘/헴/조그·비드/루버·전개도(Flat Pattern) 모달(`Esc` 닫기)·조이너리(탭앤슬롯/독본), 플라스틱 보스·립앤그루브·리브·스냅핏·벤트, 구조 프레임 부재·거싯·엔드캡·용접 비드, 표준 부품(기어/벨트/축/베어링/패스너) | **16** |
 | **Round C** | [`suites/05-mesh-subd-assembly-drawing-cam-cae.md`](./suites/05-mesh-subd-assembly-drawing-cam-cae.md) | **메쉬 · 서브디비전 · 어셈블리 · 도면 · 제조(CAM) · 해석(CAE) · 렌더**: 메쉬 변환 크래시 방어·B-Rep/단순화/할로우/래티스, SubD 프리미티브 & 케이지 편집(`Tab`/`1`/`2`/`3`), 어셈블리 배치/메이트/간섭/BOM·분해도 동기화, 2D 도면 투영/단면/치수/BOM/SVG·PDF·DXF, 제조(프린트/CAM), 구조 FEA 해석, 렌더 재질/조명 | **17** |
 | **Round C** | [`suites/06-viewport-cpu-io-ux.md`](./suites/06-viewport-cpu-io-ux.md) | **뷰포트 · CPU 렌더러 · 입출력 · 데스크톱 UX**: `?renderer=cpu` 표시 모드(모서리 음영/와이어프레임/은선/X-Ray 및 WebGPU 전용 배지), CPU 피킹 정밀도 & 모서리 선택 청크 안전성, 단면 보기 트리 동기화, 측정/검사, 저장/미저장 상태, STEP/STL/3MF/OBJ/GLB/DXF 입출력·왕복 무결성, 경계값 퍼징, 히스토리 억제/재편집, `1440×900` & `1024×768` 레이아웃, 한/영 번역·토스트, 마우스 제스처(`Option+좌드래그`) & ViewCube, 콘솔/네트워크 무오류 | **20** |
+| **엔진 (브라우저 외)** | [`suites/08-engine-deep-qa.md`](./suites/08-engine-deep-qa.md) | **엔진 심화 QA (API 직접 실행, CPU 전용)**: 연산 조합 퍼징(`checkBrep` strict+부피 양수, 최소 재현 축소), 경계 구성 corpus(접선/공면/미세 간격 성공률 스코어보드), STEP/STL 라운드트립 오차, 메타모픽 동등성, 연산별 성능 프로파일(상대 비교/회귀 감지), 거부 품질(오류 코드 정확성·잘못된 성공 탐지) — 30분 주기 엔진 QA 일정으로 수행, 실패 시 `barocss/cad`에 `[QA-ENGINE]` 이슈 등록 | **6** |
 | **합계** | **총 6개 Suite (`7`개 문서)** | **전 워크스페이스 & 리본 명령 1:1 커버리지** | **113 TCs** |
 
 ---
