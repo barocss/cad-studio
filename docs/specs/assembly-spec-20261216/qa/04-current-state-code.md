@@ -442,3 +442,34 @@ x축 정렬 가지치기(clearanceMap.ts:174-178) 후 후보 쌍만 메쉬 거�
 - **트리 DOF 배지**: 아웃라이너 인스턴스 행에 DOF 배지(grounded/full/conflict 등, `ui/OutlinerInstances.tsx:20,30,41-46`)가 붙어, §4.4의 "자유도 정보가 패널마다 흩어짐" 중 트리 표시 부재가 해소 방향이다. MATES Freedom·SDK DOF와의 수치 일치는 미확인.
 - **바디→인스턴스 변환 분리**: `assembly/convertBodiesToInstances.ts`(190줄) 신규 — §8의 "Convert bodies to assembly parts" 경로가 별도 모듈로 정리됐다. 저장 토스트·복구본 거동(§8.2-8.3)이 바뀌었는지는 diff 범위(문서 파일·세션 컨트롤러 2줄)상 미확인.
 - 검증 근거는 신규 테스트 `test/asm-mate-ux-pr2.test.ts`(282줄)이며 이 회차에서 실행하지 않았다(CI 통과 여부 미확인).
+## 14. 로봇 층 심화 + lock 재생·Cylindrical 불인정 확정 (2026-12-17 00:43 KST 회차, cad `b7cb029` / cad-studio `c08cca6` 정적 조사)
+
+기준 갱신: cad `20044b8`→`b7cb029`(v0.5.33 준비, 어셈블리 경로 diff는 mcp.ts 버전 문자열 1줄뿐), cad-studio `302f852`→`c08cca6`(#765 규격 문서 병합, 코드 변경 없음). §1–13 결론 유지. 코드 실행 없음.
+
+### 14.1 관절 도출 — 메이트 종류가 아니라 자유 트위스트의 귀결
+
+- 조인트 트리는 메이트 종류를 직접 번역하지 않는다. 솔브된 포즈에서 각 파트 쌍 메이트의 1차 구속 행의 영공간(자유 트위스트)을 구해(`robot/joints.ts:3-9,89-162`), `motionOf`(:163-196)가 이를 1자유도 단계 열로 분해한다: 순수 슬라이드→prismatic, 단일 회전→revolute, 한 점 둘레 3회전(볼)→더미 링크 경유 revolute 3단 체인. 나사 운동(pitch≠0, :183-184)이나 그 외 2회전 조합은 추측하지 않고 `MOTION_UNSUPPORTED`로 typed 거부한다.
+- 관절 타입은 fixed/revolute/continuous/prismatic 4종뿐이다(joints.ts:30). `Joint`는 key(`base~p1` 쌍 키, 체인은 `#0`,`#1`…), origin/axis(월드), limit{lower,upper,effort,velocity}, 구성 메이트 ID 목록, mimic(기어 결합), cam 리프트를 담는다(:35-51). 한계·정격은 메이트가 아니라 `doc.robot.joints[key]` 설정에서 온다(§2.1과 연결 — 메이트 자체에는 한계 없음).
+- 트리 전체 구조: links(더미 포함), joints, loops(그래프를 다시 잇는 쌍 — 루프 폐합으로 보존), couplings(기어), fits(동심 메이트 러닝핏), cams, problems/notes(typed 코드), frames(:60-74). 진단 코드는 11종+프레임 코드(:52).
+- **§6-2 Cylindrical 불인정의 코드 확정**: 명시 cylindrical은 (a) 다른 메이트와 결합하면 불인정(joints.ts:408), (b) grounded 끝점이 있으면 불인정(:268-269, "grounding은 자유 슬라이드+회전 체인이 아니다"), (c) 쌍 단위 한계 설정도 불인정하고 축별 키(`#0` 슬라이드/`#1` 회전) 설정을 요구한다(:266-267), (d) 닫힌/결합 루프 안에서도 불인정(:287). 즉 2026-12-16 실측은 결함이 아니라 명시적 설계 거부이며, 우회 경로는 concentric+coincident 조합(§13.4의 브리지 revolute 병합과 같은 조합)이다. 다만 거부 사유가 UI에서 이 수준으로 안내되는지는 미확인(E 영역).
+
+### 14.2 FK/IK/동역학/워크스페이스
+
+- FK: `forwardKinematics`(robot/fk.ts:89), mimic 팔로워 전파(:66), 한계 밖 값은 미리보기에서는 유지·내보내기에서는 거부(:19 주석).
+- IK: 감쇠 최소제곱(Levenberg–Marquardt), 위치 허용 1e-4m·각도 1e-3rad, 특이 판정 σmin/σmax<1e-4, 재시작 포함(robot/ik.ts:1-20,179-198). pose/position 모드, 툴 포인트·프레임 타깃 지원(:25,165-172).
+- 동역학: 중력 토크, RNEA 역동역학, 질량 행렬(robot/dynamics.ts:51,136,173), 액추에이터 사이징·모터/감속기 검사(robot/actuators.ts:238,281). 워크스페이스 맵은 복셀+조작성(manipulability) 기록(robot/workspace.ts:23-52). 모션은 웨이포인트 경로의 시간 파라미터화·경로 검사(robot/motion.ts:42-95), 스윕 충돌 검사(robot/sweep.ts:265), 루프 폐합 솔브(robot/loop.ts:74,306)까지 있다.
+- 즉 로봇 층은 "메이트에서 도출되는 트리 + FK/IK/동역학/스윕"으로 엔진 완성도가 높다. 갭은 엔진이 아니라 표면이다: 채팅 도구 15종(get_joints/forward_kinematics/export_urdf/export_mjcf/sweep_path/gravity_torques/motion_torques/size_actuators/set_frames/set_joints/set_pose/set_waypoint/check_path/play_motion/link_inertia, chat/robot.ts:35-105)이 전부 Studio 채팅 전용이고 독립 MCP에는 없다(§5.2, cad #3718).
+
+### 14.3 내보내기 4종과 가져오기 부재
+
+- URDF/MJCF/SDF/USD 내보내기는 공통 `robotParts` 게이트를 공유한다(robot/urdf.ts:81): MOTION_UNSUPPORTED·LIMITS_BAD·프레임 오류는 typed 거부로 모아서 반환하고, 캠은 `withoutCams`로 분리해 노트로 남긴다(:76). MJCF/SDF/USD는 같은 거부 체계를 재사용한다(mjcf.ts:36-38, sdf.ts:25-27, usd.ts:41-43). 검증기(urdfCheck/mjcfCheck/modelCheck)는 내보낸 파일을 다시 읽어 대조하는 왕복 검증용이다.
+- 가져오기(외부 URDF/MJCF를 어셈블리로 읽어오기)는 없다 — parse/import 계열은 검증기 내부와 스트레스 샘플에만 있고 문서 생성 경로가 아니다(전수 grep). cad #3717이 이 갭을 이미 지목한다(§6-5).
+
+### 14.4 lock 재생 rel 재계산 확정 (§13.3 미확인 해소)
+
+- `lockPart`는 호출 시점의 현재 배치에서 `lockRel`로 rel을 계산한다(assembly/edit.ts:308-323). 타임라인 재생은 인스턴스를 최종 솔브 위치에 배치한 뒤 메이트를 순서대로 적용하므로(§13.1), lock 재생 시 rel은 최종 상대 배치에서 재계산된다. lock이 강제하는 상대 배치가 곧 최종 상대 배치이므로, 정상 솔브 문서에서는 원본 rel과 일치한다 — §13.1의 "재생 배치가 달라질 수 있다" 우려는 lock이 미충족(problem) 상태인 문서로 한정된다. 단 재생 중 lock 이전 메이트가 파트를 옮기면 그 시점 배치 기준으로 rel이 잡히므로, 메이트 순서 의존성은 남는다(미확인: 순서가 바뀐 문서에서의 실측).
+
+### 14.5 판정
+
+- 로봇 층은 이 문서에서 가장 완성도 높은 층이다(도출·진단·FK/IK·동역학·내보내기 거부 체계). 남은 갭은 (a) MCP 미노출, (b) URDF/MJCF 가져오기 부재, (c) cylindrical 등 명시 거부의 UI 안내 수준, (d) 템플릿이 정적 바디로 제공되는 진입 문제(§6-1)다. 전부 기존 ASM 이슈 범위(로봇 템플릿·에이전트 표면·메이트 인정 규칙)의 보강 근거이며 신규 공백은 아니다.
+- 남은 미확인: ASM-QA-801 저장 파일 바이트 무결성(§8.4, E), 솔브 후 포즈의 접촉 초과 여부(§13.2, E), cylindrical 거부 사유의 UI 안내 문구(E).
