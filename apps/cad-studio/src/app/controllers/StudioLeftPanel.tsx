@@ -251,6 +251,9 @@ export function StudioLeftPanel({
             instances: {
               selection: instanceSel,
               edit: instanceEdit,
+              dofFreedom: c.assembly.freedom,
+              dofProblems: c.assembly.problems,
+              dofMates: c.assembly.mates,
               onPick: pickInstanceRow,
               onEdit: editInstanceRow,
               onEditInPlace: !inPlace ? startInPlace : undefined,

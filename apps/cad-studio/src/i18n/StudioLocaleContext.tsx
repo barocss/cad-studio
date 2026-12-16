@@ -28,13 +28,20 @@ const DEFAULT_VALUE: StudioLocaleContextValue = {
   t: (key, vars) => translateStudioKey('en', key, vars),
 };
 
-const StudioLocaleContext = typeof React.createContext === 'function'
-  ? React.createContext<StudioLocaleContextValue>(DEFAULT_VALUE)
-  : null;
+const StudioLocaleContext =
+  typeof React.createContext === 'function'
+    ? React.createContext<StudioLocaleContextValue>(DEFAULT_VALUE)
+    : null;
 
 function readStudioLocaleContext(): StudioLocaleContextValue {
-  if (!StudioLocaleContext || typeof React.useContext !== 'function') return DEFAULT_VALUE;
-  return React.useContext(StudioLocaleContext);
+  if (!StudioLocaleContext || typeof React.useContext !== 'function') {
+    return DEFAULT_VALUE;
+  }
+  try {
+    return React.useContext(StudioLocaleContext);
+  } catch {
+    return DEFAULT_VALUE;
+  }
 }
 
 export function StudioLocaleProvider({ children }: { children: ReactNode }) {
@@ -57,7 +64,6 @@ export function StudioLocaleProvider({ children }: { children: ReactNode }) {
   );
 
   if (!StudioLocaleContext) return <>{children}</>;
-
   return (
     <StudioLocaleContext.Provider value={value}>
       {children}
