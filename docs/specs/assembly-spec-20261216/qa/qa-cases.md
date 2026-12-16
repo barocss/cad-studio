@@ -167,7 +167,7 @@
 > ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
 # QA 케이스 목록 — Studio 어셈블리 full QA (담당 E)
 
-- 작성: 2026-12-16, subagent (E 담당 1차) / 2차 브라우저 실측 반영: 2026-12-16 21:35~21:42 KST, cad.barocss.com/?renderer=cpu, 한국어, 뷰포트 1920×959→1384×988 변동 기록 / 3차 반영: 2026-12-16 21:52~22:01 KST / 4차 브라우저 실측 반영: 2026-12-16 22:14~22:18 KST / 6차 반영: 2026-12-16 22:47~22:53 KST (뷰포트 1920×959)
+- 작성: 2026-12-16, subagent (E 담당 1차) / 2차 브라우저 실측 반영: 2026-12-16 21:35~21:42 KST, cad.barocss.com/?renderer=cpu, 한국어, 뷰포트 1920×959→1384×988 변동 기록 / 3차 반영: 2026-12-16 21:52~22:01 KST / 4차 브라우저 실측 반영: 2026-12-16 22:14~22:18 KST / 6차 반영: 2026-12-16 22:47~22:53 KST (뷰포트 1920×959) / 7차 반영: 2026-12-16 23:17~23:47 KST (뷰포트 1920×959, 304·709 실행) / 8차 반영: 2026-12-16 23:49~23:58 KST (뷰포트 1920×959, 215·216·217 신규, 213·603 보완)
 - 스크린샷: 브라우저 캡처에만 있고 파일로 없음 — qa/shots/ 비어 있음(2026-12-16 확인)
 - 환경 기준: https://cad.barocss.com/?renderer=cpu, 한국어 UI, 데스크톱. 실제 뷰포트 크기를 회차마다 기록할 것.
 - 판정: PASS / FAIL / BLOCKED / 미노출 / 미수행
@@ -205,8 +205,11 @@
 | ASM-QA-210 | Rack and Pinion | FAIL(조건부) | 3차 실측: 고정 시 거부 문구 정확, 고정 해제 후 생성·구동 되나 자유도 'unsolved (mate conflict)'. 2차: 평면 거부 후 원통면 전환 PASS, 성공 후 거부 토스트 잔류 |
 | ASM-QA-211 | Screw | PASS | 3차 실측: 신규 생성 PASS, 자유도 표시, 구동 180°에서 Δz 1.00mm. 2차: 평면 거부 후 원통면 전환 PASS, 거부 토스트 잔류 |
 | ASM-QA-212 | Concentric 노출 여부 | PASS | 2026-12-16 2차 실측: Concentric+Coincident 조합으로 조인트 직접 구성 성공(ASM-QA-301), 노출·사용 확인 |
-| ASM-QA-213 | Tangent 노출·생성 | PASS(드래그 미확정) | 노출: Mate type 전체 = Auto, Coincident, Concentric, Distance, Angle, Tangent, Cam, Fastened, Ball, Universal, Cylindrical, Path, Slot, Gear, Rack and Pinion, Screw. 6차(22:47~22:53, 1920×959): Screw boss M2 원통면(Round face Ø4.4)–베이스 상면 Tangent 즉시 생성, Freedom "free: 2 slides · 2 turns", 회전 X=-90°·Z=10.2(상면8+반경2.2) 접촉 자세, 수치 X 이동 시 Z 유지. 캔버스 드래그는 위치 변화 없고 메이트 편집 툴팁 우선이라 드래그 접촉 유지는 미확정. 평면-평면은 거부: "Can't mate these faces" / "Tangent needs a round face, and a flat or another round face; or a sphere and a flat face." |
+| ASM-QA-213 | Tangent 노출·생성 | FAIL(부분) | 노출: Mate type 전체 = Auto, Coincident, Concentric, Distance, Angle, Tangent, Cam, Fastened, Ball, Universal, Cylindrical, Path, Slot, Gear, Rack and Pinion, Screw. 6차(22:47~22:53, 1920×959): Screw boss M2 원통면(Round face Ø4.4)–베이스 상면 Tangent 즉시 생성, Freedom "free: 2 slides · 2 turns", 회전 X=-90°·Z=10.2(상면8+반경2.2) 접촉 자세, 수치 X 이동 시 Z 유지. 캔버스 드래그는 위치 변화 없고 메이트 편집 툴팁 우선이라 드래그 접촉 유지는 미확정. 8차(23:49~23:58): Tangent 상태에서 T-slot 숨김 후 보스 윗부분/리브/최상단 수평 드래그 4회+G키 이동 1회 모두 베이스 상면/측면 선택("Mate · Top Face · F Flip Z · Q 90°")에 가로채여 X=16,Y=0,Z=10.2mm 불변 — 드래그 자체 FAIL, 접촉 유지 여부는 이동이 없어 미확인. 평면-평면은 거부: "Can't mate these faces" / "Tangent needs a round face, and a flat or another round face; or a sphere and a flat face." |
 | ASM-QA-214 | Lock | PASS | Lock은 Mate type 목록 밖 패널 하단 별도 "Lock to / Base part / Lock". 6차(22:47~22:53): Screw boss에 Lock 체결 → Mates 1→2, Freedom "fully placed by its mates", 수치 X 20→30 입력 시 20으로 복귀(오류 문구 없음), 드래그 불변. 해제는 Edit mate의 Delete mate로 실행, Freedom 복귀·위치 유지 PASS |
+| ASM-QA-215 | Path 메이트 | FAIL(부분) | 8차(2026-12-16 23:49~23:58 KST, 1920×959): 안내 "Pick a curve, edge, or slot on the fixed part, then a reference on the moving part. Scrub u/s in the inspector or drag in the viewport." Base Edge 64mm→Screw boss Bottom face 즉시 생성 "Path 1 · u=0.5", Freedom "Follows curve (64 mm) with tangent orientation…", 부품 "free: 1 slide". u 0.5→0.75 편집 시 X 32→48mm 경로 추종 PASS, Delete mate PASS. 단 Free drag에서 보스 상부/리브/커넥터 점 8회 드래그 모두 베이스 면 선택에 가로채여 u·X 불변 — 안내의 "drag part in viewport" 미동작 FAIL |
+| ASM-QA-216 | Slot 메이트 | FAIL(부분) | 8차: 안내 "Pick a straight or arc slot on the fixed part, then a cylindrical pin or axis on the moving part. Travel clamps at both slot ends." Base Edge 64mm→Screw boss Round face Ø4.4 생성 "Slot 1 · u=0.5", Freedom "Pin travels inside straight slot (0 – 64 mm) and clamps at both ends.", 부품 "free: 2 slides 1 turn". u 0.5→0.25 시 X 32→16mm PASS, 삭제 PASS. Free drag 보스 상부·Move X 기즈모 2회 드래그 모두 베이스 면 선택에 가로채여 불변 — 뷰포트 드래그 FAIL |
+| ASM-QA-217 | Auto 메이트 추론 | PASS | 8차: 평면-평면(Base Top face→Screw boss Bottom face)은 Coincident로 추론(Freedom "free: 2 slides 1 turn", Rot X 180°, Z=8.6mm), 원통면-평면(Round face Ø4.4→Top face)은 Tangent로 추론("free: 2 slides 2 turns", Rot X -90°, Z=10.2mm). 단 생성 후 Type 변경 드롭다운에 Auto/Concentric/Tangent/Path/Slot 없음(전환 불가) |
 
 ## 축 3. 조인트
 | ID | 케이스 | 판정 | 근거/비고 |
@@ -214,7 +217,7 @@
 | ASM-QA-301 | 동심+일치/거리 조합 회전 조인트 생성 (직접 구성) | PASS | 2026-12-16 2차 실측: Concentric+Coincident → JOINTS에 Continuous +Z로 인정, 포즈 45° 적용 PASS. XY-XY coincident는 충돌 거부 문구 정확 |
 | ASM-QA-302 | 슬라이드 조인트 생성 | PASS | 2026-12-16 22:17~22:31 KST 실측(뷰포트 1920×959): Coincident 1개(수평면)는 Prismatic+X/Y+Continuous+Z 3자유도 분해 표시, 수직면 Coincident 추가 시 Freedom "free: 1 slide", JOINTS "Prismatic +X" 1개로 인정. Pose 10mm Apply 시 +X 이동 미리보기(저장 배치 불변 안내 원문 확인) |
 | ASM-QA-303 | Cylindrical 단독 메이트의 조인트 인정 여부 | FAIL | 2026-12-16 실측: "MOTION_UNSUPPORTED — Joint Cylindrical 1 has a grounded endpoint (link 1) and its motion is not supported yet; it is excluded." + "Joint limits are not available for this joint type yet." |
-| ASM-QA-304 | 관절 한계 설정 | PASS(샘플) | 6R arm 샘플: 관절별 한계(-170°…170° 등)·토크·속도 표시 확인. 직접 설정 편집은 미수행 |
+| ASM-QA-304 | 관절 한계 설정 | FAIL(부분) | 7차(2026-12-16 23:17~23:47 KST, 1920×959): 6R arm 한계·토크·속도 표시 PASS, 자세 200° 입력 시 "The value must be at most 170 degree."로 거부(클램프 아닌 거부)해 한계 강제 PASS. 단 한계 값 자체의 편집 진입점 없음 — 관절 행 클릭/한계 텍스트 클릭·더블클릭/우클릭/메이트 패널 5경로 모두 자세 편집만 열리고 한계 입력 필드 미노출 |
 | ASM-QA-305 | 포즈 적용 | PASS | 6R arm: 30°/45°/-60° Apply → 팔 꺾임, 중력 유지 토크 갱신 확인. 포즈는 미리보기로 저장 미포함(패널 문구) |
 | ASM-QA-306 | 미연결 링크 진단 | PASS(표시) | 6-DOF 템플릿: "NOT_CONNECTED — link 2 … tcp are not connected to the base link; they are excluded." 표시 확인 |
 
@@ -244,7 +247,7 @@
 |---|---|---|---|
 | ASM-QA-601 | 간섭 검사 | PASS | 3차 실측: 쌍별 겹침 부피 858.90mm³·침투 2.649mm 표시. 겹침 전용 하이라이트는 미확인. 1차: 간섭 0건·접촉 1·최소 간극 0.0mm |
 | ASM-QA-602 | 간극(clearance) | PASS | 2026-12-16 21:54~22:07 KST 실측(뷰포트 1920×959): 리본 "간극" → 자동 쌍 스캔 방식(선택 절차 없음), Near 기본 1mm에서 "No candidate pairs within the current Near band". Near 100 입력 시 "1 candidate pair / Extrude 8 / T-slot profile 20 20×20 · b0 / Near · mesh gap 26 mm" — 배치 거리(인스턴스 좌측면 X=90 − 베이스 우측면 64 = 26mm)와 정확히 일치. 단 기본값에서 임계값을 올려야 함을 안내하는 문구 없음, 패널 영어 혼재. Details: "Gaps are measured from display meshes…" |
-| ASM-QA-603 | 측정 | PASS(부분) | 2026-12-16 21:54~22:07 KST 실측(뷰포트 1920×959): "측정" → "측정할 시작 대상(면, 모서리 또는 정점)을 클릭하세요." → 베이스 윗면(면적 1998.06mm², Planar face) → 인스턴스 앞면 → 거리 ≈27.86mm, 각도 90.0°, ΔX 26.00·ΔY −10.00·ΔZ 0.00 (간극 26mm와 정합 √(26²+10²)=27.857). 모서리 피킹 성공("Line · 길이 64.00mm"). 단 정점 클릭 시 면(Planar face 690.00mm²)으로 잡혀 정점-정점 측정 미완(1회 시도). 측정 중 "Mate · Top Face · F Flip Z · Q 90°" 오버레이가 치수 라벨과 겹침, 리본 하이라이트가 "간극"에 잔류 |
+| ASM-QA-603 | 측정 | PASS | 2026-12-16 21:54~22:07 KST 실측(뷰포트 1920×959): "측정" → "측정할 시작 대상(면, 모서리 또는 정점)을 클릭하세요." → 베이스 윗면(면적 1998.06mm², Planar face) → 인스턴스 앞면 → 거리 ≈27.86mm, 각도 90.0°, ΔX 26.00·ΔY −10.00·ΔZ 0.00 (간극 26mm와 정합 √(26²+10²)=27.857). 모서리 피킹 성공("Line · 길이 64.00mm"). 단 정점 클릭 시 면(Planar face 690.00mm²)으로 잡혀 정점-정점 측정 미완(1회 시도). 8차 보완: 선택 필터를 전체 선택으로 바꾸면 안내가 "측정할 시작 대상(면, 모서리 또는 정점)을 클릭하세요."로 바뀜. 꼭짓점 정확 클릭은 모서리로 잡히고(시도1), 바깥쪽 수 px offset 클릭으로 정점 피킹 성공 — 정점-정점 거리 71.55mm("Copy 거리 (71.554)", 상면 대각선 √(64²+32²)=71.554 일치) PASS. 단 정점 피킹 허용 오차가 직관과 반대(정확히 찍으면 모서리, 비껴 찍어야 정점). 측정 중 "Mate · Top Face · F Flip Z · Q 90°" 오버레이가 치수 라벨과 겹침, 리본 하이라이트가 "간극"에 잔류 |
 | ASM-QA-604 | 질량/BOM 정확성 (수작업 대조) | FAIL(부분) | 2026-12-16 2차 실측: 박스 부피·질량 정확, 합산 일치. 단 카탈로그 질량 1.1g 나사 삽입 시 총량이 +0.5g만 증가해 불일치 |
 | ASM-QA-605 | 분해 뷰 | PASS | 4차 실측: ×0.5/×1/×2 순환 PASS, 부품 분리 이동 확인. 단 ×2에서 슬라이더 설명 0~100%와 불일치. 1차: Explode 버튼 50%→100%→50%→0% 순환 |
 | ASM-QA-606 | 조립 단계 패널/재생 | PASS | 4차 실측: 조립 단계 재생 PASS. 인스턴스만 단계 대상이고 바디는 거부됨. 1차: 단계 목록·재생 설정 확인 |
@@ -262,7 +265,7 @@
 | ASM-QA-706 | Spherical wrist | 미노출 | 2026-12-16 2차 실측: Spherical wrist 이름이 샘플 목록에 미노출 (실제 목록: 2R, SCARA, 6R, Cartesian, Pan-tilt, Gear gripper, Four-bar, Gear-driven) |
 | ASM-QA-707 | Four-bar / Differential (open/closed) / Loop: bar to bar | FAIL(부분) | 2026-12-16 2차 실측: Four-bar 포즈 적용 시 루프 추종 FAIL — 링크 분리. Differential/Loop 이름은 샘플 목록에 미노출 |
 | ASM-QA-708 | 6-axis Robot Arm / Parallel gripper (어셈블리 분류) | 미노출 | 2026-12-16 22:17~22:31 실측: 두 명칭 모두 템플릿 검색 "일치하는 템플릿이 없습니다. 다른 검색어를 시도하세요." — 어셈블리 분류에 없음(이전 "존재 확인" 기록 정정). 가장 가까운 6-DOF Industrial Robot Arm은 바디 7개·인스턴스/조인트 없음(703과 동일), Gear-coupled gripper(샘플·로봇)는 인스턴스 2개·JOINTS 2개(Revolute+Z -30°…30°, Continuous+Z follows ×-1.0000) 기어 결합 회전 구조로 평행 그리퍼 아님 |
-| ASM-QA-709 | Motion/Workspace/경로 충돌/내보내기 버튼 | PASS(진입점) | JOINTS 패널: Motion 재생·웨이포인트·Export motion video, Workspace Map, Check path, Link masses, Export URDF/MJCF/SDF/USD 버튼 확인. 실행 미수행 |
+| ASM-QA-709 | Motion/Workspace/경로 충돌/내보내기 실행 | PASS(부분) | 7차(2026-12-16 23:17~23:47 KST, 1920×959, 6R arm): Motion 웨이포인트 추가/삭제·재생(1.52s, 실제 움직임)·동영상 다운로드 PASS(WebM 413,446B). Workspace N=20000 실행 PASS("17946 voxels of 10 mm, reach 366.6 mm, best manipulability 7.989e-3", 점군 표시). 경로 간섭 검사 PASS("Clear: the whole move certified, 1.524 s over 2 segments (11 steps); least clearance 20.00 mm at t 1.251 s, link 1 – link 3"). 링크 질량 합계 741.4g=268.6+6×78.8 정합 PASS. URDF/MJCF/SDF zip 다운로드 PASS(31,161/31,337/31,231B, 내용 미검증). USD는 2회 모두 "USD written" 토스트+경고(gear coupling·effort/velocity limits는 barocss: custom attributes로 보관)이나 다운로드 캡처 실패로 파일 미확인(BLOCKED). MJCF는 완료 토스트 미확인. 재질 미지정 시 aluminium 가정 경고 표시 |
 | ASM-QA-710 | IK 진입점 | 미노출(미확인) | 전체 도구 "URDF" 검색 시 전용 명령 없음. IK 전용 진입점 화면에서 못 찾음 (샘플 설명 문구에만 FK/IK 언급) |
 | ASM-QA-711 | Cartesian (로봇 샘플) | PASS(포즈) | 2026-12-16 2차 실측: 실제 샘플 목록 8개 중 하나, 포즈 적용 PASS |
 | ASM-QA-712 | Pan-tilt (로봇 샘플) | PASS(포즈) | 2026-12-16 2차 실측: 포즈 적용 PASS |

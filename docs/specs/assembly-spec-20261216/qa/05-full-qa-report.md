@@ -161,9 +161,9 @@
 
 1차 작성은 같은 날 부모 에이전트 브라우저 실측 두 회차(어셈블리 기본 흐름, 로봇팔 구성)를 케이스 체계에 옮긴 것이다. 2차(2026-12-16 21:35~21:42 KST, cad.barocss.com/?renderer=cpu, 한국어, 뷰포트 1920×959→1384×988 변동 기록)는 브라우저 full QA 보완 실측 결과를 반영했다: 메이트 전 종류, 조인트 직접 구성, 과구속, 인컨텍스트 편집, BOM 대조, 로봇 샘플 전수 포즈, 문서 흐름, UX 측정. 스크린샷은 브라우저 캡처에만 있고 파일로 없음(qa/shots/ 비어 있음). Ball/Universal/Cylindrical은 전환 실행만 하고 신규 생성은 미수행이며, 인컨텍스트 형상 수정 후 메이트 유지는 BLOCKED다.
 
-## 판정 분포 (2026-12-16 6차 기준)
+## 판정 분포 (2026-12-16 8차 기준)
 
-전체 82케이스: PASS 50 (부분·노출 포함), FAIL 21, BLOCKED 4, 미노출 6, 판정 보류 1(ASM-QA-405 성능 체감), 미수행 0. (6차 실측 22:47~22:53 KST: Tangent 생성·Lock 체결·메이트 값 편집/삭제·메이트 Undo/Redo PASS, 성능은 체감 관찰만)
+전체 85케이스: PASS 49 (부분·노출 포함), FAIL 25, BLOCKED 4, 미노출 6, 판정 보류 1(ASM-QA-405 성능 체감), 미수행 0. (8차 실측 23:49~23:58 KST: Path/Slot/Auto 신규 215·216·217 추가 — Auto PASS, Path/Slot은 생성·u 편집·삭제 PASS이나 뷰포트 드래그 FAIL로 FAIL(부분); Tangent 213도 드래그 FAIL 확정으로 PASS→FAIL(부분) 재분류; 정점-정점 측정 603 PASS 확정)
 (1차 보고서의 "56케이스"는 오산이었다. 실제 케이스 수는 1차 시점 69개, 2차에 로봇 샘플 4개 추가로 73개, 3차에 4개 추가로 77개, 4차에 5개 추가로 82개.)
 
 ## 핵심 FAIL
@@ -185,6 +185,7 @@
 15. **패스너 자동 배치 FAIL (ASM-QA-111, 4차)**: Insert 시 홀/슬롯이 아닌 옆에 배치되고 인스턴스가 아닌 바디로 들어간다. Place는 인스턴스로 들어가 두 경로의 결과 종류가 불일치한다.
 16. **접촉 정지 FAIL (ASM-QA-407, 4차)**: 드래그 메이트 추종(평면 슬라이드)은 PASS(ASM-QA-404)이나, 접촉 정지가 없어 상대 부품을 관통하고 경고도 없다.
 17. **표시 상태 복원 FAIL(부분) (ASM-QA-506, 4차)**: 표시 상태 전환과 기본 복원은 PASS이나 저장된 상태 클릭 복원은 FAIL.
+18. **관절 한계 편집 진입점 부재 (ASM-QA-304, 7차)**: 한계 표시와 자세 입력 강제(초과 시 "The value must be at most 170 degree." 거부)는 PASS이나, 한계 값 자체를 바꾸는 입력 필드가 관절 행/텍스트 클릭·더블클릭/우클릭/메이트 패널 어디에도 없다. 샘플 템플릿 한계가 사실상 고정값.
 
 ## 확인된 강점 (PASS 근거)
 
@@ -194,12 +195,12 @@
 - 인컨텍스트 편집 진입·복귀 PASS, 메이트 유지(형상 수정 후 유지는 BLOCKED).
 - 로봇 샘플 실제 목록 8개(2R, SCARA, 6R, Cartesian, Pan-tilt, Gear gripper, Four-bar, Gear-driven) 중 Four-bar 외 전부 포즈 적용 PASS.
 - 간섭 검사·분해 뷰·조립 단계 패널 동작, BOM 박스 수치 정확.
-- JOINTS 패널 Motion/Workspace/경로 충돌/URDF·MJCF·SDF·USD 내보내기 진입점 존재 (실행 검증 미수행).
+- JOINTS 패널 Motion/Workspace/경로 충돌/URDF·MJCF·SDF 내보내기 실행 PASS(7차, ASM-QA-709). USD는 토스트상 생성되나 다운로드 파일 미확인.
 - 4차: 저장 다운로드 PASS(75KB .bcad 확보, ASM-QA-806), 분해 ×0.5/×1/×2 순환 PASS(×2에서 슬라이더 설명 0~100%와 불일치, ASM-QA-605), 조립 단계 재생 PASS(인스턴스만 단계 대상, 바디 거부, ASM-QA-606), 어셈블리 컷 체적 21,183→16,594mm³·삭제 시 복원(ASM-QA-607), 드래그 메이트 추종 평면 슬라이드 PASS(ASM-QA-404).
 
 ## 미수행 축 (후속 회차 필수)
 
-인컨텍스트 형상 수정 후 메이트 유지(BLOCKED), Motion/Workspace/내보내기 실행(709), 관절 한계 직접 편집(304), 빈 어셈블리 탭 전환(BLOCKED), STEP 가져오기(BLOCKED, 파일 선택기 미노출), 저장 파일 재열기 확인(ASM-QA-807 BLOCKED), 정점-정점 측정, 메이트 다수 솔버 부하 성능(405 정밀 측정), Tangent 드래그 접촉 유지(213 미확정).
+인컨텍스트 형상 수정 후 메이트 유지(BLOCKED), USD 내보내기 파일 확인(709 부분 BLOCKED), 내보낸 URDF/MJCF/SDF 파일 내용 검증, 빈 어셈블리 탭 전환(BLOCKED), STEP 가져오기(BLOCKED, 파일 선택기 미노출), 저장 파일 재열기 확인(ASM-QA-807 BLOCKED), 정점-정점 측정, 메이트 다수 솔버 부하 성능(405 정밀 측정), Tangent/Path/Slot 뷰포트 드래그 가로채임 원인(213/215/216 — 베이스 면 선택 우선).
 
 
 ## 배치 축 실측 (2026-12-16 21:34~21:52 KST, 뷰포트 1920×959, 한국어 UI)
@@ -253,3 +254,27 @@
 5. **성능 판정 보류 (405)**: 인스턴스 22개까지 복제·선택 체감 즉각, 오류 없음. 하단 "71 ms"는 개수와 무관하게 동일해 성능 수치로 쓸 수 없음. 복제본 이름 "copy copy copy…" 누적은 트리 가독성 결함.
 
 다음 회차: Motion/Workspace/내보내기 실행(709), 관절 한계 직접 편집(304), 인컨텍스트 형상 수정 후 메이트 유지, 정점-정점 측정, 메이트 다수 솔버 부하 성능 정밀 측정.
+
+## 로봇 모션·내보내기 실행 실측 (2026-12-16 23:17~23:47 KST, 뷰포트 1920×959, 한국어 UI)
+
+수행 2케이스(ASM-QA-304, 709): PASS(부분) 1, FAIL(부분) 1. 구성: 템플릿 "6R arm — Six revolute joints with limits, torque and speed"(문서 arm-6r, 회전 조인트 6개). 복구 다이얼로그(Bracket-01)는 미조작 잔존, 저장/새로고침 미수행, 스크린샷 파일 저장 없음(qa/shots/ 비어 있음). 종료 시 홈 자세·웨이포인트 삭제로 초기 상태 복귀, 미저장.
+
+핵심 발견:
+1. **Motion/Workspace/경로 검사 실행 PASS (709)**: 웨이포인트 추가/삭제, 재생 1.52s 실제 움직임, 동영상 WebM 다운로드(413,446B). Workspace N=20000 실행 시 점군+"Workspace of 20000 poses: 17946 voxels of 10 mm, reach 366.6 mm, best manipulability 7.989e-3". 경로 간섭 검사 "Clear: the whole move certified, 1.524 s over 2 segments (11 steps); least clearance 20.00 mm at t 1.251 s, link 1 – link 3". 링크 질량 합계 741.4g=268.6+6×78.8 정합.
+2. **내보내기 부분 PASS (709)**: URDF/MJCF/SDF zip 다운로드 확인(31,161/31,337/31,231B, 내용 미검증). 재질 미지정 링크는 aluminium 가정 경고 표시. MJCF는 완료 토스트 미확인. USD는 2회 모두 "USD written" 토스트와 "UsdPhysics has no attribute for a gear coupling or a joint's effort and velocity limits: they are kept as barocss: custom attributes." 경고가 떴으나 다운로드 캡처 실패로 파일 미확인(BLOCKED).
+3. **관절 한계 편집 진입점 부재 FAIL(부분) (304)**: 한계 표시(-170°…170° 등, 전부 2000 N·mm·180 °/s)와 자세 입력 강제(200° 입력 시 "The value must be at most 170 degree." 거부, 클램프 아님)는 PASS. 그러나 한계 값 편집 필드는 관절 행 클릭/한계 텍스트 클릭·더블클릭/우클릭/메이트 패널 5경로 모두 없음.
+4. UX: [조인트] 버튼이 JOINTS↔BOM 패널 토글이라 처음 누르면 JOINTS가 사라져 보임. Workspace h 입력칸이 실행 전부터 invalid(빨강) 표시인데 실행은 정상. 링크 질량 목록은 패널 하단 스크롤 필요.
+
+다음 회차: USD 파일 확인·내보낸 URDF/MJCF/SDF 내용 검증, 인컨텍스트 형상 수정 후 메이트 유지, 정점-정점 측정, 메이트 다수 솔버 부하 성능 정밀 측정, Tangent 드래그 접촉 유지.
+
+## Path/Slot/Auto 메이트·드래그 보완 실측 (2026-12-16 23:49~23:58 KST, 뷰포트 1920×959, 한국어 UI)
+
+수행 5케이스(ASM-QA-215, 216, 217 신규, 213·603 보완): PASS 2(217, 603 확정), FAIL(부분) 3(215, 216, 213 재분류). 구성: Bracket-01에 T-slot profile 20 20×20, Screw boss M2 Place(인스턴스 2). 복구 다이얼로그 미조작 잔존, 저장/새로고침 미수행, 스크린샷 파일 저장 없음(qa/shots/ 비어 있음). 종료 시 메이트 1개(Tangent 1), 미저장.
+
+핵심 발견:
+1. **Path/Slot 생성·값 편집·삭제 PASS, 뷰포트 드래그 FAIL (215/216)**: Path는 Base Edge 64mm→Screw boss Bottom face로 "Path 1 · u=0.5" 생성, u 0.5→0.75 시 X 32→48mm 경로 추종. Slot은 Edge→Round face Ø4.4로 "Slot 1 · u=0.5", u 0.5→0.25 시 X 32→16mm. 그러나 안내 문구가 약속한 "drag part in viewport"는 Free drag 상태에서 보스 상부/리브/커넥터 점·Move X 기즈모를 잡아도(Path 8회, Slot 2회) 매번 베이스 상면/측면 선택("Mate · Top Face · F Flip Z · Q 90°")에 가로채여 u·위치 불변.
+2. **Tangent 드래그도 동일하게 FAIL (213 재분류)**: 접촉면이 아닌 보스 윗부분 드래그 4회+G키 이동 1회 모두 베이스 면 선택에 가로채여 X=16,Y=0,Z=10.2mm 불변. 메이트된 작은 부품은 뷰포트 드래그 진입 자체가 사실상 불가능 — 선택 모델 혼란(903)의 구체 사례. 접촉 유지 여부는 이동이 없어 미확인.
+3. **Auto 추론 PASS (217)**: 평면-평면→Coincident(Rot X 180°, Z=8.6mm), 원통면-평면→Tangent(Rot X -90°, Z=10.2mm) 모두 즉시 추론 생성. 단 생성 후 Type 변경 드롭다운에 Auto/Concentric/Tangent/Path/Slot이 없어 해당 종류로는 전환 불가.
+4. **정점-정점 측정 PASS (603 확정)**: 선택 필터 전체 선택 후 꼭짓점 바깥쪽 offset 클릭으로 정점 피킹, 거리 71.55mm(대각선 71.554 일치). 단 꼭짓점을 정확히 클릭하면 모서리로 잡혀 피킹 허용 오차가 직관과 반대.
+
+다음 회차: 인컨텍스트 형상 수정 후 메이트 유지, USD 파일 확인·내보낸 URDF/MJCF/SDF 내용 검증, 메이트 다수 솔버 부하 성능 정밀 측정, 드래그 가로채임이 부품 크기/카메라 각도 조건인지 확인.
