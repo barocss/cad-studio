@@ -379,3 +379,66 @@ x축 정렬 가지치기(clearanceMap.ts:174-178) 후 후보 쌍만 메쉬 거�
 - 층위 문제 확정: 닫힌 루프·과구속 잉여/충돌 구분·메이트 한계·정확 간섭 부피는 **엔진에 이미 있으나 배치 정본이 아닌 층**에 있고, 연결 브리지가 손실·소실을 일으킨다. §6-5에서 열린 결함 이슈가 양쪽 솔버에 갈라져 있던 이유가 이것이다.
 - 선택지는 셋으로 좁혀진다(결정은 규격 단계 몫): (a) 주 솔버를 커널 LM 솔버로 교체하고 문서 모델 메이트를 SDK 메이트로 번역 가능하게 확장, (b) mechanismSolver를 주 솔버 뒤에 붙여 루프·진단만 보강, (c) 현 구조 유지하되 브리지 손실(특히 'base' 소실)을 고치고 보고 수치의 신뢰 범위를 명시. 어느 쪽이든 'base' 소실은 단독 결함으로 먼저 고칠 수 있는 크기다 — 단, 이 단계에서는 등록하지 않는다(공통 규칙).
 - 미확인: 두 솔버 배치 불일치가 실제로 화면에서 드러난 사례(E 담당 QA에서 인스펙터 DOF 대조로 확인 가능), 커널 SDK 솔버의 대형 어셈블리 성능(§10 측정은 주 솔버 기준; SDK는 메이트 없는 바디를 Jacobian에서 제외하는 최적화가 solver.ts에 있으나 실측 없음).
+
+## 12. main 델타 — cad-studio #760 (2026-12-16 23:14 KST, `1118edb`) 이후 재확인
+
+기준 갱신: cad `edd82b1`(2026-12-16 23:10 KST, `06ab6ea` 이후 3커밋 전부 엔진 QA 수정으로 어셈블리 파일 변경 0건 — §1–3·5·9–11 cad 쪽 결론 유지), cad-studio `1118edb`(#739 규격 문서 커밋 + #760 `feat(assemble): overhaul Assemble ribbon CTAs, inspector exclusivity, unified BOM, solver bridge & KO i18n (ASM-03/04/05)`, 22파일 +1203/−315). 정적 diff 대조만 수행, 라이브 재검증은 E 담당.
+
+### 12.1 해소된 것 (§4·§11.3 정정)
+
+- **베이스 파트 메이트 소실 해소**: 브리지 `resolveMatePartId`가 `BASE`('base')를 `body_1`로 매핑하도록 수정됐다(`sdkAssemblyBridge.ts:224`, cad-model에서 `BASE` import). §11.3의 "인스펙터 DOF가 사실상 메이트 없는 기준"은 더 이상 성립하지 않는다. 단 루트 바디가 없으면(`rootBreps.length === 0`, 예: 전 바디를 인스턴스로 변환한 문서) 여전히 null이라 베이스 메이트가 버려진다 — 조건부 잔존.
+- **면 앵커 기하 전달**: 브리지가 `faceTableOf`로 면 중심·법선/축을 읽어 SDK 타깃 origin/axis로 넘긴다(같은 파일 buildMateTarget 확장). 이전의 면 이름만 넘기던 방식보다 SDK 솔브 입력이 실제 기하에 가까워졌다. 면 테이블 조회 실패는 try/catch로 삼켜 기존 경로로 폴백한다.
+- **동심+일치 쌍 → revolute 병합**: 같은 파트 쌍의 concentric/cylindrical + coincident(distance 0) 조합을 단일 revolute로 합쳐 SDK가 잉여 기울기 식을 과구속으로 오판하지 않게 했다(같은 파일 consumed 병합 로직, 축-평면 수직 조건 |dot|>0.999). §6-2의 MOTION_UNSUPPORTED(로봇 층)와는 별개 층의 수정이다.
+- **삽입·메이트 리본 CTA 신설**: Assemble 리본에 Insert Part·Mate 1급 버튼이 생겼다(`ModelTools.tsx` `data-assemble-cta="insert-part"|"mate"`). Insert는 라이브러리 패널 토글, Mate는 인스턴스 0개면 라이브러리+안내 토스트, 있으면 메이트 초안을 바로 시작한다(`App.tsx:1668-1685`). §4.4 "삽입이 리본에 없다 / 메이트 진입점이 화면에 없다"는 해소. 단 명령 팔레트 insert 명령 부재(§6-3)는 이번 diff에 팔레트 파일이 없어 미확인 잔존.
+- **인스펙터 상호 배제 명시화**: `dismissExclusiveInspectors`(라이브러리·BOM 닫기)가 CTA·패널 전환에 연결됐다(`App.tsx`). §4.4의 단일 표면 경합 자체는 구조가 같으나, 전환 시 이전 패널이 남는 경로는 줄었다. 간극 패널이 인스턴스 선택에 밀리는 거동(§4.2)은 diff 범위 밖이라 잔존 추정(미확인).
+- **BOM 단일화**: SDK 인스펙터의 BOM 표가 BomPanel 열림 시 숨겨져(`hideBomTable`) 2단 중복 표가 사라졌다. §4.4의 "같은 정보가 다른 기준으로" 중 BOM 중복은 해소, DOF 3중 표시(MATES Freedom / SDK DOF / 로봇)는 잔존.
+- **KO i18n**: en/ko 로케일에 어셈블리 키 217줄씩 추가, MatePanel 포함 패널 문구가 로케일 경유로 전환됐다(§4.4 영어 하드코딩 지적 해소 방향). 전수 패리티는 테스트 `asm-ui-ux-pr1.test.ts` ASM-05가 검사한다. 실제 화면 한국어 렌더링은 E 재확인 필요.
+
+### 12.2 잔존하는 것
+
+- 브리지 메이트 변환은 여전히 9종(lock/fastened/coincident/tangent/concentric/cylindrical/distance/ball/universal, `sdkAssemblyBridge.ts:371-399`)뿐이고 angle/cam/gear/rack-pinion/screw/path/slot 7종은 else 없이 버려진다. ball/universal→revolute 왜곡도 그대로다.
+- 물성 근사 그대로: 밀도 2700 고정(`sdkAssemblyBridge.ts:55,119,156,194`), `physicalOverride` 미반영. SDK 솔브 결과의 문서 되쓰기 없음(보고 전용)도 diff에 되쓰기 코드가 없어 유지.
+- 하위 어셈블리 내부 경로(`sub/part`) 메이트는 여전히 `instancePartId`에 없어 버려진다.
+- 미러 UI 부재(§4.3), 메이트 억제/이름/한계 부재(§2.1), mechanismSolver/contactSolver 미연결(§2.3), 독립 MCP 배치·메이트 부재(§5.2)는 이번 diff 범위 밖이라 전부 잔존.
+- 검증 근거는 신규 테스트 4건(`asm-ui-ux-pr1.test.ts`: 로봇 샘플 8개 false conflicting 없음, i18n 패리티, 리본 CTA·상호배제·Esc, BOM 단일화)이며, 이 회차에서 테스트를 실행하지는 않았다(미확인: CI 통과 여부).
+
+### 12.3 판정
+
+§11.4 선택지 (c)의 첫 단계(브리지 'base' 소실 수정)가 실제로 이행됐고, §4의 UI 진입점 지적 2건(삽입·메이트 리본 부재)도 해소됐다. 남은 층위 문제는 솔버 3중 구조 자체(배치 정본이 가장 약한 솔버, 7종 메이트 브리지 소실, 보고 전용 SDK)와 표면 부재(미러·MCP·억제)다. 갭 분석(F)은 §4·§11.3을 이 절 기준으로 읽어야 한다.
+
+## 13. 미확인 해소 2건 — 타임라인 스크립트 재생 충실도·접촉 정지 적용 범위 (2026-12-16 23:46 KST 회차, cad `20044b8` / cad-studio `1118edb` 정적 조사)
+
+기준 갱신: cad `edd82b1`→`20044b8`(엔진 QA 배치 #16·#17) 사이 어셈블리·CLI 경로(`packages/barocss-cad-model/src/assembly`, `packages/barocss-cad/src/assembly`, `packages/barocss-cad-cli/src`) diff 0건 — §1–3·5·9–11 cad 결론 유지. cad-studio main은 `1118edb`에서 정지(§12 기준과 동일). 코드 실행 없음, 정적 분석만.
+
+### 13.1 타임라인 스크립트(export-script/replay-script) 어셈블리 충실도 — 핵심 구조는 재생, 부가 상태는 대량 소실
+
+§5.2·§7 미확인 해소. 구현은 `cad:packages/barocss-cad-model/src/chat/timelineScript.ts`(841줄), 내보내기 `buildTimelineScript`(:374), 재생 `replayTimelineScript`(:721).
+
+- **재생되는 것**: 인스턴스(패턴 파생 제외, :401 — 패턴은 `pattern_part`로 재생성), 인스턴스 내부 피처·스케치·파라미터, 위치/회전/grounded(:407-412), hidden/ghost/opacity/joints/looks(:423-443, `place_part` 단계), 메이트 전 종류(:450-460 — lock은 `lock_part`, 나머지는 `add_mate`로 종류·양단 참조·커넥터 `at`·전용 파라미터 16키 `MATE_OPTIONAL_KEYS`(:368-372) 포함), 패턴(:463-486), 어셈블리 컷(:489-505), 조립 단계 이름+추가 부품(:508-520). 면 참조는 피처 ID 재매핑(`remapFace`, :341-346), 인스턴스 ID는 재생 시 `partIdMap`으로 치환된다(:699-717, :786-795).
+- **조용히 소실되는 것** (파일 전수 grep 0건으로 확인): `instanceMirrors`(미러 정의 자체가 없고, 미러 파생 인스턴스는 일반 `add_part`로 굳어 재생됨 — 원본 수정 전파 관계 소실), `contactSets`, `configurations`/`designTable`, `displayStates`, `assemblyPositions`, `explodedViews`, `mateConnectors`, `linkedDesigns`, `doc.robot`(관절 한계·웨이포인트), 인스턴스의 `rigidity`/`flexible`(flexible 하위 어셈블리가 rigid로 재생), `physicalOverride`/`collisionOverride`, `partNumber`, `configurationRowId`, 배치 `expressions`, 메이트 `expressions`와 기계 링크 `home`(위상 기준점), 조립 단계의 카메라·분해 계수.
+- **lock 상대 변환 소실**: lock 메이트는 `{part, to}`만 내보내고 `rel{position,rotation}`을 버린다(:335-339). 재생 시 `lock_part`가 그 시점의 상대 위치로 rel을 다시 잡는 구조로 보이므로(미확인: lock_part 구현 대조 필요), 원본에서 메이트 솔브로 이동한 뒤 잠근 경우 재생 배치가 달라질 수 있다.
+- **실패 거동은 명시적이다**: 재생 중 한 단계라도 실패하면 단계 번호·도구·사유를 담아 전체를 거부한다(:772-784). 부분 재생 문서를 조용히 반환하지 않는다. 단, 위 소실 항목들은 경고 없이 빠지므로 "재생 성공 = 원본과 동일"이 아니다. 메타데이터의 instanceCount/mateCount(:534-535)만으로는 소실을 탐지할 수 없다.
+- 판정: 선언적 재구성 표면으로서 인스턴스·메이트·패턴·컷 골격은 충실하나, 구성·표시 상태·로봇·링크·미러·flexible을 쓰는 문서는 재생 시 의미가 바뀐다. §5.5의 "선언적 코드 표면은 타임라인 스크립트와 채팅 도구뿐"이라는 판정에 이 손실 목록을 붙여야 한다.
+
+### 13.2 접촉 정지(contact stop)의 메이트 구속 드래그 적용 범위 — 직선 이동만, 회전·연동 부품은 무보호
+
+§2.4·§7 미확인 해소. studio `1118edb` 기준.
+
+- 접촉 정지는 기즈모 `onMove`에서 `place()` 호출 **전에** 이동 델타를 자른다(`studio:apps/cad-studio/src/assembly/useInstanceGizmo.ts:230,241` — `contactStop.resolveMove`로 직선 스윕 접촉 지점까지만 허용). 따라서 메이트 구속 여부와 무관하게 직선 이동 드래그는 보호되고, path/slot 드래그와 기계 링크(gear/rack-pinion/screw) 드래그도 잘린 델타를 후보로 받아 솔브한다(같은 파일 `place`의 pathSlot/link 분기).
+- **회전 드래그(`onTurn`)에는 접촉 정지가 없다**(같은 파일 :246-249 onTurn 핸들러 — `place({kind:'turn'})` 직행). 즉 회전 조인트(힌지)를 기즈모로 돌릴 때는 접촉 정지를 켜도 관통을 막지 못한다. 상용 CAD의 충돌 감지 드래그가 회전에도 적용되는 것과 대비되는 지점이다.
+- 보호 범위의 한계 셋: (a) 검사는 선택 인스턴스 바디의 직선 이동 스윕만 본다 — 링크 메이트로 연동해 움직이는 다른 부품(coupledTransforms)의 관통은 검사하지 않는다. (b) 잘린 델타를 메이트 솔버가 다시 배치하므로, 최종 솔브 포즈가 접촉 지점을 넘어설 수 있는지는 코드만으로 확정 불가(미확인, E 실측 필요). (c) 기본 꺼짐(`useContactStopController.ts:33` enabled 초기값 false)이라 사용자가 켜야 동작한다.
+- `doc.contactSets`와의 단절은 §9.4 그대로다: 접촉 정지는 씬 전체 바디를 장애물로 삼고, contactSets에 정의한 쌍/제외는 반영되지 않는다.
+
+### 13.3 판정
+
+- 두 미확인 모두 "부분 동작"으로 확정됐다. 타임라인 재생은 골격 충실+부가 상태 무경고 소실, 접촉 정지는 직선 이동 한정+회전 무보호. 둘 다 신규 공백이 아니라 기존 ASM 이슈 범위(에이전트 표면 완결성, 드래그/솔버 거동)의 보강 근거다.
+- 남은 미확인: lock_part 재생 시 rel 재계산 여부, 솔브 후 포즈의 접촉 초과 여부(E 실측), ASM-QA-801 저장 파일 바이트 무결성(§8.4).
+
+### 13.4 main 델타 추가 — cad-studio #763 (ASM-07, `302f852`, 2026-12-17 00:18 KST)
+
+이 회차 조사 중 main이 `1118edb`→`302f852`로 이동했다(13파일 +1170/−150, 정적 diff 대조만, 라이브 재검증은 E 담당).
+
+- **메이트 UX 개편**: 신규 `assembly/mateUx.ts`(216줄) — 면 드롭다운 라벨에서 커널 토폴로지 ID(`n1.side0` 등)를 숨기고 사람이 읽는 라벨+순번으로 표시(`formatFaceOptionLabels`), gear/rack-pinion/slot 메이트의 전제 조건(축·지지 메이트·핀) 사전 점검 리포트(`MatePrereqReport`, ready/warn/missing). `MatePanel.tsx` 대폭 개편(+357/−). §6-5의 cad-studio #722(Add mate 2단계 뷰포트 클릭으로 타 부품 면 선택 불가) 수정이 커밋 제목에 명시됐다 — 실측 해소 여부는 E 재확인 필요.
+- **트리 DOF 배지**: 아웃라이너 인스턴스 행에 DOF 배지(grounded/full/conflict 등, `ui/OutlinerInstances.tsx:20,30,41-46`)가 붙어, §4.4의 "자유도 정보가 패널마다 흩어짐" 중 트리 표시 부재가 해소 방향이다. MATES Freedom·SDK DOF와의 수치 일치는 미확인.
+- **바디→인스턴스 변환 분리**: `assembly/convertBodiesToInstances.ts`(190줄) 신규 — §8의 "Convert bodies to assembly parts" 경로가 별도 모듈로 정리됐다. 저장 토스트·복구본 거동(§8.2-8.3)이 바뀌었는지는 diff 범위(문서 파일·세션 컨트롤러 2줄)상 미확인.
+- 검증 근거는 신규 테스트 `test/asm-mate-ux-pr2.test.ts`(282줄)이며 이 회차에서 실행하지 않았다(CI 통과 여부 미확인).
