@@ -1,0 +1,148 @@
+# BaroCSS Studio 어셈블리 실사용 Full QA 리포트
+
+- **작성일**: 2026-12-16
+- **테스트 환경**: `https://cad.barocss.com/?renderer=cpu` (프로덕션 배포본), Desktop `1440×900`, UI 언어 `한국어` *(참고: 프롬프트 지시에 따라 배포본 CPU 모드로 전수 QA를 수행함. 향후 60fps 실시간 드래그·대형 어셈블리 프레임 벤치마크 검증 시에는 로컬 `cad-studio` GPU 모드 실행으로 대체·보완 가능)*
+- **코드 기준 커밋**:
+  - `barocss/cad`: `93152b5f09b1edfbde595895d2f6cf339d1bda5c` (2026-12-16 20:59:27 +0900)
+  - `barocss/cad-studio`: `15dc82e106a77f8e1cd14c06901abc5242b5d41a` (2026-12-16 19:35:12 +0900)
+- **상세 케이스 목록**: [`qa-cases.md`](./qa-cases.md) (총 69개 케이스, 8개 축)
+- **증거 스크린샷**: `./shots/` (총 11장)
+
+---
+
+## 1. 실행 요약 (Executive Summary)
+
+총 **69개 QA 케이스**를 8개 축으로 수행한 결과:
+- **PASS**: 24건 (34.8%)
+- **PARTIAL** (기능은 동작하나 심각한 UX 결함·한영 혼용·거짓 솔버 판정 등 존재): 22건 (31.9%)
+- **FAIL** (명백한 기능/정합성/IA 결함): 17건 (24.6%)
+- **미노출** (상용 핵심 기능 또는 코드 스키마 존재하나 UI 미노출): 3건 (4.3%)
+- **미확인** (이번 자동화 세션 미실행): 3건 (4.3%)
+
+### 핵심 진단 한 줄 요약
+> **엔진의 개별 능력(13종 메이트 생성, 정량적 과구속 원인 진단, 간섭 접촉/충돌 체적 분류, BOM 질량 합산, 로봇 8종 조인트 추출 및 URDF/MJCF/SDF/USD 내보내기)은 이미 상당 수준 구현되어 있으나, ① 솔버 브릿지 정합성 결함(`Solve: conflicting` 거짓 경보), ② 파편화된 단일 컬럼 UI와 치명적인 진입 동선 단절(리본에 부품 삽입·메이트 버튼 부재), ③ 극심한 한영 혼용 및 원시 토폴로지 ID 노출로 인해 상용 CAD 수준의 어셈블리 워크플로우에 크게 못 미친다.**
+
+---
+
+## 2. 최우선 결함 Top 7 (P0/P1 실사용 증거)
+
+### [DEFECT-01] 공식 로봇 어셈블리 템플릿 8종 전부에서 `어셈블리 솔버 · BOM` 거짓 충돌/DOF 오판정 (P0 · 치명)
+- **재현**: `템플릿` → `2R planar arm` / `SCARA arm` / `6R arm` / `Cartesian gantry` / `Pan-tilt camera head` / `Gear-coupled gripper` / `Four-bar linkage` / `Gear-driven joint` 로드 → `어셈블리` 탭 우측 패널의 `Solve:` 배지 확인 vs `조인트` 패널 대조.
+- **실제 결과**:
+  - `JOINTS` 패널은 모든 템플릿에서 정확한 관절(2~6축), 가동 범위, 기어비, 중력 토크, URDF/MJCF/SDF/USD 내보내기를 정상 표시한다.
+  - 반면 **동일 문서의 `어셈블리 솔버 · BOM` 카드는 8종 전부에서 실패/오판정**을 표시한다:
+    - `2R planar arm`: `Solve: conflicting · 7 DOF` (기대: 2 DOF)
+    - `SCARA arm`: `Solve: conflicting · 9 DOF` (기대: 4 DOF)
+    - `6R arm`: `Solve: conflicting · 11 DOF` (기대: 6 DOF) — 근거: [`shots/10-6r-solve-conflict.png`](./shots/10-6r-solve-conflict.png)
+    - `Cartesian gantry`: `Solve: over-constrained · 8 DOF` (기대: 3 DOF)
+    - `Pan-tilt camera head`: `Solve: conflicting · 7 DOF` (기대: 2 DOF)
+    - `Four-bar linkage`: `Solve: conflicting · 11 DOF` (기대: 1 DOF 폐루프)
+    - `Gear-coupled gripper` / `Gear-driven joint`: `Solve: under-constrained · 12 DOF`
+- **코드 교차 검증 (`04-current-state-code.md`)**: `sdkAssemblyBridge.ts:L203-L275`에서 베이스 파트 참조 ID(`'root'` vs `'base'`) 매핑 불일치로 베이스 메이트가 누락되고, 커널 SE(3) LM 솔버(13종)와 `@barocss/cad-model` DAG 솔버(16종)가 이원화되어 있어 발생한 구조적 결함이다. 사용자는 공식 예제를 열자마자 빨간/경고 솔버 충돌을 보게 되어 제품 신뢰도를 즉시 상실한다.
+
+### [DEFECT-02] 어셈블리 리본의 핵심 CTA 누락 및 메이트 생성 동선 매몰 (P0 · IA 치명)
+- **실제 결과**: `어셈블리` 리본([`shots/01-assemble-ribbon-ko.png`](./shots/01-assemble-ribbon-ko.png))에 나열된 13개 도구(`어셈블리 컷`, `간섭 검사`, `측정`, `정렬`, `균등 배치`, `면 사이 중앙 정렬`, `스냅 이동`, `면에 배치`, `조립 단계`, `간극`, `BOM`, `조인트`, `변형`) 중 **가장 빈번한 핵심 행동인 '부품 삽입(Insert Part)'과 '메이트 추가(Add Mate)'가 아예 존재하지 않는다.**
+  - 부품을 넣으려면 상단 공용 아이콘 바의 영어 `Library` 드로어를 찾아 열어야 하며(`shots/03-library-place-ko.png`), 드로어 안의 `Insert`와 `Place` 차이에 대한 설명이 전혀 없다.
+  - 메이트를 걸려면 트리의 인스턴스를 먼저 선택하고 → 우측 인스펙터를 최하단까지 스크롤해 → 숨겨진 `MATES` 섹션의 `+ Mate`를 눌러야 한다([`shots/04-instance-inspector-ko.png`](./shots/04-instance-inspector-ko.png), [`shots/05-mate-panel-ko.png`](./shots/05-mate-panel-ko.png)).
+
+### [DEFECT-03] 단일 280px 우측 패널 충돌·하이재킹·중복 BOM (P0 · 레이아웃 치명)
+- **실제 결과**:
+  1. `MATES`, `JOINTS`, `BOM`, `STEPS`, `ASSEMBLY CUT`, `측정`, `표시(간섭/간극)` 등 7개 이상 패널이 **단일 280px 우측 컬럼**을 상호 배타 제어 없이 다툰다.
+  2. `측정` 활성화 시 `Escape`를 누르기 전까지 우측 패널을 점유(하이재킹)하며, `ASSEMBLY CUT`과 `STEPS`가 서로 뒤에 중첩된다([`shots/08-steps-panel-ko.png`](./shots/08-steps-panel-ko.png)).
+  3. `BOM` 클릭 시 **2단 중복 BOM 패널**이 동시에 렌더링된다.
+  4. `STEPS`를 `Close steps`로 닫으면 원래 `속성` 탭이 아닌 `표시` 탭에 고립된다.
+  5. `간섭 검사`와 `간극`이 동일한 `표시 → 간극` 오버레이 토글을 공유하여 어떤 검사가 활성화된 상태인지 구분하기 어렵다.
+  6. 인스턴스 인스펙터에 `고스트` 버튼이 중복 2회 노출된다([`shots/04-instance-inspector-ko.png`](./shots/04-instance-inspector-ko.png)).
+
+### [DEFECT-04] 메이트 위자드 원시 토폴로지 ID 180개 노출 및 Step 2 오표기 (P0 · 사용성 치명)
+- **실제 결과**([`shots/05-mate-panel-ko.png`](./shots/05-mate-panel-ko.png)):
+  - 면/축 선택 `<select>` 드롭다운에 `lib1_b1x.side8` 형태의 **내부 원시 토폴로지 ID 180개**가 필터·그룹·시각 이름 없이 평면 나열된다.
+  - Step 2(이동할 부품 선택 단계)의 라벨과 안내 문구가 여전히 `"Reference of"` / `"Pick reference"`로 잘못 표기되어 있다.
+  - `Gear`, `Rack and Pinion`, `Slot` 생성 실패 시 원인을 설명하지 않고 영문 범용 메시지 `"Check mate conflict or pick compatible faces"`만 출력한다.
+  - 메이트 생성 후 `Type` 변경 드롭다운은 15종에서 11종(`Concentric`, `Tangent`, `Path`, `Slot` 누락)으로 축소되나 비활성/제외 이유를 알려주지 않는다.
+
+### [DEFECT-05] 하단 멀티탭 환상(`A 어셈블리 2`) 및 `B 변수·BOM` 탭 결함(`cad-studio#589`) (P0 · 문서 모델)
+- **실제 결과**:
+  - 하단 `+ → A 어셈블리`로 `A 어셈블리 2` 탭을 추가해도 독립된 빈 어셈블리가 생성되지 않고 기존 `Bracket-01` 단일 `StudioDoc`을 그대로 공유한다([`shots/02-assembly1-tab-ko.png`](./shots/02-assembly1-tab-ko.png)).
+  - 하단 `B 변수·BOM` 탭을 클릭하면 상단 리본이 `설계`로 강제 전환되며 `변수`/`설계 테이블`/`CONFIGURATIONS`/`Derived Part`만 좌측에 열릴 뿐 **BOM 테이블은 전혀 렌더링되지 않는다**(`hasTable: false`).
+
+### [DEFECT-06] `6-DOF Industrial Robot Arm` 대표 템플릿 정적 바디 방치 및 변환 시 바디 4배 폭증 (P1)
+- **실제 결과**([`shots/11-6dof-static-template.png`](./shots/11-6dof-static-template.png)):
+  - 대표 로봇 템플릿인 `6-DOF Industrial Robot Arm`이 정적 바디 7개(`base_link..tcp`), 인스턴스 0, 메이트 0, 조인트 0(`아직 어셈블리 조인트가 없습니다`) 상태로 배포되어 있으며, 초기 상태에서 이미 `간섭 4건` (`119131.8 MM³`)이 존재한다.
+  - `조인트` 패널의 `바디 7개를 어셈블리 부품으로 변환 · 메이트 추가` 버튼을 클릭하면 인스턴스 7개(`Base feature (base_link)` …)가 생성되지만, 좌측 트리의 **바디 개수가 `바디 7`에서 `바디 28`로 4배 폭증**한다.
+
+### [DEFECT-07] 한국어 모드 내 극심한 한영 혼용 및 오류 토스트 잔류 (P1 · 완성도)
+- **실제 결과**: UI 언어를 `한국어`로 설정해도 다음 핵심 영역 전체가 영어 원문으로 노출된다:
+  - 상단 공용 바(`Undo`, `Redo`, `New part`, `Library`, `Save`, `More tools`)
+  - `Library` 드로어 전체(`Insert`, `Place` 포함)
+  - `MATES` 위자드·타입명·충돌 진단 문구 전체
+  - `JOINTS` 패널 전체(`The current pose is a preview...`, `Base link`, `holds 0 N·mm against gravity`, `Apply`, `Cancel`)
+  - `STEPS`, `ASSEMBLY CUT`, `PATTERN`, 인컨텍스트 편집 상단 배너(`Finish`/`Cancel`)
+  - 리본 배치 도구 토스트: `"정렬 — 필수: 대상 2개 이상Select two or more bodies/parts..."` (한글과 영어 사이 공백 누락), `면 사이 중앙 정렬`의 내부 도메인 필터 문구(`"Only ordinary made parts are supported; nested, library, fastener, frame/plate and default-purchased elements..."`) 직접 노출.
+  - 메이트 오류 토스트가 다른 도구로 전환해도 자동 해제되지 않고 화면에 잔류한다.
+
+---
+
+## 3. 축별 상세 관찰 결과
+
+### 3.1 Axis 1: 부품 배치·조작
+- **강점**: `복제`(1→2), 선형 패턴 `Make pattern`(2→4), `Fix`/숨김/투명도(10~100%), `Undo`/`Redo`(4→2→4) 등 기본 인스턴스 조작과 `면에 배치`(`Gap/Embed`, `회전`, `법선 뒤집기`, `Clamp to face`, 단축키 `R/F/C/Alt+스크롤`) 플로팅 패널의 인터랙션 설계는 실용적이다.
+- **결함**: 리본에 부품 삽입 CTA 부재, `Library`의 `Insert` vs `Place` 의미 불명확 및 `Esc` 미종료, `고스트` 중복 버튼, `면 사이 중앙 정렬`의 불친절한 영문 거부 문구.
+
+### 3.2 Axis 2: 메이트 16종
+- **생성 성공(13종)**: `Coincident`, `Distance` (10 mm), `Angle` (90°), `Concentric`, `Tangent`, `Cam`, `Fastened`, `Ball`, `Universal`, `Cylindrical`, `Path` (`u=0.5`), `Screw` (`P=2 mm RH`), `Lock` 버튼(`fully placed by its mates`).
+- **생성 실패·가이드 부재(3종)**: `Gear`, `Rack and Pinion`, `Slot` — 모두 `"Check mate conflict or pick compatible faces"`만 출력하고 필요한 선행 메이트/원통면/경로 조건을 제시하지 않음.
+- **UI 병목**: 180개 원시 토폴로지 ID 드롭다운, Step 2 오표기(`Reference of`), 생성 후 타입 변경 드롭다운 15→11종 축소.
+
+### 3.3 Axis 3: 조인트·모션
+- **강점**: `Concentric` + `Coincident` 조합에서 `Continuous +Z` 1-DOF 조인트를 자동 추출하고, 포즈 입력 → `Apply` → `Add waypoint` → `Check path` → `Save as motion` 및 `URDF`/`MJCF`/`SDF`/`USD` 4종 내보내기까지 일관된 로보틱스 파이프라인을 제공한다.
+- **결함 및 갭**:
+  - `Cylindrical` 단독 메이트는 비고정 부품에서 더미 링크 분해(`Prismatic +Z` + `Continuous +Z`)로 동작하지만, 코드 분석(Agent D, `robot/joints.ts:L264-L270`)상 한쪽이 `grounded: true`이면 `MOTION_UNSUPPORTED`로 실패하는 비대칭 동작을 UI가 안내하지 않는다.
+  - **조인트 가동 한계(min/max), 토크, 속도 편집 UI가 미노출**되어 읽기 전용 표시만 가능하다.
+  - 포즈가 설계 파일에 저장되지 않는다는 경고(`The current pose is a preview. Save does not include it in the design file.`)가 영문으로만 표시된다.
+
+### 3.4 Axis 4: 솔버·과구속·진단
+- **강점**: 과구속 `Distance = 10 mm`를 `Concentric`+`Coincident` 위에 추가하려 할 때 `"Conflicts with Concentric 1 and Coincident 2: they hold T-slot profile 20 20×20 10 mm from where this mate puts it."`처럼 **충돌 대상 메이트 이름과 정량적 오차(10 mm)를 정확히 짚어내는 진단 품질**은 상용 CAD에 견줄 만큼 우수하다([`shots/07-overconstrained-conflict-ko.png`](./shots/07-overconstrained-conflict-ko.png)).
+- **치명 결함**:
+  - 정작 `어셈블리 솔버 · BOM` 요약 배지는 `sdkAssemblyBridge.ts` 버그로 인해 정상 로봇 템플릿 8종 전부에서 `conflicting` / `over-constrained` / `under-constrained`를 오판정한다.
+  - 충돌 진단 메시지에 원클릭 해결 액션("충돌 메이트 억제", "이전 메이트 편집", "하이라이트")이 없다.
+  - 3D 뷰포트 직접 마우스 드래그 시 실시간 솔버 추종은 이번 자동화 세션에서 `미확인`.
+
+### 3.5 Axis 5: 인컨텍스트 편집·하위 어셈블리·구성
+- **인컨텍스트 편집 (`파트 편집`)**: 진입·종료 시 기존 메이트 2개가 온전히 보존된다([`shots/09-in-context-edit-ko.png`](./shots/09-in-context-edit-ko.png)). 그러나 **진입 시 리본이 `어셈블리`에 머물러 있어 `설계`로 자동 전환되지 않고**, 상단 종료 배너가 `Finish`/`Cancel` 영어다.
+- **구성·설계 테이블·파생 파트**: `B 변수·BOM` 탭 좌측에 `설계 테이블`, `CONFIGURATIONS`, `Derived Part`가 존재하나 어셈블리 맥락과 단절되어 있다.
+- **미노출**: 하위 어셈블리 계층 생성/Flexible·Rigid 전환, 부품 대체(Replace Component), 대형 어셈블리 경량 모드(Lightweight)는 UI 미노출.
+
+### 3.6 Axis 6: 검사·BOM·분해·단계
+- **강점**:
+  - BOM 질량 합산 정확도 검증 완료(`Bracket-01` 43.15 g + 2×`T-slot` 114.39 g = `157.5 g`).
+  - 간섭 검사는 단순 충돌 여부를 넘어 `미세 압입 자동 분류 (≤ 0.05 mm)`, `Contact` vs `Collision`, 침투 깊이(mm), 간섭 체적(mm³)을 정량 산출한다([`shots/11-6dof-static-template.png`](./shots/11-6dof-static-template.png)).
+  - `STEPS` Step 1 생성(`Connections 2`), `Play/Repeat/Explode` 및 분해 슬라이더(`0% → 50% → 0%`) 정상 동작.
+- **결함**: BOM 2단 중복 패널, `측정` 패널 하이재킹, `STEPS`/`ASSEMBLY CUT` 중첩, `Close steps` 후 `표시` 탭 고립, `간섭 검사`/`간극` 오버레이 토글 중복.
+
+### 3.7 Axis 7: 로봇·기구 템플릿 9종
+- 8종(`2R`, `SCARA`, `6R`, `Cartesian`, `Pan-tilt`, `Gripper`, `Four-bar`, `Gear-joint`)은 `JOINTS` 추출·포즈 제어·내보내기 모두 우수하나 **`어셈블리 솔버 · BOM`이 8종 전부 오판정**.
+- 1종(`6-DOF Industrial Robot Arm`)은 정적 바디 7개·간섭 4건 상태로 방치되어 있고, 변환 버튼 클릭 시 `바디 7 → 바디 28` 폭증 결함 발생.
+
+### 3.8 Axis 8: 문서 흐름·저장·내보내기
+- `Undo`/`Redo` 정상 동작 확인.
+- `A 어셈블리 1`/`A 어셈블리 2` 단일 문서 공유, `B 변수·BOM` BOM 미노출, `New part` → `어셈블리` 빈 상태 가이드 부재는 모두 `FAIL`.
+- `Save` 후 새로고침 복원 및 `STEP AP242` 라운드트립은 이번 세션에서 `미확인`(단, `More tools` 메뉴에서 STEP 내보내기 즉시 미검출 확인).
+
+---
+
+## 4. 스크린샷 근거 인덱스
+
+| 파일명 | 촬영 대상 및 입증 결함 |
+|---|---|
+| [`shots/01-assemble-ribbon-ko.png`](./shots/01-assemble-ribbon-ko.png) | 한국어 모드 `어셈블리` 리본 — 부품 삽입·메이트 버튼 부재, 상단 바 영문 혼용 |
+| [`shots/02-assembly1-tab-ko.png`](./shots/02-assembly1-tab-ko.png) | 하단 `A 어셈블리 1` 탭 — 단일 `StudioDoc` 공유 구조 |
+| [`shots/03-library-place-ko.png`](./shots/03-library-place-ko.png) | `Library` 드로어 — 100% 영문 UI, `Insert` vs `Place` 설명 부재 |
+| [`shots/04-instance-inspector-ko.png`](./shots/04-instance-inspector-ko.png) | 인스턴스 인스펙터 — `고스트` 중복 버튼 2개, 최하단 매몰된 `MATES` |
+| [`shots/05-mate-panel-ko.png`](./shots/05-mate-panel-ko.png) | `MATES` 위자드 — 180개 원시 토폴로지 ID 드롭다운, Step 2 `"Reference of"` 오표기 |
+| [`shots/06-cylindrical-joints-ko.png`](./shots/06-cylindrical-joints-ko.png) | `Cylindrical` 메이트 후 `JOINTS` 더미 링크 분해 및 패널 전체 영문 노출 |
+| [`shots/07-overconstrained-conflict-ko.png`](./shots/07-overconstrained-conflict-ko.png) | 과구속 `Distance=10` 거부 및 정량 진단 문구(영문 전용, 해결 액션 부재) |
+| [`shots/08-steps-panel-ko.png`](./shots/08-steps-panel-ko.png) | `STEPS` 패널 — 우측 단일 280px 컬럼 충돌 및 영문 혼용 |
+| [`shots/09-in-context-edit-ko.png`](./shots/09-in-context-edit-ko.png) | 인컨텍스트 편집(`파트 편집`) — `어셈블리` 리본 고정(설계 자동 전환 실패), `Finish`/`Cancel` 영문 |
+| [`shots/10-6r-solve-conflict.png`](./shots/10-6r-solve-conflict.png) | 공식 `6R arm` 템플릿 — `JOINTS 6` 정상이나 우측 `Solve: conflicting · 11 DOF` 거짓 오판정 |
+| [`shots/11-6dof-static-template.png`](./shots/11-6dof-static-template.png) | `6-DOF Industrial Robot Arm` — 바디 7개 정적 상태, `간섭 4건 (119131.8 MM³)`, `36 DOF` |
