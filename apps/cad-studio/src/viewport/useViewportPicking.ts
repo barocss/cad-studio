@@ -46,14 +46,25 @@ export function applyModelPickSelection(
     const list = selectedBodies(prev);
     return { faces: [], edges: [], bodies: additive ? (list.includes(b) ? list.filter(x => x !== b) : [...list, b]) : [b] };
   }
-  if (additive) {
-    const toggle = <T,>(list: T[], x: T, same: (a: T, b: T) => boolean) =>
-      list.some(y => same(x, y)) ? list.filter(y => !same(x, y)) : [...list, x];
-    if (pickFilter === 'face' && hit.face) {
+  const toggle = <T,>(list: T[], x: T, same: (a: T, b: T) => boolean) =>
+    list.some(y => same(x, y)) ? list.filter(y => !same(x, y)) : [...list, x];
+  if (pickFilter === 'edge') {
+    if (!hit.edge) return additive ? prev : emptySel;
+    if (additive) {
+      return { ...emptySel, faces: prev.faces, edges: toggle(prev.edges, hit.edge, (a, b) => a.body === b.body && a.edge === b.edge) };
+    }
+    return { faces: [], edges: [hit.edge], bodies: [] };
+  }
+  if (pickFilter === 'face') {
+    if (!hit.face) return additive ? prev : emptySel;
+    if (additive) {
       return { ...emptySel, faces: toggle(prev.faces, hit.face, (a, b) => a.body === b.body && a.face === b.face), edges: prev.edges };
     }
+    return { faces: [hit.face], edges: [], bodies: [] };
+  }
+  if (additive) {
     if (!prev.bodies.length) {
-      if (hit.face && prev.faces.length > 0 && prev.edges.length === 0 && pickFilter !== 'edge') {
+      if (hit.face && prev.faces.length > 0 && prev.edges.length === 0) {
         return { ...emptySel, faces: toggle(prev.faces, hit.face, (a, b) => a.body === b.body && a.face === b.face), edges: prev.edges };
       }
       if (hit.edge) return { ...emptySel, faces: prev.faces, edges: toggle(prev.edges, hit.edge, (a, b) => a.body === b.body && a.edge === b.edge) };

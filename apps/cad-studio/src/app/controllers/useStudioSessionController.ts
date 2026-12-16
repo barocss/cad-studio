@@ -1407,8 +1407,10 @@ export function useStudioSessionController() {
         peekHiddenUnderCursor: () => viewActionsRef.current.togglePeekHidden(),
         isolateSelection: () => viewActionsRef.current.toggleIsolateSelection(),
         openFlatPattern: () => {
-          const pickedSheet = selectedBodies(selection).map(idx => bodies[idx]).find(b => Boolean(b?.flat));
-          const target = pickedSheet ?? bodies.find(b => Boolean(b.flat));
+          const isVisible = (b: BodyResult | undefined): b is BodyResult => Boolean(b?.flat && !doc.bodies?.[b.key]?.hidden);
+          const pickedSheet = selectedBodies(selection).map(idx => bodies[idx]).find(isVisible)
+            ?? selectedBodies(selection).map(idx => bodies[idx]).find(b => Boolean(b?.flat));
+          const target = pickedSheet ?? bodies.find(isVisible) ?? bodies.find(b => Boolean(b.flat));
           if (target) setFlatView(target.key);
         },
         convertSolidToMesh: () => {
@@ -1433,8 +1435,8 @@ export function useStudioSessionController() {
             ],
           };
           commit(nextDoc);
-          const nextBodyIndex = bodies.length;
-          setSelection({ faces: [], edges: [], bodies: [nextBodyIndex] });
+          // Clear selection rather than selecting out-of-bounds `bodies.length` before async evaluation finishes (#576).
+          setSelection(emptySel);
           const locale = loadStudioLocale();
           setToast({
             title: studioT(locale, 'toast.solidToMeshTitle'),
@@ -2390,8 +2392,14 @@ export function useStudioSessionController() {
   const handleWorkspaceChanged = useCallback((nextWorkspace: StudioWorkspace) => {
     setToast(null);
     setPreviewMode(current => resolvePreviewModeForWorkspace(current, nextWorkspace, manufactureTab));
+    if (nextWorkspace !== 'Assemble') setBomOpen(false);
+    // #672: Returning to Design clears Assemble's exploded preview so bodies stay assembled for modeling.
+    if (nextWorkspace === 'Design' && explodeStore.get() !== 0) explodeStore.set(0);
     if (nextWorkspace === 'Simulate') setPickFilter('face');
-  }, [manufactureTab, setPickFilter, setPreviewMode, setToast]);
+    if (drawing && nextWorkspace !== 'Draw') {
+      requestAnimationFrame(() => viewport.current?.fit());
+    }
+  }, [drawing, explodeStore, manufactureTab, setBomOpen, setPickFilter, setPreviewMode, setToast]);
 
   const { showWorkspace, requestWorkspace, requestSketchWorkspace } = createWorkspaceNavigation({
     switchWhenReady: workspaceModeExit.switchWhenReady, readCommandDraft: commandDraft,
@@ -4946,7 +4954,13 @@ export function useStudioSessionController() {
   };
   const recoveryActions = createStudioRecoveryActions({
     offer: recovery, pending: recoveryRequest, owner: { onOpenIntent: beginOpenIntent, currentOpenScope, isOpenCurrent },
-    blocked: sessionBlocked, replace: next => replaceDoc(next, 'project') && docNow.current === next,
+    blocked: sessionBlocked, replace: next => {
+      if (!(replaceDoc(next, 'project') && docNow.current === next)) return false;
+      // #658: Crash-recovery restore must never leave the boot starter doc (Bracket-01) on the Undo stack.
+      setUndo([]);
+      setRedo([]);
+      return true;
+    },
     dirtyDocument: () => (dirtyNow.current ? docNow.current : null), dismiss: dismissRecovery,
     setFileName, fit: () => viewport.current?.fit(), notice: setToast,
   });

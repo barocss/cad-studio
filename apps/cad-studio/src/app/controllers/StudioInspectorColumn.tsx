@@ -649,6 +649,7 @@ export function StudioInspectorColumn({
                 doc={doc}
                 bodies={bodies}
                 name={fileName}
+                explodeStore={robotMotion.explodeStore}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
               />
@@ -904,6 +905,7 @@ export function StudioInspectorColumn({
                 doc={doc}
                 bodies={bodies}
                 name={fileName}
+                explodeStore={robotMotion.explodeStore}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
               />

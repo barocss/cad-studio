@@ -56,7 +56,7 @@ export const SKEY_CONTEXT_PALETTES: Record<SKeyContextMode, readonly SKeyActionI
     { id: 'face-measure', label: 'Measure', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['area', 'distance', 'inspect'] },
   ],
   edge: [
-    { id: 'edge-fillet', label: 'Fillet', commandId: 'fillet', shortcut: 'F', group: 'modify', keywords: ['round', 'radius', 'blend'] },
+    { id: 'edge-fillet', label: 'Fillet', commandId: 'fillet', shortcut: 'Alt+F', group: 'modify', keywords: ['round', 'radius', 'blend'] },
     { id: 'edge-chamfer', label: 'Chamfer', commandId: 'chamfer', group: 'modify', keywords: ['bevel', 'angle', 'deburr'] },
     { id: 'edge-measure', label: 'Measure Edge', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['length', 'radius', 'diameter'] },
     { id: 'edge-split', label: 'Split', commandId: 'split', group: 'modify', keywords: ['slice', 'divide', 'cut'] },
@@ -87,7 +87,7 @@ export const SKEY_CONTEXT_PALETTES: Record<SKeyContextMode, readonly SKeyActionI
     { id: 'empty-revolve', label: 'Revolve', commandId: 'revolve', shortcut: 'R', group: 'create', keywords: ['lathe', 'axis'] },
     { id: 'empty-box', label: 'Box Primitive', commandId: 'box', group: 'create', keywords: ['cube', 'block', 'solid'] },
     { id: 'empty-cylinder', label: 'Cylinder Primitive', commandId: 'cylinder', group: 'create', keywords: ['shaft', 'rod', 'tube'] },
-    { id: 'empty-fillet', label: 'Fillet', commandId: 'fillet', shortcut: 'F', group: 'modify', keywords: ['round', 'edge'] },
+    { id: 'empty-fillet', label: 'Fillet', commandId: 'fillet', shortcut: 'Alt+F', group: 'modify', keywords: ['round', 'edge'] },
     { id: 'empty-shell', label: 'Shell', commandId: 'shell', group: 'modify', keywords: ['hollow', 'thin'] },
     { id: 'empty-measure', label: 'Measure', commandId: 'measure', shortcut: 'Alt+M', group: 'inspect', keywords: ['distance', 'angle'] },
   ],

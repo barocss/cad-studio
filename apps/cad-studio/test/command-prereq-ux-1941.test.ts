@@ -114,8 +114,7 @@ test('#1941 ModelTools renders selection context chip, micro-badges on dimmed ti
   );
 
   const emptyHtml = renderRibbon(ctx);
-  assert.match(emptyHtml, /ribbon-selection-chip/);
-  assert.match(emptyHtml, /No selection · \d+\/\d+ ready/);
+  assert.doesNotMatch(emptyHtml, /ribbon-selection-chip/);
   assert.match(emptyHtml, /ribbon-prereq-badge/);
   assert.match(emptyHtml, /data-tip-prereq="Requires: /);
   assert.match(emptyHtml, /data-tip-cta="/);
@@ -123,11 +122,10 @@ test('#1941 ModelTools renders selection context chip, micro-badges on dimmed ti
   const emptyBadgeCount = (emptyHtml.match(/ribbon-prereq-badge/g) ?? []).length;
   assert.ok(emptyBadgeCount >= 6, `expected >= 6 prerequisite badges on empty Solid selection, got ${emptyBadgeCount}`);
 
-  // Select face 0 of starter box -> selection chip becomes active & face-requiring tools unlock
+  // Select face 0 of starter box -> face-requiring tools unlock without passive ribbon status pill clutter
   const faceCtx: Ctx = { ...ctx, selection: { faces: [{ body: 0, face: 0 }], edges: [], bodies: [] } };
   const faceHtml = renderRibbon(faceCtx);
-  assert.match(faceHtml, /ribbon-selection-chip active/);
-  assert.match(faceHtml, /1 face · \d+\/\d+ ready/);
+  assert.doesNotMatch(faceHtml, /ribbon-selection-chip/);
   const faceBadgeCount = (faceHtml.match(/ribbon-prereq-badge/g) ?? []).length;
   assert.ok(
     faceBadgeCount < emptyBadgeCount,

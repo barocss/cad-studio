@@ -27,7 +27,7 @@ export function filletLaunchAvailability(ctx: Ctx, type: FilletType): ReturnType
   return { ok: true };
 }
 
-export const FILLET_LAUNCHER: Command = { ...original('edge'), available: ctx => filletLaunchAvailability(ctx, 'edge') };
+export const FILLET_LAUNCHER: Command = { ...original('edge'), shortcut: 'Alt+F', available: ctx => filletLaunchAvailability(ctx, 'edge') };
 export function filletSelection(type: FilletType, ctx: Ctx): Selection {
   const faces = ctx.selection.faces.filter(f => !!ctx.bodies[f.body]?.mesh.faces[f.face]);
   const edges = type === 'edge' ? ctx.selection.edges.filter(e => !!ctx.bodies[e.body]?.mesh.edges[e.edge]) : [];

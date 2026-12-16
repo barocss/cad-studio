@@ -9,7 +9,7 @@ import {
 } from '../sketch/sketchRibbonDof';
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import type { SurfaceAnalysis } from '../viewport/AnalysisPanel';
-import { classifyCommandPrereq, formatSelectionContext } from '../app/commandPrereq';
+import { classifyCommandPrereq } from '../app/commandPrereq';
 import { studioCommandAvailability } from '../app/starterCatalogs';
 import { extrudeRailHelp } from '../app/extrudeRailHelp';
 import { FILLET_LAUNCHER } from '../app/filletFamily';
@@ -869,7 +869,6 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
     .filter(c => (c.id === 'extrude' ? extrudeRailHelp(ctx, current).ok : studioCommandAvailability(c, ctx).ok))
     .map(c => c.id);
   const readySig = readyDomainIds.join(',');
-  const selectionContext = formatSelectionContext(ctx.selection, readyDomainIds.length, domainTileCommands.length);
 
   const prevReadyRef = useRef<{ domain: DesignRibbonDomainId; ready: Set<string> }>({
     domain: effectiveDomain,
@@ -980,16 +979,6 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
       </div>
 
       <div className="ribbon-spacer" />
-
-      <div
-        className={'ribbon-selection-chip' + (selectionContext.active ? ' active' : '')}
-        data-selection-active={selectionContext.active ? '1' : '0'}
-        data-tip={t('ribbon.selCtxTip')}
-        data-tip-desc={t('ribbon.selCtxDesc')}
-      >
-        <span className="ribbon-selection-dot" aria-hidden="true" />
-        <span>{selectionContext.label}</span>
-      </div>
 
       <div className="model-command-groups ribbon-end">
         <RibbonVariantsButton variantsLauncher={variantsLauncher} />

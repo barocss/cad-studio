@@ -1375,21 +1375,21 @@
   }
 }
 
-/* Unified 5-State Floating Selection Action Pill (#174) */
+/* Unified 5-State Floating Selection Action Pill (#174): compact 1-row icon rail with inline hover-expanding labels */
 .context-chips {
   position: absolute;
   left: 50%;
   bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 60px);
   transform: translateX(-50%);
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   justify-content: center;
   align-items: center;
-  gap: 4px;
+  gap: 2px;
   max-width: calc(100% - 24px);
   width: max-content;
-  padding: 5px 8px;
-  border-radius: 14px;
+  padding: 4px 6px;
+  border-radius: 999px;
   background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
@@ -1418,14 +1418,17 @@
   font-weight: 600;
   letter-spacing: 0.01em;
   white-space: nowrap;
+  flex: none;
 }
 
 .context-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 0;
   height: 28px;
-  padding: 0 10px;
+  min-width: 28px;
+  padding: 0 6px;
   border-radius: 999px;
   border: 1px solid transparent;
   background: transparent;
@@ -1434,6 +1437,27 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+  flex: none;
+  transition: background-color 140ms ease, border-color 140ms ease, padding 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.context-chip > svg {
+  flex: none;
+}
+
+.context-chip-reveal {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 0;
+  opacity: 0;
+  margin-left: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition:
+    max-width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 130ms ease,
+    margin-left 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .context-chip.active {
@@ -1442,9 +1466,18 @@
   color: var(--studio-accent-text);
 }
 
-.context-chip:hover {
+.context-chip:hover,
+.context-chip:focus-visible {
+  padding: 0 10px 0 8px;
   background: color-mix(in srgb, var(--primary) 14%, transparent);
   border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+}
+
+.context-chip:hover .context-chip-reveal,
+.context-chip:focus-visible .context-chip-reveal {
+  max-width: 220px;
+  opacity: 1;
+  margin-left: 5px;
 }
 
 /* Rail progressive disclosure, Boolean sub-menu, and Domain Packs */

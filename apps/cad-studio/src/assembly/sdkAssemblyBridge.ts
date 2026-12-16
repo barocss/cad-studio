@@ -20,6 +20,7 @@ import {
   type AssemblyIntentionalInterference,
   type AssemblyInterferencePairDetail,
   type AssemblyInterferenceSummary,
+  type AssemblyMateTarget,
   type AssemblySolveResult,
   type ExplodedAssemblyResult,
 } from '@barocss/cad/assembly';
@@ -187,11 +188,96 @@ export function buildAndSolveStudioSdkAssembly(
     totalAdded++;
   }
 
+  const instancePartId = new Map<string, string>();
   for (const inst of doc.instances ?? []) {
-    totalAdded += addInstanceToAssembly(asm, inst, mappings, '', canonicalByShape);
+    const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
+    const added = addInstanceToAssembly(asm, inst, mappings, '', canonicalByShape);
+    if (added > 0) instancePartId.set(inst.id, safeId);
+    totalAdded += added;
   }
 
   if (totalAdded === 0) return null;
+
+  // Translate Studio document mates into `@barocss/cad/assembly` mates so the SDK solver
+  // computes accurate reduced degrees of freedom (e.g. coincident 6 → 3 DOF, rigid → 0 DOF, #579).
+  const resolveMatePartId = (partRef: string): string | null => {
+    if (!partRef || partRef === 'root') {
+      return rootBreps.length > 0 ? 'body_1' : null;
+    }
+    return instancePartId.get(partRef) ?? null;
+  };
+  const buildMateTarget = (
+    partId: string,
+    ref: { readonly face: string; readonly sig?: { readonly p: readonly [number, number, number]; readonly d?: readonly [number, number, number] } },
+  ): AssemblyMateTarget => {
+    const sig = ref.sig;
+    if (sig?.p && sig.d) {
+      const len = Math.hypot(sig.d[0], sig.d[1], sig.d[2]);
+      if (len > 1e-6) {
+        return {
+          part: partId,
+          origin: [sig.p[0], sig.p[1], sig.p[2]],
+          axis: [sig.d[0] / len, sig.d[1] / len, sig.d[2] / len],
+        };
+      }
+    }
+    if (ref.face) {
+      return { part: partId, face: ref.face };
+    }
+    return { part: partId, origin: [0, 0, 0], axis: [0, 0, 1] };
+  };
+
+  for (let i = 0; i < (doc.mates?.length ?? 0); i++) {
+    const mate = doc.mates![i];
+    const partA = resolveMatePartId(mate.a.part);
+    const partB = resolveMatePartId(mate.b.part);
+    if (!partA || !partB || partA === partB) continue;
+    const targetA = buildMateTarget(partA, mate.a);
+    const targetB = buildMateTarget(partB, mate.b);
+    const orientation = mate.flip ? 'aligned' : 'opposed';
+    try {
+      if (mate.kind === 'lock' || mate.kind === 'fastened') {
+        asm.addMate({ id: mate.id || `mate_${i + 1}`, kind: 'rigid', targetA, targetB, orientation });
+      } else if (mate.kind === 'coincident' || mate.kind === 'tangent') {
+        asm.addMate({
+          id: mate.id || `mate_${i + 1}`,
+          kind: 'coincident',
+          targetA,
+          targetB,
+          orientation,
+          ...(typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? { offsetMm: mate.distance } : {}),
+        });
+      } else if (mate.kind === 'concentric' || mate.kind === 'cylindrical') {
+        asm.addMate({
+          id: mate.id || `mate_${i + 1}`,
+          kind: 'concentric',
+          targetA,
+          targetB,
+          orientation,
+        });
+      } else if (mate.kind === 'distance') {
+        asm.addMate({
+          id: mate.id || `mate_${i + 1}`,
+          kind: 'distance',
+          targetA,
+          targetB,
+          distanceMm: typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? mate.distance : 0,
+          orientation,
+        });
+      } else if (mate.kind === 'ball' || mate.kind === 'universal') {
+        asm.addMate({
+          id: mate.id || `mate_${i + 1}`,
+          kind: 'revolute',
+          targetA,
+          targetB,
+          orientation: 'aligned',
+        });
+      }
+    } catch {
+      // Skip unsupported or unresolvable mate references without breaking the rest of the assembly report.
+    }
+  }
+
   const solved = solveAssembly(asm);
   return { solved, partMappings: mappings };
 }

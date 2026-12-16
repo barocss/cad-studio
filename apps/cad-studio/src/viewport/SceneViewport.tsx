@@ -63,6 +63,52 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
   const values = useStoreValue(poses.poseStore), explode = useStoreValue(poses.explodeStore);
   const fk = useMemo(() => poseKinematics(poses.jointTree, values), [poses.jointTree, values]);
   const basePoseMap = useMemo(() => instancePoses(poses.bodies, poses.instancesPlaced, fk, explode), [poses.bodies, poses.instancesPlaced, fk, explode]);
+  // Radial explode offsets for multi-body solid parts (root bodies with 0 or more instances, #561).
+  const bodyExplodeOffsets = useMemo((): Map<number, Vec3> | undefined => {
+    if (!explode || poses.bodies.length < 2) return props.offsets;
+    const centers: Vec3[] = [];
+    let cx = 0, cy = 0, cz = 0;
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (const b of poses.bodies) {
+      const { min, max } = b.mesh.bounds;
+      const mx = (min[0] + max[0]) * 0.5;
+      const my = (min[1] + max[1]) * 0.5;
+      const mz = (min[2] + max[2]) * 0.5;
+      centers.push([mx, my, mz]);
+      cx += mx; cy += my; cz += mz;
+      if (min[0] < minX) minX = min[0]; if (max[0] > maxX) maxX = max[0];
+      if (min[1] < minY) minY = min[1]; if (max[1] > maxY) maxY = max[1];
+      if (min[2] < minZ) minZ = min[2]; if (max[2] > maxZ) maxZ = max[2];
+    }
+    const n = poses.bodies.length;
+    cx /= n; cy /= n; cz /= n;
+    const span = Math.max(10, Math.hypot(maxX - minX, maxY - minY, maxZ - minZ));
+    const minShift = span * 0.25;
+    const out = new Map<number, Vec3>(props.offsets);
+    for (let i = 1; i < n; i++) {
+      let dx = centers[i][0] - cx;
+      let dy = centers[i][1] - cy;
+      let dz = centers[i][2] - cz;
+      const len = Math.hypot(dx, dy, dz);
+      if (len < 1e-4) {
+        const angle = ((i - 1) * Math.PI * 2) / Math.max(1, n - 1);
+        dx = Math.cos(angle) * minShift;
+        dy = Math.sin(angle) * minShift;
+        dz = minShift * 0.35 * i;
+      } else if (len < minShift) {
+        const s = minShift / len;
+        dx *= s; dy *= s; dz *= s;
+      }
+      const prev = out.get(i);
+      out.set(i, [
+        (prev?.[0] ?? 0) + dx * explode,
+        (prev?.[1] ?? 0) + dy * explode,
+        (prev?.[2] ?? 0) + dz * explode,
+      ]);
+    }
+    return out;
+  }, [explode, poses.bodies, props.offsets]);
   const poseMap = useMemo(() => {
     const extra = poses.extraInstanceTransforms;
     if (!extra?.size) return basePoseMap;
@@ -134,6 +180,6 @@ export const SceneViewport = memo(forwardRef<ViewportHandle, SceneViewportProps>
   const { actions: picking, ...selection } = modelSelection;
   const hoverBody = hoverBodyStore ? liveHoverBody : selection.hoverBody;
   const peekTarget = peekTargetStore ? livePeekTarget : props.peekTarget;
-  return <Viewport ref={ref} {...props} {...display} {...selection} {...picking} {...sketchActions} {...live} hoverBody={hoverBody} peekTarget={peekTarget} sketchSnaps={sketchSnaps}
+  return <Viewport ref={ref} {...props} {...display} {...selection} {...picking} {...sketchActions} {...live} offsets={bodyExplodeOffsets} hoverBody={hoverBody} peekTarget={peekTarget} sketchSnaps={sketchSnaps}
     frames={frames} frameSize={frameSize} instanceTransforms={poses.cpuInstanceSection ? undefined : poseMap} />;
 }));

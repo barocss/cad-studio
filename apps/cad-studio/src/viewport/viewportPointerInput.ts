@@ -2774,7 +2774,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       propsRef.current.onPick({ face: null, edge: null, point: null, direct, endpointHint }, additivePick);
       return;
     }
-    const instance = r.pickInstanceFace?.(x, y, camera.current) ?? null;
+    const instance = filter === 'edge' ? null : (r.pickInstanceFace?.(x, y, camera.current) ?? null);
     if (instance) { propsRef.current.onPick({ face: null, edge: null, point: null, ...instancePickFields(instance) }, additivePick); return; }
     const frontFace = prof ? r.pickFace(x, y, camera.current, viewState()) : undefined;
     if (prof && !frontFace) { propsRef.current.onPickProfile?.(prof.id, additivePick, prof.region); return; }

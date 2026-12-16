@@ -1,7 +1,7 @@
 // A sheet-metal body's flat pattern (R12.2, D117; D2026 #199 DXF roles & bend/included angles):
 // drawn to scale — outer/inner cut contours, optional dashed bend centerlines and notes — and exported
 // as DXF (2000 or R12) through the kernel's flat document and writer without mutating document state or Undo.
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { writeDxf, type DxfVersion } from '@barocss/cad';
 import {
   bendAllowance, bendDeduction, flatPatternDxf, includedBendAngle,
@@ -45,7 +45,25 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
   const [includeBendNotes, setIncludeBendNotes] = useState<boolean>(true);
   const [includeIncludedAngle, setIncludeIncludedAngle] = useState<boolean>(false);
 
-  const [w, h] = flat.box.max, m = Math.max(w, h) * 0.06 + 2;
+  // #679: Allow dismissing Flat Pattern modal with Escape without leaking the key to the viewport.
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
+
+  const rawMax = flat.box?.max;
+  const w = Number.isFinite(rawMax?.[0]) && rawMax![0] > 0 ? rawMax![0] : 100;
+  const h = Number.isFinite(rawMax?.[1]) && rawMax![1] > 0 ? rawMax![1] : 100;
+  const m = Math.max(w, h) * 0.06 + 2;
+  const flatBends = Array.isArray(flat.bends) ? flat.bends : [];
+  const flatLoops = Array.isArray(flat.loops) ? flat.loops : [];
   const isCutOnly = profile === 'cut-only';
   const showBendLines = !isCutOnly && includeBendLines;
   const showBendNotes = !isCutOnly && includeBendNotes;
@@ -87,9 +105,9 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
   const formFontSize = Math.max(w, h) / 46;
   const labelInputs: FlatPatternLabelInput[] = [];
   if (showBendNotes) {
-    flat.bends.forEach((b, k) => {
+    flatBends.forEach((b, k) => {
       const owner = bendActions.find(action => action.bend === b);
-      const [p, q] = b.centre;
+      const [p, q] = b.centre ?? [[0, 0], [0, 0]];
       const mid = b.arc
         ? [(b.arc.start[0] + b.arc.end[0]) / 2, (b.arc.start[1] + b.arc.end[1]) / 2]
         : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
@@ -122,10 +140,10 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
         </div>)}
       </div>}
       <svg aria-label="Flat pattern drawing" viewBox={`${f2(-m)} ${f2(-m)} ${f2(w + 2 * m)} ${f2(h + 2 * m)}`} style={{ width: '100%', maxHeight: '42vh', margin: '8px 0', background: 'var(--surface-2, transparent)' }}>
-        <path d={flat.loops.map(l => flatLoopPath(l.segments, h)).join('')} fillRule="evenodd" fill="currentColor" fillOpacity={0.08} stroke="currentColor" strokeWidth={Math.max(w, h) / 400} />
-        {flat.bends.map((b, k) => {
+        <path d={flatLoops.map(l => flatLoopPath(l.segments, h)).join('')} fillRule="evenodd" fill="currentColor" fillOpacity={0.08} stroke="currentColor" strokeWidth={Math.max(w, h) / 400} />
+        {flatBends.map((b, k) => {
           const owner = bendActions.find(action => action.bend === b);
-          const [p, q] = b.centre, up = b.direction === 'up', mid = b.arc
+          const [p, q] = b.centre ?? [[0, 0], [0, 0]], up = b.direction === 'up', mid = b.arc
             ? [(b.arc.start[0] + b.arc.end[0]) / 2, (b.arc.start[1] + b.arc.end[1]) / 2]
             : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
           const incl = typeof b.includedAngle === 'number' ? b.includedAngle : includedBendAngle(b.angle);
