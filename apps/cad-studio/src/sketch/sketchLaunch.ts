@@ -154,9 +154,10 @@ export function prepareSketchLaunch({ command, doc, ctx, hasPlacedSelection, ver
       studioT(locale, 'sketch.launch.cantSketchFaceHint'),
     );
   }
-  const base = face ? refOf(bodies[pick.body]) : null;
+  const pickBody = pick ? bodies[pick.body] : undefined;
+  const base = face && pickBody ? refOf(pickBody) : null;
   const make: Make | undefined = command === 'revolve' ? 'revolve-y' : command === 'pipe' ? 'pipe' : command === 'loft' ? 'loft' : undefined;
-  const profile = face ? faceProfile(bodies[pick.body].mesh, pick.face) : null;
+  const profile = face && pickBody ? faceProfile(pickBody.mesh, pick.face) : null;
   const outline = profile ? (({ shape, done }) => [...(shape ? [shape] : []), ...done])(sketchShapes(profile)) : undefined;
   const canLinkFace = face && base?.side === 'solid' && !doc.instances?.length;
   const straightOutline = face?.nativeInsetOutline && profile?.profile === 'loop' && !profile.holes?.length

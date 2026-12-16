@@ -54,7 +54,7 @@ import { placeReference, readReferences } from '@barocss/cad-model/chat/referenc
 import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
 import { blobStats, evictBlobs, saveRecoveryBlobs } from '@barocss/cad-model/engine/blobs';
 import { directNow, loadDirect } from '@barocss/cad-model/engine/directModule';
-import { emptyDoc, prefixDoc, type DrivenDimensionSpec, type InspectionView, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
+import { emptyDoc, prefixDoc, withNode, type DrivenDimensionSpec, type InspectionView, type PartInstance, type RenderCamera, type StudioDoc } from '@barocss/cad-model/doc';
 import { withSectionViews, type SectionView } from '@barocss/cad-model/doc';
 import { withInspectionViews } from '@barocss/cad-model/engine';
 import { withParameters, type ParameterReader, type ParameterUsageReport } from '@barocss/cad-model/engine';
@@ -255,7 +255,7 @@ import { filletLaunchAvailability, filletType } from '../filletFamily';
 import { readFilletPickedEdgeHighlight } from '../filletPickedEdgeHighlight';
 import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
-import { hasRecoverableContent, keepRecovery } from '../recovery';
+import { hasRecoverableContent, keepRecovery, writeRecovery } from '../recovery';
 import {
   REPEAT_LAST_COMMAND_ID,
   isTrackableModelCommandId,
@@ -575,6 +575,10 @@ export function useStudioSessionController() {
   useEffect(() => {
     const onBeforeChunkReload = () => {
       if (!dirtyNow.current || inPlaceNow.current || embedConfig.embed) return;
+      if (hasRecoverableContent(docNow.current)) {
+        // Flush synchronously before window.location.reload() so unsaved work is never lost (#717, #729).
+        writeRecovery(fileNameNow.current, docNow.current);
+      }
       persistLocalRecovery(fileNameNow.current, docNow.current, () => true);
     };
     window.addEventListener('barocss:before-chunk-reload', onBeforeChunkReload);
@@ -1420,20 +1424,14 @@ export function useStudioSessionController() {
           const target = pickedSolid ?? bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
           if (!target) return;
           const meshName = `${bodyName(doc, target)} Mesh`;
-          const nextDoc: StudioDoc = {
-            ...doc,
-            nodes: [
-              ...doc.nodes,
-              {
-                kind: 'mesh',
-                name: meshName,
-                unit: 'mm',
-                positions: Array.from(target.mesh.positions),
-                indices: Array.from(target.mesh.indices),
-                representation: 'facets',
-              },
-            ],
-          };
+          const nextDoc: StudioDoc = withNode(doc, {
+            kind: 'mesh',
+            name: meshName,
+            unit: 'mm',
+            positions: Array.from(target.mesh.positions),
+            indices: Array.from(target.mesh.indices),
+            representation: 'facets',
+          });
           commit(nextDoc);
           // Clear selection rather than selecting out-of-bounds `bodies.length` before async evaluation finishes (#576).
           setSelection(emptySel);

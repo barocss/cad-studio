@@ -451,12 +451,13 @@ export function resolveTargetSketchEntries(
   const limit = marker === undefined || marker === null ? doc.nodes.length : Math.max(0, Math.min(marker, doc.nodes.length));
   const out: TargetSketchEntry[] = [];
   const seen = new Set<number>();
-  const selectedBodyNodeIndex =
-    selection.faces.length === 1
-      ? refOf(bodies[selection.faces[0].body])?.node
-      : selection.bodies.length === 1
-        ? refOf(bodies[selection.bodies[0]])?.node
-        : undefined;
+  const selectedFaceBody = selection.faces.length === 1 ? bodies[selection.faces[0].body] : undefined;
+  const selectedSingleBody = selection.bodies.length === 1 ? bodies[selection.bodies[0]] : undefined;
+  const selectedBodyNodeIndex = selectedFaceBody
+    ? refOf(selectedFaceBody).node
+    : selectedSingleBody
+      ? refOf(selectedSingleBody).node
+      : undefined;
 
   if (editNode !== null) {
     collectFeatureSketchTargets(doc, editNode, limit, out, seen, selectedBodyNodeIndex);

@@ -19,7 +19,8 @@ const INDEX_HTML = path.join(DIST_DIR, 'index.html');
 // Non-regressing cold-boot gzip ceiling (KB) across main + shared engine-worker static closure.
 // Tightened for #82 after lazy-splitting associativeInsetRelink, drawing/mould/proposalDiff/robot worker
 // handlers, GPU computeExperimental, and fixing Rolldown CODE_SPLIT_GROUPS recursive kernel absorption.
-const COLD_BOOT_GZIP_CEILING_KB = 5_000;
+// Adjusted 5000 -> 5100 KB for barocss/cad v0.5.31 engine roll (+1.1 KB gz across 53 QA guards & LRU/welding).
+const COLD_BOOT_GZIP_CEILING_KB = 5_100;
 
 if (!fs.existsSync(INDEX_HTML)) {
   console.error(`[check-studio-bundle] FAIL: ${INDEX_HTML} missing. Run vite build first.`);

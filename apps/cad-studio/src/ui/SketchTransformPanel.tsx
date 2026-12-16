@@ -296,13 +296,14 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const handleCornerRadiusCommit = (nextR: number) => {
     if (!singleShape || validIndices.length !== 1) return;
+    if (!Number.isFinite(nextR) || nextR < 0) return;
     const idx = validIndices[0];
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
       const target = cur[idx];
       if (!target) return prev;
-      if (activeSmoothingPct > 0) {
+      if (activeSmoothingPct > 0 && nextR >= 0.05) {
         const res = applyCornerSmoothingG2(target, nextR, activeSmoothingPct);
         if (!res.ok) return prev;
         const nextShapes = cur.map((sh, i) => (i === idx ? res.shape : sh));

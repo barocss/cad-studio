@@ -1210,6 +1210,19 @@ function roundCornerAdjacentToArc(poly: Polygon, idx: number, radius: number): P
  * supporting both straight-straight and arc-adjacent corners.
  * Processes indices from highest to lowest so earlier vertex indices remain stable.
  */
+function hasFinitePolygonGeometry(poly: Polygon): boolean {
+  if (!poly.points.length) return false;
+  for (const pt of poly.points) {
+    if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) return false;
+  }
+  if (poly.bulges) {
+    for (const b of poly.bulges) {
+      if (!Number.isFinite(b)) return false;
+    }
+  }
+  return true;
+}
+
 export function applyVertexCornerRadius(
   poly: Polygon,
   vertexIndices: readonly number[],
@@ -1218,22 +1231,43 @@ export function applyVertexCornerRadius(
   if (!Number.isFinite(radius) || radius < MIN_RADIUS_MM) {
     return { ok: false, reason: 'Corner radius must be at least 0.25 mm.' };
   }
+  if (!hasFinitePolygonGeometry(poly) || poly.points.length < 3) {
+    return { ok: false, reason: 'Corner rounding requires valid non-degenerate edges.' };
+  }
   const uniqueDesc = [...new Set(vertexIndices)].sort((a, b) => b - a);
   if (uniqueDesc.length === 0) {
     return { ok: false, reason: 'Select at least one sketch vertex to round.' };
   }
   let current: Polygon = poly;
   for (const idx of uniqueDesc) {
+    const n = current.points.length;
+    if (idx < 0 || idx >= n) {
+      return { ok: false, reason: 'Selected corner index is out of range.' };
+    }
+    const prev = current.points[(idx - 1 + n) % n];
+    const curr = current.points[idx];
+    const next = current.points[(idx + 1) % n];
+    const la = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
+    const lb = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
+    if (!Number.isFinite(la) || !Number.isFinite(lb) || la < 1e-4 || lb < 1e-4) {
+      return { ok: false, reason: 'Adjacent edges are too short to round.' };
+    }
     const res = roundCorner(current, idx, radius);
     if ('error' in res) {
       const arcFallback = roundCornerAdjacentToArc(current, idx, radius);
-      if (!arcFallback) {
+      if (!arcFallback || !hasFinitePolygonGeometry(arcFallback)) {
         return { ok: false, reason: res.error };
       }
       current = arcFallback;
     } else {
+      if (!hasFinitePolygonGeometry(res.shape)) {
+        return { ok: false, reason: 'Corner radius produced non-finite geometry.' };
+      }
       current = res.shape;
     }
+  }
+  if (!hasFinitePolygonGeometry(current)) {
+    return { ok: false, reason: 'Corner radius produced non-finite geometry.' };
   }
   return {
     ok: true,
