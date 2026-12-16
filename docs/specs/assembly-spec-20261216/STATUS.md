@@ -32,3 +32,11 @@
 1. **실사용 QA 미확인 (3건)**: `QA-04-04` 3D 뷰포트 직접 드래그 60fps 솔버 추종(로컬 GPU 모드 벤치마크 필요), `QA-08-05` `Save` 저장→리로드 복원, `QA-08-06` `STEP AP242` 실제 파일 라운드트립.
 2. **기준선 갭 미확인 (3건)**: `ASM-BASE-002` (저장/STEP 왕복), `ASM-BASE-014` (로컬 GPU 60fps 드래그), `ASM-BASE-020` (TNP 95% 정량 벤치마크).
 3. **리서치 미확인**: `~/workspace/research_notes/`(부재), NX/CATIA(범위 외), ZeroCAD(미출시), fab-agent 다중 부품 어셈블리(계획 단계), RonaldCAD·Mochi3D(CAD 엔진 검색 결과 없음, 참고 전용 — 백로그 금지).
+
+## GitHub 등록 완료 현황 (2026-12-16)
+- **문서·스크린샷 PR**: https://github.com/barocss/cad-studio/pull/739 (`docs/specs/assembly-spec-20261216/`, 25개 파일)
+- **트래킹 에픽**: [barocss/cad-studio#740](https://github.com/barocss/cad-studio/issues/740)
+- **등록 이슈 수**: 총 26건 (트래킹 에픽 1 + 메인 `[ASM-01]`~`[ASM-16]` 16 + 크로스레포 연동 Follow-up 9)
+  - `barocss/cad`: `#4408` ~ `#4419` (12건)
+  - `barocss/cad-studio`: `#740`(에픽), `#741` ~ `#753` (14건)
+- **세부 매핑표**: [`issues/staged-issues.md`](./issues/staged-issues.md) 참조

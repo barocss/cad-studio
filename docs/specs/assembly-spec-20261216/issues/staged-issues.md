@@ -215,3 +215,30 @@
 - **수용 기준**:
   - [ ] JSX/DSL ↔ `.bcad` ↔ Studio 양방향 왕복 무손실 검증.
   - [ ] `cad#4277` 캠-팔로워 고강성 테스트 NaN 0건, PDF 조립 매뉴얼 3단계 출력 검증.
+
+---
+
+## GitHub 등록 완료 매핑표 (2026-12-16)
+
+- **문서·스크린샷 PR**: https://github.com/barocss/cad-studio/pull/739 (`barocss/cad-studio` `docs/specs/assembly-spec-20261216/`)
+- **트래킹 에픽**: [barocss/cad-studio#740](https://github.com/barocss/cad-studio/issues/740) (`[ASM] BaroCSS Studio Assembly 상용 수준 규격화 로드맵 (Wave 0~3)`)
+- **참고**: `barocss/cad#4388`(500-부품 stress-gate 회귀)는 `barocss/cad v0.5.32`(#4398)에서 해결 완료되어 `ASM-10`에서 회귀 방지 기준선으로 유지.
+
+| Draft ID | 우선/규모 | Wave | 메인 GitHub 이슈 | 크로스레포 연동 이슈 (Linked Follow-up) |
+|---|:---:|:---:|---|---|
+| `ASM-01` | P0 / L | Wave 0 | [barocss/cad#4408](https://github.com/barocss/cad/issues/4408) | [barocss/cad-studio#741](https://github.com/barocss/cad-studio/issues/741) |
+| `ASM-02` | P0 / S | Wave 0 | [barocss/cad-studio#742](https://github.com/barocss/cad-studio/issues/742) | [barocss/cad#4409](https://github.com/barocss/cad/issues/4409) |
+| `ASM-03` | P0 / M | Wave 0 | [barocss/cad-studio#743](https://github.com/barocss/cad-studio/issues/743) | — |
+| `ASM-04` | P0 / M | Wave 0 | [barocss/cad-studio#744](https://github.com/barocss/cad-studio/issues/744) | — |
+| `ASM-05` | P0 / S | Wave 0 | [barocss/cad-studio#745](https://github.com/barocss/cad-studio/issues/745) | — |
+| `ASM-06` | P0 / M | Wave 1 | [barocss/cad#4410](https://github.com/barocss/cad/issues/4410) | — |
+| `ASM-07` | P0 / L | Wave 1 | [barocss/cad-studio#746](https://github.com/barocss/cad-studio/issues/746) | — |
+| `ASM-08` | P0 / M | Wave 1 | [barocss/cad-studio#747](https://github.com/barocss/cad-studio/issues/747) | [barocss/cad#4411](https://github.com/barocss/cad/issues/4411) |
+| `ASM-09` | P0 / M | Wave 1 | [barocss/cad#4412](https://github.com/barocss/cad/issues/4412) | — |
+| `ASM-10` | P0 / M | Wave 1 | [barocss/cad#4413](https://github.com/barocss/cad/issues/4413) | [barocss/cad-studio#748](https://github.com/barocss/cad-studio/issues/748) |
+| `ASM-11` | P1 / L | Wave 2 | [barocss/cad#4414](https://github.com/barocss/cad/issues/4414) | [barocss/cad-studio#749](https://github.com/barocss/cad-studio/issues/749) |
+| `ASM-12` | P1 / M | Wave 2 | [barocss/cad-studio#750](https://github.com/barocss/cad-studio/issues/750) | [barocss/cad#4415](https://github.com/barocss/cad/issues/4415) |
+| `ASM-13` | P1 / M | Wave 2 | [barocss/cad-studio#751](https://github.com/barocss/cad-studio/issues/751) | [barocss/cad#4416](https://github.com/barocss/cad/issues/4416) |
+| `ASM-14` | P1 / M | Wave 2 | [barocss/cad#4417](https://github.com/barocss/cad/issues/4417) | — |
+| `ASM-15` | P2 / L | Wave 3 | [barocss/cad#4418](https://github.com/barocss/cad/issues/4418) | [barocss/cad-studio#752](https://github.com/barocss/cad-studio/issues/752) |
+| `ASM-16` | P2 / L | Wave 3 | [barocss/cad#4419](https://github.com/barocss/cad/issues/4419) | [barocss/cad-studio#753](https://github.com/barocss/cad-studio/issues/753) |
