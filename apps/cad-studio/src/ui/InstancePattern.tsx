@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { FIELD } from './panelStyles';
 
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 // Roadmap 10 ③ (#2180, RS7.4): a part instance repeated along a line or about an axis. The seed's panel makes, edits and
 // deletes its pattern; an occurrence's panel names its pattern and offers Skip (its placement is the seed's to drive).
@@ -67,6 +68,7 @@ export function InstancePatternControls({ inst, pattern, occurrenceOf, onAdd, on
   occurrenceOf?: InstancePattern;
   onAdd(o: AddPatternOptions): string | undefined; onEdit(o: EditPatternOptions): string | undefined; onDelete(id: string): void; onSkip(): void;
 }) {
+  const t = useStudioT();
   const [open, setOpen] = useState(false), [draft, setDraft] = useState<Draft>(() => draftOf(pattern));
   const [error, setError] = useState<string>();
   const errorId = useId();
@@ -87,7 +89,7 @@ export function InstancePatternControls({ inst, pattern, occurrenceOf, onAdd, on
     setError(why);
     if (!why) setOpen(false);
   };
-  if (!open && !pattern) return <Button variant="ghost" onClick={() => setOpen(true)} title="Repeat this part along a line or about an axis">Pattern…</Button>;
+  if (!open && !pattern) return <Button variant="ghost" onClick={() => setOpen(true)} title={t('instancePanel.patternTitle')}>{t('instancePanel.patternBtn')}</Button>;
   const kind = pattern ? (pattern.kind === 'linear' ? 'linear' : 'circular') : draft.kind;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border p-2" role="group" aria-label="Instance pattern" aria-describedby={error ? errorId : undefined}>

@@ -40,32 +40,36 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
   const worldBounds = bodies?.length ? boundsOf(bodies) : null;
   const roundMm = (x: number) => fmt(Math.round(x * 100) / 100);
   return (
-    <aside className="card props" aria-label="Instance">
-      <div className="card-title">PART INSTANCE</div>
-      <InstanceField owner={inst} label="Name" value={inst.name} text onCommit={v => onChange({ ...inst, name: String(v) })} />
-      <div className="kv">Bodies <b>{bodies ? bodies.length : '…'}</b></div>
+    <aside className="card props" aria-label={t('instancePanel.title')}>
+      <div className="card-title">{t('instancePanel.title')}</div>
+      <InstanceField owner={inst} label={t('instancePanel.name')} value={inst.name} text onCommit={v => onChange({ ...inst, name: String(v) })} />
+      <div className="kv">{t('instancePanel.bodies')} <b>{bodies ? bodies.length : '…'}</b></div>
       {/* (O18: while a body's mass is still being worked out, "…", not a partial sum.) */}
-      {volume !== undefined && <div className="kv">Volume <b>{bodies!.some(b => b.massRef !== undefined) ? '…' : `${fmt(Math.round(volume))} mm³`}</b></div>}
+      {volume !== undefined && <div className="kv">{t('instancePanel.volume')} <b>{bodies!.some(b => b.massRef !== undefined) ? '…' : `${fmt(Math.round(volume))} mm³`}</b></div>}
       {worldBounds && (
         <>
-          <div className="kv">Bounds <b>{[0, 1, 2].map(k => roundMm(worldBounds.max[k] - worldBounds.min[k])).join(' × ')} mm</b></div>
-          <div className="kv muted small">World <b>X {roundMm(worldBounds.min[0])}..{roundMm(worldBounds.max[0])} · Y {roundMm(worldBounds.min[1])}..{roundMm(worldBounds.max[1])} · Z {roundMm(worldBounds.min[2])}..{roundMm(worldBounds.max[2])}</b></div>
+          <div className="kv">{t('instancePanel.bounds')} <b>{[0, 1, 2].map(k => roundMm(worldBounds.max[k] - worldBounds.min[k])).join(' × ')} mm</b></div>
+          <div className="kv muted small">{t('instancePanel.world')} <b>X {roundMm(worldBounds.min[0])}..{roundMm(worldBounds.max[0])} · Y {roundMm(worldBounds.min[1])}..{roundMm(worldBounds.max[1])} · Z {roundMm(worldBounds.min[2])}..{roundMm(worldBounds.max[2])}</b></div>
         </>
       )}
       {inst.part && <>
-        <div className="kv">Definition <b>Rev {inst.part.rev}{shared > 1 ? ` · shared by ${shared}` : ''}</b></div>
-        {inst.part.source && <div className="kv muted small">From {inst.part.source}</div>}
-        {pending && <div className="pending-rev" role="status" aria-label="Revision waiting">
-          <div>Rev {pending.rev} is ready ({pending.name}): {shared > 1 ? `all ${shared} instances` : 'this instance'} would take it, each where it is.</div>
+        <div className="kv">{t('instancePanel.definition')} <b>{t('instancePanel.rev', { rev: inst.part.rev })}{shared > 1 ? t('instancePanel.sharedBy', { count: shared }) : ''}</b></div>
+        {inst.part.source && <div className="kv muted small">{t('instancePanel.from', { source: inst.part.source })}</div>}
+        {pending && <div className="pending-rev" role="status" aria-label={t('instancePanel.rev', { rev: pending.rev })}>
+          <div>{t('instancePanel.revReady', {
+            rev: pending.rev,
+            name: pending.name,
+            target: shared > 1 ? t('instancePanel.revTargetAll', { count: shared }) : t('instancePanel.revTargetOne'),
+          })}</div>
           {revisionNotes}
           <div className="row-actions" style={{ display: 'flex', gap: 6, marginTop: 4 }}>
-            <Button variant="default" onClick={onAccept}>Accept Rev {pending.rev}</Button>
-            <Button variant="ghost" onClick={onDismiss}>Keep Rev {inst.part.rev}</Button>
+            <Button variant="default" onClick={onAccept}>{t('instancePanel.acceptRev', { rev: pending.rev })}</Button>
+            <Button variant="ghost" onClick={onDismiss}>{t('instancePanel.keepRev', { rev: inst.part.rev })}</Button>
           </div></div>}
         <div className="row-actions" style={{ display: 'flex', gap: 6, marginTop: 4, flexWrap: 'wrap' }}>
-          {onRevision && <Button variant="ghost" asChild><label className="file-button" title="Load a newer file of this part: nothing changes until you accept it">New revision…
-            <input type="file" accept=".bcad,.json" aria-label="New revision file" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onRevision(f); }} /></label></Button>}
-          {shared > 1 && onIndependent && !driven && <Button variant="ghost" title="This instance gets a definition of its own: later revisions of the shared one leave it as it is" onClick={onIndependent}>Make independent</Button>}
+          {onRevision && <Button variant="ghost" asChild><label className="file-button" title={t('instancePanel.newRevisionTip')}>{t('instancePanel.newRevision')}
+            <input type="file" accept=".bcad,.json" aria-label={t('instancePanel.newRevision')} hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onRevision(f); }} /></label></Button>}
+          {shared > 1 && onIndependent && !driven && <Button variant="ghost" title={t('instancePanel.makeIndependentTip')} onClick={onIndependent}>{t('instancePanel.makeIndependent')}</Button>}
         </div>
       </>}
       {pattern}
@@ -100,7 +104,6 @@ export function InstancePanel({ inst, bodies, liveDrag, onChange, onDuplicate, o
         {onEditPart && <Button variant="secondary" title={t('instancePanel.editPartTip')} onClick={onEditPart}>{t('instancePanel.editPart')}</Button>}
         <Button variant="ghost" onClick={onDuplicate}>{t('instancePanel.duplicate')}</Button>
         {!driven && <Button variant="ghost" onClick={() => onChange({ ...inst, hidden: !inst.hidden })}>{inst.hidden ? t('instancePanel.show') : t('instancePanel.hide')}</Button>}
-        {!driven && <Button variant={inst.ghost ? 'secondary' : 'ghost'} aria-pressed={!!inst.ghost} onClick={() => onChange({ ...inst, ghost: inst.ghost ? undefined : true })}>{inst.ghost ? t('instancePanel.solidPick') : t('instancePanel.ghost')}</Button>}
         {onGround && !driven && <Button variant={inst.grounded ? 'secondary' : 'ghost'} aria-pressed={!!inst.grounded} title={t('instancePanel.fixInPlaceTip')} onClick={() => onGround(!inst.grounded)}>{inst.grounded ? t('instancePanel.unfix') : t('instancePanel.fixInPlace')}</Button>}
         {!driven && <Button variant="ghost" onClick={onRemove}>{t('instancePanel.remove')}</Button>}
       </div>

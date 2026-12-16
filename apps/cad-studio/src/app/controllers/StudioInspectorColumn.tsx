@@ -649,6 +649,7 @@ export function StudioInspectorColumn({
                 doc={doc}
                 bodies={bodies}
                 name={fileName}
+                hideBomTable
                 explodeStore={robotMotion.explodeStore}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}

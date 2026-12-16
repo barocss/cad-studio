@@ -10,6 +10,7 @@ import { CONTROL, FIELD } from './panelStyles';
 import { NativeSelect } from '@/components/ui/native-select';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 // Roadmap 10 ① (#2233): the Appearance of one occurrence of a placed part. By default each body (or the whole part, when it has one)
 // shows a Colour row and a Material row; a field this occurrence overrides carries a small accent dot and a Reset, an inherited one
 // shows nothing. Visible, face colours, where each field comes from and held looks are under Details, closed. One edit is one undo step.
@@ -39,26 +40,27 @@ export function InstanceLooksControls({ occurrence, rows, held = [], readOnly = 
   onSet(key: string, patch: InstanceLookPatch): void;
   onReset(key: string, field?: 'color' | 'material' | 'hidden' | 'ghost' | 'opacity' | `face:${string}`): void;
 }) {
+  const t = useStudioT();
   if (!rows.length && !held.length) return null;
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border p-2" role="group" aria-label="Appearance (this occurrence)">
-      <div className="card-title">APPEARANCE (THIS OCCURRENCE)</div>
-      {readOnly && <div className="text-[10px] text-muted-foreground">Placed by its pattern: set the look on the seed.</div>}
+      <div className="card-title">{t('instancePanel.looks.title')}</div>
+      {readOnly && <div className="text-[10px] text-muted-foreground">{t('instancePanel.looks.patternReadOnly')}</div>}
       <AppearanceRows key={occurrence} rows={rows} renderRow={({ key, name, look }) => {
         const label = rows.length > 1 ? `${name} ` : '';
         return (
           <div key={key} className="flex flex-col gap-0.5" role="group" aria-label={`Look of ${name}`}>
             {rows.length > 1 && <div className="text-[11px] font-medium">{name}</div>}
-            <div className={FIELD}><span className="inline-flex items-center gap-1">Colour<Overridden source={look.from.color} label={`${label}colour`} onReset={readOnly ? undefined : () => onReset(key, 'color')} /></span>
+            <div className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.colour')}<Overridden source={look.from.color} label={`${label}colour`} onReset={readOnly ? undefined : () => onReset(key, 'color')} /></span>
               <span className="swatches" role="group" aria-label={`${label}Colour`}>
                 {BODY_COLOURS.map(c => <button key={c} className={'swatch' + (look.color === c ? ' on' : '')} style={{ background: c }} disabled={readOnly} aria-label={`${label}Colour ${c}`} onClick={() => onSet(key, { color: c })} />)}
                 <label className="swatch pick" data-tip="Any colour" style={look.color && !(BODY_COLOURS as readonly string[]).includes(look.color) ? { background: look.color } : undefined}>
                   <input type="color" disabled={readOnly} aria-label={`${label}Any colour`} value={look.color ?? '#bcc0c7'} onChange={e => onSet(key, { color: e.target.value })} /></label>
               </span>
             </div>
-            <label className={FIELD}><span className="inline-flex items-center gap-1">Material<Overridden source={look.from.material} label={`${label}material`} onReset={readOnly ? undefined : () => onReset(key, 'material')} /></span>
+            <label className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.material')}<Overridden source={look.from.material} label={`${label}material`} onReset={readOnly ? undefined : () => onReset(key, 'material')} /></span>
               <NativeSelect aria-label={`${label}Material`} className={`${CONTROL} min-w-0 truncate`} disabled={readOnly} value={look.material ?? ''} onChange={e => onSet(key, { material: e.target.value || null })}>
-                <option value="">as the part has it</option>
+                <option value="">{t('instancePanel.looks.inheritMaterial')}</option>
                 {MATERIALS.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
               </NativeSelect>
               {look.material && (() => { const m = MATERIALS.find(x => x.id === look.material); return m ? <span className="muted small">{m.density} g/cm³</span> : null; })()}</label>
@@ -66,16 +68,16 @@ export function InstanceLooksControls({ occurrence, rows, held = [], readOnly = 
       }} />
       <Collapsible defaultOpen={detailsOpen}>
         <CollapsibleTrigger className="flex w-full cursor-pointer items-center gap-1 bg-transparent p-0 text-left text-[11px] text-foreground hover:text-[var(--accent)] [&[data-state=open]_.ui-icon]:rotate-90">
-          <Icon name="chevron_right" small />Details{held.length ? ` · ${held.length} held` : ''}</CollapsibleTrigger>
+          <Icon name="chevron_right" small />{t('instancePanel.looks.details')}{held.length ? ` · ${held.length} held` : ''}</CollapsibleTrigger>
         <CollapsibleContent className="flex flex-col gap-0.5 pt-1">
           <AppearanceRows key={occurrence} rows={rows} details renderRow={({ key, name, look }) => {
             const label = rows.length > 1 ? `${name} ` : '';
             return (
               <div key={key} className="flex flex-col gap-0.5" role="group" aria-label={`Details of ${name}`}>
                 {rows.length > 1 && <div className="text-[11px] font-medium">{name}</div>}
-                <label className={FIELD}><span className="inline-flex items-center gap-1">Visible<Overridden source={look.from.hidden} label={`${label}visibility`} onReset={readOnly ? undefined : () => onReset(key, 'hidden')} /></span>
+                <label className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.visible')}<Overridden source={look.from.hidden} label={`${label}visibility`} onReset={readOnly ? undefined : () => onReset(key, 'hidden')} /></span>
                   <input type="checkbox" className="size-3.5" disabled={readOnly} aria-label={`${label}Visible`} checked={!look.hidden} onChange={e => onSet(key, { hidden: !e.target.checked })} /></label>
-                <label className={FIELD}><span className="inline-flex items-center gap-1">Ghost<Overridden source={look.from.ghost} label={`${label}ghost`} onReset={readOnly ? undefined : () => onReset(key, 'ghost')} /></span>
+                <label className={FIELD}><span className="inline-flex items-center gap-1">{t('instancePanel.looks.ghost')}<Overridden source={look.from.ghost} label={`${label}ghost`} onReset={readOnly ? undefined : () => onReset(key, 'ghost')} /></span>
                   <input type="checkbox" className="size-3.5" disabled={readOnly} aria-label={`${label}Ghost`} checked={!!look.ghost} onChange={e => onSet(key, { ghost: e.target.checked })} /></label>
                 {(() => {
                   const pct = Math.round((look.opacity ?? 1) * 100);

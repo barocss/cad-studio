@@ -5,12 +5,14 @@ import { designBriefNotes, designBriefNotesCsv } from '@barocss/cad-model/bom/de
 import { Button } from '@/components/ui/button';
 import { AuditDisclosure } from './AuditDisclosure';
 import { downloadBytes } from './files';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 /** Read-only, explicit consumer of existing design intent. No note authoring or approval promotion. */
 export function BomBriefNotes({ doc, data, name, isCurrent, onError }: {
   doc: StudioDoc; data: BomPanelData; name: string; isCurrent(): boolean;
   onError(title: string, message: string): void;
 }) {
+  const t = useStudioT();
   const [consent, setConsent] = useState<{ doc: StudioDoc; data: BomPanelData; name: string } | null>(null);
   const included = consent?.doc === doc && consent.data === data && consent.name === name;
   const result = useMemo(() => included ? designBriefNotes(doc, data) : null, [included, doc, data]);
@@ -22,7 +24,7 @@ export function BomBriefNotes({ doc, data, name, isCurrent, onError }: {
   };
   return <section aria-label="Design-brief notes" className="mt-2">
     <label className="flex items-center gap-1.5"><input type="checkbox" aria-label="Include design-brief notes" checked={included}
-      onChange={e => { if (isCurrent()) setConsent(e.currentTarget.checked ? { doc, data, name } : null); }} />Include design-brief notes</label>
+      onChange={e => { if (isCurrent()) setConsent(e.currentTarget.checked ? { doc, data, name } : null); }} />{t('bom.brief.include')}</label>
     {included && <>
       <AuditDisclosure auditId="bom-brief-disclaimer" kind="disclaimer" summary="Scope & approval notice">
         <p className="cad-audit-item">Existing design intent only, not verified part instructions or manufacturing approval. Notes belong to the part definition; occurrence IDs identify each recipient. This session option does not change the document.</p>
@@ -46,7 +48,7 @@ export function BomBriefNotes({ doc, data, name, isCurrent, onError }: {
         {result.excluded.map((line, index) => <p key={index} className="muted small">Excluded item {line.itemNo} ({line.parts.join(', ')}): {line.reason}</p>)}
         {!result.lines.length && <p>No supported design-brief notes rows.</p>}
       </>}
-      <Button variant="ghost" aria-label="Export design-brief notes" disabled={!result?.ok} onClick={exportNotes}>Export design-brief notes</Button>
+      <Button variant="ghost" aria-label="Export design-brief notes" disabled={!result?.ok} onClick={exportNotes}>{t('bom.brief.export')}</Button>
     </>}
   </section>;
 }

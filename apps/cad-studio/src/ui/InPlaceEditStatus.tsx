@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, type MouseEventHandler, type PointerEventHandler } from 'react';
 import { Button } from '@/components/ui/button';
 import type { InPlaceSession } from '../app/editInPlace';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 interface InPlaceEditStatusProps {
   session: Pick<InPlaceSession, 'name' | 'shared'>;
@@ -12,6 +13,7 @@ interface InPlaceEditStatusProps {
 }
 
 export function InPlaceEditStatus({ session, askDiscard, onFinish, onCancel, onKeepEditing, rememberFocus }: InPlaceEditStatusProps) {
+  const t = useStudioT();
   const { name, shared } = session;
   const status = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -27,18 +29,18 @@ export function InPlaceEditStatus({ session, askDiscard, onFinish, onCancel, onK
     };
   }, []);
 
-  return <div ref={status} className="card in-place-bar" role="status" aria-label="Editing a part in place">
-    <span>Editing <b>{name}</b>{shared > 1 ? ` · shared by ${shared}` : ''}</span>
+  return <div ref={status} className="card in-place-bar" role="status" aria-label={t('inPlace.aria')}>
+    <span>{t('inPlace.editing', { name })}{shared > 1 ? t('inPlace.sharedBy', { count: shared }) : ''}</span>
     {askDiscard ? <>
-      <span className="muted">Discard your changes?</span>
-      <Button size="sm" variant="default" onClick={onCancel}>Discard</Button>
-      <Button size="sm" variant="ghost" onClick={onKeepEditing}>Keep editing</Button>
+      <span className="muted">{t('inPlace.discardQuestion')}</span>
+      <Button size="sm" variant="default" onClick={onCancel}>{t('inPlace.discard')}</Button>
+      <Button size="sm" variant="ghost" onClick={onKeepEditing}>{t('inPlace.keepEditing')}</Button>
     </> : <>
-      <Button size="sm" variant="default" onClick={onFinish}>Finish</Button>
-      <Button size="sm" variant="ghost" onPointerDown={rememberFocus} onClick={onCancel}>Cancel</Button>
+      <Button size="sm" variant="default" onClick={onFinish}>{t('inPlace.finish')}</Button>
+      <Button size="sm" variant="ghost" onPointerDown={rememberFocus} onClick={onCancel}>{t('inPlace.cancel')}</Button>
     </>}
-    <details className="in-place-details"><summary>Details</summary>
-      <div className="muted small">The other parts are shown see-through where they are relative to this one. Finish updates {shared > 1 ? `all ${shared} instances` : 'the part'} in one step (Undo restores the assembly). Saving and opening are off until then.</div>
+    <details className="in-place-details"><summary>{t('inPlace.details')}</summary>
+      <div className="muted small">{shared > 1 ? t('inPlace.detailsBodyShared', { count: shared }) : t('inPlace.detailsBody')}</div>
     </details>
   </div>;
 }

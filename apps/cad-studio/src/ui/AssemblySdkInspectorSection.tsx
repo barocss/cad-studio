@@ -28,6 +28,7 @@ export interface AssemblySdkInspectorSectionProps {
   readonly doc: StudioDoc;
   readonly bodies: readonly BodyResult[];
   readonly name: string;
+  readonly hideBomTable?: boolean;
   readonly explodeStore?: ValueStore<number>;
   readonly onSelectBodies?: (selection: Selection) => void;
   readonly onSelectInstance?: (instanceId: string) => void;
@@ -39,6 +40,7 @@ export function AssemblySdkInspectorSection({
   doc,
   bodies,
   name,
+  hideBomTable = false,
   explodeStore,
   onSelectBodies,
   onSelectInstance,
@@ -107,12 +109,36 @@ export function AssemblySdkInspectorSection({
     const mag = Math.hypot(d[0], d[1], d[2]);
     return mag > acc ? mag : acc;
   }, 0);
+  const solveStatusLabel =
+    report.solved.status === 'fully-constrained'
+      ? t('assemble.panel.status.solved')
+      : report.solved.status === 'under-constrained'
+        ? t('assemble.panel.status.under-constrained')
+        : report.solved.status === 'over-constrained'
+          ? t('assemble.panel.status.over-constrained')
+          : t('assemble.panel.status.conflicting');
+  const localizePairLabel = (pair: (typeof activePairs)[number], fallback: string) => {
+    if (pair.classification === 'intentional') {
+      const kind = pair.intentionalKind ?? 'press-fit';
+      return pair.inferred
+        ? t('assemble.pair.intentionalInferred', { kind })
+        : t('assemble.pair.intentional', { kind });
+    }
+    if (pair.classification === 'collision') {
+      return pair.allowanceExceeded
+        ? t('assemble.pair.collisionExceeded')
+        : t('assemble.pair.collision');
+    }
+    if (pair.classification === 'contact') return t('assemble.pair.contact');
+    if (pair.classification === 'clear') return t('assemble.pair.clear');
+    return fallback;
+  };
 
   return (
     <section
       className="card props mb-2"
       data-sdk-assembly-panel="true"
-      aria-label="Assembly Solver, Interference & BOM"
+      aria-label={t('assemble.panel.title')}
     >
       <div className="card-title flex items-center justify-between gap-1">
         <span>{t('assemble.panel.title')}</span>
@@ -192,7 +218,7 @@ export function AssemblySdkInspectorSection({
                     variant={cls.tone === 'danger' ? 'destructive' : cls.tone === 'ok' ? 'secondary' : 'outline'}
                     className="font-mono text-[9px]"
                   >
-                    {cls.label}
+                    {localizePairLabel(pair, cls.label)}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between text-[9.5px] text-muted-foreground">
@@ -205,82 +231,84 @@ export function AssemblySdkInspectorSection({
         </div>
       )}
 
-      {/* #30863 BOM Rollup Mode */}
-      <div className="mt-2 flex flex-col gap-1">
-        <label className={FIELD}>
-          <span>{t('assemble.panel.bomMode')}</span>
-          <NativeSelect
-            className={CONTROL}
-            aria-label={t('assemble.panel.bomMode')}
-            data-sdk-bom-mode
-            value={bomMode}
-            onChange={e => setBomMode(e.target.value as AssemblyBomMode)}
-          >
-            {SDK_ASSEMBLY_BOM_MODES.map(opt => (
-              <option key={opt.id} value={opt.id}>
-                {opt.id === 'indented' ? t('assemble.bom.indented') : opt.id === 'flat' ? t('assemble.bom.flat') : t('assemble.bom.perParent')}
-              </option>
-            ))}
-          </NativeSelect>
-        </label>
+      {/* #30863 BOM Rollup Mode (omitted when unified BomPanel is already open above) */}
+      {!hideBomTable && (
+        <div className="mt-2 flex flex-col gap-1">
+          <label className={FIELD}>
+            <span>{t('assemble.panel.bomMode')}</span>
+            <NativeSelect
+              className={CONTROL}
+              aria-label={t('assemble.panel.bomMode')}
+              data-sdk-bom-mode
+              value={bomMode}
+              onChange={e => setBomMode(e.target.value as AssemblyBomMode)}
+            >
+              {SDK_ASSEMBLY_BOM_MODES.map(opt => (
+                <option key={opt.id} value={opt.id}>
+                  {opt.id === 'indented' ? t('assemble.bom.indented') : opt.id === 'flat' ? t('assemble.bom.flat') : t('assemble.bom.perParent')}
+                </option>
+              ))}
+            </NativeSelect>
+          </label>
 
-        <Table className="bom-table mt-1" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-7">#</TableHead>
-              <TableHead>{t('assemble.panel.colPart')}</TableHead>
-              <TableHead className="w-10 text-right">{t('assemble.panel.colQty')}</TableHead>
-              <TableHead className="w-14 text-right">{t('assemble.panel.colMass')}</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {bom.rows.slice(0, 8).map(row => (
-              <TableRow
-                key={`${row.itemNumber}-${row.path}`}
-                className="cursor-pointer hover:bg-muted/30"
-                onClick={() => handleSelectPart(row.path)}
-              >
-                <TableCell className="mono text-[10px]">{row.itemNumber}</TableCell>
-                <TableCell
-                  className="truncate text-[10.5px]"
-                  title={`${row.name} (${row.partNumber})`}
-                  style={row.level > 0 ? { paddingLeft: `${0.4 + row.level * 0.55}rem` } : undefined}
-                >
-                  {row.name}
-                </TableCell>
-                <TableCell className="mono text-right text-[10px]">
-                  {bomMode === 'per-parent' ? row.perParentQuantity : row.quantity}
-                </TableCell>
-                <TableCell className="mono text-right text-[10px]">
-                  {(row.totalMassKg * 1000).toFixed(0)}g
-                </TableCell>
+          <Table className="bom-table mt-1" aria-label="Assembly SDK BOM table" data-sdk-bom-table="true">
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-7">#</TableHead>
+                <TableHead>{t('assemble.panel.colPart')}</TableHead>
+                <TableHead className="w-10 text-right">{t('assemble.panel.colQty')}</TableHead>
+                <TableHead className="w-14 text-right">{t('assemble.panel.colMass')}</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+            </TableHeader>
+            <TableBody>
+              {bom.rows.map(row => (
+                <TableRow
+                  key={`${row.itemNumber}-${row.path}`}
+                  className="cursor-pointer hover:bg-muted/30"
+                  onClick={() => handleSelectPart(row.path)}
+                >
+                  <TableCell className="mono text-[10px]">{row.itemNumber}</TableCell>
+                  <TableCell
+                    className="truncate text-[10.5px]"
+                    title={`${row.name} (${row.partNumber})`}
+                    style={row.level > 0 ? { paddingLeft: `${0.4 + row.level * 0.55}rem` } : undefined}
+                  >
+                    {row.name}
+                  </TableCell>
+                  <TableCell className="mono text-right text-[10px]">
+                    {bomMode === 'per-parent' ? row.perParentQuantity : row.quantity}
+                  </TableCell>
+                  <TableCell className="mono text-right text-[10px]">
+                    {(row.totalMassKg * 1000).toFixed(0)}g
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
 
       {/* Explode Transform Telemetry + STEP AP242 Export */}
       <div className="mt-2 flex flex-col gap-1 border-t border-border/60 pt-1.5">
         <div className="flex items-center justify-between gap-2 text-[10.5px]">
           <span className="text-muted-foreground">{t('assemble.panel.explodeFactor')}</span>
           <span className="font-mono text-foreground" data-sdk-explode-readout="true">
-            {explodePct}%{explodePct > 0 ? ` (max ${maxDispMm.toFixed(1)} mm)` : ''}
+            {explodePct}%{explodePct > 0 ? ` (${t('assemble.panel.explodeMax', { mm: maxDispMm.toFixed(1) })})` : ''}
           </span>
         </div>
         <Slider
           min={0}
           max={100}
           step={10}
-          aria-label="Assembly explode factor"
+          aria-label={t('assemble.panel.explodeFactor')}
           data-sdk-explode-slider
           value={explodePct}
           onValueChange={setExplodePct}
           className="h-1 w-full"
         />
         <div className="mt-1 flex items-center justify-between gap-1.5">
-          <span className="font-mono text-[9.5px] text-muted-foreground">
-            Solve: {report.solved.status} · {report.solved.degreesOfFreedom} DOF
+          <span className="font-mono text-[9.5px] text-muted-foreground" data-sdk-solve-status={report.solved.status}>
+            {t('assemble.panel.solveLabel', { status: solveStatusLabel, dof: report.solved.degreesOfFreedom })}
           </span>
           <Button
             type="button"

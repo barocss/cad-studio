@@ -24,6 +24,7 @@ import {
   type AssemblySolveResult,
   type ExplodedAssemblyResult,
 } from '@barocss/cad/assembly';
+import { BASE, faceTableOf, type FaceTable } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { snapshotOf, type BodyResult } from '@barocss/cad-model/engine';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
@@ -66,6 +67,14 @@ function extractBrepsFromDoc(doc: StudioDoc): readonly { readonly id: string; re
     return out;
   } catch {
     return [];
+  }
+}
+
+function safeFaceTableOf(doc: StudioDoc): FaceTable | undefined {
+  try {
+    return faceTableOf(doc);
+  } catch {
+    return undefined;
   }
 }
 
@@ -165,6 +174,7 @@ export function buildAndSolveStudioSdkAssembly(
 ): { readonly solved: AssemblySolveResult; readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping> } | null {
   const asm = createAssembly(assemblyName);
   const mappings = new Map<string, SdkAssemblyPartMapping>();
+  const faceTables = new Map<string, FaceTable>();
   let totalAdded = 0;
 
   const rootBreps = extractBrepsFromDoc(doc);
@@ -187,12 +197,22 @@ export function buildAndSolveStudioSdkAssembly(
     mappings.set(partId, { partId, bodyIndex: i });
     totalAdded++;
   }
+  if (rootBreps.length > 0 && (doc.mates?.length ?? 0) > 0) {
+    const rootTable = safeFaceTableOf(doc);
+    if (rootTable) faceTables.set('body_1', rootTable);
+  }
 
   const instancePartId = new Map<string, string>();
   for (const inst of doc.instances ?? []) {
     const safeId = inst.id.replace(/[^A-Za-z0-9_-]/g, '_');
     const added = addInstanceToAssembly(asm, inst, mappings, '', canonicalByShape);
-    if (added > 0) instancePartId.set(inst.id, safeId);
+    if (added > 0) {
+      instancePartId.set(inst.id, safeId);
+      if ((doc.mates?.length ?? 0) > 0) {
+        const instTable = safeFaceTableOf(inst.doc);
+        if (instTable) faceTables.set(safeId, instTable);
+      }
+    }
     totalAdded += added;
   }
 
@@ -201,7 +221,7 @@ export function buildAndSolveStudioSdkAssembly(
   // Translate Studio document mates into `@barocss/cad/assembly` mates so the SDK solver
   // computes accurate reduced degrees of freedom (e.g. coincident 6 → 3 DOF, rigid → 0 DOF, #579).
   const resolveMatePartId = (partRef: string): string | null => {
-    if (!partRef || partRef === 'root') {
+    if (!partRef || partRef === 'root' || partRef === BASE) {
       return rootBreps.length > 0 ? 'body_1' : null;
     }
     return instancePartId.get(partRef) ?? null;
@@ -221,52 +241,164 @@ export function buildAndSolveStudioSdkAssembly(
         };
       }
     }
+    const face = ref.face ? faceTables.get(partId)?.[ref.face] : undefined;
+    if (face) {
+      const asVec3 = (v: unknown): readonly [number, number, number] | undefined => (
+        Array.isArray(v) && v.length >= 3
+        && typeof v[0] === 'number' && typeof v[1] === 'number' && typeof v[2] === 'number'
+          ? [v[0], v[1], v[2]]
+          : undefined
+      );
+      const raw = face as unknown as Record<string, unknown>;
+      const point = asVec3(raw.centre) ?? asVec3(raw.center) ?? asVec3(raw.point);
+      const dir = asVec3(raw.normal) ?? asVec3(raw.axis) ?? asVec3(raw.dir);
+      if (point && dir) {
+        const len = Math.hypot(dir[0], dir[1], dir[2]);
+        if (len > 1e-6) {
+          return {
+            part: partId,
+            origin: [point[0], point[1], point[2]],
+            axis: [dir[0] / len, dir[1] / len, dir[2] / len],
+          };
+        }
+      }
+      if (point) {
+        return { part: partId, origin: [point[0], point[1], point[2]], axis: [0, 0, 1] };
+      }
+    }
     if (ref.face) {
       return { part: partId, face: ref.face };
     }
     return { part: partId, origin: [0, 0, 0], axis: [0, 0, 1] };
   };
 
+  type GeomTarget = {
+    readonly part: string;
+    readonly origin: [number, number, number];
+    readonly axis: [number, number, number];
+  };
+  const isGeomTarget = (target: AssemblyMateTarget): target is GeomTarget =>
+    'origin' in target && 'axis' in target && Boolean(target.origin) && Boolean(target.axis);
+
+  type ResolvedMate = {
+    readonly index: number;
+    readonly mate: NonNullable<StudioDoc['mates']>[number];
+    readonly partA: string;
+    readonly partB: string;
+    readonly targetA: AssemblyMateTarget;
+    readonly targetB: AssemblyMateTarget;
+  };
+  const resolvedMates: ResolvedMate[] = [];
   for (let i = 0; i < (doc.mates?.length ?? 0); i++) {
     const mate = doc.mates![i];
     const partA = resolveMatePartId(mate.a.part);
     const partB = resolveMatePartId(mate.b.part);
     if (!partA || !partB || partA === partB) continue;
-    const targetA = buildMateTarget(partA, mate.a);
-    const targetB = buildMateTarget(partB, mate.b);
-    const orientation = mate.flip ? 'aligned' : 'opposed';
+    resolvedMates.push({
+      index: i,
+      mate,
+      partA,
+      partB,
+      targetA: buildMateTarget(partA, mate.a),
+      targetB: buildMateTarget(partB, mate.b),
+    });
+  }
+
+  const projectOntoAxis = (
+    cyl: GeomTarget,
+    plane: GeomTarget,
+  ): [number, number, number] => {
+    const dx = plane.origin[0] - cyl.origin[0];
+    const dy = plane.origin[1] - cyl.origin[1];
+    const dz = plane.origin[2] - cyl.origin[2];
+    const t = dx * cyl.axis[0] + dy * cyl.axis[1] + dz * cyl.axis[2];
+    return [
+      cyl.origin[0] + t * cyl.axis[0],
+      cyl.origin[1] + t * cyl.axis[1],
+      cyl.origin[2] + t * cyl.axis[2],
+    ];
+  };
+
+  const consumed = new Set<number>();
+  for (let idx = 0; idx < resolvedMates.length; idx++) {
+    if (consumed.has(idx)) continue;
+    const item = resolvedMates[idx];
+    const { mate, partA, partB, targetA, targetB } = item;
+
+    // Pair coaxial concentric + coincident mates between the same part pair into a single revolute
+    // joint so the SDK solver does not flag redundant tilt equations as over-constrained.
+    if (mate.kind === 'concentric' || mate.kind === 'cylindrical') {
+      const pairIdx = resolvedMates.findIndex((other, j) =>
+        j > idx
+        && !consumed.has(j)
+        && other.mate.kind === 'coincident'
+        && (other.mate.distance === undefined || other.mate.distance === 0)
+        && ((other.partA === partA && other.partB === partB) || (other.partA === partB && other.partB === partA)),
+      );
+      if (pairIdx >= 0) {
+        const coin = resolvedMates[pairIdx];
+        const planeA = coin.partA === partA ? coin.targetA : coin.targetB;
+        const planeB = coin.partA === partA ? coin.targetB : coin.targetA;
+        if (isGeomTarget(targetA) && isGeomTarget(targetB) && isGeomTarget(planeA) && isGeomTarget(planeB)) {
+          const dotA = targetA.axis[0] * planeA.axis[0] + targetA.axis[1] * planeA.axis[1] + targetA.axis[2] * planeA.axis[2];
+          const dotB = targetB.axis[0] * planeB.axis[0] + targetB.axis[1] * planeB.axis[1] + targetB.axis[2] * planeB.axis[2];
+          if (Math.abs(dotA) > 0.999 && Math.abs(dotB) > 0.999) {
+            const originA = projectOntoAxis(targetA, planeA);
+            const originB = projectOntoAxis(targetB, planeB);
+            const wantAligned = coin.mate.flip ? (dotA * dotB > 0) : (dotA * dotB < 0);
+            try {
+              asm.addMate({
+                id: `${mate.id || `mate_${item.index + 1}`}+${coin.mate.id || `mate_${coin.index + 1}`}`,
+                kind: 'revolute',
+                targetA: { part: partA, origin: originA, axis: targetA.axis },
+                targetB: { part: partB, origin: originB, axis: targetB.axis },
+                orientation: wantAligned ? 'aligned' : 'opposed',
+              });
+              consumed.add(idx);
+              consumed.add(pairIdx);
+              continue;
+            } catch {
+              // Fall through to individual mate translation if revolute fails.
+            }
+          }
+        }
+      }
+    }
+
+    const planarOrientation = mate.flip ? 'aligned' : 'opposed';
+    const axialOrientation = mate.flip ? 'opposed' : 'aligned';
     try {
       if (mate.kind === 'lock' || mate.kind === 'fastened') {
-        asm.addMate({ id: mate.id || `mate_${i + 1}`, kind: 'rigid', targetA, targetB, orientation });
+        asm.addMate({ id: mate.id || `mate_${item.index + 1}`, kind: 'rigid', targetA, targetB, orientation: planarOrientation });
       } else if (mate.kind === 'coincident' || mate.kind === 'tangent') {
         asm.addMate({
-          id: mate.id || `mate_${i + 1}`,
+          id: mate.id || `mate_${item.index + 1}`,
           kind: 'coincident',
           targetA,
           targetB,
-          orientation,
+          orientation: planarOrientation,
           ...(typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? { offsetMm: mate.distance } : {}),
         });
       } else if (mate.kind === 'concentric' || mate.kind === 'cylindrical') {
         asm.addMate({
-          id: mate.id || `mate_${i + 1}`,
+          id: mate.id || `mate_${item.index + 1}`,
           kind: 'concentric',
           targetA,
           targetB,
-          orientation,
+          orientation: axialOrientation,
         });
       } else if (mate.kind === 'distance') {
         asm.addMate({
-          id: mate.id || `mate_${i + 1}`,
+          id: mate.id || `mate_${item.index + 1}`,
           kind: 'distance',
           targetA,
           targetB,
           distanceMm: typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? mate.distance : 0,
-          orientation,
+          orientation: planarOrientation,
         });
       } else if (mate.kind === 'ball' || mate.kind === 'universal') {
         asm.addMate({
-          id: mate.id || `mate_${i + 1}`,
+          id: mate.id || `mate_${item.index + 1}`,
           kind: 'revolute',
           targetA,
           targetB,

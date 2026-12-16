@@ -1250,10 +1250,32 @@ function StudioShell() {
   const prevPreviewMode = useRef(previewMode);
   useEffect(() => {
     if (prevPreviewMode.current === 'none' && previewMode !== 'none' && showCompactPreview) {
-      setDockTab('display');
+      if (workspace === 'Assemble' && previewMode === 'clearance') {
+        setDockTab('inspect');
+      } else {
+        setDockTab('display');
+      }
     }
     prevPreviewMode.current = previewMode;
-  }, [previewMode, showCompactPreview]);
+  }, [previewMode, showCompactPreview, workspace]);
+
+  const dismissExclusiveInspectors = useCallback((opts?: { keepSelection?: boolean }) => {
+    c.interference.close();
+    setLibraryOpen(false);
+    setBomOpen(false);
+    setRebuildOpen(false);
+    setVariantsOpen(false);
+    c.setMeasure(null);
+    c.setCutDraft(null);
+    if (c.assembly.draft) c.assembly.cancel();
+    if (c.stepsShown) c.stepsPanel.onClose();
+    if (previewMode === 'clearance') choosePreview('none');
+    if (!opts?.keepSelection && instanceSel.length > 0) c.setInstanceSel([]);
+    setToast(null);
+    setDockTab('inspect');
+    layout.setDockCollapsed(false);
+    if (!dockDocked) layout.setDockSheet(true);
+  }, [c, choosePreview, dockDocked, instanceSel.length, layout, previewMode, setBomOpen, setLibraryOpen, setRebuildOpen, setToast, setVariantsOpen]);
 
   useDesktopNativeIntegration({
     openFile: async file => { await open(file); },
@@ -1376,6 +1398,8 @@ function StudioShell() {
     libraryOpen ||
     c.stepsShown ||
     !!c.cutDraft ||
+    !!c.assembly.draft ||
+    (workspace === 'Assemble' && previewMode === 'clearance') ||
     !!c.nestedPartPanel ||
     !!c.insetReview ||
     !!c.midpointReview ||
@@ -1384,6 +1408,13 @@ function StudioShell() {
     !!c.directFill.shown ||
     (c.directSel.length > 0 && !!doc.direct) ||
     !!(c.interference.result && fresh);
+  const prevDedicatedSurfaceRef = useRef(hasDedicatedInspectorSurface);
+  useEffect(() => {
+    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display') {
+      setDockTab('inspect');
+    }
+    prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
+  }, [dockTab, hasDedicatedInspectorSurface]);
   const showDockTabs = showCompactPreview && !hasDedicatedInspectorSurface;
   const activeDockTab = !showDockTabs
     ? 'inspect'
@@ -1494,7 +1525,17 @@ function StudioShell() {
                   },
                 }
               : undefined,
-            library: { open: libraryOpen, toggle: () => setLibraryOpen(v => !v) },
+            library: {
+              open: libraryOpen,
+              toggle: () => {
+                if (libraryOpen) {
+                  setLibraryOpen(false);
+                } else {
+                  dismissExclusiveInspectors({ keepSelection: true });
+                  setLibraryOpen(true);
+                }
+              },
+            },
             plugins: { open: pluginsOpen, toggle: () => setPluginsOpen(v => !v) },
             parameters: { open: browserOpen && leftPanelTab === 'specs', toggle: () => openLeftTab('specs') },
             versions: { open: browserOpen && leftPanelTab === 'versions', toggle: () => openLeftTab('versions') },
@@ -1566,11 +1607,7 @@ function StudioShell() {
                 setBomOpen: next => {
                   const willOpen = typeof next === 'function' ? next(bomOpen) : next;
                   if (willOpen) {
-                    c.interference.close();
-                    setLibraryOpen(false);
-                    setRebuildOpen(false);
-                    setVariantsOpen(false);
-                    if (c.stepsShown) c.stepsPanel.onClose();
+                    dismissExclusiveInspectors({ keepSelection: true });
                   }
                   setBomOpen(next);
                 },
@@ -1584,18 +1621,13 @@ function StudioShell() {
                 toggle: id => {
                   if (id === 'robotics') {
                     const occluded = libraryOpen || bomOpen || rebuildOpen || variantsOpen
-                      || c.stepsShown || previewMode === 'clearance' || instanceSel.length > 0
+                      || c.stepsShown || !!c.cutDraft || !!c.assembly.draft
+                      || c.measurementReadouts.hasActiveMeasurement
+                      || previewMode === 'clearance' || instanceSel.length > 0
                       || Boolean(c.interference.result && fresh);
                     const willShow = !activeDomainPacks.has('robotics') || occluded;
                     if (willShow) {
-                      c.interference.close();
-                      setLibraryOpen(false);
-                      setBomOpen(false);
-                      setRebuildOpen(false);
-                      setVariantsOpen(false);
-                      if (c.stepsShown) c.stepsPanel.onClose();
-                      if (previewMode === 'clearance') choosePreview('none');
-                      if (instanceSel.length > 0) c.setInstanceSel([]);
+                      dismissExclusiveInspectors();
                       if (activeDomainPacks.has('robotics')) return;
                     }
                   }
@@ -1623,27 +1655,49 @@ function StudioShell() {
                 onOpen: handleOpenCarveSolid,
               }}
               assembleActions={{
+                insertPartActive: libraryOpen,
+                openInsertPart: () => {
+                  if (libraryOpen) {
+                    setLibraryOpen(false);
+                  } else {
+                    dismissExclusiveInspectors({ keepSelection: true });
+                    setLibraryOpen(true);
+                  }
+                },
+                mateActive: !!c.assembly.draft,
+                openMate: () => {
+                  if (c.assembly.draft) {
+                    c.assembly.cancel();
+                    return;
+                  }
+                  if ((doc.instances?.length ?? 0) === 0) {
+                    dismissExclusiveInspectors({ keepSelection: true });
+                    setLibraryOpen(true);
+                    setToast({
+                      title: t('assemble.toolbar.mateEmptyTitle'),
+                      hint: t('assemble.toolbar.mateEmptyHint'),
+                      detail: '',
+                    });
+                    return;
+                  }
+                  dismissExclusiveInspectors({ keepSelection: true });
+                  c.assembly.start();
+                },
                 stepsActive: c.stepsShown,
                 openSteps: () => {
-                  c.interference.close();
-                  setBomOpen(false);
-                  setRebuildOpen(false);
-                  setVariantsOpen(false);
-                  c.setLibraryOpen(false);
-                  if (instanceSel.length > 0) c.setInstanceSel([]);
+                  if (c.stepsShown) {
+                    c.stepsPanel.onClose();
+                    setDockTab('inspect');
+                    return;
+                  }
+                  dismissExclusiveInspectors();
                   openSteps();
                 },
                 clearanceActive: previewMode === 'clearance',
                 toggleClearance: () => {
                   const nextClearance = previewMode !== 'clearance';
                   if (nextClearance) {
-                    c.interference.close();
-                    setLibraryOpen(false);
-                    setBomOpen(false);
-                    setRebuildOpen(false);
-                    setVariantsOpen(false);
-                    if (c.stepsShown) c.stepsPanel.onClose();
-                    if (instanceSel.length > 0) c.setInstanceSel([]);
+                    dismissExclusiveInspectors();
                   }
                   choosePreview(nextClearance ? 'clearance' : 'none');
                 },
