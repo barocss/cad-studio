@@ -34,7 +34,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
     current.current = key;
     return () => { current.current = null; };
   }, [key]);
-  const callbacks = useRef({ evaluate, onError }); callbacks.current = { evaluate, onError };
+  const callbacks = useRef({ evaluate, onError, t }); callbacks.current = { evaluate, onError, t };
   const [result, setResult] = useState<{ key: object; data: BomPanelData | null; error: string | null } | null>(null);
   const [withMade, setWithMade] = useState(false);
   // Only show and act on a result produced for the current document and name.
@@ -48,7 +48,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
       if (!live || current.current !== key) return;
       const message = error instanceof Error ? error.message : String(error);
       setResult({ key, data: null, error: message });
-      callbacks.current.onError('Could not work out the BOM', message);
+      callbacks.current.onError(callbacks.current.t('bom.errTitle'), message);
     });
     return () => { live = false; };
   }, [doc, name, key]);
@@ -61,7 +61,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const copies = (n: number) => n > 1 ? ` — applies to all ${n} copies` : '';
   const toggle = (parts: readonly string[], current: Choice, label: string) => (
     <NativeSelect aria-label={`Bought or made: ${label}`} value={current} title={`Bought or made${copies(parts.length)}; Default: by its kind`} onChange={e => choose(parts, e.currentTarget.value as Choice)}>
-      <option value="bought">bought</option><option value="made">made</option><option value="default">default</option></NativeSelect>);
+      <option value="bought">{t('bom.choice.bought')}</option><option value="made">{t('bom.choice.made')}</option><option value="default">{t('bom.choice.default')}</option></NativeSelect>);
   const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
   return <aside className="card props bom-panel" aria-label="BOM panel">
     <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
@@ -71,7 +71,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
     {data && <>
       <Table className="bom-table" aria-label="BOM lines">
         <colgroup><col className="w-6" /><col /><col className="w-10" /><col className="w-[11%]" /><col className="w-[22%]" /><col className="w-[5.25rem]" /></colgroup>
-        <TableHeader><TableRow><TableHead>#</TableHead><TableHead>Item</TableHead><TableHead>Qty</TableHead><TableHead>Row</TableHead><TableHead>Source</TableHead><TableHead /></TableRow></TableHeader>
+        <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{t('bom.col.item')}</TableHead><TableHead>{t('bom.col.qty')}</TableHead><TableHead>{t('bom.col.row')}</TableHead><TableHead>{t('bom.col.source')}</TableHead><TableHead /></TableRow></TableHeader>
         <TableBody>{data.bom.lines.map((l, k) => {
           // (A plate — a gusset, an end cap — may be set bought too: a laser-cut plate ordered in, FRk1.)
           // (F9: a placed fastener is bought as a part of its own — no element to mark made; its estimate's reason from its part.)
@@ -81,16 +81,16 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
           const displayItem = formatBomItemName(l.item);
           return <TableRow key={k} aria-label={`BOM line ${k + 1}`}>
             <TableCell className="mono">{k + 1}</TableCell>
-            <TableCell title={[l.parent ? `${parentName(l.parent)} ›` : '', displayItem, l.size].filter(Boolean).join(' ')} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · assembly</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {l.lumps} lumps</span> : null}</TableCell>
+            <TableCell title={[l.parent ? `${parentName(l.parent)} ›` : '', displayItem, l.size].filter(Boolean).join(' ')} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · {t('bom.assembly')}</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {t('bom.lumps', { count: l.lumps })}</span> : null}</TableCell>
             <TableCell className="mono">{l.qty}</TableCell>
             <TableCell title={row}>{row}</TableCell>
-            <TableCell title={[l.source, w].filter(Boolean).join(' — ')}>{l.source}{l.source && l.estimate ? ' · ' : ''}{l.estimate ? <span className="warn">estimate</span> : (!l.source ? '—' : null)}</TableCell>
-            <TableCell>{element ? toggle(l.parts, l.override ? 'bought' : 'default', l.item) : <span className="muted small">{fastener ? 'bought part' : l.source ? 'catalogue part' : 'made'}</span>}</TableCell>
+            <TableCell title={[l.source, w].filter(Boolean).join(' — ')}>{l.source}{l.source && l.estimate ? ' · ' : ''}{l.estimate ? <span className="warn">{t('bom.estimate')}</span> : (!l.source ? '—' : null)}</TableCell>
+            <TableCell>{element ? toggle(l.parts, l.override ? 'bought' : 'default', l.item) : <span className="muted small">{fastener ? t('bom.boughtPart') : l.source ? t('bom.cataloguePart') : t('bom.made')}</span>}</TableCell>
           </TableRow>;
         })}</TableBody>
       </Table>
       {!!data.made.length && <>
-        <div className="card-title" style={{ marginTop: 8 }}>MADE ELEMENTS</div>
+        <div className="card-title" style={{ marginTop: 8 }}>{t('bom.madeElements')}</div>
         <Table className="bom-table" aria-label="Made elements">
           <colgroup><col /><col className="w-10" /><col className="w-[18%]" /><col className="w-[5.25rem]" /></colgroup>
           <TableBody>{data.made.map((m, k) => <TableRow key={k} aria-label={`Made element ${m.item}`}>
@@ -99,10 +99,10 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
         </Table>
       </>}
       <BomBriefNotes doc={doc} data={data} name={name} isCurrent={() => current.current === key} onError={onError} />
-      <div className="muted small" aria-label="BOM totals">{data.bom.totalQty} part{data.bom.totalQty === 1 ? '' : 's'} · {data.bom.elementQty ?? 0} bought element{data.bom.elementQty === 1 ? '' : 's'} · {fmt(data.bom.totalMass)} g (the parts')</div>
+      <div className="muted small" aria-label="BOM totals">{t('bom.totals', { parts: data.bom.totalQty, elements: data.bom.elementQty ?? 0, mass: fmt(data.bom.totalMass) })}</div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
-        <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="size-3.5 accent-[var(--accent)]" aria-label="Purchase list with made parts" checked={withMade} onChange={e => setWithMade(e.currentTarget.checked)} /><span>With made parts</span></label>
-        <Button variant="ghost" aria-label="Export purchase list" onClick={csv}>Export purchase list</Button>
+        <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="size-3.5 accent-[var(--accent)]" aria-label="Purchase list with made parts" checked={withMade} onChange={e => setWithMade(e.currentTarget.checked)} /><span>{t('bom.withMadeParts')}</span></label>
+        <Button variant="ghost" aria-label={t('bom.exportPurchaseList')} onClick={csv}>{t('bom.exportPurchaseList')}</Button>
       </div>
     </>}
   </aside>;

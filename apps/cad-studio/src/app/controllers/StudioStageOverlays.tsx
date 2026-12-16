@@ -514,6 +514,7 @@ export function StudioStageOverlays({
   useEffect(() => {
     setDocumentTabs((prev) => {
       const current = prev.tabs.find((tab) => tab.id === prev.activeTabId);
+      if (current?.kind === 'bom' && (workspace === 'Assemble' || workspace === 'Design')) return prev;
       if (current?.workspaceTarget === workspace) return prev;
       const targetKind: DocumentTabKind | null =
         workspace === 'Draw'
@@ -555,18 +556,38 @@ export function StudioStageOverlays({
     viewport.current?.fit();
   }, [c, viewport]);
 
+  const openBomTabSurface = useCallback(() => {
+    c.showLeftTab('specs');
+    c.interference.close();
+    c.setLibraryOpen(false);
+    c.setRebuildOpen(false);
+    c.setVariantsOpen(false);
+    c.setMeasure(null);
+    c.setCutDraft(null);
+    if (c.assembly.draft) c.assembly.cancel();
+    if (c.stepsShown) c.stepsPanel.onClose();
+    if (c.previewMode === 'clearance') c.choosePreview('none');
+    if (workspace !== 'Assemble' && workspace !== 'Design') {
+      c.requestWorkspace('Assemble');
+    }
+    c.setBomOpen(true);
+    c.layout.setDockCollapsed(false);
+    if (!c.dockDocked) c.layout.setDockSheet(true);
+  }, [c, workspace]);
+
   const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
     updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
     if (tab.kind === 'part') {
       switchActivePartTabDoc(tab.id);
     }
     if (tab.kind === 'bom') {
-      c.showLeftTab('specs');
+      openBomTabSurface();
+      return;
     }
     if (tab.workspaceTarget !== workspace) {
       c.requestWorkspace(tab.workspaceTarget);
     }
-  }, [c, switchActivePartTabDoc, updateDocumentTabs, workspace]);
+  }, [c, openBomTabSurface, switchActivePartTabDoc, updateDocumentTabs, workspace]);
 
   const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
     const next = addDocumentTab(documentTabs, kind);
@@ -576,13 +597,12 @@ export function StudioStageOverlays({
       switchActivePartTabDoc(next.activeTabId, emptyDoc());
       if (workspace !== 'Design') c.requestWorkspace('Design');
     } else if (kind === 'bom') {
-      c.showLeftTab('specs');
-      if (workspace !== 'Design') c.requestWorkspace('Design');
+      openBomTabSurface();
     } else {
       const added = next.tabs.find((t) => t.id === next.activeTabId);
       if (added && added.workspaceTarget !== workspace) c.requestWorkspace(added.workspaceTarget);
     }
-  }, [c, docTabKey, documentTabs, switchActivePartTabDoc, workspace]);
+  }, [c, docTabKey, documentTabs, openBomTabSurface, switchActivePartTabDoc, workspace]);
 
   const handleRenameDocumentTab = useCallback((tabId: string, nextTitle: string) => {
     updateDocumentTabs((prev) => renameDocumentTab(prev, tabId, nextTitle));

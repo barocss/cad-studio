@@ -1,12 +1,5 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import * as React from 'react';
+import type { ReactNode } from 'react';
 import {
   loadStudioLocale,
   saveStudioLocale,
@@ -35,19 +28,26 @@ const DEFAULT_VALUE: StudioLocaleContextValue = {
   t: (key, vars) => translateStudioKey('en', key, vars),
 };
 
-const StudioLocaleContext = createContext<StudioLocaleContextValue>(DEFAULT_VALUE);
+const StudioLocaleContext = typeof React.createContext === 'function'
+  ? React.createContext<StudioLocaleContextValue>(DEFAULT_VALUE)
+  : null;
+
+function readStudioLocaleContext(): StudioLocaleContextValue {
+  if (!StudioLocaleContext || typeof React.useContext !== 'function') return DEFAULT_VALUE;
+  return React.useContext(StudioLocaleContext);
+}
 
 export function StudioLocaleProvider({ children }: { children: ReactNode }) {
-  const [locale, setLocaleState] = useState<StudioLocale>(() => loadStudioLocale());
+  const [locale, setLocaleState] = React.useState<StudioLocale>(() => loadStudioLocale());
 
-  useEffect(() => subscribeStudioLocale(setLocaleState), []);
+  React.useEffect(() => subscribeStudioLocale(setLocaleState), []);
 
-  const setLocale = useCallback((next: StudioLocale) => {
+  const setLocale = React.useCallback((next: StudioLocale) => {
     saveStudioLocale(next);
     setLocaleState(next);
   }, []);
 
-  const value = useMemo<StudioLocaleContextValue>(
+  const value = React.useMemo<StudioLocaleContextValue>(
     () => ({
       locale,
       setLocale,
@@ -55,6 +55,8 @@ export function StudioLocaleProvider({ children }: { children: ReactNode }) {
     }),
     [locale, setLocale],
   );
+
+  if (!StudioLocaleContext) return <>{children}</>;
 
   return (
     <StudioLocaleContext.Provider value={value}>
@@ -64,13 +66,13 @@ export function StudioLocaleProvider({ children }: { children: ReactNode }) {
 }
 
 export function useStudioLocale(): StudioLocale {
-  return useContext(StudioLocaleContext).locale;
+  return readStudioLocaleContext().locale;
 }
 
 export function useSetStudioLocale(): (next: StudioLocale) => void {
-  return useContext(StudioLocaleContext).setLocale;
+  return readStudioLocaleContext().setLocale;
 }
 
 export function useStudioT(): StudioTranslateFn {
-  return useContext(StudioLocaleContext).t;
+  return readStudioLocaleContext().t;
 }

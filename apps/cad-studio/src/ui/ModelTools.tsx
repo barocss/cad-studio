@@ -194,6 +194,10 @@ interface ModelToolsProps {
   };
   openPalette?(): void;
   assembleActions?: {
+    insertPartActive?: boolean;
+    openInsertPart?(): void;
+    mateActive?: boolean;
+    openMate?(): void;
     stepsActive?: boolean;
     openSteps(): void;
     toggleClearance(): void;
@@ -585,6 +589,32 @@ function AssembleCommandRail({ command, panels, assembleActions, domainPacks, op
   return (
     <div className="model-command-rail" data-rail-workspace="Assemble">
       <WorkspaceCommandScrollStrip label="Assemble commands">
+        {assembleActions?.openInsertPart && (
+          <ToolIconButton
+            state={assembleActions.insertPartActive ? 'on' : 'idle'}
+            className="model-command justify-start"
+            data-assemble-cta="insert-part"
+            aria-label={t('assemble.toolbar.insertPart')}
+            data-tip={t('assemble.toolbar.insertPartTip')}
+            data-tip-desc={t('assemble.toolbar.insertPartDesc')}
+            onClick={assembleActions.openInsertPart}
+          >
+            <Icon name="add_box" small /><span>{t('assemble.toolbar.insertPart')}</span>
+          </ToolIconButton>
+        )}
+        {assembleActions?.openMate && (
+          <ToolIconButton
+            state={assembleActions.mateActive ? 'on' : 'idle'}
+            className="model-command justify-start"
+            data-assemble-cta="mate"
+            aria-label={t('assemble.toolbar.mate')}
+            data-tip={t('assemble.toolbar.mateTip')}
+            data-tip-desc={t('assemble.toolbar.mateDesc')}
+            onClick={assembleActions.openMate}
+          >
+            <Icon name="link" small /><span>{t('assemble.toolbar.mate')}</span>
+          </ToolIconButton>
+        )}
         {railCommands.map(c => {
           const available = c.available(ctx);
           return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}

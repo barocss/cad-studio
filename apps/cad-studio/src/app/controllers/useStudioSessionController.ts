@@ -1457,27 +1457,62 @@ export function useStudioSessionController() {
           }
           if (nodeIdx >= 0) void editRepair(nodeIdx);
         },
-        cut: () => { cancel(); openCut(null); },
+        cut: () => {
+          cancel();
+          interference.close();
+          setBomOpen(false);
+          setRebuildOpen(false);
+          setVariantsOpen(false);
+          setLibraryOpen(false);
+          setMeasure(null);
+          if (assembly.draft) assembly.cancel();
+          if (stepsShown) stepsPanel.onClose();
+          if (previewMode === 'clearance') choosePreview('none');
+          setToast(null);
+          openCut(null);
+        },
         interference: () => {
           const pickedBaseBodies = selectedBodies(selection);
           const hasPlacedInstances = (doc.instances?.length ?? 0) > 0;
+          setBomOpen(false);
+          setRebuildOpen(false);
+          setVariantsOpen(false);
+          setLibraryOpen(false);
+          setMeasure(null);
+          setCutDraft(null);
+          if (assembly.draft) assembly.cancel();
+          if (stepsShown) stepsPanel.onClose();
+          if (previewMode === 'clearance') choosePreview('none');
+          setToast(null);
           if (hasPlacedInstances && pickedBaseBodies.length < 2 && (bodies.length < 2 || workspace === 'Assemble')) {
             interference.close();
-            setBomOpen(false);
-            setRebuildOpen(false);
-            setVariantsOpen(false);
-            setLibraryOpen(false);
-            if (stepsShown) stepsPanel.onClose();
             if (instanceSel.length > 0) setInstanceSel([]);
             setEditNode(null);
-            choosePreview('clearance');
+            setDomainPackOverrides(prev => (prev.robotics === false ? prev : { ...prev, robotics: false }));
+            if (workspace !== 'Assemble') setWorkspace('Assemble');
+            layout.setDockCollapsed(false);
+            if (!dockDocked) layout.setDockSheet(true);
             return;
           }
           checkInterference();
         },
         cage: n => { if (cageEdRef.current.begin(n)) { setSelection(emptySel); setEditNode(null); } },
         measureReady: () => measureNativeReady.current,
-        measure: targets => { setMeasure(targets); setSelection(emptySel); setEditNode(null); },
+        measure: targets => {
+          interference.close();
+          setBomOpen(false);
+          setRebuildOpen(false);
+          setVariantsOpen(false);
+          setLibraryOpen(false);
+          setCutDraft(null);
+          if (assembly.draft) assembly.cancel();
+          if (stepsShown) stepsPanel.onClose();
+          if (previewMode === 'clearance') choosePreview('none');
+          setToast(null);
+          setMeasure(targets);
+          setSelection(emptySel);
+          setEditNode(null);
+        },
         immediate: candidate => {
           const open = openIntent.current, ownerDoc = docNow.current;
           const prevNodes = new Set(ownerDoc.nodes);
@@ -2212,6 +2247,7 @@ export function useStudioSessionController() {
     },
     onNotice: setToast,
   });
+  const inPlacePrevWorkspaceRef = useRef<typeof workspace | null>(null);
   const { sessionBlocked, startInPlace: startInPlaceNow, finishInPlaceSession, cancelInPlaceSession } = editInPlaceActions({
     model: { doc, bodies, instanceBodies, instanceSources: shownDoc === doc ? instanceSources : undefined, fresh },
     document: { read: () => docNow.current, beginOpen: beginOpenIntent, replace: next => replaceDoc(next, 'in-place') },
@@ -2223,8 +2259,24 @@ export function useStudioSessionController() {
       elsewhere: () => ({ chat: chatRunning, importing: stage !== null || !!meshAsk || !!repairAsk, projectOpening: project.opening() }),
     },
     ui: {
-      notice: setToast, entered: () => { setCompareBase(null); setVersionsOpen(false); setTimeout(() => viewport.current?.fit(), 300); },
-      returned: owner => setInstanceSel([owner]), workspaceExit: workspaceModeExit,
+      notice: setToast,
+      entered: () => {
+        inPlacePrevWorkspaceRef.current = workspace;
+        setCompareBase(null);
+        setVersionsOpen(false);
+        setBomOpen(false);
+        setLibraryOpen(false);
+        if (stepsShown) stepsPanel.onClose();
+        if (workspace !== 'Design') setWorkspace('Design');
+        setTimeout(() => viewport.current?.fit(), 300);
+      },
+      returned: owner => {
+        const prevWs = inPlacePrevWorkspaceRef.current;
+        inPlacePrevWorkspaceRef.current = null;
+        if (prevWs && prevWs !== 'Design') setWorkspace(prevWs);
+        setInstanceSel([owner]);
+      },
+      workspaceExit: workspaceModeExit,
     },
   });
   startInPlaceRef.current = startInPlaceNow;
@@ -2857,7 +2909,23 @@ export function useStudioSessionController() {
       discardDirectCandidate: () => discardDirectCandidateRef.current(),
       discardRoute: routePanelOpen && !active && !sketch && !assembly.draft && !measure && !cageEd.session && !skel.session ? () => discardRouteRef.current() : undefined,
       invalidateProjection: () => { projectionRequest.current++; },
-      cancelAssembly: assembly.draft ? assembly.cancel : undefined,
+      cancelAssembly: (
+        assembly.draft
+          ? assembly.cancel
+          : cutDraft
+            ? () => setCutDraft(null)
+            : libraryOpen
+              ? () => setLibraryOpen(false)
+              : bomOpen
+                ? () => setBomOpen(false)
+                : stepsShown
+                  ? () => stepsPanel.onClose()
+                  : interference.result
+                    ? interference.close
+                    : previewMode === 'clearance'
+                      ? () => choosePreview('none')
+                      : undefined
+      ),
       cancelSectionFacePick: repeat => sectionVertexActions.current.escape(repeat) || cancelSectionFacePick(repeat),
       cancelArmedCommand: () => {
         if (!notice?.inputPick) return false;
@@ -5141,7 +5209,7 @@ export function useStudioSessionController() {
     snapStep, cycleSnapStep, contactStop, material, setMaterial,
     // Command, sketch, notices
     active, activeStore, setActive, sketch, setSketch, sketchGeneration, sketchModeButton,
-    previewBodies, setPreviewBodies, clearPreviewBodies, previewTransientDoc, chatPreviewDoc, setChatPreviewDoc, cutDraft, historyMenu, setHistoryMenu,
+    previewBodies, setPreviewBodies, clearPreviewBodies, previewTransientDoc, chatPreviewDoc, setChatPreviewDoc, cutDraft, setCutDraft, historyMenu, setHistoryMenu,
     objectSnapKinds, setObjectSnapKinds, toast, setToast, clearOwnedNotice,
     // Actions & controllers
     canChangeDocument, pushUndo, setDoc, replaceDoc, commit, commitRender, commitPrintPreview, commitPrintDirection,

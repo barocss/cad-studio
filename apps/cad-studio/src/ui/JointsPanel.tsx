@@ -9,8 +9,8 @@ import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
-const TYPE_LABEL: Record<JointType, string> = { fixed: 'Fixed', revolute: 'Revolute', continuous: 'Continuous', prismatic: 'Prismatic' };
 const axisText = (a: readonly number[]) => { const k = a.findIndex(x => Math.abs(Math.abs(x) - 1) < 1e-9); return k >= 0 ? `${a[k] < 0 ? '−' : '+'}${'XYZ'[k]}` : `[${a.map(x => x.toFixed(3)).join(', ')}]`; };
 // (Conventions §2: a turning joint's range in degrees and its velocity in °/s, a slide's in mm and mm/s; each number to 4 significant figures.)
 const sig4 = (v: number) => { const t = Number(v.toPrecision(4)); return Object.is(t, -0) ? 0 : t; };
@@ -72,17 +72,18 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
   /** The motion through the waypoints (RS2), when there is one to play, and its controls. */
   motion?: MotionReadout | null; motionControls?: MotionControls;
 }) {
+  const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
   const [homeReset, setHomeReset] = useState(0);
   const massLinks = links?.filter(l => l.part !== null) ?? [];
-  const name = (link: string) => tree.links.find(l => l.id === link)?.name ?? (link === BASE ? 'Base part' : instances.find(i => i.id === link)?.name ?? link);
+  const name = (link: string) => (link === BASE ? t('jointsPanel.basePart') : tree.links.find(l => l.id === link)?.name ?? instances.find(i => i.id === link)?.name ?? link);
   return (
     <aside className="card props" aria-label="Joints">
-      <div className="card-title">JOINTS <span className="muted">{tree.joints.length || ''}</span></div>
-      <p className="muted py-0.5 text-[11px]">The current pose is a preview. Save does not include it in the design file.</p>
-      <label className={FIELD}><span>Base link</span>
+      <div className="card-title">{t('jointsPanel.title')} <span className="muted">{tree.joints.length || ''}</span></div>
+      <p className="muted py-0.5 text-[11px]">{t('jointsPanel.previewNote')}</p>
+      <label className={FIELD}><span>{t('jointsPanel.baseLink')}</span>
         <NativeSelect className={CONTROL} aria-label="Base link" value={tree.base} onChange={e => onBase(e.target.value)}>
-          <option value={BASE}>Base part</option>
+          <option value={BASE}>{t('jointsPanel.basePart')}</option>
           {instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
         </NativeSelect></label>
       {tree.joints.map(j => {
@@ -91,7 +92,7 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
           <div key={j.key} aria-label={`Joint ${j.key}`} title={`mates ${j.mates.join(', ') || 'none'}`}>
             <div className="kv gap-2">
               <span className="min-w-0 truncate">{name(j.parent)} → {name(j.child)}</span>
-              <b className="shrink-0 whitespace-nowrap">{TYPE_LABEL[j.type]}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}</b>
+              <b className="shrink-0 whitespace-nowrap">{t(`jointsPanel.type.${j.type}` as const)}{j.type !== 'fixed' ? ` ${axisText(j.axis)}` : ''}</b>
             </div>
             {(j.mimic || j.limit) && (
               <div className="muted text-[11px] leading-snug">
@@ -100,7 +101,7 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
                 {j.limit ? limitText(j.limit, j.type) : null}
               </div>
             )}
-            {holding && j.type !== 'fixed' && <div className="kv muted" aria-label={`Joint ${j.key} holding`}>holds {fmtTorque((holding[j.key] ?? 0) * (turn ? 1000 : 1))} {turn ? 'N·mm' : 'N'} against gravity</div>}
+            {holding && j.type !== 'fixed' && <div className="kv muted" aria-label={`Joint ${j.key} holding`}>{t('jointsPanel.holdingGravity', { value: fmtTorque((holding[j.key] ?? 0) * (turn ? 1000 : 1)), unit: turn ? 'N·mm' : 'N' })}</div>}
             {j.type !== 'fixed' && !j.mimic && <div className={FIELD} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <input type="range" aria-label={`Joint ${j.key} value`} min={r.min} max={r.max} step="any" value={v} style={{ flex: 1 }}
                 onChange={e => onValue(j.key, snapJointSliderValue(Number(e.target.value), turn, r.min, r.max))} />
@@ -120,7 +121,7 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
       {/* (RS2: the motion from home through the waypoints to the pose shown, played over time; a preview, nothing saved.) */}
       {motion && motionControls && <div className="flex flex-wrap items-center gap-x-2 gap-y-1 py-0.5 text-[11px]" aria-label="Motion">
         <NativeSelect className="w-full max-w-full truncate" aria-label="Motion choice" value={motionControls.choice ?? ''} onChange={e => motionControls.onChoose(e.target.value || null)} style={{ flexBasis: '100%' }}>
-          <option value="">Draft: home → waypoints → this pose</option>
+          <option value="">{t('jointsPanel.draftMotion')}</option>
           {motionControls.saved.map(n => <option key={n} value={n}>{n}</option>)}
         </NativeSelect>
         <Button variant="ghost" aria-label={motion.playing ? 'Pause motion' : 'Play motion'} disabled={!ready || !(motion.duration > 0)}
@@ -128,41 +129,41 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
         <input type="range" aria-label="Motion time" min={0} max={motion.duration || 1} step="any" value={Math.min(motion.t, motion.duration)} disabled={!(motion.duration > 0)}
           style={{ flex: 1, minWidth: 80 }} onChange={e => motionControls.onTime(Number(e.target.value))} />
         <span className="muted" aria-label="Motion time readout" style={{ minWidth: 92, textAlign: 'right' }}>t {motion.t.toFixed(2)} / {motion.duration.toFixed(2)} s</span>
-        <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label="Loop motion" checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> loop</label>
+        <label className="inline-flex items-center gap-1"><input type="checkbox" className={TICK} aria-label="Loop motion" checked={motion.loop} onChange={e => motionControls.onLoop(e.target.checked)} /> {t('jointsPanel.loopMotion')}</label>
         <NativeSelect className={CONTROL} aria-label="Motion speed" value={String(motion.speed)} onChange={e => motionControls.onSpeed(Number(e.target.value))} style={{ width: 64 }}>
           {SPEEDS.map(v => <option key={v} value={String(v)}>{v}×</option>)}
         </NativeSelect>
         {motionControls.onExportVideo && <Button variant="secondary" size="sm" aria-label="Export motion video" disabled={!ready || !(motion.duration > 0) || motionControls.exporting}
-          title="A WebM video of the motion from its start to its end, at its own timing (30 frames a second)" onClick={motionControls.onExportVideo}>{motionControls.exporting ? 'Recording…' : 'Video'}</Button>}
+          title="A WebM video of the motion from its start to its end, at its own timing (30 frames a second)" onClick={motionControls.onExportVideo}>{motionControls.exporting ? t('jointsPanel.recording') : t('jointsPanel.video')}</Button>}
         {motion.contact && <div className="hud-error basis-full" role="status" aria-label="Motion contact">{motion.contact}</div>}
         {motionControls.choice === null && <MotionSave saved={motionControls.saved} disabled={!(motion.duration > 0)} onSave={motionControls.onSave} />}
       </div>}
       {path && <div className={path.contact || path.uncertified ? 'hud-error' : 'kv muted'} role="status" aria-label="Path check">{path.text}</div>}
       {workspacePanel}
-      <div className="flex flex-wrap gap-1">{tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Joints home" onClick={() => { setHomeReset(previous => previous + 1); onHome(); }}>Home</Button>}
-        {onAddWaypoint && Object.values(values).some(v => v !== 0) && <Button variant="secondary" size="sm" aria-label="Add waypoint" title="Record this pose as a waypoint: Check path goes through the waypoints in order, then to the pose shown" onClick={onAddWaypoint}>Add waypoint</Button>}
-        {onClearWaypoints && waypoints > 0 && <Button variant="secondary" size="sm" aria-label="Clear waypoints" onClick={onClearWaypoints}>Clear {waypoints} waypoint{waypoints === 1 ? '' : 's'}</Button>}
-        {onCheckPath && (waypoints > 0 || Object.values(values).some(v => v !== 0)) && <Button variant="secondary" size="sm" aria-label="Check path" disabled={!ready} title="Sweep the timed path from the solved pose (through the waypoints) to this one for collisions between links: the time of impact, or the whole path certified" onClick={onCheckPath}>Check path</Button>}
-        {onExportUrdf && <Button variant="secondary" size="sm" aria-label="Export URDF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportUrdf}>Export URDF</Button>}
-        {onExportMjcf && <Button variant="secondary" size="sm" aria-label="Export MJCF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportMjcf}>Export MJCF</Button>}
-        {onExportSdf && <Button variant="secondary" size="sm" aria-label="Export SDF" disabled={!ready} title={ready ? 'SDFormat 1.11 (Gazebo): links, inertia, meshes, joints, a loop as a ball joint' : 'The parts are still being evaluated'} onClick={onExportSdf}>Export SDF</Button>}
-        {onExportUsd && <Button variant="secondary" size="sm" aria-label="Export USD" disabled={!ready} title={ready ? 'A USD stage (.usda) with UsdPhysics rigid bodies and joints' : 'The parts are still being evaluated'} onClick={onExportUsd}>Export USD</Button>}</div>
+      <div className="flex flex-wrap gap-1">{tree.joints.some(j => j.type !== 'fixed') && <Button variant="secondary" size="sm" aria-label="Joints home" onClick={() => { setHomeReset(previous => previous + 1); onHome(); }}>{t('jointsPanel.home')}</Button>}
+        {onAddWaypoint && Object.values(values).some(v => v !== 0) && <Button variant="secondary" size="sm" aria-label="Add waypoint" title="Record this pose as a waypoint: Check path goes through the waypoints in order, then to the pose shown" onClick={onAddWaypoint}>{t('jointsPanel.addWaypoint')}</Button>}
+        {onClearWaypoints && waypoints > 0 && <Button variant="secondary" size="sm" aria-label="Clear waypoints" onClick={onClearWaypoints}>{t('jointsPanel.clearWaypoints', { count: waypoints })}</Button>}
+        {onCheckPath && (waypoints > 0 || Object.values(values).some(v => v !== 0)) && <Button variant="secondary" size="sm" aria-label="Check path" disabled={!ready} title="Sweep the timed path from the solved pose (through the waypoints) to this one for collisions between links: the time of impact, or the whole path certified" onClick={onCheckPath}>{t('jointsPanel.checkPath')}</Button>}
+        {onExportUrdf && <Button variant="secondary" size="sm" aria-label="Export URDF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportUrdf}>{t('jointsPanel.exportUrdf')}</Button>}
+        {onExportMjcf && <Button variant="secondary" size="sm" aria-label="Export MJCF" disabled={!ready} title={ready ? undefined : 'The parts are still being evaluated'} onClick={onExportMjcf}>{t('jointsPanel.exportMjcf')}</Button>}
+        {onExportSdf && <Button variant="secondary" size="sm" aria-label="Export SDF" disabled={!ready} title={ready ? 'SDFormat 1.11 (Gazebo): links, inertia, meshes, joints, a loop as a ball joint' : 'The parts are still being evaluated'} onClick={onExportSdf}>{t('jointsPanel.exportSdf')}</Button>}
+        {onExportUsd && <Button variant="secondary" size="sm" aria-label="Export USD" disabled={!ready} title={ready ? 'A USD stage (.usda) with UsdPhysics rigid bodies and joints' : 'The parts are still being evaluated'} onClick={onExportUsd}>{t('jointsPanel.exportUsd')}</Button>}</div>
       {/* (O75: the links' masses as one line, the list on demand — a 6-link arm's ran past the viewport; a link's problem stays shown.) */}
-      {massLinks.length > 0 && <div className="kv" aria-label="Link masses">Links <b>{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + l.massKg, 0) * 1000)} g</b>
-        {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted"> · material assumed</span>}
-        <Button variant="ghost" aria-label={massesOpen ? 'Hide link masses' : 'Show link masses'} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? 'Hide' : 'Show'}</Button></div>}
+      {massLinks.length > 0 && <div className="kv" aria-label="Link masses">{t('jointsPanel.links')} <b>{massLinks.length} · {mm1(massLinks.reduce((s, l) => s + l.massKg, 0) * 1000)} g</b>
+        {massLinks.some(l => l.issues.some(i => i.code === 'MATERIAL_ASSUMED')) && <span className="muted">{t('jointsPanel.materialAssumed')}</span>}
+        <Button variant="ghost" aria-label={massesOpen ? 'Hide link masses' : 'Show link masses'} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}</Button></div>}
       {massLinks.map(l => {
         const bad = l.issues.filter(i => i.code !== 'MATERIAL_ASSUMED'), assumed = l.issues.some(i => i.code === 'MATERIAL_ASSUMED');
         if (!massesOpen) return bad.map((i, k) => <div key={`${l.link}-${k}`} className="hud-error" role="status">{name(l.link)}: {i.message}</div>);
         return <div key={l.link} aria-label={`Link ${l.link} mass`} title={`inertia about the centre of mass, link frame (g·mm²): ${l.principal.moments.map(m => (m * 1e9).toExponential(3)).join(', ')} principal`}>
           <div className="kv">{name(l.link)} <b>{mm1(l.massKg * 1000)} g</b></div>
-          <div className="kv muted">CoM ({l.comM.map(v => mm1(v * 1000)).join(', ')}) mm{assumed ? ' · material assumed' : ''}</div>
+          <div className="kv muted">CoM ({l.comM.map(v => mm1(v * 1000)).join(', ')}) mm{assumed ? t('jointsPanel.materialAssumed') : ''}</div>
           {bad.map((i, k) => <div key={k} className="hud-error" role="status">{i.message}</div>)}
         </div>;
       })}
-      {tree.loops.map(l => <div key={l.parts.join('~')} className="kv" aria-label="Loop">Loop <b>{name(l.parts[0])} – {name(l.parts[1])}</b> <span className="muted">{l.mates.join(', ')}</span></div>)}
+      {tree.loops.map(l => <div key={l.parts.join('~')} className="kv" aria-label="Loop">{t('jointsPanel.loop')} <b>{name(l.parts[0])} – {name(l.parts[1])}</b> <span className="muted">{l.mates.join(', ')}</span></div>)}
       {tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{p.message}</div>)}
-      {!tree.joints.length && !tree.problems.length && <div className="empty">Mate parts to the base part to make joints.</div>}
+      {!tree.joints.length && !tree.problems.length && <div className="empty">{t('jointsPanel.empty')}</div>}
     </aside>
   );
 }
@@ -188,6 +189,7 @@ export function formatJointPoseDraft(value: number): string {
 
 /** Explicit numeric preview input. Values and bounds arrive in core radians/mm. */
 function JointPoseInput({ joint, value, resetKey, onValue }: { joint: Joint; value: number; resetKey: number; onValue(key: string, value: number): void }) {
+  const t = useStudioT();
   const turn = joint.type !== 'prismatic', shown = turn ? value * DEG : value, unit = turn ? 'degree' : 'mm';
   const shownDraft = formatJointPoseDraft(shown);
   const [draft, setDraft] = useState(shownDraft), [error, setError] = useState<string | null>(null);
@@ -210,7 +212,7 @@ function JointPoseInput({ joint, value, resetKey, onValue }: { joint: Joint; val
   };
   return <div className="min-w-0 py-0.5 text-[11px]" onKeyDown={event => event.stopPropagation()} onKeyUp={event => event.stopPropagation()}>
     <div className="flex flex-wrap items-center gap-1">
-      <label className="flex min-w-0 flex-1 items-center gap-1"><span>Pose ({unit})</span>
+      <label className="flex min-w-0 flex-1 items-center gap-1"><span>{t('jointsPanel.pose', { unit })}</span>
         <Input type="number" step="any" className="min-w-0 w-24" aria-label={`Joint ${joint.key} pose (${unit})`}
           aria-invalid={error !== null} aria-describedby={error ? errorId : undefined} value={draft}
           onChange={event => { setDraft(event.target.value); setError(null); }} onKeyDown={event => {
@@ -219,8 +221,8 @@ function JointPoseInput({ joint, value, resetKey, onValue }: { joint: Joint; val
             else if (event.key === 'Escape') { event.preventDefault(); cancel(); }
           }} />
       </label>
-      <Button type="button" variant="secondary" size="sm" aria-label={`Apply joint ${joint.key} pose`} onClick={apply}>Apply</Button>
-      <Button type="button" variant="ghost" size="sm" aria-label={`Cancel joint ${joint.key} pose edit`} onClick={cancel}>Cancel</Button>
+      <Button type="button" variant="secondary" size="sm" aria-label={`Apply joint ${joint.key} pose`} onClick={apply}>{t('jointsPanel.apply')}</Button>
+      <Button type="button" variant="ghost" size="sm" aria-label={`Cancel joint ${joint.key} pose edit`} onClick={cancel}>{t('jointsPanel.cancel')}</Button>
     </div>
     {error && <div id={errorId} className="hud-error" role="alert">{error}</div>}
   </div>;
@@ -228,10 +230,12 @@ function JointPoseInput({ joint, value, resetKey, onValue }: { joint: Joint; val
 
 /** The draft kept in the document under a name (RS2): a new name, or one saved before, which it replaces. */
 function MotionSave({ saved, disabled, onSave }: { saved: readonly string[]; disabled: boolean; onSave(name: string): void }) {
+  const t = useStudioT();
   const [name, setName] = useState('');
-  const n = name.trim() || `Motion ${saved.length + 1}`;
+  const placeholder = t('jointsPanel.motionPlaceholder', { n: saved.length + 1 });
+  const n = name.trim() || placeholder;
   return <div className="flex basis-full items-center gap-1">
-    <Input className="kv-input" aria-label="Motion name" placeholder={`Motion ${saved.length + 1}`} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.stopPropagation()} style={{ flex: 1 }} />
-    <Button variant="secondary" size="sm" aria-label="Save as motion" disabled={disabled} title={saved.includes(n) ? `Replace the saved motion “${n}”` : 'Keep this motion in the document, to play again'} onClick={() => { onSave(n); setName(''); }}>Save as motion</Button>
+    <Input className="kv-input" aria-label="Motion name" placeholder={placeholder} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => e.stopPropagation()} style={{ flex: 1 }} />
+    <Button variant="secondary" size="sm" aria-label="Save as motion" disabled={disabled} title={saved.includes(n) ? `Replace the saved motion “${n}”` : 'Keep this motion in the document, to play again'} onClick={() => { onSave(n); setName(''); }}>{t('jointsPanel.saveMotion')}</Button>
   </div>;
 }

@@ -81,33 +81,33 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       const result = insertDisplayedLibraryPart(doc, entry, part, selectedVariant, asInstance);
       if (!result.ok) {
         refresh();
-        onError('Could not insert the part', 'This library changed. Select the part again.');
+        onError(t('library.errInsertTitle'), t('library.errInsertStale'));
         return;
       }
       onCommit(result.doc);
-    } catch (cause) { onError('Could not insert the part', cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause)); }
+    } catch (cause) { onError(t('library.errInsertTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause)); }
   };
   const addFile = (file: File) => fileReader.read(file, parsed => {
     registerLibrary(parsed, 'user'); refresh();
   }, cause => {
-    onError('Could not add the library', cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause));
+    onError(t('library.errAddTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause));
   });
   const share = async (id: string) => {
     const why = shareRefusal(id); refresh();
-    if (why) { onError('Not shared', why); return; }
+    if (why) { onError(t('library.errShareTitle'), why); return; }
     const e = libraryEntry(id)!; setBusy(id);
     try {
       const r = await fetch('/api/chat/libraries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ library: e.library.manifest, authoredBy: e.authoredBy, confirmed: e.confirmed }) });
       const j = await r.json() as { error?: string };
-      if (!r.ok) onError('Not shared', j.error ?? `the team folder answered ${r.status}`); else { registerLibrary(e.library.manifest, 'team', { authoredBy: e.authoredBy, confirmed: e.confirmed }); refresh(); }
-    } catch { onError('Not shared', 'The chat server (and its team folder) is not running.'); }
+      if (!r.ok) onError(t('library.errShareTitle'), j.error ?? `the team folder answered ${r.status}`); else { registerLibrary(e.library.manifest, 'team', { authoredBy: e.authoredBy, confirmed: e.confirmed }); refresh(); }
+    } catch { onError(t('library.errShareTitle'), t('library.errShareNoServer')); }
     finally { setBusy(null); }
   };
   const all = libraries();
   const missingStarter = missingStarterCatalogKinds(doc);
   const handleLoadAllStarter = () => {
     const res = loadAllStarterCatalogs(doc);
-    if ('error' in res) onError('Starter catalogs refused', res.error);
+    if ('error' in res) onError(t('library.errStarterTitle'), res.error);
     else if (res.loaded.length) onCommit(res.doc);
   };
   const handleInsertSupplierPart = (payload: MateConnectorInsertPayload) => {
@@ -115,40 +115,40 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       const next = insertSupplierPartIntoDoc(doc, payload);
       onCommit(next);
     } catch (cause) {
-      onError('Could not insert supplier part', cause instanceof Error ? cause.message : String(cause));
+      onError(t('library.errSupplierTitle'), cause instanceof Error ? cause.message : String(cause));
     }
   };
   return <aside className="card props library-panel" aria-label="Library panel">
-    <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label="Close library" onClick={onClose}><Icon name="close" small /></Button></div>
+    <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label={t('library.closeAria')} onClick={onClose}><Icon name="close" small /></Button></div>
     {missingStarter.length > 0 && (
       <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-border/60 bg-muted/30 px-2 py-1.5 mb-1.5">
-        <span className="muted small">{missingStarter.length} starter catalog{missingStarter.length === 1 ? '' : 's'} empty</span>
+        <span className="muted small">{t('library.starterEmpty', { count: missingStarter.length })}</span>
         <Button
           variant="secondary"
           size="xs"
           data-testid="load-all-starter-catalogs"
-          aria-label="Load all starter samples"
-          title="Load starter estimate rows for fasteners, mounts, bearings, O-rings, drives, connectors, and retaining rings"
+          aria-label={t('library.loadAllStarter')}
+          title={t('library.loadAllStarterTip')}
           onClick={handleLoadAllStarter}
         >
-          Load all starter samples
+          {t('library.loadAllStarter')}
         </Button>
       </div>
     )}
     {/* The process the part is made by: its rules' thresholds for the parts' checks (R6b.7). */}
-    <label className={FIELD}><span>Process</span><NativeSelect className={CONTROL} aria-label="Process" value={doc.process ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.process = ev.target.value; else delete next.process; if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer; onCommit(next); }}>
-      <option value="">Not chosen (rules unknown)</option>{MATERIALS_DATA.profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>
+    <label className={FIELD}><span>{t('library.process')}</span><NativeSelect className={CONTROL} aria-label="Process" value={doc.process ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.process = ev.target.value; else delete next.process; if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer; onCommit(next); }}>
+      <option value="">{t('library.processUnset')}</option>{MATERIALS_DATA.profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>
     {/* The printer (AM1): its build volume; choosing one sets its process. */}
-    {processProfile(doc.process)?.additive && <label className={FIELD}><span>Printer</span><NativeSelect className={CONTROL} aria-label="Printer" value={doc.printer ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.printer = ev.target.value; else delete next.printer; onCommit(next); }}>
-      <option value="">Not chosen</option>{allPrinterProfiles(customPrinters, doc.process).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>}
+    {processProfile(doc.process)?.additive && <label className={FIELD}><span>{t('library.printer')}</span><NativeSelect className={CONTROL} aria-label="Printer" value={doc.printer ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.printer = ev.target.value; else delete next.printer; onCommit(next); }}>
+      <option value="">{t('library.printerUnset')}</option>{allPrinterProfiles(customPrinters, doc.process).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>}
     {/* (IM1, O77: moulding — the pull, along which the mould opens, and the finish, which sets the least draft.) */}
     {/* (IM8a, O106: casting's mould opens along a pull too; it has no finishes.) */}
-    {(processProfile(doc.process)?.finishes || CASTING_PROCESSES.includes(doc.process as CastingProcess)) && <label className={FIELD}><span>Pull</span><NativeSelect className={CONTROL} aria-label="Pull direction" value={doc.mould?.pull ? PULLS.find(p => p.v.every((x, k) => x === doc.mould!.pull![k]))?.id ?? '' : ''} onChange={ev => onCommit(withMould(doc, { pull: PULLS.find(p => p.id === ev.target.value)?.v }))}>
-        <option value="">Not set</option>{PULLS.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}</NativeSelect></label>}
+    {(processProfile(doc.process)?.finishes || CASTING_PROCESSES.includes(doc.process as CastingProcess)) && <label className={FIELD}><span>{t('library.pull')}</span><NativeSelect className={CONTROL} aria-label="Pull direction" value={doc.mould?.pull ? PULLS.find(p => p.v.every((x, k) => x === doc.mould!.pull![k]))?.id ?? '' : ''} onChange={ev => onCommit(withMould(doc, { pull: PULLS.find(p => p.id === ev.target.value)?.v }))}>
+        <option value="">{t('library.pullUnset')}</option>{PULLS.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}</NativeSelect></label>}
     {processProfile(doc.process)?.finishes && <>
-      <label className={FIELD}><span>Finish</span><NativeSelect className={CONTROL} aria-label="Mould finish" value={doc.mould?.finish ?? ''} onChange={ev => onCommit(withMould(doc, { finish: ev.target.value || undefined }))}>
-        <option value="">Not set</option>{processProfile(doc.process)!.finishes!.map(f => <option key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</option>)}</NativeSelect></label>
-      {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title="The part as STEP, the manufacturability report and the request (material, finish, pull, quantity) in one zip: no price, what is open said" onClick={onQuote}>Quote package</Button></div>}
+      <label className={FIELD}><span>{t('library.finish')}</span><NativeSelect className={CONTROL} aria-label="Mould finish" value={doc.mould?.finish ?? ''} onChange={ev => onCommit(withMould(doc, { finish: ev.target.value || undefined }))}>
+        <option value="">{t('library.pullUnset')}</option>{processProfile(doc.process)!.finishes!.map(f => <option key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</option>)}</NativeSelect></label>
+      {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title={t('library.quotePackageTip')} onClick={onQuote}>{t('library.quotePackage')}</Button></div>}
     </>}
     {/* (O7e: the person's fastener sizes — their file or the shipped sample; fasteners and tapped holes need them.) */}
     <FastenerSizes doc={doc} onCommit={onCommit} onError={onError} />
@@ -166,16 +166,17 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
     <RingRows doc={doc} onCommit={onCommit} onError={onError} />
     {SOURCES.map(({ source, title }) => {
       const list = all.filter(e => e.source === source);
+      const sourceLabel = t(`library.source.${source}` as const);
       return <section key={source} aria-label={`${title} libraries`}>
-        <div className="card-title" style={{ marginTop: 8 }}>{title}</div>
-        {!list.length && <div className="empty">{source === 'team' ? 'No team libraries (the chat server shares its team folder).' : source === 'user' ? 'Add a library file (JSON) of your own.' : ''}</div>}
+        <div className="card-title" style={{ marginTop: 8 }}>{sourceLabel}</div>
+        {!list.length && <div className="empty">{source === 'team' ? t('library.noTeam') : source === 'user' ? t('library.noUser') : ''}</div>}
         {list.map(e => {
           const m = e.library.manifest, agent = e.authoredBy === 'agent';
           return <div key={m.id} className="library" aria-label={`Library ${m.id}`}>
             <div className={ROW}><b>{m.name}</b><span className="muted small">{m.libraryVersion}</span></div>
-            <div className="muted small" aria-label={`Licence of ${m.id}`}>{e.license ?? UNLICENSED} · {e.estimates} estimate{e.estimates === 1 ? '' : 's'}</div>
-            {agent && <div className={ROW + ' small'}><span className={e.confirmed ? 'muted' : 'warn'}>{e.confirmed ? 'Written by an agent, confirmed' : 'Written by an agent: not confirmed'}</span>
-              {!e.confirmed && <Button variant="ghost" aria-label={`Confirm ${m.id}`} onClick={() => { onCommit(confirmDocLibrary(doc, m.id)); refresh(); }}>Confirm</Button>}</div>}
+            <div className="muted small" aria-label={`Licence of ${m.id}`}>{e.license ?? UNLICENSED} · {t('library.estimates', { count: e.estimates })}</div>
+            {agent && <div className={ROW + ' small'}><span className={e.confirmed ? 'muted' : 'warn'}>{e.confirmed ? t('library.agentConfirmed') : t('library.agentUnconfirmed')}</span>
+              {!e.confirmed && <Button variant="ghost" aria-label={`Confirm ${m.id}`} onClick={() => { onCommit(confirmDocLibrary(doc, m.id)); refresh(); }}>{t('library.confirm')}</Button>}</div>}
             {m.parts.map(p => {
               const variantKey = `${m.id}/${p.id}`;
               const selectedVariant = p.variants?.find(v => v.id === variant[variantKey])?.id ?? p.variants?.[0]?.id;
@@ -183,16 +184,16 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
                 <span title={p.description ?? ''}>{p.name}</span>
                 {!!p.variants?.length && <NativeSelect className={CONTROL} aria-label={`Variant of ${p.id}`} value={selectedVariant} onChange={ev => setVariant(v => ({ ...v, [variantKey]: ev.target.value }))}>
                   {p.variants.map(v => <option key={v.id} value={v.id}>{v.name ?? v.id}</option>)}</NativeSelect>}
-                <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip="Insert" data-tip-desc="Into this part" onClick={() => insert(e, p.id, selectedVariant, false)}>Insert</Button>
-                <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip="Place" data-tip-desc="As a new placed part (snap it by its interfaces)" onClick={() => insert(e, p.id, selectedVariant, true)}>Place</Button>
+                <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
+                <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
               </div>;
             })}
-            {source === 'user' && <Button variant="ghost" aria-label={`Share ${m.id}`} disabled={busy === m.id} onClick={() => void share(m.id)}>Share with the team</Button>}
+            {source === 'user' && <Button variant="ghost" aria-label={`Share ${m.id}`} disabled={busy === m.id} onClick={() => void share(m.id)}>{t('library.shareTeam')}</Button>}
           </div>;
         })}
       </section>;
     })}
     <SupplierCatalogBrowser onInsertAtMateConnector={handleInsertSupplierPart} />
-    <Button variant="ghost" asChild><label className="file-button">Add a library file…<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
+    <Button variant="ghost" asChild><label className="file-button">{t('library.addFile')}<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
   </aside>;
 }
