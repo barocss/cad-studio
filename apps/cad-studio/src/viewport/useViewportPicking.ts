@@ -150,7 +150,7 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
       }
       return;
     }
-    if (hit.instance?.includes('/') && !activeStore.get() && !measure && !sectionRef.current) {
+    if (hit.instance?.includes('/') && !activeStore.get() && !measure && !sectionRef.current && !assembly.draft) {
       const [hostId, leafId] = hit.instance.split('/');
       const host = doc.instances?.find(inst => inst.id === hostId && !inst.hidden && !inst.ghost);
       if (host?.doc.instances?.some(inst => inst.id === leafId && !inst.hidden && !inst.ghost)) {
