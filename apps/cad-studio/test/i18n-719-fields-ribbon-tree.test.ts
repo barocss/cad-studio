@@ -12,7 +12,7 @@ import {
   translateNodeFieldLabel,
   translateOpenSheetBadge,
   translatePrereqBadge,
-} from '../src/i18n/issue719FieldsRibbonI18n';
+} from '../src/i18n/fieldsRibbonI18n';
 
 describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbon badges i18n', () => {
   it('translates Boss/Gear/Trim/Surface field labels and choice options into Korean', () => {
@@ -66,8 +66,8 @@ describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbo
     }
   });
 
-  it('wires issue719FieldsRibbonI18n into BodyBrowserRows and commandPrereq without inline locale checks', () => {
-    const i18nMod = readFileSync(resolve(import.meta.dirname, '../src/i18n/issue719FieldsRibbonI18n.ts'), 'utf8');
+  it('wires fieldsRibbonI18n into BodyBrowserRows and commandPrereq without inline locale checks', () => {
+    const i18nMod = readFileSync(resolve(import.meta.dirname, '../src/i18n/fieldsRibbonI18n.ts'), 'utf8');
     const bodyRows = readFileSync(resolve(import.meta.dirname, '../src/ui/BodyBrowserRows.tsx'), 'utf8');
     const prereq = readFileSync(resolve(import.meta.dirname, '../src/app/commandPrereq.ts'), 'utf8');
     const inlineKoCheck = new RegExp("locale\\s*===\\s*'ko'");

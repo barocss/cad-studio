@@ -1,6 +1,6 @@
 import type { Selection } from '@barocss/cad-model/app';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
-import { translatePrereqBadge } from '../i18n/issue719FieldsRibbonI18n';
+import { translatePrereqBadge } from '../i18n/fieldsRibbonI18n';
 
 export type PrereqKind =
   | 'library'

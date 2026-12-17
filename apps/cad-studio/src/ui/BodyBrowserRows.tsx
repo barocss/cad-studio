@@ -13,7 +13,7 @@ import {
 } from '../app/multiBodyActions';
 import { emptySel } from '../app/studioConstants';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { formatTreeFeatureLabel, translateOpenSheetBadge } from '../i18n/issue719FieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateOpenSheetBadge } from '../i18n/fieldsRibbonI18n';
 import { useOptionalSelectionSelector } from '../state/store';
 import { iconFor } from './featureIcon';
 import { Icon } from './atoms';
