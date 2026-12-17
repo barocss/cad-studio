@@ -10,6 +10,18 @@ import { downloadBytes } from '../ui/files';
 import { TICK } from '../ui/panelStyles';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { t } from '../i18n/studioI18n';
+import {
+  buildServoBracketDraftResult,
+  filterServoCatalog,
+  HOBBY_SERVO_CATALOG,
+  SERVO_BRACKET_CLEARANCE_BOUNDS,
+  SERVO_BRACKET_WALL_BOUNDS,
+  type HobbyServoSpec,
+  type ServoBracketDraft,
+} from '../robotics/servoCatalog';
 
 type ReadBodies = (part: string) => readonly BodyResult[] | undefined;
 /** Existing deepest-link/farthest-hull tool selection; no geometry or admission change. */
@@ -36,10 +48,49 @@ interface Props {
   fileName: string;
   onNotice(notice: FriendlyError): void;
   engine?: EngineClient;
+  onInsertBracketDraft?(draft: ServoBracketDraft): void;
 }
 /** Workspace controls and evidence, composed into the live joints card without subscribing to the pose. */
-export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChange, fileName, onNotice, engine }: Props) {
+export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChange, fileName, onNotice, engine, onInsertBracketDraft }: Props) {
+  const locale = useStudioLocale();
   const [wsN, setWsN] = useState(20000), [wsH, setWsH] = useState(10), [wsFree, setWsFree] = useState(false);
+  const [servoCategory, setServoCategory] = useState<'all' | HobbyServoSpec['category']>('all');
+  const [servoId, setServoId] = useState(HOBBY_SERVO_CATALOG[0]?.id ?? '');
+  const [bracketWall, setBracketWall] = useState(String(SERVO_BRACKET_WALL_BOUNDS.default));
+  const [bracketClearance, setBracketClearance] = useState(String(SERVO_BRACKET_CLEARANCE_BOUNDS.default));
+  const [servoError, setServoError] = useState<string | null>(null);
+  const [servoStatus, setServoStatus] = useState<string | null>(null);
+  const filteredServos = filterServoCatalog(
+    servoCategory === 'all' ? {} : { category: servoCategory },
+    locale,
+  );
+  const handleInsertServoBracket = () => {
+    const result = buildServoBracketDraftResult(
+      servoId,
+      {
+        wallThicknessMm: Number(bracketWall),
+        clearanceMm: Number(bracketClearance),
+      },
+      locale,
+    );
+    if (!result.ok) {
+      setServoError(result.error);
+      setServoStatus(null);
+      onNotice({ title: t(locale, 'servoCatalog.error.bracketFailedTitle'), hint: result.error, detail: '' });
+      return;
+    }
+    setServoError(null);
+    setServoStatus(
+      t(locale, 'servoCatalog.insertedNotice', {
+        partName: result.draft.partName,
+        width: result.draft.widthMm,
+        depth: result.draft.depthMm,
+        height: result.draft.heightMm,
+        mountFace: result.draft.suggestedMountFace,
+      }),
+    );
+    onInsertBracketDraft?.(result.draft);
+  };
   const [busy, setBusy] = useState(false);
   const reqRef = useRef(0);
   const sampleHelp = useId(), sampleProblem = workspaceSampleProblem(wsN);
@@ -75,5 +126,76 @@ export function RobotWorkspacePanel({ tree, readBodies, ready, workspace, onChan
         <Button variant="ghost" aria-label="Map workspace" disabled={!ready || busy || !!sampleProblem || !Number.isFinite(wsH) || wsH <= 0} title="The positions the end link's joint point reaches over the joints' ranges, coloured by manipulability" onClick={() => map()}>{busy ? 'Mapping…' : 'Workspace'}</Button></div>}
       {sampleProblem && <div id={sampleHelp} role="status" className="text-[11px] text-destructive">{sampleProblem}</div>}
       {workspace && <div className="kv muted" role="status" aria-label="Workspace summary">{summary} <Button variant="ghost" aria-label="Download workspace" onClick={download}>JSON</Button><Button variant="ghost" aria-label="Hide workspace" onClick={() => onChange(null)}>Hide</Button></div>}
+      <div className="mt-1 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-1.5 text-[11px]" role="group" aria-label={t(locale, 'servoCatalog.heading')}>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          <span className="font-medium text-[var(--fg)]">{t(locale, 'servoCatalog.heading')}</span>
+          <NativeSelect
+            className="h-6 w-28 text-[11px]"
+            aria-label={t(locale, 'servoCatalog.heading')}
+            value={servoCategory}
+            onChange={e => {
+              const nextCategory = e.target.value as 'all' | HobbyServoSpec['category'];
+              setServoCategory(nextCategory);
+              const nextList = filterServoCatalog(nextCategory === 'all' ? {} : { category: nextCategory }, locale);
+              if (nextList.length > 0 && !nextList.some(s => s.id === servoId)) setServoId(nextList[0].id);
+            }}
+          >
+            <option value="all">{t(locale, 'servoCatalog.filterAll')}</option>
+            <option value="micro">{t(locale, 'servoCatalog.filterMicro')}</option>
+            <option value="standard">{t(locale, 'servoCatalog.filterStandard')}</option>
+            <option value="high-torque">{t(locale, 'servoCatalog.filterHighTorque')}</option>
+          </NativeSelect>
+        </div>
+        {filteredServos.length === 0 ? (
+          <div className="text-[11px] text-[var(--muted)]">{t(locale, 'servoCatalog.empty')}</div>
+        ) : (
+          <NativeSelect
+            className="h-6 w-full text-[11px]"
+            aria-label={t(locale, 'servoCatalog.heading')}
+            value={servoId}
+            onChange={e => setServoId(e.target.value)}
+          >
+            {filteredServos.map(servo => (
+              <option key={servo.id} value={servo.id}>
+                {servo.label} ({servo.stallTorqueKgCm} kg·cm)
+              </option>
+            ))}
+          </NativeSelect>
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <label className="inline-flex items-center gap-1">
+            <span>{t(locale, 'servoCatalog.wallThickness')}</span>
+            <Input
+              type="number"
+              className="h-6 w-16 text-right text-[11px]"
+              step="any"
+              aria-label={t(locale, 'servoCatalog.wallThickness')}
+              value={bracketWall}
+              onChange={e => setBracketWall(e.target.value)}
+            />
+          </label>
+          <label className="inline-flex items-center gap-1">
+            <span>{t(locale, 'servoCatalog.clearance')}</span>
+            <Input
+              type="number"
+              className="h-6 w-16 text-right text-[11px]"
+              step="any"
+              aria-label={t(locale, 'servoCatalog.clearance')}
+              value={bracketClearance}
+              onChange={e => setBracketClearance(e.target.value)}
+            />
+          </label>
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={filteredServos.length === 0}
+            onClick={handleInsertServoBracket}
+          >
+            {t(locale, 'servoCatalog.insertBracket')}
+          </Button>
+        </div>
+        {servoError && <div role="status" className="text-[11px] text-destructive">{servoError}</div>}
+        {servoStatus && <div role="status" className="text-[11px] text-[var(--muted)]">{servoStatus}</div>}
+      </div>
   </>;
 }

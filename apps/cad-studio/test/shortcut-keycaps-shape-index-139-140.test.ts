@@ -4,9 +4,8 @@ import type { Polygon, SketchState } from '@barocss/cad-model/sketch';
 import { parseShortcutTokens } from '../../../packages/barocss-studio-ui/src/kbd.tsx';
 import { importSketchToVectorNetwork } from '../src/sketch/canvasVectorNetwork.ts';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform.ts';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
-
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 test('#139 parseShortcutTokens normalizes macOS & Windows/Linux canonical modifier order and named keys', () => {
   // macOS canonical order: ⌃ → ⌥ → ⇧ → ⌘ → Key
   assert.deepEqual(parseShortcutTokens('⇧⌘O', { isMac: true }), ['⇧', '⌘', 'O']);

@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -102,8 +103,8 @@ test('v0.5.4 K4: ensureNodePluginsLoaded resolves official packs & degrades miss
 });
 
 test('v0.5.4 K4: PluginReadOnlyBanner i18n EN/KO parity & dark-mode token safety', () => {
-  const en = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   for (const key of [
     'pluginReadOnly.badge',
     'pluginReadOnly.cachedSummary',

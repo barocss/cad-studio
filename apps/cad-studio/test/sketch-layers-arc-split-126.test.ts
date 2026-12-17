@@ -10,8 +10,8 @@ import {
   unifySketchVectorNetwork,
 } from '../src/sketch/canvasVectorNetwork.ts';
 import { classifySketchLayerItems } from '../src/ui/SketchLayersPanel.tsx';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 import { findMissingI18nKeys, t } from '../src/i18n/studioI18n.ts';
 
 test('#126 3-Point Arc midpoint split (1x..5x) uses exact kernel arcOf and NEVER detaches into separate pieces', () => {

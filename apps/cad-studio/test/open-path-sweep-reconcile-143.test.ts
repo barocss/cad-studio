@@ -26,9 +26,8 @@ import {
   syncDependentOpenPathSweeps,
   updateOpenPathSweepSection,
 } from '../src/sketch/openPathSweepBridge';
-import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
-import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 test('#397 P0: reconcileSelectedRegionIds maps raw Paint Bucket R1 across re-ordered/re-IDed finishSketch shapes', () => {
   const slot: SketchShape = { kind: 'slot', a: [-10, 0], b: [10, 0], r: 8 };
   const crossingArc: Polygon = {

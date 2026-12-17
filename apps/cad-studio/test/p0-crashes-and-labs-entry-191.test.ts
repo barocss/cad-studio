@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -110,8 +111,8 @@ test('Labs discoverability: Command Palette command + PluginDevKernelLabTab butt
     tabSource.includes('data-open-labs-drawer-btn="true"'),
     'PluginDevKernelLabTab must render a 1-click Open Labs Drawer button',
   );
-  const en = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   for (const key of ['pluginLab.openLabsDrawerBtn', 'pluginLab.openLabsDrawerHint']) {
     assert.ok(typeof en[key] === 'string' && en[key].length > 0, `en.json missing ${key}`);
     assert.ok(typeof ko[key] === 'string' && ko[key].length > 0, `ko.json missing ${key}`);
