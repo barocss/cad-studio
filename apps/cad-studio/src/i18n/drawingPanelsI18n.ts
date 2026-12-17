@@ -1,4 +1,4 @@
-import { t as studioT, type StudioLocale } from './studioI18n';
+import { t as studioT, type StudioLocale, type StudioMessageKey } from './studioI18n';
 
 /**
  * Conflict-free i18n module for #719 comment 1 (drawing panel companion files, excluding DrawingWorkspace.tsx):
@@ -237,7 +237,7 @@ export function translateDrawingSectionError(locale: StudioLocale, rawError: str
   if (!trimmed) return trimmed;
   const liesBehind = /^None of the part lies (behind|beyond|in front of|above|below)\s+(.+?)\.?$/i.exec(trimmed);
   if (liesBehind) {
-    const dirKeyMap: Record<string, string> = {
+    const dirKeyMap: Record<string, StudioMessageKey> = {
       behind: 'drawing.section.dir.behind',
       beyond: 'drawing.section.dir.beyond',
       'in front of': 'drawing.section.dir.inFront',
