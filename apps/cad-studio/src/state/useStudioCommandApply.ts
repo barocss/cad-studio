@@ -176,13 +176,21 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
             return { ...sel, bodies: mapped };
           });
         } else {
-          setSelection(sel => carrySelection(sel, acceptedBodies, acceptedPreview));
+          const existingKeys = new Set(acceptedBodies.map(b => b.key));
+          const addedIndices = acceptedPreview.flatMap((b, idx) => (existingKeys.has(b.key) ? [] : [idx]));
+          if (addedIndices.length > 0) {
+            setSelection({ faces: [], edges: [], bodies: [addedIndices[addedIndices.length - 1]] });
+          } else {
+            setSelection(sel => carrySelection(sel, acceptedBodies, acceptedPreview));
+          }
         }
       }
+      const existingBodyKeys = new Set(acceptedBodies.map(b => b.key));
+      const addedBodyCreated = acceptedPreview.some(b => !existingBodyKeys.has(b.key));
       const wasEmpty = acceptedBodies.length === 0 && acceptedPreview.length > 0;
       const seededPreview = acceptedPreview.map(b => (b.volume === null && b.massRef === undefined ? { ...b, massRef: -1 } : b));
       setBodies(seededPreview); claimBodies.current = true;
-      if (wasEmpty && onFirstBodyCreated) {
+      if ((wasEmpty || addedBodyCreated) && onFirstBodyCreated) {
         requestAnimationFrame(() => onFirstBodyCreated());
       }
     }
