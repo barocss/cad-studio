@@ -2,7 +2,7 @@ import type { PromotedMeasuredVariable } from '../app/measuredVariablePromotion'
 // The part's named parameters (H1 = 20 …), derived expressions, reverse "Used by" lookup,
 // expression-aware filter, optional batch Apply mode, and saved configurations.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { newParameterInput, type NewParameterInput } from './newParameterInput';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { expressionParameterNames } from '@barocss/cad-model/engine';
@@ -103,6 +103,32 @@ function readerKindTag(kind: ParameterReader['kind']): string {
   }
 }
 
+/** Returns true when deleting a parameter requires dependency confirmation (#711). */
+export function shouldConfirmParameterDelete(totalUses: number): boolean {
+  return Number.isFinite(totalUses) && totalUses > 0;
+}
+
+/** Returns localized inline confirmation copy before deleting a referenced parameter (#711). */
+export function formatParameterDeleteConfirmCopy(
+  name: string,
+  totalUses: number,
+  locale: 'en' | 'ko' = 'en',
+): { readonly message: string; readonly confirmLabel: string; readonly cancelLabel: string } {
+  if (locale === 'ko') {
+    return {
+      message: `"${name}" 매개변수가 현재 ${totalUses}곳에서 참조 중입니다. 삭제하면 의존 피처나 수식에 영향을 줄 수 있습니다. 그래도 삭제할까요?`,
+      confirmLabel: '삭제',
+      cancelLabel: '취소',
+    };
+  }
+  const places = totalUses === 1 ? '1 place' : `${totalUses} places`;
+  return {
+    message: `"${name}" is referenced in ${places}. Deleting it may affect dependent features or expressions. Delete anyway?`,
+    confirmLabel: 'Delete',
+    cancelLabel: 'Cancel',
+  };
+}
+
 export function ParametersPanel({
   doc,
   onChange,
@@ -161,6 +187,8 @@ export function ParametersPanel({
   const [batchMode, setBatchMode] = useState(false);
   const [showSliders, setShowSliders] = useState(true);
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const [pendingDeleteParam, setPendingDeleteParam] = useState<string | null>(null);
   const [sliderDrafts, setSliderDrafts] = useState<Record<string, number>>({});
   const [lockedBounds, setLockedBounds] = useState<Record<string, ParameterSliderBounds>>({});
   const [initialSnapshot, setInitialSnapshot] = useState<Record<string, number>>(() => ({ ...params }));
@@ -500,6 +528,7 @@ export function ParametersPanel({
         nodes: next.nodes,
       });
       if (activeParam === name) setActiveParam(null);
+      if (pendingDeleteParam === name) setPendingDeleteParam(null);
       setDraft(d => without(d, name));
       setExprDraft(d => without(d, name));
       setEditingExpr(s => without(s, name));
@@ -999,11 +1028,42 @@ export function ParametersPanel({
                   +{name}
                 </button>
               )}
-              <Button variant="ghost" size="xs" aria-label={`Delete ${name}`} data-tip={t('params.deleteTip')} data-tip-desc={t('params.deleteDesc')} onClick={() => remove(name)}>
+              <Button
+                variant="ghost"
+                size="xs"
+                aria-label={`Delete ${name}`}
+                data-tip={t('params.deleteTip')}
+                data-tip-desc={t('params.deleteDesc')}
+                onClick={() => {
+                  if (shouldConfirmParameterDelete(totalUses) && pendingDeleteParam !== name) {
+                    setPendingDeleteParam(name);
+                    return;
+                  }
+                  setPendingDeleteParam(null);
+                  remove(name);
+                }}
+              >
                 <Icon name="close" small />
               </Button>
               </div>
             </div>
+
+            {pendingDeleteParam === name && shouldConfirmParameterDelete(totalUses) && (() => {
+              const copy = formatParameterDeleteConfirmCopy(name, totalUses, locale);
+              return (
+                <div className="param-expr-error" role="alert" data-param-delete-confirm={name} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 4 }}>
+                  <span>{copy.message}</span>
+                  <div style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                    <Button variant="ghost" size="xs" type="button" onClick={() => setPendingDeleteParam(null)}>
+                      {copy.cancelLabel}
+                    </Button>
+                    <Button variant="destructive" size="xs" type="button" onClick={() => { setPendingDeleteParam(null); remove(name); }}>
+                      {copy.confirmLabel}
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
 
             {(effectiveExpr || (matchInfo?.matchedByExpression && !matchInfo.matchedByName)) && !showExprInput && (
               <div className="param-meta-row">

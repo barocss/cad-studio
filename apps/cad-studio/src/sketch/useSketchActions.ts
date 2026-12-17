@@ -106,7 +106,7 @@ export function shouldRefuseOpenChainOnFinish(
   if (hasAutoExtrudableRegion(joined, opts?.selectedRegionIds)) return undefined;
   return unfinishedChain(joined, parameters);
 }
-import { shouldAutoAlignSketchPlane } from './sketchCameraLifecycle';
+import { computeFinishedSketchFitBox, shouldAutoAlignSketchPlane, shouldFitFinishedSketchOnExit } from './sketchCameraLifecycle';
 
 interface SketchActionOptions {
   model: { doc: StudioDoc; evaluated: StudioDoc; fresh: boolean; busy: boolean; bodies: BodyResult[]; selection: Selection; marker: number | null };
@@ -908,20 +908,35 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const base = sketch.base ?? null, next = withNode(docWithParams, { ...placedNode, ...(base ? { on: base } : {}) } as SketchNode);
     const sketchIndex = next.nodes.length - 1;
     const nextSelection: Selection = { ...emptySel, sketches: [sketchIndex] };
+    const finishedFitBox = shouldFitFinishedSketchOnExit({ bodyCount: bodies.length, isEmpty: false })
+      ? (() => {
+          const [min2d, max2d] = manualSketchRegion(bodies, sketch, doc.parameters);
+          return computeFinishedSketchFitBox(min2d, max2d, sketch.plane);
+        })()
+      : null;
+    const scheduleFinishedSketchFit = () => {
+      if (!finishedFitBox) return;
+      // Run after setSketch(null)'s queueMicrotask pre-sketch camera restore so the new profile stays framed (#700).
+      globalThis.setTimeout(() => {
+        viewport.current?.fit(finishedFitBox);
+      }, 0);
+    };
     if (sketch.association || pocketFloor) {
       evaluateFinish(next, () => {
         if (!commit(next)) return;
         const committed = docNow.current;
         setSketch(null);
+        scheduleFinishedSketchFit();
         setSelection(nextSelection);
         options?.onFinished?.({ empty: false, nextDoc: committed, sketchIndex, nextSelection });
       });
       return;
     }
     if (!commit(next)) return; const committed = docNow.current; setSketch(null);
+    scheduleFinishedSketchFit();
     setSelection(nextSelection);
     options?.onFinished?.({ empty: false, nextDoc: committed, sketchIndex, nextSelection });
-  }, [sketch, doc, marker, commit, engine, setSketch, acceptanceScope, onFinishEmbeddedSweep]);
+  }, [sketch, doc, bodies, viewport, marker, commit, engine, setSketch, acceptanceScope, onFinishEmbeddedSweep]);
 
   const extrudeSelectedEdges = useCallback((
     kind: SketchEdgeExtrudeKind,

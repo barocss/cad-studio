@@ -64,3 +64,84 @@ export function isCameraAlignedToPlaneNormal(
   const dot = Math.max(-1, Math.min(1, ex * nx + ey * ny + ez * nz));
   return Math.acos(dot) <= toleranceRad;
 }
+
+/** Returns true when finishing a non-empty sketch on a part with no 3D bodies should frame the new profile (#700). */
+export function shouldFitFinishedSketchOnExit(opts: {
+  readonly bodyCount: number;
+  readonly isEmpty: boolean;
+}): boolean {
+  return !opts.isEmpty && opts.bodyCount === 0;
+}
+
+export interface FinishedSketchFitPlane {
+  readonly origin: readonly [number, number, number];
+  readonly normal: readonly [number, number, number];
+  readonly xAxis: readonly [number, number, number];
+}
+
+/**
+ * Computes a non-degenerate 3D bounding box for a finished 2D sketch region on `plane`
+ * so `viewport.fit(box)` keeps the new profile framed in view after exiting Sketch mode (#700).
+ */
+export function computeFinishedSketchFitBox(
+  min2d: readonly [number, number],
+  max2d: readonly [number, number],
+  plane: FinishedSketchFitPlane,
+  minSpanMm = 20,
+): { min: [number, number, number]; max: [number, number, number] } | null {
+  const nums = [
+    min2d[0], min2d[1], max2d[0], max2d[1],
+    ...plane.origin, ...plane.normal, ...plane.xAxis,
+  ];
+  if (!nums.every(Number.isFinite)) return null;
+
+  const nLen = Math.hypot(plane.normal[0], plane.normal[1], plane.normal[2]);
+  const xLen = Math.hypot(plane.xAxis[0], plane.xAxis[1], plane.xAxis[2]);
+  if (nLen < 1e-9 || xLen < 1e-9) return null;
+
+  const nx = plane.normal[0] / nLen;
+  const ny = plane.normal[1] / nLen;
+  const nz = plane.normal[2] / nLen;
+  const xx = plane.xAxis[0] / xLen;
+  const xy = plane.xAxis[1] / xLen;
+  const xz = plane.xAxis[2] / xLen;
+  // yAxis = normal x xAxis
+  const yx = ny * xz - nz * xy;
+  const yy = nz * xx - nx * xz;
+  const yz = nx * xy - ny * xx;
+
+  const uMinRaw = Math.min(min2d[0], max2d[0]);
+  const uMaxRaw = Math.max(min2d[0], max2d[0]);
+  const vMinRaw = Math.min(min2d[1], max2d[1]);
+  const vMaxRaw = Math.max(min2d[1], max2d[1]);
+  const uCenter = (uMinRaw + uMaxRaw) / 2;
+  const vCenter = (vMinRaw + vMaxRaw) / 2;
+  const uHalf = Math.max((uMaxRaw - uMinRaw) / 2, minSpanMm / 2);
+  const vHalf = Math.max((vMaxRaw - vMinRaw) / 2, minSpanMm / 2);
+  const padNormal = Math.max(2, Math.max(uHalf, vHalf) * 0.2);
+
+  const corners: readonly [number, number][] = [
+    [uCenter - uHalf, vCenter - vHalf],
+    [uCenter + uHalf, vCenter - vHalf],
+    [uCenter + uHalf, vCenter + vHalf],
+    [uCenter - uHalf, vCenter + vHalf],
+  ];
+
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (const [u, v] of corners) {
+    for (const s of [-padNormal, padNormal] as const) {
+      const px = plane.origin[0] + xx * u + yx * v + nx * s;
+      const py = plane.origin[1] + xy * u + yy * v + ny * s;
+      const pz = plane.origin[2] + xz * u + yz * v + nz * s;
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (pz < minZ) minZ = pz;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+      if (pz > maxZ) maxZ = pz;
+    }
+  }
+
+  return { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] };
+}
