@@ -404,6 +404,29 @@ export function buildAndSolveStudioSdkAssembly(
           targetB,
           orientation: 'aligned',
         });
+      } else if (mate.kind === 'screw') {
+        asm.addMate({
+          id: mate.id || `mate_${item.index + 1}`,
+          kind: 'screw',
+          targetA,
+          targetB,
+          orientation: axialOrientation,
+          pitchMm: typeof mate.pitchMmPerRev === 'number' && Number.isFinite(mate.pitchMmPerRev) && mate.pitchMmPerRev > 0 ? mate.pitchMmPerRev : 1,
+          ...(mate.hand ? { hand: mate.hand } : {}),
+          ...(typeof mate.driveAngle === 'number' && Number.isFinite(mate.driveAngle) ? { angleDeg: mate.driveAngle } : {}),
+          ...(typeof mate.driveDistance === 'number' && Number.isFinite(mate.driveDistance) ? { travelMm: mate.driveDistance } : {}),
+        });
+      } else if (mate.kind === 'slot') {
+        asm.addMate({
+          id: mate.id || `mate_${item.index + 1}`,
+          kind: 'slot',
+          slotTarget: targetA,
+          followerTarget: targetB,
+          slotLengthMm: typeof mate.distance === 'number' && Number.isFinite(mate.distance) && mate.distance > 0 ? mate.distance : 20,
+          orientation: axialOrientation,
+          ...(typeof mate.pathDistance === 'number' && Number.isFinite(mate.pathDistance) ? { positionMm: mate.pathDistance } : {}),
+          ...(typeof mate.pathRatio === 'number' && Number.isFinite(mate.pathRatio) ? { fraction: mate.pathRatio } : {}),
+        });
       }
     } catch {
       // Skip unsupported or unresolvable mate references without breaking the rest of the assembly report.

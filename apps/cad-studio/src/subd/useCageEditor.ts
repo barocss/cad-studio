@@ -34,6 +34,46 @@ const CAGE_LANE = 'cage';
 const INITIAL_EXTRUDE_OFFSET_MM = 4;
 
 /**
+ * Computes the unit average outward face normal across selected cage faces using Newell's method.
+ * Handles triangles, n-gons, slightly non-planar B-Rep converted quads, and multi-face selections
+ * where `cageLocalDirection(..., 'face')` throws (#716).
+ */
+export function averageSelectedFaceNormal(
+  cage: CageSession['cage'],
+  faces: readonly number[],
+): [number, number, number] | null {
+  const pos = cage.positions;
+  const nv = Math.floor(pos.length / 3);
+  let sx = 0, sy = 0, sz = 0;
+  for (const fi of faces) {
+    const loop = cage.faces[fi];
+    if (!loop || loop.length < 3) continue;
+    let nx = 0, ny = 0, nz = 0;
+    let ok = true;
+    for (let i = 0; i < loop.length; i++) {
+      const ai = loop[i];
+      const bi = loop[(i + 1) % loop.length];
+      if (ai < 0 || ai >= nv || bi < 0 || bi >= nv) { ok = false; break; }
+      const ax = pos[3 * ai], ay = pos[3 * ai + 1], az = pos[3 * ai + 2];
+      const bx = pos[3 * bi], by = pos[3 * bi + 1], bz = pos[3 * bi + 2];
+      nx += (ay - by) * (az + bz);
+      ny += (az - bz) * (ax + bx);
+      nz += (ax - bx) * (ay + by);
+    }
+    if (!ok) continue;
+    const len = Math.hypot(nx, ny, nz);
+    if (len > 1e-9) {
+      sx += nx / len;
+      sy += ny / len;
+      sz += nz / len;
+    }
+  }
+  const total = Math.hypot(sx, sy, sz);
+  if (total <= 1e-9) return null;
+  return [sx / total, sy / total, sz / total];
+}
+
+/**
  * Runs a SubD cage op; for `extrude`, immediately offsets the new cap along its outward face normal
  * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
  * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
@@ -45,7 +85,7 @@ export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): Ca
   try {
     dir = cageLocalDirection(next, 'face') as [number, number, number];
   } catch {
-    dir = [0, 0, 1];
+    dir = averageSelectedFaceNormal(next.cage, next.sel.faces) ?? [0, 0, 1];
   }
   try {
     const moved = dragged(next, scale(dir, INITIAL_EXTRUDE_OFFSET_MM), false);
