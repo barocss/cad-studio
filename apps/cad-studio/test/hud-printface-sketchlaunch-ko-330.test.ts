@@ -8,8 +8,8 @@ import { xyPlane } from '@barocss/cad-model/sketch';
 import type { Ctx } from '@barocss/cad-model/app';
 import type { PrintFaceGroupAssessment } from '@barocss/cad-model/mfg';
 import { STUDIO_LOCALE_STORAGE_KEY, t as studioT } from '../src/i18n/studioI18n';
-import enLocale from '../src/i18n/locales/en.json';
-import koLocale from '../src/i18n/locales/ko.json';
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 import { describePrintFaceStatus } from '../src/ui/SelectionInspector';
 import { prepareSketchLaunch, resolveSketchLaunchVertices } from '../src/sketch/sketchLaunch';
 

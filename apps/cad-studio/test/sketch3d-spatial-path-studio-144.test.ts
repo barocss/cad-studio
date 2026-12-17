@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -223,8 +224,8 @@ test('Lift 2D Sweep Path to 3D preserves exact arcs/Béziers and enables true ou
 });
 
 test('EN/KO locale parity for all sketch3d.* and liftTo3d i18n keys', () => {
-  const en = JSON.parse(readFileSync(resolve(process.cwd(), 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(process.cwd(), 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort());
   const required = [
     'sketch.sweepBridge.liftTo3d',

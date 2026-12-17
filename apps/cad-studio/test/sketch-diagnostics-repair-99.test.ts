@@ -19,9 +19,8 @@ import {
 } from '../src/sketch/sketchDiagnostics';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
-import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
-import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 function makeSketch(overrides: Partial<SketchState> = {}): SketchState {
   return {
     plane: xyPlane(),

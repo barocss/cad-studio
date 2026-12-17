@@ -15,9 +15,8 @@ import { sketchCutInputs, switchTool } from '../src/app/sketchControls';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
-import en from '../src/i18n/locales/en.json';
-import ko from '../src/i18n/locales/ko.json';
-
+import { enMessages as en } from '../src/i18n/locales/index.js';
+import { koMessages as ko } from '../src/i18n/locales/index.js';
 const STUDIO_ROOT = resolve(import.meta.dirname, '..');
 
 test('#439: lazyNamed validates named export, retries once on transient failure, and avoids reading default of undefined', async () => {

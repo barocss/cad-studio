@@ -21,9 +21,8 @@ import { scopeReason } from '../src/viewport/useSceneDisplayMode';
 import { buildShortcutHelpEntries } from '../src/ui/ShortcutHelp';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { STUDIO_LOCALE_STORAGE_KEY, t as studioT } from '../src/i18n/studioI18n';
-import enLocale from '../src/i18n/locales/en.json';
-import koLocale from '../src/i18n/locales/ko.json';
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 function evalBodies(doc: StudioDoc): BodyResult[] {
   const res = evaluateDoc(doc, 1);
   assert.equal(res.ok, true, res.ok ? '' : JSON.stringify(res.error));
