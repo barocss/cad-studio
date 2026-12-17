@@ -54,6 +54,52 @@ export function isHandleValueSuppressed(rawValue: unknown, hasExprDraft: boolean
   return !Number.isFinite(Number(rawValue));
 }
 
+function isFiniteVec3(v: readonly number[] | null | undefined): v is readonly [number, number, number] {
+  return Boolean(v && v.length >= 3 && Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]));
+}
+
+/**
+ * Computes the world-space move gizmo origin anchored to the selected body's bounding-box center
+ * (or explicit vertex anchor), guarding against non-finite offsets or bounds collapsing to `[0, 0, 0]`.
+ */
+export function resolveBodyGizmoOrigin(
+  bounds: { readonly min: readonly number[]; readonly max: readonly number[] } | null | undefined,
+  offset: readonly [number, number, number],
+  vertexAnchor?: readonly [number, number, number] | null,
+): Vec3 {
+  const dx = Number.isFinite(offset[0]) ? offset[0] : 0;
+  const dy = Number.isFinite(offset[1]) ? offset[1] : 0;
+  const dz = Number.isFinite(offset[2]) ? offset[2] : 0;
+  if (isFiniteVec3(vertexAnchor)) {
+    return [vertexAnchor[0] + dx, vertexAnchor[1] + dy, vertexAnchor[2] + dz];
+  }
+  if (bounds && isFiniteVec3(bounds.min) && isFiniteVec3(bounds.max)) {
+    return [
+      (bounds.min[0] + bounds.max[0]) / 2 + dx,
+      (bounds.min[1] + bounds.max[1]) / 2 + dy,
+      (bounds.min[2] + bounds.max[2]) / 2 + dz,
+    ];
+  }
+  return [dx, dy, dz];
+}
+
+/**
+ * Resolves a rotate/scale pivot origin, falling back to the selected body's bounding-box center
+ * whenever raw pivot fields are missing or non-finite.
+ */
+export function resolveBodyPivotOrigin(
+  bounds: { readonly min: readonly number[]; readonly max: readonly number[] } | null | undefined,
+  rawPivot: readonly [unknown, unknown, unknown],
+): Vec3 {
+  const px = Number(rawPivot[0]);
+  const py = Number(rawPivot[1]);
+  const pz = Number(rawPivot[2]);
+  if (Number.isFinite(px) && Number.isFinite(py) && Number.isFinite(pz)) {
+    return [px, py, pz];
+  }
+  return resolveBodyGizmoOrigin(bounds, [0, 0, 0]);
+}
+
 export function useCommandGizmos({ model, command, context, drag, splitSource, historyFillet, contactStop, retireScalarDraft }: CommandGizmoOptions) {
   const { doc, evaluated, bodies, selection, marker, editNode } = model;
   const { active, readActive, ctx, setActive, handleDrag, previewFor } = command;
@@ -85,8 +131,8 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     };
     if (active.cmd.id === 'move') {
       const v: Vec3 = [Number(values.x), Number(values.y), Number(values.z)];
-      const point = moveVertexPair(active.ctx)?.[0].at ?? [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, max[2]];
-      return { origin: [point[0] + v[0], point[1] + v[1], point[2] + v[2]], move: ALL_GIZMO_AXES,
+      const vertexAnchor = moveVertexPair(active.ctx)?.[0].at ?? null;
+      return { origin: resolveBodyGizmoOrigin({ min, max }, v, vertexAnchor), move: ALL_GIZMO_AXES,
         cancelOnEscape: true,
         onCancel: cancelTransformDrag,
         onMove: (delta, done) => {
@@ -107,7 +153,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     }
     if (active.cmd.id === 'scale') {
       // Scale: cubes grow or shrink the body about the pivot (uniformly or per axis X/Y/Z in non-uniform mode).
-      const pivot: Vec3 = [Number(values.px), Number(values.py), Number(values.pz)];
+      const pivot: Vec3 = resolveBodyPivotOrigin({ min, max }, [values.px, values.py, values.pz]);
       const scaleMode = values.mode === 'non-uniform' ? 'non-uniform' : 'uniform';
       return { origin: pivot, scale: true, scaleMode,
         cancelOnEscape: true,
@@ -125,7 +171,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
         } };
     }
     // Rotate: about the pivot, in 15° steps (Shift: 1°).
-    const pivot: Vec3 = [Number(values.px), Number(values.py), Number(values.pz)];
+    const pivot: Vec3 = resolveBodyPivotOrigin({ min, max }, [values.px, values.py, values.pz]);
     return { origin: pivot, turn: ALL_GIZMO_AXES,
       cancelOnEscape: true,
       onCancel: cancelTransformDrag,
