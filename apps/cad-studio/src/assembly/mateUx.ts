@@ -262,7 +262,6 @@ const MATE_KIND_SPECS: readonly MateKindSpec[] = Object.freeze([
   { kind: 'coincident', group: 'fixed', remainingDof: 3, slides: 2, turns: 1 },
   { kind: 'distance', group: 'fixed', remainingDof: 3, slides: 2, turns: 1 },
   { kind: 'angle', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
-  { kind: 'parallel', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
   { kind: 'perpendicular', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
   { kind: 'tangent', group: 'fixed', remainingDof: 4, slides: 2, turns: 2 },
   // Rotary
@@ -342,7 +341,7 @@ export function inferMateCandidates(faceAKind: string | null | undefined, faceBK
     return pick([
       { kind: 'coincident', recommended: true, reason: 'Flush or mate two planar faces.' },
       { kind: 'distance', recommended: false, reason: 'Offset two planes by a fixed gap.' },
-      { kind: 'parallel', recommended: false, reason: 'Keep planes parallel without fixing distance.' },
+      { kind: 'perpendicular', recommended: false, reason: 'Hold two planar faces at right angles.' },
       { kind: 'angle', recommended: false, reason: 'Hold a specified angle between planes.' },
     ]);
   }

@@ -43,7 +43,7 @@ describe('Studio Assembly UX & guidance batch (#836, #838, #839, #862)', () => {
     assert.match(editing.bannerLabel ?? '', /Editing part: Bracket/);
   });
 
-  it('#838: groupMateKindsByMotion groups all 18 mate kinds and inferMateCandidates ranks face pairs', () => {
+  it('#838: groupMateKindsByMotion groups all 17 MateKind values and inferMateCandidates ranks face pairs', () => {
     const groups = groupMateKindsByMotion();
     const allKinds = [
       ...groups.fixed,
@@ -51,8 +51,8 @@ describe('Studio Assembly UX & guidance batch (#836, #838, #839, #862)', () => {
       ...groups.linear,
       ...groups.transmission,
     ].map(s => s.kind);
-    assert.equal(allKinds.length, 18);
-    assert.equal(new Set(allKinds).size, 18);
+    assert.equal(allKinds.length, 17);
+    assert.equal(new Set(allKinds).size, 17);
 
     const planePlane = inferMateCandidates('plane', 'plane');
     assert.equal(planePlane[0]?.kind, 'coincident');
