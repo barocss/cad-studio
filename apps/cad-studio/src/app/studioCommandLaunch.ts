@@ -10,7 +10,7 @@ import { prepareCutPatternLaunch } from './commandLaunchContext';
 import { classifyCommandPrereq, type CommandPrereq } from './commandPrereq';
 import {
   catalogKindForCommand,
-  STARTER_CATALOG_LABELS,
+  localizedStarterCatalogLabel,
   starterCommandForPrereq,
   studioCommandAvailability,
   type StarterCatalogKind,
@@ -66,6 +66,7 @@ interface StudioCommandLaunch {
     closeWorkspaceDrafts(cmd: Command): void;
     notice(message: StudioNotice): void;
     clearInputNotice(cmd: Command): void;
+    clearActiveCommand?(): void;
     onStartSketch?(): void;
     onOpenLibrary?(): void;
     onLoadStarterCatalog?(kind: StarterCatalogKind, retryCommand: Command): void;
@@ -139,6 +140,14 @@ export function preferredPickFilterForPrereq(
   return null;
 }
 
+/** Hide a stale active command HUD when a prerequisite notice is shown for a different command (#695). */
+export function shouldHideActiveHudForNotice(
+  activeCmdId: string | null | undefined,
+  inputPickCmdId: string | null | undefined,
+): boolean {
+  return Boolean(activeCmdId && inputPickCmdId && activeCmdId !== inputPickCmdId);
+}
+
 /** Admit and route a command while App retains the current document and editor ownership. Returns true if launched cleanly. */
 export function launchStudioCommand(rawCmd: Command, initial: Values | undefined, { model, owner, view, entry }: StudioCommandLaunch): boolean {
   const cmd = resolveStudioCommand(rawCmd);
@@ -177,11 +186,12 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
   if ('notice' in cut) { view.notice(cut.notice); return false; }
   const avail = family ? filletLaunchAvailability(ctx, family) : studioCommandAvailability(cmd, ctx);
   if (!avail.ok) {
+    view.clearActiveCommand?.();
     const prereq = classifyCommandPrereq(avail.reason, locale);
     const catalogKind = prereq.action === 'library' ? catalogKindForCommand(cmd.id) : null;
-    const starter = starterCommandForPrereq(cmd.id, avail.reason, doc);
+    const starter = starterCommandForPrereq(cmd.id, avail.reason, doc, locale);
     const action = prereq.action === 'library' && catalogKind && view.onLoadStarterCatalog
-      ? { label: studioT(locale, 'prereq.action.loadStarter', { name: STARTER_CATALOG_LABELS[catalogKind] }), run: () => view.onLoadStarterCatalog!(catalogKind, cmd) }
+      ? { label: studioT(locale, 'prereq.action.loadStarter', { name: localizedStarterCatalogLabel(catalogKind, locale) }), run: () => view.onLoadStarterCatalog!(catalogKind, cmd) }
       : prereq.action === 'library' && view.onOpenLibrary
         ? { label: studioT(locale, 'prereq.action.openLibrary'), run: view.onOpenLibrary }
         : starter && view.onStartCommandId
