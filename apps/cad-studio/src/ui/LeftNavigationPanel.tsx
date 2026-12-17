@@ -138,7 +138,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
     <Profiler id="left-nav" onRender={onBlockRender}>
       <aside
         ref={ref}
-        className="left-nav"
+        className="left-nav overflow-x-hidden min-w-0"
         style={{ width }}
         aria-label="Workspace navigator"
         data-left-panel="open"
