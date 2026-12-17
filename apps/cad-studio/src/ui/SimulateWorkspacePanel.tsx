@@ -1,4 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  pressureToTotalForceN,
+  resolveConstraintAxisLocks,
+  validateCustomMaterialProperties,
+  type ExtendedConstraintKind,
+} from '../fea/boundaryConditionSpecs';
+import {
+  DEFAULT_CONVERGENCE_THRESHOLD,
+  evaluateMeshConvergence,
+  type MeshRunSnapshot,
+} from '../fea/meshConvergenceHint';
+import {
+  clampLegendRange,
+  findStressExtrema,
+  probeNearestNode,
+  scaleDeformedPosition,
+} from '../fea/resultProbe';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { FEA_MATERIALS } from '@barocss/cad-cae';
 import type {
@@ -26,7 +43,7 @@ import { Button } from '@/components/ui/button';
 import { PropertyRow } from '@/components/ui/fields';
 import { Input } from '@/components/ui/input';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
-import { StatusBanner } from '@/components/ui/panel';
+import { PanelCard, StatusBanner } from '@/components/ui/panel';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { StatusPill } from '@/components/ui/status-pill';
 import { FIELD, NUM, TICK } from './panelStyles';
@@ -187,6 +204,15 @@ export function SimulateWorkspacePanel({
   const draftForceN = Number(draftForceText);
   const validDraftForce = draftForceText.trim() !== '' && Number.isFinite(draftForceN) && draftForceN > 0;
   const [draftDirection, setDraftDirection] = useState<SimulationLoadDirection>('-z');
+  const [constraintKind, setConstraintKind] = useState<ExtendedConstraintKind>('fixed');
+  const [draftPressureText, setDraftPressureText] = useState('1.0');
+  const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | null>(null);
+  const [deformScaleText, setDeformScaleText] = useState('10');
+  const [legendMinText, setLegendMinText] = useState('0');
+  const [legendMaxText, setLegendMaxText] = useState('');
+  const [probeCoords, setProbeCoords] = useState<readonly [number, number, number] | null>(null);
+  const prevRunRef = useRef<MeshRunSnapshot | null>(null);
+  const [previousSnapshot, setPreviousSnapshot] = useState<MeshRunSnapshot | null>(null);
   const [draftSensorLabel, setDraftSensorLabel] = useState('Bearing Temp');
   const [draftSensorProtocol, setDraftSensorProtocol] = useState<SimulationTelemetryProtocol>('mqtt');
   const [draftSensorTopic, setDraftSensorTopic] = useState('factory/cell1/sensor/temp_c');
@@ -201,6 +227,100 @@ export function SimulateWorkspacePanel({
   const activeTwinFrame = digitalTwinSession
     ? digitalTwinSession.frames[Math.max(0, Math.min(digitalTwinSession.frames.length - 1, twinReplayIndex))]
     : null;
+
+  const constraintAxisLocks = useMemo(
+    () => resolveConstraintAxisLocks({ kind: constraintKind, normalAxis: 'z' }),
+    [constraintKind],
+  );
+  const customMaterialValidation = useMemo(
+    () => validateCustomMaterialProperties({
+      youngsModulusMpa: matSpec.youngsModulusMPa,
+      poissonsRatio: matSpec.poissonsRatio,
+      yieldStrengthMpa: matSpec.yieldStrengthMPa,
+      densityKgPerM3: matSpec.densityKgPerM3,
+    }),
+    [matSpec],
+  );
+
+  const stressExtrema = useMemo(
+    () => (outcome?.ok && outcome.nodeSamples ? findStressExtrema(outcome.nodeSamples) : null),
+    [outcome],
+  );
+
+  const currentSnapshot = useMemo<MeshRunSnapshot | null>(() => {
+    if (!outcome?.ok || !outcome.meshTier) return null;
+    const maxPos = stressExtrema?.max.position ?? [0, 0, 0];
+    return {
+      tier: outcome.meshTier,
+      elementCount: outcome.elementCount,
+      minAspectRatio: outcome.minAspectRatio ?? 1,
+      maxStressMpa: outcome.fea.maxVonMisesMPa,
+      maxDisplacementMm: outcome.fea.maxDisplacementMM,
+      maxStressLocation: maxPos,
+    };
+  }, [outcome, stressExtrema]);
+
+  useEffect(() => {
+    if (!currentSnapshot) return;
+    const prev = prevRunRef.current;
+    if (prev && (prev.elementCount !== currentSnapshot.elementCount || prev.tier !== currentSnapshot.tier)) {
+      setPreviousSnapshot(prev);
+    }
+    prevRunRef.current = currentSnapshot;
+  }, [currentSnapshot]);
+
+  const convergenceReport = useMemo(() => {
+    if (!previousSnapshot || !currentSnapshot) return null;
+    return evaluateMeshConvergence(previousSnapshot, currentSnapshot, DEFAULT_CONVERGENCE_THRESHOLD);
+  }, [previousSnapshot, currentSnapshot]);
+
+  const probedNode = useMemo(() => {
+    if (!outcome?.ok || !outcome.nodeSamples || !outcome.nodeSamples.length) return null;
+    const target = probeCoords ?? stressExtrema?.max.position ?? outcome.nodeSamples[0].position;
+    return probeNearestNode(outcome.nodeSamples, target);
+  }, [outcome, probeCoords, stressExtrema]);
+
+  const deformedPeakOutcome = useMemo(() => {
+    if (!stressExtrema) return null;
+    const scaleNum = Number(deformScaleText);
+    try {
+      const pos = scaleDeformedPosition(
+        stressExtrema.max.position,
+        stressExtrema.max.displacement,
+        scaleNum,
+      );
+      return { ok: true as const, position: pos };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      const errorKey: 'simulate.error.invalidDeformationScale' | 'simulate.error.invalidProbeVector' =
+        msg === 'simulate.error.invalidProbeVector' ? msg : 'simulate.error.invalidDeformationScale';
+      return { ok: false as const, errorKey };
+    }
+  }, [stressExtrema, deformScaleText]);
+
+  const clampedLegend = useMemo(() => {
+    if (!stressExtrema) return null;
+    const parsedMin = legendMinText.trim() === '' ? stressExtrema.min.vonMisesMpa : Number(legendMinText);
+    const parsedMax = legendMaxText.trim() === '' ? stressExtrema.max.vonMisesMpa : Number(legendMaxText);
+    return clampLegendRange(
+      { min: parsedMin, max: parsedMax },
+      stressExtrema.min.vonMisesMpa,
+      stressExtrema.max.vonMisesMpa,
+    );
+  }, [stressExtrema, legendMinText, legendMaxText]);
+
+  const applyPressureAsForce = () => {
+    setBcValidationError(null);
+    try {
+      const pressureVal = Number(draftPressureText);
+      const area = picked ? picked.areaMM2 : 0;
+      const forceN = pressureToTotalForceN(pressureVal, area);
+      setDraftForceText(String(Number(forceN.toFixed(2))));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '';
+      setBcValidationError(msg === 'simulate.error.invalidArea' ? msg : 'simulate.error.invalidPressure');
+    }
+  };
 
   const updateStudy = (patch: Partial<SimulationStudyDoc>, autoSolve = false) => {
     const next: SimulationStudyDoc = { ...study, ...patch, version: 1 };
@@ -651,6 +771,62 @@ export function SimulateWorkspacePanel({
           </div>
         </div>
 
+        <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+          <div className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span>{t('simulate.bc.constraintKind')}</span>
+            <Select
+              value={constraintKind}
+              onValueChange={value => setConstraintKind(value as ExtendedConstraintKind)}
+            >
+              <SelectTrigger aria-label={t('simulate.bc.constraintKind')}>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="fixed">{t('simulate.bc.kindFixed')}</SelectItem>
+                <SelectItem value="pin">{t('simulate.bc.kindPin')}</SelectItem>
+                <SelectItem value="roller">{t('simulate.bc.kindRoller')}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <label className="flex flex-col gap-0.5 text-[11px] text-muted-foreground">
+            <span>{t('simulate.bc.pressureLabel')}</span>
+            <div className="flex items-center gap-1">
+              <Input
+                type="number"
+                aria-label={t('simulate.bc.pressureLabel')}
+                min={0}
+                step={0.1}
+                className="h-7 text-xs"
+                value={draftPressureText}
+                onChange={e => setDraftPressureText(e.target.value)}
+                onKeyDown={e => e.stopPropagation()}
+              />
+              <Button
+                type="button"
+                size="xs"
+                variant="outline"
+                data-simulate-pressure-convert="true"
+                onClick={applyPressureAsForce}
+              >
+                {t('simulate.bc.applyPressure')}
+              </Button>
+            </div>
+          </label>
+        </div>
+        <div className="mt-1 font-mono text-[10px] text-muted-foreground" data-simulate-axis-locks="true">
+          X:{constraintAxisLocks.fixX ? '1' : '0'} · Y:{constraintAxisLocks.fixY ? '1' : '0'} · Z:{constraintAxisLocks.fixZ ? '1' : '0'}
+        </div>
+        {bcValidationError && (
+          <StatusBanner tone="danger" className="mt-1" data-simulate-bc-error="true">
+            {t(bcValidationError)}
+          </StatusBanner>
+        )}
+        {!customMaterialValidation.valid && (
+          <StatusBanner tone="danger" className="mt-1" data-simulate-material-error="true">
+            {customMaterialValidation.errors.map(key => t(key)).join(' ')}
+          </StatusBanner>
+        )}
+
         <div style={{ marginTop: 8 }}>
           <div className="muted small" style={{ fontWeight: 600 }}>{t('simulate.fixedSupports', { count: study.fixedFaces.length })}</div>
           {study.fixedFaces.length === 0 && <div className="muted small">{t('simulate.noneAssigned')}</div>}
@@ -805,6 +981,133 @@ export function SimulateWorkspacePanel({
                 value={`${outcome.fea.converged ? 'CONVERGED' : 'MAX ITER'} · |ΣF| ${outcome.reactionBalanceErrN} N · ${outcome.fixedNodeCount} fix / ${outcome.loadedNodeCount} load`}
               />
             </div>
+            {convergenceReport && (
+              <PanelCard className="mt-1.5 flex flex-col gap-1" data-simulate-convergence-card="true">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground">
+                  {t('simulate.convergence.title')}
+                </span>
+                <PropertyRow
+                  label={t('simulate.convergence.stressDelta', {
+                    prev: convergenceReport.previousTier,
+                    curr: convergenceReport.currentTier,
+                  })}
+                  tone={convergenceReport.converged ? 'ok' : 'danger'}
+                  value={`${(convergenceReport.stressDeltaRatio * 100).toFixed(1)}%`}
+                />
+                <PropertyRow
+                  label={t('simulate.convergence.dispDelta', {
+                    prev: convergenceReport.previousTier,
+                    curr: convergenceReport.currentTier,
+                  })}
+                  value={`${(convergenceReport.displacementDeltaRatio * 100).toFixed(1)}%`}
+                />
+                <PropertyRow
+                  label={t('simulate.convergence.meshQuality')}
+                  value={`${convergenceReport.elementCount} elem · AR ${convergenceReport.minAspectRatio.toFixed(2)}`}
+                />
+                <StatusBanner tone={convergenceReport.converged ? 'ok' : 'warn'}>
+                  {convergenceReport.converged
+                    ? t('simulate.convergence.converged', { pct: (convergenceReport.thresholdRatio * 100).toFixed(0) })
+                    : t('simulate.convergence.notConverged', { pct: (convergenceReport.thresholdRatio * 100).toFixed(0) })}
+                </StatusBanner>
+                {convergenceReport.possibleSingularity && (
+                  <StatusBanner tone="warn" data-simulate-singularity-warning="true">
+                    {t('simulate.convergence.singularityWarning', {
+                      x: convergenceReport.maxStressLocation[0].toFixed(1),
+                      y: convergenceReport.maxStressLocation[1].toFixed(1),
+                      z: convergenceReport.maxStressLocation[2].toFixed(1),
+                    })}
+                  </StatusBanner>
+                )}
+              </PanelCard>
+            )}
+            {stressExtrema && (
+              <PanelCard className="mt-1.5 flex flex-col gap-1" data-simulate-probe-card="true">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.05em] text-foreground">
+                  {t('simulate.probe.title')}
+                </span>
+                <PropertyRow
+                  label={t('simulate.probe.maxStress')}
+                  value={`${stressExtrema.max.vonMisesMpa.toFixed(2)} MPa (${stressExtrema.max.position[0].toFixed(1)}, ${stressExtrema.max.position[1].toFixed(1)}, ${stressExtrema.max.position[2].toFixed(1)})`}
+                />
+                <PropertyRow
+                  label={t('simulate.probe.minStress')}
+                  value={`${stressExtrema.min.vonMisesMpa.toFixed(2)} MPa`}
+                />
+                {probedNode && (
+                  <PropertyRow
+                    label={t('simulate.probe.nodeLabel', { id: probedNode.nodeId })}
+                    value={`${probedNode.vonMisesMpa.toFixed(2)} MPa · SF ${probedNode.safetyFactor.toFixed(2)}×`}
+                  />
+                )}
+                <div className="flex items-center justify-between gap-2 pt-0.5">
+                  <span className="text-[11px] text-muted-foreground">{t('simulate.probe.deformScale')}</span>
+                  <Input
+                    type="number"
+                    aria-label={t('simulate.probe.deformScale')}
+                    min={0}
+                    step={1}
+                    className="h-7 w-24 text-xs"
+                    value={deformScaleText}
+                    onChange={e => setDeformScaleText(e.target.value)}
+                    onKeyDown={e => e.stopPropagation()}
+                  />
+                </div>
+                {deformedPeakOutcome?.ok && (
+                  <PropertyRow
+                    label={t('simulate.probe.deformedMaxPos')}
+                    value={`(${deformedPeakOutcome.position[0].toFixed(2)}, ${deformedPeakOutcome.position[1].toFixed(2)}, ${deformedPeakOutcome.position[2].toFixed(2)})`}
+                  />
+                )}
+                {deformedPeakOutcome && !deformedPeakOutcome.ok && (
+                  <StatusBanner tone="danger" data-simulate-deform-error="true">
+                    {t(deformedPeakOutcome.errorKey)}
+                  </StatusBanner>
+                )}
+                <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+                  <Input
+                    type="number"
+                    aria-label={`${t('simulate.probe.legendRange')} min`}
+                    className="h-7 text-xs"
+                    value={legendMinText}
+                    onChange={e => setLegendMinText(e.target.value)}
+                    onKeyDown={e => e.stopPropagation()}
+                  />
+                  <Input
+                    type="number"
+                    aria-label={`${t('simulate.probe.legendRange')} max`}
+                    className="h-7 text-xs"
+                    value={legendMaxText}
+                    onChange={e => setLegendMaxText(e.target.value)}
+                    onKeyDown={e => e.stopPropagation()}
+                  />
+                </div>
+                {clampedLegend && (
+                  <PropertyRow
+                    label={t('simulate.probe.legendRange')}
+                    value={`${clampedLegend.min.toFixed(2)} – ${clampedLegend.max.toFixed(2)} MPa`}
+                  />
+                )}
+                <div className="flex gap-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setProbeCoords(stressExtrema.max.position)}
+                  >
+                    {t('simulate.probe.maxStress')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="outline"
+                    onClick={() => setProbeCoords(stressExtrema.min.position)}
+                  >
+                    {t('simulate.probe.minStress')}
+                  </Button>
+                </div>
+              </PanelCard>
+            )}
             <WorkspaceReportExportBar
               workspace="simulate"
               jsonFilename="barocss-simulate-fea-report.json"
@@ -860,6 +1163,7 @@ export function SimulateWorkspacePanel({
           material={study.material}
           activeStudy={advancedStudy}
           onActiveStudy={setAdvancedStudy}
+          selectedFixedFaceIds={study.fixedFaces.map(f => f.face)}
         />
       </div>
       </>}
