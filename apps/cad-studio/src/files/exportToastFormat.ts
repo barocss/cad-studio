@@ -19,21 +19,29 @@ export function formatSolidCount(count: number): string {
 }
 
 /**
- * Counts all active solids in a document including both base bodies and non-suppressed assembly instances (#754).
+ * Counts all active solids in a document including both base bodies and non-suppressed assembly instances (#754, #664).
  */
 export function countDocumentSolids(
   doc: StudioDoc,
   baseBodies?: readonly { readonly key?: string }[],
   instanceBodies?: ReadonlyMap<string, { readonly bodies: readonly unknown[] }>,
 ): number {
-  const baseCount = baseBodies ? baseBodies.length : Object.keys(doc.outputs ?? {}).length;
+  const outputCount = Object.keys(doc.outputs ?? {}).length;
+  const baseCount = baseBodies && baseBodies.length > 0 ? baseBodies.length : outputCount;
   const instances = doc.instances ?? [];
-  if (instances.length === 0) return baseCount;
+  if (instances.length === 0) {
+    if (baseCount === 0 && instanceBodies && instanceBodies.size > 0) {
+      let cachedInstanceTotal = 0;
+      for (const entry of instanceBodies.values()) cachedInstanceTotal += entry.bodies.length;
+      return cachedInstanceTotal;
+    }
+    return baseCount;
+  }
   let instanceCount = 0;
   for (const inst of instances) {
     if ((inst as { suppressed?: boolean }).suppressed) continue;
     const evaluated = instanceBodies?.get(inst.id);
-    if (evaluated) {
+    if (evaluated && evaluated.bodies.length > 0) {
       instanceCount += evaluated.bodies.length;
     } else {
       const instDoc = inst.doc;
