@@ -224,6 +224,10 @@ export function studioCommandAvailability(cmd: Command, ctx: Ctx): { ok: true } 
   return cmd.available(ctx);
 }
 
+function hasActiveFrameNode(doc?: StudioDoc): boolean {
+  return Boolean(doc?.nodes.some(n => (n.kind === 'frame' || n.kind === 'frame-member') && !n.suppressed));
+}
+
 function hasActiveSheetMetalNode(doc?: StudioDoc): boolean {
   if (!doc?.nodes?.length) return false;
   return doc.nodes.some(node => {
@@ -250,7 +254,11 @@ export function starterCommandForPrereq(commandId: string, rawReason: string, do
   if (commandId === 'lattice' && /\bhollow\b/.test(lower)) {
     return STARTER_HOLLOW;
   }
-  if ((commandId === 'gusset' || commandId === 'end-cap' || commandId === 'weld-bead') && /\bframe\b/.test(lower)) {
+  if (
+    (commandId === 'gusset' || commandId === 'end-cap' || commandId === 'weld-bead')
+    && /\bframe\b/.test(lower)
+    && !hasActiveFrameNode(doc)
+  ) {
     return STARTER_FRAME;
   }
   if (
