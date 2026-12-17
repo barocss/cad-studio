@@ -448,6 +448,25 @@ export function arbitrateStudioKeyEvent(
     ) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Issue #709: In Drawing mode, when focus sits on a non-text element/button in the Drawing
+    // inspector (e.g. selecting a dimension row in DimensionsList; text/number inputs are already
+    // isolated by Layer 0 above), allow Delete / Backspace to delete the selected annotation.
+    if (
+      scope === 'inspector'
+      && ctx.mode === 'drawing'
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && (widget === 'none' || isPlainToolbarButton(target))
+      && (
+        event.key === 'Delete'
+        || event.key === 'Backspace'
+        || event.code === 'Delete'
+        || event.code === 'Backspace'
+      )
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Issue #519: When focus sits on a non-text body/feature row button inside the Left Model Tree,
     // allow single-key modeling/context-bar shortcuts (e.g. G, P, M, U, D, I, C, E, Shift+F) to dispatch
     // directly instead of being swallowed by button focus while keeping Arrow/Space/Enter/Tab tree navigation
@@ -509,6 +528,23 @@ export function arbitrateStudioKeyEvent(
     }
     // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) even when focus sits on a toolbar/dock button.
     if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Issue #709: In Drawing mode, a focused toolbar button (e.g. Select/Linear on the tool rail)
+    // must not swallow Delete / Backspace when deleting the selected drawing annotation.
+    if (
+      ctx.mode === 'drawing'
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && isPlainToolbarButton(target)
+      && (
+        event.key === 'Delete'
+        || event.key === 'Backspace'
+        || event.code === 'Delete'
+        || event.code === 'Backspace'
+      )
+    ) {
       return { action: 'dispatch-viewport', scope };
     }
     if (event.key === 'Escape') {

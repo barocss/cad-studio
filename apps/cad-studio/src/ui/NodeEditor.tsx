@@ -38,7 +38,7 @@ import { splitFieldLabel } from './fieldLabel';
 import { collectNodeEditorNotes } from './nodeEditorNotes';
 import { FillPatternHints } from './FillPatternHints';
 import { FeatureFailureNotice } from './FeatureFailureNotice';
-import { applyDiagnosticSafeRepairToNode, type ResolvedFeatureDiagnostic, type SafeLimitRepair } from '../app/featureDiagnostic';
+import { applyDiagnosticSafeRepairToNodes, type ResolvedFeatureDiagnostic, type SafeLimitRepair } from '../app/featureDiagnostic';
 import { savedCutPatternSource } from '../app/cutPatternSource';
 import { AlignHistoryTarget, type AlignTargetOption } from './AlignHistoryTarget';
 import type { useAlignHistoryPreview } from '../app/useAlignHistoryPreview';
@@ -347,8 +347,10 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
     ? oppositeRadiusPreview.result.result : null;
   const blockOppositeRadiusApply = oppositeRadiusChanged && oppositeRadiusResult?.kind !== 'ready';
 
-  const apply = (opener?: HTMLElement) => {
-    if (!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || request.current
+  const apply = (opener?: HTMLElement, overrideDraft?: ModelNode[]) => {
+    const nextNodes = overrideDraft ?? draft;
+    const hasChanges = overrideDraft ? nextNodes !== nodes : changed;
+    if (!hasChanges || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || lengthProblem || request.current
       || node?.kind === 'extrude' && current?.error?.historyField === 'draft') return;
     setModeProblem(null);
     const ticket = {};
@@ -362,7 +364,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             ...(pendingRenames.length > 0 ? { renames: pendingRenames } : {}),
           }
         : undefined;
-    const result = onApply(draft, ownsDraft, sourceWidth, inlineBatch);
+    const result = onApply(nextNodes, ownsDraft, sourceWidth, inlineBatch);
     if (!result) { retireEvaluation(); return; }
     setEvaluation({ nodes, index });
     void result.then(error => {
@@ -886,15 +888,14 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
       {!current && alignResult?.kind === 'ready' && <div className="small" role="status">{t('nodeEditor.alignPreview')}</div>}
       {!current && alignResult?.kind === 'error' && <FeatureFailureNotice error={alignResult.error} onAskAi={onAskAiRepair} />}
       <div ref={failureArea} className={current?.error?.linkedInsetFeature ? 'scroll-mb-2' : undefined}>
-        {current?.error && !(node?.kind === 'extrude' && current.error.historyField === 'draft') && <FeatureFailureNotice id={guideGapError ? `${guideDescriptionId}-gap` : current.error.historyField ? historyErrorId : undefined} error={current.error} onAskAi={onAskAiRepair} onApplySafeRepair={(repair: SafeLimitRepair) => {
-          const targetNode = draft[index];
-          if (!targetNode) return;
-          const patched = applyDiagnosticSafeRepairToNode(targetNode, repair);
-          if (!patched) return;
+        {current?.error && !(node?.kind === 'extrude' && current.error.historyField === 'draft') && <FeatureFailureNotice id={guideGapError ? `${guideDescriptionId}-gap` : current.error.historyField ? historyErrorId : undefined} error={current.error} onAskAi={onAskAiRepair} onApplySafeRepair={(repair: SafeLimitRepair, resolved: ResolvedFeatureDiagnostic) => {
+          const applied = applyDiagnosticSafeRepairToNodes(draft, index, current.error!, repair, resolved);
+          if (!applied) return;
           retireEvaluation();
-          setDraft(prev => prev.map((n, i) => (i === index ? patched : n)));
+          setDraft(applied.nodes);
           setTyped({});
           onDiagnosticError?.(null);
+          apply(undefined, applied.nodes);
         }} />}
         {(fields.length > 0 || node?.kind === 'surface-emboss') && <div className="row-actions"><Button ref={applyButton} variant="default" size="sm" className="primary" disabled={!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || !!lengthProblem || (current !== null && (!current.error || node?.kind === 'extrude' && current.error.historyField === 'draft'))} onClick={event => apply(event.currentTarget)}>{t('nodeEditor.apply')}</Button><Button ref={resetButton} variant="outline" size="sm" disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked} onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setLengthProblem(null); setLoftGuideChoice(null); }}>{t('nodeEditor.reset')}</Button></div>}
       </div>

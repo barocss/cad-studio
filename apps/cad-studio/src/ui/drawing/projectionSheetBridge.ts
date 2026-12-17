@@ -194,6 +194,18 @@ export function hasActiveProductionSheetFeatures(config: ProjectionSheetExportCo
 }
 
 /**
+ * Static SVG previews (Break View / Production Sheet) may only replace the interactive drawing
+ * canvas while in idle `select` mode; any dimension/annotation placement tool (`linear`, `radius`,
+ * `diameter`, `angle`, `note`, etc.) or active interactive session must keep the live `<svg>` mounted (#734).
+ */
+export function shouldShowStaticDrawingPreview(
+  tool: string,
+  hasActiveInteraction = false,
+): boolean {
+  return tool === 'select' && !hasActiveInteraction;
+}
+
+/**
  * Extracts ISO 10303-242 Semantic PMI / GD&T annotations (Datums + Feature Control Frames)
  * from the active `StudioDoc` (or STEP AP242 semantic PMI report) via `drawingPmiFromStepSemanticReport`.
  */

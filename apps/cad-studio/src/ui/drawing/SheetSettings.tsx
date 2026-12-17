@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import { changeDrawingScope } from '@barocss/cad-model/drawing/scope';
-import { sectionMiddle } from '@barocss/cad-model/drawing/sheet';
+import { defaultSectionCutAt } from './sectionDefaults';
 import { ORIENTATIONS, VIEWS, scaleLabel, type Orientation } from '@barocss/cad-model/drawing/views';
 import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, nextSectionId, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing/types';
 import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@barocss/cad-model/drawing/standard';
@@ -117,7 +117,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         <label className={FIELD}><span>Section A–A</span><Checkbox className={TICK} aria-label="Section A–A" disabled={heldA} title={heldA ? 'Section A is still named by a saved annotation, detail or sheet. Undo its removal or remove the old references first.' : undefined} checked={!!sectionA} onChange={e => {
           const rest = sectionList.filter(x => !(x.id === 'A' && x.view === 'front'));
           // By default through the middle of the part, front to back.
-          const at = views ? sectionMiddle(views, 'front', settings.orientation) : null;
+          const at = defaultSectionCutAt(views, bodies, 'front', settings.orientation);
           onChange(withSections(settings, e.target.checked && !heldA && at !== null && !rest.some(x => x.id === 'A') && !settings.details?.some(d => d.id === 'A') ? [{ id: 'A', view: 'front', at }, ...rest] : rest));
         }} /></label>
         {sectionA && <label className={FIELD}><span>Cut at Y</span><span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label="Section Y" value={sectionY ?? sectionA.at}
@@ -131,7 +131,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           const made = cutsMade?.find(c => sameSection(c, x));
           return <div key={x.id} className="flex flex-col"><div className={FIELD} aria-label={`Section ${x.id}`}>
             <span>Section {x.id}–{x.id}</span>
-            <NativeSelect className={CONTROL} aria-label={`Section ${x.id} view`} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = views ? sectionMiddle(views, view, settings.orientation) : null; if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
+            <NativeSelect className={CONTROL} aria-label={`Section ${x.id} view`} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = defaultSectionCutAt(views, bodies, view, settings.orientation); if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
               {SECTION_VIEWS.map(v => <option key={v} value={v}>{VIEWS[v].label.toLowerCase()}</option>)}</NativeSelect>
             <span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label={`Section ${x.id} at`} value={sectionAt?.id === x.id ? sectionAt.text : x.at}
               onChange={e => setSectionAt({ id: x.id, text: e.target.value })}
@@ -144,7 +144,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           </div>;
         })}
         <Button variant="outline" size="xs" className="self-start" aria-label="Add section" disabled={!views} title="Another section, square to the top view's depth (change its view and place after)" onClick={() => {
-          const view: SectionViewId = sectionList.some(x => x.view === 'top') ? 'right' : 'top', at = views ? sectionMiddle(views, view, settings.orientation) : null;
+          const view: SectionViewId = sectionList.some(x => x.view === 'top') ? 'right' : 'top', at = defaultSectionCutAt(views, bodies, view, settings.orientation);
           // (A is the front's, by its checkbox above: added sections take B on.)
           if (at !== null) onChange(withSections(settings, [...sectionList, { id: nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]), view, at }]));
         }}>Add section</Button>

@@ -664,6 +664,124 @@ export function applyDiagnosticSafeRepairToNode(node: ModelNode, repair: SafeLim
   return null;
 }
 
+function numericFieldValueForRepair(node: ModelNode, repair: SafeLimitRepair): number | undefined {
+  let raw: unknown;
+  if (isShellNode(node) && (repair.fieldKey === 't' || repair.fieldKey === 'thickness')) {
+    raw = node.thickness;
+  } else if (node.kind === 'fillet' && (repair.fieldKey === 'r' || repair.fieldKey === 'radius')) {
+    raw = (node as { radius?: unknown }).radius;
+  } else if (node.kind === 'chamfer' && (repair.fieldKey === 'd' || repair.fieldKey === 'distance')) {
+    raw = (node as { distance?: unknown }).distance;
+  } else if (node.kind === 'chamfer' && (repair.fieldKey === 'd2' || repair.fieldKey === 'distance2')) {
+    raw = (node as { distance2?: unknown }).distance2;
+  } else if (node.kind === 'draft' && (repair.fieldKey === 'deg' || repair.fieldKey === 'angle')) {
+    raw = (node as { angle?: unknown }).angle;
+  }
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  return undefined;
+}
+
+/**
+ * Resolves which feature index in `nodes` should receive a deterministic `SafeLimitRepair` (#735).
+ * When editing an upstream feature (e.g. changing base Extrude height 12 -> 4) causes a downstream
+ * Fillet/Chamfer/Shell/Draft to fail, locates that downstream node instead of silently returning null.
+ */
+export function resolveDiagnosticRepairTargetIndex(
+  nodes: readonly ModelNode[],
+  editedIndex: number,
+  error: FeatureFailure,
+  repair: SafeLimitRepair,
+  resolved?: ResolvedFeatureDiagnostic,
+): number {
+  const canPatch = (idx: number): boolean =>
+    idx >= 0 && idx < nodes.length && !nodes[idx]?.suppressed && applyDiagnosticSafeRepairToNode(nodes[idx], repair) !== null;
+
+  // 1. Direct edit of the failing feature itself.
+  if (canPatch(editedIndex)) return editedIndex;
+
+  // 2. Explicit featureIndex on the resolved diagnostic.
+  if (resolved?.featureIndex !== undefined && canPatch(resolved.featureIndex)) {
+    return resolved.featureIndex;
+  }
+
+  // 3. Match `error.failedFeature` by explicit node id/name or `n<step>` token.
+  const failedLabel = (error.failedFeature ?? '').trim();
+  if (failedLabel) {
+    const labelLower = failedLabel.toLowerCase();
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i] as { id?: string; name?: string };
+      if (!canPatch(i)) continue;
+      if ((n.id && n.id.toLowerCase() === labelLower) || (n.name && n.name.toLowerCase() === labelLower)) {
+        return i;
+      }
+    }
+    const stepMatch = /\bn(\d+)\b/i.exec(failedLabel);
+    if (stepMatch) {
+      const stepNum = Number(stepMatch[1]);
+      if (canPatch(stepNum - 1)) return stepNum - 1;
+      if (canPatch(stepNum)) return stepNum;
+    }
+    // Match ordinal labels like "Fillet 2" / "Chamfer 1" / "Shell 1".
+    const ordMatch = /\b(fillet|chamfer|shell|draft)\s+#?(\d+)\b/i.exec(failedLabel);
+    if (ordMatch) {
+      const targetKind = ordMatch[1].toLowerCase();
+      const ordinal = Number(ordMatch[2]);
+      let seen = 0;
+      for (let i = 0; i < nodes.length; i++) {
+        const nodeKind = isShellNode(nodes[i]) ? 'shell' : nodes[i].kind;
+        if (nodeKind === targetKind) {
+          seen++;
+          if (seen === ordinal && canPatch(i)) return i;
+        }
+      }
+    }
+  }
+
+  // 4. Scan downstream nodes (`i > editedIndex`) first, preferring a node whose current value matches `repair.measured`.
+  const downstream: number[] = [];
+  const other: number[] = [];
+  for (let i = 0; i < nodes.length; i++) {
+    if (i === editedIndex || !canPatch(i)) continue;
+    if (i > editedIndex) downstream.push(i);
+    else other.push(i);
+  }
+  const candidates = downstream.length > 0 ? downstream : other;
+  if (candidates.length === 0) return -1;
+  if (repair.measured !== undefined) {
+    const measuredMatch = candidates.find(idx => {
+      const cur = numericFieldValueForRepair(nodes[idx], repair);
+      return cur !== undefined && Math.abs(cur - repair.measured!) <= 1e-3;
+    });
+    if (measuredMatch !== undefined) return measuredMatch;
+  }
+  return candidates[0];
+}
+
+/**
+ * Applies a deterministic `SafeLimitRepair` to either the edited feature or the resolved downstream
+ * failing feature in `nodes` (#735). Returns `null` if no compatible node exists.
+ */
+export function applyDiagnosticSafeRepairToNodes(
+  nodes: readonly ModelNode[],
+  editedIndex: number,
+  error: FeatureFailure,
+  repair: SafeLimitRepair,
+  resolved?: ResolvedFeatureDiagnostic,
+): { readonly nodes: ModelNode[]; readonly targetIndex: number } | null {
+  const targetIndex = resolveDiagnosticRepairTargetIndex(nodes, editedIndex, error, repair, resolved);
+  if (targetIndex < 0) return null;
+  const patched = applyDiagnosticSafeRepairToNode(nodes[targetIndex], repair);
+  if (!patched) return null;
+  return {
+    targetIndex,
+    nodes: nodes.map((n, i) => (i === targetIndex ? patched : n)),
+  };
+}
+
 /**
  * Builds a `Selection` targeting the resolved offending faces/edges/bodies so Studio can highlight
  * and attach them to the AI Chat turn context (#908).
