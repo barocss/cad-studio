@@ -28,8 +28,8 @@ import {
   scaleShapesProportionally,
   tidyUpShapes,
 } from '../src/sketch/sketchVectorWaveB.ts';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 import { findMissingI18nKeys } from '../src/i18n/studioI18n.ts';
 
 function extrudeAndVerify(shape: SketchShape, label: string): void {
@@ -274,8 +274,8 @@ test('#119 Wave B JSON locale parity (en.json / ko.json) & zero third-party trad
   const forbiddenTerms = ['fig' + 'ma', 'solid' + 'works', 'sha' + 'pr', 'plasti' + 'city', 'app' + 'le', 'i' + 'os'];
   const waveBFiles = [
     path.resolve(process.cwd(), 'src/sketch/sketchVectorWaveB.ts'),
-    path.resolve(process.cwd(), 'src/i18n/locales/en.json'),
-    path.resolve(process.cwd(), 'src/i18n/locales/ko.json'),
+    ...fs.readdirSync(path.resolve(process.cwd(), 'src/i18n/locales/en')).filter((f) => f.endsWith('.json')).map((f) => path.resolve(process.cwd(), 'src/i18n/locales/en', f)),
+    ...fs.readdirSync(path.resolve(process.cwd(), 'src/i18n/locales/ko')).filter((f) => f.endsWith('.json')).map((f) => path.resolve(process.cwd(), 'src/i18n/locales/ko', f)),
   ];
   for (const filePath of waveBFiles) {
     const content = fs.readFileSync(filePath, 'utf8').toLowerCase();

@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -343,8 +344,8 @@ test('#747 documentTabDocs keeps independent StudioDocs for Assembly 1 vs Assemb
 });
 
 test('Wave 3 EN/KO i18n keys exist and remain synchronized', () => {
-  const en = JSON.parse(readFileSync(resolve(process.cwd(), 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(process.cwd(), 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   const requiredKeys = [
     'v0524.contactSets.selectedPairsHint',
     'jointsPanel.editLimits',
