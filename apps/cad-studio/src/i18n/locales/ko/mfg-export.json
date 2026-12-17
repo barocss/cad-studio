@@ -95,7 +95,7 @@
   "cam.end": "끝으로",
   "cam.grid": "격자",
   "cam.setTool": "공구 지정",
-98:   "cam.legend.stockLeft": "잔여 소재",
+  "cam.legend.stockLeft": "잔여 소재",
   "cam.legend.overcut": "과절삭(파트 침범)",
   "cam.legend.part": "목표 파트",
   "cam.details": "상세 정보",
