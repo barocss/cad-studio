@@ -9,6 +9,8 @@ import { CONTROL, FIELD, TICK, withTable } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { translateDrawing } from '../../i18n/issue719DrawingI18n';
 
 interface MetadataFieldProps {
   label: string;
@@ -35,6 +37,7 @@ interface OverrideFieldProps {
 }
 
 function OverrideField({ label, ariaLabel, resetAriaLabel, value, placeholder, canReset, onCommit, onReset }: OverrideFieldProps) {
+  const locale = useStudioLocale();
   const [draft, setDraft] = useState<string | null>(null);
   return <div className={FIELD}>
     <span>{label}</span>
@@ -42,7 +45,7 @@ function OverrideField({ label, ariaLabel, resetAriaLabel, value, placeholder, c
       onChange={e => setDraft(e.target.value)}
       onBlur={() => { if (draft !== null) { onCommit(draft.trim()); setDraft(null); } }}
       onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') { e.preventDefault(); setDraft(null); } }} />
-    <Button variant="ghost" size="xs" aria-label={resetAriaLabel} disabled={!canReset} onClick={() => { setDraft(null); onReset(); }}>Reset</Button>
+    <Button variant="ghost" size="xs" aria-label={resetAriaLabel} disabled={!canReset} onClick={() => { setDraft(null); onReset(); }}>{translateDrawing(locale, 'meta.reset')}</Button>
   </div>;
 }
 
@@ -71,6 +74,7 @@ export function applyInlineTitleBlockField(
 }
 
 export function DrawingMetadata({ settings, wholeSettings = settings, massGrams, onChange, onRefused }: DrawingMetadataProps) {
+  const locale = useStudioLocale();
   const massDisplay = formatMassGrams(massGrams);
   const block = settings.titleBlock ?? { template: 'basic' }, rows = settings.revisions ?? [];
   const summaries = revisionLocationSummaryMap(wholeSettings);
@@ -98,22 +102,22 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
     setBlock(applyInlineTitleBlockField(block, key, value));
   };
   return <>
-    <label className={FIELD}><span>Title block</span><NativeSelect className={CONTROL} aria-label="Title block template" value={block.template} onChange={e => setBlock({ ...block, template: e.target.value as DrawingTitleBlock['template'] })}>
-      <option value="basic">Basic</option><option value="extended">Extended</option>
+    <label className={FIELD}><span>{translateDrawing(locale, 'meta.titleBlock')}</span><NativeSelect className={CONTROL} aria-label="Title block template" value={block.template} onChange={e => setBlock({ ...block, template: e.target.value as DrawingTitleBlock['template'] })}>
+      <option value="basic">{translateDrawing(locale, 'meta.templateBasic')}</option><option value="extended">{translateDrawing(locale, 'meta.templateExtended')}</option>
     </NativeSelect></label>
     <div
       data-title-block-inline-fields
       className="flex flex-col gap-1 rounded-md border border-border/60 bg-background/40 p-2"
     >
       <div className="flex items-center justify-between gap-1 text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-        <span>Title Block Fields</span>
-        {massDisplay && <span className="mono font-medium normal-case text-foreground/80" data-title-block-mass>Mass: {massDisplay}</span>}
+        <span>{translateDrawing(locale, 'meta.titleBlockFields')}</span>
+        {massDisplay && <span className="mono font-medium normal-case text-foreground/80" data-title-block-mass>{translateDrawing(locale, 'meta.massPrefix')} {massDisplay}</span>}
       </div>
       {inlineFields.map(([key, label]) => (
         <MetadataField key={key} label={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
       ))}
       <details aria-label="Title block fields">
-        <summary className="text-[11px] text-muted-foreground">More title block fields</summary>
+        <summary className="text-[11px] text-muted-foreground">{translateDrawing(locale, 'meta.moreFields')}</summary>
         <div className="mt-1 flex flex-col gap-1">
           {extraFields.map(([key, label]) => (
             <MetadataField key={key} label={label} value={block[key] ?? ''} set={value => commitField(key, value)} />
@@ -121,30 +125,30 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         </div>
       </details>
     </div>
-    <details aria-label="Revision history"><summary>Revision history ({rows.length})</summary>
-      <label className={FIELD}><span>Revision table</span><input className={TICK} type="checkbox" aria-label="Revision table" checked={!!settings.tables?.some(t => t.from === 'revisions')} onChange={e => onChange(withTable(settings, 'revisions', e.target.checked))} /></label>
+    <details aria-label="Revision history"><summary>{translateDrawing(locale, 'meta.revisionHistory', { count: rows.length })}</summary>
+      <label className={FIELD}><span>{translateDrawing(locale, 'meta.revisionTable')}</span><input className={TICK} type="checkbox" aria-label="Revision table" checked={!!settings.tables?.some(t => t.from === 'revisions')} onChange={e => onChange(withTable(settings, 'revisions', e.target.checked))} /></label>
       {rows.map(r => {
         const loc = summaries.get(r.revision);
         return <div key={r.revision} style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingBottom: 4, borderBottom: '1px solid var(--border)' }} aria-label={`Revision record ${r.revision}`}>
           <div className={FIELD}>
             <span className="min-w-0 break-words" style={{ flex: '1 1 0%' }}>{r.revision}{r.eco ? ` · ECO ${r.eco}` : ''} · {r.date} · {r.description}{r.by ? ` · ${r.by}` : ''}</span>
-            <Button variant="ghost" size="xs" aria-label={`Remove revision record ${r.revision}`} onClick={() => { const { revisions: _r, ...rest } = settings; void _r; const keep = rows.filter(x => x !== r); onChange(keep.length ? { ...rest, revisions: keep } : rest); }}>Remove</Button>
+            <Button variant="ghost" size="xs" aria-label={`Remove revision record ${r.revision}`} onClick={() => { const { revisions: _r, ...rest } = settings; void _r; const keep = rows.filter(x => x !== r); onChange(keep.length ? { ...rest, revisions: keep } : rest); }}>{translateDrawing(locale, 'meta.remove')}</Button>
           </div>
           <div className="empty" aria-label={`Revision ${r.revision} location summary`}>
             Sheets: {loc?.sheets ?? '—'} · Zones: {loc?.zones ?? '—'} ({loc?.markerCount ?? 0} marker{(loc?.markerCount ?? 0) === 1 ? '' : 's'})
           </div>
-          <label className={FIELD}><span>Auto sheets</span><input className={TICK} type="checkbox" aria-label={`Auto sheets ${r.revision}`} checked={r.autoSheets !== false}
+          <label className={FIELD}><span>{translateDrawing(locale, 'meta.autoSheets')}</span><input className={TICK} type="checkbox" aria-label={`Auto sheets ${r.revision}`} checked={r.autoSheets !== false}
             onChange={e => updateRevision(r.revision, row => {
               const { autoSheets: _a, ...rest } = row; void _a;
               return e.target.checked ? rest : { ...rest, autoSheets: false };
             })} /></label>
-          <label className={FIELD}><span>Auto zones</span><input className={TICK} type="checkbox" aria-label={`Auto zones ${r.revision}`} checked={r.autoZones !== false}
+          <label className={FIELD}><span>{translateDrawing(locale, 'meta.autoZones')}</span><input className={TICK} type="checkbox" aria-label={`Auto zones ${r.revision}`} checked={r.autoZones !== false}
             onChange={e => updateRevision(r.revision, row => {
               const { autoZones: _a, ...rest } = row; void _a;
               return e.target.checked ? rest : { ...rest, autoZones: false };
             })} /></label>
           <OverrideField
-            label="Manual sheets"
+            label={translateDrawing(locale, 'meta.manualSheets')}
             ariaLabel={`Manual sheets ${r.revision}`}
             resetAriaLabel={`Reset sheets ${r.revision}`}
             value={r.manualSheets ?? ''}
@@ -160,7 +164,7 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
             })}
           />
           <OverrideField
-            label="Manual zones"
+            label={translateDrawing(locale, 'meta.manualZones')}
             ariaLabel={`Manual zones ${r.revision}`}
             resetAriaLabel={`Reset zones ${r.revision}`}
             value={r.manualZones ?? ''}
@@ -178,11 +182,11 @@ export function DrawingMetadata({ settings, wholeSettings = settings, massGrams,
         </div>;
       })}
       <div className="empty">Record the current revision: {settings.revision || 'set Revision first'}.</div>
-      <label className={FIELD}><span>Date</span><Input className={CONTROL} type="date" aria-label="Revision date" value={date} onChange={e => setDate(e.target.value)} /></label>
-      <label className={FIELD}><span>Change</span><Input className={CONTROL} aria-label="Revision description" maxLength={120} value={description} onChange={e => setDescription(e.target.value)} /></label>
-      <label className={FIELD}><span>By</span><Input className={CONTROL} aria-label="Revision by" maxLength={60} value={by} onChange={e => setBy(e.target.value)} /></label>
+      <label className={FIELD}><span>{translateDrawing(locale, 'meta.date')}</span><Input className={CONTROL} type="date" aria-label="Revision date" value={date} onChange={e => setDate(e.target.value)} /></label>
+      <label className={FIELD}><span>{translateDrawing(locale, 'meta.change')}</span><Input className={CONTROL} aria-label="Revision description" maxLength={120} value={description} onChange={e => setDescription(e.target.value)} /></label>
+      <label className={FIELD}><span>{translateDrawing(locale, 'meta.by')}</span><Input className={CONTROL} aria-label="Revision by" maxLength={60} value={by} onChange={e => setBy(e.target.value)} /></label>
       <label className={FIELD}><span>ECO</span><Input className={CONTROL} aria-label="Revision ECO" title="Optional engineering change order identifier, up to 20 characters. This records a reference, not approval." maxLength={20} value={eco} onChange={e => setEco(e.target.value)} /></label>
-      <Button variant="ghost" aria-label="Record revision" disabled={!settings.revision || !description.trim() || !date || rows.some(r => r.revision === settings.revision) || rows.length >= 50} onClick={record}>Record revision</Button>
+      <Button variant="ghost" aria-label="Record revision" disabled={!settings.revision || !description.trim() || !date || rows.some(r => r.revision === settings.revision) || rows.length >= 50} onClick={record}>{translateDrawing(locale, 'meta.recordRevision')}</Button>
     </details>
   </>;
 }
