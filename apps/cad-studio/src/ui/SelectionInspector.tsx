@@ -331,7 +331,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           </div>
           {(() => {
             const rawFace = sel1.face.nativePlaneName ?? sel1.face.name;
-            const friendlyFace = humanizeFaceName(rawFace, doc);
+            const friendlyFace = humanizeFaceName(rawFace, doc, { isPlanar: faceGeometry?.label === 'Planar' });
             const bodyLabel = formatBodyTopologyName(bodyName(doc, sel1.body), sel1.body, t('common.surface'));
             const displayTarget = friendlyFace.startsWith(bodyLabel) ? friendlyFace : `${bodyLabel} · ${friendlyFace}`;
             return (

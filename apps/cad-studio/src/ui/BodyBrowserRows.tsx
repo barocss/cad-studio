@@ -24,6 +24,7 @@ export interface BodyBrowserRowsProps {
   registerBodyRow?(key: string, row: HTMLButtonElement | null): void | (() => void);
   rows: { expanded: string[]; setExpanded: Dispatch<SetStateAction<string[]>>; renaming: string | null; setRenaming: Dispatch<SetStateAction<string | null>>; editNode: number | null; setRowHover: Dispatch<SetStateAction<number | null>>; highlightedNodes?: readonly number[] };
   changes: { commit(next: StudioDoc): boolean; commitVisibility(next: StudioDoc): boolean; setSelection: Dispatch<SetStateAction<Selection>>; setDirectSel: Dispatch<SetStateAction<string[]>>; setInstanceSel: Dispatch<SetStateAction<string[]>>;
+    clearEditNode?(): void;
     editFeature(index: number, body: number, event: MouseEvent<HTMLButtonElement>): void;
     openBodyMenu?(event: MouseEvent<HTMLButtonElement>, bodyIndices: readonly number[], title: string): void;
     openStepMenu?(event: MouseEvent<HTMLButtonElement>, nodeIndex: number): void;
@@ -66,7 +67,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
   const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
   const expanded = useOptionalSelectionSelector(s => s.expanded, expandedProp);
-  const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, editFeature, openBodyMenu, openStepMenu, toggleSuppress, deleteBody, rememberFocus, editRepair } = changes;
+  const { commit, commitVisibility, setSelection, setDirectSel, setInstanceSel, clearEditNode, editFeature, openBodyMenu, openStepMenu, toggleSuppress, deleteBody, rememberFocus, editRepair } = changes;
   const meshBadges = (bodyIndex: number, body: BodyResult, steps: readonly number[]) => {
     const index = [refOf(body).node, ...steps].find(step => evaluated.nodes[step]?.kind === 'mesh');
     if (index === undefined) return null;
@@ -120,6 +121,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     }
     const sel = selectedSet.has(i), look = lookOf(doc, b), locked = isBodyLocked(doc, b);
     const pick = (e: React.MouseEvent) => {
+      clearEditNode?.();
       setDirectSel([]);
       setInstanceSel([]);
       const nextBodies = resolveTreeBodyClickSelection(
@@ -211,7 +213,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
           <Icon name="delete" small className="size-4" />
         </ToolIconButton>
       )}
-    </div>
+    </div>;
   };
 
   const renderStep = (i: number, k: number) => {
@@ -275,6 +277,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     const pickGroup = (e: React.MouseEvent) => {
       const visible = bodyIndices.filter(i => bodies[i] && !lookOf(doc, bodies[i]).hidden);
       if (!visible.length) return;
+      clearEditNode?.();
       setDirectSel([]); setInstanceSel([]);
       setSelection(prev => e.shiftKey
         ? { faces: [], edges: [], bodies: [...new Set([...selectedBodies(prev), ...visible])] }

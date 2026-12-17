@@ -12,8 +12,74 @@ import { failedFeatureText } from '../app/failedFeature';
 import { emptySel } from '../app/studioConstants';
 import { findLockedSelectedBodies } from '../app/multiBodyActions';
 import type { EngineClient } from '../engine/client';
+let activeFeatureStepNode: number | null = null;
+
+/** Keeps the active Model Tree / History step index synchronized for keyboard Delete (#721). */
+export function syncActiveFeatureStepNode(index: number | null): void {
+  activeFeatureStepNode = index;
+}
+
+export type DeleteSelectionTarget =
+  | { readonly kind: 'node'; readonly index: number }
+  | { readonly kind: 'bodies'; readonly indices: readonly number[] }
+  | { readonly kind: 'sketches'; readonly indices: readonly number[] }
+  | { readonly kind: 'skeletons'; readonly indices: readonly number[] }
+  | { readonly kind: 'pick' }
+  | null;
+
+/**
+ * Resolves what `Delete` / `Backspace` should remove in modeling mode (#721).
+ * When a feature step is selected in the Model Tree / History (`editNode !== null`) and no
+ * sub-entity (face, edge, sketch, or 3D skeleton) overrides it, route through `deleteNode(editNode)`
+ * so the dependent-deletion confirmation dialog (`DeleteDependentsDialog`) fires identically to
+ * right-click Delete instead of deleting the whole body or an unrelated upstream sketch.
+ */
+export function resolveDeleteSelectionTarget(input: {
+  readonly doc: StudioDoc;
+  readonly editNode?: number | null;
+  readonly selection: Selection;
+  readonly skeletonSelection?: readonly number[];
+}): DeleteSelectionTarget {
+  const { doc, editNode, selection, skeletonSelection } = input;
+  const hasSubEntityPick = Boolean(
+    selection.faces.length
+    || selection.edges.length
+    || selection.sketches?.length
+    || skeletonSelection?.length,
+  );
+  if (
+    editNode !== null
+    && editNode !== undefined
+    && Number.isInteger(editNode)
+    && editNode >= 0
+    && editNode < doc.nodes.length
+    && !hasSubEntityPick
+  ) {
+    return { kind: 'node', index: editNode };
+  }
+  if (selection.sketches?.length === 1) {
+    return { kind: 'node', index: selection.sketches[0] };
+  }
+  if (selection.bodies.length) {
+    return { kind: 'bodies', indices: selection.bodies };
+  }
+  if (skeletonSelection?.length === 1 && !selection.sketches?.length && !selection.faces.length && !selection.edges.length) {
+    return { kind: 'node', index: skeletonSelection[0] };
+  }
+  if (selection.sketches?.length) {
+    return { kind: 'sketches', indices: selection.sketches };
+  }
+  if (skeletonSelection?.length && !selection.faces.length && !selection.edges.length) {
+    return { kind: 'skeletons', indices: skeletonSelection };
+  }
+  if (selection.faces.length || selection.edges.length) {
+    return { kind: 'pick' };
+  }
+  return null;
+}
+
 interface FeatureHistoryOptions {
-  model: { doc: StudioDoc; marker: number | null; bodies: BodyResult[]; selection: Selection; skeletonSelection?: readonly number[] };
+  model: { doc: StudioDoc; marker: number | null; bodies: BodyResult[]; selection: Selection; skeletonSelection?: readonly number[]; editNode?: number | null };
   worker: { engine: EngineClient; nextRevision(): number };
   suppression: { evaluate(doc: StudioDoc): ReturnType<EngineClient['part']>; commit(doc: StudioDoc): boolean };
   changes: {
@@ -84,7 +150,7 @@ export function selectExclusiveBodyDeleteIndices(
 
 /** Feature history operations retain their original validation and central acceptance callbacks. */
 export function useFeatureHistory({ model, worker, suppression, changes, onNotice: setToast }: FeatureHistoryOptions) {
-  const { doc, marker, bodies, selection, skeletonSelection } = model;
+  const { doc, marker, bodies, selection, skeletonSelection, editNode } = model;
   const { engine, nextRevision } = worker;
   const { canChangeDocument, captureOwner, commit, setSelection, setSkeletonSelection, setEditNode } = changes;
   // Deleting a feature (with the sketches only it used): later features, mates and drawing dimensions follow.
@@ -104,6 +170,8 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       if (!e || !owns()) return;
       if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${label}: ${e.error.title}` }); return; }
       if (!commit(r.doc)) return;
+      syncActiveFeatureStepNode(null);
+      setEditNode?.(null);
       setSelection(emptySel);
       setSkeletonSelection?.([]);
       if (r.droppedDimensions) setToast({ title: `Removed ${r.droppedDimensions} drawing dimension${r.droppedDimensions > 1 ? 's' : ''}`, hint: `They measured ${label}. Undo restores them.`, detail: '' }, { acceptedDocument: true });
@@ -207,6 +275,8 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       if (!e || !owns()) return;
       if (!e.ok) { setToast({ ...e.error, title: `Cannot delete ${label}: ${e.error.title}` }); return; }
       if (!commit(r.doc)) return;
+      syncActiveFeatureStepNode(null);
+      setEditNode?.(null);
       setSelection(emptySel);
       setSkeletonSelection?.([]);
     });
@@ -256,26 +326,25 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
   const deleteSelection = () => {
     if (!canChangeDocument()) return;
     if (marker !== null) { setToast({ title: 'Roll forward to delete', hint: 'Features are deleted from the whole history: roll forward to the end first.', detail: '' }); return; }
-    if (selection.sketches?.length === 1) {
-      deleteNode(selection.sketches[0], null);
+    const effectiveEditNode = editNode !== undefined ? editNode : activeFeatureStepNode;
+    const target = resolveDeleteSelectionTarget({ doc, editNode: effectiveEditNode, selection, skeletonSelection });
+    if (!target) return;
+    if (target.kind === 'node') {
+      deleteNode(target.index, null);
       return;
     }
-    if (selection.bodies.length) {
-      deleteBodies(selection.bodies);
-      return;
-    }
-    if (skeletonSelection?.length === 1 && !selection.sketches?.length && !selection.faces.length && !selection.edges.length) {
-      deleteNode(skeletonSelection[0], null);
+    if (target.kind === 'bodies') {
+      deleteBodies(target.indices);
       return;
     }
     const nodes = doc.nodes;
     let indices: number[] = [], what = '';
-    if (selection.sketches?.length) { indices = selection.sketches; what = `${indices.length} sketches`; }
-    else if (skeletonSelection?.length && !selection.faces.length && !selection.edges.length) {
-      indices = [...skeletonSelection];
+    if (target.kind === 'sketches') { indices = [...target.indices]; what = `${indices.length} sketches`; }
+    else if (target.kind === 'skeletons') {
+      indices = [...target.indices];
       what = `${indices.length} 3D sketches`;
     }
-    else if (selection.faces.length || selection.edges.length) {
+    else if (target.kind === 'pick') {
       const owner = featureOfPick(selection, bodies, nodes), k = (selection.faces[0] ?? selection.edges[0]).body;
       const base = owner !== null && parentsOf(nodes[owner]).every(p => nodes[p] && isSketchNode(nodes[p]));
       if (owner === null || base) {
@@ -325,6 +394,7 @@ export function useFeatureHistory({ model, worker, suppression, changes, onNotic
       if (!commit(next)) return;
       const bodyIndex = newBaseIndex >= 0 ? e.bodies.findIndex(b => b.ref?.node === newBaseIndex) : -1;
       setSelection(bodyIndex >= 0 ? { faces: [], edges: [], bodies: [bodyIndex] } : emptySel);
+      syncActiveFeatureStepNode(null);
       setEditNode?.(null);
     });
   };
