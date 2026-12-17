@@ -108,6 +108,7 @@ const SKeyShortcutBar = lazy(() => import('../../ui/SKeyShortcutBar').then(m => 
 const GuidedTutorialOverlay = lazy(() => import('../../ui/GuidedTutorialOverlay').then(m => ({ default: m.GuidedTutorialOverlay })));
 const DocumentTabStrip = lazy(() => import('../../ui/DocumentTabStrip').then(m => ({ default: m.DocumentTabStrip })));
 const CollabRoomBar = lazy(() => import('../../ui/CollabRoomBar').then(m => ({ default: m.CollabRoomBar })));
+const TsSdkSplitIdePanel = lazy(() => import('../../ui/TsSdkSplitIdePanel').then(m => ({ default: m.TsSdkSplitIdePanel })));
 const SkeletonFloatingDock = lazy(() => import('../../ui/SkeletonFloatingDock').then(m => ({ default: m.SkeletonFloatingDock })));
 const TnpReviewPopover = lazy(() => import('../../ui/TnpReviewPopover').then(m => ({ default: m.TnpReviewPopover })));
 const ModelessQuickDrawBar = lazy(() => import('../../ui/ModelessQuickDrawBar').then(m => ({ default: m.ModelessQuickDrawBar })));
@@ -1692,6 +1693,16 @@ export function StudioStageOverlays({
             }}
             onLaunchFullExtrudeHandle={c.quickDraw.launchDragHandle}
             onCancel={c.quickDraw.cancel}
+          />
+        </Suspense>
+      )}
+      {!sketch && !drawing && (
+        <Suspense fallback={null}>
+          <TsSdkSplitIdePanel
+            selectedFaceIndex={selection.faces[0]?.face ?? null}
+            selectedEdgeIndex={selection.edges[0]?.edge ?? null}
+            onHighlightFeatureNode={highlightNodeInViewport}
+            onApplyScriptNotice={(summary) => setToast({ title: 'TypeScript SDK IDE', hint: summary, detail: '' })}
           />
         </Suspense>
       )}
