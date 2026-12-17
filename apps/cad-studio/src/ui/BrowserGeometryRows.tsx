@@ -5,7 +5,9 @@ import { featureLabel } from '@barocss/cad-model/doc';
 import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
+import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { collectVisibleDirectSurfaceIds } from '../app/directSurfaceSelection';
 import { emptySel } from '../app/studioConstants';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
@@ -216,10 +218,32 @@ export function DirectRow({ doc, object, selected, actions }: DirectBrowserRowsP
 }
 
 export function DirectBrowserRows(props: DirectBrowserRowsProps) {
+  const t = useStudioT();
   const { direct } = props.doc;
   if (!direct?.objects.length) return null;
+  const visibleSurfaces = collectVisibleDirectSurfaceIds(direct);
+  const allSurfacesSelected = visibleSurfaces.length >= 2
+    && visibleSurfaces.length === props.selected.length
+    && visibleSurfaces.every(id => props.selected.includes(id));
   return <>
-    <div className="ol-head">Curves and surfaces</div>
+    <div className="ol-head flex items-center justify-between gap-1">
+      <span>Curves and surfaces</span>
+      {visibleSurfaces.length >= 2 && (
+        <Button
+          type="button"
+          variant={allSurfacesSelected ? 'secondary' : 'ghost'}
+          size="xs"
+          data-direct-select-all-surfaces="true"
+          className="h-5 px-1.5 text-[11px]"
+          onClick={() => {
+            props.actions.selectModel(emptySel);
+            props.actions.selectGeometry(visibleSurfaces);
+          }}
+        >
+          {t('direct.selectAllSurfaces', { count: visibleSurfaces.length })}
+        </Button>
+      )}
+    </div>
     {direct.objects.map(object => <DirectRow key={object.id} {...props} object={object} />)}
   </>;
 }

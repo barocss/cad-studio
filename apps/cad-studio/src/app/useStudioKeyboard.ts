@@ -39,6 +39,7 @@ import {
 import type { StudioNotice } from './studioNotice';
 import type { ViewportHandle } from '../viewport/Viewport';
 import { skeletonBoundsOf } from '../skeleton/skeletonBounds';
+import { collectSelectableDirectIds } from './directSurfaceSelection';
 
 interface KeyboardModel {
   doc: StudioDoc;
@@ -325,6 +326,14 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     bindings.replayHistory(true);
     return;
+  }
+  if (modifier && !event.altKey && !event.shiftKey && (lower === 'a' || event.code === 'KeyA') && !active && !draft && !typing && !drawing) {
+    const directIds = collectSelectableDirectIds(doc.direct);
+    if (directIds.length > 0 && doc.direct) {
+      event.preventDefault();
+      model.commitDirect(doc.direct, directIds);
+      return;
+    }
   }
   if (modifier && lower === 'c' && !active && !draft && !typing) {
     const picked = selectedBodies(selection);

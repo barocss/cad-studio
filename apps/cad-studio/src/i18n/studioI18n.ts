@@ -30,6 +30,9 @@ const EN_EXTRA_MESSAGES = {
   'clearance.promoteVariable': 'Promote',
   'clearance.promoteNamePlaceholder': 'gap_mm',
   'clearance.promoteAria': 'Promote gap to parameter',
+  'fillet.rejectedEdgesHint': 'Picked edges stay selected so you can lower the radius, or clear them below.',
+  'fillet.clearPickedEdges': 'Clear picked edges ({count})',
+  'direct.selectAllSurfaces': 'Select all surfaces ({count})',
 } as const;
 
 const KO_EXTRA_MESSAGES: Record<keyof typeof EN_EXTRA_MESSAGES, string> = {
@@ -47,6 +50,9 @@ const KO_EXTRA_MESSAGES: Record<keyof typeof EN_EXTRA_MESSAGES, string> = {
   'clearance.promoteVariable': '변수화',
   'clearance.promoteNamePlaceholder': '틈새 변수명',
   'clearance.promoteAria': '틈새 측정값을 파라미터로 승격',
+  'fillet.rejectedEdgesHint': '반지름을 낮춰 재시도할 수 있도록 선택한 모서리를 유지했습니다. 아래에서 한 번에 해제할 수 있습니다.',
+  'fillet.clearPickedEdges': '선택 모서리 모두 해제 ({count})',
+  'direct.selectAllSurfaces': '곡면 전체 선택 ({count})',
 };
 
 export type StudioMessageKey =
@@ -60,10 +66,16 @@ const EN_MESSAGES: Record<StudioMessageKey, string> = {
   ...RECOVERY_RETURN_EN,
   ...EN_EXTRA_MESSAGES,
 };
+const KO_MESSAGE_OVERRIDES: Partial<Record<StudioMessageKey, string>> = {
+  'viewport.pickAll': '필터: 전체',
+  'measure.pickHintChangeFilter': ' 면·모서리·정점을 모두 선택하려면 선택 필터를 필터: 전체로 바꾸세요.',
+};
+
 const KO_MESSAGES: Record<StudioMessageKey, string> = {
   ...koJson,
   ...RECOVERY_RETURN_KO,
   ...KO_EXTRA_MESSAGES,
+  ...KO_MESSAGE_OVERRIDES,
 };
 
 export const STUDIO_I18N_DICTIONARY: Record<StudioLocale, Record<StudioMessageKey, string>> = Object.freeze({
