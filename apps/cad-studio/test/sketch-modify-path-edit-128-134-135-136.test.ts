@@ -21,9 +21,8 @@ import {
   resolveModifyDockLabelKey,
 } from '../src/sketch/sketchToolDockModel.ts';
 import { outlineStrokeToClosedProfile } from '../src/sketch/sketchVectorWaveB.ts';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
-
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 test('#128 Modify flyout sections, dynamic dock labels, zero duplicate shortcuts & 100% EN/KO parity', () => {
   assert.deepEqual(
     MODIFY_FLYOUT_SECTIONS.map(s => s.id),

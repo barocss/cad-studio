@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -272,8 +273,8 @@ test('ASM-07: InstanceHostRow renders DOF badge pills and EN/KO i18n keys stay i
   assert.match(rowHtml, /data-instance-dof="\(-2\)"/);
   assert.match(rowHtml, /data-instance-dof-kind="under"/);
 
-  const en = JSON.parse(readFileSync(resolve(process.cwd(), 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(process.cwd(), 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   const pr2Keys = Object.keys(en).filter(k => k.startsWith('mate.') || k.startsWith('tree.dof.'));
   assert.ok(pr2Keys.length >= 60, `expected >= 60 PR2 i18n keys, got ${pr2Keys.length}`);
   for (const key of pr2Keys) {

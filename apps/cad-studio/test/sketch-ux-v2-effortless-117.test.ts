@@ -16,8 +16,8 @@ import {
   resolveSketchContextHint,
   resolveSmartAutoRegionProfile,
 } from '../src/sketch/sketchUxV2.ts';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 import { findMissingI18nKeys, t } from '../src/i18n/studioI18n.ts';
 import { autoMatchCarveSlots, buildCarvePresetDoc, buildCarveSolidDoc } from '../src/app/carveSolidModel.ts';
 

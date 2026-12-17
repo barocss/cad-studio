@@ -28,9 +28,8 @@ import {
 } from '../src/sketch/sketchErgonomics';
 import { matchesKeyChord } from '../src/app/commands/keymap';
 import { buildShortcutHelpEntries, ShortcutHelp } from '../src/ui/ShortcutHelp';
-import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
-import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 function baseSketch(overrides: Partial<SketchState> = {}): SketchState {
   return {
     plane: xyPlane(),

@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -272,10 +273,8 @@ test('MeasurementInspector renders top hero readout, collapsed details toggle, a
   assert.match(koHtml, /다시 클릭하면 새로 측정합니다\./);
 
   // Strict EN/KO JSON key parity check
-  const enPath = path.resolve(import.meta.dirname, '../src/i18n/locales/en.json');
-  const koPath = path.resolve(import.meta.dirname, '../src/i18n/locales/ko.json');
-  const en = JSON.parse(fs.readFileSync(enPath, 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(fs.readFileSync(koPath, 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   const enKeys = Object.keys(en).sort();
   const koKeys = Object.keys(ko).sort();
   assert.deepEqual(koKeys, enKeys, 'EN and KO locale files must maintain 100% key parity');

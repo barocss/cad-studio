@@ -24,9 +24,8 @@ import {
   weldOpenEndpoints,
 } from '../src/sketch/sketchVectorWaveA.ts';
 import { collectSketchRegions } from '../src/sketch/vectorNetworkSketch.ts';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
-
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 function makeBaseSketch(shapes: SketchShape[], selectedRegionIds?: string[]): SketchState {
   return {
     plane: { origin: [0, 0, 0], normal: [0, 0, 1], xAxis: [1, 0, 0] },
