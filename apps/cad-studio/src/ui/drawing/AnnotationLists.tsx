@@ -10,6 +10,7 @@ import type { buildSheet } from '@barocss/cad-model/drawing/sheet';
 import type { DrawingDimension, DrawingEdgeCondition, DrawingSettings, EdgeConditionDirection, EdgeConditionSign, SectionViewId } from '@barocss/cad-model/drawing/types';
 import type { SheetAnnotationSelection } from '@barocss/cad-model/io/svg';
 import { Icon } from '../atoms';
+import { datumTargetTagSet } from './datumTargetIdentity';
 import { FIELD, TICK, withTable } from './sheetShared';
 import type { EdgeConditionDraft, Tool } from './workspaceTypes';
 
@@ -196,6 +197,12 @@ export function AnnotationLists({
     {(settings.holeTables?.length ?? 0) > 0 && <div role="group" aria-label="Hole tables">
       <div className="card-title" style={{ marginTop: 8 }}>HOLE TABLES <span className="muted">{settings.holeTables!.length}</span></div>
       <div className="dw-dims">
+        {(() => {
+          const reservedDatumTags = datumTargetTagSet(settings.datumTargets);
+          const allHoleTags = (sheet?.holeTables ?? []).flatMap(r => r.ok ? r.members.map(m => m.member.tag) : []);
+          const collides = allHoleTags.some(tag => reservedDatumTags.has(tag.trim().toUpperCase()));
+          return collides ? <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }} data-hole-tag-collision="true">Hole table tag overlaps a datum target (e.g. A1). Rename the hole tag (e.g. H1) to keep namespaces distinct.</div> : null;
+        })()}
         {(sheet?.holeTables ?? []).map(r => <div key={r.table.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           <div className={'dw-dim' + (selected?.kind === 'hole-table' && selected.id === r.table.id ? ' sel' : '') + (r.ok ? '' : ' lost')} title={r.ok ? `${r.table.view} · ${r.table.members.length} selected holes` : r.reason}>
             <button type="button" className="dw-annotation-select" aria-pressed={selected?.kind === 'hole-table' && selected.id === r.table.id}
