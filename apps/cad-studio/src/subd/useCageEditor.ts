@@ -38,6 +38,40 @@ const INITIAL_EXTRUDE_OFFSET_MM = 4;
  * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
  * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
  */
+/**
+ * Computes the unit average outward face normal across selected cage faces using Newell's method.
+ * Handles triangles, n-gons, slightly non-planar B-Rep converted quads, and multi-face selections
+ * where `cageLocalDirection(..., 'face')` throws (#716).
+ */
+export function averageSelectedFaceNormal(
+  cage: CageSession['cage'],
+  faces: readonly number[],
+): [number, number, number] | null {
+  let sx = 0, sy = 0, sz = 0;
+  for (const fi of faces) {
+    const loop = cage.faces[fi];
+    if (!loop || loop.length < 3) continue;
+    let nx = 0, ny = 0, nz = 0;
+    for (let i = 0; i < loop.length; i++) {
+      const a = cage.verts[loop[i]];
+      const b = cage.verts[loop[(i + 1) % loop.length]];
+      if (!a || !b) { nx = ny = nz = 0; break; }
+      nx += (a[1] - b[1]) * (a[2] + b[2]);
+      ny += (a[2] - b[2]) * (a[0] + b[0]);
+      nz += (a[0] - b[0]) * (a[1] + b[1]);
+    }
+    const len = Math.hypot(nx, ny, nz);
+    if (len > 1e-9) {
+      sx += nx / len;
+      sy += ny / len;
+      sz += nz / len;
+    }
+  }
+  const total = Math.hypot(sx, sy, sz);
+  if (total <= 1e-9) return null;
+  return [sx / total, sy / total, sz / total];
+}
+
 export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): CageSession {
   const next = runOp(session, op);
   if (op !== 'extrude') return next;
@@ -45,7 +79,7 @@ export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): Ca
   try {
     dir = cageLocalDirection(next, 'face') as [number, number, number];
   } catch {
-    dir = [0, 0, 1];
+    dir = averageSelectedFaceNormal(next.cage, next.sel.faces) ?? [0, 0, 1];
   }
   try {
     const moved = dragged(next, scale(dir, INITIAL_EXTRUDE_OFFSET_MM), false);

@@ -25,6 +25,7 @@ import type { EngineClient } from '../engine/client';
 import { pointerHeldOutsideHud } from './heldPreview';
 import type { ValueStore } from './valueStore';
 import { buildStudioCommandDoc } from '../app/directEditInverseBridge';
+import { activeHudExpressionDrafts } from '../app/hudExpressionDraft';
 interface CommandPreviewOptions {
   command: { activeStore: ValueStore<Active | null>; bearingRootCurrent: boolean };
   /** `wholeMs`: the last whole-document evaluation's time, the cost of a whole-part preview until one of this document is measured. */
@@ -73,7 +74,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
   const watch = () => {
     // (R1d: run on each change of the command's values, followed in the store — the App does not render for a value typed
     // into the HUD or placed by the pointer.)
-    let seen: Values | undefined, stop: (() => void) | undefined;
+    let seen: Values | undefined, seenDrafts: Active['exprDrafts'], stop: (() => void) | undefined;
     const evaluate = (active: Active | null): (() => void) | undefined => {
       if (!active?.cmd.build || active.upload || !historyHandleIsCurrent(active)) return;
       if (!bearingRootCurrent) {
@@ -110,6 +111,15 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       }
       let live = true; const ticket = lifetime.current.capture();
       const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values);
+      const invalidDraft = Object.values(activeHudExpressionDrafts(active)).find(d => !d.ok && Boolean(d.error));
+      if (invalidDraft) {
+        previewFor.current = null;
+        setPreviewBodies(null);
+        setPreviewInstances?.(null);
+        setPreviewProjectedCurves?.(null);
+        setActive(a => a === active ? { ...a, preview: 'error', error: { title: 'Enter a valid expression', hint: invalidDraft.error ?? '', detail: '' } } : a);
+        return;
+      }
       const interiorProblem = Object.entries(filletInteriorProblems(active))[0];
       if (interiorProblem) {
         previewFor.current = null; setPreviewBodies(null);
@@ -351,7 +361,7 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       }, typed ? 140 : 0);
       return () => { live = false; clearTimeout(t); };
     };
-    const follow = () => { const a = activeStore.get(); if (a?.values === seen) return; seen = a?.values; stop?.(); stop = evaluate(a); stopCurrent.current = stop; };
+    const follow = () => { const a = activeStore.get(); if (a?.values === seen && a?.exprDrafts === seenDrafts) return; seen = a?.values; seenDrafts = a?.exprDrafts; stop?.(); stop = evaluate(a); stopCurrent.current = stop; };
     follow();
     const unsubscribe = activeStore.subscribe(follow);
     return () => { unsubscribe(); stop?.(); };
