@@ -16,6 +16,13 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
 
+function mateKindLabel(kind: MateKind, t?: StudioTranslateFn): string {
+  if (!t) return KIND_LABEL[kind];
+  const key = `mate.kind.${kind}` as Parameters<StudioTranslateFn>[0];
+  const translated = t(key);
+  return translated && translated !== key ? translated : KIND_LABEL[kind];
+}
+
 /** A face for people: its kind and where it came from ("Top face", "Hole Ø8", "Side face 2"). */
 export function faceLabel(name: string, table: FaceTable | undefined): string {
   const f = table?.[name];
@@ -60,7 +67,7 @@ export function mateDraftGuide(
     };
   }
   if (step1Done && step2Done) {
-    const label = draft.kind === 'auto' ? 'Auto mate' : KIND_LABEL[draft.kind];
+    const label = draft.kind === 'auto' ? (t ? t('mate.quick.auto') : 'Auto mate') : mateKindLabel(draft.kind, t);
     return {
       step: 3,
       step1Done: true,
@@ -210,7 +217,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             });
           }}>
             <option value="auto">{t('mate.quick.auto')}</option>
-            {(Object.keys(KIND_LABEL) as MateKind[]).filter(k => k !== 'lock').map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+            {(Object.keys(KIND_LABEL) as MateKind[]).filter(k => k !== 'lock').map(k => <option key={k} value={k}>{mateKindLabel(k, t)}</option>)}
           </NativeSelect></label>
         {prereq && (
           <div
@@ -226,7 +233,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             }
           >
             <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.04em]">
-              {t('mate.prereq.title', { kind: KIND_LABEL[prereq.kind] })}
+              {t('mate.prereq.title', { kind: mateKindLabel(prereq.kind, t) })}
             </div>
             <ul className="m-0 list-none space-y-1 p-0">
               {prereq.checks.map(chk => (
@@ -283,13 +290,13 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>
         <div className="kv">{t('mate.slot.moves')} <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? t('mate.slot.clickOtherFace') : '—'}</b></div>
         {draft.error && <div className="hud-error" role="status" aria-label="Mate refused"><div className="hud-error-title">{t('mate.refusedTitle')}</div>{draft.error}</div>}
-        {draft.kind === 'universal' && <div className="empty" aria-label="Universal axes">2 free turns: Stays Z is perpendicular to Moves X. Origins coincide.</div>}
-        {draft.kind === 'cylindrical' && <div className="empty" aria-label="Cylindrical axes">1 free turn and 1 free slide along aligned connector Z axes.</div>}
-        {draft.kind === 'path' && <div className="empty" aria-label="Path mate help">Pick a curve, edge, or slot on the fixed part, then a reference on the moving part. Scrub u/s in the inspector or drag in the viewport.</div>}
-        {draft.kind === 'slot' && <div className="empty" aria-label="Slot mate help">Pick a straight or arc slot on the fixed part, then a cylindrical pin or axis on the moving part. Travel clamps at both slot ends.</div>}
-        {draft.kind === 'gear' && <div className="empty" aria-label="Gear mate help">Pick rotary axes on Gear A and Gear B. Ratio = teethA / teethB; Reverse switches between external (opposite) and internal (same) spin.</div>}
-        {draft.kind === 'rack-pinion' && <div className="empty" aria-label="Rack-and-pinion mate help">Pick the pinion rotary axis (1), then the rack linear direction (2). Moves rack by Δx = ±R · Δθ.</div>}
-        {draft.kind === 'screw' && <div className="empty" aria-label="Screw mate help">Pick two coaxial cylindrical axes. Couples rotation and axial travel by pitchMmPerRev and thread handedness.</div>}
+        {draft.kind === 'universal' && <div className="empty" aria-label="Universal axes">{t('mate.draftHelp.universal')}</div>}
+        {draft.kind === 'cylindrical' && <div className="empty" aria-label="Cylindrical axes">{t('mate.draftHelp.cylindrical')}</div>}
+        {draft.kind === 'path' && <div className="empty" aria-label="Path mate help">{t('mate.draftHelp.path')}</div>}
+        {draft.kind === 'slot' && <div className="empty" aria-label="Slot mate help">{t('mate.draftHelp.slot')}</div>}
+        {draft.kind === 'gear' && <div className="empty" aria-label="Gear mate help">{t('mate.draftHelp.gear')}</div>}
+        {draft.kind === 'rack-pinion' && <div className="empty" aria-label="Rack-and-pinion mate help">{t('mate.draftHelp.rackPinion')}</div>}
+        {draft.kind === 'screw' && <div className="empty" aria-label="Screw mate help">{t('mate.draftHelp.screw')}</div>}
         <div className="text-[10px] text-muted-foreground">{t('mate.picker.viewportHint')}</div>
         <PlanePicker instances={instances} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.pickFace} />
         <ReferencePicker instances={instances} tableFor={tableFor} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.pickFace} />
@@ -348,7 +355,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         const gearRatio = m.kind === 'gear' ? (m.ratio ?? (m.teethA && m.teethB ? m.teethA / m.teethB : 1)) : 1;
         const summary = m.kind === 'distance' ? ` · ${fmt(m.distance ?? 0)} mm`
           : m.kind === 'angle' ? ` · ${fmt(m.angle ?? 0)}°`
-          : (m.kind === 'path' || m.kind === 'slot') ? (m.pathDistance !== undefined ? ` · s=${fmt(Math.round(m.pathDistance * 100) / 100)} mm` : m.pathRatio !== undefined ? ` · u=${Math.round(m.pathRatio * 1000) / 1000}` : ' · free')
+          : (m.kind === 'path' || m.kind === 'slot') ? (m.pathDistance !== undefined ? ` · s=${fmt(Math.round(m.pathDistance * 100) / 100)} mm` : m.pathRatio !== undefined ? ` · u=${Math.round(m.pathRatio * 1000) / 1000}` : ` · ${t('mate.summary.free')}`)
           : m.kind === 'gear' ? ` · ${fmt(Math.round(gearRatio * 1000) / 1000)}:1${m.reverse ? ' rev' : ''}${m.driveAngle !== undefined ? ` · ${fmt(Math.round(m.driveAngle * 100) / 100)}°` : ''}`
           : m.kind === 'rack-pinion' ? ` · R=${fmt(m.pitchRadius ?? 0)} mm${m.reverse ? ' rev' : ''}${m.driveDistance !== undefined ? ` · ${fmt(Math.round(m.driveDistance * 100) / 100)} mm` : m.driveAngle !== undefined ? ` · ${fmt(Math.round(m.driveAngle * 100) / 100)}°` : ''}`
           : m.kind === 'screw' ? ` · P=${fmt(m.pitchMmPerRev ?? 0)} mm ${m.hand === 'left' ? 'LH' : 'RH'}${m.driveAngle !== undefined ? ` · ${fmt(Math.round(m.driveAngle * 100) / 100)}°` : m.driveDistance !== undefined ? ` · ${fmt(Math.round(m.driveDistance * 100) / 100)} mm` : ''}`
@@ -438,7 +445,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
           if (kind === 'rack-pinion') { onEdit({ kind, pitchRadius: mate.pitchRadius ?? 20 }); return; }
           if (kind === 'screw') { onEdit({ kind, pitchMmPerRev: mate.pitchMmPerRev ?? 2, hand: mate.hand ?? 'right' }); return; }
           onEdit({ kind, distance: kind === 'distance' ? mate.distance ?? 0 : undefined, angle: kind === 'angle' ? mate.angle ?? 90 : undefined, ...(kind === 'concentric' ? { flip: undefined } : {}) });
-        }}>{kinds.map(k => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</NativeSelect></label>
+        }}>{kinds.map(k => <option key={k} value={k}>{mateKindLabel(k, t)}</option>)}</NativeSelect></label>
       {mate.kind === 'distance' && <NumberField label={t('mate.field.distance')} ariaName="distance" value={mate.distance ?? 0} onCommit={v => onEdit({ distance: v })} />}
       {mate.kind === 'angle' && <NumberField label={t('mate.field.angle')} ariaName="angle" unit="°" value={mate.angle ?? 0} onCommit={v => onEdit({ angle: v })} />}
       {mate.kind === 'path' && (
@@ -472,13 +479,13 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
               else if (mode === 'distance') onEdit({ pathDistance: Math.round(liveS * 1000) / 1000 });
               else onEdit({ pathRatio: undefined, pathDistance: undefined });
             }}>
-              <option value="ratio">Ratio u (0 – 1)</option>
-              <option value="distance">Arc length s (0 – {fmt(Math.round(totalLen * 100) / 100)} mm)</option>
-              <option value="free">Free drag (viewport)</option>
+              <option value="ratio">{t('mate.drive.ratio')}</option>
+              <option value="distance">{t('mate.drive.arcLengthRange', { total: fmt(Math.round(totalLen * 100) / 100) })}</option>
+              <option value="free">{t('mate.drive.freeDrag')}</option>
             </NativeSelect></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>{paramMode === 'distance' ? 'Arc length s' : 'Position u'}</span>
+              <span>{paramMode === 'distance' ? t('mate.drive.arcLength') : t('mate.drive.positionU')}</span>
               <b aria-label={`${kindWord} readout`}>u = {liveU.toFixed(3)} · {fmt(Math.round(liveS * 100) / 100)} / {fmt(Math.round(totalLen * 100) / 100)} mm</b>
             </div>
             <Slider
@@ -500,8 +507,14 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
             : <NumberField label="u" ariaName="u" unit="" value={Math.round(liveU * 10000) / 10000} onCommit={v => onEdit({ pathRatio: v })} />}
           <div className="empty" aria-label={`${kindWord} freedom`}>
             {mate.kind === 'path'
-              ? `Follows curve (${fmt(Math.round(totalLen * 100) / 100)} mm) with ${mate.orientation ?? 'free'} orientation. Scrub slider or drag part in viewport.`
-              : `Pin travels inside ${fa?.kind === 'slot' && fa.slotKind === 'arc' ? 'arc' : 'straight'} slot (0 – ${fmt(Math.round(totalLen * 100) / 100)} mm) and clamps at both ends.`}
+              ? t('mate.freedom.path', {
+                  total: fmt(Math.round(totalLen * 100) / 100),
+                  orientation: t(mate.orientation === 'tangent' ? 'mate.orientWord.tangent' : mate.orientation === 'up-locked' ? 'mate.orientWord.upLocked' : 'mate.orientWord.free'),
+                })
+              : t('mate.freedom.slot', {
+                  slotKind: t(fa?.kind === 'slot' && fa.slotKind === 'arc' ? 'mate.slotKind.arc' : 'mate.slotKind.straight'),
+                  total: fmt(Math.round(totalLen * 100) / 100),
+                })}
           </div>
         </div>
       )}
@@ -518,7 +531,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
             <Checkbox className={TICK} aria-label="Gear reverse" checked={!!mate.reverse} onChange={e => onEdit({ reverse: e.target.checked })} /></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>Drive θ</span>
+              <span>{t('mate.drive.driveTheta')}</span>
               <b aria-label="Gear readout">A = {fmt(Math.round(gearDeg * 100) / 100)}° · B = {fmt(Math.round(gearB * 100) / 100)}°</b>
             </div>
             <Slider
@@ -533,7 +546,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
               }}
             />
           </label>
-          <NumberField label="Drive angle" ariaName="drive angle" unit="°" value={Math.round(gearDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />
+          <NumberField label={t('mate.drive.driveAngle')} ariaName="drive angle" unit="°" value={Math.round(gearDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />
           {mate.driveAngle !== undefined && (
             <div className="flex flex-wrap gap-1">
               <Button variant="ghost" onClick={() => onEdit({ driveAngle: 0 })}>{t('mate.action.resetZero')}</Button>
@@ -541,7 +554,7 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
             </div>
           )}
           <div className="empty" aria-label="Gear freedom">
-            {mate.reverse ? 'Internal mesh (same spin direction)' : 'External mesh (opposite spin direction)'} with ratio {fmt(Math.round(gearRatio * 10000) / 10000)}:1.
+            {t(mate.reverse ? 'mate.freedom.gearInternal' : 'mate.freedom.gearExternal', { ratio: fmt(Math.round(gearRatio * 10000) / 10000) })}
           </div>
         </div>
       )}
@@ -557,13 +570,13 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
               else if (mode === 'distance') onEdit({ driveDistance: Math.round(rackDist * 1000) / 1000 });
               else onEdit({ driveAngle: undefined, driveDistance: undefined });
             }}>
-              <option value="angle">Pinion angle θ (°)</option>
-              <option value="distance">Rack travel x (mm)</option>
-              <option value="free">Free drag (viewport)</option>
+              <option value="angle">{t('mate.drive.pinionAngleUnit')}</option>
+              <option value="distance">{t('mate.drive.rackTravelUnit')}</option>
+              <option value="free">{t('mate.drive.freeDrag')}</option>
             </NativeSelect></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>{rackMode === 'distance' ? 'Rack travel x' : 'Pinion angle θ'}</span>
+              <span>{rackMode === 'distance' ? t('mate.drive.rackTravelX') : t('mate.drive.pinionAngleTheta')}</span>
               <b aria-label="Rack-pinion readout">θ = {fmt(Math.round(rackDeg * 100) / 100)}° · Δx = {fmt(Math.round(rackDist * 1000) / 1000)} mm</b>
             </div>
             <Slider
@@ -581,10 +594,10 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
             />
           </label>
           {rackMode === 'distance'
-            ? <NumberField label="Rack travel" ariaName="rack travel" unit="mm" value={Math.round(rackDist * 1000) / 1000} onCommit={v => onEdit({ driveDistance: v })} />
-            : <NumberField label="Pinion angle" ariaName="pinion angle" unit="°" value={Math.round(rackDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />}
+            ? <NumberField label={t('mate.drive.rackTravel')} ariaName="rack travel" unit="mm" value={Math.round(rackDist * 1000) / 1000} onCommit={v => onEdit({ driveDistance: v })} />
+            : <NumberField label={t('mate.drive.pinionAngle')} ariaName="pinion angle" unit="°" value={Math.round(rackDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />}
           <div className="empty" aria-label="Rack-pinion freedom">
-            Couples pinion rotation and rack travel by Δx = {mate.reverse ? '−' : '+'}R · Δθ (R = {fmt(rackR)} mm).
+            {t('mate.freedom.rackPinion', { sign: mate.reverse ? '−' : '+', radius: fmt(rackR) })}
           </div>
         </div>
       )}
@@ -603,13 +616,13 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
               else if (mode === 'distance') onEdit({ driveDistance: Math.round(screwDist * 1000) / 1000 });
               else onEdit({ driveAngle: undefined, driveDistance: undefined });
             }}>
-              <option value="angle">Rotation θ (°)</option>
-              <option value="distance">Axial travel z (mm)</option>
-              <option value="free">Free drag (viewport)</option>
+              <option value="angle">{t('mate.drive.rotationUnit')}</option>
+              <option value="distance">{t('mate.drive.axialTravelUnit')}</option>
+              <option value="free">{t('mate.drive.freeDrag')}</option>
             </NativeSelect></label>
           <label className="grid gap-1" style={{ fontSize: 11 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>{screwMode === 'distance' ? 'Axial travel z' : 'Rotation θ'}</span>
+              <span>{screwMode === 'distance' ? t('mate.drive.axialTravelZ') : t('mate.drive.rotationTheta')}</span>
               <b aria-label="Screw readout">θ = {fmt(Math.round(screwDeg * 100) / 100)}° · Δz = {fmt(Math.round(screwDist * 1000) / 1000)} mm</b>
             </div>
             <Slider
@@ -627,15 +640,15 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
             />
           </label>
           {screwMode === 'distance'
-            ? <NumberField label="Axial travel" ariaName="axial travel" unit="mm" value={Math.round(screwDist * 1000) / 1000} onCommit={v => onEdit({ driveDistance: v })} />
-            : <NumberField label="Rotation" ariaName="rotation" unit="°" value={Math.round(screwDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />}
+            ? <NumberField label={t('mate.drive.axialTravel')} ariaName="axial travel" unit="mm" value={Math.round(screwDist * 1000) / 1000} onCommit={v => onEdit({ driveDistance: v })} />
+            : <NumberField label={t('mate.drive.rotation')} ariaName="rotation" unit="°" value={Math.round(screwDeg * 1000) / 1000} onCommit={v => onEdit({ driveAngle: v })} />}
           <div className="empty" aria-label="Screw freedom">
-            Helical coupling: 1 turn = {mate.hand === 'left' ? '−' : '+'}{fmt(screwPitch)} mm/rev ({mate.hand === 'left' ? 'left-hand' : 'right-hand'}).
+            {t('mate.freedom.screw', { sign: mate.hand === 'left' ? '−' : '+', pitch: fmt(screwPitch), hand: t(mate.hand === 'left' ? 'mate.hand.left' : 'mate.hand.right') })}
           </div>
         </div>
       )}
-      {mate.kind === 'fastened' && <div className="empty" aria-label="Fastened freedom">0 DoF: the connector origins, Z and X stay aligned.</div>}
-      {mate.kind === 'cylindrical' ? <div className="empty" aria-label="Cylindrical freedom">1 free turn and 1 free slide along aligned connector Z axes. Mate connector limits are unavailable. Robot motion uses one axial slide and one rotation with a logical intermediate link. Coupled mates and closed loops are unsupported.</div> : mate.kind === 'universal' ? <div className="empty" aria-label="Universal freedom">2 free turns: Stays Z is perpendicular to Moves X. Origins coincide. Mate connector limits are unavailable. Robot motion uses two rotation axes and a logical intermediate link. Coupled mates and closed loops are unsupported.</div> : mate.kind === 'ball' ? <div className="empty" aria-label="Ball freedom">3 free turns: only the connector origins coincide.</div> : mate.kind === 'lock' ? <div className="empty">Moves with {refText(mate.a)} as one piece, where it stood when locked.</div>
+      {mate.kind === 'fastened' && <div className="empty" aria-label="Fastened freedom">{t('mate.freedom.fastened')}</div>}
+      {mate.kind === 'cylindrical' ? <div className="empty" aria-label="Cylindrical freedom">{t('mate.freedom.cylindrical')}</div> : mate.kind === 'universal' ? <div className="empty" aria-label="Universal freedom">{t('mate.freedom.universal')}</div> : mate.kind === 'ball' ? <div className="empty" aria-label="Ball freedom">{t('mate.freedom.ball')}</div> : mate.kind === 'lock' ? <div className="empty">{t('mate.freedom.lock', { part: refText(mate.a) })}</div>
         : (mate.kind === 'gear' || mate.kind === 'rack-pinion') ? null
         : (mate.kind === 'concentric' || mate.kind === 'slot' || mate.kind === 'screw')
         ? <label className={FIELD}><span>{t('mate.field.axes')}</span>
