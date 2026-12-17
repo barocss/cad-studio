@@ -302,6 +302,17 @@ export function isUndoRedoKeyEvent(
   return false;
 }
 
+/** True when `event` invokes the global Keyboard & Mouse Help shortcut (`?` or `Shift+/`). */
+export function isOpenHelpKeyEvent(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+  prefs: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
+): boolean {
+  const chords = getEffectiveChordsForCommand('general.openHelp', prefs);
+  if (chords.some(chord => matchesKeyChord(event, chord))) return true;
+  return !event.ctrlKey && !event.altKey && !event.metaKey
+    && (event.key === '?' || (event.code === 'Slash' && Boolean(event.shiftKey)));
+}
+
 /** True when `event` is the Sketch Finish shortcut (`Ctrl+Enter` / `Cmd+Enter`, #491). */
 export function isSketchFinishKeyEvent(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
@@ -411,6 +422,10 @@ export function arbitrateStudioKeyEvent(
     if (isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Allow Keyboard & Mouse Help (`?`, #699) from any non-text panel control.
+    if (isOpenHelpKeyEvent(event, prefs)) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) from dock/panel controls while sketching.
     if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
@@ -486,6 +501,10 @@ export function arbitrateStudioKeyEvent(
     // Allow document Undo/Redo (Mod+Z / Shift+Mod+Z / Ctrl+Y) even when focus sits on
     // a slider, color picker, select dropdown, checkbox, or workspace tab.
     if (isUndoRedoKeyEvent(event)) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Allow Keyboard & Mouse Help (`?`, #699) even when focus sits on a toolbar/control widget.
+    if (isOpenHelpKeyEvent(event, prefs)) {
       return { action: 'dispatch-viewport', scope };
     }
     // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) even when focus sits on a toolbar/dock button.
