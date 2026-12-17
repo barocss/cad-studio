@@ -8,7 +8,6 @@ import type { Problem } from '@barocss/cad-model/engine/references';
 import { sha256Hex } from '@barocss/cad-model/util/digest';
 import { MAX_TASK_RUN_NATIVE_BYTES } from '../chat/taskRunOffer';
 import { applyBranch, makeBranch, makeVersion, makeVersions, readVersion, turnLog, withTurnLog, type VersionLog } from '@barocss/cad-model/versions/log';
-import { mergeVersionLogsUnion } from '../files/packAndGoArchive';
 import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions/merge';
 import { BarocssError } from '@barocss/cad/api';
 import {
@@ -615,6 +614,7 @@ export function useProject(cb: ProjectCallbacks) {
       /** Import a Pack & Go version log, union-merging with any existing project/session log (#761). */
       async importVersionLog(incoming: VersionLog): Promise<VersionLog | null> {
         const owner = versionOwner();
+        const { mergeVersionLogsUnion } = await import('../files/packAndGoArchive');
         const merged = mergeVersionLogsUnion(live.current.log, incoming);
         const { store, part } = live.current;
         if (store && part) {
