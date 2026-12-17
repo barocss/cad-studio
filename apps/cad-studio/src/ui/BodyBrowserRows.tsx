@@ -12,7 +12,8 @@ import {
   withBodyLocked,
 } from '../app/multiBodyActions';
 import { emptySel } from '../app/studioConstants';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel, translateOpenSheetBadge } from '../i18n/issue719FieldsRibbonI18n';
 import { useOptionalSelectionSelector } from '../state/store';
 import { iconFor } from './featureIcon';
 import { Icon } from './atoms';
@@ -63,6 +64,7 @@ export function formatBodyTopologyName(rawName: string, body: BodyResult, surfac
 }
 
 export function useBodyRowRenderers({ model, selection, rows, changes, registerBodyRow }: BodyBrowserRowsProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const { doc, evaluated, namesDoc, bodies, fresh, busy } = model;
   const { expanded: expandedProp, setExpanded, renaming, setRenaming, editNode, setRowHover, highlightedNodes } = rows;
@@ -78,7 +80,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     return <span className="ol-badges">
       {repair && <button className="ol-badge" aria-label="Mesh repair" title={`Repaired: ${repair.holesFilled} hole${repair.holesFilled === 1 ? '' : 's'} filled (${Math.round(repair.filledArea)} mm² guessed), ${repair.flipped} turned, ${repair.degenerateRemoved + repair.duplicatesRemoved} degenerate, ${repair.finsRemoved} fins, ${repair.floatersRemoved} tiny pieces dropped. Click: show the filled faces and change the repair.`}
         onClick={() => { if (fills.length) setSelection({ faces: fills, edges: [], bodies: [] }); void editRepair(index); }}>repaired{repair.holesFilled ? ` · ${Math.round(repair.filledArea)} mm² filled` : ''}</button>}
-      {repair && !repair.closed && <span className="ol-badge warn" title="Not closed after repair: an open sheet — no volume, no Booleans">open sheet</span>}
+      {repair && !repair.closed && <span className="ol-badge warn" title="Not closed after repair: an open sheet — no volume, no Booleans">{translateOpenSheetBadge(locale)}</span>}
       {crossings && <button className="ol-badge warn" aria-label="Mesh crossings" title={`It crosses itself in ${crossings.count} place${crossings.count > 1 ? 's' : ''}: Booleans refuse it (repair does not fix that). Click: mark where.`}
         onClick={() => setSelection({ faces: [], edges: [], bodies: [], vertices: crossings.at.map(at => ({ body: bodyIndex, at })) })}>crosses itself · {crossings.count}</button>}
     </span>;
@@ -219,7 +221,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const renderStep = (i: number, k: number) => {
     const stepNodes = doc.nodes.length ? doc.nodes : evaluated.nodes;
     const stepNode = stepNodes[k] ?? evaluated.nodes[k];
-    const stepLabel = featureLabel(stepNode, k, stepNodes);
+    const stepLabel = formatTreeFeatureLabel(featureLabel(stepNode, k, stepNodes), locale);
     const isReader = highlightedNodeSet.has(k);
     const canSuppressStep = Boolean(
       toggleSuppress
