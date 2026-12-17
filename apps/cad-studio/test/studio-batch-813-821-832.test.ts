@@ -49,16 +49,13 @@ describe('Studio batch #813, #821, #832 regressions', () => {
     const removal = field.evaluate(1);
     assert.ok((removal.buriedCells ?? 0) > 0, 'buried cells are counted');
     assert.ok(removal.geometry.positions.length > 0, 'stock geometry stays visible');
-    assert.match(removal.limitWarning ?? '', /Height-field display limit/);
-    assert.doesNotMatch(removal.limitWarning ?? '', /CAM_BURIED/);
+    assert.equal(removal.limitWarningKey, removal.buriedCells === 1 ? 'cam.warn.buriedCellOne' : 'cam.warn.buriedCellsMany');
 
     const humanized = humanizeCamStatusMessage(
       '[CAM_BURIED] A cut below the surface beyond the flute would leave a sealed void; a height field cannot show it.',
       stubT,
     );
-    assert.ok(humanized);
-    assert.doesNotMatch(humanized, /CAM_BURIED/);
-    assert.match(humanized, /Height-field display limit/);
+    assert.equal(humanized, 'cam.warn.buriedGeneric');
   });
 
   it('#821: FEA invalidates stale PASS verdict when solver inputs change or boundary conditions are removed', () => {
@@ -89,6 +86,7 @@ describe('Studio batch #813, #821, #832 regressions', () => {
     const simSource = readFileSync(new URL('../src/ui/SimulateWorkspacePanel.tsx', import.meta.url), 'utf8');
     assert.match(simSource, /isSimulationPatchSolverAffecting\(patch\)\s*&&\s*outcome[\s\S]*?onClearResults\(\)/);
     assert.match(simSource, /data-simulate-stale-warning="true"/);
+    assert.match(simSource, /simulate\.warn\.staleBoundary/);
   });
 
   it('#832: StudioNoticeStack provides a non-destructive close action for the recovery dialog', () => {

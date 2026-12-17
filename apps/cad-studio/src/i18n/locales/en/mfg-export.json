@@ -161,5 +161,10 @@
   "drawing.section.dir.default": "in range of",
   "drawing.section.err.liesBehind": "None of the part lies {dir} {target}. Adjust the section cut position.",
   "drawing.section.err.misses": "The section cut plane does not intersect the part. Adjust the cut position.",
-  "drawing.section.err.noSection": "No section geometry can be created at this position. Adjust the cut position."
+  "drawing.section.err.noSection": "No section geometry can be created at this position. Adjust the cut position.",
+  "cam.warn.buriedGeneric": "Height-field display limit: part of this cut reaches deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.",
+  "cam.warn.buriedCellOne": "Height-field display limit: 1 cell reaches deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.",
+  "cam.warn.buriedCellsMany": "Height-field display limit: {count} cells reach deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.",
+  "cam.detail.displayLimit": "Display limit",
+  "simulate.warn.staleBoundary": "Boundary conditions changed and this study can no longer be solved. Previous results were invalidated."
 }

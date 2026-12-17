@@ -10,8 +10,8 @@ export interface CamRemoval {
   removedVolume: number; lateralUncertainty: number;
   /** Cells where a cut reached deeper than the tool flute under the stock surface (height-field display limit). */
   buriedCells?: number;
-  /** Plain-language warning emitted when buried cells are present without hiding stock/toolpath display. */
-  limitWarning?: string;
+  /** i18n message key emitted when buried cells are present without hiding stock/toolpath display. */
+  limitWarningKey?: 'cam.warn.buriedCellOne' | 'cam.warn.buriedCellsMany';
 }
 export interface CamDisplay {
   request: number; packageKey: number;
