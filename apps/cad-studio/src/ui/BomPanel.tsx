@@ -16,12 +16,100 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateStudioCompanion } from '../i18n/interferenceI18n';
 type Choice = 'bought' | 'made' | 'default';
 const valueOf = (c: Choice) => c === 'bought' ? true : c === 'made' ? false : null;
 const fmt = (x: number) => `${+x.toFixed(1)}`;
 
 export { bomHasLinkedHousing } from './bomLinkedHousing';
+
+const GENERIC_BOM_ITEM_RE = /^(?:b\d+|untitled(?:\s*#\d+)?|base\s+feature|기본\s*피처)$/i;
+
+function unwrapBaseFeatureLabel(raw: string): string {
+  const trimmed = raw.trim();
+  const match = /^base\s+feature\s*\((.+)\)$/i.exec(trimmed);
+  return match && match[1] ? match[1].trim() : trimmed;
+}
+
+/**
+ * Resolves a human-readable, disambiguated BOM item label (#826, #834):
+ * - Replaces placeholder names (`Untitled #n`, `b1`, `Base feature`, `기본 피처`) with the real
+ *   library/instance/node name when available in the document or BOM view.
+ * - Disambiguates duplicate generic names across multi-solid parts (e.g. 54-solid arrays)
+ *   with a unique 1-based suffix so every row is distinguishable.
+ */
+export function resolveBomDisplayItemName(
+  line: { readonly item: string; readonly parts: readonly string[]; readonly catalogue?: string },
+  ctx: {
+    readonly doc: StudioDoc;
+    readonly viewParts?: readonly { readonly id: string; readonly name?: string }[];
+    readonly docName: string;
+    readonly basePartLabel: string;
+    readonly duplicateIndex?: number;
+    readonly duplicateTotal?: number;
+  },
+): { readonly label: string; readonly isUnnamedFallback: boolean } {
+  const rawTrimmed = unwrapBaseFeatureLabel(line.item || '');
+  const isGeneric = !rawTrimmed || GENERIC_BOM_ITEM_RE.test(rawTrimmed);
+
+  if (isGeneric) {
+    const instances = ctx.doc.instances ?? [];
+    for (const partRef of line.parts) {
+      const instId = partRef.split(':')[0];
+      const inst = instances.find(item => item.id === instId || item.id === partRef) as
+        | { id: string; name?: string; part?: string; source?: { part?: string; library?: string } }
+        | undefined;
+      if (inst) {
+        const instName = typeof inst.name === 'string' ? unwrapBaseFeatureLabel(inst.name) : '';
+        if (instName && !GENERIC_BOM_ITEM_RE.test(instName)) {
+          return { label: instName, isUnnamedFallback: false };
+        }
+        const libPartId = inst.source?.part ?? inst.part;
+        if (libPartId && typeof libPartId === 'string') {
+          const libDocs = ctx.doc.libraries ?? {};
+          for (const lib of Object.values(libDocs) as Array<{ parts?: Record<string, { name?: string; title?: string }> }>) {
+            const entry = lib?.parts?.[libPartId];
+            const libName = entry?.name ?? entry?.title;
+            if (libName && !GENERIC_BOM_ITEM_RE.test(libName.trim())) {
+              return { label: libName.trim(), isUnnamedFallback: false };
+            }
+          }
+          if (!GENERIC_BOM_ITEM_RE.test(libPartId.trim())) {
+            return { label: libPartId.trim(), isUnnamedFallback: false };
+          }
+        }
+      }
+      const viewPart = ctx.viewParts?.find(vp => vp.id === partRef || vp.id === instId);
+      if (viewPart?.name) {
+        const cleaned = unwrapBaseFeatureLabel(viewPart.name);
+        if (cleaned && !GENERIC_BOM_ITEM_RE.test(cleaned)) {
+          return { label: cleaned, isUnnamedFallback: false };
+        }
+      }
+      const nodeMatch = (ctx.doc.nodes ?? []).find(
+        (n, idx) => (n as { id?: string }).id === partRef || `n${idx}` === partRef || `b${idx + 1}` === partRef,
+      ) as { name?: string } | undefined;
+      if (nodeMatch?.name) {
+        const cleaned = unwrapBaseFeatureLabel(nodeMatch.name);
+        if (cleaned && !GENERIC_BOM_ITEM_RE.test(cleaned)) {
+          return { label: cleaned, isUnnamedFallback: false };
+        }
+      }
+    }
+    if (line.catalogue && !GENERIC_BOM_ITEM_RE.test(line.catalogue.trim())) {
+      return { label: line.catalogue.trim(), isUnnamedFallback: false };
+    }
+  }
+
+  let base = /^b\d+$/.test(rawTrimmed) ? (ctx.docName || ctx.basePartLabel) : (rawTrimmed || ctx.docName || ctx.basePartLabel);
+  if ((ctx.duplicateTotal ?? 1) > 1 && ctx.duplicateIndex !== undefined) {
+    base = `${base} #${ctx.duplicateIndex + 1}`;
+  }
+  const isUnnamedFallback = /^untitled(?:\s*#\d+)?$/i.test(base);
+  return { label: base, isUnnamedFallback };
+}
+
 
 /** Ensures an empty/cancelled BOM evaluation surfaces an error instead of leaving the working banner stuck (#659). */
 export function resolveBomPanelOutcome(
@@ -36,6 +124,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   doc: StudioDoc; name: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;
   onCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void;
 }) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const key = useMemo(() => ({}), [doc, name]);
   const current = useRef<object | null>(null);
@@ -63,7 +152,14 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
     });
     return () => { live = false; };
   }, [doc, name, key]);
-  const formatBomItemName = (raw: string) => (/^b\d+$/.test(raw) ? (name || t('bom.basePart')) : raw);
+  const itemCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const line of data?.bom.lines ?? []) {
+      const k = unwrapBaseFeatureLabel(line.item || '');
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    return counts;
+  }, [data]);
   const why = (parts: readonly string[]) => (data?.view.elements ?? []).filter(e => parts.includes(`${e.part}:${e.item}`)).flatMap(e => e.why).filter((w, i, a) => a.indexOf(w) === i).join('; ');
   const parentName = (path: string) => data?.view.parts.find(p => p.id === path)?.name ?? path;
   const choose = (parts: readonly string[], c: Choice) => {
@@ -83,22 +179,41 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
       <Table className="bom-table" aria-label="BOM lines">
         <colgroup><col className="w-6" /><col /><col className="w-10" /><col className="w-[11%]" /><col className="w-[22%]" /><col className="w-[5.25rem]" /></colgroup>
         <TableHeader><TableRow><TableHead>#</TableHead><TableHead>{t('bom.col.item')}</TableHead><TableHead>{t('bom.col.qty')}</TableHead><TableHead>{t('bom.col.row')}</TableHead><TableHead>{t('bom.col.source')}</TableHead><TableHead /></TableRow></TableHeader>
-        <TableBody>{data.bom.lines.map((l, k) => {
+        <TableBody>{(() => {
+          const seenPerKey = new Map<string, number>();
+          return data.bom.lines.map((l, k) => {
           // (A plate — a gusset, an end cap — may be set bought too: a laser-cut plate ordered in, FRk1.)
           // (F9: a placed fastener is bought as a part of its own — no element to mark made; its estimate's reason from its part.)
           const fastener = l.kind === 'fastener', element = (l.kind !== undefined && !fastener) || !!l.plate;
           const w = fastener ? (data.view.parts.find(p => p.id === l.parts[0])?.fastener?.why ?? []).join('; ') : l.kind !== undefined ? why(l.parts) : '';
           const row = [l.row, l.catalogue].filter(Boolean).join(' · ') || '—';
-          const displayItem = formatBomItemName(l.item);
+          const rawKey = unwrapBaseFeatureLabel(l.item || '');
+          const dupIndex = seenPerKey.get(rawKey) ?? 0;
+          seenPerKey.set(rawKey, dupIndex + 1);
+          const resolvedItem = resolveBomDisplayItemName(l, {
+            doc,
+            viewParts: data.view.parts,
+            docName: name,
+            basePartLabel: t('bom.basePart'),
+            duplicateIndex: dupIndex,
+            duplicateTotal: itemCounts.get(rawKey) ?? 1,
+          });
+          const displayItem = resolvedItem.label;
+          const cellTitle = [
+            l.parent ? `${parentName(l.parent)} ›` : '',
+            displayItem,
+            l.size,
+            resolvedItem.isUnnamedFallback ? translateStudioCompanion(locale, 'bom.renameHint') : '',
+          ].filter(Boolean).join(' — ');
           return <TableRow key={k} aria-label={`BOM line ${k + 1}`}>
             <TableCell className="mono">{k + 1}</TableCell>
-            <TableCell title={[l.parent ? `${parentName(l.parent)} ›` : '', displayItem, l.size].filter(Boolean).join(' ')} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · {t('bom.assembly')}</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {t('bom.lumps', { count: l.lumps })}</span> : null}</TableCell>
+            <TableCell title={cellTitle} style={l.level ? { paddingLeft: `${0.5 + 0.75 * l.level}rem` } : undefined}>{l.parent ? <span className="muted small" aria-label={`In ${parentName(l.parent)}`}>{parentName(l.parent)} › </span> : null}{displayItem}{l.assembly ? <span className="muted small" aria-label="Sub-assembly"> · {t('bom.assembly')}</span> : null}{l.lumps ? <span className="muted small" aria-label="Lumps"> · {t('bom.lumps', { count: l.lumps })}</span> : null}</TableCell>
             <TableCell className="mono">{l.qty}</TableCell>
             <TableCell title={row}>{row}</TableCell>
             <TableCell title={[l.source, w].filter(Boolean).join(' — ')}>{l.source}{l.source && l.estimate ? ' · ' : ''}{l.estimate ? <span className="warn">{t('bom.estimate')}</span> : (!l.source ? '—' : null)}</TableCell>
             <TableCell>{element ? toggle(l.parts, l.override ? 'bought' : 'default', l.item) : <span className="muted small">{fastener ? t('bom.boughtPart') : l.source ? t('bom.cataloguePart') : t('bom.made')}</span>}</TableCell>
           </TableRow>;
-        })}</TableBody>
+        }); })()}</TableBody>
       </Table>
       {!!data.made.length && <>
         <div className="card-title" style={{ marginTop: 8 }}>{t('bom.madeElements')}</div>

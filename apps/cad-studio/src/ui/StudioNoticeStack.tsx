@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { humanizeHudStepText } from '../app/humanizeEntityIds';
@@ -10,7 +10,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadClearancePresets';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateStudioCompanion } from '../i18n/interferenceI18n';
+
 interface StudioNoticeStackProps {
   doc?: StudioDoc;
   recovery: Pick<Recovery, 'savedAt' | 'fileName' | 'kind'> | null;
@@ -19,7 +21,17 @@ interface StudioNoticeStackProps {
   discardRecovery(): void;
   dismissNotice?(): void;
   onConvertMeshToCad?(): void;
-  children: ReactNode;
+  /** Optional initial deferred state (primarily for unit tests / controlled reopen pill verification). */
+  initialRecoveryDeferred?: boolean;
+  children?: ReactNode;
+}
+
+/** Pure helper determining whether a toast is a transient informational hint that should never block subsequent UI clicks (#827). */
+export function isTransientInfoNotice(
+  notice: StudioNotice | null,
+  options: { readonly showConvertMeshCta: boolean; readonly safeDetail: string },
+): boolean {
+  return Boolean(notice && !notice.action && !options.showConvertMeshCta && !options.safeDetail);
 }
 
 function coerceNoticeText(value: unknown): string {
@@ -35,15 +47,51 @@ function coerceNoticeText(value: unknown): string {
   return String(value);
 }
 
-export function StudioNoticeStack({ doc, recovery, notice, restoreRecovery, discardRecovery, dismissNotice, onConvertMeshToCad, children }: StudioNoticeStackProps) {
+export function StudioNoticeStack({
+  doc,
+  recovery,
+  notice,
+  restoreRecovery,
+  discardRecovery,
+  dismissNotice,
+  onConvertMeshToCad,
+  initialRecoveryDeferred = false,
+  children,
+}: StudioNoticeStackProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
+  const stackRef = useRef<HTMLDivElement | null>(null);
+  const recoveryKey = recovery ? `${recovery.savedAt}:${recovery.fileName}:${recovery.kind ?? 'unsaved'}` : null;
+  const [deferredKey, setDeferredKey] = useState<string | null>(() =>
+    initialRecoveryDeferred && recoveryKey ? recoveryKey : null,
+  );
+  const isRecoveryDeferred = Boolean(recovery && recoveryKey && deferredKey === recoveryKey);
   const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
   const waveADiag = parseWaveADiagnosticSummary(notice);
   const safeTitle = notice ? humanizeHudStepText(coerceNoticeText(notice.title), doc) : '';
   const safeHint = notice ? humanizeHudStepText(coerceNoticeText(notice.hint), doc) : '';
   const safeDetail = notice ? coerceNoticeText(notice.detail) : '';
-  return <div className="toast-stack">
-    {recovery && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')} data-recovery-kind={recovery.kind ?? 'unsaved'}>
+  const transientInfo = isTransientInfoNotice(notice, { showConvertMeshCta, safeDetail });
+
+  // #827: Dismiss transient informational toasts (such as mate guidance) automatically after a short
+  // window or when the user interacts with another control (like opening templates/samples).
+  useEffect(() => {
+    if (!transientInfo || !dismissNotice || typeof window === 'undefined') return;
+    const timer = window.setTimeout(() => dismissNotice(), 6000);
+    const onOutsidePointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && stackRef.current?.contains(target)) return;
+      dismissNotice();
+    };
+    window.addEventListener('pointerdown', onOutsidePointerDown, true);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('pointerdown', onOutsidePointerDown, true);
+    };
+  }, [transientInfo, notice, dismissNotice]);
+
+  return <div ref={stackRef} className="toast-stack">
+    {recovery && !isRecoveryDeferred && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')} data-recovery-kind={recovery.kind ?? 'unsaved'}>
       <Icon name="history" className="accent" />
       <div>
         <div className="toast-title">
@@ -57,11 +105,41 @@ export function StudioNoticeStack({ doc, recovery, notice, restoreRecovery, disc
             {t(recovery.kind === 'saved' ? 'recovery.reopen' : 'recovery.restore')}
           </Button>
           <Button variant="outline" size="sm" onClick={discardRecovery}>{t('recovery.discard')}</Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            data-recovery-later="true"
+            onClick={() => setDeferredKey(recoveryKey)}
+          >
+            {translateStudioCompanion(locale, 'recovery.later')}
+          </Button>
         </div>
       </div>
+      <ToolIconButton
+        aria-label={translateStudioCompanion(locale, 'recovery.later')}
+        data-recovery-close="true"
+        onClick={() => setDeferredKey(recoveryKey)}
+      >
+        <Icon name="close" small />
+      </ToolIconButton>
     </div>}
+    {recovery && isRecoveryDeferred && (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        className="pointer-events-auto gap-1.5 border-[#6e4220] bg-[var(--panel-solid)]"
+        data-recovery-reopen="true"
+        aria-label={translateStudioCompanion(locale, 'recovery.reopenBannerAria', { fileName: recovery.fileName })}
+        onClick={() => setDeferredKey(null)}
+      >
+        <Icon name="history" small />
+        <span>{translateStudioCompanion(locale, 'recovery.reopenBanner', { fileName: recovery.fileName })}</span>
+      </Button>
+    )}
     {children}
-    {notice && <div className="toast card" role="alert">
+    {notice && <div className="toast card" role="alert" data-transient-notice={transientInfo ? 'true' : 'false'}>
       <Icon name="info" className="accent" />
       <div
         className={notice.action ? 'cursor-pointer' : undefined}
