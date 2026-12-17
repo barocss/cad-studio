@@ -12,6 +12,10 @@ const SketchLayersPanel = lazy(() => import('../../ui/SketchLayersPanel').then(m
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { countRenderedInstanceBodies, resolveBrowserBodyReadout } from '../../ui/studioBodyReadout';
 import { syncActiveFeatureStepNode } from '../../state/useFeatureHistory';
+import {
+  registerPromotedVariableCommitter,
+  useReconciledPromotedVariables,
+} from '../../state/promotedMeasuredVariablesStore';
 import type { StudioSessionController } from './useStudioSessionController';
 
 const ParametersPanel = lazy(() => import('../../ui/ParametersPanel').then(m => ({ default: m.ParametersPanel })));
@@ -70,6 +74,9 @@ export function StudioLeftPanel({
     syncActiveFeatureStepNode(editNode);
     return () => syncActiveFeatureStepNode(null);
   }, [editNode]);
+
+  useEffect(() => registerPromotedVariableCommitter(commit), [commit]);
+  const promotedVariables = useReconciledPromotedVariables(doc);
 
   const instances = doc.instances;
   const toggleHidden = useCallback((inst: PartInstance) => {
@@ -287,6 +294,7 @@ export function StudioLeftPanel({
             onToggleEditDiff={editChangeDiff.setEnabled}
             drivenValues={drivenState.values}
             drivenStale={busy}
+            promotedVariables={promotedVariables}
             highlightedUsage={highlightedUsage}
             highlightedReaders={highlightedReaders}
             onSelectUsage={selectParameterUsage}

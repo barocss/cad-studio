@@ -16,6 +16,9 @@ import type { MeasureTarget } from './measureTargets';
 import { buildMeasurementAttachment, type MeasurementChatAttachment } from '../chat/viewportHandoff';
 import { useMeshCircleMeasurement, type MeshCircleHit, type MeshCircleMode } from './useMeshCircleMeasurement';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { assemblyMeasurementUxT } from '../i18n/assemblyMeasurementUxI18n';
+import { promoteMeasuredVariable } from './measuredVariablePromotion';
+import { commitPromotedMeasuredVariable, recordPromotedMeasuredVariable } from '../state/promotedMeasuredVariablesStore';
 import {
   applyParallelFaceDriveOffset,
   buildMeasureOverlay,
@@ -135,6 +138,19 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
         }));
       }
     : undefined;
+  const handlePromoteParameter = (input: { readonly name: string; readonly value: number; readonly label: string }) => {
+    const promoted = promoteMeasuredVariable(doc, {
+      name: input.name,
+      value: input.value,
+      source: { kind: 'measurement', label: input.label },
+    });
+    if (!promoted.ok) return { ok: false as const, error: promoted.error };
+    if (!commitPromotedMeasuredVariable(promoted.doc)) {
+      return { ok: false as const, error: assemblyMeasurementUxT(loadStudioLocale(), 'measurePromoteUnavailable') };
+    }
+    recordPromotedMeasuredVariable(promoted.record);
+    return { ok: true as const, name: promoted.record.name, value: promoted.record.value };
+  };
   const panel = hasActiveMeasurement && measure ? (
     <SilentLazyBoundary>
       <Suspense fallback={null}>
@@ -146,7 +162,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
               pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
               approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
               onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
-              canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />}
+              canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
+              onPromoteParameter={handlePromoteParameter} />}
       </Suspense>
     </SilentLazyBoundary>
   ) : null;

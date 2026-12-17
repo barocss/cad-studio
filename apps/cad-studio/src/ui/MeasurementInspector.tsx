@@ -17,6 +17,7 @@ import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
+import { assemblyMeasurementUxT } from '../i18n/assemblyMeasurementUxI18n';
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
 import {
   computeBoreCenterInfo,
@@ -79,11 +80,31 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string } }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven }: MeasurementInspectorProps) {
+export type PromoteMeasurementParameterResult =
+  | { readonly ok: true; readonly name: string; readonly value: number }
+  | { readonly ok: false; readonly error: string };
+
+interface MeasurementInspectorProps {
+  pickFilter: MeasurePickFilter;
+  targets: MeasureTarget[];
+  items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[];
+  measured: ReturnType<typeof measureBetween> | null;
+  approximateDistance?: boolean;
+  onClose(): void;
+  onPin?(): void;
+  onSendToAi?(): void;
+  onMeshCircle?(): void;
+  canSaveDriven?: boolean;
+  onSaveDriven?(name: string): { ok: true } | { error: string };
+  onPromoteParameter?(input: { readonly name: string; readonly value: number; readonly label: string }): PromoteMeasurementParameterResult;
+}
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteParameter }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
+  const [promoteName, setPromoteName] = useState('');
+  const [promoteFeedback, setPromoteFeedback] = useState<{ readonly kind: 'ok' | 'error'; readonly text: string } | null>(null);
   const t = useStudioT();
+  const locale = useStudioLocale();
   const secondary = useMeasureSecondaryUnit();
   const { copiedKey, copy } = useCopyFeedback();
   const extra = (value: number, dimension: 'length' | 'area' = 'length') => {
@@ -115,6 +136,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
         return {
           kind: 'angle' as const,
           label: t('measure.angle'),
+          numericValue: measured.angle,
           valueText: `${measureQuantityText(measured.angle, 2)}°`,
           copyId: 'hero-angle',
           copyValue: formatCopyableScalar(measured.angle, 3),
@@ -129,6 +151,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'distance' as const,
         label: measured.normalDistance !== undefined ? t('measure.normalDistance') : t('measure.distance'),
+        numericValue: primaryDist,
         valueText: `${approximateDistance ? '≈' : ''}${measureQuantityText(primaryDist, 3)} mm${extra(primaryDist)}`,
         copyId: 'hero-distance',
         copyValue: formatCopyableScalar(primaryDist, 3),
@@ -145,6 +168,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'diameter' as const,
         label: t('measure.diameter'),
+        numericValue: first.radius * 2,
         valueText: `Ø ${measureQuantityText(first.radius * 2, 3)} mm${extra(first.radius * 2)}`,
         copyId: 'hero-diameter',
         copyValue: formatCopyableScalar(first.radius * 2, 3),
@@ -155,6 +179,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'length' as const,
         label: t('measure.length'),
+        numericValue: first.length,
         valueText: `${measureQuantityText(first.length, 2)} mm${extra(first.length)}`,
         copyId: 'hero-length',
         copyValue: formatCopyableScalar(first.length, 3),
@@ -165,6 +190,7 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
       return {
         kind: 'area' as const,
         label: t('measure.area'),
+        numericValue: first.area,
         valueText: `${measureQuantityText(first.area, 2)} mm²${extra(first.area, 'area')}`,
         copyId: 'hero-area',
         copyValue: formatCopyableScalar(first.area, 3),
@@ -183,6 +209,22 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     }
     setDrivenError(null);
     setDrivenName('');
+  };
+  const submitPromote = () => {
+    if (!onPromoteParameter || !hero) return;
+    const res = onPromoteParameter({ name: promoteName, value: hero.numericValue, label: hero.label });
+    if (!res.ok) {
+      setPromoteFeedback({ kind: 'error', text: res.error });
+      return;
+    }
+    setPromoteFeedback({
+      kind: 'ok',
+      text: assemblyMeasurementUxT(locale, 'measurePromoteSuccess', {
+        name: res.name,
+        value: formatCopyableScalar(res.value, 3),
+      }),
+    });
+    setPromoteName('');
   };
   return <aside className="card props" aria-label={t('measure.aria')} tabIndex={-1} aria-keyshortcuts="Alt+M">
         <div className="card-title">{t('inspector.measure')} <ToolIconButton size="tiny" aria-label={t('measure.doneAria')} data-tip={t('measure.doneAria')} data-tip-key="Esc" data-tip-focus="" onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
@@ -214,6 +256,29 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               </Button>
             )}
             {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>{t('measure.pinMeasurement')}</Button>}
+          </div>
+        )}
+        {hero && onPromoteParameter && (
+          <div className="flex flex-col gap-1 py-1" data-measure-promote-form="true">
+            <div className="flex items-center gap-1">
+              <Input
+                className="min-w-0 flex-1 h-7 text-xs mono"
+                data-measure-promote-name="true"
+                aria-label={assemblyMeasurementUxT(locale, 'measurePromoteNameAria')}
+                placeholder={assemblyMeasurementUxT(locale, 'measurePromoteNamePlaceholder')}
+                value={promoteName}
+                onChange={e => { setPromoteFeedback(null); setPromoteName(e.target.value); }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitPromote(); } e.stopPropagation(); }}
+              />
+              <Button size="sm" variant="secondary" type="button" data-measure-promote-btn="true" onClick={submitPromote}>
+                {assemblyMeasurementUxT(locale, 'measurePromoteButton')}
+              </Button>
+            </div>
+            {promoteFeedback && (
+              <div className={promoteFeedback.kind === 'error' ? 'warn small' : 'muted small'} role="status" data-measure-promote-status={promoteFeedback.kind}>
+                {promoteFeedback.text}
+              </div>
+            )}
           </div>
         )}
         {canSaveDriven && onSaveDriven && (
