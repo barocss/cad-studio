@@ -6,6 +6,7 @@ import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { Vec3 } from '@barocss/cad-model/engine/mesh';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { ContactStopController } from '../viewport/useContactStopController';
+import { resolveInstanceDragContactScope } from './contactSetsDrag';
 
 type Gesture = { owner: string; pointerId: number };
 type Preview = { id: string; key: string; drag: InstanceDrag; coupledTransforms?: ReadonlyMap<string, Float64Array> | null } & (
@@ -118,6 +119,7 @@ export function useInstanceGizmo({
 
   const cancel = (gesture: Gesture) => {
     gestureNow.current = null;
+    contactStop?.clearFeedback();
     setPreview(current => current && !current.settling && current.gesture === gesture ? null : current);
   };
   const held = (pointerId?: number) => {
@@ -221,6 +223,7 @@ export function useInstanceGizmo({
     onStart: pointerId => {
       if (ownerNow.current !== owner || !sourceCurrent()) return;
       gestureNow.current = { owner, pointerId };
+      contactStop?.clearFeedback();
       setPreview(null);
     },
     onCancel: pointerId => {
@@ -237,9 +240,31 @@ export function useInstanceGizmo({
       const others = otherBodies.map(body => body.mesh.bounds);
       const tolerance = Math.max(1, Math.max(...max.map((value, axis) => value - min[axis])) * 0.02);
       const aligned = alignMove({ min, max }, others, raw, raw.map(value => value !== 0), tolerance).move;
-      const delta = contactStop
-        ? contactStop.resolveMove({ moving: entry.bodies, obstacles: otherBodies, startOffset: [0, 0, 0], targetOffset: aligned })
-        : aligned;
+      let delta = aligned;
+      if (contactStop) {
+        const contactScope = resolveInstanceDragContactScope({
+          doc,
+          movingInstanceId: selected.id,
+          baseBodies: bodies,
+          instanceBodies,
+          toolbarSettings: contactStop.settings,
+        });
+        delta = contactStop.resolveMove({
+          moving: entry.bodies,
+          obstacles: contactScope.obstacles,
+          startOffset: [0, 0, 0],
+          targetOffset: aligned,
+          settingsOverride: {
+            enabled: contactScope.active,
+            clearanceMm: contactScope.clearanceMm,
+          },
+          movingInstanceName: contactScope.movingInstanceName,
+          hitInstanceNames: contactScope.bodyKeyToInstanceName,
+          contactSetMode: contactScope.source === 'contact-sets' && contactScope.mode !== 'none'
+            ? contactScope.mode
+            : undefined,
+        });
+      }
       place(gesture, { kind: 'move', delta }, done);
       return delta;
     },
