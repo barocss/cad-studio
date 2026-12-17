@@ -3,6 +3,7 @@ import type { P2 } from '@barocss/cad-model/sketch/profile';
 import type { SketchState } from '@barocss/cad-model/sketch/types';
 import { sketchCutInputs } from '../app/sketchControls';
 import { DRAG_TRIM_MAX_PATH_POINTS, planDragTrim } from '../sketch/dragTrimPlan';
+import { planDragTrimFallback } from '../sketch/sketchTrimFallback';
 
 const DRAG_PIXELS = 5;
 const RELEASE_DISCARD: Release = { kind: 'discard' };
@@ -99,7 +100,10 @@ export class DragTrimStroke {
         s.points.push(point);
         if (s.dragging) {
           const { shapes, protectedShapes } = s.input;
-          s.plan = planDragTrim(shapes, s.points, protectedShapes, protectedShapes);
+          const strictPlan = planDragTrim(shapes, s.points, protectedShapes, protectedShapes);
+          s.plan = 'error' in strictPlan
+            ? (planDragTrimFallback(shapes, s.points, protectedShapes, protectedShapes) ?? strictPlan)
+            : strictPlan;
         }
       }
     }

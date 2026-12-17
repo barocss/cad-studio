@@ -10,7 +10,7 @@ import { usesOf, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import { probeClass1ParametricInverse } from './directEditInverseBridge';
 import { isOpenPathSketchNode } from '../sketch/openPathSweepBridge';
-import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { editBearingRows } from '@barocss/cad-model/engine';
 import { editConnectorRows } from '@barocss/cad-model/engine';
 import { editDriveRows } from '@barocss/cad-model/engine';
@@ -82,6 +82,24 @@ export const STARTER_CATALOG_LABELS: Readonly<Record<StarterCatalogKind, string>
   connectors: 'sample connectors',
   rings: 'sample retaining rings',
 };
+
+export const STARTER_CATALOG_LABELS_KO: Readonly<Record<StarterCatalogKind, string>> = {
+  'fastener-sizes': '샘플 파스너 규격',
+  mounts: '샘플 마운트',
+  bearings: '샘플 베어링',
+  orings: '샘플 O-링',
+  drives: '샘플 구동부',
+  connectors: '샘플 커넥터',
+  rings: '샘플 리테이닝 링',
+};
+
+/** Return localized starter catalog display label for prerequisite actions (#695). */
+export function localizedStarterCatalogLabel(
+  kind: StarterCatalogKind,
+  locale: StudioLocale = loadStudioLocale(),
+): string {
+  return studioT(locale, `prereq.catalog.${kind}`);
+}
 
 export function loadStarterCatalogKind(
   doc: StudioDoc,
@@ -157,10 +175,15 @@ const MOUNT_ROWS_REQUIRED = {
   reason: 'Load your mount rows first (Library panel, MOUNTS): none is built in.',
 };
 const STARTER_SHEET_PROFILE: DomainStarterAction = { commandId: 'sheet-profile', label: 'Create Sheet profile' };
+const STARTER_SHEET_PROFILE_KO: DomainStarterAction = { commandId: 'sheet-profile', label: '시트 프로파일 생성' };
 const STARTER_SUBD_BOX: DomainStarterAction = { commandId: 'subd-box', label: 'Create SubD box' };
+const STARTER_SUBD_BOX_KO: DomainStarterAction = { commandId: 'subd-box', label: 'SubD 박스 생성' };
 const STARTER_HOLLOW: DomainStarterAction = { commandId: 'hollow', label: 'Hollow part first' };
+const STARTER_HOLLOW_KO: DomainStarterAction = { commandId: 'hollow', label: '먼저 셸(속비우기) 적용' };
 const STARTER_FRAME: DomainStarterAction = { commandId: 'frame', label: 'Create Frame first' };
+const STARTER_FRAME_KO: DomainStarterAction = { commandId: 'frame', label: '먼저 프레임 생성' };
 const STARTER_SHAFT: DomainStarterAction = { commandId: 'shaft', label: 'Create Shaft first' };
+const STARTER_SHAFT_KO: DomainStarterAction = { commandId: 'shaft', label: '먼저 샤프트 생성' };
 
 function targetSketchForSheetPlate(ctx: Ctx) {
   const { nodes } = ctx.doc;
@@ -238,36 +261,41 @@ function hasActiveSheetMetalNode(doc?: StudioDoc): boolean {
 }
 
 /** Map a blocked cross-domain command to a 1-click starter command that creates its required base body. */
-export function starterCommandForPrereq(commandId: string, rawReason: string, doc?: StudioDoc): DomainStarterAction | null {
+export function starterCommandForPrereq(
+  commandId: string,
+  rawReason: string,
+  doc?: StudioDoc,
+  locale: StudioLocale = loadStudioLocale(),
+): DomainStarterAction | null {
   const lower = rawReason.toLowerCase();
   if (
     (commandId === 'sheet-flange' || commandId === 'sheet-bend' || commandId === 'sheet-hem' || commandId === 'sheet-jog' || commandId === 'sheet-path-flange' || commandId === 'sheet-gusset' || commandId === 'sheet-corner-relief'
       || commandId === 'sheet-bead' || commandId === 'sheet-louver' || commandId === 'sheet-dimple' || commandId === 'sheet-perforate' || commandId === 'sheet-flat-pattern')
-    && /\bsheet\b/.test(lower)
+    && (/\bsheet\b/.test(lower) || /판금|시트/.test(rawReason))
     && !hasActiveSheetMetalNode(doc)
   ) {
-    return STARTER_SHEET_PROFILE;
+    return { commandId: 'sheet-profile', label: studioT(locale, 'prereq.starter.sheetProfile') };
   }
   if (commandId === 'subd-edit' && /\bsubd\b/.test(lower)) {
-    return STARTER_SUBD_BOX;
+    return { commandId: 'subd-box', label: studioT(locale, 'prereq.starter.subdBox') };
   }
-  if (commandId === 'lattice' && /\bhollow\b/.test(lower)) {
-    return STARTER_HOLLOW;
+  if (commandId === 'lattice' && (/\bhollow\b/.test(lower) || /셸|속비우기/.test(rawReason))) {
+    return { commandId: 'hollow', label: studioT(locale, 'prereq.starter.hollow') };
   }
   if (
     (commandId === 'gusset' || commandId === 'end-cap' || commandId === 'weld-bead')
-    && /\bframe\b/.test(lower)
+    && (/\bframe\b/.test(lower) || /프레임/.test(rawReason))
     && !hasActiveFrameNode(doc)
   ) {
-    return STARTER_FRAME;
+    return { commandId: 'frame', label: studioT(locale, 'prereq.starter.frame') };
   }
   if (
     (commandId === 'key' || commandId === 'retaining-ring' || commandId === 'pin')
-    && /\bshaft\b/.test(lower)
+    && (/\bshaft\b/.test(lower) || /샤프트/.test(rawReason))
     && !/\bhas no\b/.test(lower)
     && !(doc?.nodes.some(n => n.kind === 'shaft' && !n.suppressed))
   ) {
-    return STARTER_SHAFT;
+    return { commandId: 'shaft', label: studioT(locale, 'prereq.starter.shaft') };
   }
   return null;
 }
