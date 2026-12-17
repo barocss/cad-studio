@@ -9,6 +9,7 @@ import { isSettled } from '@barocss/cad-model/sketch/rules';
 import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
 import { evaluateEquationCurveShape, wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { loadStudioLocale, type StudioLocale } from '../i18n/studioI18n';
 
 export function draftShapeOrder(sketch: SketchState): SketchShape[] {
   const shapes = [...(sketch.done ?? [])];
@@ -73,14 +74,32 @@ export function bezierEdit(shape: Extract<SketchShape, { kind: 'bezier' }>): { s
   if (!shape.construction) return { shape };
   return { shape: (({ construction: _c, ...rest }) => rest as SketchShape)(shape) };
 }
+export function localizeEquationCurveError(error: string, locale: StudioLocale = loadStudioLocale()): string {
+  if (locale !== 'ko') return error;
+  const trimmed = error.trim();
+  if (/^Enter finite bounds and non-empty formulas for the equation curve\.?$/i.test(trimmed)) {
+    return '수식 곡선에 유한한 범위와 비어 있지 않은 수식을 입력하세요.';
+  }
+  const unknownId = /^Unknown (?:identifier|variable|parameter|symbol):?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
+  if (unknownId) return `알 수 없는 식별자: ${unknownId[1].trim()}`;
+  if (/unexpected end of (?:expression|input)/i.test(trimmed)) return '수식이 완전하지 않습니다.';
+  if (/unclosed|missing closing paren/i.test(trimmed)) return '닫히지 않은 괄호가 있습니다.';
+  if (/start.*less than.*end|bounds? must/i.test(trimmed)) return '시작 값은 끝 값보다 작아야 합니다.';
+  if (/non-finite|NaN|Infinity/i.test(trimmed)) return '수식 계산 결과가 유한한 숫자가 아닙니다.';
+  return trimmed;
+}
+
 /** Validate an Equation Curve draft before accepting it in the sketcher. */
 export function equationCurveEdit(
   shape: Extract<SketchShape, { kind: 'equation-curve' }>,
   parameters: Readonly<Record<string, number>> = {},
+  locale: StudioLocale = loadStudioLocale(),
 ): { shape: SketchShape } | { error: string } {
-  if (!wellFormedEquationCurve(shape)) return { error: 'Enter finite bounds and non-empty formulas for the equation curve.' };
+  if (!wellFormedEquationCurve(shape)) {
+    return { error: localizeEquationCurveError('Enter finite bounds and non-empty formulas for the equation curve.', locale) };
+  }
   const ev = evaluateEquationCurveShape(shape, parameters);
-  if (!ev.ok) return { error: ev.error };
+  if (!ev.ok) return { error: localizeEquationCurveError(ev.error, locale) };
   return { shape };
 }
 export const TOOLS: { tool: SketchTool; key: string; label: string; icon: string; hint: string }[] = [
@@ -149,4 +168,3 @@ export const switchTool = (s: SketchState, tool: SketchTool): SketchState => {
 };
 
 export const detachSketchLink = (s: SketchState): SketchState => s.association ? { ...s, association: undefined, associationDetached: true } : s;
-

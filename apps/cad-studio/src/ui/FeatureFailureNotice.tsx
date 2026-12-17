@@ -9,9 +9,75 @@ import {
   type ResolvedFeatureDiagnostic,
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
-import { useStudioT } from '../i18n/StudioLocaleContext';
-import type { StudioI18nKey } from '../i18n/studioI18n';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey, StudioLocale } from '../i18n/studioI18n';
 import { Icon } from './atoms';
+
+const KO_FIELD_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  radius: '반지름',
+  'end radius': '끝 반지름',
+  distance: '거리',
+  'distance 2': '거리 2',
+  diameter: '지름',
+  length: '길이',
+  thickness: '두께',
+  'wall thickness': '벽 두께',
+  angle: '각도',
+  depth: '깊이',
+  width: '너비',
+  height: '높이',
+  pitch: '피치',
+  'scale factor': '배율',
+  factor: '배율',
+  offset: '오프셋',
+  count: '개수',
+  clearance: '틈새',
+  'draft angle': '구배 각도',
+  'bend radius': '굽힘 반지름',
+  'leg size': '다리 크기',
+  'hole diameter': '구멍 지름',
+  'drill depth': '드릴 깊이',
+});
+
+export function localizeValidationFieldLabel(field: string, locale: StudioLocale): string {
+  if (locale !== 'ko') return field;
+  const trimmed = field.trim();
+  return KO_FIELD_LABELS[trimmed.toLowerCase()] ?? trimmed;
+}
+
+export function localizeFailureBadge(code: string | undefined, locale: StudioLocale): string | undefined {
+  if (!code) return code;
+  if (code.toUpperCase() === 'SELECTION') return locale === 'ko' ? '선택' : 'Selection';
+  return code;
+}
+
+export function localizeExtraValidationTitle(title: string, locale: StudioLocale): string | null {
+  if (locale !== 'ko') return null;
+  const trimmed = title.trim();
+  const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
+  if (unknownParam) return `알 수 없는 파라미터: ${unknownParam[1].trim()}`;
+  if (/^The hole misses the body\.?$/i.test(trimmed) || /^Hole\b.*\bmisses the body\.?$/i.test(trimmed)) {
+    return '구멍이 바디를 벗어났습니다';
+  }
+  if (/^(?:Pick|Select)\s+a\s+face\.?$/i.test(trimmed)) {
+    return '면을 선택하세요';
+  }
+  return null;
+}
+
+export function localizeExtraValidationHint(hint: string, locale: StudioLocale): string | null {
+  if (locale !== 'ko') return null;
+  const trimmed = hint.trim();
+  const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
+  if (unknownParam) return `알 수 없는 파라미터: ${unknownParam[1].trim()}`;
+  if (/^(?:Move|Place)\s+the\s+hole\b.*\b(?:face|body)\.?$/i.test(trimmed) || /^The hole misses the body\.?$/i.test(trimmed)) {
+    return '구멍 위치를 바디 면 안쪽으로 옮겨 주세요.';
+  }
+  if (/^(?:Enter a finite number|Value must be finite)\.?$/i.test(trimmed)) {
+    return '유한한 숫자를 입력하세요.';
+  }
+  return null;
+}
 
 export interface FeatureFailureNoticeProps {
   error: FeatureFailure;
@@ -38,6 +104,7 @@ export function FeatureFailureNotice({
   onFocusEntity,
 }: FeatureFailureNoticeProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
   const { diagnostic: kd, safeRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
@@ -67,17 +134,25 @@ export function FeatureFailureNotice({
     if (/^Enter a value$/i.test(title)) return t('diagnostic.validation.enterValue');
     if (/^The value is out of range$/i.test(title)) return t('diagnostic.validation.outOfRange');
     const validMatch = /^Enter a valid (.+)$/i.exec(title);
-    if (validMatch) return t('diagnostic.validation.enterValid', { field: validMatch[1] });
-    return null;
+    if (validMatch) {
+      return t('diagnostic.validation.enterValid', {
+        field: localizeValidationFieldLabel(validMatch[1], locale),
+      });
+    }
+    return localizeExtraValidationTitle(title, locale);
   };
   const localizeValidationHint = (hint: string): string | null => {
     if (/^Greater than 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.gtZeroMm');
     if (/^Any number except 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.nonZeroMm');
     const emptyMatch = /^(.+) is empty\.?$/i.exec(hint);
-    if (emptyMatch) return t('diagnostic.validation.fieldEmpty', { field: emptyMatch[1] });
+    if (emptyMatch) {
+      return t('diagnostic.validation.fieldEmpty', {
+        field: localizeValidationFieldLabel(emptyMatch[1], locale),
+      });
+    }
     const limitMatch = /^Lengths are limited to ±?([0-9.,]+)\s*mm\.?$/i.exec(hint);
     if (limitMatch) return t('diagnostic.validation.lengthLimit', { limit: limitMatch[1] });
-    return null;
+    return localizeExtraValidationHint(hint, locale);
   };
 
   const isOpeningShellLimit = codeUpper === 'SHELL_REGIONS_SHARP' && /^This opening reaches a Shell limit$/i.test(rawTitle);
@@ -112,7 +187,7 @@ export function FeatureFailureNotice({
           : isGenericHint
             ? t('diagnostic.genericBuildFailed.hint')
             : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
-  const displayBadge = mappedCode ? t(mappedCode.badgeKey) : kd.diagnosticCode;
+  const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
   const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(error.failedFeature, doc)
     : undefined;

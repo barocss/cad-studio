@@ -139,6 +139,8 @@ function classifyNodeBatch(
     const kind = n?.kind;
     const madeCmd = n && 'made' in n ? n.made?.command : undefined;
     if (kind === 'mirror' || madeCmd === 'mirror') return studioT(locale, 'history.feature.mirror');
+    if (kind === 'offset-face' || madeCmd === 'offset-face') return studioT(locale, 'history.feature.offsetFace');
+    if (madeCmd === 'pipe') return studioT(locale, 'history.feature.pipe');
     if (kind === 'linear-pattern' || kind === 'linear-span-pattern') return studioT(locale, 'history.feature.linearPattern');
     if (kind === 'circular-pattern') return studioT(locale, 'history.feature.circularPattern');
     if (kind === 'curve-body-pattern') return studioT(locale, 'history.feature.curvePattern');
@@ -167,6 +169,42 @@ function classifyNodeBatch(
   return null;
 }
 
+function classifyEditedOwningFeature(
+  beforeNodes: readonly StudioDoc['nodes'][number][],
+  afterNodes: readonly StudioDoc['nodes'][number][],
+  locale: StudioLocale,
+): string | null {
+  let changedIdx = -1;
+  for (let i = 0; i < afterNodes.length; i++) {
+    if (beforeNodes[i] !== afterNodes[i] && stableJsonChanged(beforeNodes[i], afterNodes[i])) {
+      if (changedIdx !== -1) return null;
+      changedIdx = i;
+    }
+  }
+  if (changedIdx < 0) return null;
+  const changed = afterNodes[changedIdx];
+  for (let j = changedIdx; j < afterNodes.length; j++) {
+    const owner = afterNodes[j];
+    const made = owner && 'made' in owner ? owner.made : undefined;
+    if (made?.command === 'pipe') {
+      const span = typeof made.nodes === 'number' && made.nodes > 0 ? made.nodes : 1;
+      const inSpan = changedIdx >= j - span + 1 && changedIdx <= j;
+      const isPipeSketch = owner.kind === 'sweep' && changed?.kind === 'sketch' && owner.sketch === changedIdx;
+      if (inSpan || isPipeSketch) return studioT(locale, 'history.feature.pipe');
+    }
+    if (made?.command === 'offset-face') {
+      const span = typeof made.nodes === 'number' && made.nodes > 0 ? made.nodes : 1;
+      if (changedIdx >= j - span + 1 && changedIdx <= j) {
+        return studioT(locale, 'history.feature.offsetFace');
+      }
+    }
+    if (owner?.kind === 'offset-face' && j === changedIdx) {
+      return studioT(locale, 'history.feature.offsetFace');
+    }
+  }
+  return null;
+}
+
 /**
  * Produces a concise, localized, human-readable label describing the action between `before` and `after`
  * for Undo/Redo tooltips and confirmation toasts (e.g. `Extrude 15 mm` / `돌출 15 mm`,
@@ -184,6 +222,10 @@ export function describeHistoryAction(
   if (after.nodes.length < before.nodes.length) {
     const removed = classifyNodeBatch(before.nodes.slice(after.nodes.length), locale);
     if (removed) return studioT(locale, 'history.action.deleteFeature', { feature: removed });
+  }
+  if (after.nodes.length === before.nodes.length) {
+    const editedOwner = classifyEditedOwningFeature(before.nodes, after.nodes, locale);
+    if (editedOwner) return studioT(locale, 'history.action.editFeature', { feature: editedOwner });
   }
   const base = describeChange(before, after);
   if (base !== 'change') {
