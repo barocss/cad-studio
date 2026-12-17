@@ -304,7 +304,7 @@ export class CamHeightfield {
       ...(buriedCells > 0
         ? {
             buriedCells,
-            limitWarning: `Height-field display limit: ${buriedCells} cell${buriedCells === 1 ? '' : 's'} reach deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.`,
+            limitWarningKey: buriedCells === 1 ? 'cam.warn.buriedCellOne' : 'cam.warn.buriedCellsMany',
           }
         : {}),
     };

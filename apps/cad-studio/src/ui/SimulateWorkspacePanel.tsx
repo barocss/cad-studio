@@ -744,7 +744,7 @@ export function SimulateWorkspacePanel({
 
         {outcome?.ok && !canSolve && (
           <StatusBanner tone="warn" className="mt-2" data-simulate-stale-warning="true">
-            Boundary conditions changed and this study can no longer be solved. Previous results were invalidated.
+            {t('simulate.warn.staleBoundary')}
           </StatusBanner>
         )}
 
