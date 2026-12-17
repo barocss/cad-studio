@@ -1,4 +1,4 @@
-import type { StudioLocale } from './studioI18n';
+import { t as studioT, type StudioLocale, type StudioMessageKey } from './studioI18n';
 
 /**
  * Conflict-free i18n module for #719 comment 1 (drawing panel companion files, excluding DrawingWorkspace.tsx):
@@ -229,6 +229,33 @@ export function translateDrawingViewLabel(
   viewId: 'right' | 'iso' | 'dimetric' | 'trimetric',
 ): string {
   return translateDrawing(locale, VIEW_KEY_BY_ID[viewId]);
+}
+
+/** Localize drawing section-cut failure messages so right-panel warnings read naturally in Korean (#674). */
+export function translateDrawingSectionError(locale: StudioLocale, rawError: string): string {
+  const trimmed = rawError.trim();
+  if (!trimmed) return trimmed;
+  const liesBehind = /^None of the part lies (behind|beyond|in front of|above|below)\s+(.+?)\\.?$/i.exec(trimmed);
+  if (liesBehind) {
+    const dirKeyMap: Record<string, StudioMessageKey> = {
+      behind: 'drawing.section.dir.behind',
+      beyond: 'drawing.section.dir.beyond',
+      'in front of': 'drawing.section.dir.inFront',
+      above: 'drawing.section.dir.above',
+      below: 'drawing.section.dir.below',
+    };
+    const dir = studioT(locale, dirKeyMap[liesBehind[1].toLowerCase()] ?? 'drawing.section.dir.default');
+    return studioT(locale, 'drawing.section.err.liesBehind', { target: liesBehind[2].trim(), dir });
+  }
+  const misses = /^(?:The )?(?:cut|section) plane (?:misses|does not intersect) the (?:part|model|assembly)\\.?$/i.exec(trimmed);
+  if (misses) {
+    return studioT(locale, 'drawing.section.err.misses');
+  }
+  const noSection = /^No section (?:geometry|cut|contours?)\\b.*$/i.exec(trimmed);
+  if (noSection) {
+    return studioT(locale, 'drawing.section.err.noSection');
+  }
+  return trimmed;
 }
 
 export function checkDrawingI18nParity(): { ok: boolean; missingInKo: string[]; extraInKo: string[] } {
