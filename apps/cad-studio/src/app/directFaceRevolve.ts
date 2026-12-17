@@ -502,10 +502,10 @@ function wrapPlanarRibCommand(base: Command): Command {
         y: Math.round(target.center[1] * 2) / 2,
       };
     },
-    steps(ctx: Ctx) {
-      if (ribAttachment(ctx)) return base.steps?.(ctx) ?? [];
+    steps(ctx: Ctx, values: Values) {
+      if (ribAttachment(ctx)) return base.steps?.(ctx, values) ?? [];
       const target = planarRibTarget(ctx);
-      if (!target) return base.steps?.(ctx) ?? [];
+      if (!target) return base.steps?.(ctx, values) ?? [];
       return [{
         label: 'Attachment',
         text: `${target.sign > 0 ? 'Top · +Z' : 'Bottom · −Z'} · ${target.faceName}`,
