@@ -22,6 +22,7 @@ import {
 } from '../assembly/sdkAssemblyBridge';
 import { downloadBytes } from './files';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { filterDistinctActiveInterferencePairs, summarizeDistinctInterferencePairs } from '../assembly/interferencePairs';
 import { CONTROL, FIELD } from './panelStyles';
 
 export interface AssemblySdkInspectorSectionProps {
@@ -79,7 +80,7 @@ export function AssemblySdkInspectorSection({
   };
 
   const handleSelectPair = (idA: string, idB: string) => {
-    if (!report || !onSelectBodies) return;
+    if (!report || !onSelectBodies || idA === idB) return;
     const mapA = report.partMappings.get(idA);
     const mapB = report.partMappings.get(idB);
     const indices = [mapA?.bodyIndex, mapB?.bodyIndex].filter((v): v is number => v !== undefined);
@@ -104,7 +105,8 @@ export function AssemblySdkInspectorSection({
   if (!report) return null;
 
   const { interference, clearance, bom, exploded } = report;
-  const activePairs = interference.pairs.filter(p => p.classification !== 'clear');
+  const activePairs = filterDistinctActiveInterferencePairs(interference.pairs);
+  const pairSummary = summarizeDistinctInterferencePairs(activePairs);
   const maxDispMm = Object.values(exploded.displacements).reduce((acc, d) => {
     const mag = Math.hypot(d[0], d[1], d[2]);
     return mag > acc ? mag : acc;
@@ -143,16 +145,16 @@ export function AssemblySdkInspectorSection({
       <div className="card-title flex items-center justify-between gap-1">
         <span>{t('assemble.panel.title')}</span>
         <Badge
-          variant={interference.hasCollision ? 'destructive' : 'secondary'}
+          variant={pairSummary.hasCollision ? 'destructive' : 'secondary'}
           data-sdk-interference-badge="true"
-          data-sdk-clash-count={interference.collisionPairCount}
-          data-sdk-intentional-count={interference.intentionalPairCount}
+          data-sdk-clash-count={pairSummary.collisionPairCount}
+          data-sdk-intentional-count={pairSummary.intentionalPairCount}
           className="font-mono text-[9.5px]"
         >
-          {interference.hasCollision
-            ? t('assemble.panel.collisions', { count: interference.collisionPairCount })
-            : interference.intentionalPairCount > 0
-              ? t('assemble.panel.pressFit', { count: interference.intentionalPairCount })
+          {pairSummary.hasCollision
+            ? t('assemble.panel.collisions', { count: pairSummary.collisionPairCount })
+            : pairSummary.intentionalPairCount > 0
+              ? t('assemble.panel.pressFit', { count: pairSummary.intentionalPairCount })
               : t('assemble.panel.zeroCollisions')}
         </Badge>
       </div>
@@ -196,7 +198,7 @@ export function AssemblySdkInspectorSection({
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
             <span>{t('assemble.panel.pairClass')}</span>
             <span className="font-mono">
-              {t('assemble.panel.clashVol', { vol: interference.totalCollisionVolumeMm3.toFixed(1) })}
+              {t('assemble.panel.clashVol', { vol: pairSummary.totalCollisionVolumeMm3.toFixed(1) })}
             </span>
           </div>
           {activePairs.slice(0, 5).map(pair => {
