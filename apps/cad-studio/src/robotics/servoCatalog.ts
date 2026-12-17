@@ -1,3 +1,5 @@
+import { t, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
+
 export interface HobbyServoSpec {
   readonly id: string;
   readonly label: string;
@@ -22,6 +24,28 @@ export interface ServoBracketDraft {
   readonly mateReady: true;
   readonly suggestedMountFace: 'bottom' | 'front';
 }
+
+export interface ServoBracketOptions {
+  readonly wallThicknessMm?: number;
+  readonly clearanceMm?: number;
+  readonly mountFace?: 'bottom' | 'front';
+}
+
+export type ServoBracketDraftResult =
+  | { readonly ok: true; readonly draft: ServoBracketDraft }
+  | { readonly ok: false; readonly errorKey: StudioMessageKey; readonly error: string };
+
+export const SERVO_BRACKET_WALL_BOUNDS = Object.freeze({
+  min: 1.2,
+  max: 50,
+  default: 2.5,
+});
+
+export const SERVO_BRACKET_CLEARANCE_BOUNDS = Object.freeze({
+  min: 0.1,
+  max: 20,
+  default: 0.3,
+});
 
 export const HOBBY_SERVO_CATALOG: readonly HobbyServoSpec[] = Object.freeze([
   {
@@ -75,11 +99,20 @@ export const HOBBY_SERVO_CATALOG: readonly HobbyServoSpec[] = Object.freeze([
 ]);
 
 /** Filters the built-in servo catalog by category and/or minimum stall torque. */
-export function filterServoCatalog(filter: {
-  readonly category?: HobbyServoSpec['category'];
-  readonly minTorqueKgCm?: number;
-  readonly query?: string;
-} = {}): readonly HobbyServoSpec[] {
+export function filterServoCatalog(
+  filter: {
+    readonly category?: HobbyServoSpec['category'];
+    readonly minTorqueKgCm?: number;
+    readonly query?: string;
+  } = {},
+  locale: StudioLocale = 'en',
+): readonly HobbyServoSpec[] {
+  if (
+    filter.minTorqueKgCm !== undefined &&
+    (!Number.isFinite(filter.minTorqueKgCm) || filter.minTorqueKgCm < 0)
+  ) {
+    throw new RangeError(t(locale, 'servoCatalog.error.minTorqueInvalid'));
+  }
   const q = filter.query?.trim().toLowerCase() ?? '';
   return HOBBY_SERVO_CATALOG.filter(servo => {
     if (filter.category && servo.category !== filter.category) return false;
@@ -94,24 +127,75 @@ export function findServoById(servoId: string): HobbyServoSpec | undefined {
   return HOBBY_SERVO_CATALOG.find(s => s.id === servoId);
 }
 
-/** Builds a mate-ready mounting bracket draft payload for a selected hobby servo. */
+/**
+ * Validates and builds a mate-ready mounting bracket draft payload for a selected hobby servo.
+ * Rejects invalid, zero, negative, non-finite, or oversized inputs explicitly instead of clamping.
+ */
+export function buildServoBracketDraftResult(
+  servoId: string,
+  options: ServoBracketOptions = {},
+  locale: StudioLocale = 'en',
+): ServoBracketDraftResult {
+  const servo = findServoById(servoId);
+  if (!servo) {
+    const errorKey: StudioMessageKey = 'servoCatalog.error.notFound';
+    return { ok: false, errorKey, error: t(locale, errorKey) };
+  }
+
+  const wallThicknessMm = options.wallThicknessMm ?? SERVO_BRACKET_WALL_BOUNDS.default;
+  if (!Number.isFinite(wallThicknessMm) || wallThicknessMm <= 0) {
+    const errorKey: StudioMessageKey = 'servoCatalog.error.wallThicknessInvalid';
+    return { ok: false, errorKey, error: t(locale, errorKey) };
+  }
+  if (wallThicknessMm < SERVO_BRACKET_WALL_BOUNDS.min || wallThicknessMm > SERVO_BRACKET_WALL_BOUNDS.max) {
+    const errorKey: StudioMessageKey = 'servoCatalog.error.wallThicknessRange';
+    return {
+      ok: false,
+      errorKey,
+      error: t(locale, errorKey, { min: SERVO_BRACKET_WALL_BOUNDS.min, max: SERVO_BRACKET_WALL_BOUNDS.max }),
+    };
+  }
+
+  const clearanceMm = options.clearanceMm ?? SERVO_BRACKET_CLEARANCE_BOUNDS.default;
+  if (!Number.isFinite(clearanceMm) || clearanceMm <= 0) {
+    const errorKey: StudioMessageKey = 'servoCatalog.error.clearanceInvalid';
+    return { ok: false, errorKey, error: t(locale, errorKey) };
+  }
+  if (clearanceMm < SERVO_BRACKET_CLEARANCE_BOUNDS.min || clearanceMm > SERVO_BRACKET_CLEARANCE_BOUNDS.max) {
+    const errorKey: StudioMessageKey = 'servoCatalog.error.clearanceRange';
+    return {
+      ok: false,
+      errorKey,
+      error: t(locale, errorKey, { min: SERVO_BRACKET_CLEARANCE_BOUNDS.min, max: SERVO_BRACKET_CLEARANCE_BOUNDS.max }),
+    };
+  }
+
+  return {
+    ok: true,
+    draft: {
+      servoId: servo.id,
+      partName: `${servo.label} Bracket`,
+      widthMm: Math.round((servo.bodyWidthMm + clearanceMm * 2 + wallThicknessMm * 2) * 100) / 100,
+      depthMm: Math.round((servo.mountingEarSpanMm + wallThicknessMm * 2) * 100) / 100,
+      heightMm: Math.round((servo.bodyHeightMm + wallThicknessMm) * 100) / 100,
+      wallThicknessMm,
+      clearanceMm,
+      mateReady: true,
+      suggestedMountFace: options.mountFace ?? 'bottom',
+    },
+  };
+}
+
+/** Convenience wrapper returning the validated bracket draft, or null if servo is unknown; throws RangeError on invalid dimensions. */
 export function buildServoBracketDraft(
   servoId: string,
-  options: { readonly wallThicknessMm?: number; readonly clearanceMm?: number; readonly mountFace?: 'bottom' | 'front' } = {},
+  options: ServoBracketOptions = {},
+  locale: StudioLocale = 'en',
 ): ServoBracketDraft | null {
-  const servo = findServoById(servoId);
-  if (!servo) return null;
-  const wallThicknessMm = Math.max(1.2, options.wallThicknessMm ?? 2.5);
-  const clearanceMm = Math.max(0.1, options.clearanceMm ?? 0.3);
-  return {
-    servoId: servo.id,
-    partName: `${servo.label} Bracket`,
-    widthMm: Math.round((servo.bodyWidthMm + clearanceMm * 2 + wallThicknessMm * 2) * 100) / 100,
-    depthMm: Math.round((servo.mountingEarSpanMm + wallThicknessMm * 2) * 100) / 100,
-    heightMm: Math.round((servo.bodyHeightMm + wallThicknessMm) * 100) / 100,
-    wallThicknessMm,
-    clearanceMm,
-    mateReady: true,
-    suggestedMountFace: options.mountFace ?? 'bottom',
-  };
+  const result = buildServoBracketDraftResult(servoId, options, locale);
+  if (!result.ok) {
+    if (result.errorKey === 'servoCatalog.error.notFound') return null;
+    throw new RangeError(result.error);
+  }
+  return result.draft;
 }
