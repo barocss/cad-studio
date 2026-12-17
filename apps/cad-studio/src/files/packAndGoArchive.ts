@@ -7,6 +7,8 @@ import {
   canonical,
   digestOf,
   encodeStudioFile,
+  encodeStudioSnapshot,
+  readStudioSnapshot,
   getBlob,
   putBlob,
   readRender,
@@ -19,6 +21,9 @@ import {
   type ZipEntry,
 } from '@barocss/cad-model/doc';
 import { readDrawing } from '@barocss/cad-model/drawing';
+import { checkVersions, type Version, type VersionLog } from '@barocss/cad-model/versions/log';
+import { readVersions, writeVersions } from '../storage/project';
+import type { ProjectStore } from '../storage/store';
 import { readZipEntries } from './releaseEvidenceBundle';
 import {
   loadPersistedInstalledPlugins,
@@ -30,6 +35,8 @@ export const PACK_AND_GO_FORMAT = 'barocss-pack-and-go' as const;
 export const PACK_AND_GO_VERSION = 1 as const;
 export const PACK_AND_GO_MANIFEST_PATH = 'manifest.json' as const;
 export const PLUGINS_LOCK_PATH = 'plugins.lock.json' as const;
+export const VERSION_LOG_PATH = 'versions/log.json' as const;
+export const VERSION_SNAPSHOTS_PREFIX = 'versions/snapshots/' as const;
 
 const enc = new TextEncoder();
 const dec = new TextDecoder('utf-8', { fatal: false });
@@ -68,7 +75,9 @@ export type PackAndGoEntryRole =
   | 'canvas-index'
   | 'canvas-image'
   | 'custom-materials'
-  | 'plugins-lock';
+  | 'plugins-lock'
+  | 'version-log'
+  | 'version-snapshot';
 
 export interface PackAndGoEntryDigest {
   readonly path: string;
@@ -114,6 +123,9 @@ export interface PackAndGoManifest {
     readonly canvasImageCount: number;
     readonly customMaterialCount: number;
     readonly lockedPluginCount: number;
+    readonly versionCount?: number;
+    readonly branchCount?: number;
+    readonly snapshotCount?: number;
   };
   readonly entries: readonly PackAndGoEntryDigest[];
   readonly integrity: {
@@ -127,6 +139,10 @@ export interface PackAndGoBuildInput {
   readonly name: string;
   readonly installedPlugins?: readonly PersistedInstalledPlugin[];
   readonly timestamp?: string;
+  /** Optional project VersionLog (branches + snapshots) to bundle into the archive (#761). */
+  readonly versionLog?: VersionLog | null;
+  /** Whether to include `versionLog` when supplied (defaults to `true`). */
+  readonly includeVersionHistory?: boolean;
 }
 
 export interface PackAndGoBuildResult {
@@ -148,6 +164,9 @@ export type PackAndGoReadResult =
       readonly restoredCanvases: number;
       readonly restoredMaterials: number;
       readonly verifiedEntries: number;
+      readonly versionLog: VersionLog | null;
+      readonly restoredVersionCount: number;
+      readonly restoredBranchCount: number;
     }
   | {
       readonly ok: false;
@@ -254,6 +273,45 @@ export async function buildPackAndGoArchive(input: PackAndGoBuildInput): Promise
     enc.encode(JSON.stringify(pluginsLock, null, 2) + '\n'),
   );
 
+  // 6b. Optional version history (branches + snapshots, #761)
+  let bundledVersionCount = 0;
+  let bundledBranchCount = 0;
+  let bundledSnapshotCount = 0;
+  const includeHistory = input.includeVersionHistory !== false;
+  if (includeHistory && input.versionLog) {
+    const problems = checkVersions(input.versionLog);
+    if (problems.length > 0) {
+      throw new Error(`Cannot bundle invalid version history: ${problems[0].message}`);
+    }
+    const logMeta = {
+      format: input.versionLog.format,
+      schema: input.versionLog.schema,
+      versions: input.versionLog.versions,
+      branches: input.versionLog.branches,
+      current: input.versionLog.current,
+    };
+    addFile(
+      VERSION_LOG_PATH,
+      'version-log',
+      'application/json',
+      enc.encode(JSON.stringify(logMeta, null, 2) + '\n'),
+    );
+    const snapshotKeys = Object.keys(input.versionLog.snapshots).sort();
+    for (const key of snapshotKeys) {
+      const snapDoc = input.versionLog.snapshots[key];
+      if (!snapDoc) continue;
+      addFile(
+        `${VERSION_SNAPSHOTS_PREFIX}${key}.bcad`,
+        'version-snapshot',
+        'application/vnd.barocss.cad+bcad',
+        encodeStudioSnapshot(snapDoc, key),
+      );
+      bundledSnapshotCount++;
+    }
+    bundledVersionCount = input.versionLog.versions.length;
+    bundledBranchCount = input.versionLog.branches.length;
+  }
+
   // 7. Compute deterministic per-entry SHA-256 digests and `manifest.json`
   const entries: PackAndGoEntryDigest[] = entryMeta
     .map(meta => {
@@ -281,6 +339,7 @@ export async function buildPackAndGoArchive(input: PackAndGoBuildInput): Promise
       canvasImageCount: canvasRecords.length,
       customMaterialCount: customMaterialKeys.length,
       lockedPluginCount: pluginsLock.plugins.length,
+      ...(bundledVersionCount > 0 || bundledBranchCount > 0 ? { versionCount: bundledVersionCount, branchCount: bundledBranchCount, snapshotCount: bundledSnapshotCount } : {}),
     },
     entries,
     integrity: {
@@ -478,6 +537,51 @@ export async function readPackAndGoArchive(
     }
   }
 
+  // Restore embedded version history (branches + snapshots, #761)
+  let versionLog: VersionLog | null = null;
+  const versionLogBytes = verifiedPaths.has(VERSION_LOG_PATH) ? files.get(VERSION_LOG_PATH) : undefined;
+  if (versionLogBytes) {
+    let logMeta: Omit<VersionLog, 'snapshots'>;
+    try {
+      logMeta = JSON.parse(dec.decode(versionLogBytes)) as Omit<VersionLog, 'snapshots'>;
+    } catch {
+      return { ok: false, error: `Pack & Go ${VERSION_LOG_PATH} is not valid JSON.` };
+    }
+    const snapshots: Record<string, StudioDoc> = {};
+    const neededKeys = new Set(
+      (Array.isArray(logMeta?.versions) ? logMeta.versions : [])
+        .map(v => v?.snapshot)
+        .filter((k): k is string => typeof k === 'string' && k.length > 0),
+    );
+    for (const key of neededKeys) {
+      const snapPath = `${VERSION_SNAPSHOTS_PREFIX}${key}.bcad`;
+      if (!verifiedPaths.has(snapPath)) {
+        return { ok: false, error: `Pack & Go version history is missing snapshot: ${snapPath}` };
+      }
+      const snapBytes = files.get(snapPath);
+      if (!snapBytes) {
+        return { ok: false, error: `Pack & Go version history is missing snapshot bytes: ${snapPath}` };
+      }
+      const decodedSnap = await readStudioSnapshot(snapBytes, key);
+      if (!decodedSnap || 'error' in decodedSnap) {
+        return {
+          ok: false,
+          error: `Pack & Go snapshot ${snapPath} could not be decoded: ${decodedSnap && 'error' in decodedSnap ? decodedSnap.error : 'invalid snapshot'}`,
+        };
+      }
+      snapshots[key] = decodedSnap.doc;
+    }
+    const assembled = { ...logMeta, snapshots } as VersionLog;
+    const problems = checkVersions(assembled);
+    if (problems.length > 0) {
+      return {
+        ok: false,
+        error: `Pack & Go version history is invalid: ${problems.slice(0, 3).map(p => p.message).join('; ')}`,
+      };
+    }
+    versionLog = assembled;
+  }
+
   return {
     ok: true,
     name: manifest.name || 'project',
@@ -488,5 +592,115 @@ export async function readPackAndGoArchive(
     restoredCanvases,
     restoredMaterials,
     verifiedEntries: manifest.entries.length,
+    versionLog,
+    restoredVersionCount: versionLog ? versionLog.versions.length : 0,
+    restoredBranchCount: versionLog ? versionLog.branches.length : 0,
+  };
+}
+
+function isAncestorOf(versionsById: ReadonlyMap<string, Version>, ancestorId: string, descendantId: string): boolean {
+  if (ancestorId === descendantId) return true;
+  const visited = new Set<string>();
+  const stack: string[] = [descendantId];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const v = versionsById.get(id);
+    if (!v) continue;
+    for (const parentId of v.parents ?? []) {
+      if (parentId === ancestorId) return true;
+      stack.push(parentId);
+    }
+  }
+  return false;
+}
+
+/**
+ * Union-merges an incoming Pack & Go `VersionLog` into an existing `VersionLog` (#761).
+ * - Preserves all versions and content-addressed snapshots from both logs without duplication.
+ * - Preserves all local branches; fast-forwards a branch when the incoming head strictly descends from it,
+ *   or adds a non-colliding `<name>-imported` branch if heads diverged so no imported tip is lost.
+ */
+export function mergeVersionLogsUnion(existing: VersionLog | null | undefined, incoming: VersionLog): VersionLog {
+  if (!existing) {
+    return {
+      format: incoming.format,
+      schema: incoming.schema,
+      versions: [...incoming.versions],
+      branches: [...incoming.branches],
+      current: incoming.current,
+      snapshots: { ...incoming.snapshots },
+    };
+  }
+
+  const versionsById = new Map<string, Version>();
+  for (const v of existing.versions) versionsById.set(v.id, v);
+  for (const v of incoming.versions) {
+    if (!versionsById.has(v.id)) versionsById.set(v.id, v);
+  }
+
+  const snapshots: Record<string, StudioDoc> = {
+    ...incoming.snapshots,
+    ...existing.snapshots,
+  };
+
+  const branchesByName = new Map(existing.branches.map(b => [b.name, b]));
+  const allocateBranchName = (base: string): string => {
+    let candidate = `${base}-imported`;
+    let n = 2;
+    while (branchesByName.has(candidate)) {
+      candidate = `${base}-imported-${n++}`;
+    }
+    return candidate;
+  };
+
+  for (const incBranch of incoming.branches) {
+    const localBranch = branchesByName.get(incBranch.name);
+    if (!localBranch) {
+      branchesByName.set(incBranch.name, incBranch);
+      continue;
+    }
+    if (localBranch.head === incBranch.head) continue;
+    if (isAncestorOf(versionsById, localBranch.head, incBranch.head)) {
+      // Fast-forward: incoming branch strictly advances local branch
+      branchesByName.set(incBranch.name, { ...localBranch, head: incBranch.head });
+    } else if (!isAncestorOf(versionsById, incBranch.head, localBranch.head)) {
+      // Divergent heads: keep local branch untouched and preserve incoming tip under a unique imported branch name
+      const importedName = allocateBranchName(incBranch.name);
+      branchesByName.set(importedName, { ...incBranch, name: importedName });
+    }
+  }
+
+  return {
+    format: existing.format,
+    schema: existing.schema,
+    versions: [...versionsById.values()],
+    branches: [...branchesByName.values()],
+    current: branchesByName.has(existing.current) ? existing.current : incoming.current,
+    snapshots,
+  };
+}
+
+/**
+ * Restores an imported Pack & Go `VersionLog` into a `ProjectStore`, union-merging with any existing
+ * sidecar log at `.barocss/versions/<part>.json` (#761).
+ */
+export async function restorePackAndGoVersionHistory(
+  store: ProjectStore,
+  part: string,
+  incoming: VersionLog,
+): Promise<{ log: VersionLog; mergedWithExisting: boolean; versionCount: number; branchCount: number }> {
+  const existingRes = await readVersions(store, part);
+  const existingLog = existingRes && 'log' in existingRes ? existingRes.log : null;
+  const existingTag = existingRes && 'tag' in existingRes ? existingRes.tag : undefined;
+  const existingSha256 = existingRes && 'sha256' in existingRes ? existingRes.sha256 : undefined;
+  const merged = mergeVersionLogsUnion(existingLog, incoming);
+  await writeVersions(store, part, merged, existingTag !== undefined ? { expect: existingTag, expectSha256: existingSha256 } : {});
+  return {
+    log: merged,
+    mergedWithExisting: existingLog !== null,
+    versionCount: merged.versions.length,
+    branchCount: merged.branches.length,
   };
 }
