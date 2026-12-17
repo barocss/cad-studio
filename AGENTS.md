@@ -43,3 +43,8 @@ description: BaroCSS CAD Studio non-negotiable engineering completeness, analyti
 - **GitHub Issues Only**: Track all QA intake, reproduction notes, and release verification strictly on GitHub Issues/PRs (no local inbox/relay files).
 - **Light & Dark Contrast Parity**: Never hardcode dark-only text colors (e.g. `text-amber-300`) on neutral light surfaces — pair theme variants (`text-amber-700 dark:text-amber-300`) so both themes meet WCAG AA contrast.
 - **SPI v3 Labs Plugin Isolation & Bundle Budget**: Keep optional CAE/Showcase/Kernel QA labs isolated in `packages/studio-plugin-labs-*` and enforce `pnpm check:bundle` (`< 5,000 KB gz`, `0` duplicate workers) on every SDK bump and UI PR.
+
+## 8. Someday Exclusion & Roadmap Stage
+- **Someday Exclusion**: Issues labeled `someday` are intentionally deferred and excluded from the active backlog. Loop lanes and agents must not select, implement, or close `someday` issues; every issue-selection query must exclude them (`-label:someday`). Only the maintainer removes the label to reactivate an issue.
+- **Roadmap Stage**: Active-backlog issues carry a roadmap stage (M1 solo-usable → M2 others-usable → M3 chargeable → M4 team-usable; current sellable workflow is agent CAD). An issue with no stage, or staged beyond the current milestone, is a `someday` candidate, not loop work.
+- **Monthly Review**: Review the `someday` set monthly; an issue deferred through two reviews is closed with a rationale comment or split into a smaller active issue.
