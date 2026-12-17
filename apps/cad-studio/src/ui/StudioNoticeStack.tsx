@@ -13,7 +13,7 @@ import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadCl
 import { useStudioT } from '../i18n/StudioLocaleContext';
 interface StudioNoticeStackProps {
   doc?: StudioDoc;
-  recovery: Pick<Recovery, 'savedAt' | 'fileName'> | null;
+  recovery: Pick<Recovery, 'savedAt' | 'fileName' | 'kind'> | null;
   notice: StudioNotice | null;
   restoreRecovery(): void;
   discardRecovery(): void;
@@ -43,13 +43,19 @@ export function StudioNoticeStack({ doc, recovery, notice, restoreRecovery, disc
   const safeHint = notice ? humanizeHudStepText(coerceNoticeText(notice.hint), doc) : '';
   const safeDetail = notice ? coerceNoticeText(notice.detail) : '';
   return <div className="toast-stack">
-    {recovery && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')}>
+    {recovery && <div className="toast card recovery" role="dialog" aria-label={t('recovery.ariaLabel')} data-recovery-kind={recovery.kind ?? 'unsaved'}>
       <Icon name="history" className="accent" />
       <div>
-        <div className="toast-title">{t('recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}</div>
-        <div className="toast-hint">{t('recovery.hint', { fileName: recovery.fileName })}</div>
+        <div className="toast-title">
+          {t(recovery.kind === 'saved' ? 'recovery.savedTitle' : 'recovery.title', { time: new Date(recovery.savedAt).toLocaleString() })}
+        </div>
+        <div className="toast-hint">
+          {t(recovery.kind === 'saved' ? 'recovery.savedHint' : 'recovery.hint', { fileName: recovery.fileName })}
+        </div>
         <div className="row-actions">
-          <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>{t('recovery.restore')}</Button>
+          <Button variant="default" size="sm" className="primary" onClick={restoreRecovery}>
+            {t(recovery.kind === 'saved' ? 'recovery.reopen' : 'recovery.restore')}
+          </Button>
           <Button variant="outline" size="sm" onClick={discardRecovery}>{t('recovery.discard')}</Button>
         </div>
       </div>
