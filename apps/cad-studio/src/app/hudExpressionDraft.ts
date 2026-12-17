@@ -4,6 +4,7 @@ import { extrudeJoinContext, type Active, type HudExpressionDraft } from './comm
 import { evaluateInlineFieldInput, unitKindForFieldMeta } from './inlineDimensionHelper';
 import type { StagedDimensionPromotion } from './expressionReferenceBridge';
 import type { DimensionUnitKind, InlineParameterAssignment } from '@barocss/cad-model/engine';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 export interface EvaluatedExpressionDraft {
   draft: HudExpressionDraft;
@@ -50,7 +51,7 @@ export function evaluateExpressionDraft(
   });
   const body = draft.text.trim().replace(/^=/, '').trim();
   if (evalState.parsed.kind === 'empty') {
-    const msg = 'Enter a number or formula.';
+    const msg = studioT(loadStudioLocale(), 'mathExpr.enterNumberOrFormula');
     return { draft, ok: false, value: null, error: draft.attempted ? msg : null, rawError: msg };
   }
   if (evalState.parsed.kind === 'error') {

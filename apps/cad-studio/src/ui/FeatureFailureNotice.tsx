@@ -47,7 +47,9 @@ export function localizeValidationFieldLabel(field: string, locale: StudioLocale
 
 export function localizeFailureBadge(code: string | undefined, locale: StudioLocale): string | undefined {
   if (!code) return code;
-  if (code.toUpperCase() === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
+  const upper = code.toUpperCase();
+  if (upper === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
+  if (upper === 'GEOMETRY') return studioT(locale, 'diagnostic.badge.geometry');
   return code;
 }
 
@@ -68,6 +70,18 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   const trimmed = hint.trim();
   const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
   if (unknownParam) return studioT(locale, 'diagnostic.validation.unknownParameter', { name: unknownParam[1].trim() });
+  const holeAt = /^Hole\s+(\d+)\s+of\s+(\d+)\s+at\s+(.+?)\s*\(([^)]+)\)\s+misses the body\b/i.exec(trimmed);
+  if (holeAt) {
+    const axis = locale === 'ko'
+      ? `${holeAt[4].replace(/^along\s+/i, '').trim()}축 방향`
+      : holeAt[4].trim();
+    return studioT(locale, 'diagnostic.validation.holeMissesBodyAt', {
+      index: holeAt[1],
+      total: holeAt[2],
+      coords: holeAt[3].trim(),
+      axis,
+    });
+  }
   if (/^(?:Move|Place)\s+the\s+hole\b.*\b(?:face|body)\.?$/i.test(trimmed) || /^The hole misses the body\.?$/i.test(trimmed)) {
     return studioT(locale, 'diagnostic.validation.holeMoveOntoFace');
   }

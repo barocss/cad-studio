@@ -121,7 +121,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
       const staleLast = rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale) : null;
       const showStaleLast = Boolean(staleLast && staleLast !== staleName && staleLast !== staleDisplay && formatTreeBodyDisplayName(staleLast) !== staleDisplay);
       return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? `${staleName} — Evaluating the part: this is the body before the change` : `${staleName} — The part did not evaluate: this is the last good body`}>
-        <span className="ol-eye" /><span className="ol-swatch" /><span className="ol"><span className="ol-label">{staleDisplay}{showStaleLast ? <span className="muted"> · {staleLast}</span> : null}</span></span></div>;
+        <span className="ol-eye" /><span className="ol-swatch" /><span className="ol">{renderPreservedBodyLabel(staleDisplay, staleLast, showStaleLast)}</span></div>;
     }
     const sel = selectedSet.has(i), look = lookOf(doc, b), locked = isBodyLocked(doc, b);
     const pick = (e: React.MouseEvent) => {
@@ -199,7 +199,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
             const menuTitle = targetBodies.length > 1 ? t('tree.bodiesMenuTitle', { count: targetBodies.length }) : name.toUpperCase();
             openBodyMenu(e, targetBodies, menuTitle);
           } : undefined} title={t('tree.bodyRowTip', { label: fullLabel, locked: locked ? t('tree.bodyRowLocked') : '' })}>
-          <span className="ol-label">{displayName}{showLast ? <span className="muted"> · {last}</span> : null}</span></button>}
+          {renderPreservedBodyLabel(displayName, last, showLast)}</button>}
       {opacityPct !== null && <span className="ol-opacity" title={t('tree.bodyOpacity')}>{opacityPct}%</span>}
       {meshBadges(i, b, steps)}
       {deleteBody && renaming !== b.key && (
@@ -251,7 +251,7 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
         } : undefined}
         title={stepLabel}
       >
-        <Icon name={iconFor(stepNode)} small /><span className="ol-label">{stepLabel}</span>
+        <Icon name={iconFor(stepNode)} small />{renderPreservedStepLabel(stepLabel)}
       </button>
       {canSuppressStep && (
         <ToolIconButton
@@ -338,6 +338,62 @@ const NONE: readonly never[] = [];
 const NO_PATHS: ReadonlySet<string> = new Set();
 
 /** The body rows alone (as their own virtualized tree); the Studio panel renders them inside the unified ModelBrowser tree. */
+const TRAILING_DIMENSION_RE = /^(.*?)(?:\s+)((?:[Ø∅R]\s*\d+(?:\.\d+)?(?:\s*[×x]\s*\d+(?:\.\d+)?)*(?:\s*(?:mm|in|°|deg))?|\d+(?:\.\d+)?(?:\s*[×x]\s*\d+(?:\.\d+)?)+(?:\s*(?:mm|in|°|deg))?|\d+(?:\.\d+)?\s*(?:mm|in|°|deg)))$/;
+
+/**
+ * Split a tree feature label into its truncatable prefix and a non-truncatable trailing
+ * dimension/spec token (e.g. `"Mounting boss Ø10×18"` -> `{ prefix: "Mounting boss", dimension: "Ø10×18" }`)
+ * so narrow model-tree rows ellipsize the name rather than clipping key dimensions (#703).
+ */
+export function splitTrailingFeatureDimension(label: string): { prefix: string; dimension: string | null } {
+  const trimmed = label.trim();
+  const match = TRAILING_DIMENSION_RE.exec(trimmed);
+  if (!match || !match[1].trim()) return { prefix: label, dimension: null };
+  return { prefix: match[1].trimEnd(), dimension: match[2] };
+}
+
+const OL_LABEL_FLEX_STYLE = { display: 'inline-flex', alignItems: 'center', minWidth: 0, maxWidth: '100%' } as const;
+const OL_LABEL_TRUNCATE_STYLE = { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 } as const;
+const OL_LABEL_DIM_STYLE = { flexShrink: 0, whiteSpace: 'nowrap', marginLeft: 4 } as const;
+
+function renderPreservedBodyLabel(displayName: string, last: string | null, showLast: boolean) {
+  if (showLast && last) {
+    const split = splitTrailingFeatureDimension(last);
+    if (split.dimension) {
+      return (
+        <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
+          <span style={OL_LABEL_TRUNCATE_STYLE}>
+            {displayName}<span className="muted"> · {split.prefix}</span>
+          </span>
+          <span className="muted" style={OL_LABEL_DIM_STYLE}>{split.dimension}</span>
+        </span>
+      );
+    }
+    return <span className="ol-label">{displayName}<span className="muted"> · {last}</span></span>;
+  }
+  const split = splitTrailingFeatureDimension(displayName);
+  if (split.dimension) {
+    return (
+      <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
+        <span style={OL_LABEL_TRUNCATE_STYLE}>{split.prefix}</span>
+        <span style={OL_LABEL_DIM_STYLE}>{split.dimension}</span>
+      </span>
+    );
+  }
+  return <span className="ol-label">{displayName}</span>;
+}
+
+function renderPreservedStepLabel(stepLabel: string) {
+  const split = splitTrailingFeatureDimension(stepLabel);
+  if (!split.dimension) return <span className="ol-label">{stepLabel}</span>;
+  return (
+    <span className="ol-label" style={OL_LABEL_FLEX_STYLE}>
+      <span style={OL_LABEL_TRUNCATE_STYLE}>{split.prefix}</span>
+      <span style={OL_LABEL_DIM_STYLE}>{split.dimension}</span>
+    </span>
+  );
+}
+
 export function BodyBrowserRows(props: BodyBrowserRowsProps) {
   const r = useBodyRowRenderers(props);
   const { bodies, fresh } = props.model;
