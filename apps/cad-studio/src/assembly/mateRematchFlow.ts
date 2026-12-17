@@ -2,6 +2,9 @@ export type RematchConfidenceTier = 'high' | 'medium' | 'low';
 
 export const AUTO_REMATCH_CONFIDENCE_THRESHOLD = 0.85;
 
+const CYLINDER_MATE_KINDS = new Set(['concentric', 'cylindrical', 'gear', 'screw']);
+const PLANAR_MATE_KINDS = new Set(['coincident', 'distance', 'angle', 'fastened']);
+
 export interface MateRematchCandidate {
   readonly faceId: string;
   readonly label: string;
@@ -21,6 +24,28 @@ export interface BrokenMateDiagnostic {
 export interface RankedMateRematchCandidate extends MateRematchCandidate {
   readonly tier: RematchConfidenceTier;
   readonly autoApplyEligible: boolean;
+}
+
+export interface MateLike {
+  readonly id: string;
+  readonly kind: string;
+  readonly a: { readonly part: string; readonly face: string };
+  readonly b: { readonly part: string; readonly face: string };
+}
+
+export interface FaceInfoLike {
+  readonly kind?: string;
+}
+
+export interface RematchReasonLabels {
+  readonly sameName: string;
+  readonly sideMatch: string;
+  readonly compatibleGeometry: string;
+  readonly availableFace: string;
+}
+
+function faceTail(faceId: string): string {
+  return faceId.split('|')[0]?.split('.').pop() ?? faceId;
 }
 
 export function classifyRematchConfidence(confidence: number): RematchConfidenceTier {
@@ -44,6 +69,74 @@ export function rankMateRematchCandidates(
       };
     })
     .sort((a, b) => b.confidence - a.confidence);
+}
+
+/**
+ * Inspects assembly mates against live face tables and builds ranked rematch diagnostics
+ * for any mate reference whose face ID is missing from its part's current face table.
+ */
+export function buildBrokenMateDiagnostics(
+  mates: readonly MateLike[],
+  tableFor: (partId: string) => Readonly<Record<string, FaceInfoLike | undefined>> | undefined,
+  options: {
+    readonly labelOf: (faceId: string, table: Readonly<Record<string, FaceInfoLike | undefined>>) => string;
+    readonly reasons: RematchReasonLabels;
+    readonly maxCandidates?: number;
+  },
+): BrokenMateDiagnostic[] {
+  const maxCandidates = options.maxCandidates ?? 5;
+  const diagnostics: BrokenMateDiagnostic[] = [];
+
+  for (const mate of mates) {
+    for (const side of ['a', 'b'] as const) {
+      const ref = mate[side];
+      if (!ref.face) continue;
+      const table = tableFor(ref.part);
+      if (!table || Object.hasOwn(table, ref.face)) continue;
+
+      const missingTail = faceTail(ref.face);
+      const missingIsSide = /^side/i.test(missingTail);
+      const rawCandidates: MateRematchCandidate[] = [];
+
+      for (const [faceId, info] of Object.entries(table)) {
+        if (!info) continue;
+        const candidateTail = faceTail(faceId);
+        let confidence = 0.35;
+        let reason = options.reasons.availableFace;
+
+        if (candidateTail === missingTail) {
+          confidence = 0.9;
+          reason = options.reasons.sameName;
+        } else if (missingIsSide && /^side/i.test(candidateTail)) {
+          confidence = 0.68;
+          reason = options.reasons.sideMatch;
+        } else if (CYLINDER_MATE_KINDS.has(mate.kind) && info.kind === 'cylinder') {
+          confidence = 0.72;
+          reason = options.reasons.compatibleGeometry;
+        } else if (PLANAR_MATE_KINDS.has(mate.kind) && (info.kind === 'plane' || faceId.startsWith('origin:'))) {
+          confidence = 0.62;
+          reason = options.reasons.compatibleGeometry;
+        }
+
+        rawCandidates.push({
+          faceId,
+          label: options.labelOf(faceId, table),
+          confidence,
+          reason,
+        });
+      }
+
+      diagnostics.push({
+        mateId: mate.id,
+        side,
+        partId: ref.part,
+        missingFaceId: ref.face,
+        candidates: rankMateRematchCandidates(rawCandidates).slice(0, maxCandidates),
+      });
+    }
+  }
+
+  return diagnostics;
 }
 
 /** Applies a confirmed rematch candidate face ID onto the broken side of a mate record. */

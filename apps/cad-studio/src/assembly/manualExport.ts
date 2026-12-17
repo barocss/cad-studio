@@ -6,10 +6,21 @@ export interface AssemblyManualStep {
   readonly note?: string;
 }
 
+export interface AssemblyManualLabels {
+  readonly lang: string;
+  readonly defaultTitle: string;
+  readonly partsSummaryHeading: string;
+  readonly noPartsListed: string;
+  readonly partsLabel: string;
+  readonly stepHeading: (num: number, title: string) => string;
+  readonly stepFallbackTitle: (num: number) => string;
+}
+
 export interface AssemblyManualInput {
   readonly title: string;
   readonly subtitle?: string;
   readonly steps: readonly AssemblyManualStep[];
+  readonly labels: AssemblyManualLabels;
 }
 
 export interface AssemblyManualDownload {
@@ -55,16 +66,19 @@ export function collectUniqueManualParts(steps: readonly AssemblyManualStep[]): 
 
 /** Generates a self-contained, escaped HTML assembly manual from ordered assembly steps. */
 export function buildAssemblyManualHtml(input: AssemblyManualInput): string {
-  const title = input.title.trim() || 'Assembly Manual';
+  const { labels } = input;
+  const lang = escapeHtml(labels.lang.trim() || 'en');
+  const title = input.title.trim() || labels.defaultTitle;
   const parts = collectUniqueManualParts(input.steps);
   const partsHtml = parts.length > 0
     ? parts.map(p => `<li>${escapeHtml(p)}</li>`).join('\n      ')
-    : '<li>No parts listed</li>';
+    : `<li>${escapeHtml(labels.noPartsListed)}</li>`;
 
   const stepsHtml = input.steps.map((step, index) => {
     const num = index + 1;
+    const stepTitle = step.title.trim() || labels.stepFallbackTitle(num);
     const stepParts = step.parts.length > 0
-      ? `<p class="parts"><strong>Parts:</strong> ${step.parts.map(escapeHtml).join(', ')}</p>`
+      ? `<p class="parts"><strong>${escapeHtml(labels.partsLabel)}</strong> ${step.parts.map(escapeHtml).join(', ')}</p>`
       : '';
     const desc = step.description?.trim()
       ? `<p>${escapeHtml(step.description.trim())}</p>`
@@ -74,7 +88,7 @@ export function buildAssemblyManualHtml(input: AssemblyManualInput): string {
       : '';
     return [
       `<section class="step" data-step-index="${num}">`,
-      `  <h2>Step ${num}: ${escapeHtml(step.title.trim() || `Step ${num}`)}</h2>`,
+      `  <h2>${escapeHtml(labels.stepHeading(num, stepTitle))}</h2>`,
       desc ? `  ${desc}` : '',
       stepParts ? `  ${stepParts}` : '',
       note ? `  ${note}` : '',
@@ -88,7 +102,7 @@ export function buildAssemblyManualHtml(input: AssemblyManualInput): string {
 
   return [
     '<!doctype html>',
-    '<html lang="en">',
+    `<html lang="${lang}">`,
     '<head>',
     '  <meta charset="utf-8">',
     `  <title>${escapeHtml(title)}</title>`,
@@ -106,7 +120,7 @@ export function buildAssemblyManualHtml(input: AssemblyManualInput): string {
     `  <h1>${escapeHtml(title)}</h1>`,
     subtitleHtml ? `  ${subtitleHtml}` : '',
     '  <section class="parts-list">',
-    '    <h2>Parts Summary</h2>',
+    `    <h2>${escapeHtml(labels.partsSummaryHeading)}</h2>`,
     '    <ul>',
     `      ${partsHtml}`,
     '    </ul>',
@@ -127,4 +141,26 @@ export function createAssemblyManualDownload(input: AssemblyManualInput): Assemb
     stepCount: input.steps.length,
     uniquePartCount: uniqueParts.length,
   };
+}
+
+/** Triggers a browser download for a generated HTML assembly manual; returns false if unavailable. */
+export function downloadAssemblyManual(payload: AssemblyManualDownload): boolean {
+  if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+    return false;
+  }
+  try {
+    const blob = new Blob([payload.html], { type: payload.mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = payload.filename;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    return true;
+  } catch {
+    return false;
+  }
 }
