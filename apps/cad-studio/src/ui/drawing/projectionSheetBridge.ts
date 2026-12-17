@@ -542,7 +542,32 @@ export function renderProjectionBreakViewSvg(
   }
 }
 
-/** Builds a rich `@barocss/cad-projection` `DrawingTitleBlock` synchronized with Studio's sheet metadata. */
+/** Formats a calendar date in the user's local timezone as `YYYY-MM-DD`. */
+export function formatLocalIsoDate(date: Date = new Date()): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/**
+ * Resolves the production sheet date in local time.
+ * If a caller supplies a UTC-formatted today string (`toISOString().slice(0, 10)`) that differs
+ * from local today by timezone offset, normalize it to local `YYYY-MM-DD`.
+ */
+export function resolveProductionSheetDate(
+  inputDate: string | undefined,
+  now: Date = new Date(),
+): string {
+  const localToday = formatLocalIsoDate(now);
+  const trimmed = inputDate?.trim();
+  if (!trimmed) return localToday;
+  const utcToday = now.toISOString().slice(0, 10);
+  if (trimmed === utcToday && localToday !== utcToday) return localToday;
+  return trimmed;
+}
+
+/** Builds a rich `@barocss/cad-projection` `DrawingTitleBlock` synchronized with Studio's sheet metadata and BOM rows. */
 export function buildProjectionTitleBlock(
   settings: DrawingSettings,
   opts: {
@@ -551,19 +576,23 @@ export function buildProjectionTitleBlock(
     readonly scaleLabel?: string;
     readonly massGrams?: number;
     readonly sheetLabel?: string;
+    readonly bom?: readonly DrawingBomRow[];
   },
 ): DrawingTitleBlock {
   const tb = settings.titleBlock;
+  const firstBom = opts.bom?.[0];
+  const partNumber = tb?.number?.trim() || firstBom?.partNumber?.trim() || undefined;
+  const material = tb?.material?.trim() || firstBom?.material?.trim() || undefined;
   const projectionAngle: DrawingProjectionAngle = settings.projection === 'first' ? 'first-angle' : 'third-angle';
   const massText = formatMassGrams(opts.massGrams);
   return Object.freeze({
     title: opts.title,
-    ...(tb?.number ? { partNumber: tb.number } : {}),
-    ...(tb?.material ? { material: tb.material } : {}),
+    ...(partNumber ? { partNumber } : {}),
+    ...(material ? { material } : {}),
     ...(tb?.drawnBy ? { author: tb.drawnBy } : {}),
     ...(tb?.organization ? { organization: tb.organization } : {}),
     ...(settings.revision ? { revision: settings.revision } : {}),
-    date: opts.date,
+    date: resolveProductionSheetDate(opts.date),
     units: settings.units === 'inch' ? 'in' : 'mm',
     ...(opts.scaleLabel ? { scaleLabel: opts.scaleLabel } : {}),
     ...(massText ? { mass: massText } : {}),
@@ -629,15 +658,16 @@ function buildProductionSheetExtras(ctx: ProjectionExportContext) {
 /** Renders a full ISO/ANSI drawing sheet SVG (`renderDrawingSheetSvg`) with 1:1 parity for Break View, Detail A, ISO 128 Hatch, BOM/Balloons, Semantic PMI & `dimensionTextHeightMm`. */
 export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
+  const extras = buildProductionSheetExtras(ctx);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
     scaleLabel: ctx.scaleLabel,
     massGrams: ctx.massGrams,
     sheetLabel: ctx.sheetLabel,
+    bom: extras.bom,
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
-  const extras = buildProductionSheetExtras(ctx);
   return renderDrawingSheetSvg(
     { projection, titleBlock, ...(extras.pmi.length ? { pmi: extras.pmi } : {}) },
     {
@@ -662,15 +692,16 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
 /** Exports an ISO/ANSI pure-TS Vector PDF 1.4 engineering sheet via `@barocss/cad-projection/pdf` (1:1 parity with live SVG & DXF). */
 export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRenderResult {
   const projection = buildProjectionDocumentFromViews(ctx.views, ctx.settings, ctx.config.breakView);
+  const extras = buildProductionSheetExtras(ctx);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
     scaleLabel: ctx.scaleLabel,
     massGrams: ctx.massGrams,
     sheetLabel: ctx.sheetLabel,
+    bom: extras.bom,
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
-  const extras = buildProductionSheetExtras(ctx);
   return renderPdf(
     { projection, titleBlock, ...(extras.pmi.length ? { pmi: extras.pmi } : {}) },
     {
@@ -707,15 +738,16 @@ export function exportProjectionLayeredDxf(
         diagnostics: [],
       }
     : fullProjection;
+  const extras = buildProductionSheetExtras(ctx);
   const titleBlock = buildProjectionTitleBlock(ctx.settings, {
     title: ctx.title,
     date: ctx.date,
     scaleLabel: ctx.scaleLabel,
     massGrams: ctx.massGrams,
     sheetLabel: ctx.sheetLabel,
+    bom: extras.bom,
   });
   const projectionAngle: DrawingProjectionAngle = ctx.settings.projection === 'first' ? 'first-angle' : 'third-angle';
-  const extras = buildProductionSheetExtras(ctx);
   return exportDrawingDxf(
     { projection, titleBlock },
     {

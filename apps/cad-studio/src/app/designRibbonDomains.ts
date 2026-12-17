@@ -3,7 +3,8 @@ import { resolveStudioCommand } from './directFaceRevolve';
 import { PROJECT_TO_SKETCH } from './materialFootprint';
 import { SKETCH_AT_MIDPOINT } from './midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import type { DomainPackId } from './workspaceIa';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { detectDocumentDomainPacks, type DomainPackId } from './workspaceIa';
 
 export type DesignRibbonDomainId =
   | 'solid'
@@ -578,6 +579,76 @@ export function resolveCommandsById(ids: readonly string[], extraCommands?: read
     if (cmd) out.push(cmd);
   }
   return out;
+}
+
+const COMMAND_TO_DOMAIN = new Map<string, DesignRibbonDomainId>();
+for (const [domainId, ids] of Object.entries(DOMAIN_INLINE_COMMAND_IDS) as [Exclude<DesignRibbonDomainId, 'solid' | 'parts'>, readonly string[]][]) {
+  for (const id of ids) {
+    if (!COMMAND_TO_DOMAIN.has(id)) COMMAND_TO_DOMAIN.set(id, domainId);
+  }
+}
+for (const id of PARTS_DIRECT_IDS) {
+  if (!COMMAND_TO_DOMAIN.has(id)) COMMAND_TO_DOMAIN.set(id, 'parts');
+}
+for (const split of PARTS_SPLITS) {
+  for (const id of split.menuIds) {
+    if (!COMMAND_TO_DOMAIN.has(id)) COMMAND_TO_DOMAIN.set(id, 'parts');
+  }
+}
+
+/** Maps a command ID to its owning specialized ribbon domain, or `null` for core Solid/unknown commands. */
+export function domainForCommandId(commandId: string): DesignRibbonDomainId | null {
+  return COMMAND_TO_DOMAIN.get(commandId) ?? null;
+}
+
+/** Detects which Design ribbon domains are actively used by nodes or top-level sections in `doc`. */
+export function detectDocumentDesignDomains(doc: StudioDoc | null | undefined): DesignRibbonDomainId[] {
+  const detected = new Set<DesignRibbonDomainId>(['solid']);
+  if (!doc) return [...detected];
+  const packs = detectDocumentDomainPacks(doc);
+  if (packs.includes('frames')) detected.add('frames');
+  if (packs.includes('subd')) detected.add('subd');
+  for (const node of doc.nodes ?? []) {
+    const owned = domainForCommandId(node.kind);
+    if (owned) detected.add(owned);
+  }
+  return [...detected];
+}
+
+export interface PartitionDesignDomainsOptions {
+  readonly activePacks?: ReadonlySet<DomainPackId>;
+  readonly doc?: StudioDoc | null;
+  readonly invokedDomains?: ReadonlySet<DesignRibbonDomainId>;
+}
+
+/**
+ * Splits Design ribbon domains into primary visible tabs and overflow ("More") tabs.
+ * `solid` is always visible; other domains appear in `primary` when their domain pack is active,
+ * the document contains matching features, or they were explicitly invoked via Command Palette / "More".
+ */
+export function partitionDesignDomains(options: PartitionDesignDomainsOptions = {}): {
+  primary: DesignRibbonDomainMeta[];
+  overflow: DesignRibbonDomainMeta[];
+} {
+  const active = new Set<DesignRibbonDomainId>(['solid']);
+  if (options.doc) {
+    for (const id of detectDocumentDesignDomains(options.doc)) active.add(id);
+  }
+  if (options.invokedDomains) {
+    for (const id of options.invokedDomains) active.add(id);
+  }
+  if (options.activePacks) {
+    for (const domain of DESIGN_RIBBON_DOMAINS) {
+      if (domain.pack && options.activePacks.has(domain.pack)) active.add(domain.id);
+    }
+  }
+  const primary: DesignRibbonDomainMeta[] = [];
+  const overflow: DesignRibbonDomainMeta[] = [];
+  for (const domain of DESIGN_RIBBON_DOMAINS) {
+    if (active.has(domain.id)) primary.push(domain);
+    else overflow.push(domain);
+  }
+  return { primary, overflow };
 }
 
 export function visibleDesignDomains(_activePacks?: ReadonlySet<DomainPackId>): DesignRibbonDomainMeta[] {

@@ -18,6 +18,7 @@ import { resolveReopenedFaceOutline } from './sketchLaunch';
 import { readOwnedNativeEdges, ownsNativeEdgeCopy } from '../app/ownedNativeEdgeCopy';
 import { nativeEdgeCurveSource } from '../app/nativeEdgeCurveSource';
 import { directTrimRestriction } from './directTrimReadiness';
+import { trimClickFallback } from './sketchTrimFallback';
 import { openChainFinishGuidance, unfinishedMaterialChains } from '../app/sketchOpenGuidance';
 import {
   offsetRecoveryMessage,
@@ -484,8 +485,12 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!sketch || !ownsSketch()) return;
     const { shapes, protectedShapes } = sketchCutInputs(sketch);
     const ready = shapes.map(x => x.kind === 'polygon' && !protectedShapes?.has(x) ? { ...x, pending: false } : x);
-    const r = op === 'trim' ? trimAt(ready, at, tol, protectedShapes, undefined, protectedShapes)
+    let r = op === 'trim' ? trimAt(ready, at, tol, protectedShapes, undefined, protectedShapes)
       : (op === 'extend' ? extendAt : splitAt)(ready, at, tol, protectedShapes);
+    if (op === 'trim' && 'error' in r) {
+      const fallback = trimClickFallback(ready, at, tol, protectedShapes);
+      if (fallback) r = fallback;
+    }
     if ('error' in r) {
       const locale = loadStudioLocale();
       setToast({

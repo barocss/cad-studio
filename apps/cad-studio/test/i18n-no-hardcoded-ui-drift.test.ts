@@ -4,11 +4,10 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import type tsType from 'typescript';
-import enLocale from '../src/i18n/locales/en.json';
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
 const nodeRequire = createRequire(path.join(process.cwd(), 'package.json'));
 const ts = nodeRequire('typescript') as typeof tsType;
-import koLocale from '../src/i18n/locales/ko.json';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 import { STUDIO_LOCALE_STORAGE_KEY } from '../src/i18n/studioI18n';
 import { formatSelectionContext } from '../src/app/commandPrereq';
 import { bodySelectionQuery } from '../src/app/bodySelectionQuery';

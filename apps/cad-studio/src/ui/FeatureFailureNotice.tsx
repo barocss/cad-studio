@@ -50,7 +50,27 @@ export function localizeFailureBadge(code: string | undefined, locale: StudioLoc
   const upper = code.toUpperCase();
   if (upper === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
   if (upper === 'GEOMETRY') return studioT(locale, 'diagnostic.badge.geometry');
+  if (upper === 'CAPABILITY' || upper === 'UNSUPPORTED') return studioT(locale, 'diagnostic.badge.capability');
   return code;
+}
+
+/** Provide actionable, localized remediation hints when a feature fails with a generic kernel error (#673). */
+export function localizeFeatureSpecificGenericHint(
+  failedFeature: string | undefined,
+  codeUpper: string,
+  locale: StudioLocale,
+): string | null {
+  const feat = (failedFeature ?? '').toLowerCase();
+  if (feat.includes('text-relief') || feat.includes('text relief') || feat.includes('텍스트 양각') || feat.includes('텍스트 음각')) {
+    return studioT(locale, 'diagnostic.hint.textRelief');
+  }
+  if (feat.includes('louver') || feat.includes('루버')) {
+    return studioT(locale, 'diagnostic.hint.louver');
+  }
+  if (codeUpper === 'CAPABILITY') {
+    return studioT(locale, 'diagnostic.hint.capabilityGeneric');
+  }
+  return null;
 }
 
 export function localizeExtraValidationTitle(title: string, locale: StudioLocale): string | null {
@@ -197,7 +217,7 @@ export function FeatureFailureNotice({
         : mappedCode?.hintKey && isGenericHint
           ? t(mappedCode.hintKey)
           : isGenericHint
-            ? t('diagnostic.genericBuildFailed.hint')
+            ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
             : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
   const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
   const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)

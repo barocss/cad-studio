@@ -11,9 +11,8 @@ import {
 } from '../src/app/bodySharpEdges';
 import { newFilletActive } from '../src/app/filletFamily';
 import { studioCommandAvailability } from '../src/app/starterCatalogs';
-import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
-import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 function makeBoxDoc(w = 40, d = 30, h = 16) {
   let doc = emptyDoc();
   doc = withNode(doc, { kind: 'sketch', plane: xyPlane(), profile: 'rectangle', min: [0, 0], max: [w, d] });

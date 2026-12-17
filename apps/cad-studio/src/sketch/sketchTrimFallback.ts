@@ -1,0 +1,300 @@
+import { trimAt } from '@barocss/cad-model/sketch/trim';
+import type { P2 } from '@barocss/cad-model/sketch/profile';
+import type { SketchShape } from '@barocss/cad-model/sketch/types';
+
+type OpenPolygon = Extract<SketchShape, { kind: 'polygon' }>;
+export type TrimInterval = readonly [P2, P2];
+
+const EPS = 1e-6;
+const END_TOL = 1e-4;
+const MAX_FALLBACK_CUTS = 3;
+
+function dist(a: P2, b: P2): number {
+  return Math.hypot(a[0] - b[0], a[1] - b[1]);
+}
+
+function round6(p: P2): P2 {
+  return [Math.round(p[0] * 1e6) / 1e6 || 0, Math.round(p[1] * 1e6) / 1e6 || 0];
+}
+
+function isOpenStraightSegment(shape: SketchShape): shape is OpenPolygon {
+  return (
+    shape.kind === 'polygon' &&
+    !shape.closed &&
+    shape.points.length === 2 &&
+    !shape.fromSpline &&
+    !shape.spline &&
+    !shape.fromEllipse &&
+    !shape.ellipse &&
+    !(shape.bulges?.some(b => Math.abs(b) > 1e-9))
+  );
+}
+
+function hasOnlyOrientationConstraint(shape: OpenPolygon): boolean {
+  const hasHv = Boolean((shape.hv?.h?.length ?? 0) > 0 || (shape.hv?.v?.length ?? 0) > 0);
+  if (!hasHv) return false;
+  return (
+    !shape.rules?.length &&
+    !shape.tangents?.length &&
+    !shape.equalRadii?.length &&
+    !shape.concentric?.length &&
+    !Object.keys(shape.lengths ?? {}).length &&
+    !Object.keys(shape.radii ?? {}).length
+  );
+}
+
+function stripHv(shape: OpenPolygon): OpenPolygon {
+  if (!shape.hv) return shape;
+  const { hv: _hv, ...rest } = shape;
+  return rest;
+}
+
+function restoreHvIfCollinear(piece: SketchShape, sourceHv: OpenPolygon['hv']): SketchShape {
+  if (!sourceHv || !isOpenStraightSegment(piece)) return piece;
+  const [a, b] = piece.points;
+  const dx = Math.abs(b[0] - a[0]);
+  const dy = Math.abs(b[1] - a[1]);
+  if (sourceHv.h.length > 0 && dy <= 1e-4 && dx > 1e-4) {
+    return { ...piece, hv: { h: [0], v: [] } };
+  }
+  if (sourceHv.v.length > 0 && dx <= 1e-4 && dy > 1e-4) {
+    return { ...piece, hv: { h: [], v: [0] } };
+  }
+  return piece;
+}
+
+function pointToSegmentDist(p: P2, a: P2, b: P2): { dist: number; t: number } {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq <= 1e-12) return { dist: dist(p, a), t: 0 };
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq));
+  const proj: P2 = [a[0] + dx * t, a[1] + dy * t];
+  return { dist: dist(p, proj), t };
+}
+
+function extractBoundarySegments(
+  shapes: readonly SketchShape[],
+  skipShape: SketchShape,
+  excluded?: ReadonlySet<SketchShape>,
+): Array<readonly [P2, P2]> {
+  const out: Array<readonly [P2, P2]> = [];
+  for (const s of shapes) {
+    if (s === skipShape || excluded?.has(s)) continue;
+    if (s.kind === 'rectangle') {
+      const x0 = Math.min(s.a[0], s.b[0]);
+      const x1 = Math.max(s.a[0], s.b[0]);
+      const y0 = Math.min(s.a[1], s.b[1]);
+      const y1 = Math.max(s.a[1], s.b[1]);
+      const c: P2[] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      for (let i = 0; i < 4; i++) out.push([c[i], c[(i + 1) % 4]]);
+    } else if (s.kind === 'polygon' && s.points.length >= 2) {
+      const n = s.points.length;
+      const count = s.closed ? n : n - 1;
+      for (let i = 0; i < count; i++) {
+        if (Math.abs(s.bulges?.[i] ?? 0) > 1e-9) continue;
+        out.push([s.points[i], s.points[(i + 1) % n]]);
+      }
+    }
+  }
+  return out;
+}
+
+/** Exact segment-segment intersection parameter `t` in (0, 1) on [a, b] and `u` in [0, 1] on [c, d]. */
+function segmentIntersectionT(a: P2, b: P2, c: P2, d: P2): { t: number; u: number } | null {
+  const rx = b[0] - a[0];
+  const ry = b[1] - a[1];
+  const sx = d[0] - c[0];
+  const sy = d[1] - c[1];
+  const denom = rx * sy - ry * sx;
+  if (Math.abs(denom) <= 1e-10) return null;
+  const qpx = c[0] - a[0];
+  const qpy = c[1] - a[1];
+  const t = (qpx * sy - qpy * sx) / denom;
+  const u = (qpx * ry - qpy * rx) / denom;
+  if (t >= -1e-6 && t <= 1 + 1e-6 && u >= -1e-6 && u <= 1 + 1e-6) {
+    return { t: Math.max(0, Math.min(1, t)), u: Math.max(0, Math.min(1, u)) };
+  }
+  return null;
+}
+
+function interiorCutFractions(
+  target: OpenPolygon,
+  shapes: readonly SketchShape[],
+  excluded?: ReadonlySet<SketchShape>,
+): number[] {
+  const [a, b] = target.points;
+  const len = dist(a, b);
+  if (len <= END_TOL) return [];
+  const segs = extractBoundarySegments(shapes, target, excluded);
+  const fracs: number[] = [];
+  for (const [c, d] of segs) {
+    const hit = segmentIntersectionT(a, b, c, d);
+    if (!hit) continue;
+    const pos = hit.t * len;
+    if (pos > END_TOL && pos < len - END_TOL) {
+      if (!fracs.some(f => Math.abs(f - hit.t) * len <= END_TOL)) {
+        fracs.push(hit.t);
+      }
+    }
+  }
+  fracs.sort((x, y) => x - y);
+  return fracs;
+}
+
+function makePiece(source: OpenPolygon, a: P2, b: P2): OpenPolygon {
+  const base: OpenPolygon = {
+    kind: 'polygon',
+    points: [round6(a), round6(b)],
+    closed: false,
+    bulges: [0, 0],
+    ...(source.construction ? { construction: true as const } : {}),
+  };
+  return restoreHvIfCollinear(base, source.hv) as OpenPolygon;
+}
+
+/**
+ * Fallback for click-Trim (#732):
+ * 1) If the clicked 2-point open straight line has only an auto-H/V orientation constraint,
+ *    temporarily relax `hv`, run `trimAt`, and restore `hv` on surviving collinear pieces.
+ * 2) If the clicked 2-point open segment has no interior crossings (e.g. already split at an
+ *    intersection), remove that clicked segment cleanly instead of refusing with "Nothing to trim".
+ */
+export function trimClickFallback(
+  shapes: SketchShape[],
+  at: P2,
+  tol: number,
+  protectedShapes?: ReadonlySet<SketchShape>,
+): { shapes: SketchShape[] } | null {
+  let hitIdx = -1;
+  let bestDist = tol;
+  let hitT = 0.5;
+  for (let i = 0; i < shapes.length; i++) {
+    const s = shapes[i];
+    if (protectedShapes?.has(s) || !isOpenStraightSegment(s)) continue;
+    const res = pointToSegmentDist(at, s.points[0], s.points[1]);
+    if (res.dist <= bestDist) {
+      bestDist = res.dist;
+      hitIdx = i;
+      hitT = res.t;
+    }
+  }
+  if (hitIdx < 0) return null;
+  const target = shapes[hitIdx] as OpenPolygon;
+
+  // Step 1: Retry `trimAt` with orientation-only `hv` stripped so H/V lines can be trimmed.
+  if (hasOnlyOrientationConstraint(target)) {
+    const relaxedTarget = stripHv(target);
+    const relaxedShapes = shapes.map((s, idx) => (idx === hitIdx ? relaxedTarget : s));
+    const retry = trimAt(relaxedShapes, at, tol, protectedShapes, undefined, protectedShapes);
+    if (!('error' in retry)) {
+      const restored = retry.shapes.map(s => (shapes.includes(s) ? s : restoreHvIfCollinear(s, target.hv)));
+      return { shapes: restored };
+    }
+  }
+
+  // Step 2: Handle a 2-point open segment directly (1 interior crossing overhang or 0 interior crossings after split).
+  const [a, b] = target.points;
+  const len = dist(a, b);
+  if (len <= END_TOL) return null;
+  const cuts = interiorCutFractions(target, shapes, protectedShapes);
+
+  if (cuts.length === 0) {
+    // Already split at intersection (or standalone un-crossed open segment): delete the clicked segment.
+    return { shapes: shapes.filter((_, idx) => idx !== hitIdx) };
+  }
+
+  const highIdx = cuts.findIndex(c => c > hitT);
+  const low = highIdx > 0 ? cuts[highIdx - 1] : highIdx === -1 ? cuts[cuts.length - 1] : undefined;
+  const high = highIdx >= 0 ? cuts[highIdx] : undefined;
+  const lerp = (t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  const replacements: OpenPolygon[] = [];
+  if (low !== undefined && low * len > END_TOL) {
+    replacements.push(makePiece(target, a, lerp(low)));
+  }
+  if (high !== undefined && (1 - high) * len > END_TOL) {
+    replacements.push(makePiece(target, lerp(high), b));
+  }
+  if (replacements.length === 0 && low === undefined && high === undefined) return null;
+  const next = [...shapes.slice(0, hitIdx), ...replacements, ...shapes.slice(hitIdx + 1)];
+  return { shapes: next };
+}
+
+/**
+ * Fallback for drag-Trim (#732) when strict `planDragTrim` refuses (e.g. H/V-constrained lines,
+ * single-intersection overhanging tails, or already-split open segments).
+ */
+export function planDragTrimFallback(
+  shapes: SketchShape[],
+  path: readonly P2[],
+  protectedShapes?: ReadonlySet<SketchShape>,
+  excludedBoundaries?: ReadonlySet<SketchShape>,
+): { shapes: SketchShape[]; intervals: readonly TrimInterval[] } | null {
+  if (path.length < 2) return null;
+  const crossed: Array<{ shape: OpenPolygon; t: number }> = [];
+  const seen = new Set<SketchShape>();
+
+  for (let p = 0; p + 1 < path.length; p++) {
+    const p0 = path[p];
+    const p1 = path[p + 1];
+    if (dist(p0, p1) <= EPS) continue;
+    for (const s of shapes) {
+      if (seen.has(s) || protectedShapes?.has(s) || !isOpenStraightSegment(s)) continue;
+      // Allow unconstrained open lines OR lines with orientation-only H/V constraints.
+      const hasHardConstraints =
+        Boolean(s.rules?.length) ||
+        Boolean(s.tangents?.length) ||
+        Boolean(s.equalRadii?.length) ||
+        Boolean(s.concentric?.length) ||
+        Object.keys(s.lengths ?? {}).length > 0 ||
+        Object.keys(s.radii ?? {}).length > 0;
+      if (hasHardConstraints) continue;
+      const hit = segmentIntersectionT(s.points[0], s.points[1], p0, p1);
+      if (hit) {
+        seen.add(s);
+        crossed.push({ shape: s, t: hit.t });
+        if (crossed.length >= MAX_FALLBACK_CUTS) break;
+      }
+    }
+    if (crossed.length >= MAX_FALLBACK_CUTS) break;
+  }
+
+  if (crossed.length === 0) return null;
+
+  let draft = [...shapes];
+  const intervals: TrimInterval[] = [];
+
+  for (const { shape, t } of crossed) {
+    const idx = draft.indexOf(shape);
+    if (idx < 0) continue;
+    const [a, b] = shape.points;
+    const len = dist(a, b);
+    if (len <= END_TOL) continue;
+    const cuts = interiorCutFractions(shape, draft, excludedBoundaries);
+    const lerp = (u: number): P2 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+
+    if (cuts.length === 0) {
+      // Already split at intersection (0 interior crossings): remove the crossed segment.
+      intervals.push([round6(a), round6(b)]);
+      draft = [...draft.slice(0, idx), ...draft.slice(idx + 1)];
+      continue;
+    }
+
+    const highIdx = cuts.findIndex(c => c > t);
+    const low = highIdx > 0 ? cuts[highIdx - 1] : highIdx === -1 ? cuts[cuts.length - 1] : undefined;
+    const high = highIdx >= 0 ? cuts[highIdx] : undefined;
+    const trimStart = low !== undefined ? lerp(low) : a;
+    const trimEnd = high !== undefined ? lerp(high) : b;
+    const replacements: OpenPolygon[] = [];
+    if (low !== undefined && low * len > END_TOL) {
+      replacements.push(makePiece(shape, a, trimStart));
+    }
+    if (high !== undefined && (1 - high) * len > END_TOL) {
+      replacements.push(makePiece(shape, trimEnd, b));
+    }
+    intervals.push([round6(trimStart), round6(trimEnd)]);
+    draft = [...draft.slice(0, idx), ...replacements, ...draft.slice(idx + 1)];
+  }
+
+  return intervals.length > 0 ? { shapes: draft, intervals } : null;
+}

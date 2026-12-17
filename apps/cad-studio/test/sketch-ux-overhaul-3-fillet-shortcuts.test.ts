@@ -24,9 +24,8 @@ import {
 } from '../src/sketch/sketchCornerFillet';
 import { applyShapesToSketch } from '../src/sketch/sketch2dTransform';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
-import enJson from '../src/i18n/locales/en.json';
-import koJson from '../src/i18n/locales/ko.json';
-
+import { enMessages as enJson } from '../src/i18n/locales/index.js';
+import { koMessages as koJson } from '../src/i18n/locales/index.js';
 function normalizeDisplayChord(raw: string): string {
   return raw
     .replace(/⇧⌘/g, 'Shift+Mod+')

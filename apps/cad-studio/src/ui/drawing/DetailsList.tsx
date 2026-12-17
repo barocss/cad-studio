@@ -16,6 +16,20 @@ import { Button } from '@/components/ui/button';
 
 const parentName = (view: string) => view.startsWith('section:') ? `section ${view.slice(8)}–${view.slice(8)}` : `${view} view`;
 
+/** Explains why a detail view is not shown on the current sheet and suggests concrete recovery actions. */
+export function detailMissingMessage(
+  detail: Pick<DrawingDetail, 'view' | 'at'>,
+  missing: { readonly why: 'parent' | 'room' | 'empty' },
+): string {
+  if (missing.why === 'parent') return `Its ${parentName(detail.view)} is not on the sheet.`;
+  if (missing.why === 'room') {
+    return detail.at
+      ? 'No free room on the sheet for it at this scale. Reduce the detail scale (e.g. 1:1), switch to a larger sheet size, or click Auto-place.'
+      : 'No free room on the sheet for it at this scale. Reduce the detail scale (e.g. 1:1) or switch to a larger sheet size.';
+  }
+  return 'Its circle holds no line of the part.';
+}
+
 export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop, detailShape, setDetailShape }: { settings: DrawingSettings; sheet: Sheet | null; layout: SheetLayout | null; onChange(next: DrawingSettings): void; onRemove(id: string): void; crop: { owner: object; ready: boolean; annotated: ReadonlySet<string>; apply(detail: DrawingDetail, fields: DetailCropFields, owner: object): string | null }; detailShape?: 'circle' | 'rect'; setDetailShape?(shape: 'circle' | 'rect'): void }) {
   const list = settings.details ?? [];
   if (!list.length && !setDetailShape) return null;
@@ -46,7 +60,7 @@ export function DetailsList({ settings, sheet, layout, onChange, onRemove, crop,
           title="Automatically place this detail on its assigned sheet. Preserves its crop, scale and annotations; does not shrink it if there is no room."
           onClick={() => onChange(resetDetailPaperPosition(settings, d))}>Auto-place</Button>
         <DetailCropEditor detail={d} crop={crop} />
-        {!shown && missing && <div className="empty" style={{ color: 'var(--warn)' }}>{missing.why === 'parent' ? `Its ${parentName(d.view)} is not on the sheet.` : missing.why === 'room' ? 'No free room on the sheet for it.' : 'Its circle holds no line of the part.'}</div>}
+        {!shown && missing && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{detailMissingMessage(d, missing)}</div>}
       </div>;
     })}
   </>;

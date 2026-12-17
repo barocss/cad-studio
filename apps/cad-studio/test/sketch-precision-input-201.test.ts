@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -142,8 +143,8 @@ test('#201 Regression E2E flow: Rectangle (80×50) + 4 Corner Holes (Ø6) comple
 });
 
 test('#201 EN/KO i18n parity and zero third-party trademarks in precision drawing code', () => {
-  const en = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   for (const key of [
     'sketchPrecision.length',
     'sketchPrecision.angle',

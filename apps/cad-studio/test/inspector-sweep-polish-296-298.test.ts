@@ -20,9 +20,8 @@ import { buildMeasureOverlay } from '../src/viewport/measureOverlayModel';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { STUDIO_LOCALE_STORAGE_KEY, t as studioT } from '../src/i18n/studioI18n';
-import enLocale from '../src/i18n/locales/en.json';
-import koLocale from '../src/i18n/locales/ko.json';
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 const EMPTY_SEL = { faces: [], edges: [], bodies: [] };
 
 function evalBodies(doc: StudioDoc): BodyResult[] {

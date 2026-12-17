@@ -1,3 +1,4 @@
+import { enMessages, koMessages } from '../src/i18n/locales/index.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -186,8 +187,8 @@ test('#199 TnpReviewPopover UI markers, dark-mode token safety, and 100% EN/KO i
   assert.equal(/(?<!dark:)text-amber-(?:300|400)\b/.test(popover), false, '#278: Never use unprefixed light-unfriendly text-amber-300/400');
   assert.equal(/<button\b/.test(popover), false, 'Use shadcn Button instead of raw <button>');
 
-  const en = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/en.json'), 'utf8')) as Record<string, string>;
-  const ko = JSON.parse(readFileSync(resolve(APP_ROOT, 'src/i18n/locales/ko.json'), 'utf8')) as Record<string, string>;
+  const en = enMessages as Record<string, string>;
+  const ko = koMessages as Record<string, string>;
   for (const key of [
     'tnpReview.autoHealedSubtitle',
     'tnpReview.reviewAutoHealedAction',

@@ -252,6 +252,25 @@ function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
  * Strictly ONE tool slot is highlighted at a time. Includes 1-click Trace Image entry and
  * Live Symmetry Axis mirror toggle (`Off` / `Y` left-right / `X` top-bottom) for complex organic tracing.
  */
+/** Whether pressing a key should cancel an armed sketch constraint mode (#682). */
+export function shouldCancelPendingConstraintOnKeyDown(
+  key: string,
+  pendingConstraintId: string | null | undefined,
+): boolean {
+  return key === 'Escape' && Boolean(pendingConstraintId);
+}
+
+/** Clicking an already-armed constraint item toggles it off instead of staying locked (#682). */
+export function resolveConstraintItemClickAction(
+  specId: string,
+  pendingConstraintId: string | null | undefined,
+  canApply: boolean,
+): 'apply' | 'cancel' | 'arm' {
+  if (canApply) return 'apply';
+  if (pendingConstraintId && pendingConstraintId === specId) return 'cancel';
+  return 'arm';
+}
+
 export function SketchToolDock({
   sketch,
   activeCanvasMode,
@@ -385,7 +404,7 @@ export function SketchToolDock({
         })));
 
   useEffect(() => {
-    if (!openFlyout && !activeModifyPill) return;
+    if (!openFlyout && !activeModifyPill && !pendingConstraintId) return;
     const onPointerDown = (event: PointerEvent) => {
       if (dockRef.current && event.target instanceof Node && dockRef.current.contains(event.target)) {
         return;
@@ -396,6 +415,10 @@ export function SketchToolDock({
       if (event.key === 'Escape') {
         setOpenFlyout(null);
         setActiveModifyPill(null);
+        if (shouldCancelPendingConstraintOnKeyDown(event.key, pendingConstraintId)) {
+          setConstraintHintText(null);
+          onCancelPendingConstraint?.();
+        }
       }
     };
     window.addEventListener('pointerdown', onPointerDown);
@@ -404,7 +427,7 @@ export function SketchToolDock({
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [activeModifyPill, openFlyout]);
+  }, [activeModifyPill, onCancelPendingConstraint, openFlyout, pendingConstraintId]);
 
   useEffect(() => {
     // Guard against residual container scroll offsets pushing the bottom dock below the viewport fold (#457).
@@ -828,6 +851,7 @@ export function SketchToolDock({
           onClick={() => {
             setOpenFlyout(null);
             setConstraintHintText(null);
+            onCancelPendingConstraint?.();
             onSelectSketchTool('select');
             onChangeCanvasMode(activeCanvasMode === 'select' ? null : 'select');
           }}
@@ -1049,7 +1073,8 @@ export function SketchToolDock({
                       data-constraint-ready={canApply ? 'true' : 'false'}
                       onClick={() => {
                         setOpenFlyout(null);
-                        if (canApply) {
+                        const clickAction = resolveConstraintItemClickAction(spec.id, pendingConstraintId, canApply);
+                        if (clickAction === 'apply') {
                           setConstraintHintText(null);
                           if (onApplyAdaptiveConstraint) {
                             onApplyAdaptiveConstraint(spec.id);
@@ -1062,6 +1087,11 @@ export function SketchToolDock({
                               hint: t(spec.labelKey),
                             });
                           }
+                          return;
+                        }
+                        if (clickAction === 'cancel') {
+                          setConstraintHintText(null);
+                          onCancelPendingConstraint?.();
                           return;
                         }
                         // Arm tool-first constraint mode so multi-entity selection accumulates across clicks (#537).

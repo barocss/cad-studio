@@ -14,17 +14,30 @@ import {
   type KeymapPreferences,
 } from '../app/commands/keymap';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateUxPolish } from '../i18n/uxPolishI18n';
 import { localizedCommandTooltipLabel } from './commandI18n';
 import { Icon, ShortcutKeys } from './atoms';
 
 /** `extra`: the studio's own commands, after the model's (G17's 3D sketch). (G12f: shadcn's Command — cmdk's keyboard
  *  selection — in its Dialog; the list ranked by paletteList, not cmdk's filter. Typing changes only the palette's state.) */
-export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch, keymap = DEFAULT_KEYMAP_PREFERENCES }: {
+export type PaletteRowAvailability = 'ready' | 'unavailable' | 'blocked';
+
+/** Computes workspace-context and availability metadata for a Palette command row (#861). */
+export function resolvePaletteRowAvailability(
+  available: boolean,
+  blocked: boolean,
+): PaletteRowAvailability {
+  if (blocked) return 'blocked';
+  return available ? 'ready' : 'unavailable';
+}
+
+export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPacks, onActivateDomainPack, autoFinishSketch, keymap = DEFAULT_KEYMAP_PREFERENCES, workspace }: {
   ctx: Ctx; execution: PaletteExecutionContext; onRun(c: StudioCommand): void; onClose(): void; extra?: readonly StudioCommand[];
   activeDomainPacks?: ReadonlySet<DomainPackId>;
   onActivateDomainPack?(id: DomainPackId): void;
   autoFinishSketch?: { hasGeometry: boolean; hasText?: boolean };
   keymap?: KeymapPreferences;
+  workspace?: string;
 }) {
   const t = useStudioT();
   const locale = useStudioLocale();
@@ -45,6 +58,11 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
         <label className="palette-input"><Icon name="search" small /><span className="sr">{t('palette.searchLabel')}</span>
           <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
+          {workspace && (
+            <div className="px-2 pt-1.5 pb-0.5 text-[10.5px] text-muted-foreground" data-palette-workspace-context={workspace}>
+              {translateUxPolish(locale, 'palette.workspaceContext', { workspace })}
+            </div>
+          )}
           {reason && <div id={reasonId} className="px-2 py-2 text-xs text-muted-foreground" role="status">{reason}</div>}
           {list.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground" role="status">{t('palette.empty')}</div>}
           {list.map(({ c, a }) => {
@@ -53,8 +71,13 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
             const packId = domainPackForCommand(c.id);
             const packMeta = packId ? DOMAIN_PACKS.find(p => p.id === packId) : undefined;
             const displayLabel = filletType(c.id) ? t('cmd.fillet') : localizedCommandTooltipLabel(c, t);
+            const availability = resolvePaletteRowAvailability(executable, blocked);
+            const shortcut = getModelCommandShortcutLabel(c.id, c.shortcut, keymap);
             return (
-            <CommandItem key={c.id} value={c.id} className={'pl-item' + (a.ok && !blocked ? '' : ' off')} aria-describedby={blocked ? reasonId : undefined}
+            <CommandItem key={c.id} value={c.id} className={'pl-item' + (a.ok && !blocked ? '' : ' off')}
+              data-palette-availability={availability}
+              aria-disabled={availability !== 'ready' || undefined}
+              aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
               onSelect={() => runPaletteSelection(blocked, executable, () => {
                 if (packId) onActivateDomainPack?.(packId);
@@ -64,8 +87,13 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
               {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
                 <span className="pack-pill">{packMeta.shortLabel}</span>
               )}
+              {availability !== 'ready' && (
+                <span className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground" data-palette-unavailable-badge="true">
+                  {translateUxPolish(locale, availability === 'blocked' ? 'palette.blocked' : 'palette.unavailable')}
+                </span>
+              )}
               {!blocked && !a.ok && <span className="pl-reason">{a.reason}</span>}
-              <span className="grow" />{(() => { const sc = getModelCommandShortcutLabel(c.id, c.shortcut, keymap); return sc ? <ShortcutKeys keys={sc} /> : null; })()}
+              <span className="grow" />{shortcut ? <ShortcutKeys keys={shortcut} /> : null}
             </CommandItem>); })}
         </CommandList>
       </Command>

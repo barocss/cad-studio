@@ -436,16 +436,28 @@ export function getShortcutLabel(
   return formatKeyChordLabel(chords[0]);
 }
 
-/** Dynamically resolves the shortcut label for a `@barocss/cad-model` modeling command ID. */
+/** Dynamically resolves the shortcut label for a `@barocss/cad-model` modeling command ID from the single keymap registry (#861). */
 export function getModelCommandShortcutLabel(
   modelCommandId: string,
   fallbackShortcut: string | undefined,
   prefs: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
 ): string | undefined {
   const studioId = studioCommandIdForModelCommand(modelCommandId);
-  if (!studioId) return fallbackShortcut;
-  const label = getShortcutLabel(studioId, prefs);
-  return label ?? fallbackShortcut;
+  if (studioId) {
+    return getShortcutLabel(studioId, prefs) ?? undefined;
+  }
+  if (!fallbackShortcut) return undefined;
+  const canonicalFallback = formatCanonicalKeyChord(fallbackShortcut);
+  if (!canonicalFallback) return fallbackShortcut;
+  // Suppress stale fallback chords from model definitions when they collide with an active global keymap binding (e.g. `F` -> `view.fit`).
+  for (const cmd of STUDIO_COMMANDS) {
+    if (cmd.when.modes && cmd.when.modes.length > 0 && !cmd.when.modes.includes('modeling')) continue;
+    const chords = getEffectiveChordsForCommand(cmd.id, prefs);
+    if (chords.some(chord => formatCanonicalKeyChord(chord) === canonicalFallback)) {
+      return undefined;
+    }
+  }
+  return formatKeyChordLabel(canonicalFallback);
 }
 
 /** Dynamically resolves the shortcut label for a Sketch tool (`R`, `C`, `L`, etc.). */

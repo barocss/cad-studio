@@ -42,9 +42,8 @@ import {
   SketchFlyoutIcon,
   type SketchFlyoutIconId,
 } from '../src/ui/sketchFlyoutIcons';
-import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
-import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 function computeMeshVolume(mesh: { readonly positions: ArrayLike<number>; readonly indices: ArrayLike<number> }): number {
   const pos = mesh.positions;
   const idx = mesh.indices;
