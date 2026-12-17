@@ -16,6 +16,64 @@ export interface PluginNodeInsertPayload {
   readonly openInspector: true;
 }
 
+export interface PluginNodeSource {
+  readonly id: string;
+  readonly contributes: {
+    readonly nodes?: ReadonlyArray<{
+      readonly kind: string;
+    }>;
+  };
+}
+
+const OFFICIAL_PLUGIN_PACK_MAP: Readonly<Record<string, PluginCatalogPack>> = Object.freeze({
+  'com.barocss.cad-frames': 'frames',
+  'com.barocss.cad-sheet': 'sheet',
+  'com.barocss.cad-parts': 'parts',
+});
+
+/** Converts a kebab-case plugin node kind into a human-readable catalog label. */
+export function humanizePluginNodeKind(kind: string): string {
+  return kind
+    .replace(/^(frame|sheet|part)-/, '')
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map(token => token.charAt(0).toUpperCase() + token.slice(1))
+    .join(' ');
+}
+
+/** Extracts searchable catalog entries from registered official domain `CadPluginV3` packs. */
+export function buildPluginCatalogFromPlugins(
+  plugins: readonly PluginNodeSource[],
+): PluginCatalogNodeEntry[] {
+  const entries: PluginCatalogNodeEntry[] = [];
+  for (const plugin of plugins) {
+    const pack = OFFICIAL_PLUGIN_PACK_MAP[plugin.id];
+    if (!pack) continue;
+    for (const node of plugin.contributes.nodes ?? []) {
+      const candidate = node as {
+        readonly kind: string;
+        readonly label?: string;
+        readonly category?: string;
+        readonly defaultParams?: Readonly<Record<string, number | string | boolean>>;
+      };
+      const label = typeof candidate.label === 'string' && candidate.label.trim().length > 0
+        ? candidate.label.trim()
+        : humanizePluginNodeKind(candidate.kind);
+      const category = typeof candidate.category === 'string' && candidate.category.trim().length > 0
+        ? candidate.category.trim()
+        : pack;
+      entries.push({
+        id: candidate.kind,
+        pack,
+        label,
+        category,
+        defaultParams: candidate.defaultParams ? { ...candidate.defaultParams } : {},
+      });
+    }
+  }
+  return entries;
+}
+
 /** Searches and filters registered plugin catalog nodes by pack and free-text query. */
 export function filterPluginNodeCatalog(
   entries: readonly PluginCatalogNodeEntry[],
