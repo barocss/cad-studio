@@ -277,7 +277,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         )}
         {draft.kind === 'rack-pinion' && (
           <>
-            <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />}
+            <NumberField label={t('mate.field.pitchRadius')} ariaName="pitch radius" unit="mm" value={draft.pitchRadius ?? 20} onCommit={v => assembly.setDraft({ pitchRadius: v })} />
             <label className="field check-row"><span>{t('mate.field.reverse')}</span>
               <Checkbox className={TICK} aria-label="Draft rack-pinion reverse" checked={!!draft.reverse} onChange={e => assembly.setDraft({ reverse: e.target.checked })} /></label>
           </>
