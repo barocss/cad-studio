@@ -12,6 +12,9 @@ type Edge = Selection['edges'][number];
 type Hit = Parameters<typeof prepareFilletPick>[2];
 type Request = FilletPickedEdgeRequest | null;
 
+/** Sentinel edge passed to `removeFilletEdge` to clear all picked fillet edges in one step (#782). */
+export const CLEAR_ALL_FILLET_EDGES: Edge = Object.freeze({ body: -1, edge: -1 });
+
 interface StudioFilletPicking {
   doc: StudioDoc;
   evaluated: StudioDoc;
@@ -63,6 +66,11 @@ export function createStudioFilletPicking(options: StudioFilletPicking) {
     },
     removeFilletEdge(owner: Active, edge: Edge) {
       if (owner !== options.current() || owner.fillet?.type !== 'edge' || !commandIsCurrent(owner)) return;
+      if (edge.body < 0 || edge.edge < 0) {
+        if (owner.ctx.selection.edges.length === 0) return;
+        replaceFilletSelection(transition, { faces: [], edges: [], bodies: [] });
+        return;
+      }
       const next = pickedFilletSelection(owner, { face: null, edge }, true);
       if (!next || next.edges.length !== owner.ctx.selection.edges.length - 1) return;
       replaceFilletSelection(transition, next);

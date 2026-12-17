@@ -73,6 +73,11 @@ export function useStudioDirectCommit({ model, current, work, changes }: StudioD
   }, [doc, bodiesFor, massReady, commit]);
 
   const commitDirect = useCallback((direct: DirectGeometry, select?: string[], action?: DirectCurveEdit) => {
+    // Selection-only update (e.g. Ctrl+A direct surface selection, #783): do not mutate doc or push undo.
+    if (direct === doc.direct && select) {
+      setDirectSel(select);
+      return true;
+    }
     if (!canChangeDocument()) return false;
     try { assertRouteBundleDocument({ ...doc, direct }); }
     catch (error) {
