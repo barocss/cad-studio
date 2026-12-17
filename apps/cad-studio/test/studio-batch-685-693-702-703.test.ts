@@ -80,9 +80,10 @@ test('#693: Hole out-of-body hint, GEOMETRY badge, Equation curve status, and ma
   assert.match(koHint, /Z축 방향/);
   assert.doesNotMatch(koHint, /misses the body/i);
 
-  const prevStorage = (globalThis as { localStorage?: Storage }).localStorage;
+  const g = globalThis as { window?: { localStorage?: Storage } };
+  const prevWindow = g.window;
   const mem = new Map<string, string>();
-  (globalThis as { localStorage?: Storage }).localStorage = {
+  const storage: Storage = {
     get length() { return mem.size; },
     clear() { mem.clear(); },
     getItem(k: string) { return mem.get(k) ?? null; },
@@ -90,6 +91,7 @@ test('#693: Hole out-of-body hint, GEOMETRY badge, Equation curve status, and ma
     removeItem(k: string) { mem.delete(k); },
     setItem(k: string, v: string) { mem.set(k, v); },
   };
+  g.window = { localStorage: storage };
   try {
     saveStudioLocale('ko');
     const eqIncomplete = sketchStatus({
@@ -117,6 +119,6 @@ test('#693: Hole out-of-body hint, GEOMETRY badge, Equation curve status, and ma
       assert.equal(enEmpty.error, 'Enter a number or formula.');
     }
   } finally {
-    (globalThis as { localStorage?: Storage }).localStorage = prevStorage;
+    g.window = prevWindow;
   }
 });
