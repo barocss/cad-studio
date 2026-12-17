@@ -172,7 +172,7 @@ export function SimulateWorkspacePanel({
   const [draftDirection, setDraftDirection] = useState<SimulationLoadDirection>('-z');
   const [constraintKind, setConstraintKind] = useState<ExtendedConstraintKind>('fixed');
   const [draftPressureText, setDraftPressureText] = useState('1.0');
-  const [bcValidationError, setBcValidationError] = useState<string | null>(null);
+  const [bcValidationError, setBcValidationError] = useState<'simulate.error.invalidPressure' | 'simulate.error.invalidArea' | null>(null);
   const [deformScaleText, setDeformScaleText] = useState('10');
   const [legendMinText, setLegendMinText] = useState('0');
   const [legendMaxText, setLegendMaxText] = useState('');
@@ -257,8 +257,10 @@ export function SimulateWorkspacePanel({
       );
       return { ok: true as const, position: pos };
     } catch (err) {
-      const key = err instanceof Error ? err.message : 'simulate.error.invalidDeformationScale';
-      return { ok: false as const, errorKey: key };
+      const msg = err instanceof Error ? err.message : '';
+      const errorKey: 'simulate.error.invalidDeformationScale' | 'simulate.error.invalidProbeVector' =
+        msg === 'simulate.error.invalidProbeVector' ? msg : 'simulate.error.invalidDeformationScale';
+      return { ok: false as const, errorKey };
     }
   }, [stressExtrema, deformScaleText]);
 
@@ -281,8 +283,8 @@ export function SimulateWorkspacePanel({
       const forceN = pressureToTotalForceN(pressureVal, area);
       setDraftForceText(String(Number(forceN.toFixed(2))));
     } catch (err) {
-      const key = err instanceof Error ? err.message : 'simulate.error.invalidPressure';
-      setBcValidationError(key);
+      const msg = err instanceof Error ? err.message : '';
+      setBcValidationError(msg === 'simulate.error.invalidArea' ? msg : 'simulate.error.invalidPressure');
     }
   };
 
