@@ -151,18 +151,34 @@ export type InstanceDofKind = 'grounded' | 'full' | 'under' | 'conflict';
 
 export interface InstanceDofBadge {
   readonly code: string;
+  /** Human-readable non-negative label shared by badges, solver readouts, and joint panels. */
+  readonly displayLabel: string;
   readonly kind: InstanceDofKind;
   readonly dof: number;
   readonly slides: number;
   readonly turns: number;
+  /** IDs of conflicting mates when `kind === 'conflict'`. */
+  readonly conflictMateIds?: readonly string[];
+}
+
+export interface UnifiedDofSummary {
+  readonly label: string;
+  readonly remainingDof: number;
+  readonly slides: number;
+  readonly turns: number;
+  readonly isOverConstrained: boolean;
+  readonly conflictMateIds: readonly string[];
 }
 
 /**
- * Computes the SolidWorks / Onshape-style tree DOF badge for a top-level placed part:
+ * Computes the single-source tree DOF badge for a top-level placed part:
  * - `(f)`: grounded / fixed in place
  * - `(0)`: fully constrained by mates (0 slides, 0 turns)
  * - `(-N)`: under-constrained with N remaining degrees of freedom (unmated free part = `(-6)`)
- * - `(!)`: over-constrained or participating in an unsolved mate conflict
+ * - `(!)`: over-constrained or participating in an unsolved mate conflict (with `conflictMateIds`)
+ *
+ * UI surfaces that display numeric DOF counts should read `displayLabel` or `summarizeInstanceDof()`
+ * so internal negative badge codes are never presented as negative freedom values.
  */
 export function computeInstanceDofBadge(
   inst: Pick<PartInstance, 'id' | 'grounded'>,
@@ -171,28 +187,171 @@ export function computeInstanceDofBadge(
   mates: readonly Mate[] | undefined,
 ): InstanceDofBadge {
   if (inst.grounded) {
-    return { code: '(f)', kind: 'grounded', dof: 0, slides: 0, turns: 0 };
+    return { code: '(f)', displayLabel: 'Fixed', kind: 'grounded', dof: 0, slides: 0, turns: 0 };
   }
   const mateList = mates ?? [];
   const problemIds = new Set((problems ?? []).map(p => p.mate));
-  const hasConflict = mateList.some(
-    m => problemIds.has(m.id) && (hostOf(m.a.part) === inst.id || hostOf(m.b.part) === inst.id),
-  );
-  if (hasConflict) {
-    return { code: '(!)', kind: 'conflict', dof: 0, slides: 0, turns: 0 };
+  const conflictMateIds = mateList
+    .filter(m => problemIds.has(m.id) && (hostOf(m.a.part) === inst.id || hostOf(m.b.part) === inst.id))
+    .map(m => m.id);
+  if (conflictMateIds.length > 0) {
+    return { code: '(!)', displayLabel: 'Over-constrained', kind: 'conflict', dof: 0, slides: 0, turns: 0, conflictMateIds };
   }
   const f = freedom?.[inst.id];
   if (f) {
-    const dof = f.slides + f.turns;
+    const slides = Math.max(0, f.slides);
+    const turns = Math.max(0, f.turns);
+    const dof = slides + turns;
     if (dof === 0) {
-      return { code: '(0)', kind: 'full', dof: 0, slides: 0, turns: 0 };
+      return { code: '(0)', displayLabel: '0 DOF', kind: 'full', dof: 0, slides: 0, turns: 0 };
     }
-    return { code: `(-${dof})`, kind: 'under', dof, slides: f.slides, turns: f.turns };
+    return { code: `(-${dof})`, displayLabel: `${dof} DOF`, kind: 'under', dof, slides, turns };
   }
-  if (mateList.some(m => hostOf(m.b.part) === inst.id)) {
-    return { code: '(!)', kind: 'conflict', dof: 0, slides: 0, turns: 0 };
+  const attachedMates = mateList.filter(m => hostOf(m.b.part) === inst.id).map(m => m.id);
+  if (attachedMates.length > 0) {
+    return { code: '(!)', displayLabel: 'Over-constrained', kind: 'conflict', dof: 0, slides: 0, turns: 0, conflictMateIds: attachedMates };
   }
-  return { code: '(-6)', kind: 'under', dof: 6, slides: 3, turns: 3 };
+  return { code: '(-6)', displayLabel: '6 DOF', kind: 'under', dof: 6, slides: 3, turns: 3 };
+}
+
+/** Projects an `InstanceDofBadge` into the unified non-negative summary for solver & joint panels. */
+export function summarizeInstanceDof(badge: InstanceDofBadge): UnifiedDofSummary {
+  const remainingDof = Math.max(0, badge.dof);
+  const conflictMateIds = badge.conflictMateIds ?? [];
+  if (badge.kind === 'conflict') {
+    const suffix = conflictMateIds.length > 0 ? ` (${conflictMateIds.join(', ')})` : '';
+    return {
+      label: `Over-constrained${suffix}`,
+      remainingDof: 0,
+      slides: 0,
+      turns: 0,
+      isOverConstrained: true,
+      conflictMateIds,
+    };
+  }
+  return {
+    label: badge.displayLabel,
+    remainingDof,
+    slides: Math.max(0, badge.slides),
+    turns: Math.max(0, badge.turns),
+    isOverConstrained: false,
+    conflictMateIds: [],
+  };
+}
+
+export type MateMotionGroup = 'fixed' | 'rotary' | 'linear' | 'transmission';
+
+export interface MateKindSpec {
+  readonly kind: MateKind;
+  readonly group: MateMotionGroup;
+  /** Typical remaining degrees of freedom introduced by this mate between two free parts. */
+  readonly remainingDof: number;
+  readonly slides: number;
+  readonly turns: number;
+}
+
+export interface MateCandidate extends MateKindSpec {
+  readonly recommended: boolean;
+  readonly reason: string;
+}
+
+const MATE_KIND_SPECS: readonly MateKindSpec[] = Object.freeze([
+  // Fixed / positioning
+  { kind: 'fastened', group: 'fixed', remainingDof: 0, slides: 0, turns: 0 },
+  { kind: 'lock', group: 'fixed', remainingDof: 0, slides: 0, turns: 0 },
+  { kind: 'coincident', group: 'fixed', remainingDof: 3, slides: 2, turns: 1 },
+  { kind: 'distance', group: 'fixed', remainingDof: 3, slides: 2, turns: 1 },
+  { kind: 'angle', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
+  { kind: 'parallel', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
+  { kind: 'perpendicular', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
+  { kind: 'tangent', group: 'fixed', remainingDof: 4, slides: 2, turns: 2 },
+  // Rotary
+  { kind: 'concentric', group: 'rotary', remainingDof: 2, slides: 1, turns: 1 },
+  { kind: 'ball', group: 'rotary', remainingDof: 3, slides: 0, turns: 3 },
+  { kind: 'universal', group: 'rotary', remainingDof: 2, slides: 0, turns: 2 },
+  // Linear / guided
+  { kind: 'cylindrical', group: 'linear', remainingDof: 2, slides: 1, turns: 1 },
+  { kind: 'slot', group: 'linear', remainingDof: 2, slides: 1, turns: 1 },
+  { kind: 'path', group: 'linear', remainingDof: 1, slides: 1, turns: 0 },
+  // Transmission / coupled motion
+  { kind: 'gear', group: 'transmission', remainingDof: 1, slides: 0, turns: 1 },
+  { kind: 'rack-pinion', group: 'transmission', remainingDof: 1, slides: 1, turns: 0 },
+  { kind: 'screw', group: 'transmission', remainingDof: 1, slides: 0, turns: 1 },
+  { kind: 'cam', group: 'transmission', remainingDof: 1, slides: 0, turns: 1 },
+]);
+
+/** Groups all supported mate kinds by desired motion category with remaining DOF metadata. */
+export function groupMateKindsByMotion(): Record<MateMotionGroup, readonly MateKindSpec[]> {
+  return {
+    fixed: MATE_KIND_SPECS.filter(s => s.group === 'fixed'),
+    rotary: MATE_KIND_SPECS.filter(s => s.group === 'rotary'),
+    linear: MATE_KIND_SPECS.filter(s => s.group === 'linear'),
+    transmission: MATE_KIND_SPECS.filter(s => s.group === 'transmission'),
+  };
+}
+
+function specOf(kind: MateKind): MateKindSpec {
+  return MATE_KIND_SPECS.find(s => s.kind === kind) ?? MATE_KIND_SPECS[0]!;
+}
+
+/**
+ * Infers ranked mate candidates from two selected face kinds so common mates
+ * (`coincident`, `concentric`, `tangent`, `slot`) can be created without memorizing all mate types.
+ */
+export function inferMateCandidates(faceAKind: string | null | undefined, faceBKind: string | null | undefined): MateCandidate[] {
+  const a = (faceAKind ?? '').toLowerCase();
+  const b = (faceBKind ?? '').toLowerCase();
+  const pair = [a, b].sort();
+
+  const pick = (kinds: readonly { kind: MateKind; recommended: boolean; reason: string }[]): MateCandidate[] =>
+    kinds.map(item => ({ ...specOf(item.kind), recommended: item.recommended, reason: item.reason }));
+
+  if (!a || !b) {
+    return pick([
+      { kind: 'coincident', recommended: true, reason: 'Select two faces to infer the best mate.' },
+      { kind: 'concentric', recommended: false, reason: 'Align cylindrical or circular axes.' },
+      { kind: 'fastened', recommended: false, reason: 'Lock two parts together rigidly.' },
+    ]);
+  }
+
+  if ((pair[0] === 'circle' || pair[0] === 'cylinder') && pair[1] === 'slot') {
+    return pick([
+      { kind: 'slot', recommended: true, reason: 'Pin glides along the selected slot.' },
+      { kind: 'concentric', recommended: false, reason: 'Align axis with the slot center.' },
+    ]);
+  }
+
+  if ((pair[0] === 'cylinder' || pair[0] === 'circle') && (pair[1] === 'cylinder' || pair[1] === 'circle')) {
+    return pick([
+      { kind: 'concentric', recommended: true, reason: 'Co-axial cylinders or circular edges.' },
+      { kind: 'cylindrical', recommended: false, reason: 'Allow sliding and rotation on one axis.' },
+      { kind: 'gear', recommended: false, reason: 'Couple rotation between parallel shafts.' },
+      { kind: 'screw', recommended: false, reason: 'Couple rotation with axial advance.' },
+    ]);
+  }
+
+  if ((pair[0] === 'cylinder' || pair[0] === 'circle') && pair[1] === 'plane') {
+    return pick([
+      { kind: 'tangent', recommended: true, reason: 'Keep cylinder tangent to the planar face.' },
+      { kind: 'concentric', recommended: false, reason: 'Center circular edge on the face normal.' },
+      { kind: 'distance', recommended: false, reason: 'Maintain an explicit offset from the plane.' },
+    ]);
+  }
+
+  if (pair[0] === 'plane' && pair[1] === 'plane') {
+    return pick([
+      { kind: 'coincident', recommended: true, reason: 'Flush or mate two planar faces.' },
+      { kind: 'distance', recommended: false, reason: 'Offset two planes by a fixed gap.' },
+      { kind: 'parallel', recommended: false, reason: 'Keep planes parallel without fixing distance.' },
+      { kind: 'angle', recommended: false, reason: 'Hold a specified angle between planes.' },
+    ]);
+  }
+
+  return pick([
+    { kind: 'fastened', recommended: true, reason: 'Lock the selected references rigidly.' },
+    { kind: 'coincident', recommended: false, reason: 'Bring the selected references together.' },
+    { kind: 'distance', recommended: false, reason: 'Maintain a fixed separation.' },
+  ]);
 }
 
 /** Returns whether a mate kind supports flipping its alignment/axis direction as a 1-click conflict recovery. */
