@@ -54,7 +54,7 @@ function shortKindTitle(node: ModelNode): string {
     .join(' ');
 }
 
-function describeFaceSuffix(suffix: string): string {
+function describeFaceSuffix(suffix: string, isPlanar?: boolean): string {
   const clean = suffix.replace(/#\d+$/g, '');
   if (clean === 'top') return 'Top face';
   if (clean === 'bottom') return 'Bottom face';
@@ -72,7 +72,7 @@ function describeFaceSuffix(suffix: string): string {
   }
   if (clean.startsWith('in.')) {
     const inner = clean.slice(3).replace(/^n\d+\./, '');
-    const innerLabel = describeFaceSuffix(inner).replace(/ face$/i, '').toLowerCase();
+    const innerLabel = describeFaceSuffix(inner, isPlanar).replace(/ face$/i, '').toLowerCase();
     return `Inner ${innerLabel} face`;
   }
   const sideNum = clean.match(/^side(\d+)$/);
@@ -82,7 +82,7 @@ function describeFaceSuffix(suffix: string): string {
   const sideAny = clean.match(/^side\[([^\]]+)\]$/i);
   if (sideAny) return `Side ${sideAny[1]}`;
   if (clean.startsWith('hole') || clean.startsWith('bore')) return 'Hole wall';
-  if (COMPOSITE_SUFFIX_RE.test(clean)) return 'Curved face';
+  if (COMPOSITE_SUFFIX_RE.test(clean)) return isPlanar ? 'Planar face' : 'Curved face';
   return 'Face';
 }
 
@@ -105,7 +105,7 @@ function resolveFeatureName(doc: StudioDoc | undefined, nodeId: string): string 
  * Convert a raw kernel topological face identifier (e.g. `n1.side0`, `n11.side[e3]`,
  * `n3.bandA_0_0+n3.bandB_0_0`) into a clean, human-readable CAD face label.
  */
-export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc): string {
+export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc, options?: { readonly isPlanar?: boolean }): string {
   const trimmed = rawFaceName.trim();
   if (!trimmed) return rawFaceName;
 
@@ -129,8 +129,8 @@ export function humanizeFaceName(rawFaceName: string, doc?: StudioDoc): string {
   const suffix = firstPart.slice(dot + 1);
   const feat = resolveFeatureName(doc, nodeId);
   const faceDesc = trimmed.includes('+') && COMPOSITE_SUFFIX_RE.test(suffix)
-    ? 'Curved face'
-    : describeFaceSuffix(suffix);
+    ? (options?.isPlanar ? 'Planar face' : 'Curved face')
+    : describeFaceSuffix(suffix, options?.isPlanar);
 
   return feat ? `${feat} · ${faceDesc}` : faceDesc;
 }
