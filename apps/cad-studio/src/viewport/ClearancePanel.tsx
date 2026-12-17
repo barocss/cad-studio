@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import type { ClearancePair } from '@barocss/cad-model/team/clearanceMap';
 import { clearancePairState } from './clearanceAnalysis';
 import type { ClearanceDisplay } from './clearanceDisplay';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 const numeric = (value: number) => Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 6 }) : '—';
 const pairName = (key: string, labels: ReadonlyMap<string, string>) => {
@@ -15,10 +16,14 @@ export function clearancePairLabel(pair: ClearancePair): string {
   if (state === 'refused') return 'Refused · overlap unclassified';
   return state[0].toUpperCase() + state.slice(1);
 }
-export function ClearancePanel({ near, onNear, display, reason, labels, resetKey }: {
+export function ClearancePanel({ near, onNear, display, reason, labels, resetKey, onPromoteClearance }: {
   near: number; onNear(value: number): void;
   display: ClearanceDisplay | null; reason?: string; labels: ReadonlyMap<string, string>; resetKey?: unknown;
+  onPromoteClearance?(pair: ClearancePair, name: string): { ok: true } | { error: string };
 }) {
+  const t = useStudioT();
+  const [promoteDraft, setPromoteDraft] = useState<Record<string, string>>({});
+  const [promoteError, setPromoteError] = useState<Record<string, string>>({});
   // This analysis-only draft never enters the model or history. A new document
   // cancels it; leaving Clearance unmounts it while App retains the committed band.
   const statusId = useId();
@@ -50,6 +55,41 @@ export function ClearancePanel({ near, onNear, display, reason, labels, resetKey
       {pair.overlap && 'volume' in pair.overlap && <> · overlap {numeric(pair.overlap.volume)} mm³</>}
       {pair.designed && <div>Source: {pair.designed}</div>}
       {pair.overlap && 'refused' in pair.overlap && <div>{pair.overlap.refused}</div>}
+      {onPromoteClearance && Number.isFinite(pair.minGap) && (() => {
+        const pairKey = pair.a + '|' + pair.b;
+        const draftName = promoteDraft[pairKey] ?? '';
+        const submitPromote = () => {
+          const res = onPromoteClearance(pair, draftName);
+          if ('ok' in res && res.ok) {
+            setPromoteDraft(d => ({ ...d, [pairKey]: '' }));
+            setPromoteError(e => { const next = { ...e }; delete next[pairKey]; return next; });
+          } else {
+            setPromoteError(e => ({ ...e, [pairKey]: 'error' in res ? res.error : 'Invalid name' }));
+          }
+        };
+        return (
+          <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 3 }} data-clearance-promote={pairKey}>
+            <input
+              type="text"
+              className="mono"
+              style={{ width: 96, fontSize: 11 }}
+              aria-label={t('clearance.promoteAria')}
+              placeholder={t('clearance.promoteNamePlaceholder')}
+              value={draftName}
+              onChange={ev => {
+                setPromoteDraft(d => ({ ...d, [pairKey]: ev.target.value }));
+                setPromoteError(e => { const next = { ...e }; delete next[pairKey]; return next; });
+              }}
+              onKeyDown={ev => {
+                if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); submitPromote(); }
+                else ev.stopPropagation();
+              }}
+            />
+            <button type="button" className="ghost small" onClick={submitPromote}>{t('clearance.promoteVariable')}</button>
+            {promoteError[pairKey] && <span className="warn small" role="alert">{promoteError[pairKey]}</span>}
+          </div>
+        );
+      })()}
     </li>)}</ul>}
     {/* (G12c: compact — the states' colours as chips; what the results are behind Details.) */}
     {!!display?.pairs.length && <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#fa8a1f' }} />near or pending</span><span className="legend-chip"><i style={{ background: '#f02120' }} />overlap</span><span className="legend-chip"><i style={{ background: '#42a8f0' }} />touching</span><span className="legend-chip"><i style={{ background: '#21b88a' }} />designed</span><span className="legend-chip"><i style={{ background: 'repeating-linear-gradient(45deg, #ff2020 0 2px, transparent 2px 4px)' }} />refused</span></div>}

@@ -49,6 +49,8 @@ export function FeatureFailureNotice({
     BEAD_TOO_NARROW: { titleKey: 'diagnostic.beadTooNarrow.title', hintKey: 'diagnostic.beadTooNarrow.hint', badgeKey: 'diagnostic.beadTooNarrow.badge' },
     BEAD_TOO_DEEP: { titleKey: 'diagnostic.beadTooDeep.title', hintKey: 'diagnostic.beadTooDeep.hint', badgeKey: 'diagnostic.beadTooDeep.badge' },
     SHELL_NO_HOLLOW: { titleKey: 'diagnostic.shellNoHollow.title', hintKey: 'diagnostic.shellNoHollow.hint', badgeKey: 'diagnostic.shellNoHollow.badge' },
+    SHELL_REGIONS_SHARP: { titleKey: 'diagnostic.shellRegionsSharp.title', hintKey: 'diagnostic.shellRegionsSharp.hint', badgeKey: 'diagnostic.shellRegionsSharp.badge' },
+    SHELL_NOT_CLOSED: { titleKey: 'diagnostic.shellNotClosed.title', hintKey: 'diagnostic.shellNotClosed.hint', badgeKey: 'diagnostic.shellNotClosed.badge' },
     HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
     GENERIC_REFUSAL: { badgeKey: 'diagnostic.genericRefusal.badge' },
     PARAMETER: { badgeKey: 'diagnostic.parameter.badge' },
@@ -78,16 +80,38 @@ export function FeatureFailureNotice({
     return null;
   };
 
-  const displayTitle = mappedCode?.titleKey && isGenericBuildFailure
-    ? t(mappedCode.titleKey)
-    : isGenericBuildFailure
-      ? t('diagnostic.genericBuildFailed.title')
-      : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
-  const displayHint = mappedCode?.hintKey && isGenericHint
-    ? t(mappedCode.hintKey)
-    : isGenericHint
-      ? t('diagnostic.genericBuildFailed.hint')
-      : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
+  const isOpeningShellLimit = codeUpper === 'SHELL_REGIONS_SHARP' && /^This opening reaches a Shell limit$/i.test(rawTitle);
+  const isRawSharpRegionsFailure = codeUpper === 'SHELL_REGIONS_SHARP' && !isOpeningShellLimit
+    && (isGenericBuildFailure
+      || /SHELL_REGIONS_SHARP/i.test(rawTitle)
+      || /SHELL_REGIONS_SHARP/i.test(rawHint)
+      || /sharp edge|sharp regions/i.test(rawTitle)
+      || /sharp regions/i.test(rawHint));
+  const isShellNotClosedDefault = codeUpper === 'SHELL_NOT_CLOSED'
+    && (isGenericBuildFailure || /SHELL_NOT_CLOSED/i.test(rawTitle) || /SHELL_NOT_CLOSED/i.test(rawHint) || /not closed|could not close/i.test(rawTitle));
+
+  const displayTitle = isOpeningShellLimit
+    ? t('diagnostic.shellOpeningLimit.title')
+    : isRawSharpRegionsFailure
+      ? t('diagnostic.shellRegionsSharp.title')
+      : isShellNotClosedDefault
+        ? t('diagnostic.shellNotClosed.title')
+        : mappedCode?.titleKey && isGenericBuildFailure
+          ? t(mappedCode.titleKey)
+          : isGenericBuildFailure
+            ? t('diagnostic.genericBuildFailed.title')
+            : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
+  const displayHint = isOpeningShellLimit
+    ? t('diagnostic.shellOpeningLimit.hint')
+    : isRawSharpRegionsFailure
+      ? t('diagnostic.shellRegionsSharp.hint')
+      : isShellNotClosedDefault
+        ? t('diagnostic.shellNotClosed.hint')
+        : mappedCode?.hintKey && isGenericHint
+          ? t(mappedCode.hintKey)
+          : isGenericHint
+            ? t('diagnostic.genericBuildFailed.hint')
+            : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
   const displayBadge = mappedCode ? t(mappedCode.badgeKey) : kd.diagnosticCode;
   const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(error.failedFeature, doc)
