@@ -338,18 +338,26 @@ const NONE: readonly never[] = [];
 const NO_PATHS: ReadonlySet<string> = new Set();
 
 /** The body rows alone (as their own virtualized tree); the Studio panel renders them inside the unified ModelBrowser tree. */
-const TRAILING_DIMENSION_RE = /^(.*?)(?:\s+)((?:[Ø∅R]\s*\d+(?:\.\d+)?(?:\s*[×x]\s*\d+(?:\.\d+)?)*(?:\s*(?:mm|in|°|deg))?|\d+(?:\.\d+)?(?:\s*[×x]\s*\d+(?:\.\d+)?)+(?:\s*(?:mm|in|°|deg))?|\d+(?:\.\d+)?\s*(?:mm|in|°|deg)))$/;
+const DIMENSION_TOKEN_SOURCE = '(?:[Ø∅R]\\s*\\d+(?:\\.\\d+)?(?:\\s*[×x]\\s*\\d+(?:\\.\\d+)?)*(?:\\s*(?:mm|in|°|deg))?|\\d+(?:\\.\\d+)?(?:\\s*[×x]\\s*\\d+(?:\\.\\d+)?)+(?:\\s*(?:mm|in|°|deg))?|\\d+(?:\\.\\d+)?\\s*(?:mm|in|°|deg))';
+const TRAILING_DIMENSION_RE = new RegExp(`^(.*?)(?:\\s+)(${DIMENSION_TOKEN_SOURCE})$`);
+const MID_DOT_DIMENSION_RE = new RegExp(`^(.*?)(?:\\s+)(${DIMENSION_TOKEN_SOURCE})(?:\\s*·\\s*.+)$`);
 
 /**
- * Split a tree feature label into its truncatable prefix and a non-truncatable trailing
- * dimension/spec token (e.g. `"Mounting boss Ø10×18"` -> `{ prefix: "Mounting boss", dimension: "Ø10×18" }`)
- * so narrow model-tree rows ellipsize the name rather than clipping key dimensions (#703).
+ * Split a tree feature label into its truncatable prefix and a non-truncatable key
+ * dimension/spec token (e.g. `"Mounting boss Ø10 × 18 · 4 ribs"` -> `{ prefix: "Mounting boss", dimension: "Ø10 × 18" }`)
+ * so narrow model-tree rows ellipsize the name rather than clipping key dimensions (#597, #703).
  */
 export function splitTrailingFeatureDimension(label: string): { prefix: string; dimension: string | null } {
   const trimmed = label.trim();
-  const match = TRAILING_DIMENSION_RE.exec(trimmed);
-  if (!match || !match[1].trim()) return { prefix: label, dimension: null };
-  return { prefix: match[1].trimEnd(), dimension: match[2] };
+  const trailing = TRAILING_DIMENSION_RE.exec(trimmed);
+  if (trailing && trailing[1].trim()) {
+    return { prefix: trailing[1].trimEnd(), dimension: trailing[2] };
+  }
+  const midDot = MID_DOT_DIMENSION_RE.exec(trimmed);
+  if (midDot && midDot[1].trim()) {
+    return { prefix: midDot[1].trimEnd(), dimension: midDot[2] };
+  }
+  return { prefix: label, dimension: null };
 }
 
 const OL_LABEL_FLEX_STYLE = { display: 'inline-flex', alignItems: 'center', minWidth: 0, maxWidth: '100%' } as const;
