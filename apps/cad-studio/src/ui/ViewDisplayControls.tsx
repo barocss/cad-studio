@@ -6,6 +6,8 @@ import { Input } from '@/components/ui/input';
 import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
 import {
   activateNamedDisplayStateOnDoc,
+  clearActiveDisplayStateIdOnly,
+  isDisplayStateActiveForMode,
   listDocumentDisplayStates,
   readDisplayModeFromState,
   removeNamedDisplayStateOnDoc,
@@ -259,12 +261,23 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
     isolatedBodyKeys, setIsolatedBodyKeys, isolationBodySelection, isolationContextMode = 'ghost', setIsolationContextMode, peekHiddenActive, onTogglePeekHidden } = display;
   const canAutoClearOverlay = Boolean(onlyAnalysisOverlayBlocked && onClearAnalysisOverlay);
   const shadingControlsDisabled = Boolean(displayScopeReason) && !canAutoClearOverlay;
-  const selectDisplayMode = (nextMode: DisplayMode) => {
+  const selectDisplayMode = (
+    nextMode: DisplayMode,
+    options?: { readonly preserveActiveDisplayState?: boolean },
+  ) => {
     if (canAutoClearOverlay) {
       onClearAnalysisOverlay?.();
     }
     clearDisplayModeFailure();
     setDisplayMode(nextMode);
+    if (!options?.preserveActiveDisplayState && onCommitDoc && doc.activeDisplayStateId) {
+      const activeState = (doc.displayStates ?? []).find(s => s.id === doc.activeDisplayStateId);
+      const savedMode = readDisplayModeFromState(activeState);
+      if (savedMode && savedMode !== nextMode) {
+        const cleared = clearActiveDisplayStateIdOnly(doc);
+        if (cleared !== doc) onCommitDoc(cleared);
+      }
+    }
   };
   const isIsolated = !!(isolatedInstances?.length || isolatedBodyKeys?.length);
   const toggleIsolation = () => {
@@ -603,8 +616,8 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                     ) : (
                       <div className="flex flex-col gap-1" role="list" aria-label={t('v0524.displayStates.title')}>
                         {docDisplayStates.states.map(state => {
-                          const isActive = docDisplayStates.activeId === state.id;
                           const stateMode = readDisplayModeFromState(state);
+                          const isActive = isDisplayStateActiveForMode(docDisplayStates.activeId, state, effectiveDisplayMode);
                           const modeLabel = stateMode
                             ? t(
                               SHADING_STYLE_TILES.find(m => m.value === stateMode)?.shortKey
@@ -632,12 +645,13 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                                     : 'text-foreground hover:bg-secondary/70'
                                 }`}
                                 onClick={() => {
-                                  // Always restore the clicked display state (use the dedicated Reset button to clear back to default; #754).
+                                  // Always restore the clicked display state and its saved shading mode on 1st click (#644, #754).
                                   const next = activateNamedDisplayStateOnDoc(doc, state.id);
-                                  onCommitDoc(next.doc);
-                                  if (next.displayMode && next.displayMode !== displayMode) {
-                                    selectDisplayMode(next.displayMode);
+                                  const targetMode = next.displayMode ?? stateMode;
+                                  if (targetMode) {
+                                    selectDisplayMode(targetMode, { preserveActiveDisplayState: true });
                                   }
+                                  onCommitDoc(next.doc);
                                 }}
                               >
                                 <span className="truncate">{state.name}</span>
