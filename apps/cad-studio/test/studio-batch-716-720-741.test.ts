@@ -17,13 +17,12 @@ const readSrc = (rel: string) => readFileSync(resolve(STUDIO_ROOT, rel), 'utf8')
 test('#716: averageSelectedFaceNormal resolves outward Newell normal for triangles, non-planar quads, and multi-face selections', () => {
   // Bottom (-Z) triangle with outward normal [0, 0, -1]
   const triCage = {
-    verts: [
-      [0, 0, 0],
-      [0, 10, 0],
-      [10, 0, 0],
-    ] as [number, number, number][],
+    positions: [
+      0, 0, 0,
+      0, 10, 0,
+      10, 0, 0,
+    ],
     faces: [[0, 1, 2]],
-    creases: [],
   };
   const triNormal = averageSelectedFaceNormal(triCage, [0]);
   assert.ok(triNormal, 'triangle face should produce a valid normal');
@@ -31,14 +30,13 @@ test('#716: averageSelectedFaceNormal resolves outward Newell normal for triangl
 
   // Slightly non-planar +X side quad (where strict planar cageLocalDirection throws)
   const warpedSideCage = {
-    verts: [
-      [10, 0, 0],
-      [10.02, 10, 0],
-      [10, 10, 10],
-      [9.98, 0, 10],
-    ] as [number, number, number][],
+    positions: [
+      10, 0, 0,
+      10.02, 10, 0,
+      10, 10, 10,
+      9.98, 0, 10,
+    ],
     faces: [[0, 1, 2, 3]],
-    creases: [],
   };
   const sideNormal = averageSelectedFaceNormal(warpedSideCage, [0]);
   assert.ok(sideNormal, 'non-planar side quad should produce a valid outward normal');
@@ -46,15 +44,14 @@ test('#716: averageSelectedFaceNormal resolves outward Newell normal for triangl
 
   // Multi-face selection (+X and +Y faces) -> unit diagonal [~0.707, ~0.707, 0]
   const cornerCage = {
-    verts: [
-      [10, 0, 0], [10, 10, 0], [10, 10, 10], [10, 0, 10],
-      [0, 10, 0], [0, 10, 10],
-    ] as [number, number, number][],
+    positions: [
+      10, 0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 10,
+      0, 10, 0, 0, 10, 10,
+    ],
     faces: [
       [0, 1, 2, 3], // +X
       [1, 4, 5, 2], // +Y
     ],
-    creases: [],
   };
   const avg = averageSelectedFaceNormal(cornerCage, [0, 1]);
   assert.ok(avg, 'multi-face selection should produce an averaged outward normal');
@@ -62,9 +59,8 @@ test('#716: averageSelectedFaceNormal resolves outward Newell normal for triangl
 
   // Degenerate zero-area face -> null
   const degenerate = {
-    verts: [[0, 0, 0], [0, 0, 0], [0, 0, 0]] as [number, number, number][],
+    positions: [0, 0, 0, 0, 0, 0, 0, 0, 0],
     faces: [[0, 1, 2]],
-    creases: [],
   };
   assert.equal(averageSelectedFaceNormal(degenerate, [0]), null);
 });

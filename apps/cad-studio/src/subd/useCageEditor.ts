@@ -34,11 +34,6 @@ const CAGE_LANE = 'cage';
 const INITIAL_EXTRUDE_OFFSET_MM = 4;
 
 /**
- * Runs a SubD cage op; for `extrude`, immediately offsets the new cap along its outward face normal
- * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
- * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
- */
-/**
  * Computes the unit average outward face normal across selected cage faces using Newell's method.
  * Handles triangles, n-gons, slightly non-planar B-Rep converted quads, and multi-face selections
  * where `cageLocalDirection(..., 'face')` throws (#716).
@@ -47,19 +42,25 @@ export function averageSelectedFaceNormal(
   cage: CageSession['cage'],
   faces: readonly number[],
 ): [number, number, number] | null {
+  const pos = cage.positions;
+  const nv = Math.floor(pos.length / 3);
   let sx = 0, sy = 0, sz = 0;
   for (const fi of faces) {
     const loop = cage.faces[fi];
     if (!loop || loop.length < 3) continue;
     let nx = 0, ny = 0, nz = 0;
+    let ok = true;
     for (let i = 0; i < loop.length; i++) {
-      const a = cage.verts[loop[i]];
-      const b = cage.verts[loop[(i + 1) % loop.length]];
-      if (!a || !b) { nx = ny = nz = 0; break; }
-      nx += (a[1] - b[1]) * (a[2] + b[2]);
-      ny += (a[2] - b[2]) * (a[0] + b[0]);
-      nz += (a[0] - b[0]) * (a[1] + b[1]);
+      const ai = loop[i];
+      const bi = loop[(i + 1) % loop.length];
+      if (ai < 0 || ai >= nv || bi < 0 || bi >= nv) { ok = false; break; }
+      const ax = pos[3 * ai], ay = pos[3 * ai + 1], az = pos[3 * ai + 2];
+      const bx = pos[3 * bi], by = pos[3 * bi + 1], bz = pos[3 * bi + 2];
+      nx += (ay - by) * (az + bz);
+      ny += (az - bz) * (ax + bx);
+      nz += (ax - bx) * (ay + by);
     }
+    if (!ok) continue;
     const len = Math.hypot(nx, ny, nz);
     if (len > 1e-9) {
       sx += nx / len;
@@ -72,6 +73,11 @@ export function averageSelectedFaceNormal(
   return [sx / total, sy / total, sz / total];
 }
 
+/**
+ * Runs a SubD cage op; for `extrude`, immediately offsets the new cap along its outward face normal
+ * so the cage is valid manifold geometry on click (zero degenerate 0-height faces, #540) while keeping
+ * one single Undo entry and leaving the gizmo ready for further drag or numeric refinement.
+ */
 export function runCageOpWithInitialOffset(session: CageSession, op: CageOp): CageSession {
   const next = runOp(session, op);
   if (op !== 'extrude') return next;
