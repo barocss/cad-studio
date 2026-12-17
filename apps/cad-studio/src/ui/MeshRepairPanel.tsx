@@ -42,7 +42,12 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
   const holes = [...d.holes].sort((a, b) => b.perimeter - a.perimeter);
   const toggleHole = (i: number, on: boolean) => { const next = new Set(skip); if (on) next.delete(i); else next.add(i); set({ fill: { ...fill, skip: [...next].sort((a, b) => a - b) } }); };
   const r = p.report;
-  return <div className="toast card recovery mesh-repair" role="dialog" aria-label="Mesh repair">
+  return <div
+    className="toast card recovery mesh-repair fixed! left-1/2! top-1/2! bottom-auto! -translate-x-1/2! -translate-y-1/2! z-30! w-[min(520px,calc(100vw-48px))]! max-w-none! max-h-[calc(100vh-48px)]! overflow-y-auto! shadow-2xl!"
+    role="dialog"
+    aria-label="Mesh repair"
+    data-mesh-repair-dialog="true"
+  >
     <Icon name="healing" className="accent" />
     <div>
       <div className="toast-title">{p.title}</div>
