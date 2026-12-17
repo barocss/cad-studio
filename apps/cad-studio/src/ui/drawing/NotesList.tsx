@@ -1,9 +1,17 @@
 // The drawing's NOTES (O16: split from DrawingWorkspace, on shadcn's components): each note's first line and leader; the selected one's text.
-import { useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { DrawingNote, DrawingSettings } from '@barocss/cad-model/drawing/types';
 import { Icon } from '../atoms';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { translateDrawingNote } from '../../i18n/drawingNoteI18n';
+
+/** True when a note draft contains unsaved changes compared to the saved note text. */
+export function hasUnsavedNoteDraft(savedText: string, draftText: string | null): boolean {
+  if (draftText === null) return false;
+  return draftText.replace(/\s+$/, '') !== savedText;
+}
 
 export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft, noteBox, onSelect, remove, onRemoveLeader, onDuplicate, onChange, onAttach, attachReady, attachmentStatus }: {
   settings: DrawingSettings; selected: string | null; selNote: DrawingNote | undefined; noteDraft: string | null; setNoteDraft: Dispatch<SetStateAction<string | null>>;
@@ -11,8 +19,19 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
   onChange(next: DrawingSettings): void;
   onAttach(note: DrawingNote): void; attachReady: boolean; attachmentStatus(note: DrawingNote): string;
 }) {
+  const locale = useStudioLocale();
   const selectedRow = useRef<HTMLButtonElement>(null);
   const cancelBlur = useRef(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const commitDraft = () => {
+    if (!selNote) return;
+    const text = (noteDraft ?? selNote.text).replace(/\s+$/, '');
+    if (text && text !== selNote.text) onChange({ ...settings, notes: settings.notes!.map(note => note === selNote ? { ...note, text } : note) });
+    setNoteDraft(null);
+    setConfirmDiscard(false);
+  };
+
   return <>
         <div className="card-title" style={{ marginTop: 8 }}>NOTES <span className="muted">{settings.notes?.length ?? 0}</span></div>
         <div className="dw-dims">
@@ -24,19 +43,21 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
           </div>)}
           {selNote && <>
             <Textarea ref={noteBox} className="dw-note-edit" aria-label="Note text" rows={3} value={noteDraft ?? selNote.text}
-              onChange={e => setNoteDraft(e.target.value)}
+              onChange={e => { setNoteDraft(e.target.value); if (confirmDiscard) setConfirmDiscard(false); }}
               onBlur={() => {
-                if (!cancelBlur.current) {
-                  const text = (noteDraft ?? selNote.text).replace(/\s+$/, '');
-                  if (text && text !== selNote.text) onChange({ ...settings, notes: settings.notes!.map(note => note === selNote ? { ...note, text } : note) });
-                }
-                setNoteDraft(null);
+                if (cancelBlur.current) return;
+                commitDraft();
               }}
               onKeyDown={event => {
                 if (event.nativeEvent.isComposing) return;
                 if (event.key === 'Escape') {
                   event.preventDefault();
                   event.stopPropagation();
+                  if (hasUnsavedNoteDraft(selNote.text, noteDraft)) {
+                    setConfirmDiscard(true);
+                    return;
+                  }
+                  setConfirmDiscard(false);
                   cancelBlur.current = true;
                   if (selectedRow.current) selectedRow.current.focus({ preventScroll: true });
                   else event.currentTarget.blur();
@@ -47,6 +68,27 @@ export function NotesList({ settings, selected, selNote, noteDraft, setNoteDraft
                   event.currentTarget.blur();
                 }
               }} />
+            <div className="text-[11px] text-muted-foreground leading-snug" data-note-edit-hint>
+              {translateDrawingNote(locale, 'note.editHint')}
+            </div>
+            {confirmDiscard && hasUnsavedNoteDraft(selNote.text, noteDraft) && (
+              <div role="alert" className="dw-actions" data-note-discard-confirm>
+                <span className="text-[11px]">{translateDrawingNote(locale, 'note.discardPrompt')}</span>
+                <Button variant="ghost" size="xs" onClick={() => { setConfirmDiscard(false); noteBox.current?.focus({ preventScroll: true }); }}>
+                  {translateDrawingNote(locale, 'note.keepEditing')}
+                </Button>
+                <Button variant="ghost" size="xs" onClick={() => {
+                  setConfirmDiscard(false);
+                  setNoteDraft(null);
+                  cancelBlur.current = true;
+                  if (selectedRow.current) selectedRow.current.focus({ preventScroll: true });
+                  else noteBox.current?.blur();
+                  cancelBlur.current = false;
+                }}>
+                  {translateDrawingNote(locale, 'note.discardChanges')}
+                </Button>
+              </div>
+            )}
             <div className="dw-actions">
               <Button variant="ghost" disabled={!attachReady} onClick={() => onAttach(selNote)}>{selNote.leader?.target ? 'Reselect endpoint' : 'Attach to endpoint'}</Button>
               <Button variant="ghost" onClick={() => onDuplicate(selNote)}>Duplicate note</Button>

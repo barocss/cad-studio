@@ -41,7 +41,7 @@ interface DocumentHistoryOptions {
 
 export function useDocumentHistoryActions({history, document, boundary, stop, invalidateWork, cancelReview, cancel, onReplayNotice}: DocumentHistoryOptions) {
   const {undo, redo, setUndo, setRedo} = history;
-  const {doc, current, marker, currentMarker, setDoc, setMarker, setSelection} = document;
+  const {current, currentMarker, setDoc, setMarker, setSelection} = document;
   const {clearDraft, resetView, identity, captureBinding, restoreBinding, restoreIdentity} = boundary;
 
   const reverseHistoryEntry = useCallback((target: Entry, doc: StudioDoc, marker: number | null): Entry => {
@@ -58,6 +58,8 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     const previous = current.current;
     if (entry.documentBoundary) resetView();
     else setSelection(selection => carrySketchSelection(selection, previous, entry.doc));
+    (current as { current: StudioDoc }).current = entry.doc;
+    (currentMarker as { current: number | null }).current = entry.marker;
     setDoc(entry.doc);
     setMarker(entry.marker);
     if (entry.documentIdentity) {
@@ -66,7 +68,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
       if (!entry.documentIdentity.dirty) clearRecovery();
     }
     cancel();
-  }, [current, resetView, setSelection, setDoc, setMarker, restoreBinding, restoreIdentity, cancel]);
+  }, [current, currentMarker, resetView, setSelection, setDoc, setMarker, restoreBinding, restoreIdentity, cancel]);
 
   const undoEntry = useCallback((entry: Entry, source: StudioDoc, marker: number | null) => {
     const redoEntry = reverseHistoryEntry(entry, source, marker);
@@ -79,11 +81,14 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     cancelReview();
     const entry = undo.at(-1);
     if (!entry) return;
+    const sourceDoc = current.current;
+    const sourceMarker = currentMarker.current;
+    const changed = entry.doc !== sourceDoc || entry.marker !== sourceMarker;
     const locale = loadStudioLocale();
-    const action = describeHistoryAction(entry.doc, doc, locale);
+    const action = describeHistoryAction(entry.doc, sourceDoc, locale);
     invalidateWork();
-    undoEntry(entry, doc, marker);
-    if (!entry.documentBoundary) {
+    undoEntry(entry, sourceDoc, sourceMarker);
+    if (!entry.documentBoundary && changed) {
       onReplayNotice?.({
         title: studioT(locale, 'history.undoneTitle', { action }),
         hint: studioT(locale, 'history.pressRedoHint', { shortcut: formatOsShortcut('⇧⌘Z') }),
@@ -92,20 +97,23 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
         documentSource: { doc: entry.doc },
       });
     }
-  }, [undo, doc, marker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
+  }, [undo, current, currentMarker, undoEntry, cancelReview, invalidateWork, onReplayNotice]);
 
   const doRedo = useCallback(() => {
     cancelReview();
     const entry = redo.at(-1);
     if (!entry) return;
+    const sourceDoc = current.current;
+    const sourceMarker = currentMarker.current;
+    const changed = entry.doc !== sourceDoc || entry.marker !== sourceMarker;
     const locale = loadStudioLocale();
-    const action = describeHistoryAction(doc, entry.doc, locale);
+    const action = describeHistoryAction(sourceDoc, entry.doc, locale);
     invalidateWork();
-    const nextUndoEntry = reverseHistoryEntry(entry, doc, marker);
+    const nextUndoEntry = reverseHistoryEntry(entry, sourceDoc, sourceMarker);
     setUndo(stack => [...stack, nextUndoEntry]);
     setRedo(stack => stack.slice(0, -1));
     restoreHistoryEntry(entry);
-    if (!entry.documentBoundary) {
+    if (!entry.documentBoundary && changed) {
       onReplayNotice?.({
         title: studioT(locale, 'history.redoneTitle', { action }),
         hint: studioT(locale, 'history.pressUndoHint', { shortcut: formatOsShortcut('⌘Z') }),
@@ -114,7 +122,7 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
         documentSource: { doc: entry.doc },
       });
     }
-  }, [redo, doc, marker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
+  }, [redo, current, currentMarker, restoreHistoryEntry, reverseHistoryEntry, cancelReview, invalidateWork, setUndo, setRedo, onReplayNotice]);
 
   const cancelWork = () => {
     const entry = stop.take(current.current, stop.evaluated.current, undo.at(-1));

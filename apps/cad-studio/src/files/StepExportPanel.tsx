@@ -22,9 +22,9 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
   const sourceFaceCount = preview.stage === 'ready'
     ? preview.evidence.regions.reduce((count, region) => count + region.sourceFaces.length, 0)
     : 0;
-  return <section className="card" aria-label="Editable STEP copy" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title">EDITABLE STEP COPY</div>
-    <div className="kv"><span>File</span><b>{preview.name}</b></div>
+  return <section className="card box-border min-w-0 max-w-full overflow-x-hidden" aria-label="Editable STEP copy" onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+    <div className="card-title min-w-0">EDITABLE STEP COPY</div>
+    <div className="kv min-w-0 gap-2"><span className="shrink-0">File</span><b className="min-w-0 break-all text-right">{preview.name}</b></div>
     {preview.stage === 'checking' && <p role="status" {...cadContractAttrs({ status: 'busy' })}>Checking STEP geometry…</p>}
     {preview.stage === 'error' && <p role="alert" {...cadContractAttrs({ status: 'invalid' })}>{preview.error}</p>}
     <form onSubmit={event => {
@@ -32,18 +32,18 @@ function EditableStepCopyPanel({ controller, preview }: { controller: ModelExpor
       saveEditableCopy(new FormData(event.currentTarget).has('named'));
     }}>
       {preview.stage === 'ready' && <>
-        <div className="kv"><span>New features</span><b className="cad-scope-row">{preview.features}<InfoTip title="Geometry only" desc="Rebuilt from STEP geometry; original feature history is unavailable." auditId="editable-step-scope" /></b></div>
+        <div className="kv min-w-0 gap-2"><span>New features</span><b className="cad-scope-row">{preview.features}<InfoTip title="Geometry only" desc="Rebuilt from STEP geometry; original feature history is unavailable." auditId="editable-step-scope" /></b></div>
         <AuditDisclosure auditId="editable-step-faces" kind="evidence" summary={`${sourceFaceCount} source faces mapped`} count={sourceFaceCount || undefined}>
-          {preview.evidence.regions.map(region => <div className="kv" key={region.role}>
+          {preview.evidence.regions.map(region => <div className="kv min-w-0 gap-2" key={region.role}>
             <span>{roleLabels[region.role]}</span>
             <b>{featureLabels[region.feature.kind]}{region.trimmedBy ? ' · Hole trim' : ''}</b>
           </div>)}
         </AuditDisclosure>
-        {preview.parameterNames.length > 0 && <label className="kv">
+        {preview.parameterNames.length > 0 && <label className="kv min-w-0 gap-2">
           <span>Named thickness and hole centre</span> <input type="checkbox" name="named" />
         </label>}
       </>}
-      <div className="row-actions">
+      <div className="row-actions min-w-0 flex-wrap">
         <Button type="submit" variant="default" size="sm" className="primary" disabled={preview.stage !== 'ready'}>Save copy</Button>
         <Button type="button" variant="outline" size="sm" onClick={clearStepAsk}>Cancel</Button>
       </div>
@@ -79,20 +79,20 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     ...(omittedCount ? ['omitted-root-datums'] : []),
     ...(step.hasMeshes ? ['mesh-bodies'] : []),
   ];
-  return <section className="card" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
-    <div className="card-title flex items-center justify-between gap-2">
+  return <section className="card box-border min-w-0 max-w-full overflow-x-hidden" aria-label="STEP export" {...cadContractAttrs({ status: step.stage === 'ready' ? 'ready' : step.stage === 'error' ? 'invalid' : 'busy', scope: step.rootScope, compatIds })} onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); clearStepAsk(); } }}>
+    <div className="card-title flex min-w-0 items-center justify-between gap-2">
       <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden [word-break:keep-all]">
         <span className="shrink-0 whitespace-nowrap">{t('stepExport.panelTitle')}</span>
         {step.stage === 'ready' && <span className="muted min-w-0 truncate font-normal" title={step.profile}>{step.profile}</span>}
       </span>
       <Button variant="outline" size="xs" className="shrink-0 whitespace-nowrap" aria-label="Close STEP export" onClick={clearStepAsk}>{t('stepExport.close')}</Button>
     </div>
-    <div className="kv"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span><b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b></div>
-    <div className="kv"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="text-right">{t('stepExport.unitsValue')}</b></div>
-    <label className="kv"><span>{t('stepExport.rootBodies')}</span><NativeSelect aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
+    <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span><b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b></div>
+    <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="min-w-0 break-words text-right">{t('stepExport.unitsValue')}</b></div>
+    <label className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.rootBodies')}</span><NativeSelect className="min-w-0 max-w-[160px] flex-1" aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
       <option value="all">{t('stepExport.rootAll')}</option><option value="visible">{t('stepExport.rootVisible')}</option>
     </NativeSelect></label>
-    {step.hasMeshes && <label className="kv"><span className="cad-scope-row">{t('stepExport.meshBodies')} <InfoTip title={t('stepExport.meshTipTitle')} desc={t('stepExport.meshTipDesc')} auditId="step-mesh-auto-help" /></span><NativeSelect aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
+    {step.hasMeshes && <label className="kv min-w-0 gap-2"><span className="cad-scope-row shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.meshBodies')} <InfoTip title={t('stepExport.meshTipTitle')} desc={t('stepExport.meshTipDesc')} auditId="step-mesh-auto-help" /></span><NativeSelect className="min-w-0 max-w-[160px] flex-1" aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
       <option value="auto">{t('stepExport.meshAuto')}</option><option value="tessellated">{t('stepExport.meshTessellated')}</option><option value="planar">{t('stepExport.meshPlanar')}</option>
     </NativeSelect></label>}
     {step.stage === 'preparing' && <p role="status">{t('stepExport.preparing')}</p>}
@@ -104,8 +104,8 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
           data-step-verified-roundtrip={step.verification.status}
           className={
             step.verification.ok
-              ? 'inline-flex items-center gap-1.5 rounded-md border border-primary/50 bg-primary/15 px-2 py-1 text-[12px] font-semibold text-[var(--studio-accent-text)]'
-              : 'inline-flex items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-1 text-[12px] font-medium text-foreground'
+              ? 'inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-primary/50 bg-primary/15 px-2 py-1 text-[12px] font-semibold text-[var(--studio-accent-text)]'
+              : 'inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-1 text-[12px] font-medium text-foreground'
           }
         >
           <span>
@@ -117,7 +117,7 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
           </span>
         </div>
       )}
-      {summary && <div className="muted small" aria-label="STEP included bodies">{summary}</div>}
+      {summary && <div className="muted small break-words" aria-label="STEP included bodies">{summary}</div>}
       {step.losses.length > 0 && <>
         <div className="ol-head">{t('stepExport.caveats', { count: step.losses.length })}</div>
         <ul aria-label="STEP loss report">{step.losses.map(loss => <li key={loss}>{loss}</li>)}</ul>
@@ -140,6 +140,6 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
         <p className="cad-audit-item" aria-label="STEP continuity inspection">{stepContinuityNotice}</p>
       </AuditDisclosure>
     </>}
-    <div className="row-actions"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
+    <div className="row-actions min-w-0 flex-wrap"><Button variant="default" size="sm" className="primary whitespace-nowrap [word-break:keep-all]" disabled={step.stage !== 'ready'} onClick={downloadStep}>{t('stepExport.exportBtn')}</Button><Button variant="outline" size="sm" className="whitespace-nowrap [word-break:keep-all]" onClick={clearStepAsk}>{t('stepExport.cancelBtn')}</Button></div>
   </section>;
 }

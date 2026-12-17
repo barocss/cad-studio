@@ -8,6 +8,14 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 
+/** Format geometric tolerance values without IEEE-754 float noise (e.g. 0.10000000149011612 -> "0.1"). */
+export function formatToleranceValue(value: number): string {
+  if (!Number.isFinite(value)) return '';
+  if (value === 0) return '0';
+  if (Math.abs(value) < 1e-6) return String(value);
+  return String(Number(value.toFixed(6)));
+}
+
 const SECOND_ROW: readonly string[] = ['position', 'profile-line', 'profile-surface'];
 export function FrameEditor({ dim, frameId, settings, allFrames = settings.frames ?? [], onChange, onRefused }: { dim?: string; frameId?: string; settings: DrawingSettings; allFrames?: readonly DrawingFrame[]; onChange(next: DrawingSettings): boolean; onRefused(message: string): void }) {
   const [draft, setDraft] = useState<Record<string, string>>({});
@@ -43,7 +51,7 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
       }}>
         {CHARACTERISTICS.map(k => <option key={k} value={k}>{k.replaceAll('-', ' ')}</option>)}
       </NativeSelect></label>
-      <label className={FIELD}><span>Tolerance</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? "First segment tolerance" : "Geometric tolerance"} value={draft.value ?? frame.value} onChange={e => setDraft({ ...draft, value: e.target.value })}
+      <label className={FIELD}><span>Tolerance</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? "First segment tolerance" : "Geometric tolerance"} value={draft.value ?? formatToleranceValue(frame.value)} onChange={e => setDraft({ ...draft, value: e.target.value })}
         onBlur={() => { if (draft.value !== undefined) set({ ...frame, value: draft.value.trim() ? Number(draft.value) : NaN }, ['value']); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
       <label className={FIELD}><span>Diameter zone</span><input className={TICK} type="checkbox" aria-label={frame.composite ? "First segment cylindrical tolerance zone" : "Cylindrical tolerance zone"} checked={frame.diameter ?? frame.characteristic === 'position'} onChange={e => set({ ...frame, diameter: e.target.checked })} /></label>
       {material(frame.composite ? 'First segment material modifier' : 'Material modifier', frame.material, value => { const next = { ...frame }; delete next.material; set(value ? { ...next, material: value } : next); })}
@@ -55,7 +63,7 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
         ...(frame.material ? { material: frame.material } : {}), ...(frame.datumModifiers ? { datumModifiers: { ...frame.datumModifiers } } : {}),
       } })}>Add second segment</Button> : <fieldset style={{ minWidth: 0 }}>
         <legend>Second segment</legend>
-        <label className={FIELD}><span>Tolerance</span><Input className={CONTROL} type="number" step="any" aria-label="Second segment tolerance" value={draft.compositeValue ?? frame.composite.value} onChange={e => setDraft({ ...draft, compositeValue: e.target.value })}
+        <label className={FIELD}><span>Tolerance</span><Input className={CONTROL} type="number" step="any" aria-label="Second segment tolerance" value={draft.compositeValue ?? formatToleranceValue(frame.composite.value)} onChange={e => setDraft({ ...draft, compositeValue: e.target.value })}
           onBlur={() => { if (draft.compositeValue !== undefined && frame.composite) set({ ...frame, composite: { ...frame.composite, value: draft.compositeValue.trim() ? Number(draft.compositeValue) : NaN } }, ['compositeValue']); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
         <label className={FIELD}><span>Diameter zone</span><input className={TICK} type="checkbox" aria-label="Second segment cylindrical tolerance zone" checked={frame.composite.diameter ?? frame.characteristic === 'position'} onChange={e => { if (frame.composite) set({ ...frame, composite: { ...frame.composite, diameter: e.target.checked } }); }} /></label>
         {material('Second segment material modifier', frame.composite.material, value => { if (!frame.composite) return; const next = { ...frame.composite }; delete next.material; set({ ...frame, composite: value ? { ...next, material: value } : next }); })}
@@ -71,7 +79,7 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
       </NativeSelect></label>}
       {SECOND_ROW.includes(frame.characteristic) && !frame.composite && (!frame.stacked ? <Button variant="ghost" aria-label="Add stacked frame" title="A second, independent frame below this one" onClick={() => set({ ...frame, stacked: { value: frame.value, datums: [...frame.datums], ...(frame.diameter !== undefined ? { diameter: frame.diameter } : {}) } })}>Add stacked frame</Button> : <fieldset style={{ minWidth: 0 }}>
         <legend>Stacked frame</legend>
-        <label className={FIELD}><span>Tolerance</span><Input className={CONTROL} type="number" step="any" aria-label="Stacked frame tolerance" value={draft.stackedValue ?? frame.stacked.value} onChange={e => setDraft({ ...draft, stackedValue: e.target.value })}
+        <label className={FIELD}><span>Tolerance</span><Input className={CONTROL} type="number" step="any" aria-label="Stacked frame tolerance" value={draft.stackedValue ?? formatToleranceValue(frame.stacked.value)} onChange={e => setDraft({ ...draft, stackedValue: e.target.value })}
           onBlur={() => { if (draft.stackedValue !== undefined && frame.stacked) set({ ...frame, stacked: { ...frame.stacked, value: draft.stackedValue.trim() ? Number(draft.stackedValue) : NaN } }, ['stackedValue']); }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
         <label className={FIELD}><span>Diameter zone</span><input className={TICK} type="checkbox" aria-label="Stacked frame cylindrical tolerance zone" checked={frame.stacked.diameter ?? frame.characteristic === 'position'} onChange={e => { if (frame.stacked) set({ ...frame, stacked: { ...frame.stacked, diameter: e.target.checked } }); }} /></label>
         <label className={FIELD}><span>Datums in order</span><Input className={CONTROL} aria-label="Stacked frame datums in order" placeholder="A, B, C" value={draft.stackedDatums ?? frame.stacked.datums.join(', ')} onChange={e => setDraft({ ...draft, stackedDatums: e.target.value })}
@@ -80,11 +88,11 @@ export function FrameEditor({ dim, frameId, settings, allFrames = settings.frame
       </fieldset>)}
       <details aria-label="Frame options details"><summary>Details</summary>
         {frame.datums.map(d => <div key={d}>{material(frame.composite ? `First segment datum ${d} modifier` : `Datum ${d} modifier`, frame.datumModifiers?.[d], value => { const next = { ...frame }, mods = { ...frame.datumModifiers }; delete mods[d]; if (value) mods[d] = value; delete next.datumModifiers; set(Object.keys(mods).length ? { ...next, datumModifiers: mods } : next); })}</div>)}
-        <label className={FIELD}><span>{frame.composite ? "First segment projected height" : "Projected height"}</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? "First segment projected zone height" : "Projected zone height"} placeholder="None" value={draft.projected ?? frame.projected ?? ''} onChange={e => setDraft({ ...draft, projected: e.target.value })}
+        <label className={FIELD}><span>{frame.composite ? "First segment projected height" : "Projected height"}</span><Input className={CONTROL} type="number" step="any" aria-label={frame.composite ? "First segment projected zone height" : "Projected zone height"} placeholder="None" value={draft.projected ?? (frame.projected !== undefined ? formatToleranceValue(frame.projected) : '')} onChange={e => setDraft({ ...draft, projected: e.target.value })}
           onBlur={() => { if (draft.projected !== undefined) { const next = { ...frame }; delete next.projected; set(draft.projected.trim() ? { ...next, projected: Number(draft.projected) } : next, ['projected']); } }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>
         {(['freeState', 'tangentPlane'] as const).map(flag => <label className={FIELD} key={flag}><span>{frame.composite ? (flag === 'freeState' ? 'First segment free state' : 'First segment tangent plane') : (flag === 'freeState' ? 'Free state' : 'Tangent plane')}</span><input className={TICK} type="checkbox" aria-label={frame.composite ? (flag === 'freeState' ? 'First segment free state modifier' : 'First segment tangent plane modifier') : (flag === 'freeState' ? 'Free state modifier' : 'Tangent plane modifier')} checked={!!frame[flag]} onChange={e => { const next = { ...frame }; delete next[flag]; set(e.target.checked ? { ...next, [flag]: true } : next); }} /></label>)}
         <label className={FIELD}><span>Statistical tolerance</span><input className={TICK} type="checkbox" aria-label="Statistical tolerance (ST)" checked={!!frame.statistical} onChange={e => { const next = { ...frame }; delete next.statistical; set(e.target.checked ? { ...next, statistical: true } : next); }} /></label>
-        {profile && <label className={FIELD}><span>Unequal amount</span><Input className={CONTROL} type="number" step="any" aria-label="Unequal profile amount" placeholder="None" value={draft.unequal ?? frame.unequal ?? ''} onChange={e => setDraft({ ...draft, unequal: e.target.value })}
+        {profile && <label className={FIELD}><span>Unequal amount</span><Input className={CONTROL} type="number" step="any" aria-label="Unequal profile amount" placeholder="None" value={draft.unequal ?? (frame.unequal !== undefined ? formatToleranceValue(frame.unequal) : '')} onChange={e => setDraft({ ...draft, unequal: e.target.value })}
           onBlur={() => { if (draft.unequal !== undefined) { const next = { ...frame }; delete next.unequal; set(draft.unequal.trim() ? { ...next, unequal: Number(draft.unequal) } : next, ['unequal']); } }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); }} /></label>}
       </details>
       {problems.length > 0 && <div role="alert" aria-label="Frame problems" className="text-[11px]">{problems.map(p => <div key={p}>{p}</div>)}</div>}

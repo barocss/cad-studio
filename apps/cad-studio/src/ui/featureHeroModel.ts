@@ -375,6 +375,97 @@ export function resolveSelectedFeatureHero({
  * Immutably applies a 1-click inline primary parameter edit from the Feature Hero Card,
  * ready to pass to Studio's `commit(nextDoc)` for 1-step `⌘Z` Undo / `⌘⇧Z` Redo.
  */
+
+function hostHoleDestroysBody(
+  doc: StudioDoc,
+  nodeIndex: number,
+  node: Extract<ModelNode, { kind: 'hole' | 'blind-drill-hole' }>,
+  nextDiameter: number,
+): boolean {
+  const nextRadius = nextDiameter / 2;
+  if (!(nextRadius > 0) || !Number.isFinite(nextRadius)) return true;
+  const rawCenter = node.center;
+  if (!Array.isArray(rawCenter) || rawCenter.length < 2) return false;
+  const cx = typeof rawCenter[0] === 'number' ? rawCenter[0] : Number.NaN;
+  const cy = typeof rawCenter[1] === 'number' ? rawCenter[1] : Number.NaN;
+  if (!Number.isFinite(cx) || !Number.isFinite(cy)) return false;
+
+  const axis = 'axis' in node && (node.axis === 'x' || node.axis === 'y' || node.axis === 'z') ? node.axis : 'z';
+  let curIndex: number | null = node.parent && typeof node.parent === 'object' && 'node' in node.parent && typeof node.parent.node === 'number' ? node.parent.node : null;
+  let extrudeNode: Extract<ModelNode, { kind: 'extrude' }> | null = null;
+  const seen = new Set<number>();
+  while (curIndex !== null && !seen.has(curIndex) && seen.size < 32) {
+    seen.add(curIndex);
+    const cur = doc.nodes[curIndex];
+    if (!cur) break;
+    if (cur.kind === 'extrude') {
+      extrudeNode = cur;
+      break;
+    }
+    if ('parent' in cur && cur.parent && typeof (cur.parent as { node?: unknown }).node === 'number') {
+      curIndex = (cur.parent as { node: number }).node;
+    } else if ('source' in cur && cur.source && typeof (cur.source as { node?: unknown }).node === 'number') {
+      curIndex = (cur.source as { node: number }).node;
+    } else {
+      break;
+    }
+  }
+  if (!extrudeNode || typeof extrudeNode.sketch !== 'number') return false;
+  const extrudeHeight = typeof extrudeNode.height === 'number' ? extrudeNode.height : null;
+  if (node.depth !== undefined && extrudeHeight !== null && axis === 'z' && typeof node.depth === 'number' && node.depth < extrudeHeight - 1e-6) {
+    // Blind hole that does not pierce through the full extrude thickness leaves a bottom floor.
+    return false;
+  }
+
+  const sk = doc.nodes[extrudeNode.sketch];
+  if (!sk || sk.kind !== 'sketch') return false;
+
+  if (sk.profile === 'rectangle') {
+    const min = sk.min;
+    const max = sk.max;
+    if (!Array.isArray(min) || !Array.isArray(max)) return false;
+    const x0 = typeof min[0] === 'number' ? min[0] : Number.NaN;
+    const y0 = typeof min[1] === 'number' ? min[1] : Number.NaN;
+    const x1 = typeof max[0] === 'number' ? max[0] : Number.NaN;
+    const y1 = typeof max[1] === 'number' ? max[1] : Number.NaN;
+    if (![x0, y0, x1, y1].every(Number.isFinite)) return false;
+    if (axis === 'z') {
+      const corners: readonly [number, number][] = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      const maxCornerDist = Math.max(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy)));
+      return nextRadius >= maxCornerDist - 1e-6;
+    }
+    if (extrudeHeight !== null && (axis === 'x' || axis === 'y')) {
+      const spanA0 = axis === 'x' ? y0 : x0;
+      const spanA1 = axis === 'x' ? y1 : x1;
+      const corners: readonly [number, number][] = [[spanA0, 0], [spanA1, 0], [spanA1, extrudeHeight], [spanA0, extrudeHeight]];
+      const maxCornerDist = Math.max(...corners.map(([a, z]) => Math.hypot(a - cx, z - cy)));
+      return nextRadius >= maxCornerDist - 1e-6;
+    }
+    return false;
+  }
+
+  if (sk.profile === 'circle' && axis === 'z') {
+    const r = typeof sk.radius === 'number' ? sk.radius : Number.NaN;
+    const ox = Array.isArray(sk.center) && typeof sk.center[0] === 'number' ? sk.center[0] : 0;
+    const oy = Array.isArray(sk.center) && typeof sk.center[1] === 'number' ? sk.center[1] : 0;
+    if (!Number.isFinite(r) || r <= 0) return false;
+    return nextRadius >= r + Math.hypot(cx - ox, cy - oy) - 1e-6;
+  }
+
+  if (sk.profile === 'polygon' && axis === 'z' && 'points' in sk && Array.isArray(sk.points) && sk.points.length >= 3) {
+    let maxDist = 0;
+    for (const pt of sk.points) {
+      if (!Array.isArray(pt) || typeof pt[0] !== 'number' || typeof pt[1] !== 'number') return false;
+      const d = Math.hypot(pt[0] - cx, pt[1] - cy);
+      if (d > maxDist) maxDist = d;
+    }
+    return nextRadius >= maxDist - 1e-6;
+  }
+
+  // Fallback check: nodeIndex unused otherwise, keep signature clean.
+  return nodeIndex < 0;
+}
+
 export function applyFeatureHeroParamEdit(
   doc: StudioDoc,
   nodeIndex: number,
@@ -418,7 +509,9 @@ export function applyFeatureHeroParamEdit(
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
     updated = { ...node, thickness: nextValue };
   } else if ((node.kind === 'hole' || node.kind === 'blind-drill-hole') && paramKey === 'diameter') {
-    if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    if (nextValue <= 0 || hostHoleDestroysBody(doc, nodeIndex, node, nextValue)) {
+      return { ok: false, errorKey: 'inspector.hero.invalidValue' };
+    }
     updated = { ...node, radius: nextValue / 2 };
   } else if ((node.kind === 'hole' || node.kind === 'blind-drill-hole') && paramKey === 'depth') {
     if (nextValue <= 0) return { ok: false, errorKey: 'inspector.hero.invalidValue' };

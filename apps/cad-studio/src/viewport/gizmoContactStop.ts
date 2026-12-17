@@ -26,6 +26,9 @@ export interface ContactStopFeedback {
   readonly tHit: number;
   readonly queryMs: number;
   readonly highlight: ContactFaceHighlight | null;
+  readonly movingInstanceName?: string;
+  readonly hitInstanceName?: string;
+  readonly contactSetMode?: 'all' | 'selected-pairs';
 }
 
 export interface ResolveContactStopMoveInput {
@@ -34,6 +37,9 @@ export interface ResolveContactStopMoveInput {
   readonly startOffset: Vec3;
   readonly targetOffset: Vec3;
   readonly settings: ContactStopSettings;
+  readonly movingInstanceName?: string;
+  readonly hitInstanceNames?: ReadonlyMap<string, string>;
+  readonly contactSetMode?: 'all' | 'selected-pairs';
 }
 
 export interface ResolveContactStopMoveResult {
@@ -52,10 +58,20 @@ export function sanitizeClearanceMm(value: number): number {
   return Math.round(value * 1000) / 1000;
 }
 
-/** Human-readable contact readout badge text (e.g. "0.00 mm Contact", "2.00 mm Contact"). */
-export function formatContactStopBadge(feedback: Pick<ContactStopFeedback, 'clearanceMm' | 'initiallyPenetrating'>): string {
-  if (feedback.initiallyPenetrating) return '0.00 mm Overlap';
-  return `${Math.max(0, feedback.clearanceMm).toFixed(2)} mm Contact`;
+/** Human-readable contact readout badge text (e.g. "0.00 mm Contact", "2.00 mm Contact · A ↔ B"). */
+export function formatContactStopBadge(
+  feedback: Pick<ContactStopFeedback, 'clearanceMm' | 'initiallyPenetrating' | 'movingInstanceName' | 'hitInstanceName'>,
+): string {
+  const base = feedback.initiallyPenetrating
+    ? '0.00 mm Overlap'
+    : `${Math.max(0, feedback.clearanceMm).toFixed(2)} mm Contact`;
+  if (feedback.movingInstanceName && feedback.hitInstanceName) {
+    return `${base} · ${feedback.movingInstanceName} ↔ ${feedback.hitInstanceName}`;
+  }
+  if (feedback.hitInstanceName) {
+    return `${base} · ${feedback.hitInstanceName}`;
+  }
+  return base;
 }
 
 /**
@@ -68,6 +84,9 @@ export function applyContactStopToMove({
   startOffset,
   targetOffset,
   settings,
+  movingInstanceName,
+  hitInstanceNames,
+  contactSetMode,
 }: ResolveContactStopMoveInput): ResolveContactStopMoveResult {
   if (!settings.enabled || obstacles.length === 0) {
     return { move: targetOffset, feedback: null, hit: null };
@@ -103,6 +122,7 @@ export function applyContactStopToMove({
   ];
   const hitBody = obstacles.find(body => body.key === hit.hitBodyKey);
   const highlight = extractContactFaceHighlight(hitBody, hit.hitFaceIndex);
+  const hitInstanceName = hitInstanceNames?.get(hit.hitBodyKey);
 
   return {
     move,
@@ -118,6 +138,9 @@ export function applyContactStopToMove({
       tHit: hit.tHit,
       queryMs: hit.queryMs,
       highlight,
+      ...(movingInstanceName ? { movingInstanceName } : {}),
+      ...(hitInstanceName ? { hitInstanceName } : {}),
+      ...(contactSetMode ? { contactSetMode } : {}),
     },
   };
 }

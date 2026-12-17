@@ -10,7 +10,8 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 import { loadStudioLocale, t as studioT, type StudioMessageKey } from '../i18n/studioI18n';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { isTemplateCardLoading, translateUxPolish } from '../i18n/uxPolishI18n';
 import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine';
 import { ToolIconButton } from '@/components/ui/tool-button';
@@ -51,6 +52,8 @@ export interface TemplateGalleryModalProps {
   onNotice(notice: FriendlyError): void;
   originFocus: RefObject<HTMLElement | null>;
   focusOnOpen: RefObject<boolean>;
+  /** Optional initial loading item ID for deterministic UI verification. */
+  initialLoadingItemId?: string | null;
 }
 
 type GalleryActionItem = TemplateGalleryCardMeta & (
@@ -58,6 +61,8 @@ type GalleryActionItem = TemplateGalleryCardMeta & (
   | { kind: 'saved'; savedDoc: StudioDoc }
   | { kind: 'robot'; sample: RobotSample }
 );
+
+export { isTemplateCardLoading };
 
 function finalizeTemplateDoc(doc: StudioDoc): StudioDoc {
   const hasExplicitOutputs = Object.keys(doc.outputs ?? {}).length > 0;
@@ -84,11 +89,20 @@ export function TemplateGalleryModal({
   onCloseOverflow,
   originFocus,
   focusOnOpen,
+  initialLoadingItemId = null,
 }: TemplateGalleryModalProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [category, setCategory] = useState<TemplateGalleryCategory>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [savedRevision, setSavedRevision] = useState(0);
+  const [loadingItemId, setLoadingItemId] = useState<string | null>(initialLoadingItemId);
+  const [loadingItemName, setLoadingItemName] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const panel = useRef<HTMLDivElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
@@ -110,27 +124,48 @@ export function TemplateGalleryModal({
     }
   }, [inOverflow, focusOnOpen]);
 
-  const openLazyTemplate = (entry: StudioTemplateEntry) => {
+  const openLazyTemplate = (itemId: string, entry: StudioTemplateEntry) => {
+    if (loadingItemId !== null) return;
+    setLoadingItemId(itemId);
+    setLoadingItemName(entry.name);
     const built = finalizeTemplateDoc(entry.doc());
     onTemplate(built, originFocus.current, entry.name);
     onClose(false);
     onCloseOverflow?.();
   };
 
-  const openSavedTemplate = (name: string, savedDoc: StudioDoc) => {
+  const openSavedTemplate = (itemId: string, name: string, savedDoc: StudioDoc) => {
+    if (loadingItemId !== null) return;
+    setLoadingItemId(itemId);
+    setLoadingItemName(name);
     onTemplate(finalizeTemplateDoc(savedDoc), originFocus.current, name);
     onClose(false);
     onCloseOverflow?.();
   };
 
-  const openRobotSample = (sample: RobotSample) => {
-    onClose(false);
-    onCloseOverflow?.();
-    void robotSampleFile(sample).then(open, e => setToast({
-      title: studioT(loadStudioLocale(), 'toast.cannotOpenSample'),
-      hint: e instanceof Error ? e.message : String(e),
-      detail: '',
-    }));
+  const openRobotSample = (itemId: string, sample: RobotSample) => {
+    if (loadingItemId !== null) return;
+    setLoadingItemId(itemId);
+    setLoadingItemName(sample.title);
+    void robotSampleFile(sample)
+      .then(file => open(file))
+      .then(() => {
+        if (!mountedRef.current) return;
+        setLoadingItemId(null);
+        setLoadingItemName(null);
+        onClose(false);
+        onCloseOverflow?.();
+      }, e => {
+        if (mountedRef.current) {
+          setLoadingItemId(null);
+          setLoadingItemName(null);
+        }
+        setToast({
+          title: studioT(loadStudioLocale(), 'toast.cannotOpenSample'),
+          hint: e instanceof Error ? e.message : String(e),
+          detail: '',
+        });
+      });
   };
 
   const allItems = useMemo<readonly GalleryActionItem[]>(() => {
@@ -279,7 +314,20 @@ export function TemplateGalleryModal({
           })}
         </div>
 
-        <div className="tpl-gallery-body">
+        {loadingItemId !== null && (
+          <div
+            className="mx-3 mt-2 flex items-center gap-2 rounded border border-border/70 bg-muted/40 px-2.5 py-1.5 text-xs text-foreground"
+            role="status"
+            aria-live="polite"
+            aria-busy="true"
+            data-template-loading-banner="true"
+          >
+            <Icon name="progress_activity" small className="animate-spin" />
+            <span>{translateUxPolish(locale, 'templates.loadingBanner', { name: loadingItemName ?? loadingItemId })}</span>
+          </div>
+        )}
+
+        <div className="tpl-gallery-body" aria-busy={loadingItemId !== null || undefined}>
           {filteredItems.length === 0 ? (
             <div className="tpl-gallery-empty">
               <p>{t('templates.noMatch', { query: searchQuery.trim() })}</p>
@@ -301,17 +349,22 @@ export function TemplateGalleryModal({
                 const actionLabel = item.kind === 'robot'
                   ? `Open sample ${item.name}`
                   : `New from ${item.name}`;
+                const isCardLoading = isTemplateCardLoading(loadingItemId, item.id);
+                const isAnyLoading = loadingItemId !== null;
                 const handleOpen = () => {
-                  if (item.kind === 'lazy') openLazyTemplate(item.entry);
-                  else if (item.kind === 'saved') openSavedTemplate(item.name, item.savedDoc);
-                  else openRobotSample(item.sample);
+                  if (isAnyLoading) return;
+                  if (item.kind === 'lazy') openLazyTemplate(item.id, item.entry);
+                  else if (item.kind === 'saved') openSavedTemplate(item.id, item.name, item.savedDoc);
+                  else openRobotSample(item.id, item.sample);
                 };
                 return (
-                  <div key={item.id} className="tpl-card">
+                  <div key={item.id} className="tpl-card" data-template-loading={isCardLoading ? 'true' : undefined}>
                     <Button
                       type="button"
                       variant="ghost"
                       role="menuitem"
+                      disabled={isAnyLoading}
+                      aria-busy={isCardLoading || undefined}
                       className="tpl-card-btn h-auto w-full justify-start p-0 text-left font-normal whitespace-normal"
                       aria-label={actionLabel}
                       title={item.description || item.name}
@@ -324,6 +377,12 @@ export function TemplateGalleryModal({
                       <div className="tpl-card-meta">
                         <div className="tpl-card-head">
                           <span className="tpl-card-name">{item.name}</span>
+                          {isCardLoading && (
+                            <span className="ml-auto inline-flex items-center gap-1 text-[10.5px] font-medium text-primary" data-template-card-spinner="true">
+                              <Icon name="progress_activity" small className="animate-spin" />
+                              {translateUxPolish(locale, 'templates.loadingCard')}
+                            </span>
+                          )}
                         </div>
                         <p className="tpl-card-desc">{item.description}</p>
                         {item.secondaryBadge && (

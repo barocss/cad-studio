@@ -90,6 +90,12 @@ export function contactStopMarks(
         data-contact-stop-badge="true"
         data-contact-hit-body={feedback.hitBodyKey}
         data-contact-clearance-mm={feedback.clearanceMm.toFixed(2)}
+        data-contact-pair={
+          feedback.movingInstanceName && feedback.hitInstanceName
+            ? `${feedback.movingInstanceName}:${feedback.hitInstanceName}`
+            : undefined
+        }
+        data-contact-set-mode={feedback.contactSetMode}
       >
         {showNormal && (
           <line
