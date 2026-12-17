@@ -8,6 +8,10 @@ export interface CamRemoval {
   overcut: CamGeometry; overcutVolume: number; overcutCells: number;
   cellPitch: number; sampleSpacing: number; nx: number; ny: number;
   removedVolume: number; lateralUncertainty: number;
+  /** Cells where a cut reached deeper than the tool flute under the stock surface (height-field display limit). */
+  buriedCells?: number;
+  /** Plain-language warning emitted when buried cells are present without hiding stock/toolpath display. */
+  limitWarning?: string;
 }
 export interface CamDisplay {
   request: number; packageKey: number;
