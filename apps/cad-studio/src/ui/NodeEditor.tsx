@@ -72,7 +72,8 @@ import { detachNodeToFixedPlane, inspectPlaneAttachment } from '@barocss/cad-mod
 import { NativeSelect } from '@/components/ui/native-select';
 
 import { Button } from '@/components/ui/button';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateNodeChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -98,6 +99,7 @@ function invalidInteger(value: number, range: { min: number; max: number }): boo
 export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, onToggleSuppress, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; onToggleSuppress?(): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: object | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
   // The draft is the whole node list: a sketch dimension changes the sketch the feature is made from.
   const t = useStudioT();
+  const locale = useStudioLocale();
   const [draft, setDraft] = useState<ModelNode[]>(nodes);
   const [stationDraftOrigin, setStationDraftOrigin] = useState({nodes,index});
   // What is typed in a number box until it reads as a number (so a box can be cleared and retyped).
@@ -574,7 +576,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const extrudeFailure = node?.kind === 'extrude' && f.key === 'draft' && refusedHistoryField ? current?.error : undefined;
         const parsedLabel = splitFieldLabel(f.label);
         const labelKey = NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
-        const localizedDisplayLabel = labelKey ? t(labelKey) : parsedLabel.displayLabel;
+        const localizedDisplayLabel = labelKey ? t(labelKey) : translateNodeFieldLabel(locale, parsedLabel.displayLabel);
         const currentNumeric = f.kind === 'number' ? Number(typed[f.key] ?? f.get(draft)) : NaN;
         const isZeroAuto = f.kind === 'number' && !!parsedLabel.zeroMeaning && currentNumeric === 0;
         return (
@@ -590,7 +592,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
             {(parsedLabel.zeroMeaning || parsedLabel.hint) && (
               <InfoTip
                 title={localizedDisplayLabel}
-                desc={parsedLabel.zeroMeaning ? `0 = ${parsedLabel.zeroMeaning}` : parsedLabel.hint!}
+                desc={parsedLabel.zeroMeaning ? `0 = ${translateNodeFieldHint(locale, parsedLabel.zeroMeaning)}` : translateNodeFieldHint(locale, parsedLabel.hint!)}
                 auditId={`field-hint-${f.key}`}
               />
             )}
@@ -835,7 +837,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 } catch (error) {
                   onRefuse(error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error));
                 }
-              }}>{f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</NativeSelect>
+              }}>{f.options.map(o => <option key={o.value} value={o.value}>{translateNodeChoiceLabel(locale, o.label)}</option>)}</NativeSelect>
             : <input type="checkbox" className="check" disabled={ordinaryLocked} aria-label={f.label} checked={f.get(draft)} onChange={e => { retireEvaluation(); setDraft(d => f.set(d, e.target.checked)); }} />}
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}

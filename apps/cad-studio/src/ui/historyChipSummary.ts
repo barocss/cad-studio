@@ -1,4 +1,5 @@
 import { featureLabel, fmt, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export interface HistoryChipSummary {
@@ -75,7 +76,7 @@ export function buildHistoryChipSummary(
   locale: StudioLocale = loadStudioLocale(),
 ): HistoryChipSummary {
   const node = doc.nodes[nodeIndex];
-  const label = featureLabel(node, nodeIndex, doc.nodes);
+  const label = formatTreeFeatureLabel(featureLabel(node, nodeIndex, doc.nodes), locale);
   const stepTag = `Step ${nodeIndex + 1} / ${doc.nodes.length}`;
   const dims = extractNodeDimSummary(node, doc);
 

@@ -54,7 +54,7 @@ import type { SketchState, SketchTool } from '../viewport/Viewport';
 import { Icon, ShortcutKeys } from './atoms';
 import { commandIconName } from './commandIcons';
 import { CommandButtons, ToolButton, commandStates } from './ToolButton';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 
@@ -734,6 +734,7 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
 
 function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDomain, onDomainChange, command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'> & { activeDomain?: DesignRibbonDomainId; onDomainChange?: (domain: DesignRibbonDomainId) => void }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const [uncontrolledDomain, setUncontrolledDomain] = useState<DesignRibbonDomainId>(initialDomain);
   const activeDomain = controlledDomain ?? uncontrolledDomain;
   const setActiveDomain = (next: DesignRibbonDomainId) => {
@@ -865,7 +866,7 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const isPatternActive = patternCmds.some(c => c.id === activeId);
   const isInspectActive = inspectCmds.some(c => c.id === activeId) || panels.bomOpen || panels.variantsOpen || panels.rebuildOpen;
 
-  const booleanPrereq = !booleanAvail.ok ? classifyCommandPrereq(booleanAvail.reason) : null;
+  const booleanPrereq = !booleanAvail.ok ? classifyCommandPrereq(booleanAvail.reason, locale) : null;
 
   const sharedRibbonCommands: Command[] = [
     findCmd(SOLID_TRANSFORM_SPLIT.primaryId),

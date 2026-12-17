@@ -68,6 +68,7 @@ import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
 import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateHudExtraGuidanceHint } from '../i18n/surfaceMassI18n';
+import { translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -461,7 +462,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           ? alignTargetName
           : HUD_CHOICE_LABEL_I18N[option.label]
             ? t(HUD_CHOICE_LABEL_I18N[option.label])
-            : option.label}
+            : translateNodeChoiceLabel(locale, option.label)}
       </option>)}
     </NativeSelect>;
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={field.label} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
@@ -579,7 +580,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <option value="">ƒ</option>{paramNames.map(n => <option key={n} value={n}>{n} ({docParams[n]})</option>)}
         </NativeSelect>}</span>;
     }
-    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label] ? t(HUD_FIELD_LABEL_I18N[field.label]) : field.label;
+    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label]
+      ? t(HUD_FIELD_LABEL_I18N[field.label])
+      : translateHudFieldLabel(locale, field.label);
     return <label key={field.key} className="field"><span>{localizedFieldLabel}</span>
       <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
       {exprError && <span className="hud-error col-span-2" id={exprErrorId} role="status">{exprError}</span>}
@@ -623,12 +626,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const humanizedStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
           const displayStepText = HUD_STEP_TEXT_I18N[humanizedStepText]
             ? t(HUD_STEP_TEXT_I18N[humanizedStepText])
-            : humanizedStepText;
+            : translateHudStepText(locale, humanizedStepText);
           const stepHeading = shapedSourceScope && step.label === 'Edges'
             ? 'Selected source edges'
             : HUD_STEP_LABEL_I18N[step.label]
               ? t(HUD_STEP_LABEL_I18N[step.label])
-              : step.label;
+              : translateNodeFieldLabel(locale, step.label);
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
             <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : undefined}>{displayStepText}</span>
           </div>;

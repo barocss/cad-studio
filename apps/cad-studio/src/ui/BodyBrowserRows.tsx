@@ -114,9 +114,11 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
   const renderBodyRow = (b: BodyResult, i: number) => {
     if (!fresh) {
       const liveDoc = doc.nodes.length ? doc : namesDoc;
-      const staleName = formatBodyTopologyName(bodyName(liveDoc, b), b, t('common.surface'));
-      const staleDisplay = formatTreeBodyDisplayName(staleName);
-      const staleLast = lastFeature(liveDoc, b);
+      const rawStaleName = formatBodyTopologyName(bodyName(liveDoc, b), b, t('common.surface'));
+      const staleName = formatTreeFeatureLabel(rawStaleName, locale);
+      const staleDisplay = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawStaleName), locale);
+      const rawStaleLast = lastFeature(liveDoc, b);
+      const staleLast = rawStaleLast ? formatTreeFeatureLabel(rawStaleLast, locale) : null;
       const showStaleLast = Boolean(staleLast && staleLast !== staleName && staleLast !== staleDisplay && formatTreeBodyDisplayName(staleLast) !== staleDisplay);
       return <div key={b.key} className="ol-row stale" aria-busy="true" title={busy ? `${staleName} — Evaluating the part: this is the body before the change` : `${staleName} — The part did not evaluate: this is the last good body`}>
         <span className="ol-eye" /><span className="ol-swatch" /><span className="ol"><span className="ol-label">{staleDisplay}{showStaleLast ? <span className="muted"> · {staleLast}</span> : null}</span></span></div>;
@@ -140,9 +142,12 @@ export function useBodyRowRenderers({ model, selection, rows, changes, registerB
     const hasHighlightedStep = steps.some(k => highlightedNodeSet.has(k));
     const rawLast = lastFeature(doc, b);
     const terminalNode = doc.nodes[refOf(b).node];
-    const last = rawLast ?? (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
-    const name = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
-    const displayName = formatTreeBodyDisplayName(name);
+    const last = rawLast
+      ? formatTreeFeatureLabel(rawLast, locale)
+      : (terminalNode && 'made' in terminalNode && terminalNode.made?.command === 'mirror' ? t('cmd.mirror') : null);
+    const rawName = formatBodyTopologyName(bodyName(doc, b), b, t('common.surface'));
+    const name = formatTreeFeatureLabel(rawName, locale);
+    const displayName = formatTreeFeatureLabel(formatTreeBodyDisplayName(rawName), locale);
     const showLast = Boolean(last && last !== name && last !== displayName && formatTreeBodyDisplayName(last) !== displayName);
     const fullLabel = last ? `${name} · ${last}` : name;
     const opacityPct = look.opacity !== undefined && look.opacity < 1 ? Math.round(look.opacity * 100) : null;

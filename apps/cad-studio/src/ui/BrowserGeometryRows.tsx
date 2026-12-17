@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { collectVisibleDirectSurfaceIds } from '../app/directSurfaceSelection';
 import { emptySel } from '../app/studioConstants';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Icon } from './atoms';
 
 export interface ConstructionPlaneBrowserRowsProps {
@@ -21,7 +22,8 @@ export interface ConstructionPlaneBrowserRowsProps {
 
 /** One construction plane row of the Model tree. */
 export function ConstructionPlaneRow({ doc, index, editNode, locked, onEdit }: Omit<ConstructionPlaneBrowserRowsProps, 'doc'> & { doc: StudioDoc; index: number }) {
-  const label = featureLabel(doc.nodes[index], index, doc.nodes);
+  const locale = useStudioLocale();
+  const label = formatTreeFeatureLabel(featureLabel(doc.nodes[index], index, doc.nodes), locale);
   const active = editNode === index ? ' sel' : '';
   return <div className={'ol-row' + active}>
     <span className="ol-eye"><Icon name="cad-sketch" small /></span>

@@ -6,7 +6,7 @@ import { classifyCommandPrereq } from '../app/commandPrereq';
 import { getModelCommandShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { studioCommandAvailability } from '../app/starterCatalogs';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon, Kbd } from './atoms';
 import { commandIconName } from './commandIcons';
 import { localizedCommandTooltipDesc, localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
@@ -30,10 +30,11 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
   onDragEnd(c: Command, e: React.DragEvent): void;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const activeKeymap = useActiveKeymap();
   const shortcutLabel = getModelCommandShortcutLabel(c.id, c.shortcut, activeKeymap);
   const showText = showLabel || stacked;
-  const prereq = !ok && reason ? classifyCommandPrereq(reason) : null;
+  const prereq = !ok && reason ? classifyCommandPrereq(reason, locale) : null;
   const tipLabel = localizedCommandTooltipLabel(c, t);
   const desc = localizedCommandTooltipDesc(c, t, helpText);
   const cta = prereq

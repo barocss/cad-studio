@@ -1,0 +1,130 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import enLocale from '../src/i18n/locales/en.json';
+import koLocale from '../src/i18n/locales/ko.json';
+import {
+  formatTreeFeatureLabel,
+  translateHudFieldLabel,
+  translateHudStepText,
+  translateNodeChoiceLabel,
+  translateNodeFieldHint,
+  translateNodeFieldLabel,
+  translatePrereqBadge,
+} from '../src/i18n/fieldsRibbonI18n';
+import {
+  checkMassSewI18nParity,
+  translateHudExtraGuidanceHint,
+  translateMassReason,
+  translateMassSew,
+} from '../src/i18n/surfaceMassI18n';
+
+const STUDIO_ROOT = process.cwd();
+
+function readStudioSrc(relPath: string): string {
+  return readFileSync(resolve(STUDIO_ROOT, 'src', relPath), 'utf8');
+}
+
+describe('Issue #719: Studio dialogs (Boss/Gear/Trim/Sew), tree labels, ribbon tags & inspector mass i18n', () => {
+  it('localizes Plastic Boss, Parts Gear, and Surface Trim dialog fields, choices, and step texts in KO', () => {
+    assert.equal(translateHudFieldLabel('ko', 'Height'), '높이');
+    assert.equal(translateNodeFieldLabel('ko', 'Mounting boss'), '마운팅 보스');
+    assert.equal(translateNodeChoiceLabel('ko', 'Custom'), '사용자 지정');
+    assert.equal(translateNodeChoiceLabel('ko', 'Top face'), '윗면');
+    assert.equal(translateHudStepText('ko', 'Top face'), '윗면');
+    assert.equal(translateHudStepText('ko', 'Box 1 · Top face'), '박스 1 · 윗면');
+    assert.equal(translateHudStepText('en', 'Box 1 · Top face'), 'Box 1 · Top face');
+
+    assert.equal(translateHudFieldLabel('ko', 'Module'), '모듈');
+    assert.equal(translateHudFieldLabel('ko', 'Teeth'), '잇수');
+    assert.equal(translateHudFieldLabel('ko', 'Face width'), '치폭');
+    assert.equal(translateHudFieldLabel('ko', 'Bore'), '보어');
+    assert.equal(translateHudFieldLabel('ko', 'Bore (0: none)'), '보어 (0: 없음)');
+    assert.equal(translateHudFieldLabel('ko', 'Hub'), '허브');
+    assert.equal(translateHudFieldLabel('ko', 'Hub (0: none)'), '허브 (0: 없음)');
+    assert.equal(translateHudFieldLabel('ko', 'Pressure angle'), '압력각');
+    assert.equal(translateNodeFieldHint('ko', 'none'), '없음');
+    assert.equal(formatTreeFeatureLabel('Spur gear M2 Z20', 'ko'), '스퍼 기어 M2 Z20');
+
+    assert.equal(translateHudFieldLabel('ko', 'Mode'), '모드');
+    assert.equal(translateHudFieldLabel('ko', 'Trim away'), '잘라낼 영역');
+    assert.equal(translateHudFieldLabel('ko', 'Offset'), '오프셋');
+    assert.equal(translateHudFieldLabel('ko', 'Keep'), '유지');
+    assert.equal(translateHudFieldLabel('ko', 'Cut through'), '관통 절단');
+    assert.equal(translateNodeChoiceLabel('ko', 'Trim away'), '잘라내기');
+    assert.equal(translateNodeChoiceLabel('ko', 'Keep'), '유지');
+    assert.equal(translateNodeChoiceLabel('ko', 'Cut through'), '관통 절단');
+
+    assert.equal(translateHudFieldLabel('en', 'Pressure angle'), 'Pressure angle');
+    assert.equal(translateHudFieldLabel('en', 'Bore (0: none)'), 'Bore (0: none)');
+    assert.equal(translateNodeChoiceLabel('en', 'Custom'), 'Custom');
+  });
+
+  it('localizes Sew guidance, ribbon prereq tags, tree labels, and inspector mass properties in KO', () => {
+    assert.equal(
+      translateHudExtraGuidanceHint('ko', 'Shift-click two or more open surface bodies to sew.'),
+      '서로 맞닿은 열린 곡면 바디 2개 이상을 Shift+클릭하여 봉합하세요.',
+    );
+
+    for (const [badge, expected] of [
+      ['Face', '면'], ['Sk', '스케치'], ['Body', '바디'], ['Frame', '프레임'],
+      ['Loop', '루프'], ['Surf', '곡면'], ['Flat', '평면'], ['Lib', '라이브'],
+    ] as const) {
+      assert.equal(translatePrereqBadge('ko', badge), expected);
+      assert.equal(translatePrereqBadge('en', badge), badge);
+    }
+
+    assert.equal(formatTreeFeatureLabel('Extrude surface 20', 'ko'), '곡면 돌출 20');
+    assert.equal(formatTreeFeatureLabel('Sheet plate T1.5', 'ko'), '판금 플레이트 T1.5');
+    assert.equal(formatTreeFeatureLabel('Mounting boss', 'ko'), '마운팅 보스');
+
+    assert.equal(translateMassSew('ko', 'mass.partialMass'), '부분 질량');
+    assert.equal(translateMassSew('ko', 'mass.centreOfMass'), '질량 중심');
+    assert.equal(translateMassSew('ko', 'mass.status.excluded'), '제외됨');
+    assert.equal(translateMassReason('ko', 'Open surface'), '열린 곡면');
+    assert.equal(translateMassSew('en', 'mass.status.excluded'), 'Excluded');
+  });
+
+  it('preserves 100% EN/KO parity in en.json, ko.json, and surfaceMassI18n', () => {
+    assert.deepEqual(Object.keys(enLocale).sort(), Object.keys(koLocale).sort());
+    assert.equal(checkMassSewI18nParity().ok, true);
+  });
+
+  it('wires i18n helpers into Studio UI components without inline locale checks', () => {
+    const files = [
+      ['Hud.tsx', readStudioSrc('ui/Hud.tsx')],
+      ['NodeEditor.tsx', readStudioSrc('ui/NodeEditor.tsx')],
+      ['BodyBrowserRows.tsx', readStudioSrc('ui/BodyBrowserRows.tsx')],
+      ['SelectionInspector.tsx', readStudioSrc('ui/SelectionInspector.tsx')],
+      ['MassSummarySection.tsx', readStudioSrc('ui/MassSummarySection.tsx')],
+      ['ToolButton.tsx', readStudioSrc('ui/ToolButton.tsx')],
+      ['ModelTools.tsx', readStudioSrc('ui/ModelTools.tsx')],
+      ['historyChipSummary.ts', readStudioSrc('ui/historyChipSummary.ts')],
+      ['FeatureHistoryBar.tsx', readStudioSrc('ui/FeatureHistoryBar.tsx')],
+      ['BrowserGeometryRows.tsx', readStudioSrc('ui/BrowserGeometryRows.tsx')],
+    ] as const;
+
+    const inlineKoCheck = /\blocale\s*===\s*['"]ko['"]/;
+    for (const [name, src] of files) {
+      assert.doesNotMatch(src, inlineKoCheck, `Inline locale === 'ko' check found in ${name}`);
+    }
+
+    const byName = Object.fromEntries(files);
+    assert.match(byName['Hud.tsx'], /translateHudFieldLabel\(locale, field\.label\)/);
+    assert.match(byName['Hud.tsx'], /translateNodeChoiceLabel\(locale, option\.label\)/);
+    assert.match(byName['Hud.tsx'], /translateHudStepText\(locale, humanizedStepText\)/);
+    assert.match(byName['NodeEditor.tsx'], /translateNodeFieldLabel\(locale, parsedLabel\.displayLabel\)/);
+    assert.match(byName['NodeEditor.tsx'], /translateNodeFieldHint\(locale, parsedLabel\.zeroMeaning\)/);
+    assert.match(byName['NodeEditor.tsx'], /translateNodeChoiceLabel\(locale, o\.label\)/);
+    assert.match(byName['BodyBrowserRows.tsx'], /formatTreeFeatureLabel\(rawName, locale\)/);
+    assert.match(byName['SelectionInspector.tsx'], /translateMassSew\(locale, 'mass\.status\.excluded'\)/);
+    assert.doesNotMatch(byName['SelectionInspector.tsx'], /\?\s*'Excluded'/);
+    assert.match(byName['MassSummarySection.tsx'], /formatTreeFeatureLabel\(formatMassBodyLabel\(item\), locale\)/);
+    assert.match(byName['ToolButton.tsx'], /classifyCommandPrereq\(reason, locale\)/);
+    assert.match(byName['ModelTools.tsx'], /classifyCommandPrereq\(booleanAvail\.reason, locale\)/);
+    assert.match(byName['historyChipSummary.ts'], /formatTreeFeatureLabel\(featureLabel\(node, nodeIndex, doc\.nodes\), locale\)/);
+    assert.match(byName['FeatureHistoryBar.tsx'], /formatTreeFeatureLabel\(featureLabel\(doc\.nodes\[idx\], idx, doc\.nodes\), locale\)/);
+    assert.match(byName['BrowserGeometryRows.tsx'], /formatTreeFeatureLabel\(featureLabel\(doc\.nodes\[index\], index, doc\.nodes\), locale\)/);
+  });
+});
