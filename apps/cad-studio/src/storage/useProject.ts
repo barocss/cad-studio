@@ -2,12 +2,13 @@
 // was read or saved with), its version log, and the actions on them. The App keeps the document; this keeps the files.
 // Every write expects the tag it read, so a file changed meanwhile (another tab, another program) is said, never
 // written over. Version actions are versions/*.ts's, each written back to the project at once.
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { Problem } from '@barocss/cad-model/engine/references';
 import { sha256Hex } from '@barocss/cad-model/util/digest';
 import { MAX_TASK_RUN_NATIVE_BYTES } from '../chat/taskRunOffer';
 import { applyBranch, makeBranch, makeVersion, makeVersions, readVersion, turnLog, withTurnLog, type VersionLog } from '@barocss/cad-model/versions/log';
+import { mergeVersionLogsUnion } from '../files/packAndGoArchive';
 import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions/merge';
 import { BarocssError } from '@barocss/cad/api';
 import {
@@ -611,12 +612,37 @@ export function useProject(cb: ProjectCallbacks) {
           return null;
         }
       },
+      /** Import a Pack & Go version log, union-merging with any existing project/session log (#761). */
+      async importVersionLog(incoming: VersionLog): Promise<VersionLog | null> {
+        const owner = versionOwner();
+        const merged = mergeVersionLogsUnion(live.current.log, incoming);
+        const { store, part } = live.current;
+        if (store && part) {
+          const ok = await keepLog(store, part, merged, owner);
+          return ok ? merged : null;
+        }
+        set({ log: merged });
+        return merged;
+      },
     };
     return actions;
   }, [recent]);
+  useEffect(() => {
+    activeProjectVersionLog = view.log;
+    return () => {
+      if (activeProjectVersionLog === view.log) activeProjectVersionLog = null;
+    };
+  }, [view.log]);
   /** Whether a project file is being opened (read) now. */
   const opening_ = () => reading.current > 0;
   return { ...actions, view, recent: recent?.name ?? null, browserProjects: browserList, lastBrowserProject: lastBrowserName, opening: opening_ };
+}
+
+let activeProjectVersionLog: VersionLog | null = null;
+
+/** Latest active project version log for Pack & Go export when not explicitly injected (#761). */
+export function getActiveProjectVersionLog(): VersionLog | null {
+  return activeProjectVersionLog;
 }
 
 /** The project's view and actions together, as the App and the panels take them. */
