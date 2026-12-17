@@ -180,5 +180,10 @@
   "surfaceRoughness.error.idRequired": "콜아웃 ID가 필요합니다.",
   "surfaceRoughness.error.targetRequired": "대상 면 또는 모서리 참조가 필요합니다.",
   "surfaceRoughness.error.valueInvalid": "거칠기 값(µm)은 유한한 양수여야 합니다.",
-  "surfaceRoughness.error.setupRequired": "콜아웃을 연결할 셋업 ID가 필요합니다."
+  "surfaceRoughness.error.setupRequired": "콜아웃을 연결할 셋업 ID가 필요합니다.",
+  "cam.warn.buriedGeneric": "높이 필드 표시 한계: 절삭 일부가 소재 표면 아래에서 공구 날 길이보다 깊게 도달합니다. 소재와 툴패스는 계속 표시되지만 밀폐된 내부 공간은 표현할 수 없습니다.",
+  "cam.warn.buriedCellOne": "높이 필드 표시 한계: 셀 1개가 소재 표면 아래에서 공구 날 길이보다 깊게 도달합니다. 소재와 툴패스는 계속 표시되지만 밀폐된 내부 공간은 표현할 수 없습니다.",
+  "cam.warn.buriedCellsMany": "높이 필드 표시 한계: 셀 {count}개가 소재 표면 아래에서 공구 날 길이보다 깊게 도달합니다. 소재와 툴패스는 계속 표시되지만 밀폐된 내부 공간은 표현할 수 없습니다.",
+  "cam.detail.displayLimit": "표시 한계",
+  "simulate.warn.staleBoundary": "경계 조건이 변경되어 현재 스터디를 해석할 수 없습니다. 이전 결과가 무효화되었습니다."
 }

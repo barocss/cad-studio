@@ -180,5 +180,10 @@
   "surfaceRoughness.error.idRequired": "Callout id is required.",
   "surfaceRoughness.error.targetRequired": "Target face or edge reference is required.",
   "surfaceRoughness.error.valueInvalid": "Roughness value (µm) must be a positive finite number.",
-  "surfaceRoughness.error.setupRequired": "Setup id is required to bind the callout."
+  "surfaceRoughness.error.setupRequired": "Setup id is required to bind the callout.",
+  "cam.warn.buriedGeneric": "Height-field display limit: part of this cut reaches deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.",
+  "cam.warn.buriedCellOne": "Height-field display limit: 1 cell reaches deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.",
+  "cam.warn.buriedCellsMany": "Height-field display limit: {count} cells reach deeper than the tool flute length under the stock surface. Stock and toolpath remain visible, but sealed voids cannot be represented.",
+  "cam.detail.displayLimit": "Display limit",
+  "simulate.warn.staleBoundary": "Boundary conditions changed and this study can no longer be solved. Previous results were invalidated."
 }
