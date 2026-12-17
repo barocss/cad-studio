@@ -19,6 +19,8 @@ export interface FilletCornerTarget {
   readonly vertexIndex: number;
   readonly point: P2;
   readonly isRectangle: boolean;
+  /** Present when targeting an existing fillet arc edge for radius re-edit (#675). */
+  readonly existingArcEdgeIndex?: number;
 }
 
 export interface FilletSegmentHit {
@@ -104,6 +106,84 @@ function isCornerVertexFilletable(poly: Polygon, vertexIndex: number): boolean {
   return dot < 1 - 1e-3 && dot > -1 + 1e-3;
 }
 
+
+function lineLineIntersection(p1: P2, d1: P2, p2: P2, d2: P2): P2 | null {
+  const det = d1[0] * d2[1] - d1[1] * d2[0];
+  if (Math.abs(det) <= 1e-8) return null;
+  const rx = p2[0] - p1[0];
+  const ry = p2[1] - p1[1];
+  const t = (rx * d2[1] - ry * d2[0]) / det;
+  if (!Number.isFinite(t)) return null;
+  return [p1[0] + t * d1[0], p1[1] + t * d1[1]];
+}
+
+/**
+ * Analytically reconstructs the sharp corner vertex replaced by an existing tangent fillet arc edge `arcEdgeIndex` (#675).
+ * Returns the virtual sharp corner point, arc midpoint, and restored sharp polygon ready for `applyVertexCornerRadius`.
+ */
+export function restoreSharpCornerFromFilletArc(
+  poly: Polygon,
+  arcEdgeIndex: number,
+): { readonly restored: Polygon; readonly vertexIndex: number; readonly sharpPoint: P2; readonly arcMidpoint: P2 } | null {
+  const n = poly.points.length;
+  if (n < 4) return null;
+  const bulge = poly.bulges?.[arcEdgeIndex] ?? 0;
+  if (Math.abs(bulge) <= EPS) return null;
+  if (!poly.closed && (arcEdgeIndex <= 0 || arcEdgeIndex >= n - 2)) return null;
+
+  const prevEdge = (arcEdgeIndex - 1 + n) % n;
+  const nextEdge = (arcEdgeIndex + 1) % n;
+  if (Math.abs(poly.bulges?.[prevEdge] ?? 0) > EPS || Math.abs(poly.bulges?.[nextEdge] ?? 0) > EPS) return null;
+
+  const pPrev = poly.points[prevEdge];
+  const a = poly.points[arcEdgeIndex];
+  const b = poly.points[nextEdge];
+  const pNext = poly.points[(nextEdge + 1) % n];
+
+  const d1: P2 = [a[0] - pPrev[0], a[1] - pPrev[1]];
+  const d2: P2 = [pNext[0] - b[0], pNext[1] - b[1]];
+  const l1 = Math.hypot(d1[0], d1[1]);
+  const l2 = Math.hypot(d2[0], d2[1]);
+  if (!(l1 > EPS && l2 > EPS)) return null;
+
+  const sharp = lineLineIntersection(pPrev, [d1[0] / l1, d1[1] / l1], b, [d2[0] / l2, d2[1] / l2]);
+  if (!sharp) return null;
+
+  const arc = arcOf(a, b, bulge);
+  if (!Number.isFinite(arc.radius) || arc.radius <= EPS) return null;
+  const midAngle = arc.start + arc.sweep / 2;
+  const arcMidpoint: P2 = [
+    arc.center[0] + arc.radius * Math.cos(midAngle),
+    arc.center[1] + arc.radius * Math.sin(midAngle),
+  ];
+
+  // Collapse the arc edge (a -> b) into the single restored sharp vertex.
+  const nextPoints: P2[] = [];
+  const nextBulges: number[] = [];
+  const srcBulges = poly.bulges ?? new Array<number>(n).fill(0);
+  let restoredVertexIndex = -1;
+  for (let i = 0; i < n; i++) {
+    if (i === arcEdgeIndex) {
+      restoredVertexIndex = nextPoints.length;
+      nextPoints.push(sharp);
+      nextBulges.push(srcBulges[nextEdge] ?? 0);
+      continue;
+    }
+    if (i === nextEdge) continue;
+    nextPoints.push([poly.points[i][0], poly.points[i][1]]);
+    nextBulges.push(srcBulges[i] ?? 0);
+  }
+  if (restoredVertexIndex < 0 || nextPoints.length < 3) return null;
+
+  const hasAnyBulge = nextBulges.some(v => Math.abs(v) > EPS);
+  const restored: Polygon = {
+    ...poly,
+    points: nextPoints,
+    ...(hasAnyBulge ? { bulges: nextBulges } : { bulges: undefined }),
+  };
+  return { restored, vertexIndex: restoredVertexIndex, sharpPoint: sharp, arcMidpoint };
+}
+
 /** Collects every filletable corner vertex across all non-construction Rectangles and Polygons in canonical order. */
 export function collectFilletableSketchCorners(sketch: SketchState): readonly FilletCornerTarget[] {
   const shapes = getSketchShapes(sketch);
@@ -123,6 +203,19 @@ export function collectFilletableSketchCorners(sketch: SketchState): readonly Fi
         vertexIndex: vi,
         point: [pt[0], pt[1]],
         isRectangle,
+      });
+    }
+    // Also expose existing tangent fillet arcs so clicking an R4 arc with R2 replaces its radius (#675).
+    const edgeCount = poly.closed ? n : n - 1;
+    for (let ei = 0; ei < edgeCount; ei++) {
+      const restored = restoreSharpCornerFromFilletArc(poly, ei);
+      if (!restored) continue;
+      out.push({
+        shapeIndex,
+        vertexIndex: ei,
+        point: restored.arcMidpoint,
+        isRectangle: false,
+        existingArcEdgeIndex: ei,
       });
     }
   });
@@ -309,7 +402,19 @@ export function evaluateInteractiveCornerFillet(
   if (!promoted) {
     return { ok: false, target, radius, reason: studioT(locale, 'sketch.fillet.err.unsupportedShape') };
   }
-  const applied = applyVertexCornerRadius(promoted.poly, [target.vertexIndex], radius);
+  let basePoly = promoted.poly;
+  let baseVertexIndex = target.vertexIndex;
+  let arcRefPoint = target.point;
+  if (target.existingArcEdgeIndex !== undefined) {
+    const restored = restoreSharpCornerFromFilletArc(promoted.poly, target.existingArcEdgeIndex);
+    if (!restored) {
+      return { ok: false, target, radius, reason: studioT(locale, 'sketch.fillet.err.invalidCorner') };
+    }
+    basePoly = restored.restored;
+    baseVertexIndex = restored.vertexIndex;
+    arcRefPoint = restored.sharpPoint;
+  }
+  const applied = applyVertexCornerRadius(basePoly, [baseVertexIndex], radius);
   if (!applied.ok) {
     return { ok: false, target, radius, reason: localizeCornerFilletError(applied.reason, locale) };
   }
@@ -321,6 +426,6 @@ export function evaluateInteractiveCornerFillet(
     updatedShape: applied.shape,
     nextShapes,
     readout: applied.readout,
-    arc: extractInsertedFilletArc(applied.shape, target.point),
+    arc: extractInsertedFilletArc(applied.shape, arcRefPoint),
   };
 }
