@@ -3,11 +3,45 @@ import koJson from './locales/ko.json';
 
 export type StudioLocale = 'en' | 'ko';
 
-export type StudioMessageKey = keyof typeof enJson;
+const EN_EXTRA_MESSAGES = {
+  'diagnostic.shellRegionsSharp.title': 'Shell cannot cross a sharp transition edge',
+  'diagnostic.shellRegionsSharp.hint': 'Apply Shell before Fillet or Chamfer, choose a different face to open, reduce wall thickness, or select the whole body for a closed Shell.',
+  'diagnostic.shellRegionsSharp.badge': 'Sharp edge limit',
+  'diagnostic.shellOpeningLimit.title': 'This opening reaches a Shell limit',
+  'diagnostic.shellOpeningLimit.hint': 'Cancel Shell, then select another face to open or select the body to try a closed Shell.',
+  'diagnostic.shellNotClosed.title': 'Shell could not close the offset cavity',
+  'diagnostic.shellNotClosed.hint': 'Reduce the wall thickness, apply Shell before Fillet or Chamfer, or select another opening face.',
+  'diagnostic.shellNotClosed.badge': 'Shell offset limit',
+  'params.drivenStaleBadge': 'Stale',
+  'params.drivenFreshBadge': 'Driven',
+  'params.drivenStalePendingHint': 'Model changed — pending re-evaluation.',
+  'clearance.promoteVariable': 'Promote',
+  'clearance.promoteNamePlaceholder': 'gap_mm',
+  'clearance.promoteAria': 'Promote gap to parameter',
+} as const;
+
+const KO_EXTRA_MESSAGES: Record<keyof typeof EN_EXTRA_MESSAGES, string> = {
+  'diagnostic.shellRegionsSharp.title': '날카로운 경계 모서리가 있어 쉘을 적용할 수 없습니다',
+  'diagnostic.shellRegionsSharp.hint': '필렛·모따기를 적용하기 전에 먼저 쉘을 실행하거나, 다른 면을 개구면으로 선택하고 벽 두께를 줄이거나 바디 전체를 선택해 닫힌 쉘을 시도하세요.',
+  'diagnostic.shellRegionsSharp.badge': '경계 모서리 제한',
+  'diagnostic.shellOpeningLimit.title': '선택한 개구면이 쉘 생성 한계에 도달했습니다',
+  'diagnostic.shellOpeningLimit.hint': '쉘을 취소한 뒤 다른 면을 개구면으로 선택하거나, 바디 전체를 선택해 닫힌 쉘을 시도하세요.',
+  'diagnostic.shellNotClosed.title': '쉘 내부 오프셋 면을 닫을 수 없습니다',
+  'diagnostic.shellNotClosed.hint': '벽 두께를 줄이거나 필렛·모따기 전에 쉘을 먼저 적용하고, 다른 개구면을 선택해 다시 시도하세요.',
+  'diagnostic.shellNotClosed.badge': '오프셋 제한',
+  'params.drivenStaleBadge': '낡음',
+  'params.drivenFreshBadge': '측정됨',
+  'params.drivenStalePendingHint': '모델이 변경되어 재계산 대기 중입니다.',
+  'clearance.promoteVariable': '변수화',
+  'clearance.promoteNamePlaceholder': '틈새 변수명',
+  'clearance.promoteAria': '틈새 측정값을 파라미터로 승격',
+};
+
+export type StudioMessageKey = keyof typeof enJson | keyof typeof EN_EXTRA_MESSAGES;
 export type StudioI18nKey = StudioMessageKey;
 
-const EN_MESSAGES: Record<StudioMessageKey, string> = enJson satisfies Record<StudioMessageKey, string>;
-const KO_MESSAGES: Record<StudioMessageKey, string> = koJson satisfies Record<StudioMessageKey, string>;
+const EN_MESSAGES: Record<StudioMessageKey, string> = { ...enJson, ...EN_EXTRA_MESSAGES };
+const KO_MESSAGES: Record<StudioMessageKey, string> = { ...koJson, ...KO_EXTRA_MESSAGES };
 
 export const STUDIO_I18N_DICTIONARY: Record<StudioLocale, Record<StudioMessageKey, string>> = Object.freeze({
   en: EN_MESSAGES,
