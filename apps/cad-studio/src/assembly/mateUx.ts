@@ -256,29 +256,29 @@ export interface MateCandidate extends MateKindSpec {
 }
 
 const MATE_KIND_SPECS: readonly MateKindSpec[] = Object.freeze([
-  // Fixed / positioning (6)
+  // Fixed / positioning
   { kind: 'fastened', group: 'fixed', remainingDof: 0, slides: 0, turns: 0 },
   { kind: 'lock', group: 'fixed', remainingDof: 0, slides: 0, turns: 0 },
   { kind: 'coincident', group: 'fixed', remainingDof: 3, slides: 2, turns: 1 },
   { kind: 'distance', group: 'fixed', remainingDof: 3, slides: 2, turns: 1 },
   { kind: 'angle', group: 'fixed', remainingDof: 4, slides: 3, turns: 1 },
   { kind: 'tangent', group: 'fixed', remainingDof: 4, slides: 2, turns: 2 },
-  // Rotary (3)
+  // Rotary
   { kind: 'concentric', group: 'rotary', remainingDof: 2, slides: 1, turns: 1 },
   { kind: 'ball', group: 'rotary', remainingDof: 3, slides: 0, turns: 3 },
   { kind: 'universal', group: 'rotary', remainingDof: 2, slides: 0, turns: 2 },
-  // Linear / guided (3)
+  // Linear / guided
   { kind: 'cylindrical', group: 'linear', remainingDof: 2, slides: 1, turns: 1 },
   { kind: 'slot', group: 'linear', remainingDof: 2, slides: 1, turns: 1 },
   { kind: 'path', group: 'linear', remainingDof: 1, slides: 1, turns: 0 },
-  // Transmission / coupled motion (4)
+  // Transmission / coupled motion
   { kind: 'gear', group: 'transmission', remainingDof: 1, slides: 0, turns: 1 },
   { kind: 'rack-pinion', group: 'transmission', remainingDof: 1, slides: 1, turns: 0 },
   { kind: 'screw', group: 'transmission', remainingDof: 1, slides: 0, turns: 1 },
   { kind: 'cam', group: 'transmission', remainingDof: 1, slides: 0, turns: 1 },
 ]);
 
-/** Groups all 16 supported mate kinds by desired motion category with remaining DOF metadata. */
+/** Groups all supported mate kinds by desired motion category with remaining DOF metadata. */
 export function groupMateKindsByMotion(): Record<MateMotionGroup, readonly MateKindSpec[]> {
   return {
     fixed: MATE_KIND_SPECS.filter(s => s.group === 'fixed'),
@@ -340,7 +340,6 @@ export function inferMateCandidates(faceAKind: string | null | undefined, faceBK
     return pick([
       { kind: 'coincident', recommended: true, reason: 'Flush or mate two planar faces.' },
       { kind: 'distance', recommended: false, reason: 'Offset two planes by a fixed gap.' },
-      { kind: 'fastened', recommended: false, reason: 'Lock both planar faces rigidly together.' },
       { kind: 'angle', recommended: false, reason: 'Hold a specified angle between planes.' },
     ]);
   }
