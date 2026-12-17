@@ -50,7 +50,33 @@ export function localizeFailureBadge(code: string | undefined, locale: StudioLoc
   const upper = code.toUpperCase();
   if (upper === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
   if (upper === 'GEOMETRY') return studioT(locale, 'diagnostic.badge.geometry');
+  if (upper === 'CAPABILITY' || upper === 'UNSUPPORTED') return locale === 'ko' ? '지원 제한' : 'Capability';
   return code;
+}
+
+/** Provide actionable, localized remediation hints when a feature fails with a generic kernel error (#673). */
+export function localizeFeatureSpecificGenericHint(
+  failedFeature: string | undefined,
+  codeUpper: string,
+  locale: StudioLocale,
+): string | null {
+  const feat = (failedFeature ?? '').toLowerCase();
+  if (feat.includes('text-relief') || feat.includes('text relief') || feat.includes('텍스트 양각') || feat.includes('텍스트 음각')) {
+    return locale === 'ko'
+      ? '텍스트가 선택한 면 경계나 구멍과 겹치지 않도록 기준선 위치(X/Y), 글자 크기 또는 양각/음각 깊이를 줄여 다시 시도하세요.'
+      : 'Keep the text inside the selected face away from holes or edges by adjusting the baseline position (X/Y), text size, or relief depth.';
+  }
+  if (feat.includes('louver') || feat.includes('루버')) {
+    return locale === 'ko'
+      ? '루버가 선택한 면의 경계·구멍과 충분히 떨어져 있고 판금 두께에 맞는 크기인지 확인한 뒤 위치나 치수를 조정하세요.'
+      : 'Check that the louver fits within the sheet face away from edges/holes and matches the sheet thickness, then adjust its size or position.';
+  }
+  if (codeUpper === 'CAPABILITY') {
+    return locale === 'ko'
+      ? '현재 선택한 형상이나 입력 조건에서는 이 피처를 생성할 수 없습니다. 면 경계와 치수를 조정한 뒤 다시 시도하세요.'
+      : 'This feature cannot be built with the current face or input values. Adjust the placement or dimensions and try again.';
+  }
+  return null;
 }
 
 export function localizeExtraValidationTitle(title: string, locale: StudioLocale): string | null {
@@ -197,7 +223,7 @@ export function FeatureFailureNotice({
         : mappedCode?.hintKey && isGenericHint
           ? t(mappedCode.hintKey)
           : isGenericHint
-            ? t('diagnostic.genericBuildFailed.hint')
+            ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
             : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
   const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
   const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)

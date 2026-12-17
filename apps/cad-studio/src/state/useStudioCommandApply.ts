@@ -61,6 +61,21 @@ interface StudioCommandApplyOptions {
 }
 
 /** Apply the current Studio command and manage its pending preview and file inputs. */
+/** True when applying a command introduces a new output body key (e.g. Sweep/Extrude/Revolve) (#687). */
+export function hasAddedOutputBody(
+  prevOutputs: Readonly<Record<string, unknown>> | undefined,
+  nextOutputs: Readonly<Record<string, unknown>> | undefined,
+): boolean {
+  if (!nextOutputs) return false;
+  const nextKeys = Object.keys(nextOutputs);
+  if (nextKeys.length === 0) return false;
+  if (!prevOutputs) return true;
+  const prevKeys = Object.keys(prevOutputs);
+  if (prevKeys.length === 0) return true;
+  const prevSet = new Set(prevKeys);
+  return nextKeys.some(key => !prevSet.has(key));
+}
+
 export function useStudioCommandApply({ command, model, view, draft }: StudioCommandApplyOptions) {
   const { activeStore, activeCommand, commandApply, bearingRootCurrent, commandDoc } = command;
   const { doc, evaluated, docNow, evaluatedRef, acceptanceScope, markerNow, fresh, busy, massReady,
@@ -144,6 +159,8 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
     if (clearSelection) setSelection(emptySel);
     if (active.cmd.id === 'thicken' || active.cmd.id === 'sew') setDirectSel([]);
     // A placed instance supplies its own bodies after evaluation.
+    const addedOutputBody = hasAddedOutputBody(active.ctx.doc.outputs, next.outputs);
+    let fittedNewBody = false;
     const acceptedPreview = independentPreview?.bodies ?? previewBodies;
     if (acceptedPreview && Object.keys(next.outputs).length && (next.instances?.length ?? 0) === (active.ctx.doc.instances?.length ?? 0)) {
       // Resolve the picks against the accepted topology before installing the preview's new indices.
@@ -190,9 +207,13 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       const wasEmpty = acceptedBodies.length === 0 && acceptedPreview.length > 0;
       const seededPreview = acceptedPreview.map(b => (b.volume === null && b.massRef === undefined ? { ...b, massRef: -1 } : b));
       setBodies(seededPreview); claimBodies.current = true;
-      if ((wasEmpty || addedBodyCreated) && onFirstBodyCreated) {
+      if ((wasEmpty || addedBodyCreated || addedOutputBody) && onFirstBodyCreated) {
+        fittedNewBody = true;
         requestAnimationFrame(() => onFirstBodyCreated());
       }
+    }
+    if (!fittedNewBody && addedOutputBody && onFirstBodyCreated) {
+      requestAnimationFrame(() => onFirstBodyCreated());
     }
     holeCloseFocus(active);
     setActive(null); setPreviewBodies(null); setPreviewInstances?.(null); setSketch(null);
