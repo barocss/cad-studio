@@ -286,7 +286,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
 
   const undoKey = modifier && !event.altKey && (lower === 'z' || event.code === 'KeyZ');
   const redoYKey = event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && (lower === 'y' || event.code === 'KeyY');
-  const sketchNumberBoxUndo = Boolean(draft && numberBox && (undoKey || redoYKey));
+  const sketchNumberBoxUndo = Boolean(draft && (numberBox || isInlineDimensionEditorTarget(target)) && (undoKey || redoYKey));
   if ((undoKey || redoYKey) && typing && !sketchNumberBoxUndo) return;
   if (!typing && event.altKey && !modifier && !event.shiftKey && (event.code === 'KeyM' || lower === 'm') && measurement.canFocus) {
     event.preventDefault(); measurement.focus(); return;

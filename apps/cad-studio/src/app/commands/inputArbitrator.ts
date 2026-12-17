@@ -376,7 +376,7 @@ export function arbitrateStudioKeyEvent(
     }
     // Sketch Undo/Redo (Mod+Z / Shift+Mod+Z / Ctrl+Y) inside a plain sketch number box (#436):
     // route to Sketch Draft Undo/Redo instead of letting native input undo corrupt e.g. `40 -> 4` mm.
-    if (ctx.mode === 'sketch' && isSketchNumberBoxTarget(target) && isUndoRedoKeyEvent(event)) {
+    if (ctx.mode === 'sketch' && (isSketchNumberBoxTarget(target) || isInlineDimensionEditorTarget(target)) && isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
     // Preserve Sketch single-letter tool switch out of a plain sketch number box
