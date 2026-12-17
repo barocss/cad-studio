@@ -231,6 +231,33 @@ export function translateDrawingViewLabel(
   return translateDrawing(locale, VIEW_KEY_BY_ID[viewId]);
 }
 
+/** Localize drawing section-cut failure messages so right-panel warnings read naturally in Korean (#674). */
+export function translateDrawingSectionError(locale: StudioLocale, rawError: string): string {
+  const trimmed = rawError.trim();
+  if (!trimmed || locale !== 'ko') return trimmed;
+  const liesBehind = /^None of the part lies (behind|beyond|in front of|above|below)\s+(.+?)\.?$/i.exec(trimmed);
+  if (liesBehind) {
+    const dirMap: Record<string, string> = {
+      behind: '뒤쪽에',
+      beyond: '너머에',
+      'in front of': '앞쪽에',
+      above: '위쪽에',
+      below: '아래쪽에',
+    };
+    const dir = dirMap[liesBehind[1].toLowerCase()] ?? '영역에';
+    return `${liesBehind[2].trim()} ${dir} 파트 형상이 없습니다. 단면 절단 위치를 조정하세요.`;
+  }
+  const misses = /^(?:The )?(?:cut|section) plane (?:misses|does not intersect) the (?:part|model|assembly)\.?$/i.exec(trimmed);
+  if (misses) {
+    return '단면 절단 평면이 파트와 교차하지 않습니다. 절단 위치를 조정하세요.';
+  }
+  const noSection = /^No section (?:geometry|cut|contours?)\b.*$/i.exec(trimmed);
+  if (noSection) {
+    return '현재 위치에서 단면 형상을 생성할 수 없습니다. 절단 위치를 조정하세요.';
+  }
+  return trimmed;
+}
+
 export function checkDrawingI18nParity(): { ok: boolean; missingInKo: string[]; extraInKo: string[] } {
   const enKeys = Object.keys(EN_DRAWING);
   const koKeys = Object.keys(KO_DRAWING);
