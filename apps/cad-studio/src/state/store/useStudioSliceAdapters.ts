@@ -220,9 +220,12 @@ export function useStudioDomainSlices(overrideStore?: StudioStore) {
   }, [store]);
 
   const setSketch = useCallback((next: SetStateAction<typeof cmdState.sketch>) => {
+    const prev = store.command.store.get().sketch;
+    const resolved = typeof next === 'function' ? next(prev) : next;
+    if (Object.is(prev, resolved)) return;
     store.command.refs.sketchGeneration.current++;
-    actions.setSketchState(next);
-  }, [store, actions]);
+    store.command.store.patch({ sketch: resolved });
+  }, [store]);
 
   return {
     store,
