@@ -11,6 +11,7 @@
  *   one-time per-session advisory; strict fully-defined gating is an opt-in project setting.
  */
 import { loadStudioLocale, t as studioT, type StudioI18nKey } from '../i18n/studioI18n';
+import { localizeConstraintRefusalReason } from '../i18n/sketchFeatureUxI18n';
 import {
   addReferenceDimension,
   applyConstraint,
@@ -618,6 +619,22 @@ export function requiredEntityCountForConstraint(id: AdaptiveConstraintId): 1 | 
 }
 
 /**
+ * Resolves default fallback picks when an object-mode rectangle/polygon is selected without
+ * explicit vertex/edge sub-picks. `fix` targets vertex 0 so the solver receives a valid point pick.
+ */
+export function resolveFallbackConstraintPicks(
+  poly: Polygon | null,
+  constraintId: AdaptiveConstraintId,
+): SketchPick[] {
+  if (!poly) return [];
+  if (constraintId === 'fix') {
+    if (poly.points.length > 1) return [{ kind: 'point' as const, i: 1 }];
+    return poly.points.length > 0 ? [{ kind: 'point' as const, i: 0 }] : [];
+  }
+  return [{ kind: 'edge' as const, i: 0 }];
+}
+
+/**
  * Applies an adaptive constraint with immediate solver preview & conflict refusal (#202 Acceptance Criterion 2).
  * Never mutates the original sketch when a conflict is detected; returns the conflicting constraint
  * set and a 1-click alternative (add driven dimension or remove conflicting constraint).
@@ -925,9 +942,7 @@ export function applyAdaptiveConstraintWithConflictCheck(
   const poly = toPolygonIfSupported(targetShape);
   const picked = sketch.picked?.length
     ? sketch.picked
-    : poly
-      ? [{ kind: 'edge' as const, i: 0 }]
-      : [];
+    : resolveFallbackConstraintPicks(poly, constraintId);
   if (!poly) {
     return {
       ok: false,
@@ -969,12 +984,13 @@ export function applyAdaptiveConstraintWithConflictCheck(
         const hit = entries.find(e => e.id === cid);
         return hit ? `${hit.label} (${hit.detail})` : cid;
       });
+      const localizedReason = localizeConstraintRefusalReason(applied.reason, loadStudioLocale());
       return {
         ok: false,
         rejected: true,
-        reason: applied.reason,
+        reason: localizedReason,
         conflictIds,
-        conflictLabels: conflictLabels.length > 0 ? conflictLabels : [applied.reason],
+        conflictLabels,
         alternative: constraintId === 'equal'
           ? { kind: 'add-driven-dimension', labelKey: 'sketch.constraint.altAddDrivenDim' }
           : conflictIds[0]
@@ -1044,12 +1060,13 @@ export function applyAdaptiveConstraintWithConflictCheck(
   // 3. Fallback to geometric floating constraint helper (e.g. mixed distance / edge pair)
   const fallback = applyFloatingConstraintToSketch(sketch, constraintId);
   if (!fallback.ok) {
+    const localizedReason = localizeConstraintRefusalReason(fallback.reason, loadStudioLocale());
     return {
       ok: false,
       rejected: true,
-      reason: fallback.reason,
+      reason: localizedReason,
       conflictIds: [],
-      conflictLabels: [fallback.reason],
+      conflictLabels: [],
       alternative: { kind: 'add-driven-dimension', labelKey: 'sketch.constraint.altAddDrivenDim' },
     };
   }

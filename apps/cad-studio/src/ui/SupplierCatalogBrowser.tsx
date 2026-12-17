@@ -11,6 +11,8 @@ import {
   type SupplierCatalogPart,
   type SupplierPartCategory,
 } from '../catalog/supplierPartCatalogBridge';
+import { planAnchoredInsert } from '../assembly/anchoredInsert';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
 
 export interface SupplierCatalogBrowserProps {
   onInsertAtMateConnector?: (payload: MateConnectorInsertPayload) => void;
@@ -74,6 +76,7 @@ function PartPreviewThumb({ kind }: { kind: SupplierPartCategory }) {
 export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
   onInsertAtMateConnector,
 }: SupplierCatalogBrowserProps) {
+  const locale = useStudioLocale();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<SupplierPartCategory | 'all'>('all');
   const [sizeCode, setSizeCode] = useState<string>('all');
@@ -94,12 +97,29 @@ export const SupplierCatalogBrowser = memo(function SupplierCatalogBrowser({
   const handleInsertPart = useCallback(
     (part: SupplierCatalogPart) => {
       const payload = buildMateConnectorInsertPayload(part, 'mc-active');
+      const plan = planAnchoredInsert(
+        {
+          partId: part.id,
+          partName: part.sku,
+          anchor: {
+            id: 'mc-source',
+            label: part.standard,
+            position: [0, 0, 0],
+            normal: [0, 0, -1],
+          },
+          targetPartId: 'mc-active',
+          targetFaceId: 'active-connector',
+          targetPosition: [0, 0, 0],
+          targetNormal: [0, 0, 1],
+        },
+        locale,
+      );
       onInsertAtMateConnector?.(payload);
       setStatusMessage(
-        `Inserted ${part.sku} (${part.supplierName} · ${part.massGrams}g) at Mate Connector`,
+        `${part.sku} (${part.supplierName} · ${part.massGrams}g) — ${plan.followUpPrompt}`,
       );
     },
-    [onInsertAtMateConnector],
+    [locale, onInsertAtMateConnector],
   );
 
   const handleImportStepUrl = useCallback(() => {

@@ -27,6 +27,17 @@ import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale } from '../../i18n/StudioLocaleContext';
 import { translateDrawing, translateDrawingSectionError, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
+import { t } from '../../i18n/studioI18n';
+import {
+  bindCalloutToSetup,
+  calloutsForSetup,
+  formatSurfaceRoughnessLabel,
+  STANDARD_RA_VALUES_UM,
+  validateSurfaceRoughnessCallout,
+  type SurfaceRoughnessCallout,
+  type SurfaceRoughnessMetric,
+  type SurfaceRoughnessProcess,
+} from '../../drawing/surfaceRoughnessCallout';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
 export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange }: {
@@ -42,6 +53,32 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
   const [sectionY, setSectionY] = useState<string | null>(null);
   const [sectionAt, setSectionAt] = useState<{ id: string; text: string } | null>(null);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
+  const [srMetric, setSrMetric] = useState<SurfaceRoughnessMetric>('Ra');
+  const [srValue, setSrValue] = useState<string>('1.6');
+  const [srProcess, setSrProcess] = useState<SurfaceRoughnessProcess>('machined');
+  const [srTarget, setSrTarget] = useState<string>('');
+  const [srSetup, setSrSetup] = useState<string>('setup-op1');
+  const [srError, setSrError] = useState<string | null>(null);
+  const [srCallouts, setSrCallouts] = useState<readonly SurfaceRoughnessCallout[]>([]);
+  const handleAddRoughnessCallout = () => {
+    const baseCallout: SurfaceRoughnessCallout = {
+      id: `sr-${srCallouts.length + 1}`,
+      targetRef: srTarget,
+      metric: srMetric,
+      valueUm: Number(srValue),
+      process: srProcess,
+    };
+    const validation = validateSurfaceRoughnessCallout(baseCallout, locale);
+    if (!validation.ok) {
+      setSrError(validation.errors.join(' '));
+      return;
+    }
+    const nextCallout = bindCalloutToSetup(baseCallout, srSetup);
+    setSrCallouts(prev => [...prev, nextCallout]);
+    setSrTarget('');
+    setSrError(null);
+  };
+  const visibleRoughnessCallouts = srSetup.trim() ? calloutsForSetup(srCallouts, srSetup.trim()) : srCallouts;
   const reserved = reservedSectionLetters(wholeSettings);
   const heldA = !sectionA && reserved.has('A');
   return <>
@@ -185,5 +222,90 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
         {later ? <div className="empty" aria-label="First sheet items">{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>The views do not fit the sheet at {scaleLabel(layout.scale)}. Pick a smaller scale or a larger sheet.</div>}
+        <div className="mt-2 flex flex-col gap-1 border-t border-[var(--line-soft)] pt-2" role="group" aria-label={t(locale, 'surfaceRoughness.heading')}>
+          <div className="card-title">{t(locale, 'surfaceRoughness.heading')}</div>
+          <label className={FIELD}>
+            <span>{t(locale, 'surfaceRoughness.targetRef')}</span>
+            <Input
+              className={CONTROL}
+              aria-label={t(locale, 'surfaceRoughness.targetRef')}
+              placeholder={t(locale, 'surfaceRoughness.targetPlaceholder')}
+              value={srTarget}
+              onChange={e => setSrTarget(e.target.value)}
+            />
+          </label>
+          <label className={FIELD}>
+            <span>{t(locale, 'surfaceRoughness.metric')}</span>
+            <NativeSelect
+              className={CONTROL}
+              aria-label={t(locale, 'surfaceRoughness.metric')}
+              value={srMetric}
+              onChange={e => setSrMetric(e.target.value as SurfaceRoughnessMetric)}
+            >
+              <option value="Ra">Ra</option>
+              <option value="Rz">Rz</option>
+            </NativeSelect>
+          </label>
+          <label className={FIELD}>
+            <span>{t(locale, 'surfaceRoughness.valueUm')}</span>
+            <NativeSelect
+              className={CONTROL}
+              aria-label={t(locale, 'surfaceRoughness.valueUm')}
+              value={srValue}
+              onChange={e => setSrValue(e.target.value)}
+            >
+              {STANDARD_RA_VALUES_UM.map(v => (
+                <option key={v} value={String(v)}>{v} µm</option>
+              ))}
+            </NativeSelect>
+          </label>
+          <label className={FIELD}>
+            <span>{t(locale, 'surfaceRoughness.process')}</span>
+            <NativeSelect
+              className={CONTROL}
+              aria-label={t(locale, 'surfaceRoughness.process')}
+              value={srProcess}
+              onChange={e => setSrProcess(e.target.value as SurfaceRoughnessProcess)}
+            >
+              <option value="machined">{t(locale, 'surfaceRoughness.process.machined')}</option>
+              <option value="ground">{t(locale, 'surfaceRoughness.process.ground')}</option>
+              <option value="cast">{t(locale, 'surfaceRoughness.process.cast')}</option>
+              <option value="unspecified">{t(locale, 'surfaceRoughness.process.unspecified')}</option>
+            </NativeSelect>
+          </label>
+          <label className={FIELD}>
+            <span>{t(locale, 'surfaceRoughness.setupId')}</span>
+            <Input
+              className={CONTROL}
+              aria-label={t(locale, 'surfaceRoughness.setupId')}
+              placeholder={t(locale, 'surfaceRoughness.setupPlaceholder')}
+              value={srSetup}
+              onChange={e => setSrSetup(e.target.value)}
+            />
+          </label>
+          <Button variant="outline" size="xs" className="self-start" onClick={handleAddRoughnessCallout}>
+            {t(locale, 'surfaceRoughness.add')}
+          </Button>
+          {srError && <div role="status" className="text-[11px] text-destructive">{srError}</div>}
+          {visibleRoughnessCallouts.length === 0 ? (
+            <div className="empty">{t(locale, 'surfaceRoughness.empty')}</div>
+          ) : (
+            <div className="flex flex-col gap-1">
+              {visibleRoughnessCallouts.map(callout => (
+                <div key={callout.id} className="flex items-center justify-between gap-1 text-[11px]">
+                  <span className="truncate font-mono">{callout.targetRef} · {formatSurfaceRoughnessLabel(callout, locale)}</span>
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    aria-label={t(locale, 'surfaceRoughness.remove')}
+                    onClick={() => setSrCallouts(prev => prev.filter(c => c.id !== callout.id))}
+                  >
+                    <Icon name="close" small />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
   </>;
 }
