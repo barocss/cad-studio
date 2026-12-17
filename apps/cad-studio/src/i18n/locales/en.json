@@ -4396,5 +4396,18 @@
   "tree.dof.grounded": "Fixed in place (0 DOF)",
   "tree.dof.full": "Fully constrained (0 DOF)",
   "tree.dof.under": "Under-constrained ({dof} DOF free: {slides} slide, {turns} turn)",
-  "tree.dof.conflict": "Over-constrained or mate conflict — inspect Mates panel"
+  "tree.dof.conflict": "Over-constrained or mate conflict — inspect Mates panel",
+  "diagnostic.badge.capability": "Capability",
+  "diagnostic.hint.textRelief": "Keep the text inside the selected face away from holes or edges by adjusting the baseline position (X/Y), text size, or relief depth.",
+  "diagnostic.hint.louver": "Check that the louver fits within the sheet face away from edges/holes and matches the sheet thickness, then adjust its size or position.",
+  "diagnostic.hint.capabilityGeneric": "This feature cannot be built with the current face or input values. Adjust the placement or dimensions and try again.",
+  "drawing.section.dir.behind": "behind",
+  "drawing.section.dir.beyond": "beyond",
+  "drawing.section.dir.inFront": "in front of",
+  "drawing.section.dir.above": "above",
+  "drawing.section.dir.below": "below",
+  "drawing.section.dir.default": "in range of",
+  "drawing.section.err.liesBehind": "None of the part lies {dir} {target}. Adjust the section cut position.",
+  "drawing.section.err.misses": "The section cut plane does not intersect the part. Adjust the cut position.",
+  "drawing.section.err.noSection": "No section geometry can be created at this position. Adjust the cut position."
 }

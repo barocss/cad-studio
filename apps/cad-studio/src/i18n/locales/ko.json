@@ -4396,5 +4396,18 @@
   "tree.dof.grounded": "고정됨 (0 DOF)",
   "tree.dof.full": "완전 구속 (0 DOF)",
   "tree.dof.under": "미구속 (남은 자유도 {dof}: 병진 {slides}, 회전 {turns})",
-  "tree.dof.conflict": "과구속 또는 메이트 충돌 — 메이트 패널에서 해결하세요"
+  "tree.dof.conflict": "과구속 또는 메이트 충돌 — 메이트 패널에서 해결하세요",
+  "diagnostic.badge.capability": "지원 제한",
+  "diagnostic.hint.textRelief": "텍스트가 선택한 면 경계나 구멍과 겹치지 않도록 기준선 위치(X/Y), 글자 크기 또는 양각/음각 깊이를 줄여 다시 시도하세요.",
+  "diagnostic.hint.louver": "루버가 선택한 면의 경계·구멍과 충분히 떨어져 있고 판금 두께에 맞는 크기인지 확인한 뒤 위치나 치수를 조정하세요.",
+  "diagnostic.hint.capabilityGeneric": "현재 선택한 형상이나 입력 조건에서는 이 피처를 생성할 수 없습니다. 면 경계와 치수를 조정한 뒤 다시 시도하세요.",
+  "drawing.section.dir.behind": "뒤쪽에",
+  "drawing.section.dir.beyond": "너머에",
+  "drawing.section.dir.inFront": "앞쪽에",
+  "drawing.section.dir.above": "위쪽에",
+  "drawing.section.dir.below": "아래쪽에",
+  "drawing.section.dir.default": "영역에",
+  "drawing.section.err.liesBehind": "{target} {dir} 파트 형상이 없습니다. 단면 절단 위치를 조정하세요.",
+  "drawing.section.err.misses": "단면 절단 평면이 파트와 교차하지 않습니다. 절단 위치를 조정하세요.",
+  "drawing.section.err.noSection": "현재 위치에서 단면 형상을 생성할 수 없습니다. 절단 위치를 조정하세요."
 }

@@ -1,4 +1,4 @@
-import type { StudioLocale } from './studioI18n';
+import { t as studioT, type StudioLocale } from './studioI18n';
 
 /**
  * Conflict-free i18n module for #719 comment 1 (drawing panel companion files, excluding DrawingWorkspace.tsx):
@@ -234,26 +234,26 @@ export function translateDrawingViewLabel(
 /** Localize drawing section-cut failure messages so right-panel warnings read naturally in Korean (#674). */
 export function translateDrawingSectionError(locale: StudioLocale, rawError: string): string {
   const trimmed = rawError.trim();
-  if (!trimmed || locale !== 'ko') return trimmed;
+  if (!trimmed) return trimmed;
   const liesBehind = /^None of the part lies (behind|beyond|in front of|above|below)\s+(.+?)\.?$/i.exec(trimmed);
   if (liesBehind) {
-    const dirMap: Record<string, string> = {
-      behind: '뒤쪽에',
-      beyond: '너머에',
-      'in front of': '앞쪽에',
-      above: '위쪽에',
-      below: '아래쪽에',
+    const dirKeyMap: Record<string, string> = {
+      behind: 'drawing.section.dir.behind',
+      beyond: 'drawing.section.dir.beyond',
+      'in front of': 'drawing.section.dir.inFront',
+      above: 'drawing.section.dir.above',
+      below: 'drawing.section.dir.below',
     };
-    const dir = dirMap[liesBehind[1].toLowerCase()] ?? '영역에';
-    return `${liesBehind[2].trim()} ${dir} 파트 형상이 없습니다. 단면 절단 위치를 조정하세요.`;
+    const dir = studioT(locale, dirKeyMap[liesBehind[1].toLowerCase()] ?? 'drawing.section.dir.default');
+    return studioT(locale, 'drawing.section.err.liesBehind', { target: liesBehind[2].trim(), dir });
   }
   const misses = /^(?:The )?(?:cut|section) plane (?:misses|does not intersect) the (?:part|model|assembly)\.?$/i.exec(trimmed);
   if (misses) {
-    return '단면 절단 평면이 파트와 교차하지 않습니다. 절단 위치를 조정하세요.';
+    return studioT(locale, 'drawing.section.err.misses');
   }
   const noSection = /^No section (?:geometry|cut|contours?)\b.*$/i.exec(trimmed);
   if (noSection) {
-    return '현재 위치에서 단면 형상을 생성할 수 없습니다. 절단 위치를 조정하세요.';
+    return studioT(locale, 'drawing.section.err.noSection');
   }
   return trimmed;
 }
