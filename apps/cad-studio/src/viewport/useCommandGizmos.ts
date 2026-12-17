@@ -46,6 +46,14 @@ const EMPTY_HANDLES: FeatureHandle[] = [];
 const EMPTY_FIELDS: readonly never[] = [];
 const EMPTY_VALUES: Values = {};
 
+/** Suppresses floating handle readouts when a field is blank/empty or holds an uncommitted expression draft (#720). */
+export function isHandleValueSuppressed(rawValue: unknown, hasExprDraft: boolean): boolean {
+  if (hasExprDraft) return true;
+  if (rawValue === '' || rawValue === null || rawValue === undefined) return true;
+  if (typeof rawValue === 'string' && rawValue.trim() === '') return true;
+  return !Number.isFinite(Number(rawValue));
+}
+
 export function useCommandGizmos({ model, command, context, drag, splitSource, historyFillet, contactStop, retireScalarDraft }: CommandGizmoOptions) {
   const { doc, evaluated, bodies, selection, marker, editNode } = model;
   const { active, readActive, ctx, setActive, handleDrag, previewFor } = command;
@@ -142,12 +150,16 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
     : active ? active.ownsSource?.() !== false : true;
   // (None while a new shape is still being placed, or when the 3D Scale cube gizmo already owns X/Y/Z axis scaling.)
   const handles: FeatureHandle[] = handleCmd?.handles && canUseHandle() && !sketch && !active?.placing && !(active?.cmd.id === 'scale' && gizmo?.scale) ? handleCmd.handles(handleCtx, handleValues).flatMap(h => {
-    const fields = handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS, field = fields.find(f => f.key === h.key), value = Number(handleValues[h.key]);
-    if (!field || !Number.isFinite(value)) return EMPTY_HANDLES;
+    const fields = handleCmd.fields?.(handleCtx, handleValues) ?? EMPTY_FIELDS, field = fields.find(f => f.key === h.key);
+    const rawValue = handleValues[h.key];
+    if (!field || isHandleValueSuppressed(rawValue, Boolean(active?.exprDrafts?.[h.key]))) return EMPTY_HANDLES;
+    const value = Number(rawValue);
     // (Lengths follow the grid step: half of it for half-step arrows; angles and counts keep their own.)
     const step = h.arc || h.unit !== undefined ? h.step ?? 1 : Math.max(0.001, (h.step ?? 1) * (snapStep || 0.01));
     const snap = (start: number, mm: number) => snapHandleValue(start, mm, step, h.scale ?? 1, h.min ?? -Infinity, h.max ?? Infinity);
-    const pair = h.pair, value2 = pair ? Number(handleValues[pair.key]) : NaN;
+    const pair = h.pair, rawValue2 = pair ? handleValues[pair.key] : undefined;
+    if (pair && isHandleValueSuppressed(rawValue2, Boolean(active?.exprDrafts?.[pair.key]))) return EMPTY_HANDLES;
+    const value2 = pair ? Number(rawValue2) : NaN;
     const label = commandFieldLabel(handleCmd.id, active?.fillet, field.key, field.label);
     const savedOffset = handleCmd.id === OFFSET_FACE_EDIT;
     if (savedOffset && (!active?.historyOffsetDistance || !readActive)) return EMPTY_HANDLES;

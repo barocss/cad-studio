@@ -8,6 +8,7 @@
     "general.undo": ["Mod+Z"],
     "general.redo": ["Shift+Mod+Z"],
     "general.save": ["Mod+S"],
+    "general.open": ["Mod+O"],
     "general.openPalette": ["Space", "Shift+Mod+K"],
     "general.openHelp": ["?"],
     "general.toggleAi": ["Mod+L"],

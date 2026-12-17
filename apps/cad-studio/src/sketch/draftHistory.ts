@@ -110,16 +110,24 @@ function samePlacementOwner(a: SketchShape, b: SketchShape): boolean {
       (a as unknown as Record<string, unknown>)[key], (b as unknown as Record<string, unknown>)[key]));
 }
 
+function withoutFalsePending(shape: SketchShape): SketchShape {
+  if (shape.kind === 'polygon' && shape.pending === false) {
+    const { pending: _pending, ...rest } = shape;
+    return rest;
+  }
+  return shape;
+}
+
 function sameAuthoredShapeInSelect(expectedShape: SketchShape, currentShape: SketchShape): boolean {
   if (expectedShape === currentShape) return true;
   // startPicking's only shape conversion: the exact rectangle outline, including side IDs.
   if (expectedShape.kind === 'rectangle') {
     const outline = rectangleOutline(expectedShape);
-    return !!outline && canonical(outline) === canonical(currentShape);
+    return !!outline && canonical(outline) === canonical(withoutFalsePending(currentShape));
   }
   if (currentShape.kind === 'rectangle') {
     const outline = rectangleOutline(currentShape);
-    return !!outline && canonical(outline) === canonical(expectedShape);
+    return !!outline && canonical(outline) === canonical(withoutFalsePending(expectedShape));
   }
   // A tool may park a polygon with an explicit pending:false without changing any nested owner.
   if (expectedShape.kind !== 'polygon' || currentShape.kind !== 'polygon' || expectedShape.pending || currentShape.pending) return false;
@@ -137,7 +145,8 @@ function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolea
   const a = sketchCutInputs(expected).shapes, b = sketchCutInputs(current).shapes;
   if (a.length !== b.length) return false;
   if (current.tool === 'rectangle' || current.tool === 'circle' || current.tool === 'slot' || current.tool === 'ellipse' || current.tool === 'carc' || current.tool === 'polygon') {
-    if (expected.shape === current.shape && expected.activeOutlineIndex === current.activeOutlineIndex) return false;
+    if (expected.shape === current.shape && expected.activeOutlineIndex === current.activeOutlineIndex
+      && sameDoneList(expected.done, current.done)) return false;
     return placementPartition(expected) && placementPartition(current)
       && a.every((shape, index) => samePlacementOwner(shape, b[index]));
   }

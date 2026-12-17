@@ -1,5 +1,7 @@
 // Accessible 4-tab right inspector (Sheet / Inspect / Checks / Export) for DrawingWorkspace.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { translateDrawing, translateDrawingTabLabel } from '../../i18n/drawingPanelsI18n';
 import {
   DRAWING_INSPECTOR_TABS,
   createInspectorTabState,
@@ -47,6 +49,7 @@ export function DrawingInspectorTabsView({
   setTabRef,
   focusTab,
 }: DrawingInspectorTabsViewProps) {
+  const locale = useStudioLocale();
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = nextInspectorTabByKey(activeTab, event.key);
     if (!next) return;
@@ -57,7 +60,7 @@ export function DrawingInspectorTabsView({
 
   return (
     <div className="dw-inspector">
-      <div className="dw-tabs" role="tablist" aria-label="Drawing inspector">
+      <div className="dw-tabs" role="tablist" aria-label={translateDrawing(locale, 'tabs.aria')}>
         {DRAWING_INSPECTOR_TABS.map(tab => {
           const selected = activeTab === tab.id;
           return (
@@ -77,14 +80,14 @@ export function DrawingInspectorTabsView({
               onClick={() => onSelectTab(tab.id)}
               onKeyDown={handleKeyDown}
             >
-              <span>{tab.label}</span>
+              <span>{translateDrawingTabLabel(locale, tab.id)}</span>
               {tab.id === 'inspect' && hasSelection && (
-                <span className="dw-tab-dot" aria-label="Active selection" />
+                <span className="dw-tab-dot" aria-label={translateDrawing(locale, 'tabs.activeSelection')} />
               )}
               {tab.id === 'checks' && issueCount > 0 && (
                 <span
                   className="dw-tab-badge"
-                  aria-label={`${issueCount} issue${issueCount === 1 ? '' : 's'}`}
+                  aria-label={translateDrawing(locale, issueCount === 1 ? 'tabs.issueOne' : 'tabs.issueMany', { count: issueCount })}
                 >
                   {issueCount}
                 </span>

@@ -587,7 +587,9 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
           />
           <PlmVaultPanel
             baseUrl={cloudStore.baseUrl}
+            doc={doc}
             activePartName={view.part ?? undefined}
+            versionLog={log ?? null}
           />
         </>
       )}

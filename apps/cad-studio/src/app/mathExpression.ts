@@ -2,6 +2,7 @@
 // Delegates to @barocss/cad's bounded parser (numbers, unary/binary + - * / ^, trig/hyperbolic/math functions,
 // pi/tau/e constants, parentheses, and named document parameters). Never uses eval() or Function().
 import { evaluateSafeExpression, safeExpressionParameters } from '@barocss/cad';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 const SAFE_EXPR_OPTIONS = {
   maxLength: 256,
@@ -9,7 +10,6 @@ const SAFE_EXPR_OPTIONS = {
   maxDepth: 16,
 } as const;
 const EMPTY_PARAMETERS: Readonly<Record<string, number>> = {};
-const EMPTY_EXPR_ERROR: NumericExpressionResult = { ok: false, error: 'Enter a number or formula.' };
 const EMPTY_PARAM_NAMES: readonly string[] = [];
 
 export type NumericExpressionResult =
@@ -17,28 +17,30 @@ export type NumericExpressionResult =
   | { ok: false; error: string };
 
 function diagnoseSyntaxError(text: string): string {
+  const locale = loadStudioLocale();
   const badChar = text.match(/[^0-9A-Za-z_.\s+\-*/^(),]/);
-  if (badChar) return `Unexpected character "${badChar[0]}".`;
+  if (badChar) return studioT(locale, 'mathExpr.unexpectedChar', { char: badChar[0] });
   let balance = 0;
   for (let i = 0; i < text.length; i++) {
     if (text[i] === '(') balance++;
     else if (text[i] === ')') {
       balance--;
-      if (balance < 0) return 'Unexpected closing parenthesis ")".';
+      if (balance < 0) return studioT(locale, 'mathExpr.unexpectedClosingParen');
     }
   }
-  if (balance > 0) return 'Missing closing parenthesis ")".';
-  if (/[+\-*/^(,]$/.test(text)) return 'Incomplete formula.';
-  return 'Invalid formula syntax.';
+  if (balance > 0) return studioT(locale, 'mathExpr.missingClosingParen');
+  if (/[+\-*/^(,]$/.test(text)) return studioT(locale, 'mathExpr.incompleteFormula');
+  return studioT(locale, 'mathExpr.invalidSyntax');
 }
 
 function mapSafeExpressionError(raw: string, text: string): string {
-  if (raw === 'Division by zero in expression') return 'Cannot divide by zero.';
+  const locale = loadStudioLocale();
+  if (raw === 'Division by zero in expression') return studioT(locale, 'mathExpr.divideByZero');
   const unknown = /^Unknown parameter or variable "(.+)"$/.exec(raw);
-  if (unknown) return `Unknown parameter "${unknown[1]}".`;
+  if (unknown) return studioT(locale, 'mathExpr.unknownParameter', { name: unknown[1] });
   const nonFiniteParam = /^Parameter "(.+)" has no finite numeric value$/.exec(raw);
-  if (nonFiniteParam) return `Parameter "${nonFiniteParam[1]}" is not a valid number.`;
-  if (raw.includes('not finite')) return 'Formula result is not finite.';
+  if (nonFiniteParam) return studioT(locale, 'mathExpr.invalidParameterValue', { name: nonFiniteParam[1] });
+  if (raw.includes('not finite')) return studioT(locale, 'mathExpr.nonFiniteResult');
   if (raw.startsWith('Invalid expression syntax:')) return diagnoseSyntaxError(text);
   return raw;
 }
@@ -52,7 +54,7 @@ export function evaluateNumericExpressionDetailed(
   parameters: Readonly<Record<string, number>> = EMPTY_PARAMETERS,
 ): NumericExpressionResult {
   const text = raw.trim().replace(/^=/, '').trim();
-  if (!text) return EMPTY_EXPR_ERROR;
+  if (!text) return { ok: false, error: studioT(loadStudioLocale(), 'mathExpr.enterNumberOrFormula') };
   const result = evaluateSafeExpression(text, parameters, SAFE_EXPR_OPTIONS);
   if (!result.ok) return { ok: false, error: mapSafeExpressionError(result.error, text) };
   const rounded = Math.round(result.value * 1e9) / 1e9;

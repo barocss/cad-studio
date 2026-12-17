@@ -1,6 +1,8 @@
 import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import { featureLabel, type ModelNode, type PartInstance } from '@barocss/cad-model/engine/doc';
-import { isFlexibleInstance } from '@barocss/cad-model/assembly';
+import { isFlexibleInstance, type Freedom, type Mate, type Problem } from '@barocss/cad-model/assembly';
+import { computeInstanceDofBadge, type InstanceDofBadge } from '../assembly/mateUx';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { hasNestedParts, type NestedRow } from '../assembly/nestedSelection';
 import { ModelTree } from './modelTree/ModelTree';
@@ -15,6 +17,7 @@ interface HostRowProps {
   selected: boolean;
   /** Roadmap 10 ②c: the sub-assembly's parts open (by full path). */
   isOpen: boolean;
+  dofBadge?: InstanceDofBadge;
   onToggle(path: string): void;
   registerRow?(path: string, row: HTMLButtonElement | null): void | (() => void);
   onPick(id: string, additive?: boolean): void;
@@ -24,19 +27,36 @@ interface HostRowProps {
   isolationAction?(inst: PartInstance): ReactNode;
 }
 
+const DOF_BADGE_TONE: Record<InstanceDofBadge['kind'], string> = {
+  grounded: 'border-border/70 bg-muted/60 text-muted-foreground',
+  full: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300',
+  under: 'border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300',
+  conflict: 'border-destructive/50 bg-destructive/15 text-destructive font-semibold',
+};
+
 /** A top-level placed part's row. */
-export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, isOpen, onToggle, onPick, onEditInPlace, onToggleHidden, onToggleGhost, registerRow, isolationAction }: HostRowProps) {
+export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, isOpen, dofBadge, onToggle, onPick, onEditInPlace, onToggleHidden, onToggleGhost, registerRow, isolationAction }: HostRowProps) {
+  const t = useStudioT();
   const flexBadge = inst.doc.instances?.length && isFlexibleInstance(inst);
+  const dofTitle = dofBadge
+    ? dofBadge.kind === 'grounded'
+      ? t('tree.dof.grounded')
+      : dofBadge.kind === 'full'
+        ? t('tree.dof.full')
+        : dofBadge.kind === 'conflict'
+          ? t('tree.dof.conflict')
+          : t('tree.dof.under', { dof: dofBadge.dof, slides: dofBadge.slides, turns: dofBadge.turns })
+    : undefined;
   const button = <button data-browser-instance-path={inst.id} ref={row => registerRow?.(inst.id, row)} className={'ol instance' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} title="Click to select; Ctrl/Cmd-click to toggle a part; double-click to edit in place" onClick={e => onPick(inst.id, e.ctrlKey || e.metaKey)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(inst.id); }}>
     <Icon name={inst.hidden ? 'visibility_off' : inst.ghost ? 'ghost' : 'widgets'} small /><span className="ol-label">{inst.name}</span></button>;
   const expandable = hasNestedParts(inst);
   const opacityPct = inst.opacity !== undefined && inst.opacity < 1 ? Math.round(inst.opacity * 100) : null;
-  const hasRowControls = expandable || flexBadge || !!isolationAction || !!onToggleHidden || !!onToggleGhost || opacityPct !== null;
+  const hasRowControls = expandable || flexBadge || !!dofBadge || !!isolationAction || !!onToggleHidden || !!onToggleGhost || opacityPct !== null;
   return hasRowControls ? <div className={'ol-row' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')}>
     {expandable && <button className="ol-caret" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the parts of ${inst.name}`} onClick={() => onToggle(inst.id)}><Icon name={isOpen ? 'expand_more' : 'chevron_right'} small /></button>}
     {onToggleHidden && !inst.pattern && <button className="ol-eye" aria-label={inst.hidden ? `Show ${inst.name}` : `Hide ${inst.name}`} data-tip={inst.hidden ? 'Show' : 'Hide'} onClick={() => onToggleHidden(inst)}><Icon name={inst.hidden ? 'visibility_off' : 'visibility'} small /></button>}
     {onToggleGhost && !inst.pattern && <button className={'ol-eye' + (inst.ghost ? ' on' : '')} aria-label={inst.ghost ? `Disable ghost on ${inst.name}` : `Ghost pass-through ${inst.name}`} aria-pressed={!!inst.ghost} data-tip={inst.ghost ? 'Disable ghost' : 'Ghost pass-through'} onClick={() => onToggleGhost(inst)}><Icon name="ghost" small /></button>}
-    {button}{flexBadge && <span className="ol-opacity" title="Flexible subassembly occurrence">Flex</span>}{opacityPct !== null && <span className="ol-opacity" title="Instance opacity">{opacityPct}%</span>}{isolationAction?.(inst)}</div> : button;
+    {button}{dofBadge && <span data-instance-dof={dofBadge.code} data-instance-dof-kind={dofBadge.kind} title={dofTitle} className={`mr-1 shrink-0 rounded border px-1 py-px font-mono text-[10px] leading-tight ${DOF_BADGE_TONE[dofBadge.kind]}`}>{dofBadge.code}</span>}{flexBadge && <span className="ol-opacity" title="Flexible subassembly occurrence">Flex</span>}{opacityPct !== null && <span className="ol-opacity" title="Instance opacity">{opacityPct}%</span>}{isolationAction?.(inst)}</div> : button;
 });
 
 /** An open sub-assembly's nested occurrence row. */
@@ -69,6 +89,9 @@ export interface InstanceRowsProps {
   selection: readonly string[];
   edit: { owner: string; index: number } | null;
   locked: boolean;
+  dofFreedom?: Readonly<Record<string, Freedom>>;
+  dofProblems?: readonly Problem[];
+  dofMates?: readonly Mate[];
   onPick(id: string, additive?: boolean): void;
   onEdit(id: string, index: number): void;
   onEditInPlace?(id: string): void;
@@ -92,7 +115,10 @@ export function renderInstanceTreeRow(props: InstanceRowsProps, state: ReturnTyp
   const { data } = row;
   if (data.kind === 'instance') {
     const inst = props.instances[data.instIndex];
-    return <InstanceHostRow inst={inst} selected={state.selectedSet.has(inst.id)} isOpen={!!row.expanded} onToggle={props.onToggle} registerRow={props.registerRow}
+    const dofBadge = props.dofFreedom || props.dofProblems || props.dofMates
+      ? computeInstanceDofBadge(inst, props.dofFreedom, props.dofProblems, props.dofMates)
+      : undefined;
+    return <InstanceHostRow inst={inst} selected={state.selectedSet.has(inst.id)} isOpen={!!row.expanded} dofBadge={dofBadge} onToggle={props.onToggle} registerRow={props.registerRow}
       onPick={props.onPick} onEditInPlace={props.onEditInPlace} onToggleHidden={props.onToggleHidden} onToggleGhost={props.onToggleGhost} isolationAction={props.isolationAction} />;
   }
   if (data.kind === 'instance-nested') {

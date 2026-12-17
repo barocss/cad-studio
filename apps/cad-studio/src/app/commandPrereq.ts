@@ -1,5 +1,6 @@
 import type { Selection } from '@barocss/cad-model/app';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
+import { translatePrereqBadge } from '../i18n/fieldsRibbonI18n';
 
 export type PrereqKind =
   | 'library'
@@ -98,11 +99,11 @@ export function classifyCommandPrereq(rawReason: string, locale: StudioLocale = 
   for (const rule of PREREQ_RULES) {
     if (rule.pattern.test(lower)) {
       const { pillKey, ...rest } = rule.meta;
-      return { ...rest, pill: studioT(locale, pillKey), reason };
+      return { ...rest, badge: translatePrereqBadge(locale, rest.badge), pill: studioT(locale, pillKey), reason };
     }
   }
   const { pillKey, ...rest } = FALLBACK_PREREQ_META;
-  return { ...rest, pill: studioT(locale, pillKey), reason };
+  return { ...rest, badge: translatePrereqBadge(locale, rest.badge), pill: studioT(locale, pillKey), reason };
 }
 
 /** Extract a concise single-sentence description from a command's `hint` for rich tooltips. */

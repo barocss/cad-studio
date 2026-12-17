@@ -142,9 +142,24 @@ export function isInlineNumericTriggerKey(key: string): boolean {
   return key.length === 1 && ((key >= '0' && key <= '9') || key === '-' || key === '.');
 }
 
+/**
+ * Pure helper (#651): parse a live typing draft from HandleValueBox so the floating input
+ * and the Feature Dialog stay synchronized before Enter is pressed, while leaving incomplete
+ * intermediate strings (e.g. `""`, `"-"`, `"1."`, `"1e-"`) untouched until completed.
+ */
+export function parseLiveHandleValueInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed === '-' || trimmed === '+' || trimmed === '.' || trimmed === '-.' || trimmed === '+.') return null;
+  if (/[.eE+-]$/.test(trimmed)) return null;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, autoFocus = false, dragging = false, onType }: Props) {
   const t = useStudioT();
   const [draft, setDraft] = useState<string | null>(null);
+  const editOriginValueRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const lastQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
   const lockedQuadrantRef = useRef<HandleValueBoxQuadrant | null>(null);
@@ -180,7 +195,28 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
     if (draft === null) return;
     const v = Number(draft);
     setDraft(null);
+    editOriginValueRef.current = null;
     if (draft.trim() !== '' && Number.isFinite(v) && v !== value) onType(v);
+  };
+
+  const handleDraftChange = (raw: string) => {
+    if (draft === null) {
+      editOriginValueRef.current = value;
+    }
+    setDraft(raw);
+    const live = parseLiveHandleValueInput(raw);
+    if (live !== null && live !== value) {
+      onType(live);
+    }
+  };
+
+  const cancelDraft = () => {
+    const origin = editOriginValueRef.current;
+    setDraft(null);
+    editOriginValueRef.current = null;
+    if (origin !== null && origin !== value) {
+      onType(origin);
+    }
   };
 
   return (
@@ -203,12 +239,15 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
           aria-label={label}
           data-gizmo-value-field="true"
           value={shown}
-          onFocus={e => e.currentTarget.select()}
-          onChange={e => setDraft(e.target.value)}
+          onFocus={e => {
+            editOriginValueRef.current = value;
+            e.currentTarget.select();
+          }}
+          onChange={e => handleDraftChange(e.target.value)}
           onBlur={commit}
           onKeyDown={e => {
             if (e.key === 'Enter') commit();
-            if (e.key === 'Escape') setDraft(null);
+            if (e.key === 'Escape') cancelDraft();
           }}
         />
         <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground">{unit}</span>

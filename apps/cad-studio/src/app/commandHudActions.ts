@@ -18,7 +18,7 @@ import { filletSectionNumberProblem } from './featureNumberInput';
 import { hasFilletInteriorProblem } from './filletInteriorInput';
 import { boxDimensions, type BoxDimensions } from './boxPresets';
 import { canUseHolePresets } from './holePresets';
-import { hasActiveHudExpressionDraft, withHudExpressionDraft } from './hudExpressionDraft';
+import { activeHudExpressionDrafts, hasActiveHudExpressionDraft, withHudExpressionDraft } from './hudExpressionDraft';
 import { DIRECT_INVERSE_MODE_KEY } from './directEditInverseBridge';
 
 interface Options {
@@ -67,7 +67,14 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
     if (owner && (current.cmd !== owner.cmd || current.ctx !== owner.ctx)) return;
     if (draft) { clearApply(); clearRepeat(); }
     const next = withHudExpressionDraft(current, key, draft);
-    if (next !== current) setActive(next);
+    if (next === current) return;
+    const invalidDraft = Object.values(activeHudExpressionDrafts(next)).find(d => !d.ok && Boolean(d.error));
+    if (invalidDraft) {
+      retire();
+      setActive({ ...next, preview: 'error', error: { title: 'Enter a valid expression', hint: invalidDraft.error ?? '', detail: '' } });
+      return;
+    }
+    setActive(next);
   };
   const changeHudValue = (
     key: string,

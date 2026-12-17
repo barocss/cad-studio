@@ -19,7 +19,7 @@ import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
 import { revisionOf } from '@barocss/cad-model/util/revision';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { readRender } from '@barocss/cad-model/engine/render';
-import { clearRecovery } from '../app/recovery';
+import { clearRecovery, hasRecoverableContent, writeLastSavedSnapshot } from '../app/recovery';
 import { retireDocumentOpenNotice, type StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';
 import type { OpenScope } from '../state/openOwnership';
@@ -28,7 +28,7 @@ import { unappliedSaveNotice } from './unappliedSaveNotice';
 import type { useProject } from '../storage/useProject';
 import { placedProposalPreview } from '../viewport/instanceEvaluation';
 import { prepareSignedFinishOpen, readDocumentFile, saveDocumentFileWithMeta, verifyDocumentFile, verifyStoredNativeOpen, writeDocumentFile } from './documentFile';
-import { formatBcadSaveToast, formatProjectSaveToast } from './exportToastFormat';
+import { countDocumentSolids, formatBcadSaveToast, formatProjectSaveToast } from './exportToastFormat';
 import { stageInstantOpenBodies } from './instantOpenCache';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { isImportedFile } from './importedFilePredicates';
@@ -54,7 +54,7 @@ interface StudioDocumentFileOptions {
     fileName: string;
     fileNameNow: RefObject<string>;
     recoveryDoc: StudioDoc | null;
-    project: Pick<ReturnType<typeof useProject>, 'save' | 'makeVersion' | 'view' | 'readTaskSource' | 'taskSourceKey'>;
+    project: Pick<ReturnType<typeof useProject>, 'save' | 'makeVersion' | 'view' | 'readTaskSource' | 'taskSourceKey'> & Partial<Pick<ReturnType<typeof useProject>, 'importVersionLog'>>;
   };
   ownership: {
     saveAcceptanceScope: object;
@@ -90,6 +90,7 @@ interface StudioDocumentFileOptions {
   };
   validateSave(): Promise<EvalResult> | undefined;
   getCachedBodies?(): readonly BodyResult[] | undefined;
+  getInstanceBodies?(): ReadonlyMap<string, { readonly bodies: readonly BodyResult[] }> | undefined;
   getUnappliedSaveHint?(): string | null;
   onUnconfirmedSave?(): void;
   beginPlacedOpen?(doc: StudioDoc, fit: () => void): boolean;
@@ -103,7 +104,7 @@ const CANDIDATE_REVIEW_REFUSED = 'Could not review the worker candidate';
 const CANDIDATE_DECISION_REFUSED = 'Candidate decision refused';
 
 /** File actions use the App's current document, dispatch and Worker ownership. */
-export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getUnappliedSaveHint, onUnconfirmedSave, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
+export function useStudioDocumentFiles({ document, ownership, worker, changes, validateSave, getCachedBodies, getInstanceBodies, getUnappliedSaveHint, onUnconfirmedSave, beginPlacedOpen, fit, onNotice: setToast }: StudioDocumentFileOptions) {
   const { doc, docNow, fileNameNow, recoveryDoc, project } = document;
   const { saveAcceptanceScope, saveDocumentToken, beginOpenIntent, currentOpenScope, isOpenCurrent, sessionBlocked, canOpenImport } = ownership;
   const { engine, workerSessionNow, nextRevision, stopImport } = worker;
@@ -193,18 +194,20 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
         }
         if (outcome === 'unconfirmed') {
           if (isCurrent) {
-            // Browser download fallback completed (#415, #425): clear unsaved indicator & show localized completion toast.
+            // Browser download fallback completed (#415, #425, #754): clear unsaved indicator, keep a last-saved return snapshot & show accurate solid count.
             setDirty(false); clearRecovery(); void collectRecoveryBlobs(recoveryDoc);
+            if (hasRecoverableContent(doc)) writeLastSavedSnapshot(name, doc);
             if (!savedNotice()) {
-              setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: cached?.length ?? Object.keys(doc.outputs ?? {}).length }));
+              setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
             }
           }
           return true;
         }
         if (!isCurrent) return false;
         setDirty(false); clearRecovery(); void collectRecoveryBlobs(recoveryDoc);
+        if (hasRecoverableContent(doc)) writeLastSavedSnapshot(name, doc);
         if (!savedNotice()) {
-          setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: cached?.length ?? Object.keys(doc.outputs ?? {}).length }));
+          setToast(formatBcadSaveToast({ fileName: `${name}.bcad`, bytes, solidCount: countDocumentSolids(doc, cached, getInstanceBodies?.()) }));
         }
         return true;
       });
@@ -765,6 +768,7 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
           if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
           setFileName(restored.name || stripPackAndGoExtension(file.name));
           setDirty(false);
+          if (restored.versionLog) void project.importVersionLog?.(restored.versionLog);
           const s = restored.manifest.summary;
           const details = [
             `${restored.verifiedEntries} verified entries`,
@@ -772,6 +776,7 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
             s.hasDrawing ? '2D drawing' : null,
             restored.restoredCanvases > 0 ? `${restored.restoredCanvases} canvas image${restored.restoredCanvases === 1 ? '' : 's'}` : null,
             restored.restoredMaterials > 0 ? `${restored.restoredMaterials} custom material${restored.restoredMaterials === 1 ? '' : 's'}` : null,
+            restored.restoredVersionCount > 0 ? `${restored.restoredVersionCount} version${restored.restoredVersionCount === 1 ? '' : 's'} (${restored.restoredBranchCount} branch${restored.restoredBranchCount === 1 ? '' : 'es'})` : null,
             restored.missingPlugins.length > 0
               ? `${restored.missingPlugins.length} locked plugin${restored.missingPlugins.length === 1 ? '' : 's'} not installed (${restored.missingPlugins.map(p => p.id).join(', ')})`
               : s.lockedPluginCount > 0

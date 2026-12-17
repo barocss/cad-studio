@@ -43,3 +43,15 @@ description: BaroCSS CAD Studio non-negotiable engineering completeness, analyti
 - **GitHub Issues Only**: Track all QA intake, reproduction notes, and release verification strictly on GitHub Issues/PRs (no local inbox/relay files).
 - **Light & Dark Contrast Parity**: Never hardcode dark-only text colors (e.g. `text-amber-300`) on neutral light surfaces — pair theme variants (`text-amber-700 dark:text-amber-300`) so both themes meet WCAG AA contrast.
 - **SPI v3 Labs Plugin Isolation & Bundle Budget**: Keep optional CAE/Showcase/Kernel QA labs isolated in `packages/studio-plugin-labs-*` and enforce `pnpm check:bundle` (`< 5,000 KB gz`, `0` duplicate workers) on every SDK bump and UI PR.
+
+## 8. Someday Exclusion & Roadmap Stage
+- **Someday Exclusion**: Issues labeled `someday` are intentionally deferred and excluded from the active backlog. Loop lanes and agents must not select, implement, or close `someday` issues; every issue-selection query must exclude them (`-label:someday`). Only the maintainer removes the label to reactivate an issue.
+- **Roadmap Stage**: Active-backlog issues carry a roadmap stage (M1 solo-usable → M2 others-usable → M3 chargeable → M4 team-usable; current sellable workflow is agent CAD). An issue with no stage, or staged beyond the current milestone, is a `someday` candidate, not loop work.
+- **Monthly Review**: Review the `someday` set monthly; an issue deferred through two reviews is closed with a rationale comment or split into a smaller active issue.
+
+## 9. Done Means User Flow Completed, Not Module Exists
+- **Completion criterion**: A feature is done only when a user can complete the whole flow in Studio — entry point visible, steps connected, result visible and undoable. A kernel/SDK module existing, exporting, or passing unit tests is NOT done by itself.
+- **No unconnected exports**: Do not add a new public export/module without a consumer. Every new module must land with its Studio entry point and flow connection in the same change, or state the explicit exception (e.g. CLI/MCP-only surface, staged rollout with a tracking issue) in the PR body.
+- **Flow-unit QA**: QA must include end-to-end flow cases (e.g. insert part → place → mate → joint motion → interference/BOM; new document → sketch → solid → assembly → drawing → export), not only feature-unit checks. A flow that breaks mid-way is a FAIL even if each unit passes alone.
+- **Visual judgment**: Numeric results (interference volume, DOF, BOM rows) never substitute for looking at the screen. FAIL states and sample initial states need a screenshot and a visual note (parts overlapping, edges crossing faces, broken shapes). A numeric PASS with a visibly wrong screen is a FAIL/observation.
+- **Registration**: New FAILs found in QA are reported as registration candidates and filed in a user-present batch; they must not accumulate silently in local files.

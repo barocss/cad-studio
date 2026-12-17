@@ -19,6 +19,7 @@ import { detachSketchLink } from '../app/sketchControls';
 
 export interface DeleteSketchSelectionOptions {
   readonly inspectedConstraintId?: string | null;
+  readonly selectedShapeIndices?: readonly number[];
 }
 
 export interface DeleteSketchSelectionResult {
@@ -310,6 +311,7 @@ function findRemovableConstraintForDim(shape: Polygon, editDim: string): string 
 export function canDeleteSketchSelection(
   sketch: SketchState | null,
   inspectedConstraintId?: string | null,
+  selectedShapeIndices?: readonly number[],
 ): boolean {
   if (!sketch || sketch.band) return false;
   if (inspectedConstraintId && isSettled(sketch.shape)) {
@@ -322,6 +324,8 @@ export function canDeleteSketchSelection(
     if (sketch.shape.references?.some(r => r.id === sketch.editDim)) return true;
   }
   if (sketch.picked?.length) return true;
+  if (selectedShapeIndices && selectedShapeIndices.length > 0) return true;
+  if (sketch.shape?.kind === 'polygon' && (sketch.shape.ellipse || sketch.shape.fromEllipse)) return true;
   if (sketch.shape && (!isSettled(sketch.shape) || sketch.tool !== 'select')) return true;
   return false;
 }
@@ -406,15 +410,15 @@ export function deleteSketchSelection(
       nextShape = poly;
     }
 
-    // 2. Remove any picked standalone circles in `done`.
-    const doneCircleIndices = new Set<number>();
+    // 2. Remove any picked standalone shapes/lines/ellipses/circles in `done` (#680, #681).
+    const doneRemoveIndices = new Set<number>();
     for (const p of picked) {
-      if (p.kind === 'circle' && p.done && Number.isInteger(p.i) && p.i >= 0 && p.i < nextDone.length) {
-        doneCircleIndices.add(p.i);
+      if (p.done && Number.isInteger(p.i) && p.i >= 0 && p.i < nextDone.length) {
+        doneRemoveIndices.add(p.i);
       }
     }
-    if (doneCircleIndices.size > 0) {
-      nextDone = nextDone.filter((_, idx) => !doneCircleIndices.has(idx));
+    if (doneRemoveIndices.size > 0) {
+      nextDone = nextDone.filter((_, idx) => !doneRemoveIndices.has(idx));
       changed = true;
     }
 
@@ -465,6 +469,7 @@ export function deleteSketchSelection(
       const edgeCount = nextShape.closed ? n : n - 1;
       const removedEdges = new Set<number>();
       for (const p of picked) {
+        if (p.done) continue;
         if (p.kind === 'edge' && Number.isInteger(p.i) && p.i >= 0 && p.i < edgeCount) {
           removedEdges.add(p.i);
         } else if (p.kind === 'point' && Number.isInteger(p.i) && p.i >= 0 && p.i < n) {
@@ -513,9 +518,37 @@ export function deleteSketchSelection(
     };
   }
 
-  // Active non-settled shape (rectangle, circle, slot, bezier, text, equation-curve, open polyline)
-  // or active shape immediately after drawing (non-select tool).
-  if (sketch.shape && (!isSettled(sketch.shape) || sketch.tool !== 'select')) {
+  // Object-mode selected shapes in Select tool (e.g. selected straight line or ellipse — #680, #681).
+  const selectedIndices = options.selectedShapeIndices ?? [];
+  if (selectedIndices.length > 0) {
+    const doneCount = sketch.done?.length ?? 0;
+    const canonical: SketchShape[] = [...(sketch.done ?? []), ...(sketch.shape ? [sketch.shape] : [])];
+    const activeCanonIdx = sketch.shape ? doneCount : -1;
+    const valid = new Set(selectedIndices.filter(i => Number.isInteger(i) && i >= 0 && i < canonical.length));
+    if (valid.size > 0) {
+      const remaining = canonical.filter((_, idx) => !valid.has(idx));
+      const nextShape = remaining.length > 0 ? remaining[remaining.length - 1] : null;
+      const nextDone = remaining.length > 1 ? remaining.slice(0, -1) : [];
+      const activeRemoved = activeCanonIdx >= 0 && valid.has(activeCanonIdx);
+      return {
+        changed: true,
+        next: {
+          ...detachSketchLink(sketch),
+          shape: nextShape,
+          done: nextDone,
+          activeOutlineIndex: activeRemoved ? undefined : sketch.activeOutlineIndex,
+          picked: [],
+          editDim: null,
+          selectedRegionIds: undefined,
+        },
+      };
+    }
+  }
+
+  // Active non-settled shape (rectangle, circle, slot, bezier, text, equation-curve, open polyline),
+  // active ellipse (#680), or active shape immediately after drawing (non-select tool).
+  const isActiveEllipse = sketch.shape?.kind === 'polygon' && Boolean(sketch.shape.ellipse || sketch.shape.fromEllipse);
+  if (sketch.shape && (!isSettled(sketch.shape) || isActiveEllipse || sketch.tool !== 'select')) {
     return {
       changed: true,
       next: {

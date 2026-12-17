@@ -9,9 +9,87 @@ import {
   type ResolvedFeatureDiagnostic,
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
-import { useStudioT } from '../i18n/StudioLocaleContext';
-import type { StudioI18nKey } from '../i18n/studioI18n';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { Icon } from './atoms';
+
+const VALIDATION_FIELD_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  radius: 'diagnostic.field.radius',
+  'end radius': 'diagnostic.field.endRadius',
+  distance: 'diagnostic.field.distance',
+  'distance 2': 'diagnostic.field.distance2',
+  diameter: 'diagnostic.field.diameter',
+  length: 'diagnostic.field.length',
+  thickness: 'diagnostic.field.thickness',
+  'wall thickness': 'diagnostic.field.wallThickness',
+  angle: 'diagnostic.field.angle',
+  depth: 'diagnostic.field.depth',
+  width: 'diagnostic.field.width',
+  height: 'diagnostic.field.height',
+  pitch: 'diagnostic.field.pitch',
+  'scale factor': 'diagnostic.field.scaleFactor',
+  factor: 'diagnostic.field.factor',
+  offset: 'diagnostic.field.offset',
+  count: 'diagnostic.field.count',
+  clearance: 'diagnostic.field.clearance',
+  'draft angle': 'diagnostic.field.draftAngle',
+  'bend radius': 'diagnostic.field.bendRadius',
+  'leg size': 'diagnostic.field.legSize',
+  'hole diameter': 'diagnostic.field.holeDiameter',
+  'drill depth': 'diagnostic.field.drillDepth',
+});
+
+export function localizeValidationFieldLabel(field: string, locale: StudioLocale): string {
+  const trimmed = field.trim();
+  const key = VALIDATION_FIELD_KEYS[trimmed.toLowerCase()];
+  return key ? studioT(locale, key) : trimmed;
+}
+
+export function localizeFailureBadge(code: string | undefined, locale: StudioLocale): string | undefined {
+  if (!code) return code;
+  const upper = code.toUpperCase();
+  if (upper === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
+  if (upper === 'GEOMETRY') return studioT(locale, 'diagnostic.badge.geometry');
+  return code;
+}
+
+export function localizeExtraValidationTitle(title: string, locale: StudioLocale): string | null {
+  const trimmed = title.trim();
+  const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
+  if (unknownParam) return studioT(locale, 'diagnostic.validation.unknownParameter', { name: unknownParam[1].trim() });
+  if (/^The hole misses the body\.?$/i.test(trimmed) || /^Hole\b.*\bmisses the body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.holeMissesBody');
+  }
+  if (/^(?:Pick|Select)\s+a\s+face\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.pickFace');
+  }
+  return null;
+}
+
+export function localizeExtraValidationHint(hint: string, locale: StudioLocale): string | null {
+  const trimmed = hint.trim();
+  const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
+  if (unknownParam) return studioT(locale, 'diagnostic.validation.unknownParameter', { name: unknownParam[1].trim() });
+  const holeAt = /^Hole\s+(\d+)\s+of\s+(\d+)\s+at\s+(.+?)\s*\(([^)]+)\)\s+misses the body\b/i.exec(trimmed);
+  if (holeAt) {
+    const axis = locale === 'ko'
+      ? `${holeAt[4].replace(/^along\s+/i, '').trim()}축 방향`
+      : holeAt[4].trim();
+    return studioT(locale, 'diagnostic.validation.holeMissesBodyAt', {
+      index: holeAt[1],
+      total: holeAt[2],
+      coords: holeAt[3].trim(),
+      axis,
+    });
+  }
+  if (/^(?:Move|Place)\s+the\s+hole\b.*\b(?:face|body)\.?$/i.test(trimmed) || /^The hole misses the body\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.holeMoveOntoFace');
+  }
+  if (/^(?:Enter a finite number|Value must be finite)\.?$/i.test(trimmed)) {
+    return studioT(locale, 'diagnostic.validation.enterFiniteNumber');
+  }
+  return null;
+}
 
 export interface FeatureFailureNoticeProps {
   error: FeatureFailure;
@@ -38,6 +116,7 @@ export function FeatureFailureNotice({
   onFocusEntity,
 }: FeatureFailureNoticeProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
   const { diagnostic: kd, safeRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
@@ -49,6 +128,8 @@ export function FeatureFailureNotice({
     BEAD_TOO_NARROW: { titleKey: 'diagnostic.beadTooNarrow.title', hintKey: 'diagnostic.beadTooNarrow.hint', badgeKey: 'diagnostic.beadTooNarrow.badge' },
     BEAD_TOO_DEEP: { titleKey: 'diagnostic.beadTooDeep.title', hintKey: 'diagnostic.beadTooDeep.hint', badgeKey: 'diagnostic.beadTooDeep.badge' },
     SHELL_NO_HOLLOW: { titleKey: 'diagnostic.shellNoHollow.title', hintKey: 'diagnostic.shellNoHollow.hint', badgeKey: 'diagnostic.shellNoHollow.badge' },
+    SHELL_REGIONS_SHARP: { titleKey: 'diagnostic.shellRegionsSharp.title', hintKey: 'diagnostic.shellRegionsSharp.hint', badgeKey: 'diagnostic.shellRegionsSharp.badge' },
+    SHELL_NOT_CLOSED: { titleKey: 'diagnostic.shellNotClosed.title', hintKey: 'diagnostic.shellNotClosed.hint', badgeKey: 'diagnostic.shellNotClosed.badge' },
     HOLE_SIZE: { titleKey: 'diagnostic.holeSize.title', hintKey: 'diagnostic.holeSize.hint', badgeKey: 'diagnostic.holeSize.badge' },
     GENERIC_REFUSAL: { badgeKey: 'diagnostic.genericRefusal.badge' },
     PARAMETER: { badgeKey: 'diagnostic.parameter.badge' },
@@ -65,30 +146,60 @@ export function FeatureFailureNotice({
     if (/^Enter a value$/i.test(title)) return t('diagnostic.validation.enterValue');
     if (/^The value is out of range$/i.test(title)) return t('diagnostic.validation.outOfRange');
     const validMatch = /^Enter a valid (.+)$/i.exec(title);
-    if (validMatch) return t('diagnostic.validation.enterValid', { field: validMatch[1] });
-    return null;
+    if (validMatch) {
+      return t('diagnostic.validation.enterValid', {
+        field: localizeValidationFieldLabel(validMatch[1], locale),
+      });
+    }
+    return localizeExtraValidationTitle(title, locale);
   };
   const localizeValidationHint = (hint: string): string | null => {
     if (/^Greater than 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.gtZeroMm');
     if (/^Any number except 0 mm\.?$/i.test(hint)) return t('diagnostic.validation.nonZeroMm');
     const emptyMatch = /^(.+) is empty\.?$/i.exec(hint);
-    if (emptyMatch) return t('diagnostic.validation.fieldEmpty', { field: emptyMatch[1] });
+    if (emptyMatch) {
+      return t('diagnostic.validation.fieldEmpty', {
+        field: localizeValidationFieldLabel(emptyMatch[1], locale),
+      });
+    }
     const limitMatch = /^Lengths are limited to ±?([0-9.,]+)\s*mm\.?$/i.exec(hint);
     if (limitMatch) return t('diagnostic.validation.lengthLimit', { limit: limitMatch[1] });
-    return null;
+    return localizeExtraValidationHint(hint, locale);
   };
 
-  const displayTitle = mappedCode?.titleKey && isGenericBuildFailure
-    ? t(mappedCode.titleKey)
-    : isGenericBuildFailure
-      ? t('diagnostic.genericBuildFailed.title')
-      : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
-  const displayHint = mappedCode?.hintKey && isGenericHint
-    ? t(mappedCode.hintKey)
-    : isGenericHint
-      ? t('diagnostic.genericBuildFailed.hint')
-      : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
-  const displayBadge = mappedCode ? t(mappedCode.badgeKey) : kd.diagnosticCode;
+  const isOpeningShellLimit = codeUpper === 'SHELL_REGIONS_SHARP' && /^This opening reaches a Shell limit$/i.test(rawTitle);
+  const isRawSharpRegionsFailure = codeUpper === 'SHELL_REGIONS_SHARP' && !isOpeningShellLimit
+    && (isGenericBuildFailure
+      || /SHELL_REGIONS_SHARP/i.test(rawTitle)
+      || /SHELL_REGIONS_SHARP/i.test(rawHint)
+      || /sharp edge|sharp regions/i.test(rawTitle)
+      || /sharp regions/i.test(rawHint));
+  const isShellNotClosedDefault = codeUpper === 'SHELL_NOT_CLOSED'
+    && (isGenericBuildFailure || /SHELL_NOT_CLOSED/i.test(rawTitle) || /SHELL_NOT_CLOSED/i.test(rawHint) || /not closed|could not close/i.test(rawTitle));
+
+  const displayTitle = isOpeningShellLimit
+    ? t('diagnostic.shellOpeningLimit.title')
+    : isRawSharpRegionsFailure
+      ? t('diagnostic.shellRegionsSharp.title')
+      : isShellNotClosedDefault
+        ? t('diagnostic.shellNotClosed.title')
+        : mappedCode?.titleKey && isGenericBuildFailure
+          ? t(mappedCode.titleKey)
+          : isGenericBuildFailure
+            ? t('diagnostic.genericBuildFailed.title')
+            : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
+  const displayHint = isOpeningShellLimit
+    ? t('diagnostic.shellOpeningLimit.hint')
+    : isRawSharpRegionsFailure
+      ? t('diagnostic.shellRegionsSharp.hint')
+      : isShellNotClosedDefault
+        ? t('diagnostic.shellNotClosed.hint')
+        : mappedCode?.hintKey && isGenericHint
+          ? t(mappedCode.hintKey)
+          : isGenericHint
+            ? t('diagnostic.genericBuildFailed.hint')
+            : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
+  const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
   const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(error.failedFeature, doc)
     : undefined;

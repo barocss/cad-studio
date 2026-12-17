@@ -201,7 +201,6 @@ const STATUS_BEZIER_INVALID = { text: 'Invalid Bézier control points', warn: tr
 const STATUS_BEZIER_QUAD_ACTIVE = { text: 'Quadratic Bézier · click 4th point for cubic', warn: true } as const;
 const STATUS_BEZIER_QUAD = { text: 'Quadratic Bézier', warn: false } as const;
 const STATUS_BEZIER_CUBIC = { text: 'Cubic Bézier', warn: false } as const;
-const STATUS_EQ_INCOMPLETE = { text: 'Equation curve · incomplete formula or bounds', warn: true } as const;
 const STATUS_FULLY_DEFINED = { text: 'Fully defined', warn: false } as const;
 const STATUS_OPEN_CONSTRUCTION = { text: 'Open construction line', warn: false } as const;
 const STATUS_PENDING_ARC = { text: 'Move to bend closing arc, click to place', warn: true } as const;
@@ -218,12 +217,16 @@ export function sketchStatus(s: SketchShape | null, solved: SolveResult | null, 
   if (s.kind === 'bezier') return !wellFormedBezier(s) ? STATUS_BEZIER_INVALID
     : s.poles.length === 3 ? (tool === 'bezier' ? STATUS_BEZIER_QUAD_ACTIVE : STATUS_BEZIER_QUAD) : STATUS_BEZIER_CUBIC;
   if (s.kind === 'equation-curve') {
-    if (!wellFormedEquationCurve(s)) return STATUS_EQ_INCOMPLETE;
+    const locale = loadStudioLocale();
+    if (!wellFormedEquationCurve(s)) {
+      return { text: studioT(locale, 'sketch.status.equationCurveIncomplete'), warn: true };
+    }
     const ev = evaluateEquationCurveShape(s, parameters);
     if (!ev.ok) return { text: ev.error, warn: true };
+    const mode = s.mode === 'parametric' ? 'x(t), y(t)' : 'y = f(x)';
     return ev.result.closedProfile
-      ? { text: `Equation curve · closed (${s.mode === 'parametric' ? 'x(t), y(t)' : 'y = f(x)'})`, warn: false }
-      : { text: `Equation curve · open (${s.mode === 'parametric' ? 'x(t), y(t)' : 'y = f(x)'})`, warn: !s.construction };
+      ? { text: studioT(locale, 'sketch.status.equationCurveClosed', { mode }), warn: false }
+      : { text: studioT(locale, 'sketch.status.equationCurveOpen', { mode }), warn: !s.construction };
   }
   if (s.kind !== 'polygon') return STATUS_FULLY_DEFINED;
   if (!s.closed && !s.pending && s.construction) return STATUS_OPEN_CONSTRUCTION;

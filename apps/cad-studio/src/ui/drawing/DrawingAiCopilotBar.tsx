@@ -66,7 +66,6 @@ export function DrawingAiCopilotBar({
   const t = useStudioT();
   const clean = issueCount === 0;
   const issueWord = issueCount === 1 ? 'Issue' : 'Issues';
-  const autoDimAiOnly = !canAutoDimension && !!onAskDrawingAi;
 
   return (
     <div className="card dw-ai-bar" role="toolbar" aria-label="AI Drawing actions">
@@ -76,23 +75,22 @@ export function DrawingAiCopilotBar({
           className="dw-ai-btn font-semibold"
           data-ai-action="auto-dim"
           data-ai-tier="primary"
-          disabled={busy || (!canAutoDimension && !autoDimAiOnly)}
-          aria-label={autoDimAiOnly ? 'Ask AI to Auto-Dim' : 'Auto-Dim'}
-          data-tip={autoDimAiOnly ? 'Ask AI to Auto-Dim' : 'Auto-Dim'}
+          disabled={busy || !canAutoDimension}
+          aria-label="Auto-Dim"
+          data-tip="Auto-Dim"
           data-tip-desc={
-            autoDimAiOnly
-              ? 'Built-in Auto-Dim requires part scope; ask AI for layout and dimensioning'
-              : 'Automatically lay out views and place key dimensions while keeping your authored controls'
+            canAutoDimension
+              ? 'Automatically lay out views and place key dimensions while keeping your authored controls'
+              : 'Auto-Dim requires a current part-scope drawing with projected views'
           }
           onClick={() => {
             if (canAutoDimension) onAutoDimension();
-            else if (onAskDrawingAi) onAskDrawingAi(buildDrawingAutoDimPrompt(context));
           }}
         >
           <Icon name="straighten" small />
           <span>{t('drawing.aiBar.autoDim')}</span>
         </button>
-        {canAutoDimension && onAskDrawingAi && (
+        {onAskDrawingAi && (
           <button
             type="button"
             className="dw-ai-btn dw-ai-sub opacity-80 hover:opacity-100"

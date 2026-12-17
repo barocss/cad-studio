@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import type { PartInstance } from '@barocss/cad-model/doc';
 import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { ModelBrowser } from '../../ui/ModelBrowser';
 const SketchLayersPanel = lazy(() => import('../../ui/SketchLayersPanel').then(m => ({ default: m.SketchLayersPanel })));
 import { useStudioT } from '../../i18n/StudioLocaleContext';
 import { countRenderedInstanceBodies, resolveBrowserBodyReadout } from '../../ui/studioBodyReadout';
+import { syncActiveFeatureStepNode } from '../../state/useFeatureHistory';
 import type { StudioSessionController } from './useStudioSessionController';
 
 const ParametersPanel = lazy(() => import('../../ui/ParametersPanel').then(m => ({ default: m.ParametersPanel })));
@@ -47,7 +48,7 @@ export function StudioLeftPanel({
     doc, evaluated, namesDoc, bodies, fresh, busy, docGeneration, viewportInstances, placedBusy, sectionViews, referenceCanvases,
     chatRunning, previewBodies, chatPreviewDoc,
     selection, setSelection, instanceSel, setInstanceSel, directSel, setDirectSel, setMenu,
-    expanded, setExpanded, renaming, setRenaming, editNode, setRowHover,
+    expanded, setExpanded, renaming, setRenaming, editNode, setEditNode, setRowHover,
     active, sketch, rendering, drawing,
     leftPanelTab, setLeftPanelTab, leftPanelHidden, layout,
     referenceBrowser, browserActions, browserOpen, toggleBrowser, clearReferencePreview,
@@ -64,6 +65,11 @@ export function StudioLeftPanel({
     evaluateVersion, checkpointReview, versionActions, cancelLocalCandidateReview, hideCandidatePreview,
     candidateReview, candidateAvailable, toggleCandidatePreview, decideTaskRunCandidate, insertPart, modelExports, deleteNode, deleteBodies, deleteSelection, toggleSuppress, setHistoryMenu,
   } = c;
+
+  useEffect(() => {
+    syncActiveFeatureStepNode(editNode);
+    return () => syncActiveFeatureStepNode(null);
+  }, [editNode]);
 
   const instances = doc.instances;
   const toggleHidden = useCallback((inst: PartInstance) => {
@@ -221,6 +227,7 @@ export function StudioLeftPanel({
                 setSelection,
                 setDirectSel,
                 setInstanceSel,
+                clearEditNode: () => setEditNode(null),
                 rememberFocus: workspaceModeExit.rememberFocus,
                 editRepair,
                 editFeature: browserActions.editFeature,
@@ -251,6 +258,9 @@ export function StudioLeftPanel({
             instances: {
               selection: instanceSel,
               edit: instanceEdit,
+              dofFreedom: c.assembly.freedom,
+              dofProblems: c.assembly.problems,
+              dofMates: c.assembly.mates,
               onPick: pickInstanceRow,
               onEdit: editInstanceRow,
               onEditInPlace: !inPlace ? startInPlace : undefined,
@@ -276,6 +286,7 @@ export function StudioLeftPanel({
             showEditDiff={editChangeDiff.enabled}
             onToggleEditDiff={editChangeDiff.setEnabled}
             drivenValues={drivenState.values}
+            drivenStale={busy}
             highlightedUsage={highlightedUsage}
             highlightedReaders={highlightedReaders}
             onSelectUsage={selectParameterUsage}

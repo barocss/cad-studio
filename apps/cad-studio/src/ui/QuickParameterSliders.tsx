@@ -10,6 +10,7 @@ import {
   collectModifiedParameters,
   isParameterModified,
   parseDirectParameterValue,
+  validateDirectParameterValue,
 } from './quickParamHelpers';
 import './quickstart.css';
 
@@ -56,6 +57,7 @@ export function QuickParameterSliders({
   const [initialSnapshot, setInitialSnapshot] = useState<Record<string, number>>({});
   const [editingName, setEditingName] = useState<string | null>(null);
   const [editingText, setEditingText] = useState('');
+  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [livePreview, setLivePreview] = useState(false);
 
   const draggingNameRef = useRef<string | null>(null);
@@ -91,6 +93,7 @@ export function QuickParameterSliders({
       setLockedBounds({});
       setEditingName(null);
       setDrafts({});
+      setValidationErrors({});
       pendingCommitRef.current = null;
     }
   }, [resetScopeKey, visibleSig, parameters]);
@@ -154,6 +157,15 @@ export function QuickParameterSliders({
     }
   }, [busy, parameters, onChangeParameter]);
 
+  const clearValidationError = (name: string) => {
+    setValidationErrors(prev => {
+      if (!(name in prev)) return prev;
+      const next = { ...prev };
+      delete next[name];
+      return next;
+    });
+  };
+
   const flushCommit = (name: string, value: number) => {
     if (busyRef.current) {
       pendingCommitRef.current = { name, value };
@@ -175,15 +187,26 @@ export function QuickParameterSliders({
   const commitDirectEdit = (name: string, rawText: string) => {
     setEditingName(null);
     const parsed = parseDirectParameterValue(rawText);
-    if (parsed === null) return;
-    setDrafts(d => ({ ...d, [name]: parsed }));
-    flushCommit(name, parsed);
+    if (parsed === null) {
+      setValidationErrors(prev => ({ ...prev, [name]: `${name}: enter a valid finite number.` }));
+      return;
+    }
+    const bounds = lockedBounds[name] ?? sliderBoundsForParameter(name, parameters[name]);
+    const validation = validateDirectParameterValue(name, parsed, bounds);
+    if (!validation.ok) {
+      setValidationErrors(prev => ({ ...prev, [name]: validation.reason }));
+      return;
+    }
+    clearValidationError(name);
+    setDrafts(d => ({ ...d, [name]: validation.value }));
+    flushCommit(name, validation.value);
   };
 
   const resetSingle = (name: string) => {
     const initial = initialSnapshot[name];
     if (typeof initial !== 'number' || !Number.isFinite(initial)) return;
     setEditingName(prev => (prev === name ? null : prev));
+    clearValidationError(name);
     setDrafts(d => ({ ...d, [name]: initial }));
     flushCommit(name, initial);
   };
@@ -197,6 +220,7 @@ export function QuickParameterSliders({
   const resetAll = () => {
     if (!modifiedNames.length) return;
     setEditingName(null);
+    setValidationErrors({});
     pendingCommitRef.current = null;
     const restored: Record<string, number> = {};
     for (const name of modifiedNames) {
@@ -301,6 +325,7 @@ export function QuickParameterSliders({
             const unit = parameterUnit(name);
             const modified = isParameterModified(current, initialSnapshot[name]);
             const isEditing = editingName === name;
+            const validationError = validationErrors[name];
 
             return (
               <div key={name} className="quick-param-row">
@@ -336,6 +361,7 @@ export function QuickParameterSliders({
                             } else if (e.key === 'Escape') {
                               e.preventDefault();
                               setEditingName(null);
+                              clearValidationError(name);
                             }
                             e.stopPropagation();
                           }}
@@ -349,6 +375,7 @@ export function QuickParameterSliders({
                         aria-label={`Edit value of ${name}`}
                         title="Click to type an exact value"
                         onClick={() => {
+                          clearValidationError(name);
                           setEditingName(name);
                           setEditingText(String(Number(current.toFixed(2))));
                         }}
@@ -368,6 +395,7 @@ export function QuickParameterSliders({
                   onPointerDown={() => {
                     draggingNameRef.current = name;
                     setEditingName(null);
+                    clearValidationError(name);
                   }}
                   onChange={e => {
                     const next = Number(e.currentTarget.value);
@@ -404,6 +432,11 @@ export function QuickParameterSliders({
                   }}
                   onKeyDown={e => e.stopPropagation()}
                 />
+                {validationError && (
+                  <div role="alert" className="small text-destructive" data-quick-param-error={name}>
+                    {validationError}
+                  </div>
+                )}
               </div>
             );
           })}

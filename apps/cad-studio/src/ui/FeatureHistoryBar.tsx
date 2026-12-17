@@ -26,7 +26,8 @@ import {
   type Selection,
 } from '@barocss/cad-model/app';
 import { iconFor } from './featureIcon';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { Icon } from './atoms';
 import { buildHistoryChipSummary } from './historyChipSummary';
 import { rollbackMarkerFromPointerX, type HistoryChipSpan } from './historyRollbackDrag';
@@ -56,6 +57,7 @@ interface FeatureHistoryBarProps {
 
 export function FeatureHistoryBar({ busy = false, doc, selection, editNode, highlightedNodeIndices, marker, keepLater = false, source, layout, actions }: FeatureHistoryBarProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const { innerSteps, freeSketches } = source;
   const { historyBar, historyRows, setHistoryRows, historyLabels, setHistoryLabels, historyHidden } = layout;
   const { pickProfile, openHistorySketch, setMarker, setKeepLater, setHistoryMenu, openHistoryFeature, rememberFocus, takeFocus, onHoverNode } = actions;
@@ -394,7 +396,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                 onChange={e => setRangeStart(Number(e.target.value))}
               >
                 {visibleNodeIndices.map((idx, pos) => (
-                  <option key={idx} value={idx}>{`${pos + 1}. ${featureLabel(doc.nodes[idx], idx, doc.nodes)}`}</option>
+                  <option key={idx} value={idx}>{`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}</option>
                 ))}
               </NativeSelect>
               <span className="muted">→</span>
@@ -405,7 +407,7 @@ export function FeatureHistoryBar({ busy = false, doc, selection, editNode, high
                 onChange={e => setRangeEnd(Number(e.target.value))}
               >
                 {visibleNodeIndices.map((idx, pos) => (
-                  <option key={idx} value={idx}>{`${pos + 1}. ${featureLabel(doc.nodes[idx], idx, doc.nodes)}`}</option>
+                  <option key={idx} value={idx}>{`${pos + 1}. ${formatTreeFeatureLabel(featureLabel(doc.nodes[idx], idx, doc.nodes), locale)}`}</option>
                 ))}
               </NativeSelect>
               <Button type="button" variant="outline" size="xs" onClick={handleCreateGroup}>Add Group</Button>

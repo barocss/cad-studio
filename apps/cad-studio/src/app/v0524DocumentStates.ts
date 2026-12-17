@@ -203,6 +203,32 @@ export function listDocumentDisplayStates(doc: StudioDoc): DocumentDisplayStateS
   };
 }
 
+/**
+ * Whether a saved display state should be shown as Active for the current viewport shading mode (#644).
+ * When the user manually switches shading mode away from the saved state's style, the stale Active
+ * badge is cleared so the indicator matches the live viewport mode.
+ */
+export function isDisplayStateActiveForMode(
+  activeId: string | null,
+  state: DisplayState,
+  currentDisplayMode: DisplayMode,
+): boolean {
+  if (activeId !== state.id) return false;
+  const savedMode = readDisplayModeFromState(state);
+  return !savedMode || savedMode === currentDisplayMode;
+}
+
+/**
+ * Clear only `activeDisplayStateId` when the user manually changes viewport shading mode (#644),
+ * preserving existing body visibility/color overrides.
+ */
+export function clearActiveDisplayStateIdOnly(doc: StudioDoc): StudioDoc {
+  if (!doc.activeDisplayStateId) return doc;
+  const { activeDisplayStateId: _drop, ...rest } = doc;
+  void _drop;
+  return rest as StudioDoc;
+}
+
 function slugDisplayStateId(name: string, existingIds: ReadonlySet<string>): string {
   const base =
     name

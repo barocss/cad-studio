@@ -127,6 +127,11 @@ export function editSectionViewPlane(
     const trimmed = patch.name.trim();
     if (!trimmed || trimmed.length > MAX_SECTION_NAME_LENGTH) return null;
     nextName = trimmed;
+  } else if (patch.axis !== undefined) {
+    const defaultAxisName = /^(Section|단면)\s+[XYZ]$/i.exec(view.name.trim());
+    if (defaultAxisName) {
+      nextName = `${defaultAxisName[1]} ${patch.axis.toUpperCase()}`;
+    }
   }
   const firstRuntime = savedPlaneToRuntime(view.planes[0]);
   const curAxis = planeAxis(firstRuntime);

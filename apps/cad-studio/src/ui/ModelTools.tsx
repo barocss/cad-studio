@@ -54,7 +54,7 @@ import type { SketchState, SketchTool } from '../viewport/Viewport';
 import { Icon, ShortcutKeys } from './atoms';
 import { commandIconName } from './commandIcons';
 import { CommandButtons, ToolButton, commandStates } from './ToolButton';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 
@@ -732,9 +732,15 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
   );
 }
 
-function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'>) {
+function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDomain, onDomainChange, command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'> & { activeDomain?: DesignRibbonDomainId; onDomainChange?: (domain: DesignRibbonDomainId) => void }) {
   const t = useStudioT();
-  const [activeDomain, setActiveDomain] = useState<DesignRibbonDomainId>(initialDomain);
+  const locale = useStudioLocale();
+  const [uncontrolledDomain, setUncontrolledDomain] = useState<DesignRibbonDomainId>(initialDomain);
+  const activeDomain = controlledDomain ?? uncontrolledDomain;
+  const setActiveDomain = (next: DesignRibbonDomainId) => {
+    setUncontrolledDomain(next);
+    onDomainChange?.(next);
+  };
   const [openMenu, setOpenMenu] = useState<string | null>(null);
   const [scrollState, setScrollState] = useState<{ readonly canLeft: boolean; readonly canRight: boolean }>(INITIAL_RIBBON_SCROLL_STATE);
   const railRef = useRef<HTMLDivElement>(null);
@@ -860,7 +866,7 @@ function DesignCommandRail({ initialDomain = 'solid', command, panels, sketchWor
   const isPatternActive = patternCmds.some(c => c.id === activeId);
   const isInspectActive = inspectCmds.some(c => c.id === activeId) || panels.bomOpen || panels.variantsOpen || panels.rebuildOpen;
 
-  const booleanPrereq = !booleanAvail.ok ? classifyCommandPrereq(booleanAvail.reason) : null;
+  const booleanPrereq = !booleanAvail.ok ? classifyCommandPrereq(booleanAvail.reason, locale) : null;
 
   const sharedRibbonCommands: Command[] = [
     findCmd(SOLID_TRANSFORM_SPLIT.primaryId),
@@ -1491,6 +1497,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
 
 export const ModelTools = memo(function ModelTools({ workspace = 'Design', initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
+  const [designDomain, setDesignDomain] = useState<DesignRibbonDomainId>(initialDomain ?? 'solid');
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
   const translate = useStudioT();
   const [curvesMenuOpen, setCurvesMenuOpen] = useState(false);
@@ -1530,7 +1537,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
-    return <DesignCommandRail initialDomain={initialDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
+    return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
   }
   const toolById = new Map(TOOLS.map(t => [t.tool, t]));
   const renderSketchTool = (toolId: SketchTool) => {

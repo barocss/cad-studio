@@ -3,7 +3,9 @@
 import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
 
 const KEY = 'studio.recovery';
-export interface Recovery { fileName: string; savedAt: number; doc: StudioDoc }
+const LAST_SAVED_KEY = 'studio.lastSaved';
+export type RecoveryKind = 'unsaved' | 'saved';
+export interface Recovery { fileName: string; savedAt: number; doc: StudioDoc; kind?: RecoveryKind }
 
 /** Whether a document has any user-authored content worth offering for crash recovery. */
 export function hasRecoverableContent(doc: StudioDoc): boolean {
@@ -90,14 +92,54 @@ const parse = (raw: string | null): Recovery | null => {
   if (!raw) return null;
   try { const r = JSON.parse(raw) as Recovery; return r && typeof r.fileName === 'string' && typeof r.savedAt === 'number' && r.doc?.format === 'barocss-cad-model' && Array.isArray(r.doc.nodes) ? r : null; } catch { return null; }
 };
+/**
+ * Persists a return-path snapshot of the most recently saved local `.bcad` document (#754 / ASM-17)
+ * so refreshing the browser after Save offers an explicit one-click return path instead of stranding
+ * the user on the starter document.
+ */
+export function writeLastSavedSnapshot(fileName: string, doc: StudioDoc): 'ok' | 'too-large' | 'refused' {
+  if (!hasRecoverableContent(doc)) return 'refused';
+  const text = recoveryText(fileName, Date.now(), doc);
+  if (text === null) { clearLastSavedSnapshot(); return 'too-large'; }
+  try {
+    const parsed = JSON.parse(text) as Recovery;
+    parsed.kind = 'saved';
+    localStorage.setItem(LAST_SAVED_KEY, JSON.stringify(parsed));
+    return 'ok';
+  } catch {
+    clearLastSavedSnapshot();
+    return 'refused';
+  }
+}
+
+export function readLastSavedSnapshot(): Recovery | null {
+  try {
+    const parsed = parse(localStorage.getItem(LAST_SAVED_KEY));
+    return parsed ? { ...parsed, kind: 'saved' } : null;
+  } catch { return null; }
+}
+
+export function clearLastSavedSnapshot(): void {
+  try { localStorage.removeItem(LAST_SAVED_KEY); } catch { /* storage unavailable */ }
+}
+
 export function offerRecovery(): Recovery | null {
   try {
     const now = localStorage.getItem(KEY), before = localStorage.getItem(OFFERED), a = parse(now), b = parse(before);
     const take = a && (!b || a.savedAt >= b.savedAt) ? now : b ? before : null;
     localStorage.removeItem(KEY);
-    if (take) localStorage.setItem(OFFERED, take); else localStorage.removeItem(OFFERED);
-    return parse(take);
-  } catch { return readRecovery(); }
+    if (take) {
+      localStorage.setItem(OFFERED, take);
+      return parse(take);
+    }
+    localStorage.removeItem(OFFERED);
+    return readLastSavedSnapshot();
+  } catch { return readRecovery() ?? readLastSavedSnapshot(); }
 }
 /** The offered copy answered (restored or discarded): no longer set aside. */
-export function settleRecovery(): void { try { localStorage.removeItem(OFFERED); } catch { /* storage unavailable */ } }
+export function settleRecovery(): void {
+  try {
+    localStorage.removeItem(OFFERED);
+    localStorage.removeItem(LAST_SAVED_KEY);
+  } catch { /* storage unavailable */ }
+}

@@ -26,13 +26,27 @@ function intersectionVolume(reply: VolumeReply, key: string): number | FriendlyE
   return Number.isFinite(volume) && volume >= 0 ? volume : unavailable('Intersection volume is invalid.');
 }
 
+/** Remove duplicate body entries by key so self-interference pairs (a === b) are never checked (#662). */
+export function dedupeInterferenceBodies(bodies: readonly BodyResult[]): BodyResult[] {
+  const seen = new Set<string>();
+  const unique: BodyResult[] = [];
+  for (const body of bodies) {
+    if (seen.has(body.key)) continue;
+    seen.add(body.key);
+    unique.push(body);
+  }
+  return unique;
+}
+
 /** Check the selected pairs against the existing bounds and volume thresholds. */
 export async function checkInterferencePairs(doc: StudioDoc, bodies: readonly BodyResult[], volumes: (probe: StudioDoc) => Promise<VolumeReply>, current = () => true): Promise<InterferenceReport | null> {
-  const report: InterferenceReport = { checked: bodies.map(body => body.key), pairs: bodies.length * (bodies.length - 1) / 2, clashes: [], failures: [] };
-  const bounds = bodies.map(bodyBounds);
-  for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
+  const uniqueBodies = dedupeInterferenceBodies(bodies);
+  const report: InterferenceReport = { checked: uniqueBodies.map(body => body.key), pairs: uniqueBodies.length * (uniqueBodies.length - 1) / 2, clashes: [], failures: [] };
+  const bounds = uniqueBodies.map(bodyBounds);
+  for (let i = 0; i < uniqueBodies.length; i++) for (let j = i + 1; j < uniqueBodies.length; j++) {
     if (!current()) return null;
-    const a = bodies[i], b = bodies[j], A = bounds[i], B = bounds[j];
+    const a = uniqueBodies[i], b = uniqueBodies[j], A = bounds[i], B = bounds[j];
+    if (a.key === b.key) continue;
     // Display tessellation can miss exact extrema. Only enclosing native bounds prove zero overlap.
     if (A.basis === 'native' && B.basis === 'native'
       && [0, 1, 2].some(k => A.max[k] <= B.min[k] || B.max[k] <= A.min[k])) continue;

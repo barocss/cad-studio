@@ -15,7 +15,8 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
 import { type MeasurePickFilter } from './measurePickHint';
 import { measureQuantityText, quantityText } from './quantityText';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateStudioCompanion } from '../i18n/interferenceI18n';
 import { measureSecondaryText, useMeasureSecondaryUnit } from './measureSecondaryUnits';
 import {
   computeBoreCenterInfo,
@@ -323,15 +324,21 @@ export function PinnedMeasurement({ distance, onClear, onSendToAi }: { distance:
 export type InterferenceResult = InterferenceReport | 'busy';
 interface InterferenceInspectorProps { doc: StudioDoc; bodies: BodyResult[]; clashes: InterferenceResult; setClashes(value: null): void; setSelection: Dispatch<SetStateAction<Selection>> }
 export function InterferenceInspector({ doc, bodies, clashes, setClashes, setSelection }: InterferenceInspectorProps) {
-  return <aside className="card props" aria-label="Interference">
-    <div className="card-title">INTERFERENCE <ToolIconButton size="tiny" aria-label="Close interference" onClick={() => setClashes(null)}><Icon name="close" small /></ToolIconButton></div>
-    {clashes === 'busy' ? <div className="empty">Checking…</div>
+  const locale = useStudioLocale();
+  const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
+    translateStudioCompanion(locale, key, vars);
+  return <aside className="card props" aria-label={ti('interference.ariaLabel')}>
+    <div className="card-title">{ti('interference.title')} <ToolIconButton size="tiny" aria-label={ti('interference.close')} onClick={() => setClashes(null)}><Icon name="close" small /></ToolIconButton></div>
+    {clashes === 'busy' ? <div className="empty">{ti('interference.checking')}</div>
       : <InterferenceResults doc={doc} bodies={bodies} clashes={clashes} setSelection={setSelection} />}
   </aside>;
 }
 
 /** Report display owns its transient ordering, not calculation or selection authority. */
 function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<InterferenceInspectorProps, 'clashes' | 'setClashes'> & { clashes: InterferenceReport }) {
+  const locale = useStudioLocale();
+  const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
+    translateStudioCompanion(locale, key, vars);
   const [state, setState] = useState<{ report: InterferenceReport; order: InterferenceOrder }>({ report: clashes, order: 'original' });
   const order = state.report === clashes ? state.order : 'original';
   if (state.report !== clashes) setState({ report: clashes, order: 'original' });
@@ -350,23 +357,22 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
     </button>;
   };
   return <>
-    <label className={FIELD}><span>Order</span><NativeSelect className={CONTROL} aria-label="Interference order" value={order}
+    <label className={FIELD}><span>{ti('interference.order')}</span><NativeSelect className={CONTROL} aria-label={ti('interference.orderAria')} value={order}
       onChange={event => setState({ report: clashes, order: event.target.value as InterferenceOrder })}>
-      <option value="original">Original order</option><option value="largest">Largest volume first</option><option value="smallest">Smallest volume first</option>
+      <option value="original">{ti('interference.orderOriginal')}</option><option value="largest">{ti('interference.orderLargest')}</option><option value="smallest">{ti('interference.orderSmallest')}</option>
     </NativeSelect></label>
-          <div aria-label="Interference check scope" className="empty">
-            <div>{clashes.scope === 'all' ? 'All base bodies' : 'Selected base bodies'} · {clashes.checked.length} bodies · {clashes.pairs} {clashes.pairs === 1 ? 'pair' : 'pairs'}</div>
+          <div aria-label={ti('interference.scopeAria')} className="empty">
+            <div>{ti(clashes.scope === 'all' ? 'interference.scopeAll' : 'interference.scopeSelected', { bodies: clashes.checked.length, pairs: clashes.pairs })}</div>
             <ul>{clashes.checked.map(key => {
               const index = bodies.findIndex(body => body.key === key);
-              return <li key={key}>{label(index, key)}{index >= 0 && lookOf(doc, bodies[index]).hidden ? ' · hidden (included)' : ''}</li>;
+              return <li key={key}>{label(index, key)}{index >= 0 && lookOf(doc, bodies[index]).hidden ? ` · ${ti('interference.hiddenIncluded')}` : ''}</li>;
             })}</ul>
-            <div>Results belong to this check. Changing selection does not rerun it.</div>
-            {clashes.scope === 'all' && <div>Select at least two bodies to check only that selection.</div>}
+            <div>{ti('interference.snapshotNote')}</div>
+            {clashes.scope === 'all' && <div>{ti('interference.selectHint')}</div>}
           </div>
-          {!clashes.failures.length && !clashes.clashes.length && <div className="empty">No bodies overlap.</div>}
+          {!clashes.failures.length && !clashes.clashes.length && <div className="empty">{ti('interference.noOverlap')}</div>}
           {!!clashes.failures.length && <div className="empty">
-            {clashes.failures.length === clashes.pairs ? 'Interference check failed.' : 'Interference check incomplete.'}
-            {' '}{clashes.failures.length} {clashes.failures.length === 1 ? 'pair' : 'pairs'} could not be checked.
+            {ti(clashes.failures.length === clashes.pairs ? 'interference.failed' : 'interference.incomplete', { count: clashes.failures.length })}
           </div>}
           {orderedInterference(clashes.clashes, order).map(pair)}
           {clashes.failures.map(failure => <div key={JSON.stringify([failure.a, failure.b])}>

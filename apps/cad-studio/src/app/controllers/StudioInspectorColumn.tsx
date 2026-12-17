@@ -8,6 +8,7 @@ import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
 import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
 import { commands, selectedBodies } from '@barocss/cad-model/app/commands';
+import { convertBodiesToInstances } from '../../assembly/convertBodiesToInstances';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';
 import { onBlockRender } from '../../devRenders';
@@ -861,26 +862,7 @@ export function StudioInspectorColumn({
                     data-joints-convert-bodies="true"
                     onClick={() => {
                       if (!canChangeDocument()) return;
-                      const created = bodies.map((body, idx) => {
-                        const nodeIdx = refOf(body).node;
-                        const label = featureLabel(doc.nodes[nodeIdx]!, nodeIdx, doc.nodes);
-                        const partDoc = {
-                          format: doc.format,
-                          schema: doc.schema,
-                          units: doc.units,
-                          parameters: { ...doc.parameters },
-                          nodes: doc.nodes.slice(0, nodeIdx + 1),
-                          outputs: {},
-                        };
-                        return {
-                          id: `inst${idx + 1}`,
-                          name: label || `Part ${idx + 1}`,
-                          doc: partDoc,
-                          position: [0, 0, 0] as [number, number, number],
-                          rotation: [0, 0, 0] as [number, number, number],
-                          ...(idx === 0 ? { grounded: true as const } : {}),
-                        };
-                      });
+                      const created = convertBodiesToInstances(doc, bodies);
                       commit({ ...doc, nodes: [], instances: created }, true, false, true);
                       setInstanceSel(created.length > 1 ? [created[1]!.id] : [created[0]!.id]);
                       setToast({

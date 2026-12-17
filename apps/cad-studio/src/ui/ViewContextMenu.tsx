@@ -35,7 +35,7 @@ interface ViewContextMenuProps {
   onEditInPlace?(id: string): void;
   onPrintFace?(): void;
   isolation?: { canIsolate: boolean; active: boolean; toggle(): void };
-  changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; toggleSuppress?(nodeIndex: number): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: null): void };
+  changes: { commit(next: StudioDoc): boolean; start(command: Command, initial?: Values): void; deleteSelection(): void; toggleSuppress?(nodeIndex: number): void; exportSelectedStep?(indices: readonly number[]): void; exportSelectedStl?(indices: readonly number[]): void; setSelection: Dispatch<SetStateAction<Selection>>; setMeasure: Dispatch<SetStateAction<MeasureTarget[] | null>>; setEditNode(value: number | null): void };
 }
 
 function localizeMenuTitle(t: StudioTranslateFn, rawTitle: string): string {
@@ -217,8 +217,25 @@ export function ViewContextMenu({ model, menu, setMenu, viewport, onAskAi, onAtt
       const count = pickedIndices.length;
       const bodyPrimary: 'primary' | 'secondary' = isBodyContext ? 'primary' : 'secondary';
       const hasIsolate = Boolean(isolation && isolation.canIsolate);
+      const singleBodyNodeIdx = count === 1 && bodies[pickedIndices[0]] ? refOf(bodies[pickedIndices[0]]).node : -1;
+      const singleBodyNode = singleBodyNodeIdx >= 0 ? doc.nodes[singleBodyNodeIdx] : undefined;
+      const canEditSingleBodyFeature = Boolean(
+        singleBodyNode
+        && singleBodyNode.kind !== 'sketch'
+        && singleBodyNode.kind !== 'driven-sketch',
+      );
       return [
         ...(count > 0 ? [
+          ...(canEditSingleBodyFeature ? [{
+            label: t('inspector.hero.editFeature'),
+            icon: 'edit',
+            tier: bodyPrimary,
+            run: () => {
+              setMenu(null);
+              setSelection({ faces: [], edges: [], bodies: [pickedIndices[0]] });
+              setEditNode(singleBodyNodeIdx);
+            },
+          }] : []),
           {
             label: allPickedHidden
               ? (count > 1 ? t('ctxMenu.action.showBodies', { count }) : t('ctxMenu.action.showBody'))

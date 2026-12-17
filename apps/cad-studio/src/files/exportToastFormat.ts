@@ -1,3 +1,4 @@
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioStep } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
@@ -15,6 +16,40 @@ export function formatByteSize(bytes: number): string {
 export function formatSolidCount(count: number): string {
   const n = Math.max(0, Math.round(count));
   return `${n} solid${n === 1 ? '' : 's'}`;
+}
+
+/**
+ * Counts all active solids in a document including both base bodies and non-suppressed assembly instances (#754, #664).
+ */
+export function countDocumentSolids(
+  doc: StudioDoc,
+  baseBodies?: readonly { readonly key?: string }[],
+  instanceBodies?: ReadonlyMap<string, { readonly bodies: readonly unknown[] }>,
+): number {
+  const outputCount = Object.keys(doc.outputs ?? {}).length;
+  const baseCount = baseBodies && baseBodies.length > 0 ? baseBodies.length : outputCount;
+  const instances = doc.instances ?? [];
+  if (instances.length === 0) {
+    if (baseCount === 0 && instanceBodies && instanceBodies.size > 0) {
+      let cachedInstanceTotal = 0;
+      for (const entry of instanceBodies.values()) cachedInstanceTotal += entry.bodies.length;
+      return cachedInstanceTotal;
+    }
+    return baseCount;
+  }
+  let instanceCount = 0;
+  for (const inst of instances) {
+    if ((inst as { suppressed?: boolean }).suppressed) continue;
+    const evaluated = instanceBodies?.get(inst.id);
+    if (evaluated && evaluated.bodies.length > 0) {
+      instanceCount += evaluated.bodies.length;
+    } else {
+      const instDoc = inst.doc;
+      const partOutputs = Object.keys(instDoc?.outputs ?? {}).length;
+      instanceCount += partOutputs > 0 ? partOutputs : (instDoc?.nodes?.length ? 1 : 0);
+    }
+  }
+  return baseCount + instanceCount;
 }
 
 export function formatStepExportToast(params: {

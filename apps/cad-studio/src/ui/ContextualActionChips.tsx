@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
 import { selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
-import { getShortcutLabel } from '../app/commands/keymap';
+import { getModelCommandShortcutLabel, getShortcutLabel, type KeymapPreferences } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { contextualActionChips } from '../app/modelRail';
 import { isOpenPathSketchNode } from '../sketch/openPathSweepBridge';
@@ -82,6 +82,14 @@ const ENTITY_LABEL_I18N: Readonly<Record<SelectionPillEntityState, StudioI18nKey
   body: 'pill.entity.body',
   curve: 'pill.entity.curve',
 });
+
+/** Resolve the live shortcut label for a quickbar action chip from the active keymap (#730). */
+export function resolveChipShortcut(
+  command: Pick<Command, 'id' | 'shortcut'>,
+  keymap: KeymapPreferences,
+): string | undefined {
+  return getModelCommandShortcutLabel(command.id, command.shortcut, keymap);
+}
 
 /** Determine the active 5-state selection pill entity category (`Vertex | Edge | Face | Body | Curve`). */
 export function resolveSelectionPillEntity(
@@ -248,6 +256,7 @@ export function ContextualActionChips({
       {chips.map(({ command, label }) => {
         const key = CHIP_LABEL_I18N[label];
         const localizedLabel = key ? t(key) : label;
+        const shortcut = resolveChipShortcut(command, activeKeymap);
         return (
           <Button
             key={`${command.id}:${label}`}
@@ -265,7 +274,7 @@ export function ContextualActionChips({
             <Icon name={commandIconName(command.id, command.icon)} small />
             <span className="context-chip-reveal">
               <span>{localizedLabel}</span>
-              {command.shortcut && <ShortcutKeys keys={command.shortcut} />}
+              {shortcut && <ShortcutKeys keys={shortcut} />}
             </span>
           </Button>
         );

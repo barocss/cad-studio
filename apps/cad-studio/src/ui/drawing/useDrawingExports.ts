@@ -7,7 +7,7 @@ import { drawsMadeOnly } from '@barocss/cad-model/drawing/scope';
 import { sheetSections } from '@barocss/cad-model/drawing/sheet';
 import { buildSheets } from '@barocss/cad-model/drawing/sheetSet';
 import { sheetName } from '@barocss/cad-model/drawing/sheets';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingSettings, SheetViewId } from '@barocss/cad-model/drawing/types';
 import { scaleLabel, type Orientation } from '@barocss/cad-model/drawing/views';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import { isRefusal } from '@barocss/cad-model/engine/refusal';
@@ -31,6 +31,45 @@ import { SIDE_NAMES } from './sheetShared';
 
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
 type ExportFormat = 'SVG' | 'PDF' | 'DXF';
+
+const DEFAULT_SHEET_VIEWS: readonly SheetViewId[] = ['front', 'top', 'right', 'iso'];
+
+/** Keep user-shown views (such as `right`) after Auto-Dim layout instead of silently dropping them. */
+export function preserveViewsAfterAutoLayout(
+  prev: DrawingSettings,
+  next: DrawingSettings,
+  dropped: readonly string[],
+): { settings: DrawingSettings; preserved: string[] } {
+  if (!dropped.length) return { settings: next, preserved: [] };
+  const prevShown = new Set<string>(prev.views ?? DEFAULT_SHEET_VIEWS);
+  const preserved = dropped.filter(v => prevShown.has(v));
+  if (!preserved.length || !next.views) return { settings: next, preserved };
+  const merged = Array.from(new Set([...next.views, ...preserved])) as SheetViewId[];
+  return {
+    settings: { ...next, views: merged },
+    preserved,
+  };
+}
+
+/** Determines whether the current drawing sheet can export its Dimension CSV (#665). */
+export function isDimensionCsvReady(params: {
+  readonly hasSheet: boolean;
+  readonly hasLayout: boolean;
+  readonly busy: boolean;
+  readonly projectionCurrent: boolean;
+  readonly sourceCurrent: boolean;
+  readonly hasScope: boolean;
+  readonly scopeKind: 'part' | 'assembly' | undefined;
+  readonly dimensionCount: number;
+}): boolean {
+  return params.hasSheet
+    && params.hasLayout
+    && !params.busy
+    && params.projectionCurrent
+    && params.sourceCurrent
+    && params.hasScope
+    && (params.scopeKind === 'part' || params.dimensionCount > 0);
+}
 
 export interface UseDrawingExportsParams {
   engine: EngineClient;
@@ -79,8 +118,16 @@ export function useDrawingExports({
   const sheetSuffix = sheetTotal > 1 ? `-sheet-${current + 1}` : '';
   const exportableSheet = !wantsBom || bom ? sheet : null;
   const canExportPdf = !!sheet && (!drawingSetWantsBom || !!bom);
-  const dimensionCsvReady = !!sheet && !!layout && !busy && projectionCurrent && sourceCurrent
-    && !!scopeRead.scope && scope.kind === 'part' && scope.part === undefined && scope.body === undefined;
+  const dimensionCsvReady = isDimensionCsvReady({
+    hasSheet: !!sheet,
+    hasLayout: !!layout,
+    busy,
+    projectionCurrent,
+    sourceCurrent,
+    hasScope: !!scopeRead.scope,
+    scopeKind: scope.kind,
+    dimensionCount: sheet?.dimensions?.length ?? 0,
+  });
   const dimensionCsvOwner = useMemo(() => ({}), [projectionActionOwner, sheet, layout, dimensionCsvReady, fileName]);
   const liveDimensionCsvOwner = useRef(dimensionCsvOwner);
   liveDimensionCsvOwner.current = dimensionCsvOwner;
@@ -177,11 +224,18 @@ export function useDrawingExports({
       onToast({ title: 'Could not lay out the drawing', hint: error.message.replace(/^\[VIEWS_DONT_FIT\] /, ''), detail: '' });
       return;
     }
-    const { settings: next, report } = result;
+    const { report } = result;
+    const kept = preserveViewsAfterAutoLayout(base.settings, result.settings, report.dropped);
+    const next = kept.settings;
     if (!onChange(next)) return;
     const a = report.dimensions.added, n = a.overall + a.levels + a.holePositions + a.pitches + a.callouts + report.dimensions.keys;
     const side = base.views !== views && pick ? `, the front seen from ${SIDE_NAMES[pick.orientation]} (${pick.why})` : '';
-    const where = `${report.sheet} at ${scaleLabel(report.scale)}${side}${report.dropped.length ? `, without the ${report.dropped.join(' and ')} view (it shows nothing the others do)` : ''}`;
+    const viewNote = kept.preserved.length
+      ? `, kept the ${kept.preserved.join(' and ')} view (may duplicate another view)`
+      : report.dropped.length
+        ? `, without the ${report.dropped.join(' and ')} view (it shows nothing the others do)`
+        : '';
+    const where = `${report.sheet} at ${scaleLabel(report.scale)}${side}${viewNote}`;
     const notes = [...report.dimensions.skipped.map(x => `${x.what} (${x.view}): ${x.why}`), ...report.left.map(x => x.message), ...(report.readable ? [] : [`The smallest hole is under ${MIN_HOLE_ON_PAPER_MM} mm on paper at this scale: a larger sheet reads better.`])];
     onToast({ title: `${n} dimension${n === 1 ? '' : 's'} placed · ${where}`, hint: `${a.overall} overall, ${plural(a.levels, 'step')}, ${plural(a.holePositions + a.pitches, 'hole position')}, ${plural(a.callouts, 'callout')}${report.dimensions.kept ? `; ${report.dimensions.kept} of yours kept` : ''}${report.left.length ? `; ${plural(report.left.length, 'issue')} left` : ''}.`, detail: notes.join('\n') });
   };
@@ -238,6 +292,7 @@ export function useDrawingExports({
         config: projectionConfig,
         title,
         date: today(),
+        resolvedScale: layout?.scale,
         scaleLabel: layout ? scaleLabel(layout.scale) : undefined,
         massGrams,
         sheetLabel: sheetLabelText,
@@ -265,6 +320,7 @@ export function useDrawingExports({
         version: dxfVersion,
         title,
         date: today(),
+        resolvedScale: layout?.scale,
         scaleLabel: layout ? scaleLabel(layout.scale) : undefined,
         massGrams,
         sheetLabel: sheetLabelText,

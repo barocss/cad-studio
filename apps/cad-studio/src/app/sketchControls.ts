@@ -9,6 +9,7 @@ import { isSettled } from '@barocss/cad-model/sketch/rules';
 import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
 import { evaluateEquationCurveShape, wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export function draftShapeOrder(sketch: SketchState): SketchShape[] {
   const shapes = [...(sketch.done ?? [])];
@@ -73,14 +74,31 @@ export function bezierEdit(shape: Extract<SketchShape, { kind: 'bezier' }>): { s
   if (!shape.construction) return { shape };
   return { shape: (({ construction: _c, ...rest }) => rest as SketchShape)(shape) };
 }
+export function localizeEquationCurveError(error: string, locale: StudioLocale = loadStudioLocale()): string {
+  const trimmed = error.trim();
+  if (/^Enter finite bounds and non-empty formulas for the equation curve\.?$/i.test(trimmed)) {
+    return studioT(locale, 'sketch.equationCurve.finiteBounds');
+  }
+  const unknownId = /^Unknown (?:identifier|variable|parameter|symbol):?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
+  if (unknownId) return studioT(locale, 'sketch.equationCurve.unknownIdentifier', { name: unknownId[1].trim() });
+  if (/unexpected end of (?:expression|input)/i.test(trimmed)) return studioT(locale, 'sketch.equationCurve.unexpectedEnd');
+  if (/unclosed|missing closing paren/i.test(trimmed)) return studioT(locale, 'sketch.equationCurve.unclosedParen');
+  if (/start.*less than.*end|bounds? must/i.test(trimmed)) return studioT(locale, 'sketch.equationCurve.invalidBounds');
+  if (/non-finite|NaN|Infinity/i.test(trimmed)) return studioT(locale, 'sketch.equationCurve.nonFiniteResult');
+  return trimmed;
+}
+
 /** Validate an Equation Curve draft before accepting it in the sketcher. */
 export function equationCurveEdit(
   shape: Extract<SketchShape, { kind: 'equation-curve' }>,
   parameters: Readonly<Record<string, number>> = {},
+  locale: StudioLocale = loadStudioLocale(),
 ): { shape: SketchShape } | { error: string } {
-  if (!wellFormedEquationCurve(shape)) return { error: 'Enter finite bounds and non-empty formulas for the equation curve.' };
+  if (!wellFormedEquationCurve(shape)) {
+    return { error: localizeEquationCurveError('Enter finite bounds and non-empty formulas for the equation curve.', locale) };
+  }
   const ev = evaluateEquationCurveShape(shape, parameters);
-  if (!ev.ok) return { error: ev.error };
+  if (!ev.ok) return { error: localizeEquationCurveError(ev.error, locale) };
   return { shape };
 }
 export const TOOLS: { tool: SketchTool; key: string; label: string; icon: string; hint: string }[] = [
@@ -149,4 +167,3 @@ export const switchTool = (s: SketchState, tool: SketchTool): SketchState => {
 };
 
 export const detachSketchLink = (s: SketchState): SketchState => s.association ? { ...s, association: undefined, associationDetached: true } : s;
-

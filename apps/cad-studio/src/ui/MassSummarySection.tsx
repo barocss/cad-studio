@@ -1,7 +1,9 @@
 import { fmt } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cadContractAttrs } from './cadContract';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
+import { translateMassReason, translateMassSew } from '../i18n/surfaceMassI18n';
 import {
   formatMassBodyLabel,
   type ExcludedMassBody,
@@ -55,14 +57,16 @@ function MassBodyList({
   bodies: readonly BodyResult[];
   onSelectBody?: (bodyIndex: number) => void;
 }) {
+  const locale = useStudioLocale();
   if (!items.length) return null;
   return (
     <div className={`mass-list ${tone}`}>
       <div className="mass-list-head">{title}</div>
       <ul className="mass-list-items" aria-label={ariaLabel}>
         {items.map(item => {
-          const label = formatMassBodyLabel(item);
-          const reason = item.hidden ? `${item.reasonLabel} · hidden` : item.reasonLabel;
+          const label = formatTreeFeatureLabel(formatMassBodyLabel(item), locale);
+          const localizedReason = translateMassReason(locale, item.reasonLabel);
+          const reason = item.hidden ? `${localizedReason}${translateMassSew(locale, 'mass.hiddenSuffix')}` : localizedReason;
           const idx = !item.hidden && onSelectBody ? bodies.findIndex(b => b.key === item.key) : -1;
           const content = (
             <>
@@ -104,6 +108,7 @@ export function MassSummarySection({
   onSelectBody?: (bodyIndex: number) => void;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   if (summary.kind === 'empty') return null;
   const primaryLabel = scope === 'selection' ? t('massSummary.together') : t('massSummary.mass');
 
@@ -156,7 +161,7 @@ export function MassSummarySection({
           {primaryLabel} <b>{formatMassG(summary.properties.mass)}</b>
         </div>
         <div className="kv">
-          Centre of mass <b>{formatCentroid(summary.properties.centroid)}</b>
+          {translateMassSew(locale, 'mass.centreOfMass')} <b>{formatCentroid(summary.properties.centroid)}</b>
         </div>
       </div>
     );
@@ -176,18 +181,18 @@ export function MassSummarySection({
       >
         <div className="kv" aria-label="Partial mass total">
           <span>
-            Partial mass <span className="muted">({ratio})</span>
+            {translateMassSew(locale, 'mass.partialMass')} <span className="muted">({ratio})</span>
           </span>
           <b>{formatMassG(summary.properties.mass)}</b>
         </div>
         <div className="kv" aria-label="Partial centre of mass">
           <span>
-            Centre of mass <span className="muted">({ratio})</span>
+            {translateMassSew(locale, 'mass.centreOfMass')} <span className="muted">({ratio})</span>
           </span>
           <b>{formatCentroid(summary.properties.centroid)}</b>
         </div>
         <MassBodyList
-          title={`Excluded (${summary.excluded.length})`}
+          title={t('massSummary.excluded', { count: summary.excluded.length })}
           tone="muted"
           ariaLabel="Excluded from mass"
           items={summary.excluded}
@@ -211,14 +216,14 @@ export function MassSummarySection({
         })}
       >
         <div className="kv warn" aria-label="Mass status">
-          {primaryLabel} <b>{summary.hasUnresolvedMaterial ? 'Unknown' : 'Incomplete'}</b>
+          {primaryLabel} <b>{translateMassSew(locale, summary.hasUnresolvedMaterial ? 'mass.status.unknown' : 'mass.status.incomplete')}</b>
         </div>
         <div className="kv muted" aria-label="Partial mass subtotal">
-          <span>Partial subtotal ({ratio})</span>
+          <span>{translateMassSew(locale, 'mass.partialSubtotal', { ratio })}</span>
           <b>{formatMassG(summary.properties.mass)}</b>
         </div>
         <MassBodyList
-          title={`Unavailable (${summary.unavailable.length})`}
+          title={t('massSummary.unavailable', { count: summary.unavailable.length })}
           tone="warn"
           ariaLabel="Unavailable from mass"
           items={summary.unavailable}
@@ -226,7 +231,7 @@ export function MassSummarySection({
           onSelectBody={onSelectBody}
         />
         <MassBodyList
-          title={`Excluded (${summary.excluded.length})`}
+          title={t('massSummary.excluded', { count: summary.excluded.length })}
           tone="muted"
           ariaLabel="Excluded from mass"
           items={summary.excluded}
@@ -249,10 +254,10 @@ export function MassSummarySection({
         })}
       >
         <div className="kv warn" aria-label="Mass status">
-          {primaryLabel} <b>{summary.hasUnresolvedMaterial ? 'Unknown' : 'Unavailable'}</b>
+          {primaryLabel} <b>{translateMassSew(locale, summary.hasUnresolvedMaterial ? 'mass.status.unknown' : 'mass.status.unavailable')}</b>
         </div>
         <MassBodyList
-          title={`Unavailable (${summary.unavailable.length})`}
+          title={t('massSummary.unavailable', { count: summary.unavailable.length })}
           tone="warn"
           ariaLabel="Unavailable from mass"
           items={summary.unavailable}
@@ -260,7 +265,7 @@ export function MassSummarySection({
           onSelectBody={onSelectBody}
         />
         <MassBodyList
-          title={`Excluded (${summary.excluded.length})`}
+          title={t('massSummary.excluded', { count: summary.excluded.length })}
           tone="muted"
           ariaLabel="Excluded from mass"
           items={summary.excluded}
@@ -281,10 +286,10 @@ export function MassSummarySection({
       })}
     >
       <div className="kv muted" aria-label="Mass status">
-        {primaryLabel} <b>No solid mass</b>
+        {primaryLabel} <b>{translateMassSew(locale, 'mass.status.noSolidMass')}</b>
       </div>
       <MassBodyList
-        title={`Excluded (${summary.excluded.length})`}
+        title={t('massSummary.excluded', { count: summary.excluded.length })}
         tone="muted"
         ariaLabel="Excluded from mass"
         items={summary.excluded}

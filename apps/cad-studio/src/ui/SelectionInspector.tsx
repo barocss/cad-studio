@@ -39,7 +39,8 @@ import { cadContractAttrs } from './cadContract';
 import { classifyBodyMass, summarizeGroupMass } from './massSummary';
 import { MassSummarySection, massSummaryBadge } from './MassSummarySection';
 import { quantityText } from './quantityText';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateMassSew } from '../i18n/surfaceMassI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { FeatureHeroCard } from './FeatureHeroCard';
 import {
@@ -174,6 +175,7 @@ export function describePrintFaceStatus(
 /** Properties of the accepted selection; document adoption and feature editing stay in App. */
 export const SelectionInspector = memo(function SelectionInspector({ model, selection, materialSettings, display, changes, printObjectsMode, heroProps, children }: SelectionInspectorProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const faceScopeId = useId();
   const [facePrintOpen, setFacePrintOpen] = useState(false);
   const [bodyDetailsOpen, setBodyDetailsOpen] = useState(false);
@@ -331,7 +333,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           </div>
           {(() => {
             const rawFace = sel1.face.nativePlaneName ?? sel1.face.name;
-            const friendlyFace = humanizeFaceName(rawFace, doc);
+            const friendlyFace = humanizeFaceName(rawFace, doc, { isPlanar: faceGeometry?.label === 'Planar' });
             const bodyLabel = formatBodyTopologyName(bodyName(doc, sel1.body), sel1.body, t('common.surface'));
             const displayTarget = friendlyFace.startsWith(bodyLabel) ? friendlyFace : `${bodyLabel} · ${friendlyFace}`;
             return (
@@ -517,8 +519,8 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
               : massState.status === 'included'
                 ? `${quantityText(massState.properties.mass, fmt(Math.round(massState.properties.mass * 10) / 10))} g`
                 : massState.status === 'excluded'
-                  ? 'Excluded'
-                  : unresolved ? 'Unknown' : 'Unavailable';
+                  ? translateMassSew(locale, 'mass.status.excluded')
+                  : unresolved ? translateMassSew(locale, 'mass.status.unknown') : translateMassSew(locale, 'mass.status.unavailable');
             const volVal = b.volume !== null
               ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
               : b.massRef !== undefined ? '…' : '—';
@@ -684,7 +686,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         aria-label="Material density"
                         title={idProv.material.densitySource ? t('inspector.material.densitySource', { source: idProv.material.densitySource, estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '' }) : undefined}
                       >
-                        {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : 'Unknown'}
+                        {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : translateMassSew(locale, 'mass.status.unknown')}
                       </span>
                     </div>
                   )}
@@ -697,7 +699,7 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                         aria-label="Material density"
                         title={idProv.material.densitySource ? t('inspector.material.densitySource', { source: idProv.material.densitySource, estimate: idProv.material.estimate ? t('inspector.material.catalogEstimate') : '' }) : undefined}
                       >
-                        {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : 'Unknown'}
+                        {idProv.material.densityGPerCm3 !== null ? `${idProv.material.densityGPerCm3} g/cm³` : translateMassSew(locale, 'mass.status.unknown')}
                       </span>
                     </div>
                   )}

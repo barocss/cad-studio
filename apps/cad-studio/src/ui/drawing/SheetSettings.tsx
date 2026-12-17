@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import { changeDrawingScope } from '@barocss/cad-model/drawing/scope';
-import { sectionMiddle } from '@barocss/cad-model/drawing/sheet';
+import { defaultSectionCutAt } from './sectionDefaults';
 import { ORIENTATIONS, VIEWS, scaleLabel, type Orientation } from '@barocss/cad-model/drawing/views';
 import { ALL_VIEW_IDS, SECTION_VIEWS, VIEW_IDS, nextRevision, nextSectionId, reservedSectionLetters, sameSection, withSections, type DrawingSettings, type SectionViewId, type SheetViewId } from '@barocss/cad-model/drawing/types';
 import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@barocss/cad-model/drawing/standard';
@@ -17,7 +17,7 @@ import {
   totalDrawingMassGrams,
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
-import { SheetScaleControl } from './SheetScaleControl';
+import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
 import { SectionKind } from './SectionKind';
 import { DrawingBodyScopeControls } from './DrawingBodyScopeControls';
 import { FitListControls } from './FitListControls';
@@ -25,6 +25,8 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioLocale } from '../../i18n/StudioLocaleContext';
+import { translateDrawing, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
 export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange }: {
@@ -36,36 +38,39 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
   dimensionTextHeightMm?: number;
   onDimensionTextHeightChange?(heightMm: number): void;
 }) {
+  const locale = useStudioLocale();
   const [sectionY, setSectionY] = useState<string | null>(null);
   const [sectionAt, setSectionAt] = useState<{ id: string; text: string } | null>(null);
   const [titleDraft, setTitleDraft] = useState<string | null>(null);
   const reserved = reservedSectionLetters(wholeSettings);
   const heldA = !sectionA && reserved.has('A');
   return <>
-        <div className="card-title">SHEET {busy && views && <span className="muted">updating…</span>}</div>
-        <label className={FIELD}><span>Scope</span><NativeSelect className={CONTROL} aria-label="Drawing scope" disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : 'part'} onChange={e => {
+        <div className="card-title">{translateDrawing(locale, 'sheet.heading')} {busy && views && <span className="muted">{translateDrawing(locale, 'sheet.updating')}</span>}</div>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.scope')}</span><NativeSelect className={CONTROL} aria-label="Drawing scope" disabled={!!scopeRead.error} value={scopeRead.error ? 'invalid' : scope.kind === 'assembly' ? 'assembly' : scope.part ? `part:${scope.part}` : 'part'} onChange={e => {
           const value = e.target.value;
           try {
             const next = changeDrawingScope(settings, value === 'assembly' ? { kind: 'assembly' } : value === 'part' ? { kind: 'part' } : { kind: 'part', part: value.slice(5) });
             if (onChange(next)) onScopeChanged();
           } catch (cause) { onToast({ title: 'Drawing scope unchanged', hint: cause instanceof Error ? cause.message : String(cause), detail: '' }); }
         }}>
-          <option value="part">Part: base</option>
+          <option value="part">{translateDrawing(locale, 'sheet.scopeBase')}</option>
           {scopeRead.error && <option value="invalid">Invalid saved scope</option>}
           {scope.kind === 'part' && scope.part && !sourceDoc.instances?.some(i => i.id === scope.part) && <option value={`part:${scope.part}`}>Missing part: {scope.part}</option>}
           {(sourceDoc.instances ?? []).map(i => <option key={i.id} value={`part:${i.id}`}>Part: {i.id}</option>)}
-          <option value="assembly">Assembly</option>
+          <option value="assembly">{translateDrawing(locale, 'sheet.scopeAssembly')}</option>
         </NativeSelect></label>
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing scope unchanged', hint, detail: '' })} onChanged={onScopeChanged} />
-        <label className={FIELD}><span>Size</span><NativeSelect className={CONTROL} aria-label="Sheet size" value={settings.sheet} onChange={e => onChange({ ...settings, sheet: e.target.value as 'A4' })}>
-          <option value="A4">A4 landscape</option><option value="A3">A3 landscape</option></NativeSelect></label>
-        <SheetScaleControl owner={settings} value={settings.scale} automatic={layout?.scale} onChange={scale => {
-          const { scale: _old, ...rest } = settings; void _old;
-          return onChange(scale === undefined ? rest : { ...rest, scale });
-        }} />
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.size')}</span><NativeSelect className={CONTROL} aria-label="Sheet size" value={settings.sheet} onChange={e => onChange({ ...settings, sheet: e.target.value as 'A4' })}>
+          <option value="A4">{translateDrawing(locale, 'sheet.sizeA4')}</option><option value="A3">{translateDrawing(locale, 'sheet.sizeA3')}</option></NativeSelect></label>
+        <SheetScaleControl
+          owner={settings}
+          value={settings.scale}
+          automatic={layout?.scale}
+          onChange={scale => onChange(applySheetScaleChange(settings, scale))}
+        />
         {onDimensionTextHeightChange && (
           <label className={FIELD}>
-            <span>Dim text</span>
+            <span>{translateDrawing(locale, 'sheet.dimText')}</span>
             <span className="num flex items-center gap-1">
               <Input
                 type="number"
@@ -87,16 +92,16 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
             </span>
           </label>
         )}
-        <label className={FIELD}><span>Front from</span><NativeSelect className={CONTROL} aria-label="Front view side" value={settings.orientation ?? 'y-'} onChange={e => void turnTo(e.target.value as Orientation)}>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.frontFrom')}</span><NativeSelect className={CONTROL} aria-label="Front view side" value={settings.orientation ?? 'y-'} onChange={e => void turnTo(e.target.value as Orientation)}>
           {ORIENTATIONS.map(o => <option key={o} value={o}>{SIDE_NAMES[o]}</option>)}</NativeSelect></label>
-        <label className={FIELD}><span>Projection</span><NativeSelect className={CONTROL} aria-label="Projection" value={settings.projection} onChange={e => onChange({ ...settings, projection: e.target.value as 'third' })}>
-          <option value="third">Third angle</option><option value="first">First angle</option></NativeSelect></label>
-        <label className={FIELD}><span>Standard</span><NativeSelect className={CONTROL} aria-label="Drawing standard" title="Lettering, arrowheads, dimension text, projection symbol and datum targets as ISO or ASME draw them" value={settings.standard ?? ''} onChange={e => { const { standard: _s, ...rest } = settings; void _s; onChange(e.target.value === 'iso' || e.target.value === 'asme' ? { ...rest, standard: e.target.value } : rest); }}>
-          <option value="">Not set</option><option value="iso">ISO</option><option value="asme">ASME</option></NativeSelect></label>
-        <label className={FIELD}><span>Units</span><NativeSelect className={CONTROL} aria-label="Drawing units" title="The unit lengths print in on the sheet; the model stays in mm" value={settings.units ?? 'mm'} onChange={e => { const { units: _u, ...rest } = settings; void _u; onChange(e.target.value === 'inch' ? { ...rest, units: 'inch' } : rest); }}>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.projection')}</span><NativeSelect className={CONTROL} aria-label="Projection" value={settings.projection} onChange={e => onChange({ ...settings, projection: e.target.value as 'third' })}>
+          <option value="third">{translateDrawing(locale, 'sheet.projThird')}</option><option value="first">{translateDrawing(locale, 'sheet.projFirst')}</option></NativeSelect></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.standard')}</span><NativeSelect className={CONTROL} aria-label="Drawing standard" title="Lettering, arrowheads, dimension text, projection symbol and datum targets as ISO or ASME draw them" value={settings.standard ?? ''} onChange={e => { const { standard: _s, ...rest } = settings; void _s; onChange(e.target.value === 'iso' || e.target.value === 'asme' ? { ...rest, standard: e.target.value } : rest); }}>
+          <option value="">{translateDrawing(locale, 'sheet.standardUnset')}</option><option value="iso">ISO</option><option value="asme">ASME</option></NativeSelect></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.units')}</span><NativeSelect className={CONTROL} aria-label="Drawing units" title="The unit lengths print in on the sheet; the model stays in mm" value={settings.units ?? 'mm'} onChange={e => { const { units: _u, ...rest } = settings; void _u; onChange(e.target.value === 'inch' ? { ...rest, units: 'inch' } : rest); }}>
           <option value="mm">mm</option><option value="inch">inch</option></NativeSelect></label>
-        <label className={FIELD}><span>Dual units</span><Checkbox className={TICK} aria-label="Dual units" title="Show the other unit after each length in square brackets" checked={!!settings.dual} onChange={e => { const { dual: _d, ...rest } = settings; void _d; onChange(e.target.checked ? { ...rest, dual: true } : rest); }} /></label>
-        <details><summary className="muted cursor-pointer">Details</summary>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.dualUnits')}</span><Checkbox className={TICK} aria-label="Dual units" title="Show the other unit after each length in square brackets" checked={!!settings.dual} onChange={e => { const { dual: _d, ...rest } = settings; void _d; onChange(e.target.checked ? { ...rest, dual: true } : rest); }} /></label>
+        <details><summary className="muted cursor-pointer">{translateDrawing(locale, 'sheet.details')}</summary>
           {(['mm', 'inch'] as const).map(unit => <label key={unit} className={FIELD}><span>{unit === 'mm' ? 'mm decimals' : 'inch decimals'}</span><Input type="number" className="w-20 text-right" min={0} max={6} step={1} aria-label={unit === 'mm' ? 'Decimals in mm' : 'Decimals in inch'} placeholder={unit === 'mm' ? 'auto' : '3'} value={settings.precision?.[unit] ?? ''}
             onChange={e => {
               const raw = e.target.value.trim(), n = Number(raw), { precision, ...rest } = settings, next = { ...precision };
@@ -113,14 +118,14 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           </NativeSelect></label>
           {settings.inchFraction !== undefined && <div className="empty" aria-label="Inch format scope">Plain inch lengths only (1/{settings.inchFraction}&quot; grid); tolerances, fits &amp; hole callouts stay decimal.</div>}
         </details>
-        <label className={FIELD}><span>Hidden lines</span><Checkbox className={TICK} aria-label="Hidden lines" checked={settings.hidden} onChange={e => onChange({ ...settings, hidden: e.target.checked })} /></label>
-        <label className={FIELD}><span>Section A–A</span><Checkbox className={TICK} aria-label="Section A–A" disabled={heldA} title={heldA ? 'Section A is still named by a saved annotation, detail or sheet. Undo its removal or remove the old references first.' : undefined} checked={!!sectionA} onChange={e => {
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.hiddenLines')}</span><Checkbox className={TICK} aria-label="Hidden lines" checked={settings.hidden} onChange={e => onChange({ ...settings, hidden: e.target.checked })} /></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.sectionAA')}</span><Checkbox className={TICK} aria-label="Section A–A" disabled={heldA} title={heldA ? 'Section A is still named by a saved annotation, detail or sheet. Undo its removal or remove the old references first.' : undefined} checked={!!sectionA} onChange={e => {
           const rest = sectionList.filter(x => !(x.id === 'A' && x.view === 'front'));
           // By default through the middle of the part, front to back.
-          const at = views ? sectionMiddle(views, 'front', settings.orientation) : null;
+          const at = defaultSectionCutAt(views, bodies, 'front', settings.orientation);
           onChange(withSections(settings, e.target.checked && !heldA && at !== null && !rest.some(x => x.id === 'A') && !settings.details?.some(d => d.id === 'A') ? [{ id: 'A', view: 'front', at }, ...rest] : rest));
         }} /></label>
-        {sectionA && <label className={FIELD}><span>Cut at Y</span><span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label="Section Y" value={sectionY ?? sectionA.at}
+        {sectionA && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutAtY')}</span><span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label="Section Y" value={sectionY ?? sectionA.at}
           onChange={e => setSectionY(e.target.value)}
           onBlur={() => { const y = Number(sectionY); if (sectionY !== null && sectionY.trim() !== '' && Number.isFinite(y)) onChange(withSections(settings, sectionList.map(x => x === sectionA ? { ...x, at: y } : x))); setSectionY(null); }}
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionY(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span></label>}
@@ -131,7 +136,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           const made = cutsMade?.find(c => sameSection(c, x));
           return <div key={x.id} className="flex flex-col"><div className={FIELD} aria-label={`Section ${x.id}`}>
             <span>Section {x.id}–{x.id}</span>
-            <NativeSelect className={CONTROL} aria-label={`Section ${x.id} view`} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = views ? sectionMiddle(views, view, settings.orientation) : null; if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
+            <NativeSelect className={CONTROL} aria-label={`Section ${x.id} view`} value={x.view} onChange={e => { const view = e.target.value as SectionViewId, at = defaultSectionCutAt(views, bodies, view, settings.orientation); if (at !== null) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, view, at } : y))); }}>
               {SECTION_VIEWS.map(v => <option key={v} value={v}>{VIEWS[v].label.toLowerCase()}</option>)}</NativeSelect>
             <span className="num flex items-center gap-1"><Input type="number" className="w-20 text-right" step="any" aria-label={`Section ${x.id} at`} value={sectionAt?.id === x.id ? sectionAt.text : x.at}
               onChange={e => setSectionAt({ id: x.id, text: e.target.value })}
@@ -144,41 +149,41 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           </div>;
         })}
         <Button variant="outline" size="xs" className="self-start" aria-label="Add section" disabled={!views} title="Another section, square to the top view's depth (change its view and place after)" onClick={() => {
-          const view: SectionViewId = sectionList.some(x => x.view === 'top') ? 'right' : 'top', at = views ? sectionMiddle(views, view, settings.orientation) : null;
+          const view: SectionViewId = sectionList.some(x => x.view === 'top') ? 'right' : 'top', at = defaultSectionCutAt(views, bodies, view, settings.orientation);
           // (A is the front's, by its checkbox above: added sections take B on.)
           if (at !== null) onChange(withSections(settings, [...sectionList, { id: nextSectionId([{ id: 'A', view: 'front', at: 0 }, ...sectionList], [...(wholeSettings.details ?? []).map(d => d.id), ...reserved]), view, at }]));
-        }}>Add section</Button>
-        {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{label}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
+        }}>{translateDrawing(locale, 'sheet.addSection')}</Button>
+        {([['right', 'Right view'], ['iso', 'Isometric view'], ['dimetric', 'Dimetric view'], ['trimetric', 'Trimetric view']] as const).map(([v, label]) => <label key={v} className={FIELD}><span>{translateDrawingViewLabel(locale, v)}</span><Checkbox className={TICK} aria-label={label} checked={settings.views ? settings.views.includes(v) : v === 'right' || v === 'iso'} onChange={e => {
           const on = new Set<SheetViewId>(settings.views ?? VIEW_IDS); if (e.target.checked) on.add(v); else on.delete(v);
           const next = { ...settings }; delete next.views;
           const isDefaultFour = on.size === VIEW_IDS.length && VIEW_IDS.every(x => on.has(x));
           onChange(isDefaultFour ? next : { ...next, views: ALL_VIEW_IDS.filter(x => on.has(x)) });
         }} /></label>)}
-        <label className={FIELD}><span>Tangent edges</span><Checkbox className={TICK} aria-label="Tangent edges" checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
-        <label className={FIELD}><span>Centre lines</span><Checkbox className={TICK} aria-label="Centre lines" checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
-        {!later && hasSheet && <label className={FIELD}><span>Bend table</span><Checkbox className={TICK} aria-label="Bend table" checked={!!settings.tables?.some(x => x.from === 'bends')} onChange={e => { const rest = (settings.tables ?? []).filter(x => x.from !== 'bends'); const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' }] : rest; const { tables: _t, ...base } = settings; void _t; onChange(tables.length ? { ...base, tables } : base); }} /></label>}
-        {!later && hasFrame && <label className={FIELD}><span>Cut list</span><Checkbox className={TICK} aria-label="Cut list table" checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.tangentEdges')}</span><Checkbox className={TICK} aria-label="Tangent edges" checked={!!settings.tangent} onChange={e => { const rest = { ...settings }; delete rest.tangent; onChange(e.target.checked ? { ...rest, tangent: true } : rest); }} /></label>
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.centreLines')}</span><Checkbox className={TICK} aria-label="Centre lines" checked={settings.centers !== false} onChange={e => { const rest = { ...settings }; delete rest.centers; onChange(e.target.checked ? rest : { ...rest, centers: false }); }} /></label>
+        {!later && hasSheet && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bendTable')}</span><Checkbox className={TICK} aria-label="Bend table" checked={!!settings.tables?.some(x => x.from === 'bends')} onChange={e => { const rest = (settings.tables ?? []).filter(x => x.from !== 'bends'); const tables = e.target.checked ? [...rest, { id: 'bends', from: 'bends' }] : rest; const { tables: _t, ...base } = settings; void _t; onChange(tables.length ? { ...base, tables } : base); }} /></label>}
+        {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.cutList')}</span><Checkbox className={TICK} aria-label="Cut list table" checked={!!settings.tables?.some(x => x.from === 'cut-list')} onChange={e => onChange(withTable(settings, 'cut-list', e.target.checked))} /></label>}
         {/* (FRd1, O118: the frame's welds as a table, W1… with the cut list's items.) */}
-        {!later && hasFrame && <label className={FIELD}><span>Weld list</span><Checkbox className={TICK} aria-label="Weld list table" checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}
-        {hasFrame && <label className={FIELD}><span>Weld symbols</span><Checkbox className={TICK} aria-label="Weld symbols" checked={!!settings.weldSymbols} onChange={e => { const { weldSymbols: _w, ...base } = settings; void _w; onChange(e.target.checked ? { ...base, weldSymbols: true } : base); }} /></label>}
-        {!later && (kinds.size > 0 || hasBought) && <label className={FIELD}><span>Element list</span><Checkbox className={TICK} aria-label="Element list table" checked={!!settings.tables?.some(x => x.from === 'elements')} onChange={e => onChange(withTable(settings, 'elements', e.target.checked))} /></label>}
-        {!later && kinds.has('spring') && <label className={FIELD}><span>Spring data</span><Checkbox className={TICK} aria-label="Spring data table" checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
-        {!later && kinds.has('oring-gland') && <label className={FIELD}><span>Gland table</span><Checkbox className={TICK} aria-label="Gland table" checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
+        {!later && hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldList')}</span><Checkbox className={TICK} aria-label="Weld list table" checked={!!settings.tables?.some(x => x.from === 'weld-list')} onChange={e => onChange(withTable(settings, 'weld-list', e.target.checked))} /></label>}
+        {hasFrame && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.weldSymbols')}</span><Checkbox className={TICK} aria-label="Weld symbols" checked={!!settings.weldSymbols} onChange={e => { const { weldSymbols: _w, ...base } = settings; void _w; onChange(e.target.checked ? { ...base, weldSymbols: true } : base); }} /></label>}
+        {!later && (kinds.size > 0 || hasBought) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.elementList')}</span><Checkbox className={TICK} aria-label="Element list table" checked={!!settings.tables?.some(x => x.from === 'elements')} onChange={e => onChange(withTable(settings, 'elements', e.target.checked))} /></label>}
+        {!later && kinds.has('spring') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.springData')}</span><Checkbox className={TICK} aria-label="Spring data table" checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
+        {!later && kinds.has('oring-gland') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.glandTable')}</span><Checkbox className={TICK} aria-label="Gland table" checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
         {/* (O147 B2: the BOM as a table and its item balloons, for an assembly or a part with machine elements.) */}
-        {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>BOM table</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => onChange(withTable(settings, 'bom', e.target.checked))} /></label>}
-        {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>Balloons</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
-        <label className={FIELD}><span>Title</span><Input className={CONTROL} aria-label="Drawing title" value={titleDraft ?? title} onChange={e => setTitleDraft(e.target.value)}
+        {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => onChange(withTable(settings, 'bom', e.target.checked))} /></label>}
+        {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
+        <label className={FIELD}><span>{translateDrawing(locale, 'sheet.title')}</span><Input className={CONTROL} aria-label="Drawing title" value={titleDraft ?? title} onChange={e => setTitleDraft(e.target.value)}
           onBlur={() => { if (titleDraft !== null) { const rest = { ...settings }; delete rest.title; onChange(titleDraft.trim() && titleDraft.trim() !== fileName ? { ...rest, title: titleDraft.trim() } : rest); setTitleDraft(null); } }}
           onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /></label>
         {(() => { const print = drawingRevisionPrint(doc), stale = !!settings.revision && !!settings.revisedModel && settings.revisedModel !== print;
           const set = (rev: string) => onChange(rev ? { ...settings, revision: rev, revisedModel: print } : (({ revision: _r, revisedModel: _m, ...rest }) => rest)(settings));
           return <>
-            <label className={FIELD}><span>Revision</span><Input className={CONTROL} aria-label="Revision" value={settings.revision ?? ''} placeholder="-" maxLength={6} onChange={e => set(e.target.value.trim().toUpperCase())} />
-              <Button variant="outline" size="xs" aria-label="Next revision" data-tip="Next revision" data-tip-desc="A → B, 01 → 02: the drawing’s new issue" onClick={() => set(nextRevision(settings.revision))}>Next</Button></label>
+            <label className={FIELD}><span>{translateDrawing(locale, 'sheet.revision')}</span><Input className={CONTROL} aria-label="Revision" value={settings.revision ?? ''} placeholder="-" maxLength={6} onChange={e => set(e.target.value.trim().toUpperCase())} />
+              <Button variant="outline" size="xs" aria-label="Next revision" data-tip="Next revision" data-tip-desc="A → B, 01 → 02: the drawing’s new issue" onClick={() => set(nextRevision(settings.revision))}>{translateDrawing(locale, 'sheet.next')}</Button></label>
             {stale && <div className="empty" style={{ color: 'var(--warn)' }} aria-label="Revision out of date">The model changed since revision {settings.revision}: give the drawing its next revision when you issue it.</div>}
           </>; })()}
         {!later && <FitListControls settings={settings} sourceDoc={sourceDoc} onChange={onChange} />}
-        {later ? <div className="empty" aria-label="First sheet items">Tables, the revision table and the title block fields are on sheet 1.</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
+        {later ? <div className="empty" aria-label="First sheet items">{translateDrawing(locale, 'sheet.laterNotice')}</div> : <DrawingMetadata settings={settings} wholeSettings={wholeSettings} massGrams={totalDrawingMassGrams(bodies)} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing metadata unchanged', hint, detail: '' })} />}
         {layout && !layout.fits && <div className="empty" style={{ color: 'var(--warn)' }}>The views do not fit the sheet at {scaleLabel(layout.scale)}. Pick a smaller scale or a larger sheet.</div>}
   </>;
 }

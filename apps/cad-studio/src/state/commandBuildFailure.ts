@@ -25,6 +25,14 @@ function removablePickedEdgeCount(ctx: Ctx): number | null {
   return picked.length;
 }
 
+function stripRawErrorPrefix(raw: string): string {
+  return raw
+    .replace(/^Error:\s*/i, '')
+    .replace(/^\[[A-Z0-9_]+\]\s*/, '')
+    .replace(/\bBOOLEAN_REFUSED\b:?\s*/g, '')
+    .trim();
+}
+
 /** Explain only owned build refusals whose command and selection prove the recovery. */
 export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx): FriendlyError {
   if (command === 'shell' && isRefusal(cause, 'SHELL_DISCONNECTED')) return friendlyCause(cause);
@@ -138,5 +146,25 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
       code: cause.code,
     };
   }
-  return { title: 'Invalid input', hint: String(cause), detail: '' };
+  // Never expose raw internal BOOLEAN_REFUSED kernel codes directly to users (#666).
+  const rawMessage = cause instanceof Error ? cause.message : String(cause);
+  if (isRefusal(cause, 'BOOLEAN_REFUSED') || /\bBOOLEAN_REFUSED\b/.test(rawMessage)) {
+    if (command === 'hollow') {
+      return {
+        title: 'Cannot hollow this body',
+        hint: 'The requested wall thickness or inner cavity intersects the outer shell. Try a smaller wall thickness or simpler solid geometry.',
+        detail: rawMessage,
+        code: 'BOOLEAN_REFUSED',
+      };
+    }
+    const cleaned = stripRawErrorPrefix(rawMessage);
+    return {
+      title: 'Boolean operation could not be completed',
+      hint: cleaned || 'The shapes could not be combined cleanly with the current parameters. Adjust the dimensions or wall thickness and try again.',
+      detail: rawMessage,
+      code: 'BOOLEAN_REFUSED',
+    };
+  }
+  const cleanedFallback = stripRawErrorPrefix(rawMessage);
+  return { title: 'Invalid input', hint: cleanedFallback || 'Could not build this feature with the current parameters.', detail: '' };
 }

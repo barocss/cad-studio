@@ -8,6 +8,7 @@ import { hasLineArcTurnSections } from '@barocss/cad-model/app/lineArcScrew';
 import { pairedRacetrackCavityDepthKey, rectangularSweepCavityWidthKey } from '@barocss/cad-model/app/rectangularSweepCavityEdit';
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
 import { smoothScrewAngleKey, smoothScrewWindingRule, smoothScrewPitchAdvance, smoothScrewPitchKey, smoothScrewTurns, smoothTurnAngleKey, smoothTurnAngleLimit, smoothTurnWidthBounds, smoothTurnWidthInvalid, smoothTurnWidthKey } from '@barocss/cad-model/app/smoothLoftTurn';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
   | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor' | { signedAngleLimit: number; nonzero?: boolean } | { screwTurns: number } | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
@@ -97,6 +98,10 @@ export function commandNumberRule(command: string, key: string, operation?: unkn
   if (command === 'cell-grid' && (key === 'pitch' || key === 'pitchX' || key === 'pitchY' || key === 'cellSize' || key === 'wallWidth' || key === 'ribWidth' || key === 'web' || key === 'depth' || key === 'width' || key === 'height')) return 'positive';
   if (command === 'shell' && key.startsWith('wall:')) return 'positive';
   if (command === 'cell-grid' && key === 'margin') return 'nonnegative-mm';
+  if (command === 'frame-member') {
+    if (key === 'w' || key === 'h' || key === 't' || key === 'd' || key === 'a' || key === 'b' || key === 'th' || key === 'tw' || key === 'tf' || key === 'radius') return 'positive';
+    if (key === 'ro' || key === 'r1' || key === 'r2' || key === 'toe') return 'nonnegative-mm';
+  }
 }
 
 export function historyNumberRule(nodes: readonly ModelNode[], index: number, key: string): FeatureNumberRule | undefined {
@@ -136,6 +141,13 @@ export function historyNumberRule(nodes: readonly ModelNode[], index: number, ke
   if (node?.kind === 'extrude' && node.made?.command === 'box') return commandNumberRule('box', key);
   if (node?.kind === 'fillet' && !node.radii?.length && key === 'r') return commandNumberRule('fillet', 'radius');
   if (node?.kind === 'shell-walls' && key.startsWith('wall:')) return 'positive';
+  if (node?.kind === 'frame-member') {
+    if (key === 'len') return 'positive';
+    if (key === 's.width' || key === 's.height' || key === 's.wall' || key === 's.diameter'
+      || key === 's.legX' || key === 's.legY' || key === 's.thickness'
+      || key === 's.web' || key === 's.flange' || key === 's.size') return 'positive';
+    if (key === 's.outerRadius' || key === 's.rootRadius' || key === 's.toeRadius') return 'nonnegative-mm';
+  }
 }
 
 export function featureNumberInvalid(value: string | number, rule: FeatureNumberRule): boolean {
@@ -158,24 +170,37 @@ export function featureNumberInvalid(value: string | number, rule: FeatureNumber
   return rule === 'positive' ? number <= 0 : number === 0;
 }
 
-export function featureNumberRange(rule: FeatureNumberRule): string {
+export function featureNumberRange(rule: FeatureNumberRule, locale: StudioLocale = loadStudioLocale()): string {
   if (typeof rule === 'object') {
-    if ('screwWinding' in rule) return `Nonzero turn from −${rule.screwWinding.limit}° to +${rule.screwWinding.limit}° within the model range`;
-    if ('screwTurns' in rule) return `Positive pitch within the model range, with an axial advance above ${CadNumericPolicy.linearTolerance} mm`;
-    return `${rule.nonzero ? 'Nonzero turn from' : 'From'} −${rule.signedAngleLimit}° to +${rule.signedAngleLimit}°`;
+    if ('screwWinding' in rule) {
+      return studioT(locale, 'numberRange.screwWinding', { limit: rule.screwWinding.limit });
+    }
+    if ('screwTurns' in rule) {
+      return studioT(locale, 'numberRange.screwTurns', { tolerance: CadNumericPolicy.linearTolerance });
+    }
+    return studioT(
+      locale,
+      rule.nonzero ? 'numberRange.signedAngleNonzero' : 'numberRange.signedAngle',
+      { limit: rule.signedAngleLimit },
+    );
   }
-  if (rule === 'pipe-angle') return 'Greater than 0° and at most 180°';
-  if (rule === 'scale-factor') return 'Unitless factor · greater than 0 and at most 1000';
-  if (rule === 'draft-angle') return 'Greater than −45° and less than 45°, excluding 0°';
-  if (rule === 'chamfer-angle') return 'Greater than 0° and less than 90°';
-  if (rule === 'thread-length') return '0 mm or greater · use 0 for the whole face';
-  if (rule === 'nonnegative-mm') return '0 mm or greater';
-  if (rule === 'nonnegative') return '0 mm or greater · use 0 for the same radius';
-  if (rule === 'open-unit') return 'Unitless section shape · greater than 0 and less than 1';
-  if (rule === 'smooth-turn-width') return `Greater than ${smoothTurnWidthBounds.min} mm and at most ${smoothTurnWidthBounds.max} mm`;
-  if (rule === 'align-gap') return `From −${CadPartLimits.length} to ${CadPartLimits.length} mm`;
-  if (rule === 'align-spin') return 'From −360° to 360°';
-  return rule === 'positive' ? 'Greater than 0 mm' : 'Any number except 0 mm';
+  if (rule === 'pipe-angle') return studioT(locale, 'numberRange.pipeAngle');
+  if (rule === 'scale-factor') return studioT(locale, 'numberRange.scaleFactor');
+  if (rule === 'draft-angle') return studioT(locale, 'numberRange.draftAngle');
+  if (rule === 'chamfer-angle') return studioT(locale, 'numberRange.chamferAngle');
+  if (rule === 'thread-length') return studioT(locale, 'numberRange.threadLength');
+  if (rule === 'nonnegative-mm') return studioT(locale, 'numberRange.nonnegativeMm');
+  if (rule === 'nonnegative') return studioT(locale, 'numberRange.nonnegative');
+  if (rule === 'open-unit') return studioT(locale, 'numberRange.openUnit');
+  if (rule === 'smooth-turn-width') {
+    return studioT(locale, 'numberRange.smoothTurnWidth', {
+      min: smoothTurnWidthBounds.min,
+      max: smoothTurnWidthBounds.max,
+    });
+  }
+  if (rule === 'align-gap') return studioT(locale, 'numberRange.alignGap', { limit: CadPartLimits.length });
+  if (rule === 'align-spin') return studioT(locale, 'numberRange.alignSpin');
+  return studioT(locale, rule === 'positive' ? 'numberRange.positive' : 'numberRange.nonzero');
 }
 
 export function featureNumberBounds(rule: FeatureNumberRule | undefined): { min?: number; max?: number } {

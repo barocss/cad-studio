@@ -66,7 +66,9 @@ import { loftGuideFeedback } from '../app/loftGuideFeedback';
 import { ContactStopHudRow } from './ContactStopControl';
 import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
 import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateHudExtraGuidanceHint } from '../i18n/surfaceMassI18n';
+import { translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -320,6 +322,7 @@ interface Props {
  * actions shadcn's Input, NativeSelect and Button, at the HUD's 26 px in the studio's mono type.) */
 export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, contactStop }: Props) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const active = useStoreValue(store);
   // (Steady through a viewport handle drag: each move's brief 'busy' keeps showing the last answer, see holdHudPreview.)
   const hold = useStoreValue(heldPreviewOf(store));
@@ -459,7 +462,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           ? alignTargetName
           : HUD_CHOICE_LABEL_I18N[option.label]
             ? t(HUD_CHOICE_LABEL_I18N[option.label])
-            : option.label}
+            : translateNodeChoiceLabel(locale, option.label)}
       </option>)}
     </NativeSelect>;
     else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={field.label} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
@@ -577,7 +580,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           <option value="">ƒ</option>{paramNames.map(n => <option key={n} value={n}>{n} ({docParams[n]})</option>)}
         </NativeSelect>}</span>;
     }
-    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label] ? t(HUD_FIELD_LABEL_I18N[field.label]) : field.label;
+    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label]
+      ? t(HUD_FIELD_LABEL_I18N[field.label])
+      : translateHudFieldLabel(locale, field.label);
     return <label key={field.key} className="field"><span>{localizedFieldLabel}</span>
       <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
       {exprError && <span className="hud-error col-span-2" id={exprErrorId} role="status">{exprError}</span>}
@@ -621,12 +626,12 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const humanizedStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
           const displayStepText = HUD_STEP_TEXT_I18N[humanizedStepText]
             ? t(HUD_STEP_TEXT_I18N[humanizedStepText])
-            : humanizedStepText;
+            : translateHudStepText(locale, humanizedStepText);
           const stepHeading = shapedSourceScope && step.label === 'Edges'
             ? 'Selected source edges'
             : HUD_STEP_LABEL_I18N[step.label]
               ? t(HUD_STEP_LABEL_I18N[step.label])
-              : step.label;
+              : translateNodeFieldLabel(locale, step.label);
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
             <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : undefined}>{displayStepText}</span>
           </div>;
@@ -758,7 +763,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {selectionGuidance ? (
         <div className="small muted" role="status" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge} style={{ padding: '6px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line-soft)' }}>
-          {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : selectionGuidance.hint}
+          {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
         </div>
       ) : (
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />

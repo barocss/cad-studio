@@ -70,9 +70,9 @@ export function DocumentTabStrip({
       aria-label="Document tabs"
       data-testid="document-tab-strip"
       data-studio-locale={locale}
-      className="document-tab-strip"
+      className="document-tab-strip overflow-hidden min-w-0"
     >
-      <div className="relative">
+      <div className="relative shrink-0">
         <Button
           type="button"
           variant="ghost"
@@ -107,7 +107,7 @@ export function DocumentTabStrip({
         )}
       </div>
 
-      <div className="flex items-center gap-0.5 overflow-x-auto">
+      <div className="flex flex-1 min-w-0 items-center gap-0.5 overflow-x-auto">
         {state.tabs.map((tab) => {
           const isActive = tab.id === state.activeTabId;
           if (editingTabId === tab.id) {
@@ -167,7 +167,7 @@ export function DocumentTabStrip({
       </div>
 
       {activeTab && (
-        <div className="flex items-center gap-0.5 border-l border-border/70 pl-1">
+        <div className="flex shrink-0 items-center gap-0.5 border-l border-border/70 pl-1">
           <Button
             type="button"
             variant="ghost"
@@ -214,7 +214,7 @@ export function DocumentTabStrip({
         </div>
       )}
 
-      <div className="flex items-center border-l border-border/70 pl-1">
+      <div className="flex shrink-0 items-center border-l border-border/70 pl-1">
         <Button
           type="button"
           variant="outline"

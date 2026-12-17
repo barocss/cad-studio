@@ -3,7 +3,7 @@ import { withStudioCommands } from '../app/directFaceRevolve';
 import { DOMAIN_PACKS, domainPackForCommand, type DomainPackId } from '../app/workspaceIa';
 import { commandIconName } from './commandIcons';
 import { useId, useMemo, useRef, useState } from 'react';
-import { paletteCommandBlocked, paletteExecutionReason, runPaletteSelection, type PaletteExecutionContext } from './paletteExecution';
+import { paletteCommandAvailable, paletteCommandBlocked, paletteExecutionReason, runPaletteSelection, type PaletteExecutionContext } from './paletteExecution';
 import { commands, type Command as StudioCommand, type Ctx } from '@barocss/cad-model/app/commands';
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -49,13 +49,14 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
           {list.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground" role="status">{t('palette.empty')}</div>}
           {list.map(({ c, a }) => {
             const blocked = paletteCommandBlocked(c, execution);
+            const executable = paletteCommandAvailable(a.ok, Boolean(autoFinishSketch));
             const packId = domainPackForCommand(c.id);
             const packMeta = packId ? DOMAIN_PACKS.find(p => p.id === packId) : undefined;
             const displayLabel = filletType(c.id) ? t('cmd.fillet') : localizedCommandTooltipLabel(c, t);
             return (
             <CommandItem key={c.id} value={c.id} className={'pl-item' + (a.ok && !blocked ? '' : ' off')} aria-describedby={blocked ? reasonId : undefined}
-              onMouseDown={event => { if (blocked) event.preventDefault(); }}
-              onSelect={() => runPaletteSelection(blocked, true, () => {
+              onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
+              onSelect={() => runPaletteSelection(blocked, executable, () => {
                 if (packId) onActivateDomainPack?.(packId);
                 onRun(c);
               }, () => input.current?.focus())}>

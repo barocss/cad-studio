@@ -16,6 +16,7 @@ import type { BodyResult, Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
 import { ACCENT, PALETTE, showsRearEdges, type PaletteColors } from './displayPolicy';
 import type { FrameCost } from './frameCost';
+import type { Analysis } from './analysis';
 import type { ScalarMap } from './scalarMaps';
 import type { PrintDisplay } from './printDisplay';
 import { PrintOverlayGeometry } from './printOverlayGeometry';
@@ -63,6 +64,18 @@ function sampleScalarMapColor(map: ScalarMap, value: number): RGB {
     }
   }
   return parseHexRgb(stops[last][1]);
+}
+
+interface CpuZebraState {
+  axis: 'horizontal' | 'vertical' | 'diagonal';
+  stripeCount: number;
+  contrast: number;
+}
+
+/** Analytically integrated 50% square-wave antiderivative matching `@barocss/gpu` Zebra stripes. */
+function zebraIntegral(x: number): number {
+  const fl = Math.floor(x);
+  return 0.5 * fl + Math.min(x - fl, 0.5);
 }
 
 /** Fast slab test against a padded world AABB (handles 0-thickness planar open surfaces cleanly, #479). */
@@ -142,6 +155,7 @@ export class CpuRenderer implements ViewRenderer {
   private overlayLabelMap = new Map<string, OverlayLabels>();
   private sectionHatchLines: SectionHatch | null = null;
   private scalarMapByBody = new Map<string, ScalarMap>();
+  private zebraAnalysis: CpuZebraState | null = null;
   private printOverlay = new PrintOverlayGeometry();
   private printDrawings: OverlayDrawing[] = [];
   private camOverlay = new CamOverlayGeometry();
@@ -168,6 +182,7 @@ export class CpuRenderer implements ViewRenderer {
     this.instances = [];
     this.depth = null;
     this.sectionHatchLines = null;
+    this.zebraAnalysis = null;
     this.printDrawings = [];
     this.camDrawings = [];
   }
@@ -228,7 +243,22 @@ export class CpuRenderer implements ViewRenderer {
     this.sectionHatchLines = hatch && hatch.length > 0 ? hatch : null;
   }
   setMould(view: unknown): void { this.unsupported('mould view', !!view); }
-  setAnalysis(mode: unknown): void { this.unsupported('surface analysis', !!mode); }
+  setAnalysis(mode: Analysis | null): void {
+    if (mode === 'zebra') {
+      this.zebraAnalysis = { axis: 'horizontal', stripeCount: 12, contrast: 1 };
+      return;
+    }
+    if (mode && typeof mode === 'object' && mode.kind === 'zebra') {
+      this.zebraAnalysis = {
+        axis: mode.axis ?? 'horizontal',
+        stripeCount: Math.max(1, mode.stripeCount ?? 12),
+        contrast: Math.max(0, Math.min(1, mode.contrast ?? 1)),
+      };
+      return;
+    }
+    this.zebraAnalysis = null;
+    this.unsupported('surface analysis', !!mode);
+  }
   setScalarMaps(maps: readonly ScalarMap[] | null): void {
     this.scalarMapByBody.clear();
     if (!maps?.length) return;
@@ -287,6 +317,16 @@ export class CpuRenderer implements ViewRenderer {
     const o = d.index >= 0 ? view.offsets.get(d.index) : undefined;
     if (o) { x += o[0]; y += o[1]; z += o[2]; }
     return [x, y, z];
+  }
+
+  private placeNormal(n: Vec3, d: DrawBody, view: ViewState): Vec3 {
+    const m = this.matrixOf(d, view);
+    if (!m) return unit(n);
+    return unit([
+      m[0] * n[0] + m[4] * n[1] + m[8] * n[2],
+      m[1] * n[0] + m[5] * n[1] + m[9] * n[2],
+      m[2] * n[0] + m[6] * n[1] + m[10] * n[2],
+    ]);
   }
 
   private drawBodies(view: ViewState): DrawBody[] {
@@ -361,11 +401,10 @@ export class CpuRenderer implements ViewRenderer {
       for (let x = 0; x < w; x++, o += 4) { px[o] = r; px[o + 1] = g; px[o + 2] = b; px[o + 3] = 255; }
     }
 
-    const { eye, forward } = camera.basis();
-    const light = unit([-0.45, 0.55, 0.7].map((v, k) => {
-      const { right, up } = camera.basis();
-      return right[k] * v + up[k] * [0.55, 0.7, -0.45][k] - forward[k] * 0.7;
-    }) as Vec3);
+    const { eye, forward, right, up } = camera.basis();
+    const light = unit([-0.45, 0.55, 0.7].map((v, k) => (
+      right[k] * v + up[k] * [0.55, 0.7, -0.45][k] - forward[k] * 0.7
+    )) as Vec3);
     const lineOnly = lineDisplayMode(this.displayMode);
     const selectedFaces = new Set(view.selectedFaces.map(f => `${f.body}:${f.face}`));
     const hoverFace = view.hoverFace ? `${view.hoverFace.body}:${view.hoverFace.face}` : null;
@@ -382,9 +421,33 @@ export class CpuRenderer implements ViewRenderer {
       const mesh = d.body.mesh;
       const pos = mesh.positions, idx = mesh.indices, faceOf = mesh.faceOfVertex;
       const base: RGB = (d.index >= 0 ? view.bodyColors?.get(d.index) : undefined) ?? this.theme.base;
+      const zebra = this.zebraAnalysis;
       const sm = this.scalarMapByBody.get(d.body.key);
       if (!lineOnly && !wireContext) {
-        if (sm) {
+        if (zebra) {
+          const nrm = mesh.normals;
+          for (let t = 0; t < idx.length; t += 3) {
+            const i0 = idx[t], i1 = idx[t + 1], i2 = idx[t + 2];
+            const w0 = this.place([pos[i0 * 3], pos[i0 * 3 + 1], pos[i0 * 3 + 2]], d, view);
+            const w1 = this.place([pos[i1 * 3], pos[i1 * 3 + 1], pos[i1 * 3 + 2]], d, view);
+            const w2 = this.place([pos[i2 * 3], pos[i2 * 3 + 1], pos[i2 * 3 + 2]], d, view);
+            const faceN = unit(cross(sub(w1, w0), sub(w2, w0)));
+            const vertN = (v: number): Vec3 => {
+              const o = v * 3;
+              if (nrm && o + 2 < nrm.length && Math.hypot(nrm[o], nrm[o + 1], nrm[o + 2]) > 1e-6) {
+                return this.placeNormal([nrm[o], nrm[o + 1], nrm[o + 2]], d, view);
+              }
+              return faceN;
+            };
+            this.rasterTriangleZebra(
+              px, depth, w, h,
+              [project(w0), project(w1), project(w2)],
+              [w0, w1, w2],
+              [vertN(i0), vertN(i1), vertN(i2)],
+              eye, forward, right, up, camera.ortho, zebra, alpha,
+            );
+          }
+        } else if (sm) {
           const sPos = sm.mesh?.positions ?? pos;
           const sIdx = sm.mesh?.indices ?? idx;
           const vals = sm.values;
@@ -482,6 +545,106 @@ export class CpuRenderer implements ViewRenderer {
           px[o] = Math.round(r * alpha + px[o] * (1 - alpha));
           px[o + 1] = Math.round(g * alpha + px[o + 1] * (1 - alpha));
           px[o + 2] = Math.round(bl * alpha + px[o + 2] * (1 - alpha));
+          px[o + 3] = 255;
+          if (alpha > 0.5) depth[i] = z;
+        }
+      }
+    }
+  }
+
+  private rasterTriangleZebra(
+    px: Uint8ClampedArray, depth: Float32Array, w: number, h: number,
+    scr: [number, number, number][],
+    world: [Vec3, Vec3, Vec3],
+    normals: [Vec3, Vec3, Vec3],
+    eye: Vec3, forward: Vec3, right: Vec3, up: Vec3,
+    ortho: boolean, zebra: CpuZebraState, alpha: number,
+  ): void {
+    const [a, b, c] = scr;
+    if (a[2] <= 0 || b[2] <= 0 || c[2] <= 0) return;
+    const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0])));
+    const maxX = Math.min(w - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+    const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1])));
+    const maxY = Math.min(h - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+    if (minX > maxX || minY > maxY) return;
+    const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    if (Math.abs(area) < 1e-9) return;
+
+    const invAz = 1 / a[2], invBz = 1 / b[2], invCz = 1 / c[2];
+    const [w0p, w1p, w2p] = world;
+    const [n0, n1, n2] = normals;
+    const axisCode = zebra.axis === 'vertical' ? 1 : zebra.axis === 'diagonal' ? 2 : 0;
+    const stripeCount = zebra.stripeCount;
+    const lo = 0.5 * (1 - zebra.contrast);
+    const hi = 0.5 * (1 + zebra.contrast);
+    const fw = 0.03;
+    const halfFw = 0.5 * fw;
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        const b0 = ((b[0] - x) * (c[1] - y) - (b[1] - y) * (c[0] - x)) / area;
+        const b1 = ((c[0] - x) * (a[1] - y) - (c[1] - y) * (a[0] - x)) / area;
+        const b2 = 1 - b0 - b1;
+        if (b0 < -1e-6 || b1 < -1e-6 || b2 < -1e-6) continue;
+        const z = 1 / (b0 * invAz + b1 * invBz + b2 * invCz);
+        const i = y * w + x;
+        if (z >= depth[i]) continue;
+
+        const u0 = ortho ? b0 : b0 * invAz * z;
+        const u1 = ortho ? b1 : b1 * invBz * z;
+        const u2 = 1 - u0 - u1;
+
+        let nx = n0[0] * u0 + n1[0] * u1 + n2[0] * u2;
+        let ny = n0[1] * u0 + n1[1] * u1 + n2[1] * u2;
+        let nz = n0[2] * u0 + n1[2] * u1 + n2[2] * u2;
+        const nLen = Math.hypot(nx, ny, nz) || 1;
+        nx /= nLen; ny /= nLen; nz /= nLen;
+
+        let vx: number, vy: number, vz: number;
+        if (ortho) {
+          vx = -forward[0]; vy = -forward[1]; vz = -forward[2];
+        } else {
+          const wx = w0p[0] * u0 + w1p[0] * u1 + w2p[0] * u2;
+          const wy = w0p[1] * u0 + w1p[1] * u1 + w2p[1] * u2;
+          const wz = w0p[2] * u0 + w1p[2] * u1 + w2p[2] * u2;
+          vx = eye[0] - wx; vy = eye[1] - wy; vz = eye[2] - wz;
+          const vLen = Math.hypot(vx, vy, vz) || 1;
+          vx /= vLen; vy /= vLen; vz /= vLen;
+        }
+
+        let ndv = nx * vx + ny * vy + nz * vz;
+        if (ndv < 0) { nx = -nx; ny = -ny; nz = -nz; ndv = -ndv; }
+
+        const rxw = 2 * ndv * nx - vx;
+        const ryw = 2 * ndv * ny - vy;
+        const rzw = 2 * ndv * nz - vz;
+
+        const rvx = rxw * right[0] + ryw * right[1] + rzw * right[2];
+        const rvy = rxw * up[0] + ryw * up[1] + rzw * up[2];
+        const rvz = -(rxw * forward[0] + ryw * forward[1] + rzw * forward[2]);
+
+        let coord: number;
+        if (axisCode === 1) {
+          coord = Math.atan2(rvx, Math.hypot(rvy, rvz)) / Math.PI + 0.5;
+        } else if (axisCode === 2) {
+          const diag = (rvx + rvy) * Math.SQRT1_2;
+          const perp = (rvx - rvy) * Math.SQRT1_2;
+          coord = Math.atan2(diag, Math.hypot(perp, rvz)) / Math.PI + 0.5;
+        } else {
+          coord = Math.atan2(rvy, Math.hypot(rvx, rvz)) / Math.PI + 0.5;
+        }
+
+        const phase = coord * stripeCount;
+        const stripe = Math.max(0, Math.min(1, (zebraIntegral(phase + halfFw) - zebraIntegral(phase - halfFw)) / fw));
+        const shade = Math.round(Math.max(0, Math.min(1, lo + (hi - lo) * stripe)) * 255);
+
+        const o = i * 4;
+        if (alpha >= 0.999) {
+          depth[i] = z; px[o] = shade; px[o + 1] = shade; px[o + 2] = shade; px[o + 3] = 255;
+        } else {
+          px[o] = Math.round(shade * alpha + px[o] * (1 - alpha));
+          px[o + 1] = Math.round(shade * alpha + px[o + 1] * (1 - alpha));
+          px[o + 2] = Math.round(shade * alpha + px[o + 2] * (1 - alpha));
           px[o + 3] = 255;
           if (alpha > 0.5) depth[i] = z;
         }

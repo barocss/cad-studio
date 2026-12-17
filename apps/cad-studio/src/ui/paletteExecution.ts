@@ -14,6 +14,15 @@ export function paletteCommandBlocked(command: Command, state: PaletteExecutionC
   const needsModel = !!command.build || !!command.action || command.id === 'sketch3d';
   return needsModel && (state.busy || !state.fresh);
 }
+/**
+ * Outside Sketch, clicking an unavailable command still invokes the launcher so it can
+ * show prerequisite guidance and switch the pick filter. During an active Sketch, however,
+ * running an unavailable 3D command (e.g. Knurl) would auto-finish and exit Sketch only to
+ * fail immediately (#685); keep the Sketch session open and refocus the palette input instead.
+ */
+export function paletteCommandAvailable(available: boolean, inSketch: boolean): boolean {
+  return !inSketch || available;
+}
 export function runPaletteSelection(blocked: boolean, available: boolean, run: () => void, focusInput: () => void): void {
   if (blocked || !available) { focusInput(); return; }
   run();

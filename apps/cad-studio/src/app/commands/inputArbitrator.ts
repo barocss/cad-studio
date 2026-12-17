@@ -302,6 +302,17 @@ export function isUndoRedoKeyEvent(
   return false;
 }
 
+/** True when `event` invokes the global Keyboard & Mouse Help shortcut (`?` or `Shift+/`). */
+export function isOpenHelpKeyEvent(
+  event: Pick<KeyboardEvent, 'key' | 'code' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'>,
+  prefs: KeymapPreferences = DEFAULT_KEYMAP_PREFERENCES,
+): boolean {
+  const chords = getEffectiveChordsForCommand('general.openHelp', prefs);
+  if (chords.some(chord => matchesKeyChord(event, chord))) return true;
+  return !event.ctrlKey && !event.altKey && !event.metaKey
+    && (event.key === '?' || (event.code === 'Slash' && Boolean(event.shiftKey)));
+}
+
 /** True when `event` is the Sketch Finish shortcut (`Ctrl+Enter` / `Cmd+Enter`, #491). */
 export function isSketchFinishKeyEvent(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'ctrlKey' | 'altKey' | 'metaKey'> & { readonly code?: string },
@@ -411,6 +422,10 @@ export function arbitrateStudioKeyEvent(
     if (isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Allow Keyboard & Mouse Help (`?`, #699) from any non-text panel control.
+    if (isOpenHelpKeyEvent(event, prefs)) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) from dock/panel controls while sketching.
     if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
@@ -424,6 +439,25 @@ export function arbitrateStudioKeyEvent(
       && !modifier
       && !event.altKey
       && !event.shiftKey
+      && (
+        event.key === 'Delete'
+        || event.key === 'Backspace'
+        || event.code === 'Delete'
+        || event.code === 'Backspace'
+      )
+    ) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Issue #709: In Drawing mode, when focus sits on a non-text element/button in the Drawing
+    // inspector (e.g. selecting a dimension row in DimensionsList; text/number inputs are already
+    // isolated by Layer 0 above), allow Delete / Backspace to delete the selected annotation.
+    if (
+      scope === 'inspector'
+      && ctx.mode === 'drawing'
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && (widget === 'none' || isPlainToolbarButton(target))
       && (
         event.key === 'Delete'
         || event.key === 'Backspace'
@@ -488,8 +522,29 @@ export function arbitrateStudioKeyEvent(
     if (isUndoRedoKeyEvent(event)) {
       return { action: 'dispatch-viewport', scope };
     }
+    // Allow Keyboard & Mouse Help (`?`, #699) even when focus sits on a toolbar/control widget.
+    if (isOpenHelpKeyEvent(event, prefs)) {
+      return { action: 'dispatch-viewport', scope };
+    }
     // Allow Sketch Finish (Ctrl+Enter / Cmd+Enter, #491) even when focus sits on a toolbar/dock button.
     if (ctx.mode === 'sketch' && isSketchFinishKeyEvent(event)) {
+      return { action: 'dispatch-viewport', scope };
+    }
+    // Issue #709: In Drawing mode, a focused toolbar button (e.g. Select/Linear on the tool rail)
+    // must not swallow Delete / Backspace when deleting the selected drawing annotation.
+    if (
+      ctx.mode === 'drawing'
+      && !modifier
+      && !event.altKey
+      && !event.shiftKey
+      && isPlainToolbarButton(target)
+      && (
+        event.key === 'Delete'
+        || event.key === 'Backspace'
+        || event.code === 'Delete'
+        || event.code === 'Backspace'
+      )
+    ) {
       return { action: 'dispatch-viewport', scope };
     }
     if (event.key === 'Escape') {

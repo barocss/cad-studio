@@ -39,6 +39,7 @@ import {
 import type { StudioNotice } from './studioNotice';
 import type { ViewportHandle } from '../viewport/Viewport';
 import { skeletonBoundsOf } from '../skeleton/skeletonBounds';
+import { collectSelectableDirectIds } from './directSurfaceSelection';
 
 interface KeyboardModel {
   doc: StudioDoc;
@@ -84,6 +85,7 @@ export interface KeyboardBindings {
   model: KeyboardModel;
   drawing: boolean;
   save: () => void;
+  openFilePicker?: () => void;
   replayHistory: (forward: boolean) => void;
   command: { active: Active | null; start: (cmd: Command) => void; apply: () => void; cancel: () => void; repeat: (cmd: Command) => void };
   repeatCommand?: { shortcut: string; run: () => void };
@@ -224,6 +226,15 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       bindings.save();
       return;
     }
+    if (arbitration.commandId === 'general.open') {
+      event.preventDefault();
+      if (bindings.openFilePicker) {
+        bindings.openFilePicker();
+      } else if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('barocss:open-file-picker'));
+      }
+      return;
+    }
     if (arbitration.commandId === 'general.toggleAi' && bindings.toggleAiCopilot) {
       event.preventDefault();
       bindings.toggleAiCopilot();
@@ -315,6 +326,14 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     }
     bindings.replayHistory(true);
     return;
+  }
+  if (modifier && !event.altKey && !event.shiftKey && (lower === 'a' || event.code === 'KeyA') && !active && !draft && !typing && !drawing) {
+    const directIds = collectSelectableDirectIds(doc.direct);
+    if (directIds.length > 0 && doc.direct) {
+      event.preventDefault();
+      model.commitDirect(doc.direct, directIds);
+      return;
+    }
   }
   if (modifier && lower === 'c' && !active && !draft && !typing) {
     const picked = selectedBodies(selection);

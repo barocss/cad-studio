@@ -1,418 +1,243 @@
-# 02. 조사 대상 CAD 12종 어셈블리 · 조인트 · 에이전트 표면 비교 분석
+# B. 우리가 조사한 CAD들의 어셈블리 기능 정리
 
-> 작성일: 2026-12-16  
-> 담당: 에이전트 B (조사한 CAD 정리)  
-> 용어 기준: [`00-glossary.md`](../00-glossary.md)  
-> **조사 환경 고지**: 본 환경에는 `~/workspace/research_notes/` 디렉터리가 존재하지 않습니다. 이에 따라 모든 기능 기술은 `2026-12-16` 기준 1차 출처(공식 문서, GitHub 저장소 원문, 공식 제품 페이지) 웹 직접 조회와 `barocss/cad`·`barocss/cad-studio` 로컬 저장소 및 `barocss/cad` GitHub 이슈(읽기 전용) 검증 결과만을 근거로 작성했습니다. 1차 출처가 확인되지 않은 대상은 **"검색 결과 없음 / 미확인"**으로 명시하며 추측을 배제했습니다.
+> 작성: 2026-12-16. 담당 B (PROMPT.md §2-B). 용어는 `00-glossary.md`를 따른다: 파트(Part)=부품 원본 정의, 인스턴스(Instance/Occurrence)=어셈블리 안에 배치된 파트 복사본, 메이트(Mate)=두 부품 사이 운동 제한 규칙, 조인트(Joint)=메이트 조합으로 만든 1자유도 관절, 자유도(DOF)=남은 이동·회전 수.
+> 근거 원칙: 기존 내부 보고서(`~/workspace/research_notes/`)를 1차로 읽고, 부족한 부분만 웹으로 보완했다. 웹 출처는 URL + 접근 날짜(2026-12-16)를 붙였다. 확인 못 한 것은 **미확인**으로 명시한다. 이 문서는 조사·정리만 하며 GitHub 이슈 등록·코드 수정을 하지 않는다.
+> BaroCSS 현재 수준의 확정 판정은 D(코드 인벤토리)·E(full QA) 담당이다. 본 문서의 "BaroCSS와 겹치는 것/없는 것"은 기존 보고서 시점의 확인분이며, 기준 시점을 각 항목에 적었다. main은 시간 단위로 움직이므로 현재 상태로 단정하지 않는다.
 
----
+## 0. 요약 표
 
-## 0. 비교 기준선: BaroCSS CAD / Studio 현재 어셈블리 현황 (코드 검증 기준)
+| 대상 | 어셈블리 유무 | 메이트/조인트 모델 | 에이전트 표면에서 어셈블리 선언·수정·검증 | 한 줄 판정 |
+|---|---|---|---|---|
+| SolidCraft | 있음 (중첩 컴포넌트/오커런스) | 조인트형: rigid/revolute/slider/cylindrical/pin-slot/planar/ball + gear/rack-pinion/screw/cam, 접촉 세트, 모션 스터디 | 있음 — "모든 것은 명령" + MCP/CLI/Python SDK 동일 명령, mechanisms 스킬 내장 | 우리와 가장 직접 겹치는 경쟁자. 에이전트 표면 어셈블리도 이미 있음 |
+| AgentSCAD | 개념적 어셈블리만 (OpenSCAD 코드 안 다부품) | 없음 — 메이트/조인트 객체 없음. 배치는 코드의 transform | 코드(OpenSCAD) 선언 + 결정적 메시 검사·벤치마크. 메이트 선언 표면 없음 | 검증 방법론이 강점, 어셈블리 모델은 없음 |
+| fab-agent | 없음 (단일 부품·FDM) | 없음 | 없음. `assembly_method` 미정이면 prepare 차단하는 요구사항 게이트만 | 어셈블리 비대상. intent 검사·승인 바인딩이 참고점 |
+| Sculta | 다부품 씬 있음, 메이트 없음 | 없음 — 관계 배치 연산(`on`, `align`) + 접촉 그래프 lint | 있음 — Sculta-Pipe DSL + MCP 4도구(eval/inspect/tx/export), 접촉 상태 검증 | 선언·검증 표면은 강하나 운동 제한(메이트/조인트)은 없음 |
+| ZeroCAD | 배관 체인형 (범용 어셈블리 아님) | 없음 — 구간 체인 + 노드 자동 분류(엘보/티), 치수 전파 | 미확인 (에이전트 표면 확인 못 함) | 연결을 "규칙"이 아니라 "체인 구조"로 푸는 대안 모델 |
+| LeoCAD | 있음 (LDraw 부품 배치·서브모델·단계) | 없음 — 격자 스냅 배치, 변환 행렬 배치. 구속 솔버 없음 | 없음 (파일 포맷이 텍스트라 코드 생성은 가능하나 공식 에이전트 표면 없음) | 부품 카탈로그+단계+BOM의 UX 참고. 메이트는 없음 |
+| PureCutCNC | 없음 (2.5D CAD/CAM, 판재 네스팅) | 없음 — 네스팅 인스턴스는 가공 배치 | 없음(검색 범위 내, §17) — 레포 MCP는 개발 에이전트 진입점, 제품 자동화는 CAM Plan 제안-승인 | 어셈블리 비대상. 네스팅·CAM Plan이 참고점 |
+| Plasticity | 인스턴스 있음, 메이트/조인트 미확인(확인된 범위에서 없음) | 없음(확인 범위) — Place 스냅 배치, 라이브 인스턴스 | 공식 스크립팅/API/MCP 없음(비공식 MCP 시도 존재) | 인스턴스 UX는 강하나 운동 제한·에이전트 표면은 없음 |
+| OCCT | 구조만 있음 (XCAF: 정의/인스턴스/위치 분리) | 없음 — 메이트/조인트 개념 자체가 커널에 없음 | C++ API로 구조 선언·교환(STEP) 가능. 검증은 형상 유효성·간섭 등 커널 연산 | 기반·오라클. 어셈블리 "구조 교환"의 기준선 |
+| FreeCAD | 있음 (Assembly 워크벤치, 1.0부터 코어) | 조인트형 + 기하 구속 + 연동 조인트(gear/belt/rack/screw), Ondsel 솔버 | Python API로 조인트 객체 생성 가능(내부 속성 스키마 직접 기입, §19). 공식 MCP 없음(§16), 헤드리스는 공식 | 오픈소스 중 가장 완성된 메이트/조인트 솔버 참고 |
+| build123d | 코드형 어셈블리 있음 | 조인트 쌍(pair) 모델: Rigid/Revolute/Linear/Cylindrical/Ball. 솔버 아님 — 1회 재배치 | 코드(Python) 선언 그 자체. 검증은 사용자가 코드로 작성 | "코드로 선언하는 조인트"의 가장 가까운 선례. 단 구속 유지 없음 |
+| RonaldCAD | 해당 없음 (프리랜서 설계 서비스) | 해당 없음 | 해당 없음 | **참고 전용 — 백로그 금지** (사용자 결정 유지) |
+| Mochi3D | 없음 (SVG/텍스트→puffy 3D 그래픽) | 없음 | 미확인 | **참고 전용 — 백로그 금지** (사용자 결정 유지) |
 
-각 조사 대상과의 "겹치는 것 vs 없는 것" 비교를 정확히 하기 위해, `2026-12-16` 시점 로컬 저장소에서 확인된 BaroCSS CAD/Studio 어셈블리 계층 현황을 먼저 고정한다.
-
-- **코어 SDK (`cad/packages/barocss-cad/src/assembly/`)**:
-  - `types.ts`·`builder.ts`·`solver.ts`·`analysis.ts`·`contact-sweep.ts`·`mechanical-couplers.ts` 존재.
-  - 13종 **메이트**/**조인트**/커플러(`rigid`, `coincident`, `concentric`, `distance`, `revolute`, `slider`, `gear`, `rack-pinion`, `screw`, `belt-pulley`, `width`, `slot`, `cam-follower`), **자유도 (DOF)** 수렴·**과구속**·모순 구속(`overConstrainedMates`, `conflictingMates`)·한계 위반(`limitViolations`) 진단 지원.
-  - **간섭 검사**(`clear` / `contact` / `intentional` / `collision` 4분류 + press-fit 깊이 추론), **틈새 검사**(`clearance`), **BOM**(`indented` / `flat` / `per-parent`, `perParentQuantity`·`totalQuantity`), **분해 뷰**(`exploded`), STEP AP214/AP242 어셈블리 내보내기 지원 (`cad/docs/qa/suites/05-assembly-container-interop.md`).
-- **문서/모델 계층 (`cad/packages/barocss-cad-model/src/assembly/`)**:
-  - `definitions.ts`, `instances.ts`, `mates.ts`, `connectors.ts`, `partMateConnectors.ts`(**메이트 커넥터**), `mechanicalLinks.ts`, `mechanismSolver.ts`, `contactSets.ts`, `contactSolver.ts`(**접촉 세트**), `flexible.ts`(**유연 하위 어셈블리**, `barocss/cad#1342`), `linkedDesign.ts`(외부 `.bcad` 링크·**구성** 바인딩·리링크, `barocss/cad#3870`), `cuts.ts`(**어셈블리 컷**), `patterns.ts`, `batchFasteners.ts`, `explode.ts`, `steps.ts`, `physicalProperties.ts`(Steiner 평행축 질량/관성/COTS 오버라이드).
-- **스튜디오 내부 AI Chat 도구 (`cad/packages/barocss-cad-model/src/chat/assembly.ts`)**:
-  - `ASSEMBLY_TOOL_NAMES` 22개(`get_assembly`, `add_part`, `place_part`, `delete_part`, `add_mate`, `edit_mate`, `delete_mate`, `lock_part`, `pattern_part`, `cut_parts`, `snap_part`, `add_assembly_step`, `set_inputs`, `set_variants` 등).
-- **외부 에이전트 표면 (`cad/packages/barocss-cad-cli/src/mcp.ts`, `cad/docs/commands-reference.md`, `cad/packages/barocss-cad/src/language/`)**:
-  - **MCP (`mcp.ts`)**: 외부 링크(`insert_linked_design`, `set_occurrence_configuration`, `relink_occurrence`, `refresh_linked_designs`), **접촉 세트**(`contact.enable_sets`, `contact.add_pair`, `contact.list`), 물리 오버라이드(`get_physical_overrides`, `set_physical_override`), 검증(`check`: 어셈블리 solve/간섭 포함), `export_step`, `batch`, `run_command_script`를 노출. **그러나 내부 파트/인스턴스 생성·배치, 메이트/조인트 생성·구동, 계층 경로 주소 지정(`"Parent/Child"`), 독립 BOM/분해 뷰/간섭 전용 MCP 도구는 아직 미노출 상태.**
-  - **통합 커맨드 레지스트리 (`CadCommandRegistry`, 24개)**: 어셈블리 카테고리는 `contact.*` 3개만 등록.
-  - **Code-CAD DSL (`packages/barocss-cad/src/language/`)**: 단일 파트 피처 중심이며 어셈블리·인스턴스·메이트 선언 구문 없음.
-
----
-
-## 1. 12개 조사 대상 총괄 비교표
-
-| # | 대상 | 분류 | 어셈블리 아키텍처 | 메이트/조인트 & 솔버 | 에이전트 표면 (MCP / CLI / DSL) | 비고 |
-|---|---|---|---|---|---|---|
-| 1 | **SolidCraft** | Rust 파라메트릭 CAD | 단일 `.sc` 및 링크 `.scprt`/`.scasm` 혼합, 컴포넌트·인스턴스 트리, 유연 하위 어셈블리 | 7종 조인트 + 6종 릴레이션 + 기어/랙/스크류/캠 + 폐루프 솔버 + 접촉 세트 | **최강급**: MCP(stdio/브리지/Streamable HTTP), 8개 코어 툴 + 505+ 커맨드 카탈로그 + 내장 Skill + 원자적 `batch` | `barocss/cad#201`, `#2168` 추적 대상 |
-| 2 | **AgentSCAD** | AI-네이티브 OpenSCAD 에이전트 | OpenSCAD(`.scad`) 코드 + 내嵌/외부 `AssemblySpec` JSON + 부품별 STL 번들 | 기구 구속 솔버 없음; 6층(L1–L6) 5상태(`PASS/FAIL/SKIP/ERROR/NOT_RUN`) 사후 검증기 | MCP(`modeling`/`verification`/`agent`/`core` 프로파일), CLI(`--json`), TS SDK, Agent Skill | OpenSCAD 메쉬 기반, 생성·검증 분리 설계 주목 |
-| 3 | **fab-agent** | AI 제조 파이프라인 에이전트 | **현재 단일 파트 전용** (다중 부품 어셈블리·BOM·체결물은 계획 단계) | 없음 (단일 파트용 표준 끼워맞춤 Fits 테이블만 보유) | CLI(`pixi run fab make/check/prepare/approve`), Python 스크립트(`part.py`) + `requirements.json` | 3D 프린트·슬라이서·프린터 제어 특화 |
-| 4 | **Sculta** | Rust 헤드리스 폴리헤드럴 CAD | 다중 명명 파트 씬(단일 GLB 내보내기), Goal Planner 강체 어셈블리 레시피 | 기구 솔버 없음; 관계 배치(`on`, `align`) + 접촉 그래프(`INTERSECTING`/`CONTACT`/`NEAR_GAP`/`DISJOINT`) | **경량 특화**: 4-툴 MCP(900토큰), CLI, WASM/Edge JS, `Sculta-Pipe` DSL + GBNF 문법 | 폴리헤드럴 메쉬 기반(STEP AP214 리프팅 지원) |
-| 5 | **ZeroCAD** | Black Zero Labs 파라메트릭 CAD | **미출시(개발 중/대기자 명단)** — 단일 모델 기반 파트·어셈블리·도면 계획 | 조인트·모션 검증 계획만 공개(실제 다운로드/스펙 미공개) | **Lab Partner** AI 제안/승인/실행 취소 계획(Claude 테스트 언급, 공개 API/MCP 없음) | ICCV 2025 `pattaramaneea/ZeroCAD`(9-DoF 포즈 정렬 연구)와는 별개 |
-| 6 | **LeoCAD** | LDraw 기반 레고 CAD | LDraw 텍스트 포맷(`.dat`/`.ldr`/`.mpd`) 기반 서브모델 계층 | 솔버·충돌·자동 스냅 없음; 커스텀 피벗(`!LEOCAD PIECE PIVOT`) 및 키프레임 애니메이션 | 헤드리스 CLI(렌더·스텝별 이미지·OBJ/DAE/3DS·CSV BOM 내보내기); MCP 없음 | LDraw 텍스트 자체가 선언적 배치 포맷 |
-| 7 | **PureCutCNC** | 브라우저 2.5D/3D CAD/CAM | **기계 어셈블리 없음** — STEP 다중 솔리드 개별 피처 임포트 + 2D 시트 네스팅만 지원 | 없음 | GUI 중심 (포스트프로세서 변환용 CLI 1종만 존재; 모델링/어셈블리 CLI·MCP 없음) | CNC 툴패스/시뮬레이션 특화 |
-| 8 | **Plasticity** | Parasolid 직접 모델링 CAD | 비파라메트릭 다중 파트(Outliner 그룹, Live Instance v2025.3+, Assets v2026.2) | **기계 조인트/메이트 없음** (v2026.2 Studio는 서피싱 연속성 제약만, 미저장) | 공식 스크립팅·API·MCP 없음 (공식 Blender WebSocket 브리지, 비공식 Electron CDP MCP만 존재) | 아티스트/서피싱 지향, `barocss/cad#228` 참고 |
-| 9 | **OCCT (XDE/OCAF)** | C++ B-Rep 커널·데이터 프레임워크 | `TDocStd_Document` + `TDF_Label` DAG (`XCAFDoc_ShapeTool`, `TopLoc_Location`) | **내장 메이트/기구 솔버 없음** (정적 배치·STEP AP214/AP242 메타데이터 교환 전담) | C++ API (+ 서드파티 Python 바인딩 `OCP`/`pythonOCC`), 내장 CLI/MCP 없음 | **기반·오라클 관점**: STEP AP242 어셈블리 DAG의 업계 사실상 표준 |
-| 10 | **FreeCAD** | 오픈소스 파라메트릭 CAD | `Assembly::AssemblyObject` + `App::Link` (1.0+ 내장), Assembly4(LCS), A2plus(복사) | 내장 1.0+: **OndselSolver(LGPL-2.1)** 13종 조인트+구동; Assembly4: 수식; A2plus: Python 반복 솔버 | 풍부한 Python API(`AssemblyObject`, `JointObject`, `UtilsAssembly`), 헤드리스 `freecadcmd`; 공식 MCP 없음(서드파티만) | **기반·오라클 관점**: 오픈소스 기구 솔버·조인트 체계 레퍼런스 |
-| 11 | **build123d** | Python Code-CAD 라이브러리 | `Compound` 계층 트리 + 파트 바인딩 `joints` 딕셔너리 | 5종 조인트(`Rigid`, `Revolute`, `Linear`, `Cylindrical`, `Ball`); **폐루프 솔버 없음**(쌍별 `.connect_to()` 순차 배치) | **Python 코드 DSL 자체가 1급 표면** (+ 외부 `agentcad` MCP 래퍼 존재) | **기반·오라클 관점**: 코드 기반 명시적 조인트 선언의 간결성 모델 |
-| 12-A | **RonaldCAD** | **(참고 전용 — 백로그 금지)** | **CAD 엔진 검색 결과 없음 / 미확인** (`ronaldcad.com`은 SolidWorks 도면 판매 스튜디오) | 해당 없음 / 미확인 | 없음 / 미확인 | **참고 전용 — 백로그 금지** |
-| 12-B | **Mochi3D** | **(참고 전용 — 백로그 금지)** | **CAD 엔진 검색 결과 없음 / 미확인** (`mochi3d.app`은 SVG→3D 변환 웹앱, iOS 위젯 앱 별존) | 해당 없음 / 미확인 | 없음 / 미확인 | **참고 전용 — 백로그 금지** |
+핵심 결론 먼저: 조사 대상 중 **메이트/조인트를 1급 객체로 갖고 에이전트 표면(MCP/CLI/코드)에서 선언·수정·검증까지 되는 곳은 SolidCraft뿐**이다. FreeCAD는 솔버와 Python API가 있으나 공식 에이전트 표면은 확인되지 않았고, build123d·Sculta·AgentSCAD는 코드 선언은 되나 운동 제한을 유지·해석하는 모델이 없다. 자세한 차별점 지점은 §14.
 
 ---
 
-## 2. 대상별 상세 조사
+## 1. SolidCraft
 
-### 1. SolidCraft (`tangency-labs/solidcraft`)
+근거: 내부 보고서 `research_notes/solidcraft-analysis-20261210-2158/report.md` (조사일 2026-12-11, 공식 사이트 verified live, GitHub/문서 2026-12-10 크롤). 아래 기능 주장은 그 보고서의 출처 표기를 따른다.
 
-- **출처**:
-  - 공식 어셈블리 문서: https://docs.solidcraft.io/guide/assemblies.html (접근일: `2026-12-16`)
-  - 공식 MCP 문서: https://docs.solidcraft.io/guide/mcp.html (접근일: `2026-12-16`)
-  - GitHub 저장소: https://github.com/tangency-labs/solidcraft (접근일: `2026-12-16`)
-  - BaroCSS 내부 추적 이슈: `barocss/cad#201` (SolidCraft 문서 33개 전수 검토), `barocss/cad#2168` (Multi-Repo CAD SDK Intelligence Cycle #12~#14, `v0.62.0` 기준)
-- **어셈블리 유무 및 아키텍처**:
-  - **완전한 통합 + 링크 혼합 어셈블리 아키텍처**. 설계 전체가 컴포넌트 트리이며 각 컴포넌트가 자체 원점·바디·스케치·타임라인을 보유.
-  - **파일 모델**: 기본 단일 파일(`.sc`, Unified design)과 분리 파일(`.scprt` 파트 / `.scasm` 어셈블리 / `.scdwg` 도면, Linked design)을 자유롭게 혼용하고 `component.extract` / `component.save_part` / `component.split_all` / `File → Package…`로 양방향 전환.
-  - **인스턴스**: `<component>:<n>` 명명 규칙의 오커런스(`Paste` = 공유 인스턴스, `Paste New` = 독립 복제). 중첩 **하위 어셈블리** 내부 인스턴스를 루트부터 슬래시 경로(`"Frame:1/Stop:1"`) 또는 `"path"` 배열로 직접 주소 지정(`solidcraft#31112`, `barocss/cad#2168` Cycle #14).
-  - **유연 하위 어셈블리**: 오커런스별 강체/유연(`component.link_mode {flexible: true}`) 전환 지원, 다단계 중첩 유연 오커런스 지원, 링크 규모 가드(5,000 컴포넌트 또는 20,000 오커런스 초과 거부).
-  - **BOM & 분해 뷰**: `assembly.bom`이 `top` / `all` / 파트 집계와 `finish`/`material`/`bom_type`/`virtual`/구성 억제 제외를 지원.
-- **메이트/조인트 모델**:
-  - **7종 기본 조인트**(`joint.create`): `Rigid`, `Revolute`, `Slider`, `Cylindrical`, `Pin-slot`, `Planar`, `Ball` + `As-built Joint`, `Rigid Group`.
-  - **6종 부분 구속 릴레이션**: `parallel`, `perpendicular`, `angle`, `point_on_plane`, `point_on_line`, `line_on_plane` 및 2면 중앙 정렬(`assembly.constraint.create {type: "center"}`) — 여러 릴레이션이 누적되며 잔여 **자유도 (DOF)**가 자동 차감.
-  - **기계 커플링(Motion Links)**: `joint.gear`, `joint.rack_pinion`, `joint.screw`, `joint.cam`(나이프/롤러/평면 종동절) 지원, 최대 64링크 연쇄 전파.
-  - **솔버 & 자유도 처리**: 폐루프(4절 링크, 슬라이더-크랭크) 해석 및 조립 분기(assembly mode) 유지, `joint.drive` / `joint.reach`(역기구학 목표점 도달) / **접촉 세트** 정지(`stopped_by_loop`, `stopped_by_limit`, `stopped_by_contact`), 미접지 체인(`floating`) 진단, 모순(`conflicts`) 보고, 조인트 오프셋·한계값의 파라미터 수식 바인딩(`"offset": "gap + 2"`), URDF 내보내기.
-  - **간섭/틈새 검사**: `inspect.clearance`(단일 호출로 `overlaps`, `near`, `nearest`, `unchecked` 반환 + `skip_within: "component"|"occurrence"` + `exclude_pairs` 의도된 간섭 선언 + 메쉬/오픈 바디 미검사 명시) 및 `inspect.interference`(`budget_s` 타임아웃 예산).
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **MCP (`solidcraft-cli mcp` / `uvx solidcraft mcp`)**: `stdio`(헤드리스), 실행 중 데스크톱 앱 라이브 브리지(`--connect 127.0.0.1:7878`), 워밍 공유 세션 **Streamable HTTP**(`--http`) 3모드 지원.
-  - **도구 표면**: v0.59+ 기준 8개 경량 코어 MCP 도구(`find_commands`, `call_command`, `batch`, `inspect_design`, `measure`, `body_topology`, `skill_reference`, `pending`)로 UI와 동일한 505+ 커맨드 레지스트리 전체를 구동. `batch`는 실패 시 전체 롤백되는 원자적 트랜잭션.
-  - **내장 Skill**: `skill_reference {"skill": "solidcraft-mechanisms"}`로 컴포넌트·그라운딩·조인트·모션 링크·폐루프 검증 규약을 에이전트에 주입.
-  - **어셈블리 선언/수정/검증 완결성**: `component.create`, `occurrence.ground`, `occurrence.move`(파라미터 수식 포함), `occurrence.align`, `occurrence.drag`, `joint.create`, `joint.list`(필터/요약/DOF), `joint.inspect`, `joint.drive`, `joint.reach`, `motion.study`, `motion.interference`, `inspect.clearance`, `assembly.bom`, `edit.checkpoint`/`edit.restore_checkpoint`까지 **단일 커맨드/MCP 표면에서 100% 완결**.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: 13종 메이트/커플러(기어/랙/스크류/캠 포함), 유연 하위 어셈블리(`flexible.ts`), 외부 링크 및 컨피규레이션 바인딩(`linkedDesign.ts`), 접촉 세트(`contactSets.ts`/`contactSolver.ts`), 의도된 간섭 구분(`intentional`/`press-fit`), BOM(`indented`/`flat`/`per-parent`), 분해 뷰, Streamable HTTP MCP 세션 데몬(`barocss/cad#3607`), 원자적 `batch` MCP, `skill_reference`.
-  - **BaroCSS에 없는 것 (또는 표면 격차)**:
-    1. **어셈블리 코어 명령의 MCP/통합 레지스트리 노출**: SolidCraft는 `component.*`/`occurrence.*`/`joint.*`/`motion.*`/`inspect.clearance`/`assembly.bom` 전부가 MCP에서 즉시 실행되나, BaroCSS MCP(`mcp.ts`)는 링크·접촉세트·물리오버라이드·`check` 위주이며 내부 파트/인스턴스·메이트 생성/구동·독립 BOM/분해뷰 MCP 도구가 빠져 있음.
-    2. **계층 슬래시 경로 주소 지정(`"Frame:1/Stop:1"`)**: `barocss/cad#2168` Cycle #14에서 `GAP (P1)`으로 공식 식별됨.
-    3. **역기구학 목표 도달 명령(`joint.reach`) 및 조인트 접촉 한계 스윕(`Find Limits`, `#30987`)**, **파라미터 수식 기반 오커런스 이동(`expressed_moves`)·조인트 한계 수식**, **단일 파일↔다중 링크 파일 자동 분해/패키징(`component.split_all` / `extract`)**, **미검사 메쉬/오픈 바디 명시 계약(`unchecked`)**.
+- **어셈블리 유무: 있음.** 중첩 컴포넌트/오커런스(인스턴스), 모션 스터디·모션 링크, 접촉 세트, 간섭·클리어런스 검사, 질량 특성, BOM, 분해도를 `docs/features.md`(명령 레지스트리에서 생성) 기준으로 확인했다. STEP AP242로 바디명·색·어셈블리 구조를 내보내고, STEP 임포트 시 어셈블리·단위·이름·색을 읽는다. URDF/MJCF/SDF 내보내기도 있다.
+- **메이트/조인트 모델: 조인트형(운동 종류 선언형).** rigid / revolute / slider / cylindrical / pin-slot / planar / ball의 기본 조인트와 gear / rack-pinion / screw / cam의 연동 조인트가 열거돼 있다. 즉 SolidWorks식 기하 메이트(coincident/concentric 등)를 쌓는 방식이 아니라, Fusion/FreeCAD식 "조인트 종류를 고르면 남은 자유도가 정해지는" 방식에 가깝다. 단, 각 조인트의 자유도 수·한계(limit) 설정·과구속 진단 UX의 세부 동작은 내부 보고서에서 확인되지 않았다 — **미확인**.
+- **에이전트 표면: 있음, 가장 강함.**
+  - "Everything the user can do is a *command* with JSON parameters" — 툴바·다이얼로그·스크립트·CLI·제어 채널·MCP가 같은 명령을 실행한다(https://docs.solidcraft.io/, 내부 보고서 경유).
+  - MCP 서버(`solidcraft-cli mcp`, stdio/Streamable HTTP/브리지/헤드리스), 코어 도구 9개 기본 노출 + `find_commands`/`call_command`/`batch`(원자적, rollback 기본)/`measure`/`inspect_design`/`screenshot`.
+  - 명령 스키마에서 생성되는 타입드 Python SDK(`pip install solidcraft`) — 모든 엔진 명령이 타입드 메서드.
+  - MCP에 내장된 Agent Skills 6종 중 `solidcraft-mechanisms`가 "어셈블리·조인트(월드 좌표 배치), 모션 링크, 액추에이터 같은 닫힌 루프, 접촉 세트, 모션 스터디 — 해석값 대조"를 담당한다. 즉 에이전트에게 어셈블리 작성법을 스킬 문서로 가르치는 구조까지 있다.
+  - 검증: `measure`, 간섭·클리어런스 검사 명령, 스크린샷, `view.pick`(월드 ray → 바디·면·법선). 조인트 자유도/과구속 상태를 에이전트가 수치로 조회하는 전용 명령이 있는지는 **미확인**.
+- **BaroCSS와 겹치는 것:** 자체 커널 + 브라우저 실행 + MCP 에이전트 표면 + 어셈블리/조인트/BOM/분해/URDF·MJCF 내보내기라는 조합 자체가 겹친다(내부 보고서: "가장 직접적인 경쟁자"). 우리 쪽도 메이트+커넥터, 조립 단계, BOM이 구현돼 있음이 2026-12-14 클론 기준으로 확인돼 있다(§7 LeoCAD 항목의 내부 보고서 근거).
+- **BaroCSS에 없거나 약한 것(내부 보고서 기준, 2026-12-11 시점):** 타입드 Python SDK, MCP 내장 스킬 조회(`skill_reference`), 공유 웜 세션 HTTP MCP, mechanisms 전용 스킬. 어셈블리 관점에서는 "에이전트가 조인트를 월드 좌표로 배치하는 법을 스킬로 문서화하고 해석값과 대조하는 검증 루프"가 우리에게 확인되지 않은 부분이다. 현재 main에서 해소됐는지는 D 담당 확인 필요 — **미확인**.
 
----
+## 2. AgentSCAD
 
-### 2. AgentSCAD (`Kevoyuan/AgentSCAD`)
+근거: 내부 보고서 `research_notes/agentscad-fabagent-20261214/report.md` (2026-12-14). 행동 주장은 저자 문서 기준, 코드 미실행이라고 보고서가 명시한다.
 
-- **출처**:
-  - GitHub 저장소: https://github.com/Kevoyuan/AgentSCAD (접근일: `2026-12-16`)
-  - 기능 어셈블리 설계/진행 계획: https://raw.githubusercontent.com/Kevoyuan/AgentSCAD/main/docs/FUNCTIONAL_ASSEMBLY_PLAN.md (접근일: `2026-12-16`)
-  - *(동명 혼동 주의: `https://github.com/GillesBouissac/agentscad`는 AI/MCP와 무관한 OpenSCAD 나사/스냅조인트 유틸리티 라이브러리임.)*
-- **어셈블리 유무 및 아키텍처**:
-  - **OpenSCAD(`.scad`) 코드 + 버전화된 어셈블리 명세(`AssemblySpec` JSON) 이중 표현**.
-  - 자체 B-Rep 어셈블리 커널이 아니라 OpenSCAD를 런타임으로 사용하고, 소스 내 내嵌 선언(`embedded-spec.ts`)과 부품별 선택기(selector)를 통해 개별 부품 STL을 분리 렌더링한 뒤 매니페스트·해시·변환행렬·부품별 STL을 ZIP 번들(`assembly-bundle.ts`)로 패키징.
-  - 단일 STEP 편집 시에는 Python 환경(`build123d==0.10.0`, `cadquery-ocp`, `trimesh`, `manifold3d`, `scipy`)을 보조 런타임으로 호출.
-- **메이트/조인트 모델**:
-  - **내장 기구 구속 솔버 없음**. SCAD 소스 코드의 파라미터/모듈 변환이 형상과 포즈를 직접 결정하며, AgentSCAD의 핵심 기여는 **사후 다층 기능 검증(Functional Assembly Verification)**에 있음.
-  - **6층 검증 체계(L1–L6)** 및 **5상태 판정(`PASS`, `FAIL`, `SKIP`, `ERROR`, `NOT_RUN`)**:
-    - L1 요구사항/의도 계약(`RequirementContract`), L2 부품 식별·독립 내보내기·해시 재구성, L3 조립/분해 경로·구멍/축 실측·간섭/틈새, L4 다포즈 운동 검증(힌지·4관절 슬라이더-크랭크·나사 회전 이탈 등), L5 실물 인쇄·조립, L6 비용/시간/실패율.
-  - 2026-11~12 기준 13패밀리 126케이스 *Functional Assembly Benchmark* 운영; 다만 `FUNCTIONAL_ASSEMBLY_PLAN.md` 원문 자체가 "LLM 자율 생성 `measured-core` 통과율은 아직 0이며, 연구자 작성 픽스처 기준으로 4관절 슬라이더-크랭크 A001 PASS 달성"이라고 정직하게 경계를 명시.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **MCP (`stdio`)**: 목적별 프로파일 분리 — `modeling`(기본 OpenSCAD), `verification`(어셈블리 검증), `agent`(잡/지식 관리), `core`(탐색), `full`, 별도 로컬 `cad-import`(도면/STEP).
-  - **CLI (`--json`)**: `agentscad inspect`, `rebuild --set`, `validate`, `verify`, `render`, `drawing build --constraints`, `step inspect/edit`.
-  - **TypeScript SDK (`createAgentSCAD`)** 및 **Agent Skill (`agent-skills/agentscad/`)**.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: 5상태 증거 모델(`PASS/FAIL/SKIP/ERROR/NOT_RUN` — BaroCSS `check` MCP 스키마에도 5-state evidence 반영), CLI `--json`, MCP + Agent Skill 구조.
-  - **AgentSCAD에 없고 BaroCSS에 있는 것**: 네이티브 정확 B-Rep 커널, 실시간 3D 기구 메이트/조인트 솔버, 인터랙티브 Studio UI, STEP AP242 어셈블리 그래프, BOM/도면/CAM/FEA 통합.
-  - **BaroCSS가 참고할 차별점**: **"요구사항 계약(`RequirementContract`) ↔ 후보 명세(`AssemblySpec`) ↔ 독립 실측(`Observation`) ↔ 버전 바인딩 보고서(`ValidationReport`)"의 엄격한 분리**와, "위장 통과(pseudo-pass: 두 파일이 실은 통짜 메쉬, 미사용 각도 변수, 조립 중간 경로 충돌)"를 잡는 반례(adversarial) 테스트 설계.
+- **어셈블리 유무: 개념적으로만.** 자체 커널이 없고 OpenSCAD 위에 에이전트 하네스를 얹었다. 다부품 모델은 OpenSCAD 코드 안의 모듈+transform으로 표현되며, 어셈블리 문서/인스턴스/메이트 객체는 없다.
+- **메이트/조인트 모델: 없음.** 배치는 코드 좌표가 전부다. 대신 **Functional Assembly Benchmark**(13 패밀리 126 케이스, 연구자 레퍼런스 27 + 적대적 제출 93 중 82 거부·11 명시적 unsupported, 모델 호출 0회)가 "어셈블리가 기능하는가"를 증거 레이어 12개, 5상태 PASS/FAIL/SKIP/ERROR/NOT_RUN(NOT_RUN 승격 금지), 해시 바인딩으로 검증한다. 예: 슬라이더-크랭크 과제에서 분해 순서(가이드를 키보다 먼저 빼야 함)가 막히는지까지 검사한다(https://github.com/Kevoyuan/AgentSCAD, 접근 2026-12-16).
+- **에이전트 표면:** MCP 프로파일 계층(core 5 / modeling 14 / verification 18 / agent 28 / full 52), 단일 연산 레지스트리(CLI/MCP/SDK 동일 envelope, 종료 코드 0–10), 결정적 기하 검사 + 수리 예산. 어셈블리는 "OpenSCAD 코드로 선언 → 메시 측정으로 검증"이며, 메이트를 선언·수정하는 표면은 없다.
+- **BaroCSS와 겹치는 것:** 에이전트 표면 + 결정적 검증 + 벤치마크라는 방향. 우리도 오라클/벤치/QA 레인이 있다(내부 보고서 대조).
+- **BaroCSS에 없는 것:** 어셈블리 기능 검증에 특화된 적대적 벤치마크 방법론(거부되어야 할 제출을 거부하는지까지 채점). 반대로 AgentSCAD에 없고 우리에게 있는 것: B-Rep 커널, 메이트/인스턴스 문서 모델, STEP 어셈블리 교환. 즉 어셈블리 "모델"은 우리가 위, 어셈블리 "검증 방법론"은 배울 점이 있다.
 
----
+## 3. fab-agent
 
-### 3. fab-agent (`Yadunund/fab-agent`)
+근거: 내부 보고서 `research_notes/agentscad-fabagent-20261214/report.md` (2026-12-14).
 
-- **출처**:
-  - GitHub 저장소: https://github.com/Yadunund/fab-agent (접근일: `2026-12-16`)
-  - 명령/규칙 레퍼런스: https://raw.githubusercontent.com/Yadunund/fab-agent/main/docs/reference.md (접근일: `2026-12-16`)
-  - *(동명 혼동 주의: `https://github.com/fab-agent/agentic-organization`은 Fabrika Yazılım의 엔터프라이즈 AI 에이전트 조직 관리 플랫폼으로 CAD 어셈블리 도구와 무관.)*
-- **어셈블리 유무 및 아키텍처**:
-  - **현재 다중 부품 어셈블리 미지원(단일 부품 3D 프린팅 제조 파이프라인 전용)**.
-  - README에 따르면 "다중 부품 어셈블리(틈새, 체결물, 베어링, 조립 단계, BOM)"와 CNC는 향후 계획(planned)으로만 표기.
-  - 세션 디렉터리(`out/sessions/SESSION/`)에 `part.py`(Python CAD 스크립트), `requirements.json`(조회된 규격 출처 기록), `checks.json`, `part.step`, `part.stl`을 저장. `fab import FILE.step --solid N`으로 다중 솔리드 STEP 중 단일 솔리드 하나를 선택해 수정 가능.
-- **메이트/조인트 모델**:
-  - **어셈블리 메이트/조인트 및 솔버 없음**.
-  - 대신 단일 부품의 체결부 치수 검증을 위해 ISO 273/4032/4762, 608/625 베어링, 히트셋 인서트, OpenBuilds V-slot, Raspberry Pi 4 마운트 홀 패턴 등 **실제 제조 공차 기반 표준 Fits 테이블**(`docs/reference.md`)을 에이전트 규칙으로 강제.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **CLI 기반 에이전트 하네스**(`pixi run fab make / answer / rules / import / check / prepare / serve / approve / status / look / stop`). 전용 MCP 서버는 미확인(코딩 에이전트가 CLI와 `part.py`를 호출하는 구조).
-  - 강점: `fab check` / `fab prepare` 단계에서 원본 STEP 대비 비변경 영역 0.02 mm 이탈 거부, 빌드 볼륨·브리지(>30 mm 거부)·세장비(>20 거부)·베드 접착 면적·오버행·G-code MD5 일치까지 **승인 전 제조 게이트(Approval Gate)**를 강제.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: STEP 임포트·분석, 3D 프린트 제조성(DFM/오버행) 검사, CLI JSON 결과 출력.
-  - **fab-agent에 없고 BaroCSS에 있는 것**: 다중 부품 어셈블리 전체(인스턴스, 13종 메이트/조인트, 솔버, 간섭/틈새, BOM, 분해 뷰, MCP 서버, B-Rep 커널).
-  - **BaroCSS가 참고할 점**: `requirements.json` 출처 추적 + 표준 체결부 Fits 허용치 테이블 + `fab import` 기반 "비수정 영역 불변성(0.02 mm 이내) 검증" 게이트.
+- **어셈블리 유무: 없음.** "Describe a part. Get it made." — 단일 부품·FDM 전용. build123d(OCCT) 기반이라 기하 바닥은 빌려 쓴다.
+- **메이트/조인트 모델: 없음.** 어셈블리와 닿는 유일한 지점은 요구사항 단계의 게이트다: `assembly_method`(조립 방법)가 미정이면 prepare를 차단하고, 막는 질문만 기본값 제안과 함께 던진다. 즉 어셈블리를 모델링하는 게 아니라 "어떻게 조립할 것인가"를 요구사항으로 확정시키는 장치다.
+- **에이전트 표면:** intent 선언 검사(mirror/material_at/empty_at/tool_access를 선언하고 boolean 부피로 정량 검사, intent 없으면 그 자체가 실패), fit-case 레지스트리(실물과의 맞춤을 검사), 승인 바인딩(파일 sha256 + 기계 + 1회). 어셈블리 선언 표면은 없다.
+- **BaroCSS와 겹치는 것/없는 것:** 어셈블리 기능으로는 겹치는 것이 없다. 참고점은 두 가지: (1) 조립 방법을 요구사항 게이트로 강제하는 패턴, (2) "유효하지만 틀린 형상"을 잡는 intent 선언 — 어셈블리에서는 "이 두 부품은 접촉해야 한다/간극이 있어야 한다" 같은 선언 검사로 번역될 수 있다(이는 본 문서의 해석이며 fab-agent의 기능 주장이 아니다).
 
----
+## 4. Sculta
 
-### 4. Sculta (`wrong-nebula/sculta`, `sculta-3d`)
+근거: 내부 스테이징 `research_notes/sculta-20261215/staged-issues.md` (2026-12-15, 출처 https://sculta3d.com/ 및 GitHub RubelAhmed10/Sculta) + 웹 보완(아래 URL, 접근 2026-12-16). 내부 보고서 시점 이후 기능이 빠르게 늘고 있어(아래 lint 등), 시점 차이를 감안해야 한다.
 
-- **출처**:
-  - GitHub 저장소 & README: https://raw.githubusercontent.com/wrong-nebula/sculta/main/README.md (접근일: `2026-12-16`)
-  - npm 패키지: https://www.npmjs.com/package/sculta-3d (접근일: `2026-12-16`)
-- **어셈블리 유무 및 아키텍처**:
-  - 순수 Rust(~1.7 MB 네이티브 / ~0.8 MB WASM) 헤드리스 **배정밀도 폴리헤드럴 메쉬(watertight manifold)** 3D 엔진.
-  - **경량 다중 파트 씬 지원**: 스크립트 내에서 여러 명명된 파트를 정의하고 단일 GLB로 다중 명명 파트 어셈블리를 내보내며, 크로스엔진 **Goal Planner**에서 강체 어셈블리(Rigid assembly) 레시피를 제공(형제 엔진 `Hullyeah` 충돌 헐 / `BoneDry` 리깅 / `Jolteon` 렌더 연동).
-  - STEP AP214 내보내기 시 메쉬에서 평면·원통·원뿔·구·토러스 해석 곡면을 역추출(lifting)하여 OpenCASCADE 8.0 검증 통과. 그러나 **외부 링크 하위 어셈블리·유연 하위 어셈블리·구성·BOM 계층 모델은 없음**.
-- **메이트/조인트 모델**:
-  - **기구 메이트/조인트 솔버 없음**.
-  - 대신 선언적 **공간 관계 배치**(`| on(base)`, `| align(axis, min|center|max, val)`), BVH 가속 3D `clearance(a, b)`, 2D `section(part, z)`, 결정론적 형상 사실 추출(`features(part)`: 평면·보어·보스·대칭·벽 두께), 그리고 **쌍별 어셈블리 접촉 그래프(`sculta lint` / MCP `inspect({ lint: true })`)**로 `INTERSECTING`, `CONTACT`, `NEAR_GAP`, `DISJOINT` 4상태를 자동 진단.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **토큰 효율에 극한 최적화된 에이전트 표면**:
-    - **DSL (`Sculta-Pipe`)**: `box(4, 2, 0.4) | bevel | shell | cut(...)` 파이프 문법 + 시맨틱 선택자(`top_rim`, `vertical`, `sides`) + `sculta spec --gbnf` 제약 디코딩 문법 제공.
-    - **MCP (`sculta-mcp` / `npx -p sculta-3d sculta-mcp`)**: 단 **4개 도구(`eval`, `inspect`, `tx`, `export`)**로 전체 스키마 예산 **900 `o200k` 토큰**, delta-first `observe()`, 트랜잭션 스냅샷(`tx`), 엄격 부울 롤백(`SCULTA_BOOLEAN_APPROXIMATE`, 종료 코드 3), 0-GPU 4뷰 PNG(`~2.8 ms`)·치수 기입 SVG 블루프린트 생성.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: 브라우저/WASM 실행, 결정론적 CLI/MCP, 트랜잭션 롤백, 4상태 간섭/접촉 분류(`INTERSECTING/CONTACT/NEAR_GAP/DISJOINT` ↔ BaroCSS `collision/contact/clear/intentional`), 시맨틱 면/모서리 쿼리, 0-GPU 헤드리스 렌더.
-  - **Sculta에 없고 BaroCSS에 있는 것**: 네이티브 정확 B-Rep/NURBS 커널(폴리헤드럴 근사 아님), 13종 파라메트릭 메이트/조인트 및 기구 솔버, DOF/과구속 계산, 계층형 하위 어셈블리·외부 링크·구성·BOM·분해 뷰·도면·CAM/FEA·인터랙티브 Studio.
-  - **BaroCSS가 참고할 점**: 초경량 토큰 예산 MCP 스키마 설계, `Sculta-Pipe` 스타일의 간결한 **어셈블리 선언 DSL**(`on`, `align` 같은 시맨틱 배치 + `lint` 0-토큰 클린 출력), 그리고 GBNF/스키마 기반 에이전트 오입력 방지.
+- **어셈블리 유무: 다부품 씬은 있음, 메이트 어셈블리는 없음.** MIT Rust/WASM 에이전트 우선 3D 엔진으로, 쿼드 메시/CSG/SDF 기반이며 B-rep/STEP 중심이 아니다(내부 보고서; 단 웹 보완 출처는 analytic B-Rep STEP 내보내기를 주장한다 — https://skillagent.dev/skill/wrong-nebula/sculta, 접근 2026-12-16. 내부 보고서와 상충하므로 **미확인**으로 둔다). 이름 붙은 파트 여러 개를 한 씬에 두고 `--scene`으로 함께 내보내는 다부품 구성이 있다.
+- **메이트/조인트 모델: 없음.** 대신 관계 배치 연산이 있다: `| on(base)`, `| align(axis, min|center|max, val)` 같은 상대 배치와 `clearance(a, b)` 거리 질의(위 skillagent 출처). 이는 메이트(운동 제한 규칙)가 아니라 1회성 배치 연산이다 — 배치를 유지하며 드래그/재배치하는 솔버가 있다는 근거는 확인되지 않았다.
+- **에이전트 표면: 있음, 선언·검증 중심.**
+  - Sculta-Pipe DSL(선언적 파이프 언어, 의미 셀렉터 `top_rim`/`vertical` 등)로 파트를 코드처럼 작성. 공유 파라미터, `def` 매크로, 컴프리헨션으로 어셈블리 전체를 1–2회 eval로 배치하는 워크플로를 권장한다(https://www.vibeindex.ai/skills/wrong-nebula/sculta/sculta, 접근 2026-12-16).
+  - MCP 4도구(eval/inspect/tx/export), strict 모드에서 non-manifold 결과 자동 롤백, delta-first 공간 diff 반환.
+  - **어셈블리 검증:** `sculta lint` / `inspect({lint: true})`가 파트 쌍 접촉 그래프를 결정적으로 검사한다 — INTERSECTING / CONTACT / NEAR_GAP / DISJOINT 분류, 깨끗하면 추가 토큰 0(위 skillagent 출처; https://fervorai.dev/articles/sculta-lets-ai-agents-build-3d-parts-without-scripting-blender-blind/, 접근 2026-12-16). 즉 "부품들이 닿아야 할 곳에 닿고, 겹치지 않고, 떠 있지 않은가"를 에이전트가 수치로 받는 표면이 있다.
+- **BaroCSS와 겹치는 것:** 에이전트 우선 표면, DSL, 스크린샷 자가 검증, 간섭/접촉 검사라는 방향. 내부 보고서 기준 우리도 렌더 스크린샷 검증·B-rep strict 검증·GLB 내보내기가 있다.
+- **BaroCSS에 없는 것/약한 것:** 접촉 그래프 lint처럼 "어셈블리 상태 한 줄 요약"을 에이전트 응답에 기본 포함하는 형태는 우리에게 확인되지 않았다(**미확인**, D 담당). 반대로 Sculta에 없고 우리에게 있는 것: 메이트/조인트 운동 제한, B-rep 커널, 인스턴스 문서 모델. Sculta의 메시/SDF 접근 자체는 가져오지 않기로 이미 결정돼 있다(내부 보고서 경계).
 
----
+## 5. ZeroCAD
 
-### 5. ZeroCAD (`Black Zero Labs`)
+근거: 내부 스테이징 `research_notes/chain-sweep-20261214/staged-issues.md` (2026-12-14) + 웹 보완.
 
-- **출처**:
-  - 공식 제품 페이지: https://blackzerolabs.com/elements/zerocad/ (접근일: `2026-12-16`)
-  - 상위 스위트 페이지: https://blackzerolabs.com/ (접근일: `2026-12-16`)
-  - *(동명 혼동 주의: `https://github.com/pattaramaneea/ZeroCAD` (`zerocad9d.github.io`)는 ICCV 2025 컴퓨터 비전 논문 "Zero-shot Inexact CAD Model Alignment from a Single Image"의 9-DoF 포즈 추정 코드이며 CAD 저작/어셈블리 소프트웨어가 아님.)*
-- **어셈블리 유무 및 아키텍처**:
-  - **미출시(개발 중 / 대기자 명단만 운영, 다운로드·구매 불가)** — 페이지 이미지도 실제 스크린샷이 아닌 컨셉 비주얼임을 명시.
-  - **계획 아키텍처**: 단일 프로젝트 모델 안에서 파트·어셈블리·연관 2D 도면·시뮬레이션·영상(`Armature`, `Flowmotion`, `Cutroom`)·PCB(`Breadboard`)를 공유하는 크리에이티브/엔지니어링 통합 스위트 지향.
-  - 개발 빌드에 언급된 현재 기능은 스케치·돌출·컷·구멍·STEP 내보내기 수준이며, **다중 부품 어셈블리·조인트·분해 뷰·ECAD 인클로저 체크는 모두 계획(planned) 상태**.
-- **메이트/조인트 모델**:
-  - "어셈블리가 조인트를 보유해 제조 전 끼워맞춤과 모션을 검증할 계획"이라고만 서술. 구체적 조인트 종류·솔버 방식·DOF 처리 스펙은 **미공개 / 미확인**.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **Lab Partner**: 외부 AI(개발 빌드에서 Claude 테스트 언급)가 파트·도면·해석 변경을 제안하면 사용자가 검토·수락·실행 취소(undo)하는 감사 가능(traceable) 워크플로 계획. 공개 MCP 서버·CLI·코드 DSL 스펙은 **없음 / 미확인**.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 비전**: 단일 모델 내 파트·어셈블리·도면·해석 통합 및 AI 변경 제안/승인(BaroCSS `cad-model/src/chat/part/proposals.ts`의 L2 proposal 흐름과 유사).
-  - **ZeroCAD에 없고 BaroCSS에 있는 것**: 이미 동작·검증 완료된 B-Rep 커널, 어셈블리 솔버, 간섭/BOM/분해 뷰, MCP/CLI, 실제 배포 가능한 웹/데스크톱 Studio.
+- **주의 — 동명 제품이 여럿이다.** 우리가 조사한 ZeroCAD는 "일본 개인 개발, 브라우저 배관 CAD"(ZeroCAD 2.0)다. 웹 검색에서는 iPad 배관 CAD 앱(https://apps.apple.com/jp/app/zerocad/id6824132987, 접근 2026-12-16 — 배관 루트 작도, 엘보/티/플랜지 배치, 재료표·절단표 출력) 외에, 기계 CAD를 표방하는 별개 제품들(Black Zero Labs의 ZeroCAD, 구 ZeroCAD에서 개명한 RestCAD)도 나온다. 이들을 우리 조사 대상과 동일시하면 안 되며, 본 절은 배관 CAD 쪽만 다룬다. 브라우저판과 iPad 앱이 같은 제품인지는 **미확인**.
+- **어셈블리 유무: 범용 어셈블리는 없음, 배관 체인이 그 역할.** 방향+길이 입력만으로 구간을 이어 붙이고, 꺾이는 곳에 엘보가 자동으로 들어가며, 중간 치수를 바꾸면 하류 전체가 따라 움직인다. 스케치 모드 진입이 없는 3D 직접 모델링이다(내부 보고서).
+- **메이트/조인트 모델: 없음.** 연결은 규칙(메이트)이 아니라 구조(구간 체인 + 노드 자동 분류: 직선/엘보/티/끝단)로 표현된다. 치수 전파가 곧 구속 유지 역할을 한다.
+- **에이전트 표면: 미확인.** MCP/CLI/코드 선언 표면을 확인하지 못했다.
+- **BaroCSS와 겹치는 것/없는 것:** 우리에게 체인 데이터 모델(구간 목록이 1급 객체 + 치수 전파)은 2026-12-14 클론 기준 확인되지 않았고, 그래서 체인 스윕 이슈가 스테이징됐다. 어셈블리 규격 관점의 시사점: 모든 연결이 메이트 솔버를 거칠 필요는 없으며, 체인형 연결(배관·프레임·하니스)은 구조 자체가 구속인 모델이 더 단순할 수 있다. 단 이는 배관 도메인 특화이며 범용 어셈블리 대체재가 아니다.
 
----
+## 6. LeoCAD
 
-### 6. LeoCAD (`leozide/leocad`)
+근거: 내부 보고서 `research_notes/leocad-purecutcnc-20261214/report.md` (2026-12-14, LeoCAD 자체보다 barocss 대조 중심) + 웹 보완.
 
-- **출처**:
-  - 공식 CLI 문서: https://www.leocad.org/docs/cli.html (접근일: `2026-12-16`)
-  - 공식 회전 중심/메타 문서: https://www.leocad.org/docs/rotation.html, https://www.leocad.org/docs/meta.html (검색 요약 경유 확인, 접근일: `2026-12-16`)
-  - GitHub 저장소: https://github.com/leozide/leocad (접근일: `2026-12-16`)
-- **어셈블리 유무 및 아키텍처**:
-  - LEGO 블록 설계용 오픈소스 CAD. **LDraw 텍스트 파일 체계**를 그대로 어셈블리 아키텍처로 사용:
-    - `.dat`: 개별 블록 기하 라이브러리(`complete.zip`).
-    - `.ldr`: 파트 참조 + 3×3 회전행렬 + 위치 + 색상의 평문 라인 리스트.
-    - `.mpd`(Multi-Part Document): 메인 어셈블리와 여러 내장 **하위 어셈블리**(submodels) 및 조립 단계(`0 STEP`)를 단일 파일에 묶어 저장. 서브모델은 부품처럼 다중 인스턴스 배치 가능. 외부 `.ldr`/`.mpd` 라이브 링크는 미지원.
-- **메이트/조인트 모델**:
-  - **기계적 메이트/조인트 솔버, 물리 충돌 검사, 연결부 자동 스냅 모두 없음**.
-  - 힌지·관절 표현은 (1) 보조 부품 중심 회전(`Ctrl`-클릭 포커스 파트), (2) 사용자 지정 피벗(`0 !LEOCAD PIECE PIVOT <x y z 3x3>`), (3) 관절 단위를 별도 서브모델로 묶기, (4) 키프레임 애니메이션(`0 !LEOCAD PIECE POSITION_KEY` / `ROTATION_KEY`)으로 처리.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **헤드리스 CLI (`leocad [options] [file]`)**: 배치 이미지 렌더(`-i`, `-w`, `-h`, 카메라 각도/위치), 조립 단계별 출력(`-f`, `-t`), 특정 서브모델 대상(`-s`), 3D 메쉬 내보내기(`--export-wavefront` OBJ, `--export-collada` DAE, `--export-3ds`), **CSV 부품표 내보내기(`--export-csv`)** 지원.
-  - **선언적 텍스트 포맷**: LDraw(`.ldr`/`.mpd`) 자체가 인간·에이전트가 직접 생성/편집 가능한 평문 텍스트이므로 코드 생성 친화적이나, 전용 MCP 서버나 파라메트릭 수정/검증 API는 없음.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: 다중 인스턴스 서브모델 계층, 조립 단계(`steps.ts` ↔ `0 STEP`), CSV BOM 내보내기, 헤드리스 CLI 이미지 렌더.
-  - **LeoCAD에 없고 BaroCSS에 있는 것**: 파라메트릭 B-Rep 모델링, 메이트/조인트 솔버, DOF/과구속, 간섭/틈새 검사, STEP/DXF 교환, MCP/SDK.
-  - **BaroCSS가 참고할 점**: `0 STEP` 기반의 초단순 텍스트 조립 순서 모델과 CLI `-f`/`-t` 스텝별 조립 매뉴얼 렌더링 워크플로.
+- **어셈블리 유무: 있음 (부품 배치형).** LDraw 부품 라이브러리 기반 가상 LEGO CAD. 모델은 텍스트 파일(.ldr/.mpd)이며 각 행이 부품 하나를 색·위치·3×3 회전 행렬로 배치한다. 서브모델(중첩), 조립 단계(STEP), 단계별 부품표가 포맷 차원에서 지원된다(https://geekychris.github.io/tools/ldraw/, 접근 2026-12-16 — LDraw 포맷 설명). LeoCAD 자체의 단계 숨김(STEP_HIDE) 등 확장도 있다(https://github.com/TobyLobster/ImportLDraw/releases, 접근 2026-12-16).
+- **메이트/조인트 모델: 없음.** 연결점 구속 솔버가 아니라 격자(스터드) 스냅 배치다. 부품 간 관계는 좌표로만 남고, 한 부품을 움직여도 연결된 부품이 따라오지 않는다(포맷에 구속 정보가 없음).
+- **에이전트 표면: 공식 표면 없음.** 다만 포맷이 단순한 텍스트라 코드로 생성·파싱하기 쉽고, 서드파티 Python 라이브러리(pyldraw3 등)가 부품 배치·서브모델·단계·BOM을 코드로 다룬다(https://pypi.org/project/pyldraw3/, 접근 2026-12-16). 이는 LeoCAD의 에이전트 표면이 아니라 포맷 생태계다.
+- **BaroCSS와 겹치는 것(내부 보고서, 2026-12-14 클론 기준):** 부품 카탈로그(`barocss-cad-parts`), mate+connector 연결 모델(`assembly/connectors.ts`, `partMateConnectors.ts`), 드래그 정렬 스냅, 조립 단계(`assembly/steps.ts`, 단 프레젠테이션 전용), BOM 모듈 — 즉 LeoCAD가 가진 것 대부분을 우리는 이미 갖고 있고 메이트까지 있다.
+- **BaroCSS에 없는 것(내부 보고서):** 격자 단위 배치 모드(브릭식 grid placement + 연결점 근접 스냅), 조립 설명서 내보내기(인쇄용 PDF/HTML + 단계별 부품표), LDraw 가져오기/내보내기.
+
+## 7. PureCutCNC
+
+근거: 내부 보고서 `research_notes/leocad-purecutcnc-20261214/report.md` (2026-12-14) + 웹 보완.
+
+- **어셈블리 유무: 없음.** 브라우저 2.5D CAD/CAM으로, 스케치 형상 → 가공 연산 → 툴패스 미리보기·시뮬레이션이 본체다(https://github.com/purecutcnc/purecutcnc/blob/HEAD/README.md, 접근 2026-12-16). STEP 임포트는 테셀레이션해 솔리드마다 모델 피처로 만들며, 어셈블리 구조를 메이트로 해석하지 않는다.
+- **메이트/조인트 모델: 없음.** 닿는 지점은 판재 네스팅뿐이다: 부품 복사본을 스톡 위에 커터 간격·클램프 회피·큰 부품 구멍 속 배치까지 고려해 배열하고, 복사본은 원본 정의에 연결된 인스턴스다(https://github.com/PureCutCNC/purecutcnc/releases/tag/v0.5.0, 접근 2026-12-16). 이는 조립이 아니라 가공 배치다.
+- **에이전트 표면: 미확인.** 공식 MCP/CLI 어셈블리 표면을 확인하지 못했다. CAM Plan(형상을 읽어 연산·공구를 제안하되 사용자가 검토·편집하기 전에는 만들지 않음)은 제안-승인 패턴으로 참고할 만하다(위 릴리스 노트).
+- **BaroCSS와 겹치는 것/없는 것:** 어셈블리 기능으로는 겹치는 것이 없다. 내부 보고서의 갭(외부 포스트프로세서 변환기, CNC 안전 계약, SVG 임포트, 단일선 폰트)은 CAM 영역이며 본 문서 범위 밖이다.
+
+## 8. Plasticity
+
+근거: 내부 스테이징 `research_notes/nk-custom-solver-20261216/staged-issues.md` (2026-12-16, nk의 커스텀 솔버 실험 중심 — 어셈블리 기능 조사는 아님) + 웹 보완. Plasticity 자체의 어셈블리 기능은 이번에 웹으로 처음 확인한 부분이 많아, 확인 범위를 명시한다.
+
+- **어셈블리 유무: 인스턴스 기반 다부품 구성은 있음, 메이트 어셈블리는 확인 범위에서 없음.**
+  - 2025.3에서 인스턴스 시스템 도입: Solid/Sheet/Curve/Group의 라이브 인스턴스(원본 변경이 전파), Realize Instances로 개별 편집 가능한 바디로 변환, Mirror/Array도 인스턴스 지원(https://www.cgchannel.com/2025/12/plastic-software-releases-plasticity-2025-3/, 접근 2026-12-16).
+  - 인스턴스는 변환(위치·피벗·회전·스케일)+재질+원본 참조만 저장하고 독립 편집 불가(https://plasticity-document-revisions.vercel.app/solid/create-solid-and-sheet-instance, 접근 2026-12-16).
+  - Place 명령(Ctrl+D)으로 참조점 스냅 배치, `I` 토글로 인스턴스/독립 복사 전환, 스케일·회전·뒤집기 지원(https://plasticity-document-revisions.vercel.app/common/place, 접근 2026-12-16). 공식 채널 영상도 나사 인스턴스를 구멍 중심에 스냅해 복제하는 흐름을 보여준다(https://www.instagram.com/reel/DYONxcYtAtc/, 접근 2026-12-16).
+  - 자산 팩(Assets): 미리 만든 객체 묶음을 드래그해 Place로 삽입, 링크된 자산 새로고침(https://plasticity-document-revisions.vercel.app/plasticity-essentials/plasticity-interface/assets, 접근 2026-12-16).
+  - 메이트/조인트/자유도 솔버의 존재는 공식 매뉴얼 확인 범위에서 찾지 못했다. 일부 2차 사이트가 "assembly mates/constraints"를 주장하나(https://archivelabs.me/plasticity/, 접근 2026-12-16) 공식 문서로 뒷받침되지 않아 **미확인**으로 둔다. 상용 CAD식 어셈블리 구속이 없다는 쪽이 현재 근거에 부합한다.
+- **에이전트 표면: 공식 표면 없음.** 공식 스크립팅/API/MCP가 없다는 비공식 MCP 프로젝트의 조사 기록이 있다(https://github.com/ozymandi/PlasticityMCP/blob/main/task.md, 접근 2026-12-16 — 비공식·버전 고정·내부 API 의존). nk의 글(전용 필렛 솔버 실험)도 제품 표면이 아니라 커널 알고리즘 논의다(원문 직접 접근 불가, 수치는 보도된 실험으로만 인용 — 내부 스테이징).
+- **BaroCSS와 겹치는 것:** 인스턴스(원본 전파) 개념, 스냅 배치 UX, 자산/카탈로그 삽입 흐름.
+- **BaroCSS에 없는 것/배울 것:** Place의 "참조점→목적지 참조점" 2클릭 복제+인스턴스 토글 같은 배치 UX의 단순함. 반대로 Plasticity에 없고 우리에게 있는 것: 메이트/조인트, 에이전트 표면(MCP/CLI), 브라우저 실행.
+
+## 9. OCCT (기반·오라클 관점)
+
+근거: 내부 보고서 `research_notes/barocss-cad-engine-analysis-20261210-2122/report.md` + 웹 보완. OCCT는 경쟁 제품이 아니라 커널/교환 기반이며, 우리도 OCP 오라클 리더 스크립트로 비교에 쓰고 있다(내부 보고서).
+
+- **어셈블리 유무: 구조만 있음.** XDE/XCAF가 형상 정의와 위치를 분리한다: 셰이프는 위치 없는 정의로 저장되고, 어셈블리는 같은 셰이프를 서로 다른 위치로 참조하는 컴포넌트들의 집합이며, 인스턴스는 위치를 가진 복제다. 이름·색·재질·PMI 등 속성이 라벨 트리에 붙고, STEP/IGES로 읽고 쓴다(https://occt3d.com/dev/doc/overview/html/occt_user_guides__xde.html, 접근 2026-12-16).
+- **메이트/조인트 모델: 없음.** OCCT에는 운동 제한 개념이 없다. 어셈블리는 "정의 + 인스턴스 + 변환"의 정적 구조이며, 구속 해석은 상위 애플리케이션(FreeCAD 등)의 몫이다.
+- **에이전트 표면:** C++ API(및 바인딩)로 구조를 선언·순회·교환할 수 있다. 검증은 커널 연산(형상 유효성, 부피/면적/무게중심 같은 validation properties, 간섭 계산 등)으로 가능하나, "어셈블리가 올바르게 구속됐는가" 같은 의미 검증은 없다.
+- **BaroCSS와의 관계:** 겹침/부재가 아니라 기준선이다. (1) STEP 어셈블리 교환 시 정의/인스턴스/위치 분리라는 XCAF 모델이 사실상 표준 형태이므로, 우리 문서 모델이 STEP AP242로 나갈 때 이 구조와 대응해야 한다. (2) 오라클 관점: 같은 STEP을 OCCT로 읽어 부피·면적·유효성을 대조하는 교차 검증이 가능하다(내부 보고서의 기존 사용 방식). OCCT 대비 정량 비교표는 내부 보고서 시점에 없었으며, 본 문서에서도 만들지 않는다.
+
+## 10. FreeCAD (기반·오라클 관점)
+
+근거: 웹 보완(내부 보고서에는 FreeCAD 어셈블리 전담 조사가 없음). 공식 위키가 아닌 문서 미러와 Ondsel 블로그를 썼으므로 출처 성격을 명시한다.
+
+- **어셈블리 유무: 있음.** 1.0(2024-11-19)부터 Assembly 워크벤치가 코어에 들어갔고, Ondsel 솔버(다물체 동역학 솔버 MbD 계열)가 조인트 구속을 해석한다(https://w0rxbend.github.io/saltmere/articles/cad-3dprint/2026-07-26-freecad-1-0-assembly-workbench/, 접근 2026-12-16 — 2차 해설). 어셈블리는 문서 트리의 컨테이너 객체이며, 부품은 링크(기본) 또는 복사로 삽입되고, 최소 하나의 부품을 grounded로 고정한다.
+- **메이트/조인트 모델: 조인트형 + 기하 구속 + 연동.**
+  - 기본 조인트: Fixed(6자유도 제거), Revolute(회전 1), Slider(병진 1), Cylindrical(회전+병진 2), Ball(회전 3).
+  - 기하 구속: Distance, Parallel, Perpendicular, Angle, (초기 목록에는 Planar, Tangent도 있었음 — https://www.ondsel.com/blog/assembly-workbench-preview/, 접근 2026-12-16).
+  - 연동 조인트: Gears, Belt, Rack and Pinion, Screw — 새 기하 구속이 아니라 기존 두 조인트의 운동 비율을 묶는다.
+  - 조인트는 두 부품의 기하 피처(면/모서리/좌표계)를 선택해 선언하고, 각 피처에 조인트 좌표계(JCS)가 생성·표시된다. Revolute/Slider에는 운동 한계(limit) 속성이 있다. 부품을 잡고 끌면 구속 하에서 움직인다(위 Ondsel 블로그).
+  - (https://robertmassaioli.github.io/freecad-docs/assembly/concepts/joint-types/ 및 https://robertmassaioli.github.io/freecad-docs/assembly/tools/, 접근 2026-12-16 — 문서 미러)
+- **에이전트 표면:** Python API로 조인트 객체를 문서에 추가할 수 있다(위 joint-types 문서의 Python API 절, 단 API 문서화는 새롭고 불완전하다고 2차 해설이 지적). 공식 MCP 표면의 존재는 **미확인**. 즉 코드 선언은 가능하나 에이전트 전용 표면(도구 스키마·거부 코드·검증 응답)은 확인되지 않았다.
+- **BaroCSS와 겹치는 것:** 조인트 종류 체계, 연동 조인트, grounded 개념, 드래그 솔버라는 큰 그림. 우리 메이트 목록(PROMPT E절: Coincident/Distance/Angle/Cam/Fastened/Ball/Universal/Cylindrical/Gear/Rack and Pinion/Screw + Concentric/Tangent/Lock 노출 여부 미확인)과 비교하면 종류 폭은 비슷하거나 우리가 넓다.
+- **BaroCSS에 없는 것/배울 것:** JCS를 화면에 표시해 "어디를 기준으로 구속됐는지"를 보이게 하는 UX, 연동 조인트를 "기하 구속이 아닌 운동 비율"로 분리한 모델, 과구속/부족구속을 자유도 계산으로 설명하는 문서화. 반대로 FreeCAD에 없고 우리에게 있는 것: 브라우저 실행, MCP 에이전트 표면, 에이전트 우선 검증 루프.
+
+## 11. build123d (기반·오라클 관점)
+
+근거: 웹 보완(공식 문서). fab-agent가 이 위에 서 있다.
+
+- **어셈블리 유무: 코드형 어셈블리 있음.** 파트에 이름 붙은 조인트를 달고, 조인트 쌍을 연결해 상대 배치를 정한 뒤 Compound(어셈블리)에 담아 상대 위치를 유지한다(https://build123d.readthedocs.io/en/latest/how_to/joints.html, 접근 2026-12-16).
+- **메이트/조인트 모델: 조인트 쌍(pair) 모델, 솔버 아님.**
+  - 종류: RigidJoint(고정), RevoluteJoint(힌지, axis/angle_reference/angular_range), LinearJoint(슬라이더, linear_range), CylindricalJoint(회전+병진), BallJoint(짐벌, 3각도 범위).
+  - 조인트는 항상 쌍으로 연결된다(예: RevoluteJoint는 RigidJoint에 attach, angle 인자로 현재 포즈 지정).
+  - **핵심 한계(공식 문서 명시):** `attach`/`connect_to`는 1회성 재배치일 뿐 두 부품을 묶지 않는다. 이후 상대 위치 유지는 어셈블리(Compound)에 담거나 불리언으로 합치는 것으로만 이뤄진다. 즉 파라미터를 바꿔 재실행하면 배치가 다시 계산되지만, 실행 중 구속을 유지·해석하는 솔버나 과구속 진단은 없다.
+- **에이전트 표면:** Python 코드 그 자체가 선언 표면이다. 에이전트가 코드를 쓰고 실행해 결과를 측정하는 루프는 가능하나, 검증(간섭·자유도·접촉)은 사용자가 코드로 작성해야 하며 구조화된 거부/진단 응답은 없다.
+- **BaroCSS와 겹치는 것:** "조인트에 이름(label)을 붙이고 코드로 선언한다"는 형태, 조인트 종류 체계.
+- **BaroCSS에 없는 것/배울 것:** 조인트 선언 문법의 간결함(라벨+축+범위). 반대로 build123d에 없고 우리에게 있는 것: 구속 유지 솔버, 문서 모델(인스턴스/메이트 영속), UI, MCP 표면, 거부 코드 체계. 코드 선언만으로는 "수정 시 메이트가 유지되는가"를 보장할 수 없다는 점이 build123d 모델의 경계다.
+
+## 12. RonaldCAD — 참고 전용, 백로그 금지
+
+근거: 내부 보고서 `research_notes/ronaldcad-reference-20261214/report.md` (2026-12-14). **사용자 결정: 백로그로 만들지 않고 참고로만 둔다. 이 표시를 유지한다.**
+
+- 스페인어권 프리랜서 CAD 설계 서비스(SolidWorks 모델링, 공차·재료표 포함 제작 도면, FEA 구조 계산, 계산 보고서 "memorias de cálculo"). 제품이 아니라 서비스이므로 어셈블리 기능·메이트 모델·에이전트 표면은 해당 없음.
+- 참고점(내부 보고서): 파는 것은 부품이 아니라 납품물 묶음(도면+BOM+계산 보고서+표준 근거)이라는 제품 형태. 어셈블리 규격과는 직접 관련이 없으며, 이 문서에서 백로그 후보로 전환하지 않는다.
+
+## 13. Mochi3D — 참고 전용, 백로그 금지
+
+근거: 사용자 공유 시점의 기록(2026-12-14, MEMORY.md) + 웹 검색. **사용자 결정: 백로그로 만들지 않고 참고로만 둔다. 이 표시를 유지한다.**
+
+- mochi3d.app은 SVG/텍스트를 puffy(inflated) 또는 extruded 3D 그래픽으로 바꾸고 재질/모션 프리셋을 제공하는 도구로 기록돼 있다. 어셈블리·메이트·조인트 개념은 없다.
+- 이번 웹 검색에서는 mochi3d.app 자체의 공식 설명을 직접 확인하지 못했다(검색 결과는 유사 도구들) — 세부 기능은 **미확인**. 어셈블리 규격과 관련이 없으므로 추가 조사는 하지 않았고, 백로그 후보로 전환하지 않는다.
 
 ---
 
-### 7. PureCutCNC (`PureCutCNC/purecutcnc`)
+## 14. 에이전트 관점 차별점 지점
 
-- **출처**:
-  - GitHub 저장소 & README: https://raw.githubusercontent.com/PureCutCNC/purecutcnc/main/README.md (접근일: `2026-12-16`)
-  - 공식 웹사이트: https://purecutcnc.github.io/ (접근일: `2026-12-16`)
-- **어셈블리 유무 및 아키텍처**:
-  - **기계 어셈블리 모델 없음**. 브라우저/데스크톱 기반 2.5D CAD/CAM 및 3D 메쉬 서피스 가공(황삭/정삭) 앱.
-  - 다중 부품 처리는 (1) `.step`/`.stp` 임포트 시 각 솔리드를 개별 테셀레이션 모델 피처로 분리 로드하는 기능과, (2) 2D 판재 절단용 **시트 네스팅(Sheet Nesting)** 배치에 한정됨.
-- **메이트/조인트 모델**:
-  - **없음**. (2D 스케치 그리드/피처 스냅과 CNC 가공 좌표계/4축 로터리 인덱싱만 존재.)
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **모델링/어셈블리용 CLI·MCP·DSL 없음**.
-  - 유일한 CLI 도구는 타사 CAM 포스트프로세서 변환기(`npm run convert-post-processor -- --input <file> --output <file>.json`)로, 벤더 스크립트를 실행하지 않고 변환 가능/불가능 항목 리포트를 생성하는 안전 계약(`PROJECT.md`)이 특징.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: 브라우저 로컬 CAD/CAM, 2.5D 포켓/윤곽/V-카브/드릴, 시트 네스팅, 가공 시뮬레이션, 안전 계약 고지(`barocss/cad#3742` `NOT FOR PRODUCTION` 정책과 일맥상통).
-  - **PureCutCNC에 없고 BaroCSS에 있는 것**: 3D 파라메트릭 솔리드/어셈블리/메이트/조인트/간섭/BOM/도면/MCP 전체.
+조사 결과를 "텍스트/코드로 어셈블리를 선언·수정·검증하는 표면이 있는가"로 다시 자르면 네 층으로 갈린다.
 
----
+1. **선언+수정+검증이 전부 있는 곳: SolidCraft뿐.** 명령 레지스트리 하나로 UI/CLI/MCP/Python SDK가 같은 어셈블리 명령을 실행하고, mechanisms 스킬이 작성법을 가르치며, measure/간섭/스크린샷으로 검증한다. 단, 자유도·과구속 상태를 에이전트가 수치로 조회하는 전용 표면이 있는지는 미확인이다. **여기가 우리와 정면으로 겹치는 지점이며, "에이전트 표면 어셈블리" 자체는 더 이상 차별점이 아니다.**
+2. **선언은 코드로 되나 구속 유지가 없는 곳: build123d, Sculta, AgentSCAD.** 셋 다 에이전트가 텍스트로 다부품을 선언할 수 있지만, 메이트/조인트가 1급 객체로 남아 수정 시 재배치를 보장하지 않는다(build123d attach는 1회성, Sculta는 관계 배치 연산, AgentSCAD는 transform 코드). 검증은 각각 사용자 코드 / 접촉 그래프 lint / 메시 벤치마크로 흩어져 있다.
+3. **솔버는 있으나 에이전트 표면이 없는 곳: FreeCAD.** 조인트 솔버와 Python API는 있으나 공식 MCP·거부 코드·검증 응답 체계는 확인되지 않았다.
+4. **인스턴스/배치 UX만 있는 곳: Plasticity, LeoCAD.** 원본 전파 인스턴스와 스냅 배치는 강하지만 운동 제한이 없어 "조립된 기계"를 표현하지 못한다.
 
-### 8. Plasticity (`Plastic Software`)
+따라서 BaroCSS가 차별점을 만들 수 있는 지점은 "에이전트 표면이 있다"가 아니라, 아래 조합을 **하나의 문서 모델 위에서** 닫는 것이다. 각 항목은 조사 대상 중 어느 곳도 전부 갖추지 못했음을 위 절들에서 확인했다.
 
-- **출처**:
-  - v2025.3 / v2026.1 / v2026.2 릴리스 보도: `80.lv` (Plasticity 2026.2 Assets & Constraints), `digitalproduction.com` (Live Instancing v2025.3, Place Instance v2026.1, Instance snapping v2026.2) (접근일: `2026-12-16`)
-  - BaroCSS 내부 추적 이슈: `barocss/cad#228` (Plasticity 26.2 참고 — 직선 edge와 sketch 평면 교점 스냅), `barocss/barocss#2285`·`#2333` (Plasticity 참고 직접편집/배치 부품 스냅)
-- **어셈블리 유무 및 아키텍처**:
-  - Parasolid 커널 기반 **직접 모델링(Direct Modeling) NURBS CAD** ("CAD for artists"). 파라메트릭 피처 히스토리 트리 없음.
-  - **부분적 다중 부품 조직화**: Outliner 그룹, **Live Instancing**(v2025.3+, `Create Instance` / `Realize Instances` / `Array` / `Live Mirror` / `Place Instance` v2026.1), **Assets 라이브러리**(v2026.2, 볼트·힌지·브래킷 등 재사용 부품 드래그 앤 드롭), STEP/Parasolid/`.plasticity` 입출력.
-  - **부재 항목**: 외부 링크 **하위 어셈블리** 자동 업데이트, **BOM**, **분해 뷰**, 파라메트릭 **구성** 없음.
-- **메이트/조인트 모델**:
-  - **기계적 메이트/조인트, 자유도 구속, 기구 시뮬레이션 없음**. (`Join (J)` 명령은 곡선 병합 또는 시트 스티칭이지 기계 조인트가 아님.)
-  - v2026.2(Studio 라이선스 전용)에 **Constraint System**이 추가되었으나 이는 Bridge Curve / Edge Align / Project Align 등 **서피싱 연속성 제약** 전용이며, v2026.2 시점에는 파일 저장 시 유지되지 않는 제한이 있음.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **공식 스크립팅 언어, 공식 모델링 API, 공식 MCP 서버 모두 없음**.
-  - 공식 외부 연동은 Blender용 **WebSocket 라이브 링크**(메쉬·씬 계층 동기화)뿐이며, 커뮤니티가 Electron Chrome DevTools Protocol(CDP) 루프백을 후킹하는 비공식 MCP(`plasticity-mcp`, `dsh-plasticity-plugin`)를 실험적으로 제작해 사용(버전 의존적).
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것**:
-  - **겹치는 것**: 직접 모델링(Push-Pull/면 이동/Delete-and-Heal) + 하이브리드 워크플로(`barocss/cad#3008`), 다중 인스턴스, 재사용 부품 라이브러리, 배치 부품 위 스케치 스냅(`barocss/barocss#2333`).
-  - **Plasticity에 없고 BaroCSS에 있는 것**: 파라메트릭 피처 히스토리, 13종 어셈블리 메이트/조인트 솔버, 간섭/틈새 검사, BOM, 분해 뷰, 공식 MCP/CLI/SDK.
+- **메이트/조인트가 영속 객체인 에이전트 표면:** 선언(인스턴스 배치+메이트 생성) → 수정(파라미터/파트 변경 시 메이트 유지·재배치) → 검증(자유도, 과구속 원인 지목, 간섭/접촉 상태)이 같은 표면에서 구조화된 응답(거부 코드 포함)으로 돌아오는 것. SolidCraft가 가장 가깝고, 자유도/과구속 진단의 에이전트 노출 여부가 승부처다(미확인이라 단정 불가).
+- **브라우저 실행 + 자체 B-Rep 커널 + 위 표면의 결합:** SolidCraft는 Rust 네이티브/WASM, FreeCAD/build123d는 데스크톱/Python, Sculta/AgentSCAD는 메시/CSG다. 브라우저에서 도는 자체 커널 위에 메이트 솔버와 에이전트 표면이 함께 있는 조합은 조사 대상에 없다.
+- **검증 응답의 기본 포함:** Sculta의 접촉 그래프 lint(깨끗하면 토큰 0)와 AgentSCAD의 5상태 증거 모델은, 어셈블리 수정 응답에 "접촉/간섭/자유도 상태"를 기본으로 실어 보내는 설계가 에이전트 루프를 짧게 만든다는 증거다. 우리 표면이 이를 갖추는지는 D 담당 확인 사항이다.
+- **로봇 층과의 연결:** 조인트 트리에서 FK/IK·URDF/MJCF 내보내기까지 한 문서에서 이어지는 흐름은, SolidCraft(URDF/MJCF/SDF 내보내기 있음)와 겹치지만 에이전트 표면 노출 정도가 관건이다. 우리 쪽은 2026-12-14 클론 기준 chat 표면에 로봇 도구 15개가 있으나 MCP CLI 표면에는 없었다(내부 보고서 `robotics-backlog-20261214/staged-issues.md`) — 현재 상태는 미확인.
 
----
+반대로 차별점이 **아닌** 것: 조인트 종류의 개수(FreeCAD/SolidCraft와 대동소이), 인스턴스/스냅 배치(Plasticity/LeoCAD가 이미 함), 코드 선언 그 자체(build123d/Sculta가 이미 함), STEP 어셈블리 교환(OCCT XCAF가 기준선).
 
-### 9. OCCT — Open CASCADE Technology (XDE / OCAF) *(기반 · 오라클 관점)*
+## 15. 미확인 목록
 
-- **출처**:
-  - OCCT 공식 사용자 가이드 및 API 레퍼런스 (`XCAFDoc_ShapeTool`, `XCAFDoc_DocumentTool`, `TDocStd_Document`, `STEPCAFControl_Reader` / `Writer`, `StepAP242`, `occt3d.com`) (접근일: `2026-12-16`)
-  - Analysis Situs / Quaoar XDE 어셈블리 레슨 (`analysissitus.org`, 접근일: `2026-12-16`)
-- **어셈블리 유무 및 아키텍처**:
-  - 기본 `STEPControl_Reader`/`Writer`는 평탄화된 `TopoDS_Shape`만 다루어 계층을 잃으므로, 어셈블리는 **OCAF**(`TDocStd_Document`의 `TDF_Label` 트리) 위의 **XDE / XCAF** 계층으로 표현.
-  - **DAG 인스턴싱 모델 (`XCAFDoc_ShapeTool`)**:
-    - 최상위 프로토타입(`IsSimpleShape` 파트, `IsAssembly` 어셈블리)은 Shapes 루트 아래 라벨에 1회만 저장(기하 복제 없음).
-    - 어셈블리 라벨의 자식 라벨(`IsReference`)이 `TDataStd_TreeNode`(`XCAFDoc::ShapeRefGUID()`)로 프로토타입을 참조하고, `TopLoc_Location`으로 상대 변환행렬을 보관.
-    - 인스턴스 이름(`TDataStd_Name`)과 프로토타입(제품) 이름이 별도 라벨에 분리 저장됨 (`NAUO` ↔ `PRODUCT` 매핑).
-  - **STEP AP242 교환**: `STEPCAFControl_Reader`/`Writer`에 `Interface_Static::SetCVal("write.step.schema", "AP242DIS")` 설정으로 어셈블리 계층·색상·레이어·재질·검증 속성·PMI/GD&T 교환. `XCAFPrs_DocumentExplorer`(OCCT 7.4+)가 누적 변환과 고유 경로 ID(`aNode.Id`) 순회 제공.
-- **메이트/조인트 모델**:
-  - **내장 메이트/조인트/기구 솔버 없음**. XCAF는 순수 정적 제품 구조(Product Structure) 및 위치 변환(`TopLoc_Location`)과 STEP 교환 메타데이터 저장소이며, 구속 솔빙·DOF·모션은 상위 애플리케이션(FreeCAD 등) 책임.
-  - *(참고: `BRepExtrema_DistShapeShape`로 틈새 거리, `BOPAlgo_BOP` 불리언 교집합으로 간섭 체적을 계산할 수 있으나 어셈블리 레벨 통합 API는 앱이 구축해야 함.)*
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **C++ 라이브러리 전용** (커뮤니티 Python 바인딩 `OCP`, `pythonOCC` 존재). 내장 CLI·MCP·에이전트 프로토콜 없음.
-  - 전역 `Interface_Static` 상태가 프로세스 전역 변수이므로 멀티스레드/다중 세션 에이전트 서버에서 동기화 주의 필요.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것 (기반·오라클 관점)**:
-  - **겹치는 것**: BaroCSS의 `definitions` ↔ `instances` + 4×4 `SE(3)` 변환행렬 DAG 구조와 STEP AP214/AP242 어셈블리 입출력(`step-assembly.ts`, `step-assembly-graph-internal.ts`)은 OCCT XDE의 프로토타입/오커런스 모델과 구조적으로 대응.
-  - **오라클 활용 및 격차**:
-    1. **STEP AP242 라운드트립 오라클**: OCCT `STEPCAFControl_Reader` / `XCAFPrs_DocumentExplorer`는 BaroCSS STEP 어셈블리 내보내기의 다단계 인스턴스 공유·누적 변환·이름(`PRODUCT.name` vs `NAUO.name`, `barocss/cad#2168` Cycle #13 `#30948`)·색상/재질/PMI 보존을 검증하는 산업 표준 오라클 역할.
-    2. OCCT에 없는 기구 솔버·메이트 커넥터·BOM·간섭 분류·에이전트 MCP 표면은 BaroCSS가 순수 TS/Web 네이티브로 이미 우위에 있는 영역.
+- SolidCraft: 조인트별 자유도 수·한계 설정·과구속 진단 UX, 자유도/과구속 상태의 에이전트 조회 명령 유무.
+- Sculta: analytic B-Rep STEP 내보내기 주장(내부 보고서와 상충), 관계 배치 연산의 구속 유지 여부.
+- ZeroCAD: 브라우저판과 iPad 앱의 동일 제품 여부, 에이전트 표면 유무.
+- PureCutCNC: 공식 MCP/CLI 표면 유무.
+- Plasticity: 메이트/조인트 구속의 존재 여부(2차 사이트 주장만 있고 공식 문서 근거 없음).
+- FreeCAD: 공식 MCP 표면 유무, Python 조인트 API의 완성도(2차 해설 기준).
+- Mochi3D: 공식 설명 직접 확인 실패로 세부 기능 미확인(참고 전용이라 추가 조사 안 함).
+- BaroCSS 현재 상태 전반: 본 문서의 대조는 2026-12-11~14 내부 보고서 시점 기준이며, 현재 main 기준 판정은 D/E 담당.
 
----
+## 출처
 
-### 10. FreeCAD (Built-in Assembly Workbench 1.0+ Ondsel Solver / Assembly4 / A2plus) *(기반 · 오라클 관점)*
+내부 보고서:
+- `~/workspace/research_notes/solidcraft-analysis-20261210-2158/report.md`
+- `~/workspace/research_notes/agentscad-fabagent-20261214/report.md`
+- `~/workspace/research_notes/sculta-20261215/staged-issues.md`
+- `~/workspace/research_notes/chain-sweep-20261214/staged-issues.md`
+- `~/workspace/research_notes/leocad-purecutcnc-20261214/report.md`
+- `~/workspace/research_notes/ronaldcad-reference-20261214/report.md`
+- `~/workspace/research_notes/nk-custom-solver-20261216/staged-issues.md`
+- `~/workspace/research_notes/robotics-backlog-20261214/staged-issues.md`
+- `~/workspace/research_notes/barocss-cad-engine-analysis-20261210-2122/report.md`
 
-- **출처**:
-  - FreeCAD 공식 위키 & 1.0/1.1 릴리스 문서: `freecad.org` (Assembly Workbench, Assembly4, A2plus, OndselSolver) (접근일: `2026-12-16`)
-  - OndselSolver GitHub (`Ondsel-Development/OndselSolver`, LGPL-2.1) 및 FreeCAD 소스(`src/Mod/Assembly/JointObject.py`, `UtilsAssembly.py`) (접근일: `2026-12-16`)
-- **어셈블리 유무 및 아키텍처 (3대 워크벤치 비교)**:
-  1. **Built-in Assembly Workbench (FreeCAD 1.0+ 기본 탑재)**:
-     - C++ `Assembly::AssemblyObject`(`App::Part` 상속) + `Assembly::JointGroup` 컨테이너.
-     - 내부/외부 문서 부품을 `App::Link`(`AssemblyLink`)로 기하 복제 없이 라이브 참조.
-     - 네이티브 **BOM**, **분해 뷰**, 실시간 3D 드래그, FreeCAD 1.1+ `Create Simulation`(`runKINEMATIC()`) 포함.
-  2. **Assembly4 (외부 애드온)**:
-     - `App::Link` 기반이지만 솔버 없이 **명시적 로컬 좌표계(LCS)**를 마스터 스케치/타 부품 LCS에 FreeCAD 수식 엔진(Expression Engine)으로 직접 부착.
-     - **참조 안정성 (TNP)**에 매우 강하고 탑다운 스켈레톤 설계에 최적이나, 폐루프 기구 자동 해법 불가.
-  3. **A2plus (외부 애드온)**:
-     - `App::Link` 이전 세대 아키텍처. 외부 `.FCStd` 파일의 셰이프를 복사 임포트해 면/축 메이트 적용(원본 변경 시 수동 업데이트 필요).
-- **메이트/조인트 모델**:
-  - **Built-in 1.0+ (OndselSolver — C++ MbD 다물체 동역학/기구학 솔버, LGPL-2.1)**:
-    - 면·모서리·정점 선택 시 자동 생성되는 **JCS(Joint Coordinate System)**(메이트 커넥터 유사) 기반.
-    - `GroundedJoint` + `Rigid Group` + **13종 조인트**:
-      - 표준 5종: `Fixed`(0 DOF), `Revolute`(1회전+각도한계), `Cylindrical`(2 DOF), `Slider`(1병진), `Ball`(3회전).
-      - 기하 구속 4종: `Distance`, `Parallel`, `Perpendicular`, `Angle`.
-      - 전동 커플링 4종: `RackPinion`, `Screw`, `Gears`, `Belt`.
-  - **A2plus**: 자체 Python 반복 솔버로 전통 면/축 메이트 해결(대규모/동적 시뮬레이션 한계).
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **Python 스크립팅 API + 헤드리스 CLI (`freecadcmd`)**: `doc.addObject("Assembly::AssemblyObject", ...)`, `JointObject.Joint(obj, idx)`, `JointObject.GroundedJoint`, `joint.Proxy.setJointConnectors(joint, refs)`, `asm.solve()`로 완전한 헤드리스 조립·해석 가능.
-  - **한계**: `Reference1`/`Reference2`가 여전히 `Edge3`/`Face6` 같은 서브요소 인덱스에 의존해 에이전트가 안정적으로 지목하기 까다롭고, FreeCAD 1.0에서는 자유 `Revolute`/`Slider` 각도를 Python에서 직접 구동할 때 `Fixed` 전환 우회가 필요(1.1+ `SimulationGroup`으로 개선). 공식 내장 MCP 서버는 없으며 서드파티 브리지에 의존.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것 (기반·오라클 관점)**:
-  - **겹치는 것**: BaroCSS의 13종 메이트/커플러 구성(`rigid`/`revolute`/`slider`/`gear`/`rack-pinion`/`screw`/`belt-pulley` 등), **메이트 커넥터**(JCS 대응), 외부 링크, BOM, 분해 뷰.
-  - **FreeCAD에 있고 BaroCSS에 보강할 점**:
-    1. **조인트 종류 공백**: FreeCAD 1.0+의 `Ball`(3회전 구면), `Cylindrical`(2 DOF), `Parallel`, `Perpendicular`, `Angle`이 BaroCSS `@barocss/cad/assembly` 13종(`AssemblyMateKind`)의 1급 타입에 직접 일치하지 않음(`cad-model/src/assembly/connectors.ts`에는 `ball`/`cylindrical`/`universal`/`fastened`/`path` 검증이 존재하므로 코어 SDK↔모델 계층 정합성 정리 필요).
-    2. **기구 오라클 활용**: OndselSolver(LGPL-2.1)는 폐루프 기구·기어/랙/스크류/벨트 커플링의 포즈 검증용 독립 수치 오라클로 활용 가능.
-  - **FreeCAD에 없고 BaroCSS에 있는 것**: 브라우저/WebGPU 네이티브 실행(설치 불필요), 공식 MCP + JSON Schema + 원자적 `batch`, 4분류 간섭/압입 검사, 시맨틱 면/앵커 주소 지정(취약한 `Face6`/`Edge3` 인덱스 탈피).
+웹 (전부 접근 2026-12-16):
+- https://github.com/Kevoyuan/AgentSCAD
+- https://www.vibeindex.ai/skills/wrong-nebula/sculta/sculta
+- https://skillagent.dev/skill/wrong-nebula/sculta
+- https://fervorai.dev/articles/sculta-lets-ai-agents-build-3d-parts-without-scripting-blender-blind/
+- https://apps.apple.com/jp/app/zerocad/id6824132987
+- https://geekychris.github.io/tools/ldraw/
+- https://github.com/TobyLobster/ImportLDraw/releases
+- https://pypi.org/project/pyldraw3/
+- https://github.com/purecutcnc/purecutcnc/blob/HEAD/README.md
+- https://github.com/PureCutCNC/purecutcnc/releases/tag/v0.5.0
+- https://www.cgchannel.com/2025/12/plastic-software-releases-plasticity-2025-3/
+- https://plasticity-document-revisions.vercel.app/solid/create-solid-and-sheet-instance
+- https://plasticity-document-revisions.vercel.app/common/place
+- https://plasticity-document-revisions.vercel.app/plasticity-essentials/plasticity-interface/assets
+- https://www.instagram.com/reel/DYONxcYtAtc/
+- https://archivelabs.me/plasticity/ (2차 주장, 미확인 처리)
+- https://github.com/ozymandi/PlasticityMCP/blob/main/task.md
+- https://occt3d.com/dev/doc/overview/html/occt_user_guides__xde.html
+- https://w0rxbend.github.io/saltmere/articles/cad-3dprint/2026-07-26-freecad-1-0-assembly-workbench/
+- https://www.ondsel.com/blog/assembly-workbench-preview/
+- https://robertmassaioli.github.io/freecad-docs/assembly/concepts/joint-types/
+- https://robertmassaioli.github.io/freecad-docs/assembly/tools/
+- https://build123d.readthedocs.io/en/latest/how_to/joints.html
 
 ---
 
-### 11. build123d (Joints) *(기반 · 오라클 관점)*
-
-- **출처**:
-  - 공식 소스 코드 (`joints.py`): https://raw.githubusercontent.com/build123d/build123d/main/src/build123d/joints.py (접근일: `2026-12-16`)
-  - 공식 문서 (`build123d.readthedocs.io` 검색 요약, 접근일: `2026-12-16`)
-- **어셈블리 유무 및 아키텍처**:
-  - OpenCASCADE(`OCP`) 기반 Python Code-CAD 라이브러리.
-  - 별도 어셈블리 파일 포맷 없이 `Compound(children=[...])` 계층 트리로 다중 부품 어셈블리를 구성하며, 각 `Solid`/`Compound`가 `.joints` 딕셔너리에 명명된 조인트 프레임(메이트 커넥터 성격)을 직접 보유.
-- **메이트/조인트 모델**:
-  - **`joints.py`에 정의된 5종 조인트 클래스**:
-    1. `RigidJoint(label, to_part, joint_location)` — 0 DOF 고정.
-    2. `RevoluteJoint(label, to_part, axis, angle_reference, angular_range)` — 1축 회전 + 각도 한계 검증.
-    3. `LinearJoint(label, to_part, axis, linear_range)` — 1축 병진(`RigidJoint`와 결합 시 슬라이더, `RevoluteJoint`와 결합 시 핀-슬롯).
-    4. `CylindricalJoint(label, to_part, axis, angle_reference, linear_range, angular_range)` — 1축 병진+회전(2 DOF).
-    5. `BallJoint(label, to_part, joint_location, angular_range, angle_reference)` — 3축 짐벌 회전(3 DOF).
-  - **솔버 유무 및 자유도 처리**: **제약 솔버 없음 (개방 연쇄 순차 변환 전용)**.
-    - `partA.joints["hinge"].connect_to(partB.joints["mount"], angle=45)` 호출 시 즉시 `partB`의 `Location`을 계산해 이동시키며(`.relative_to()`는 비파괴 변환만 반환), 범위 밖 값은 `ValueError`를 발생.
-    - 폐루프 기구(4절 링크, 슬라이더-크랭크), 과구속 진단, 다중 메이트 동시 수렴, 접촉 정지는 지원하지 않음.
-- **에이전트 표면 (MCP / CLI / 코드 DSL)**:
-  - **Python 코드 DSL 자체가 1급 표면**: 파트 생성(`with BuildPart() as base:`) 블록 안에서 조인트를 선언하면 `to_part`가 자동 바인딩되고, `.symbol`로 조인트 좌표축 시각화까지 즉시 제공. LLM이 Python 코드를 작성할 때 학습 데이터 친화성과 가독성이 매우 높음.
-  - 자체 MCP 서버는 내장하지 않으나, 외부 오픈소스 래퍼(`agentcad` 등)가 `build123d`를 감싸 MCP/CLI·프리뷰·STEP/GLB 내보내기를 제공.
-- **BaroCSS CAD/Studio와 겹치는 것 vs 없는 것 (기반·오라클 관점)**:
-  - **겹치는 것**: 파트에 부착되는 명명된 앵커/조인트 프레임(`PartAnchor3D` / **메이트 커넥터** ↔ `build123d` `Joint`), 범위 한계 검증, STEP 어셈블리 내보내기.
-  - **build123d에 없고 BaroCSS에 있는 것**: 폐루프 대응 3D 제약 솔버, DOF/과구속 진단, 기어/랙/스크류/캠 커플링, 접촉 세트, 4분류 간섭/틈새 검사, BOM/분해 뷰/도면, 내장 MCP 서버.
-  - **BaroCSS가 참고할 점**: 파트 정의 블록 내부에서 `Joint` / **메이트 커넥터**를 이름(`label`)으로 선언하고 `partA.joints["hinge"].connect_to(partB.joints["mount"], angle=45)`처럼 1~2줄로 결합하는 **초고밀도 선언적 코드 DSL 인체공학**.
-
----
-
-### 12. RonaldCAD & Mochi3D — **[참고 전용 — 백로그 금지]**
-
-> [!CAUTION]
-> **정책 준수**: `RonaldCAD` 및 `Mochi3D`는 본 프로젝트 규칙에 따라 **참고 전용 — 백로그 금지** 대상으로 유지합니다. 본 항목에서 어떤 기능도 BaroCSS 백로그/이슈/스펙 요구사항으로 승격하지 않습니다.
-
-#### 12-A. RonaldCAD *(참고 전용 — 백로그 금지)*
-- **출처 및 확인 결과** (`2026-12-16` 웹·GitHub 검색):
-  - 오픈소스 또는 상용 **CAD 소프트웨어/어셈블리 엔진으로서의 `RonaldCAD`: 검색 결과 없음 / 미확인** (GitHub 저장소 0건).
-  - 동명 웹사이트 `https://ronaldcad.com` (*Ronald Cad Design*)은 스페인어권 기계설계·FEA 스튜디오로, SolidWorks로 제작한 산업기계(크레인, 벤더, 펠릿기 등) 도면 패키지(PDF, STEP, IGS, DXF)를 판매하는 사이트임.
-- **어셈블리·메이트·에이전트 표면**: 해당 없음 / 미확인.
-- **BaroCSS 비교**: 소프트웨어 제품이 아니므로 비교 해당 없음. **(참고 전용 — 백로그 금지)**
-
-#### 12-B. Mochi3D *(참고 전용 — 백로그 금지)*
-- **출처 및 확인 결과** (`2026-12-16` 웹·GitHub 검색):
-  - 파라메트릭/기계 **CAD 어셈블리 엔진으로서의 `Mochi3D`: 검색 결과 없음 / 미확인** (GitHub 저장소 0건).
-  - 동명 웹 서비스 `https://mochi3d.app` (*Mochi — SVG to 3D*)은 SVG/아이콘/텍스트를 플러시·젤리·크롬 등 스타일화된 소프트 3D 오브젝트로 변환하는 디자인 웹앱이며, Apple App Store의 *3D Widget Showcase: Mochi3D*는 홈 화면 3D 위젯 앱임. *(유사명 NURBS CAD인 `MoI 3D`(`moi3d.com`)와는 별개 대상.)*
-- **어셈블리·메이트·에이전트 표면**: 해당 없음 / 미확인.
-- **BaroCSS 비교**: 기계 CAD 어셈블리 시스템이 아니므로 비교 해당 없음. **(참고 전용 — 백로그 금지)**
-
----
-
-## 3. 종합 분석: 에이전트 관점 차별화 지점
-
-12개 조사 대상을 **"AI 에이전트가 텍스트 / 코드 / MCP / CLI만으로 어셈블리를 선언 → 수정 → 구속 해석 → 간섭·틈새 검증 → BOM 집계 → STEP/도면 내보내기까지 완결할 수 있는가?"**라는 축으로 매핑하면, 현재 CAD 생태계에는 뚜렷한 **4가지 공백**이 존재한다.
-
-### 3.1 생태계 표면 공백 매트릭스
-
-| 단계 | SolidCraft | AgentSCAD | Sculta | build123d | FreeCAD 1.0+ | OCCT XDE | **BaroCSS 현재** | **BaroCSS 목표 차별화** |
-|---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| 정확 B-Rep + 브라우저/WASM 실행 | ✅ (Rust/WASM) | ❌ (OpenSCAD 메쉬) | ⚠️ (폴리헤드럴→STEP 리프트) | ❌ (Python/OCP 네이티브) | ❌ (C++/Qt 데스크톱) | ❌ (C++ 네이티브) | ✅ (순수 TS, 0외부바이너리) | **유지 + 경량 워커** |
-| 선언적 코드 DSL 어셈블리 | ❌ (JSON 커맨드 스크립트) | ⚠️ (SCAD + JSON 분리) | ⚠️ (`Sculta-Pipe` 배치만) | ✅ (`Compound`+`Joint`) | ⚠️ (장황한 Python API) | ❌ (장황한 C++ OCAF) | ❌ (파트 DSL만 존재) | **코드 DSL 1급 어셈블리 신설** |
-| MCP 어셈블리 CRUD + 조인트 구동 | ✅ (505+ 커맨드 통합) | ⚠️ (검증 중심) | ⚠️ (배치/린트만, 솔버 없음) | ❌ (외부 래퍼 필요) | ❌ (서드파티만) | ❌ | ⚠️ (링크/접촉만 노출, 내부 CRUD 누락) | **단일 레지스트리 기반 MCP 완결** |
-| 폐루프 솔버 + DOF/과구속 구조화 진단 | ✅ | ❌ | ❌ | ❌ (개방 연쇄만) | ✅ (OndselSolver) | ❌ | ✅ (SDK 내장, MCP 미노출) | **MCP/CLI 직접 노출 + `joint.reach`** |
-| 다층 기능/간섭/틈새 검증(의도 간섭 + 미검사 명시) | ✅ (`inspect.clearance`) | ✅ (6층 L1–L6, 5상태) | ✅ (4상태 접촉 그래프) | ❌ | ⚠️ (수동/플러그인) | ❌ (저수준 API) | ✅ (4분류+5상태 `check`) | **계약↔실측 분리 + 경로 충돌** |
-| BOM · 분해 뷰 · 도면 · STEP AP242 일괄 완결 | ✅ | ⚠️ (매니페스트/STL만) | ⚠️ (SVG/STEP, BOM 없음) | ❌ (BOM/도면 없음) | ✅ (GUI/Python) | ⚠️ (STEP AP242만) | ✅ (SDK/Studio 존재, MCP 부분) | **에이전트 원샷 제조 패키지화** |
-
-### 3.2 BaroCSS CAD/Studio의 4대 근거 기반 차별화 기회
-
-1. **"단일 진실 원천(Single Source of Truth) 3중 표면": Studio GUI ↔ MCP/CLI ↔ 선언적 Assembly Code-CAD DSL**
-   - **관측된 공백**: `SolidCraft`는 MCP·CLI·GUI 커맨드 통합에서 가장 앞서 있지만 인간·에이전트가 버전 관리(Git diff)하기 좋은 간결한 **선언적 코드 DSL**이 아니라 명령 JSON 로그 방식이다. 반대로 `build123d`와 `Sculta`는 코드 가독성이 뛰어나지만 **폐루프 기구 솔버·BOM·인터랙티브 GUI**가 없다.
-   - **BaroCSS 차별화**: 이미 보유한 `@barocss/cad/assembly` 13종 솔버와 `@barocss/cad-model/src/assembly/` 엔진을 (a) `build123d` 수준의 간결한 선언적 Code-CAD 어셈블리 DSL(파트 내 명명 **메이트 커넥터** + `mate`/`joint` 선언), (b) `SolidCraft` 수준의 통합 커맨드 레지스트리·MCP 도구(`assembly.*`, `occurrence.*`, `mate.*`, `bom.*`, `explode.*`), (c) Studio 실시간 3D 뷰포트와 양방향 동기화하면 **코드-퍼스트 에이전트와 GUI 엔지니어가 같은 `.bcad` 어셈블리를 무손실 협업**하는 유일한 순수 웹/TS 플랫폼이 된다.
-
-2. **토큰 효율 + 계층 경로 주소 지정 + 시맨틱 참조 안정성 (TNP 내성)**
-   - **관측된 공백**: `FreeCAD` Python API는 `Face6`/`Edge3` 인덱스에 취약하고, `SolidCraft`는 505+ 명령을 `find_commands`/`call_command`로 검색해야 하며(`v0.59+`에서 8-툴로 압축), `Sculta`는 4개 도구 900토큰으로 에이전트 토큰을 3.5× 절감했지만 B-Rep 솔버가 없다.
-   - **BaroCSS 차별화**:
-     - `SolidCraft#31112` 패턴의 **계층 슬래시 경로 주소 지정(`"Arm:1/Wrist:2/Pin:1"`)**을 MCP·DSL·솔버 전역에 채택해 평탄 ID 배관 비용을 제거 (`barocss/cad#2168` Cycle #14 P1 갭 해소).
-     - `TopoKey` + 시맨틱 면/축/슬롯 선택자(`face`, `anchor`, `side`)를 일관 노출해 치수 변경 후에도 에이전트의 메이트 수정이 깨지지 않는 **참조 안정성 (TNP)** 확보.
-     - `Sculta`의 0-토큰 클린 린트·델타 응답과 `SolidCraft`의 `quiet: true` / `dof_free_only` / `summary: true` 필터를 결합해 대형 어셈블리에서도 에이전트 컨텍스트 폭주를 방지.
-
-3. **"선언-실측 분리" 기반 5상태 에이전트 검증 게이트 (Anti-Hallucination Assembly Verification)**
-   - **관측된 공백**: `AgentSCAD`의 `FUNCTIONAL_ASSEMBLY_PLAN.md`가 증명하듯, AI 에이전트는 "각도 변수만 선언하고 실제 부품을 회전시키지 않거나", "조립 최종 포즈만 겹치지 않고 삽입 중간 경로에서 충돌하거나", "부품 두 개가 실은 같은 통짜 메쉬"인 **위장 통과(pseudo-pass)**를 빈번히 만든다. 한편 `SolidCraft`는 `inspect.clearance`에서 메쉬/오픈 바디를 `unchecked`로 분리하고 `exclude_pairs`로 의도된 압입/나사 겹침을 구분한다.
-   - **BaroCSS 차별화**: BaroCSS의 기존 `check`(5상태 `PASS/FAIL/SKIP/ERROR/NOT_RUN`) + 4분류 간섭(`clear`/`contact`/`intentional`/`collision`) + `contact-sweep.ts`를 결합해, 에이전트가 **단일 MCP 호출로 "DOF 수렴 + 폐루프 가동 범위 스윕 + 조립/분해 경로 간섭 + 비검사(메쉬/오픈 바디) 경고 + 표준 체결부 Fits(`fab-agent` 식) + BOM 수량/질량 교차검증"**을 구조화된 JSON 오류 코드로 받는 **제조 승인급 검증 표면**을 구축할 수 있다.
-
-4. **엔진-표면 비대칭의 즉각적 해소 (최소 투자 대비 최대 레버리지)**
-   - **관측된 사실**: 본 조사에서 확인된 가장 결정적인 사실은 **BaroCSS가 이미 코어 어셈블리 엔진의 대부분을 구현해 두었음에도 외부 에이전트 표면(MCP 24개 레지스트리 / Code-CAD DSL)에 연결하지 않아 외부 관점에서는 기능이 숨겨져 있다는 점**이다 (`cad/packages/barocss-cad/src/assembly/` 및 `cad-model/src/assembly/` 29개 모듈 vs `CadCommandRegistry` 내 어셈블리 명령 3개).
-   - **즉시 실행 가치**: 새 커널을 처음부터 만드는 경쟁사들과 달리, BaroCSS는 기존 `cad-model/src/chat/assembly.ts`(22개 도구)와 `@barocss/cad/assembly` SDK를 통합 `CadCommandRegistry`와 MCP(`mcp.ts`)·CLI로 승격하고, 코어 `AssemblyMateKind`(13종)와 모델 `connectors.ts`(`ball`, `cylindrical`, `universal`, `path`) 간 타입 정합성만 맞추면 **단기간에 SolidCraft와 대등하거나 DSL·검증·웹 네이티브 측면에서 상회하는 에이전트 어셈블리 표면**을 완성할 수 있다.
-
----
-
-## 4. 미확인 항목 및 출처 요약
-
-### 미확인 / 검색 결과 없음 항목
-1. **RonaldCAD** *(참고 전용 — 백로그 금지)*: CAD 소프트웨어/오픈소스 저장소 검색 결과 없음 (`ronaldcad.com`은 SolidWorks 설계 도면 판매 스튜디오).
-2. **Mochi3D** *(참고 전용 — 백로그 금지)*: 기계 CAD 어셈블리 엔진 검색 결과 없음 (`mochi3d.app`은 SVG→스타일화 3D 웹앱, iOS 위젯 앱 별존).
-3. **ZeroCAD (`Black Zero Labs`)**: 미출시 대기자 명단 단계로 실제 바이너리, 조인트 종류/솔버 스펙, `Lab Partner` 공개 API/MCP 프로토콜 미확인.
-4. **fab-agent (`Yadunund/fab-agent`)**: 다중 부품 어셈블리·BOM 기능은 계획 단계로 구현 코드 미존재; 전용 MCP 서버 미확인.
-5. **로컬 `~/workspace/research_notes/`**: 본 실행 환경에 디렉터리 자체가 존재하지 않아 조회 불가(모든 내용은 1차 출처 웹 및 `barocss/cad`·`barocss/cad-studio` 저장소 직접 검증으로 대체).
-
-### 주요 1차 출처 목록 (접근일 공통: `2026-12-16`)
-- SolidCraft: https://docs.solidcraft.io/guide/assemblies.html · https://docs.solidcraft.io/guide/mcp.html · https://github.com/tangency-labs/solidcraft · `barocss/cad#201`, `barocss/cad#2168`
-- AgentSCAD: https://github.com/Kevoyuan/AgentSCAD · https://raw.githubusercontent.com/Kevoyuan/AgentSCAD/main/docs/FUNCTIONAL_ASSEMBLY_PLAN.md
-- fab-agent: https://github.com/Yadunund/fab-agent · https://raw.githubusercontent.com/Yadunund/fab-agent/main/docs/reference.md
-- Sculta: https://github.com/wrong-nebula/sculta · https://raw.githubusercontent.com/wrong-nebula/sculta/main/README.md · https://www.npmjs.com/package/sculta-3d
-- ZeroCAD: https://blackzerolabs.com/elements/zerocad/ · https://blackzerolabs.com/
-- LeoCAD: https://www.leocad.org/docs/cli.html · https://github.com/leozide/leocad
-- PureCutCNC: https://github.com/PureCutCNC/purecutcnc · https://raw.githubusercontent.com/PureCutCNC/purecutcnc/main/README.md · https://purecutcnc.github.io/
-- Plasticity: `80.lv` / `digitalproduction.com` (v2025.3–2026.2 릴리스) · `barocss/cad#228` · `barocss/barocss#2285`, `#2333`
-- OCCT (XDE/OCAF): OCCT XDE User Guide & `XCAFDoc_ShapeTool` / `STEPCAFControl_Writer` API (`occt3d.com`) · Analysis Situs XDE Lesson (`analysissitus.org`)
-- FreeCAD: FreeCAD 1.0/1.1 Assembly Workbench / Assembly4 / A2plus (`freecad.org`) · `OndselSolver` (LGPL-2.1)
-- build123d: https://raw.githubusercontent.com/build123d/build123d/main/src/build123d/joints.py
-- RonaldCAD / Mochi3D *(참고 전용 — 백로그 금지)*: https://ronaldcad.com · https://mochi3d.app (CAD 엔진 검색 결과 없음 확인)
-- BaroCSS 내부 기준선: `cad/packages/barocss-cad/src/assembly/types.ts`, `cad/packages/barocss-cad-model/src/assembly/`, `cad/packages/barocss-cad-model/src/chat/assembly.ts`, `cad/packages/barocss-cad-cli/src/mcp.ts`, `cad/docs/commands-reference.md`, `cad/docs/qa/suites/05-assembly-container-interop.md`, `cad-studio/docs/qa/suites/05-mesh-subd-assembly-drawing-cam-cae.md`
-
-
-## 통합 병합 부록 (자체 조사, 2026-12-16 승인 반영)
-
-> ID 주의(D-1): 자체 조사의 ASM-BASE ID는 기준선과 의미가 달라 그대로 쓰지 않는다. 신규 항목만 ASM-BASE-046~055로 재번호했다.
 ## 16. 미확인 해소 보완 (2026-12-16 추가 조사)
 
 상세 원본: `_parts/researched-unknowns.md`. 아래는 §1/§4/§5/§10/§14/§15의 해당 미확인을 갱신한다.
@@ -421,3 +246,68 @@
 - **Sculta — 해소, 상충 해소** (공식 GitHub wrong-nebula/sculta README, 접근 2026-12-16): analytic B-Rep STEP AP214 내보내기가 공식 명시됨(곡면 lift, OCCT 8.0 검증 주장, 패싯 폴백). 단 내부 커널은 다면체 메시/CSG이며 B-Rep은 내보내기 시 곡면 복원 방식이라 내부 보고서와 양립한다. "B-Rep 커널 CAD"로 읽으면 안 된다. 공식 저장소는 `wrong-nebula/sculta`이며 `RubelAhmed10/Sculta`는 확인 안 됐다. STEP 품질 자체는 미검증.
 - **ZeroCAD — 미확인 유지**: iPad 앱 실체는 확인(판매원 Yukihiro Sakabe, 배관 CAD, 이음쇠 배치·재료표·절단표 PDF·DXF, App Store v1.0.5). 브라우저판 "ZeroCAD 2.0" 공식 페이지를 일본어/영어 검색 6종으로 찾지 못해 동일성·에이전트 표면 모두 미확인. 해소 조건은 브라우저판 URL 확보. 동명 별개 제품(Black Zero Labs ZeroCAD, RestCAD) 혼동 금지 재확인.
 - **FreeCAD — 해소: 공식 MCP 없음으로 판정**: freecad.org·wiki.freecad.org·공식 GitHub 검색에서 MCP 근거 없음. 공식 표면은 Python API + 헤드리스(`FreeCADCmd`). 존재하는 MCP(neka-nat/freecad-mcp 등)는 전부 비공식 커뮤니티 프로젝트. 부재 판정은 검색 범위 내임을 명시한다.
+
+## 17. 미확인 해소 2차 + A·B·C 입력 검수 (2026-12-17)
+
+- **PureCutCNC — 공식 제품 에이전트 표면 없음으로 판정(검색 범위 내)**: 공식 GitHub README·사용자 가이드에서 MCP/CLI 어셈블리 표면 근거를 찾지 못했다(https://github.com/PureCutCNC/purecutcnc , https://purecutcnc.github.io/guide/ , 접근 2026-12-17). 레포의 `AGENTS.md`에 있는 MCP(`codebase-memory-mcp`)와 `.agents/skills`·`CLAUDE.md` 등은 **개발 에이전트용 진입점**이지 제품이 사용자에게 여는 에이전트 표면이 아니다 — 이 구분을 §14 비교에 명시해야 한다. 제품 쪽 자동화는 CAM Plan(형상을 읽어 연산·공구를 제안하되 사용자가 검토·편집하기 전에는 만들지 않음)이며, 이는 제안-승인 패턴으로만 참고한다. CLI는 포스트프로세서 변환기(`npm run convert-post-processor`) 같은 개발/변환 유틸리티 수준으로 확인됐다.
+- **Plasticity — 메이트/조인트 미확인 유지, 근거 보강**: 공식 문서 사이트 검색(site:plasticity.xyz)에서 메이트/조인트 구속 문서를 찾지 못했고(접근 2026-12-17), 2차 해설은 파라메트릭 히스토리·구속 트리가 없는 직접 모델링임을 명시한다(https://nozzledown.com/use-plasticity-3d-printing-tutorial/ , 접근 2026-12-17). 따라서 "라이브 인스턴스+Place 스냅 배치는 있으나 운동 제한(메이트/조인트)은 확인 범위에서 없음" 판정을 유지한다. 2차 사이트의 assembly mates 주장은 여전히 공식 근거 없음.
+- **A·B·C 입력 검수 결과**: 기준선 `03-commercial-baseline.md`의 정의 행 ID는 ASM-BASE-001~096까지 중복·결번 없이 연속임을 기계 확인했다(2026-12-17, 정의 행 추출 대조). 로컬 번호를 정본으로 유지하고 재번호하지 않는다(사용자 지시 2026-12-17 00:59 KST). 남은 02 미확인: ZeroCAD 동일성·에이전트 표면(브라우저판 URL 확보가 해소 조건), Sculta 관계 배치의 구속 유지 여부, SolidCraft 중복 구속 지목·제거 제안식 과구속 진단 UX, Mochi3D 세부(참고 전용이라 조사 안 함), BaroCSS 현재 상태(D/E 담당).
+- **검수에서 나온 구분 2건**을 기준선 ASM-BASE-097~098로 추가했다: (1) 개발 에이전트 표면과 제품 에이전트 표면의 구분+제안-승인, (2) 인스턴스 배치 능력과 운동 제한 능력의 분리 표시(Plasticity 반례).
+
+## 18. 미확인 해소 3차 — SolidCraft 과구속 진단·Sculta 관계 배치 유지 (2026-12-17)
+
+- **SolidCraft — 충돌 보고는 구체화, 중복 지목·제거 제안은 여전히 미확인**: mechanisms 스킬 사본(https://raw.githubusercontent.com/NeverSight/skills_feed/main/data/skills-md/tangency-labs/solidcraft/solidcraft-mechanisms/SKILL.md , 접근 2026-12-17, 공식 문서가 아닌 스킬 사본임을 명시)에 따르면 `joint.list`는 `fixed`·오커런스별 `dof`·`conflicts`·조인트·링크·명명 원점을 반환하고, 닫힌 루프를 만드는 조인트는 한 번에 하나씩 추가해 그 응답의 `conflicts`를 확인하는 절차가 권장된다. 닫히지 않는 루프는 `conflicts`에 오르고 그 안의 부품은 움직이지 않으며, 구동 중단은 `stopped_by_loop {joint, fraction}`으로 막은 조인트를 지목한다. 접지되지 않은 체인은 `floating`으로 분리 보고되고 구동 시 `moved:false`+사유+`unconnected`가 돌아온다. 즉 진단의 단위는 "충돌한 루프/막은 조인트/떠 있는 체인"까지이며, 중복(redundant) 구속 중 어느 것을 제거하면 풀리는지 제안하는 전용 UX의 근거는 이번에도 찾지 못해 **미확인 유지**한다. §16의 판정(에이전트 수치 조회 있음)은 그대로다.
+- **Sculta — 관계 배치는 1회성 평가 연산으로 판정(문서 근거 범위)**: 공식 저장소 README(https://github.com/wrong-nebula/sculta , 접근 2026-12-17)는 `| on(base)`, `| align(axis, min|center|max, val)`를 "Relational placement"로, `clearance(a,b)`를 질의로 소개하고, 상태 관리는 트랜잭션 스냅샷(checkpoint/rollback/undo) 중심이다. 관계가 영속 구속 객체로 저장돼 기준 파트 이동 시 자동 재배치된다는 서술은 README 확인 범위에서 없으므로, §4의 "메이트가 아니라 1회성 배치 연산" 판정을 유지한다. 스크립트를 재실행하면 배치가 재계산되는 코드 선언형 유지(build123d attach와 같은 층)이며, 실행 중 솔버 유지는 **확인되지 않음**으로 명시한다.
+- 위 두 건을 기준선 ASM-BASE-099~101로 추가했다: (1) 루프 닫기 단위 충돌 보고, (2) 떠 있는 체인 분리 보고, (3) 관계 배치의 유지 방식(솔버 유지/재실행 재계산/1회성) 명시.
+
+## 19. 미확인 해소 4차 — FreeCAD Python 조인트 API 완성도 (2026-12-17)
+
+§15의 "FreeCAD: Python 조인트 API의 완성도"를 공식 소스·공식 위키로 재확인했다(전부 접근 2026-12-17).
+
+- **조인트는 전용 C++ 타입이 아니라 스크립트 객체다**: 공식 소스 `src/Mod/Assembly/JointObject.py`(1.0.2 태그, https://raw.githubusercontent.com/FreeCAD/FreeCAD/1.0.2/src/Mod/Assembly/JointObject.py )에서 조인트는 `App::FeaturePython` 객체에 Python 프록시 클래스 `Joint`를 붙인 형태이며, GUI 태스크가 이를 생성한다. 속성은 프록시가 동적으로 추가한다 — `JointType`(13종 열거: Fixed/Revolute/Cylindrical/Slider/Ball/Distance/Parallel/Perpendicular/Angle/RackPinion/Screw/Gears/Belt), 커넥터별 `Reference1/2`(PropertyXLinkSubHidden), `Placement1/2`, `Detach1/2`, `Offset1/2`, `Distance/Distance2`, `Activated`, 길이·각도 한계 활성 플래그와 값. 즉 코드로 조인트를 선언하는 것은 가능하지만, 공개 팩토리 API가 아니라 내부 속성 스키마를 직접 채우는 방식이다.
+- **스키마 안정성 신호가 약하다**: 같은 파일에 `migrationScript`부터 `migrationScript7`까지(main 기준) 누적돼 있어 속성 스키마가 버전마다 바뀌어 왔음을 보여준다. 공식 위키에서 어셈블리 조인트 스크립팅 전용 문서는 이번 검색으로 찾지 못했다(문서 미러의 Python 예제는 비공식). 따라서 "코드 선언 가능하나 안정된 에이전트 표면 계약은 없음"으로 판정한다. §10의 판정(코드 선언 가능, 에이전트 전용 표면 미확인)을 이 근거로 확정한다.
+- **커넥터 모델은 참고할 만하다**: JCS(조인트 좌표계)는 참조(객체+면/모서리/꼭짓점 요소명+꼭짓점명)에서 계산되며, `Detach`로 재계산을 끊고 사용자 지정 위치를 고정할 수 있고 `Offset`이 부착 오프셋을 분리한다. 참조-배치-오프셋 3층 분리는 메이트 커넥터 규격의 참고 패턴이다.
+- **과구속 진단의 구조화 반환은 미확인 유지**: 공식 위키 개발 릴리스 노트(https://wiki.freecad.org/Release_notes/26.3 , 접근 2026-12-17)는 솔버 메시지(과구속 보고)가 어셈블리 태스크 패널에 추가됐다고 적는다(PR #24623). 이는 GUI 패널 표시이며, 에이전트가 구조화된 진단(원인 조인트 집합 등)을 API로 받는지는 확인되지 않았다.
+- **헤드리스 실행은 공식 표면이다**: `FreeCADCmd`/`FreeCAD -c`와 Python 라이브러리 임포트가 공식 위키에 문서화돼 있다(https://wiki.freecad.org/Headless_FreeCAD , 접근 2026-12-17). 즉 실행 환경은 열려 있으나 조인트 선언·진단의 계약 층이 없는 구조다.
+- 위를 기준선 ASM-BASE-102~104로 추가했다: (1) 에이전트 표면 스키마 버전 계약, (2) 커넥터 참조/배치/오프셋 분리, (3) 솔버 진단의 구조화 반환.
+
+
+## 20. A·B·C 입력 검수 2차 + ZeroCAD 재시도 (2026-12-17)
+
+로컬 누적만 수행했다. GitHub 반영 없음.
+
+- **기준선 기계 검수**: `03-commercial-baseline.md` 정의 행 120건, ASM-BASE-001~120 중복·결번 없음(2026-12-17 추출 대조). 우선순위 분포 P0 22 / P1 74 / P2 24. 로컬 번호가 정본이며 재번호하지 않는다. 이번 검수 발견은 문서 위생 문제라 새 기준선 ID를 만들지 않았다(제품 요구가 아닌 것을 기준선에 넣으면 F 판정 분모가 오염된다).
+- **낡은 머리말·요약 정정(이번 회차 적용)**: 01 머리말의 "Creo·CATIA 현재 미조사"는 §6·§7 조사 완료와 모순이라 정정하고, §1~§4 번호가 두 덩어리에서 중복되므로 인용 시 제품명 병기 규칙을 머리말에 넣었다. 02 §0 요약표의 PureCutCNC "미확인"·FreeCAD "MCP 미확인"은 §16·§17·§19 판정으로 갱신했다. 03 머리말 근거(상용 4제품)와 "미확인·후속" 절도 7제품·§8~§21 보완 반영 상태로 정정했다. §15 미확인 목록은 작성 시점 기록으로 남기되, 현행 미확인은 아래 목록이 정본이다.
+- **F 전파 상태**: `design/06-gap-analysis.md`는 ASM-BASE-115까지 참조하고 116~120(SolidWorks 2026분)이 미전파다(2026-12-17 기계 대조, F 담당 파일이라 본 회차에서 수정하지 않음). F 다음 회차는 116~120 판정 추가가 필요하다. STATUS의 "097~120 전파 필요" 서술은 이 상태로 좁혀진다.
+- **검증 문장 짧은 항목**: 검증 칸이 짧은 초기 항목(010 클릭 수 측정, 027 왕복 대조, 030 해석값 대조 등)은 요구 문장과 합쳐 읽으면 판정 가능해 그대로 둔다. 단 046·048 성능 상한 수치는 여전히 미확정이며 D/E 측정 후 F에서 확정한다는 기존 경계를 유지한다.
+- **ZeroCAD 재시도 — 미확인 유지**: 일본어/영어 검색 3종(`ZeroCAD 2.0 ブラウザ 配管 CAD 日本`, `"ZeroCAD" 配管 ブラウザ CAD`, `"ZeroCAD 2.0" piping browser CAD Japan`, 접근 2026-12-17)으로 브라우저판 공식 페이지를 찾지 못했다. 확인된 것은 iPad 앱뿐이다(https://apps.apple.com/jp/app/zerocad/id6824132987 , 접근 2026-12-17 — 배관 루트 작도, 엘보/티/플랜지 배치, 재료표·절단표). 동명 별개 제품(Black Zero Labs ZeroCAD https://blackzerolabs.com/elements/zerocad/ , 접근 2026-12-17 — 기계 CAD, 미출시)과의 혼동 금지도 재확인했다. 해소 조건은 여전히 브라우저판 URL 확보이며, 그전까지 ZeroCAD 절은 내부 보고서 기반 체인 모델 서술 + 동일성·에이전트 표면 미확인으로 유지한다.
+- **현행 미확인 정본 목록**: (1) ZeroCAD 브라우저판 동일성·에이전트 표면, (2) SolidCraft 중복 구속 지목·제거 제안식 과구속 진단 UX, (3) Plasticity 메이트/조인트 공식 근거, (4) FreeCAD 솔버 진단의 구조화 API 반환, (5) CATIA 대형 정량 상한·원클릭 balloon 공식 근거, (6) SolidWorks 선택 로딩 시 미로딩 부품의 솔브·BOM·간섭 처리, (7) 성능 상한 수치(046·048, D/E 측정 대기), (8) Mochi3D 세부(참고 전용 — 백로그 금지, 추가 조사 안 함), (9) BaroCSS 현재 상태(D/E 담당). RonaldCAD·Mochi3D 참고 전용 표시는 유지한다.
+
+## 21. 미확인 해소 5차 — SolidCraft 중복 진단 경계·Plasticity Constraint 실체 (2026-12-17)
+
+로컬 누적만 수행했다. GitHub 반영 없음.
+
+- **SolidCraft — 어셈블리 중복(redundant) 지목·제거 제안은 여전히 미확인, 단 경계가 좁혀졌다**: 공식 어셈블리 가이드(https://docs.solidcraft.io/guide/assemblies.html , 접근 2026-12-17) 전문에서 `redundant` 언급이 없고, 진단은 (i) 닫히지 않는 루프를 `conflicts`에 올리고 그 안은 무이동, (ii) 구동 중단 시 `stopped_by_loop`로 막은 조인트 지목, (iii) 부분 구속 Relations(parallel/perpendicular/angle/point_on_plane/point_on_line/line_on_plane)는 누적 합산되며 만족 못 하는 관계는 강제하지 않고 보고, (iv) `joint.list` 필터(moving_only/exclude_rigid/kinds/occurrences/dof_free_only)와 `omitted`·`summary`로 대형 응답을 줄이는 구조다. 반면 스케치 층 공식 문서(https://docs.solidcraft.io/guide/sketching.html , 접근 2026-12-17)는 일관된 중복 구속을 redundant로 보고·유지하고 명령이 `if_redundant` 정책을 요청할 수 있으며, 충돌 구속은 항상 거부한다고 명시한다. 즉 중복/충돌 구분과 정책 파라미터는 스케치 솔버에는 있으나 어셈블리 솔버에 같은 층이 있는지는 **미확인 유지**한다. 스케치 정책을 어셈블리 정책으로 읽으면 안 된다.
+- **SolidCraft 검사 응답의 미검사 명시(신규 확인)**: 같은 공식 가이드는 `inspect.clearance`가 overlaps/near/nearest와 함께 `unchecked`(계산 불가 쌍+사유), 메시 바디·열린 바디의 미검사 사유, 의도된 겹침(`intent`: 나사 체결·선언된 제외 쌍+사유)을 반환하고, `inspect.interference`는 시간 예산(budget_s, 기본 240초) 초과 시 미검사 쌍을 목록으로 남긴다고 명시한다. "겹침 0"과 "검사 못 함"을 구분하는 응답 설계다.
+- **Plasticity — Constraint System은 어셈블리 메이트가 아님으로 판정**: 공식 매뉴얼 릴리스 노트(Plasticity 26.2, 2026-10-19, https://plasticity-document-revisions.vercel.app/whats-new , 접근 2026-12-17)는 Studio 전용 Constraint System이 명령 기반 Surface/Curve 구속을 변환 중 자동 유지하되 **아직 파일에 저장되지 않는다**고 명시한다. 연결된 Constraint System 장은 Sketching Essentials(https://plasticity-document-revisions.vercel.app/tool/sketching-essentials#constraint-system , 접근 2026-12-17)로 이어지며, 부품 간 운동 제한(메이트/조인트)·자유도·과구속 개념은 확인 범위에서 없다. 따라서 §8·§17 판정(라이브 인스턴스+Place 스냅 배치는 있으나 메이트/조인트 없음)을 유지하고, "Constraints"라는 이름만으로 어셈블리 구속 보유로 읽지 않는다. 2026.1에서 Place가 Mesh/Instance 배치를 지원하고 인스턴스 생성까지 가능해진 것(같은 매뉴얼 릴리스 노트, 접근 2026-12-17)은 배치 층 강화일 뿐이다.
+- 위를 기준선 ASM-BASE-121~125로 추가했다: (1) 중복/충돌 구분+정책 파라미터, (2) 부분 관계의 미충족 보고(강제 금지), (3) 검사 미검사·의도 겹침 명시, (4) 미저장 구속 경고, (5) 에이전트 목록 응답 필터·생략 계수.
+- 현행 미확인 갱신: §20 목록 중 (2) SolidCraft 중복 지목·제거 제안은 "스케치 층에만 정책 확인, 어셈블리 층 미확인"으로 좁혀지고, (3) Plasticity는 "메이트 없음 판정 + Constraint는 곡면/곡선·미저장"으로 해소에 가깝다(공식 매뉴얼 범위 내). 나머지는 §20 목록 유지. RonaldCAD·Mochi3D 참고 전용 표시 유지.
+
+## 22. 미확인 해소 6차 — FreeCAD 솔버 진단의 구조화 실체 (2026-12-17)
+
+로컬 누적만 수행했다. GitHub 반영 없음. §19·§20의 "FreeCAD 솔버 진단의 구조화 API 반환 미확인"을 공식 소스·공식 SourceDoc·공식 릴리스 노트로 재확인했다(전부 접근 2026-12-17).
+
+- **내부 진단은 이미 구조화돼 있다(4분류+자유도+상태)**: 공식 소스 `src/Mod/Assembly/App/AssemblyObject.h`(1.1.1 태그, https://raw.githubusercontent.com/FreeCAD/FreeCAD/1.1.1/src/Mod/Assembly/App/AssemblyObject.h )는 마지막 솔브 결과를 `getLastDoF()`, `getLastSolverStatus()`, `getLastHasConflicts/Redundancies/PartialRedundancies/MalformedConstraints()`와 원인 목록 `getLastConflicting/Redundant/PartiallyRedundant/MalformedConstraints()`로 보관한다. 공식 SourceDoc(https://freecad.github.io/SourceDoc/dd/d79/classAssembly_1_1AssemblyObject.html )에서는 원인 목록이 문자열 벡터로 나타나며(1.1.1의 정수 벡터와 표기 차이 — 버전 차이로 추정, 단정하지 않음), GUI의 `ViewProviderAssembly::UpdateSolverInformation()`이 이를 소비한다고 참조 관계가 표시된다. 즉 충돌/중복/부분 중복/형식 오류(malformed)의 4분류는 솔버 내부에 실재한다.
+- **그러나 Python 표면에는 노출되지 않는다**: 공식 SourceDoc의 `AssemblyObjectPy`(https://freecad.github.io/SourceDoc/d6/d50/classAssembly_1_1AssemblyObjectPy.html ) 메서드 목록은 solve/updateSolveStatus/undoSolve/isPartGrounded/isPartConnected/getDownstreamParts 등이며 속성은 `Joints`뿐이다. `getLast*` 진단 조회는 Python 메서드로 노출되지 않았고, `updateSolveStatus()`는 상태 갱신(void)일 뿐 진단 반환이 아니다. 따라서 §19 판정을 "GUI 패널 메시지 수준"에서 **"내부 구조화 진단은 있으나 에이전트/Python 표면에는 미노출"**로 정밀화한다. 구조화 API 반환은 여전히 **없음으로 판정(확인 범위 내)**한다.
+- **GUI 보고는 최근 추가됐다**: 공식 위키 릴리스 노트(https://wiki.freecad.org/Release_notes/26.3 )는 솔버 메시지(과구속 보고)가 어셈블리 태스크 패널에 추가됐다고 적고(PR #24623), 공식 뉴스(https://www.freecad.org/news/wip-wednesday-28-january-2026/ )도 "과구속 보고 능력 추가"로 소개한다. 즉 진단 데이터는 있었으나 사용자 보고 층이 뒤늦게 붙은 구조이며, 에이전트 보고 층은 아직 없는 것으로 확인된다.
+- 위를 기준선 ASM-BASE-126~127로 추가했다: (1) 진단 4분류(충돌/중복/부분 중복/형식 오류)+자유도·상태의 단일 응답, (2) 내부 진단과 에이전트 노출의 패리티(GUI에만 있는 진단 금지). §20 현행 미확인 목록의 (4)는 이로써 해소로 본다. RonaldCAD·Mochi3D 참고 전용 표시 유지.
+
+## 23. A·B·C 입력 검수 3차 (2026-12-17)
+
+로컬 누적만 수행했다. GitHub 반영 없음. 새 기준선 ID 없음(검수 발견은 문서 위생·전파 상태라 제품 요구로 만들지 않는다).
+
+- **기준선 기계 검수**: `03-commercial-baseline.md` 정의 행 146건, ASM-BASE-001~146 중복·결번 없음, 전 행 요구·검증·우선순위 칸 비어 있지 않음, 본문 인용 ID 중 미정의 없음(2026-12-17 추출 대조). 우선순위 분포 P0 22 / P1 91 / P2 33. 로컬 번호가 정본이며 재번호하지 않는다. P0는 120건 시점 이후 늘지 않았다 — 최근 보완(121~146)은 전부 P1/P2로, 상용 필수 골격은 이미 닫혔고 이후는 경쟁력·차별화 층이라는 뜻이다.
+- **낡은 머리말 정정(이번 회차 적용)**: 01 머리말 보완 범위 §15~§18 → §15~§22, 03 머리말 §8~§21·ASM-BASE-049~120 → §8~§28·049~146, 03 미확인·후속의 정본 참조 §20 → 본 §23. 01 §15~§22·02 §17~§22 각 절에 출처 URL이 있고 미확인이 명시돼 있음을 기계 확인했다(URL 없는 02 §15·§16은 작성 시점 목록·내부 보고서 기반 절이라 그대로 둔다).
+- **F 전파 상태**: `design/06-gap-analysis.md`는 ASM-BASE-141까지 참조한다(2026-12-17 기계 대조). 남은 미전파는 142~146(Creo 멀티바디 변환·성능 귀속·무로딩 정의·어셈블리 맥락 해석·AI 단계 구분) 5건뿐이며 F 담당이다. STATUS의 "116~146 전파 대기" 서술은 이 상태로 좁혀진다.
+- **현행 미확인 정본 목록(§20 이후 해소 반영)**: (1) ZeroCAD 브라우저판 동일성·에이전트 표면(URL 확보가 해소 조건), (2) SolidCraft 어셈블리 층 중복 지목·제거 제안(스케치 층 정책만 확인, §21), (3) CATIA 대형 정량 상한·원클릭 balloon 공식 근거(재시도 후에도 없음, §17 of 01), (4) SolidWorks 2026 Selective Loading의 미로딩 부품 BOM·간섭·솔브 처리(Selective Open과 구분, 01 §19), (5) Onshape 동적 억제 조건식 문법·충돌/순환 진단, 커넥터 참조 사슬 순환 방지(01 §20), (6) Fusion 자연어 교체의 메이트 유지·승인 흐름, 관계 미리보기 솔브 성능 상한(01 §20), (7) NX 구속 복사 보존의 도입 버전, CATIA 인터페이스 예측 정확도·실패 진단(01 §21), (8) Creo simplified rep 무로딩 생성 세부 절차, 전역 간섭 멀티스레딩 수치(01 §22), (9) 성능 상한 수치(ASM-BASE-046·048, D/E 측정 대기), (10) BaroCSS 현재 상태(D/E 담당). 해소로 닫힌 것: Plasticity Constraint 실체(§21), FreeCAD 진단 구조화·미노출(§22). RonaldCAD·Mochi3D 참고 전용 — 백로그 금지 표시 유지.
+- **다음 판단 지점**: A·B의 제품별 미확인은 이제 세부 동작·수치 수준이라, 새 제품 조사보다 F의 142~146 판정과 D/E 측정(046·048 확정)이 기준선 완결에 더 직접적이다. research 회차는 미확인 재시도 1건씩만 좁혀 수행하는 편이 중복 누적을 막는다.
