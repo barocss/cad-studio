@@ -30,16 +30,6 @@ function samePair(a1: string, b1: string, a2: string, b2: string): boolean {
   return (a1 === a2 && b1 === b2) || (a1 === b2 && b1 === a2);
 }
 
-/** Converts an arbitrary measurement label into a valid parameter identifier. */
-export function sanitizeMeasuredParamName(label: string, fallback = 'measured_value'): string {
-  const cleaned = label
-    .trim()
-    .replace(/[^A-Za-z0-9_]+/g, '_')
-    .replace(/^_+|_+$/g, '');
-  if (!cleaned) return fallback;
-  return /^[0-9]/.test(cleaned) ? `m_${cleaned}` : cleaned;
-}
-
 /**
  * Promotes a measured value (such as an assembly clearance minGap) into a named
  * parameter in `doc.parameters` so it can drive expressions and configurations (#767).
@@ -83,72 +73,6 @@ export function promoteMeasuredVariable(
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message.replace(/^\[\w+\] /, '') : String(err) };
   }
-}
-
-/**
- * Convenience trigger for the Measure panel's "Promote to Parameter" action:
- * sanitizes the suggested name, promotes the measurement, and returns the updated
- * `promotedVariables` map ready to pass into `ParametersPanel`.
- */
-export function triggerMeasurementPromotion(
-  doc: StudioDoc,
-  existingRecords: Readonly<Record<string, PromotedMeasuredVariable>>,
-  input: {
-    readonly label: string;
-    readonly value: number;
-    readonly suggestedName?: string;
-    readonly drivenValues?: Readonly<Record<string, number>>;
-  },
-):
-  | {
-      readonly ok: true;
-      readonly doc: StudioDoc;
-      readonly record: PromotedMeasuredVariable;
-      readonly records: Record<string, PromotedMeasuredVariable>;
-    }
-  | { readonly ok: false; readonly error: string } {
-  const name = sanitizeMeasuredParamName(input.suggestedName ?? input.label);
-  const res = promoteMeasuredVariable(doc, {
-    name,
-    value: input.value,
-    source: { kind: 'measurement', label: input.label },
-    drivenValues: input.drivenValues,
-  });
-  if (!res.ok) return res;
-  return {
-    ok: true,
-    doc: res.doc,
-    record: res.record,
-    records: { ...existingRecords, [res.record.name]: res.record },
-  };
-}
-
-export interface PromotedVariablesSummary {
-  readonly total: number;
-  readonly freshCount: number;
-  readonly staleCount: number;
-  readonly hasStale: boolean;
-  readonly entries: readonly PromotedMeasuredVariable[];
-}
-
-/** Summarizes promoted variable freshness for badge counts in `ParametersPanel` and Measure panel. */
-export function summarizePromotedVariables(
-  records: Readonly<Record<string, PromotedMeasuredVariable>>,
-): PromotedVariablesSummary {
-  const entries = Object.values(records);
-  let freshCount = 0;
-  let staleCount = 0;
-  for (const entry of entries) {
-    if (entry.status === 'stale') staleCount += 1;
-    else freshCount += 1;
-  }
-  return {
-    total: entries.length,
-    freshCount,
-    staleCount,
-    hasStale: staleCount > 0,
-    entries,
-  };
 }
 
 export interface ReconcileMeasuredVariablesInput {
