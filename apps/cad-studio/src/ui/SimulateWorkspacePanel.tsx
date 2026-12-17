@@ -81,6 +81,40 @@ const DISPLAY_FIELDS: readonly { id: SimulationDisplayField; label: string }[] =
   { id: 'displacement', label: 'Displacement' },
 ];
 
+/** Returns true when a study patch alters solver inputs and should invalidate any prior FEA outcome (#821). */
+export function isSimulationPatchSolverAffecting(patch: Partial<SimulationStudyDoc>): boolean {
+  return (
+    patch.fixedFaces !== undefined
+    || patch.loads !== undefined
+    || patch.gravity !== undefined
+    || patch.material !== undefined
+    || patch.meshDivisions !== undefined
+  );
+}
+
+/** Computes FEA status badge and validity so an unsolvable study never displays a stale PASS result (#821). */
+export function resolveSimulationFeaStatus(
+  canSolve: boolean,
+  outcome: StudioSimulationOutcome | null,
+): {
+  validResult: boolean;
+  badge: 'SETUP' | 'READY' | 'UNCONVERGED' | 'PASS' | 'BELOW TARGET';
+  good: boolean;
+  warn: boolean;
+} {
+  const validResult = canSolve && !!outcome?.ok;
+  const feaConverged = validResult && outcome.fea.converged;
+  const badge = validResult
+    ? !feaConverged ? 'UNCONVERGED' : outcome.passesTargetSf ? 'PASS' : 'BELOW TARGET'
+    : canSolve ? 'READY' : 'SETUP';
+  return {
+    validResult,
+    badge,
+    good: validResult && feaConverged && outcome.passesTargetSf,
+    warn: validResult && (!feaConverged || !outcome.passesTargetSf),
+  };
+}
+
 /** Humanizes raw kernel B-Rep face identifiers (e.g. `n1.side3` -> `Side Face 4`, `n1.top` -> `Top Face`) for UI display. */
 export function humanizeBrepFaceLabel(raw: string): string {
   const cleaned = raw.replace(/#\d+/g, '').trim();
@@ -171,7 +205,11 @@ export function SimulateWorkspacePanel({
   const updateStudy = (patch: Partial<SimulationStudyDoc>, autoSolve = false) => {
     const next: SimulationStudyDoc = { ...study, ...patch, version: 1 };
     onCommitStudy(next);
-    if (autoSolve) onSolve(next);
+    if (autoSolve) {
+      onSolve(next);
+    } else if (isSimulationPatchSolverAffecting(patch) && outcome) {
+      onClearResults();
+    }
   };
 
   const addTelemetrySensor = () => {
@@ -245,21 +283,19 @@ export function SimulateWorkspacePanel({
     onSolve(next);
   };
 
-  const feaConverged = !!outcome?.ok && outcome.fea.converged;
+  const feaStatus = resolveSimulationFeaStatus(canSolve, outcome);
   const statusBadge = mode === 'twin'
     ? activeTwinFrame
       ? activeTwinFrame.hasAnomaly ? 'ALERT' : 'LIVE'
       : 'SETUP'
-    : outcome?.ok
-      ? !feaConverged ? 'UNCONVERGED' : outcome.passesTargetSf ? 'PASS' : 'BELOW TARGET'
-      : canSolve ? 'READY' : 'SETUP';
+    : feaStatus.badge;
 
   const badgeGood = mode === 'twin'
     ? !!activeTwinFrame && !activeTwinFrame.hasAnomaly
-    : feaConverged && outcome.passesTargetSf;
+    : feaStatus.good;
   const badgeWarn = mode === 'twin'
     ? !!activeTwinFrame?.hasAnomaly
-    : !!outcome?.ok && (!feaConverged || !outcome.passesTargetSf);
+    : feaStatus.warn;
 
   return (
     <aside className="card props" aria-label="Simulate" data-simulate-workspace-panel="true">
@@ -670,7 +706,7 @@ export function SimulateWorkspacePanel({
           >
             {t('simulate.solveFea')}
           </Button>
-          {outcome?.ok && (
+          {feaStatus.validResult && (
             <Button
               type="button"
               size="sm"
@@ -706,7 +742,13 @@ export function SimulateWorkspacePanel({
           <StatusBanner tone="danger" className="mt-2">{outcome.message}</StatusBanner>
         )}
 
-        {outcome?.ok && (
+        {outcome?.ok && !canSolve && (
+          <StatusBanner tone="warn" className="mt-2" data-simulate-stale-warning="true">
+            Boundary conditions changed and this study can no longer be solved. Previous results were invalidated.
+          </StatusBanner>
+        )}
+
+        {feaStatus.validResult && outcome?.ok && (
           <div style={{ marginTop: 8 }} data-simulate-results="true">
             {!outcome.fea.converged && (
               <StatusBanner tone="warn" className="mb-1.5" data-simulate-unconverged="true">
