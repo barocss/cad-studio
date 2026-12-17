@@ -32,6 +32,26 @@ import { SIDE_NAMES } from './sheetShared';
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
 type ExportFormat = 'SVG' | 'PDF' | 'DXF';
 
+/** Determines whether the current drawing sheet can export its Dimension CSV (#665). */
+export function isDimensionCsvReady(params: {
+  readonly hasSheet: boolean;
+  readonly hasLayout: boolean;
+  readonly busy: boolean;
+  readonly projectionCurrent: boolean;
+  readonly sourceCurrent: boolean;
+  readonly hasScope: boolean;
+  readonly scopeKind: 'part' | 'assembly' | undefined;
+  readonly dimensionCount: number;
+}): boolean {
+  return params.hasSheet
+    && params.hasLayout
+    && !params.busy
+    && params.projectionCurrent
+    && params.sourceCurrent
+    && params.hasScope
+    && (params.scopeKind === 'part' || params.dimensionCount > 0);
+}
+
 export interface UseDrawingExportsParams {
   engine: EngineClient;
   sheetPipeline: SheetPipeline;
@@ -79,8 +99,16 @@ export function useDrawingExports({
   const sheetSuffix = sheetTotal > 1 ? `-sheet-${current + 1}` : '';
   const exportableSheet = !wantsBom || bom ? sheet : null;
   const canExportPdf = !!sheet && (!drawingSetWantsBom || !!bom);
-  const dimensionCsvReady = !!sheet && !!layout && !busy && projectionCurrent && sourceCurrent
-    && !!scopeRead.scope && scope.kind === 'part' && scope.part === undefined && scope.body === undefined;
+  const dimensionCsvReady = isDimensionCsvReady({
+    hasSheet: !!sheet,
+    hasLayout: !!layout,
+    busy,
+    projectionCurrent,
+    sourceCurrent,
+    hasScope: !!scopeRead.scope,
+    scopeKind: scope.kind,
+    dimensionCount: sheet?.dimensions?.length ?? 0,
+  });
   const dimensionCsvOwner = useMemo(() => ({}), [projectionActionOwner, sheet, layout, dimensionCsvReady, fileName]);
   const liveDimensionCsvOwner = useRef(dimensionCsvOwner);
   liveDimensionCsvOwner.current = dimensionCsvOwner;

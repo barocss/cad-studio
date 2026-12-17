@@ -23,6 +23,15 @@ const fmt = (x: number) => `${+x.toFixed(1)}`;
 
 export { bomHasLinkedHousing } from './bomLinkedHousing';
 
+/** Ensures an empty/cancelled BOM evaluation surfaces an error instead of leaving the working banner stuck (#659). */
+export function resolveBomPanelOutcome(
+  data: BomPanelData | null | undefined,
+  fallbackError: string,
+): { readonly data: BomPanelData | null; readonly error: string | null } {
+  if (!data) return { data: null, error: fallbackError };
+  return { data, error: null };
+}
+
 export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   doc: StudioDoc; name: string; evaluate(doc: StudioDoc): Promise<EvalResult | null>;
   onCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void;
@@ -42,8 +51,10 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
   const data = latest?.data ?? null, error = latest?.error ?? null;
   useEffect(() => {
     let live = true;
-    bomPanelData(doc, callbacks.current.evaluate, name).then(data => {
-      if (live && current.current === key) setResult({ key, data, error: null });
+    bomPanelData(doc, callbacks.current.evaluate, name).then(resolved => {
+      if (!live || current.current !== key) return;
+      const outcome = resolveBomPanelOutcome(resolved, callbacks.current.t('bom.errTitle'));
+      setResult({ key, ...outcome });
     }, error => {
       if (!live || current.current !== key) return;
       const message = error instanceof Error ? error.message : String(error);
@@ -63,7 +74,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
     <NativeSelect aria-label={`Bought or made: ${label}`} value={current} title={`Bought or made${copies(parts.length)}; Default: by its kind`} onChange={e => choose(parts, e.currentTarget.value as Choice)}>
       <option value="bought">{t('bom.choice.bought')}</option><option value="made">{t('bom.choice.made')}</option><option value="default">{t('bom.choice.default')}</option></NativeSelect>);
   const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
-  return <aside className="card props bom-panel" aria-label="BOM panel">
+  return <aside className="card props bom-panel min-w-0 max-w-full overflow-x-hidden" aria-label="BOM panel">
     <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
     {!data && error === null && <div className="empty" role="status">{t('bom.working')}</div>}
     {error !== null && <div className="empty warn" role="alert">{t('bom.errorPrefix')}: {error}</div>}
