@@ -1,3 +1,4 @@
+import { isUndoRedoKeyEvent } from '../app/commands/inputArbitrator';
 import { inlineDimensionLayout } from './inlineDimensionLayout';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { expressionParameterNames } from '@barocss/cad-model/engine';
@@ -193,6 +194,9 @@ export function InlineSketchDimension({
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (isUndoRedoKeyEvent(event.nativeEvent)) {
+      return;
+    }
     event.stopPropagation();
     if (event.key === 'Escape') {
       event.preventDefault();
