@@ -235,7 +235,7 @@ export function translateDrawingViewLabel(
 export function translateDrawingSectionError(locale: StudioLocale, rawError: string): string {
   const trimmed = rawError.trim();
   if (!trimmed) return trimmed;
-  const liesBehind = /^None of the part lies (behind|beyond|in front of|above|below)\s+(.+?)\.?$/i.exec(trimmed);
+  const liesBehind = /^None of the part lies (behind|beyond|in front of|above|below)\s+(.+?)\\.?$/i.exec(trimmed);
   if (liesBehind) {
     const dirKeyMap: Record<string, StudioMessageKey> = {
       behind: 'drawing.section.dir.behind',
@@ -247,11 +247,11 @@ export function translateDrawingSectionError(locale: StudioLocale, rawError: str
     const dir = studioT(locale, dirKeyMap[liesBehind[1].toLowerCase()] ?? 'drawing.section.dir.default');
     return studioT(locale, 'drawing.section.err.liesBehind', { target: liesBehind[2].trim(), dir });
   }
-  const misses = /^(?:The )?(?:cut|section) plane (?:misses|does not intersect) the (?:part|model|assembly)\.?$/i.exec(trimmed);
+  const misses = /^(?:The )?(?:cut|section) plane (?:misses|does not intersect) the (?:part|model|assembly)\\.?$/i.exec(trimmed);
   if (misses) {
     return studioT(locale, 'drawing.section.err.misses');
   }
-  const noSection = /^No section (?:geometry|cut|contours?)\b.*$/i.exec(trimmed);
+  const noSection = /^No section (?:geometry|cut|contours?)\\b.*$/i.exec(trimmed);
   if (noSection) {
     return studioT(locale, 'drawing.section.err.noSection');
   }
