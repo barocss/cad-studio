@@ -26,7 +26,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioLocale } from '../../i18n/StudioLocaleContext';
-import { translateDrawing, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
+import { translateDrawing, translateDrawingSectionError, translateDrawingViewLabel } from '../../i18n/drawingPanelsI18n';
 
 type Sheet = ReturnType<typeof useDrawingSheet>;
 export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, views, layout, sectionA, sectionList, cutA, cutsMade, hasSheet, hasFrame, kinds, hasBought, doc, title, busy }, settings, wholeSettings = settings, sourceDoc, fileName, onChange, onToast, onScopeChanged, turnTo, later = false, dimensionTextHeightMm = DIMENSION_TEXT_HEIGHT_BOUNDS.default, onDimensionTextHeightChange }: {
@@ -130,7 +130,7 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
           onBlur={() => { const y = Number(sectionY); if (sectionY !== null && sectionY.trim() !== '' && Number.isFinite(y)) onChange(withSections(settings, sectionList.map(x => x === sectionA ? { ...x, at: y } : x))); setSectionY(null); }}
           onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionY(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span></label>}
         {sectionA && <SectionKind section={sectionA} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} onSet={next => onChange(withSections(settings, sectionList.map(x => x === sectionA ? next : x)))} />}
-        {sectionA && cutA && !cutA.result.ok && <div className="empty" style={{ color: 'var(--warn)' }}>Section A–A: {cutA.result.error}</div>}
+        {sectionA && cutA && !cutA.result.ok && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{translateDrawing(locale, 'sheet.sectionAA')}: {translateDrawingSectionError(locale, cutA.result.error)}</div>}
         {/* (O148 X1: more sections, each square to the front, top or right view's depth; letters in order.) */}
         {sectionList.filter(x => x !== sectionA && !(sectionA && x.id === sectionA.id && x.view === sectionA.view)).map(x => {
           const made = cutsMade?.find(c => sameSection(c, x));
@@ -143,8 +143,8 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
               onBlur={() => { const v = Number(sectionAt?.text); if (sectionAt?.id === x.id && sectionAt.text.trim() !== '' && Number.isFinite(v)) onChange(withSections(settings, sectionList.map(y => y === x ? { ...y, at: v } : y))); setSectionAt(null); }}
               onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setSectionAt(null); } else if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} /><em>mm</em></span>
             <Button variant="ghost" size="xs" aria-label={`Remove section ${x.id}`} title={`Remove section ${x.id}–${x.id}`} onClick={() => onChange(withSections(settings, sectionList.filter(y => y !== x)))}><Icon name="close" small /></Button>
-            {made && !made.result.ok && <div className="empty" style={{ color: 'var(--warn)' }}>{made.result.error}</div>}
           </div>
+            {made && !made.result.ok && <div className="empty whitespace-normal break-words leading-snug" style={{ color: 'var(--warn)' }}>{translateDrawingSectionError(locale, made.result.error)}</div>}
             <SectionKind section={x} hatchPartScope={scope.kind === 'part' && !scopeRead.error} hatchDraftPending={sectionY !== null || sectionAt !== null} views={views} onSet={next => onChange(withSections(settings, sectionList.map(y => y === x ? next : y)))} />
           </div>;
         })}

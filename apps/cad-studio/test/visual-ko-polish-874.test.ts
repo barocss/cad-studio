@@ -4,9 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { formatTreeBodyDisplayName } from '../src/ui/BodyBrowserRows';
 import { t as studioT } from '../src/i18n/studioI18n';
-import enLocale from '../src/i18n/locales/en.json';
-import koLocale from '../src/i18n/locales/ko.json';
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 test('#874 [1]: formatTreeBodyDisplayName unwraps Base feature (<Inner>) cleanly while preserving regular names', () => {
   assert.equal(formatTreeBodyDisplayName('Base feature (Cavity Block (A-Side))'), 'Cavity Block (A-Side)');
   assert.equal(formatTreeBodyDisplayName('Base feature (Core Block (B-Side))'), 'Core Block (B-Side)');

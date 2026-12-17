@@ -1,5 +1,4 @@
-import enJson from './locales/en.json';
-import koJson from './locales/ko.json';
+import { enMessages as enJson, koMessages as koJson } from './locales/index.js';
 
 export type StudioLocale = 'en' | 'ko';
 

@@ -18,9 +18,8 @@ import { resolveSmartAutoRegionProfile } from '../src/sketch/sketchUxV2';
 import { shouldRefuseOpenChainOnFinish } from '../src/sketch/useSketchActions';
 import { sketchProfileSummary } from '../src/ui/sketchSettledStatus';
 import { getSketchShapes } from '../src/sketch/sketch2dTransform';
-import enLocale from '../src/i18n/locales/en.json' with { type: 'json' };
-import koLocale from '../src/i18n/locales/ko.json' with { type: 'json' };
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 function makeSketchState(shapes: readonly SketchShape[], extra: Partial<SketchState> = {}): SketchState {
   return {
     plane: xyPlane(),

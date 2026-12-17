@@ -4,9 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { evaluateDoc } from '@barocss/cad-model/engine';
 import { evaluateStudioSdkAssembly } from '../src/assembly/sdkAssemblyBridge';
-import enLocale from '../src/i18n/locales/en.json';
-import koLocale from '../src/i18n/locales/ko.json';
-
+import { enMessages as enLocale } from '../src/i18n/locales/index.js';
+import { koMessages as koLocale } from '../src/i18n/locales/index.js';
 const STUDIO_ROOT = resolve(import.meta.dirname, '..');
 const readSrc = (rel: string) => readFileSync(resolve(STUDIO_ROOT, rel), 'utf8');
 

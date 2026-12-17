@@ -1,0 +1,58 @@
+import enAssemble from './en/assemble.json';
+import koAssemble from './ko/assemble.json';
+import enCommands from './en/commands.json';
+import koCommands from './ko/commands.json';
+import enCore from './en/core.json';
+import koCore from './ko/core.json';
+import enDiagnostics from './en/diagnostics.json';
+import koDiagnostics from './ko/diagnostics.json';
+import enHelp from './en/help.json';
+import koHelp from './ko/help.json';
+import enHud from './en/hud.json';
+import koHud from './ko/hud.json';
+import enInspector from './en/inspector.json';
+import koInspector from './ko/inspector.json';
+import enLabs from './en/labs.json';
+import koLabs from './ko/labs.json';
+import enMfgExport from './en/mfg-export.json';
+import koMfgExport from './ko/mfg-export.json';
+import enModeling from './en/modeling.json';
+import koModeling from './ko/modeling.json';
+import enSketchCore from './en/sketch-core.json';
+import koSketchCore from './ko/sketch-core.json';
+import enSketchTools from './en/sketch-tools.json';
+import koSketchTools from './ko/sketch-tools.json';
+import enViewport from './en/viewport.json';
+import koViewport from './ko/viewport.json';
+
+export const enMessages = {
+  ...enAssemble,
+  ...enCommands,
+  ...enCore,
+  ...enDiagnostics,
+  ...enHelp,
+  ...enHud,
+  ...enInspector,
+  ...enLabs,
+  ...enMfgExport,
+  ...enModeling,
+  ...enSketchCore,
+  ...enSketchTools,
+  ...enViewport,
+} as const;
+
+export const koMessages = {
+  ...koAssemble,
+  ...koCommands,
+  ...koCore,
+  ...koDiagnostics,
+  ...koHelp,
+  ...koHud,
+  ...koInspector,
+  ...koLabs,
+  ...koMfgExport,
+  ...koModeling,
+  ...koSketchCore,
+  ...koSketchTools,
+  ...koViewport,
+} as const;
