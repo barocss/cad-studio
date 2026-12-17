@@ -2,6 +2,7 @@ import { fmt } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cadContractAttrs } from './cadContract';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatTreeFeatureLabel } from '../i18n/fieldsRibbonI18n';
 import { translateMassReason, translateMassSew } from '../i18n/surfaceMassI18n';
 import {
   formatMassBodyLabel,
@@ -63,7 +64,7 @@ function MassBodyList({
       <div className="mass-list-head">{title}</div>
       <ul className="mass-list-items" aria-label={ariaLabel}>
         {items.map(item => {
-          const label = formatMassBodyLabel(item);
+          const label = formatTreeFeatureLabel(formatMassBodyLabel(item), locale);
           const localizedReason = translateMassReason(locale, item.reasonLabel);
           const reason = item.hidden ? `${localizedReason}${translateMassSew(locale, 'mass.hiddenSuffix')}` : localizedReason;
           const idx = !item.hidden && onSelectBody ? bodies.findIndex(b => b.key === item.key) : -1;

@@ -348,3 +348,64 @@ export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): 
   }
   return rawLabel;
 }
+
+export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({
+  'Top face': '윗면',
+  'Bottom face': '아랫면',
+  'Front face': '앞면',
+  'Back face': '뒷면',
+  'Left face': '왼쪽 면',
+  'Right face': '오른쪽 면',
+  'Floor face': '바닥면',
+  'Planar face': '평면',
+  'Curved face': '곡면',
+  Face: '면',
+  'Hole wall': '구멍 벽면',
+  'Start cap': '시작 캡',
+  'End cap': '끝 캡',
+  Cap: '캡',
+  'Cap profile': '캡 프로파일',
+  Profile: '프로파일',
+  'Mounting boss': '마운팅 보스',
+});
+
+const HUD_FACE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({
+  en: null,
+  ko: HUD_FACE_LABEL_KO,
+});
+
+const UNIT_ONLY_PAREN_RE = /^(?:mm|cm|m|in|deg|°|%|N|N·mm|g|kg|Hz|s|ms)$/i;
+
+export function translateHudFieldLabel(locale: StudioLocale, rawLabel: string): string {
+  if (!HUD_FACE_TABLES[locale]) return rawLabel;
+  const direct = ISSUE719_BATCH3_TABLES.field[locale][rawLabel];
+  if (direct) return direct;
+  const zeroMatch = /^(.*?)\s*\(0:\s*([^)]+)\)\s*$/.exec(rawLabel);
+  if (zeroMatch && zeroMatch[1].trim()) {
+    const base = translateNodeFieldLabel(locale, zeroMatch[1].trim());
+    const zeroHint = translateNodeFieldHint(locale, zeroMatch[2].trim());
+    return `${base} (0: ${zeroHint})`;
+  }
+  const parenMatch = /^(.*?)\s*\(([^)]+)\)\s*$/.exec(rawLabel);
+  if (parenMatch && parenMatch[1].trim()) {
+    const base = translateNodeFieldLabel(locale, parenMatch[1].trim());
+    const inside = parenMatch[2].trim();
+    const translatedInside = UNIT_ONLY_PAREN_RE.test(inside) ? inside : translateNodeFieldHint(locale, inside);
+    return `${base} (${translatedInside})`;
+  }
+  return rawLabel;
+}
+
+export function translateHudStepText(locale: StudioLocale, text: string): string {
+  const faceTable = HUD_FACE_TABLES[locale];
+  if (!faceTable || !text) return text;
+  if (faceTable[text]) return faceTable[text];
+  const translateSegment = (segment: string): string => {
+    const trimmed = segment.trim();
+    if (faceTable[trimmed]) return faceTable[trimmed];
+    const sideMatch = /^Side(?:\s+face)?\s+(.+)$/.exec(trimmed);
+    if (sideMatch) return `측면 ${sideMatch[1]}`;
+    return formatTreeFeatureLabel(trimmed, locale);
+  };
+  return text.includes(' · ') ? text.split(' · ').map(translateSegment).join(' · ') : translateSegment(text);
+}
