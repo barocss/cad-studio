@@ -8,7 +8,11 @@ import {
   type Field,
   type Values,
 } from '@barocss/cad-model/app';
+import { CadNumericPolicy } from '@barocss/cad';
+import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { refOf } from '@barocss/cad-model/app/bodyRef';
+import { withNode } from '@barocss/cad-model/doc/graph';
+import { refusal } from '@barocss/cad-model/engine/refusal';
 import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
@@ -324,6 +328,7 @@ export const STUDIO_REVOLVE_COMMAND: Command = {
 const COMBINE_WRAPPED = new WeakMap<Command, Command>();
 const SOLID_FACE_WRAPPED = new WeakMap<Command, Command>();
 const SUBD_CONVERT_WRAPPED = new WeakMap<Command, Command>();
+const PLANAR_RIB_WRAPPED = new WeakMap<Command, Command>();
 
 function isSelectedBodyAlreadySubd(ctx: Ctx): boolean {
   const picked = selectedBodies(ctx.selection);
@@ -370,7 +375,6 @@ const SOLID_FACE_ONLY_COMMAND_IDS: ReadonlySet<string> = new Set([
   'cable-grommet',
   'plastic-rest',
   'living-hinge',
-  'rib',
   'face-dome',
 ]);
 
@@ -420,6 +424,14 @@ export function resolveStudioCommand(cmd: Command): Command {
     }
     return wrapped;
   }
+  if (cmd.id === 'rib') {
+    let wrapped = PLANAR_RIB_WRAPPED.get(cmd);
+    if (!wrapped) {
+      wrapped = wrapPlanarRibCommand(cmd);
+      PLANAR_RIB_WRAPPED.set(cmd, wrapped);
+    }
+    return wrapped;
+  }
   if (SOLID_FACE_ONLY_COMMAND_IDS.has(cmd.id)) {
     let wrapped = SOLID_FACE_WRAPPED.get(cmd);
     if (!wrapped) {
@@ -429,6 +441,115 @@ export function resolveStudioCommand(cmd: Command): Command {
     return wrapped;
   }
   return cmd;
+}
+
+const RIB_ENGAGEMENT = 1;
+
+interface PlanarRibTarget {
+  readonly parent: ReturnType<typeof refOf>;
+  readonly faceName: string;
+  readonly sign: 1 | -1;
+  readonly center: readonly [number, number, number];
+}
+
+function planarRibTarget(ctx: Ctx): PlanarRibTarget | null {
+  if (
+    ctx.selection.faces.length !== 1
+    || ctx.selection.edges.length > 0
+    || ctx.selection.bodies.length > 0
+    || ctx.selection.sketches?.length
+    || ctx.selection.vertices?.length
+    || ctx.direct?.length
+  ) {
+    return null;
+  }
+  const picked = ctx.selection.faces[0];
+  const body = ctx.bodies[picked.body];
+  const face = body?.mesh.faces[picked.face];
+  if (!body || !face || face.kind !== 'plane') return null;
+  if (body.topology?.kind !== 'solid' || body.topology.bodyCount !== 1 || (body.topology.openShells ?? 0) > 0) {
+    return null;
+  }
+  const nz = face.normal[2];
+  if (Math.abs(nz) < 1 - 1e-6) return null;
+  const sign: 1 | -1 = nz > 0 ? 1 : -1;
+  const faceName = face.name.split('+')[0] || (sign > 0 ? 'top' : 'bottom');
+  const anchor = ctx.pick ?? face.centroid;
+  const z = face.nativeAxisPlane?.axis === 'z' ? face.nativeAxisPlane.at : face.centroid[2];
+  return { parent: refOf(body), faceName, sign, center: [anchor[0], anchor[1], z] };
+}
+
+function wrapPlanarRibCommand(base: Command): Command {
+  return {
+    ...base,
+    available(ctx: Ctx) {
+      if (hasPickedOpenSheetFace(ctx)) {
+        return { ok: false, reason: studioT(loadStudioLocale(), 'prereq.solidFaceRequired') };
+      }
+      if (ribAttachment(ctx)) return base.available(ctx);
+      if (planarRibTarget(ctx)) return { ok: true };
+      return base.available(ctx);
+    },
+    defaults(ctx: Ctx) {
+      if (ribAttachment(ctx)) return base.defaults?.(ctx) ?? {};
+      const target = planarRibTarget(ctx);
+      if (!target) return base.defaults?.(ctx) ?? {};
+      return {
+        length: 20,
+        width: 2,
+        height: 5,
+        x: Math.round(target.center[0] * 2) / 2,
+        y: Math.round(target.center[1] * 2) / 2,
+      };
+    },
+    steps(ctx: Ctx, values: Values) {
+      if (ribAttachment(ctx)) return base.steps?.(ctx, values) ?? [];
+      const target = planarRibTarget(ctx);
+      if (!target) return base.steps?.(ctx, values) ?? [];
+      return [{
+        label: 'Attachment',
+        text: `${target.sign > 0 ? 'Top · +Z' : 'Bottom · −Z'} · ${target.faceName}`,
+        done: true,
+      }];
+    },
+    handles(ctx: Ctx, values: Values) {
+      if (ribAttachment(ctx)) return base.handles?.(ctx, values) ?? [];
+      const target = planarRibTarget(ctx);
+      if (!target) return [];
+      const [length, height, x, y] = [values.length, values.height, values.x, values.y].map(Number);
+      if (![length, height, x, y].every(Number.isFinite)) return [];
+      const z = target.center[2];
+      const s = target.sign;
+      return [
+        { key: 'x', at: [x, y, z], dir: [1, 0, 0], pair: { key: 'y', dir: [0, 1, 0] } },
+        { key: 'height', at: [x, y, z + s * height], dir: [0, 0, s], min: 0.1 },
+        { key: 'length', at: [x + length / 2, y, z + s * (height / 2)], dir: [1, 0, 0], min: 0.5, scale: 2 },
+      ];
+    },
+    build(ctx: Ctx, values: Values) {
+      if (hasPickedOpenSheetFace(ctx)) {
+        throw new Error(studioT(loadStudioLocale(), 'prereq.solidFaceRequired'));
+      }
+      if (ribAttachment(ctx)) return base.build!(ctx, values);
+      const target = planarRibTarget(ctx);
+      if (!target) return base.build!(ctx, values);
+      const [length, width, height, x, y] = [values.length, values.width, values.height, values.x, values.y].map(Number);
+      if (
+        ![length, width, height].every(v => Number.isFinite(v) && v > CadNumericPolicy.linearTolerance)
+        || !Number.isFinite(x)
+        || !Number.isFinite(y)
+      ) {
+        throw refusal('VALUE', 'Enter a positive length, width and protrusion, and a finite centre.');
+      }
+      const z = target.center[2];
+      const min: [number, number, number] = [x - length / 2, y - width / 2, z - (target.sign > 0 ? RIB_ENGAGEMENT : height)];
+      const max: [number, number, number] = [x + length / 2, y + width / 2, z + (target.sign > 0 ? height : RIB_ENGAGEMENT)];
+      if (![...min, ...max].every(v => Math.abs(v) <= CadNumericPolicy.coordinateAbs)) {
+        throw refusal('VALUE', 'The rib must fit within the model coordinate range.');
+      }
+      return withNode(ctx.doc, { kind: 'rib', parent: target.parent, min, max });
+    },
+  };
 }
 
 /** Resolve any command list so `'revolve'` uses `STUDIO_REVOLVE_COMMAND`. */

@@ -174,31 +174,36 @@ function classifyEditedOwningFeature(
   afterNodes: readonly StudioDoc['nodes'][number][],
   locale: StudioLocale,
 ): string | null {
-  let changedIdx = -1;
+  const changedIndices: number[] = [];
   for (let i = 0; i < afterNodes.length; i++) {
     if (beforeNodes[i] !== afterNodes[i] && stableJsonChanged(beforeNodes[i], afterNodes[i])) {
-      if (changedIdx !== -1) return null;
-      changedIdx = i;
+      changedIndices.push(i);
     }
   }
-  if (changedIdx < 0) return null;
-  const changed = afterNodes[changedIdx];
-  for (let j = changedIdx; j < afterNodes.length; j++) {
+  if (changedIndices.length === 0) return null;
+  const maxChangedIdx = changedIndices[changedIndices.length - 1];
+  for (let j = maxChangedIdx; j < afterNodes.length; j++) {
     const owner = afterNodes[j];
     const made = owner && 'made' in owner ? owner.made : undefined;
     if (made?.command === 'pipe') {
       const span = typeof made.nodes === 'number' && made.nodes > 0 ? made.nodes : 1;
-      const inSpan = changedIdx >= j - span + 1 && changedIdx <= j;
-      const isPipeSketch = owner.kind === 'sweep' && changed?.kind === 'sketch' && owner.sketch === changedIdx;
-      if (inSpan || isPipeSketch) return studioT(locale, 'history.feature.pipe');
+      const spanStart = j - span + 1;
+      const allOwnedByPipe = changedIndices.every(idx => {
+        const changed = afterNodes[idx];
+        const inSpan = idx >= spanStart && idx <= j;
+        const isPipeSketch = owner.kind === 'sweep' && changed?.kind === 'sketch' && owner.sketch === idx;
+        return inSpan || isPipeSketch;
+      });
+      if (allOwnedByPipe) return studioT(locale, 'history.feature.pipe');
     }
     if (made?.command === 'offset-face') {
       const span = typeof made.nodes === 'number' && made.nodes > 0 ? made.nodes : 1;
-      if (changedIdx >= j - span + 1 && changedIdx <= j) {
+      const spanStart = j - span + 1;
+      if (changedIndices.every(idx => idx >= spanStart && idx <= j)) {
         return studioT(locale, 'history.feature.offsetFace');
       }
     }
-    if (owner?.kind === 'offset-face' && j === changedIdx) {
+    if (owner?.kind === 'offset-face' && changedIndices.length === 1 && j === changedIndices[0]) {
       return studioT(locale, 'history.feature.offsetFace');
     }
   }
