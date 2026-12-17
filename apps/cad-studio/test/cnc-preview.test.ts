@@ -92,7 +92,7 @@ test('stock: a box and a bar along the machine Z are fields; a bar across it, a 
   assert.throws(() => new CamHeightfield(box([0, 0, 0], [10, 10, 10]), program([]), flat()), /CAM_PROGRAM/);
 });
 
-test('the field cuts only feeds, plunges and ramps; a prefix rebuilds from pristine stock; a buried flute and too much work are refused', () => {
+test('the field cuts only feeds, plunges and ramps; a prefix rebuilds from pristine stock; a buried flute warns without hiding stock; too much work is refused', () => {
   const stock = box([0, 0, 0], [40, 40, 10]);
   const rapids = new CamHeightfield(stock, program([{ kind: 'rapid', a: [20, 20, 5], b: [30, 20, 5] }, { kind: 'retract', a: [30, 20, 5], b: [30, 20, 40] }]), flat());
   assert.equal(rapids.evaluate(2).removedVolume, 0, 'rapids and retracts never cut, even below the top');
@@ -107,9 +107,13 @@ test('the field cuts only feeds, plunges and ramps; a prefix rebuilds from prist
   assert.ok(half.removedVolume > none.removedVolume && half.removedVolume < end.removedVolume, 'half the feed: between');
   assert.equal(field.evaluate(1.5).removedVolume, half.removedVolume, 'scrubbing back gives the same field: it starts from pristine stock');
   assert.throws(() => field.evaluate(3.5), /CAM_PROGRESS/);
-  // (A flute 2 long fed 6 under the top: the cut would be a sealed void.)
+  // (A flute 2 long fed 6 under the top: flagged as a height-field display warning without discarding the stock/tool overlay.)
   const buried = new CamHeightfield(stock, program([{ kind: 'feed', a: [10, 20, 4], b: [30, 20, 4] }]), flat(6, 2));
-  assert.throws(() => buried.evaluate(1), /CAM_BURIED/);
+  const buriedEval = buried.evaluate(1);
+  assert.ok((buriedEval.buriedCells ?? 0) > 0, 'buried cells are reported');
+  assert.ok(buriedEval.geometry.positions.length > 0, 'stock mesh remains rendered');
+  assert.match(buriedEval.limitWarning ?? '', /Height-field display limit/);
+  assert.doesNotMatch(buriedEval.limitWarning ?? '', /CAM_BURIED/);
   // (A 0.05 mm grid on a long feed: more cutter-tip samples than the cap.)
   const long = new CamHeightfield(box([0, 0, 0], [9.6, 9.6, 10]), program(Array.from({ length: 200 }, (_, i): Move => ({ kind: 'feed', a: [0, 4.8, 8], b: [9.6, 4.8 + (i % 2) * 0.001, 8] }))), flat(6), 0.05);
   assert.throws(() => long.evaluate(200), /CAM_WORK/);
