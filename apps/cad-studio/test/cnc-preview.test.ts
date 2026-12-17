@@ -112,8 +112,7 @@ test('the field cuts only feeds, plunges and ramps; a prefix rebuilds from prist
   const buriedEval = buried.evaluate(1);
   assert.ok((buriedEval.buriedCells ?? 0) > 0, 'buried cells are reported');
   assert.ok(buriedEval.geometry.positions.length > 0, 'stock mesh remains rendered');
-  assert.match(buriedEval.limitWarning ?? '', /Height-field display limit/);
-  assert.doesNotMatch(buriedEval.limitWarning ?? '', /CAM_BURIED/);
+  assert.equal(buriedEval.limitWarningKey, buriedEval.buriedCells === 1 ? 'cam.warn.buriedCellOne' : 'cam.warn.buriedCellsMany');
   // (A 0.05 mm grid on a long feed: more cutter-tip samples than the cap.)
   const long = new CamHeightfield(box([0, 0, 0], [9.6, 9.6, 10]), program(Array.from({ length: 200 }, (_, i): Move => ({ kind: 'feed', a: [0, 4.8, 8], b: [9.6, 4.8 + (i % 2) * 0.001, 8] }))), flat(6), 0.05);
   assert.throws(() => long.evaluate(200), /CAM_WORK/);
