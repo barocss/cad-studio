@@ -379,7 +379,7 @@
   "steps.manualStepHeading": "Step {num}: {title}",
   "steps.manualStepFallback": "Step {num}",
   "mate.rematch.title": "Missing face reference — rematch candidates",
-  "mate.rematch.missingRef": "Missing {side} face on {part}: {face}",
+  "mate.rematch.missingRef": "Missing {side} face reference on {part}",
   "mate.rematch.sideA": "reference",
   "mate.rematch.sideB": "moving",
   "mate.rematch.tier.high": "High",

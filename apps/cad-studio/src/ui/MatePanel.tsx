@@ -385,7 +385,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             const sideLabel = diag.side === 'a' ? t('mate.rematch.sideA') : t('mate.rematch.sideB');
             return (
               <div key={key} data-mate-rematch-item={key} className="mt-1.5 border-t border-border/50 pt-1.5 first:mt-0 first:border-t-0 first:pt-0">
-                <div className="font-medium">{t('mate.rematch.missingRef', { side: sideLabel, part: partName(diag.partId), face: diag.missingFaceId })}</div>
+                <div className="font-medium">{t('mate.rematch.missingRef', { side: sideLabel, part: partName(diag.partId) })}</div>
                 {ranked.length === 0 ? (
                   <div className="mt-1 text-[10px] text-muted-foreground">{t('mate.rematch.none', { part: partName(diag.partId) })}</div>
                 ) : (
