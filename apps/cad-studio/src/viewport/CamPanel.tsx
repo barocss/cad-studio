@@ -34,11 +34,14 @@ export interface CamStockControls {
   onClear(): void;
 }
 
-/** Humanizes raw kernel CAM refusal codes (e.g. STOCK_NONE_LOADED / set_stock, #507) for UI display. */
+/** Humanizes raw kernel CAM refusal codes (e.g. STOCK_NONE_LOADED / set_stock, CAM_BURIED) for UI display. */
 export function humanizeCamStatusMessage(raw: string | undefined, t: StudioTranslateFn): string | undefined {
   if (!raw) return raw;
   if (/STOCK_NONE_LOADED|\bset_stock\b/i.test(raw)) {
     return t('cam.error.noStock');
+  }
+  if (/CAM_BURIED|\bsealed void\b/i.test(raw)) {
+    return t('cam.warn.buriedGeneric');
   }
   return raw;
 }
@@ -271,6 +274,15 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       : omissions.hasActiveOmissions
         ? 'No overcut on computed paths (skipped operations not machined; to the field\'s resolution)'
         : 'No overcut on computed paths (to the field\'s resolution)'}</div>}
+    {d && (d.removal.buriedCells ?? 0) > 0 && (
+      <div
+        role="alert"
+        data-cam-buried-warning="true"
+        className="rounded border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[11.5px] leading-snug text-foreground"
+      >
+        {t(d.removal.limitWarningKey ?? (d.removal.buriedCells === 1 ? 'cam.warn.buriedCellOne' : 'cam.warn.buriedCellsMany'), { count: d.removal.buriedCells ?? 0 })}
+      </div>
+    )}
     {/* (G12c: compact — the colours as chips; the tool, the removal's terms and the limits behind Details.) */}
     <div className="legend-chips"><span className="legend-chip"><i style={{ background: '#e0a030' }} />{t('cam.legend.stockLeft')}</span><span className="legend-chip"><i style={{ background: '#f02120' }} />{t('cam.legend.overcut')}</span><span className="legend-chip"><i style={{ background: '#9aa0a8' }} />{t('cam.legend.part')}</span></div>
     <details className="panel-details"><summary>{t('cam.details')}</summary>
@@ -285,6 +297,7 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
       <div>Features not machined ({omissions.skipped.length})</div>
       <ul>{omissions.skipped.map((s, i) => <li key={`${s.feature}:${i}`}>{s.feature}: {s.why}</li>)}</ul>
     </div>}
+    {d && (d.removal.buriedCells ?? 0) > 0 && <div className="cam-details-list" data-cam-limit-detail><div>{t('cam.detail.displayLimit')}</div><div>{t(d.removal.limitWarningKey ?? (d.removal.buriedCells === 1 ? 'cam.warn.buriedCellOne' : 'cam.warn.buriedCellsMany'), { count: d.removal.buriedCells ?? 0 })}</div></div>}
     {omissions.setupNotes.length > 0 && <div className="cam-details-list" data-cam-notes-detail>
       <div>Setup notes ({omissions.setupNotes.length})</div>
       <ul>{omissions.setupNotes.map((note, i) => <li key={i}>{note}</li>)}</ul>
