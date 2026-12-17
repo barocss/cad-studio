@@ -1,0 +1,81 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import {
+  formatTreeFeatureLabel,
+  NODE_CHOICE_LABEL_EXTRA_KO,
+  NODE_FIELD_LABEL_EXTRA_KO,
+  PREREQ_BADGE_KO,
+  translateNodeChoiceLabel,
+  translateNodeFieldHint,
+  translateNodeFieldLabel,
+  translateOpenSheetBadge,
+  translatePrereqBadge,
+} from '../src/i18n/issue719FieldsRibbonI18n';
+
+describe('Issue #719: Boss/Gear/Trim field labels, tree feature names, and ribbon badges i18n', () => {
+  it('translates Boss/Gear/Trim/Surface field labels and choice options into Korean', () => {
+    assert.equal(translateNodeFieldLabel('ko', 'Module'), '모듈');
+    assert.equal(translateNodeFieldLabel('ko', 'Teeth'), '잇수');
+    assert.equal(translateNodeFieldLabel('ko', 'Face width'), '치폭');
+    assert.equal(translateNodeFieldLabel('ko', 'Bore'), '보어');
+    assert.equal(translateNodeFieldLabel('ko', 'Hub'), '허브');
+    assert.equal(translateNodeFieldLabel('ko', 'Pressure angle'), '압력각');
+    assert.equal(translateNodeFieldLabel('ko', 'Mounting boss'), '마운팅 보스');
+    assert.equal(translateNodeFieldLabel('ko', 'Trim away'), '잘라낼 영역');
+    assert.equal(translateNodeFieldLabel('ko', 'Cut through'), '관통 절단');
+    assert.equal(translateNodeFieldLabel('en', 'Module'), 'Module');
+    assert.equal(translateNodeChoiceLabel('ko', 'Custom'), '사용자 지정');
+    assert.equal(translateNodeChoiceLabel('ko', 'Top face'), '윗면');
+    assert.equal(translateNodeChoiceLabel('ko', 'Keep'), '유지');
+    assert.equal(translateNodeFieldHint('ko', 'none'), '없음');
+
+    for (const [k, v] of Object.entries(NODE_FIELD_LABEL_EXTRA_KO)) {
+      assert.ok(v.trim().length > 0, `Empty KO field label for ${k}`);
+    }
+    for (const [k, v] of Object.entries(NODE_CHOICE_LABEL_EXTRA_KO)) {
+      assert.ok(v.trim().length > 0, `Empty KO choice label for ${k}`);
+    }
+  });
+
+  it('localizes tree feature names while preserving numeric and code suffixes', () => {
+    assert.equal(formatTreeFeatureLabel('Spur gear M2 Z20', 'ko'), '스퍼 기어 M2 Z20');
+    assert.equal(formatTreeFeatureLabel('Extrude surface 20', 'ko'), '곡면 돌출 20');
+    assert.equal(formatTreeFeatureLabel('Sheet plate T1.5', 'ko'), '판금 플레이트 T1.5');
+    assert.equal(formatTreeFeatureLabel('Mounting boss (Ø10)', 'ko'), '마운팅 보스 (Ø10)');
+    assert.equal(formatTreeFeatureLabel('Spur gear M2 Z20', 'en'), 'Spur gear M2 Z20');
+    assert.equal(translateOpenSheetBadge('ko'), '열린 시트');
+    assert.equal(translateOpenSheetBadge('en'), 'open sheet');
+  });
+
+  it('localizes ribbon prerequisite micro-badges in Korean while keeping English intact', () => {
+    assert.equal(translatePrereqBadge('ko', 'Face'), '면');
+    assert.equal(translatePrereqBadge('ko', 'Sk'), '스케치');
+    assert.equal(translatePrereqBadge('ko', 'Body'), '바디');
+    assert.equal(translatePrereqBadge('ko', 'Frame'), '프레임');
+    assert.equal(translatePrereqBadge('ko', 'Loop'), '루프');
+    assert.equal(translatePrereqBadge('ko', 'Surf'), '곡면');
+    assert.equal(translatePrereqBadge('ko', 'Flat'), '평면');
+    assert.equal(translatePrereqBadge('ko', 'Lib'), '라이브');
+    assert.equal(translatePrereqBadge('en', 'Face'), 'Face');
+    assert.equal(translatePrereqBadge('ko', '2+'), '2+');
+
+    for (const [k, v] of Object.entries(PREREQ_BADGE_KO)) {
+      assert.ok(v.trim().length > 0, `Empty KO prereq badge for ${k}`);
+    }
+  });
+
+  it('wires issue719FieldsRibbonI18n into BodyBrowserRows and commandPrereq without inline locale checks', () => {
+    const i18nMod = readFileSync(resolve(import.meta.dirname, '../src/i18n/issue719FieldsRibbonI18n.ts'), 'utf8');
+    const bodyRows = readFileSync(resolve(import.meta.dirname, '../src/ui/BodyBrowserRows.tsx'), 'utf8');
+    const prereq = readFileSync(resolve(import.meta.dirname, '../src/app/commandPrereq.ts'), 'utf8');
+    const inlineKoCheck = new RegExp("locale\\s*===\\s*'ko'");
+
+    assert.doesNotMatch(i18nMod, inlineKoCheck);
+    assert.doesNotMatch(bodyRows, inlineKoCheck);
+    assert.doesNotMatch(prereq, inlineKoCheck);
+    assert.match(bodyRows, /formatTreeFeatureLabel\(featureLabel\(stepNode, k, stepNodes\), locale\)/);
+    assert.match(prereq, /translatePrereqBadge\(locale, rest\.badge\)/);
+  });
+});
