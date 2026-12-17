@@ -1,3 +1,5 @@
+import type { VersionLog } from '@barocss/cad-model/versions/log';
+import { getActiveProjectVersionLog } from '../storage/useProject';
 import { emptyBodyExportHint } from '@barocss/cad-model/engine/emptyBodyExportHint';
 import { hasExportTriangles, hasStlTriangles } from '@barocss/cad-model/engine/exportMeshAdmission';
 import { printSourceScope } from '../viewport/printSettings';
@@ -75,6 +77,8 @@ export interface ModelExportOptions {
   customPrinters?: readonly PrinterProfile[];
   /** Currently selected root body indices (for multi-select STL/STEP export). */
   selectedBodyIndices?: readonly number[];
+  /** Optional active project version log for Pack & Go history export (#761). */
+  versionLog?: VersionLog | null;
 }
 
 function currentStepOwner(s: { model: ModelExportContext; fileName: string; current: ModelExportOptions['current'] }) {
@@ -116,7 +120,7 @@ const THREE_MF_NOT_WRITTEN_ERROR: {
 };
 const THREE_MF_CANCELLED = { kind: 'cancelled' as const };
 
-export function useModelExports({ model, engine, fileName, current, onNotice, captureThumbnail, slicerUriLauncher, customPrinters, selectedBodyIndices = [] }: ModelExportOptions) {
+export function useModelExports({ model, engine, fileName, current, onNotice, captureThumbnail, slicerUriLauncher, customPrinters, selectedBodyIndices = [], versionLog = null }: ModelExportOptions) {
   const { doc, evaluated, bodies, fresh, busy, massReady, instanceBodies } = model;
   const customPrintersRef = useRef(customPrinters);
   customPrintersRef.current = customPrinters;
@@ -731,15 +735,18 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
   };
 
   const [packAndGoBusy, setPackAndGoBusy] = useState(false);
-  const exportPackAndGo = async () => {
+  const exportPackAndGo = async (options?: { includeVersionHistory?: boolean }) => {
     if (packAndGoBusy) return;
     setPackAndGoBusy(true);
     try {
       const captured = { ...model.shown, nodes: evaluated.nodes, outputs: evaluated.outputs };
       const { buildPackAndGoArchive } = await import('./packAndGoArchive');
+      const includeVersionHistory = options?.includeVersionHistory ?? true;
       const pkg = await buildPackAndGoArchive({
         doc: captured,
         name: fileName,
+        versionLog: includeVersionHistory ? (versionLog ?? getActiveProjectVersionLog()) : null,
+        includeVersionHistory,
       });
       downloadBytes(pkg.zip, pkg.fileName, 'application/zip');
       const s = pkg.manifest.summary;
@@ -748,6 +755,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
         s.hasDrawing ? '2D drawing' : null,
         s.canvasImageCount > 0 ? `${s.canvasImageCount} canvas image${s.canvasImageCount === 1 ? '' : 's'}` : null,
         s.customMaterialCount > 0 ? `${s.customMaterialCount} custom material${s.customMaterialCount === 1 ? '' : 's'}` : null,
+        s.versionCount ? `${s.versionCount} version${s.versionCount === 1 ? '' : 's'} (${s.branchCount ?? 1} branch${(s.branchCount ?? 1) === 1 ? '' : 'es'})` : null,
         `${s.lockedPluginCount} locked plugin${s.lockedPluginCount === 1 ? '' : 's'}`,
       ].filter(Boolean);
       onNotice({
