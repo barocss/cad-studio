@@ -54,7 +54,7 @@ interface StudioDocumentFileOptions {
     fileName: string;
     fileNameNow: RefObject<string>;
     recoveryDoc: StudioDoc | null;
-    project: Pick<ReturnType<typeof useProject>, 'save' | 'makeVersion' | 'view' | 'readTaskSource' | 'taskSourceKey'>;
+    project: Pick<ReturnType<typeof useProject>, 'save' | 'makeVersion' | 'view' | 'readTaskSource' | 'taskSourceKey'> & Partial<Pick<ReturnType<typeof useProject>, 'importVersionLog'>>;
   };
   ownership: {
     saveAcceptanceScope: object;
@@ -768,6 +768,7 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
           if (!owner.isCurrent() || !replaceDoc(acceptedDoc)) return;
           setFileName(restored.name || stripPackAndGoExtension(file.name));
           setDirty(false);
+          if (restored.versionLog) void project.importVersionLog?.(restored.versionLog);
           const s = restored.manifest.summary;
           const details = [
             `${restored.verifiedEntries} verified entries`,
@@ -775,6 +776,7 @@ export function useStudioDocumentFiles({ document, ownership, worker, changes, v
             s.hasDrawing ? '2D drawing' : null,
             restored.restoredCanvases > 0 ? `${restored.restoredCanvases} canvas image${restored.restoredCanvases === 1 ? '' : 's'}` : null,
             restored.restoredMaterials > 0 ? `${restored.restoredMaterials} custom material${restored.restoredMaterials === 1 ? '' : 's'}` : null,
+            restored.restoredVersionCount > 0 ? `${restored.restoredVersionCount} version${restored.restoredVersionCount === 1 ? '' : 's'} (${restored.restoredBranchCount} branch${restored.restoredBranchCount === 1 ? '' : 'es'})` : null,
             restored.missingPlugins.length > 0
               ? `${restored.missingPlugins.length} locked plugin${restored.missingPlugins.length === 1 ? '' : 's'} not installed (${restored.missingPlugins.map(p => p.id).join(', ')})`
               : s.lockedPluginCount > 0
