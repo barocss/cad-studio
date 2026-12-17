@@ -1,7 +1,7 @@
 import {
   applyCornerSmoothingG2,
   fitCubicBezierSegments,
-  outlineStrokeToClosedProfile,
+  outlineStrokeToClosedProfile as coreOutlineStrokeToClosedProfile,
   simplifyPolylineRdp,
   type CornerSmoothingOutcome,
   type CornerSmoothingResult,
@@ -37,10 +37,28 @@ import {
  * 5. Proportional Scale Tool (`K`)
  */
 
+/** Round outline stroke area (mm²) to at most 1 decimal place for clean UI display (#688). */
+export function formatOutlineStrokeAreaMm2(areaMm2: number): number {
+  if (!Number.isFinite(areaMm2) || areaMm2 <= 0) return 0;
+  return Math.round(areaMm2 * 10) / 10;
+}
+
+/** Wraps core outlineStrokeToClosedProfile so UI toasts never display raw floating-point area (#688). */
+export function outlineStrokeToClosedProfile(
+  shape: SketchShape,
+  options?: OutlineStrokeOptions,
+): OutlineStrokeOutcome {
+  const result = coreOutlineStrokeToClosedProfile(shape, options);
+  if (!result.ok) return result;
+  return {
+    ...result,
+    areaMm2: formatOutlineStrokeAreaMm2(result.areaMm2),
+  };
+}
+
 export {
   applyCornerSmoothingG2,
   fitCubicBezierSegments,
-  outlineStrokeToClosedProfile,
   simplifyPolylineRdp,
   type CornerSmoothingOutcome,
   type CornerSmoothingResult,
