@@ -7,7 +7,7 @@ import { prepareSketchLaunch, resolveSketchLaunchVertices, shouldOfferSketchPlan
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { STEPS_COMMAND } from './assemblySteps';
 import { prepareCutPatternLaunch } from './commandLaunchContext';
-import { classifyCommandPrereq } from './commandPrereq';
+import { classifyCommandPrereq, type CommandPrereq } from './commandPrereq';
 import {
   catalogKindForCommand,
   STARTER_CATALOG_LABELS,
@@ -98,6 +98,47 @@ interface StudioCommandLaunch {
   };
 }
 
+/**
+ * Determine the viewport pick filter that lets the user satisfy a command's prerequisite
+ * across both EN and KO locales — including plural `edges` and `loop` prerequisites like
+ * Surface Patch (#702) so the pick filter never stays stuck on `'face'`.
+ */
+export function preferredPickFilterForPrereq(
+  prereq: Pick<CommandPrereq, 'kind' | 'action' | 'pill'>,
+  rawReason: string,
+): 'all' | 'face' | 'edge' | null {
+  const needsSketchProfile = prereq.kind === 'sketch'
+    || prereq.kind === 'sketch-or-face'
+    || /\bsketch(?:es)?\b|\bprofile(?:s)?\b|스케치|프로파일/i.test(rawReason);
+  if (needsSketchProfile) return 'all';
+  if (prereq.action !== 'pick') return null;
+  if (
+    prereq.kind === 'edge'
+    || prereq.kind === 'loop'
+    || /\bedges?\b|모서리/i.test(prereq.pill)
+    || /\bedges?\b|모서리/i.test(rawReason)
+  ) {
+    return 'edge';
+  }
+  if (
+    prereq.kind === 'face'
+    || prereq.kind === 'flat-face'
+    || /\bfaces?\b/i.test(prereq.pill)
+    || /\bfaces?\b/i.test(rawReason)
+  ) {
+    return 'face';
+  }
+  if (
+    prereq.kind === 'surface'
+    || prereq.kind === 'body'
+    || prereq.kind === 'bodies'
+    || /\bsurfaces?\b|\bsheets?\b|\bbod(?:y|ies)\b|곡면|시트|바디/i.test(rawReason)
+  ) {
+    return 'all';
+  }
+  return null;
+}
+
 /** Admit and route a command while App retains the current document and editor ownership. Returns true if launched cleanly. */
 export function launchStudioCommand(rawCmd: Command, initial: Values | undefined, { model, owner, view, entry }: StudioCommandLaunch): boolean {
   const cmd = resolveStudioCommand(rawCmd);
@@ -158,25 +199,9 @@ export function launchStudioCommand(rawCmd: Command, initial: Values | undefined
             ? `${prereq.reason} ${studioT(locale, 'prereq.hint.sketch')}`
             : prereq.reason;
     if (view.onSelectPickFilter) {
-      const needsSketchProfile = prereq.kind === 'sketch'
-        || prereq.kind === 'sketch-or-face'
-        || /\bsketch(?:es)?\b|\bprofile(?:s)?\b|스케치|프로파일/i.test(avail.reason);
-      if (needsSketchProfile) {
-        // Ensure sketch profiles are always pickable (e.g. Shift+click for Surface loft, #447).
-        view.onSelectPickFilter('all');
-      } else if (prereq.action === 'pick') {
-        if (/\bedge\b/i.test(prereq.pill) || /\bedge\b/i.test(avail.reason)) {
-          view.onSelectPickFilter('edge');
-        } else if (/\bface\b/i.test(prereq.pill) || /\bface\b/i.test(avail.reason)) {
-          view.onSelectPickFilter('face');
-        } else if (
-          prereq.kind === 'surface'
-          || prereq.kind === 'body'
-          || /\bsurface\b|\bsheet\b|\bbody\b|\bbodies\b|곡면|시트|바디/i.test(avail.reason)
-        ) {
-          // Ensure open surfaces & bodies are immediately pickable even if filter was left on 'edge' (#456).
-          view.onSelectPickFilter('all');
-        }
+      const nextFilter = preferredPickFilterForPrereq(prereq, avail.reason);
+      if (nextFilter) {
+        view.onSelectPickFilter(nextFilter);
       }
     }
     view.notice({
