@@ -92,6 +92,18 @@ describe('Studio UI batch regressions (#858, #859, #860)', () => {
     assert.match(html, /data-progressive-advanced="true"/);
     assert.match(html, /data-progressive-modified-badge="true"/);
     assert.match(html, /2 modified/);
-    assert.doesNotMatch(html, /<details[^>]*\bopen=/);
+    assert.match(html, /data-state="closed"/);
+    assert.match(html, /aria-expanded="false"/);
+    assert.doesNotMatch(html, /<details\b/);
+
+    const openHtml = renderToStaticMarkup(
+      createElement(ProgressivePanel, {
+        defaultAdvancedOpen: true,
+        advanced: createElement('div', null, 'Offset controls'),
+        children: createElement('div', null, 'Primary plane'),
+      }),
+    );
+    assert.match(openHtml, /data-state="open"/);
+    assert.match(openHtml, /aria-expanded="true"/);
   });
 });

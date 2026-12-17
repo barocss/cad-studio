@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 export interface ProgressiveHeaderState {
   readonly hasModifiedAdvanced: boolean;
@@ -28,7 +29,7 @@ export interface ProgressivePanelProps {
   readonly disabledReason?: string | null;
   /** Primary (most common) controls rendered open by default. */
   readonly children: ReactNode;
-  /** Optional advanced controls rendered inside a collapsed-by-default `<details>` disclosure. */
+  /** Optional advanced controls rendered inside a collapsed-by-default Collapsible disclosure. */
   readonly advanced?: ReactNode;
   /** Summary label for the collapsible advanced section. */
   readonly advancedLabel?: string;
@@ -90,12 +91,12 @@ export function ProgressivePanel({
       )}
 
       {advanced && (
-        <details
+        <Collapsible
+          defaultOpen={defaultAdvancedOpen}
           className="group rounded-md border border-border/70 bg-background/50"
-          open={defaultAdvancedOpen || undefined}
           data-progressive-advanced="true"
         >
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2 py-1.5 text-[11px] font-medium text-foreground select-none">
+          <CollapsibleTrigger className="flex w-full cursor-pointer items-center justify-between gap-2 px-2 py-1.5 text-left text-[11px] font-medium text-foreground select-none">
             <span>{advancedLabel}</span>
             {headerState.modifiedBadgeLabel && (
               <Badge
@@ -106,11 +107,11 @@ export function ProgressivePanel({
                 {headerState.modifiedBadgeLabel}
               </Badge>
             )}
-          </summary>
-          <div className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 px-2 py-2">
+          </CollapsibleTrigger>
+          <CollapsibleContent className="flex min-w-0 flex-col gap-1.5 border-t border-border/60 px-2 py-2">
             {advanced}
-          </div>
-        </details>
+          </CollapsibleContent>
+        </Collapsible>
       )}
     </div>
   );
