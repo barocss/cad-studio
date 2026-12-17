@@ -1,3 +1,7 @@
+export type FeaMaterialSyncWarningKey =
+  | 'simulate.materialSync.overrideWarning'
+  | 'simulate.materialSync.fallbackWarning';
+
 export interface FeaMaterialSyncInput {
   readonly partMaterialId: string | null | undefined;
   readonly studyMaterialId: string | null | undefined;
@@ -9,18 +13,20 @@ export interface FeaMaterialSyncState {
   readonly effectiveMaterialId: string;
   readonly matchesPartMaterial: boolean;
   readonly usedFallback: boolean;
-  readonly warning: string | null;
+  readonly warningKey: FeaMaterialSyncWarningKey | null;
+  readonly warningVars: Readonly<Record<string, string>> | null;
 }
 
 /**
  * Reconciles a part's assigned inspector material against the FEA study material list so
- * mismatches or missing elastic properties are surfaced explicitly instead of failing silently.
+ * mismatches or missing elastic properties are surfaced explicitly via i18n keys instead of
+ * failing silently.
  */
 export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterialSyncState {
   const supported = new Set(input.supportedFeaMaterialIds);
   const partMat = input.partMaterialId?.trim() || null;
   const studyMat = input.studyMaterialId?.trim() || null;
-  const fallback = input.fallbackMaterialId ?? input.supportedFeaMaterialIds[0] ?? 'al-6061-t6';
+  const fallback = input.fallbackMaterialId ?? input.supportedFeaMaterialIds[0] ?? 'aluminum-6061';
 
   if (partMat && supported.has(partMat)) {
     if (!studyMat || studyMat === partMat) {
@@ -28,7 +34,8 @@ export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterial
         effectiveMaterialId: partMat,
         matchesPartMaterial: true,
         usedFallback: false,
-        warning: null,
+        warningKey: null,
+        warningVars: null,
       };
     }
     if (supported.has(studyMat)) {
@@ -36,7 +43,8 @@ export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterial
         effectiveMaterialId: studyMat,
         matchesPartMaterial: false,
         usedFallback: false,
-        warning: `FEA study overrides part material (${partMat} → ${studyMat}).`,
+        warningKey: 'simulate.materialSync.overrideWarning',
+        warningVars: { partMaterial: partMat, studyMaterial: studyMat },
       };
     }
   }
@@ -47,7 +55,8 @@ export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterial
       effectiveMaterialId: chosen,
       matchesPartMaterial: false,
       usedFallback: true,
-      warning: `Part material "${partMat}" lacks FEA properties; using "${chosen}" instead.`,
+      warningKey: 'simulate.materialSync.fallbackWarning',
+      warningVars: { partMaterial: partMat, fallbackMaterial: chosen },
     };
   }
 
@@ -56,6 +65,7 @@ export function resolveFeaMaterialSync(input: FeaMaterialSyncInput): FeaMaterial
     effectiveMaterialId: chosen,
     matchesPartMaterial: true,
     usedFallback: false,
-    warning: null,
+    warningKey: null,
+    warningVars: null,
   };
 }

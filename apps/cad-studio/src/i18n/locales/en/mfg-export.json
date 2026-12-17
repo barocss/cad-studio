@@ -161,5 +161,19 @@
   "drawing.section.dir.default": "in range of",
   "drawing.section.err.liesBehind": "None of the part lies {dir} {target}. Adjust the section cut position.",
   "drawing.section.err.misses": "The section cut plane does not intersect the part. Adjust the cut position.",
-  "drawing.section.err.noSection": "No section geometry can be created at this position. Adjust the cut position."
+  "drawing.section.err.noSection": "No section geometry can be created at this position. Adjust the cut position.",
+  "cam.playback.play": "Play",
+  "cam.playback.pause": "Pause",
+  "cam.playback.start": "Start",
+  "cam.playback.prevStep": "Previous move",
+  "cam.playback.nextStep": "Next move",
+  "cam.playback.end": "End",
+  "cam.playback.speed": "Speed",
+  "cam.playback.loop": "Loop",
+  "simulate.materialSync.overrideWarning": "FEA study overrides part material ({partMaterial} → {studyMaterial}).",
+  "simulate.materialSync.fallbackWarning": "Part material \"{partMaterial}\" lacks FEA properties; using \"{fallbackMaterial}\" instead.",
+  "simulate.materialSync.usePartMaterial": "Use part material",
+  "simulate.telemetry.badgeLive": "LIVE",
+  "simulate.telemetry.badgeDemo": "Demo Data",
+  "simulate.telemetry.demoNotice": "No telemetry source connected. Showing sample demo values rather than live measurements."
 }

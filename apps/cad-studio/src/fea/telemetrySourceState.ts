@@ -1,5 +1,11 @@
 export type TelemetrySourceKind = 'demo' | 'live';
 
+export type TelemetryBadgeKey =
+  | 'simulate.telemetry.badgeLive'
+  | 'simulate.telemetry.badgeDemo';
+
+export type TelemetryNoticeKey = 'simulate.telemetry.demoNotice';
+
 export interface TelemetryConnectionInput {
   readonly endpointUrl?: string | null;
   readonly connected: boolean;
@@ -7,15 +13,15 @@ export interface TelemetryConnectionInput {
 
 export interface TelemetryDisplayState {
   readonly mode: TelemetrySourceKind;
-  readonly badgeLabel: string;
-  /** Whether real health verdicts (e.g., "Healthy" / Health Score) should be shown as live facts. */
+  readonly badgeKey: TelemetryBadgeKey;
+  /** Whether real health verdicts (e.g., Healthy / Health Score) should be shown as live facts. */
   readonly showLiveHealthVerdict: boolean;
-  readonly notice: string | null;
+  readonly noticeKey: TelemetryNoticeKey | null;
 }
 
 /**
  * Prevents placeholder digital-twin telemetry values from presenting as live measured readings
- * when no external data source is connected.
+ * when no external data source is connected. Returns typed i18n keys for UI badges and notices.
  */
 export function resolveTelemetryDisplayState(input: TelemetryConnectionInput): TelemetryDisplayState {
   const endpoint = input.endpointUrl?.trim() ?? '';
@@ -23,15 +29,15 @@ export function resolveTelemetryDisplayState(input: TelemetryConnectionInput): T
   if (isLive) {
     return {
       mode: 'live',
-      badgeLabel: 'Live',
+      badgeKey: 'simulate.telemetry.badgeLive',
       showLiveHealthVerdict: true,
-      notice: null,
+      noticeKey: null,
     };
   }
   return {
     mode: 'demo',
-    badgeLabel: 'Demo Data',
+    badgeKey: 'simulate.telemetry.badgeDemo',
     showLiveHealthVerdict: false,
-    notice: 'No telemetry source connected. Showing sample demo values rather than live measurements.',
+    noticeKey: 'simulate.telemetry.demoNotice',
   };
 }

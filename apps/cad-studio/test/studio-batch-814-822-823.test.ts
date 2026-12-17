@@ -1,5 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   CAM_PLAYBACK_SPEEDS,
   computeMovesPerTick,
@@ -10,6 +12,13 @@ import {
 } from '../src/cam/camPlayback';
 import { resolveFeaMaterialSync } from '../src/fea/materialSync';
 import { resolveTelemetryDisplayState } from '../src/fea/telemetrySourceState';
+
+const enMfgExport = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/en/mfg-export.json'), 'utf8'),
+) as Record<string, string>;
+const koMfgExport = JSON.parse(
+  readFileSync(resolve(import.meta.dirname, '../src/i18n/locales/ko/mfg-export.json'), 'utf8'),
+) as Record<string, string>;
 
 describe('Studio CAM playback, FEA material sync, and telemetry disclosure (#814, #822, #823)', () => {
   it('#814: camPlayback handles play/pause, speed scaling for 5k+ moves, loop/stop, step, and jump', () => {
@@ -35,8 +44,8 @@ describe('Studio CAM playback, FEA material sync, and telemetry disclosure (#814
     assert.equal(createCamPlaybackSnapshot(jumpCamPlayback(start, 'end')).progressRatio, 1);
   });
 
-  it('#822: resolveFeaMaterialSync mirrors part material and warns on override or fallback', () => {
-    const supported = ['al-6061-t6', 'steel-a36', 'ss-304'];
+  it('#822: resolveFeaMaterialSync mirrors part material and returns i18n warning keys on override or fallback', () => {
+    const supported = ['aluminum-6061', 'steel-a36', 'stainless-304'];
     const synced = resolveFeaMaterialSync({
       partMaterialId: 'steel-a36',
       studyMaterialId: null,
@@ -44,16 +53,21 @@ describe('Studio CAM playback, FEA material sync, and telemetry disclosure (#814
     });
     assert.equal(synced.effectiveMaterialId, 'steel-a36');
     assert.equal(synced.matchesPartMaterial, true);
-    assert.equal(synced.warning, null);
+    assert.equal(synced.warningKey, null);
+    assert.equal(synced.warningVars, null);
 
     const overridden = resolveFeaMaterialSync({
       partMaterialId: 'steel-a36',
-      studyMaterialId: 'al-6061-t6',
+      studyMaterialId: 'aluminum-6061',
       supportedFeaMaterialIds: supported,
     });
-    assert.equal(overridden.effectiveMaterialId, 'al-6061-t6');
+    assert.equal(overridden.effectiveMaterialId, 'aluminum-6061');
     assert.equal(overridden.matchesPartMaterial, false);
-    assert.match(overridden.warning ?? '', /overrides part material/);
+    assert.equal(overridden.warningKey, 'simulate.materialSync.overrideWarning');
+    assert.deepEqual(overridden.warningVars, {
+      partMaterial: 'steel-a36',
+      studyMaterial: 'aluminum-6061',
+    });
 
     const fallback = resolveFeaMaterialSync({
       partMaterialId: 'oak-wood',
@@ -61,19 +75,47 @@ describe('Studio CAM playback, FEA material sync, and telemetry disclosure (#814
       supportedFeaMaterialIds: supported,
     });
     assert.equal(fallback.usedFallback, true);
-    assert.match(fallback.warning ?? '', /lacks FEA properties/);
+    assert.equal(fallback.warningKey, 'simulate.materialSync.fallbackWarning');
+    assert.deepEqual(fallback.warningVars, {
+      partMaterial: 'oak-wood',
+      fallbackMaterial: 'aluminum-6061',
+    });
   });
 
-  it('#823: resolveTelemetryDisplayState marks disconnected telemetry as Demo Data and hides live verdicts', () => {
+  it('#823: resolveTelemetryDisplayState returns i18n badge/notice keys and hides live verdicts when disconnected', () => {
     const demo = resolveTelemetryDisplayState({ connected: false, endpointUrl: '' });
     assert.equal(demo.mode, 'demo');
-    assert.equal(demo.badgeLabel, 'Demo Data');
+    assert.equal(demo.badgeKey, 'simulate.telemetry.badgeDemo');
     assert.equal(demo.showLiveHealthVerdict, false);
-    assert.match(demo.notice ?? '', /demo/i);
+    assert.equal(demo.noticeKey, 'simulate.telemetry.demoNotice');
 
     const live = resolveTelemetryDisplayState({ connected: true, endpointUrl: 'wss://sensors.example.com/v1' });
     assert.equal(live.mode, 'live');
+    assert.equal(live.badgeKey, 'simulate.telemetry.badgeLive');
     assert.equal(live.showLiveHealthVerdict, true);
-    assert.equal(live.notice, null);
+    assert.equal(live.noticeKey, null);
+  });
+
+  it('provides EN/KO i18n parity for all new CAM playback, material sync, and telemetry keys', () => {
+    const requiredKeys = [
+      'cam.playback.play',
+      'cam.playback.pause',
+      'cam.playback.start',
+      'cam.playback.prevStep',
+      'cam.playback.nextStep',
+      'cam.playback.end',
+      'cam.playback.speed',
+      'cam.playback.loop',
+      'simulate.materialSync.overrideWarning',
+      'simulate.materialSync.fallbackWarning',
+      'simulate.materialSync.usePartMaterial',
+      'simulate.telemetry.badgeLive',
+      'simulate.telemetry.badgeDemo',
+      'simulate.telemetry.demoNotice',
+    ];
+    for (const key of requiredKeys) {
+      assert.ok(typeof enMfgExport[key] === 'string' && enMfgExport[key].trim().length > 0, `Missing EN key: ${key}`);
+      assert.ok(typeof koMfgExport[key] === 'string' && koMfgExport[key].trim().length > 0, `Missing KO key: ${key}`);
+    }
   });
 });
