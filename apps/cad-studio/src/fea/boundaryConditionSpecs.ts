@@ -21,10 +21,19 @@ export interface CustomMaterialProperties {
   readonly densityKgPerM3: number;
 }
 
+export type MaterialValidationErrorKey =
+  | 'simulate.materialError.youngsModulus'
+  | 'simulate.materialError.poissonsRatio'
+  | 'simulate.materialError.yieldStrength'
+  | 'simulate.materialError.density';
+
 export interface MaterialValidationResult {
   readonly valid: boolean;
-  readonly errors: readonly string[];
+  readonly errors: readonly MaterialValidationErrorKey[];
 }
+
+export const MAX_PRESSURE_MPA = 1_000_000;
+export const MAX_LOAD_AREA_MM2 = 1_000_000_000;
 
 /**
  * Maps high-level constraint kinds (fixed, roller, pin, prescribed displacement)
@@ -53,30 +62,39 @@ export function resolveConstraintAxisLocks(input: ExtendedConstraintInput): Axis
 /**
  * Computes equivalent total force (N) from a uniform pressure load (MPa) over area (mm^2).
  * 1 MPa = 1 N/mm^2.
+ * Throws a RangeError with an i18n message key when inputs are invalid, zero, negative, or oversized.
  */
 export function pressureToTotalForceN(pressureMpa: number, areaMm2: number): number {
-  if (!Number.isFinite(pressureMpa) || !Number.isFinite(areaMm2) || areaMm2 <= 0) {
-    return 0;
+  if (!Number.isFinite(pressureMpa) || pressureMpa <= 0 || pressureMpa > MAX_PRESSURE_MPA) {
+    throw new RangeError('simulate.error.invalidPressure');
   }
-  return pressureMpa * areaMm2;
+  if (!Number.isFinite(areaMm2) || areaMm2 <= 0 || areaMm2 > MAX_LOAD_AREA_MM2) {
+    throw new RangeError('simulate.error.invalidArea');
+  }
+  const forceN = pressureMpa * areaMm2;
+  if (!Number.isFinite(forceN) || forceN <= 0) {
+    throw new RangeError('simulate.error.invalidPressure');
+  }
+  return forceN;
 }
 
 /**
  * Validates user-edited custom material properties before sending them to the FEA solver.
+ * Returns localized i18n error keys instead of hardcoded English messages.
  */
 export function validateCustomMaterialProperties(props: CustomMaterialProperties): MaterialValidationResult {
-  const errors: string[] = [];
+  const errors: MaterialValidationErrorKey[] = [];
   if (!Number.isFinite(props.youngsModulusMpa) || props.youngsModulusMpa <= 0) {
-    errors.push('youngsModulusMpa must be positive');
+    errors.push('simulate.materialError.youngsModulus');
   }
   if (!Number.isFinite(props.poissonsRatio) || props.poissonsRatio < 0 || props.poissonsRatio >= 0.5) {
-    errors.push('poissonsRatio must be in [0, 0.5)');
+    errors.push('simulate.materialError.poissonsRatio');
   }
   if (!Number.isFinite(props.yieldStrengthMpa) || props.yieldStrengthMpa <= 0) {
-    errors.push('yieldStrengthMpa must be positive');
+    errors.push('simulate.materialError.yieldStrength');
   }
   if (!Number.isFinite(props.densityKgPerM3) || props.densityKgPerM3 <= 0) {
-    errors.push('densityKgPerM3 must be positive');
+    errors.push('simulate.materialError.density');
   }
   return { valid: errors.length === 0, errors };
 }

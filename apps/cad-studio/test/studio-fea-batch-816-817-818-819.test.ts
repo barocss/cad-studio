@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import enMfgExport from '../src/i18n/locales/en/mfg-export.json';
+import koMfgExport from '../src/i18n/locales/ko/mfg-export.json';
 import {
   computeMassGrams,
   evaluateModalMeshMass,
@@ -7,11 +9,14 @@ import {
 } from '../src/fea/modalMassCheck';
 import { evaluateMeshConvergence } from '../src/fea/meshConvergenceHint';
 import {
+  MAX_LOAD_AREA_MM2,
+  MAX_PRESSURE_MPA,
   pressureToTotalForceN,
   resolveConstraintAxisLocks,
   validateCustomMaterialProperties,
 } from '../src/fea/boundaryConditionSpecs';
 import {
+  MAX_DEFORMATION_SCALE,
   clampLegendRange,
   findStressExtrema,
   probeNearestNode,
@@ -97,7 +102,7 @@ test('#817: flags non-converged mesh refinement sweeps and possible singularitie
   assert.equal(converged.possibleSingularity, false);
 });
 
-test('#818: resolves extended constraint locks, pressure force, and custom material validation', () => {
+test('#818: resolves extended constraint locks, rejects invalid pressure/area, and returns i18n material error keys', () => {
   assert.deepEqual(resolveConstraintAxisLocks({ kind: 'fixed' }), { fixX: true, fixY: true, fixZ: true });
   assert.deepEqual(resolveConstraintAxisLocks({ kind: 'pin' }), { fixX: true, fixY: true, fixZ: true });
   assert.deepEqual(resolveConstraintAxisLocks({ kind: 'roller', normalAxis: 'z' }), {
@@ -107,7 +112,13 @@ test('#818: resolves extended constraint locks, pressure force, and custom mater
   });
 
   assert.equal(pressureToTotalForceN(2.5, 400), 1000);
-  assert.equal(pressureToTotalForceN(2.5, 0), 0);
+  assert.throws(() => pressureToTotalForceN(0, 400), RangeError);
+  assert.throws(() => pressureToTotalForceN(-1, 400), RangeError);
+  assert.throws(() => pressureToTotalForceN(Number.NaN, 400), RangeError);
+  assert.throws(() => pressureToTotalForceN(MAX_PRESSURE_MPA + 1, 400), RangeError);
+  assert.throws(() => pressureToTotalForceN(2.5, 0), RangeError);
+  assert.throws(() => pressureToTotalForceN(2.5, -10), RangeError);
+  assert.throws(() => pressureToTotalForceN(2.5, MAX_LOAD_AREA_MM2 + 1), RangeError);
 
   assert.equal(
     validateCustomMaterialProperties({
@@ -118,18 +129,21 @@ test('#818: resolves extended constraint locks, pressure force, and custom mater
     }).valid,
     true,
   );
-  assert.equal(
-    validateCustomMaterialProperties({
-      youngsModulusMpa: -10,
-      poissonsRatio: 0.55,
-      yieldStrengthMpa: 0,
-      densityKgPerM3: 2700,
-    }).valid,
-    false,
-  );
+  const invalidMat = validateCustomMaterialProperties({
+    youngsModulusMpa: -10,
+    poissonsRatio: 0.55,
+    yieldStrengthMpa: 0,
+    densityKgPerM3: -1,
+  });
+  assert.equal(invalidMat.valid, false);
+  assert.equal(invalidMat.errors.length, 4);
+  for (const key of invalidMat.errors) {
+    assert.ok(key in enMfgExport, `Missing EN key: ${key}`);
+    assert.ok(key in koMfgExport, `Missing KO key: ${key}`);
+  }
 });
 
-test('#819: finds stress extrema, probes nearest node, scales deformation, and clamps legend range', () => {
+test('#819: finds stress extrema, probes nearest node, validates deformation scaling, and clamps legend range', () => {
   const samples: FeaNodeSample[] = [
     { nodeId: 1, position: [0, 0, 0], displacement: [0, 0, 0], vonMisesMpa: 1.2, safetyFactor: 20 },
     { nodeId: 2, position: [30, 0, 0], displacement: [0, -0.02, 0], vonMisesMpa: 14.5, safetyFactor: 1.9 },
@@ -144,8 +158,18 @@ test('#819: finds stress extrema, probes nearest node, scales deformation, and c
   const hit = probeNearestNode(samples, [58, 1, 0]);
   assert.equal(hit?.nodeId, 3);
 
+  assert.deepEqual(scaleDeformedPosition([60, 0, 0], [0, -0.08, 0], 0), [60, 0, 0]);
   assert.deepEqual(scaleDeformedPosition([60, 0, 0], [0, -0.08, 0], 100), [60, -8, 0]);
-  assert.deepEqual(scaleDeformedPosition([60, 0, 0], [0, -0.08, 0], -5), [60, 0, 0]);
+  assert.throws(() => scaleDeformedPosition([60, 0, 0], [0, -0.08, 0], -5), RangeError);
+  assert.throws(() => scaleDeformedPosition([60, 0, 0], [0, -0.08, 0], Number.NaN), RangeError);
+  assert.throws(() => scaleDeformedPosition([60, 0, 0], [0, -0.08, 0], MAX_DEFORMATION_SCALE + 1), RangeError);
+  assert.throws(() => scaleDeformedPosition([Number.POSITIVE_INFINITY, 0, 0], [0, 0, 0], 1), RangeError);
 
   assert.deepEqual(clampLegendRange({ min: 20, max: 2 }, 1.2, 14.5), { min: 2, max: 14.5 });
+});
+
+test('i18n parity for simulate FEA batch error and UI keys', () => {
+  const enKeys = Object.keys(enMfgExport).filter(k => k.startsWith('simulate.'));
+  const koKeys = Object.keys(koMfgExport).filter(k => k.startsWith('simulate.'));
+  assert.deepEqual(enKeys.sort(), koKeys.sort());
 });

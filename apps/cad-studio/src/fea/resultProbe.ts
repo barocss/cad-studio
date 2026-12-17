@@ -16,6 +16,14 @@ export interface LegendRange {
   readonly max: number;
 }
 
+export const MAX_DEFORMATION_SCALE = 10_000;
+
+function assertFiniteVec3(vec: readonly [number, number, number]): void {
+  if (!Number.isFinite(vec[0]) || !Number.isFinite(vec[1]) || !Number.isFinite(vec[2])) {
+    throw new RangeError('simulate.error.invalidProbeVector');
+  }
+}
+
 /**
  * Finds the minimum and maximum von Mises stress samples to place min/max markers.
  */
@@ -39,6 +47,7 @@ export function probeNearestNode(
   point: readonly [number, number, number],
 ): FeaNodeSample | null {
   if (samples.length === 0) return null;
+  assertFiniteVec3(point);
   let best = samples[0];
   let bestDistSq = Infinity;
   for (const sample of samples) {
@@ -56,17 +65,22 @@ export function probeNearestNode(
 
 /**
  * Computes deformed node coordinates scaled by a non-negative deformation factor.
+ * Throws a RangeError with an i18n message key for negative, non-finite, or oversized inputs.
  */
 export function scaleDeformedPosition(
   position: readonly [number, number, number],
   displacement: readonly [number, number, number],
   scaleFactor: number,
 ): [number, number, number] {
-  const safeScale = Number.isFinite(scaleFactor) && scaleFactor >= 0 ? scaleFactor : 0;
+  assertFiniteVec3(position);
+  assertFiniteVec3(displacement);
+  if (!Number.isFinite(scaleFactor) || scaleFactor < 0 || scaleFactor > MAX_DEFORMATION_SCALE) {
+    throw new RangeError('simulate.error.invalidDeformationScale');
+  }
   return [
-    position[0] + displacement[0] * safeScale,
-    position[1] + displacement[1] * safeScale,
-    position[2] + displacement[2] * safeScale,
+    position[0] + displacement[0] * scaleFactor,
+    position[1] + displacement[1] * scaleFactor,
+    position[2] + displacement[2] * scaleFactor,
   ];
 }
 
