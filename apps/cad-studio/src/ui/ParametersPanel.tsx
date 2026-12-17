@@ -1,3 +1,4 @@
+import type { PromotedMeasuredVariable } from '../app/measuredVariablePromotion';
 // The part's named parameters (H1 = 20 …), derived expressions, reverse "Used by" lookup,
 // expression-aware filter, optional batch Apply mode, and saved configurations.
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -120,6 +121,8 @@ export function ParametersPanel({
   onSelectUsage,
   onSelectAllUsages,
   onDrivenChange,
+  drivenStale,
+  promotedVariables,
 }: {
   doc: StudioDoc;
   onChange(next: ParameterChangePatch): void;
@@ -138,6 +141,10 @@ export function ParametersPanel({
   onSelectUsage?(usage: ParameterUsage | ParameterReader, parameterName: string): void;
   onSelectAllUsages?(report: ParameterUsageReport): void;
   onDrivenChange?(next: Pick<StudioDoc, 'drivenDimensions' | 'nodes'>): void;
+  /** True when the model changed and driven measurements have not finished re-evaluating (#767). */
+  drivenStale?: boolean;
+  /** Promoted measured variables (e.g. clearance gaps) keyed by parameter name (#767). */
+  promotedVariables?: Readonly<Record<string, PromotedMeasuredVariable>>;
 }) {
   const params = doc.parameters;
   const exprs = doc.parameterExpressions ?? {};
@@ -815,7 +822,7 @@ export function ParametersPanel({
         const deltaBadge = !effectiveExpr ? formatParameterDelta(liveSliderValue, initialSnapshot[name], unit) : null;
 
         return (
-          <div key={name} className={'param-entry' + (isSelected ? ' is-selected' : '') + (isDirtyValue || isDirtyExpr ? ' is-pending' : '')}>
+          <div key={name} className={'param-entry' + (isSelected ? ' is-selected' : '') + (isDirtyValue || isDirtyExpr ? ' is-pending' : '') + (promotedVariables?.[name]?.status === 'stale' ? ' is-stale' : '')} data-measured-status={promotedVariables?.[name]?.status}>
             <div className={row}>
               <Input
                 className="min-w-0 flex-1 mono"
@@ -827,6 +834,15 @@ export function ParametersPanel({
                 onBlur={e => { if (!rename(name, e.currentTarget.value)) e.currentTarget.value = name; }}
                 onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
               />
+              {promotedVariables?.[name] && (
+                <span
+                  className={'param-driven-badge' + (promotedVariables[name].status === 'stale' ? ' is-stale' : '')}
+                  data-measured-badge={promotedVariables[name].status}
+                  title={promotedVariables[name].staleReason ?? (promotedVariables[name].source.kind === 'clearance-gap' ? `Clearance: ${promotedVariables[name].source.pairA} / ${promotedVariables[name].source.pairB}` : promotedVariables[name].source.label)}
+                >
+                  {promotedVariables[name].status === 'stale' ? t('params.drivenStaleBadge') : t('params.drivenFreshBadge')}
+                </span>
+              )}
               <div className="param-val-wrap">
                 <Input
                   type="number"
@@ -1085,8 +1101,10 @@ export function ParametersPanel({
             const totalUses = report.all.length;
             const isSelected = activeParam === entry.name;
             const isOpen = expanded[entry.name] ?? (isSelected || totalUses > 0);
+            const isStale = Boolean(err) || Boolean(drivenStale) || val === undefined;
+            const staleTitle = err ?? (drivenStale ? t('params.drivenStalePendingHint') : entry.sourceSummary);
             return (
-              <div key={`driven:${entry.name}`} className={'param-entry is-driven' + (isSelected ? ' is-selected' : '')}>
+              <div key={`driven:${entry.name}`} className={'param-entry is-driven' + (isSelected ? ' is-selected' : '') + (isStale ? ' is-stale' : '')} data-driven-status={isStale ? 'stale' : 'fresh'}>
                 <div className={row}>
                   <Input
                     className="min-w-0 flex-1 mono"
@@ -1098,10 +1116,12 @@ export function ParametersPanel({
                     onBlur={e => { if (!renameDriven(entry.name, e.currentTarget.value)) e.currentTarget.value = entry.name; }}
                     onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation(); }}
                   />
-                  <span className="param-driven-val mono" aria-label={`Value of ${entry.name}`} title={err ?? entry.sourceSummary}>
+                  <span className="param-driven-val mono" aria-label={`Value of ${entry.name}`} title={staleTitle}>
                     {val !== undefined ? `${Number(val.toFixed(3))}` : '—'}
                   </span>
-                  <span className="param-driven-badge" title={entry.sourceSummary}>Driven</span>
+                  <span className={'param-driven-badge' + (isStale ? ' is-stale' : '')} data-driven-badge={isStale ? 'stale' : 'fresh'} title={staleTitle}>
+                    {isStale ? t('params.drivenStaleBadge') : t('params.drivenFreshBadge')}
+                  </span>
                   {activeExprEditorId && val !== undefined && Number.isFinite(val) && (
                     <button
                       type="button"

@@ -286,6 +286,7 @@ export function StudioLeftPanel({
             showEditDiff={editChangeDiff.enabled}
             onToggleEditDiff={editChangeDiff.setEnabled}
             drivenValues={drivenState.values}
+            drivenStale={busy}
             highlightedUsage={highlightedUsage}
             highlightedReaders={highlightedReaders}
             onSelectUsage={selectParameterUsage}
