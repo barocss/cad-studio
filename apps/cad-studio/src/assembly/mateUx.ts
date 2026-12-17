@@ -151,48 +151,107 @@ export type InstanceDofKind = 'grounded' | 'full' | 'under' | 'conflict';
 
 export interface InstanceDofBadge {
   readonly code: string;
+  readonly displayLabel?: string;
   readonly kind: InstanceDofKind;
   readonly dof: number;
   readonly slides: number;
   readonly turns: number;
+  readonly conflictMateIds?: readonly string[];
+}
+
+export interface ResolvedInstanceDofBadge extends InstanceDofBadge {
+  readonly displayLabel: string;
+  readonly conflictMateIds: readonly string[];
+}
+
+export interface AssemblyDofSummary {
+  readonly perInstance: Readonly<Record<string, ResolvedInstanceDofBadge>>;
+  readonly totalDof: number;
+  readonly groundedCount: number;
+  readonly fullCount: number;
+  readonly underCount: number;
+  readonly conflictCount: number;
+  readonly conflictMateIds: readonly string[];
 }
 
 /**
- * Computes the SolidWorks / Onshape-style tree DOF badge for a top-level placed part:
- * - `(f)`: grounded / fixed in place
- * - `(0)`: fully constrained by mates (0 slides, 0 turns)
- * - `(-N)`: under-constrained with N remaining degrees of freedom (unmated free part = `(-6)`)
- * - `(!)`: over-constrained or participating in an unsolved mate conflict
+ * Computes the single-source assembly tree DOF badge for a top-level placed part:
+ * - `grounded` (`Fix` / `(f)`): fixed in place
+ * - `full` (`0 DOF` / `(0)`): fully constrained by mates (0 slides, 0 turns)
+ * - `under` (`N DOF` / `(-N)`): under-constrained with N remaining degrees of freedom (unmated free part = `6 DOF`)
+ * - `conflict` (`!` / `(!)`): over-constrained or participating in an unsolved mate conflict
  */
 export function computeInstanceDofBadge(
   inst: Pick<PartInstance, 'id' | 'grounded'>,
   freedom: Readonly<Record<string, Freedom>> | undefined,
   problems: readonly Problem[] | undefined,
   mates: readonly Mate[] | undefined,
-): InstanceDofBadge {
+): ResolvedInstanceDofBadge {
   if (inst.grounded) {
-    return { code: '(f)', kind: 'grounded', dof: 0, slides: 0, turns: 0 };
+    return { code: '(f)', displayLabel: 'Fix', kind: 'grounded', dof: 0, slides: 0, turns: 0, conflictMateIds: [] };
   }
   const mateList = mates ?? [];
   const problemIds = new Set((problems ?? []).map(p => p.mate));
-  const hasConflict = mateList.some(
-    m => problemIds.has(m.id) && (hostOf(m.a.part) === inst.id || hostOf(m.b.part) === inst.id),
-  );
-  if (hasConflict) {
-    return { code: '(!)', kind: 'conflict', dof: 0, slides: 0, turns: 0 };
+  const conflictMateIds = mateList
+    .filter(m => problemIds.has(m.id) && (hostOf(m.a.part) === inst.id || hostOf(m.b.part) === inst.id))
+    .map(m => m.id);
+  if (conflictMateIds.length > 0) {
+    return { code: '(!)', displayLabel: '!', kind: 'conflict', dof: 0, slides: 0, turns: 0, conflictMateIds };
   }
   const f = freedom?.[inst.id];
   if (f) {
-    const dof = f.slides + f.turns;
+    const dof = Math.max(0, f.slides + f.turns);
     if (dof === 0) {
-      return { code: '(0)', kind: 'full', dof: 0, slides: 0, turns: 0 };
+      return { code: '(0)', displayLabel: '0 DOF', kind: 'full', dof: 0, slides: 0, turns: 0, conflictMateIds: [] };
     }
-    return { code: `(-${dof})`, kind: 'under', dof, slides: f.slides, turns: f.turns };
+    return { code: `(-${dof})`, displayLabel: `${dof} DOF`, kind: 'under', dof, slides: f.slides, turns: f.turns, conflictMateIds: [] };
   }
-  if (mateList.some(m => hostOf(m.b.part) === inst.id)) {
-    return { code: '(!)', kind: 'conflict', dof: 0, slides: 0, turns: 0 };
+  const unsolvedMates = mateList.filter(m => hostOf(m.b.part) === inst.id).map(m => m.id);
+  if (unsolvedMates.length > 0) {
+    return { code: '(!)', displayLabel: '!', kind: 'conflict', dof: 0, slides: 0, turns: 0, conflictMateIds: unsolvedMates };
   }
-  return { code: '(-6)', kind: 'under', dof: 6, slides: 3, turns: 3 };
+  return { code: '(-6)', displayLabel: '6 DOF', kind: 'under', dof: 6, slides: 3, turns: 3, conflictMateIds: [] };
+}
+
+/**
+ * Single-source assembly DOF summary shared across the model tree badges, solver readout, and joint/mate panels.
+ */
+export function summarizeAssemblyDof(
+  instances: readonly Pick<PartInstance, 'id' | 'grounded'>[],
+  freedom: Readonly<Record<string, Freedom>> | undefined,
+  problems: readonly Problem[] | undefined,
+  mates: readonly Mate[] | undefined,
+): AssemblyDofSummary {
+  const perInstance: Record<string, ResolvedInstanceDofBadge> = {};
+  let totalDof = 0;
+  let groundedCount = 0;
+  let fullCount = 0;
+  let underCount = 0;
+  let conflictCount = 0;
+  const conflictSet = new Set<string>();
+
+  for (const inst of instances) {
+    const badge = computeInstanceDofBadge(inst, freedom, problems, mates);
+    perInstance[inst.id] = badge;
+    totalDof += badge.dof;
+    if (badge.kind === 'grounded') groundedCount += 1;
+    else if (badge.kind === 'full') fullCount += 1;
+    else if (badge.kind === 'under') underCount += 1;
+    else {
+      conflictCount += 1;
+      for (const mateId of badge.conflictMateIds) conflictSet.add(mateId);
+    }
+  }
+
+  return {
+    perInstance,
+    totalDof,
+    groundedCount,
+    fullCount,
+    underCount,
+    conflictCount,
+    conflictMateIds: [...conflictSet],
+  };
 }
 
 /** Returns whether a mate kind supports flipping its alignment/axis direction as a 1-click conflict recovery. */

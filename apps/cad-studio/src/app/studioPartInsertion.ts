@@ -5,8 +5,75 @@ import { readStudioFile } from '@barocss/cad-model/engine/container';
 import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { refusal } from '@barocss/cad-model/engine/refusal';
+import { loadStudioLocale } from '../i18n/studioI18n';
+import { assemblyMeasurementUxT } from '../i18n/assemblyMeasurementUxI18n';
 import { insertedCurvePartProblem } from './directCurveCandidate';
 import { retireStudioNotice, type StudioNotice } from './studioNotice';
+
+export interface NonOverlappingInsertInput {
+  readonly bodies: readonly Pick<BodyResult, 'mesh'>[];
+  readonly instanceBodies: ReadonlyMap<string, { readonly bodies: readonly Pick<BodyResult, 'mesh'>[] }>;
+  readonly existingInstances?: readonly Pick<PartInstance, 'position'>[];
+  readonly clearanceMm?: number;
+  readonly fallbackSpanMm?: number;
+}
+
+export interface NonOverlappingInsertPlacement {
+  readonly position: [number, number, number];
+  readonly placedBesideExisting: boolean;
+  readonly offsetX: number;
+}
+
+/**
+ * Computes a non-overlapping X-axis insertion position so newly inserted assembly parts
+ * never spawn at `[0, 0, 0]` on top of existing root bodies or placed instances.
+ */
+export function computeNonOverlappingInsertPosition({
+  bodies,
+  instanceBodies,
+  existingInstances = [],
+  clearanceMm = 20,
+  fallbackSpanMm = 60,
+}: NonOverlappingInsertInput): NonOverlappingInsertPlacement {
+  let maxRight = -Infinity;
+  let hasExisting = false;
+
+  for (const body of bodies) {
+    const xMax = body.mesh.bounds.max[0];
+    if (Number.isFinite(xMax)) {
+      hasExisting = true;
+      if (xMax > maxRight) maxRight = xMax;
+    }
+  }
+  for (const entry of instanceBodies.values()) {
+    for (const body of entry.bodies) {
+      const xMax = body.mesh.bounds.max[0];
+      if (Number.isFinite(xMax)) {
+        hasExisting = true;
+        if (xMax > maxRight) maxRight = xMax;
+      }
+    }
+  }
+  for (const inst of existingInstances) {
+    const xPos = inst.position?.[0];
+    if (Number.isFinite(xPos)) {
+      hasExisting = true;
+      const estimatedRight = xPos + fallbackSpanMm;
+      if (estimatedRight > maxRight) maxRight = estimatedRight;
+    }
+  }
+
+  if (!hasExisting || !Number.isFinite(maxRight)) {
+    return { position: [0, 0, 0], placedBesideExisting: false, offsetX: 0 };
+  }
+
+  const offsetX = Math.ceil(Math.max(0, maxRight) + clearanceMm);
+  return {
+    position: [offsetX, 0, 0],
+    placedBesideExisting: true,
+    offsetX,
+  };
+}
 
 interface PartInsertionOwner {
   docNow: { readonly current: StudioDoc };
@@ -67,14 +134,18 @@ export function useStudioPartInsertion({
         throw refusal('BAD_REFERENCE', 'Route bundle: inserting a linked route document as a part is not supported. Detach the bundle first.');
       }
 
-      // Place the new part to the right of the current root and placed bodies.
-      const right = Math.max(0, ...bodies.map(body => body.mesh.bounds.max[0]),
-        ...[...instanceBodies.values()].flatMap(entry => entry.bodies.map(body => body.mesh.bounds.max[0])));
+      // Place the new part clear of root bodies, evaluated instances, and any unevaluated existing instances.
+      const placement = computeNonOverlappingInsertPosition({
+        bodies,
+        instanceBodies,
+        existingInstances: doc.instances ?? [],
+      });
+      const name = file.name.replace(/\.(bcad|json)$/i, '');
       const instance: PartInstance = {
         id: nextInstanceId(doc, 'inst'),
-        name: file.name.replace(/\.(bcad|json)$/i, ''),
+        name,
         doc: { ...parsed, render: undefined, direct: undefined },
-        position: [Math.ceil(right + 20), 0, 0],
+        position: placement.position,
         rotation: [0, 0, 0],
         part: { id: freshPartId(doc), rev: revisionOf(parsed), source },
       };
@@ -82,6 +153,14 @@ export function useStudioPartInsertion({
       if (request === requestRef.current && retried && failed.current === retried) {
         failed.current = null;
         setNotice(notice => retireStudioNotice(notice, retried));
+      }
+      if (placement.placedBesideExisting) {
+        const locale = loadStudioLocale();
+        setNotice({
+          title: assemblyMeasurementUxT(locale, 'partInsertPlacedTitle'),
+          hint: assemblyMeasurementUxT(locale, 'partInsertPlacedHint', { name, x: placement.offsetX }),
+          detail: '',
+        });
       }
       clearSelection();
       if (fitTimerRef.current !== null) clearTimeout(fitTimerRef.current);

@@ -2,7 +2,8 @@ import { memo, useCallback, useMemo, type ReactNode } from 'react';
 import { featureLabel, type ModelNode, type PartInstance } from '@barocss/cad-model/engine/doc';
 import { isFlexibleInstance, type Freedom, type Mate, type Problem } from '@barocss/cad-model/assembly';
 import { computeInstanceDofBadge, type InstanceDofBadge } from '../assembly/mateUx';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { assemblyMeasurementUxT } from '../i18n/assemblyMeasurementUxI18n';
 import { Icon } from './atoms';
 import { hasNestedParts, type NestedRow } from '../assembly/nestedSelection';
 import { ModelTree } from './modelTree/ModelTree';
@@ -37,14 +38,19 @@ const DOF_BADGE_TONE: Record<InstanceDofBadge['kind'], string> = {
 /** A top-level placed part's row. */
 export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, isOpen, dofBadge, onToggle, onPick, onEditInPlace, onToggleHidden, onToggleGhost, registerRow, isolationAction }: HostRowProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const flexBadge = inst.doc.instances?.length && isFlexibleInstance(inst);
+  const conflictMates = dofBadge?.conflictMateIds ?? [];
+  const badgeText = dofBadge ? (dofBadge.displayLabel ?? dofBadge.code) : undefined;
   const dofTitle = dofBadge
     ? dofBadge.kind === 'grounded'
       ? t('tree.dof.grounded')
       : dofBadge.kind === 'full'
         ? t('tree.dof.full')
         : dofBadge.kind === 'conflict'
-          ? t('tree.dof.conflict')
+          ? (conflictMates.length > 0
+            ? `${t('tree.dof.conflict')} (${assemblyMeasurementUxT(locale, 'dofConflictMatesHint', { mates: conflictMates.join(', ') })})`
+            : t('tree.dof.conflict'))
           : t('tree.dof.under', { dof: dofBadge.dof, slides: dofBadge.slides, turns: dofBadge.turns })
     : undefined;
   const button = <button data-browser-instance-path={inst.id} ref={row => registerRow?.(inst.id, row)} className={'ol instance' + (selected ? ' sel' : '') + (inst.hidden ? ' hidden-obj' : '') + (inst.ghost ? ' ghost-obj' : '')} title="Click to select; Ctrl/Cmd-click to toggle a part; double-click to edit in place" onClick={e => onPick(inst.id, e.ctrlKey || e.metaKey)} onDoubleClick={e => { if (!onEditInPlace) return; e.stopPropagation(); onEditInPlace(inst.id); }}>
@@ -56,7 +62,7 @@ export const InstanceHostRow = memo(function InstanceHostRow({ inst, selected, i
     {expandable && <button className="ol-caret" aria-expanded={isOpen} aria-label={`${isOpen ? 'Hide' : 'Show'} the parts of ${inst.name}`} onClick={() => onToggle(inst.id)}><Icon name={isOpen ? 'expand_more' : 'chevron_right'} small /></button>}
     {onToggleHidden && !inst.pattern && <button className="ol-eye" aria-label={inst.hidden ? `Show ${inst.name}` : `Hide ${inst.name}`} data-tip={inst.hidden ? 'Show' : 'Hide'} onClick={() => onToggleHidden(inst)}><Icon name={inst.hidden ? 'visibility_off' : 'visibility'} small /></button>}
     {onToggleGhost && !inst.pattern && <button className={'ol-eye' + (inst.ghost ? ' on' : '')} aria-label={inst.ghost ? `Disable ghost on ${inst.name}` : `Ghost pass-through ${inst.name}`} aria-pressed={!!inst.ghost} data-tip={inst.ghost ? 'Disable ghost' : 'Ghost pass-through'} onClick={() => onToggleGhost(inst)}><Icon name="ghost" small /></button>}
-    {button}{dofBadge && <span data-instance-dof={dofBadge.code} data-instance-dof-kind={dofBadge.kind} title={dofTitle} className={`mr-1 shrink-0 rounded border px-1 py-px font-mono text-[10px] leading-tight ${DOF_BADGE_TONE[dofBadge.kind]}`}>{dofBadge.code}</span>}{flexBadge && <span className="ol-opacity" title="Flexible subassembly occurrence">Flex</span>}{opacityPct !== null && <span className="ol-opacity" title="Instance opacity">{opacityPct}%</span>}{isolationAction?.(inst)}</div> : button;
+    {button}{dofBadge && <span data-instance-dof={dofBadge.code} data-instance-dof-display={badgeText} data-instance-dof-value={dofBadge.dof} data-instance-dof-kind={dofBadge.kind} data-instance-conflict-mates={conflictMates.length > 0 ? conflictMates.join(',') : undefined} title={dofTitle} className={`mr-1 shrink-0 rounded border px-1 py-px font-mono text-[10px] leading-tight ${DOF_BADGE_TONE[dofBadge.kind]}`}>{badgeText}</span>}{flexBadge && <span className="ol-opacity" title="Flexible subassembly occurrence">Flex</span>}{opacityPct !== null && <span className="ol-opacity" title="Instance opacity">{opacityPct}%</span>}{isolationAction?.(inst)}</div> : button;
 });
 
 /** An open sub-assembly's nested occurrence row. */
