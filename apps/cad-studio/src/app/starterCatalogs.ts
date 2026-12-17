@@ -98,7 +98,7 @@ export function localizedStarterCatalogLabel(
   kind: StarterCatalogKind,
   locale: StudioLocale = loadStudioLocale(),
 ): string {
-  return locale === 'ko' ? STARTER_CATALOG_LABELS_KO[kind] : STARTER_CATALOG_LABELS[kind];
+  return studioT(locale, `prereq.catalog.${kind}`);
 }
 
 export function loadStarterCatalogKind(
@@ -268,27 +268,26 @@ export function starterCommandForPrereq(
   locale: StudioLocale = loadStudioLocale(),
 ): DomainStarterAction | null {
   const lower = rawReason.toLowerCase();
-  const isKo = locale === 'ko';
   if (
     (commandId === 'sheet-flange' || commandId === 'sheet-bend' || commandId === 'sheet-hem' || commandId === 'sheet-jog' || commandId === 'sheet-path-flange' || commandId === 'sheet-gusset' || commandId === 'sheet-corner-relief'
       || commandId === 'sheet-bead' || commandId === 'sheet-louver' || commandId === 'sheet-dimple' || commandId === 'sheet-perforate' || commandId === 'sheet-flat-pattern')
     && (/\bsheet\b/.test(lower) || /판금|시트/.test(rawReason))
     && !hasActiveSheetMetalNode(doc)
   ) {
-    return isKo ? STARTER_SHEET_PROFILE_KO : STARTER_SHEET_PROFILE;
+    return { commandId: 'sheet-profile', label: studioT(locale, 'prereq.starter.sheetProfile') };
   }
   if (commandId === 'subd-edit' && /\bsubd\b/.test(lower)) {
-    return isKo ? STARTER_SUBD_BOX_KO : STARTER_SUBD_BOX;
+    return { commandId: 'subd-box', label: studioT(locale, 'prereq.starter.subdBox') };
   }
   if (commandId === 'lattice' && (/\bhollow\b/.test(lower) || /셸|속비우기/.test(rawReason))) {
-    return isKo ? STARTER_HOLLOW_KO : STARTER_HOLLOW;
+    return { commandId: 'hollow', label: studioT(locale, 'prereq.starter.hollow') };
   }
   if (
     (commandId === 'gusset' || commandId === 'end-cap' || commandId === 'weld-bead')
     && (/\bframe\b/.test(lower) || /프레임/.test(rawReason))
     && !hasActiveFrameNode(doc)
   ) {
-    return isKo ? STARTER_FRAME_KO : STARTER_FRAME;
+    return { commandId: 'frame', label: studioT(locale, 'prereq.starter.frame') };
   }
   if (
     (commandId === 'key' || commandId === 'retaining-ring' || commandId === 'pin')
@@ -296,7 +295,7 @@ export function starterCommandForPrereq(
     && !/\bhas no\b/.test(lower)
     && !(doc?.nodes.some(n => n.kind === 'shaft' && !n.suppressed))
   ) {
-    return isKo ? STARTER_SHAFT_KO : STARTER_SHAFT;
+    return { commandId: 'shaft', label: studioT(locale, 'prereq.starter.shaft') };
   }
   return null;
 }

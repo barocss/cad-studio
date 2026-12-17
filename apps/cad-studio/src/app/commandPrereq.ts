@@ -98,75 +98,73 @@ export function localizePrereqReason(cleaned: string, locale: StudioLocale): str
   if (/^select or create a solid body to convert to a mesh\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.solidToMesh');
   }
-  if (locale !== 'ko') return cleaned;
-
   const libraryMatch = cleaned.match(
     /^load your (bearing|fastener|mount|o-ring|drive|connector|retaining ring)s?\s+(?:rows|sizes) first \(library panel,\s*([^)]+)\): none is built in\.?$/i,
   );
   if (libraryMatch) {
     const noun = KO_LIBRARY_CATALOG_NOUNS[libraryMatch[1].toLowerCase()] ?? libraryMatch[1];
     const section = libraryMatch[2].trim();
-    return `먼저 라이브러리 패널(${section})에서 ${noun} 데이터를 불러오세요. 기본 내장 항목이 없습니다.`;
+    return studioT(locale, 'prereq.reason.library', { section, noun });
   }
   if (/^select an open surface or sheet body to thicken into a solid\.?$/i.test(cleaned)) {
-    return '솔리드로 두께를 부여할 열린 곡면 또는 시트 바디를 선택하세요.';
+    return studioT(locale, 'prereq.reason.thickenSurface');
   }
   if (/^pick one planar skin face of a solid plate to convert to sheet metal\.?$/i.test(cleaned)) {
-    return '판금으로 변환할 솔리드 플레이트의 평면 시트 면을 1개 선택하세요.';
+    return studioT(locale, 'prereq.reason.convertToSheet');
   }
   if (/^pick one planar skin face of a sheet-metal body \(and optionally one sketch path\)\.?$/i.test(cleaned)) {
-    return '판금 바디의 평면 시트 면을 1개 선택하세요(필요 시 스케치 경로 1개 포함).';
+    return studioT(locale, 'prereq.reason.sheetFaceAndPath');
   }
   if (/^pick one planar skin face of a sheet-metal body\b/i.test(cleaned)) {
-    return '판금 바디의 평면 시트 면을 1개 선택하세요.';
+    return studioT(locale, 'prereq.reason.sheetFace');
   }
   if (/^select one or more edges? of a sheet-metal body\b/i.test(cleaned)) {
-    return '판금 바디의 모서리를 1개 이상 선택하세요.';
+    return studioT(locale, 'prereq.reason.sheetEdges');
   }
   if (/^(?:pick|select) a sheet-metal body\b/i.test(cleaned)) {
-    return '판금 바디를 선택하세요.';
+    return studioT(locale, 'prereq.reason.sheetBody');
   }
   if (/^create a sheet-metal body first\b/i.test(cleaned)) {
-    return '먼저 판금 바디를 생성하세요.';
+    return studioT(locale, 'prereq.reason.createSheetFirst');
   }
   if (/^select one planar member end or column face to place the base plate on\.?$/i.test(cleaned)) {
-    return '베이스 플레이트를 배치할 평면 부재 끝면 또는 기둥 면을 1개 선택하세요.';
+    return studioT(locale, 'prereq.reason.basePlateFace');
   }
   if (/^select two frame members\b/i.test(cleaned)) {
-    return '프레임 부재 2개를 선택하세요.';
+    return studioT(locale, 'prereq.reason.twoFrameMembers');
   }
   if (/^select a frame member\b/i.test(cleaned)) {
-    return '프레임 부재를 선택하세요.';
+    return studioT(locale, 'prereq.reason.frameMember');
   }
   if (/^select two or more open surfaces\b/i.test(cleaned)) {
-    return '열린 곡면 또는 시트 바디를 2개 이상 선택하세요.';
+    return studioT(locale, 'prereq.reason.twoOpenSurfaces');
   }
   if (/^select an open surface\b/i.test(cleaned)) {
-    return '열린 곡면 또는 시트 바디를 선택하세요.';
+    return studioT(locale, 'prereq.reason.openSurface');
   }
   if (/^select a closed loop of edges\b/i.test(cleaned)) {
-    return '닫힌 모서리 루프를 선택하세요.';
+    return studioT(locale, 'prereq.reason.closedEdgeLoop');
   }
   if (/^select one or more planar faces?\b/i.test(cleaned)) {
-    return '평면 면을 1개 이상 선택하세요.';
+    return studioT(locale, 'prereq.reason.planarFaces');
   }
   if (/^select two solid bodies\b/i.test(cleaned)) {
-    return '솔리드 바디 2개를 선택하세요.';
+    return studioT(locale, 'prereq.reason.twoSolidBodies');
   }
   if (/^select a solid body\b/i.test(cleaned)) {
-    return '솔리드 바디를 선택하세요.';
+    return studioT(locale, 'prereq.reason.solidBody');
   }
   if (/^select one or more edges?\b/i.test(cleaned)) {
-    return '모서리를 1개 이상 선택하세요.';
+    return studioT(locale, 'prereq.reason.edges');
   }
   if (/^create or select a shaft\b/i.test(cleaned)) {
-    return '먼저 샤프트를 생성하거나 선택하세요.';
+    return studioT(locale, 'prereq.reason.createShaftFirst');
   }
   if (/^create a subd body first\b/i.test(cleaned)) {
-    return '먼저 SubD 바디를 생성하세요.';
+    return studioT(locale, 'prereq.reason.createSubdFirst');
   }
   if (/^hollow a solid body first\b/i.test(cleaned)) {
-    return '먼저 솔리드 바디에 셸(속비우기)을 적용하세요.';
+    return studioT(locale, 'prereq.reason.hollowFirst');
   }
   return cleaned;
 }
