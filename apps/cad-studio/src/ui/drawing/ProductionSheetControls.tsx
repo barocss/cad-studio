@@ -13,6 +13,8 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { SDK_ASSEMBLY_BOM_MODES } from '../../assembly/sdkAssemblyBridge';
 import {
   buildSemanticPmiAnnotations,
+  DEFAULT_PROJECTION_BOM_CONFIG,
+  DEFAULT_PROJECTION_DETAIL_VIEW,
   hasActiveProductionSheetFeatures,
   PROJECTION_DETAIL_SCALES,
   PROJECTION_HATCH_MATERIALS,
@@ -211,6 +213,33 @@ export function ProductionSheetControls({
                   : `${ann.nominalMM}±${ann.plusToleranceMM ?? 0}`}
             </Badge>
           ))}
+        </div>
+      )}
+
+      {active && (
+        <div
+          className="flex flex-col gap-1 rounded border border-border/70 bg-muted/30 px-2 py-1.5 text-[10.5px] leading-snug text-muted-foreground"
+          data-prod-mode-notice="true"
+        >
+          <span>
+            ISO 128 preview active. Canvas dimensions, sections, details, notes, and datums are kept on Standard Sheet.
+          </span>
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="self-start"
+            data-prod-return-standard="true"
+            onClick={() => onChange({
+              ...config,
+              detailView: DEFAULT_PROJECTION_DETAIL_VIEW,
+              sectionHatchMaterial: 'none',
+              bom: DEFAULT_PROJECTION_BOM_CONFIG,
+              includeSemanticPmi: false,
+            })}
+          >
+            Standard Sheet
+          </Button>
         </div>
       )}
 
