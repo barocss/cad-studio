@@ -3,11 +3,29 @@ import koJson from './locales/ko.json';
 
 export type StudioLocale = 'en' | 'ko';
 
-export type StudioMessageKey = keyof typeof enJson;
+const RECOVERY_RETURN_EN = {
+  'recovery.savedTitle': 'Last saved document ({time})',
+  'recovery.savedHint': 'Return to your last saved working document ({fileName}).',
+  'recovery.reopen': 'Return to document',
+} as const;
+
+const RECOVERY_RETURN_KO: Record<keyof typeof RECOVERY_RETURN_EN, string> = {
+  'recovery.savedTitle': '최근 저장 문서 ({time})',
+  'recovery.savedHint': '직전에 저장한 작업 문서({fileName})로 바로 복귀할 수 있습니다.',
+  'recovery.reopen': '문서로 복귀',
+};
+
+export type StudioMessageKey = keyof typeof enJson | keyof typeof RECOVERY_RETURN_EN;
 export type StudioI18nKey = StudioMessageKey;
 
-const EN_MESSAGES: Record<StudioMessageKey, string> = enJson satisfies Record<StudioMessageKey, string>;
-const KO_MESSAGES: Record<StudioMessageKey, string> = koJson satisfies Record<StudioMessageKey, string>;
+const EN_MESSAGES: Record<StudioMessageKey, string> = {
+  ...enJson,
+  ...RECOVERY_RETURN_EN,
+};
+const KO_MESSAGES: Record<StudioMessageKey, string> = {
+  ...koJson,
+  ...RECOVERY_RETURN_KO,
+};
 
 export const STUDIO_I18N_DICTIONARY: Record<StudioLocale, Record<StudioMessageKey, string>> = Object.freeze({
   en: EN_MESSAGES,

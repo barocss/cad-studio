@@ -25,7 +25,8 @@ import {
   formatBboxMM,
   formatSignedDelta,
   generateQuickFamilyRows,
-  importRowsFromCsv,
+  parseDesignTableCsvChecked,
+  type DesignTableCsvErrorCode,
   materializeDesignRow,
   runDesignTableEvaluation,
   safeDiffConfigurations,
@@ -61,6 +62,8 @@ export function DesignTablePanel({
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvText, setCsvText] = useState('');
   const [errorText, setErrorText] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<DesignTableCsvErrorCode | null>(null);
+  const csvFileInputRef = useRef<HTMLInputElement>(null);
   const lastScopeRef = useRef(resetScopeKey);
 
   useEffect(() => {
@@ -191,15 +194,18 @@ export function DesignTablePanel({
     }
   };
 
-  const handleImportCsv = () => {
+  const applyImportedCsvText = (rawCsv: string) => {
     setErrorText(null);
+    setErrorCode(null);
+    const parsed = parseDesignTableCsvChecked(rawCsv);
+    if (!parsed.ok) {
+      setErrorCode(parsed.error.code);
+      setErrorText(`[${parsed.error.code}] ${parsed.error.message}`);
+      return false;
+    }
+    const imported = [...parsed.rows];
+    setRows(imported);
     try {
-      const imported = [...importRowsFromCsv(csvText)];
-      if (imported.length === 0) {
-        setErrorText('CSV contained no configuration rows.');
-        return;
-      }
-      setRows(imported);
       const evaluated = runDesignTableEvaluation(doc, imported, parsedMaxMass);
       setReport(evaluated.report);
       setAudit(evaluated.audit);
@@ -208,9 +214,44 @@ export function DesignTablePanel({
         setCompareTarget(imported[1].name);
       }
       setCsvOpen(false);
+      onNotice?.({
+        title: `Imported ${imported.length} configuration row${imported.length === 1 ? '' : 's'}`,
+        hint: 'Configuration table CSV imported and evaluated.',
+        detail: '',
+      });
+      return true;
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : String(err));
+      return false;
     }
+  };
+
+  const handleImportCsv = () => {
+    applyImportedCsvText(csvText);
+  };
+
+  const handleDownloadCsv = () => {
+    const content = exportRowsToCsv(rows, report);
+    setCsvText(content);
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'configuration-table.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+    onNotice?.({
+      title: 'Configuration table exported (.csv)',
+      hint: `${rows.length} row${rows.length === 1 ? '' : 's'} exported with parameters and $STATE@feature columns.`,
+      detail: '',
+    });
+  };
+
+  const handleUploadCsvFile = async (file: File) => {
+    const text = await file.text();
+    setCsvText(text);
+    setCsvOpen(true);
+    applyImportedCsvText(text);
   };
 
   const summaryBadge = report ? (
@@ -289,6 +330,7 @@ export function DesignTablePanel({
           {errorText && (
             <div
               role="alert"
+              data-cad-csv-error-code={errorCode ?? undefined}
               className="rounded-md border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
             >
               {errorText}
@@ -549,9 +591,9 @@ export function DesignTablePanel({
             </InspectorSection>
           )}
 
-          {/* SolidWorks CSV Import / Export */}
+          {/* Configuration Table CSV External Round-Trip (#759 / ASM-22) */}
           {csvOpen && (
-            <InspectorSection title="SolidWorks CSV ($STATE@Feature)">
+            <InspectorSection title="Configuration Table CSV ($STATE@Feature)">
               <Textarea
                 variant="code"
                 value={csvText}
@@ -561,7 +603,7 @@ export function DesignTablePanel({
                 className="text-[10.5px]"
                 data-cad-field="design-table-csv-text"
               />
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   type="button"
                   size="xs"
@@ -575,10 +617,41 @@ export function DesignTablePanel({
                   type="button"
                   size="xs"
                   variant="outline"
+                  onClick={handleDownloadCsv}
+                  data-cad-action="design-table-csv-download"
+                >
+                  Download .csv
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => csvFileInputRef.current?.click()}
+                  data-cad-action="design-table-csv-upload"
+                >
+                  Upload .csv
+                </Button>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
                   onClick={() => setCsvText(exportRowsToCsv(rows, report))}
                 >
                   Refresh CSV
                 </Button>
+                <input
+                  ref={csvFileInputRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  hidden
+                  aria-label="Import configuration table CSV file"
+                  data-cad-field="design-table-csv-file"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) void handleUploadCsvFile(file);
+                    e.target.value = '';
+                  }}
+                />
               </div>
             </InspectorSection>
           )}

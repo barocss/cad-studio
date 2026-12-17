@@ -84,6 +84,7 @@ export interface KeyboardBindings {
   model: KeyboardModel;
   drawing: boolean;
   save: () => void;
+  openFilePicker?: () => void;
   replayHistory: (forward: boolean) => void;
   command: { active: Active | null; start: (cmd: Command) => void; apply: () => void; cancel: () => void; repeat: (cmd: Command) => void };
   repeatCommand?: { shortcut: string; run: () => void };
@@ -222,6 +223,15 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     if (arbitration.commandId === 'general.save') {
       event.preventDefault();
       bindings.save();
+      return;
+    }
+    if (arbitration.commandId === 'general.open') {
+      event.preventDefault();
+      if (bindings.openFilePicker) {
+        bindings.openFilePicker();
+      } else if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('barocss:open-file-picker'));
+      }
       return;
     }
     if (arbitration.commandId === 'general.toggleAi' && bindings.toggleAiCopilot) {

@@ -34,6 +34,7 @@ export type StudioCommandId =
   | 'general.undo'
   | 'general.redo'
   | 'general.save'
+  | 'general.open'
   | 'general.openPalette'
   | 'general.openHelp'
   | 'general.toggleAi'
@@ -221,6 +222,7 @@ export const STUDIO_COMMANDS: readonly StudioCommandDefinition[] = Object.freeze
   Object.freeze({ id: 'general.undo', label: 'Undo', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: false }),
   Object.freeze({ id: 'general.redo', label: 'Redo', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: false }),
   Object.freeze({ id: 'general.save', label: 'Save (.bcad)', category: 'general', when: Object.freeze({}), rebindable: false, globalInInput: true }),
+  Object.freeze({ id: 'general.open', label: 'Open file', category: 'general', when: Object.freeze({}), rebindable: false, globalInInput: true }),
   Object.freeze({ id: 'general.openPalette', label: 'Command Palette', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true, globalInInput: true }),
   Object.freeze({ id: 'general.openHelp', label: 'Keyboard & Mouse Help', category: 'general', when: WHEN_GLOBAL_NOT_TYPING, rebindable: true }),
   Object.freeze({ id: 'general.toggleAi', label: 'Toggle AI Copilot', category: 'general', when: Object.freeze({}), rebindable: false, globalInInput: true }),

@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type MouseEvent, type PointerEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -109,6 +109,14 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const partInput = useRef<HTMLInputElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const fileOpenFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const onOpenPicker = () => {
+      fileOpenFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      fileInput.current?.click();
+    };
+    window.addEventListener('barocss:open-file-picker', onOpenPicker);
+    return () => window.removeEventListener('barocss:open-file-picker', onOpenPicker);
+  }, []);
   // The template picker and export menu can remount when ToolsTray moves them into or out of the overflow menu.
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
@@ -529,7 +537,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       <ToolIconButton key="tool6" state={parameters.open ? 'on' : 'idle'} aria-label="Parameters" data-tip={t('topbar.parameters')}
         data-tip-desc={t('topbar.parametersDesc')}
         onClick={parameters.toggle} hidden={hideModelTools}><Icon name="function" /></ToolIconButton>,
-      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-tip={t('file.open')} data-tip-desc={t('topbar.openDesc')}
+      <ToolIconButton key="tool7" className="tool-group-start" aria-label="Open" data-studio-action="open-file" data-tip={t('file.open')} data-tip-key="⌘O" data-tip-desc={t('topbar.openDesc')}
         onPointerDown={focus.remember} onClick={event => { fileOpenFocus.current = focus.take(event); fileInput.current?.click(); }}>
         <Icon name="folder_open" />
       </ToolIconButton>,
@@ -579,7 +587,7 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
       if (selected) void file.insertPart(selected);
       event.target.value = '';
     }} />
-    <input ref={fileInput} aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.obj,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb"
+    <input ref={fileInput} data-studio-file-input="model" aria-label="Model file" type="file" accept=".bcad,.bcad-pkg.zip,.zip,.bcad-task,.bcad-run,.bcad-candidate,.json,.step,.stp,.stl,.obj,.igs,.iges,.barocad,.dxf,.dwg,.ply,.xyz,.csv,.pts,.e57,.kicad_pcb"
       hidden onChange={event => {
         const selected = event.target.files?.[0], origin = fileOpenFocus.current;
         fileOpenFocus.current = null;

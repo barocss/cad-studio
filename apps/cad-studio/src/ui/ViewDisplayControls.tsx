@@ -632,9 +632,10 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                                     : 'text-foreground hover:bg-secondary/70'
                                 }`}
                                 onClick={() => {
-                                  const next = activateNamedDisplayStateOnDoc(doc, isActive ? null : state.id);
+                                  // Always restore the clicked display state (use the dedicated Reset button to clear back to default; #754).
+                                  const next = activateNamedDisplayStateOnDoc(doc, state.id);
                                   onCommitDoc(next.doc);
-                                  if (!isActive && next.displayMode && next.displayMode !== displayMode) {
+                                  if (next.displayMode && next.displayMode !== displayMode) {
                                     selectDisplayMode(next.displayMode);
                                   }
                                 }}
@@ -882,7 +883,7 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
         >
           <Icon name="adjust" small />
           {analysis ? (analysis === 'zebra' ? t('viewport.tools.zebra') : analysis === 'draft' ? t('viewport.tools.draft') : analysis === 'curvature' ? t('viewport.tools.curv') : t('viewport.tools.overhang'))
-            : mapKind ? (mapKind === 'thickness' ? t('viewport.tools.thickness') : mapKind === 'draft' ? t('viewport.tools.draft') : mapKind === 'access' ? t('viewport.tools.access') : mapKind === 'parting' ? t('viewport.tools.parting') : t('viewport.tools.halves'))
+            : mapKind ? (mapKind === 'thickness' ? t('viewport.tools.thickness') : mapKind === 'draft' ? t('viewport.tools.draft') : mapKind === 'access' ? t('viewport.tools.access') : mapKind === 'parting' ? t('viewport.tools.parting') : mapKind === 'halves' ? t('viewport.tools.halves') : t('viewport.tools.maps'))
             : snapStep ? `${fmt(snapStep)} ${doc.drawing?.units === 'inch' ? 'in' : 'mm'}` : t('viewport.gridSnap.off')}
         </Button>
         </div>

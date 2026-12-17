@@ -270,7 +270,74 @@ export function safeDiffConfigurations(
   }
 }
 
-/** Export current rows (plus evaluated metrics if available) as SolidWorks-compatible CSV. */
+export type DesignTableCsvErrorCode =
+  | 'CSV_EMPTY'
+  | 'CSV_UNCLOSED_QUOTE'
+  | 'CSV_MISSING_CONFIGURATION_COLUMN'
+  | 'CSV_DUPLICATE_HEADER'
+  | 'CSV_DUPLICATE_CONFIGURATION'
+  | 'CSV_NO_ROWS'
+  | 'CSV_INVALID_DENSITY'
+  | 'CSV_INVALID_SUPPRESSION_STATE'
+  | 'CSV_INVALID_NUMBER';
+
+export interface DesignTableCsvError {
+  readonly code: DesignTableCsvErrorCode;
+  readonly message: string;
+  readonly line?: number;
+  readonly column?: string;
+}
+
+export type DesignTableCsvImportResult =
+  | { readonly ok: true; readonly rows: readonly DesignConfigurationRow[] }
+  | { readonly ok: false; readonly error: DesignTableCsvError };
+
+export class DesignTableCsvValidationError extends Error {
+  readonly code: DesignTableCsvErrorCode;
+  readonly line?: number;
+  readonly column?: string;
+
+  constructor(error: DesignTableCsvError) {
+    super(`[${error.code}] ${error.message}`);
+    this.name = 'DesignTableCsvValidationError';
+    this.code = error.code;
+    this.line = error.line;
+    this.column = error.column;
+  }
+}
+
+function parseCsvLineStrict(line: string): { ok: true; cells: string[] } | { ok: false } {
+  const cells: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          cur += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        cur += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      cells.push(cur);
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  if (inQuotes) return { ok: false };
+  cells.push(cur);
+  return { ok: true, cells };
+}
+
+/** Export current rows (plus evaluated metrics if available) as standard Configuration Table CSV. */
 export function exportRowsToCsv(
   rows: readonly DesignConfigurationRow[],
   report?: DesignTableEvaluationReport | null,
@@ -278,9 +345,180 @@ export function exportRowsToCsv(
   return exportDesignTableCsv(buildDesignTable(rows), report ?? undefined);
 }
 
-/** Parse a SolidWorks-compatible CSV back into DesignConfigurationRow entries. */
+/**
+ * Validate and parse a Configuration Table CSV with structured error codes (#759 / ASM-22).
+ * Preserves configuration rows, numeric parameter values, and `$STATE@<feature>` suppression states.
+ */
+export function parseDesignTableCsvChecked(csv: string): DesignTableCsvImportResult {
+  const normalized = csv.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const rawLines = normalized
+    .split('\n')
+    .map((text, idx) => ({ text, lineNumber: idx + 1 }))
+    .filter((entry) => entry.text.trim().length > 0);
+
+  if (rawLines.length === 0) {
+    return {
+      ok: false,
+      error: { code: 'CSV_EMPTY', message: 'CSV input is empty.', line: 1 },
+    };
+  }
+
+  const headerParsed = parseCsvLineStrict(rawLines[0].text);
+  if (!headerParsed.ok) {
+    return {
+      ok: false,
+      error: { code: 'CSV_UNCLOSED_QUOTE', message: 'Header row contains an unclosed quoted field.', line: rawLines[0].lineNumber },
+    };
+  }
+
+  const headers = headerParsed.cells.map((h) => h.trim());
+  const cfgIdx = headers.findIndex((h) => h.toLowerCase() === 'configuration');
+  if (cfgIdx < 0) {
+    return {
+      ok: false,
+      error: {
+        code: 'CSV_MISSING_CONFIGURATION_COLUMN',
+        message: 'CSV header must include a "Configuration" column.',
+        line: rawLines[0].lineNumber,
+      },
+    };
+  }
+
+  const seenHeaders = new Set<string>();
+  for (const h of headers) {
+    if (!h) continue;
+    const key = h.toLowerCase();
+    if (seenHeaders.has(key)) {
+      return {
+        ok: false,
+        error: {
+          code: 'CSV_DUPLICATE_HEADER',
+          message: `Duplicate CSV header column "${h}".`,
+          line: rawLines[0].lineNumber,
+          column: h,
+        },
+      };
+    }
+    seenHeaders.add(key);
+  }
+
+  if (rawLines.length < 2) {
+    return {
+      ok: false,
+      error: { code: 'CSV_NO_ROWS', message: 'CSV must include at least one configuration row below the header.' },
+    };
+  }
+
+  const seenNames = new Set<string>();
+  let nonEmptyRows = 0;
+
+  for (let r = 1; r < rawLines.length; r++) {
+    const { text, lineNumber } = rawLines[r];
+    const parsedLine = parseCsvLineStrict(text);
+    if (!parsedLine.ok) {
+      return {
+        ok: false,
+        error: { code: 'CSV_UNCLOSED_QUOTE', message: `Line ${lineNumber} contains an unclosed quoted field.`, line: lineNumber },
+      };
+    }
+    const cells = parsedLine.cells;
+    const name = (cells[cfgIdx] ?? '').trim();
+    if (!name) continue;
+    nonEmptyRows += 1;
+
+    const nameKey = name.toLowerCase();
+    if (seenNames.has(nameKey)) {
+      return {
+        ok: false,
+        error: {
+          code: 'CSV_DUPLICATE_CONFIGURATION',
+          message: `Duplicate configuration name "${name}" at line ${lineNumber}.`,
+          line: lineNumber,
+          column: headers[cfgIdx],
+        },
+      };
+    }
+    seenNames.add(nameKey);
+
+    for (let c = 0; c < headers.length; c++) {
+      if (c === cfgIdx) continue;
+      const h = headers[c];
+      if (!h) continue;
+      const rawVal = (cells[c] ?? '').trim();
+      if (!rawVal) continue;
+
+      if (h === 'PartNumber' || h === 'Material') {
+        continue;
+      }
+      if (h === 'Density_g_cm3') {
+        const num = Number(rawVal);
+        if (!Number.isFinite(num) || num <= 0) {
+          return {
+            ok: false,
+            error: {
+              code: 'CSV_INVALID_DENSITY',
+              message: `Row "${name}" has invalid Density_g_cm3 "${rawVal}" (expected positive number).`,
+              line: lineNumber,
+              column: h,
+            },
+          };
+        }
+        continue;
+      }
+      if (h.startsWith('$STATE@')) {
+        const upper = rawVal.toUpperCase();
+        if (
+          upper !== 'S' && upper !== 'SUPPRESSED' && upper !== 'TRUE' && upper !== '1' &&
+          upper !== 'U' && upper !== 'UNSUPPRESSED' && upper !== 'FALSE' && upper !== '0'
+        ) {
+          return {
+            ok: false,
+            error: {
+              code: 'CSV_INVALID_SUPPRESSION_STATE',
+              message: `Row "${name}" column "${h}" expected S/U suppression token, got "${rawVal}".`,
+              line: lineNumber,
+              column: h,
+            },
+          };
+        }
+        continue;
+      }
+      if (h.startsWith('$')) {
+        continue;
+      }
+      const num = Number(rawVal);
+      if (!Number.isFinite(num)) {
+        return {
+          ok: false,
+          error: {
+            code: 'CSV_INVALID_NUMBER',
+            message: `Row "${name}" parameter "${h}" expected a finite number, got "${rawVal}".`,
+            line: lineNumber,
+            column: h,
+          },
+        };
+      }
+    }
+  }
+
+  if (nonEmptyRows === 0) {
+    return {
+      ok: false,
+      error: { code: 'CSV_NO_ROWS', message: 'CSV contained no named configuration rows.' },
+    };
+  }
+
+  const parsed = importDesignTableCsv(normalized, { name: DEFAULT_TABLE_NAME });
+  return { ok: true, rows: parsed.rows };
+}
+
+/** Parse a Configuration Table CSV back into DesignConfigurationRow entries, throwing coded validation errors on failure. */
 export function importRowsFromCsv(csv: string): readonly DesignConfigurationRow[] {
-  return importDesignTableCsv(csv, { name: DEFAULT_TABLE_NAME }).rows;
+  const result = parseDesignTableCsvChecked(csv);
+  if (!result.ok) {
+    throw new DesignTableCsvValidationError(result.error);
+  }
+  return result.rows;
 }
 
 /** Format mass delta string like `+1.02 g (+2.4%)`. */

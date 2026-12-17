@@ -1,4 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { VersionLog } from '@barocss/cad-model/versions/log';
 import type {
   PlmLifecycleState,
   PlmPartRevision,
@@ -7,6 +10,7 @@ import type {
 } from '@barocss/plugin-plm-streaming';
 import { Button } from '@/components/ui/button';
 import { Input as TextInput } from '@/components/ui/input';
+import { derivePlmCheckInPayload } from '../storage/plmCheckInDerivation';
 
 interface PlmVaultResponse {
   readonly revisions: readonly PlmPartRevision[];
@@ -26,19 +30,67 @@ const stop = (e: { stopPropagation(): void }) => e.stopPropagation();
 
 export interface PlmVaultPanelProps {
   readonly baseUrl: string;
+  readonly doc?: StudioDoc;
   readonly activePartName?: string;
+  readonly versionLog?: VersionLog | null;
+  readonly author?: string;
+  readonly evaluatedBodies?: readonly BodyResult[];
+  readonly dfmCriticalCount?: number;
+  readonly assemblyInterferenceCount?: number;
 }
 
-export function PlmVaultPanel({ baseUrl, activePartName }: PlmVaultPanelProps) {
+export function PlmVaultPanel({
+  baseUrl,
+  doc,
+  activePartName,
+  versionLog,
+  author,
+  evaluatedBodies,
+  dfmCriticalCount,
+  assemblyInterferenceCount,
+}: PlmVaultPanelProps) {
   const [vault, setVault] = useState<PlmVaultResponse | null>(null);
   const [whereUsed, setWhereUsed] = useState<WhereUsedImpactReport | null>(null);
-  const [partId, setPartId] = useState('PRT-BRACKET-01');
-  const [revision, setRevision] = useState('B');
+  const [partIdOverride, setPartIdOverride] = useState<string | null>(null);
+  const [revisionOverride, setRevisionOverride] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const plmBase = `${baseUrl.replace(/\/+$/, '')}/plm`;
+
+  const derived = useMemo(
+    () =>
+      derivePlmCheckInPayload({
+        doc: doc ?? emptyDoc(),
+        activePartName,
+        vaultRevisions: vault?.revisions ?? [],
+        versionLog: versionLog ?? null,
+        author,
+        evaluatedBodies,
+        dfmCriticalCount,
+        assemblyInterferenceCount,
+      }),
+    [
+      activePartName,
+      assemblyInterferenceCount,
+      author,
+      dfmCriticalCount,
+      doc,
+      evaluatedBodies,
+      vault?.revisions,
+      versionLog,
+    ],
+  );
+
+  // Reset manual overrides whenever the active document changes
+  useEffect(() => {
+    setPartIdOverride(null);
+    setRevisionOverride(null);
+  }, [activePartName, doc]);
+
+  const effectivePartId = partIdOverride ?? derived.partId;
+  const effectiveRevision = revisionOverride ?? derived.revision;
 
   const refresh = useCallback(async () => {
     try {
@@ -60,26 +112,34 @@ export function PlmVaultPanel({ baseUrl, activePartName }: PlmVaultPanelProps) {
     setError(null);
     setStatusMsg(null);
     try {
+      const targetPartId = effectivePartId.trim() || derived.partId;
+      const targetRevision = effectiveRevision.trim() || derived.revision;
       const res = await fetch(`${plmBase}/revisions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          partId: partId.trim() || 'PRT-BRACKET-01',
-          revision: revision.trim() || 'B',
-          name: (activePartName ?? 'Motor Mount Bracket').replace(/\.bcad$/i, ''),
-          author: 'alice',
-          parentRevision: 'A',
-          unitMassG: 43.2,
-          unitCostUsd: 13.9,
-          processCategory: 'cnc',
-          requiredApprovals: 1,
-          linkedDrawingIds: ['DWG-BRACKET-01'],
-          linkedSimIds: ['SIM-FEA-01'],
+          partId: targetPartId,
+          revision: targetRevision,
+          name: derived.name,
+          author: derived.author,
+          ...(derived.parentRevision ? { parentRevision: derived.parentRevision } : {}),
+          unitMassG: derived.unitMassG,
+          unitCostUsd: derived.unitCostUsd,
+          processCategory: derived.processCategory,
+          requiredApprovals: derived.requiredApprovals,
+          children: derived.children,
+          linkedDrawingIds: derived.linkedDrawingIds,
+          linkedMateIds: derived.linkedMateIds,
+          linkedSimIds: derived.linkedSimIds,
         }),
       });
       if (!res.ok) throw new Error(await res.text());
       const created = (await res.json()) as PlmPartRevision;
-      setStatusMsg(`Checked in ${created.partId}@${created.revision} (${created.state})`);
+      setPartIdOverride(null);
+      setRevisionOverride(null);
+      setStatusMsg(
+        `Checked in ${created.partId}@${created.revision} (${created.state} · ${derived.unitMassG.toFixed(1)} g · $${derived.unitCostUsd.toFixed(2)})`,
+      );
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -113,8 +173,8 @@ export function PlmVaultPanel({ baseUrl, activePartName }: PlmVaultPanelProps) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          approver: 'lead-eng',
-          gateChecks: { brepValid: true, dfmCriticalCount: 0, assemblyInterferenceCount: 0 },
+          approver: derived.author,
+          gateChecks: derived.gateChecks,
         }),
       });
       if (!res.ok) throw new Error(await res.text());
@@ -178,21 +238,34 @@ export function PlmVaultPanel({ baseUrl, activePartName }: PlmVaultPanelProps) {
       <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
         <TextInput
           aria-label="PLM Part ID"
-          value={partId}
-          onChange={e => setPartId(e.target.value)}
+          value={effectivePartId}
+          onChange={e => setPartIdOverride(e.target.value)}
           onKeyDown={stop}
           style={{ flex: 1, minWidth: 0 }}
         />
         <TextInput
           aria-label="PLM Revision"
-          value={revision}
-          onChange={e => setRevision(e.target.value)}
+          value={effectiveRevision}
+          onChange={e => setRevisionOverride(e.target.value)}
           onKeyDown={stop}
           style={{ width: 34 }}
         />
         <Button type="button" size="xs" variant="default" disabled={busy} data-plm-checkin="true" onClick={() => { void checkIn(); }}>
           Check-in
         </Button>
+      </div>
+
+      <div
+        className="rounded border border-[var(--line)]/70 bg-[var(--panel)]/60 px-1.5 py-1 text-[10px] font-mono text-muted-foreground"
+        data-plm-derived-summary="true"
+      >
+        <div>
+          {derived.processCategory} · {derived.unitMassG.toFixed(1)} g · ${derived.unitCostUsd.toFixed(2)}
+          {derived.children.length > 0 ? ` · ${derived.children.length} BOM` : ''}
+        </div>
+        <div>
+          Gate: {derived.gateChecks.brepValid ? 'B-Rep OK' : 'B-Rep FAIL'} · DFM {derived.gateChecks.dfmCriticalCount} · Clash {derived.gateChecks.assemblyInterferenceCount}
+        </div>
       </div>
 
       {vault?.rollupBom && (
