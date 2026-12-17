@@ -6,7 +6,7 @@ import type { StudioLocale } from './studioI18n';
  * - Feature tree step labels (preserving numeric/code suffixes such as `M2 Z20`, `20`, `T1.5`)
  * - Ribbon prerequisite micro-badges (`Face`, `Sk`, `Body`, `Frame`, `Loop`, `Surf`, `Flat`, `Lib`, etc.)
  *
- * Kept separate from `studioI18n.ts`, `en.json`, `ko.json`, and `issue719SurfaceMassI18n.ts`
+ * Kept separate from `studioI18n.ts`, `en.json`, `ko.json`, and `surfaceMassI18n.ts`
  * so parallel #719 PRs never collide.
  */
 

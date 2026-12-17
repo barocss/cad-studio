@@ -67,7 +67,7 @@ import { ContactStopHudRow } from './ContactStopControl';
 import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
 import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { translateHudExtraGuidanceHint } from '../i18n/issue719SurfaceMassI18n';
+import { translateHudExtraGuidanceHint } from '../i18n/surfaceMassI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const HUD_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

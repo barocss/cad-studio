@@ -8,10 +8,10 @@ import {
   translateHudExtraGuidanceHint,
   translateMassReason,
   translateMassSew,
-} from '../src/i18n/issue719SurfaceMassI18n';
+} from '../src/i18n/surfaceMassI18n';
 
 describe('Issue #719: MassSummarySection & Sew guidance hint i18n (conflict-free module)', () => {
-  it('maintains 1:1 EN/KO parity in issue719SurfaceMassI18n', () => {
+  it('maintains 1:1 EN/KO parity in surfaceMassI18n', () => {
     const report = checkMassSewI18nParity();
     assert.equal(report.ok, true, JSON.stringify(report));
     for (const key of Object.keys(MASS_SEW_I18N_DICTIONARY.en) as Array<keyof typeof MASS_SEW_I18N_DICTIONARY.en>) {

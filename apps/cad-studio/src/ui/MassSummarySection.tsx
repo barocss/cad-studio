@@ -2,7 +2,7 @@ import { fmt } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { cadContractAttrs } from './cadContract';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { translateMassReason, translateMassSew } from '../i18n/issue719SurfaceMassI18n';
+import { translateMassReason, translateMassSew } from '../i18n/surfaceMassI18n';
 import {
   formatMassBodyLabel,
   type ExcludedMassBody,
