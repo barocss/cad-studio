@@ -28,6 +28,17 @@ export function parseFlexibleDrawingScale(expression: string): number | null {
   }
 }
 
+/** Applies a manual sheet scale change, clearing stale auto-layout `room` margins from a previous scale. */
+export function applySheetScaleChange<T extends { scale?: number; room?: unknown }>(
+  settings: T,
+  scale: number | undefined,
+): T {
+  const { scale: _old, room: _room, ...rest } = settings;
+  void _old;
+  void _room;
+  return (scale === undefined ? rest : { ...rest, scale }) as T;
+}
+
 /** A draft is owned by the actual document/sheet settings, never its displayed numeric value. */
 export function SheetScaleControl({ owner, value, automatic, onChange, label = 'Scale', target = 'sheet', automaticValue = 'auto', automaticLabel = 'Auto' }: { automaticValue?: string; automaticLabel?: string; label?: string; target?: string; owner: object; value?: number; automatic?: number; onChange(scale: number | undefined): boolean }) {
   const [draft, setDraft] = useState<{ owner: object; expr: string; paper: string; model: string; mode: 'expr' | 'ratio'; error: boolean } | null>(null);

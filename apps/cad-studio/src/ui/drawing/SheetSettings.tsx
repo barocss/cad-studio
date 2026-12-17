@@ -17,7 +17,7 @@ import {
   totalDrawingMassGrams,
 } from './projectionSheetBridge';
 import { drawingRevisionPrint } from './revisionPrint';
-import { SheetScaleControl } from './SheetScaleControl';
+import { applySheetScaleChange, SheetScaleControl } from './SheetScaleControl';
 import { SectionKind } from './SectionKind';
 import { DrawingBodyScopeControls } from './DrawingBodyScopeControls';
 import { FitListControls } from './FitListControls';
@@ -59,10 +59,12 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         <DrawingBodyScopeControls state={bodyScope} sourceDoc={sourceDoc} settings={settings} onChange={onChange} onRefused={hint => onToast({ title: 'Drawing scope unchanged', hint, detail: '' })} onChanged={onScopeChanged} />
         <label className={FIELD}><span>Size</span><NativeSelect className={CONTROL} aria-label="Sheet size" value={settings.sheet} onChange={e => onChange({ ...settings, sheet: e.target.value as 'A4' })}>
           <option value="A4">A4 landscape</option><option value="A3">A3 landscape</option></NativeSelect></label>
-        <SheetScaleControl owner={settings} value={settings.scale} automatic={layout?.scale} onChange={scale => {
-          const { scale: _old, ...rest } = settings; void _old;
-          return onChange(scale === undefined ? rest : { ...rest, scale });
-        }} />
+        <SheetScaleControl
+          owner={settings}
+          value={settings.scale}
+          automatic={layout?.scale}
+          onChange={scale => onChange(applySheetScaleChange(settings, scale))}
+        />
         {onDimensionTextHeightChange && (
           <label className={FIELD}>
             <span>Dim text</span>

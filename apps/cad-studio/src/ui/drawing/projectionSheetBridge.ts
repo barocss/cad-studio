@@ -579,11 +579,35 @@ export interface ProjectionExportContext {
   readonly config: ProjectionSheetExportConfig;
   readonly title: string;
   readonly date: string;
+  readonly resolvedScale?: number;
   readonly scaleLabel?: string;
   readonly massGrams?: number;
   readonly sheetLabel?: string;
   readonly doc?: StudioDoc;
   readonly bodies?: readonly BodyResult[];
+}
+
+/**
+ * Resolves the effective drawing scale for production sheet SVG/PDF/DXF output so Auto scale
+ * matches the active sheet layout instead of re-deriving a different bare-view scale.
+ */
+export function resolveProjectionSheetScale(
+  ctx: Pick<ProjectionExportContext, 'settings' | 'resolvedScale' | 'scaleLabel'>,
+): number | 'auto' {
+  const explicit = ctx.settings.scale;
+  if (typeof explicit === 'number' && Number.isFinite(explicit) && explicit > 0) return explicit;
+  const resolved = ctx.resolvedScale;
+  if (typeof resolved === 'number' && Number.isFinite(resolved) && resolved > 0) return resolved;
+  if (ctx.scaleLabel) {
+    const match = /^\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)\s*$/.exec(ctx.scaleLabel);
+    if (match) {
+      const num = Number(match[1]);
+      const den = Number(match[2]);
+      const ratio = num / den;
+      if (Number.isFinite(ratio) && ratio > 0) return ratio;
+    }
+  }
+  return 'auto';
 }
 
 function buildProductionSheetExtras(ctx: ProjectionExportContext) {
@@ -619,7 +643,7 @@ export function exportProjectionSheetSvg(ctx: ProjectionExportContext): string {
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
-      scale: ctx.settings.scale ?? 'auto',
+      scale: resolveProjectionSheetScale(ctx),
       projectionAngle,
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
@@ -652,7 +676,7 @@ export function exportProjectionVectorPdf(ctx: ProjectionExportContext): PdfRend
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
-      scale: ctx.settings.scale ?? 'auto',
+      scale: resolveProjectionSheetScale(ctx),
       projectionAngle,
       hiddenLines: ctx.settings.hidden,
       autoCenterlines: ctx.config.autoCenterlines,
@@ -697,7 +721,7 @@ export function exportProjectionLayeredDxf(
     {
       sheet: ctx.config.sheetSize,
       orientation: ctx.config.orientation,
-      scale: ctx.settings.scale ?? 'auto',
+      scale: resolveProjectionSheetScale(ctx),
       projectionAngle,
       version: ctx.version,
       mode: ctx.config.dxfMode,
