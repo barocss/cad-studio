@@ -1,7 +1,7 @@
 // Accessible 4-tab right inspector (Sheet / Inspect / Checks / Export) for DrawingWorkspace.
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useStudioLocale } from '../../i18n/StudioLocaleContext';
-import { translateDrawing, translateDrawingTabLabel } from '../../i18n/issue719DrawingI18n';
+import { translateDrawing, translateDrawingTabLabel } from '../../i18n/drawingPanelsI18n';
 import {
   DRAWING_INSPECTOR_TABS,
   createInspectorTabState,

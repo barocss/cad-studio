@@ -8,10 +8,10 @@ import {
   translateDrawing,
   translateDrawingTabLabel,
   translateDrawingViewLabel,
-} from '../src/i18n/issue719DrawingI18n';
+} from '../src/i18n/drawingPanelsI18n';
 
 describe('Issue #719 Comment 1: Drawing panel companion files i18n', () => {
-  it('maintains 1:1 EN/KO parity in issue719DrawingI18n', () => {
+  it('maintains 1:1 EN/KO parity in drawingPanelsI18n', () => {
     const report = checkDrawingI18nParity();
     assert.equal(report.ok, true, JSON.stringify(report));
     for (const key of Object.keys(DRAWING_I18N_DICTIONARY.en) as Array<keyof typeof DRAWING_I18N_DICTIONARY.en>) {
@@ -32,10 +32,10 @@ describe('Issue #719 Comment 1: Drawing panel companion files i18n', () => {
     assert.equal(translateDrawingTabLabel('en', 'sheet'), 'Sheet');
   });
 
-  it('wires issue719DrawingI18n into drawing panel files without inline locale checks', () => {
+  it('wires drawingPanelsI18n into drawing panel files without inline locale checks', () => {
     const inlineKoCheck = new RegExp("locale\\s*===\\s*'ko'");
     const files = [
-      '../src/i18n/issue719DrawingI18n.ts',
+      '../src/i18n/drawingPanelsI18n.ts',
       '../src/ui/drawing/DrawingInspectorTabs.tsx',
       '../src/ui/drawing/DrawingMetadata.tsx',
       '../src/ui/drawing/SheetSettings.tsx',
