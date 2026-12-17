@@ -19,6 +19,7 @@ export interface DrawingToolRailProps {
   onOpenShortcutHelp(): void;
   shortcutButtonRef?: RefObject<HTMLButtonElement | null>;
   onFitSheet(): void;
+  onOpenStandaloneFrame?(): void;
   /** Controlled flyout group id (optional; defaults to internal state). */
   openGroup?: DrawingToolGroupId | null;
   onOpenGroupChange?(group: DrawingToolGroupId | null): void;
@@ -33,6 +34,7 @@ export interface DrawingToolRailViewProps {
   onSelectTool(tool: Tool): void;
   onOpenShortcutHelp(): void;
   onFitSheet(): void;
+  onOpenStandaloneFrame?(): void;
   railRef?: RefObject<HTMLElement | null>;
   shortcutButtonRef?: RefObject<HTMLButtonElement | null>;
   setTriggerRef?(groupId: DrawingToolGroupId, el: HTMLButtonElement | null): void;
@@ -47,6 +49,7 @@ export function DrawingToolRailView({
   onSelectTool,
   onOpenShortcutHelp,
   onFitSheet,
+  onOpenStandaloneFrame,
   railRef,
   shortcutButtonRef,
   setTriggerRef,
@@ -177,6 +180,34 @@ export function DrawingToolRailView({
                     </button>
                   );
                 })}
+                {group.id === 'gdt' && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="dw-flyout-item"
+                    data-action="add-standalone-frame"
+                    data-tip="Feature control frame"
+                    data-tip-desc="Open standalone geometric control frames and place a frame on the sheet"
+                    onClick={() => {
+                      onOpenGroupChange(null);
+                      if (onOpenStandaloneFrame) {
+                        onOpenStandaloneFrame();
+                        return;
+                      }
+                      const details = document.querySelector<HTMLDetailsElement>('details[aria-label="Standalone geometric controls"]');
+                      if (details) {
+                        details.open = true;
+                        details.scrollIntoView({ block: 'nearest' });
+                        const addBtn = Array.from(details.querySelectorAll<HTMLButtonElement>('button')).find(btn => btn.textContent?.includes('Add standalone frame'));
+                        if (addBtn && !addBtn.disabled) addBtn.click();
+                        else addBtn?.focus();
+                      }
+                    }}
+                  >
+                    <Icon name="format_shapes" small />
+                    <span className="dw-flyout-label">Feature control frame</span>
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -220,6 +251,7 @@ export function DrawingToolRail({
   onOpenShortcutHelp,
   shortcutButtonRef,
   onFitSheet,
+  onOpenStandaloneFrame,
   openGroup: controlledOpenGroup,
   onOpenGroupChange,
   lastByGroup: initialLastByGroup,
@@ -282,6 +314,7 @@ export function DrawingToolRail({
       }}
       onOpenShortcutHelp={onOpenShortcutHelp}
       onFitSheet={onFitSheet}
+      onOpenStandaloneFrame={onOpenStandaloneFrame}
       railRef={railRef}
       shortcutButtonRef={shortcutButtonRef}
       setTriggerRef={(groupId, el) => {
