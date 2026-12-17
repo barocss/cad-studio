@@ -10,71 +10,69 @@ import {
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import type { StudioI18nKey, StudioLocale } from '../i18n/studioI18n';
+import { t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { Icon } from './atoms';
 
-const KO_FIELD_LABELS: Readonly<Record<string, string>> = Object.freeze({
-  radius: '반지름',
-  'end radius': '끝 반지름',
-  distance: '거리',
-  'distance 2': '거리 2',
-  diameter: '지름',
-  length: '길이',
-  thickness: '두께',
-  'wall thickness': '벽 두께',
-  angle: '각도',
-  depth: '깊이',
-  width: '너비',
-  height: '높이',
-  pitch: '피치',
-  'scale factor': '배율',
-  factor: '배율',
-  offset: '오프셋',
-  count: '개수',
-  clearance: '틈새',
-  'draft angle': '구배 각도',
-  'bend radius': '굽힘 반지름',
-  'leg size': '다리 크기',
-  'hole diameter': '구멍 지름',
-  'drill depth': '드릴 깊이',
+const VALIDATION_FIELD_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
+  radius: 'diagnostic.field.radius',
+  'end radius': 'diagnostic.field.endRadius',
+  distance: 'diagnostic.field.distance',
+  'distance 2': 'diagnostic.field.distance2',
+  diameter: 'diagnostic.field.diameter',
+  length: 'diagnostic.field.length',
+  thickness: 'diagnostic.field.thickness',
+  'wall thickness': 'diagnostic.field.wallThickness',
+  angle: 'diagnostic.field.angle',
+  depth: 'diagnostic.field.depth',
+  width: 'diagnostic.field.width',
+  height: 'diagnostic.field.height',
+  pitch: 'diagnostic.field.pitch',
+  'scale factor': 'diagnostic.field.scaleFactor',
+  factor: 'diagnostic.field.factor',
+  offset: 'diagnostic.field.offset',
+  count: 'diagnostic.field.count',
+  clearance: 'diagnostic.field.clearance',
+  'draft angle': 'diagnostic.field.draftAngle',
+  'bend radius': 'diagnostic.field.bendRadius',
+  'leg size': 'diagnostic.field.legSize',
+  'hole diameter': 'diagnostic.field.holeDiameter',
+  'drill depth': 'diagnostic.field.drillDepth',
 });
 
 export function localizeValidationFieldLabel(field: string, locale: StudioLocale): string {
-  if (locale !== 'ko') return field;
   const trimmed = field.trim();
-  return KO_FIELD_LABELS[trimmed.toLowerCase()] ?? trimmed;
+  const key = VALIDATION_FIELD_KEYS[trimmed.toLowerCase()];
+  return key ? studioT(locale, key) : trimmed;
 }
 
 export function localizeFailureBadge(code: string | undefined, locale: StudioLocale): string | undefined {
   if (!code) return code;
-  if (code.toUpperCase() === 'SELECTION') return locale === 'ko' ? '선택' : 'Selection';
+  if (code.toUpperCase() === 'SELECTION') return studioT(locale, 'diagnostic.badge.selection');
   return code;
 }
 
 export function localizeExtraValidationTitle(title: string, locale: StudioLocale): string | null {
-  if (locale !== 'ko') return null;
   const trimmed = title.trim();
   const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
-  if (unknownParam) return `알 수 없는 파라미터: ${unknownParam[1].trim()}`;
+  if (unknownParam) return studioT(locale, 'diagnostic.validation.unknownParameter', { name: unknownParam[1].trim() });
   if (/^The hole misses the body\.?$/i.test(trimmed) || /^Hole\b.*\bmisses the body\.?$/i.test(trimmed)) {
-    return '구멍이 바디를 벗어났습니다';
+    return studioT(locale, 'diagnostic.validation.holeMissesBody');
   }
   if (/^(?:Pick|Select)\s+a\s+face\.?$/i.test(trimmed)) {
-    return '면을 선택하세요';
+    return studioT(locale, 'diagnostic.validation.pickFace');
   }
   return null;
 }
 
 export function localizeExtraValidationHint(hint: string, locale: StudioLocale): string | null {
-  if (locale !== 'ko') return null;
   const trimmed = hint.trim();
   const unknownParam = /^Unknown parameter:?\s*["']?([^"'.]+)["']?\.?$/i.exec(trimmed);
-  if (unknownParam) return `알 수 없는 파라미터: ${unknownParam[1].trim()}`;
+  if (unknownParam) return studioT(locale, 'diagnostic.validation.unknownParameter', { name: unknownParam[1].trim() });
   if (/^(?:Move|Place)\s+the\s+hole\b.*\b(?:face|body)\.?$/i.test(trimmed) || /^The hole misses the body\.?$/i.test(trimmed)) {
-    return '구멍 위치를 바디 면 안쪽으로 옮겨 주세요.';
+    return studioT(locale, 'diagnostic.validation.holeMoveOntoFace');
   }
   if (/^(?:Enter a finite number|Value must be finite)\.?$/i.test(trimmed)) {
-    return '유한한 숫자를 입력하세요.';
+    return studioT(locale, 'diagnostic.validation.enterFiniteNumber');
   }
   return null;
 }

@@ -8,7 +8,7 @@ import { hasLineArcTurnSections } from '@barocss/cad-model/app/lineArcScrew';
 import { pairedRacetrackCavityDepthKey, rectangularSweepCavityWidthKey } from '@barocss/cad-model/app/rectangularSweepCavityEdit';
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';
 import { smoothScrewAngleKey, smoothScrewWindingRule, smoothScrewPitchAdvance, smoothScrewPitchKey, smoothScrewTurns, smoothTurnAngleKey, smoothTurnAngleLimit, smoothTurnWidthBounds, smoothTurnWidthInvalid, smoothTurnWidthKey } from '@barocss/cad-model/app/smoothLoftTurn';
-import { loadStudioLocale, type StudioLocale } from '../i18n/studioI18n';
+import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export type FeatureNumberRule = 'pipe-angle' | 'nonzero' | 'thread-length' | 'nonnegative-mm' | 'nonnegative' | 'positive'
   | 'align-gap' | 'align-spin' | 'open-unit' | 'smooth-turn-width' | 'draft-angle' | 'chamfer-angle' | 'scale-factor' | { signedAngleLimit: number; nonzero?: boolean } | { screwTurns: number } | { screwWinding: NonNullable<ReturnType<typeof smoothScrewWindingRule>> };
@@ -171,42 +171,36 @@ export function featureNumberInvalid(value: string | number, rule: FeatureNumber
 }
 
 export function featureNumberRange(rule: FeatureNumberRule, locale: StudioLocale = loadStudioLocale()): string {
-  if (locale === 'ko') {
-    if (typeof rule === 'object') {
-      if ('screwWinding' in rule) return `모델 범위 내 −${rule.screwWinding.limit}° ~ +${rule.screwWinding.limit}° (0° 제외)`;
-      if ('screwTurns' in rule) return `모델 범위 내 양수 피치 (축 방향 전진 ${CadNumericPolicy.linearTolerance} mm 초과)`;
-      return `${rule.nonzero ? '0° 제외 ' : ''}−${rule.signedAngleLimit}° ~ +${rule.signedAngleLimit}°`;
-    }
-    if (rule === 'pipe-angle') return '0° 초과 180° 이하';
-    if (rule === 'scale-factor') return '단위 없는 배율 · 0 초과 1000 이하';
-    if (rule === 'draft-angle') return '−45° 초과 45° 미만 (0° 제외)';
-    if (rule === 'chamfer-angle') return '0° 초과 90° 미만';
-    if (rule === 'thread-length') return '0 mm 이상 · 0 입력 시 전체 면 적용';
-    if (rule === 'nonnegative-mm') return '0 mm 이상';
-    if (rule === 'nonnegative') return '0 mm 이상 · 0 입력 시 동일 반지름';
-    if (rule === 'open-unit') return '단위 없는 단면 형상 · 0 초과 1 미만';
-    if (rule === 'smooth-turn-width') return `${smoothTurnWidthBounds.min} mm 초과 ${smoothTurnWidthBounds.max} mm 이하`;
-    if (rule === 'align-gap') return `−${CadPartLimits.length} ~ ${CadPartLimits.length} mm`;
-    if (rule === 'align-spin') return '−360° ~ 360°';
-    return rule === 'positive' ? '0 mm보다 큰 값' : '0 mm를 제외한 숫자';
-  }
   if (typeof rule === 'object') {
-    if ('screwWinding' in rule) return `Nonzero turn from −${rule.screwWinding.limit}° to +${rule.screwWinding.limit}° within the model range`;
-    if ('screwTurns' in rule) return `Positive pitch within the model range, with an axial advance above ${CadNumericPolicy.linearTolerance} mm`;
-    return `${rule.nonzero ? 'Nonzero turn from' : 'From'} −${rule.signedAngleLimit}° to +${rule.signedAngleLimit}°`;
+    if ('screwWinding' in rule) {
+      return studioT(locale, 'numberRange.screwWinding', { limit: rule.screwWinding.limit });
+    }
+    if ('screwTurns' in rule) {
+      return studioT(locale, 'numberRange.screwTurns', { tolerance: CadNumericPolicy.linearTolerance });
+    }
+    return studioT(
+      locale,
+      rule.nonzero ? 'numberRange.signedAngleNonzero' : 'numberRange.signedAngle',
+      { limit: rule.signedAngleLimit },
+    );
   }
-  if (rule === 'pipe-angle') return 'Greater than 0° and at most 180°';
-  if (rule === 'scale-factor') return 'Unitless factor · greater than 0 and at most 1000';
-  if (rule === 'draft-angle') return 'Greater than −45° and less than 45°, excluding 0°';
-  if (rule === 'chamfer-angle') return 'Greater than 0° and less than 90°';
-  if (rule === 'thread-length') return '0 mm or greater · use 0 for the whole face';
-  if (rule === 'nonnegative-mm') return '0 mm or greater';
-  if (rule === 'nonnegative') return '0 mm or greater · use 0 for the same radius';
-  if (rule === 'open-unit') return 'Unitless section shape · greater than 0 and less than 1';
-  if (rule === 'smooth-turn-width') return `Greater than ${smoothTurnWidthBounds.min} mm and at most ${smoothTurnWidthBounds.max} mm`;
-  if (rule === 'align-gap') return `From −${CadPartLimits.length} to ${CadPartLimits.length} mm`;
-  if (rule === 'align-spin') return 'From −360° to 360°';
-  return rule === 'positive' ? 'Greater than 0 mm' : 'Any number except 0 mm';
+  if (rule === 'pipe-angle') return studioT(locale, 'numberRange.pipeAngle');
+  if (rule === 'scale-factor') return studioT(locale, 'numberRange.scaleFactor');
+  if (rule === 'draft-angle') return studioT(locale, 'numberRange.draftAngle');
+  if (rule === 'chamfer-angle') return studioT(locale, 'numberRange.chamferAngle');
+  if (rule === 'thread-length') return studioT(locale, 'numberRange.threadLength');
+  if (rule === 'nonnegative-mm') return studioT(locale, 'numberRange.nonnegativeMm');
+  if (rule === 'nonnegative') return studioT(locale, 'numberRange.nonnegative');
+  if (rule === 'open-unit') return studioT(locale, 'numberRange.openUnit');
+  if (rule === 'smooth-turn-width') {
+    return studioT(locale, 'numberRange.smoothTurnWidth', {
+      min: smoothTurnWidthBounds.min,
+      max: smoothTurnWidthBounds.max,
+    });
+  }
+  if (rule === 'align-gap') return studioT(locale, 'numberRange.alignGap', { limit: CadPartLimits.length });
+  if (rule === 'align-spin') return studioT(locale, 'numberRange.alignSpin');
+  return studioT(locale, rule === 'positive' ? 'numberRange.positive' : 'numberRange.nonzero');
 }
 
 export function featureNumberBounds(rule: FeatureNumberRule | undefined): { min?: number; max?: number } {
