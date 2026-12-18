@@ -11,8 +11,10 @@ export interface CanonicalCostSnapshot {
   formattedCncTotal: string;
 }
 
-function roundUsd(value: number): number {
-  if (!Number.isFinite(value) || value < 0) return 0;
+function roundUsdStrict(value: number, label: string): number {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`Invalid ${label}: expected a finite non-negative number.`);
+  }
   return Math.round(value * 100) / 100;
 }
 
@@ -20,9 +22,14 @@ export function buildCanonicalCostSnapshot(
   quotes: readonly ProcessQuoteItem[],
 ): CanonicalCostSnapshot {
   const cnc = quotes.find((q) => q.processId === 'cnc');
-  const safeQty = cnc && Number.isFinite(cnc.quantity) && cnc.quantity > 0 ? cnc.quantity : 1;
-  const cncTotalUsd = roundUsd(cnc?.totalUsd ?? 0);
-  const cncUnitUsd = roundUsd(cncTotalUsd / safeQty);
+  if (!cnc) {
+    throw new RangeError('Missing CNC quote item for canonical cost snapshot.');
+  }
+  if (!Number.isFinite(cnc.quantity) || cnc.quantity <= 0) {
+    throw new RangeError('Invalid CNC quote quantity: expected a finite positive number.');
+  }
+  const cncTotalUsd = roundUsdStrict(cnc.totalUsd, 'CNC totalUsd');
+  const cncUnitUsd = roundUsdStrict(cncTotalUsd / cnc.quantity, 'CNC unitUsd');
 
   return {
     cncTotalUsd,

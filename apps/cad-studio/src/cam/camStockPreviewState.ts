@@ -14,7 +14,9 @@ export interface CamPreviewInput {
 export interface CamPreviewState {
   hasConfiguredStock: boolean;
   showMissingStockBanner: boolean;
-  clampedProgressPct: number;
+  validInput: boolean;
+  errorCode: 'INVALID_PREVIEW_INPUT' | null;
+  progressPct: number;
   visibleMoveCount: number;
   shouldRenderCpuOverlay: boolean;
 }
@@ -32,21 +34,39 @@ export function computeCamStockPreviewState(
       input.stock.heightMm > 0,
   );
 
-  const clampedProgressPct = Math.min(
-    100,
-    Math.max(0, Number.isFinite(input.progressPct) ? input.progressPct : 0),
-  );
-  const safeTotalMoves = Math.max(0, Math.floor(Number.isFinite(input.totalMoves) ? input.totalMoves : 0));
+  const validProgress =
+    Number.isFinite(input.progressPct) &&
+    input.progressPct >= 0 &&
+    input.progressPct <= 100;
+  const validTotalMoves =
+    Number.isFinite(input.totalMoves) &&
+    input.totalMoves >= 0 &&
+    Math.floor(input.totalMoves) === input.totalMoves;
+
+  if (!validProgress || !validTotalMoves) {
+    return {
+      hasConfiguredStock,
+      showMissingStockBanner: !hasConfiguredStock,
+      validInput: false,
+      errorCode: 'INVALID_PREVIEW_INPUT',
+      progressPct: 0,
+      visibleMoveCount: 0,
+      shouldRenderCpuOverlay: false,
+    };
+  }
+
   const visibleMoveCount = hasConfiguredStock
-    ? Math.round((safeTotalMoves * clampedProgressPct) / 100)
+    ? Math.round((input.totalMoves * input.progressPct) / 100)
     : 0;
 
   return {
     hasConfiguredStock,
     showMissingStockBanner: !hasConfiguredStock,
-    clampedProgressPct,
+    validInput: true,
+    errorCode: null,
+    progressPct: input.progressPct,
     visibleMoveCount,
     shouldRenderCpuOverlay:
-      input.rendererMode === 'cpu' && hasConfiguredStock && safeTotalMoves > 0,
+      input.rendererMode === 'cpu' && hasConfiguredStock && input.totalMoves > 0,
   };
 }

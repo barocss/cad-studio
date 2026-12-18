@@ -7,6 +7,7 @@ import { buildCanonicalCostSnapshot } from '../src/manufacturing/costQuoteSingle
 import {
   ELLIPSE_TOOL_ENTRY,
   matchesEllipseCommandQuery,
+  resolveSketchToolByKeyboardEvent,
   resolveSketchToolByShortcut,
 } from '../src/sketch/ellipseToolRegistration.ts';
 
@@ -33,6 +34,17 @@ describe('QA P0/P1 batch (#565, #584, #578, #568, #567)', () => {
       }),
       { ok: false, code: 'INVALID_OFFSET_GEOMETRY', rollbackSnapshotId: 'snap-1' },
     );
+
+    assert.deepEqual(
+      guardSketchOffsetCommit({
+        sourceLoopCount: 1,
+        offsetDistanceMm: 2,
+        resultVertexCount: 3000,
+        hasNonFiniteCoordinate: false,
+        snapshotId: 'snap-2',
+      }),
+      { ok: false, code: 'OFFSET_COMPLEXITY_LIMIT', rollbackSnapshotId: 'snap-2' },
+    );
   });
 
   it('preserves valid 3-point arcs across finish and re-edit serialization (#584)', () => {
@@ -58,7 +70,7 @@ describe('QA P0/P1 batch (#565, #584, #578, #568, #567)', () => {
     assert.equal(normalized[0].radius, 5);
   });
 
-  it('clears missing-stock banner and computes CPU overlay move count (#578)', () => {
+  it('clears missing-stock banner, computes CPU overlay moves, and rejects invalid preview input (#578)', () => {
     const applied = computeCamStockPreviewState({
       stock: { widthMm: 74, depthMm: 42, heightMm: 22 },
       totalMoves: 865,
@@ -67,11 +79,24 @@ describe('QA P0/P1 batch (#565, #584, #578, #568, #567)', () => {
     });
     assert.equal(applied.hasConfiguredStock, true);
     assert.equal(applied.showMissingStockBanner, false);
+    assert.equal(applied.validInput, true);
+    assert.equal(applied.errorCode, null);
     assert.equal(applied.visibleMoveCount, 562);
     assert.equal(applied.shouldRenderCpuOverlay, true);
+
+    const invalid = computeCamStockPreviewState({
+      stock: { widthMm: 74, depthMm: 42, heightMm: 22 },
+      totalMoves: 865,
+      progressPct: 120,
+      rendererMode: 'cpu',
+    });
+    assert.equal(invalid.validInput, false);
+    assert.equal(invalid.errorCode, 'INVALID_PREVIEW_INPUT');
+    assert.equal(invalid.visibleMoveCount, 0);
+    assert.equal(invalid.shouldRenderCpuOverlay, false);
   });
 
-  it('derives summary, unit, and comparison CNC prices from one quote source (#568)', () => {
+  it('derives summary, unit, and comparison CNC prices from one quote source and rejects invalid values (#568)', () => {
     const snapshot = buildCanonicalCostSnapshot([
       { processId: 'cnc', totalUsd: 248, quantity: 1 },
       { processId: 'sheet-metal', totalUsd: 360.1, quantity: 1 },
@@ -80,10 +105,24 @@ describe('QA P0/P1 batch (#565, #584, #578, #568, #567)', () => {
     assert.equal(snapshot.cncUnitUsd, 248);
     assert.equal(snapshot.comparisonCncUsd, 248);
     assert.equal(snapshot.formattedCncTotal, '$248.00');
+
+    assert.throws(
+      () => buildCanonicalCostSnapshot([{ processId: 'cnc', totalUsd: -10, quantity: 1 }]),
+      RangeError,
+    );
+    assert.throws(
+      () => buildCanonicalCostSnapshot([{ processId: 'cnc', totalUsd: 100, quantity: 0 }]),
+      RangeError,
+    );
   });
 
-  it('exposes Ellipse tool on shortcut I and EN/KO command palette search (#567)', () => {
+  it('exposes Ellipse tool with IME-safe event.code (KeyI) and EN/KO command palette search (#567)', () => {
     assert.equal(ELLIPSE_TOOL_ENTRY.id, 'ellipse');
+    assert.equal(ELLIPSE_TOOL_ENTRY.shortcutCode, 'KeyI');
+    assert.equal(ELLIPSE_TOOL_ENTRY.labelKey, 'sketch.shape.ellipse');
+    assert.equal(resolveSketchToolByKeyboardEvent({ code: 'KeyI', key: 'ㅑ' }), 'ellipse');
+    assert.equal(resolveSketchToolByKeyboardEvent({ code: 'KeyI', key: 'i', isComposing: true }), null);
+    assert.equal(resolveSketchToolByKeyboardEvent({ code: 'KeyI', key: 'i', ctrlKey: true }), null);
     assert.equal(resolveSketchToolByShortcut('i'), 'ellipse');
     assert.equal(resolveSketchToolByShortcut('I'), 'ellipse');
     assert.equal(matchesEllipseCommandQuery('타원'), true);
