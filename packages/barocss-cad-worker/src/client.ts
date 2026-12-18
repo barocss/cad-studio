@@ -17,7 +17,7 @@ import type { WorkspaceMap } from '@barocss/cad-model/robot/workspace';
 import { stepMetadata } from './stepMetadata';
 import { WireSender } from '@barocss/cad-model/engine/wireDoc';
 import { lookKey } from '@barocss/cad-model/app';
-import { CadOperationAbortError, type CadOperationProgress, type MeshDiagnosis, type MeshRepairResult, type MeshRepairSteps, type StepPresentationLossSummary } from '@barocss/cad';
+import { CadOperationAbortError, type CadOperationProgress, type DxfDocument, type DxfVersion, type MeshDiagnosis, type MeshRepairResult, type MeshRepairSteps, type StepPresentationLossSummary } from '@barocss/cad';
 import { Lanes, type LaneReply } from './lanes';
 import { receiveNativeMass, receiveNativeMassPatch, type NativeMassSource } from '@barocss/cad-model/engine/nativeMassWire';
 import type { SketchPlane } from '@barocss/cad-model/sketch/plane';
@@ -608,6 +608,17 @@ export class EngineClient {
         resolve(typeof d.error === 'string' ? { error: d.error } : d.bytes ?? null);
       });
       this.post(id, () => ({ type: 'stl', id, doc: this.wire!.pack(doc), key, ...(resolvedOptions ? { options: resolvedOptions } : {}) }));
+    });
+  }
+
+  writeDxf(document: DxfDocument, version?: DxfVersion): Promise<Uint8Array | { error: string } | null> {
+    const id = this.next++;
+    return new Promise(resolve => {
+      this.pending.set(id, data => {
+        const d = data as { bytes?: Uint8Array | null; error?: string };
+        resolve(typeof d.error === 'string' ? { error: d.error } : d.bytes ?? null);
+      });
+      this.post(id, () => ({ type: 'writeDxf', id, document, ...(version ? { version } : {}) }));
     });
   }
 }
