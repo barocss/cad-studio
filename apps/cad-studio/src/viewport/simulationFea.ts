@@ -22,6 +22,9 @@ import type {
 } from '@barocss/cad-model/doc';
 import type { BodyResult, DisplayFace, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import type { ScalarMap } from './scalarMaps';
+import { resolveConstraintAxisLocks } from '../fea/boundaryConditionSpecs';
+import type { MeshRefinementTier } from '../fea/meshConvergenceHint';
+import type { FeaNodeSample } from '../fea/resultProbe';
 import type { AnalysisTriangleMesh } from './thicknessAnalysis';
 
 export interface StudioSimulationResult {
@@ -37,6 +40,9 @@ export interface StudioSimulationResult {
   readonly passesTargetSf: boolean;
   readonly fixedNodeCount: number;
   readonly loadedNodeCount: number;
+  readonly meshTier?: MeshRefinementTier;
+  readonly minAspectRatio?: number;
+  readonly nodeSamples?: readonly FeaNodeSample[];
   readonly scalarMaps: ScalarMap[];
   readonly resolvedFaces: {
     readonly fixed: readonly { readonly target: SimulationFaceTarget; readonly face: DisplayFace }[];
@@ -642,11 +648,12 @@ export function solveStudioSimulation(
   }
   if (fixedNodeSet.size < 3) return ERR_INSUFFICIENT_FIXED_NODES;
 
+  const fixedLocks = resolveConstraintAxisLocks({ kind: 'fixed' });
   const constraints: FeaFixedConstraint[] = [...fixedNodeSet].map(nodeIndex => ({
     nodeIndex,
-    fixX: true,
-    fixY: true,
-    fixZ: true,
+    fixX: fixedLocks.fixX,
+    fixY: fixedLocks.fixY,
+    fixZ: fixedLocks.fixZ,
   }));
 
   const loads: FeaNodalLoad[] = [];
@@ -690,6 +697,24 @@ export function solveStudioSimulation(
   const reactionBalanceErrN = Number(Math.hypot(rx, ry, rz).toFixed(3));
   const solveTimeMs = Number(((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0).toFixed(1));
 
+  const meshDivs = study.meshDivisions ?? 10;
+  const meshTier: MeshRefinementTier = meshDivs <= 8 ? 'coarse' : meshDivs <= 10 ? 'medium' : 'fine';
+  const minCell = Math.min(grid.dx, grid.dy, grid.dz);
+  const maxCell = Math.max(grid.dx, grid.dy, grid.dz, 1e-9);
+  const minAspectRatio = minCell / maxCell;
+  const nodeSamples: FeaNodeSample[] = [];
+  for (let ni = 0; ni < grid.mesh.nodeCount; ni++) {
+    const vm = fea.nodalVonMisesMPa[ni];
+    const sf = vm > 1e-6 ? Math.min(10, material.yieldStrengthMPa / vm) : 10;
+    nodeSamples.push({
+      nodeId: ni,
+      position: [grid.mesh.nodes[ni * 3], grid.mesh.nodes[ni * 3 + 1], grid.mesh.nodes[ni * 3 + 2]],
+      displacement: [fea.displacementsMM[ni * 3], fea.displacementsMM[ni * 3 + 1], fea.displacementsMM[ni * 3 + 2]],
+      vonMisesMpa: vm,
+      safetyFactor: sf,
+    });
+  }
+
   return {
     ok: true,
     bodyKey: body.key,
@@ -703,6 +728,9 @@ export function solveStudioSimulation(
     passesTargetSf: fea.minSafetyFactor >= targetSafetyFactor,
     fixedNodeCount: fixedNodeSet.size,
     loadedNodeCount,
+    meshTier,
+    minAspectRatio,
+    nodeSamples,
     scalarMaps: [map],
     resolvedFaces: { fixed: resolvedFixed, loads: resolvedLoads },
   };

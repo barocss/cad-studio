@@ -7,6 +7,8 @@ import type { MeshDiagnosis, MeshRepairReport, MeshRepairSteps } from '@barocss/
 import { Icon } from './atoms';
 import { TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { checkMeshDiagnosisEligibility } from '../mesh/convergentMeshFlow';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface MeshRepairPanelProps {
   title: string;
@@ -29,7 +31,9 @@ const fmt = (x: number) => x >= 100 ? Math.round(x).toLocaleString('en-US') : x.
 const LISTED = 8;
 
 export function MeshRepairPanel(p: MeshRepairPanelProps) {
+  const t = useStudioT();
   const d = p.diagnosis, s = p.steps, fill = typeof s.fill === 'object' ? s.fill : s.fill === false ? null : {};
+  const solidEligibility = checkMeshDiagnosisEligibility(p.title, d);
   const skip = new Set(fill?.skip ?? []), set = (patch: Partial<MeshRepairSteps>) => p.onSteps({ ...s, ...patch });
   const problems = [
     d.degenerate + d.duplicates ? `${d.degenerate + d.duplicates} degenerate or duplicate triangle${d.degenerate + d.duplicates > 1 ? 's' : ''}` : '',
@@ -74,6 +78,21 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
         ].filter(Boolean).join('; ') || 'nothing to change'}.{' '}
         {r.closed ? 'Closed: it opens as a solid.' : `Still open${r.holesLeft ? ` (${r.holesLeft} hole${r.holesLeft > 1 ? 's' : ''} left)` : ''}${r.nonManifoldEdgesLeft ? `, ${r.nonManifoldEdgesLeft} edges of more than two triangles left` : ''}: it opens as a sheet — no volume, no Booleans.`}
       </div>}
+      <div className="my-1.5 rounded border border-border/60 bg-muted/30 p-2 text-[12px]" data-convergent-mesh-eligibility={solidEligibility.ok ? 'ready' : 'blocked'}>
+        <div className="font-semibold text-foreground">{t('mesh.convert.title')}</div>
+        {solidEligibility.ok ? (
+          <div className="text-emerald-700 dark:text-emerald-300">{t('mesh.convert.eligible', { count: solidEligibility.triangleCount })}</div>
+        ) : (
+          <div className="flex flex-col gap-0.5 text-amber-700 dark:text-amber-300">
+            <div>{t('mesh.convert.blocked')}</div>
+            <ul className="list-disc pl-4">
+              {solidEligibility.reasons.map(reason => (
+                <li key={reason.key}>{t(reason.key, reason.params ? { ...reason.params } : undefined)}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
       <div className="flex flex-wrap gap-1">
         {r ? <Button variant="default" disabled={p.busy} onClick={p.onApply}>{r.closed || r.nonManifoldEdgesLeft === 0 ? 'Apply the repair' : 'Apply'}</Button>
           : <Button variant="default" disabled={p.busy} onClick={p.onCheck}>Check the repair</Button>}
