@@ -9,6 +9,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { getSettingsModuleCopy } from '../utils/settingsExportCollabI18n';
 import {
   evaluateGlbExport,
   GLB_EXPORT_DEFAULTS,
@@ -35,6 +37,8 @@ function downloadGlb(filename: string, bytes: Uint8Array): void {
 }
 
 export function GlbExportSection({ doc }: GlbExportSectionProps) {
+  const locale = useStudioLocale();
+  const moduleCopy = getSettingsModuleCopy('GlbExportSection', locale);
   const [glbMode, setGlbMode] = useState<'preview' | 'native-face'>('preview');
   const [sourceId, setSourceId] = useState<GlbSourcePresetId>(
     GLB_EXPORT_DEFAULTS.sourceId,
@@ -55,7 +59,12 @@ export function GlbExportSection({ doc }: GlbExportSectionProps) {
   );
 
   return (
-    <div className="flex flex-col gap-2.5" data-glb-export-section="true">
+    <div
+      className="flex flex-col gap-2.5"
+      data-glb-export-section="true"
+      aria-label={moduleCopy.title}
+      title={moduleCopy.subtitle}
+    >
       <div className="grid grid-cols-2 gap-1">
         <Button
           type="button"

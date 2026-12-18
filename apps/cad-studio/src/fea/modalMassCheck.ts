@@ -83,3 +83,16 @@ export function resolveModalConstraintBinding(binding: ModalConstraintBinding): 
     fallbackPlane: binding.fallbackPlane,
   };
 }
+
+export {
+  diffAnalysisSnapshots,
+  evaluateAnalysisFreshness,
+  reconcileAnalysisResultOnInputChange,
+  type AnalysisFreshnessEvaluation,
+  type AnalysisInputSnapshot,
+  type AnalysisKind,
+  type AnalysisResultEntry,
+  type FreshnessLocale,
+  type FreshnessStatus,
+  type InvalidationReason,
+} from '../utils/analysisResultFreshness';

@@ -11,6 +11,10 @@ import { AiRuntimePopover } from './AiRuntimePopover';
 import { Icon } from './atoms';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
+import {
+  handleOnboardingDialogKeyDown,
+  resolveOnboardingLaunchTarget,
+} from '../utils/onboardingCatalogI18n';
 import './quickstart.css';
 
 const QUICKSTART_CARD_I18N: Readonly<Record<QuickstartCardId, {
@@ -64,6 +68,7 @@ export function QuickstartOverlay({
   onDismiss,
 }: QuickstartOverlayProps) {
   const t = useStudioT();
+  const onboardingTarget = resolveOnboardingLaunchTarget('quickstart-overlay');
   const [prompt, setPrompt] = useState('');
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -71,7 +76,7 @@ export function QuickstartOverlay({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !runtimeOpen) onDismiss();
+      if (!runtimeOpen) handleOnboardingDialogKeyDown(event.key, onDismiss);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -105,6 +110,7 @@ export function QuickstartOverlay({
     <section
       className="quickstart-layer"
       aria-label="Quickstart"
+      data-onboarding-route={onboardingTarget.route}
       onDragOver={handleDragOver}
       onDragLeave={() => setDragging(false)}
       onDrop={handleDrop}
