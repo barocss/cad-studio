@@ -7,6 +7,8 @@ export interface MateRefusalSummary {
   readonly candidateMateId: string;
   readonly conflicts: readonly MateConflictEntry[];
   readonly hasSelfConflictFiltered: boolean;
+  readonly messageKey: 'mate.conflict.existingConflicts' | 'mate.conflict.noExistingConflict';
+  readonly messageVars: { readonly details?: string; readonly candidateMateId: string };
   readonly message: string;
 }
 
@@ -31,15 +33,22 @@ export function filterExistingMateConflicts(
     conflicts.push(entry);
   }
 
+  const details = conflicts.map(c => `${c.mateId}: ${c.reason}`).join('; ');
+  const messageKey =
+    conflicts.length > 0
+      ? 'mate.conflict.existingConflicts'
+      : 'mate.conflict.noExistingConflict';
   const message =
     conflicts.length > 0
-      ? `Conflicts with ${conflicts.map(c => `${c.mateId}: ${c.reason}`).join('; ')}`
+      ? `Conflicts with ${details}`
       : 'No existing conflicting mate found; re-evaluate face alignment.';
 
   return {
     candidateMateId,
     conflicts,
     hasSelfConflictFiltered,
+    messageKey,
+    messageVars: conflicts.length > 0 ? { candidateMateId, details } : { candidateMateId },
     message,
   };
 }
