@@ -2,7 +2,7 @@
 // drawn to scale — outer/inner cut contours, optional dashed bend centerlines and notes — and exported
 // as DXF (2000 or R12) through the kernel's flat document and writer without mutating document state or Undo.
 import { useEffect, useState, type ReactNode } from 'react';
-import { writeDxf, type DxfVersion } from '@barocss/cad';
+import type { DxfDocument, DxfVersion } from '@barocss/cad';
 import {
   bendAllowance, bendDeduction, flatPatternDxf, includedBendAngle,
   type FlatPattern, type FlatPatternDxfOptions, type FlatPatternDxfProfile,
@@ -39,10 +39,11 @@ export interface FlatPatternDialogProps {
   name: string;
   onClose: () => void;
   onEditSharedRules?: () => void;
+  onWriteDxf?: (document: DxfDocument, version: DxfVersion) => Promise<Uint8Array | { error: string } | null>;
   bendActions?: readonly FlatBendAction[];
 }
 
-export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bendActions = [] }: FlatPatternDialogProps) {
+export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, onWriteDxf, bendActions = [] }: FlatPatternDialogProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const footerLayout = getFlatPatternModalFooterLayout();
@@ -103,9 +104,13 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
     };
   };
 
-  const exportDxf = () => {
+  const exportDxf = async () => {
+    if (!onWriteDxf) return;
     const suffix = profile === 'default' ? '' : `-${profile}`;
-    downloadBytes(writeDxf(flatPatternDxf(flat, dxfOptions()), { version }).bytes, `${name}-flat${suffix}.dxf`, 'image/vnd.dxf');
+    const result = await onWriteDxf(flatPatternDxf(flat, dxfOptions()), version);
+    if (result instanceof Uint8Array) {
+      downloadBytes(result, `${name}-flat${suffix}.dxf`, 'image/vnd.dxf');
+    }
   };
 
   const bendFontSize = Math.max(w, h) / 42;
@@ -245,7 +250,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
         {t('flatPattern.dxfRoleNote')}
       </div>
       <div className="flex flex-wrap gap-1" style={{ position: footerLayout.position, bottom: footerLayout.bottom, flexShrink: footerLayout.flexShrink, background: 'var(--surface-1, inherit)', paddingTop: 6 }}>
-        <Button variant="default" aria-label={t('flatPattern.exportDxfAria')} onClick={exportDxf} title={t('flatPattern.exportDxfTip')}>DXF</Button>
+        <Button variant="default" aria-label={t('flatPattern.exportDxfAria')} onClick={() => void exportDxf()} title={t('flatPattern.exportDxfTip')}>DXF</Button>
         <NativeSelect className={CONTROL} aria-label={t('flatPattern.dxfVersionAria')} value={version} onChange={e => setVersion(e.target.value as DxfVersion)} title={t('flatPattern.dxfVersionTip')}>
           <option value="AC1015">2000</option><option value="AC1009">R12</option>
         </NativeSelect>
