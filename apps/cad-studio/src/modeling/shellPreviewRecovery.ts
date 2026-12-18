@@ -1,4 +1,6 @@
-export type ShellLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+export type ShellLocale = StudioLocale;
 
 export interface ShellPreviewState {
   status: 'idle' | 'calculating' | 'ready' | 'rejected';
@@ -7,27 +9,16 @@ export interface ShellPreviewState {
   message: string | null;
 }
 
-const SHELL_MESSAGES: Record<ShellLocale, { nonPositive: string; exceedsWall: string }> = {
-  en: {
-    nonPositive: 'Shell thickness must be greater than 0 mm.',
-    exceedsWall: 'Shell thickness exceeds the available wall thickness for this solid.',
-  },
-  ko: {
-    nonPositive: '쉘 두께는 0 mm보다 커야 합니다.',
-    exceedsWall: '입력한 쉘 두께가 현재 솔리드의 허용 벽 두께를 초과합니다.',
-  },
-};
-
 export function validateShellThicknessInput(
   thicknessMm: number,
   maxSafeThicknessMm: number,
   locale: ShellLocale,
 ): { valid: boolean; reason: string | null } {
   if (!Number.isFinite(thicknessMm) || thicknessMm <= 0) {
-    return { valid: false, reason: SHELL_MESSAGES[locale].nonPositive };
+    return { valid: false, reason: studioT(locale, 'shell.rejectNonPositive') };
   }
   if (Number.isFinite(maxSafeThicknessMm) && maxSafeThicknessMm > 0 && thicknessMm >= maxSafeThicknessMm) {
-    return { valid: false, reason: SHELL_MESSAGES[locale].exceedsWall };
+    return { valid: false, reason: studioT(locale, 'shell.rejectExceedsWall') };
   }
   return { valid: true, reason: null };
 }

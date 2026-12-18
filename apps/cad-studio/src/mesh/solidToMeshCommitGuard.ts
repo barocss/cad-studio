@@ -1,4 +1,6 @@
-export type MeshToastLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+export type MeshToastLocale = StudioLocale;
 
 export interface RenderMeshBuffer {
   positions: ArrayLike<number>;
@@ -11,19 +13,6 @@ export interface SolidToMeshResult {
   rolledBack: boolean;
   bodiesStale: boolean;
 }
-
-const MESH_MESSAGES: Record<MeshToastLocale, { success: string; invalidMesh: string; kernelFailed: string }> = {
-  en: {
-    success: 'Converted solid body to mesh.',
-    invalidMesh: 'Unable to convert: render mesh data is incomplete or invalid.',
-    kernelFailed: 'Mesh conversion failed in the kernel. Changes were rolled back.',
-  },
-  ko: {
-    success: '솔리드 바디를 메시로 변환했습니다.',
-    invalidMesh: '변환할 수 없습니다: 렌더 메시 데이터가 불완전하거나 올바르지 않습니다.',
-    kernelFailed: '커널 메시 변환에 실패하여 변경 사항을 되돌렸습니다.',
-  },
-};
 
 export function validateRenderMeshBuffer(mesh: RenderMeshBuffer): boolean {
   if (mesh.positions.length === 0 || mesh.positions.length % 3 !== 0) {
@@ -52,10 +41,9 @@ export function resolveSolidToMeshOutcome(options: {
   kernelBuildStatus: 'pending' | 'success' | 'error';
   locale: MeshToastLocale;
 }): SolidToMeshResult {
-  const copy = MESH_MESSAGES[options.locale];
   if (!validateRenderMeshBuffer(options.mesh)) {
     return {
-      toast: copy.invalidMesh,
+      toast: studioT(options.locale, 'toast.solidToMeshInvalid'),
       committed: false,
       rolledBack: true,
       bodiesStale: false,
@@ -71,14 +59,14 @@ export function resolveSolidToMeshOutcome(options: {
   }
   if (options.kernelBuildStatus === 'error') {
     return {
-      toast: copy.kernelFailed,
+      toast: studioT(options.locale, 'toast.solidToMeshKernelFailed'),
       committed: false,
       rolledBack: true,
       bodiesStale: false,
     };
   }
   return {
-    toast: copy.success,
+    toast: studioT(options.locale, 'toast.solidToMeshSuccess'),
     committed: true,
     rolledBack: false,
     bodiesStale: false,

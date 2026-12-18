@@ -27,14 +27,18 @@ import {
   formatFilletErrorMessage,
   formatFilletTreeLabel,
 } from '../src/modeling/filletEditSync.ts';
+import { t as studioT } from '../src/i18n/studioI18n.ts';
 
-test('quickFitErrorIsolation keeps workspace session edits intact across panel errors and retries', () => {
+test('quickFitErrorIsolation rejects invalid edit counts explicitly and preserves session edits', () => {
+  assert.throws(() => createQuickFitPanelState(-1), RangeError);
+  assert.throws(() => createQuickFitPanelState(1.5), RangeError);
+
   const initial = createQuickFitPanelState(4);
   const opened = openQuickFitPanel(initial);
   const errored = isolateQuickFitPanelError(opened, 'ko');
   assert.equal(errored.sessionPreserved, true);
   assert.equal(errored.sessionEditCount, 4);
-  assert.ok(errored.panelError);
+  assert.equal(errored.panelError, studioT('ko', 'quickFit.panelError'));
 
   const retried = retryQuickFitPanel(errored);
   assert.equal(retried.panelError, null);
@@ -60,7 +64,7 @@ test('cageEditHistoryBoundary keeps primitive creation and cage edit as separate
   assert.equal(redo2.redoneEntry?.label, 'Edit Cage Extrude');
 });
 
-test('solidToMeshCommitGuard validates mesh buffers and delays success toast until kernel completion', () => {
+test('solidToMeshCommitGuard validates mesh buffers and delays localized success toast until kernel completion', () => {
   const validMesh = { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] };
   assert.equal(validateRenderMeshBuffer(validMesh), true);
   assert.equal(validateRenderMeshBuffer({ positions: [0, 0, 0], indices: [0, 1, 2] }), false);
@@ -73,20 +77,23 @@ test('solidToMeshCommitGuard validates mesh buffers and delays success toast unt
   assert.equal(failed.committed, false);
   assert.equal(failed.rolledBack, true);
   assert.equal(failed.bodiesStale, false);
+  assert.equal(failed.toast, studioT('ko', 'toast.solidToMeshKernelFailed'));
 
   const ok = resolveSolidToMeshOutcome({ mesh: validMesh, kernelBuildStatus: 'success', locale: 'en' });
   assert.equal(ok.committed, true);
   assert.equal(ok.bodiesStale, false);
+  assert.equal(ok.toast, studioT('en', 'toast.solidToMeshSuccess'));
 });
 
 test('shellPreviewRecovery rejects 0 and oversize inputs immediately and ignores stale failures', () => {
   const init = { status: 'idle' as const, latestRequestId: 0, thicknessMm: null, message: null };
   const zero = startShellPreviewRequest(init, 0, 8, 'ko');
   assert.equal(zero.status, 'rejected');
-  assert.ok(zero.message);
+  assert.equal(zero.message, studioT('ko', 'shell.rejectNonPositive'));
 
   const huge = startShellPreviewRequest(zero, 100, 8, 'ko');
   assert.equal(huge.status, 'rejected');
+  assert.equal(huge.message, studioT('ko', 'shell.rejectExceedsWall'));
 
   const valid = startShellPreviewRequest(huge, 2, 8, 'ko');
   assert.equal(valid.status, 'calculating');
@@ -105,11 +112,16 @@ test('shellPreviewRecovery rejects 0 and oversize inputs immediately and ignores
   assert.equal(ready.status, 'ready');
 });
 
-test('filletEditSync localizes RADIUS_EXCEEDS_FACE and updates tree label on safe value apply', () => {
+test('filletEditSync localizes RADIUS_EXCEEDS_FACE, rejects invalid radii, and syncs tree label', () => {
   const koMsg = formatFilletErrorMessage('RADIUS_EXCEEDS_FACE', 'ko');
+  assert.equal(koMsg, studioT('ko', 'diag.filletRadiusExceedsFace'));
   assert.ok(!koMsg.includes('RADIUS_EXCEEDS_FACE'));
   const enMsg = formatFilletErrorMessage('RADIUS_EXCEEDS_FACE', 'en');
+  assert.equal(enMsg, studioT('en', 'diag.filletRadiusExceedsFace'));
   assert.ok(!enMsg.includes('RADIUS_EXCEEDS_FACE'));
+
+  assert.throws(() => formatFilletTreeLabel(0), RangeError);
+  assert.throws(() => applySafeFilletRadius({ id: 'f-1', radiusMm: 3, label: 'Fillet R3' }, -2), RangeError);
 
   const updated = applySafeFilletRadius({ id: 'f-1', radiusMm: 3, label: formatFilletTreeLabel(3) }, 4);
   assert.equal(updated.radiusMm, 4);
