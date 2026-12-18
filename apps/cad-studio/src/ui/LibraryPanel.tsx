@@ -36,6 +36,7 @@ import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/start
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
@@ -84,6 +85,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
   const [variant, setVariant] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [openSources, setOpenSources] = useState<Partial<Record<LibrarySource, boolean>>>({ 'built-in': true });
   const [insertFlow, setInsertFlow] = useState<InsertFlowState | null>(null);
   const [lastPlacedRef, setLastPlacedRef] = useState<{
     readonly entry: LibraryEntry;
@@ -291,11 +293,14 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       </div>
     )}
 
-    <details className="mb-1.5 rounded border border-border/50 px-2 py-1" open={false}>
-      <summary className="cursor-pointer select-none text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
         {t('library.section.manufacturing')}
-      </summary>
-      <div className="mt-1.5 space-y-1">
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5 space-y-1">
         {/* The process the part is made by: its rules' thresholds for the parts' checks (R6b.7). */}
         <label className={FIELD}><span>{t('library.process')}</span><NativeSelect className={CONTROL} aria-label="Process" value={doc.process ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.process = ev.target.value; else delete next.process; if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer; onCommit(next); }}>
           <option value="">{t('library.processUnset')}</option>{MATERIALS_DATA.profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>
@@ -311,14 +316,17 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
             <option value="">{t('library.pullUnset')}</option>{processProfile(doc.process)!.finishes!.map(f => <option key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</option>)}</NativeSelect></label>
           {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title={t('library.quotePackageTip')} onClick={onQuote}>{t('library.quotePackage')}</Button></div>}
         </>}
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
 
-    <details className="mb-1.5 rounded border border-border/50 px-2 py-1" open={false}>
-      <summary className="cursor-pointer select-none text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
         {t('library.section.standardTables')}
-      </summary>
-      <div className="mt-1.5 space-y-1">
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5 space-y-1">
         <FastenerSizes doc={doc} onCommit={onCommit} onError={onError} />
         <FrameSections doc={doc} onCommit={onCommit} onError={onError} />
         <FitTables doc={doc} onCommit={onFitTableCommit} onError={onError} />
@@ -327,8 +335,8 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         <DriveRows doc={doc} onCommit={onCommit} onError={onError} />
         <ConnectorRows doc={doc} onCommit={onCommit} onError={onError} />
         <RingRows doc={doc} onCommit={onCommit} onError={onError} />
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
 
     {isSearching && totalMatchedEntries === 0 && (
       <div className="empty my-2" role="status">{t('library.noMatches')}</div>
@@ -349,16 +357,23 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         : sourceEntries;
       if (isSearching && list.length === 0) return null;
       const sourceLabel = t(`library.source.${source}` as const);
+      const isSourceOpen = isSearching || Boolean(openSources[source]);
       return (
-        <details
+        <Collapsible
           key={source}
           className="mb-1.5 rounded border border-border/50 px-2 py-1"
-          open={isSearching || source === 'built-in'}
+          open={isSourceOpen}
+          onOpenChange={open => setOpenSources(prev => ({ ...prev, [source]: open }))}
         >
-          <summary className="cursor-pointer select-none text-[11px] font-semibold uppercase tracking-wide text-muted-foreground" aria-label={`${title} libraries`}>
+          <CollapsibleTrigger
+            type="button"
+            className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+            aria-label={`${title} libraries`}
+          >
             {sourceLabel} ({list.length})
-          </summary>
-          <section className="mt-1" aria-label={`${title} libraries`}>
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <section className="mt-1" aria-label={`${title} libraries`}>
             {!list.length && <div className="empty">{source === 'team' ? t('library.noTeam') : source === 'user' ? t('library.noUser') : ''}</div>}
             {list.map(e => {
               const m = e.library.manifest, agent = e.authoredBy === 'agent';
@@ -390,28 +405,35 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
                 {source === 'user' && <Button variant="ghost" aria-label={`Share ${m.id}`} disabled={busy === m.id} onClick={() => void share(m.id)}>{t('library.shareTeam')}</Button>}
               </div>;
             })}
-          </section>
-        </details>
+            </section>
+          </CollapsibleContent>
+        </Collapsible>
       );
     })}
 
-    <details className="mb-1.5 rounded border border-border/50 px-2 py-1" open={false}>
-      <summary className="cursor-pointer select-none text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
         {t('library.section.extensions')}
-      </summary>
-      <div className="mt-1.5">
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5">
         <PluginNodeCatalogSection />
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
 
-    <details className="mb-1.5 rounded border border-border/50 px-2 py-1" open={false}>
-      <summary className="cursor-pointer select-none text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
         {t('library.section.suppliers')}
-      </summary>
-      <div className="mt-1.5">
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5">
         <SupplierCatalogBrowser onInsertAtMateConnector={handleInsertSupplierPart} />
-      </div>
-    </details>
+      </CollapsibleContent>
+    </Collapsible>
 
     <Button variant="ghost" asChild><label className="file-button">{t('library.addFile')}<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
   </aside>;

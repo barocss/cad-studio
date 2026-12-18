@@ -53,10 +53,10 @@ test('Track C #987: Library search/accordion/dedupe, CloudWorkspaceSection i18n,
   const libraryPanel = readStudioFile('src/ui/LibraryPanel.tsx');
   assert.match(libraryPanel, /library-search-input/);
   assert.match(libraryPanel, /function dedupeLibraryParts/);
-  assert.match(libraryPanel, /<details[\s\S]*?library\.section\.manufacturing/);
-  assert.match(libraryPanel, /<details[\s\S]*?library\.section\.standardTables/);
-  assert.match(libraryPanel, /<details[\s\S]*?library\.section\.extensions/);
-  assert.match(libraryPanel, /<details[\s\S]*?library\.section\.suppliers/);
+  assert.match(libraryPanel, /<Collapsible[\s\S]*?library\.section\.manufacturing/);
+  assert.match(libraryPanel, /<Collapsible[\s\S]*?library\.section\.standardTables/);
+  assert.match(libraryPanel, /<Collapsible[\s\S]*?library\.section\.extensions/);
+  assert.match(libraryPanel, /<Collapsible[\s\S]*?library\.section\.suppliers/);
 
   const cloud = readStudioFile('src/storage/CloudWorkspaceSection.tsx');
   assert.match(cloud, /useStudioT/);
