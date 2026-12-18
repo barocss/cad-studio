@@ -22,6 +22,7 @@ import {
   applyRectCornerRadius,
   readShapeCornerRadius,
 } from '../sketch/sketchUxV2';
+import { resolveSketchInspectorApply } from '../sketch/sketchInspectorApplyIntent';
 import {
   applyCornerSmoothingG2,
   outlineStrokeToClosedProfile,
@@ -271,6 +272,8 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
   const [angleDraft, setAngleDraft] = useState('0');
   const [smoothingDraft, setSmoothingDraft] = useState<{ readonly idx: number; readonly pct: number }>({ idx: -1, pct: 0 });
   const [scaleDraft, setScaleDraft] = useState('1.5');
+  const [cornerRadiusDraft, setCornerRadiusDraft] = useState<number | null>(null);
+  const [activeApplyField, setActiveApplyField] = useState<'corner-radius' | 'scale' | 'unknown'>('unknown');
   const [outlineThickness, setOutlineThickness] = useState('2');
   const [outlineCap, setOutlineCap] = useState<StrokeCapStyle>('round');
   const [outlineJoin, setOutlineJoin] = useState<StrokeJoinStyle>('round');
@@ -296,7 +299,12 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const handleCornerRadiusCommit = (nextR: number) => {
     if (!singleShape || validIndices.length !== 1) return;
-    if (!Number.isFinite(nextR) || nextR < 0) return;
+    setCornerRadiusDraft(nextR);
+    setActiveApplyField('corner-radius');
+    if (!Number.isFinite(nextR) || nextR <= 0) {
+      onNotify?.(t('sketch.transform.cornerR'), t('sketch.transform.invalidRadius'));
+      return;
+    }
     const idx = validIndices[0];
     onUpdateSketch(prev => {
       if (!prev) return prev;
@@ -358,13 +366,32 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
 
   const handleApplyProportionalScale = () => {
     const factor = Number(scaleDraft);
-    if (!Number.isFinite(factor) || factor <= 0) return;
+    const action = resolveSketchInspectorApply({
+      activeField: activeApplyField,
+      cornerRadiusMm: cornerRadiusDraft ?? 0,
+      scaleFactor: factor,
+      defaultScaleFactor: 1.5,
+    });
+    if (action.kind === 'apply-corner-radius') {
+      handleCornerRadiusCommit(action.radiusMm);
+      onNotify?.(t('sketch.transform.cornerR'), `R ${action.radiusMm} mm`);
+      setActiveApplyField('unknown');
+      return;
+    }
+    if (action.kind === 'noop') {
+      onNotify?.(
+        action.reason === 'invalid-radius' ? t('sketch.transform.cornerR') : t('sketch.modify.scale'),
+        action.reason === 'invalid-radius' ? t('sketch.transform.invalidRadius') : t('sketch.transform.identityScale'),
+      );
+      return;
+    }
     onUpdateSketch(prev => {
       if (!prev) return prev;
       const cur = getSketchShapes(prev);
-      return applyShapesToSketch(prev, scaleShapesProportionally(cur, validIndices, factor));
+      return applyShapesToSketch(prev, scaleShapesProportionally(cur, validIndices, action.factor));
     });
-    onNotify?.(t('sketch.modify.scale'), `${factor}×`);
+    onNotify?.(t('sketch.modify.scale'), `${action.factor}×`);
+    setActiveApplyField('unknown');
   };
 
   const handleApplyOutlineStroke = () => {
@@ -646,7 +673,7 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
             />
           </label>
           {cornerRadiusValue !== null && (
-            <div data-sketch-corner-radius="true">
+            <div data-sketch-corner-radius="true" onFocusCapture={() => setActiveApplyField('corner-radius')}>
               <NumCell
                 label="R"
                 ariaLabel={t('sketch.transform.cornerR')}
@@ -700,7 +727,11 @@ export const SketchTransformPanel = memo(function SketchTransformPanel({
               value={scaleDraft}
               className="h-5 min-w-0 flex-1 border-0 bg-transparent px-0.5 font-mono text-[13px] shadow-none focus-visible:ring-0"
               data-sketch-scale-input="true"
-              onChange={e => setScaleDraft(e.target.value)}
+              onFocus={() => setActiveApplyField('scale')}
+              onChange={e => {
+                setActiveApplyField('scale');
+                setScaleDraft(e.target.value);
+              }}
               onKeyDown={e => {
                 if (e.nativeEvent.isComposing || e.keyCode === 229) return;
                 e.stopPropagation();

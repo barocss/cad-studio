@@ -280,5 +280,13 @@
   "flatPattern.exportDxfAria": "Export flat DXF",
   "flatPattern.exportDxfTip": "Export flat DXF in mm using the selected profile and options",
   "flatPattern.dxfVersionAria": "Flat DXF version",
-  "flatPattern.dxfVersionTip": "DXF 2000, or R12 for older programs"
+  "flatPattern.dxfVersionTip": "DXF 2000, or R12 for older programs",
+  "mesh.convert.title": "Convergent Solid Conversion",
+  "mesh.convert.eligible": "Eligible to convert to a convergent solid ({count} triangles).",
+  "mesh.convert.blocked": "Cannot convert to solid yet. Fix the issues below first.",
+  "mesh.convert.error.selectBody": "Select a mesh body to convert.",
+  "mesh.convert.error.tooFewTriangles": "Mesh must contain at least 4 triangles to enclose a solid volume.",
+  "mesh.convert.error.notWatertight": "Mesh is open (not watertight). Repair holes before converting to a solid.",
+  "mesh.convert.error.nonManifoldEdges": "Mesh has {count} non-manifold edge(s).",
+  "mesh.convert.error.degenerateTriangles": "Mesh has {count} degenerate triangle(s)."
 }
