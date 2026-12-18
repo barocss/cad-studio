@@ -1,0 +1,12 @@
+{
+  "plastic.input.dimpleDepth": "딤플 깊이",
+  "plastic.input.halfShearDepth": "하프 시어 깊이",
+  "plastic.input.depthNonPositive": "{label}는 0 mm보다 커야 합니다 (최소 권장: {minMm} mm).",
+  "plastic.input.depthBelowMin": "{label}는 최소 {minMm} mm 이상이어야 합니다.",
+  "plastic.input.crushRibNegative": "크러시 리브 길이는 음수가 될 수 없습니다. 자동(0) 또는 양수를 입력하세요.",
+  "plastic.oring.grooveTitle": "O-링 홈",
+  "plastic.oring.widthPositive": "O-링 홈 너비는 0 mm보다 커야 합니다.",
+  "plastic.oring.invalidParam": "O-링 홈 파라미터가 올바르지 않습니다.",
+  "plastic.oring.rowRefusedTitle": "O-링 행 거부됨",
+  "plastic.oring.readErrorTitle": "O-링 행 파일을 읽을 수 없습니다"
+}

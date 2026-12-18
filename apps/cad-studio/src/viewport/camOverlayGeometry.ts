@@ -3,6 +3,7 @@ import type { CamDisplay } from './camDisplay';
 import { camSetupToWorld } from './camHeightfield';
 import { camToolGeometry } from './camToolGeometry';
 import { overlayCount, type OverlayDrawing } from './overlayDrawing';
+import { computeCamStockPreviewState, type CamPreviewState } from '../cam/camStockPreviewState';
 
 // G23 CNC (G-R3): the preview's drawings in world coordinates, for both renderers' overlay passes. The stock is wired
 // where the Model put it; the paths, the remaining stock and the tool are in the setup's machine frame and turned back
@@ -101,17 +102,33 @@ export class CamOverlayGeometry {
   private toolLocal: ReturnType<typeof camToolGeometry> | null = null;
   private pose = '';
   private tool: CamDrawing[] = [];
+  private previewState: CamPreviewState | null = null;
+
+  getStockPreviewState(): CamPreviewState | null { return this.previewState; }
 
   update(display: CamDisplay | null): CamDrawing[] {
     if (!display) {
       this.key = ''; this.fixed = []; this.removalSource = undefined; this.remaining = undefined; this.overcut = undefined; this.progress = NaN; this.done = [];
       this.activeIndex = -1; this.active = undefined; this.toolKey = ''; this.toolLocal = null; this.pose = ''; this.tool = [];
+      this.previewState = null;
       return [];
     }
     if ('refused' in display.package.stock) throw new Error('CAM stock: ' + display.package.stock.refused.code + ' · ' + display.package.stock.refused.message);
     const moves = display.setup.moves;
     if (!moves.length || !Number.isFinite(display.progress) || display.progress < 0 || display.progress > moves.length || !point(display.position)
       || moves.some(move => !(move.kind in COLORS) || !point(move.a) || !point(move.b))) throw new Error('CAM display: invalid or empty ordered program');
+    const stockBounds = camStockBounds(display.package.stock);
+    const progressPct = moves.length > 0 ? Math.max(0, Math.min(100, (display.progress / moves.length) * 100)) : 0;
+    this.previewState = computeCamStockPreviewState({
+      stock: {
+        widthMm: stockBounds.max[0] - stockBounds.min[0],
+        depthMm: stockBounds.max[1] - stockBounds.min[1],
+        heightMm: stockBounds.max[2] - stockBounds.min[2],
+      },
+      totalMoves: moves.length,
+      progressPct,
+      rendererMode: 'cpu',
+    });
     const key = display.packageKey + ':' + display.setupIndex;
     if (this.key !== key) {
       const world = camSetupToWorld(display.setup.frame);

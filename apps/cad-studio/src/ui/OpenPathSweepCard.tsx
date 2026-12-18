@@ -1,3 +1,4 @@
+import { assertValidPipeDiameterMm } from '../modeling/pipeValidationAndTerminology';
 import { memo, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -176,7 +177,13 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
     : { ok: true, usesExactCubic: false };
 
   const handleSubmit = () => {
-    const diameterMm = parsePositive(diameterDraft, 8);
+    const requestedDiameter = Number(diameterDraft);
+    let diameterMm: number;
+    try {
+      diameterMm = assertValidPipeDiameterMm(requestedDiameter);
+    } catch {
+      return;
+    }
     const wallMm = parseNonNegative(wallDraft);
     const widthMm = parsePositive(widthDraft, 8);
     const heightMm = parsePositive(heightDraft, 6);
@@ -212,7 +219,11 @@ export const OpenPathSweepCard = memo(function OpenPathSweepCard({
   };
 
   const handleMatchSquare = () => {
-    const side = activeKind === 'circle' ? parsePositive(diameterDraft, 8) : parsedWidth;
+    const rawCircle = Number(diameterDraft);
+    const side = activeKind === 'circle'
+      ? (Number.isFinite(rawCircle) && rawCircle > 0 ? rawCircle : 0)
+      : parsedWidth;
+    if (activeKind === 'circle' && side <= 0) return;
     setProfileKind('rectangle');
     setWidthDraft(String(side));
     setHeightDraft(String(side));
