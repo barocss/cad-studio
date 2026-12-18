@@ -181,5 +181,9 @@
   "shell.rejectExceedsWall": "Shell thickness exceeds the available wall thickness for this solid.",
   "diag.filletRadiusExceedsFace": "Fillet radius is too large for the selected face. Try a smaller value.",
   "diag.filletInvalidRadius": "Fillet radius must be a positive number.",
-  "diag.applySafeValue": "Apply safe value ({value})"
+  "diag.applySafeValue": "Apply safe value ({value})",
+  "tabs.ariaLabel": "Document tabs",
+  "tabs.allTabs": "All tabs ({count})",
+  "tabs.actions": "Tab actions",
+  "topbar.cancelEsc": "Cancel Esc"
 }

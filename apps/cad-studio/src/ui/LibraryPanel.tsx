@@ -36,6 +36,8 @@ import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/start
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import {
   advanceInsertFlow,
@@ -54,6 +56,20 @@ function hasTeamLibraryEndpoint(): boolean {
   if (configured && configured.trim().length > 0) return true;
   return Boolean(import.meta.env.DEV) && isLocalTaskRunHost(window.location.hostname);
 }
+
+/** Deduplicate parts within a manifest by normalized name/id while preserving first occurrence. */
+function dedupeLibraryParts<T extends { id: string; name: string }>(parts: readonly T[]): T[] {
+  const seen = new Set<string>();
+  const result: T[] = [];
+  for (const part of parts) {
+    const key = part.name.trim().toLowerCase() || part.id.trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(part);
+  }
+  return result;
+}
+
 /** The document with its mould settings changed (a field undefined: cleared; none left: no mould block). */
 function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; finish?: string }): StudioDoc {
   const m = { version: 1 as const, ...doc.mould, ...patch };
@@ -62,11 +78,14 @@ function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; fin
   if (m.pull || m.finish) next.mould = m; else delete next.mould;
   return next;
 }
+
 export function LibraryPanel({ doc, documentSession, customPrinters = [], onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void }) {
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [openSources, setOpenSources] = useState<Partial<Record<LibrarySource, boolean>>>({ 'built-in': true });
   const [insertFlow, setInsertFlow] = useState<InsertFlowState | null>(null);
   const [lastPlacedRef, setLastPlacedRef] = useState<{
     readonly entry: LibraryEntry;
@@ -77,16 +96,16 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
   // Do not remount the whole panel: team loading and catalogue drafts have their own lifetimes.
   const fileReader = useMemo(() => createLibraryFileReader(), [documentSession]);
   useLayoutEffect(() => () => fileReader.cancel(), [fileReader]);
-  // The document's own libraries, and the team's from the chat server's folder when it has one.
+  // The document's own libraries, and the team's from the sharing server when it has one.
   useEffect(() => { registerDocLibraries(doc); refresh(); }, [doc.libraries]);
   useEffect(() => {
     if (!hasTeamLibraryEndpoint()) return;
     let live = true;
     fetch('/api/chat/libraries').then(r => r.ok ? r.json() : null).then((j: { libraries?: { library: unknown; check?: unknown }[] } | null) => {
       if (!live || !j?.libraries) return;
-      for (const t of j.libraries) { try { registerLibrary(t.library, 'team'); } catch { /* a team file that does not load is not listed */ } }
+      for (const item of j.libraries) { try { registerLibrary(item.library, 'team'); } catch { /* a team file that does not load is not listed */ } }
       refresh();
-    }).catch(() => { /* no chat server: no team libraries */ });
+    }).catch(() => { /* no sharing server: no team libraries */ });
     return () => { live = false; };
   }, []);
   const insert = (entry: LibraryEntry, part: string, selectedVariant: string | undefined, asInstance: boolean) => {
@@ -128,13 +147,13 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       setInsertFlow(advanceInsertFlow(insertFlow, 'repeat-insert', insertedId, nextPos));
       onCommit(result.doc);
     } catch (cause) {
-      onError(t('library.errInsertTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause));
+      onError(t('library.errInsertTitle'), cause instanceof Error ? cause.message : String(cause));
     }
   };
   const addFile = (file: File) => fileReader.read(file, parsed => {
     registerLibrary(parsed, 'user'); refresh();
   }, cause => {
-    onError(t('library.errAddTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause));
+    onError(t('library.errAddTitle'), cause instanceof Error ? cause.message : String(cause));
   });
   const share = async (id: string) => {
     const why = shareRefusal(id); refresh();
@@ -148,6 +167,8 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
     finally { setBusy(null); }
   };
   const all = libraries();
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const isSearching = normalizedQuery.length > 0;
   const missingStarter = missingStarterCatalogKinds(doc);
   const handleLoadAllStarter = () => {
     const res = loadAllStarterCatalogs(doc);
@@ -162,8 +183,35 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       onError(t('library.errSupplierTitle'), cause instanceof Error ? cause.message : String(cause));
     }
   };
+  const totalMatchedEntries = useMemo(() => {
+    if (!isSearching) return all.length;
+    return all.filter(entry => {
+      const m = entry.library.manifest;
+      if (m.name.toLowerCase().includes(normalizedQuery) || m.id.toLowerCase().includes(normalizedQuery)) return true;
+      return m.parts.some(p =>
+        p.name.toLowerCase().includes(normalizedQuery) ||
+        p.id.toLowerCase().includes(normalizedQuery) ||
+        (p.description ?? '').toLowerCase().includes(normalizedQuery),
+      );
+    }).length;
+  }, [all, isSearching, normalizedQuery]);
+
   return <aside className="card props library-panel" aria-label="Library panel">
     <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label={t('library.closeAria')} onClick={onClose}><Icon name="close" small /></Button></div>
+
+    <div className="mb-2">
+      <Input
+        type="search"
+        value={searchQuery}
+        onChange={e => setSearchQuery(e.target.value)}
+        placeholder={t('library.searchPlaceholder')}
+        aria-label={t('library.searchAria')}
+        data-testid="library-search-input"
+        className="h-7 text-xs"
+        onKeyDown={e => e.stopPropagation()}
+      />
+    </div>
+
     {insertFlow && insertFlow.step !== 'done' && (
       <div
         className="mb-1.5 flex flex-col gap-1.5 rounded border border-border/70 bg-muted/30 p-2 text-[11px]"
@@ -244,66 +292,149 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         </Button>
       </div>
     )}
-    {/* The process the part is made by: its rules' thresholds for the parts' checks (R6b.7). */}
-    <label className={FIELD}><span>{t('library.process')}</span><NativeSelect className={CONTROL} aria-label="Process" value={doc.process ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.process = ev.target.value; else delete next.process; if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer; onCommit(next); }}>
-      <option value="">{t('library.processUnset')}</option>{MATERIALS_DATA.profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>
-    {/* The printer (AM1): its build volume; choosing one sets its process. */}
-    {processProfile(doc.process)?.additive && <label className={FIELD}><span>{t('library.printer')}</span><NativeSelect className={CONTROL} aria-label="Printer" value={doc.printer ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.printer = ev.target.value; else delete next.printer; onCommit(next); }}>
-      <option value="">{t('library.printerUnset')}</option>{allPrinterProfiles(customPrinters, doc.process).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>}
-    {/* (IM1, O77: moulding — the pull, along which the mould opens, and the finish, which sets the least draft.) */}
-    {/* (IM8a, O106: casting's mould opens along a pull too; it has no finishes.) */}
-    {(processProfile(doc.process)?.finishes || CASTING_PROCESSES.includes(doc.process as CastingProcess)) && <label className={FIELD}><span>{t('library.pull')}</span><NativeSelect className={CONTROL} aria-label="Pull direction" value={doc.mould?.pull ? PULLS.find(p => p.v.every((x, k) => x === doc.mould!.pull![k]))?.id ?? '' : ''} onChange={ev => onCommit(withMould(doc, { pull: PULLS.find(p => p.id === ev.target.value)?.v }))}>
-        <option value="">{t('library.pullUnset')}</option>{PULLS.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}</NativeSelect></label>}
-    {processProfile(doc.process)?.finishes && <>
-      <label className={FIELD}><span>{t('library.finish')}</span><NativeSelect className={CONTROL} aria-label="Mould finish" value={doc.mould?.finish ?? ''} onChange={ev => onCommit(withMould(doc, { finish: ev.target.value || undefined }))}>
-        <option value="">{t('library.pullUnset')}</option>{processProfile(doc.process)!.finishes!.map(f => <option key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</option>)}</NativeSelect></label>
-      {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title={t('library.quotePackageTip')} onClick={onQuote}>{t('library.quotePackage')}</Button></div>}
-    </>}
-    {/* (O7e: the person's fastener sizes — their file or the shipped sample; fasteners and tapped holes need them.) */}
-    <FastenerSizes doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (FRc, O117: the person's own frame sections.) */}
-    <FrameSections doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (R12c.2, D155: the person's own fit tables.) */}
-    <FitTables doc={doc} onCommit={onFitTableCommit} onError={onError} />
-    {/* (R12c.4, D158: the person's own bearing rows.) */}
-    <BearingRows doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (R12c.5, D159: the person's own O-ring rows.) */}
-    <ORingRows doc={doc} onCommit={onCommit} onError={onError} />
-    <DriveRows doc={doc} onCommit={onCommit} onError={onError} />
-    <ConnectorRows doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (O139: the person's own retaining-ring rows.) */}
-    <RingRows doc={doc} onCommit={onCommit} onError={onError} />
+
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
+        {t('library.section.manufacturing')}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5 space-y-1">
+        {/* The process the part is made by: its rules' thresholds for the parts' checks (R6b.7). */}
+        <label className={FIELD}><span>{t('library.process')}</span><NativeSelect className={CONTROL} aria-label="Process" value={doc.process ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.process = ev.target.value; else delete next.process; if (next.printer && printerProfile(next.printer, customPrinters)?.process !== next.process) delete next.printer; onCommit(next); }}>
+          <option value="">{t('library.processUnset')}</option>{MATERIALS_DATA.profiles.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>
+        {/* The printer (AM1): its build volume; choosing one sets its process. */}
+        {processProfile(doc.process)?.additive && <label className={FIELD}><span>{t('library.printer')}</span><NativeSelect className={CONTROL} aria-label="Printer" value={doc.printer ?? ''} onChange={ev => { const next = { ...doc }; if (ev.target.value) next.printer = ev.target.value; else delete next.printer; onCommit(next); }}>
+          <option value="">{t('library.printerUnset')}</option>{allPrinterProfiles(customPrinters, doc.process).map(p => <option key={p.id} value={p.id}>{p.label}</option>)}</NativeSelect></label>}
+        {/* (IM1, O77: moulding — the pull, along which the mould opens, and the finish, which sets the least draft.) */}
+        {/* (IM8a, O106: casting's mould opens along a pull too; it has no finishes.) */}
+        {(processProfile(doc.process)?.finishes || CASTING_PROCESSES.includes(doc.process as CastingProcess)) && <label className={FIELD}><span>{t('library.pull')}</span><NativeSelect className={CONTROL} aria-label="Pull direction" value={doc.mould?.pull ? PULLS.find(p => p.v.every((x, k) => x === doc.mould!.pull![k]))?.id ?? '' : ''} onChange={ev => onCommit(withMould(doc, { pull: PULLS.find(p => p.id === ev.target.value)?.v }))}>
+            <option value="">{t('library.pullUnset')}</option>{PULLS.map(p => <option key={p.id} value={p.id}>{p.id}</option>)}</NativeSelect></label>}
+        {processProfile(doc.process)?.finishes && <>
+          <label className={FIELD}><span>{t('library.finish')}</span><NativeSelect className={CONTROL} aria-label="Mould finish" value={doc.mould?.finish ?? ''} onChange={ev => onCommit(withMould(doc, { finish: ev.target.value || undefined }))}>
+            <option value="">{t('library.pullUnset')}</option>{processProfile(doc.process)!.finishes!.map(f => <option key={f.id} value={f.id}>{f.label} · ≥ {f.draftMin}°</option>)}</NativeSelect></label>
+          {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title={t('library.quotePackageTip')} onClick={onQuote}>{t('library.quotePackage')}</Button></div>}
+        </>}
+      </CollapsibleContent>
+    </Collapsible>
+
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
+        {t('library.section.standardTables')}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5 space-y-1">
+        <FastenerSizes doc={doc} onCommit={onCommit} onError={onError} />
+        <FrameSections doc={doc} onCommit={onCommit} onError={onError} />
+        <FitTables doc={doc} onCommit={onFitTableCommit} onError={onError} />
+        <BearingRows doc={doc} onCommit={onCommit} onError={onError} />
+        <ORingRows doc={doc} onCommit={onCommit} onError={onError} />
+        <DriveRows doc={doc} onCommit={onCommit} onError={onError} />
+        <ConnectorRows doc={doc} onCommit={onCommit} onError={onError} />
+        <RingRows doc={doc} onCommit={onCommit} onError={onError} />
+      </CollapsibleContent>
+    </Collapsible>
+
+    {isSearching && totalMatchedEntries === 0 && (
+      <div className="empty my-2" role="status">{t('library.noMatches')}</div>
+    )}
+
     {SOURCES.map(({ source, title }) => {
-      const list = all.filter(e => e.source === source);
+      const sourceEntries = all.filter(e => e.source === source);
+      const list = isSearching
+        ? sourceEntries.filter(entry => {
+            const m = entry.library.manifest;
+            if (m.name.toLowerCase().includes(normalizedQuery) || m.id.toLowerCase().includes(normalizedQuery)) return true;
+            return m.parts.some(p =>
+              p.name.toLowerCase().includes(normalizedQuery) ||
+              p.id.toLowerCase().includes(normalizedQuery) ||
+              (p.description ?? '').toLowerCase().includes(normalizedQuery),
+            );
+          })
+        : sourceEntries;
+      if (isSearching && list.length === 0) return null;
       const sourceLabel = t(`library.source.${source}` as const);
-      return <section key={source} aria-label={`${title} libraries`}>
-        <div className="card-title" style={{ marginTop: 8 }}>{sourceLabel}</div>
-        {!list.length && <div className="empty">{source === 'team' ? t('library.noTeam') : source === 'user' ? t('library.noUser') : ''}</div>}
-        {list.map(e => {
-          const m = e.library.manifest, agent = e.authoredBy === 'agent';
-          return <div key={m.id} className="library" aria-label={`Library ${m.id}`}>
-            <div className={ROW}><b>{m.name}</b><span className="muted small">{m.libraryVersion}</span></div>
-            <div className="muted small" aria-label={`Licence of ${m.id}`}>{e.license ?? UNLICENSED} · {t('library.estimates', { count: e.estimates })}</div>
-            {agent && <div className={ROW + ' small'}><span className={e.confirmed ? 'muted' : 'warn'}>{e.confirmed ? t('library.agentConfirmed') : t('library.agentUnconfirmed')}</span>
-              {!e.confirmed && <Button variant="ghost" aria-label={`Confirm ${m.id}`} onClick={() => { onCommit(confirmDocLibrary(doc, m.id)); refresh(); }}>{t('library.confirm')}</Button>}</div>}
-            {m.parts.map(p => {
-              const variantKey = `${m.id}/${p.id}`;
-              const selectedVariant = p.variants?.find(v => v.id === variant[variantKey])?.id ?? p.variants?.[0]?.id;
-              return <div key={p.id} className={ROW} aria-label={`Part ${p.id}`}>
-                <span title={p.description ?? ''}>{p.name}</span>
-                {!!p.variants?.length && <NativeSelect className={CONTROL} aria-label={`Variant of ${p.id}`} value={selectedVariant} onChange={ev => setVariant(v => ({ ...v, [variantKey]: ev.target.value }))}>
-                  {p.variants.map(v => <option key={v.id} value={v.id}>{v.name ?? v.id}</option>)}</NativeSelect>}
-                <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
-                <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+      const isSourceOpen = isSearching || Boolean(openSources[source]);
+      return (
+        <Collapsible
+          key={source}
+          className="mb-1.5 rounded border border-border/50 px-2 py-1"
+          open={isSourceOpen}
+          onOpenChange={open => setOpenSources(prev => ({ ...prev, [source]: open }))}
+        >
+          <CollapsibleTrigger
+            type="button"
+            className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+            aria-label={`${title} libraries`}
+          >
+            {sourceLabel} ({list.length})
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <section className="mt-1" aria-label={`${title} libraries`}>
+            {!list.length && <div className="empty">{source === 'team' ? t('library.noTeam') : source === 'user' ? t('library.noUser') : ''}</div>}
+            {list.map(e => {
+              const m = e.library.manifest, agent = e.authoredBy === 'agent';
+              const uniqueParts = dedupeLibraryParts(m.parts);
+              const visibleParts = isSearching
+                ? uniqueParts.filter(p =>
+                    m.name.toLowerCase().includes(normalizedQuery) ||
+                    p.name.toLowerCase().includes(normalizedQuery) ||
+                    p.id.toLowerCase().includes(normalizedQuery) ||
+                    (p.description ?? '').toLowerCase().includes(normalizedQuery),
+                  )
+                : uniqueParts;
+              return <div key={m.id} className="library" aria-label={`Library ${m.id}`}>
+                <div className={ROW}><b>{m.name}</b><span className="muted small">{m.libraryVersion}</span></div>
+                <div className="muted small" aria-label={`Licence of ${m.id}`}>{e.license ?? UNLICENSED} · {t('library.estimates', { count: e.estimates })}</div>
+                {agent && <div className={ROW + ' small'}><span className={e.confirmed ? 'muted' : 'warn'}>{e.confirmed ? t('library.agentConfirmed') : t('library.agentUnconfirmed')}</span>
+                  {!e.confirmed && <Button variant="ghost" aria-label={`Confirm ${m.id}`} onClick={() => { onCommit(confirmDocLibrary(doc, m.id)); refresh(); }}>{t('library.confirm')}</Button>}</div>}
+                {visibleParts.map(p => {
+                  const variantKey = `${m.id}/${p.id}`;
+                  const selectedVariant = p.variants?.find(v => v.id === variant[variantKey])?.id ?? p.variants?.[0]?.id;
+                  return <div key={p.id} className={ROW} aria-label={`Part ${p.id}`}>
+                    <span title={p.description ?? ''}>{p.name}</span>
+                    {!!p.variants?.length && <NativeSelect className={CONTROL} aria-label={`Variant of ${p.id}`} value={selectedVariant} onChange={ev => setVariant(v => ({ ...v, [variantKey]: ev.target.value }))}>
+                      {p.variants.map(v => <option key={v.id} value={v.id}>{v.name ?? v.id}</option>)}</NativeSelect>}
+                    <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
+                    <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+                  </div>;
+                })}
+                {source === 'user' && <Button variant="ghost" aria-label={`Share ${m.id}`} disabled={busy === m.id} onClick={() => void share(m.id)}>{t('library.shareTeam')}</Button>}
               </div>;
             })}
-            {source === 'user' && <Button variant="ghost" aria-label={`Share ${m.id}`} disabled={busy === m.id} onClick={() => void share(m.id)}>{t('library.shareTeam')}</Button>}
-          </div>;
-        })}
-      </section>;
+            </section>
+          </CollapsibleContent>
+        </Collapsible>
+      );
     })}
-    <PluginNodeCatalogSection />
-    <SupplierCatalogBrowser onInsertAtMateConnector={handleInsertSupplierPart} />
+
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
+        {t('library.section.extensions')}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5">
+        <PluginNodeCatalogSection />
+      </CollapsibleContent>
+    </Collapsible>
+
+    <Collapsible className="mb-1.5 rounded border border-border/50 px-2 py-1" defaultOpen={false}>
+      <CollapsibleTrigger
+        type="button"
+        className="flex w-full cursor-pointer select-none items-center justify-between text-left text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+      >
+        {t('library.section.suppliers')}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="mt-1.5">
+        <SupplierCatalogBrowser onInsertAtMateConnector={handleInsertSupplierPart} />
+      </CollapsibleContent>
+    </Collapsible>
+
     <Button variant="ghost" asChild><label className="file-button">{t('library.addFile')}<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
   </aside>;
 }
