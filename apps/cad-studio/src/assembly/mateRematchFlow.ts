@@ -1,3 +1,5 @@
+import { selectTopThreeRemapCandidates } from './mateRemapCandidates';
+
 export type RematchConfidenceTier = 'high' | 'medium' | 'low';
 
 export const AUTO_REMATCH_CONFIDENCE_THRESHOLD = 0.85;
@@ -137,6 +139,19 @@ export function buildBrokenMateDiagnostics(
   }
 
   return diagnostics;
+}
+
+/** Returns the top 3 ranked rematch candidates using canonical score/ID ordering. */
+export function selectTopThreeMateRematchCandidates(
+  candidates: readonly MateRematchCandidate[],
+): RankedMateRematchCandidate[] {
+  const ranked = rankMateRematchCandidates(candidates);
+  const byId = new Map(ranked.map((c) => [c.faceId, c]));
+  return selectTopThreeRemapCandidates(
+    ranked.map((c) => ({ faceId: c.faceId, label: c.label, score: c.confidence })),
+  )
+    .map((item) => byId.get(item.faceId))
+    .filter((item): item is RankedMateRematchCandidate => item !== undefined);
 }
 
 /** Applies a confirmed rematch candidate face ID onto the broken side of a mate record. */
