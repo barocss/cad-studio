@@ -1,3 +1,4 @@
+import { WORKSPACE_PALETTE_COMMANDS } from './workspacePaletteCommands';
 import { FILLET_LAUNCHER } from './filletFamily';
 import { withStudioCommands } from './directFaceRevolve';
 import { commands, type Command, type Selection } from '@barocss/cad-model/app/commands';
@@ -147,6 +148,7 @@ export const PALETTE_EXTRA = [
   TOGGLE_DOC_UNITS_COMMAND,
   ADD_ASSEMBLY_MATE_COMMAND,
   OPEN_VERIFICATION_LABS_COMMAND,
+  ...WORKSPACE_PALETTE_COMMANDS,
 ];
 export const CAD_DISPLAY_MODES: readonly { readonly value: DisplayMode; readonly label: string }[] = [
   { value: 'shaded-with-edges', label: 'Shaded with edges' },
@@ -160,4 +162,3 @@ export const CAD_DISPLAY_MODES: readonly { readonly value: DisplayMode; readonly
   { value: 'wireframe', label: 'Wireframe' },
   { value: 'x-ray', label: 'X-ray' },
 ];
-

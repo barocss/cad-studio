@@ -57,6 +57,8 @@ export interface PluginMarketplaceDialogProps {
   readonly devPluginUrl?: string | null;
   readonly devPluginError?: string | null;
   readonly onConsumeDevPlugin?: () => void;
+  /** Gate Dev URL & Plugin Dev / Kernel Lab tab behind Developer Mode (#986). */
+  readonly developerMode?: boolean;
   readonly onOpenLabsDrawer?: () => void;
   readonly onNotice?: (notice: { title: string; hint: string; detail: string }) => void;
 }
@@ -74,6 +76,7 @@ export function PluginMarketplaceDialog({
   devPluginUrl,
   devPluginError,
   onConsumeDevPlugin,
+  developerMode = false,
   onOpenLabsDrawer,
   onNotice,
 }: PluginMarketplaceDialogProps) {
@@ -365,13 +368,13 @@ export function PluginMarketplaceDialog({
         <div className="flex items-start justify-between gap-3 border-b border-border/70 pb-2.5">
           <div>
             <DialogTitle className="flex items-center gap-2 text-base font-semibold">
-              <span>BaroCSS CAD Plugin Marketplace</span>
+              <span>{t('pluginMarketplace.title')}</span>
               <Badge variant="secondary" className="font-mono text-[10px]">
                 SPI v3 · SHA-384 SRI
               </Badge>
             </DialogTitle>
             <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-              Install verified pure-TypeScript <code>@barocss/cad/plugin</code> v2 features &amp; catalogs from{' '}
+              {t('pluginMarketplace.subtitle')}{' '}
               <a
                 href={PLUGIN_MARKETPLACE_SITE_URL}
                 target="_blank"
@@ -380,19 +383,20 @@ export function PluginMarketplaceDialog({
               >
                 cad-plugins.barocss.com
               </a>
-              .
             </DialogDescription>
           </div>
           <div className="flex items-center gap-1.5">
-            <Button
-              type="button"
-              size="xs"
-              variant={showDevMode ? 'secondary' : 'outline'}
-              data-plugin-dev-toggle="true"
-              onClick={() => setShowDevMode(v => !v)}
-            >
-              Dev URL
-            </Button>
+            {(developerMode || Boolean(devPluginUrl) || Boolean(devPluginError)) && (
+              <Button
+                type="button"
+                size="xs"
+                variant={showDevMode ? 'secondary' : 'outline'}
+                data-plugin-dev-toggle="true"
+                onClick={() => setShowDevMode(v => !v)}
+              >
+                Dev URL
+              </Button>
+            )}
             <Button
               type="button"
               size="xs"
@@ -400,13 +404,14 @@ export function PluginMarketplaceDialog({
               disabled={loadingRegistry}
               onClick={() => void refreshRegistry()}
             >
-              {loadingRegistry ? 'Syncing…' : 'Refresh'}
+              {loadingRegistry ? t('pluginMarketplace.syncing') : t('pluginMarketplace.refresh')}
             </Button>
             <Button
               type="button"
               size="xs"
               variant="ghost"
-              aria-label="Close Plugin Marketplace"
+              className="h-8 w-8 min-h-8 min-w-8"
+              aria-label={t('pluginMarketplace.close')}
               data-plugin-modal-close="true"
               onClick={onClose}
             >
@@ -415,45 +420,49 @@ export function PluginMarketplaceDialog({
           </div>
         </div>
 
-        {/* 2-Tab Navigation: Marketplace | Plugin Dev & Kernel Lab (#184) */}
-        <div className="flex items-center gap-1.5 border-b border-border/60 pb-2" role="tablist" aria-label="Plugin sections">
+        {/* 2-Tab Navigation: Marketplace | Plugin Dev & Kernel Lab (#184, #986) */}
+        <div className="flex items-center gap-1.5 border-b border-border/60 pb-2" role="tablist" aria-label={t('pluginMarketplace.title')}>
           <Button
             type="button"
             size="xs"
             role="tab"
             aria-selected={dialogTab === 'marketplace'}
-            variant={dialogTab === 'marketplace' ? 'secondary' : 'outline'}
+            data-state={dialogTab === 'marketplace' ? 'active' : 'inactive'}
+            variant="ghost"
             data-plugin-tab="marketplace"
             className={
-              'h-7 px-3 text-[12px] font-medium ' +
+              'h-7 px-3 text-[12px] font-medium focus-visible:ring-0 ' +
               (dialogTab === 'marketplace'
-                ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
-                : 'text-muted-foreground')
+                ? 'border border-primary bg-primary/15 text-foreground'
+                : 'border border-border/60 bg-transparent text-muted-foreground')
             }
             onClick={() => setDialogTab('marketplace')}
           >
             {t('pluginLab.tabMarketplace')}
           </Button>
-          <Button
-            type="button"
-            size="xs"
-            role="tab"
-            aria-selected={dialogTab === 'dev-kernel-lab'}
-            variant={dialogTab === 'dev-kernel-lab' ? 'secondary' : 'outline'}
-            data-plugin-tab="dev-kernel-lab"
-            className={
-              'h-7 px-3 text-[12px] font-medium ' +
-              (dialogTab === 'dev-kernel-lab'
-                ? 'border border-primary bg-primary/15 text-[var(--studio-accent-text)]'
-                : 'text-muted-foreground')
-            }
-            onClick={() => setDialogTab('dev-kernel-lab')}
-          >
-            {t('pluginLab.tabDevKernelLab')}
-          </Button>
+          {(developerMode || Boolean(devPluginUrl) || Boolean(devPluginError)) && (
+            <Button
+              type="button"
+              size="xs"
+              role="tab"
+              aria-selected={dialogTab === 'dev-kernel-lab'}
+              data-state={dialogTab === 'dev-kernel-lab' ? 'active' : 'inactive'}
+              variant="ghost"
+              data-plugin-tab="dev-kernel-lab"
+              className={
+                'h-7 px-3 text-[12px] font-medium focus-visible:ring-0 ' +
+                (dialogTab === 'dev-kernel-lab'
+                  ? 'border border-primary bg-primary/15 text-foreground'
+                  : 'border border-border/60 bg-transparent text-muted-foreground')
+              }
+              onClick={() => setDialogTab('dev-kernel-lab')}
+            >
+              {t('pluginLab.tabDevKernelLab')}
+            </Button>
+          )}
         </div>
 
-        {dialogTab === 'dev-kernel-lab' ? (
+        {(developerMode || Boolean(devPluginUrl) || Boolean(devPluginError)) && dialogTab === 'dev-kernel-lab' ? (
           <PluginDevKernelLabTab doc={doc} onNotice={onNotice} onOpenLabsDrawer={onOpenLabsDrawer} />
         ) : (
         <>
@@ -784,17 +793,33 @@ export function PluginMarketplaceDialog({
                         <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-muted-foreground">
                           {entry.description}
                         </p>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-1 font-mono text-[9.5px] text-muted-foreground">
-                          <span>v{entry.version}</span>
-                          <span>·</span>
-                          <span>{entry.permissions.join(', ')}</span>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1 text-[10px] text-muted-foreground">
+                          <span className="font-mono">v{entry.version}</span>
+                          {entry.permissions.length > 0 && (
+                            <>
+                              <span>·</span>
+                              <span>
+                                {entry.permissions
+                                  .map(perm => {
+                                    if (perm === 'brep:read') return t('pluginMarketplace.perm.brepRead');
+                                    if (perm === 'brep:write') return t('pluginMarketplace.perm.brepWrite');
+                                    if (perm === 'doc:read') return t('pluginMarketplace.perm.docRead');
+                                    if (perm === 'doc:write') return t('pluginMarketplace.perm.docWrite');
+                                    if (perm === 'ui:read') return t('pluginMarketplace.perm.uiRead');
+                                    if (perm === 'network') return t('pluginMarketplace.perm.network');
+                                    return perm;
+                                  })
+                                  .join(', ')}
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center justify-between gap-2 border-t border-border/50 pt-2">
                       <span className="font-mono text-[10px] text-muted-foreground">
-                        {entry.id}
+                        {developerMode ? entry.id : `v${entry.version}`}
                       </span>
                       <div className="flex items-center gap-1.5">
                         {isInstalled && hasBundle && (
@@ -804,7 +829,7 @@ export function PluginMarketplaceDialog({
                             variant="ghost"
                             onClick={() => handleUninstallPlugin(entry.id)}
                           >
-                            Uninstall
+                            {t('pluginMarketplace.uninstall')}
                           </Button>
                         )}
                         {hasBundle ? (
@@ -816,7 +841,7 @@ export function PluginMarketplaceDialog({
                             disabled={isBusy}
                             onClick={() => void (isInstalled ? handleOpenRunner(entry) : handleInstallPlugin(entry))}
                           >
-                            {isBusy ? 'Verifying…' : isInstalled ? 'Configure & Run' : 'Install'}
+                            {isBusy ? t('pluginMarketplace.verifying') : isInstalled ? t('pluginMarketplace.configureRun') : t('pluginMarketplace.install')}
                           </Button>
                         ) : (
                           <div className="flex items-center gap-1.5">

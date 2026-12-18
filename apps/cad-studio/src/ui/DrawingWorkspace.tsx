@@ -112,7 +112,7 @@ import { NotesList } from './drawing/NotesList';
 import { ExportActions } from './drawing/ExportActions';
 import { AnnotationLists } from './drawing/AnnotationLists';
 import { DrawingAiCopilotBar } from './drawing/DrawingAiCopilotBar';
-import { DrawingInspectorTabs } from './drawing/DrawingInspectorTabs';
+import { DrawingInspectorPanel } from './drawing/DrawingInspectorPanel';
 import { DrawingToolRail } from './drawing/DrawingToolRail';
 import { createInspectorTabState, selectInspectorTab, selectionSignature, syncInspectorTabForSelection } from './drawing/inspectorTabState';
 import { endpointSnap, pointIn } from './drawing/workspaceSnap';
@@ -131,7 +131,6 @@ const EMPTY_REVISIONS: readonly NonNullable<DrawingSettings['revisions']>[number
 const MemoDrawingToolRail = memo(DrawingToolRail);
 const MemoDrawingAiCopilotBar = memo(DrawingAiCopilotBar);
 const MemoSheetTabs = memo(SheetTabs);
-const MemoDrawingInspectorTabs = memo(DrawingInspectorTabs);
 
 export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies, settings: rawWholeSettings, modelInput, workerSession, sourceCurrent, fileName, onChange: sourceOnChange, onToast, onClearToast, referencePreview, onClearReferencePreview, onReferenceLabels, onAskDrawingAi }: {
   engine: EngineClient; doc: StudioDoc; bodies?: readonly BodyResult[]; settings?: DrawingSettings; modelInput: StudioDoc; workerSession: number; sourceCurrent: boolean; fileName: string;
@@ -3295,16 +3294,14 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
         </div>}
       </div>
 
-      <aside className="card dw-panel" data-focus-scope="inspector" aria-label="Drawing settings">
-        {referenceInspection && <div role="status" aria-label="Reference preview" style={{ marginBottom: 8 }}>{referenceInspection.message}</div>}
-        <MemoDrawingInspectorTabs
-          activeTab={activeTab}
-          onSelectTab={handleSelectInspectorTab}
-          selection={inspectorSelection}
-          issueCount={issues.length}
-          activePanel={activeInspectorPanel}
-        />
-      </aside>
+      <DrawingInspectorPanel
+        activeTab={activeTab}
+        onSelectTab={handleSelectInspectorTab}
+        selection={inspectorSelection}
+        issueCount={issues.length}
+        activePanel={activeInspectorPanel}
+        referenceInspectionMessage={referenceInspection?.message}
+      />
     </div>
   );
 }

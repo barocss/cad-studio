@@ -25,13 +25,13 @@ export interface DesignRibbonDomainMeta {
 
 export const DESIGN_RIBBON_DOMAINS: readonly DesignRibbonDomainMeta[] = [
   { id: 'solid', label: 'Solid', hint: 'Core solid creation, modification, transform, pattern, and boolean tools' },
-  { id: 'surface', label: 'Surface', hint: 'Surface patch, ruled, trim, extend, sew, thicken, and emboss tools' },
-  { id: 'mesh', label: 'Mesh', hint: 'Mesh-to-B-Rep conversion, simplification, hollowing, and lattice infill' },
+  { id: 'surface', label: 'Surface', hint: 'Surface patch, ruled, trim, extend, sew, thicken, and emboss tools', pack: 'surface' },
+  { id: 'mesh', label: 'Mesh', hint: 'Mesh-to-B-Rep conversion, simplification, hollowing, and lattice infill', pack: 'mesh' },
   { id: 'subd', label: 'SubD', hint: 'Subdivision primitives and cage editing', pack: 'subd' },
-  { id: 'sheet', label: 'Sheet', hint: 'Sheet metal plates, flanges, reliefs, beads, perforations, and joinery' },
-  { id: 'plastic', label: 'Plastic', hint: 'Enclosure ribs, lip & groove, snap-fit, bosses, vents, and connectors' },
+  { id: 'sheet', label: 'Sheet', hint: 'Sheet metal plates, flanges, reliefs, beads, perforations, and joinery', pack: 'sheet' },
+  { id: 'plastic', label: 'Plastic', hint: 'Enclosure ribs, lip & groove, snap-fit, bosses, vents, and connectors', pack: 'plastic' },
   { id: 'frames', label: 'Frames', hint: 'Structural frames, members, gussets, end caps, and weld beads', pack: 'frames' },
-  { id: 'parts', label: 'Parts', hint: 'Gears, belt drives, shafts, bearings, fasteners, and mounts' },
+  { id: 'parts', label: 'Parts', hint: 'Gears, belt drives, shafts, bearings, fasteners, and mounts', pack: 'parts' },
 ];
 
 export interface RibbonSplitSpec {
@@ -651,6 +651,9 @@ export function partitionDesignDomains(options: PartitionDesignDomainsOptions = 
   return { primary, overflow };
 }
 
-export function visibleDesignDomains(_activePacks?: ReadonlySet<DomainPackId>): DesignRibbonDomainMeta[] {
-  return [...DESIGN_RIBBON_DOMAINS];
+export function visibleDesignDomains(
+  activePacks?: ReadonlySet<DomainPackId>,
+  options?: Omit<PartitionDesignDomainsOptions, 'activePacks'>,
+): DesignRibbonDomainMeta[] {
+  return partitionDesignDomains({ ...options, activePacks }).primary;
 }
