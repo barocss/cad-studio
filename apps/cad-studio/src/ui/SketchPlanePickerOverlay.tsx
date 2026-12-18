@@ -180,12 +180,12 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
       <div
         role="dialog"
         aria-label={`${t('cmd.sketch')} · ${t('sketch.panel.plane')}`}
-        className="pointer-events-auto flex max-w-[min(calc(100%-16px),860px)] flex-wrap items-center justify-center gap-1.5 rounded-xl border border-primary/50 bg-card/95 px-2.5 py-2 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
+        className="pointer-events-auto flex max-w-[min(calc(100%-128px),780px)] flex-nowrap items-center gap-1.5 overflow-x-auto rounded-xl border border-primary/50 bg-card/95 px-2.5 py-1.5 shadow-[0_14px_34px_rgba(0,0,0,0.52)] backdrop-blur-md"
       >
-        <span className="px-1 text-[12.5px] font-semibold text-foreground">
+        <span className="shrink-0 whitespace-nowrap px-1 text-[12.5px] font-semibold text-foreground">
           {t('cmd.sketch')} · {t('sketch.panel.plane')}
         </span>
-        <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('sketch.panel.plane')}>
+        <div className="flex shrink-0 flex-nowrap items-center gap-1" role="group" aria-label={t('sketch.panel.plane')}>
           {ORIGIN_DATUM_PLANES.map(item => {
             const active = highlighted.kind === 'datum' && highlighted.plane === item.id;
             return (
@@ -196,7 +196,7 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
                 size="sm"
                 aria-pressed={active}
                 data-sketch-plane-option={item.id}
-                className={`h-8 gap-1.5 rounded-lg border px-2.5 text-[12.5px] ${active ? ACTIVE_PLANE_BTN : IDLE_PLANE_BTN}`}
+                className={`h-8 shrink-0 whitespace-nowrap gap-1.5 rounded-lg border px-2.5 text-[12.5px] ${active ? ACTIVE_PLANE_BTN : IDLE_PLANE_BTN}`}
                 onClick={() => onPickPlane(item.id)}
               >
                 <DatumPlaneIcon plane={item.id} />
@@ -236,7 +236,7 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
           variant="default"
           size="sm"
           data-sketch-plane-confirm="true"
-          className="h-8 gap-1 rounded-lg px-2.5 text-[12.5px] font-semibold"
+          className="h-8 shrink-0 whitespace-nowrap gap-1 rounded-lg px-2.5 text-[12.5px] font-semibold"
           onClick={confirmHighlighted}
         >
           <span>{t('common.apply')}</span>
@@ -247,7 +247,7 @@ export const SketchPlanePickerOverlay = memo(function SketchPlanePickerOverlay({
           variant="ghost"
           size="sm"
           data-sketch-plane-cancel="true"
-          className="h-8 rounded-lg px-2 text-[12px] text-muted-foreground hover:text-foreground"
+          className="h-8 shrink-0 whitespace-nowrap rounded-lg px-2 text-[12px] text-muted-foreground hover:text-foreground"
           onClick={onCancel}
         >
           {t('common.cancel')}
