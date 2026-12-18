@@ -4,25 +4,45 @@ export interface JointLimitSpec {
   restPosition?: number | null;
 }
 
+function assertValidJointLimitRange(spec: JointLimitSpec): void {
+  if (!Number.isFinite(spec.min) || !Number.isFinite(spec.max)) {
+    throw new RangeError('Joint limit min and max must be finite numbers');
+  }
+  if (spec.min > spec.max) {
+    throw new RangeError(
+      `Joint limit min (${spec.min}) must not exceed max (${spec.max})`,
+    );
+  }
+}
+
 export function buildJointLimitPreviewSamples(
   spec: JointLimitSpec,
   steps: number = 5,
 ): number[] {
-  const safeMin = Number.isFinite(spec.min) ? spec.min : 0;
-  const safeMax = Number.isFinite(spec.max) ? Math.max(safeMin, spec.max) : safeMin;
-  const count = Math.max(2, Math.floor(Number.isFinite(steps) ? steps : 5));
+  assertValidJointLimitRange(spec);
+  if (!Number.isFinite(steps) || !Number.isInteger(steps) || steps < 2) {
+    throw new RangeError('Preview sample steps must be an integer >= 2');
+  }
   const out: number[] = [];
-  for (let i = 0; i < count; i += 1) {
-    const t = i / (count - 1);
-    out.push(Math.round((safeMin + (safeMax - safeMin) * t) * 1000) / 1000);
+  for (let i = 0; i < steps; i += 1) {
+    const t = i / (steps - 1);
+    out.push(Math.round((spec.min + (spec.max - spec.min) * t) * 1000) / 1000);
   }
   return out;
 }
 
 export function resolveJointRestPosition(spec: JointLimitSpec): number {
-  const raw =
-    typeof spec.restPosition === 'number' && Number.isFinite(spec.restPosition)
-      ? spec.restPosition
-      : (spec.min + spec.max) / 2;
-  return Math.min(spec.max, Math.max(spec.min, raw));
+  assertValidJointLimitRange(spec);
+  if (spec.restPosition === undefined || spec.restPosition === null) {
+    return (spec.min + spec.max) / 2;
+  }
+  if (!Number.isFinite(spec.restPosition)) {
+    throw new RangeError('Joint restPosition must be a finite number');
+  }
+  if (spec.restPosition < spec.min || spec.restPosition > spec.max) {
+    throw new RangeError(
+      `Joint restPosition (${spec.restPosition}) must be within [${spec.min}, ${spec.max}]`,
+    );
+  }
+  return spec.restPosition;
 }

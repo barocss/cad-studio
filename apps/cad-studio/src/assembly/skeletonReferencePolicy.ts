@@ -10,10 +10,16 @@ export function excludeSkeletonFromMass(
   items: readonly AssemblyMassItem[],
 ): { included: AssemblyMassItem[]; totalMassG: number } {
   const included = items.filter((item) => !item.isSkeleton);
-  const totalMassG =
-    Math.round(
-      included.reduce((sum, item) => sum + (Number.isFinite(item.massG) ? Math.max(0, item.massG) : 0), 0) * 100,
-    ) / 100;
+  let sum = 0;
+  for (const item of included) {
+    if (!Number.isFinite(item.massG) || item.massG < 0) {
+      throw new RangeError(
+        `Invalid massG (${item.massG}) for item "${item.id}": must be a finite non-negative number`,
+      );
+    }
+    sum += item.massG;
+  }
+  const totalMassG = Math.round(sum * 100) / 100;
   return { included, totalMassG };
 }
 

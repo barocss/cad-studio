@@ -10,8 +10,13 @@ export function classifyPartPlacementStatus(
   isPlaced: boolean,
   remainingDof: number,
 ): PartPlacementStatus {
+  if (!Number.isFinite(remainingDof) || remainingDof < 0) {
+    throw new RangeError(
+      `remainingDof must be a finite non-negative number (received ${remainingDof})`,
+    );
+  }
   if (!isPlaced) return 'unplaced';
-  if (remainingDof <= 0) return 'constrained';
+  if (remainingDof === 0) return 'constrained';
   return 'partial';
 }
 
