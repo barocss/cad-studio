@@ -33,6 +33,7 @@ import {
 import { ManufactureCamAdvancedPanel } from './ManufactureCamAdvancedPanel';
 import { FrameStandardCatalogSection } from './FrameStandardCatalogSection';
 import { VCarvePlannerCard } from './VCarvePlannerCard';
+import { CamOperationListCard } from './CamOperationListCard';
 
 export interface ManufactureWorkspacePanelProps {
   tab: ManufactureTab;
@@ -437,6 +438,7 @@ export function ManufactureWorkspacePanel({
           </div>
           <CamPanel {...cam} />
           <VCarvePlannerCard doc={doc} />
+          <CamOperationListCard />
           <ManufactureCamAdvancedPanel bodies={bodies} />
         </div>
       )}
