@@ -631,7 +631,7 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         }
         return;
       }
-      if (!event.isComposing && (event.code === 'Escape' || key === 'Escape')) {
+      if (!event.isComposing && (event.code === 'Escape' || event.key === 'Escape')) {
         if (event.target instanceof Element && event.target.closest('.model-dim-editor')) return;
         if (!event.repeat) dismissed = current.current.dialog.dismissInspection();
         if (!dismissed) return;
