@@ -342,5 +342,7 @@
   "sketch.equation.apply": "Apply curve",
   "sketch.equation.update": "Update curve",
   "sketch.transform.invalidRadius": "Enter a positive corner radius (mm).",
-  "sketch.transform.identityScale": "Scale factor must be a positive number other than 1."
+  "sketch.transform.identityScale": "Scale factor must be a positive number other than 1.",
+  "sketch.offset.invalidGeometry": "Offset produced invalid geometry; sketch restored to previous state.",
+  "sketch.offset.complexityLimit": "Offset exceeded safe vertex complexity limit; use a simpler profile or smaller instance count."
 }
