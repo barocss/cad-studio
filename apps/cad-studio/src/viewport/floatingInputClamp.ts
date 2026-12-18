@@ -20,9 +20,24 @@ export interface FloatingInputClampInput {
 export function clampFloatingInputPosition(
   input: FloatingInputClampInput,
 ): { x: number; y: number } {
-  const margin = Math.max(8, Number.isFinite(input.marginPx) ? input.marginPx! : 12);
-  let x = Number.isFinite(input.preferredX) ? input.preferredX : margin;
-  let y = Number.isFinite(input.preferredY) ? input.preferredY : margin;
+  if (!Number.isFinite(input.preferredX) || !Number.isFinite(input.preferredY)) {
+    throw new RangeError('floatingInput.invalidBounds: preferred position must be finite numbers');
+  }
+  if (
+    !Number.isFinite(input.inputWidth) || input.inputWidth <= 0 ||
+    !Number.isFinite(input.inputHeight) || input.inputHeight <= 0 ||
+    !Number.isFinite(input.viewportWidth) || input.viewportWidth <= 0 ||
+    !Number.isFinite(input.viewportHeight) || input.viewportHeight <= 0
+  ) {
+    throw new RangeError('floatingInput.invalidBounds: dimensions and viewport bounds must be positive finite numbers');
+  }
+  const margin = input.marginPx ?? 12;
+  if (!Number.isFinite(margin) || margin < 0) {
+    throw new RangeError('floatingInput.invalidMargin: marginPx must be a non-negative finite number');
+  }
+
+  let x = input.preferredX;
+  let y = input.preferredY;
 
   const maxRight = input.rightDialogRect
     ? Math.max(margin, input.rightDialogRect.x - margin - input.inputWidth)

@@ -3,6 +3,7 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import { createValueStore, useStoreValue } from '../state/valueStore';
 import { isValidSection, type Section } from './sectionView';
+import { reconcileSectionCutState } from './sectionCutSync';
 export function useSectionState(viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null) {
   // (G19: one plane, a box or two or three planes — the kept region their intersection; the next face click sets plane `sectionFacePick`.)
   // (Dev/test: the exact section held back, and the CPU's path forced, to compare the two clips through one viewer.)
@@ -52,6 +53,14 @@ export function useSectionState(viewBackend: 'webgpu' | 'webgl2' | 'cpu' | null)
   }, []);
   const [sectionExact, setSectionExact] = useState<{ section: Section; source: StudioDoc; sourceBodies: readonly BodyResult[]; bodies: BodyResult[]; from: ReadonlyMap<string, string> } | null>(null);
   const sectionRef = useRef(section); sectionRef.current = section;
+  const reconcileSectionToggle = useCallback((uiSwitchEnabled: boolean) => {
+    const activePlane = sectionRef.current?.planes[0];
+    return reconcileSectionCutState({
+      uiSwitchEnabled,
+      hasActiveClipPlane: Boolean(sectionRef.current && activePlane),
+      planeOffsetMm: activePlane ? activePlane.offset : null,
+    });
+  }, []);
 
-  return { sectionDragFrom, sectionDebug, setSectionDebug, sectionLive, section, setSection, dragSection, sectionFacePick, setSectionFacePick, cancelSectionFacePick, sectionFacePickRef, sectionExact, setSectionExact, sectionRef };
+  return { sectionDragFrom, sectionDebug, setSectionDebug, sectionLive, section, setSection, dragSection, sectionFacePick, setSectionFacePick, cancelSectionFacePick, sectionFacePickRef, sectionExact, setSectionExact, sectionRef, reconcileSectionToggle };
 }

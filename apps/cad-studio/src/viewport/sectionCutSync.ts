@@ -13,6 +13,10 @@ export interface ReconciledSectionCut {
 export function reconcileSectionCutState(
   state: SectionCutSyncState,
 ): ReconciledSectionCut {
+  if (typeof state.planeOffsetMm === 'number' && !Number.isFinite(state.planeOffsetMm)) {
+    throw new RangeError('sectionSync.invalidOffset: planeOffsetMm must be a finite number');
+  }
+
   if (!state.uiSwitchEnabled) {
     return {
       uiSwitchEnabled: false,
@@ -21,7 +25,7 @@ export function reconcileSectionCutState(
     };
   }
 
-  if (state.hasActiveClipPlane && typeof state.planeOffsetMm === 'number' && Number.isFinite(state.planeOffsetMm)) {
+  if (state.hasActiveClipPlane && typeof state.planeOffsetMm === 'number') {
     return {
       uiSwitchEnabled: true,
       shouldApplyClipPlane: true,
