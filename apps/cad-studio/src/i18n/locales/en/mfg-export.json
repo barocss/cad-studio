@@ -259,5 +259,7 @@
   "cam.vcarve.error.explodeRequired": "Explode the text into at least one closed contour before generating V-carve toolpaths.",
   "cam.vcarve.error.invalidBitAngle": "V-bit included angle must be between 5° and 170°.",
   "cam.vcarve.error.invalidDepth": "Maximum carving depth (mm) must be a positive number.",
-  "cam.vcarve.error.invalidFeedRate": "Feed rate (mm/min) must be a positive number."
+  "cam.vcarve.error.invalidFeedRate": "Feed rate (mm/min) must be a positive number.",
+  "drawing.autoDim.notRenderedTitle": "Auto-dimensions not rendered",
+  "drawing.autoDim.notRenderedHint": "Check the active views and section settings before retrying."
 }
