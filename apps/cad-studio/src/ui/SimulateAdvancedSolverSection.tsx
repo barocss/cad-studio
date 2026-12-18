@@ -1,10 +1,10 @@
 /**
  * Modal & Linear Buckling FEA + External Solver Bridge (`CalculiX .inp` / `OpenFOAM` / `Elmer .sif` / `VTK` import)
- * powered by `@barocss/cad-cae`, `@barocss/cad-cae/fea`, and `@barocss/cad-cae/solver-bridge`.
+ * executed off the main thread via the `solver` lane on `analysis.worker.ts` (`@barocss/cad-worker/analysis`).
  *
  * Strictly built on `@barocss/studio-ui` primitives (0 raw HTML controls, 0 inline styles).
  */
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   computeMassGrams,
@@ -12,25 +12,13 @@ import {
   resolveModalConstraintBinding,
 } from '../fea/modalMassCheck';
 import {
-  solveLinearBuckling,
-  solveStructuralModal,
-  type LinearBucklingResult,
-  type StructuralModalResult,
-} from '@barocss/cad-cae';
-import {
-  FEA_MATERIALS,
-  generateHexBoxFeaMesh,
-  selectFeaNodesOnPlane,
-  type FeaMaterialId,
-} from '@barocss/cad-cae/fea';
-import {
-  exportCalculixDeck,
-  exportElmerSif,
-  exportOpenFoamCase,
-  externalSolverResultToEngineeringReport,
-  parseLegacyVtkAscii,
-  type ExternalSolverKind,
-} from '@barocss/cad-cae/solver-bridge';
+  createAdvancedSolverClient,
+  FEA_MATERIAL_DENSITY_KG_PER_M3,
+  type AdvancedSolverClient,
+} from '../fea/solverClient';
+import type { LinearBucklingResult, StructuralModalResult } from '@barocss/cad-cae';
+import type { FeaMaterialId } from '@barocss/cad-cae/fea';
+import type { ExternalSolverKind } from '@barocss/cad-cae/solver-bridge';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -135,111 +123,6 @@ function partVolumeMm3FromBodies(bodies: readonly BodyResult[]): number {
   return total;
 }
 
-/** Runs 3D solid natural frequency (Modal) analysis via `@barocss/cad-cae` `solveStructuralModal`. */
-export function runStudioModalStudy(
-  bodies: readonly BodyResult[],
-  material: FeaMaterialId,
-  modeCount = 4,
-): StructuralModalResult {
-  const [lx, ly, lz] = partDimensionsFromBodies(bodies);
-  const { mesh } = generateHexBoxFeaMesh([[0, 0, 0], [lx, ly, lz]], [5, 2, 2]);
-  const fixedNodes = selectFeaNodesOnPlane(mesh, [0, 0, 0], [1, 0, 0], 1e-4);
-  return solveStructuralModal({
-    mesh,
-    material,
-    fixedConstraints: fixedNodes.map(nodeIndex => ({ nodeIndex })),
-    modeCount,
-    maxIterations: 40,
-  });
-}
-
-/** Runs 3D solid linear eigenvalue buckling analysis via `@barocss/cad-cae` `solveLinearBuckling`. */
-export function runStudioBucklingStudy(
-  bodies: readonly BodyResult[],
-  material: FeaMaterialId,
-  referenceLoadN = 1000,
-): LinearBucklingResult {
-  const [lx, ly, lz] = partDimensionsFromBodies(bodies);
-  const { mesh } = generateHexBoxFeaMesh([[0, 0, 0], [lx, ly, lz]], [5, 2, 2]);
-  const fixedNodes = selectFeaNodesOnPlane(mesh, [0, 0, 0], [1, 0, 0], 1e-4);
-  const loadedNodes = selectFeaNodesOnPlane(mesh, [lx, 0, 0], [1, 0, 0], 1e-4);
-  const perNode = -Math.abs(referenceLoadN) / Math.max(1, loadedNodes.length);
-  return solveLinearBuckling({
-    mesh,
-    material,
-    fixedConstraints: fixedNodes.map(nodeIndex => ({ nodeIndex })),
-    referenceLoads: loadedNodes.map(nodeIndex => ({ nodeIndex, forceN: [perNode, 0, 0] })),
-    modeCount: 3,
-    maxIterations: 40,
-  });
-}
-
-/** Exports an external solver bundle (`calculix` `.inp`, `openfoam` case, or `elmer` `.sif`) via `@barocss/cad-cae/solver-bridge`. */
-export function buildExternalSolverBundleForBodies(
-  solver: ExternalSolverKind,
-  bodies: readonly BodyResult[],
-  material: FeaMaterialId,
-  jobName = 'barocss_part',
-) {
-  const [lx, ly, lz] = partDimensionsFromBodies(bodies);
-  const { mesh } = generateHexBoxFeaMesh([[0, 0, 0], [lx, ly, lz]], [4, 2, 2]);
-  const fixedNodes = selectFeaNodesOnPlane(mesh, [0, 0, 0], [1, 0, 0], 1e-4);
-  const loadedNodes = selectFeaNodesOnPlane(mesh, [lx, 0, 0], [1, 0, 0], 1e-4);
-  const perNodeZ = -250 / Math.max(1, loadedNodes.length);
-
-  if (solver === 'calculix') {
-    return exportCalculixDeck({
-      jobName,
-      mesh,
-      material,
-      fixedConstraints: fixedNodes.map(nodeIndex => ({ nodeIndex })),
-      nodalLoads: loadedNodes.map(nodeIndex => ({ nodeIndex, forceN: [0, 0, perNodeZ] })),
-      analysisType: 'static',
-    });
-  }
-  if (solver === 'openfoam') {
-    const first = bodies[0]?.mesh;
-    const geometry = first && first.positions.length >= 9 && first.indices.length >= 3
-      ? { positions: first.positions, indices: first.indices }
-      : {
-          positions: new Float32Array([0, 0, 0, lx, 0, 0, lx, ly, 0, 0, ly, 0]),
-          indices: new Uint32Array([0, 1, 2, 0, 2, 3]),
-        };
-    return exportOpenFoamCase({
-      partName: jobName,
-      geometry,
-      inletVelocityMPerS: [5, 0, 0],
-      cellResolution: [16, 10, 10],
-    });
-  }
-  return exportElmerSif({
-    jobName,
-    mesh,
-    material,
-    physics: 'linear-elastic',
-    boundaryConditions: [
-      { id: 1, name: 'FixedSupport', targetBoundaries: [1], displacementX: 0, displacementY: 0, displacementZ: 0 },
-      { id: 2, name: 'AppliedLoad', targetBoundaries: [2], normalForcePa: 1e6 },
-    ],
-  });
-}
-
-/** Parses a legacy ASCII VTK result file and extracts a normalized engineering report fragment. */
-export function summarizeImportedVtkAscii(filename: string, sourceText: string): ImportedVtkSummary {
-  const parsed = parseLegacyVtkAscii(sourceText);
-  const report = externalSolverResultToEngineeringReport(parsed);
-  const maxStressMPa = report.fea?.maxVonMisesMPa ?? null;
-  return {
-    filename,
-    nodeCount: parsed.nodeCount,
-    fieldCount: parsed.fields.length,
-    maxStressMPa,
-    headline: maxStressMPa !== null
-      ? `${parsed.nodeCount} nodes · Max Von Mises ${maxStressMPa.toFixed(1)} MPa`
-      : `${parsed.nodeCount} nodes · ${parsed.fields.length} field(s) imported`,
-  };
-}
-
 export function SimulateAdvancedSolverSection({
   bodies,
   material,
@@ -258,20 +141,31 @@ export function SimulateAdvancedSolverSection({
   const [solverNotice, setSolverNotice] = useState<string | null>(null);
   const [vtkSummary, setVtkSummary] = useState<ImportedVtkSummary | null>(null);
   const [solverError, setSolverError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<boolean>(false);
   const vtkInputRef = useRef<HTMLInputElement>(null);
+  const solverClientRef = useRef<AdvancedSolverClient | null>(null);
+
+  useEffect(() => {
+    const client = createAdvancedSolverClient();
+    solverClientRef.current = client;
+    return () => {
+      client.dispose();
+      if (solverClientRef.current === client) solverClientRef.current = null;
+    };
+  }, []);
 
   const partDims = useMemo(() => partDimensionsFromBodies(bodies), [bodies]);
+  const materialDensity = FEA_MATERIAL_DENSITY_KG_PER_M3[material];
   const modalMassReport = useMemo(() => {
     const bboxVol = partDims[0] * partDims[1] * partDims[2];
     const actualVol = partVolumeMm3FromBodies(bodies);
-    const density = FEA_MATERIALS[material].densityKgPerM3;
     return evaluateModalMeshMass({
       meshSource: 'bounding-box',
       meshVolumeMm3: bboxVol,
       actualVolumeMm3: actualVol > 0 ? actualVol : bboxVol,
-      densityKgPerM3: density,
+      densityKgPerM3: materialDensity,
     });
-  }, [bodies, material, partDims]);
+  }, [bodies, materialDensity, partDims]);
   const modalConstraint = useMemo(
     () => resolveModalConstraintBinding({
       selectedFaceIds: selectedFixedFaceIds,
@@ -281,8 +175,8 @@ export function SimulateAdvancedSolverSection({
   );
   const actualMassDisplayG = useMemo(() => {
     const actualVol = partVolumeMm3FromBodies(bodies);
-    return computeMassGrams(actualVol > 0 ? actualVol : partDims[0] * partDims[1] * partDims[2], FEA_MATERIALS[material].densityKgPerM3);
-  }, [bodies, material, partDims]);
+    return computeMassGrams(actualVol > 0 ? actualVol : partDims[0] * partDims[1] * partDims[2], materialDensity);
+  }, [bodies, materialDensity, partDims]);
 
   const modalInputSig = useMemo(
     () => buildAdvancedStudyInputSignature({ material, partDims, meshDivisions }),
@@ -295,30 +189,49 @@ export function SimulateAdvancedSolverSection({
   const modalStale = isAdvancedStudyResultStale(modalSolvedSig, modalInputSig);
   const bucklingStale = isAdvancedStudyResultStale(bucklingSolvedSig, bucklingInputSig);
 
-  const handleRunModal = () => {
+  const handleRunModal = async () => {
+    const client = solverClientRef.current;
+    if (!client) return;
     setSolverError(null);
+    setBusy(true);
     try {
-      setModalResult(runStudioModalStudy(bodies, material, 4));
+      const result = await client.solveModal(partDims, material, 4);
+      setModalResult(result);
       setModalSolvedSig(modalInputSig);
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleRunBuckling = () => {
+  const handleRunBuckling = async () => {
+    const client = solverClientRef.current;
+    if (!client) return;
     setSolverError(null);
+    setBusy(true);
     try {
-      setBucklingResult(runStudioBucklingStudy(bodies, material, refLoadN));
+      const result = await client.solveBuckling(partDims, material, refLoadN);
+      setBucklingResult(result);
       setBucklingSolvedSig(bucklingInputSig);
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleExportSolver = (solver: ExternalSolverKind) => {
+  const handleExportSolver = async (solver: ExternalSolverKind) => {
+    const client = solverClientRef.current;
+    if (!client) return;
     setSolverError(null);
+    setBusy(true);
     try {
-      const bundle = buildExternalSolverBundleForBodies(solver, bodies, material);
+      const first = bodies[0]?.mesh;
+      const openfoamGeometry = solver === 'openfoam' && first && first.positions.length >= 9 && first.indices.length >= 3
+        ? { positions: first.positions, indices: first.indices }
+        : undefined;
+      const bundle = await client.exportBundle(solver, partDims, material, 'barocss_part', openfoamGeometry);
       const primaryContent = bundle.files[bundle.entryFile] ?? Object.values(bundle.files)[0] ?? '';
       const blob = new Blob([primaryContent], { type: 'text/plain;charset=utf-8' });
       const url = URL.createObjectURL(blob);
@@ -332,16 +245,23 @@ export function SimulateAdvancedSolverSection({
       );
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
   const handleVtkFile = async (file: File) => {
+    const client = solverClientRef.current;
+    if (!client) return;
     setSolverError(null);
+    setBusy(true);
     try {
       const text = await file.text();
-      setVtkSummary(summarizeImportedVtkAscii(file.name, text));
+      setVtkSummary(await client.parseVtkAscii(file.name, text));
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -388,13 +308,13 @@ export function SimulateAdvancedSolverSection({
               <StatusBanner tone="warn" data-sim-modal-stale="true">
                 <div className="flex items-center justify-between gap-2">
                   <span>{t('simulate.freshness.modalStale')}</span>
-                  <Button type="button" size="xs" variant="outline" onClick={handleRunModal}>
+                  <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void handleRunModal()}>
                     {t('simulate.freshness.resolveBtn')}
                   </Button>
                 </div>
               </StatusBanner>
             )}
-            <Button type="button" size="sm" variant="default" data-sim-run-modal="true" onClick={handleRunModal}>
+            <Button type="button" size="sm" variant="default" disabled={busy} data-sim-run-modal="true" onClick={() => void handleRunModal()}>
               Solve Modal Frequencies (f₁–f₄)
             </Button>
             {modalResult && (
@@ -458,14 +378,14 @@ export function SimulateAdvancedSolverSection({
                 onChange={e => setRefLoadN(Math.max(10, Number(e.target.value) || 1000))}
               />
             </label>
-            <Button type="button" size="sm" variant="default" data-sim-run-buckling="true" onClick={handleRunBuckling}>
+            <Button type="button" size="sm" variant="default" disabled={busy} data-sim-run-buckling="true" onClick={() => void handleRunBuckling()}>
               Solve Linear Buckling (λ_cr)
             </Button>
             {bucklingResult && bucklingStale && (
               <StatusBanner tone="warn" data-sim-buckling-stale="true">
                 <div className="flex items-center justify-between gap-2">
                   <span>{t('simulate.freshness.bucklingStale')}</span>
-                  <Button type="button" size="xs" variant="outline" onClick={handleRunBuckling}>
+                  <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => void handleRunBuckling()}>
                     {t('simulate.freshness.resolveBtn')}
                   </Button>
                 </div>
@@ -503,13 +423,13 @@ export function SimulateAdvancedSolverSection({
           </Badge>
         </div>
         <div className="grid grid-cols-3 gap-1">
-          <Button type="button" size="xs" variant="outline" data-solver-export="calculix" onClick={() => handleExportSolver('calculix')}>
+          <Button type="button" size="xs" variant="outline" disabled={busy} data-solver-export="calculix" onClick={() => void handleExportSolver('calculix')}>
             CalculiX .inp
           </Button>
-          <Button type="button" size="xs" variant="outline" data-solver-export="openfoam" onClick={() => handleExportSolver('openfoam')}>
+          <Button type="button" size="xs" variant="outline" disabled={busy} data-solver-export="openfoam" onClick={() => void handleExportSolver('openfoam')}>
             OpenFOAM
           </Button>
-          <Button type="button" size="xs" variant="outline" data-solver-export="elmer" onClick={() => handleExportSolver('elmer')}>
+          <Button type="button" size="xs" variant="outline" disabled={busy} data-solver-export="elmer" onClick={() => void handleExportSolver('elmer')}>
             Elmer .sif
           </Button>
         </div>
@@ -530,6 +450,7 @@ export function SimulateAdvancedSolverSection({
             type="button"
             size="xs"
             variant="secondary"
+            disabled={busy}
             data-solver-import-vtk="true"
             onClick={() => vtkInputRef.current?.click()}
           >
