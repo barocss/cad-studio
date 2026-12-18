@@ -259,5 +259,7 @@
   "cam.vcarve.error.explodeRequired": "V-카브 툴패스를 생성하기 전에 텍스트를 최소 1개 이상의 닫힌 윤곽으로 분해하세요.",
   "cam.vcarve.error.invalidBitAngle": "V-비트 포함 각도는 5° 초과 170° 미만이어야 합니다.",
   "cam.vcarve.error.invalidDepth": "최대 조각 깊이(mm)는 양수여야 합니다.",
-  "cam.vcarve.error.invalidFeedRate": "이송 속도(mm/min)는 양수여야 합니다."
+  "cam.vcarve.error.invalidFeedRate": "이송 속도(mm/min)는 양수여야 합니다.",
+  "drawing.autoDim.notRenderedTitle": "자동 치수가 시트에 표시되지 않았습니다",
+  "drawing.autoDim.notRenderedHint": "현재 뷰와 단면 설정을 확인한 뒤 다시 시도하세요."
 }
