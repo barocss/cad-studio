@@ -13,6 +13,11 @@ import {
 } from '@barocss/cad-model/chat';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
+import {
+  REMOTE_TOOL_POLICIES,
+  listRemoteExposedTools,
+} from '../features/mcp/remoteToolPolicyRegistry';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface WebMcpPolicyPanelProps {
   doc: StudioDoc;
@@ -20,10 +25,20 @@ export interface WebMcpPolicyPanelProps {
 }
 
 export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
+  const t = useStudioT();
   const [autonomyLevel, setAutonomyLevel] = useState<1 | 2>(2);
   const [busy, setBusy] = useState(false);
   const [lastAction, setLastAction] = useState<string>('');
   const [matrixReport, setMatrixReport] = useState<WebMcpPolicyParityReport | null>(null);
+
+  const remoteSummary = useMemo(() => {
+    const scopes = autonomyLevel === 2
+      ? new Set(['cad:model', 'cad:read', 'plm:read', 'plm:write'])
+      : new Set(['cad:read', 'plm:read']);
+    const allowed = listRemoteExposedTools(scopes).length;
+    const localOnly = REMOTE_TOOL_POLICIES.filter(p => !p.remoteAllowed).length;
+    return { allowed, total: REMOTE_TOOL_POLICIES.length, localOnly };
+  }, [autonomyLevel]);
 
   const liveInfo = useMemo(() => {
     const inspected = inspectWebMcpDocState(doc);
@@ -95,6 +110,12 @@ export function WebMcpPolicyPanel({ doc, onCommit }: WebMcpPolicyPanelProps) {
     <div className="block" data-webmcp-policy-panel="true">
       <div className="block-title">WEBMCP L2 POLICY</div>
       <div className="kv"><span>Policy Gate</span><span className="mono">{liveInfo.protection.ok ? `ELIGIBLE (L${autonomyLevel} Direct-Apply)` : `REFUSE (${liveInfo.protection.code})`}</span></div>
+      <div className="kv" data-webmcp-remote-policy="true">
+        <span>{t('mcp.remote.title')}</span>
+        <span className="mono">
+          {t('mcp.remote.exposedCount', { allowed: remoteSummary.allowed, total: remoteSummary.total })} · {t('mcp.remote.localOnlyBlocked', { count: remoteSummary.localOnly })}
+        </span>
+      </div>
       <div className="kv"><span>Revision</span><span className="mono">{liveInfo.rev} · {liveInfo.faces} faces</span></div>
       <div className="kv"><span>Solid Volume</span><span className="mono">{liveInfo.volume.toFixed(1)} mm³ · {liveInfo.bodyCount} body</span></div>
       <div className="kv"><span>Direct History</span><span className="mono">{liveInfo.directCount} direct_apply · {(doc.proposals?.length ?? 0)} open proposals</span></div>

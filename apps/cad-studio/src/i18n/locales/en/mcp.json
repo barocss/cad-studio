@@ -1,0 +1,10 @@
+{
+  "mcp.remote.title": "Remote MCP Tools",
+  "mcp.remote.exposedCount": "{allowed}/{total} remote allowed",
+  "mcp.remote.localOnlyBlocked": "{count} local-only blocked",
+  "mcp.remote.missingScope": "Missing required scope: {scope}",
+  "mcp.remote.unknownTool": "Unknown remote tool: {toolName}",
+  "mcp.remote.denyLocalCommand": "Local command execution is restricted to local-only profiles.",
+  "mcp.remote.denyLocalFs": "Direct host filesystem writes are restricted to local-only profiles.",
+  "mcp.remote.denyDefault": "Tool is disabled in remote MCP profile."
+}

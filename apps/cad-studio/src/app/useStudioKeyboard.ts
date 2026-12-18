@@ -306,7 +306,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
   if (key === 'Tab' && (widgetKind !== 'none' || (typeof HTMLElement !== 'undefined' && target instanceof HTMLElement && target.tabIndex >= 0))) return;
-  if (key === 'Escape') {
+  if (!event.isComposing && (event.code === 'Escape' || key === 'Escape')) {
     const dismiss = dialog.heldDraftFace ?? dialog.heldShellFace ?? dialog.finishEdge ?? dialog.stepExport;
     if (dismiss) { event.preventDefault(); dismiss(); return; }
   }
@@ -361,7 +361,7 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
     return;
   }
   if (drawing) return; // Drawing handles its own workspace shortcuts.
-  if (key === 'Escape') {
+  if (!event.isComposing && (event.code === 'Escape' || key === 'Escape')) {
     if (bindings.spatialPin?.open) { event.preventDefault(); bindings.spatialPin.closePrompt(); return; }
     if (sketch.cancelAction(event.repeat)) { event.preventDefault(); return; }
     if (escape.hasDirectCandidate()) { event.preventDefault(); escape.discardDirectCandidate(); return; }
@@ -631,7 +631,7 @@ export function useStudioKeyboard(bindings: KeyboardBindings): void {
         }
         return;
       }
-      if (event.key === 'Escape') {
+      if (!event.isComposing && (event.code === 'Escape' || event.key === 'Escape')) {
         if (event.target instanceof Element && event.target.closest('.model-dim-editor')) return;
         if (!event.repeat) dismissed = current.current.dialog.dismissInspection();
         if (!dismissed) return;

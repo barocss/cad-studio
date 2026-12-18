@@ -3,17 +3,21 @@
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { editORingRows } from '@barocss/cad-model/engine/orings';
 import { STARTER_ORING_ROWS } from '../app/starterCatalogs';
+import { formatOringKernelError } from '../features/plastic/oringAndHudPolish';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { RowsEmpty } from './RowsEmpty';
 
 export function ORingRows({ doc, onCommit, onError }: { doc: StudioDoc; onCommit(next: StudioDoc): void; onError(title: string, message: string): void }) {
+  const locale = useStudioLocale();
+  const t = useStudioT();
   const rows = doc.orings?.rows ?? [];
-  const apply = (add: unknown[], remove: string[] = []) => { const r = editORingRows(doc, add, remove); if ('error' in r) { onError('O-ring row refused', r.error); return; } onCommit(r.doc); };
+  const apply = (add: unknown[], remove: string[] = []) => { const r = editORingRows(doc, add, remove); if ('error' in r) { onError(t('plastic.oring.rowRefusedTitle'), formatOringKernelError(r.error, locale)); return; } onCommit(r.doc); };
   const addFile = async (file: File) => {
     try { const j = JSON.parse(await file.text()) as unknown; apply(Array.isArray(j) ? j : [j]); }
-    catch (cause) { onError('Could not read the O-ring rows', cause instanceof Error ? cause.message : String(cause)); }
+    catch (cause) { onError(t('plastic.oring.readErrorTitle'), formatOringKernelError(cause instanceof Error ? cause.message : String(cause), locale)); }
   };
   return <section aria-label="O-ring rows">
     <div className="card-title" style={{ marginTop: 8 }}>O-RINGS</div>
