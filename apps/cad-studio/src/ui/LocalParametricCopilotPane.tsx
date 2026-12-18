@@ -12,6 +12,7 @@ import { Tool } from '@/components/ai/tool';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   createLocalParametricTransport,
   type LocalCopilotMessage,
@@ -21,6 +22,7 @@ import {
 export interface LocalParametricCopilotPaneProps {
   /** Live top-level document parameters from Studio so external Specs slider edits stay in bidirectional sync. */
   docParameters?: Readonly<Record<string, number>>;
+  developerMode?: boolean;
   onCommit(doc: StudioDoc): void;
 }
 
@@ -54,7 +56,9 @@ function formatToolJson(value: unknown): string {
  * - Renders `Message`, `Reasoning`, and `Tool` using the exact same shared shadcn AI components as Agent Chat
  * - Supports EN/KO incremental follow-ups, per-turn Restore / Undo, collapsible Feature DAG, and bidirectional Specs sync
  */
-export function LocalParametricCopilotPane({ docParameters, onCommit }: LocalParametricCopilotPaneProps) {
+export function LocalParametricCopilotPane({ docParameters, developerMode = false, onCommit }: LocalParametricCopilotPaneProps) {
+  const t = useStudioT();
+  const [startersExpanded, setStartersExpanded] = useState(false);
   const [input, setInput] = useState('');
   const [activeTurn, setActiveTurn] = useState<LocalCopilotTurnPayload | null>(null);
   const [undoStack, setUndoStack] = useState<readonly LocalCopilotTurnPayload[]>([]);
@@ -168,26 +172,37 @@ export function LocalParametricCopilotPane({ docParameters, onCommit }: LocalPar
       <div className="instant-chat-log chat-log" ref={logRef} aria-live="polite" aria-label="Instant CAD conversation">
         {messages.length === 0 ? (
           <div className="instant-chat-empty">
-            <div className="instant-chat-empty-title">Instant CAD Copilot</div>
-            <p className="instant-chat-empty-desc">
-              한국어·영어로 원하는 부품을 말하면 파라메트릭 3D B-Rep을 바로 생성하고,
-              대화를 이어가며 치수·홀·DFM을 수정할 수 있습니다.
-            </p>
-            <div className="instant-starter-label">STARTER PARTS</div>
-            <div className="instant-starter-grid" aria-label="Parametric part starters">
-              {COPILOT_PROMPT_PRESETS.map(p => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="instant-starter-card"
-                  title={p.prompt}
-                  onClick={() => submitPrompt(p.prompt, { forceFresh: true })}
-                >
-                  <span className="instant-starter-card-title">{p.label}</span>
-                  <span className="instant-starter-card-prompt">{p.prompt}</span>
-                </button>
-              ))}
-            </div>
+            <div className="instant-chat-empty-title">{t('chat.instantCopilotTitle')}</div>
+            <p className="instant-chat-empty-desc">{t('chat.instantCopilotDesc')}</p>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-starter-parts-toggle="true"
+              aria-expanded={startersExpanded}
+              onClick={() => setStartersExpanded(v => !v)}
+            >
+              {t('chat.starterPartsToggle', { count: COPILOT_PROMPT_PRESETS.length })}
+            </Button>
+            {startersExpanded && (
+              <>
+                <div className="instant-starter-label">{t('chat.starterParts')}</div>
+                <div className="instant-starter-grid" aria-label={t('chat.starterParts')}>
+                  {COPILOT_PROMPT_PRESETS.map(p => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      className="instant-starter-card"
+                      title={p.prompt}
+                      onClick={() => submitPrompt(p.prompt, { forceFresh: true })}
+                    >
+                      <span className="instant-starter-card-title">{p.label}</span>
+                      <span className="instant-starter-card-prompt">{p.prompt}</span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         ) : (
           messages.map(m => {
@@ -430,21 +445,23 @@ export function LocalParametricCopilotPane({ docParameters, onCommit }: LocalPar
             }}
             placeholder={
               activeTurn
-                ? '대화하듯 수정 (예: 높이 25mm, 외경 90mm로 수정해줘 / +10% / M8 볼트)…'
-                : '부품을 설명해 주세요 (예: M6 볼트 4개 플랜지, 608 베어링 시트 Ø22 mm)…'
+                ? t('chat.composerPlaceholderEdit')
+                : t('chat.composerPlaceholderNew')
             }
           />
           <div className="chat-composer-bar">
-            <span className="chat-composer-hint" aria-hidden="true">Enter ↵ · 0 ms Local CAD</span>
+            <span className="chat-composer-hint" aria-hidden="true">
+              {developerMode ? 'Enter ↵ · 0 ms Local CAD' : t('chat.composerHint')}
+            </span>
             <Button
               type="submit"
               size="xs"
               variant="default"
               className="instant-send-btn chat-send-btn"
               disabled={busy || !input.trim()}
-              aria-label="Send CAD prompt"
+              aria-label={t('chat.send')}
             >
-              Send
+              {t('chat.send')}
             </Button>
           </div>
         </form>

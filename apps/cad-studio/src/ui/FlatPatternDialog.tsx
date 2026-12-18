@@ -14,7 +14,12 @@ import { Icon } from './atoms';
 import { CONTROL, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  formatBendDetailSummary,
+  formatFlatPatternPartLabel,
+  getFlatPatternModalFooterLayout,
+} from '../sheet/flatPatternModalI18n';
 
 const f2 = (v: number) => String(Math.round(v * 1000) / 1000);
 const fDeg = (v: number) => String(+v.toFixed(2));
@@ -39,6 +44,8 @@ export interface FlatPatternDialogProps {
 
 export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bendActions = [] }: FlatPatternDialogProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const footerLayout = getFlatPatternModalFooterLayout();
   const [version, setVersion] = useState<DxfVersion>('AC1015');
   const [profile, setProfile] = useState<FlatPatternDxfProfile>('default');
   const [includeBendLines, setIncludeBendLines] = useState<boolean>(true);
@@ -48,7 +55,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
   // #679: Allow dismissing Flat Pattern modal with Escape without leaking the key to the viewport.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (!e.isComposing && e.code === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -124,11 +131,11 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
   }
   const placedLabels = layoutFlatPatternLabels(labelInputs);
 
-  return <div className="toast card recovery flat-pattern" role="dialog" aria-label="Flat pattern">
+  return <div className="toast card recovery flat-pattern" role="dialog" aria-label={t('flatPattern.dialogAria')}>
     <Icon name="straighten" className="accent" />
     <div style={{ flex: 1, minWidth: 0 }}>
       <div className="toast-title">{t('flatPattern.title', { name })}</div>
-      <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flat.bends.length, t: f2(flat.thickness), k: flat.kFactor ?? '—' })} · {flat.fixedFace}</div>
+      <div className="toast-hint">{t('flatPattern.blankSummary', { w: f2(w), h: f2(h), bends: flat.bends.length, t: f2(flat.thickness), k: flat.kFactor ?? '—' })} · {formatFlatPatternPartLabel(String(flat.fixedFace ?? ''), 0, locale)}</div>
       {onEditSharedRules && <div className="toast-hint">{t('flatPattern.sharedRulesHint')}
         <Button variant="ghost" onClick={onEditSharedRules}>{t('flatPattern.editSharedRules')}</Button>
       </div>}
@@ -139,7 +146,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
           <Button variant="ghost" disabled={action.disabled} onClick={action.onEditRules} aria-label={`Open sheet rules for ${action.featureId} in History`}>{t('flatPattern.openSheetRules')}</Button>
         </div>)}
       </div>}
-      <svg aria-label="Flat pattern drawing" viewBox={`${f2(-m)} ${f2(-m)} ${f2(w + 2 * m)} ${f2(h + 2 * m)}`} style={{ width: '100%', maxHeight: '42vh', margin: '8px 0', background: 'var(--surface-2, transparent)' }}>
+      <svg aria-label={t('flatPattern.drawingAria')} viewBox={`${f2(-m)} ${f2(-m)} ${f2(w + 2 * m)} ${f2(h + 2 * m)}`} style={{ width: '100%', maxHeight: '42vh', margin: '8px 0', background: 'var(--surface-2, transparent)' }}>
         <path d={flatLoops.map(l => flatLoopPath(l.segments, h)).join('')} fillRule="evenodd" fill="currentColor" fillOpacity={0.08} stroke="currentColor" strokeWidth={Math.max(w, h) / 400} />
         {flatBends.map((b, k) => {
           const owner = bendActions.find(action => action.bend === b);
@@ -193,7 +200,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
             const bd = bendDeduction(th, b.radius, flat.thickness, b.kFactor);
             return (
               <div key={k} role="listitem" data-bend-row={b.name}>
-                <b>{b.name}</b> · {b.direction.toUpperCase()} · Bend {fDeg(b.angle)}°{incl !== null ? ` · Included ${fDeg(incl)}°` : ''} · R{f2(b.radius)} · K {f2(b.kFactor)} · BA {f2(ba)}{Number.isFinite(bd) ? ` · BD ${f2(bd)}` : ''}
+                <b>{formatFlatPatternPartLabel(b.name, k, locale)}</b> · {formatBendDetailSummary({ direction: b.direction.toUpperCase() === 'UP' ? 'UP' : 'DOWN', bendAngleDeg: b.angle, includedAngleDeg: incl, locale })} · R{f2(b.radius)} · K {f2(b.kFactor)} · BA {f2(ba)}{Number.isFinite(bd) ? ` · BD ${f2(bd)}` : ''}
                 {b.table ? ` · ${b.table.table} row ${b.table.rows.join(', ')}${b.table.estimate ? ' (estimate)' : ''}` : ''}
               </div>
             );
@@ -237,7 +244,7 @@ export function FlatPatternDialog({ flat, name, onClose, onEditSharedRules, bend
       <div className="toast-hint" role="note" aria-label={t('flatPattern.dxfRoleAria')} style={{ marginBottom: 6 }}>
         {t('flatPattern.dxfRoleNote')}
       </div>
-      <div className="flex flex-wrap gap-1">
+      <div className="flex flex-wrap gap-1" style={{ position: footerLayout.position, bottom: footerLayout.bottom, flexShrink: footerLayout.flexShrink, background: 'var(--surface-1, inherit)', paddingTop: 6 }}>
         <Button variant="default" aria-label={t('flatPattern.exportDxfAria')} onClick={exportDxf} title={t('flatPattern.exportDxfTip')}>DXF</Button>
         <NativeSelect className={CONTROL} aria-label={t('flatPattern.dxfVersionAria')} value={version} onChange={e => setVersion(e.target.value as DxfVersion)} title={t('flatPattern.dxfVersionTip')}>
           <option value="AC1015">2000</option><option value="AC1009">R12</option>

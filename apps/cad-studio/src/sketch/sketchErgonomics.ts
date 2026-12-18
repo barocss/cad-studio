@@ -124,6 +124,8 @@ const CODE_TO_LETTER: Readonly<Record<string, string>> = Object.freeze({
   KeyZ: 'z',
 });
 
+import { isSketchNumberBoxTarget } from './sketchInputGuards';
+
 export function isEditableKeyboardTarget(target: EventTarget | null | undefined): boolean {
   if (!target || typeof target !== 'object') return false;
   const el = target as { tagName?: string; isContentEditable?: boolean };
@@ -150,12 +152,17 @@ export function resolveNormalizedKeyLetter(event: Pick<KeyboardEventLike, 'key' 
  */
 export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): SketchPhysicalKeyAction | null {
   if (event.isComposing || event.keyCode === 229) return null;
-  if (isEditableKeyboardTarget(event.target)) return null;
 
   const mod = Boolean(event.metaKey || event.ctrlKey);
   const shift = Boolean(event.shiftKey);
   const alt = Boolean(event.altKey);
   const letter = resolveNormalizedKeyLetter(event);
+
+  if (isEditableKeyboardTarget(event.target)) {
+    const canPassthroughFromNumberBox =
+      !mod && !shift && !alt && letter !== null && isSketchNumberBoxTarget(event.target);
+    if (!canPassthroughFromNumberBox) return null;
+  }
 
   // Let `?` pass through to global ShortcutHelp handler cleanly (both EN & IME Shift+Slash).
   if (!mod && !alt && (event.key === '?' || (shift && event.code === 'Slash'))) {

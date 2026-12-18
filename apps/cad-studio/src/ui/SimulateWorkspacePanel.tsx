@@ -56,6 +56,10 @@ import {
   WorkspaceReportExportBar,
 } from './WorkspaceKpiCard';
 import {
+  WORKSPACE_PALETTE_COMMAND_EVENT,
+  type WorkspacePaletteTarget,
+} from '../app/workspacePaletteCommands';
+import {
   SimulateAdvancedSolverSection,
   type AdvancedStudyKind,
 } from './SimulateAdvancedSolverSection';
@@ -101,6 +105,19 @@ const DISPLAY_FIELDS: readonly { id: SimulationDisplayField; label: string }[] =
   { id: 'displacement', label: 'Displacement' },
 ];
 
+export type SimulationInvalidationReason = 'load' | 'boundary' | 'mesh' | 'material';
+
+/** Classifies which solver input change invalidated a prior FEA result so the UI shows an explicit notice (#1004). */
+export function classifySimulationInvalidationReason(
+  patch: Partial<SimulationStudyDoc>,
+): SimulationInvalidationReason | null {
+  if (patch.loads !== undefined || patch.gravity !== undefined) return 'load';
+  if (patch.fixedFaces !== undefined) return 'boundary';
+  if (patch.meshDivisions !== undefined) return 'mesh';
+  if (patch.material !== undefined) return 'material';
+  return null;
+}
+
 /** Returns true when a study patch alters solver inputs and should invalidate any prior FEA outcome (#821). */
 export function isSimulationPatchSolverAffecting(patch: Partial<SimulationStudyDoc>): boolean {
   return (
@@ -132,6 +149,25 @@ export function resolveSimulationFeaStatus(
     badge,
     good: validResult && feaConverged && outcome.passesTargetSf,
     warn: validResult && (!feaConverged || !outcome.passesTargetSf),
+  };
+}
+
+export interface SimulateTwinVisibilityInput {
+  readonly mode: 'fea' | 'twin';
+  readonly hasBindings: boolean;
+  readonly hasSession: boolean;
+  readonly optIn: boolean;
+}
+
+/** Separates preview Digital Twin from the default FEA workflow unless active, bound, or opted in (#1000). */
+export function resolveSimulateTwinVisibility(input: SimulateTwinVisibilityInput): {
+  readonly showModeTabs: boolean;
+  readonly showOptInCard: boolean;
+} {
+  const showModeTabs = input.mode === 'twin' || input.hasBindings || input.hasSession || input.optIn;
+  return {
+    showModeTabs,
+    showOptInCard: input.mode === 'fea' && !showModeTabs,
   };
 }
 
@@ -202,6 +238,7 @@ export function SimulateWorkspacePanel({
 }: SimulateWorkspacePanelProps) {
   const t = useStudioT();
   const study: SimulationStudyDoc = doc.simulation ?? defaultSimulationStudy();
+  const [twinOptIn, setTwinOptIn] = useState(false);
   const [advancedStudy, setAdvancedStudy] = useState<AdvancedStudyKind>('static');
   const [draftForceText, setDraftForceText] = useState('250');
   const draftForceN = Number(draftForceText);
@@ -219,6 +256,24 @@ export function SimulateWorkspacePanel({
   const [draftSensorLabel, setDraftSensorLabel] = useState('Bearing Temp');
   const [draftSensorProtocol, setDraftSensorProtocol] = useState<SimulationTelemetryProtocol>('mqtt');
   const [draftSensorTopic, setDraftSensorTopic] = useState('factory/cell1/sensor/temp_c');
+  const [invalidatedReason, setInvalidatedReason] = useState<SimulationInvalidationReason | null>(null);
+
+  useEffect(() => {
+    if (outcome?.ok) setInvalidatedReason(null);
+  }, [outcome]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onWorkspaceCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail || detail.workspace !== 'Simulate') return;
+      if (detail.subAction === 'simulate-static') setAdvancedStudy('static');
+      else if (detail.subAction === 'simulate-modal') setAdvancedStudy('modal');
+      else if (detail.subAction === 'simulate-buckling') setAdvancedStudy('buckling');
+    };
+    window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+    return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+  }, []);
 
   const picked = faceTargetFromPick(bodies, selectedFaces[0]);
   const matSpec = FEA_MATERIALS[study.material];
@@ -347,8 +402,10 @@ export function SimulateWorkspacePanel({
     const next: SimulationStudyDoc = { ...study, ...patch, version: 1 };
     onCommitStudy(next);
     if (autoSolve) {
+      setInvalidatedReason(null);
       onSolve(next);
     } else if (isSimulationPatchSolverAffecting(patch) && outcome) {
+      setInvalidatedReason(classifySimulationInvalidationReason(patch));
       onClearResults();
     }
   };
@@ -439,6 +496,12 @@ export function SimulateWorkspacePanel({
   const badgeWarn = mode === 'twin'
     ? telemetryState.mode === 'demo' || !!activeTwinFrame?.hasAnomaly
     : feaStatus.warn;
+  const twinVisibility = resolveSimulateTwinVisibility({
+    mode,
+    hasBindings: telemetryBindings.length > 0,
+    hasSession: digitalTwinSession !== null,
+    optIn: twinOptIn,
+  });
 
   return (
     <aside className="card props" aria-label="Simulate" data-simulate-workspace-panel="true">
@@ -453,24 +516,26 @@ export function SimulateWorkspacePanel({
         </StatusPill>
       </div>
 
-      <DockTabs aria-label="Simulate mode" className="mt-1.5 mb-1">
-        <DockTab
-          active={mode === 'fea'}
-          data-simulate-mode="fea"
-          cadTabId="simulate-fea"
-          onClick={() => onMode('fea')}
-        >
-          {t('simulate.tabFea')}
-        </DockTab>
-        <DockTab
-          active={mode === 'twin'}
-          data-simulate-mode="twin"
-          cadTabId="simulate-twin"
-          onClick={() => onMode('twin')}
-        >
-          {t('simulate.tabTwin')}
-        </DockTab>
-      </DockTabs>
+      {twinVisibility.showModeTabs && (
+        <DockTabs aria-label="Simulate mode" className="mt-1.5 mb-1">
+          <DockTab
+            active={mode === 'fea'}
+            data-simulate-mode="fea"
+            cadTabId="simulate-fea"
+            onClick={() => onMode('fea')}
+          >
+            {t('simulate.tabFea')}
+          </DockTab>
+          <DockTab
+            active={mode === 'twin'}
+            data-simulate-mode="twin"
+            cadTabId="simulate-twin"
+            onClick={() => onMode('twin')}
+          >
+            {t('simulate.tabTwin')}
+          </DockTab>
+        </DockTabs>
+      )}
 
       {mode === 'twin' && (
         <div data-simulate-twin-panel="true">
@@ -485,7 +550,7 @@ export function SimulateWorkspacePanel({
           )}
           <div className="block" style={{ marginTop: 6 }}>
             <div className="block-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-              <span>B-REP SENSOR BINDING (.bcad)</span>
+              <span>{t('simulate.twinBindingTitle')}</span>
               <Button
                 type="button"
                 size="xs"
@@ -494,7 +559,7 @@ export function SimulateWorkspacePanel({
                 disabled={!bodies.some(b => b.mesh.indices.length > 0)}
                 onClick={runAutoTwinBind}
               >
-                Auto-Bind &amp; Stream
+                {t('simulate.twinAutoBind')}
               </Button>
             </div>
             <StatusBanner
@@ -505,16 +570,16 @@ export function SimulateWorkspacePanel({
             >
               {picked ? (
                 <>
-                  Picked Face: <span className="font-medium">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
+                  {t('simulate.pickedFace')} <span className="font-medium">{humanizeBrepFaceLabel(picked.target.face)}</span> ({picked.areaMM2.toFixed(1)} mm²)
                 </>
               ) : (
-                'Click any B-Rep face in the 3D viewport to bind an IoT telemetry sensor.'
+                t('simulate.twinPickHint')
               )}
             </StatusBanner>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px', gap: 6, marginTop: 6 }}>
               <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span>Sensor Label</span>
+                <span>{t('simulate.twinSensorLabel')}</span>
                 <Input
                   type="text"
                   aria-label="Telemetry sensor label"
@@ -524,7 +589,7 @@ export function SimulateWorkspacePanel({
                 />
               </label>
               <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <span>Protocol</span>
+                <span>{t('simulate.twinProtocol')}</span>
                 <Select
                   value={draftSensorProtocol}
                   onValueChange={value => setDraftSensorProtocol(value as SimulationTelemetryProtocol)}
@@ -541,7 +606,7 @@ export function SimulateWorkspacePanel({
               </label>
             </div>
             <label className="muted small" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 4 }}>
-              <span>Topic / Node</span>
+              <span>{t('simulate.twinTopic')}</span>
               <Input
                 type="text"
                 aria-label="Telemetry topic"
@@ -559,7 +624,7 @@ export function SimulateWorkspacePanel({
                 disabled={!picked}
                 onClick={addTelemetrySensor}
               >
-                + Bind Sensor to Face
+                {t('simulate.twinBindBtn')}
               </Button>
               {digitalTwinSession && (
                 <Button
@@ -575,9 +640,9 @@ export function SimulateWorkspacePanel({
           </div>
 
           <div className="block" style={{ marginTop: 8 }}>
-            <div className="block-title">BOUND SENSORS ({telemetryBindings.length})</div>
+            <div className="block-title">{t('simulate.twinBoundSensors', { count: telemetryBindings.length })}</div>
             {telemetryBindings.length === 0 && (
-              <div className="muted small">No sensors bound yet. Click Auto-Bind &amp; Stream or pick a face.</div>
+              <div className="muted small">{t('simulate.twinNoSensors')}</div>
             )}
             {telemetryBindings.map(b => {
               const ch = activeTwinFrame?.channels.find(c => c.channelId === b.id);
@@ -607,7 +672,7 @@ export function SimulateWorkspacePanel({
 
           {digitalTwinSession && activeTwinFrame && (
             <div className="block" style={{ marginTop: 8 }} data-simulate-twin-replay="true">
-              <div className="block-title">TIME-TRAVEL REPLAY &amp; 3D THERMAL MAP</div>
+              <div className="block-title">{t('simulate.twinReplayTitle')}</div>
               <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
                 <span className="muted small">Time</span>
                 <input
@@ -651,9 +716,9 @@ export function SimulateWorkspacePanel({
 
       {mode === 'fea' && <>
       <div className="block" style={{ marginTop: 6 }}>
-        <div className="block-title">MATERIAL &amp; STUDY (.bcad)</div>
+        <div className="block-title">{t('simulate.materialStudyTitle')}</div>
         <div className={FIELD}>
-          <span>Material</span>
+          <span>{t('simulate.materialLabel')}</span>
           <Select
             value={study.material}
             onValueChange={value => updateStudy({ material: value as SimulationMaterialId }, !!outcome?.ok)}
@@ -694,7 +759,7 @@ export function SimulateWorkspacePanel({
           </StatusBanner>
         )}
         <label className={FIELD} style={{ marginTop: 4 }}>
-          <span>Target SF</span>
+          <span>{t('simulate.targetSfLabel')}</span>
           <span className={NUM}>
             <Input
               type="number"
@@ -713,7 +778,7 @@ export function SimulateWorkspacePanel({
           </span>
         </label>
         <div className={FIELD}>
-          <span>Mesh Grid</span>
+          <span>{t('simulate.meshGridLabel')}</span>
           <Select
             value={String(study.meshDivisions ?? 10)}
             onValueChange={value => updateStudy({ meshDivisions: Number(value) }, !!outcome?.ok)}
@@ -722,14 +787,14 @@ export function SimulateWorkspacePanel({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="8">Coarse (8 div · Fast)</SelectItem>
-              <SelectItem value="10">Medium (10 div · Balanced)</SelectItem>
-              <SelectItem value="14">Fine (14 div · High detail)</SelectItem>
+              <SelectItem value="8">{t('simulate.meshCoarse')}</SelectItem>
+              <SelectItem value="10">{t('simulate.meshMedium')}</SelectItem>
+              <SelectItem value="14">{t('simulate.meshFine')}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         <label className={FIELD}>
-          <span>Gravity (-Z)</span>
+          <span>{t('simulate.gravityLabel')}</span>
           <input
             type="checkbox"
             className={TICK}
@@ -742,7 +807,7 @@ export function SimulateWorkspacePanel({
 
       <div className="block" style={{ marginTop: 8 }}>
         <div className="block-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-          <span>B-REP BOUNDARY CONDITIONS</span>
+          <span>{t('simulate.bcTitle')}</span>
           <Button
             type="button"
             size="xs"
@@ -970,6 +1035,37 @@ export function SimulateWorkspacePanel({
 
         {outcome && !outcome.ok && (
           <StatusBanner tone="danger" className="mt-2">{outcome.message}</StatusBanner>
+        )}
+
+        {!outcome && invalidatedReason && (
+          <StatusBanner tone="warn" className="mt-2" data-simulate-invalidated-notice={invalidatedReason}>
+            <div className="flex items-center justify-between gap-2">
+              <span>
+                {t(
+                  invalidatedReason === 'load'
+                    ? 'simulate.freshness.loadInvalidated'
+                    : invalidatedReason === 'boundary'
+                      ? 'simulate.freshness.boundaryInvalidated'
+                      : invalidatedReason === 'mesh'
+                        ? 'simulate.freshness.meshInvalidated'
+                        : 'simulate.freshness.materialInvalidated',
+                )}
+              </span>
+              {canSolve && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    setInvalidatedReason(null);
+                    onSolve(study);
+                  }}
+                >
+                  {t('simulate.freshness.rerunFeaBtn')}
+                </Button>
+              )}
+            </div>
+          </StatusBanner>
         )}
 
         {outcome?.ok && !canSolve && (
@@ -1218,8 +1314,30 @@ export function SimulateWorkspacePanel({
           activeStudy={advancedStudy}
           onActiveStudy={setAdvancedStudy}
           selectedFixedFaceIds={study.fixedFaces.map(f => f.face)}
+          meshDivisions={study.meshDivisions}
+          staticOverlayActive={Boolean(feaStatus.validResult && overlayEnabled)}
         />
       </div>
+      {twinVisibility.showOptInCard && (
+        <PanelCard className="mt-2 flex flex-col gap-1.5" data-simulate-twin-optin="true">
+          <div className="text-[11px] font-semibold text-foreground">{t('simulate.twinOptInTitle')}</div>
+          <div className="text-[11px] leading-snug text-muted-foreground">{t('simulate.twinOptInHint')}</div>
+          <div>
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              data-simulate-open-twin="true"
+              onClick={() => {
+                setTwinOptIn(true);
+                onMode('twin');
+              }}
+            >
+              {t('simulate.twinOptInOpen')}
+            </Button>
+          </div>
+        </PanelCard>
+      )}
       </>}
     </aside>
   );

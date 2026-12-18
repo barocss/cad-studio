@@ -242,9 +242,9 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       bindings.toggleAiCopilot();
       return;
     }
-    if (arbitration.commandId === 'general.openPalette' && !drawing) {
+    if (arbitration.commandId === 'general.openPalette') {
       event.preventDefault();
-      if (event.shiftKey) {
+      if (drawing || event.shiftKey) {
         bindings.spatialPin?.closePrompt();
         dialog.openPalette();
       } else if (bindings.spatialPin) {
