@@ -160,7 +160,11 @@ export function FeatureFailureNotice({
   const resolved = diagnostic ?? resolveFeatureDiagnostic({ error, bodies: [] });
   const { diagnostic: kd, safeRepair, entities } = resolved;
   const unit = kd.unit ?? (resolved.family === 'draft' ? 'deg' : 'mm');
-  const metricLabels = diagnosticMetricLabels(kd, 'Measured');
+  const rawMetricLabels = diagnosticMetricLabels(kd, 'Measured');
+  const metricLabels = {
+    measured: rawMetricLabels.measured === 'Measured' ? t('diagnostic.metric.measured') : rawMetricLabels.measured,
+    limit: rawMetricLabels.limit === 'Safe max' ? t('diagnostic.metric.safeMax') : rawMetricLabels.limit,
+  };
   const hasActions = Boolean((safeRepair && onApplySafeRepair) || onAskAi);
 
   const codeUpper = (kd.diagnosticCode ?? '').toUpperCase();
@@ -233,6 +237,8 @@ export function FeatureFailureNotice({
       || /sharp regions/i.test(rawHint));
   const isShellNotClosedDefault = codeUpper === 'SHELL_NOT_CLOSED'
     && (isGenericBuildFailure || /SHELL_NOT_CLOSED/i.test(rawTitle) || /SHELL_NOT_CLOSED/i.test(rawHint) || /not closed|could not close/i.test(rawTitle));
+  const isRadiusExceedsFace = codeUpper === 'RADIUS_EXCEEDS_FACE'
+    && (isGenericBuildFailure || /chamfer or fillet is too large|RADIUS_EXCEEDS_FACE|too large/i.test(rawTitle));
 
   const displayTitle = isOpeningShellLimit
     ? t('diagnostic.shellOpeningLimit.title')
@@ -240,8 +246,10 @@ export function FeatureFailureNotice({
       ? t('diagnostic.shellRegionsSharp.title')
       : isShellNotClosedDefault
         ? t('diagnostic.shellNotClosed.title')
-        : mappedCode?.titleKey && isGenericBuildFailure
-          ? t(mappedCode.titleKey)
+        : isRadiusExceedsFace
+          ? t('diagnostic.radiusExceedsFace.title')
+          : mappedCode?.titleKey && isGenericBuildFailure
+            ? t(mappedCode.titleKey)
           : isGenericBuildFailure
             ? t('diagnostic.genericBuildFailed.title')
             : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
@@ -253,11 +261,13 @@ export function FeatureFailureNotice({
         ? t('diagnostic.shellRegionsSharp.hint')
         : isShellNotClosedDefault
           ? t('diagnostic.shellNotClosed.hint')
-          : mappedCode?.hintKey && isGenericHint
-            ? t(mappedCode.hintKey)
-            : isGenericHint
-              ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
-              : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
+          : isRadiusExceedsFace && (isGenericHint || /chamfer|fillet|smaller|radius/i.test(rawHint))
+            ? t('diagnostic.radiusExceedsFace.hint')
+            : mappedCode?.hintKey && isGenericHint
+              ? t(mappedCode.hintKey)
+              : isGenericHint
+                ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
+                : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
   const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
   const rawDisplayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(error.failedFeature, doc)

@@ -8,6 +8,7 @@ import { STUDIO_WORKSPACES, type LegacyWorkspaceMode, type StudioWorkspace } fro
 import { getShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { shouldConfirmSketchExit } from '../sketch/sketchInputGuards';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { Icon, ShortcutKeys } from './atoms';
 import type { RibbonSketchDofSummary } from '../sketch/sketchRibbonDof';
@@ -137,6 +138,10 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
   const lookAtKeyLabel = getShortcutLabel('sketch.lookAt', activeKeymap) || 'N';
   const activeWorkspace: StudioWorkspace = workspace.active ?? (rendering ? 'Render' : drawing ? 'Draw' : 'Design');
   const sketching = sketchPlane !== undefined;
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
+  useEffect(() => {
+    if (!sketching && exitConfirmOpen) setExitConfirmOpen(false);
+  }, [sketching, exitConfirmOpen]);
   const hideModelTools = sketching || activeWorkspace === 'Render' || activeWorkspace === 'Draw';
   const { chat, inspector, library, plugins, parameters, versions, quickFit, route } = panels;
 
@@ -519,9 +524,65 @@ export function StudioTopBar({ file, workspace, history, panels, template, excha
           </>
         )}
         {workspace.cancelSketch && (
-          <Button variant="ghost" size="sm" className="sketch-exit-btn" onClick={workspace.cancelSketch} aria-label={t('topbar.exitSketch')} title={t('topbar.exitSketch')}>
-            <Icon name="close" small />
-          </Button>
+          <div className="relative inline-flex items-center">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="sketch-exit-btn"
+              onClick={() => {
+                if (shouldConfirmSketchExit(workspace.sketchElementCount ?? 0)) {
+                  setExitConfirmOpen(v => !v);
+                } else {
+                  workspace.cancelSketch?.();
+                }
+              }}
+              aria-label={t('topbar.exitSketch')}
+              title={t('topbar.exitSketch')}
+            >
+              <Icon name="close" small />
+            </Button>
+            {exitConfirmOpen && (
+              <div
+                role="alertdialog"
+                aria-label={t('topbar.exitSketch')}
+                data-sketch-exit-confirm="true"
+                className="absolute right-0 top-full z-50 mt-1.5 flex min-w-[240px] flex-col gap-2 rounded-md border border-border bg-popover p-2.5 text-popover-foreground shadow-lg"
+              >
+                <span className="text-[11px] font-medium leading-snug">
+                  {t('topbar.exitSketchConfirmTitle', { count: workspace.sketchElementCount ?? 0 })}
+                </span>
+                <div className="flex items-center justify-end gap-1.5">
+                  <Button variant="ghost" size="xs" onClick={() => setExitConfirmOpen(false)}>
+                    {t('topbar.exitSketchStay')}
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="xs"
+                    data-sketch-exit-discard="true"
+                    onClick={() => {
+                      setExitConfirmOpen(false);
+                      workspace.cancelSketch?.();
+                    }}
+                  >
+                    {t('topbar.exitSketchDiscard')}
+                  </Button>
+                  {workspace.finishSketch && (
+                    <Button
+                      variant="default"
+                      size="xs"
+                      data-sketch-exit-save="true"
+                      onClick={() => {
+                        setExitConfirmOpen(false);
+                        workspace.finishSketch?.();
+                      }}
+                    >
+                      {t('topbar.exitSketchSave')}
+                    </Button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </div>
     )}
