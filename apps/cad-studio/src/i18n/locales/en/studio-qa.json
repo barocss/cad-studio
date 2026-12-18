@@ -128,5 +128,12 @@
   "simulate.freshness.meshInvalidated": "Previous FEA results and 3D colormap were cleared because mesh settings changed. Click Re-run FEA to compute updated results.",
   "simulate.freshness.materialInvalidated": "Previous FEA results and 3D colormap were cleared because material changed. Click Re-run FEA to compute updated results.",
   "simulate.freshness.rerunFeaBtn": "Re-run FEA",
-  "simulate.freshness.staticOverlayNotice": "3D viewport colormap currently reflects the Static FEA study, not {study}."
+  "simulate.freshness.staticOverlayNotice": "3D viewport colormap currently reflects the Static FEA study, not {study}.",
+  "diagnostic.metric.measured": "Measured",
+  "diagnostic.metric.safeMax": "Safe max",
+  "sketch.validation.positiveMin": "{field} must be at least {min} mm (previous value kept).",
+  "topbar.exitSketchConfirmTitle": "Unsaved sketch ({count} items). Save before exiting?",
+  "topbar.exitSketchSave": "Save & Exit",
+  "topbar.exitSketchDiscard": "Discard",
+  "topbar.exitSketchStay": "Keep Editing"
 }
