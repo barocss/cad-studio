@@ -26,6 +26,7 @@ import { FitTables } from './FitTables';
 import { FrameSections } from './FrameSections';
 import { FastenerSizes } from './FastenerSizes';
 import { SupplierCatalogBrowser } from './SupplierCatalogBrowser';
+import { PluginNodeCatalogSection } from './PluginNodeCatalogSection';
 import {
   insertSupplierPartIntoDoc,
   type MateConnectorInsertPayload,
@@ -193,6 +194,7 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         })}
       </section>;
     })}
+    <PluginNodeCatalogSection />
     <SupplierCatalogBrowser onInsertAtMateConnector={handleInsertSupplierPart} />
     <Button variant="ghost" asChild><label className="file-button">{t('library.addFile')}<input type="file" accept="application/json,.json" aria-label="Library file" hidden onChange={ev => { const f = ev.currentTarget.files?.[0]; if (f) void addFile(f); ev.currentTarget.value = ''; }} /></label></Button>
   </aside>;
