@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import {
   formatPartsError,
   sanitizePartsInternalIds,
 } from '../src/features/parts/partsErrorSanitizer.ts';
 import {
+  isImeComposingEvent,
   reducePartsDropdownState,
+  resolvePartsDropdownKeyboardAction,
   resolvePartsErrorCardLayout,
   resolvePartsFloatingClearOfViewCube,
 } from '../src/features/parts/partsOverlayAndDropdownGuards.ts';
@@ -17,6 +21,25 @@ import {
   getPartsFieldLabels,
   getPartsSplitHeader,
 } from '../src/features/parts/partsAndFramesI18n.ts';
+
+test('parts domain EN/KO locale JSON files keep 100% key parity and stay under 40 KB', () => {
+  const enPath = resolve(import.meta.dirname, '../src/i18n/locales/en/parts.json');
+  const koPath = resolve(import.meta.dirname, '../src/i18n/locales/ko/parts.json');
+  const enRaw = readFileSync(enPath);
+  const koRaw = readFileSync(koPath);
+  assert.ok(enRaw.byteLength < 40 * 1024, `en/parts.json exceeds 40 KB (${enRaw.byteLength})`);
+  assert.ok(koRaw.byteLength < 40 * 1024, `ko/parts.json exceeds 40 KB (${koRaw.byteLength})`);
+
+  const enJson = JSON.parse(enRaw.toString('utf8')) as Record<string, string>;
+  const koJson = JSON.parse(koRaw.toString('utf8')) as Record<string, string>;
+  const enKeys = Object.keys(enJson).sort();
+  const koKeys = Object.keys(koJson).sort();
+  assert.deepEqual(enKeys, koKeys);
+  for (const key of enKeys) {
+    assert.ok(enJson[key].trim().length > 0, `Empty EN value for ${key}`);
+    assert.ok(koJson[key].trim().length > 0, `Empty KO value for ${key}`);
+  }
+});
 
 test('sanitizes Parts raw error codes, camelCase keys, internal IDs, and sample file paths', () => {
   const invalid = formatPartsError('INVALID_INPUT', 'ko');
@@ -66,6 +89,63 @@ test('closes open Parts dropdown on ribbon click, clears ViewCube, and keeps err
   assert.equal(errLayout.autoScrollIntoView, true);
   assert.equal(errLayout.clearOfBottomToolbar, true);
   assert.ok(errLayout.top + 180 <= 720 - 64 - 12);
+});
+
+test('rejects invalid or overflowing overlay/error-card geometry with RangeError instead of silent clamps', () => {
+  assert.throws(
+    () =>
+      resolvePartsFloatingClearOfViewCube(
+        { x: 10, y: 20, width: 140, height: 40 },
+        { x: 20, y: 20, width: 100, height: 100 },
+        -4,
+      ),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      resolvePartsFloatingClearOfViewCube(
+        { x: 10, y: 20, width: 140, height: 40 },
+        { x: 20, y: 20, width: 100, height: 100 },
+        16,
+      ),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      resolvePartsFloatingClearOfViewCube(
+        { x: 10, y: 20, width: 0, height: 40 },
+        { x: 100, y: 20, width: 100, height: 100 },
+      ),
+    RangeError,
+  );
+  assert.throws(() => resolvePartsErrorCardLayout(100, 90, 40), RangeError);
+  assert.throws(() => resolvePartsErrorCardLayout(300, 64, 250), RangeError);
+  assert.throws(() => resolvePartsErrorCardLayout(720, -1, 120), RangeError);
+  assert.throws(() => resolvePartsErrorCardLayout(720, 64, 0), RangeError);
+});
+
+test('handles Escape dropdown shortcut via event.code and ignores active IME composition', () => {
+  assert.equal(isImeComposingEvent({ code: 'Escape', isComposing: true }), true);
+  assert.equal(isImeComposingEvent({ code: 'Escape', keyCode: 229 }), true);
+  assert.equal(isImeComposingEvent({ code: 'Escape', key: 'Process' }), true);
+  assert.equal(isImeComposingEvent({ code: 'Escape', isComposing: false, keyCode: 27 }), false);
+
+  assert.equal(
+    resolvePartsDropdownKeyboardAction({ code: 'Escape', isComposing: true }, 'gears'),
+    null,
+  );
+  assert.equal(
+    resolvePartsDropdownKeyboardAction({ code: 'Escape', keyCode: 229 }, 'drives'),
+    null,
+  );
+  assert.deepEqual(
+    resolvePartsDropdownKeyboardAction({ code: 'Escape', key: '한글' }, 'bearingsAndPins'),
+    { type: 'ESCAPE' },
+  );
+  assert.equal(
+    resolvePartsDropdownKeyboardAction({ code: 'Escape' }, null),
+    null,
+  );
 });
 
 test('localizes Parts split headers, labels, body titles, unified fastener terms, and Frames keep-all guidance', () => {
