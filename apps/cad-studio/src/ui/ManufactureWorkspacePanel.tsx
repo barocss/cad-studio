@@ -32,6 +32,7 @@ import {
 } from './ManufactureCostDfmPanel';
 import { ManufactureCamAdvancedPanel } from './ManufactureCamAdvancedPanel';
 import { FrameStandardCatalogSection } from './FrameStandardCatalogSection';
+import { VCarvePlannerCard } from './VCarvePlannerCard';
 
 export interface ManufactureWorkspacePanelProps {
   tab: ManufactureTab;
@@ -435,6 +436,7 @@ export function ManufactureWorkspacePanel({
             <span className="muted">Display simulation only</span>
           </div>
           <CamPanel {...cam} />
+          <VCarvePlannerCard doc={doc} />
           <ManufactureCamAdvancedPanel bodies={bodies} />
         </div>
       )}

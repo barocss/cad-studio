@@ -16,7 +16,13 @@ import {
   type StepOffer, type StepPlaybackSpeed,
 } from '../app/assemblySteps';
 import { stepExplodeOptions, stepExplodeValue } from '../app/stepExplodeDraft';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  createAssemblyManualDownload,
+  downloadAssemblyManual,
+  type AssemblyManualLabels,
+  type AssemblyManualStep,
+} from '../assembly/manualExport';
 
 import { ToolIconButton } from '@/components/ui/tool-button';
 // Roadmap 10 ⑥: the Steps panel — an ordered explanation of the assembly, part by part. The primary controls are the step list, Prev and
@@ -131,6 +137,8 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
   onCaptureView(id: string): void; onResetView(): void; onClearView(id: string): void; onMove(id: string, to: number): void; onDelete(id: string): void; onClose(): void;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const [exportStatus, setExportStatus] = useState<{ tone: 'ok' | 'error'; message: string } | null>(null);
   const steps = stepsOf(doc), n = steps.length, step = steps[index];
   const nameOf = (id: string) => {
     if (id === BASE) return t('steps.base');
@@ -174,6 +182,53 @@ export function AssemblyStepsPanel({ doc, index, offer, batchOffer, takeOutOffer
     actions={<Button size="xs" variant="ghost" aria-label={t('steps.closeAria')} title={t('steps.closeTitle')} onClick={onClose}><Icon name="close" small /></Button>}>
     <div className="flex flex-col gap-1.5">
       <Button variant="default" aria-label="New step from selection" title={t('steps.newFromSelectionTitle')} onClick={onNew}><Icon name="add" small />{t('steps.newFromSelection')}</Button>
+      <Button
+        size="xs"
+        variant="secondary"
+        data-steps-export-manual="true"
+        disabled={!n}
+        title={n ? t('steps.exportManual') : t('steps.exportManualEmpty')}
+        onClick={() => {
+          if (!n) return;
+          const manualSteps: AssemblyManualStep[] = steps.map(s => ({
+            id: s.id,
+            title: s.name,
+            parts: s.add.map(nameOf),
+            note: s.note,
+          }));
+          const labels: AssemblyManualLabels = {
+            lang: locale,
+            defaultTitle: t('steps.manualTitleDefault'),
+            partsSummaryHeading: t('steps.manualPartsSummary'),
+            noPartsListed: t('steps.manualNoParts'),
+            partsLabel: t('steps.manualPartsLabel'),
+            stepHeading: (num, title) => t('steps.manualStepHeading', { num, title }),
+            stepFallbackTitle: num => t('steps.manualStepFallback', { num }),
+          };
+          const payload = createAssemblyManualDownload({
+            title: t('steps.manualTitleDefault'),
+            steps: manualSteps,
+            labels,
+          });
+          const ok = downloadAssemblyManual(payload);
+          setExportStatus(
+            ok
+              ? { tone: 'ok', message: t('steps.exportManualDone', { filename: payload.filename, steps: payload.stepCount, parts: payload.uniquePartCount }) }
+              : { tone: 'error', message: t('steps.exportManualFailed') },
+          );
+        }}
+      >
+        <Icon name="download" small />{t('steps.exportManual')}
+      </Button>
+      {exportStatus && (
+        <div
+          role="status"
+          data-steps-export-status={exportStatus.tone}
+          className={exportStatus.tone === 'error' ? 'hud-error text-[10px]' : 'text-[10px] text-muted-foreground'}
+        >
+          {exportStatus.message}
+        </div>
+      )}
       {!n && <div className="empty" role="status">{t('steps.empty')}</div>}
       {step && <>
         <div className="flex items-center justify-between gap-1">
