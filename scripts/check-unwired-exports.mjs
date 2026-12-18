@@ -367,11 +367,23 @@ export function analyzeUnwiredExports(options = {}) {
 }
 
 function getAddedFilesSince(rootDir, baseRef, srcRootRel) {
-  const output = execFileSync(
-    'git',
-    ['diff', '--name-only', '--diff-filter=A', `${baseRef}...HEAD`, '--', srcRootRel],
-    { cwd: rootDir, encoding: 'utf8' },
-  );
+  let output;
+  try {
+    output = execFileSync(
+      'git',
+      ['diff', '--name-only', '--diff-filter=A', `${baseRef}...HEAD`, '--', srcRootRel],
+      { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+  } catch (err) {
+    const stderr = String(err?.stderr ?? '');
+    if (!stderr.includes('no merge base')) throw err;
+    // Shallow CI checkouts (depth=1 on HEAD) lack a merge base; compare baseRef directly to HEAD.
+    output = execFileSync(
+      'git',
+      ['diff', '--name-only', '--diff-filter=A', baseRef, 'HEAD', '--', srcRootRel],
+      { cwd: rootDir, encoding: 'utf8' },
+    );
+  }
   return output
     .split(/\r?\n/)
     .map((line) => toPosix(line.trim()))
