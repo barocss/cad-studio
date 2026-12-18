@@ -1315,6 +1315,34 @@ function StudioShell() {
     onError: message => setToast({ title: 'Desktop action failed', hint: message, detail: '' }),
   });
 
+  const hasDedicatedInspectorSurface =
+    !!stepAsk ||
+    routePanelOpen ||
+    !!sketch ||
+    bomOpen ||
+    rebuildOpen ||
+    variantsOpen ||
+    libraryOpen ||
+    c.stepsShown ||
+    !!c.cutDraft ||
+    !!c.assembly.draft ||
+    (workspace === 'Assemble' && previewMode === 'clearance') ||
+    !!c.nestedPartPanel ||
+    !!c.insetReview ||
+    !!c.midpointReview ||
+    c.measurementReadouts.hasActiveMeasurement ||
+    !!c.bridge.shown ||
+    !!c.directFill.shown ||
+    (c.directSel.length > 0 && !!doc.direct) ||
+    !!(c.interference.result && fresh);
+  const prevDedicatedSurfaceRef = useRef(hasDedicatedInspectorSurface);
+  useEffect(() => {
+    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display') {
+      setDockTab('inspect');
+    }
+    prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
+  }, [dockTab, hasDedicatedInspectorSurface]);
+
   if (quickFitMode) {
     return (
       <>
@@ -1388,33 +1416,6 @@ function StudioShell() {
 
   const stageController = { ...c, hud };
 
-  const hasDedicatedInspectorSurface =
-    !!stepAsk ||
-    routePanelOpen ||
-    !!sketch ||
-    bomOpen ||
-    rebuildOpen ||
-    variantsOpen ||
-    libraryOpen ||
-    c.stepsShown ||
-    !!c.cutDraft ||
-    !!c.assembly.draft ||
-    (workspace === 'Assemble' && previewMode === 'clearance') ||
-    !!c.nestedPartPanel ||
-    !!c.insetReview ||
-    !!c.midpointReview ||
-    c.measurementReadouts.hasActiveMeasurement ||
-    !!c.bridge.shown ||
-    !!c.directFill.shown ||
-    (c.directSel.length > 0 && !!doc.direct) ||
-    !!(c.interference.result && fresh);
-  const prevDedicatedSurfaceRef = useRef(hasDedicatedInspectorSurface);
-  useEffect(() => {
-    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display') {
-      setDockTab('inspect');
-    }
-    prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
-  }, [dockTab, hasDedicatedInspectorSurface]);
   const showDockTabs = showCompactPreview && !hasDedicatedInspectorSurface;
   const activeDockTab = !showDockTabs
     ? 'inspect'

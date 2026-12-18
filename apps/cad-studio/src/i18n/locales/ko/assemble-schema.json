@@ -1,0 +1,8 @@
+{
+  "assemble.schema.designTable": "설계 테이블",
+  "assemble.schema.instanceMirror": "인스턴스 대칭 복사",
+  "assemble.schema.linkedDesign": "연결된 설계",
+  "assemble.schema.mateConnector": "메이트 커넥터",
+  "assemble.schema.replaceComponent": "부품 교체",
+  "assemble.schema.subassembly": "중첩 하위 어셈블리"
+}

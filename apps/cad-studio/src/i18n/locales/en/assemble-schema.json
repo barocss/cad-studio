@@ -1,0 +1,8 @@
+{
+  "assemble.schema.designTable": "Design table",
+  "assemble.schema.instanceMirror": "Instance mirror",
+  "assemble.schema.linkedDesign": "Linked design",
+  "assemble.schema.mateConnector": "Mate connector",
+  "assemble.schema.replaceComponent": "Replace component",
+  "assemble.schema.subassembly": "Nested subassembly"
+}

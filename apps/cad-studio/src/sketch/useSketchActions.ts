@@ -80,6 +80,8 @@ import type { ViewportHandle, SketchState } from '../viewport/Viewport';
 import type { EngineClient } from '../engine/client';
 import type { DragTrimOwner, DragTrimPlan } from '../viewport/dragTrimStroke';
 import { preserveConstruction } from './preserveConstruction';
+import { guardSketchOffsetCommit } from './sketchOffsetSafetyGuard';
+import { normalizeArcsForPersistence, type PersistedArcPrimitive } from './arcPersistenceSanitizer';
 
 function unfinishedChain(shapes: readonly SketchShape[], parameters: Readonly<Record<string, number>> = {}): Polygon | undefined {
   if (shapes.some(s => s.kind === 'equation-curve' && !s.construction) && !('error' in profileOf([...shapes], parameters))) {
@@ -365,6 +367,48 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       { skipProfileCheck: Boolean(sketch.band) || isOpenTarget || alreadyInvalidClosed },
     );
     if (!added.ok) return offsetRecoveryMessage(added.error);
+
+    let resultVertexCount = 0;
+    let hasNonFiniteCoordinate = false;
+    for (const s of added.shapes) {
+      if (s.kind === 'polygon') {
+        resultVertexCount += s.points.length;
+        for (const pt of s.points) {
+          if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) hasNonFiniteCoordinate = true;
+        }
+      } else if (s.kind === 'circle') {
+        resultVertexCount += 4;
+        if (!Number.isFinite(s.c[0]) || !Number.isFinite(s.c[1]) || !Number.isFinite(s.r)) hasNonFiniteCoordinate = true;
+      } else if (s.kind === 'rectangle') {
+        resultVertexCount += 4;
+        if (!Number.isFinite(s.a[0]) || !Number.isFinite(s.a[1]) || !Number.isFinite(s.b[0]) || !Number.isFinite(s.b[1])) hasNonFiniteCoordinate = true;
+      } else if (s.kind === 'slot') {
+        resultVertexCount += 8;
+        if (!Number.isFinite(s.a[0]) || !Number.isFinite(s.a[1]) || !Number.isFinite(s.b[0]) || !Number.isFinite(s.b[1]) || !Number.isFinite(s.r)) hasNonFiniteCoordinate = true;
+      } else if (s.kind === 'bezier') {
+        resultVertexCount += s.poles.length;
+        for (const pt of s.poles) {
+          if (!Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) hasNonFiniteCoordinate = true;
+        }
+      } else {
+        resultVertexCount += 1;
+      }
+    }
+    const offsetGuard = guardSketchOffsetCommit({
+      sourceLoopCount: ordered.length,
+      offsetDistanceMm: typeof distanceDim === 'number' ? distanceDim : 1,
+      resultVertexCount,
+      hasNonFiniteCoordinate,
+      snapshotId: sketch.editNode !== undefined ? `sketch-${sketch.editNode}` : 'sketch-draft',
+    });
+    if (!offsetGuard.ok) {
+      return studioT(
+        loadStudioLocale(),
+        offsetGuard.code === 'OFFSET_COMPLEXITY_LIMIT'
+          ? 'sketch.offset.complexityLimit'
+          : 'sketch.offset.invalidGeometry',
+      );
+    }
 
     const next: SketchState = {
       ...detachSketchLink(sketch),
@@ -829,6 +873,37 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
       });
     const storedSketch = sketch.editNode === undefined ? undefined : doc.nodes[sketch.editNode];
     if (!banded && storedSketch?.kind === 'sketch') refs = preserveConstruction((storedSketch.construction ?? []) as SketchShape[], authored, refs);
+    if (!banded) {
+      const openArcShapes = shapes.filter(
+        (x): x is Extract<SketchShape, { kind: 'polygon' }> =>
+          x.kind === 'polygon' && !x.closed && !x.construction && x.points.length >= 2 && (x.bulges?.some(b => Math.abs(b) > 1e-6) ?? false),
+      );
+      if (openArcShapes.length > 0) {
+        const arcCandidates: PersistedArcPrimitive[] = openArcShapes.map((poly, idx) => {
+          const p0 = poly.points[0];
+          const pEnd = poly.points[poly.points.length - 1];
+          const pMid = poly.points.length >= 3
+            ? poly.points[Math.floor(poly.points.length / 2)]
+            : [(p0[0] + pEnd[0]) / 2, (p0[1] + pEnd[1]) / 2] as [number, number];
+          return {
+            id: poly.ids?.[0] ?? `open-arc-${idx}`,
+            kind: 'arc-3pt',
+            start: { x: p0[0], y: p0[1] },
+            mid: { x: pMid[0], y: pMid[1] },
+            end: { x: pEnd[0], y: pEnd[1] },
+          };
+        });
+        const validArcIds = new Set(normalizeArcsForPersistence(arcCandidates).map(a => a.id));
+        const existingRefIds = new Set(refs.map(r => r.ids?.[0]).filter((id): id is string => Boolean(id)));
+        for (let idx = 0; idx < openArcShapes.length; idx++) {
+          const poly = openArcShapes[idx];
+          const arcId = poly.ids?.[0] ?? `open-arc-${idx}`;
+          if (validArcIds.has(arcId) && !existingRefIds.has(arcId) && !refs.includes(poly)) {
+            refs = [...refs, poly];
+          }
+        }
+      }
+    }
     const node = {
       ...(refs.length ? { ...baseProfileNode, construction: refs } : baseProfileNode),
       ...(sketch.offsets?.length ? { offsets: sketch.offsets } : {}),

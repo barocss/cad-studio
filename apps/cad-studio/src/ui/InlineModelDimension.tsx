@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
+import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { inlineDimensionLayout } from './inlineDimensionLayout';
 import type { ScreenBox } from './sketchConstraintMarkLayout';
 import {
@@ -220,10 +221,10 @@ export function InlineModelDimension({
           }}
           onKeyDown={e => {
             e.stopPropagation();
-            if (e.key === 'Enter') {
+            if (isImeSafeShortcutEvent(e, ['Enter'])) {
               e.preventDefault();
               void submit();
-            } else if (e.key === 'Escape') {
+            } else if (isImeSafeShortcutEvent(e, ['Escape'])) {
               e.preventDefault();
               doneRef.current = true;
               onCancel();
