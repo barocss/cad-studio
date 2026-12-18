@@ -46,6 +46,29 @@ export interface SimulateAdvancedSolverSectionProps {
   readonly activeStudy: AdvancedStudyKind;
   readonly onActiveStudy: (kind: AdvancedStudyKind) => void;
   readonly selectedFixedFaceIds?: readonly string[];
+  readonly meshDivisions?: number;
+  readonly staticOverlayActive?: boolean;
+}
+
+/** Deterministic input signature for Modal/Buckling result freshness tracking (#1004). */
+export function buildAdvancedStudyInputSignature(input: {
+  readonly material: FeaMaterialId;
+  readonly partDims: readonly [number, number, number];
+  readonly meshDivisions?: number;
+  readonly refLoadN?: number;
+}): string {
+  const dims = input.partDims.map(v => v.toFixed(3)).join('x');
+  const mesh = input.meshDivisions !== undefined ? String(input.meshDivisions) : 'default';
+  const load = input.refLoadN !== undefined ? String(input.refLoadN) : 'na';
+  return `${input.material}|${dims}|${mesh}|${load}`;
+}
+
+/** Returns true when a solved Modal or Buckling result no longer matches current study inputs (#1004). */
+export function isAdvancedStudyResultStale(
+  solvedSignature: string | null,
+  currentSignature: string,
+): boolean {
+  return solvedSignature !== null && solvedSignature !== currentSignature;
 }
 
 export interface ImportedVtkSummary {
@@ -223,10 +246,14 @@ export function SimulateAdvancedSolverSection({
   activeStudy,
   onActiveStudy,
   selectedFixedFaceIds = [],
+  meshDivisions,
+  staticOverlayActive = false,
 }: SimulateAdvancedSolverSectionProps) {
   const t = useStudioT();
   const [modalResult, setModalResult] = useState<StructuralModalResult | null>(null);
+  const [modalSolvedSig, setModalSolvedSig] = useState<string | null>(null);
   const [bucklingResult, setBucklingResult] = useState<LinearBucklingResult | null>(null);
+  const [bucklingSolvedSig, setBucklingSolvedSig] = useState<string | null>(null);
   const [refLoadN, setRefLoadN] = useState<number>(1000);
   const [solverNotice, setSolverNotice] = useState<string | null>(null);
   const [vtkSummary, setVtkSummary] = useState<ImportedVtkSummary | null>(null);
@@ -257,10 +284,22 @@ export function SimulateAdvancedSolverSection({
     return computeMassGrams(actualVol > 0 ? actualVol : partDims[0] * partDims[1] * partDims[2], FEA_MATERIALS[material].densityKgPerM3);
   }, [bodies, material, partDims]);
 
+  const modalInputSig = useMemo(
+    () => buildAdvancedStudyInputSignature({ material, partDims, meshDivisions }),
+    [material, partDims, meshDivisions],
+  );
+  const bucklingInputSig = useMemo(
+    () => buildAdvancedStudyInputSignature({ material, partDims, meshDivisions, refLoadN }),
+    [material, partDims, meshDivisions, refLoadN],
+  );
+  const modalStale = isAdvancedStudyResultStale(modalSolvedSig, modalInputSig);
+  const bucklingStale = isAdvancedStudyResultStale(bucklingSolvedSig, bucklingInputSig);
+
   const handleRunModal = () => {
     setSolverError(null);
     try {
       setModalResult(runStudioModalStudy(bodies, material, 4));
+      setModalSolvedSig(modalInputSig);
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     }
@@ -270,6 +309,7 @@ export function SimulateAdvancedSolverSection({
     setSolverError(null);
     try {
       setBucklingResult(runStudioBucklingStudy(bodies, material, refLoadN));
+      setBucklingSolvedSig(bucklingInputSig);
     } catch (err) {
       setSolverError(err instanceof Error ? err.message : String(err));
     }
@@ -334,8 +374,26 @@ export function SimulateAdvancedSolverSection({
           ))}
         </div>
 
+        {activeStudy !== 'static' && staticOverlayActive && (
+          <StatusBanner tone="info" data-sim-static-overlay-notice="true">
+            {t('simulate.freshness.staticOverlayNotice', {
+              study: activeStudy === 'buckling' ? 'Buckling' : 'Modal',
+            })}
+          </StatusBanner>
+        )}
+
         {activeStudy === 'modal' && (
           <div className="flex flex-col gap-1.5" data-sim-modal-panel="true">
+            {modalResult && modalStale && (
+              <StatusBanner tone="warn" data-sim-modal-stale="true">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{t('simulate.freshness.modalStale')}</span>
+                  <Button type="button" size="xs" variant="outline" onClick={handleRunModal}>
+                    {t('simulate.freshness.resolveBtn')}
+                  </Button>
+                </div>
+              </StatusBanner>
+            )}
             <Button type="button" size="sm" variant="default" data-sim-run-modal="true" onClick={handleRunModal}>
               Solve Modal Frequencies (f₁–f₄)
             </Button>
@@ -403,8 +461,18 @@ export function SimulateAdvancedSolverSection({
             <Button type="button" size="sm" variant="default" data-sim-run-buckling="true" onClick={handleRunBuckling}>
               Solve Linear Buckling (λ_cr)
             </Button>
+            {bucklingResult && bucklingStale && (
+              <StatusBanner tone="warn" data-sim-buckling-stale="true">
+                <div className="flex items-center justify-between gap-2">
+                  <span>{t('simulate.freshness.bucklingStale')}</span>
+                  <Button type="button" size="xs" variant="outline" onClick={handleRunBuckling}>
+                    {t('simulate.freshness.resolveBtn')}
+                  </Button>
+                </div>
+              </StatusBanner>
+            )}
             {bucklingResult && (
-              <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2">
+              <div className="flex flex-col gap-0.5 rounded border border-border/60 bg-background/60 p-2" data-sim-buckling-freshness={bucklingStale ? 'stale' : 'fresh'}>
                 <PropertyRow
                   label="Critical Multiplier λ₁"
                   tone={bucklingResult.criticalLoadFactor >= 2 ? 'ok' : 'danger'}

@@ -420,5 +420,18 @@
   "library.insertFlow.matePrompt": "Placed {id} (#{count}). Add a mate or place another without overlap.",
   "library.insertFlow.addMate": "Add mate",
   "library.insertFlow.repeatPlace": "Place another",
-  "library.insertFlow.skip": "Skip"
+  "library.insertFlow.skip": "Skip",
+  "inPlace.notice.editingTitle": "A part is being edited",
+  "inPlace.notice.cannotEditNow": "Can’t edit this part now",
+  "inPlace.notice.cannotFinishYet": "Can’t finish yet",
+  "inPlace.notice.notTakenTitle": "The part was not taken",
+  "inPlace.notice.stillEditing": "You are still editing it.",
+  "inPlace.notice.looksHeldOne": "1 look held",
+  "inPlace.notice.looksHeldMany": "{count} looks held",
+  "inPlace.notice.updatedWithConflictsOne": "{name} updated with 1 mate conflict",
+  "inPlace.notice.updatedWithConflictsMany": "{name} updated with {count} mate conflicts",
+  "inPlace.notice.updatedTitle": "{name} updated",
+  "inPlace.notice.updatedHintShared": "All {count} instances share it. Undo restores the assembly as it was.",
+  "inPlace.notice.updatedHintSingle": "Undo restores the assembly as it was.",
+  "inPlace.notice.discardTitle": "Discard changes to this part?"
 }

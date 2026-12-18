@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { DfmMaterialId, ManufacturingProcessKind, VolumePriceCurvePoint } from '@barocss/cad-cae';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -65,6 +66,7 @@ const PROCESS_LABELS: Record<ManufacturingProcessKind, string> = {
 };
 
 export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onFocusFinding }: ManufactureCostDfmPanelProps) {
+  const t = useStudioT();
   const [subTab, setSubTab] = useState<'cost-dfm' | 'lca'>('cost-dfm');
   const [localQuote, setLocalQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
   const current = quote ?? localQuote;
@@ -81,8 +83,8 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
 
   if (!report) {
     return (
-      <div className="mfg-section" role="tabpanel" aria-label="Cost & DFM" data-mfg-cost-panel="true">
-        <div className="empty">Model at least one solid body to run real-time DFM-to-Cost estimation.</div>
+      <div className="mfg-section" role="tabpanel" aria-label={t('mfg.cost.panelAria')} data-mfg-cost-panel="true">
+        <div className="empty">{t('mfg.cost.empty')}</div>
       </div>
     );
   }
@@ -125,7 +127,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
       .join(' ');
 
   return (
-    <div className="mfg-section" role="tabpanel" aria-label="Cost & DFM" data-mfg-cost-panel="true">
+    <div className="mfg-section" role="tabpanel" aria-label={t('mfg.cost.panelAria')} data-mfg-cost-panel="true">
       {doc && (
         <div className="mb-2">
           <DockTabs>
@@ -134,14 +136,14 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
               onClick={() => setSubTab('cost-dfm')}
               cadTabId="mfg-cost-dfm"
             >
-              Cost &amp; DFM
+              {t('mfg.cost.subTabCostDfm')}
             </DockTab>
             <DockTab
               active={subTab === 'lca'}
               onClick={() => setSubTab('lca')}
               cadTabId="mfg-sustainability-lca"
             >
-              Sustainability LCA
+              {t('mfg.cost.subTabLca')}
             </DockTab>
           </DockTabs>
         </div>
@@ -164,21 +166,21 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
         />
       )}
       <div className="block">
-        <div className="block-title">LIVE PART GEOMETRY &amp; QUOTE INPUTS</div>
+        <div className="block-title">{t('mfg.cost.inputsTitle')}</div>
         <div className="kv">
-          <span>Envelope</span>
+          <span>{t('mfg.cost.envelope')}</span>
           <span className="mono">
             {report.boundingBoxMM[0]} × {report.boundingBoxMM[1]} × {report.boundingBoxMM[2]} mm
           </span>
         </div>
         <div className="kv">
-          <span>Solid Metrics</span>
+          <span>{t('mfg.cost.solidMetrics')}</span>
           <span className="mono">
             {report.volumeCM3} cm³ · {report.faceCount} faces · {report.boreCount} bores
           </span>
         </div>
         <label className={FIELD} style={{ marginTop: 4 }}>
-          <span>Material</span>
+          <span>{t('mfg.cost.material')}</span>
           <NativeSelect
             className={CONTROL}
             aria-label="DFM cost material"
@@ -191,16 +193,16 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
           </NativeSelect>
         </label>
         <label className={FIELD}>
-          <span>Tolerance</span>
+          <span>{t('mfg.cost.tolerance')}</span>
           <NativeSelect
             className={CONTROL}
-            aria-label="DFM tolerance tier"
+            aria-label={t('mfg.cost.tolerance')}
             value={toleranceTier}
             onChange={e => updateQuote({ toleranceTier: e.target.value as StudioToleranceTier })}
           >
-            <option value="standard">Standard (±0.10 mm)</option>
-            <option value="precision">Precision (±0.025 mm)</option>
-            <option value="tight">Tight (±0.010 mm)</option>
+            <option value="standard">{t('mfg.cost.toleranceStandard')}</option>
+            <option value="precision">{t('mfg.cost.tolerancePrecision')}</option>
+            <option value="tight">{t('mfg.cost.toleranceTight')}</option>
           </NativeSelect>
         </label>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
@@ -226,7 +228,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             metrics={[
               {
                 id: 'unit-cost',
-                label: 'Unit Cost',
+                label: t('mfg.cost.kpiUnitCost'),
                 value: `$${best.unitCostUSD.toFixed(2)}`,
                 sub: PROCESS_LABELS[best.process],
                 badge: 'BEST',
@@ -234,7 +236,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
               },
               {
                 id: 'dfm-status',
-                label: 'DFM Check',
+                label: t('mfg.cost.kpiDfmCheck'),
                 value: report.whatIfSavings.length === 0 ? 'Pass' : `${report.whatIfSavings.length} tips`,
                 sub: `${report.faceCount}f · ${report.boreCount} bores`,
                 badge: report.whatIfSavings.length === 0 ? 'OK' : 'OPT',
@@ -242,7 +244,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
               },
               {
                 id: 'cycle-cost',
-                label: 'Batch',
+                label: t('mfg.cost.kpiBatch'),
                 value: `$${(best.unitCostUSD * quantity).toFixed(0)}`,
                 sub: `${quantity.toLocaleString()} u · $${best.machiningOrCycleCostPerUnitUSD.toFixed(2)} cyc`,
                 tone: 'neutral',
@@ -256,7 +258,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
       )}
 
       <div className="block" style={{ marginTop: 8 }}>
-        <div className="block-title">PROCESS COMPARISON ({quantity.toLocaleString()} UNITS)</div>
+        <div className="block-title">{t('mfg.cost.processComparison', { qty: quantity.toLocaleString() })}</div>
         {canonicalCnc && (
           <div className="kv" data-canonical-cnc-cost="true">
             <span>CNC Canonical Total</span>
@@ -290,7 +292,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
 
       {report.whatIfSavings.length > 0 && (
         <div className="block" style={{ marginTop: 8 }} data-mfg-cost-whatif="true">
-          <div className="block-title">DFM WHAT-IF SAVINGS</div>
+          <div className="block-title">{t('mfg.cost.whatIfSavings')}</div>
           {report.whatIfSavings.slice(0, 3).map(rec => (
             <div key={rec.id} className="kv" style={{ alignItems: 'baseline', gap: 6, marginTop: 3 }}>
               <span style={{ fontSize: 11 }}>{rec.title}</span>
