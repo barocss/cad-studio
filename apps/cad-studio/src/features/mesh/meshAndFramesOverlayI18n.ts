@@ -1,4 +1,6 @@
-export type MeshOverlayLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale } from '../../i18n/studioI18n';
+
+export type MeshOverlayLocale = StudioLocale;
 
 export interface MeshRepairStrings {
   titlePrefix: string;
@@ -7,25 +9,6 @@ export interface MeshRepairStrings {
   applyRepair: string;
   cancel: string;
 }
-
-export const MESH_REPAIR_I18N: Record<MeshOverlayLocale, MeshRepairStrings> = {
-  en: {
-    titlePrefix: 'Repair of',
-    closedAndCleanSummary: (triangleCount: number) =>
-      `${triangleCount} triangles. Closed and clean.`,
-    checkRepair: 'Check the repair',
-    applyRepair: 'Apply the repair',
-    cancel: 'Cancel',
-  },
-  ko: {
-    titlePrefix: '메시 복구:',
-    closedAndCleanSummary: (triangleCount: number) =>
-      `삼각형 ${triangleCount}개. 닫혀 있으며 정상 상태입니다.`,
-    checkRepair: '복구 결과 확인',
-    applyRepair: '복구 적용',
-    cancel: '취소',
-  },
-};
 
 export interface SplitBedStrings {
   printer: string;
@@ -36,40 +19,10 @@ export interface SplitBedStrings {
   alreadyFitsBed: string;
 }
 
-export const SPLIT_BED_I18N: Record<MeshOverlayLocale, SplitBedStrings> = {
-  en: {
-    printer: 'Printer',
-    connector: 'Connector',
-    pinDiameter: 'Pin Ø',
-    pinLength: 'Pin length',
-    perCut: 'Per cut',
-    alreadyFitsBed: 'Part already fits the printer bed',
-  },
-  ko: {
-    printer: '프린터',
-    connector: '연결 방식',
-    pinDiameter: '핀 지름(Ø)',
-    pinLength: '핀 길이',
-    perCut: '분할당',
-    alreadyFitsBed: '파트가 이미 프린터 베드 크기 안에 들어갑니다',
-  },
-};
-
 export interface SubdCageExtraStrings {
   cageDetails: string;
   symmetryHint: string;
 }
-
-export const SUBD_CAGE_EXTRA_I18N: Record<MeshOverlayLocale, SubdCageExtraStrings> = {
-  en: {
-    cageDetails: 'Cage details',
-    symmetryHint: 'Changes mirror across the active symmetry plane.',
-  },
-  ko: {
-    cageDetails: '케이지 상세',
-    symmetryHint: '변경 사항이 활성 대칭 평면에 대칭으로 반영됩니다.',
-  },
-};
 
 export interface OverlayBox2D {
   x: number;
@@ -82,16 +35,62 @@ function resolveLocale(locale?: string): MeshOverlayLocale {
   return locale === 'en' ? 'en' : 'ko';
 }
 
+function assertNonNegativeFinite(value: number, name: string): number {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`${name} must be a finite number >= 0, received ${String(value)}`);
+  }
+  return value;
+}
+
+function assertValidBox(box: OverlayBox2D, name: string): OverlayBox2D {
+  if (
+    !Number.isFinite(box.x) ||
+    !Number.isFinite(box.y) ||
+    !Number.isFinite(box.width) ||
+    !Number.isFinite(box.height)
+  ) {
+    throw new RangeError(`${name} coordinates and dimensions must be finite numbers.`);
+  }
+  if (box.width < 0 || box.height < 0) {
+    throw new RangeError(`${name} width and height must be >= 0.`);
+  }
+  return box;
+}
+
 export function getMeshRepairStrings(localeInput?: string): MeshRepairStrings {
-  return MESH_REPAIR_I18N[resolveLocale(localeInput)];
+  const locale = resolveLocale(localeInput);
+  return {
+    titlePrefix: studioT(locale, 'mesh.repair.titlePrefix'),
+    closedAndCleanSummary: (triangleCount: number) => {
+      if (!Number.isInteger(triangleCount) || triangleCount < 0) {
+        throw new RangeError(`triangleCount must be a non-negative integer, received ${String(triangleCount)}`);
+      }
+      return studioT(locale, 'mesh.repair.closedAndClean', { count: triangleCount });
+    },
+    checkRepair: studioT(locale, 'mesh.repair.checkRepair'),
+    applyRepair: studioT(locale, 'mesh.repair.applyRepair'),
+    cancel: studioT(locale, 'mesh.repair.cancel'),
+  };
 }
 
 export function getSplitBedStrings(localeInput?: string): SplitBedStrings {
-  return SPLIT_BED_I18N[resolveLocale(localeInput)];
+  const locale = resolveLocale(localeInput);
+  return {
+    printer: studioT(locale, 'mesh.splitBed.printer'),
+    connector: studioT(locale, 'mesh.splitBed.connector'),
+    pinDiameter: studioT(locale, 'mesh.splitBed.pinDiameter'),
+    pinLength: studioT(locale, 'mesh.splitBed.pinLength'),
+    perCut: studioT(locale, 'mesh.splitBed.perCut'),
+    alreadyFitsBed: studioT(locale, 'mesh.splitBed.alreadyFitsBed'),
+  };
 }
 
 export function getSubdCageExtraStrings(localeInput?: string): SubdCageExtraStrings {
-  return SUBD_CAGE_EXTRA_I18N[resolveLocale(localeInput)];
+  const locale = resolveLocale(localeInput);
+  return {
+    cageDetails: studioT(locale, 'cage.details.summary'),
+    symmetryHint: studioT(locale, 'cage.symmetry.hint'),
+  };
 }
 
 function overlaps(a: OverlayBox2D, b: OverlayBox2D, gap: number): boolean {
@@ -108,7 +107,9 @@ export function resolveFloatingInputClearOfViewCube(
   viewCubeBox: OverlayBox2D,
   gapPx = 16,
 ): { box: OverlayBox2D; adjusted: boolean } {
-  const gap = Number.isFinite(gapPx) && gapPx >= 0 ? gapPx : 16;
+  assertValidBox(inputBox, 'inputBox');
+  assertValidBox(viewCubeBox, 'viewCubeBox');
+  const gap = assertNonNegativeFinite(gapPx, 'gapPx');
   if (!overlaps(inputBox, viewCubeBox, gap)) {
     return { box: inputBox, adjusted: false };
   }
@@ -126,7 +127,9 @@ export function resolveFloatingInputClearOfBadge(
   badgeBox: OverlayBox2D,
   gapPx = 12,
 ): { box: OverlayBox2D; adjusted: boolean } {
-  const gap = Number.isFinite(gapPx) && gapPx >= 0 ? gapPx : 12;
+  assertValidBox(inputBox, 'inputBox');
+  assertValidBox(badgeBox, 'badgeBox');
+  const gap = assertNonNegativeFinite(gapPx, 'gapPx');
   if (!overlaps(inputBox, badgeBox, gap)) {
     return { box: inputBox, adjusted: false };
   }

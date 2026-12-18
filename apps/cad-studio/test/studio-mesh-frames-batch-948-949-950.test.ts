@@ -1,21 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 
 import {
   formatMeshSubdFramesError,
   sanitizeInternalBodyIds,
-} from '../src/features/mesh/meshSubdFramesErrorSanitizer.ts';
+} from '../src/features/mesh/meshSubdFramesErrorSanitizer';
 import {
   evaluateHollowWallThicknessInput,
   validateToBrepPlanarAngle,
-} from '../src/features/mesh/meshConversionAndHollowGuards.ts';
+} from '../src/features/mesh/meshConversionAndHollowGuards';
 import {
   getMeshRepairStrings,
   getSplitBedStrings,
   getSubdCageExtraStrings,
   resolveFloatingInputClearOfBadge,
   resolveFloatingInputClearOfViewCube,
-} from '../src/features/mesh/meshAndFramesOverlayI18n.ts';
+} from '../src/features/mesh/meshAndFramesOverlayI18n';
 
 test('sanitizes raw Mesh/SubD/Frames error codes and strips internal IDs b2, b3, b4_part7', () => {
   const notNeeded = formatMeshSubdFramesError('NOT_NEEDED', 'ko');
@@ -94,4 +96,34 @@ test('localizes Mesh Repair, Split Bed, and SubD Cage details and resolves ViewC
   );
   assert.equal(clearedBadge.adjusted, true);
   assert.ok(clearedBadge.box.y >= 16 + 32 + 12);
+});
+
+test('rejects invalid overlay gap/box/triangleCount values with RangeError instead of silently clamping', () => {
+  const validBox = { x: 10, y: 10, width: 100, height: 30 };
+  assert.throws(() => resolveFloatingInputClearOfViewCube(validBox, validBox, -1), RangeError);
+  assert.throws(() => resolveFloatingInputClearOfViewCube(validBox, validBox, Number.NaN), RangeError);
+  assert.throws(() => resolveFloatingInputClearOfViewCube({ ...validBox, width: -5 }, validBox, 16), RangeError);
+  assert.throws(() => resolveFloatingInputClearOfBadge(validBox, validBox, -4), RangeError);
+  assert.throws(() => resolveFloatingInputClearOfBadge(validBox, { ...validBox, height: Number.POSITIVE_INFINITY }, 12), RangeError);
+  assert.throws(() => getMeshRepairStrings('en').closedAndCleanSummary(-1), RangeError);
+  assert.throws(() => getMeshRepairStrings('ko').closedAndCleanSummary(1.5), RangeError);
+});
+
+test('verifies mesh-overlay.json EN/KO parity (< 40 KB) and host wiring in MeshRepairPanel & commandBuildFailure', () => {
+  const localesRoot = path.resolve(process.cwd(), 'src/i18n/locales');
+  const enPath = path.join(localesRoot, 'en', 'mesh-overlay.json');
+  const koPath = path.join(localesRoot, 'ko', 'mesh-overlay.json');
+  assert.ok(fs.statSync(enPath).size < 40 * 1024, 'mesh-overlay.json EN exceeds 40 KB');
+  assert.ok(fs.statSync(koPath).size < 40 * 1024, 'mesh-overlay.json KO exceeds 40 KB');
+  const enKeys = Object.keys(JSON.parse(fs.readFileSync(enPath, 'utf8'))).sort();
+  const koKeys = Object.keys(JSON.parse(fs.readFileSync(koPath, 'utf8'))).sort();
+  assert.deepEqual(enKeys, koKeys, 'mesh-overlay.json EN/KO key parity mismatch');
+
+  const repairPanelSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/ui/MeshRepairPanel.tsx'), 'utf8');
+  assert.match(repairPanelSrc, /getMeshRepairStrings\(locale\)/);
+  assert.doesNotMatch(repairPanelSrc, /locale\s*===\s*'ko'/);
+
+  const cmdFailureSrc = fs.readFileSync(path.resolve(process.cwd(), 'src/state/commandBuildFailure.ts'), 'utf8');
+  assert.match(cmdFailureSrc, /formatMeshSubdFramesError/);
+  assert.match(cmdFailureSrc, /sanitizeInternalBodyIds/);
 });

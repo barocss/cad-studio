@@ -16,6 +16,8 @@ import enLabs from './en/labs.json';
 import koLabs from './ko/labs.json';
 import enMfgExport from './en/mfg-export.json';
 import koMfgExport from './ko/mfg-export.json';
+import enMeshOverlay from './en/mesh-overlay.json';
+import koMeshOverlay from './ko/mesh-overlay.json';
 import enModeling from './en/modeling.json';
 import koModeling from './ko/modeling.json';
 import enSketchCore from './en/sketch-core.json';
@@ -34,6 +36,7 @@ export const enMessages = {
   ...enHud,
   ...enInspector,
   ...enLabs,
+  ...enMeshOverlay,
   ...enMfgExport,
   ...enModeling,
   ...enSketchCore,
@@ -50,6 +53,7 @@ export const koMessages = {
   ...koHud,
   ...koInspector,
   ...koLabs,
+  ...koMeshOverlay,
   ...koMfgExport,
   ...koModeling,
   ...koSketchCore,
