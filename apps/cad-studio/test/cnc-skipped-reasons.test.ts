@@ -191,11 +191,18 @@ test('issue #49 partial refusal: cnc8-pocket + Ø4 through-hole + Ø6 tool shows
   assert.equal(byAttr(detailsElement(recoveredView), 'data-cam-refusals-detail'), undefined);
   assert.match(text(recoveredView), /No overcut on computed paths \(to the field's resolution\)/);
 
-  // At End with the 12 mm default flute on a 20 mm through-hole, heightfield surfaces CAM_BURIED while keeping refusals cleared.
-  assert.match(rRecoveredEnd.error ?? '', /CAM_BURIED/);
+  // At End with the 12 mm default flute on a 20 mm through-hole, heightfield separates warning from display so stock/tool stay visible.
+  assert.equal(rRecoveredEnd.error, undefined);
+  assert.ok(rRecoveredEnd.display, 'stock and tool display remain present when buried limit is reached');
+  assert.ok((rRecoveredEnd.display?.removal.buriedCells ?? 0) > 0, 'buried limit cells are flagged');
   assert.equal(rRecoveredEnd.package?.refusals, undefined);
   const buriedView = renderPanel(stateFromReply(rRecoveredEnd), { setup: 0, progress: 203, cellPitch: 1, tool: { kind: 'flat', diameter: 4 } });
-  assert.match(text(byRole(buriedView, 'status')[0]), /CAM_BURIED/);
+  assert.match(text(byRole(buriedView, 'status')[0]), /Move 203 of 203/);
+  assert.doesNotMatch(text(byRole(buriedView, 'status')[0]), /CAM_BURIED/);
+  const buriedWarn = byAttr(buriedView, 'data-cam-buried-warning');
+  assert.ok(buriedWarn, 'buried limit warning banner is shown while keeping display');
+  assert.match(text(buriedWarn), /Height-field display limit/);
+  assert.doesNotMatch(text(buriedWarn), /CAM_BURIED/);
   assert.equal(byAttr(buriedView, 'data-cam-omissions'), undefined);
 
   // Document is never mutated by CNC preview operations.
