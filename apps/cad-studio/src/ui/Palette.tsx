@@ -17,6 +17,7 @@ import {
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateUxPolish } from '../i18n/uxPolishI18n';
 import { localizedCommandTooltipLabel } from './commandI18n';
+import { getDefaultCommandPaletteItems } from '../utils/paletteAndLiveRoomI18n';
 import { Icon, ShortcutKeys } from './atoms';
 
 /** `extra`: the studio's own commands, after the model's (G17's 3D sketch). (G12f: shadcn's Command — cmdk's keyboard
@@ -50,12 +51,13 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
     return extra?.length ? [...base, ...extra] : base;
   }, [extra]);
   const list = useMemo(() => filletPaletteRows(paletteList(q, ctx, all, autoFinishSketch, locale), q, ctx), [q, ctx, all, autoFinishSketch, locale]);
+  const defaultRecommendations = useMemo(() => getDefaultCommandPaletteItems(locale), [locale]);
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent className="card palette top-[18vh] translate-y-0" overlayClassName="palette-backdrop bg-black/25"
       aria-label={t('palette.title')} aria-describedby={undefined} onEscapeKeyDown={event => event.stopPropagation()}>
       <DialogTitle className="sr">{t('palette.title')}</DialogTitle>
       {/* (Enter is the palette's here: the window's — finish a sketch, apply — must not see it once the command starts.) */}
-      <Command shouldFilter={false} loop onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }}>
+      <Command shouldFilter={false} loop onKeyDown={e => { if (e.nativeEvent.isComposing || e.keyCode === 229) return; if (e.code === 'Enter') e.stopPropagation(); }}>
         <label className="palette-input"><Icon name="search" small /><span className="sr">{t('palette.searchLabel')}</span>
           <CommandInput ref={input} aria-describedby={reason ? reasonId : undefined} autoFocus value={q} onValueChange={setQ} placeholder={t('palette.placeholder')} /><ShortcutKeys keys="Esc" /></label>
         <CommandList className="palette-list">
@@ -65,7 +67,19 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
             </div>
           )}
           {reason && <div id={reasonId} className="px-2 py-2 text-xs text-muted-foreground" role="status">{reason}</div>}
-          {list.length === 0 && <div className="px-2 py-2 text-xs text-muted-foreground" role="status">{t('palette.empty')}</div>}
+          {list.length === 0 && q.trim() === '' ? (
+            <div className="space-y-1 px-2 py-1.5" data-palette-default-recommendations="true">
+              {defaultRecommendations.map(item => (
+                <div key={item.id} className="rounded px-2 py-1 text-xs">
+                  <span className="font-medium text-foreground">{item.title}</span>
+                  <span className="ml-1.5 text-[10px] text-muted-foreground">{item.category}</span>
+                  <div className="text-[11px] text-muted-foreground">{item.description}</div>
+                </div>
+              ))}
+            </div>
+          ) : list.length === 0 ? (
+            <div className="px-2 py-2 text-xs text-muted-foreground" role="status">{t('palette.empty')}</div>
+          ) : null}
           {list.map(({ c, a }) => {
             const blocked = paletteCommandBlocked(c, execution);
             const executable = paletteCommandAvailable(a.ok, Boolean(autoFinishSketch));

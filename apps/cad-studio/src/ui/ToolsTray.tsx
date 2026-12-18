@@ -3,6 +3,7 @@ import { cloneElement, isValidElement, useLayoutEffect, useRef, useState, type R
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from './atoms';
+import { useExclusivePopover } from '../app/popoverBus';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { ExportMenu } from './ExportMenu';
 import { TemplatePicker } from './TemplatePicker';
@@ -63,6 +64,7 @@ export function ToolsTray({ items }: { items: readonly ReactNode[] }) {
   const cachedWidthsRef = useRef<Map<string, number>>(new Map());
   const focusAfterResize = useRef<{ element: HTMLElement; label: string | null } | null>(null);
   const [fit, setFit] = useState(tools.length), [open, setOpen] = useState(false);
+  useExclusivePopover('tools', open, () => setOpen(false));
   useLayoutEffect(() => {
     const tray = ref.current, bar = tray?.parentElement; if (!tray || !bar) return;
     const measure = () => {
@@ -101,7 +103,8 @@ export function ToolsTray({ items }: { items: readonly ReactNode[] }) {
         <DropdownMenuTrigger asChild>
           <ToolIconButton ref={trigger} state={open ? 'on' : 'idle'} aria-label="More tools" data-tip={t('topbar.moreTools')}
             data-tip-desc={t('topbar.moreToolsDesc', { count: rest.length })} onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') event.stopPropagation();
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+              if (event.code === 'Enter' || event.code === 'Space' || event.code === 'ArrowDown') event.stopPropagation();
             }}>
             <Icon name="more_vert" />
           </ToolIconButton>

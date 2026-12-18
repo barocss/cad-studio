@@ -188,10 +188,10 @@ export function DocumentTabStrip({
                 onBlur={commitRename}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === 'Enter') {
+                  if (e.code === 'Enter') {
                     e.preventDefault();
                     commitRename();
-                  } else if (e.key === 'Escape') {
+                  } else if (e.code === 'Escape') {
                     e.preventDefault();
                     setEditingTabId(null);
                   }
