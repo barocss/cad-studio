@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { RobotWorkspacePanel } from './RobotWorkspacePanel';
-import { convexHull } from '@barocss/cad';
+import { convexHullPositions } from './robotConvexHull';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { BASE } from '@barocss/cad-model/assembly/mates';
 import { motionOf } from '@barocss/cad-model/robot/motion';
@@ -100,7 +100,7 @@ export function RobotInspector({ controller, motion: joints, loopMotionContext, 
             return;
           }
           // Fallback when no worker engine is passed (e.g. isolated component unit tests).
-          const links = sweepLinks(jointTree, p => p === BASE ? bodies : instanceBodies.get(p)?.bodies, pts => convexHull(pts).positions);
+          const links = sweepLinks(jointTree, p => p === BASE ? bodies : instanceBodies.get(p)?.bodies, convexHullPositions);
           formatSweep(sweepTimed(jointTree, links, path));
         }}
         onExportMjcf={exportMjcfFile}

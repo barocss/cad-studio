@@ -1,10 +1,9 @@
 // 3D viewport overlay for all construction planes (`plane-along-path`, `tangent-plane`, `plane-at-angle`, `three-point-plane`, `midplane`, `offset-plane`) and live command previews.
-import { curveDomain, evaluateCurve, type Brep, type Curve } from '@barocss/cad';
-import { bodyNodeOf, featureId, isConstructionPlaneNode, parentsOf, prefixDoc, type ConstructionPlaneNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { brepsForDoc, sampleCurvePolyline } from './constructionPlaneGeometry';
+import { isConstructionPlaneNode, type ConstructionPlaneNode, type StudioDoc } from '@barocss/cad-model/doc';
 type ConstructionPlaneKind = ConstructionPlaneNode['kind'];
 import {
   evaluateConstructionPlaneNode,
-  partBreps,
   type EvaluatedConstructionPlane,
   type Vec3,
 } from '@barocss/cad-model/engine';
@@ -48,56 +47,6 @@ export interface ConstructionPlaneVisual {
   readonly selected?: boolean;
 }
 
-const brepCache = new WeakMap<StudioDoc, Map<string, Brep>>();
-
-function addPartBreps(doc: StudioDoc, targetDoc: StudioDoc, map: Map<string, Brep>) {
-  for (const item of partBreps(targetDoc)) {
-    const ref = bodyNodeOf(doc.nodes, item.key);
-    const feature = ref ? featureId(doc.nodes, ref.node) : item.key;
-    const outId = ref?.side === 'negative' ? `${feature}/0`
-      : ref?.side === 'positive' ? `${feature}/1`
-        : ref?.side.startsWith('part') ? `${feature}/${ref.side.slice(4)}`
-          : feature;
-    if (!map.has(outId)) map.set(outId, item.brep);
-    if (!map.has(feature)) map.set(feature, item.brep);
-  }
-}
-
-function brepsForDoc(doc: StudioDoc): Map<string, Brep> {
-  const cached = brepCache.get(doc);
-  if (cached) return cached;
-  const map = new Map<string, Brep>();
-  try {
-    addPartBreps(doc, doc, map);
-    // Recover earlier solids consumed by downstream holes, fillets, or booleans.
-    for (let i = 0; i < doc.nodes.length; i++) {
-      const node = doc.nodes[i];
-      if (!node || !isConstructionPlaneNode(node) || node.suppressed) continue;
-      if (parentsOf(node).some(dep => !map.has(featureId(doc.nodes, dep)))) {
-        try { addPartBreps(doc, prefixDoc(doc, i), map); } catch { /* skip broken prefix */ }
-      }
-    }
-  } catch {
-    // Ignore evaluation errors during transient edits.
-  }
-  brepCache.set(doc, map);
-  return map;
-}
-
-function sampleCurvePolyline(curve: Curve, samples = 72): Vec3[] {
-  try {
-    const [u0, u1] = curveDomain(curve);
-    const pts: Vec3[] = [];
-    for (let i = 0; i <= samples; i++) {
-      const u = u0 + ((u1 - u0) * i) / samples;
-      const p = evaluateCurve(curve, u);
-      pts.push([p[0], p[1], p[2]]);
-    }
-    return pts;
-  } catch {
-    return [];
-  }
-}
 
 function planeHalfSize(evaluated: EvaluatedConstructionPlane): number {
   if (evaluated.kind === 'plane-along-path') {

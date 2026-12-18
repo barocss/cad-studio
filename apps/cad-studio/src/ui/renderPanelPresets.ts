@@ -1,3 +1,4 @@
+import type { RenderPathTraceSession } from '../viewport/renderer';
 import { APPEARANCES, anglesOf, directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, FINISH_KINDS, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/engine/render';
 
 export const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film'] as const;
@@ -216,5 +217,49 @@ export function applyStudioLightingPreset(render: RenderSettings, presetId: Stud
     lights: preset.lights.map(l => ({ ...l })),
     environment: nextEnv,
   };
+}
+
+/** G15a: the finishes' names, a new finish's start, and its direction by axis. */
+export const FINISH_LABEL: Record<FinishKind, string> = { cast: 'Cast', 'sand-cast': 'Sand-cast', machined: 'Machined', turned: 'Turned', brushed: 'Brushed', knurled: 'Knurled', blasted: 'Bead-blasted' };
+export const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
+export const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } as const satisfies Record<string, [number, number, number]>;
+export const axisName = (a: AppearanceFinish['axis']): keyof typeof AXES => {
+  if (!a) return 'z';
+  const m = [Math.abs(a[0]), Math.abs(a[1]), Math.abs(a[2])];
+  return m[0] >= m[1] && m[0] >= m[2] ? 'x' : m[1] >= m[2] ? 'y' : 'z';
+};
+
+
+/** #rgb as #rrggbb (the colour input wants six digits). */
+export const full = (h: Hex) => h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
+
+/** Capture a PNG blob from an active PathTraceSession and immediately zero out its temporary canvas. */
+export async function captureTracePng(
+  session: RenderPathTraceSession,
+  denoise: boolean,
+): Promise<{ blob: Blob; width: number; height: number; samples: number }> {
+  const frame = await session.capture(denoise);
+  const canvas = new OffscreenCanvas(frame.width, frame.height);
+  try {
+    canvas.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(frame.data), frame.width, frame.height), 0, 0);
+    const blob = await canvas.convertToBlob({ type: 'image/png' });
+    return { blob, width: frame.width, height: frame.height, samples: frame.samples };
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
+/** An image file as a data URL for a texture, at most `most` (1024) pixels across (PNG keeps transparency; others JPEG). */
+export async function textureImage(file: File, most: number): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    const k = Math.min(1, most / Math.max(bitmap.width, bitmap.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bitmap.width * k));
+    c.height = Math.max(1, Math.round(bitmap.height * k));
+    c.getContext('2d')!.drawImage(bitmap, 0, 0, c.width, c.height);
+    return c.toDataURL(file.type === 'image/png' || file.type === 'image/gif' ? 'image/png' : 'image/jpeg', 0.9);
+  } finally { bitmap.close(); }
 }
 
