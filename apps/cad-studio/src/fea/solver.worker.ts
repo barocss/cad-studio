@@ -20,7 +20,7 @@ import {
 } from '@barocss/cad-cae/solver-bridge';
 
 export interface OpenFoamGeometryPayload {
-  readonly positions: Float32Array;
+  readonly positions: Float32Array | Float64Array;
   readonly indices: Uint32Array;
 }
 
