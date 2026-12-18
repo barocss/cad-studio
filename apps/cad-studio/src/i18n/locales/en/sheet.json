@@ -1,0 +1,20 @@
+{
+  "flatPattern.loading": "Loading flat pattern...",
+  "flatPattern.downloadDxf": "DXF",
+  "flatPattern.downloadSvg": "SVG",
+  "flatPattern.facePrefix": "Face",
+  "flatPattern.bendPrefix": "Bend",
+  "flatPattern.direction.down": "DOWN",
+  "flatPattern.direction.up": "UP",
+  "flatPattern.bendWord": "Bend",
+  "flatPattern.includedWord": "Included",
+  "flatPattern.dialogAria": "Flat pattern",
+  "flatPattern.drawingAria": "Flat pattern drawing",
+  "sheet.jog.offsetNonPositive": "Jog step offset must be greater than 0 mm.",
+  "sheet.jog.offsetTooLarge": "Jog step offset exceeds the maximum allowed sheet limit.",
+  "sheet.jog.maxInvalid": "Jog maximum offset limit must be a positive finite number.",
+  "sheet.selection.bendFace": "Bend face",
+  "sheet.selection.hole": "Hole",
+  "sheet.selection.bendFaceChip": "Bend face · R{radius} mm",
+  "sheet.selection.holeChip": "Hole · Ø {diameter} mm"
+}
