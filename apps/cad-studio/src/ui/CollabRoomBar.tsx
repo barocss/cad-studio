@@ -1,6 +1,14 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useExclusivePopover } from '../app/popoverBus';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  confirmLiveRoomJoin,
+  createLiveRoomSessionState,
+  leaveLiveRoom,
+  requestLiveRoomJoin,
+  sanitizeLiveRoomPublicText,
+} from '../utils/paletteAndLiveRoomI18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -54,7 +62,10 @@ export function CollabRoomBar({
   const [newPinBody, setNewPinBody] = useState('');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const [liveSession, setLiveSession] = useState(() => createLiveRoomSessionState());
   const [copiedNotice, setCopiedNotice] = useState<string | null>(null);
+  useExclusivePopover('collab', drawerOpen, () => setDrawerOpen(false));
   const [topbarSlot, setTopbarSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -110,7 +121,7 @@ export function CollabRoomBar({
           <>
             <span className="inline-flex h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
             <span className="text-[10.5px] font-medium text-foreground">
-              {accessMode === 'view' ? 'Review' : 'Live'}
+              {accessMode === 'view' ? t('collab.statusReview') : t('collab.statusLive')}
             </span>
             <div className="flex items-center -space-x-1 pl-0.5">
               {collaborators.slice(0, 3).map((collab) => {
@@ -135,14 +146,52 @@ export function CollabRoomBar({
                 );
               })}
             </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-5 px-1.5 text-[10.5px]"
+              data-collab-external-leave="true"
+              onClick={() => {
+                setLiveSession(leaveLiveRoom());
+                onLeaveRoom();
+              }}
+            >
+              {t('collab.leave')}
+            </Button>
           </>
+        ) : liveSession.status === 'confirming' ? (
+          <span className="flex items-center gap-1" role="group" aria-label={t('collab.confirmHint')}>
+            <Button
+              type="button"
+              variant="default"
+              size="xs"
+              className="h-5 px-1.5 text-[10.5px]"
+              data-collab-confirm-join="true"
+              onClick={() => {
+                setLiveSession(confirmLiveRoomJoin(joinInput.trim() || 'live-room'));
+                onCreateOrJoinRoom(joinInput.trim() || undefined);
+              }}
+            >
+              {t('collab.confirmJoin')}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              className="h-5 px-1.5 text-[10.5px]"
+              onClick={() => setLiveSession(leaveLiveRoom())}
+            >
+              {t('collab.cancel')}
+            </Button>
+          </span>
         ) : (
           <Button
             type="button"
             variant="ghost"
             size="xs"
             className="h-5 px-1.5 text-[10.5px]"
-            onClick={() => onCreateOrJoinRoom()}
+            onClick={() => setLiveSession(prev => requestLiveRoomJoin(prev))}
           >
             {t('topbar.liveRoom')}
           </Button>
@@ -170,17 +219,17 @@ export function CollabRoomBar({
           <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-2">
             <div>
               <div className="text-xs font-semibold text-foreground">
-                Live CRDT Room &amp; 3D Review Pins
+                {sanitizeLiveRoomPublicText(t('collab.roomTitle'), locale)}
               </div>
               <div className="text-[10px] text-muted-foreground">
-                {roomId ? `Room: ${roomId}` : 'Create or join a live multi-user room'}
+                {roomId ? t('collab.roomLabel', { roomId }) : t('collab.roomEmptyHint')}
               </div>
             </div>
             <Button
               type="button"
               variant="ghost"
               size="xs"
-              aria-label="Close collaboration panel"
+              aria-label={t('collab.closePanelAria')}
               onClick={() => setDrawerOpen(false)}
             >
               ✕
@@ -211,9 +260,9 @@ export function CollabRoomBar({
                   type="button"
                   variant="ghost"
                   size="xs"
-                  onClick={onLeaveRoom}
+                  onClick={() => { setLiveSession(leaveLiveRoom()); onLeaveRoom(); }}
                 >
-                  Leave
+                  {t('collab.leave')}
                 </Button>
                 {copiedNotice && (
                   <span className="text-[10px] text-[var(--studio-accent-text)] font-medium">{copiedNotice}</span>
@@ -226,7 +275,8 @@ export function CollabRoomBar({
                   onChange={(e) => setJoinInput(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                    if (e.key === 'Enter') {
+                    if (e.code === 'Enter') {
+                      setLiveSession(confirmLiveRoomJoin(joinInput.trim() || 'live-room'));
                       onCreateOrJoinRoom(joinInput.trim() || undefined);
                       setJoinInput('');
                     }
@@ -278,7 +328,7 @@ export function CollabRoomBar({
                 onChange={(e) => setNewPinBody(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                  if (e.key === 'Enter') handleSubmitNewPin();
+                  if (e.code === 'Enter') handleSubmitNewPin();
                 }}
                 placeholder="Drop 3D pin comment (use @name to mention)…"
                 aria-label="New 3D spatial pin comment"
@@ -415,7 +465,7 @@ export function CollabRoomBar({
                       }
                       onKeyDown={(e) => {
                         if (e.nativeEvent.isComposing || e.keyCode === 229) return;
-                        if (e.key === 'Enter') handleSubmitReply(pin.id);
+                        if (e.code === 'Enter') handleSubmitReply(pin.id);
                       }}
                       placeholder="Reply…"
                       aria-label={`Reply to pin #${pin.number}`}
