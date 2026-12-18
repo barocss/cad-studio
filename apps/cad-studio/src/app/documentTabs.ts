@@ -233,3 +233,36 @@ export function saveDocumentTabs(docKey: string, state: DocumentTabWorkspaceStat
     // ignore storage errors
   }
 }
+
+export interface ActiveDocumentTabContext {
+  readonly documentName: string;
+  readonly activeTab: DocumentTab;
+  readonly isWorkspaceAligned: boolean;
+  readonly recommendedTabId: string;
+}
+
+/**
+ * Reconciles the top document name, bottom document tab strip, and current workspace
+ * (`Design` / `Assemble` / `Draw`) so BOM/inspector surfaces always reflect the active document (#1031).
+ */
+export function resolveActiveDocumentTabContext(
+  state: DocumentTabWorkspaceState,
+  activeDocName: string | undefined,
+  workspace: string,
+  untitledFallback = 'Untitled',
+): ActiveDocumentTabContext {
+  const documentName = (activeDocName ?? '').trim() || untitledFallback;
+  const activeTab = state.tabs.find(tab => tab.id === state.activeTabId) ?? state.tabs[0]!;
+  const target: DocumentTabWorkspaceTarget =
+    workspace === 'Assemble' ? 'Assemble' : workspace === 'Draw' ? 'Draw' : 'Design';
+  const isWorkspaceAligned = activeTab.workspaceTarget === target;
+  const recommended = isWorkspaceAligned
+    ? activeTab
+    : (state.tabs.find(tab => tab.workspaceTarget === target) ?? activeTab);
+  return {
+    documentName,
+    activeTab,
+    isWorkspaceAligned,
+    recommendedTabId: recommended.id,
+  };
+}

@@ -362,5 +362,19 @@
   "nodeEditor.modeLabel": "모드",
   "nodeEditor.loftTwoGuides": "가이드 2개",
   "nodeEditor.loftRuledTwoSections": "직선 보간 · 2개 단면",
-  "v0524.contactSets.selectedPairsHint": "쌍을 추가하면 드래그 시 지정된 부품 쌍만 접촉 정지됩니다."
+  "v0524.contactSets.selectedPairsHint": "쌍을 추가하면 드래그 시 지정된 부품 쌍만 접촉 정지됩니다.",
+  "labs.moldRegistry.title": "금형·플라스틱 백엔드 레지스트리",
+  "labs.moldRegistry.singleOwner": "단일 분할 소유자",
+  "labs.moldRegistry.duplicateWarn": "중복 분할 소유자",
+  "labs.moldRegistry.splitBackend": "금형 분할 백엔드",
+  "labs.moldRegistry.backendCadCae": "CAD CAE 금형 설계",
+  "labs.moldRegistry.backendPlugin": "금형·플라스틱 플러그인",
+  "labs.feaContacts.title": "어셈블리 메이트 접촉 조건",
+  "labs.feaContacts.fullyConnected": "전체 연결됨",
+  "labs.feaContacts.disconnectedCount": "미연결 {count}개",
+  "labs.feaContacts.singlePart": "단일 부품 해석 — 어셈블리 메이트를 추가하면 FEA 접촉 조건으로 자동 변환됩니다.",
+  "labs.feaContacts.disconnectedWarning": "연결되지 않은 부품은 하중 전달 없이 부유합니다: {parts}",
+  "labs.feaContacts.kind.bonded": "결합",
+  "labs.feaContacts.kind.sliding": "슬라이딩",
+  "labs.feaContacts.kind.separation": "분리"
 }
