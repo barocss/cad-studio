@@ -59,6 +59,7 @@ export function AssemblySdkInspectorSection({
     else setLocalExplodePct(clamped);
   };
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
+  const [selectedClashKey, setSelectedClashKey] = useState<string | null>(null);
 
   const report = useMemo(
     () => evaluateStudioSdkAssembly(doc, bodies, {
@@ -81,16 +82,27 @@ export function AssemblySdkInspectorSection({
     }
   };
 
+  // #1029: Highlight both overlapping parts in-place without calling onSelectInstance (which replaces the panel).
   const handleSelectPair = (idA: string, idB: string) => {
-    if (!report || !onSelectBodies || idA === idB) return;
+    if (!report || idA === idB) return;
+    const pairKey = `${idA}::${idB}`;
+    if (selectedClashKey === pairKey) {
+      setSelectedClashKey(null);
+      onSelectBodies?.({ faces: [], edges: [], bodies: [] });
+      return;
+    }
+    setSelectedClashKey(pairKey);
     const mapA = report.partMappings.get(idA);
     const mapB = report.partMappings.get(idB);
     const indices = [mapA?.bodyIndex, mapB?.bodyIndex].filter((v): v is number => v !== undefined);
-    if (indices.length > 0) {
+    if (indices.length > 0 && onSelectBodies) {
       onSelectBodies({ faces: [], edges: [], bodies: indices });
-    } else if (mapA?.instanceId && onSelectInstance) {
-      onSelectInstance(mapA.instanceId);
     }
+  };
+
+  const handleClearClashHighlight = () => {
+    setSelectedClashKey(null);
+    onSelectBodies?.({ faces: [], edges: [], bodies: [] });
   };
 
   const handleExportStep = () => {
@@ -109,6 +121,11 @@ export function AssemblySdkInspectorSection({
   const { interference, clearance, bom, exploded } = report;
   const activePairs = filterDistinctActiveInterferencePairs(interference.pairs);
   const pairSummary = summarizeDistinctInterferencePairs(activePairs);
+  const selectedClashPair = selectedClashKey
+    ? activePairs.find(pair => `${pair.idA}::${pair.idB}` === selectedClashKey) ?? null
+    : null;
+  const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
+  const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
   const maxDispMm = Object.values(exploded.displacements).reduce((acc, d) => {
     const mag = Math.hypot(d[0], d[1], d[2]);
     return mag > acc ? mag : acc;
@@ -177,6 +194,17 @@ export function AssemblySdkInspectorSection({
               : t('assemble.panel.zeroCollisions')}
         </Badge>
       </div>
+      <div
+        className="mb-1.5 flex items-center justify-between gap-1.5 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[10px]"
+        data-sdk-assembly-doc-context="true"
+      >
+        <span className="truncate font-medium text-foreground">
+          {t('assemble.panel.docContext', { name: docDisplayName })}
+        </span>
+        <Badge variant="outline" className="shrink-0 font-mono text-[9px]">
+          {isAssemblyDoc ? t('bom.docKind.assembly') : t('bom.docKind.part')}
+        </Badge>
+      </div>
 
       {/* Solver & Clearance Telemetry */}
       <div className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-muted/20 p-1.5 text-center font-mono text-[10px]">
@@ -234,13 +262,17 @@ export function AssemblySdkInspectorSection({
           </div>
           {activePairs.slice(0, 5).map(pair => {
             const cls = classifyAssemblyPairUi(pair);
+            const pairKey = `${pair.idA}::${pair.idB}`;
+            const isActive = selectedClashKey === pairKey;
             return (
               <Button
-                key={`${pair.idA}::${pair.idB}`}
+                key={pairKey}
                 type="button"
                 size="xs"
-                variant="outline"
+                variant={isActive ? 'secondary' : 'outline'}
+                aria-pressed={isActive}
                 data-sdk-clash-pair={`${pair.idA}:${pair.idB}`}
+                data-sdk-clash-active={isActive ? 'true' : undefined}
                 data-sdk-pair-class={pair.classification}
                 onClick={() => handleSelectPair(pair.idA, pair.idB)}
                 className="flex h-auto w-full flex-col items-stretch gap-0.5 px-2 py-1 text-left font-mono text-[10px]"
@@ -261,6 +293,36 @@ export function AssemblySdkInspectorSection({
               </Button>
             );
           })}
+          {selectedClashPair && (
+            <div
+              className="mt-1 rounded border border-destructive/40 bg-destructive/10 p-2 text-[10px]"
+              role="status"
+              data-sdk-clash-detail="true"
+              data-sdk-clash-detail-pair={`${selectedClashPair.idA}:${selectedClashPair.idB}`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="font-semibold text-foreground">
+                  {t('assemble.interference.selectedTitle', { a: selectedClashPair.idA, b: selectedClashPair.idB })}
+                </span>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="ghost"
+                  data-sdk-clash-clear="true"
+                  className="h-5 px-1.5 text-[9.5px]"
+                  onClick={handleClearClashHighlight}
+                >
+                  {t('assemble.interference.clearHighlight')}
+                </Button>
+              </div>
+              <div className="mt-0.5 font-mono text-[9.5px] text-muted-foreground">
+                {t('assemble.panel.depthLabel', { depth: selectedClashPair.interferenceDepthMm.toFixed(3) })} · {selectedClashPair.interferenceVolumeMm3.toFixed(2)} mm³
+              </div>
+              <div className="mt-0.5 text-[9.5px] text-muted-foreground">
+                {t('assemble.interference.keepListHint')}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

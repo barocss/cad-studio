@@ -392,8 +392,12 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
   const ti = (key: Parameters<typeof translateStudioCompanion>[1], vars?: Record<string, string | number>) =>
     translateStudioCompanion(locale, key, vars);
   const [state, setState] = useState<{ report: InterferenceReport; order: InterferenceOrder }>({ report: clashes, order: 'original' });
+  const [activePairKey, setActivePairKey] = useState<string | null>(null);
   const order = state.report === clashes ? state.order : 'original';
-  if (state.report !== clashes) setState({ report: clashes, order: 'original' });
+  if (state.report !== clashes) {
+    setState({ report: clashes, order: 'original' });
+    if (activePairKey !== null) setActivePairKey(null);
+  }
   const names = bodies.map(body => bodyName(doc, body));
   const label = (index: number, key: string) => {
     const name = names[index];
@@ -401,9 +405,21 @@ function InterferenceResults({ doc, bodies, clashes, setSelection }: Omit<Interf
   };
   const pair = ({ a, b, volume }: { a: string; b: string; volume?: number }) => {
     const ia = bodies.findIndex(body => body.key === a), ib = bodies.findIndex(body => body.key === b);
+    const pairKey = JSON.stringify([a, b]);
+    const isActive = activePairKey === pairKey;
     const volumeText = volume === undefined ? undefined : fmt(Math.round(volume * 10) / 10);
-    return <button type="button" key={JSON.stringify([a, b])} className="ol clash" disabled={ia < 0 || ib < 0}
-      onClick={() => setSelection({ faces: [], edges: [], bodies: [ia, ib] })}>
+    return <button type="button" key={pairKey} className={'ol clash' + (isActive ? ' sel' : '')} disabled={ia < 0 || ib < 0}
+      aria-pressed={isActive}
+      data-clash-active={isActive ? 'true' : undefined}
+      onClick={() => {
+        if (isActive) {
+          setActivePairKey(null);
+          setSelection({ faces: [], edges: [], bodies: [] });
+        } else {
+          setActivePairKey(pairKey);
+          setSelection({ faces: [], edges: [], bodies: [ia, ib] });
+        }
+      }}>
       <Icon name="warning" small />{label(ia, a)}{volume === undefined ? ' and ' : ' ∩ '}{label(ib, b)}
       {volume !== undefined && <span className="muted"> · {volumeText === '0' ? quantityText(volume) : volumeText} mm³</span>}
     </button>;

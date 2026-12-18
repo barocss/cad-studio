@@ -17,6 +17,11 @@ import { BASE, captureLinkHome, mateKindsOf, lockRel, mateRefusal, prepareCoupli
 
 /** A face clicked while adding a mate: on the base part (a body and face to highlight) or on an instance. */
 export interface MatePick { ref: MateRef; body?: number; face?: number }
+export interface MateDraftPreview {
+  readonly resolvedKind: MateKind;
+  readonly mate: Mate;
+  readonly instances: PartInstance[];
+}
 export interface MateDraft {
   kind: MateKind | 'auto';
   distance: number;
@@ -31,6 +36,7 @@ export interface MateDraft {
   pitchMmPerRev?: number;
   hand?: ScrewHand;
   picks: MatePick[];
+  preview?: MateDraftPreview;
   error?: string;
 }
 const EMPTY_TABLES = new Map<string, FaceTable>();
@@ -51,12 +57,18 @@ export interface Assembly {
   draft: MateDraft | null; selected: string | null;
   currentDraft(): MateDraft | null;
   start(): void; cancel(): void; setDraft(patch: Partial<MateDraft>): void; select(id: string | null): void;
+  /** Commits a two-pick previewed mate draft (#1028). Returns true if committed. */
+  applyDraft(): boolean;
+  /** Clears the second pick so the user can re-pick without restarting (#1028). */
+  clearSecondPick(): void;
   /** A viewport click while adding a mate (true: it was taken). */
   pick(hit: Hit): boolean;
   /** Locks a part to another (or the base part) where it stands now; the reason when it cannot be. */
   lock(part: string, to: string): string | null;
   /** Picks a face by name while adding a mate (an origin plane: `origin:xy`, `origin:xz`, `origin:yz`). */
-  pickFace(ref: MateRef): void;
+  pickFace(ref: MateRef, options?: { preview?: boolean }): void;
+  /** Stages a face pick into the live preview workflow without auto-committing on the second pick (#1028). */
+  stagePick(ref: MateRef): void;
   /** Changes a mate, re-solving; the reason when it cannot be met (nothing changes then). */
   edit(id: string, patch: Partial<Mate>): string | null;
   remove(id: string): void;
@@ -172,22 +184,26 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
   }, [instances]);
   const faceOf = (ref: MateRef) => tableFor(ref.part)?.[ref.face];
 
-  /** Adds the mate the two picks make, or says why not (and keeps the first pick). */
-  const finish = (d: MateDraft): MateDraft | null => {
-    if (facesPending()) return { ...d, picks: [d.picks[0]], error: FACES_PENDING };
+  /** Evaluates a two-pick mate draft without committing, returning either the solved preview or a refused draft. */
+  const evaluateDraft = (d: MateDraft): { ok: true; preview: MateDraftPreview } | { ok: false; draft: MateDraft } => {
+    const fail = (error: string): { ok: false; draft: MateDraft } => ({
+      ok: false,
+      draft: { ...d, picks: [d.picks[0]], preview: undefined, error },
+    });
+    if (facesPending()) return fail(FACES_PENDING);
     let [first, second] = d.picks;
-    if (hostOf(first.ref.part) === hostOf(second.ref.part)) return { ...d, picks: [first], error: 'Both faces are on the same part. Pick the second face on another part.' };
+    if (hostOf(first.ref.part) === hostOf(second.ref.part)) return fail('Both faces are on the same part. Pick the second face on another part.');
     const chase = seedMateRefusal(doc, first.ref.part, second.ref.part);
-    if (chase) return { ...d, picks: [first], error: chase.message };
+    if (chase) return fail(chase.message);
     // The second pick moves, unless its part is fixed: then the first one does (except gear / rack-pinion which keep pinion/rack order).
     if (isFixed(second.ref.part)) {
-      if (isFixed(first.ref.part)) return { ...d, picks: [first], error: 'Both parts are fixed. Pick a face on a part that can move (an instance not fixed in place).' };
+      if (isFixed(first.ref.part)) return fail('Both parts are fixed. Pick a face on a part that can move (an instance not fixed in place).');
       if (d.kind !== 'gear' && d.kind !== 'rack-pinion') [first, second] = [second, first];
     }
     const fa = faceOf(first.ref), fb = faceOf(second.ref);
-    if (!fa || !fb) return { ...d, picks: [d.picks[0]], error: 'This part’s faces are still being read. Click the face again in a moment.' };
+    if (!fa || !fb) return fail('This part’s faces are still being read. Click the face again in a moment.');
     let kinds: MateKind[];
-    try { kinds = mateKindsOf({ a: first.ref, b: second.ref }, { a: fa, b: fb }); } catch (e) { return { ...d, picks: [d.picks[0]], error: String(e instanceof Error ? e.message : e) }; }
+    try { kinds = mateKindsOf({ a: first.ref, b: second.ref }, { a: fa, b: fb }); } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
     const kind = d.kind === 'auto' ? kinds[0] ?? 'coincident' : d.kind;
     const gearRatio = kind === 'gear'
       ? (d.teethA !== undefined && d.teethB !== undefined ? d.teethA / d.teethB : (d.ratio ?? 1))
@@ -207,20 +223,50 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       validateGearOptions(rawMate.kind, rawMate, true);
       validateRackPinionOptions(rawMate.kind, rawMate, true);
       validateScrewOptions(rawMate.kind, rawMate, true);
-    } catch (e) { return { ...d, picks: [d.picks[0]], error: String(e instanceof Error ? e.message : e) }; }
+    } catch (e) { return fail(String(e instanceof Error ? e.message : e)); }
     const home = captureLinkHome(instances, mates, rawMate, tableFor);
     const mate: Mate = home !== undefined ? { ...rawMate, home } : rawMate;
     const why = mateRefusal(mate, fa, fb);
-    if (why) return { ...d, picks: [d.picks[0]], error: why };
+    if (why) return fail(why);
     const beforeProblems = new Set(solve(instances, mates).problems.map(p => p.mate));
     const r = solve(instances, [...mates, mate]);
     const problem = r.problems.find(p => p.mate === mate.id) ?? r.problems.find(p => !beforeProblems.has(p.mate));
-    if (r.pending) return { ...d, picks: [d.picks[0]], error: 'The parts’ faces are still being read. Click the face again in a moment.' };
-    if (problem) return { ...d, picks: [d.picks[0]], error: problem.reason };
+    if (r.pending) return fail('The parts’ faces are still being read. Click the face again in a moment.');
+    if (problem) return fail(problem.reason);
     const patternWhy = patternMateRefusal(doc, mate, [...mates, mate], r.instances, tableFor);
-    if (patternWhy) return { ...d, picks: [d.picks[0]], error: patternWhy };
-    commit(r.instances, [...mates, mate]); setSelected(mate.id);
+    if (patternWhy) return fail(patternWhy);
+    return { ok: true, preview: { resolvedKind: kind, mate, instances: r.instances } };
+  };
+
+  /** Stages a two-pick draft into live preview state so the user can inspect/flip before committing (#1028). */
+  const previewDraft = (d: MateDraft): MateDraft => {
+    if (d.picks.length < 2) return { ...d, preview: undefined };
+    const evaluatedDraft = evaluateDraft(d);
+    if (!evaluatedDraft.ok) return evaluatedDraft.draft;
+    return { ...d, error: undefined, preview: evaluatedDraft.preview };
+  };
+
+  /** Adds the mate the two picks make, or says why not (and keeps the first pick). */
+  const finish = (d: MateDraft): MateDraft | null => {
+    const evaluatedDraft = evaluateDraft(d);
+    if (!evaluatedDraft.ok) return evaluatedDraft.draft;
+    commit(evaluatedDraft.preview.instances, [...mates, evaluatedDraft.preview.mate]);
+    setSelected(evaluatedDraft.preview.mate.id);
     return null;
+  };
+
+  const applyDraft = (): boolean => {
+    const current = draftRef.current;
+    if (!current || current.picks.length < 2) return false;
+    const next = finish(current);
+    setDraftState(next);
+    return next === null;
+  };
+
+  const clearSecondPick = () => {
+    const current = draftRef.current;
+    if (!current || current.picks.length < 1) return;
+    setDraftState({ ...current, picks: [current.picks[0]], preview: undefined, error: undefined });
   };
 
   const pick = (hit: Hit): boolean => {
@@ -240,16 +286,20 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
       const name = named(BASE, bodies[hit.face.body]?.mesh.faces[hit.face.face]?.name);
       if (name) p = { ref: { part: BASE, face: name }, body: hit.face.body, face: hit.face.face };
     }
-    if (p) addPick(p);
+    if (p) addPick(p, true);
     return true;
   };
-  const addPick = (p: MatePick) => {
+  const addPick = (p: MatePick, previewOnly = false) => {
     const draft = draftRef.current;
     if (!draft) return;
     if (facesPending()) { setDraftState({ ...draft, error: FACES_PENDING }); return; }
     if (!tableFor(p.ref.part)?.[p.ref.face] && tables.has(hostOf(p.ref.part))) { setDraftState({ ...draft, error: 'This face cannot be mated: pick a flat face or a round (cylindrical) one.' }); return; }
-    const next = { ...draft, error: undefined, picks: draft.picks.length >= 2 ? [p] : [...draft.picks, p] };
-    setDraftState(next.picks.length === 2 ? finish(next) : next);
+    const next: MateDraft = { ...draft, error: undefined, preview: undefined, picks: draft.picks.length >= 2 ? [p] : [...draft.picks, p] };
+    if (next.picks.length === 2) {
+      setDraftState(previewOnly ? previewDraft(next) : finish(next));
+    } else {
+      setDraftState(next);
+    }
   };
   const pickRef = useRef(pick); pickRef.current = pick;
 
@@ -357,9 +407,17 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     mates, problems: facesUnavailable ? EMPTY_PROBLEMS : problems, tables, tableFor, freedom: facesUnavailable ? EMPTY_FREEDOM : freedom, freedomAxes: facesUnavailable ? EMPTY_FREEDOM_AXES : freedomAxes, draft, selected, currentDraft: () => draftRef.current,
     start: () => { setDraftState({ kind: 'auto', distance: 10, angle: 90, flip: false, orientation: 'tangent', ratio: 1, reverse: false, pitchRadius: 20, pitchMmPerRev: 2, hand: 'right', picks: [] }); setSelected(null); },
     cancel: () => setDraftState(null),
-    setDraft: patch => { if (draftRef.current) setDraftState({ ...draftRef.current, ...patch }); },
+    setDraft: patch => {
+      if (!draftRef.current) return;
+      const merged: MateDraft = { ...draftRef.current, ...patch };
+      setDraftState(merged.picks.length === 2 ? previewDraft(merged) : merged);
+    },
     select: setSelected,
-    pick, edit, pickFace: ref => addPick({ ref }),
+    applyDraft,
+    clearSecondPick,
+    pick, edit,
+    pickFace: (ref, options) => addPick({ ref }, options?.preview === true),
+    stagePick: ref => addPick({ ref }, true),
     lock: (part, to) => {
       if (facesPending()) return FACES_PENDING;
       const b = instances.find(i => i.id === part), a = to === BASE ? null : instances.find(i => i.id === to);
