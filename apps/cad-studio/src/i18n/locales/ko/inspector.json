@@ -533,5 +533,6 @@
   "tree.dof.grounded": "고정됨 (0 DOF)",
   "tree.dof.full": "완전 구속 (0 DOF)",
   "tree.dof.under": "미구속 (남은 자유도 {dof}: 병진 {slides}, 회전 {turns})",
-  "tree.dof.conflict": "과구속 또는 메이트 충돌 — 메이트 패널에서 해결하세요"
+  "tree.dof.conflict": "과구속 또는 메이트 충돌 — 메이트 패널에서 해결하세요",
+  "tree.unlockBeforeEdit": "편집하기 전에 바디 잠금을 해제하세요"
 }
