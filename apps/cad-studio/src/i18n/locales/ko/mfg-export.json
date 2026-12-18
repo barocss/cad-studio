@@ -259,5 +259,20 @@
   "cam.vcarve.error.explodeRequired": "V-카브 툴패스를 생성하기 전에 텍스트를 최소 1개 이상의 닫힌 윤곽으로 분해하세요.",
   "cam.vcarve.error.invalidBitAngle": "V-비트 포함 각도는 5° 초과 170° 미만이어야 합니다.",
   "cam.vcarve.error.invalidDepth": "최대 조각 깊이(mm)는 양수여야 합니다.",
-  "cam.vcarve.error.invalidFeedRate": "이송 속도(mm/min)는 양수여야 합니다."
+  "cam.vcarve.error.invalidFeedRate": "이송 속도(mm/min)는 양수여야 합니다.",
+  "cam.ops.title": "CAM 연산 목록",
+  "cam.ops.enabledCount": "{enabled}/{total} 활성",
+  "cam.ops.kind.roughing": "황삭",
+  "cam.ops.kind.finishing": "정삭",
+  "cam.ops.kind.pocket": "포켓",
+  "cam.ops.kind.contour": "윤곽",
+  "cam.ops.kind.drill": "드릴",
+  "cam.ops.toggleAria": "{name} 연산 켜기/끄기",
+  "cam.ops.toolAria": "{name} 공구 선택",
+  "cam.ops.moveUp": "연산 위로 이동",
+  "cam.ops.moveDown": "연산 아래로 이동",
+  "cam.ops.segmentRange": "타임라인 {start}%–{end}%",
+  "cam.ops.jumpStock": "소재 보기",
+  "cam.ops.timelineLabel": "연산별 소재 타임라인",
+  "cam.ops.inProcessStock": "{kind} 이후 ({pct}%)"
 }

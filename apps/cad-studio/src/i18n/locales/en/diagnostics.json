@@ -272,5 +272,10 @@
   "prereq.starter.subdBox": "Create SubD box",
   "prereq.starter.hollow": "Hollow part first",
   "prereq.starter.frame": "Create Frame first",
-  "prereq.starter.shaft": "Create Shaft first"
+  "prereq.starter.shaft": "Create Shaft first",
+  "diag.mate.noPlacedInstances": "No placed part instances yet. Place a part from the library to start adding mates.",
+  "diag.mate.selfConflictFiltered": "No existing conflicting mate found; re-evaluate face alignment or flip direction.",
+  "diag.assembly.buriedOverlapTitle": "Buried Footprint Overlap",
+  "diag.assembly.buriedOverlap": "{partA} ∩ {partB}: buried overlap detected ({vol} mm³).",
+  "diag.assembly.matedPairExcluded": "{partA} ∩ {partB}: overlap excluded (mated pair)."
 }

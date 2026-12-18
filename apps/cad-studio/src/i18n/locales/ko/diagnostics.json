@@ -272,5 +272,10 @@
   "prereq.starter.subdBox": "SubD 박스 생성",
   "prereq.starter.hollow": "먼저 셸(속비우기) 적용",
   "prereq.starter.frame": "먼저 프레임 생성",
-  "prereq.starter.shaft": "먼저 샤프트 생성"
+  "prereq.starter.shaft": "먼저 샤프트 생성",
+  "diag.mate.noPlacedInstances": "배치된 부품 인스턴스가 아직 없습니다. 라이브러리에서 부품을 배치한 뒤 메이트를 추가하세요.",
+  "diag.mate.selfConflictFiltered": "실제 충돌하는 기존 메이트가 없습니다. 면 정렬 또는 방향 반전을 다시 확인하세요.",
+  "diag.assembly.buriedOverlapTitle": "매립 풋프린트 겹침",
+  "diag.assembly.buriedOverlap": "{partA} ∩ {partB}: 매립 겹침 검출 ({vol} mm³).",
+  "diag.assembly.matedPairExcluded": "{partA} ∩ {partB}: 겹침 제외됨 (메이트 쌍 제외)."
 }

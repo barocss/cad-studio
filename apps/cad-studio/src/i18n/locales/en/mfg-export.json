@@ -259,5 +259,20 @@
   "cam.vcarve.error.explodeRequired": "Explode the text into at least one closed contour before generating V-carve toolpaths.",
   "cam.vcarve.error.invalidBitAngle": "V-bit included angle must be between 5° and 170°.",
   "cam.vcarve.error.invalidDepth": "Maximum carving depth (mm) must be a positive number.",
-  "cam.vcarve.error.invalidFeedRate": "Feed rate (mm/min) must be a positive number."
+  "cam.vcarve.error.invalidFeedRate": "Feed rate (mm/min) must be a positive number.",
+  "cam.ops.title": "CAM Operations",
+  "cam.ops.enabledCount": "{enabled}/{total} active",
+  "cam.ops.kind.roughing": "Roughing",
+  "cam.ops.kind.finishing": "Finishing",
+  "cam.ops.kind.pocket": "Pocket",
+  "cam.ops.kind.contour": "Contour",
+  "cam.ops.kind.drill": "Drill",
+  "cam.ops.toggleAria": "Toggle {name} operation",
+  "cam.ops.toolAria": "Select tool for {name}",
+  "cam.ops.moveUp": "Move operation up",
+  "cam.ops.moveDown": "Move operation down",
+  "cam.ops.segmentRange": "Timeline {start}%–{end}%",
+  "cam.ops.jumpStock": "View stock",
+  "cam.ops.timelineLabel": "In-process stock timeline",
+  "cam.ops.inProcessStock": "After {kind} ({pct}%)"
 }
