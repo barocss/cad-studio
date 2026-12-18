@@ -23,6 +23,7 @@ import { PrintOverlayGeometry } from './printOverlayGeometry';
 import type { CamDisplay } from './camDisplay';
 import { CamOverlayGeometry } from './camOverlayGeometry';
 import type { OverlayDrawing } from './overlayDrawing';
+import { clipHiddenEdgeSegment, computeHiddenEdgeDepthTolerance } from './cpuHiddenEdgeSubdivision';
 import {
   displayModeStatus, isBodyIsolatedOut, isCpuDisplayModeSupported, lineDisplayMode, viewportPixelRatio,
   type DisplayMode, type DisplayModeStatus, type EdgeRef, type FaceRef, type InstanceItem,
@@ -676,11 +677,28 @@ export class CpuRenderer implements ViewRenderer {
     color: RGB, alpha: number, depthAt?: (x: number, y: number) => number, width = 1, dashedRear = false,
   ): void {
     if (a[2] <= 0 || b[2] <= 0) return;
+    if (depthAt && !dashedRear) {
+      const visible = clipHiddenEdgeSegment(
+        { x: a[0], y: a[1], z: a[2] },
+        { x: b[0], y: b[1], z: b[2] },
+        depthAt,
+      );
+      if (visible.length === 0) return;
+      ctx.strokeStyle = `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${alpha})`;
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      for (const seg of visible) {
+        ctx.moveTo(seg.start.x, seg.start.y);
+        ctx.lineTo(seg.end.x, seg.end.y);
+      }
+      ctx.stroke();
+      return;
+    }
     let occluded = false;
     if (depthAt) {
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
       const mz = (2 * a[2] * b[2]) / (a[2] + b[2]);
-      occluded = mz > depthAt(mx, my) + Math.max(0.5, mz * 0.01);
+      occluded = mz > depthAt(mx, my) + computeHiddenEdgeDepthTolerance(mz);
       if (occluded && !dashedRear) return;
     }
     ctx.strokeStyle = `rgba(${Math.round(color[0] * 255)},${Math.round(color[1] * 255)},${Math.round(color[2] * 255)},${occluded ? alpha * 0.42 : alpha})`;
