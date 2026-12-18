@@ -154,3 +154,16 @@ export function listRemoteExposedTools(
     (item) => item.remoteAllowed && grantedScopes.has(item.requiredScope),
   );
 }
+
+export {
+  buildMcpHealthPayload,
+  buildRemoteMcpClientGuide,
+  createRemoteMcpConfig,
+  evaluateMcpRequestAuth,
+  type McpAuthEvaluation,
+  type McpDeploymentMode,
+  type McpHealthPayload,
+  type McpLocale,
+  type McpToolScope,
+  type RemoteMcpGatewayConfig,
+} from '../../utils/remoteMcpDeploymentConfig';
