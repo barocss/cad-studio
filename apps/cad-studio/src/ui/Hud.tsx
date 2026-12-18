@@ -1,3 +1,7 @@
+import type { ContactStopController } from '../viewport/useContactStopController';
+import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
+import { isCombineCommandId } from '../app/combineCommand';
+import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { isThreadClearanceField, THREAD_CLEARANCE_PRESETS } from './threadClearancePresets';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';

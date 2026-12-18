@@ -205,9 +205,5 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Shift-click two overlapping solid bodies to combine.': 'hud.guidance.hint.combine',
   'Select a solid body in the viewport or Browser tree to mirror.': 'hud.guidance.hint.mirror',
 });
-import type { ContactStopController } from '../viewport/useContactStopController';
-import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
-import { isCombineCommandId } from '../app/combineCommand';
-import { DirectInverseHudChip } from './DirectInverseHudChip';
 
 /** The HUD's field box: unified 28 px height, recessed studio field surface, crisp focus ring. */
