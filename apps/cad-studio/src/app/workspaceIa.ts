@@ -66,7 +66,7 @@ export const MANUFACTURE_TABS: readonly ManufactureTabMeta[] = [
 ];
 
 /** Opt-in specialized verticals hidden behind Domain Packs until needed (#934). */
-export type DomainPackId = 'robotics' | 'frames' | 'mould' | 'subd' | 'developer';
+export type DomainPackId = 'robotics' | 'frames' | 'mould' | 'subd' | 'surface' | 'mesh' | 'sheet' | 'plastic' | 'parts' | 'developer';
 
 export interface DomainPackMeta {
   readonly id: DomainPackId;
@@ -106,11 +106,56 @@ export const DOMAIN_PACKS: readonly DomainPackMeta[] = [
     commandIds: ['subd-box', 'subd-tube', 'subd-torus', 'subd-plane', 'subd-edit'],
   },
   {
+    id: 'surface',
+    label: 'Surfacing',
+    shortLabel: 'Surface',
+    icon: 'waves',
+    commandIds: ['surface-patch', 'ruled-surface', 'trim-surface', 'extend-surface', 'sew', 'thicken', 'unstitch'],
+  },
+  {
+    id: 'mesh',
+    label: 'Mesh & Lattice',
+    shortLabel: 'Mesh',
+    icon: 'grid_on',
+    commandIds: ['mesh-to-brep', 'solid-to-mesh', 'mesh-repair', 'hollow', 'lattice', 'split-bed'],
+  },
+  {
+    id: 'sheet',
+    label: 'Sheet Metal',
+    shortLabel: 'Sheet',
+    icon: 'layers',
+    commandIds: ['sheet-plate', 'sheet-flange', 'sheet-bend', 'sheet-hem', 'sheet-jog', 'sheet-convert'],
+  },
+  {
+    id: 'plastic',
+    label: 'Plastic & Enclosure',
+    shortLabel: 'Plastic',
+    icon: 'view_in_ar',
+    commandIds: ['lip-groove', 'snap-fit', 'mounting-boss', 'vent-grille', 'rib', 'web'],
+  },
+  {
+    id: 'parts',
+    label: 'Standard Parts',
+    shortLabel: 'Parts',
+    icon: 'precision_manufacturing',
+    commandIds: ['spur-gear', 'helical-gear', 'bevel-gear', 'worm-wheel', 'shaft', 'bearing', 'fastener'],
+  },
+  {
     id: 'developer',
     label: 'Developer / WebMCP',
     shortLabel: 'Dev / MCP',
     icon: 'build',
-    commandIds: ['decimate'],
+    commandIds: [
+      'decimate',
+      'remove-history',
+      'labs',
+      'diagnostics',
+      'ghost-pass-through',
+      'test-point',
+      'ai-mcp',
+      'ai-byok',
+      'plugin-dev-lab',
+    ],
   },
 ];
 
@@ -125,6 +170,10 @@ export function domainPackForCommand(commandId: string): DomainPackId | null {
 }
 
 const FRAME_NODE_KINDS = new Set(['frame', 'frame-member', 'gusset', 'end-cap', 'weld-bead', 'skeleton']);
+const SURFACE_NODE_KINDS: ReadonlySet<string> = new Set(['surface-patch', 'sew', 'thicken', 'ruled-surface']);
+const MESH_NODE_KINDS: ReadonlySet<string> = new Set(['mesh', 'hollow', 'lattice']);
+const PLASTIC_NODE_KINDS: ReadonlySet<string> = new Set(['lip-groove', 'snap-fit', 'mounting-boss', 'vent-grille']);
+const PARTS_NODE_KINDS: ReadonlySet<string> = new Set(['gear', 'rack', 'shaft', 'bearing', 'fastener']);
 
 /** Auto-detect specialized Domain Packs present in a StudioDoc. */
 export function detectDocumentDomainPacks(doc: StudioDoc, hasJointTree = false): DomainPackId[] {
@@ -140,6 +189,21 @@ export function detectDocumentDomainPacks(doc: StudioDoc, hasJointTree = false):
   }
   if (doc.nodes.some(node => node.kind === 'subd')) {
     detected.push('subd');
+  }
+  if (doc.nodes.some(node => SURFACE_NODE_KINDS.has(node.kind))) {
+    detected.push('surface');
+  }
+  if (doc.nodes.some(node => MESH_NODE_KINDS.has(node.kind))) {
+    detected.push('mesh');
+  }
+  if (doc.nodes.some(node => node.kind.startsWith('sheet-'))) {
+    detected.push('sheet');
+  }
+  if (doc.nodes.some(node => PLASTIC_NODE_KINDS.has(node.kind))) {
+    detected.push('plastic');
+  }
+  if (doc.nodes.some(node => PARTS_NODE_KINDS.has(node.kind) || node.kind.includes('gear'))) {
+    detected.push('parts');
   }
   if (doc.routeBundles?.length) {
     detected.push('developer');
