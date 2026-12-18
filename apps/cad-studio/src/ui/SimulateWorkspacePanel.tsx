@@ -29,7 +29,10 @@ import type {
   SimulationTelemetryProtocol,
   StudioDoc,
 } from '@barocss/cad-model/doc';
+import { materialIdOf } from '@barocss/cad-model/app';
 import { defaultSimulationStudy, type BodyResult } from '@barocss/cad-model/engine';
+import { resolveFeaMaterialSync } from '../fea/materialSync';
+import { resolveTelemetryDisplayState } from '../fea/telemetrySourceState';
 import type { FaceRef } from '../viewport/renderer';
 import {
   buildAutoCantileverStudy,
@@ -219,6 +222,24 @@ export function SimulateWorkspacePanel({
 
   const picked = faceTargetFromPick(bodies, selectedFaces[0]);
   const matSpec = FEA_MATERIALS[study.material];
+  const primaryBody = bodies[selectedFaces[0]?.body ?? 0] ?? bodies[0];
+  const partMaterialId = primaryBody ? materialIdOf(doc, primaryBody) : undefined;
+  const supportedFeaMaterialIds = MATERIAL_OPTIONS.map(m => m.id);
+  const materialSync = resolveFeaMaterialSync({
+    partMaterialId,
+    studyMaterialId: study.material,
+    supportedFeaMaterialIds,
+    fallbackMaterialId: 'aluminum-6061',
+  });
+  const canSyncToPartMaterial =
+    !!partMaterialId &&
+    supportedFeaMaterialIds.includes(partMaterialId as SimulationMaterialId) &&
+    study.material !== partMaterialId;
+  // Built-in digital twin replay synthesizes demo frames locally without a live broker endpoint.
+  const telemetryState = resolveTelemetryDisplayState({
+    connected: false,
+    endpointUrl: '',
+  });
   const activeField: SimulationDisplayField = study.displayField ?? 'vonMises';
   const canSolve = bodies.some(b => b.mesh.indices.length > 0)
     && study.fixedFaces.length > 0
@@ -405,16 +426,18 @@ export function SimulateWorkspacePanel({
 
   const feaStatus = resolveSimulationFeaStatus(canSolve, outcome);
   const statusBadge = mode === 'twin'
-    ? activeTwinFrame
-      ? activeTwinFrame.hasAnomaly ? 'ALERT' : 'LIVE'
-      : 'SETUP'
+    ? telemetryState.mode === 'demo'
+      ? t(telemetryState.badgeKey)
+      : activeTwinFrame
+        ? activeTwinFrame.hasAnomaly ? 'ALERT' : t(telemetryState.badgeKey)
+        : 'SETUP'
     : feaStatus.badge;
 
   const badgeGood = mode === 'twin'
-    ? !!activeTwinFrame && !activeTwinFrame.hasAnomaly
+    ? telemetryState.showLiveHealthVerdict && !!activeTwinFrame && !activeTwinFrame.hasAnomaly
     : feaStatus.good;
   const badgeWarn = mode === 'twin'
-    ? !!activeTwinFrame?.hasAnomaly
+    ? telemetryState.mode === 'demo' || !!activeTwinFrame?.hasAnomaly
     : feaStatus.warn;
 
   return (
@@ -451,6 +474,15 @@ export function SimulateWorkspacePanel({
 
       {mode === 'twin' && (
         <div data-simulate-twin-panel="true">
+          {telemetryState.noticeKey && (
+            <StatusBanner
+              tone="warn"
+              className="mt-1.5 text-[11px]"
+              data-simulate-telemetry-notice="true"
+            >
+              {t(telemetryState.noticeKey)}
+            </StatusBanner>
+          )}
           <div className="block" style={{ marginTop: 6 }}>
             <div className="block-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
               <span>B-REP SENSOR BINDING (.bcad)</span>
@@ -639,6 +671,28 @@ export function SimulateWorkspacePanel({
         <div className="muted small" style={{ marginTop: 2 }}>
           E = {(matSpec.youngsModulusMPa / 1000).toFixed(1)} GPa · ν = {matSpec.poissonsRatio} · Yield = {matSpec.yieldStrengthMPa} MPa
         </div>
+        {materialSync.warningKey && (
+          <StatusBanner
+            tone="warn"
+            className="mt-1.5 text-[11px] flex flex-col gap-1"
+            data-simulate-material-warning="true"
+          >
+            <span>{t(materialSync.warningKey, materialSync.warningVars ?? undefined)}</span>
+            {canSyncToPartMaterial && (
+              <div>
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  data-simulate-material-sync="true"
+                  onClick={() => updateStudy({ material: partMaterialId as SimulationMaterialId }, !!outcome?.ok)}
+                >
+                  {t('simulate.materialSync.usePartMaterial')}
+                </Button>
+              </div>
+            )}
+          </StatusBanner>
+        )}
         <label className={FIELD} style={{ marginTop: 4 }}>
           <span>Target SF</span>
           <span className={NUM}>
