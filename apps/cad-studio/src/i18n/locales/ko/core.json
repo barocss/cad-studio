@@ -82,7 +82,7 @@
   "params.deleteDrivenDesc": "종속 링크를 제거하며 하위 사용처에는 현재 값이 유지됩니다",
   "workerCandidate.reviewFailedTitle": "워커 후보 결과를 검토할 수 없습니다",
   "topbar.templatesTip": "템플릿",
-  "topbar.templatesDesc": "파라미터 파트, 엔지니어링 어셈블리, 로봇 및 저장된 템플릿 갤러리 탐색",
+  "topbar.templatesDesc": "파라메트릭 파트, 엔지니어링 어셈블리, 로봇 및 저장된 템플릿 갤러리 탐색",
   "topbar.moreTools": "도구 더보기",
   "topbar.moreToolsDesc": "{count}개 더보기",
   "statusBar.repeatTooltip": "{label} 반복 ({shortcut})",
@@ -181,5 +181,9 @@
   "shell.rejectExceedsWall": "입력한 쉘 두께가 현재 솔리드의 허용 벽 두께를 초과합니다.",
   "diag.filletRadiusExceedsFace": "필렛 반지름이 선택한 면에 비해 너무 큽니다. 더 작은 값을 입력하세요.",
   "diag.filletInvalidRadius": "필렛 반지름은 0보다 큰 숫자여야 합니다.",
-  "diag.applySafeValue": "안전값 적용 ({value})"
+  "diag.applySafeValue": "안전값 적용 ({value})",
+  "tabs.ariaLabel": "문서 탭",
+  "tabs.allTabs": "전체 탭 ({count})",
+  "tabs.actions": "탭 작업",
+  "topbar.cancelEsc": "취소 Esc"
 }
