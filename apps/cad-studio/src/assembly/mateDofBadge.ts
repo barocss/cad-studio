@@ -5,7 +5,12 @@ export function formatAssemblyDofBadge(options: {
 }): string {
   if (options.hasConflict) return '(!)';
   if (options.isGrounded) return '(f)';
-  const dof = Math.max(0, Math.floor(options.remainingDof));
+  const dof = options.remainingDof;
+  if (!Number.isFinite(dof) || !Number.isInteger(dof) || dof < 0) {
+    throw new RangeError(
+      `remainingDof must be a non-negative finite integer, got ${String(dof)}`,
+    );
+  }
   return dof === 0 ? '(0)' : `(-${dof})`;
 }
 

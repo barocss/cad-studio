@@ -1,6 +1,7 @@
 import { featureLabel, parentsOf, remapRegisteredNodeRefs, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { refOf } from '@barocss/cad-model/app';
+import { unwrapBaseFeatureName } from './bodyToPartConversion';
 
 /** Collect the transitive ancestor feature indices needed to evaluate `startIndex`. */
 export function collectBodyAncestorIndices(nodes: StudioDoc['nodes'], startIndex: number): Set<number> {
@@ -177,7 +178,8 @@ export function convertBodiesToInstances(doc: StudioDoc, bodies: readonly BodyRe
     const explicitName = node && 'name' in node && typeof node.name === 'string' && node.name.trim()
       ? node.name.trim()
       : null;
-    const label = explicitName || (node ? featureLabel(node, nodeIdx, doc.nodes) : '') || `Part ${idx + 1}`;
+    const rawLabel = explicitName || (node ? featureLabel(node, nodeIdx, doc.nodes) : '') || `Part ${idx + 1}`;
+    const label = unwrapBaseFeatureName(rawLabel) || `Part ${idx + 1}`;
     return {
       id: `inst${idx + 1}`,
       name: label,

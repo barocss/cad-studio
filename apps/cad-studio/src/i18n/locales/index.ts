@@ -1,5 +1,7 @@
 import enAssemble from './en/assemble.json';
 import koAssemble from './ko/assemble.json';
+import enAssembleSchema from './en/assemble-schema.json';
+import koAssembleSchema from './ko/assemble-schema.json';
 import enCommands from './en/commands.json';
 import koCommands from './ko/commands.json';
 import enCore from './en/core.json';
@@ -27,6 +29,7 @@ import koViewport from './ko/viewport.json';
 
 export const enMessages = {
   ...enAssemble,
+  ...enAssembleSchema,
   ...enCommands,
   ...enCore,
   ...enDiagnostics,
@@ -43,6 +46,7 @@ export const enMessages = {
 
 export const koMessages = {
   ...koAssemble,
+  ...koAssembleSchema,
   ...koCommands,
   ...koCore,
   ...koDiagnostics,
