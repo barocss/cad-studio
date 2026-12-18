@@ -1,4 +1,6 @@
-export type RibbonLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+export type RibbonLocale = StudioLocale;
 
 export type HeaderPopoverId = 'pins' | 'more-tools' | 'live-room' | 'export' | 'settings' | null;
 
@@ -25,21 +27,12 @@ export const SHARED_RIBBON_UTILITY_IDS: readonly string[] = [
   'inspect',
 ];
 
-export const RIBBON_UTILITY_LABELS: Record<RibbonLocale, Readonly<Record<string, string>>> = {
-  en: {
-    move: 'Move / Copy',
-    pattern: 'Pattern',
-    combine: 'Combine',
-    plane: 'Construction plane',
-    inspect: 'Inspect',
-  },
-  ko: {
-    move: '이동 / 복사',
-    pattern: '패턴',
-    combine: '결합',
-    plane: '작업 평면',
-    inspect: '검사',
-  },
+const UTILITY_I18N_KEYS: Readonly<Record<string, 'ribbon.utility.move' | 'ribbon.utility.pattern' | 'ribbon.utility.combine' | 'ribbon.utility.plane' | 'ribbon.utility.inspect'>> = {
+  move: 'ribbon.utility.move',
+  pattern: 'ribbon.utility.pattern',
+  combine: 'ribbon.utility.combine',
+  plane: 'ribbon.utility.plane',
+  inspect: 'ribbon.utility.inspect',
 };
 
 export function toggleHeaderPopover(
@@ -72,6 +65,9 @@ export function partitionSolidRibbonCommands(
 
 export function classifyRibbonBadge(rawBadge: string): RibbonBadgeSpec {
   const trimmed = rawBadge.trim();
+  if (!trimmed) {
+    throw new RangeError('rawBadge must be a non-empty string.');
+  }
   const isLive = /^live$/i.test(trimmed) || trimmed === '라이브';
   if (isLive) {
     return {
@@ -88,5 +84,6 @@ export function classifyRibbonBadge(rawBadge: string): RibbonBadgeSpec {
 }
 
 export function getRibbonUtilityLabel(commandId: string, locale: RibbonLocale): string {
-  return RIBBON_UTILITY_LABELS[locale][commandId] ?? commandId;
+  const key = UTILITY_I18N_KEYS[commandId];
+  return key ? studioT(locale, key) : commandId;
 }

@@ -1,4 +1,6 @@
-export type SessionGuardLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+export type SessionGuardLocale = StudioLocale;
 
 export interface ActiveSessionState {
   readonly documentId: string;
@@ -23,26 +25,6 @@ export interface AutoReloadDecision {
   readonly notice: string | null;
 }
 
-export const SESSION_RELOAD_NOTICES: Record<
-  SessionGuardLocale,
-  {
-    readonly unsavedChanges: string;
-    readonly activeCommand: string;
-    readonly activeDocument: string;
-  }
-> = {
-  en: {
-    unsavedChanges: 'Auto-reload paused to protect unsaved changes.',
-    activeCommand: 'Auto-reload paused while a modeling command is active.',
-    activeDocument: 'Auto-reload paused to keep your current document open.',
-  },
-  ko: {
-    unsavedChanges: '저장되지 않은 변경 사항을 보호하기 위해 자동 새로고침을 보류했습니다.',
-    activeCommand: '명령을 실행하는 동안 자동 새로고침을 보류했습니다.',
-    activeDocument: '작업 중인 문서를 유지하기 위해 자동 새로고침을 보류했습니다.',
-  },
-};
-
 export function evaluateAutoReloadRequest(
   session: ActiveSessionState | null,
   locale: SessionGuardLocale = 'en',
@@ -54,25 +36,27 @@ export function evaluateAutoReloadRequest(
       notice: null,
     };
   }
-  const notices = SESSION_RELOAD_NOTICES[locale];
+  if (!session.documentId.trim()) {
+    throw new RangeError('session.documentId must be a non-empty string.');
+  }
   if (session.hasUnsavedChanges) {
     return {
       allowReload: false,
       reason: 'unsaved-changes',
-      notice: notices.unsavedChanges,
+      notice: studioT(locale, 'sessionReload.unsavedChanges'),
     };
   }
   if (session.activeCommandId) {
     return {
       allowReload: false,
       reason: 'active-command',
-      notice: notices.activeCommand,
+      notice: studioT(locale, 'sessionReload.activeCommand'),
     };
   }
   return {
     allowReload: false,
     reason: 'active-document',
-    notice: notices.activeDocument,
+    notice: studioT(locale, 'sessionReload.activeDocument'),
   };
 }
 
@@ -80,6 +64,12 @@ export function captureSessionRestoreSnapshot(
   session: ActiveSessionState,
   nowMs = Date.now(),
 ): SessionRestoreSnapshot {
+  if (!session.documentId.trim()) {
+    throw new RangeError('session.documentId must be a non-empty string.');
+  }
+  if (!Number.isFinite(nowMs) || nowMs < 0) {
+    throw new RangeError('nowMs must be a non-negative finite timestamp.');
+  }
   return {
     documentId: session.documentId,
     documentName: session.documentName,
@@ -98,6 +88,9 @@ export function restoreSessionAfterReload(
   readonly selectionIds: readonly string[];
   readonly restored: boolean;
 } {
+  if (!fallbackDocumentId.trim()) {
+    throw new RangeError('fallbackDocumentId must be a non-empty string.');
+  }
   if (!snapshot || !snapshot.documentId.trim()) {
     return {
       documentId: fallbackDocumentId,
@@ -108,7 +101,7 @@ export function restoreSessionAfterReload(
   }
   return {
     documentId: snapshot.documentId,
-    workspaceId: snapshot.workspaceId || 'model',
+    workspaceId: snapshot.workspaceId.trim() || 'model',
     selectionIds: [...snapshot.selectionIds],
     restored: true,
   };

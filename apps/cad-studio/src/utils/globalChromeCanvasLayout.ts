@@ -31,21 +31,40 @@ export interface DocumentTabStripLayoutResult {
   readonly clipsUnderRightControls: false;
 }
 
+const MIN_VIEWPORT_PX = 320;
+const MIN_LEFT_TREE_PX = 200;
+const MAX_LEFT_TREE_PX = 260;
+
+function assertFiniteMin(value: number, min: number, name: string): number {
+  if (!Number.isFinite(value) || value < min) {
+    throw new RangeError(`${name} must be a finite number >= ${min}.`);
+  }
+  return Math.round(value);
+}
+
 export function computeInitialStudioCanvasLayout(
   input: InitialCanvasLayoutInput,
 ): InitialCanvasLayoutResult {
-  const vw = Math.max(320, Math.round(input.viewportWidthPx));
-  const vh = Math.max(320, Math.round(input.viewportHeightPx));
-  const chromeHeight = Math.max(0, Math.round(input.chromeHeightPx ?? 238));
-  const leftTreeWidthPx = Math.min(260, Math.max(200, Math.round(input.leftTreeDefaultWidthPx ?? 240)));
+  const vw = assertFiniteMin(input.viewportWidthPx, MIN_VIEWPORT_PX, 'viewportWidthPx');
+  const vh = assertFiniteMin(input.viewportHeightPx, MIN_VIEWPORT_PX, 'viewportHeightPx');
+  const chromeHeight = assertFiniteMin(input.chromeHeightPx ?? 238, 0, 'chromeHeightPx');
+  const requestedLeftWidth = assertFiniteMin(
+    input.leftTreeDefaultWidthPx ?? 240,
+    MIN_LEFT_TREE_PX,
+    'leftTreeDefaultWidthPx',
+  );
+  const leftTreeWidthPx = requestedLeftWidth > MAX_LEFT_TREE_PX ? MAX_LEFT_TREE_PX : requestedLeftWidth;
 
   const compactDesktop = vw <= 1366;
   const aiPanelOpen = compactDesktop ? false : Boolean(input.aiPanelOpenByDefault);
   const rightDockOpen = compactDesktop ? false : Boolean(input.rightDockOpenByDefault);
 
   const rightOccupiedPx = (aiPanelOpen ? 360 : 0) + (rightDockOpen ? 300 : 0);
-  const canvasWidthPx = Math.max(0, vw - leftTreeWidthPx - rightOccupiedPx);
-  const canvasHeightPx = Math.max(0, vh - chromeHeight);
+  const canvasWidthPx = vw - leftTreeWidthPx - rightOccupiedPx;
+  const canvasHeightPx = vh - chromeHeight;
+  if (canvasWidthPx < 0 || canvasHeightPx < 0) {
+    throw new RangeError('Layout chrome and side panels exceed viewport dimensions.');
+  }
   const canvasAreaRatio = (canvasWidthPx * canvasHeightPx) / (vw * vh);
 
   return {
@@ -64,14 +83,14 @@ export function resolveCornerBarLayout(
   statusTextWidthPx = 140,
   fullViewCardWidthPx = 340,
 ): CornerBarLayoutResult {
-  const safeCanvas = Math.max(0, Math.round(canvasWidthPx));
-  const safeStatus = Math.max(0, Math.round(statusTextWidthPx));
+  const safeCanvas = assertFiniteMin(canvasWidthPx, 0, 'canvasWidthPx');
+  const safeStatus = assertFiniteMin(statusTextWidthPx, 0, 'statusTextWidthPx');
+  const safeFullViewCard = assertFiniteMin(fullViewCardWidthPx, 1, 'fullViewCardWidthPx');
   const gapPx = 12;
-  const remainingForViewCard = Math.max(0, safeCanvas - safeStatus - gapPx);
-  const compactViewCard = remainingForViewCard < fullViewCardWidthPx;
-  const viewCardWidthPx = compactViewCard
-    ? Math.max(0, remainingForViewCard)
-    : fullViewCardWidthPx;
+  const remaining = safeCanvas - safeStatus - gapPx;
+  const remainingForViewCard = remaining > 0 ? remaining : 0;
+  const compactViewCard = remainingForViewCard < safeFullViewCard;
+  const viewCardWidthPx = compactViewCard ? remainingForViewCard : safeFullViewCard;
 
   return {
     statusWidthPx: safeStatus,
@@ -86,12 +105,15 @@ export function computeDocumentTabStripLayout(
   rightControlsWidthPx: number,
   tabWidthsPx: readonly number[],
 ): DocumentTabStripLayoutResult {
-  const availableTabsWidthPx = Math.max(0, Math.round(stripWidthPx - rightControlsWidthPx - 8));
+  const safeStrip = assertFiniteMin(stripWidthPx, 0, 'stripWidthPx');
+  const safeRight = assertFiniteMin(rightControlsWidthPx, 0, 'rightControlsWidthPx');
+  const availableRaw = safeStrip - safeRight - 8;
+  const availableTabsWidthPx = availableRaw > 0 ? availableRaw : 0;
   let usedWidth = 0;
   let visibleTabCount = 0;
 
-  for (const tabWidth of tabWidthsPx) {
-    const safeWidth = Math.max(0, Math.round(tabWidth));
+  for (let i = 0; i < tabWidthsPx.length; i += 1) {
+    const safeWidth = assertFiniteMin(tabWidthsPx[i]!, 0, `tabWidthsPx[${i}]`);
     if (usedWidth + safeWidth <= availableTabsWidthPx) {
       usedWidth += safeWidth;
       visibleTabCount += 1;
@@ -103,7 +125,7 @@ export function computeDocumentTabStripLayout(
   return {
     availableTabsWidthPx,
     visibleTabCount,
-    overflowTabCount: Math.max(0, tabWidthsPx.length - visibleTabCount),
+    overflowTabCount: tabWidthsPx.length - visibleTabCount,
     clipsUnderRightControls: false,
   };
 }
