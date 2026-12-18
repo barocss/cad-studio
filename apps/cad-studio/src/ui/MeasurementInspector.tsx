@@ -28,6 +28,10 @@ import {
 import { measureAxesBasis } from '../app/measureProvenance';
 import type { MeasureTarget } from '../app/measureTargets';
 import type { InterferenceReport } from '../app/checkInterference';
+import {
+  createDrivingDimension3dDraft,
+  type DrivingDimension3dKind,
+} from '../viewport/dimension3dDraft';
 
 function useCopyFeedback() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -83,6 +87,14 @@ interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: Me
 export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
+  const [dim3dKind, setDim3dKind] = useState<DrivingDimension3dKind>('parallel-face-distance');
+  const [dim3dValueText, setDim3dValueText] = useState('25');
+  const dim3dValidation = createDrivingDimension3dDraft({
+    id: 'dim3d_draft',
+    kind: dim3dKind,
+    targetIds: targets.map((_, idx) => `target_${idx + 1}`),
+    valueMm: Number(dim3dValueText),
+  });
   const t = useStudioT();
   const secondary = useMeasureSecondaryUnit();
   const { copiedKey, copy } = useCopyFeedback();
@@ -299,6 +311,46 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
             </>}
           </div>
         </details>
+        <div className="mt-2 flex flex-col gap-1.5 rounded-md border border-border/60 bg-background/40 p-2" data-dim3d-draft-card="true">
+          <div className="text-[10.5px] font-semibold uppercase tracking-[0.04em]">{t('dim3d.title')}</div>
+          <div className="text-[10px] text-muted-foreground">{t('dim3d.roleHint')}</div>
+          <label className={FIELD}>
+            <span>{t('dim3d.kindLabel')}</span>
+            <NativeSelect
+              className={CONTROL}
+              aria-label={t('dim3d.kindLabel')}
+              value={dim3dKind}
+              onChange={(e) => setDim3dKind(e.target.value as DrivingDimension3dKind)}
+            >
+              <option value="parallel-face-distance">{t('dim3d.kind.parallel-face-distance')}</option>
+              <option value="circle-diameter">{t('dim3d.kind.circle-diameter')}</option>
+              <option value="edge-length">{t('dim3d.kind.edge-length')}</option>
+            </NativeSelect>
+          </label>
+          <label className={FIELD}>
+            <span>{t('dim3d.valueLabel')}</span>
+            <Input
+              type="number"
+              step="any"
+              aria-label={t('dim3d.valueLabel')}
+              value={dim3dValueText}
+              onChange={(e) => setDim3dValueText(e.target.value)}
+              className="h-6 w-24 text-right font-mono text-[11px]"
+            />
+          </label>
+          <div
+            role="status"
+            data-dim3d-validation={dim3dValidation.ok ? 'ok' : 'invalid'}
+            className={dim3dValidation.ok ? 'text-[10.5px] text-emerald-600 dark:text-emerald-400' : 'text-[10.5px] text-muted-foreground'}
+          >
+            {dim3dValidation.ok && dim3dValidation.draft
+              ? t('dim3d.statusReady', {
+                  targets: dim3dValidation.draft.targetIds.length,
+                  value: dim3dValidation.draft.valueMm,
+                })
+              : dim3dValidation.error}
+          </div>
+        </div>
         {!items.some(item => !item) && <div className="empty">{targets.length < 2 ? localizedPickHint(targets.length ? 'to' : 'from') : t('measure.clickAgainStartOver')}</div>}
       </aside>;
 }
