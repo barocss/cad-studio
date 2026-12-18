@@ -9,6 +9,8 @@ import type { DfmFinding, DfmMaterialId, DfmProcess } from '@barocss/cad-cae/dfm
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { describeMinWallBasis } from '../manufacturing/manufactureQuoteSync';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +25,7 @@ export interface DfmUnifiedSectionProps {
   readonly bodies: readonly BodyResult[];
   readonly material: DfmMaterialId;
   readonly quantity: number;
+  readonly boundingBoxMM?: readonly [number, number, number];
   readonly onFocusFinding?: (
     selection: Selection,
     bounds?: { readonly min: [number, number, number]; readonly max: [number, number, number] },
@@ -46,8 +49,10 @@ export function DfmUnifiedSection({
   bodies,
   material,
   quantity,
+  boundingBoxMM,
   onFocusFinding,
 }: DfmUnifiedSectionProps) {
+  const t = useStudioT();
   const [process, setProcess] = useState<DfmProcess>('cnc-3axis');
   const [activeFindingId, setActiveFindingId] = useState<string | null>(null);
 
@@ -74,12 +79,12 @@ export function DfmUnifiedSection({
       aria-label="6-Process Manufacturing DFM & Quote"
     >
       <div className="mb-1.5 flex items-center justify-between gap-1.5">
-        <span className="block-title mb-0">DFM &amp; INSTANT QUOTE (6-PROCESS)</span>
+        <span className="block-title mb-0 min-w-0 break-keep leading-tight">DFM &amp; INSTANT QUOTE (6-PROCESS)</span>
         {report && (
           <span
             data-dfm-score={report.manufacturabilityScore}
             data-dfm-pass={String(report.pass)}
-            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${SCORE_TONE_CLASSES[scoreTone]}`}
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded border px-1.5 py-0.5 font-mono text-[10.5px] font-semibold ${SCORE_TONE_CLASSES[scoreTone]}`}
           >
             {report.manufacturabilityScore}/100 · {report.pass ? 'PASS' : 'REVIEW'}
           </span>
@@ -125,10 +130,21 @@ export function DfmUnifiedSection({
           </div>
 
           <div className="grid grid-cols-3 gap-1 rounded border border-border/60 bg-muted/20 p-1.5 text-center font-mono text-[10px]">
-            <div>
-              <div className="text-[9px] uppercase text-muted-foreground">Min Wall</div>
-              <div className="font-semibold text-foreground">{report.metrics.minWallMm.toFixed(2)} mm</div>
-            </div>
+            {(() => {
+              const basis = describeMinWallBasis(report.metrics.minWallMm, boundingBoxMM);
+              return (
+                <div
+                  data-dfm-min-wall-basis="true"
+                  title={t('mfg.cost.minWallBasis', { bboxMin: basis.bboxMinMm.toFixed(1) })}
+                >
+                  <div className="text-[9px] uppercase text-muted-foreground">Min Wall</div>
+                  <div className="font-semibold text-foreground">{report.metrics.minWallMm.toFixed(2)} mm</div>
+                  {basis.isAnalyticThinEstimate && (
+                    <div className="text-[8.5px] text-muted-foreground">2·V/A · {basis.bboxMinMm.toFixed(1)}mm</div>
+                  )}
+                </div>
+              );
+            })()}
             <div>
               <div className="text-[9px] uppercase text-muted-foreground">Bores / Bosses</div>
               <div className="font-semibold text-foreground">{report.metrics.boreCount} / {report.metrics.bossCount}</div>

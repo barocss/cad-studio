@@ -24,12 +24,14 @@ export interface ManufactureSustainabilityLcaSectionProps {
   readonly doc: StudioDoc;
   readonly initialMaterial?: LcaMaterialId;
   readonly quantity: number;
+  readonly canonicalUnitCostByProcess?: Readonly<Partial<Record<ManufacturingProcessKind, number>>>;
 }
 
 export function ManufactureSustainabilityLcaSection({
   doc,
   initialMaterial = 'aluminum-6061',
   quantity,
+  canonicalUnitCostByProcess,
 }: ManufactureSustainabilityLcaSectionProps) {
   const [material, setMaterial] = useState<LcaMaterialId>(initialMaterial);
   const [process, setProcess] = useState<ManufacturingProcessKind>('cnc-milling');
@@ -208,8 +210,11 @@ export function ManufactureSustainabilityLcaSection({
                     {alt.result.perUnit.carbonFootprintKgCO2e.toFixed(3)} kg CO₂e (
                     {formatLcaPctDelta(alt.deltaVsBaseline.carbonPercent)})
                   </span>
-                  <span>
-                    ${alt.result.cost.unitCostUSD.toFixed(2)} (
+                  <span data-lca-canonical-cost={alt.id === 'baseline' && canonicalUnitCostByProcess?.[process] != null ? 'true' : undefined}>
+                    ${(alt.id === 'baseline' && canonicalUnitCostByProcess?.[process] != null
+                      ? canonicalUnitCostByProcess[process]!
+                      : alt.result.cost.unitCostUSD
+                    ).toFixed(2)} (
                     {formatLcaPctDelta(alt.deltaVsBaseline.unitCostPercent)})
                   </span>
                 </div>
