@@ -1,7 +1,7 @@
-import { curveDomain, evaluateCurve, validateCurve, type Curve } from '@barocss/cad';
 import { fmt, type ModelNode } from '@barocss/cad-model/engine/doc';
 import { sweepRepresentationLabel, sweepPathGeometryLabel } from '@barocss/cad-model/app/profileCommands';
 import { resolveSketchDims } from '@barocss/cad-model/sketch/reopen';
+import { sweepPathEndpoints } from '../utils/sweepPathEndpoints';
 
 interface Props {
   sweep: Extract<ModelNode, { kind: 'sweep-curve' }>;
@@ -32,11 +32,8 @@ function profileLabel({ sweep, profile, parameters }: Props): string {
 }
 
 function pathEnds(path: Props['sweep']['path']) {
-  try {
-    const curve: Curve = { ...path, kind: 'curve', id: 'sweep-history-path' };
-    validateCurve(curve);
-    return curveDomain(curve).map(t => `${evaluateCurve(curve, t).map(fmt).join(', ')} mm`);
-  } catch { return null; }
+  const endpoints = sweepPathEndpoints(path);
+  return endpoints ? endpoints.map(point => `${point.map(fmt).join(', ')} mm`) : null;
 }
 
 export function SweepHistoryInputs(props: Props) {
