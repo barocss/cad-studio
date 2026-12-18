@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react';
-import { convexHull } from '@barocss/cad';
+import { convexHullPositions } from './robotConvexHull';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
 import type { JointTree } from '@barocss/cad-model/robot/joints';
 import { sweepLinks } from '@barocss/cad-model/robot/sweep';
@@ -31,7 +31,7 @@ function workspaceEndLink(tree: JointTree): string {
 }
 export function mapRobotWorkspace(tree: JointTree, readBodies: ReadBodies, n: number, h: number, free: boolean, end = workspaceEndLink(tree)): WorkspaceMap {
   // (The tool point: the end link's farthest hull point from its joint at the solved pose — its tip.)
-  const links = sweepLinks(tree, readBodies, pts => convexHull(pts).positions), own = tree.joints.find(j => j.child === end)?.origin ?? [0, 0, 0];
+  const links = sweepLinks(tree, readBodies, convexHullPositions), own = tree.joints.find(j => j.child === end)?.origin ?? [0, 0, 0];
   const hull = links.find(l => l.link === end)?.hull; let tool: number[] | undefined, far = -1;
   if (hull) for (let i = 0; i < hull.length; i += 3) { const d = Math.hypot(hull[i] - own[0], hull[i + 1] - own[1], hull[i + 2] - own[2]); if (d > far) { far = d; tool = [hull[i], hull[i + 1], hull[i + 2]]; } }
   return workspaceMap(tree, { link: end, samples: n, h, ...(tool ? { tool } : {}), ...(free ? { links } : {}) });
