@@ -7,6 +7,7 @@ import type { MeshAssemblyGpuDrivenStats } from '../viewport/meshAssembly';
 import { GPU_DRIVEN_INSTANCE_THRESHOLD } from '../viewport/meshAssembly';
 import { computeQuickMeasurement } from '../app/quickMeasurement';
 import { useExclusivePopover } from '../app/popoverBus';
+import { VIEWPORT_LAYER_Z_INDEX } from '../app/viewportLayerZIndex';
 import { formatShortcutBinding, formatShortcutKbd, type RepeatableTarget } from '../app/repeatCommand';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CMD_LABEL_I18N_KEY } from './commandI18n';
@@ -346,7 +347,7 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
                 <Icon name={navOpen ? 'expand_more' : 'expand_less'} small />
               </button>
               {navOpen && (
-                <div className="card nav-popover" role="dialog" aria-label="Viewport navigation menu">
+                <div className="card nav-popover" role="dialog" aria-label={t('layerZIndex.statusPopoverLabel')} style={{ zIndex: VIEWPORT_LAYER_Z_INDEX.statusPopover }}>
                   <div className="nav-status-bar">{navControlsContent}</div>
                 </div>
               )}

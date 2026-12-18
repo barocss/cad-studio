@@ -1,3 +1,4 @@
+import { ELLIPSE_TOOL_ENTRY, resolveSketchToolByKeyboardEvent } from './ellipseToolRegistration';
 import type { SketchPick, SketchState, SketchTool } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from './canvasVectorNetwork';
 
@@ -42,7 +43,7 @@ export interface FloatingConstraintAction {
 export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly label: string; readonly shortcut?: string }[] = Object.freeze([
   Object.freeze({ tool: 'rectangle', label: 'Rectangle', shortcut: 'R' }),
   Object.freeze({ tool: 'circle', label: 'Circle', shortcut: 'C' }),
-  Object.freeze({ tool: 'ellipse', label: 'Ellipse', shortcut: 'I' }),
+  Object.freeze({ tool: ELLIPSE_TOOL_ENTRY.id, label: 'Ellipse', shortcut: ELLIPSE_TOOL_ENTRY.shortcut }),
   Object.freeze({ tool: 'arc', label: 'Arc (3-Pt)', shortcut: 'A' }),
   Object.freeze({ tool: 'carc', label: 'Center Arc', shortcut: 'Q' }),
   Object.freeze({ tool: 'slot', label: 'Slot', shortcut: '⇧O' }),
@@ -282,3 +283,5 @@ export function computeSketchTreeAutoCollapseTransition(input: {
     nextSavedBrowserOpen: input.savedBrowserOpen,
   };
 }
+
+export { ELLIPSE_TOOL_ENTRY, resolveSketchToolByKeyboardEvent };

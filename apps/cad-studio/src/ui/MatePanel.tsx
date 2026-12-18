@@ -7,7 +7,8 @@ import { hostOf } from '@barocss/cad-model/engine';
 import { BASE, KIND_LABEL, mateKindsOf, mateLabel, pathLengthOf, projectInstanceOnPathOrSlot, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand, type Vec3 } from '@barocss/cad-model/assembly/mates';
 import type { Assembly } from '../assembly/useAssembly';
 import { canFlipMateForRecovery, defaultPartForMateStep, evaluateMatePrerequisites, formatFaceOptionLabels } from '../assembly/mateUx';
-import { applyMateRematch, buildBrokenMateDiagnostics, rankMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
+import { applyMateRematch, buildBrokenMateDiagnostics, rankMateRematchCandidates,
+  selectTopThreeMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, TICK } from './panelStyles';
@@ -377,7 +378,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
             const mateIndex = mates.findIndex(m => m.id === diag.mateId);
             const mate = mateIndex >= 0 ? mates[mateIndex] : undefined;
             if (!mate) return null;
-            const ranked = rankMateRematchCandidates(diag.candidates);
+            const ranked = selectTopThreeMateRematchCandidates(diag.candidates);
             const chosenFaceId = rematchSelection[key] && ranked.some(c => c.faceId === rematchSelection[key])
               ? rematchSelection[key]
               : ranked[0]?.faceId ?? '';

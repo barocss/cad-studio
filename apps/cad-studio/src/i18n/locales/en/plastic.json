@@ -1,0 +1,12 @@
+{
+  "plastic.input.dimpleDepth": "Dimple depth",
+  "plastic.input.halfShearDepth": "Shear depth",
+  "plastic.input.depthNonPositive": "{label} must be greater than 0 mm (minimum recommended: {minMm} mm).",
+  "plastic.input.depthBelowMin": "{label} must be at least {minMm} mm.",
+  "plastic.input.crushRibNegative": "Crush rib length cannot be negative. Enter 0 for auto or a positive value.",
+  "plastic.oring.grooveTitle": "O-ring groove",
+  "plastic.oring.widthPositive": "O-ring groove width must be greater than 0 mm.",
+  "plastic.oring.invalidParam": "Invalid O-ring groove parameter.",
+  "plastic.oring.rowRefusedTitle": "O-ring row refused",
+  "plastic.oring.readErrorTitle": "Could not read the O-ring rows"
+}
