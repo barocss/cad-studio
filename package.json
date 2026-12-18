@@ -21,7 +21,8 @@
     "check:ui": "node scripts/check-studio-ui.mjs",
     "check:sdk": "node scripts/check-sdk-absorption.mjs",
     "check:bundle": "node scripts/check-studio-bundle.mjs",
-    "barocss-cad": "barocss-cad"
+    "barocss-cad": "barocss-cad",
+    "check:unwired": "node scripts/check-unwired-exports.mjs"
   },
   "devDependencies": {
     "@barocss/cad-cli": "https://github.com/barocss/cad/releases/download/v0.5.48/barocss-cad-cli-0.5.48.tgz",
