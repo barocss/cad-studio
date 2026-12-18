@@ -52,82 +52,24 @@ import {
   type PhysicalDimension,
 } from '../app/unitDimensionalEquations';
 import { ParametersEquationExtras } from './ParametersEquationExtras';
-const without = <T,>(o: Record<string, T>, key: string): Record<string, T> =>
-  Object.fromEntries(Object.entries(o).filter(([k]) => k !== key));
-
-/** (The parameters' functions are cad-model's core, engine/parameters.ts, O21: the agent's features.parameters calls them too.) */
+import {
+  without,
+  cleanErrorMessage,
+  normalizeFormulaInput,
+  exprSyncFields,
+  readerKindTag,
+  shouldConfirmParameterDelete,
+  formatParameterDeleteConfirmCopy,
+  type HighlightedParameterReaders,
+  type ParameterChangePatch,
+} from './parametersPanelHelpers';
+export {
+  shouldConfirmParameterDelete,
+  formatParameterDeleteConfirmCopy,
+  type HighlightedParameterReaders,
+  type ParameterChangePatch,
+};
 export { parameterUses, referencesRenamed as renameParameter } from '@barocss/cad-model/engine';
-
-export interface HighlightedParameterReaders {
-  readonly parameter: string;
-  readonly nodeIndices: readonly number[];
-  readonly instanceIds: readonly string[];
-  readonly bodyKeys: readonly string[];
-}
-
-export type ParameterChangePatch = Pick<StudioDoc, 'parameters' | 'nodes' | 'configurations'> &
-  Partial<Pick<StudioDoc, 'parameterExpressions' | 'instances' | 'mates' | 'assemblyCuts' | 'instancePatterns' | 'robot'>>;
-
-function cleanErrorMessage(error: unknown): string {
-  return error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error);
-}
-
-function normalizeFormulaInput(raw: string): string | null {
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed === '=') return null;
-  return (trimmed.startsWith('=') ? trimmed.slice(1) : trimmed).trim() || null;
-}
-
-function exprSyncFields(next: StudioDoc): Partial<ParameterChangePatch> {
-  const patch: Partial<ParameterChangePatch> = {
-    parameters: next.parameters,
-    parameterExpressions: next.parameterExpressions,
-  };
-  if (next.instances !== undefined) patch.instances = next.instances;
-  if (next.mates !== undefined) patch.mates = next.mates;
-  if (next.assemblyCuts !== undefined) patch.assemblyCuts = next.assemblyCuts;
-  if (next.instancePatterns !== undefined) patch.instancePatterns = next.instancePatterns;
-  if (next.robot !== undefined) patch.robot = next.robot;
-  return patch;
-}
-
-function readerKindTag(kind: ParameterReader['kind']): string {
-  switch (kind) {
-    case 'parameter': return 'Param';
-    case 'sketch': return 'Sketch';
-    case 'feature': return 'Feature';
-    case 'joint': return 'Joint';
-    case 'assembly': return 'Assembly';
-    case 'frame-section': return 'Section';
-    case 'driven-dimension': return 'Driven';
-  }
-}
-
-/** Returns true when deleting a parameter requires dependency confirmation (#711). */
-export function shouldConfirmParameterDelete(totalUses: number): boolean {
-  return Number.isFinite(totalUses) && totalUses > 0;
-}
-
-/** Returns localized inline confirmation copy before deleting a referenced parameter (#711). */
-export function formatParameterDeleteConfirmCopy(
-  name: string,
-  totalUses: number,
-  locale: 'en' | 'ko' = 'en',
-): { readonly message: string; readonly confirmLabel: string; readonly cancelLabel: string } {
-  if (locale === 'ko') {
-    return {
-      message: `"${name}" 매개변수가 현재 ${totalUses}곳에서 참조 중입니다. 삭제하면 의존 피처나 수식에 영향을 줄 수 있습니다. 그래도 삭제할까요?`,
-      confirmLabel: '삭제',
-      cancelLabel: '취소',
-    };
-  }
-  const places = totalUses === 1 ? '1 place' : `${totalUses} places`;
-  return {
-    message: `"${name}" is referenced in ${places}. Deleting it may affect dependent features or expressions. Delete anyway?`,
-    confirmLabel: 'Delete',
-    cancelLabel: 'Cancel',
-  };
-}
 
 export function ParametersPanel({
   doc,
