@@ -6,6 +6,7 @@ import { isRefusal } from '@barocss/cad-model/engine/refusal';
 import { closedFilletPerimeter } from './closedFilletPerimeter';
 import { DRAFT_EDIT } from '@barocss/cad-model/app/draftEdit';
 import { PIVOT_FACE } from '@barocss/cad-model/app/pivotFaceCommand';
+import { formatMeshSubdFramesError, sanitizeInternalBodyIds } from '../features/mesh/meshSubdFramesErrorSanitizer';
 
 /** Explicit, named rows that the existing Edit picked edges list can remove. */
 function removablePickedEdgeCount(ctx: Ctx): number | null {
@@ -107,16 +108,27 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
   }
   if (command === 'split-bed'
     && isRefusal(cause, 'NOT_NEEDED', 'ONE_BODY', 'NO_PRINTER', 'DIRECTION_NOT_AXIS', 'TOO_BIG_TWO_WAYS', 'NO_ROOM', 'BAD_CONNECTOR')) {
-    const raw = cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, '');
+    const raw = sanitizeInternalBodyIds(cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''), 'en');
     const hint = raw ? raw[0].toUpperCase() + raw.slice(1) : raw;
     const title = cause.code === 'NOT_NEEDED' ? 'Part already fits the printer bed' : 'Cannot split part for bed';
     return { title, hint, detail: cause.message, code: cause.code };
   }
   if ((command === 'weld-bead' || command === 'gusset' || command === 'end-cap')
+    && isRefusal(cause)
+    && (String(cause.code) === 'CAP_END' || String(cause.code) === 'BEAD_SEAM_NOT_PLANAR')) {
+    const sanitized = formatMeshSubdFramesError(cause.code, 'en');
+    return {
+      title: 'Invalid input',
+      hint: sanitized.message,
+      detail: cause.message,
+      code: cause.code,
+    };
+  }
+  if ((command === 'weld-bead' || command === 'gusset' || command === 'end-cap')
     && isRefusal(cause, 'VALUE', 'GUSSET_PICK', 'CAP_PICK', 'BAD_REFERENCE')) {
     return {
       title: 'Invalid input',
-      hint: cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''),
+      hint: sanitizeInternalBodyIds(cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''), 'en'),
       detail: cause.message,
       code: cause.code,
     };
@@ -139,9 +151,10 @@ export function commandBuildFailure(command: string, cause: unknown, ctx?: Ctx):
     };
   }
   if (isRefusal(cause, 'PRIMITIVE_SIZE')) {
+    const cleaned = sanitizeInternalBodyIds(cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''), 'en');
     return {
       title: 'Invalid dimensions',
-      hint: cause.message.replace(/^\[[A-Z0-9_]+\]\s*/, ''),
+      hint: cleaned || formatMeshSubdFramesError('PRIMITIVE_SIZE', 'en').message,
       detail: cause.message,
       code: cause.code,
     };
