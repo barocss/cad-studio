@@ -1,4 +1,6 @@
 import type { DisplayFace, Vec3 } from '@barocss/cad-model/engine';
+import { formatLocalizedMateTriadTooltip } from '../i18n/sketchFeatureUxI18n';
+import { loadStudioLocale, type StudioLocale } from '../i18n/studioI18n';
 
 export type MateConnectorKind = 'planar' | 'cylindrical' | 'circular-rim';
 
@@ -47,7 +49,7 @@ function orthonormalBasisFromZ(zRaw: readonly [number, number, number]): { xAxis
 }
 
 /**
- * Extracts an Onshape-style Mate Connector Triad (origin + right-handed XYZ axes) from a hovered
+ * Extracts a standard Mate Connector Triad (origin + right-handed XYZ axes) from a hovered
  * B-Rep display face (planar centroid + face normal, or cylindrical bore/shaft axis).
  */
 export function buildMateConnectorTriadFromFace(
@@ -98,4 +100,12 @@ export function rotateMateConnectorTriad90(triad: MateConnectorTriad): MateConne
     yAxis: [cleanZero(-triad.xAxis[0]), cleanZero(-triad.xAxis[1]), cleanZero(-triad.xAxis[2])],
     quarterTurns: nextTurns,
   };
+}
+
+/** Formats the localized mate connector triad tooltip (`Mate · Top Face · F Flip Z · Q 90°`). */
+export function formatMateConnectorTriadTooltip(
+  triad: Pick<MateConnectorTriad, 'faceName'>,
+  locale: StudioLocale = loadStudioLocale(),
+): string {
+  return formatLocalizedMateTriadTooltip(triad.faceName, locale);
 }

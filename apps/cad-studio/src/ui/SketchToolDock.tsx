@@ -20,7 +20,8 @@ import {
   type ConstraintConflictAlternative,
 } from '../sketch/constraintContextBar';
 import { resolveSketchContextHintKey } from '../sketch/sketchUxV2';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { formatConstraintFailedHint } from '../i18n/sketchFeatureUxI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { SketchFlyoutIcon, type SketchShapeFlyoutIconId } from './sketchFlyoutIcons';
 
@@ -322,6 +323,7 @@ export function SketchToolDock({
   onDismissConstraintConflict,
 }: SketchToolDockProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const [openFlyout, setOpenFlyout] = useState<'shapes' | 'modify' | 'constraints' | null>(null);
   const [constraintHintText, setConstraintHintText] = useState<string | null>(null);
   const [internalModifyPill, setInternalModifyPill] = useState<ModifyInlinePillKind>(null);
@@ -392,7 +394,15 @@ export function SketchToolDock({
         needed: pendingConstraintId === 'horizontal' || pendingConstraintId === 'vertical' || pendingConstraintId === 'fix' ? 1 : 2,
       })
     : null;
-  const contextHint = pendingConstraintHint
+  const constraintFailedHint = constraintConflict
+    ? formatConstraintFailedHint(
+        pendingConstraintSpec ? `${pendingConstraintSpec.glyph} ${t(pendingConstraintSpec.labelKey)}` : null,
+        constraintConflict.reason,
+        locale,
+      )
+    : null;
+  const contextHint = constraintFailedHint
+    ?? pendingConstraintHint
     ?? constraintHintText
     ?? (modifyStepHintKey
       ? t(modifyStepHintKey)
@@ -817,13 +827,16 @@ export function SketchToolDock({
       {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419, #537) */}
       <div
         className={`pointer-events-none max-w-full truncate rounded-full border px-3.5 py-1 text-[12px] tracking-tight shadow-sm backdrop-blur-md ${
-          activeModifyPill !== null || constraintHintText !== null || pendingConstraintId !== null
-            ? 'border-primary/65 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
-            : 'border-border/55 bg-popover/82 font-normal text-muted-foreground'
+          constraintConflict !== null
+            ? 'border-red-500/60 bg-red-500/12 font-medium text-red-700 dark:text-red-300'
+            : activeModifyPill !== null || constraintHintText !== null || pendingConstraintId !== null
+              ? 'border-primary/65 bg-primary/15 font-medium text-[var(--studio-accent-text)]'
+              : 'border-border/55 bg-popover/82 font-normal text-muted-foreground'
         }`}
         role="status"
         aria-live="polite"
         data-sketch-hint-bar="true"
+        data-sketch-constraint-failed={constraintConflict ? 'true' : undefined}
         data-sketch-pending-constraint={pendingConstraintId ?? undefined}
         data-sketch-active-modify-tool={activeModifyPill ?? undefined}
       >

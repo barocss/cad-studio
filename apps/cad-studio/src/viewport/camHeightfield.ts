@@ -7,7 +7,8 @@ import type { CamRemoval } from './camDisplay';
 // G23 CNC (G-R3, from Codex's source 5c9f861f): the stock as a height field in one setup's machine frame, cut by the
 // ordered program's cutting moves from pristine stock each time. A conservative display estimate, not a swept
 // Boolean: a cell is lowered only to where the tool reaches its furthest corner, so uncertain boundary cells keep
-// material. A cut the field cannot show (a buried finite flute under the surface) is refused, never faked.
+// material. A cut the field cannot show (a buried finite flute under the surface) is flagged as a display warning
+// while keeping the stock, toolpath, and tool pose visible rather than hiding the whole preview.
 
 type V3 = [number, number, number];
 type XY = [number, number];
@@ -211,8 +212,8 @@ export class CamHeightfield {
   evaluate(progress: number): CamRemoval {
     const moves = this.setup.moves;
     if (!Number.isFinite(progress) || progress < 0 || progress > moves.length) refuse('PROGRESS', 'Progress must be a completed-move count plus a fraction within the selected setup.');
-    const heights = new Float64Array(this.inside.length).fill(this.z1), radius = this.tool.diameter / 2, flute = this.tool.fluteLength;
-    let samples = 0, visits = 0;
+    const heights = new Float64Array(this.inside.length).fill(this.z1), buried = new Uint8Array(this.inside.length), radius = this.tool.diameter / 2, flute = this.tool.fluteLength;
+    let samples = 0, visits = 0, buriedCells = 0;
     for (let index = 0; index < moves.length && index < progress; index++) {
       const move = moves[index];
       if (!CUTS.has(move.kind)) continue;
@@ -230,14 +231,17 @@ export class CamHeightfield {
           if (!this.inside[at] || height <= this.z0) continue;
           const distance = Math.hypot(this.cx[at] - px, this.cy[at] - py), near = Math.max(0, distance - this.halfDiagonal);
           if (near > radius) continue;
-          if (cutterTop < height - EPS && cutterTop > this.z0 + EPS && pz + bottom(this.tool, near) < height - EPS) refuse('BURIED', 'A cut below the surface beyond the flute would leave a sealed void; a height field cannot show it.');
+          if (cutterTop < height - EPS && cutterTop > this.z0 + EPS && pz + bottom(this.tool, near) < height - EPS) {
+            if (!buried[at]) { buried[at] = 1; buriedCells++; }
+            continue;
+          }
           // (Lowered only to where the tool reaches the cell's furthest corner: uncertain boundary cells keep material.)
           const z = pz + bottom(this.tool, distance + this.halfDiagonal);
           if (cutterTop >= height - EPS && z < height) heights[at] = Math.max(this.z0, z);
         }
       }
     }
-    return this.mesh(heights);
+    return this.mesh(heights, buriedCells);
   }
 
   private topOf(heights: Float64Array, x: number, y: number): number {
@@ -247,7 +251,7 @@ export class CamHeightfield {
   }
 
   /** Tops and bottoms per cell; walls only where a cell stands above its neighbour (or the footprint's edge). */
-  private mesh(heights: Float64Array): CamRemoval {
+  private mesh(heights: Float64Array, buriedCells = 0): CamRemoval {
     const out = new MeshOut(), over = new MeshOut(), z0 = this.z0;
     let removedMM3 = 0, overcutMM3 = 0, overcutCells = 0;
     for (let y = 0; y < this.ny; y++) for (let x = 0; x < this.nx; x++) {
@@ -297,6 +301,12 @@ export class CamHeightfield {
       geometry: { positions: Float32Array.from(out.positions), normals: Float32Array.from(out.normals) },
       overcut: { positions: Float32Array.from(over.positions), normals: Float32Array.from(over.normals) }, overcutVolume: overcutMM3, overcutCells,
       cellPitch: this.pitch, sampleSpacing: this.spacing, nx: this.nx, ny: this.ny, removedVolume: removedMM3, lateralUncertainty: 2 * this.halfDiagonal + this.spacing / 2,
+      ...(buriedCells > 0
+        ? {
+            buriedCells,
+            limitWarningKey: buriedCells === 1 ? 'cam.warn.buriedCellOne' : 'cam.warn.buriedCellsMany',
+          }
+        : {}),
     };
   }
 }

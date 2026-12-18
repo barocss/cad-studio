@@ -73,7 +73,12 @@ import { NativeSelect } from '@/components/ui/native-select';
 
 import { Button } from '@/components/ui/button';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import { translateNodeChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import { formatTreeFeatureLabel, translateNodeChoiceLabel, translateNodeFieldHint, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
+import {
+  formatNodeEditorApplyDisabledReason,
+  translateNodeEditorFieldLabel,
+  type NodeEditorApplyDisabledReason,
+} from '../i18n/sketchFeatureUxI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 const NODE_FIELD_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -94,6 +99,25 @@ export interface InlineParameterBatchItem {
 }
 function invalidInteger(value: number, range: { min: number; max: number }): boolean {
   return !Number.isInteger(value) || value < range.min || value > range.max;
+}
+
+export function resolveNodeEditorApplyDisabledReason(state: {
+  readonly changed: boolean;
+  readonly ordinaryLocked: boolean;
+  readonly blockOppositeRadiusApply: boolean;
+  readonly incompleteInset: boolean;
+  readonly hasInvalidNumber: boolean;
+  readonly hasLengthProblem: boolean;
+  readonly hasActiveEvaluationPending: boolean;
+  readonly hasExtrudeDraftError: boolean;
+}): NodeEditorApplyDisabledReason | null {
+  if (state.ordinaryLocked) return 'locked';
+  if (state.hasActiveEvaluationPending || state.blockOppositeRadiusApply) return 'preview-pending';
+  if (state.hasExtrudeDraftError) return 'draft-error';
+  if (state.incompleteInset) return 'incomplete';
+  if (state.hasInvalidNumber || state.hasLengthProblem) return 'invalid';
+  if (!state.changed) return 'unchanged';
+  return null;
 }
 
 export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, onApply, onClose, onEditSketch, onRelinkInset, insetRelinkProblem, onDetachInset, insetSourceWidth, onDelete, onToggleSuppress, readFaceEndDistance, onPickEndFace, onReplaceAxis, onEditOffset, onEditDraft, onEditSharedHoleLayout, savedFeatureEdit, savedPathEdit, savedReliefShapeEdit, savedPartialRadiusSourceEdit, readAlignTargets, alignPreview, oppositeRadiusPreview, edgeReplacement, draftFaceReplacement, shellFaceReplacement, parameters, onRefuse, bearingAssembly, doc, onDraft, onAskAiRepair, onDiagnosticError, pending = false, pendingLabel }: { onFilletStations?(draft: FilletStationDraft): () => void; filletEndpoints?: FilletEndpoints | null; nodes: ModelNode[]; index: number; onApply(nodes: ModelNode[], ownsDraft: () => boolean, sourceWidth?: number, inlineParams?: InlineParameterBatchItem): void | Promise<FeatureFailure | undefined>; onClose(): void; onEditSketch?(): void; onRelinkInset?: { start(opener: HTMLButtonElement): void; cancel(): void; reviewing: boolean }; insetRelinkProblem?: string; onDetachInset?(): void; insetSourceWidth?: number; onDelete?(opener: HTMLElement): void; onToggleSuppress?(): void; readFaceEndDistance?(): Promise<FaceEndDistanceReply>; onPickEndFace?(): void; onReplaceAxis?(): void; onEditOffset?(): void; onEditDraft?(): void; onEditSharedHoleLayout?(): void; savedFeatureEdit?: { label: string; start(): void }; savedPathEdit?: { label: string; start(): void }; savedReliefShapeEdit?: { label: string; start(): void }; savedPartialRadiusSourceEdit?: { label: string; start(): void }; readAlignTargets?(): Promise<AlignTargetOption[]>; alignPreview?: ReturnType<typeof useAlignHistoryPreview>; oppositeRadiusPreview?: ReturnType<typeof useOppositeFlangeRadiusPreview>; edgeReplacement?: HeldFinishEdgeEditor; draftFaceReplacement?: HeldDraftFaceEditor; shellFaceReplacement?: HeldShellFaceEditor; parameters: Record<string, number>; onRefuse(message: string): void; bearingAssembly?: BearingAssemblyInput; doc?: StudioDoc; onDraft?(owner: object | null): void; onAskAiRepair?(resolved: ResolvedFeatureDiagnostic): void; onDiagnosticError?(failure: FeatureFailure | null, node?: ModelNode, featureIndex?: number): void; pending?: boolean; pendingLabel?: string }) {
@@ -379,6 +403,22 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
   const remove = (opener: HTMLElement) => { retireEvaluation(); onDelete?.(opener); };
   const fieldKeySet = new Set(fields.map(field => field.key));
   const editorNotes = collectNodeEditorNotes(node, fieldKeySet, index, nodes.length);
+  const activeFeatureTitle = node ? formatTreeFeatureLabel(featureLabel(node, index, nodes), locale) : '';
+  const activeFeatureCode = node ? featureId(nodes, index) : '';
+  const applyDisabledReason = resolveNodeEditorApplyDisabledReason({
+    changed,
+    ordinaryLocked,
+    blockOppositeRadiusApply,
+    incompleteInset,
+    hasInvalidNumber,
+    hasLengthProblem: Boolean(lengthProblem),
+    hasActiveEvaluationPending: current !== null && !current.error,
+    hasExtrudeDraftError: Boolean(current !== null && node?.kind === 'extrude' && current.error?.historyField === 'draft'),
+  });
+  const applyDisabled = applyDisabledReason !== null;
+  const applyDisabledReasonText = applyDisabledReason
+    ? formatNodeEditorApplyDisabledReason(applyDisabledReason, locale)
+    : null;
   return (
     <div className="node-editor" onKeyDown={event => {
       if (event.key === 'Enter' && event.target instanceof HTMLElement && !event.target.closest('button')) {
@@ -396,7 +436,22 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         remove(event.target);
       }
     }}>
-      <div className="card-title" style={{ marginTop: 10 }}>{t('nodeEditor.editFeature')} <ToolIconButton size="tiny" aria-label={t('nodeEditor.closeEditor')} onClick={close}><Icon name="close" small /></ToolIconButton></div>
+      <div className="card-title" style={{ marginTop: 10 }}>
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span>{t('nodeEditor.editFeature')}</span>
+          {activeFeatureTitle && (
+            <span
+              className="truncate rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-foreground/90"
+              data-node-editor-target-name={activeFeatureTitle}
+              data-node-editor-target-id={activeFeatureCode}
+              title={activeFeatureCode ? `${activeFeatureTitle} (${activeFeatureCode})` : activeFeatureTitle}
+            >
+              {activeFeatureTitle}
+            </span>
+          )}
+        </span>
+        <ToolIconButton size="tiny" aria-label={t('nodeEditor.closeEditor')} onClick={close}><Icon name="close" small /></ToolIconButton>
+      </div>
       {node?.kind === 'revolve' && !fieldKeySet.has('sketchAxis') && <div className="field"><span>{t('nodeEditor.axisLabel')}</span><span>{node.axisRef
         ? t('nodeEditor.linkedEdge', { edge: node.axisRef.edge }) : node.dir ? t('nodeEditor.fixedEdge') : t('nodeEditor.sketchAxis', { axis: node.axis.toUpperCase() })}</span></div>}
       {node?.kind === 'loft' && node.sections.length === 2 && !node.guide && <div className="field"><span>{t('nodeEditor.modeLabel')}</span><span>{node.guides ? t('nodeEditor.loftTwoGuides') : t('nodeEditor.loftRuledTwoSections')}</span></div>}
@@ -576,7 +631,9 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
         const extrudeFailure = node?.kind === 'extrude' && f.key === 'draft' && refusedHistoryField ? current?.error : undefined;
         const parsedLabel = splitFieldLabel(f.label);
         const labelKey = NODE_FIELD_LABEL_I18N[parsedLabel.displayLabel];
-        const localizedDisplayLabel = labelKey ? t(labelKey) : translateNodeFieldLabel(locale, parsedLabel.displayLabel);
+        const localizedDisplayLabel = labelKey
+          ? t(labelKey)
+          : (translateNodeEditorFieldLabel(parsedLabel.displayLabel, locale) ?? translateNodeFieldLabel(locale, parsedLabel.displayLabel));
         const currentNumeric = f.kind === 'number' ? Number(typed[f.key] ?? f.get(draft)) : NaN;
         const isZeroAuto = f.kind === 'number' && !!parsedLabel.zeroMeaning && currentNumeric === 0;
         return (
@@ -899,7 +956,37 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           onDiagnosticError?.(null);
           apply(undefined, applied.nodes);
         }} />}
-        {(fields.length > 0 || node?.kind === 'surface-emboss') && <div className="row-actions"><Button ref={applyButton} variant="default" size="sm" className="primary" disabled={!changed || ordinaryLocked || blockOppositeRadiusApply || incompleteInset || hasInvalidNumber || !!lengthProblem || (current !== null && (!current.error || node?.kind === 'extrude' && current.error.historyField === 'draft'))} onClick={event => apply(event.currentTarget)}>{t('nodeEditor.apply')}</Button><Button ref={resetButton} variant="outline" size="sm" disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked} onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setLengthProblem(null); setLoftGuideChoice(null); }}>{t('nodeEditor.reset')}</Button></div>}
+        {(fields.length > 0 || node?.kind === 'surface-emboss') && (
+          <>
+            <div className="row-actions">
+              <Button
+                ref={applyButton}
+                variant="default"
+                size="sm"
+                className="primary"
+                disabled={applyDisabled}
+                title={applyDisabledReasonText ?? undefined}
+                onClick={event => apply(event.currentTarget)}
+              >
+                {t('nodeEditor.apply')}
+              </Button>
+              <Button
+                ref={resetButton}
+                variant="outline"
+                size="sm"
+                disabled={(!changed && !hasInsetDraft && !incompleteInset && !hasInvalidNumber && !lengthProblem && !loftGuideChoice) || ordinaryLocked}
+                onClick={() => { retireEvaluation(); setDraft(nodes); setTyped({}); setExprDrafts({}); setPendingParams({}); setPendingPromos([]); setPendingRenames([]); setLengthProblem(null); setLoftGuideChoice(null); }}
+              >
+                {t('nodeEditor.reset')}
+              </Button>
+            </div>
+            {applyDisabledReason && applyDisabledReasonText && (
+              <div className="small muted" role="status" data-node-editor-apply-reason={applyDisabledReason}>
+                {applyDisabledReasonText}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>
   );

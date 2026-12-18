@@ -32,6 +32,39 @@ interface Options {
 
 let instanceGizmoSession = 0;
 
+/**
+ * Anchors an assembly instance gizmo to the union bounding-box center of its evaluated bodies,
+ * falling back to the instance's placement position if no finite mesh bounds are available.
+ */
+export function resolveInstanceGizmoOrigin(
+  bodies: readonly BodyResult[],
+  fallbackPosition: readonly [number, number, number],
+  delta: readonly [number, number, number] = [0, 0, 0],
+): Vec3 {
+  const validBounds = bodies
+    .map(body => body.mesh.bounds)
+    .filter(box =>
+      Number.isFinite(box.min[0]) && Number.isFinite(box.min[1]) && Number.isFinite(box.min[2])
+      && Number.isFinite(box.max[0]) && Number.isFinite(box.max[1]) && Number.isFinite(box.max[2]),
+    );
+  const dx = Number.isFinite(delta[0]) ? delta[0] : 0;
+  const dy = Number.isFinite(delta[1]) ? delta[1] : 0;
+  const dz = Number.isFinite(delta[2]) ? delta[2] : 0;
+  if (validBounds.length === 0) {
+    const fx = Number.isFinite(fallbackPosition[0]) ? fallbackPosition[0] : 0;
+    const fy = Number.isFinite(fallbackPosition[1]) ? fallbackPosition[1] : 0;
+    const fz = Number.isFinite(fallbackPosition[2]) ? fallbackPosition[2] : 0;
+    return [fx + dx, fy + dy, fz + dz];
+  }
+  const minX = Math.min(...validBounds.map(box => box.min[0]));
+  const minY = Math.min(...validBounds.map(box => box.min[1]));
+  const minZ = Math.min(...validBounds.map(box => box.min[2]));
+  const maxX = Math.max(...validBounds.map(box => box.max[0]));
+  const maxY = Math.max(...validBounds.map(box => box.max[1]));
+  const maxZ = Math.max(...validBounds.map(box => box.max[2]));
+  return [(minX + maxX) / 2 + dx, (minY + maxY) / 2 + dy, (minZ + maxZ) / 2 + dz];
+}
+
 // Preview a selected occurrence in world axes (or smoothly along its Path/Slot mate). A release commits through the normal assembly edit.
 export function useInstanceGizmo({
   doc, selectedId, enabled, bodies, instanceBodies, freedom, freedomAxes, tableFor, documentSession, open, sourceCurrent, commit, commitAssembly, contactStop,
@@ -80,7 +113,7 @@ export function useInstanceGizmo({
   const bounds = entry.bodies.map(body => body.mesh.bounds);
   const min = [0, 1, 2].map(axis => Math.min(...bounds.map(box => box.min[axis])));
   const max = [0, 1, 2].map(axis => Math.max(...bounds.map(box => box.max[axis])));
-  const centre = min.map((value, axis) => (value + max[axis]) / 2) as Vec3;
+  const centre = resolveInstanceGizmoOrigin(entry.bodies, selected.position);
   const delta: Vec3 = instDrag?.id === selected.id
     ? instDrag.drag.kind === 'move'
       ? instDrag.drag.delta
@@ -217,7 +250,7 @@ export function useInstanceGizmo({
   };
   const gizmo: TransformGizmo = {
     sessionKey: owner,
-    origin: [centre[0] + delta[0], centre[1] + delta[1], centre[2] + delta[2]],
+    origin: resolveInstanceGizmoOrigin(entry.bodies, selected.position, delta),
     move: axes.move,
     turn: axes.turn,
     onStart: pointerId => {
