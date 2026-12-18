@@ -21,14 +21,14 @@ import {
 } from '../src/app/designRibbonDomains.ts';
 import { ModelTools } from '../src/ui/ModelTools.tsx';
 
-test('#1858 Design ribbon domain switcher exposes all 8 modeling domains directly without hidden packs', () => {
+test('#1858/#999 Design ribbon domain switcher uses progressive disclosure via partitionDesignDomains()', () => {
   assert.deepEqual(
     visibleDesignDomains().map(d => d.id),
-    ['solid', 'surface', 'sheet', 'plastic', 'parts', 'mesh', 'frames', 'subd'],
+    ['solid'],
   );
   assert.deepEqual(
     visibleDesignDomains(new Set(['frames', 'subd'])).map(d => d.id),
-    ['solid', 'surface', 'sheet', 'plastic', 'parts', 'mesh', 'frames', 'subd'],
+    ['solid', 'subd', 'frames'],
   );
 
   // Every domain command ID resolves to a valid registered command
@@ -77,11 +77,10 @@ test('#1858 Solid ribbon renders domain tabs and Onshape-style direct icon butto
     }),
   );
 
-  // Domain switcher tabs rendered — all 8 domains directly on Row 1, no separate Packs menu
+  // Domain switcher tabs rendered — Solid primary tab + More overflow trigger (#999)
   assert.match(html, /role="tablist" aria-label="Design domains"/);
-  for (const id of ['solid', 'surface', 'sheet', 'plastic', 'parts', 'mesh', 'frames', 'subd']) {
-    assert.match(html, new RegExp(`data-domain-tab="${id}"`));
-  }
+  assert.match(html, /data-domain-tab="solid"/);
+  assert.match(html, /data-domain-more-trigger="true"/);
   assert.doesNotMatch(html, /aria-label="Domain Packs"/);
 
   // Core Create, Modify, and Transform tools directly on the bar (no hidden scrolling Modify dropdown)
