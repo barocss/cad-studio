@@ -25,6 +25,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { resolveMoldPlasticsRegistry, type MoldSplitBackend } from '../plugins/moldPlasticsRegistry';
 import {
   POLYMER_SNAP_MATERIAL_OPTIONS,
   formatRetentionForce,
@@ -65,6 +67,9 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
   const [moldView, setMoldView] = useState<'tooling-split' | 'live-pull' | 'core-cavity' | 'ray-dfm'>('tooling-split');
   const [preset, setPreset] = useState<MoldDesignPreset>(MOLD_DESIGN_PRESETS[0]);
   const [audit, setAudit] = useState<MoldDesignStressReport | null>(null);
+  const t = useStudioT();
+  const [splitBackend, setSplitBackend] = useState<MoldSplitBackend>('cad-cae');
+  const moldRegistry = useMemo(() => resolveMoldPlasticsRegistry(splitBackend), [splitBackend]);
 
   // Polymer Cantilever Snap-Fit inputs
   const [material, setMaterial] = useState<PolymerSnapMaterialId>('abs');
@@ -375,6 +380,42 @@ export function MoldDesignLabPanel({ doc, onCommit }: MoldDesignLabPanelProps) {
               </span>
             </div>
           )}
+
+          <InspectorSection title={t('labs.moldRegistry.title')}>
+            <div className="flex flex-col gap-2" data-mold-plastics-registry="true">
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-[10.5px] text-muted-foreground" htmlFor="mold-split-backend-select">
+                  {t('labs.moldRegistry.splitBackend')}
+                </label>
+                <Badge variant={moldRegistry.hasDuplicateSplitBackend ? 'destructive' : 'secondary'}>
+                  {moldRegistry.hasDuplicateSplitBackend
+                    ? t('labs.moldRegistry.duplicateWarn')
+                    : t('labs.moldRegistry.singleOwner')}
+                </Badge>
+              </div>
+              <NativeSelect
+                id="mold-split-backend-select"
+                aria-label={t('labs.moldRegistry.splitBackend')}
+                value={splitBackend}
+                onChange={(e) => setSplitBackend(e.target.value as MoldSplitBackend)}
+              >
+                <option value="cad-cae">{t('labs.moldRegistry.backendCadCae')}</option>
+                <option value="plugin-mold-plastics">{t('labs.moldRegistry.backendPlugin')}</option>
+              </NativeSelect>
+              <div className="flex flex-col gap-1">
+                {moldRegistry.entries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    data-mold-registry-entry={entry.id}
+                    className="flex items-center justify-between rounded border border-border/60 px-2 py-1 text-[10.5px]"
+                  >
+                    <span className="font-medium">{entry.label}</span>
+                    <span className="font-mono text-[10px] text-muted-foreground">{entry.activeBackend}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </InspectorSection>
           </>
           )}
         </div>

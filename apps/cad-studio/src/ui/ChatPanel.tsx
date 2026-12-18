@@ -36,6 +36,7 @@ import { Tool } from '@/components/ai/tool';
 import { ProposalLink } from '@/components/ai/proposal';
 import { Reasoning } from '@/components/ai/reasoning';
 import { Icon } from './atoms';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { isVariantExplorerPrompt } from '../state/useVariantExplorer';
 import {
   createQueuedTurn,
@@ -105,6 +106,10 @@ export interface ChatPanelProps {
   /** A turn that only selected (the part unchanged). */
   onSelect(selection: NameSelection): void;
   onClose(): void;
+  /** Developer mode toggle: gates MCP, BYOK, and local CLI setup controls (#995). */
+  developerMode?: boolean;
+  /** Swap the shared right slot back to the Properties inspector (#995). */
+  onSwitchToInspector?: () => void;
   /** Current conversation authority, held by the host for explicit proposal replay. */
   onRowFiles?(files: PersonRowFiles | undefined): void;
   /** A message the studio sends as the user's (the Specify panel's answers, A6.2, or Spatial Pin prompt): sent once, when the chat is free. */
@@ -378,6 +383,8 @@ export function ChatPanel(props: ChatPanelProps) {
     chat.reset();
   };
 
+  const t = useStudioT();
+  const developerMode = Boolean(props.developerMode);
   const enabled = !!status?.enabled;
   const activeMode: 'agent' | 'instant' = copilotMode === 'instant' ? 'instant' : 'agent';
   const latestAssistant = running ? [...messages].reverse().find(m => m.role === 'assistant') : undefined;
@@ -387,21 +394,26 @@ export function ChatPanel(props: ChatPanelProps) {
       onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
       onDrop={e => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (enabled) void attach(e.dataTransfer.files); }}>
       <div className="card-title">
-        <span>CHAT</span>
+        <span>{t('chat.panelTitle')}</span>
         <span className="grow" />
-        <ChatIntegrationsPopover
-          browserSummary={browserSummary}
-          browserProposal={browserProposal}
-          onOpenAgentMcpSetup={props.onOpenAgentMcpSetup}
-        />
-        <NativeSelect className="chat-autonomy" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
-          onChange={e => {
-            browserProposal?.revoke();
-            chat.setAutonomy(Number(e.currentTarget.value));
-          }}>
-          {AUTONOMY_MODES.map(mode => <option key={mode.level} value={mode.level} title={mode.tooltip}>{mode.label}</option>)}</NativeSelect>
+        {developerMode && (
+          <ChatIntegrationsPopover
+            browserSummary={browserSummary}
+            browserProposal={browserProposal}
+            onOpenAgentMcpSetup={props.onOpenAgentMcpSetup}
+          />
+        )}
+        {developerMode && (
+          <NativeSelect className="chat-autonomy" aria-label="Autonomy" title={autonomyModeOf(autonomy).tooltip} value={autonomy} disabled={running}
+            onChange={e => {
+              browserProposal?.revoke();
+              chat.setAutonomy(Number(e.currentTarget.value));
+            }}>
+            {AUTONOMY_MODES.map(mode => <option key={mode.level} value={mode.level} title={mode.tooltip}>{mode.label}</option>)}</NativeSelect>
+        )}
         {props.onExploreVariants && (
           <button
+            type="button"
             className="tool small"
             aria-label="Explore design variants"
             title="Compare parametric design variants in parallel"
@@ -410,8 +422,20 @@ export function ChatPanel(props: ChatPanelProps) {
             <Icon name="widgets" small />
           </button>
         )}
-        <button className="tool small" aria-label="New conversation" title="New conversation" disabled={running || !messages.length} onClick={newConversation}><Icon name="restart_alt" small /></button>
-        <button className="tool small" aria-label="Close chat" title="Close" onClick={props.onClose}><Icon name="close" small /></button>
+        {props.onSwitchToInspector && (
+          <button
+            type="button"
+            className="tool small min-h-8 min-w-8"
+            data-chat-swap-inspector="true"
+            aria-label={t('chat.switchToInspector')}
+            title={t('chat.switchToInspector')}
+            onClick={props.onSwitchToInspector}
+          >
+            <Icon name="tune" small />
+          </button>
+        )}
+        <button type="button" className="tool small min-h-8 min-w-8" aria-label={t('chat.newConversation')} title={t('chat.newConversation')} disabled={running || !messages.length} onClick={newConversation}><Icon name="restart_alt" small /></button>
+        <button type="button" className="tool small h-8 w-8 min-h-8 min-w-8" data-chat-close-btn="true" aria-label={t('chat.close')} title={t('chat.close')} onClick={props.onClose}><Icon name="close" small /></button>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--line-soft)] px-2.5 py-1.5">
         <Button
@@ -423,17 +447,19 @@ export function ChatPanel(props: ChatPanelProps) {
         >
           {activeMode === 'instant' ? 'Agent Chat' : 'Instant CAD'}
         </Button>
-        <AiRuntimePopover
-          settings={runtime.settings}
-          resolved={runtime.resolved}
-          probingLocal={runtime.probingLocal}
-          compact
-          open={runtimePopoverOpen}
-          onOpenChange={setRuntimePopoverOpen}
-          onUpdateSettings={runtime.updateSettings}
-          onRefreshLocal={() => { void runtime.refreshLocalStatus(); }}
-        />
-        {props.onOpenAgentMcpSetup && (
+        {developerMode && (
+          <AiRuntimePopover
+            settings={runtime.settings}
+            resolved={runtime.resolved}
+            probingLocal={runtime.probingLocal}
+            compact
+            open={runtimePopoverOpen}
+            onOpenChange={setRuntimePopoverOpen}
+            onUpdateSettings={runtime.updateSettings}
+            onRefreshLocal={() => { void runtime.refreshLocalStatus(); }}
+          />
+        )}
+        {developerMode && props.onOpenAgentMcpSetup && (
           <Button
             type="button"
             size="xs"
@@ -452,6 +478,7 @@ export function ChatPanel(props: ChatPanelProps) {
       {activeMode === 'instant' ? (
         <LocalParametricCopilotPane
           docParameters={props.browserSummary?.doc.parameters}
+          developerMode={developerMode}
           onCommit={nextDoc => props.onCommit(nextDoc)}
         />
       ) : (

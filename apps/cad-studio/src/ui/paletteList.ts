@@ -20,6 +20,9 @@ export function paletteList(
   locale: StudioLocale = loadStudioLocale(),
 ): { c: Command; a: ReturnType<Command['available']> }[] {
   const tr = ((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT(locale, key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1];
+  const trKo = locale === 'en'
+    ? (((key: Parameters<typeof studioT>[1], vars?: Record<string, string | number>) => studioT('ko', key, vars)) as Parameters<typeof localizedCommandTooltipLabel>[1])
+    : null;
   const av = new Map(commands.map(c => {
     const base = studioCommandAvailability(c, ctx);
     if (c.id === 'explode-text' && autoFinishSketch) {
@@ -37,9 +40,11 @@ export function paletteList(
     commands.map(c => {
       const tipLabel = localizedCommandTooltipLabel(c, tr);
       const shortLabel = localizedRibbonLabel(c, tr);
+      const koTipLabel = trKo ? localizedCommandTooltipLabel(c, trKo) : '';
       const extraLabels: string[] = [];
       if (tipLabel && tipLabel !== c.label) extraLabels.push(tipLabel);
       if (shortLabel && shortLabel !== c.label && shortLabel !== tipLabel) extraLabels.push(shortLabel);
+      if (koTipLabel && koTipLabel !== c.label && !extraLabels.includes(koTipLabel)) extraLabels.push(koTipLabel);
       if (c.id === ELLIPSE_TOOL_ENTRY.id || c.id === 'sketch-ellipse') {
         for (const kw of ELLIPSE_TOOL_ENTRY.searchKeywords) {
           if (!extraLabels.includes(kw)) extraLabels.push(kw);

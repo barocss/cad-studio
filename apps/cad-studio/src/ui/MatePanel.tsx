@@ -6,7 +6,7 @@ import { fmt } from '@barocss/cad-model/engine/doc';
 import { hostOf } from '@barocss/cad-model/engine';
 import { BASE, KIND_LABEL, mateKindsOf, mateLabel, pathLengthOf, projectInstanceOnPathOrSlot, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand, type Vec3 } from '@barocss/cad-model/assembly/mates';
 import type { Assembly } from '../assembly/useAssembly';
-import { canFlipMateForRecovery, defaultPartForMateStep, evaluateMatePrerequisites, formatFaceOptionLabels } from '../assembly/mateUx';
+import { canFlipMateForRecovery, defaultPartForMateStep, evaluateMatePrerequisites, filterCompatibleFaceEntries, formatFaceOptionLabels, mateKindAcceptsOriginPlane, resolveUnifiedMateKinds } from '../assembly/mateUx';
 import { applyMateRematch, buildBrokenMateDiagnostics, rankMateRematchCandidates,
   selectTopThreeMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
@@ -311,15 +311,45 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         {draft.kind === 'gear' && <div className="empty" aria-label="Gear mate help">{t('mate.draftHelp.gear')}</div>}
         {draft.kind === 'rack-pinion' && <div className="empty" aria-label="Rack-and-pinion mate help">{t('mate.draftHelp.rackPinion')}</div>}
         {draft.kind === 'screw' && <div className="empty" aria-label="Screw mate help">{t('mate.draftHelp.screw')}</div>}
+        {draft.picks.length === 2 && !draft.error && (
+          <div
+            data-mate-preview-ready="true"
+            className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-2 text-[11px]"
+          >
+            <div className="font-semibold text-emerald-700 dark:text-emerald-300">{t('mate.preview.readyTitle')}</div>
+            {draft.preview && (
+              <div className="mt-0.5 text-[10px] text-muted-foreground">
+                {t('mate.preview.kindLabel', { kind: mateKindLabel(draft.preview.resolvedKind, t) })}
+              </div>
+            )}
+            <div className="mt-2 flex flex-wrap gap-1">
+              <Button type="button" size="xs" variant="default" data-mate-apply="true" onClick={() => assembly.applyDraft()}>
+                {t('mate.action.apply')}
+              </Button>
+              <Button type="button" size="xs" variant="outline" data-mate-repick="true" onClick={() => assembly.clearSecondPick()}>
+                {t('mate.action.repickSecond')}
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="text-[10px] text-muted-foreground">{t('mate.picker.viewportHint')}</div>
-        <PlanePicker instances={instances} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.pickFace} />
-        <ReferencePicker instances={instances} tableFor={tableFor} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.pickFace} />
+        {mateKindAcceptsOriginPlane(draft.kind) && (
+          <PlanePicker instances={instances} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.stagePick} />
+        )}
+        <ReferencePicker instances={instances} tableFor={tableFor} kind={draft.kind} step={guide.step} pickedPart={pickedPart} t={t} onPick={assembly.stagePick} />
         <details>
           <summary>{t('mate.help.summary')}</summary>
           <div className="empty">{t('mate.help.body')}</div>
           {(draft.kind === 'universal' || draft.kind === 'cylindrical') && <div className="empty">Mate connector limits are unavailable. Robot motion uses {draft.kind === 'universal' ? 'two rotation axes' : 'one axial slide and one rotation'} and a logical intermediate link. Coupled mates and closed loops are unsupported.</div>}
         </details>
-        <div className="flex flex-wrap gap-1"><Button variant="ghost" onClick={assembly.cancel}>{t('mate.action.cancel')}</Button></div>
+        <div className="flex flex-wrap gap-1">
+          {draft.picks.length === 2 && !draft.error && (
+            <Button type="button" size="sm" variant="default" data-mate-footer-apply="true" onClick={() => assembly.applyDraft()}>
+              {t('mate.action.apply')}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={assembly.cancel}>{t('mate.action.cancel')}</Button>
+        </div>
       </div>;
       })()}
       {!draft && problems.length > 0 && (
@@ -491,10 +521,9 @@ function MateEditor({ mate, instances, problem, tableFor, refText, t, groundedPa
   onEdit(patch: Partial<Mate>): void; onDelete(): void;
 }) {
   const fa = tableFor(mate.a.part)?.[mate.a.face], fb = tableFor(mate.b.part)?.[mate.b.face];
-  let kinds: MateKind[] = [mate.kind];
-  if (fa && fb) { try { kinds = mateKindsOf({ a: mate.a, b: mate.b }, { a: fa, b: fb }); } catch { /* Keep the selected kind visible for an invalid saved connector. */ } }
-  if (mate.kind !== 'lock' && mate.kind !== 'cam') kinds = [...kinds, ...(['fastened', 'ball', 'universal', 'cylindrical', 'gear', 'rack-pinion', 'screw'] as const).filter(k => !kinds.includes(k))];
-  if (!kinds.includes(mate.kind)) kinds = [mate.kind, ...kinds];
+  let compatibleKinds: MateKind[] = [mate.kind];
+  if (fa && fb) { try { compatibleKinds = mateKindsOf({ a: mate.a, b: mate.b }, { a: fa, b: fb }); } catch { /* Keep the selected kind visible for an invalid saved connector. */ } }
+  const kinds = resolveUnifiedMateKinds(Object.keys(KIND_LABEL) as MateKind[], compatibleKinds, mate.kind);
   const isPathOrSlot = mate.kind === 'path' || mate.kind === 'slot';
   const totalLen = isPathOrSlot ? (pathLengthOf(fa) ?? 0) : 0;
   const paramMode: 'ratio' | 'distance' | 'free' = mate.pathDistance !== undefined ? 'distance' : mate.pathRatio !== undefined ? 'ratio' : 'free';
@@ -819,8 +848,8 @@ function PlanePicker({ instances, step, pickedPart, t, onPick }: {
 }
 
 /** Persistent geometry choices also expose edges until the GPU lane supplies viewport edge picking. */
-function ReferencePicker({ instances, tableFor, step, pickedPart, t, onPick }: {
-  instances: PartInstance[]; tableFor(part: string): FaceTable | undefined; step: 1 | 2 | 3; pickedPart?: string; t: StudioTranslateFn; onPick(ref: MateRef): void;
+function ReferencePicker({ instances, tableFor, kind, step, pickedPart, t, onPick }: {
+  instances: PartInstance[]; tableFor(part: string): FaceTable | undefined; kind: MateKind | 'auto'; step: 1 | 2 | 3; pickedPart?: string; t: StudioTranslateFn; onPick(ref: MateRef): void;
 }) {
   const [part, setPart] = useState(() => defaultPartForMateStep(instances, step, pickedPart));
   const [face, setFace] = useState('');
@@ -833,15 +862,26 @@ function ReferencePicker({ instances, tableFor, step, pickedPart, t, onPick }: {
       setAt(undefined);
     }
   }, [step, pickedPart, instances]);
-  const table = tableFor(part), entries = Object.keys(table ?? {}), name = entries.includes(face) ? face : entries[0] ?? '';
+  const table = tableFor(part);
+  const allEntries = Object.keys(table ?? {});
+  const filtered = filterCompatibleFaceEntries(allEntries, table, kind);
+  const entries = filtered.entries;
+  const name = entries.includes(face) ? face : entries[0] ?? '';
   const options = formatFaceOptionLabels(entries, table, faceLabel, showTechIds);
-  return <div className="grid gap-1" aria-label="Mate reference picker" data-mate-picker-step={step}>
+  return <div className="grid gap-1" aria-label="Mate reference picker" data-mate-picker-step={step} data-mate-filtered-count={filtered.compatibleCount}>
     <label className={FIELD}><span>{step === 2 ? t('mate.picker.partStep2') : t('mate.picker.partStep1')}</span><NativeSelect className={CONTROL} aria-label="Reference part" value={part} onChange={e => { setPart(e.target.value); setFace(''); setAt(undefined); }}>
       <option value={BASE}>{t('mate.basePart')}</option>{instances.map(i => <option key={i.id} value={i.id}>{i.name}</option>)}
     </NativeSelect></label>
     <label className={FIELD}><span>{t('mate.picker.geometry')}</span><NativeSelect className={CONTROL} aria-label="Reference geometry" value={name} onChange={e => { setFace(e.target.value); setAt(undefined); }}>
       {options.map(opt => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
     </NativeSelect></label>
+    {kind !== 'auto' && filtered.totalCount > 0 && (
+      <div className="text-[10px] text-muted-foreground" data-mate-filter-hint="true">
+        {filtered.usedFallback
+          ? t('mate.picker.noCompatible', { kind: mateKindLabel(kind, t) })
+          : t('mate.picker.filteredHint', { count: filtered.compatibleCount, total: filtered.totalCount })}
+      </div>
+    )}
     <label className="field check-row"><span className="text-[10px] text-muted-foreground">{t('mate.picker.showTechIds')}</span>
       <Checkbox className={TICK} data-mate-show-tech-ids="true" aria-label="Show technical face IDs" checked={showTechIds} onChange={e => setShowTechIds(e.target.checked)} /></label>
     <ConnectorEditor label="Pick" face={table?.[name]} value={at} onChange={next => setAt(next ?? undefined)} />

@@ -11,6 +11,7 @@ import { bomPanelData, purchaseCsv, setBought, type BomPanelData } from '@barocs
 import { downloadBytes } from './files';
 import { BomBriefNotes } from './BomBriefNotes';
 import { Icon } from './atoms';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -51,7 +52,14 @@ export function resolveBomDisplayItemName(
   },
 ): { readonly label: string; readonly isUnnamedFallback: boolean } {
   const rawTrimmed = unwrapBaseFeatureLabel(line.item || '');
-  const isGeneric = !rawTrimmed || GENERIC_BOM_ITEM_RE.test(rawTrimmed);
+  const cleanDocName = (ctx.docName || '').trim();
+  // #1031: Avoid bleeding stale starter name (e.g. Bracket-01) into an assembly or renamed/untitled document.
+  const isStaleStarterBleed = /^bracket-01$/i.test(rawTrimmed)
+    && cleanDocName !== ''
+    && !/^bracket-01$/i.test(cleanDocName)
+    && !(ctx.doc.instances ?? []).some(inst => /^bracket-01$/i.test((inst.name ?? '').trim()))
+    && !(ctx.doc.nodes ?? []).some(n => /^bracket-01$/i.test(((n as { name?: string }).name ?? '').trim()));
+  const isGeneric = !rawTrimmed || GENERIC_BOM_ITEM_RE.test(rawTrimmed) || isStaleStarterBleed;
 
   if (isGeneric) {
     const instances = ctx.doc.instances ?? [];
@@ -102,7 +110,9 @@ export function resolveBomDisplayItemName(
     }
   }
 
-  let base = /^b\d+$/.test(rawTrimmed) ? (ctx.docName || ctx.basePartLabel) : (rawTrimmed || ctx.docName || ctx.basePartLabel);
+  let base = (/^b\d+$/.test(rawTrimmed) || isStaleStarterBleed)
+    ? (cleanDocName || ctx.basePartLabel)
+    : (rawTrimmed || cleanDocName || ctx.basePartLabel);
   if ((ctx.duplicateTotal ?? 1) > 1 && ctx.duplicateIndex !== undefined) {
     base = `${base} #${ctx.duplicateIndex + 1}`;
   }
@@ -170,8 +180,20 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
     <NativeSelect aria-label={`Bought or made: ${label}`} value={current} title={`Bought or made${copies(parts.length)}; Default: by its kind`} onChange={e => choose(parts, e.currentTarget.value as Choice)}>
       <option value="bought">{t('bom.choice.bought')}</option><option value="made">{t('bom.choice.made')}</option><option value="default">{t('bom.choice.default')}</option></NativeSelect>);
   const csv = () => { if (data && current.current === key) downloadBytes(new TextEncoder().encode(purchaseCsv(data, withMade)), `${name} purchase list.csv`, 'text/csv'); };
+  const docDisplayName = (name ?? '').trim() || t('bom.untitledDoc');
+  const isAssemblyDoc = (doc.instances?.length ?? 0) > 0;
   return <aside className="card props bom-panel min-w-0 max-w-full overflow-x-hidden" aria-label="BOM panel">
     <div className="card-title">{t('bom.title')} <ToolIconButton size="tiny" aria-label={t('bom.close')} onClick={onClose}><Icon name="close" small /></ToolIconButton></div>
+    <div
+      className="mb-1.5 flex items-center justify-between gap-1.5 rounded border border-border/50 bg-muted/20 px-2 py-1 text-[10px]"
+      data-bom-doc-context="true"
+      data-bom-doc-kind={isAssemblyDoc ? 'assembly' : 'part'}
+    >
+      <span className="truncate font-medium text-foreground">{t('bom.docContext', { name: docDisplayName })}</span>
+      <Badge variant="outline" className="shrink-0 font-mono text-[9px]">
+        {isAssemblyDoc ? t('bom.docKind.assembly') : t('bom.docKind.part')}
+      </Badge>
+    </div>
     {!data && error === null && <div className="empty" role="status">{t('bom.working')}</div>}
     {error !== null && <div className="empty warn" role="alert">{t('bom.errorPrefix')}: {error}</div>}
     {!data && <div className="row-actions"><Button variant="ghost" aria-label={t('bom.exportPurchaseList')} disabled>{t('bom.exportPurchaseList')}</Button></div>}

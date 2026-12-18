@@ -224,6 +224,21 @@ export const CMD_LABEL_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Objec
   turnbuckle: 'cmd.turnbuckle',
   'jaw-coupling': 'cmd.jawCoupling',
   'rod-end': 'cmd.rodEnd',
+  'add-assembly-mate': 'cmd.addAssemblyMate',
+  'open-verification-labs': 'cmd.openVerificationLabs',
+  'workspace-open-drawing': 'cmd.openDrawing',
+  'drawing-add-dimension': 'cmd.drawingDimension',
+  'drawing-bom-table': 'cmd.drawingBom',
+  'workspace-open-manufacture': 'cmd.openManufacture',
+  'manufacture-toolpath': 'cmd.manufactureToolpath',
+  'workspace-open-simulate': 'cmd.openSimulate',
+  'simulate-static-stress': 'cmd.simulateStaticStress',
+  'simulate-modal-analysis': 'cmd.simulateModal',
+  'simulate-buckling-analysis': 'cmd.simulateBuckling',
+  'workspace-open-render': 'cmd.openRender',
+  'render-material-lighting': 'cmd.renderMaterialLighting',
+  'workspace-open-assemble': 'cmd.openAssemble',
+  'assembly-bom': 'cmd.assemblyBom',
 });
 
 /** Tooltip-specific label override where the tile shows a shorter label than the full command name. */
