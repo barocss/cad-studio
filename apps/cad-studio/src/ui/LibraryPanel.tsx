@@ -37,6 +37,12 @@ import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import {
+  advanceInsertFlow,
+  nextRepeatInsertPosition,
+  startInsertFlow,
+  type InsertFlowState,
+} from '../assembly/insertPlacementFlow';
 
 const SOURCES: { source: LibrarySource; title: string }[] = [{ source: 'built-in', title: 'BUILT-IN' }, { source: 'team', title: 'TEAM' }, { source: 'user', title: 'YOURS' }];
 
@@ -56,11 +62,17 @@ function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; fin
   if (m.pull || m.finish) next.mould = m; else delete next.mould;
   return next;
 }
-export function LibraryPanel({ doc, documentSession, customPrinters = [], onCommit, onFitTableCommit, onError, onClose, onQuote }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void }) {
+export function LibraryPanel({ doc, documentSession, customPrinters = [], onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void }) {
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
+  const [insertFlow, setInsertFlow] = useState<InsertFlowState | null>(null);
+  const [lastPlacedRef, setLastPlacedRef] = useState<{
+    readonly entry: LibraryEntry;
+    readonly part: string;
+    readonly selectedVariant: string | undefined;
+  } | null>(null);
   // Only this panel/session's newest local-file read may change the shared registry.
   // Do not remount the whole panel: team loading and catalogue drafts have their own lifetimes.
   const fileReader = useMemo(() => createLibraryFileReader(), [documentSession]);
@@ -85,8 +97,39 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         onError(t('library.errInsertTitle'), t('library.errInsertStale'));
         return;
       }
+      if (asInstance) {
+        const existingCount = doc.instances?.length ?? 0;
+        const nextInstances = result.doc.instances ?? [];
+        const insertedId = nextInstances[nextInstances.length - 1]?.id ?? part;
+        setInsertFlow(startInsertFlow(insertedId, existingCount, [0, 0, 0]));
+        setLastPlacedRef({ entry, part, selectedVariant });
+      }
       onCommit(result.doc);
     } catch (cause) { onError(t('library.errInsertTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause)); }
+  };
+  const handleRepeatPlace = () => {
+    if (!insertFlow || !lastPlacedRef) return;
+    try {
+      const result = insertDisplayedLibraryPart(
+        doc,
+        lastPlacedRef.entry,
+        lastPlacedRef.part,
+        lastPlacedRef.selectedVariant,
+        true,
+      );
+      if (!result.ok) {
+        refresh();
+        onError(t('library.errInsertTitle'), t('library.errInsertStale'));
+        return;
+      }
+      const nextInstances = result.doc.instances ?? [];
+      const insertedId = nextInstances[nextInstances.length - 1]?.id ?? lastPlacedRef.part;
+      const nextPos = nextRepeatInsertPosition(insertFlow.position, 40, 20);
+      setInsertFlow(advanceInsertFlow(insertFlow, 'repeat-insert', insertedId, nextPos));
+      onCommit(result.doc);
+    } catch (cause) {
+      onError(t('library.errInsertTitle'), cause instanceof Error ? cause.message.replace(/^library: /, '') : String(cause));
+    }
   };
   const addFile = (file: File) => fileReader.read(file, parsed => {
     registerLibrary(parsed, 'user'); refresh();
@@ -121,6 +164,71 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
   };
   return <aside className="card props library-panel" aria-label="Library panel">
     <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label={t('library.closeAria')} onClick={onClose}><Icon name="close" small /></Button></div>
+    {insertFlow && insertFlow.step !== 'done' && (
+      <div
+        className="mb-1.5 flex flex-col gap-1.5 rounded border border-border/70 bg-muted/30 p-2 text-[11px]"
+        role="status"
+        data-insert-flow-step={insertFlow.step}
+      >
+        <div>
+          {insertFlow.step === 'ground-prompt'
+            ? t('library.insertFlow.groundPrompt', { id: insertFlow.insertedInstanceId })
+            : t('library.insertFlow.matePrompt', { id: insertFlow.insertedInstanceId, count: insertFlow.repeatCount })}
+        </div>
+        <div className="flex flex-wrap gap-1">
+          {insertFlow.step === 'ground-prompt' ? (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={() => setInsertFlow(advanceInsertFlow(insertFlow, 'confirm-ground'))}
+              >
+                {t('library.insertFlow.confirmGround')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setInsertFlow(advanceInsertFlow(insertFlow, 'skip-ground'))}
+              >
+                {t('library.insertFlow.skip')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                onClick={() => {
+                  setInsertFlow(advanceInsertFlow(insertFlow, 'start-mate'));
+                  onOpenMate?.();
+                }}
+              >
+                {t('library.insertFlow.addMate')}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                onClick={handleRepeatPlace}
+              >
+                {t('library.insertFlow.repeatPlace')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setInsertFlow(advanceInsertFlow(insertFlow, 'skip-mate'))}
+              >
+                {t('library.insertFlow.skip')}
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+    )}
     {missingStarter.length > 0 && (
       <div className="flex flex-wrap items-center justify-between gap-1.5 rounded border border-border/60 bg-muted/30 px-2 py-1.5 mb-1.5">
         <span className="muted small">{t('library.starterEmpty', { count: missingStarter.length })}</span>

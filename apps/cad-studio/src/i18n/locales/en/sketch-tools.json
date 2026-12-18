@@ -340,5 +340,7 @@
   "sketch.equation.closeY": "Close to Y axis",
   "sketch.equation.samples": "Samples",
   "sketch.equation.apply": "Apply curve",
-  "sketch.equation.update": "Update curve"
+  "sketch.equation.update": "Update curve",
+  "sketch.transform.invalidRadius": "Enter a positive corner radius (mm).",
+  "sketch.transform.identityScale": "Scale factor must be a positive number other than 1."
 }

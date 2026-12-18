@@ -14,6 +14,9 @@ import type { useCommandPreview } from './useCommandPreview';
 import type { ValueStore } from './valueStore';
 import { buildCommandDocWithInlineBindings } from './commandExprBindings';
 import { buildStudioCommandDoc, type StudioDirectInverseState } from '../app/directEditInverseBridge';
+import { isBodyLocked } from '../app/multiBodyActions';
+import { checkBodyMutationAllowed, type BodyMutationCommand } from '../modeling/lockedBodyEditGuard';
+import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 
 interface StudioCommandApplyOptions {
   command: {
@@ -150,6 +153,32 @@ export function useStudioCommandApply({ command, model, view, draft }: StudioCom
       stageFeatureCandidate({ next, input: prefixDoc(next, next.nodes.length), failureTitle: 'Linked inset not created', roundedInset: 'create' });
       setActive(null); setPreviewBodies(null);
       return;
+    }
+    const BODY_MUTATION_COMMANDS = new Set<BodyMutationCommand>([
+      'delete', 'hole', 'extrude', 'fillet', 'chamfer', 'draft', 'move', 'scale', 'rotate',
+    ]);
+    if (BODY_MUTATION_COMMANDS.has(active.cmd.id as BodyMutationCommand)) {
+      const targetBodyIndices = new Set<number>([
+        ...active.ctx.selection.bodies,
+        ...active.ctx.selection.faces.map(f => f.body),
+        ...active.ctx.selection.edges.map(e => e.body),
+      ]);
+      const targetBodyIds = Array.from(targetBodyIndices)
+        .map(idx => active.ctx.bodies[idx]?.key)
+        .filter((key): key is string => Boolean(key));
+      const lockedBodyIds = new Set<string>(
+        active.ctx.bodies.filter(body => isBodyLocked(doc, body)).map(body => body.key),
+      );
+      const lockCheck = checkBodyMutationAllowed(active.cmd.id as BodyMutationCommand, targetBodyIds, lockedBodyIds);
+      if (!lockCheck.allowed) {
+        const locale = loadStudioLocale();
+        setToast({
+          title: studioT(locale, lockCheck.hintKey),
+          hint: lockCheck.blockedBodyIds.join(', '),
+          detail: '',
+        });
+        return;
+      }
     }
     if (!commitApply(active.cmd.id, next)) return;
     // Clear any stale prerequisite inputPick or transient history replay toast (#427, #440).

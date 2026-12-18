@@ -408,5 +408,17 @@
   "library.pluginCatalog.cancel": "취소",
   "library.pluginCatalog.selectedPreview": "선택됨: {label} ({pack})",
   "library.pluginCatalog.preparedNotice": "{label} ({kind}) 노드를 인스펙터 편집용으로 준비했습니다.",
-  "library.pluginCatalog.count": "노드 {count}개"
+  "library.pluginCatalog.count": "노드 {count}개",
+  "assemble.panel.status.redundantOk": "이동 가능 (중복 구속)",
+  "assemble.interference.homeClean": "홈 자세 정상 · 실침투 0건 (접촉 {contacts}건)",
+  "assemble.interference.triageSummary": "실침투 {penetrations}건 · 접촉 {contacts}건",
+  "jointsPanel.dofReadout": "자유도 {dof}",
+  "jointsPanel.preflight.limitsMissing": "초안 모션 거부 (LIMITS_MISSING): {joints} 조인트의 한계를 설정하세요.",
+  "jointsPanel.preflight.setLimits": "한계 설정",
+  "library.insertFlow.groundPrompt": "첫 부품({id})이 원점에 배치되었습니다. 제자리에 고정할까요?",
+  "library.insertFlow.confirmGround": "고정 유지",
+  "library.insertFlow.matePrompt": "{id} 배치 완료 (#{count}). 바로 메이트를 추가하거나 겹침 없이 반복 배치할 수 있습니다.",
+  "library.insertFlow.addMate": "메이트 추가",
+  "library.insertFlow.repeatPlace": "반복 배치",
+  "library.insertFlow.skip": "건너뛰기"
 }

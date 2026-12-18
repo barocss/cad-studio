@@ -23,6 +23,8 @@ import {
 import { downloadBytes } from './files';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { filterDistinctActiveInterferencePairs, summarizeDistinctInterferencePairs } from '../assembly/interferencePairs';
+import { evaluateSampleHomePose } from '../assembly/interferenceTriage';
+import { resolveMechanismSolverDisplay } from '../robotics/solverStatusDisplay';
 import { CONTROL, FIELD } from './panelStyles';
 
 export interface AssemblySdkInspectorSectionProps {
@@ -111,14 +113,31 @@ export function AssemblySdkInspectorSection({
     const mag = Math.hypot(d[0], d[1], d[2]);
     return mag > acc ? mag : acc;
   }, 0);
+  const homePoseTriage = evaluateSampleHomePose(
+    name || 'assembly',
+    activePairs.map(pair => ({
+      partA: pair.idA,
+      partB: pair.idB,
+      volumeMm3: pair.interferenceVolumeMm3,
+      penetrationDepthMm: pair.interferenceDepthMm,
+    })),
+  );
+  const solverDisplay = resolveMechanismSolverDisplay({
+    rawOverConstrained: report.solved.status === 'over-constrained',
+    movableJointCount: report.solved.degreesOfFreedom,
+    motionPass: report.solved.degreesOfFreedom > 0 && report.solved.status !== 'conflicting',
+    dof: report.solved.degreesOfFreedom,
+  });
   const solveStatusLabel =
-    report.solved.status === 'fully-constrained'
-      ? t('assemble.panel.status.solved')
-      : report.solved.status === 'under-constrained'
-        ? t('assemble.panel.status.under-constrained')
-        : report.solved.status === 'over-constrained'
-          ? t('assemble.panel.status.over-constrained')
-          : t('assemble.panel.status.conflicting');
+    solverDisplay.state === 'redundant-ok'
+      ? t('assemble.panel.status.redundantOk')
+      : report.solved.status === 'fully-constrained'
+        ? t('assemble.panel.status.solved')
+        : report.solved.status === 'under-constrained'
+          ? t('assemble.panel.status.under-constrained')
+          : report.solved.status === 'over-constrained'
+            ? t('assemble.panel.status.over-constrained')
+            : t('assemble.panel.status.conflicting');
   const localizePairLabel = (pair: (typeof activePairs)[number], fallback: string) => {
     if (pair.classification === 'intentional') {
       const kind = pair.intentionalKind ?? 'press-fit';
@@ -200,6 +219,18 @@ export function AssemblySdkInspectorSection({
             <span className="font-mono">
               {t('assemble.panel.clashVol', { vol: pairSummary.totalCollisionVolumeMm3.toFixed(1) })}
             </span>
+          </div>
+          <div
+            className="text-[10px] text-muted-foreground"
+            data-sdk-interference-triage="true"
+            data-sdk-home-clean={homePoseTriage.isHomePoseClean ? 'true' : 'false'}
+          >
+            {homePoseTriage.isHomePoseClean
+              ? t('assemble.interference.homeClean', { contacts: homePoseTriage.contactCount })
+              : t('assemble.interference.triageSummary', {
+                  penetrations: homePoseTriage.penetrationCount,
+                  contacts: homePoseTriage.contactCount,
+                })}
           </div>
           {activePairs.slice(0, 5).map(pair => {
             const cls = classifyAssemblyPairUi(pair);
@@ -309,8 +340,12 @@ export function AssemblySdkInspectorSection({
           className="h-1 w-full"
         />
         <div className="mt-1 flex items-center justify-between gap-1.5">
-          <span className="font-mono text-[9.5px] text-muted-foreground" data-sdk-solve-status={report.solved.status}>
-            {t('assemble.panel.solveLabel', { status: solveStatusLabel, dof: report.solved.degreesOfFreedom })}
+          <span
+            className="font-mono text-[9.5px] text-muted-foreground"
+            data-sdk-solve-status={report.solved.status}
+            data-sdk-solver-display={solverDisplay.state}
+          >
+            {t('assemble.panel.solveLabel', { status: solveStatusLabel, dof: solverDisplay.dof })}
           </span>
           <Button
             type="button"
