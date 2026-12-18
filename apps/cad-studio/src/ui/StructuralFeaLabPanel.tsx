@@ -25,6 +25,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { buildAssemblyFeaConnectivity } from '../fea/assemblyContactMapping';
 import {
   CRACK_GEOMETRY_OPTIONS,
   FATIGUE_ALLOY_PRESETS,
@@ -76,6 +78,17 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
   const [fatigueSubMode, setFatigueSubMode] = useState<'paris' | 'rainflow'>('paris');
   const [scenario, setScenario] = useState<StructuralFeaScenarioSpec>(STRUCTURAL_FEA_SCENARIOS[0]);
   const [report, setReport] = useState<StructuralFeaStressReport | null>(null);
+  const t = useStudioT();
+  const assemblyConnectivity = useMemo(() => {
+    const instanceIds = (doc.instances ?? []).map((inst) => inst.id);
+    const mateSummaries = (doc.mates ?? []).map((m) => ({
+      id: m.id,
+      kind: m.kind,
+      partA: m.a.part,
+      partB: m.b.part,
+    }));
+    return buildAssemblyFeaConnectivity(instanceIds, mateSummaries);
+  }, [doc.instances, doc.mates]);
 
   // Fatigue & Fracture inputs
   const [alloyId, setAlloyId] = useState<string>('al-6061-t6');
@@ -356,6 +369,7 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
           ) : feaSubMode === 'tet4-wgsl' ? (
             <Tet4WgslFeaSection />
           ) : (
+            <>
         <InspectorSection title="Matrix-Free Structural FEA">
           <MetricGrid>
             <MetricCard
@@ -407,6 +421,45 @@ export function StructuralFeaLabPanel({ doc, onCommit }: StructuralFeaLabPanelPr
             </div>
           )}
         </InspectorSection>
+        <InspectorSection title={t('labs.feaContacts.title')}>
+          <div className="flex flex-col gap-1.5" data-fea-assembly-contacts="true">
+            <div className="flex items-center justify-between gap-2">
+              <Badge variant={assemblyConnectivity.isFullyConnected ? 'secondary' : 'destructive'}>
+                {assemblyConnectivity.isFullyConnected
+                  ? t('labs.feaContacts.fullyConnected')
+                  : t('labs.feaContacts.disconnectedCount', { count: assemblyConnectivity.disconnectedPartIds.length })}
+              </Badge>
+            </div>
+            {assemblyConnectivity.contacts.length === 0 ? (
+              <div className="text-[11px] text-muted-foreground">{t('labs.feaContacts.singlePart')}</div>
+            ) : (
+              <div className="flex flex-col gap-1">
+                {assemblyConnectivity.contacts.map((c) => (
+                  <div
+                    key={c.mateId}
+                    data-fea-contact-kind={c.contactKind}
+                    className="flex items-center justify-between rounded border border-border/60 px-2 py-1 text-[10.5px]"
+                  >
+                    <span className="truncate font-mono">{c.partA} ↔ {c.partB}</span>
+                    <Badge variant="outline">{t(`labs.feaContacts.kind.${c.contactKind}` as const)}</Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+            {!assemblyConnectivity.isFullyConnected && (
+              <div
+                role="status"
+                data-fea-disconnected-warning="true"
+                className="rounded border border-destructive/40 bg-destructive/10 px-2 py-1 text-[10.5px] text-destructive"
+              >
+                {t('labs.feaContacts.disconnectedWarning', {
+                  parts: assemblyConnectivity.disconnectedPartIds.join(', '),
+                })}
+              </div>
+            )}
+          </div>
+        </InspectorSection>
+            </>
           )}
         </div>
       ) : tab === 'fatigue-fracture' ? (

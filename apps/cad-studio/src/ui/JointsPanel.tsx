@@ -18,6 +18,7 @@ import {
   type JointLimitDraft,
   type JointLimitValidationErrorCode,
 } from '../assembly/jointLimitEditor';
+import { localizeJointProblemMessage, localizeLinkMassIssueMessage } from '../assembly/mateUx';
 import { checkDofParity, preflightDraftMotionLimits } from '../robotics/motionPreflight';
 
 const axisText = (a: readonly number[]) => { const k = a.findIndex(x => Math.abs(Math.abs(x) - 1) < 1e-9); return k >= 0 ? `${a[k] < 0 ? '−' : '+'}${'XYZ'[k]}` : `[${a.map(x => x.toFixed(3)).join(', ')}]`; };
@@ -233,15 +234,16 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
         <Button variant="ghost" aria-label={massesOpen ? 'Hide link masses' : 'Show link masses'} aria-expanded={massesOpen} onClick={() => setMassesOpen(!massesOpen)}>{massesOpen ? t('jointsPanel.hide') : t('jointsPanel.show')}</Button></div>}
       {massLinks.map(l => {
         const bad = l.issues.filter(i => i.code !== 'MATERIAL_ASSUMED'), assumed = l.issues.some(i => i.code === 'MATERIAL_ASSUMED');
-        if (!massesOpen) return bad.map((i, k) => <div key={`${l.link}-${k}`} className="hud-error" role="status">{name(l.link)}: {i.message}</div>);
+        const isDummy = l.part === null;
+        if (!massesOpen) return bad.map((i, k) => <div key={`${l.link}-${k}`} className="hud-error" role="status">{localizeLinkMassIssueMessage(i, name(l.link), isDummy, t)}</div>);
         return <div key={l.link} aria-label={`Link ${l.link} mass`} title={`inertia about the centre of mass, link frame (g·mm²): ${l.principal.moments.map(m => (m * 1e9).toExponential(3)).join(', ')} principal`}>
           <div className="kv">{name(l.link)} <b>{mm1(l.massKg * 1000)} g</b></div>
           <div className="kv muted">CoM ({l.comM.map(v => mm1(v * 1000)).join(', ')}) mm{assumed ? t('jointsPanel.materialAssumed') : ''}</div>
-          {bad.map((i, k) => <div key={k} className="hud-error" role="status">{i.message}</div>)}
+          {bad.map((i, k) => <div key={k} className="hud-error" role="status">{localizeLinkMassIssueMessage(i, name(l.link), isDummy, t)}</div>)}
         </div>;
       })}
       {tree.loops.map(l => <div key={l.parts.join('~')} className="kv" aria-label="Loop">{t('jointsPanel.loop')} <b>{name(l.parts[0])} – {name(l.parts[1])}</b> <span className="muted">{l.mates.join(', ')}</span></div>)}
-      {tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{p.message}</div>)}
+      {tree.problems.map((p, i) => <div key={i} className="hud-error" role="status" aria-label={`Joint problem ${p.code}`}>{localizeJointProblemMessage(p, name, t)}</div>)}
       {!tree.joints.length && !tree.problems.length && <div className="empty">{t('jointsPanel.empty')}</div>}
     </aside>
   );
