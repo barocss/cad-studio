@@ -1,0 +1,147 @@
+import type { SketchShape } from '@barocss/cad-model/sketch';
+import { applyInstantPostDrawSize } from '../sketch/sketchUxV2';
+import { Input } from '@/components/ui/input';
+import { type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
+export interface CanvasVnInlinePopoversProps {
+  onClearInstantSizing: (() => void) | undefined;
+  inlineDim: InlineDimEditorState | null;
+  setInlineDim: import("react").Dispatch<import("react").SetStateAction<InlineDimEditorState | null>>;
+  instantSizeDraft: { readonly shapeIndex: number; readonly kind: "rectangle" | "circle"; readonly primary: string; readonly secondary: string; readonly activeField: "primary" | "secondary"; } | null;
+  setInstantSizeDraft: import("react").Dispatch<import("react").SetStateAction<{ readonly shapeIndex: number; readonly kind: "rectangle" | "circle"; readonly primary: string; readonly secondary: string; readonly activeField: "primary" | "secondary"; } | null>>;
+  instantPrimaryRef: import("react").RefObject<HTMLInputElement | null>;
+  instantSecondaryRef: import("react").RefObject<HTMLInputElement | null>;
+  shapes: readonly SketchShape[];
+  applyShapesUpdate: (nextShapes: readonly SketchShape[], opts?: { readonly transient?: boolean; readonly activeIndex?: number; }) => void;
+  handleCommitInlineDim: () => void;
+  inlineDimScreen: readonly [number, number] | null;
+}
+export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
+  const { onClearInstantSizing, inlineDim, setInlineDim, instantSizeDraft, setInstantSizeDraft, instantPrimaryRef, instantSecondaryRef, shapes, applyShapesUpdate, handleCommitInlineDim, inlineDimScreen } = props;
+  return (
+    <>
+      {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (
+        <div
+          className="inline-canvas-dim-popover pointer-events-auto rounded-lg border border-sky-400/70 bg-popover/95 p-1.5 shadow-xl backdrop-blur-md"
+          style={{ left: `${inlineDimScreen[0]}px`, top: `${Math.max(56, inlineDimScreen[1] - 10)}px` }}
+          data-inline-canvas-dim-popover="true"
+        >
+          <div className="flex items-center gap-1">
+            <Input
+              autoFocus
+              value={inlineDim.value}
+              aria-label="Inline driving dimension (mm or =formula)"
+              placeholder="64 or =Width/2"
+              className="h-7 w-28 font-mono text-xs"
+              data-inline-canvas-dim-input="true"
+              onChange={e => setInlineDim(prev => (prev ? { ...prev, value: e.target.value, error: null } : null))}
+              onKeyDown={e => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  handleCommitInlineDim();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setInlineDim(null);
+                }
+              }}
+            />
+            <span className="text-[10.5px] text-muted-foreground">mm</span>
+          </div>
+          {inlineDim.error && (
+            <div className="mt-1 text-[10px] text-destructive" role="alert">
+              {inlineDim.error}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Instant Post-Draw Numeric Size Entry HUD (`40 Tab 24 Enter` / `32 Enter` — #117) */}
+      {instantSizeDraft && (
+        <div
+          className="pointer-events-auto absolute bottom-24 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-sky-400/75 bg-popover/95 px-3 py-1.5 text-xs shadow-2xl backdrop-blur-md"
+          data-instant-size-hud="true"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <span className="font-mono text-[10.5px] font-medium text-muted-foreground">
+            {instantSizeDraft.kind === 'circle' ? 'Ø' : 'W'}
+          </span>
+          <Input
+            ref={instantPrimaryRef}
+            autoFocus
+            type="number"
+            step="any"
+            aria-label={instantSizeDraft.kind === 'circle' ? 'Instant circle diameter mm' : 'Instant rectangle width mm'}
+            className="h-6 w-16 px-1.5 font-mono text-xs"
+            value={instantSizeDraft.primary}
+            onChange={e => setInstantSizeDraft(prev => (prev ? { ...prev, primary: e.target.value } : null))}
+            onKeyDown={e => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+              e.stopPropagation();
+              if (e.key === 'Tab' && instantSizeDraft.kind === 'rectangle') {
+                e.preventDefault();
+                setInstantSizeDraft(prev => (prev ? { ...prev, activeField: 'secondary' } : null));
+                instantSecondaryRef.current?.focus();
+                instantSecondaryRef.current?.select();
+              } else if (e.key === 'Enter') {
+                e.preventDefault();
+                const pVal = Number(instantSizeDraft.primary);
+                const sVal = instantSizeDraft.kind === 'rectangle' ? Number(instantSizeDraft.secondary) : undefined;
+                const target = shapes[instantSizeDraft.shapeIndex];
+                const resized = target ? applyInstantPostDrawSize(target, pVal, sVal) : null;
+                if (resized) {
+                  const nextShapes = shapes.map((sh, i) => (i === instantSizeDraft.shapeIndex ? resized : sh));
+                  applyShapesUpdate(nextShapes, { activeIndex: instantSizeDraft.shapeIndex });
+                }
+                setInstantSizeDraft(null);
+                onClearInstantSizing?.();
+              } else if (e.key === 'Escape') {
+                e.preventDefault();
+                setInstantSizeDraft(null);
+                onClearInstantSizing?.();
+              }
+            }}
+          />
+          {instantSizeDraft.kind === 'rectangle' && (
+            <>
+              <span className="font-mono text-[10.5px] text-muted-foreground">× H</span>
+              <Input
+                ref={instantSecondaryRef}
+                type="number"
+                step="any"
+                aria-label="Instant rectangle height mm"
+                className="h-6 w-16 px-1.5 font-mono text-xs"
+                value={instantSizeDraft.secondary}
+                onChange={e => setInstantSizeDraft(prev => (prev ? { ...prev, secondary: e.target.value } : null))}
+                onKeyDown={e => {
+                  if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+                  e.stopPropagation();
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const pVal = Number(instantSizeDraft.primary);
+                    const sVal = Number(instantSizeDraft.secondary);
+                    const target = shapes[instantSizeDraft.shapeIndex];
+                    const resized = target ? applyInstantPostDrawSize(target, pVal, sVal) : null;
+                    if (resized) {
+                      const nextShapes = shapes.map((sh, i) => (i === instantSizeDraft.shapeIndex ? resized : sh));
+                      applyShapesUpdate(nextShapes, { activeIndex: instantSizeDraft.shapeIndex });
+                    }
+                    setInstantSizeDraft(null);
+                    onClearInstantSizing?.();
+                  } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    setInstantSizeDraft(null);
+                    onClearInstantSizing?.();
+                  }
+                }}
+              />
+            </>
+          )}
+          <span className="text-[10px] text-muted-foreground">mm · Enter</span>
+        </div>
+      )}
+
+      {/* 2D Sketch Right-Click Context Menu — Vector 2D style, suppresses 3D Orbit (#108, #117 KO/EN) */}
+    </>
+  );
+}
