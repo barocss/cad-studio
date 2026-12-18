@@ -128,5 +128,12 @@
   "simulate.freshness.meshInvalidated": "메시 설정이 변경되어 이전 FEA 해석 결과와 3D 컬러맵이 초기화되었습니다. 다시 해석을 눌러 결과를 갱신하세요.",
   "simulate.freshness.materialInvalidated": "재질 설정이 변경되어 이전 FEA 해석 결과와 3D 컬러맵이 초기화되었습니다. 다시 해석을 눌러 결과를 갱신하세요.",
   "simulate.freshness.rerunFeaBtn": "FEA 다시 해석",
-  "simulate.freshness.staticOverlayNotice": "3D 뷰포트 컬러맵은 현재 {study} 결과가 아닌 정적(Static) FEA 결과를 표시 중입니다."
+  "simulate.freshness.staticOverlayNotice": "3D 뷰포트 컬러맵은 현재 {study} 결과가 아닌 정적(Static) FEA 결과를 표시 중입니다.",
+  "diagnostic.metric.measured": "측정값",
+  "diagnostic.metric.safeMax": "안전 최대값",
+  "sketch.validation.positiveMin": "{field}은(는) {min} mm 이상이어야 합니다 (이전 값 유지).",
+  "topbar.exitSketchConfirmTitle": "저장되지 않은 스케치({count}개 요소)가 있습니다. 저장하고 나갈까요?",
+  "topbar.exitSketchSave": "저장 후 나가기",
+  "topbar.exitSketchDiscard": "폐기",
+  "topbar.exitSketchStay": "계속 편집"
 }

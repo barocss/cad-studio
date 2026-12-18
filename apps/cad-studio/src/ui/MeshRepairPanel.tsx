@@ -8,7 +8,8 @@ import { Icon } from './atoms';
 import { TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
 import { checkMeshDiagnosisEligibility } from '../mesh/convergentMeshFlow';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { getMeshRepairStrings } from '../features/mesh/meshAndFramesOverlayI18n';
 
 export interface MeshRepairPanelProps {
   title: string;
@@ -32,6 +33,8 @@ const LISTED = 8;
 
 export function MeshRepairPanel(p: MeshRepairPanelProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
+  const repairStrings = getMeshRepairStrings(locale);
   const d = p.diagnosis, s = p.steps, fill = typeof s.fill === 'object' ? s.fill : s.fill === false ? null : {};
   const solidEligibility = checkMeshDiagnosisEligibility(p.title, d);
   const skip = new Set(fill?.skip ?? []), set = (patch: Partial<MeshRepairSteps>) => p.onSteps({ ...s, ...patch });
@@ -55,7 +58,7 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
     <Icon name="healing" className="accent" />
     <div>
       <div className="toast-title">{p.title}</div>
-      <div className="toast-hint">{d.triangles.toLocaleString('en-US')} triangles{d.pieces > 1 ? `, ${d.pieces} pieces` : ''}. {problems.length ? `Found: ${problems.join('; ')}.` : 'Closed and clean.'}</div>
+      <div className="toast-hint">{problems.length ? `${d.triangles.toLocaleString('en-US')} triangles${d.pieces > 1 ? `, ${d.pieces} pieces` : ''}. Found: ${problems.join('; ')}.` : repairStrings.closedAndCleanSummary(d.triangles)}</div>
       <div className="repair-steps" role="group" aria-label="Repair steps">
         <label><input type="checkbox" className={TICK} aria-label="Drop degenerate triangles" checked={s.degenerate !== false} onChange={e => set({ degenerate: e.currentTarget.checked })} /> Drop degenerate and duplicate triangles</label>
         <label><input type="checkbox" className={TICK} aria-label="Drop fins" checked={s.fins !== false} onChange={e => set({ fins: e.currentTarget.checked })} /> Drop fins at edges of more than two triangles</label>
@@ -94,11 +97,11 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
         )}
       </div>
       <div className="flex flex-wrap gap-1">
-        {r ? <Button variant="default" disabled={p.busy} onClick={p.onApply}>{r.closed || r.nonManifoldEdgesLeft === 0 ? 'Apply the repair' : 'Apply'}</Button>
-          : <Button variant="default" disabled={p.busy} onClick={p.onCheck}>Check the repair</Button>}
+        {r ? <Button variant="default" disabled={p.busy} onClick={p.onApply}>{r.closed || r.nonManifoldEdgesLeft === 0 ? repairStrings.applyRepair : 'Apply'}</Button>
+          : <Button variant="default" disabled={p.busy} onClick={p.onCheck}>{repairStrings.checkRepair}</Button>}
         {r && <Button variant="ghost" disabled={p.busy} onClick={p.onCheck}>Check again</Button>}
         {p.onAsIs && <Button variant="ghost" disabled={p.busy} onClick={p.onAsIs}>{p.asIsLabel}</Button>}
-        <Button variant="ghost" disabled={p.busy} onClick={p.onCancel}>Cancel</Button>
+        <Button variant="ghost" disabled={p.busy} onClick={p.onCancel}>{repairStrings.cancel}</Button>
       </div>
     </div>
   </div>;
