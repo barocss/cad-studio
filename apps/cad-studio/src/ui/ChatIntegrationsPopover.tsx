@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { overlayT } from '../i18n/overlayMenusI18n';
 import { Icon } from './atoms';
+import { useOverlayDismiss } from './overlayDismiss';
 
 export interface BrowserSummaryControl {
   enabled: boolean;
@@ -38,6 +41,7 @@ export function ChatIntegrationsPopover({
   onOpenAgentMcpSetup,
   defaultOpen = false,
 }: ChatIntegrationsPopoverProps) {
+  const locale = useStudioLocale();
   const [open, setOpen] = useState(defaultOpen);
   const anchor = useRef<HTMLSpanElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -48,23 +52,8 @@ export function ChatIntegrationsPopover({
   );
   const hasAnyIntegration = Boolean(browserSummary || proposalOptions.length || onOpenAgentMcpSetup);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (target instanceof Node && !anchor.current?.contains(target)) setOpen(false);
-    };
-    document.addEventListener('pointerdown', onPointerDown);
-    return () => document.removeEventListener('pointerdown', onPointerDown);
-  }, [open]);
-
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      setOpen(false);
-      trigger.current?.focus({ preventScroll: true });
-    }
-  };
+  const dismiss = useCallback(() => setOpen(false), []);
+  useOverlayDismiss({ open, containerRef: anchor, onDismiss: dismiss, restoreFocusRef: trigger });
 
   return (
     <span ref={anchor} className="chat-integrations-anchor">
@@ -72,11 +61,11 @@ export function ChatIntegrationsPopover({
         ref={trigger}
         type="button"
         className={'tool small chat-integrations-trigger' + (open ? ' open' : '') + (hasActiveGrant ? ' active' : '')}
-        aria-label="Integrations"
+        aria-label={overlayT(locale, 'integrations.title')}
         aria-haspopup="dialog"
         aria-expanded={open}
         data-integrations-active={hasActiveGrant ? 'true' : 'false'}
-        title={hasActiveGrant ? 'Integrations (browser tools active)' : 'Integrations'}
+        title={hasActiveGrant ? overlayT(locale, 'integrations.titleActive') : overlayT(locale, 'integrations.title')}
         onClick={() => setOpen(value => !value)}
       >
         <Icon name="settings" small />
@@ -86,14 +75,13 @@ export function ChatIntegrationsPopover({
         <div
           className="card chat-integrations-popover"
           role="dialog"
-          aria-label="Chat integrations"
-          onKeyDown={onKeyDown}
+          aria-label={overlayT(locale, 'integrations.dialogAria')}
         >
           <div className="chat-integrations-head">
-            <span className="card-title">INTEGRATIONS</span>
+            <span className="card-title">{overlayT(locale, 'integrations.heading')}</span>
             <ToolIconButton
               size="tiny"
-              aria-label="Close integrations"
+              aria-label={overlayT(locale, 'integrations.closeAria')}
               onClick={() => {
                 setOpen(false);
                 trigger.current?.focus({ preventScroll: true });
@@ -104,7 +92,7 @@ export function ChatIntegrationsPopover({
           </div>
           {!hasAnyIntegration ? (
             <div className="muted chat-integrations-empty">
-              No browser tool integrations (WebMCP) are available in this browser.
+              {overlayT(locale, 'integrations.empty')}
             </div>
           ) : (
             <div className="chat-integrations-body">
@@ -112,17 +100,17 @@ export function ChatIntegrationsPopover({
                 <div className="chat-integrations-section">
                   <div className="chat-integrations-row">
                     <div className="chat-integrations-copy">
-                      <span className="chat-integrations-label">Browser tools (WebMCP)</span>
+                      <span className="chat-integrations-label">{overlayT(locale, 'integrations.webMcpTitle')}</span>
                       <span className="muted chat-integrations-desc">
-                        Share read-only part summary and plane measurements
+                        {overlayT(locale, 'integrations.webMcpDesc')}
                       </span>
                     </div>
                     <Button
                       type="button"
                       size="xs"
                       variant={browserSummary.enabled ? 'default' : 'outline'}
-                      aria-label="Share part summary and plane measurements with browser tools"
-                      title="Share this part's read-only summary and plane measurements with browser tools"
+                      aria-label={overlayT(locale, 'integrations.webMcpAria')}
+                      title={overlayT(locale, 'integrations.webMcpAria')}
                       aria-pressed={browserSummary.enabled}
                       disabled={!browserSummary.ready && !browserSummary.enabled}
                       onClick={browserSummary.toggle}
@@ -136,9 +124,9 @@ export function ChatIntegrationsPopover({
                 <div className="chat-integrations-section">
                   <div className="chat-integrations-row">
                     <div className="chat-integrations-copy">
-                      <span className="chat-integrations-label">External AI Agent (MCP)</span>
+                      <span className="chat-integrations-label">{overlayT(locale, 'integrations.externalAgentTitle')}</span>
                       <span className="muted chat-integrations-desc">
-                        Connect Claude Code, OpenAI Codex, Cursor, or stdio MCP
+                        {overlayT(locale, 'integrations.externalAgentDesc')}
                       </span>
                     </div>
                     <Button
@@ -151,14 +139,14 @@ export function ChatIntegrationsPopover({
                         onOpenAgentMcpSetup();
                       }}
                     >
-                      Setup…
+                      {overlayT(locale, 'integrations.setupBtn')}
                     </Button>
                   </div>
                 </div>
               )}
               {proposalOptions.length > 0 && browserProposal && (
                 <div className="chat-integrations-section">
-                  <div className="chat-integrations-label">Browser proposals</div>
+                  <div className="chat-integrations-label">{overlayT(locale, 'integrations.proposalsHeading')}</div>
                   <div className="chat-integrations-grants">
                     {proposalOptions.map(option => (
                       <Button
@@ -166,14 +154,18 @@ export function ChatIntegrationsPopover({
                         type="button"
                         size="xs"
                         variant={option.enabled ? 'default' : 'outline'}
-                        aria-label={`Allow one browser ${option.kind} proposal`}
-                        title={option.pending ? 'Cancel this browser proposal evaluation' : option.title}
+                        aria-label={overlayT(locale, 'integrations.allowProposalAria', { kind: option.kind })}
+                        title={option.pending ? overlayT(locale, 'integrations.cancelProposalTitle') : option.title}
                         aria-pressed={option.enabled}
                         aria-busy={option.pending || undefined}
                         disabled={!browserProposal.ready && !option.enabled}
                         onClick={() => browserProposal.toggle(option.kind)}
                       >
-                        {option.pending ? 'Evaluating…' : option.kind === 'Extrude' ? 'Propose' : option.kind}
+                        {option.pending
+                          ? overlayT(locale, 'integrations.evaluating')
+                          : option.kind === 'Extrude'
+                            ? overlayT(locale, 'integrations.propose')
+                            : option.kind}
                       </Button>
                     ))}
                   </div>

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SelectOtherCandidate } from '../viewport/selectOther';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { overlayT } from '../i18n/overlayMenusI18n';
 import { Icon, Kbd } from './atoms';
 
 export interface SelectOtherMenuState {
@@ -28,6 +30,7 @@ export function SelectOtherMenu({
   onHover(candidate: SelectOtherCandidate | null): void;
   onClose(): void;
 }) {
+  const locale = useStudioLocale();
   const rootRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -109,13 +112,13 @@ export function SelectOtherMenu({
       ref={rootRef}
       className="card select-other-menu"
       role="menu"
-      aria-label="Select Other"
+      aria-label={overlayT(locale, 'selectOther.title')}
       style={{ left, top, width }}
       onPointerDown={event => event.stopPropagation()}
     >
       <div className="select-other-head">
-        <span className="cap">Select Other</span>
-        <span className="muted small mono">{rows.length} under cursor</span>
+        <span className="cap">{overlayT(locale, 'selectOther.title')}</span>
+        <span className="muted small mono">{overlayT(locale, 'selectOther.underCursor', { count: rows.length })}</span>
       </div>
       <div className="select-other-list">
         {rows.map((row, index) => {
@@ -127,6 +130,13 @@ export function SelectOtherMenu({
               ? 'ghost'
               : candidate.occluded
                 ? 'occluded'
+                : null;
+          const badgeLabel = badge === 'hidden'
+            ? overlayT(locale, 'selectOther.badge.hidden')
+            : badge === 'ghost'
+              ? overlayT(locale, 'selectOther.badge.ghost')
+              : badge === 'occluded'
+                ? overlayT(locale, 'selectOther.badge.occluded')
                 : null;
           return (
             <button
@@ -155,13 +165,13 @@ export function SelectOtherMenu({
                 <span className="select-other-label">{candidate.label}</span>
                 <span className="select-other-meta mono">{candidate.detail}</span>
               </span>
-              {badge && <span className={`select-other-badge is-${badge}`}>{badge}</span>}
+              {badge && badgeLabel && <span className={`select-other-badge is-${badge}`}>{badgeLabel}</span>}
             </button>
           );
         })}
       </div>
       <div className="select-other-foot muted small">
-        <span>Hover to preview</span>
+        <span>{overlayT(locale, 'selectOther.hoverPreview')}</span>
         <span><Kbd>↑↓</Kbd> <Kbd>Enter</Kbd></span>
       </div>
     </div>
