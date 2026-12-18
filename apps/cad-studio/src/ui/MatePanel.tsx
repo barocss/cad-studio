@@ -9,6 +9,13 @@ import type { Assembly } from '../assembly/useAssembly';
 import { canFlipMateForRecovery, defaultPartForMateStep, evaluateMatePrerequisites, formatFaceOptionLabels } from '../assembly/mateUx';
 import { applyMateRematch, buildBrokenMateDiagnostics, rankMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
+import {
+  detectBuriedFootprintOverlap,
+  type Aabb3,
+  type BuriedOverlapFinding,
+} from '../assembly/buriedOverlapCheck';
+import { filterExistingMateConflicts } from '../assembly/mateConflictFilter';
+import { canEnterMateCreation } from '../assembly/libraryInsertInstance';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';
@@ -107,7 +114,7 @@ export const QUICK_MATE_TYPES: readonly {
 ];
 
 /** Mates: the list (pick one to edit or delete it), and "Add mate": a face that stays, then a face on the part to move. */
-export function MatePanel({ assembly, instances, instance, onRefused }: { assembly: Assembly; instances: PartInstance[]; instance?: string; onRefused(reason: string): void }) {
+export function MatePanel({ assembly, instances, instance, onRefused, partBounds }: { assembly: Assembly; instances: PartInstance[]; instance?: string; onRefused(reason: string): void; partBounds?: Readonly<Record<string, Aabb3>> }) {
   const t = useStudioT();
   const { mates, problems, draft, tableFor } = assembly;
   const draftPanel = useRef<HTMLDivElement>(null);
@@ -159,8 +166,45 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
       availableFace: t('mate.rematch.reasonFallback'),
     },
   }).filter(d => !dismissedRematch[`${d.mateId}:${d.side}:${d.missingFaceId}`]);
+  const mateEntry = canEnterMateCreation(instances.map(() => ({ kind: 'instance' })));
+  const existingMateLabels = mates.map((m, idx) => mateLabel(m, idx));
+  const sanitizeDraftRefusal = (rawError: string, candidateLabel: string): string => {
+    const match = /^Conflicts with\s+([^:]+):\s*(.+)$/i.exec(rawError.trim());
+    if (!match) return rawError;
+    const summary = filterExistingMateConflicts(candidateLabel, existingMateLabels, [
+      { mateId: match[1].trim(), reason: match[2].trim() },
+    ]);
+    if (summary.hasSelfConflictFiltered && summary.conflicts.length === 0) {
+      return t('diag.mate.selfConflictFiltered');
+    }
+    return summary.message;
+  };
+  const buriedOverlaps: BuriedOverlapFinding[] = (() => {
+    if (!partBounds) return [];
+    const seen = new Set<string>();
+    const findings: BuriedOverlapFinding[] = [];
+    for (const m of mates) {
+      const a = hostOf(m.a.part);
+      const b = hostOf(m.b.part);
+      if (a === b) continue;
+      const key = a < b ? `${a}::${b}` : `${b}::${a}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const boundsA = partBounds[a];
+      const boundsB = partBounds[b];
+      if (!boundsA || !boundsB) continue;
+      const finding = detectBuriedFootprintOverlap({
+        partA: partName(a),
+        partB: partName(b),
+        boundsA,
+        boundsB,
+      });
+      if (finding.status !== 'clear') findings.push(finding);
+    }
+    return findings;
+  })();
   return (
-    <aside className="card props" aria-label="Mates">
+    <aside className="card props" aria-label="Mates" data-mate-placed-count={mateEntry.placedCount}>
       <div className="card-title">{t('mate.panelTitle')} <span className="muted">{mates.length || ''}</span>
         {!draft && <Button variant="ghost" style={{ marginLeft: 'auto' }} onClick={assembly.start}>{t('mate.addMate')}</Button>}</div>
       {instance && !draft && !instances.find(i => i.id === instance)?.pattern && <LockRow instance={instance} instances={instances} t={t} onLock={to => { const why = assembly.lock(instance, to); if (why) onRefused(why); }} />}
@@ -302,7 +346,7 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
           <Checkbox className={TICK} aria-label="Mate flip" checked={draft.flip} onChange={e => assembly.setDraft({ flip: e.target.checked })} /></label>}
         <div className="kv">{t('mate.slot.stays')} <b>{draft.picks[0] ? refText(draft.picks[0].ref) : t('mate.slot.clickFace')}</b></div>
         <div className="kv">{t('mate.slot.moves')} <b>{draft.picks[1] ? refText(draft.picks[1].ref) : draft.picks[0] ? t('mate.slot.clickOtherFace') : '—'}</b></div>
-        {draft.error && <div className="hud-error" role="status" aria-label="Mate refused"><div className="hud-error-title">{t('mate.refusedTitle')}</div>{draft.error}</div>}
+        {draft.error && <div className="hud-error" role="status" aria-label="Mate refused" data-mate-refusal-sanitized="true"><div className="hud-error-title">{t('mate.refusedTitle')}</div>{sanitizeDraftRefusal(draft.error, `${draft.kind} ${mates.length + 1}`)}</div>}
         {draft.kind === 'universal' && <div className="empty" aria-label="Universal axes">{t('mate.draftHelp.universal')}</div>}
         {draft.kind === 'cylindrical' && <div className="empty" aria-label="Cylindrical axes">{t('mate.draftHelp.cylindrical')}</div>}
         {draft.kind === 'path' && <div className="empty" aria-label="Path mate help">{t('mate.draftHelp.path')}</div>}
@@ -476,6 +520,36 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
         groundedPart={groundedInMate(sel)}
         onUnfix={id => { const why = assembly.ground(id, false); if (why) onRefused(why); }}
         onEdit={patch => { const why = assembly.edit(sel.id, patch); if (why) onRefused(why); }} onDelete={() => assembly.remove(sel.id)} />}
+      {!draft && !mateEntry.canEnter && (
+        <div
+          className="rounded border border-border/60 bg-muted/30 p-2 text-[11px] text-muted-foreground"
+          role="status"
+          data-mate-entry-blocked={mateEntry.reason}
+        >
+          {t('diag.mate.noPlacedInstances')}
+        </div>
+      )}
+      {buriedOverlaps.length > 0 && (
+        <div
+          className="hud-error"
+          role="status"
+          aria-label={t('diag.assembly.buriedOverlapTitle')}
+          data-buried-overlap-list="true"
+        >
+          <div className="hud-error-title">{t('diag.assembly.buriedOverlapTitle')}</div>
+          {buriedOverlaps.map(f => (
+            <div key={`${f.partA}::${f.partB}`} data-buried-overlap-status={f.status}>
+              {f.status === 'excluded'
+                ? t('diag.assembly.matedPairExcluded', { partA: f.partA, partB: f.partB })
+                : t('diag.assembly.buriedOverlap', {
+                    partA: f.partA,
+                    partB: f.partB,
+                    vol: f.overlapVolumeMm3.toFixed(1),
+                  })}
+            </div>
+          ))}
+        </div>
+      )}
       {!mates.length && !draft && <div className="empty">{t('mate.empty.none')}</div>}
       {!!mates.length && <div className="empty" style={{ marginTop: 6 }}>{t('mate.empty.footer')}</div>}
     </aside>
