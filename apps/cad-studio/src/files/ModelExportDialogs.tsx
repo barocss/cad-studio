@@ -1,3 +1,4 @@
+import './stl-export-dialog.css';
 import { Icon } from '../ui/atoms';
 import { AuditDisclosure } from '../ui/AuditDisclosure';
 import { InfoTip } from '../ui/InfoTip';
@@ -48,7 +49,7 @@ export function ModelExportDialogs({ controller }: { controller: ModelExportCont
     { value: 'visible', label: t('stlExport.targetVisible', { count: stlTargets.length - hiddenCount }) },
   ];
   return <>
-      {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-label="STL export" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
+      {stlAsk && <div className="toast card recovery stl-export-dialog" role="dialog" aria-modal="true" aria-label="STL export" data-stl-export-dialog="true" {...cadContractAttrs({ status: stlBusy ? 'busy' : 'ready', scope: stlTarget, compatIds })} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); cancelStlExport(); } }}>
         <Icon name="download" className="accent" />
         <div><div className="toast-title cad-scope-row">
           <span>{t('stlExport.title')}</span>
