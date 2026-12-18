@@ -1,0 +1,185 @@
+import { resolvePlasticSplitSectionTitle } from './modelToolsRibbonPortal';
+import type { Active } from '../app/commandState';
+import { resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
+import {
+  computeRibMaxAllowedMm,
+  validateRibInput,
+  type HostBounds3D,
+  type RibValidationResult,
+} from '../features/plastic/ribInputValidation';
+import {
+  formatPlasticUndoToast,
+  getPlasticFloatingLabel,
+  resolveBoreOverlayClearOfViewCube,
+  resolveBossAutoStartState,
+  sanitizePlasticTargetLabel,
+  type BossAutoStartState,
+  type PlasticFeatureKind,
+  type PlasticFloatingLabelKey,
+  type Rect2D,
+} from '../features/plastic/plasticWorkspacePolish';
+import {
+  evaluateHollowWallThicknessInput,
+  TO_BREP_PLANAR_ANGLE_MAX_DEG,
+  TO_BREP_PLANAR_ANGLE_MIN_DEG,
+  validateToBrepPlanarAngle,
+  type HollowWallThicknessCheckResult,
+  type PlanarAngleValidationResult,
+} from '../features/mesh/meshConversionAndHollowGuards';
+import type { StudioLocale } from '../i18n/studioI18n';
+
+const PLASTIC_COMMAND_KIND_MAP: Readonly<Record<string, PlasticFeatureKind>> = Object.freeze({
+  rib: 'rib',
+  'mounting-boss': 'boss',
+  boss: 'boss',
+  'snap-fit': 'snapFit',
+  vent: 'vent',
+  'panel-cutout': 'panelCutout',
+});
+
+const PLASTIC_FLOATING_FIELD_MAP: Readonly<Record<string, PlasticFloatingLabelKey>> = Object.freeze({
+  height: 'height',
+  protrusion: 'height',
+  length: 'beamLength',
+  beamLength: 'beamLength',
+  width: 'width',
+  boreDiameter: 'boreDiameter',
+  innerDiameter: 'boreDiameter',
+});
+
+function computeActiveHostBounds(active: Active): HostBounds3D | null {
+  const bodyIdx = resolveActiveTargetBodyIndex(active.ctx.bodies, active.ctx.selection);
+  const body = bodyIdx !== null ? active.ctx.bodies[bodyIdx] : active.ctx.bodies[0];
+  const positions = body?.mesh?.positions;
+  if (!positions || positions.length < 3) return null;
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    const x = positions[i], y = positions[i + 1], z = positions[i + 2];
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (z < minZ) minZ = z;
+    if (x > maxX) maxX = x;
+    if (y > maxY) maxY = y;
+    if (z > maxZ) maxZ = z;
+  }
+  const sizeX = maxX - minX;
+  const sizeY = maxY - minY;
+  const sizeZ = maxZ - minZ;
+  if (!Number.isFinite(sizeX) || !Number.isFinite(sizeY) || !Number.isFinite(sizeZ)) return null;
+  if (Math.max(sizeX, sizeY, sizeZ) <= 0) return null;
+  return { sizeX, sizeY, sizeZ };
+}
+
+export interface HudDomainGuardSnapshot {
+  readonly plasticKind: PlasticFeatureKind | null;
+  readonly plasticUndoToast: string | null;
+  readonly ribMaxAllowedMm: number | null;
+  readonly ribValidation: RibValidationResult | null;
+  readonly bossAutoStart: BossAutoStartState | null;
+  readonly boreOverlayClearRect: Rect2D | null;
+  readonly meshPlanarValidation: PlanarAngleValidationResult | null;
+  readonly meshHollowValidation: HollowWallThicknessCheckResult | null;
+  readonly domainBlocked: boolean;
+  readonly domainErrorSummary: string | null;
+}
+
+export function evaluateHudDomainGuards(active: Active, locale: StudioLocale): HudDomainGuardSnapshot {
+  const cmdId = active.cmd.id;
+  const plasticKind = PLASTIC_COMMAND_KIND_MAP[cmdId] ?? null;
+  const plasticSectionTitle = cmdId === 'rib' ? resolvePlasticSplitSectionTitle('solid-rib', locale) : null;
+  const plasticUndoToast = plasticKind ? (formatPlasticUndoToast(plasticKind, locale) || plasticSectionTitle) : null;
+
+  let ribMaxAllowedMm: number | null = null;
+  let ribValidation: RibValidationResult | null = null;
+  if (cmdId === 'rib') {
+    const hostBounds = computeActiveHostBounds(active);
+    ribMaxAllowedMm = computeRibMaxAllowedMm(hostBounds);
+    const hasLength = active.values.length !== undefined;
+    const hasWidth = active.values.width !== undefined || active.values.thickness !== undefined;
+    const hasProtrusion = active.values.protrusion !== undefined || active.values.height !== undefined || active.values.depth !== undefined;
+    if (hasLength || hasWidth || hasProtrusion) {
+      const length = Number(active.values.length ?? 10);
+      const width = Number(active.values.width ?? active.values.thickness ?? 2);
+      const protrusion = Number(active.values.protrusion ?? active.values.height ?? active.values.depth ?? 5);
+      const cx = Number(active.values.cx ?? 0);
+      const cy = Number(active.values.cy ?? 0);
+      const cz = Number(active.values.cz ?? 0);
+      ribValidation = validateRibInput(
+        { length, width, protrusion, center: { x: cx, y: cy, z: cz } },
+        locale,
+        { hostBounds },
+      );
+    }
+  }
+
+  let bossAutoStart: BossAutoStartState | null = null;
+  let boreOverlayClearRect: Rect2D | null = null;
+  if (cmdId === 'mounting-boss' || cmdId === 'boss') {
+    const selectedFace =
+      typeof active.values.face === 'string' && active.values.face
+        ? active.values.face
+        : active.ctx.selection.faces.length > 0
+          ? `${active.ctx.selection.faces[0].body}:${active.ctx.selection.faces[0].face}`
+          : null;
+    bossAutoStart = resolveBossAutoStartState(selectedFace, locale);
+    boreOverlayClearRect = resolveBoreOverlayClearOfViewCube(
+      { x: 980, y: 72, width: 220, height: 84 },
+      { x: 1120, y: 56, width: 120, height: 120 },
+    ).rect;
+  }
+
+  let meshPlanarValidation: PlanarAngleValidationResult | null = null;
+  if ((cmdId === 'convert-mesh-to-cad' || cmdId === 'mesh-to-brep') && active.values.planarAngle !== undefined) {
+    meshPlanarValidation = validateToBrepPlanarAngle(active.values.planarAngle, locale);
+  }
+
+  let meshHollowValidation: HollowWallThicknessCheckResult | null = null;
+  if ((cmdId === 'mesh-hollow' || cmdId === 'hollow') && active.values.wallThickness !== undefined) {
+    meshHollowValidation = evaluateHollowWallThicknessInput(String(active.values.wallThickness), locale);
+  }
+
+  const domainErrorSummary =
+    (ribValidation && !ribValidation.valid ? ribValidation.summary : null)
+    ?? (meshPlanarValidation && !meshPlanarValidation.valid ? meshPlanarValidation.message : null)
+    ?? (meshHollowValidation && !meshHollowValidation.valid ? meshHollowValidation.message : null);
+
+  return {
+    plasticKind,
+    plasticUndoToast,
+    ribMaxAllowedMm,
+    ribValidation,
+    bossAutoStart,
+    boreOverlayClearRect,
+    meshPlanarValidation,
+    meshHollowValidation,
+    domainBlocked: Boolean(domainErrorSummary),
+    domainErrorSummary,
+  };
+}
+
+export function resolveHudStepPlasticLabel(cmdId: string, stepText: string, locale: StudioLocale): string {
+  if (!(cmdId in PLASTIC_COMMAND_KIND_MAP)) return stepText;
+  return sanitizePlasticTargetLabel(stepText, locale);
+}
+
+export function resolveHudFieldDomainMeta(
+  cmdId: string,
+  fieldKey: string,
+  locale: StudioLocale,
+  ribMaxAllowedMm: number | null,
+): { floatingHint?: string; minOverride?: number; maxOverride?: number } {
+  const floatingKey = cmdId in PLASTIC_COMMAND_KIND_MAP ? PLASTIC_FLOATING_FIELD_MAP[fieldKey] : undefined;
+  const floatingHint = floatingKey ? getPlasticFloatingLabel(floatingKey, locale) : undefined;
+  if (cmdId === 'rib' && ribMaxAllowedMm !== null && (fieldKey === 'length' || fieldKey === 'width' || fieldKey === 'protrusion')) {
+    return { floatingHint, maxOverride: ribMaxAllowedMm };
+  }
+  if ((cmdId === 'convert-mesh-to-cad' || cmdId === 'mesh-to-brep') && fieldKey === 'planarAngle') {
+    return {
+      floatingHint,
+      minOverride: TO_BREP_PLANAR_ANGLE_MIN_DEG,
+      maxOverride: TO_BREP_PLANAR_ANGLE_MAX_DEG,
+    };
+  }
+  return { floatingHint };
+}

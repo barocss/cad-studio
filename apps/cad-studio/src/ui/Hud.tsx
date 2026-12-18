@@ -3,7 +3,9 @@ import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
 import { isCombineCommandId } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
-import { isThreadClearanceField, THREAD_CLEARANCE_PRESETS } from './threadClearancePresets';
+import { isThreadClearanceField } from './threadClearancePresets';
+import { evaluateHudDomainGuards, resolveHudFieldDomainMeta, resolveHudStepPlasticLabel } from './hudDomainGuards';
+import { HudAlignSpinControls, HudAllEdgesScopeBar, HudPlaceOnFaceControls, HudThreadClearancePresets } from './HudSecondaryControls';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
 import { formatHudNumberValue } from './hudNumberFormat';
 import type { FilletEndpoints } from '../app/filletEndpoints';
@@ -69,7 +71,6 @@ import { loftTwoGuideFeedback } from '../app/loftTwoGuideFeedback';
 import { loftGuideFeedback } from '../app/loftGuideFeedback';
 import { ContactStopHudRow } from './ContactStopControl';
 import { awaitingSelectionGuidance } from '../app/useFeatureDiagnostic';
-import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateHudExtraGuidanceHint } from '../i18n/surfaceMassI18n';
 import { translateHudFieldLabel, translateHudStepText, translateNodeChoiceLabel, translateNodeFieldLabel } from '../i18n/fieldsRibbonI18n';
@@ -187,7 +188,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : null;
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station'))));
-  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft;
+  const domainGuards = evaluateHudDomainGuards(active, locale);
+  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft || domainGuards.domainBlocked;
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
@@ -213,6 +215,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const showCountRange = field.kind === 'count' && ((active.cmd.id === 'circular-pattern' && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
     const invalidCount = showCountRange && (!Number.isInteger(Number(value)) || Number(value) < (field.min ?? -Infinity) || Number(value) > (field.max ?? Infinity));
     const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op);
+    const domainFieldMeta = resolveHudFieldDomainMeta(active.cmd.id, field.key, locale, domainGuards.ribMaxAllowedMm);
     const bounds = featureNumberBounds(numberRule);
     const radiusField = active.cmd.id === 'fillet' && field.key === 'radius';
     const range = showCountRange ? `Whole number from ${field.min} to ${field.max}` : numberRule && featureNumberInvalid(value, numberRule) ? featureNumberRange(numberRule) : null;
@@ -324,7 +327,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={field.label} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={field.kind === 'count' ? 1 : 'any'} min={numberRule === 'nonzero' ? undefined : bounds.min ?? field.min} max={bounds.max ?? field.max} value={formatHudNumberValue(value)} onChange={changeValue} onKeyDown={onNumberKeyDown}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={field.label} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={field.kind === 'count' ? 1 : 'any'} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={formatHudNumberValue(value)} onChange={changeValue} onKeyDown={onNumberKeyDown}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -344,34 +347,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             ={committedBinding}
           </Button>
         )}
-        {!editingExpr && isThreadClearanceField(active.cmd.id, field.key) && (
-          <div
-            className="mt-1 flex flex-wrap items-center gap-1"
-            role="group"
-            aria-label="3D-Print thread radial clearance presets"
-            data-thread-clearance-presets="true"
-          >
-            {THREAD_CLEARANCE_PRESETS.map(preset => {
-              const currentNum = Number(value);
-              const isCurrent = Number.isFinite(currentNum) && Math.abs(currentNum - preset.mm) < 1e-4;
-              return (
-                <Button
-                  key={preset.id}
-                  type="button"
-                  size="xs"
-                  variant={isCurrent ? 'default' : 'outline'}
-                  className="h-5 px-1.5 font-mono text-[9.5px]"
-                  title={preset.hint}
-                  data-thread-clearance-preset={preset.id}
-                  aria-pressed={isCurrent}
-                  onClick={() => onChange(field.key, preset.mm, active)}
-                >
-                  {preset.label}
-                </Button>
-              );
-            })}
-          </div>
-        )}
+        {!editingExpr && isThreadClearanceField(active.cmd.id, field.key) && <HudThreadClearancePresets value={value} fieldKey={field.key} active={active} onChange={onChange} />}
         {paramNames.length > 0 && <NativeSelect className="param-bind" aria-label={`${field.label} parameter`} data-tip={t('hud.useParameter')} data-tip-desc={t('hud.useParameterDesc')} value=""
           onChange={e => {
             const name = e.target.value;
@@ -385,7 +361,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label]
       ? t(HUD_FIELD_LABEL_I18N[field.label])
       : translateHudFieldLabel(locale, field.label);
-    return <label key={field.key} className="field"><span>{localizedFieldLabel}</span>
+    return <label key={field.key} className="field" title={domainFieldMeta.floatingHint}><span>{localizedFieldLabel}</span>
       <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
       {exprError && <span className="hud-error col-span-2" id={exprErrorId} role="status">{exprError}</span>}
       {!exprError && exprHint && <span className="muted small col-span-2" id={exprHintId}>{exprHint}</span>}
@@ -405,7 +381,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
   const hudTitle = active.fillet ? t('cmd.fillet') : localizedCommandTooltipLabel(active.cmd, t);
   return (
-    <div className="card hud" role="dialog" aria-label={active.fillet ? 'Fillet' : active.cmd.label}>
+    <div className="card hud" role="dialog" aria-label={active.fillet ? 'Fillet' : active.cmd.label} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
       <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{hudTitle}
         <span className="grow" /><span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span></div>
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
@@ -425,7 +401,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           const pathError = step.label === 'Faces' ? faceSelectionFeedback?.text : step.label === 'Path' ? pathFeedback : step.label === 'Reference plane' ? planePickFeedback : undefined;
           const done = step.done && !(pathError && step.label !== 'Faces') && (!requiresPreview || preview === 'ok');
           const rawStepText = pathError ?? (guideStep && step.done && preview !== 'ok' ? preview === 'error' ? 'Guide geometry was not accepted. Review the error below.' : 'Validating guide geometry…' : step.text);
-          const humanizedStepText = pathError ? rawStepText : humanizeHudStepText(rawStepText, active.ctx.doc);
+          const humanizedStepText = pathError ? rawStepText : resolveHudStepPlasticLabel(active.cmd.id, humanizeHudStepText(rawStepText, active.ctx.doc), locale);
           const displayStepText = HUD_STEP_TEXT_I18N[humanizedStepText]
             ? t(HUD_STEP_TEXT_I18N[humanizedStepText])
             : translateHudStepText(locale, humanizedStepText);
@@ -453,55 +429,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
 
       </div>}
-      {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (() => {
-        const targetBodyIdx = resolveActiveTargetBodyIndex(active.ctx.bodies, active.ctx.selection);
-        if (targetBodyIdx === null) return null;
-        const body = active.ctx.bodies[targetBodyIdx];
-        const sharpEdges = collectSharpBodyEdges(body, targetBodyIdx);
-        if (sharpEdges.length === 0) return null;
-        const pickedSet = new Set(
-          active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
-        );
-        const effectivePickedCount = pickedSet.size > 0
-          ? pickedSet.size
-          : (edgeScope?.picked.length ?? 0);
-        const allSelected = (sharpEdges.every(e => pickedSet.has(e.edge)) && pickedSet.size >= sharpEdges.length)
-          || effectivePickedCount >= sharpEdges.length;
-        const countLabel = t('hud.allEdgesCount').replace('{count}', String(sharpEdges.length));
-        return (
-          <div className="hud-steps" role="group" aria-label={t('hud.allEdgesAction')}>
-            <div className="flex items-center justify-between gap-2">
-              {allSelected ? (
-                <span
-                  data-hud-all-edges-badge="true"
-                  className="inline-flex items-center rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
-                >
-                  {countLabel}
-                </span>
-              ) : (
-                <span className="text-[12px] text-muted-foreground">
-                  {t('hud.pickedEdgesHint')
-                    .replace('{picked}', String(effectivePickedCount))
-                    .replace('{total}', String(sharpEdges.length))}
-                </span>
-              )}
-              {!allSelected && onSelectAllBodyEdges && (
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="secondary"
-                  className="h-7 px-2 text-[12px]"
-                  data-hud-select-all-edges="true"
-                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-                  onClick={() => onSelectAllBodyEdges(active)}
-                >
-                  {countLabel}
-                </Button>
-              )}
-            </div>
-          </div>
-        );
-      })()}
+      {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (
+        <HudAllEdgesScopeBar active={active} pickedEdgeNames={edgeScope?.picked} onSelectAllBodyEdges={onSelectAllBodyEdges} />
+      )}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
       {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
@@ -544,25 +474,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {active.cmd.id === 'move' && contactStop && <ContactStopHudRow controller={contactStop} />}
       {active.cmd.id === 'fill-feature-pattern' && <FillPatternHints />}
-      {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && (
-        <div className="hud-steps" role="group" aria-label="Place on face quick controls">
-          <div className="flex flex-wrap items-center gap-1">
-            <Button variant="ghost" size="xs" type="button" aria-label="Spin -90 degrees"
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-              onClick={() => placeOnFaceActions.spinBy(-90)}>-90°</Button>
-            <Button variant="ghost" size="xs" type="button" aria-label="Spin +90 degrees"
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-              onClick={() => placeOnFaceActions.spinBy(90)}>+90°</Button>
-            <Button variant="ghost" size="xs" type="button" aria-pressed={active.values.flip === 'yes'}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-              onClick={() => placeOnFaceActions.toggleFlip()}>{active.values.flip === 'yes' ? t('hud.placeOnFaceFlipped') : t('hud.placeOnFaceFlip')}</Button>
-            <Button variant="ghost" size="xs" type="button" aria-pressed={!!active.placing}
-              onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
-              onClick={() => placeOnFaceActions.toggleTracking()}>{active.placing ? t('hud.placeOnFaceDragging') : t('hud.placeOnFacePick')}</Button>
-          </div>
-          <div className="small muted">{t('hud.placeOnFaceShortcuts')}</div>
-        </div>
-      )}
+      {active.cmd.id === PLACE_ON_FACE && placeOnFaceActions && <HudPlaceOnFaceControls active={active} actions={placeOnFaceActions} />}
+      {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
+      {domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>}
       {selectionGuidance ? (
         <div className="small muted" role="status" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge} style={{ padding: '6px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line-soft)' }}>
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
@@ -571,30 +485,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         preview === 'error' && view.error && !faceSelectionFeedback?.hideError && !guideFeedback && !twoGuideFeedback && !pathFeedback && !collapseFeedback && !neutralFeedback && !extrudeFeedback && !sectionRecovery && !hasInlineFilletRadiusError(view) && !(active.cmd.id === 'scale' && featureNumberInvalid(active.values.factor, 'scale-factor') && view.error.title === 'Enter a valid Factor') && !(draftAngleInvalid && view.error.code === 'DRAFT_ANGLE') && !(view.error.historyField && (interiorProblems[view.error.historyField as FilletInteriorKey] || view.error.historyField === sectionProblem?.key)) && <FeatureFailureNotice error={dependentHoleFeedback ?? view.error} diagnostic={errorDiagnostic} doc={active.ctx.doc} onApplySafeRepair={onApplySafeRepair} onAskAi={errorDiagnostic?.safeRepair ? undefined : onAskAiRepair} onFocusEntity={onFocusDiagnosticEntity} />
       )}
       <div className="hud-actions">
-        {active.cmd.id === 'align' && active.values.target === 'face' && (
-          <>
-            <Button variant="ghost" aria-label="Spin -90 degrees"
-              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-              onClick={() => {
-                const cur = Number(active.values.spinDeg ?? 0);
-                const next = (((cur - 90) % 360) + 360) % 360;
-                onChange('spinDeg', next, active);
-              }}>−90°</Button>
-            <Button variant="ghost" aria-label="Spin +90 degrees"
-              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-              onClick={() => {
-                const cur = Number(active.values.spinDeg ?? 0);
-                const next = (((cur + 90) % 360) + 360) % 360;
-                onChange('spinDeg', next, active);
-              }}>+90°</Button>
-            <Button variant="ghost" aria-label="Flip orientation"
-              onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-              onClick={() => {
-                const next = active.values.orientation === 'coplanar' ? 'flush' : 'coplanar';
-                onChange('orientation', next, active);
-              }}>{t('hud.align.flip')}</Button>
-          </>
-        )}
+        {active.cmd.id === 'align' && active.values.target === 'face' && <HudAlignSpinControls active={active} onChange={onChange} />}
         {active.cmd.id === 'mirror' && <Button variant="ghost" aria-pressed={pickingMirrorPlane}
           onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
           onClick={() => onChange('pickPlane', pickingMirrorPlane ? '' : 'yes')}>{pickingMirrorPlane ? t('hud.mirror.cancelPlanePick') : t('hud.mirror.pickPlane')}</Button>}

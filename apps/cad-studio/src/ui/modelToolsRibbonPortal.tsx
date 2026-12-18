@@ -8,7 +8,19 @@ import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import { MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND } from '../app/studioConstants';
 import type { SketchTool } from '../viewport/Viewport';
-import type { StudioI18nKey } from '../i18n/studioI18n';
+import type { StudioI18nKey, StudioLocale } from '../i18n/studioI18n';
+import {
+  getPlasticSplitHeader,
+  resolveBoreOverlayClearOfViewCube,
+  type PlasticSplitSectionKey,
+} from '../features/plastic/plasticWorkspacePolish';
+import {
+  isImeComposingEvent,
+  reducePartsDropdownState,
+  resolvePartsDropdownKeyboardAction,
+  resolvePartsFloatingClearOfViewCube,
+  type PartsDropdownId,
+} from '../features/parts/partsOverlayAndDropdownGuards';
 
 export const DOMAIN_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nKey>>> = Object.freeze({
   solid: 'ribbon.solid',
@@ -73,6 +85,23 @@ export const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey
   'sheet-joinery-split': 'ribbon.splitSection.sheetJoinery',
   'solid-rib': 'ribbon.section.ribWeb',
 });
+
+
+const PLASTIC_SECTION_MAP: Readonly<Record<string, PlasticSplitSectionKey>> = Object.freeze({
+  'solid-rib': 'ribs',
+  'plastic-ribs-split': 'ribs',
+  'plastic-bosses-split': 'bosses',
+  'plastic-snap-fits-split': 'snapFits',
+  'plastic-vents-split': 'vents',
+  'plastic-cutouts-split': 'cutouts',
+  'plastic-connectors-split': 'connectors',
+  'plastic-text-relief-split': 'textRelief',
+});
+
+export function resolvePlasticSplitSectionTitle(sectionId: string, locale: StudioLocale): string | null {
+  const key = PLASTIC_SECTION_MAP[sectionId];
+  return key ? getPlasticSplitHeader(key, locale) : null;
+}
 
 export const SKETCH_LAUNCH_FEATURE_IDS = ['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve'] as const;
 export const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
@@ -152,7 +181,20 @@ export function computePortalPosition(
     180,
     Math.min(Math.round(window.innerHeight * 0.62), Math.round(window.innerHeight - top - 12)),
   );
-  return { top, left, maxHeight };
+  const viewCubeLeft = window.innerWidth - 136;
+  let safeLeft = left;
+  if (menuWidth > 0 && viewCubeLeft > menuWidth + 24) {
+    const partsSafe = resolvePartsFloatingClearOfViewCube(
+      { x: left, y: top, width: menuWidth, height: Math.max(40, maxHeight) },
+      { x: viewCubeLeft, y: 56, width: 120, height: 120 },
+    );
+    const boreSafe = resolveBoreOverlayClearOfViewCube(
+      { x: partsSafe.box.x, y: top, width: menuWidth, height: Math.max(40, maxHeight) },
+      { x: viewCubeLeft, y: 56, width: 120, height: 120 },
+    );
+    safeLeft = Math.round(Math.max(PORTAL_VIEWPORT_MARGIN_PX, boreSafe.rect.x));
+  }
+  return { top, left: safeLeft, maxHeight };
 }
 
 export interface RibbonFlyoutPortalProps {
@@ -161,10 +203,12 @@ export interface RibbonFlyoutPortalProps {
   align?: 'left' | 'right';
   className: string;
   ariaLabel: string;
+  partsMenuId?: Exclude<PartsDropdownId, null>;
+  onClose?: () => void;
   children: ReactNode;
 }
 
-export function RibbonFlyoutPortal({ open, anchorRef, align = 'left', className, ariaLabel, children }: RibbonFlyoutPortalProps) {
+export function RibbonFlyoutPortal({ open, anchorRef, align = 'left', className, ariaLabel, partsMenuId = 'gears', onClose, children }: RibbonFlyoutPortalProps) {
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<RibbonPortalPosition>(() =>
     computePortalPosition(anchorRef.current, PORTAL_DEFAULT_WIDTH_PX, align),
@@ -175,6 +219,19 @@ export function RibbonFlyoutPortal({ open, anchorRef, align = 'left', className,
     const width = menuRef.current?.offsetWidth || PORTAL_DEFAULT_WIDTH_PX;
     setPos(computePortalPosition(anchorRef.current, width, align));
   }, [open, anchorRef, align]);
+
+  useEffect(() => {
+    if (!open || !onClose || typeof window === 'undefined') return;
+    const handleKeyDown = (ev: KeyboardEvent) => {
+      if (isImeComposingEvent(ev)) return;
+      const action = resolvePartsDropdownKeyboardAction(ev, partsMenuId);
+      if (action && reducePartsDropdownState(partsMenuId, action) === null) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, onClose, partsMenuId]);
 
   if (!open) return null;
 

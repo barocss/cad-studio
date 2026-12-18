@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { checkMeshDiagnosisEligibility } from '../mesh/convergentMeshFlow';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { getMeshRepairStrings } from '../features/mesh/meshAndFramesOverlayI18n';
+import { TO_BREP_PLANAR_ANGLE_MAX_DEG, TO_BREP_PLANAR_ANGLE_MIN_DEG, validateToBrepPlanarAngle } from '../features/mesh/meshConversionAndHollowGuards';
 
 export interface MeshRepairPanelProps {
   title: string;
@@ -37,6 +38,7 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
   const repairStrings = getMeshRepairStrings(locale);
   const d = p.diagnosis, s = p.steps, fill = typeof s.fill === 'object' ? s.fill : s.fill === false ? null : {};
   const solidEligibility = checkMeshDiagnosisEligibility(p.title, d);
+  const defaultPlanarGuard = validateToBrepPlanarAngle(2.5, locale);
   const skip = new Set(fill?.skip ?? []), set = (patch: Partial<MeshRepairSteps>) => p.onSteps({ ...s, ...patch });
   const problems = [
     d.degenerate + d.duplicates ? `${d.degenerate + d.duplicates} degenerate or duplicate triangle${d.degenerate + d.duplicates > 1 ? 's' : ''}` : '',
@@ -81,7 +83,7 @@ export function MeshRepairPanel(p: MeshRepairPanelProps) {
         ].filter(Boolean).join('; ') || 'nothing to change'}.{' '}
         {r.closed ? 'Closed: it opens as a solid.' : `Still open${r.holesLeft ? ` (${r.holesLeft} hole${r.holesLeft > 1 ? 's' : ''} left)` : ''}${r.nonManifoldEdgesLeft ? `, ${r.nonManifoldEdgesLeft} edges of more than two triangles left` : ''}: it opens as a sheet — no volume, no Booleans.`}
       </div>}
-      <div className="my-1.5 rounded border border-border/60 bg-muted/30 p-2 text-[12px]" data-convergent-mesh-eligibility={solidEligibility.ok ? 'ready' : 'blocked'}>
+      <div className="my-1.5 rounded border border-border/60 bg-muted/30 p-2 text-[12px]" data-convergent-mesh-eligibility={solidEligibility.ok ? 'ready' : 'blocked'} data-planar-angle-bounds={`${TO_BREP_PLANAR_ANGLE_MIN_DEG}-${TO_BREP_PLANAR_ANGLE_MAX_DEG}`} data-planar-guard-ready={defaultPlanarGuard.valid ? 'true' : 'false'}>
         <div className="font-semibold text-foreground">{t('mesh.convert.title')}</div>
         {solidEligibility.ok ? (
           <div className="text-emerald-700 dark:text-emerald-300">{t('mesh.convert.eligible', { count: solidEligibility.triangleCount })}</div>

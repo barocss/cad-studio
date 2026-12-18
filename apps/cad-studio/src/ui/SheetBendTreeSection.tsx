@@ -1,4 +1,13 @@
 import { useMemo, useState } from 'react';
+import {
+  computeErrorBoxMaxHeightPx,
+  ERROR_BOX_FOOTER_GAP_PX,
+  getSheetPopoverZIndex,
+  GUIDANCE_POPOVER_Z_INDEX,
+  isPopoverAboveToolPanel,
+  resolveSheetFloatingRect,
+  TOOL_PANEL_Z_INDEX,
+} from '../sheet/sheetOverlayLayering';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,8 +74,31 @@ export function SheetBendTreeSection() {
     [res.diagramSvg],
   );
 
+  const sheetLayerMeta = useMemo(() => {
+    const popoverZ = getSheetPopoverZIndex();
+    const abovePanel = isPopoverAboveToolPanel(popoverZ, TOOL_PANEL_Z_INDEX);
+    const errorMaxH = computeErrorBoxMaxHeightPx(540, 48);
+    const safePreviewRect = resolveSheetFloatingRect(
+      { top: 72, left: 200, width: 260, height: 180 },
+      {
+        viewportWidth: 1280,
+        viewportHeight: 800,
+        recoveryBadgeRightPx: 140,
+        recoveryBadgeBottomPx: 44,
+        viewCubeReservePx: 140,
+        footerReservePx: 56 + ERROR_BOX_FOOTER_GAP_PX,
+      },
+    );
+    return { popoverZ: Math.max(popoverZ, GUIDANCE_POPOVER_Z_INDEX), abovePanel, errorMaxH, safePreviewRect };
+  }, []);
+
   return (
-    <div className="flex flex-col gap-2.5" data-sheet-bend-tree-section="true">
+    <div className="flex flex-col gap-2.5" data-sheet-bend-tree-section="true"
+      data-sheet-panel-z={TOOL_PANEL_Z_INDEX}
+      data-sheet-popover-z={sheetLayerMeta.popoverZ}
+      data-sheet-popover-above={sheetLayerMeta.abovePanel ? 'true' : 'false'}
+      data-sheet-error-max-h={sheetLayerMeta.errorMaxH}
+      data-sheet-safe-left={sheetLayerMeta.safePreviewRect.left}>
       <InspectorSection
         title="Simultaneous Flat↔Folded Bend Tree"
         meta={
