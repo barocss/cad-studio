@@ -79,6 +79,11 @@ export const DESIGN_DOMAIN_I18N_DICTIONARY: Readonly<
   ko: DESIGN_DOMAIN_KO_MESSAGES,
 });
 
+const ALLOWS_CLEAN_EN_PASSTHROUGH: Readonly<Record<StudioLocale, boolean>> = Object.freeze({
+  en: true,
+  ko: false,
+});
+
 export function designDomainT(locale: StudioLocale, key: DesignDomainI18nKey): string {
   const dict = DESIGN_DOMAIN_I18N_DICTIONARY[locale] ?? DESIGN_DOMAIN_EN_MESSAGES;
   return dict[key] ?? DESIGN_DOMAIN_EN_MESSAGES[key];
@@ -96,7 +101,7 @@ export function formatDesignDomainError(
   error: unknown,
 ): string {
   const fallback = designDomainT(locale, fallbackKey);
-  if (locale === 'ko') {
+  if (!ALLOWS_CLEAN_EN_PASSTHROUGH[locale]) {
     return fallback;
   }
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
