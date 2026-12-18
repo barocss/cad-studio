@@ -17,7 +17,7 @@ import {
   scaleDeformedPosition,
 } from '../fea/resultProbe';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import { FEA_MATERIALS } from '@barocss/cad-cae';
+import { STATIC_FEA_MATERIALS } from '../fea/feaMaterialsStatic';
 import type {
   SimulationDisplayField,
   SimulationFaceTarget,
@@ -276,7 +276,7 @@ export function SimulateWorkspacePanel({
   }, []);
 
   const picked = faceTargetFromPick(bodies, selectedFaces[0]);
-  const matSpec = FEA_MATERIALS[study.material];
+  const matSpec = STATIC_FEA_MATERIALS[study.material];
   const primaryBody = bodies[selectedFaces[0]?.body ?? 0] ?? bodies[0];
   const partMaterialId = primaryBody ? materialIdOf(doc, primaryBody) : undefined;
   const supportedFeaMaterialIds = MATERIAL_OPTIONS.map(m => m.id);
