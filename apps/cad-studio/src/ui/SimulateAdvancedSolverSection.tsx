@@ -5,6 +5,12 @@
  * Strictly built on `@barocss/studio-ui` primitives (0 raw HTML controls, 0 inline styles).
  */
 import { useMemo, useRef, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import {
+  computeMassGrams,
+  evaluateModalMeshMass,
+  resolveModalConstraintBinding,
+} from '../fea/modalMassCheck';
 import {
   solveLinearBuckling,
   solveStructuralModal,
@@ -12,6 +18,7 @@ import {
   type StructuralModalResult,
 } from '@barocss/cad-cae';
 import {
+  FEA_MATERIALS,
   generateHexBoxFeaMesh,
   selectFeaNodesOnPlane,
   type FeaMaterialId,
@@ -38,6 +45,7 @@ export interface SimulateAdvancedSolverSectionProps {
   readonly material: FeaMaterialId;
   readonly activeStudy: AdvancedStudyKind;
   readonly onActiveStudy: (kind: AdvancedStudyKind) => void;
+  readonly selectedFixedFaceIds?: readonly string[];
 }
 
 export interface ImportedVtkSummary {
@@ -78,6 +86,30 @@ function partDimensionsFromBodies(bodies: readonly BodyResult[]): readonly [numb
     Math.max(4, maxY - minY),
     Math.max(4, maxZ - minZ),
   ];
+}
+
+function partVolumeMm3FromBodies(bodies: readonly BodyResult[]): number {
+  let total = 0;
+  for (const b of bodies) {
+    const pos = b.mesh.positions;
+    const idx = b.mesh.indices;
+    let bodyVol = 0;
+    for (let t = 0; t + 2 < idx.length; t += 3) {
+      const i0 = idx[t] * 3;
+      const i1 = idx[t + 1] * 3;
+      const i2 = idx[t + 2] * 3;
+      const x0 = pos[i0], y0 = pos[i0 + 1], z0 = pos[i0 + 2];
+      const x1 = pos[i1], y1 = pos[i1 + 1], z1 = pos[i1 + 2];
+      const x2 = pos[i2], y2 = pos[i2 + 1], z2 = pos[i2 + 2];
+      bodyVol += (
+        x0 * (y1 * z2 - z1 * y2)
+        - y0 * (x1 * z2 - z1 * x2)
+        + z0 * (x1 * y2 - y1 * x2)
+      ) / 6;
+    }
+    total += Math.abs(bodyVol);
+  }
+  return total;
 }
 
 /** Runs 3D solid natural frequency (Modal) analysis via `@barocss/cad-cae` `solveStructuralModal`. */
@@ -190,7 +222,9 @@ export function SimulateAdvancedSolverSection({
   material,
   activeStudy,
   onActiveStudy,
+  selectedFixedFaceIds = [],
 }: SimulateAdvancedSolverSectionProps) {
+  const t = useStudioT();
   const [modalResult, setModalResult] = useState<StructuralModalResult | null>(null);
   const [bucklingResult, setBucklingResult] = useState<LinearBucklingResult | null>(null);
   const [refLoadN, setRefLoadN] = useState<number>(1000);
@@ -200,6 +234,28 @@ export function SimulateAdvancedSolverSection({
   const vtkInputRef = useRef<HTMLInputElement>(null);
 
   const partDims = useMemo(() => partDimensionsFromBodies(bodies), [bodies]);
+  const modalMassReport = useMemo(() => {
+    const bboxVol = partDims[0] * partDims[1] * partDims[2];
+    const actualVol = partVolumeMm3FromBodies(bodies);
+    const density = FEA_MATERIALS[material].densityKgPerM3;
+    return evaluateModalMeshMass({
+      meshSource: 'bounding-box',
+      meshVolumeMm3: bboxVol,
+      actualVolumeMm3: actualVol > 0 ? actualVol : bboxVol,
+      densityKgPerM3: density,
+    });
+  }, [bodies, material, partDims]);
+  const modalConstraint = useMemo(
+    () => resolveModalConstraintBinding({
+      selectedFaceIds: selectedFixedFaceIds,
+      fallbackPlane: 'min-x',
+    }),
+    [selectedFixedFaceIds],
+  );
+  const actualMassDisplayG = useMemo(() => {
+    const actualVol = partVolumeMm3FromBodies(bodies);
+    return computeMassGrams(actualVol > 0 ? actualVol : partDims[0] * partDims[1] * partDims[2], FEA_MATERIALS[material].densityKgPerM3);
+  }, [bodies, material, partDims]);
 
   const handleRunModal = () => {
     setSolverError(null);
@@ -296,7 +352,36 @@ export function SimulateAdvancedSolverSection({
                   label="Mass / Status"
                   value={`${modalResult.totalMassGrams.toFixed(1)} g · ${modalResult.converged ? 'Converged' : 'Iter limit'}`}
                 />
+                <PropertyRow
+                  label={t('simulate.modal.massCheckLabel')}
+                  tone={modalMassReport.matchesActualMass ? 'ok' : 'danger'}
+                  value={`${modalMassReport.meshMassG.toFixed(1)} g / ${actualMassDisplayG.toFixed(1)} g (${(modalMassReport.relativeErrorRatio * 100).toFixed(1)}%)`}
+                />
+                <PropertyRow
+                  label={t('simulate.modal.constraintSourceLabel')}
+                  value={modalConstraint.source === 'selected-faces'
+                    ? t('simulate.modal.constraintSelected', { count: modalConstraint.faceIds.length })
+                    : t('simulate.modal.constraintFallback', { plane: modalConstraint.fallbackPlane ?? 'min-x' })}
+                />
               </div>
+            )}
+            {modalMassReport.warningCode === 'BOUNDING_BOX_APPROX' && (
+              <StatusBanner tone="warn" data-sim-modal-bbox-warning="true">
+                {t('simulate.modal.bboxWarning', {
+                  meshG: modalMassReport.meshMassG.toFixed(1),
+                  actualG: modalMassReport.actualMassG.toFixed(1),
+                  errPct: (modalMassReport.relativeErrorRatio * 100).toFixed(1),
+                })}
+              </StatusBanner>
+            )}
+            {modalMassReport.warningCode === 'MASS_MISMATCH' && (
+              <StatusBanner tone="warn" data-sim-modal-mass-warning="true">
+                {t('simulate.modal.massMismatchWarning', {
+                  meshG: modalMassReport.meshMassG.toFixed(1),
+                  actualG: modalMassReport.actualMassG.toFixed(1),
+                  errPct: (modalMassReport.relativeErrorRatio * 100).toFixed(1),
+                })}
+              </StatusBanner>
             )}
           </div>
         )}

@@ -7,6 +7,7 @@ import { hostOf } from '@barocss/cad-model/engine';
 import { BASE, KIND_LABEL, mateKindsOf, mateLabel, pathLengthOf, projectInstanceOnPathOrSlot, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand, type Vec3 } from '@barocss/cad-model/assembly/mates';
 import type { Assembly } from '../assembly/useAssembly';
 import { canFlipMateForRecovery, defaultPartForMateStep, evaluateMatePrerequisites, formatFaceOptionLabels } from '../assembly/mateUx';
+import { applyMateRematch, buildBrokenMateDiagnostics, rankMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';
 import { useStudioT, type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, TICK } from './panelStyles';
@@ -110,6 +111,9 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
   const t = useStudioT();
   const { mates, problems, draft, tableFor } = assembly;
   const draftPanel = useRef<HTMLDivElement>(null);
+  const [rematchSelection, setRematchSelection] = useState<Record<string, string>>({});
+  const [dismissedRematch, setDismissedRematch] = useState<Record<string, true>>({});
+  const [rematchStatus, setRematchStatus] = useState<string | null>(null);
   const drafting = !!draft;
   useEffect(() => {
     if (drafting) draftPanel.current?.scrollIntoView({ block: 'nearest' });
@@ -146,6 +150,15 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
     }
     return undefined;
   };
+  const rematchDiagnostics: BrokenMateDiagnostic[] = buildBrokenMateDiagnostics(mates, tableFor, {
+    labelOf: (faceId, table) => faceLabel(faceId, table as FaceTable),
+    reasons: {
+      sameName: t('mate.rematch.reasonSameName'),
+      sideMatch: t('mate.rematch.reasonSideMatch'),
+      compatibleGeometry: t('mate.rematch.reasonCompatible'),
+      availableFace: t('mate.rematch.reasonFallback'),
+    },
+  }).filter(d => !dismissedRematch[`${d.mateId}:${d.side}:${d.missingFaceId}`]);
   return (
     <aside className="card props" aria-label="Mates">
       <div className="card-title">{t('mate.panelTitle')} <span className="muted">{mates.length || ''}</span>
@@ -345,6 +358,89 @@ export function MatePanel({ assembly, instances, instance, onRefused }: { assemb
                     </Button>
                   </div>
                 )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {!draft && rematchStatus && (
+        <div role="status" data-mate-rematch-status className="mb-2 rounded border border-border px-2 py-1 text-[10px] text-muted-foreground">
+          {rematchStatus}
+        </div>
+      )}
+      {!draft && rematchDiagnostics.length > 0 && (
+        <div className="mb-2 rounded border border-amber-500/40 bg-amber-500/10 p-2 text-[11px]" role="region" aria-label={t('mate.rematch.title')} data-mate-rematch-panel>
+          <div className="mb-1 text-[10px] font-semibold uppercase tracking-[0.04em]">{t('mate.rematch.title')}</div>
+          <div className="mb-1.5 text-[10px] text-muted-foreground">{t('mate.rematch.confirmHint')}</div>
+          {rematchDiagnostics.map(diag => {
+            const key = `${diag.mateId}:${diag.side}:${diag.missingFaceId}`;
+            const mateIndex = mates.findIndex(m => m.id === diag.mateId);
+            const mate = mateIndex >= 0 ? mates[mateIndex] : undefined;
+            if (!mate) return null;
+            const ranked = rankMateRematchCandidates(diag.candidates);
+            const chosenFaceId = rematchSelection[key] && ranked.some(c => c.faceId === rematchSelection[key])
+              ? rematchSelection[key]
+              : ranked[0]?.faceId ?? '';
+            const chosenCandidate = ranked.find(c => c.faceId === chosenFaceId);
+            const sideLabel = diag.side === 'a' ? t('mate.rematch.sideA') : t('mate.rematch.sideB');
+            return (
+              <div key={key} data-mate-rematch-item={key} className="mt-1.5 border-t border-border/50 pt-1.5 first:mt-0 first:border-t-0 first:pt-0">
+                <div className="font-medium">{t('mate.rematch.missingRef', { side: sideLabel, part: partName(diag.partId) })}</div>
+                {ranked.length === 0 ? (
+                  <div className="mt-1 text-[10px] text-muted-foreground">{t('mate.rematch.none', { part: partName(diag.partId) })}</div>
+                ) : (
+                  <div className="mt-1 flex flex-col gap-1">
+                    {ranked.map(c => (
+                      <button
+                        key={c.faceId}
+                        type="button"
+                        data-mate-rematch-candidate={c.faceId}
+                        data-mate-rematch-tier={c.tier}
+                        aria-pressed={chosenFaceId === c.faceId}
+                        onClick={() => setRematchSelection(prev => ({ ...prev, [key]: c.faceId }))}
+                        className={'flex items-center justify-between rounded border px-1.5 py-0.5 text-left text-[10px] ' + (chosenFaceId === c.faceId ? 'border-primary bg-background font-medium' : 'border-border/60 bg-background/50')}
+                      >
+                        <span className="truncate">{c.label} · {c.reason}</span>
+                        <span className="ml-1 shrink-0 font-mono tabular-nums">{t(`mate.rematch.tier.${c.tier}` as const)} {Math.round(c.confidence * 100)}%</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="default"
+                    data-mate-rematch-apply="true"
+                    disabled={!chosenFaceId}
+                    title={chosenFaceId ? t('mate.rematch.apply') : t('mate.rematch.none', { part: partName(diag.partId) })}
+                    onClick={() => {
+                      if (!chosenFaceId) return;
+                      const updated = applyMateRematch(mate, diag.side, chosenFaceId);
+                      const patch = diag.side === 'a' ? { a: updated.a } : { b: updated.b };
+                      const why = assembly.edit(mate.id, patch);
+                      if (why) {
+                        onRefused(why);
+                        return;
+                      }
+                      setRematchStatus(t('mate.rematch.applied', {
+                        mate: mateLabel(mate, mateIndex),
+                        face: chosenCandidate?.label ?? chosenFaceId,
+                      }));
+                    }}
+                  >
+                    {t('mate.rematch.apply')}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    data-mate-rematch-dismiss="true"
+                    onClick={() => setDismissedRematch(prev => ({ ...prev, [key]: true }))}
+                  >
+                    {t('mate.rematch.cancel')}
+                  </Button>
+                </div>
               </div>
             );
           })}
