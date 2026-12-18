@@ -1229,5 +1229,7 @@ import {
   EllipseSection,
   EquationCurveSection,
   inferred,
+  movePoint,
+  round,
   SplineSection,
 } from './sketchPanelSections';

@@ -71,7 +71,7 @@ export function movePoint(points: [number, number][], i: number, k: number, v: n
   return next;
 }
 
-const round = (v: number) => Math.round(v * 1e4) / 1e4;
+export const round = (v: number) => Math.round(v * 1e4) / 1e4;
 
 /** A new definition for the spline outline: refused with its reason (the shape stays), else the regenerated outline. */
 export function applySpline(s: Polygon, def: SplineDef, onShape: (shape: SketchShape | null) => void, onError: (e: string | null) => void) {
