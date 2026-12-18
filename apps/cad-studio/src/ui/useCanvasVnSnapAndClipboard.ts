@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useMemo } from 'react';
+import type { P2, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
+import { exportVectorNetworkToSketchShapes, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
+import { activateSelectedShapeInSketch, applyShapesToSketch, cloneSelectedShapes, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, slotToEditablePolygon, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
+export interface UseCanvasVnSnapAndClipboardContext {
+  sketch: SketchState;
+  activeMode: CanvasVectorTool | null;
+  onChangeSelectedShapes: (indices: readonly number[]) => void;
+  onChangeMode: (next: CanvasVectorTool | null) => void;
+  onSelectSketchTool: (tool: SketchTool) => void;
+  onToggleConstruction: () => void;
+  onUpdateSketch: (updater: (prev: SketchState | null) => SketchState | null, opts?: { readonly transient?: boolean; }) => void;
+  onNotify: ((title: string, hint?: string) => void) | undefined;
+  project: (pt: P2) => readonly [number, number];
+  t: import("../i18n/StudioLocaleContext").StudioTranslateFn;
+  setNetwork: import("react").Dispatch<import("react").SetStateAction<CanvasVectorNetwork>>;
+  setHoverWorld: import("react").Dispatch<import("react").SetStateAction<P2 | null>>;
+  setBendFeedback: import("react").Dispatch<import("react").SetStateAction<CanvasBendFeedback | null>>;
+  setCornerReadout: import("react").Dispatch<import("react").SetStateAction<string | null>>;
+  inlineDim: InlineDimEditorState | null;
+  setInlineDim: import("react").Dispatch<import("react").SetStateAction<InlineDimEditorState | null>>;
+  setActiveRotationDeg: import("react").Dispatch<import("react").SetStateAction<number | null>>;
+  pathEditTarget: number | null;
+  setPathEditTarget: import("react").Dispatch<import("react").SetStateAction<number | null>>;
+  setContextMenu: import("react").Dispatch<import("react").SetStateAction<{ readonly x: number; readonly y: number; } | null>>;
+  setDragSnapGuides: import("react").Dispatch<import("react").SetStateAction<readonly SmartAlignmentGuide[]>>;
+  networkRef: import("react").RefObject<CanvasVectorNetwork>;
+  latestSketchRef: import("react").RefObject<SketchState>;
+  dragStateRef: import("react").RefObject<DragState | null>;
+  selfCommitRef: import("react").RefObject<boolean>;
+  clipboardRef: import("react").RefObject<readonly SketchShape[]>;
+  lastStepDeltaRef: import("react").RefObject<StepRepeatDelta | null>;
+  shapes: readonly SketchShape[];
+  validSelectedIndices: number[];
+  isPathEditing: boolean;
+}
+export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardContext) {
+  const { sketch, activeMode, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onToggleConstruction, onUpdateSketch, onNotify, project, t, setNetwork, setHoverWorld, setBendFeedback, setCornerReadout, inlineDim, setInlineDim, setActiveRotationDeg, pathEditTarget, setPathEditTarget, setContextMenu, setDragSnapGuides, networkRef, latestSketchRef, dragStateRef, selfCommitRef, clipboardRef, lastStepDeltaRef, shapes, validSelectedIndices, isPathEditing } = ctx;
+  // Camera-scale-aware snap tolerance (~14 CSS px in sketch-plane mm, min 2.5 mm for reliable loop welding)
+  const { snapTolMm, pxPerMm } = useMemo(() => {
+    const p0 = project([0, 0]);
+    const p1 = project([10, 0]);
+    const pxFor10Mm = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+    if (!Number.isFinite(pxFor10Mm) || pxFor10Mm < 1e-3) return { snapTolMm: 3.0, pxPerMm: 3.33 };
+    const mmPerPx = 10 / pxFor10Mm;
+    return {
+      snapTolMm: Math.max(2.5, Math.min(28, mmPerPx * 14)),
+      pxPerMm: pxFor10Mm / 10,
+    };
+  }, [project]);
+
+  useEffect(() => {
+    if (selfCommitRef.current) {
+      selfCommitRef.current = false;
+      return;
+    }
+    if (!dragStateRef.current && !(activeMode === 'pen' && networkRef.current.activeVertexId !== null)) {
+      const prevNet = networkRef.current;
+      const unified = unifySketchVectorNetwork(sketch);
+      let nextNet = unified.network;
+      // Preserve selected vertices & segments across React/sketch re-sync while in Path Edit Mode (#373)
+      if (isPathEditing && (prevNet.selectedVertexIds.length > 0 || prevNet.selectedSegmentIds.length > 0)) {
+        const mappedVertIds: string[] = [];
+        for (const oldVid of prevNet.selectedVertexIds) {
+          if (nextNet.vertices.some(v => v.id === oldVid)) {
+            mappedVertIds.push(oldVid);
+            continue;
+          }
+          const oldV = prevNet.vertices.find(v => v.id === oldVid);
+          if (!oldV) continue;
+          const match = nextNet.vertices.find(v => Math.hypot(v.x - oldV.x, v.y - oldV.y) <= 0.05);
+          if (match) mappedVertIds.push(match.id);
+        }
+        const mappedSegIds: string[] = [];
+        for (const oldSid of prevNet.selectedSegmentIds) {
+          if (nextNet.segments.some(s => s.id === oldSid)) {
+            mappedSegIds.push(oldSid);
+            continue;
+          }
+          const oldS = prevNet.segments.find(s => s.id === oldSid);
+          const oldA = oldS ? prevNet.vertices.find(v => v.id === oldS.startVertexId) : undefined;
+          const oldB = oldS ? prevNet.vertices.find(v => v.id === oldS.endVertexId) : undefined;
+          if (!oldA || !oldB) continue;
+          const match = nextNet.segments.find(s => {
+            const a = nextNet.vertices.find(v => v.id === s.startVertexId);
+            const b = nextNet.vertices.find(v => v.id === s.endVertexId);
+            if (!a || !b) return false;
+            const fwd = Math.hypot(a.x - oldA.x, a.y - oldA.y) <= 0.05 && Math.hypot(b.x - oldB.x, b.y - oldB.y) <= 0.05;
+            const rev = Math.hypot(a.x - oldB.x, a.y - oldB.y) <= 0.05 && Math.hypot(b.x - oldA.x, b.y - oldA.y) <= 0.05;
+            return fwd || rev;
+          });
+          if (match) mappedSegIds.push(match.id);
+        }
+        if (mappedVertIds.length > 0 || mappedSegIds.length > 0) {
+          nextNet = { ...nextNet, selectedVertexIds: mappedVertIds, selectedSegmentIds: mappedSegIds };
+        }
+      }
+      networkRef.current = nextNet;
+      setNetwork(nextNet);
+    }
+  }, [activeMode, isPathEditing, sketch]);
+
+  // Clear Bend / Corner feedback & Pen rubberband immediately whenever switching tools/modes (#95, #113)
+  useEffect(() => {
+    setBendFeedback(null);
+    setCornerReadout(null);
+    if (activeMode !== 'pen' && (networkRef.current.activeVertexId !== null || networkRef.current.mirroredActiveVertexId != null)) {
+      const ended = penEndChain(networkRef.current);
+      networkRef.current = ended;
+      setNetwork(ended);
+      setHoverWorld(null);
+    }
+    if (activeMode === null) {
+      setHoverWorld(null);
+    }
+  }, [activeMode, sketch.tool]);
+
+  // Clear all transient edit remnants whenever selection clears or tool changes (#340)
+  useEffect(() => {
+    if (validSelectedIndices.length === 0 && !isPathEditing) {
+      setBendFeedback(null);
+      setCornerReadout(null);
+      setDragSnapGuides([]);
+      setActiveRotationDeg(null);
+    }
+  }, [isPathEditing, validSelectedIndices.length]);
+  useEffect(() => {
+    if (sketch.tool !== 'dimension' && inlineDim) {
+      setInlineDim(null);
+    }
+  }, [inlineDim, sketch.tool]);
+
+  const commitNetworkToSketch = useCallback(
+    (nextNet: CanvasVectorNetwork, transient = false) => {
+      const exported = exportVectorNetworkToSketchShapes(nextNet);
+      if (exported.length === 0) return;
+      selfCommitRef.current = true;
+      onUpdateSketch(prev => {
+        if (!prev) return prev;
+        const prevShapes = getSketchShapes(prev);
+        const constructionShapes = prevShapes.filter(s => s.construction);
+
+        // Preserve any non-construction native sibling shape (e.g. analytic Circle/Slot/Text)
+        // from `prev` if not already carried in `exported`, and keep polygon/bezier ordering
+        // stable so Path Edit Mode never drops or swaps onto a sibling Circle (#370).
+        const nativeKinds = new Set(['circle', 'slot', 'text', 'equation-curve', 'band', 'ellipse', 'spline']);
+        const exportedNative = exported.filter(s => nativeKinds.has(s.kind));
+        const exportedNetwork = exported.filter(s => !nativeKinds.has(s.kind));
+        const missingNative = prevShapes.filter(
+          s => !s.construction && nativeKinds.has(s.kind) && !exportedNative.includes(s),
+        );
+        const allNative = [...exportedNative, ...missingNative];
+        const ordered: SketchShape[] = [...constructionShapes, ...exportedNetwork, ...allNative];
+        if (ordered.length === 0) return prev;
+
+        const targetIdx =
+          pathEditTarget !== null && pathEditTarget < ordered.length && !nativeKinds.has(ordered[pathEditTarget].kind)
+            ? pathEditTarget
+            : ordered.length - 1;
+        const next = applyShapesToSketch(prev, ordered, targetIdx, { preserveRegions: true });
+        latestSketchRef.current = next;
+        return next;
+      }, transient ? { transient: true } : undefined);
+    },
+    [onUpdateSketch, pathEditTarget],
+  );
+
+  const applyShapesUpdate = useCallback(
+    (nextShapes: readonly SketchShape[], opts?: { readonly transient?: boolean; readonly activeIndex?: number }) => {
+      onUpdateSketch(prev => {
+        if (!prev) return prev;
+        const next = applyShapesToSketch(prev, nextShapes, opts?.activeIndex);
+        latestSketchRef.current = next;
+        return next;
+      }, opts?.transient ? { transient: true } : undefined);
+    },
+    [onUpdateSketch],
+  );
+
+  const enterPathEditMode = useCallback(
+    (index: number) => {
+      if (index < 0 || index >= shapes.length) return;
+      const targetShape = shapes[index];
+      if (activeMode !== 'select') {
+        onSelectSketchTool('select');
+        onChangeMode('select');
+      }
+      onChangeSelectedShapes([index]);
+      onUpdateSketch(prev => {
+        if (!prev) return prev;
+        const synced = activateSelectedShapeInSketch(prev, index);
+        latestSketchRef.current = synced;
+        return synced;
+      }, { transient: true });
+      setContextMenu(null);
+      // Guard non-vertex parametric shapes from entering an empty 0-handle Path Edit Mode (#111 / #346 GAP 5I / #113 2.9 / #117 5/5 Text reliability)
+      if (targetShape.kind === 'text') {
+        setPathEditTarget(null);
+        const focusTextInput = () => {
+          const textInput = document.querySelector<HTMLInputElement>(
+            'input[aria-label="Sketch text"], input[aria-label="Text"], input[placeholder*="text" i]',
+          );
+          if (textInput) {
+            textInput.focus();
+            textInput.select();
+            return true;
+          }
+          return false;
+        };
+        if (!focusTextInput()) {
+          if (typeof requestAnimationFrame === 'function') {
+            requestAnimationFrame(() => {
+              if (!focusTextInput()) {
+                window.setTimeout(() => {
+                  if (!focusTextInput()) {
+                    window.setTimeout(() => { focusTextInput(); }, 70);
+                  }
+                }, 35);
+              }
+            });
+          } else {
+            window.setTimeout(() => { focusTextInput(); }, 40);
+          }
+        }
+        onNotify?.('Edit Text in Inspector', 'Type text content or use Explode Text to convert to paths');
+        return;
+      }
+      if (targetShape.kind === 'equation-curve') {
+        setPathEditTarget(null);
+        onNotify?.('Edit Equation Curve in Inspector', 'Adjust x(t), y(t) or y(x) expression in the right panel');
+        return;
+      }
+      // Convert parametric Slot into exact 4-vertex / 4-segment CCW polygon (2 lines + 2 semicircles)
+      // on Path Edit entry with full 2D Undo so ⌘Z restores the original parametric Slot (#127)!
+      if (targetShape.kind === 'slot') {
+        const promoted = slotToEditablePolygon(targetShape);
+        const nextShapes = shapes.map((sh, i) => (i === index ? promoted : sh));
+        applyShapesUpdate(nextShapes, { activeIndex: index });
+        setPathEditTarget(index);
+        onNotify?.('Slot converted to editable path', '4 vertices & 2 arc ends · ⌘Z restores parametric Slot');
+        return;
+      }
+      setPathEditTarget(index);
+    },
+    [activeMode, applyShapesUpdate, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes],
+  );
+
+  const exitPathEditMode = useCallback(() => {
+    setPathEditTarget(null);
+    setBendFeedback(null);
+    setCornerReadout(null);
+    setContextMenu(null);
+    if (networkRef.current.selectedVertexIds.length > 0 || networkRef.current.selectedSegmentIds.length > 0) {
+      const cleared: CanvasVectorNetwork = {
+        ...networkRef.current,
+        selectedVertexIds: [],
+        selectedSegmentIds: [],
+      };
+      networkRef.current = cleared;
+      setNetwork(cleared);
+    }
+  }, []);
+
+  const handleCopySelected = useCallback(() => {
+    if (validSelectedIndices.length === 0) return;
+    clipboardRef.current = validSelectedIndices
+      .map(i => shapes[i])
+      .filter((s): s is SketchShape => Boolean(s))
+      .map(s => structuredClone(s));
+    onNotify?.(
+      `Copied ${clipboardRef.current.length} shape${clipboardRef.current.length === 1 ? '' : 's'}`,
+      'Press ⌘V to paste or ⌘D to step-repeat',
+    );
+  }, [onNotify, shapes, validSelectedIndices]);
+
+  const handlePasteClipboard = useCallback(() => {
+    if (clipboardRef.current.length === 0) return;
+    const appended: SketchShape[] = [...shapes];
+    const newIndices: number[] = [];
+    for (const clip of clipboardRef.current) {
+      const pasted = cloneSelectedShapes([clip], [0], 10, -10).shapes[1];
+      if (pasted) {
+        newIndices.push(appended.length);
+        appended.push(pasted);
+      }
+    }
+    applyShapesUpdate(appended, { activeIndex: newIndices[newIndices.length - 1] });
+    onChangeSelectedShapes(newIndices);
+    lastStepDeltaRef.current = { kind: 'move', dx: 10, dy: -10 };
+    onNotify?.(`Pasted ${newIndices.length} shape${newIndices.length === 1 ? '' : 's'}`, '+10, -10 mm offset');
+  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes]);
+
+  const handleDuplicateSelected = useCallback(() => {
+    if (validSelectedIndices.length === 0) return;
+    const dup = duplicateStepRepeatShapes(shapes, validSelectedIndices, lastStepDeltaRef.current);
+    applyShapesUpdate(dup.shapes, { activeIndex: dup.newIndices[dup.newIndices.length - 1] });
+    onChangeSelectedShapes(dup.newIndices);
+    onNotify?.(
+      `Duplicated ${dup.newIndices.length} shape${dup.newIndices.length === 1 ? '' : 's'}`,
+      lastStepDeltaRef.current ? 'Step-and-repeat applied' : '+10, -10 mm offset',
+    );
+  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, validSelectedIndices]);
+
+  const handleFlipSelected = useCallback(
+    (axis: 'horizontal' | 'vertical') => {
+      if (validSelectedIndices.length === 0) return;
+      const flipped = flipSelectedShapes(shapes, validSelectedIndices, axis);
+      applyShapesUpdate(flipped);
+      onNotify?.(axis === 'horizontal' ? 'Flipped horizontally' : 'Flipped vertically');
+    },
+    [applyShapesUpdate, onNotify, shapes, validSelectedIndices],
+  );
+
+  const handleToggleSelectedConstruction = useCallback(() => {
+    if (validSelectedIndices.length === 0) {
+      onToggleConstruction();
+      return;
+    }
+    const { shapes: toggled, markedConstruction } = toggleConstructionOnShapes(shapes, validSelectedIndices);
+    applyShapesUpdate(toggled);
+    onNotify?.(
+      markedConstruction
+        ? t('sketch.modify.toast.constructionOn')
+        : t('sketch.modify.toast.constructionOff'),
+    );
+  }, [applyShapesUpdate, onNotify, onToggleConstruction, shapes, t, validSelectedIndices]);
+
+  return { snapTolMm, pxPerMm, commitNetworkToSketch, applyShapesUpdate, enterPathEditMode, exitPathEditMode, handleCopySelected, handlePasteClipboard, handleDuplicateSelected, handleFlipSelected, handleToggleSelectedConstruction };
+}
