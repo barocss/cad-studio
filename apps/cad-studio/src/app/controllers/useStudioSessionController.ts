@@ -159,6 +159,7 @@ import { useProject } from '../../storage/useProject';
 import { useWorkingVersionComparison } from '../../storage/useWorkingVersionComparison';
 import { useEditChangeDiff, type EditChangeDiffSource } from '../useEditChangeDiff';
 import { useCageEditor } from '../../subd/useCageEditor';
+import { validateRenderMeshBuffer } from '../../mesh/solidToMeshCommitGuard';
 import { bomHasLinkedHousing } from '../../ui/bomLinkedHousing';
 import { browserStore } from '../../ui/browserStore';
 import { downloadBytes } from '../../ui/files';
@@ -1423,6 +1424,15 @@ export function useStudioSessionController() {
             .find(b => Boolean(b && b.family !== 'faceted' && b.mesh.indices.length > 0));
           const target = pickedSolid ?? bodies.find(b => b.family !== 'faceted' && b.mesh.indices.length > 0);
           if (!target) return;
+          const locale = loadStudioLocale();
+          if (!validateRenderMeshBuffer(target.mesh)) {
+            setToast({
+              title: studioT(locale, 'toast.solidToMeshTitle'),
+              hint: studioT(locale, 'toast.solidToMeshInvalid'),
+              detail: '',
+            });
+            return;
+          }
           const meshName = `${bodyName(doc, target)} Mesh`;
           const nextDoc: StudioDoc = withNode(doc, {
             kind: 'mesh',
@@ -1435,7 +1445,6 @@ export function useStudioSessionController() {
           commit(nextDoc);
           // Clear selection rather than selecting out-of-bounds `bodies.length` before async evaluation finishes (#576).
           setSelection(emptySel);
-          const locale = loadStudioLocale();
           setToast({
             title: studioT(locale, 'toast.solidToMeshTitle'),
             hint: studioT(locale, 'toast.solidToMeshHint', {
