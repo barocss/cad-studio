@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
 import { DfmUnifiedSection } from './DfmUnifiedSection';
+import { buildCanonicalCostSnapshot, type ProcessQuoteItem } from '../manufacturing/costQuoteSingleSource';
 import { CONTROL, FIELD } from './panelStyles';
 import { ManufactureSustainabilityLcaSection } from './ManufactureSustainabilityLcaSection';
 import {
@@ -87,6 +88,25 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
   }
 
   const best = report.comparison.estimates[0];
+  const canonicalCnc = (() => {
+    const items: ProcessQuoteItem[] = [];
+    for (const est of report.comparison.estimates) {
+      const processId: ProcessQuoteItem['processId'] | null =
+        est.process === 'cnc-milling' ? 'cnc'
+        : est.process === 'sheet-metal' ? 'sheet-metal'
+        : est.process === 'injection-molding' ? 'injection'
+        : est.process.startsWith('additive-') ? 'printing'
+        : null;
+      if (processId && !items.some(i => i.processId === processId)) {
+        items.push({ processId, totalUsd: est.unitCostUSD * quantity, quantity });
+      }
+    }
+    try {
+      return items.some(i => i.processId === 'cnc') ? buildCanonicalCostSnapshot(items) : null;
+    } catch {
+      return null;
+    }
+  })();
   const allCurveVals = report.volumeCurve.flatMap(pt => [pt.cncUnitUSD, pt.injectionUnitUSD, pt.additiveUnitUSD]).filter(v => v > 0);
   const logYMin = Math.log10(Math.max(1, Math.min(...allCurveVals) * 0.8));
   const logYMax = Math.log10(Math.max(10, Math.max(...allCurveVals) * 1.15));
@@ -237,6 +257,12 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
 
       <div className="block" style={{ marginTop: 8 }}>
         <div className="block-title">PROCESS COMPARISON ({quantity.toLocaleString()} UNITS)</div>
+        {canonicalCnc && (
+          <div className="kv" data-canonical-cnc-cost="true">
+            <span>CNC Canonical Total</span>
+            <span className="mono">{canonicalCnc.formattedCncTotal} (${canonicalCnc.cncUnitUsd.toFixed(2)}/u)</span>
+          </div>
+        )}
         {report.comparison.estimates.map(est => (
           <div className="kv" key={est.process}>
             <span>{PROCESS_LABELS[est.process]}</span>

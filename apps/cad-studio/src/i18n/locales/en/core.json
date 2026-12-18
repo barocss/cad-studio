@@ -168,5 +168,18 @@
   "templates.nameAria": "Template name",
   "templates.namePlaceholder": "Keep this part as…",
   "templates.saveAria": "Save as a template",
-  "templates.saveBtn": "Save template"
+  "templates.saveBtn": "Save template",
+  "quickFit.panelError": "Quick-Fit panel encountered an error. Your workspace edits are preserved.",
+  "quickFit.panelErrorTitle": "Quick-Fit panel error",
+  "quickFit.panelRetry": "Retry Quick-Fit",
+  "quickFit.panelReturn": "Return to Studio",
+  "toast.solidToMeshSuccess": "Converted solid body to mesh.",
+  "toast.solidToMeshInvalid": "Unable to convert: render mesh data is incomplete or invalid.",
+  "toast.solidToMeshKernelFailed": "Mesh conversion failed in the kernel. Changes were rolled back.",
+  "shell.rejectTitle": "Invalid shell thickness",
+  "shell.rejectNonPositive": "Shell thickness must be greater than 0 mm.",
+  "shell.rejectExceedsWall": "Shell thickness exceeds the available wall thickness for this solid.",
+  "diag.filletRadiusExceedsFace": "Fillet radius is too large for the selected face. Try a smaller value.",
+  "diag.filletInvalidRadius": "Fillet radius must be a positive number.",
+  "diag.applySafeValue": "Apply safe value ({value})"
 }

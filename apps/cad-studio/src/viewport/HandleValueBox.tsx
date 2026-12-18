@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import type { VisibleBox } from './GizmoMarks';
+import { clampFloatingInputPosition, type Rect2D } from './floatingInputClamp';
 
 // Cursor-anchored inline gizmo dimension input:
 // Hidden while actively dragging (live drag readout pill near the arrow already shows the value; #160)
@@ -16,6 +17,8 @@ interface Props {
   bounds?: VisibleBox | null;
   /** Floating command HUD rect in canvas-local px to avoid overlapping (#467). */
   avoidRect?: VisibleBox | null;
+  /** Optional top-left toolbar rect in canvas-local px to keep clear of (#641, #636). */
+  topLeftToolbarRect?: Rect2D | null;
   /** Auto-focus and select the box when opened via click/release on a handle. */
   autoFocus?: boolean;
   /** True while the pointer is actively dragging the 3D gizmo handle. */
@@ -156,7 +159,7 @@ export function parseLiveHandleValueInput(raw: string): number | null {
   return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, autoFocus = false, dragging = false, onType }: Props) {
+export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, topLeftToolbarRect, autoFocus = false, dragging = false, onType }: Props) {
   const t = useStudioT();
   const [draft, setDraft] = useState<string | null>(null);
   const editOriginValueRef = useRef<number | null>(null);
@@ -185,7 +188,21 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
     ? (lockedQuadrantRef.current ?? lastQuadrantRef.current)
     : lastQuadrantRef.current;
   const placement = clampHandleValueBoxPosition(at, width, height, bounds, preferredQuadrant, dragging && lockedQuadrantRef.current !== null, avoidRect);
-  const { left, top } = placement;
+  const toolbarClamped = topLeftToolbarRect && width > 0 && height > 0
+    ? clampFloatingInputPosition({
+        preferredX: placement.left,
+        preferredY: placement.top,
+        inputWidth: BOX_W,
+        inputHeight: BOX_H,
+        viewportWidth: width,
+        viewportHeight: height,
+        topLeftToolbarRect,
+        rightDialogRect: avoidRect ? { x: avoidRect.left, y: avoidRect.top, width: Math.max(0, avoidRect.right - avoidRect.left), height: Math.max(0, avoidRect.bottom - avoidRect.top) } : null,
+        marginPx: EDGE_PAD,
+      })
+    : null;
+  const left = toolbarClamped ? toolbarClamped.x : placement.left;
+  const top = toolbarClamped ? toolbarClamped.y : placement.top;
   lastQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
   if (dragging && lockedQuadrantRef.current === null) {
     lockedQuadrantRef.current = { sideX: placement.sideX, sideY: placement.sideY };
@@ -246,8 +263,9 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
           onChange={e => handleDraftChange(e.target.value)}
           onBlur={commit}
           onKeyDown={e => {
-            if (e.key === 'Enter') commit();
-            if (e.key === 'Escape') cancelDraft();
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+            if (e.code === 'Enter' || e.code === 'NumpadEnter') commit();
+            if (e.code === 'Escape') cancelDraft();
           }}
         />
         <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-muted-foreground">{unit}</span>
