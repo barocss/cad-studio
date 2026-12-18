@@ -1,4 +1,6 @@
-export type PlasticLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale, type StudioI18nKey } from '../../i18n/studioI18n.ts';
+
+export type PlasticLocale = StudioLocale;
 
 export interface HostBounds3D {
   sizeX: number;
@@ -47,30 +49,14 @@ export interface RibBoundsOptions {
 const DEFAULT_MAX_FACTOR = 4;
 const DEFAULT_ABSOLUTE_CEILING_MM = 5000;
 
-const RIB_ERROR_TITLES: Record<PlasticLocale, string> = {
-  en: 'Invalid rib input',
-  ko: '리브 입력값이 올바르지 않습니다',
-};
-
-const RIB_MESSAGES: Record<PlasticLocale, Record<RibValidationCode, string>> = {
-  en: {
-    INVALID_CENTER: 'Enter a finite centre position for the rib.',
-    NON_POSITIVE_LENGTH: 'Rib length must be greater than 0 mm.',
-    NON_POSITIVE_WIDTH: 'Rib width must be greater than 0 mm.',
-    NON_POSITIVE_PROTRUSION: 'Rib protrusion must be greater than 0 mm.',
-    OVERSIZE_LENGTH: 'Rib length exceeds the maximum allowed size for the selected body.',
-    OVERSIZE_WIDTH: 'Rib width exceeds the maximum allowed size for the selected body.',
-    OVERSIZE_PROTRUSION: 'Rib protrusion exceeds the maximum allowed size for the selected body.',
-  },
-  ko: {
-    INVALID_CENTER: '리브 중심 좌표에 유한한 숫자를 입력하세요.',
-    NON_POSITIVE_LENGTH: '리브 길이는 0 mm보다 커야 합니다.',
-    NON_POSITIVE_WIDTH: '리브 너비는 0 mm보다 커야 합니다.',
-    NON_POSITIVE_PROTRUSION: '리브 돌출 높이는 0 mm보다 커야 합니다.',
-    OVERSIZE_LENGTH: '리브 길이가 선택한 형상 기준 허용 범위를 초과했습니다.',
-    OVERSIZE_WIDTH: '리브 너비가 선택한 형상 기준 허용 범위를 초과했습니다.',
-    OVERSIZE_PROTRUSION: '리브 돌출 높이가 선택한 형상 기준 허용 범위를 초과했습니다.',
-  },
+const RIB_MESSAGE_KEYS: Record<RibValidationCode, StudioI18nKey> = {
+  INVALID_CENTER: 'plastic.rib.error.invalidCenter',
+  NON_POSITIVE_LENGTH: 'plastic.rib.error.nonPositiveLength',
+  NON_POSITIVE_WIDTH: 'plastic.rib.error.nonPositiveWidth',
+  NON_POSITIVE_PROTRUSION: 'plastic.rib.error.nonPositiveProtrusion',
+  OVERSIZE_LENGTH: 'plastic.rib.error.oversizeLength',
+  OVERSIZE_WIDTH: 'plastic.rib.error.oversizeWidth',
+  OVERSIZE_PROTRUSION: 'plastic.rib.error.oversizeProtrusion',
 };
 
 function resolveLocale(locale: string | undefined): PlasticLocale {
@@ -79,7 +65,7 @@ function resolveLocale(locale: string | undefined): PlasticLocale {
 
 function formatLimitSuffix(locale: PlasticLocale, maxAllowed: number): string {
   const formatted = Number.isInteger(maxAllowed) ? String(maxAllowed) : maxAllowed.toFixed(1);
-  return locale === 'en' ? ` (max ${formatted} mm)` : ` (최대 ${formatted} mm)`;
+  return studioT(locale, 'plastic.rib.maxLimitSuffix', { maxAllowed: formatted });
 }
 
 export function computeRibMaxAllowedMm(
@@ -87,19 +73,23 @@ export function computeRibMaxAllowedMm(
   maxFactor = DEFAULT_MAX_FACTOR,
   absoluteCeilingMm = DEFAULT_ABSOLUTE_CEILING_MM,
 ): number {
-  const safeFactor = Number.isFinite(maxFactor) && maxFactor > 0 ? maxFactor : DEFAULT_MAX_FACTOR;
-  const safeCeiling =
-    Number.isFinite(absoluteCeilingMm) && absoluteCeilingMm > 0
-      ? absoluteCeilingMm
-      : DEFAULT_ABSOLUTE_CEILING_MM;
+  if (!Number.isFinite(maxFactor) || maxFactor <= 0) {
+    throw new RangeError('maxFactor must be a finite positive number.');
+  }
+  if (!Number.isFinite(absoluteCeilingMm) || absoluteCeilingMm <= 0) {
+    throw new RangeError('absoluteCeilingMm must be a finite positive number.');
+  }
+
+  if (hostBounds == null) {
+    return absoluteCeilingMm;
+  }
 
   if (
-    !hostBounds ||
     !Number.isFinite(hostBounds.sizeX) ||
     !Number.isFinite(hostBounds.sizeY) ||
     !Number.isFinite(hostBounds.sizeZ)
   ) {
-    return safeCeiling;
+    throw new RangeError('hostBounds dimensions must be finite numbers.');
   }
 
   const maxHostSpan = Math.max(
@@ -108,10 +98,10 @@ export function computeRibMaxAllowedMm(
     Math.abs(hostBounds.sizeZ),
   );
   if (maxHostSpan <= 0) {
-    return safeCeiling;
+    throw new RangeError('hostBounds must have at least one positive span.');
   }
 
-  return Math.min(safeCeiling, Math.max(1, maxHostSpan * safeFactor));
+  return Math.min(absoluteCeilingMm, maxHostSpan * maxFactor);
 }
 
 export function validateRibInput(
@@ -120,7 +110,6 @@ export function validateRibInput(
   options: RibBoundsOptions = {},
 ): RibValidationResult {
   const locale = resolveLocale(localeInput);
-  const dict = RIB_MESSAGES[locale];
   const issues: RibValidationIssue[] = [];
   const maxAllowed = computeRibMaxAllowedMm(
     options.hostBounds,
@@ -133,7 +122,7 @@ export function validateRibInput(
     issues.push({
       code: 'INVALID_CENTER',
       field: 'center',
-      message: dict.INVALID_CENTER,
+      message: studioT(locale, RIB_MESSAGE_KEYS.INVALID_CENTER),
     });
   }
 
@@ -169,7 +158,7 @@ export function validateRibInput(
         code: check.nonPositive,
         field: check.field,
         value: check.value,
-        message: dict[check.nonPositive],
+        message: studioT(locale, RIB_MESSAGE_KEYS[check.nonPositive]),
       });
     } else if (check.value > maxAllowed) {
       issues.push({
@@ -177,7 +166,7 @@ export function validateRibInput(
         field: check.field,
         value: check.value,
         maxAllowed,
-        message: `${dict[check.oversize]}${formatLimitSuffix(locale, maxAllowed)}`,
+        message: `${studioT(locale, RIB_MESSAGE_KEYS[check.oversize])}${formatLimitSuffix(locale, maxAllowed)}`,
       });
     }
   }
@@ -188,6 +177,6 @@ export function validateRibInput(
     allowPreview: valid,
     allowApply: valid,
     issues,
-    summary: valid ? null : `${RIB_ERROR_TITLES[locale]}: ${issues[0].message}`,
+    summary: valid ? null : `${studioT(locale, 'plastic.rib.errorTitle')}: ${issues[0].message}`,
   };
 }

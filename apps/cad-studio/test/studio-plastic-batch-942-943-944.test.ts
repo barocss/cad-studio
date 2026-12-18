@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 import {
   computeRibMaxAllowedMm,
@@ -65,6 +67,33 @@ test('rib validation blocks 0, negative, and oversized 10000 mm values with EN/K
   assert.equal(valid.summary, null);
 });
 
+test('plastic helpers reject invalid numeric options with explicit RangeError instead of silent clamps', () => {
+  assert.throws(() => computeRibMaxAllowedMm(null, 0), RangeError);
+  assert.throws(() => computeRibMaxAllowedMm(null, -2), RangeError);
+  assert.throws(() => computeRibMaxAllowedMm(null, 4, 0), RangeError);
+  assert.throws(() => computeRibMaxAllowedMm({ sizeX: 0, sizeY: 0, sizeZ: 0 }), RangeError);
+  assert.throws(() => computeRibMaxAllowedMm({ sizeX: Number.NaN, sizeY: 10, sizeZ: 10 }), RangeError);
+
+  assert.throws(
+    () =>
+      resolveRecoveryBadgeAndDepthInputLayout(
+        { x: 0, y: 0, width: 100, height: 30 },
+        { x: 0, y: 20, width: 100, height: 30 },
+        -4,
+      ),
+    RangeError,
+  );
+  assert.throws(
+    () =>
+      resolveBoreOverlayClearOfViewCube(
+        { x: 100, y: 10, width: 80, height: 30 },
+        { x: 120, y: 10, width: 80, height: 80 },
+        Number.NaN,
+      ),
+    RangeError,
+  );
+});
+
 test('text relief translates raw slab refusal, checks holes, localizes labels, and avoids badge overlap', () => {
   const holeCheck = evaluateTextReliefFaceEligibility(
     { hasInnerLoopsOrHoles: true, isPlanarUprightSlab: true, hasCurvedOuterEdge: false },
@@ -127,4 +156,17 @@ test('plastic workspace polish localizes 7 split headers, clears ViewCube, align
   );
   assert.equal(cleared.adjusted, true);
   assert.ok(cleared.rect.x + cleared.rect.width + 16 <= 1140);
+});
+
+test('EN/KO commands and modeling locale files maintain 100% key parity under 40 KB', () => {
+  const localesDir = resolve(import.meta.dirname, '../src/i18n/locales');
+  for (const domain of ['commands.json', 'modeling.json']) {
+    const enRaw = readFileSync(resolve(localesDir, 'en', domain));
+    const koRaw = readFileSync(resolve(localesDir, 'ko', domain));
+    assert.ok(enRaw.byteLength < 40 * 1024, `en/${domain} exceeds 40 KB`);
+    assert.ok(koRaw.byteLength < 40 * 1024, `ko/${domain} exceeds 40 KB`);
+    const enKeys = Object.keys(JSON.parse(enRaw.toString('utf8'))).sort();
+    const koKeys = Object.keys(JSON.parse(koRaw.toString('utf8'))).sort();
+    assert.deepEqual(enKeys, koKeys, `${domain} EN/KO keys must match 100%`);
+  }
 });
