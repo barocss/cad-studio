@@ -11,6 +11,7 @@ import { INCH_FRACTION_DENOMINATORS, type InchFractionDenominator } from '@baroc
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD, SIDE_NAMES, TICK, withTable } from './sheetShared';
+import { resolveDrawingSheetLayers } from '../../drawing/drawingSheetLayersState';
 import { DrawingMetadata } from './DrawingMetadata';
 import {
   DIMENSION_TEXT_HEIGHT_BOUNDS,
@@ -207,7 +208,21 @@ export function SheetSettings({ sheet: { bodyScope, scopeRead, scope, bodies, vi
         {!later && kinds.has('spring') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.springData')}</span><Checkbox className={TICK} aria-label="Spring data table" checked={!!settings.tables?.some(x => x.from === 'springs')} onChange={e => onChange(withTable(settings, 'springs', e.target.checked))} /></label>}
         {!later && kinds.has('oring-gland') && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.glandTable')}</span><Checkbox className={TICK} aria-label="Gland table" checked={!!settings.tables?.some(x => x.from === 'glands')} onChange={e => onChange(withTable(settings, 'glands', e.target.checked))} /></label>}
         {/* (O147 B2: the BOM as a table and its item balloons, for an assembly or a part with machine elements.) */}
-        {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => onChange(withTable(settings, 'bom', e.target.checked))} /></label>}
+        {!later && (!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.bomTable')}</span><Checkbox className={TICK} aria-label="BOM table" checked={!!settings.tables?.some(x => x.from === 'bom')} onChange={e => {
+          const nextBom = e.target.checked;
+          const preserved = resolveDrawingSheetLayers({
+            showSectionAA: Boolean(sectionA),
+            bomEnabled: Boolean(settings.tables?.some(x => x.from === 'bom')),
+            dimensionIds: (settings.dimensions ?? []).map(d => d.id),
+            sectionViewIds: sectionList.map(x => x.id),
+          }, nextBom);
+          const next = withTable(settings, 'bom', preserved.showBomTable);
+          onChange({
+            ...next,
+            ...(settings.sections ? { sections: settings.sections.filter(x => preserved.visibleSectionIds.includes(x.id)) } : {}),
+            ...(settings.dimensions ? { dimensions: settings.dimensions.filter(d => preserved.visibleDimensionIds.includes(d.id)) } : {}),
+          });
+        }} /></label>}
         {(!!doc.instances?.length || kinds.size > 0) && <label className={FIELD}><span>{translateDrawing(locale, 'sheet.balloons')}</span><Checkbox className={TICK} aria-label="Balloons" checked={!!settings.balloons} onChange={e => { const { balloons: _b, ...base } = settings; void _b; onChange(e.target.checked ? { ...base, balloons: true } : base); }} /></label>}
         <label className={FIELD}><span>{translateDrawing(locale, 'sheet.title')}</span><Input className={CONTROL} aria-label="Drawing title" value={titleDraft ?? title} onChange={e => setTitleDraft(e.target.value)}
           onBlur={() => { if (titleDraft !== null) { const rest = { ...settings }; delete rest.title; onChange(titleDraft.trim() && titleDraft.trim() !== fileName ? { ...rest, title: titleDraft.trim() } : rest); setTitleDraft(null); } }}

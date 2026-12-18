@@ -13,6 +13,7 @@ import type { Active } from './commandState';
 import { matchesShortcutEvent } from './repeatCommand';
 import { TOOLS, switchTool } from './sketchControls';
 import { finishActiveOpenSketchChain, hasActiveOpenSketchChain } from '../sketch/sketchUxV2';
+import { resolveHistoryEditKeyAction } from './historyEditOverlayLayout';
 import {
   createCommandRegistry,
   getStudioCommand,
@@ -124,6 +125,7 @@ export interface KeyboardBindings {
     cancelAssembly?: () => void;
     cancelSectionFacePick: (repeat: boolean) => boolean;
     cancelArmedCommand?: () => boolean;
+    cancelInPlaceEdit?: () => void;
   };
   spacePan?: {
     enabled: boolean;
@@ -384,6 +386,10 @@ export function dispatchKey(event: KeyboardEvent, bindings: KeyboardBindings): v
       return;
     }
     else if (active) command.cancel();
+    else if (escape.cancelInPlaceEdit && resolveHistoryEditKeyAction(key, true) === 'cancel-edit') {
+      event.preventDefault();
+      escape.cancelInPlaceEdit();
+    }
     else if (escape.cancelAssembly) escape.cancelAssembly();
     else if (measurement.active) measurement.clear();
     else if (escape.cancelSectionFacePick(event.repeat)) event.preventDefault();
