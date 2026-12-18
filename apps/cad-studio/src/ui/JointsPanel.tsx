@@ -18,6 +18,7 @@ import {
   type JointLimitDraft,
   type JointLimitValidationErrorCode,
 } from '../assembly/jointLimitEditor';
+import { checkDofParity, preflightDraftMotionLimits } from '../robotics/motionPreflight';
 
 const axisText = (a: readonly number[]) => { const k = a.findIndex(x => Math.abs(Math.abs(x) - 1) < 1e-9); return k >= 0 ? `${a[k] < 0 ? '−' : '+'}${'XYZ'[k]}` : `[${a.map(x => x.toFixed(3)).join(', ')}]`; };
 // (Conventions §2: a turning joint's range in degrees and its velocity in °/s, a slide's in mm and mm/s; each number to 4 significant figures.)
@@ -53,7 +54,7 @@ export interface FrameReadout { name: string; link: string; kind?: 'tool' | 'sen
  * and (RM2) a slider a moving joint to pose it — degrees for a turn, mm for a slide — Home, and one joint played back
  * and forth. A follower moves with its leader (no slider of its own). The pose is a preview: nothing is saved.
  */
-export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit }: {
+export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, playing, onPlay, gears, frames, links, onExportUrdf, onExportMjcf, onCheckPath, path, ready = true, holding, waypoints = 0, onAddWaypoint, onClearWaypoints, workspacePanel, onExportSdf, onExportUsd, motion, motionControls, onEditLimit, solverDof }: {
   tree: JointTree; instances: PartInstance[]; onBase(base: string): void;
   values: Record<string, number>; onValue(key: string, v: number): void; onHome(): void; playing: string | null; onPlay(key: string | null): void; gears: GearLine[];
   /** Each link's mass properties (RM3), in its link frame. */
@@ -81,16 +82,34 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
   motion?: MotionReadout | null; motionControls?: MotionControls;
   /** Saves (or clears, when null) per-joint limits/velocity/effort in user units into `doc.robot.joints`. */
   onEditLimit?: (key: string, settings: JointSettings | null) => boolean | void;
+  /** Optional solver DOF count for parity display alongside movable joints. */
+  solverDof?: number;
 }) {
   const t = useStudioT();
   const [massesOpen, setMassesOpen] = useState(false);
   const [homeReset, setHomeReset] = useState(0);
   const [editingLimitKey, setEditingLimitKey] = useState<string | null>(null);
   const massLinks = links?.filter(l => l.part !== null) ?? [];
+  const movableJoints = tree.joints.filter(j => j.type !== 'fixed' && !j.mimic);
+  const dofParity = checkDofParity(movableJoints.length, solverDof ?? movableJoints.length);
+  const draftLimitPreflight = preflightDraftMotionLimits(
+    movableJoints.map(j => ({ jointId: j.key, min: j.limit?.lower, max: j.limit?.upper })),
+  );
   const name = (link: string) => (link === BASE ? t('jointsPanel.basePart') : tree.links.find(l => l.id === link)?.name ?? instances.find(i => i.id === link)?.name ?? link);
   return (
     <aside className="card props" aria-label="Joints">
-      <div className="card-title">{t('jointsPanel.title')} <span className="muted">{tree.joints.length || ''}</span></div>
+      <div className="card-title flex items-center justify-between gap-1">
+        <span>{t('jointsPanel.title')} <span className="muted">{tree.joints.length || ''}</span></span>
+        {movableJoints.length > 0 && (
+          <span
+            className="muted font-mono text-[10px]"
+            data-joints-dof={dofParity.canonicalDof}
+            data-joints-dof-parity={dofParity.matches ? 'aligned' : 'mismatch'}
+          >
+            {t('jointsPanel.dofReadout', { dof: dofParity.canonicalDof })}
+          </span>
+        )}
+      </div>
       <p className="muted py-0.5 text-[11px]">{t('jointsPanel.previewNote')}</p>
       <label className={FIELD}><span>{t('jointsPanel.baseLink')}</span>
         <NativeSelect className={CONTROL} aria-label="Base link" value={tree.base} onChange={e => onBase(e.target.value)}>
@@ -174,6 +193,28 @@ export function JointsPanel({ tree, instances, onBase, values, onValue, onHome, 
         {motionControls.onExportVideo && <Button variant="secondary" size="sm" aria-label="Export motion video" disabled={!ready || !(motion.duration > 0) || motionControls.exporting}
           title="A WebM video of the motion from its start to its end, at its own timing (30 frames a second)" onClick={motionControls.onExportVideo}>{motionControls.exporting ? t('jointsPanel.recording') : t('jointsPanel.video')}</Button>}
         {motion.contact && <div className="hud-error basis-full" role="status" aria-label="Motion contact">{motion.contact}</div>}
+        {motionControls.choice === null && !draftLimitPreflight.ok && (
+          <div
+            className="flex basis-full flex-wrap items-center justify-between gap-1 rounded border border-border/60 bg-muted/30 px-2 py-1 text-[11px]"
+            role="status"
+            data-motion-preflight-warning={draftLimitPreflight.code}
+          >
+            <span className="text-amber-700 dark:text-amber-300">
+              {t('jointsPanel.preflight.limitsMissing', { joints: draftLimitPreflight.missingJointIds.join(', ') })}
+            </span>
+            {onEditLimit && draftLimitPreflight.missingJointIds[0] && (
+              <Button
+                type="button"
+                variant="secondary"
+                size="xs"
+                data-motion-preflight-jump="true"
+                onClick={() => setEditingLimitKey(draftLimitPreflight.missingJointIds[0] ?? null)}
+              >
+                {t('jointsPanel.preflight.setLimits')}
+              </Button>
+            )}
+          </div>
+        )}
         {motionControls.choice === null && <MotionSave saved={motionControls.saved} disabled={!(motion.duration > 0)} onSave={motionControls.onSave} />}
       </div>}
       {path && <div className={path.contact || path.uncertified ? 'hud-error' : 'kv muted'} role="status" aria-label="Path check">{path.text}</div>}
@@ -452,4 +493,3 @@ function JointLimitEditor({
     </div>
   );
 }
-

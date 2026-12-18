@@ -408,5 +408,17 @@
   "library.pluginCatalog.cancel": "Cancel",
   "library.pluginCatalog.selectedPreview": "Selected: {label} ({pack})",
   "library.pluginCatalog.preparedNotice": "Prepared {label} ({kind}) for inspector editing.",
-  "library.pluginCatalog.count": "{count} node(s)"
+  "library.pluginCatalog.count": "{count} node(s)",
+  "assemble.panel.status.redundantOk": "Movable (redundant)",
+  "assemble.interference.homeClean": "Home pose clean · 0 penetrations ({contacts} flush contact)",
+  "assemble.interference.triageSummary": "Penetrations: {penetrations} · Flush contacts: {contacts}",
+  "jointsPanel.dofReadout": "{dof} DOF",
+  "jointsPanel.preflight.limitsMissing": "Draft motion blocked (LIMITS_MISSING): set limits for {joints}.",
+  "jointsPanel.preflight.setLimits": "Set limits",
+  "library.insertFlow.groundPrompt": "First part ({id}) placed at origin. Ground it in place?",
+  "library.insertFlow.confirmGround": "Keep grounded",
+  "library.insertFlow.matePrompt": "Placed {id} (#{count}). Add a mate or place another without overlap.",
+  "library.insertFlow.addMate": "Add mate",
+  "library.insertFlow.repeatPlace": "Place another",
+  "library.insertFlow.skip": "Skip"
 }
