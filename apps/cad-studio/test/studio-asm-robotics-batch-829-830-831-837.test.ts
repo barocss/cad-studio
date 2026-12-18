@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { classifyInterferencePair, evaluateSampleHomePose } from '../src/assembly/interferenceTriage';
@@ -112,4 +114,44 @@ test('#837: guides first-part grounding, follow-up mate prompt, and repeat inser
   assert.equal(repeated.repeatCount, 2);
   assert.equal(repeated.insertedInstanceId, 'inst_3');
   assert.deepEqual(repeated.position, [120, 0, 0]);
+});
+
+test('EN/KO assemble.json parity and live UI wiring (#829, #830, #831, #837)', () => {
+  const studioRoot = resolve(import.meta.dirname, '..');
+  const enAsm = JSON.parse(
+    readFileSync(resolve(studioRoot, 'src/i18n/locales/en/assemble.json'), 'utf8'),
+  ) as Record<string, string>;
+  const koAsm = JSON.parse(
+    readFileSync(resolve(studioRoot, 'src/i18n/locales/ko/assemble.json'), 'utf8'),
+  ) as Record<string, string>;
+  assert.deepEqual(Object.keys(enAsm).sort(), Object.keys(koAsm).sort());
+
+  const requiredKeys = [
+    'assemble.panel.status.redundantOk',
+    'assemble.interference.homeClean',
+    'assemble.interference.triageSummary',
+    'jointsPanel.dofReadout',
+    'jointsPanel.preflight.limitsMissing',
+    'jointsPanel.preflight.setLimits',
+    'library.insertFlow.groundPrompt',
+    'library.insertFlow.confirmGround',
+    'library.insertFlow.matePrompt',
+    'library.insertFlow.addMate',
+    'library.insertFlow.repeatPlace',
+    'library.insertFlow.skip',
+  ];
+  for (const key of requiredKeys) {
+    assert.ok(enAsm[key], `Missing EN key: ${key}`);
+    assert.ok(koAsm[key], `Missing KO key: ${key}`);
+  }
+
+  const asmPanel = readFileSync(resolve(studioRoot, 'src/ui/AssemblySdkInspectorSection.tsx'), 'utf8');
+  const jointsPanel = readFileSync(resolve(studioRoot, 'src/ui/JointsPanel.tsx'), 'utf8');
+  const libraryPanel = readFileSync(resolve(studioRoot, 'src/ui/LibraryPanel.tsx'), 'utf8');
+  assert.match(asmPanel, /evaluateSampleHomePose/);
+  assert.match(asmPanel, /resolveMechanismSolverDisplay/);
+  assert.match(jointsPanel, /preflightDraftMotionLimits/);
+  assert.match(jointsPanel, /checkDofParity/);
+  assert.match(libraryPanel, /startInsertFlow/);
+  assert.match(libraryPanel, /nextRepeatInsertPosition/);
 });
