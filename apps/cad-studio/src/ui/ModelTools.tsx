@@ -34,7 +34,7 @@ import {
   SOLID_KNURL_ID,
   SOLID_TRANSFORM_SPLIT,
   resolveCommandsById,
-  visibleDesignDomains,
+  partitionDesignDomains,
   type DesignRibbonDomainId,
   type DomainRibbonItem,
   type RibbonSplitSpec,
@@ -732,7 +732,7 @@ function ManufactureCommandRail({ command, openPalette, variantsLauncher }: Pick
   );
 }
 
-function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDomain, onDomainChange, command, panels, sketchWorkspace, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'> & { activeDomain?: DesignRibbonDomainId; onDomainChange?: (domain: DesignRibbonDomainId) => void }) {
+function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDomain, onDomainChange, command, panels, sketchWorkspace, domainPacks, openPalette, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction }: Pick<ModelToolsProps, 'initialDomain' | 'command' | 'panels' | 'sketchWorkspace' | 'domainPacks' | 'openPalette' | 'referenceCanvases' | 'variantsLauncher' | 'surfaceAnalysis' | 'carveAction'> & { activeDomain?: DesignRibbonDomainId; onDomainChange?: (domain: DesignRibbonDomainId) => void }) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const [uncontrolledDomain, setUncontrolledDomain] = useState<DesignRibbonDomainId>(initialDomain);
@@ -752,7 +752,12 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
   const inspectAnchorRef = useRef<HTMLDivElement>(null);
   const canvasInputRef = useRef<HTMLInputElement>(null);
 
-  const domains = visibleDesignDomains();
+  const [invokedDomains, setInvokedDomains] = useState<ReadonlySet<DesignRibbonDomainId>>(() => new Set());
+  const { primary: domains, overflow: overflowDomains } = partitionDesignDomains({
+    activePacks: domainPacks?.active,
+    doc: command.ctx.doc,
+    invokedDomains,
+  });
   const effectiveDomain: DesignRibbonDomainId = domains.some(d => d.id === activeDomain) ? activeDomain : 'solid';
 
   const toggleMenu = (id: string) => setOpenMenu(prev => (prev === id ? null : id));
@@ -1012,6 +1017,57 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
             </button>
           );
         })}
+        {overflowDomains.length > 0 && (
+          <div className="relative inline-flex items-center">
+            <button
+              type="button"
+              data-domain-more-trigger="true"
+              aria-haspopup="menu"
+              aria-expanded={openMenu === 'design-domains-more'}
+              className={'ribbon-domain-tab' + (openMenu === 'design-domains-more' ? ' active' : '')}
+              data-tip={t('ribbon.domains.more')}
+              data-tip-desc={t('ribbon.domains.moreTitle')}
+              onClick={() => toggleMenu('design-domains-more')}
+            >
+              {t('ribbon.domains.more')} ▾
+            </button>
+            {openMenu === 'design-domains-more' && (
+              <div
+                role="menu"
+                data-domain-more-menu="true"
+                aria-label={t('ribbon.domains.moreTitle')}
+                className="absolute left-0 top-full z-50 mt-1 flex min-w-[160px] flex-col rounded-md border border-border bg-popover p-1 shadow-md"
+              >
+                {overflowDomains.map(tab => {
+                  const domainKey = DOMAIN_I18N_KEY[tab.id];
+                  const domainLabel = domainKey ? t(domainKey) : tab.label;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="menuitem"
+                      data-domain-overflow-item={tab.id}
+                      className="flex items-center justify-between rounded px-2.5 py-1.5 text-left text-xs text-popover-foreground hover:bg-muted"
+                      onClick={() => {
+                        setInvokedDomains(prev => {
+                          const next = new Set(prev);
+                          next.add(tab.id);
+                          return next;
+                        });
+                        if (tab.pack) domainPacks?.toggle(tab.pack);
+                        setActiveDomain(tab.id);
+                        setOpenMenu(null);
+                        command.onClearPickNotice?.();
+                      }}
+                    >
+                      <span>{domainLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="ribbon-spacer" />
@@ -1537,7 +1593,7 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', initi
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
-    return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
+    return <DesignCommandRail initialDomain={initialDomain} activeDomain={designDomain} onDomainChange={setDesignDomain} command={command} panels={panels} sketchWorkspace={sketchWorkspace} domainPacks={domainPacks} openPalette={openPalette} referenceCanvases={referenceCanvases} variantsLauncher={variantsLauncher} surfaceAnalysis={surfaceAnalysis} carveAction={carveAction} />;
   }
   const toolById = new Map(TOOLS.map(t => [t.tool, t]));
   const renderSketchTool = (toolId: SketchTool) => {

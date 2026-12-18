@@ -1,0 +1,15 @@
+/* Keep STL export modal centered inside the viewport across all workspaces (#1001). */
+.studio.ia-3panel .toast.card.recovery.stl-export-dialog,
+.studio.ia-3panel:has(.dw-tools) .toast.card.recovery.stl-export-dialog {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  z-index: 60;
+}
