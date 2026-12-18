@@ -10,11 +10,11 @@
 
 1. `barocss/cad` 최신 `main` 브랜치를 클론하거나 pull합니다.
 2. `barocss/cad` 루트에서 **`pnpm qa:engine`** (`--suite=01..06`, `--json`, `--strict` 지원)을 먼저 실행해 6대 엔진 심화 QA 스위트(44 TCs) + Kernel Invariant Oracle 실시간 스코어카드를 확보합니다.
-3. 기본 내장 게이트(`fuzz-kernel.mjs`, `stress-gate.mjs`, `kernel-invariants-suite.mjs`, `audit-industrial-corpus.mjs`)와 아래 32개 정형 심화 TC + 탐색적 적대 시나리오를 실행합니다.
+3. 기본 내장 게이트(`fuzz-kernel.mjs`, `stress-gate.mjs`, `kernel-invariants-suite.mjs`, `audit-industrial-corpus.mjs`)와 아래 37개 정형 심화 TC + 탐색적 적대 시나리오를 실행합니다.
 
 ---
 
-## 2. 정형 엔진 심화 테스트 케이스 (`TC-ENG-01` ~ `TC-ENG-32`)
+## 2. 정형 엔진 심화 테스트 케이스 (`TC-ENG-01` ~ `TC-ENG-37`)
 
 | TC ID | 도메인 / 패키지 | 검증 시나리오 & 입력 조건 | 기대 결과 (PASS 기준) | 연관 이슈 |
 | --- | --- | --- | --- | --- |
@@ -50,14 +50,22 @@
 | `TC-ENG-30` | **파라메트릭 기계부품 & 표준 구조 프레임 경계 검증** (`barocss-cad-parts`, `barocss-cad-frames`) | ① `bevelGearDimensions`, `camProfile`, `buildHexStandoff`, `bearingEnvelope` 정상 생성 및 `teeth=0`, `module=NaN`, `baseRadius < 0` 거부 검증 ② `lookupStandardSection`(`W8x31`, `IPE200`, 미등록 코드) 및 `cutList` 비정상 입력 거부 검증 | 정상 표준 단면/기어/베어링 유효 출력 및 범위 외·비유한 치수 구조화 거부 | — |
 | `TC-ENG-31` | **판금 절곡 공식 · DIN 6935 · 네스팅 · 절곡순서** (`barocss-cad-sheet`) | ① `bendAllowance`/`bendDeduction`/`outsideSetback` 90° 이론치 검증 + `NaN` 각도/반지름, 음수 `R`/`T`, 범위 외 `K-factor`(`-0.5`, `1.5`), 180°(`Math.PI`) 헤밍 절곡 적대 입력(`#4251`) ② `din6935EffectiveKFactor`, `flatPattern`(`K > 1`, `K < 0`, `T < 0`), `nestSheetParts2D`, `simulateBendSequence` 경계 검증 | 90° BA/BD/OSSB 이론치 일치 및 `flatPattern`/`din6935` 가드 정상 동작, `bendAllowance`/`bendDeduction`/`outsideSetback`에서 음수 절곡 여유·`NaN` 무음 반환 0건 | `barocss/cad#4251`, `#4225` |
 | `TC-ENG-32` | **물리 엔진 BVH · Swept Contact · RK4 MBD · 월드 어드미션** (`barocss-physics`) | ① `buildContactStopBvh`·`querySweptContact` 정상 충돌 정지 거리 + `NaN` 정점 및 범위 초과 삼각형 인덱스(`[0,1,99]`) 적대 입력(`#4227`) ② `simulateHarmonicOscillatorRk4` 비감쇠 1주기 에너지 보존(`< 1e-6%`) 및 `dtS=0`·과다 스텝(`1e13`) 거부 ③ `createPhysicsWorld` 비유한 중력/`dt`·스키마 위반 거부 검증 | RK4 에너지 드리프트 `< 1e-6%`, `NaN` 정점·OOB 인덱스 입력 시 `NaN`/`Infinity` 오염 BVH 및 축소 AABB 무음 생성 0건 | `barocss/cad#4227` |
+| `TC-ENG-33` | **다중 피처 연쇄 토폴로지 & 곡면·홀 Unstitch→Sew** (`@barocss/cad`) | ① 둥근 사각형/슬롯/L자 돌출 → 교차·접선 원통 불리언 차집합 → 혼합 필렛+모따기 → 필렛 포함 면 지정 `Shell` → `STEP` 왕복 ② 관통 홀·필렛·자유곡면(구/원통/로프트) 혼합 솔리드의 `Unstitch → Sew` 왕복 | 전 단계 `checkBrep({ strict: true })` 통과, 핀/플랩·자기교차·무음 빈 출력 0건, 곡면·홀 `Unstitch → Sew` 체적 오차 `< 0.1%` 및 열린 경계 엣지 0건 | `barocss/cad#4198`, `#4210` |
+| `TC-ENG-34` | **자유곡면 NURBS×NURBS SSI · 다중 절곡 판금 매핑 · 대형 2D GCS · 비직교 프레임** (`@barocss/cad`, `barocss-cad-sheet`, `barocss-cad-frames`) | ① 이중 곡률 NURBS×NURBS 및 접선/스침(grazing) `solveUnifiedSSI` 교차 ② 다중 절곡(`90°+45°+135°`/헴/조그) 판금의 `flatPattern` 및 `mapFlatPointToFolded` ↔ `mapFoldedPointToFlat` 왕복 오차 ③ 15~30개 구속(원호·접선·대칭·동심·동일반지름) 2D GCS 점진 치수 변경 ④ 30°/45°/60° 비직교 3D 프레임 연귀/코핑 트림 + `CutList` | SSI 분기/특이점 안정 수렴, 판금 평면↔절곡 좌표 왕복 오차 `< 1e-3 mm`, 대형 GCS 분기 뒤집힘(branch flip) 0건 및 잔차 `< 1e-6`, 비직교 프레임 음수 길이·자기교차 0건 및 `CutList` 정합 | — |
+| `TC-ENG-35` | **Mesh↔B-Rep 역변환 · 다중 볼록 분해 · 복셀 B-Rep FEA · 혼합 단위 STEP** (`@barocss/cad`, `barocss-cad-cae`, `barocss-cad-interop`) | ① 필렛 아크·교차 원통·평면 혼합 솔리드 테셀레이션 → `convertMeshToCad` 역변환 ② `barocss-cad-cae` 다중 볼록 박스 프록시 분해(multi-convex box proxy decomposition) 및 복셀 B-Rep 6면체 FEA(`voxelizeBrepToHexFeaMesh`) 박벽·홀 바디 검증 ③ 혼합 단위(`mm`/`inch`/`m`) STEP 어셈블리 왕복 스케일 검증(`#4691`) | 역변환 해석면(평면/원통/필렛 아크) 인식 및 수밀 B-Rep 체적 오차 `< 1%`, 볼록 프록시·복셀 FEA 비유한/퇴화 요소 0건, 혼합 단위 STEP 이중 스케일 오차 0건 | `barocss/cad#4279`, `#4691`, `#4760`, `#4772` |
+| `TC-ENG-36` | **메타모픽 불변성 (Metamorphic Invariance)** (`@barocss/cad`, `barocss-cad-projection`, `barocss-cad-cae`) | 동일 솔리드·불리언·필렛·쉘·투영·FEA 입력에 ① 임의 3D 회전(`transformBrep`) ② 원점 이탈 평행이동(`[1234, -567, 890]`) ③ 축 스왑(`XY`/`YZ`/`ZX`) ④ 균일 스케일링(`×10`, `×0.1`) 적용 후 원본과 비교 | 회전·평행이동·축스왑 후 체적·표면적·오일러 지표·면 수 일치(체적 오차 `< 0.5%`), 균일 스케일링 시 $V \propto s^3$·$A \propto s^2$ 정합 및 전 변환 `checkBrep({ strict: true })` 통과 | — |
+| `TC-ENG-37` | **Diff-Driven 최근 커밋 타겟 적대 QA** (`barocss/cad` 전 패키지) | 매 회차 `git log -n 10 --stat`으로 최근 머지 커밋의 변경 패키지·신규/수정 API를 식별하고 해당 기능에 경계값·퇴화 기하·왕복 불변식·적대 입력을 즉석 스트레스 스크립트로 집중 공격 | 최근 변경 코드에서 미처리 예외·Silent Invalid B-Rep·단위/스케일 오류·회귀 0건, 고정 해피패스 반복 편향 제거 | — |
 
 ---
 
 ## 3. 탐색적 엔진 적대 테스트(Adversarial Fuzzing) 가이드
 
-정형 32개 TC 통과 후, 매 회차 **시드 오프셋(`--seed-offset`)을 변경**하거나 아래 적대 조합을 신규 스크립트로 추가 실행해 잠재 커널 버그를 발굴합니다:
-- **연쇄 피처 조합**: `스케치(둥근 사각형+내부 홀) → 돌출 → 모따기 → 필렛 → 쉘 → 미러 → 선형 패턴 → 불리언 차집합 → STEP 왕복`
-- **극단 스케일 & 원점 이탈**: `0.05 mm` 마이크로 형상, `10,000 mm` 대형 구조물, 원점에서 `9,900 mm` 떨어진 좌표에서의 불리언/필렛/투영
-- **부동소수점 경계각 & 공면 충돌**: `0°`, `30°`, `45°`, `90°`, `180°`, `359.99°`, `360°` 회전/스윕, 공면 높이 `≤50%` 어셈블리 겹침 간섭, 거의 평행한(`1e-7 rad`) 두 면의 교차
-- **하위 패키지 적대 퍼징 (`cae`/`sheet`/`parts`/`interop`/`physics`)**: 음수·0·`NaN`·`Infinity` 공구 지름/이송속도/구배각/재료물성/열경계/접촉각/K-factor/BVH 인덱스 투입 시 무음 과절삭·무음 폴백·`NaN` 전파·`radius=0` 붕괴 여부 점검
-- **다중 스텝 결정론성 & GC 누수**: 동일 입력 2회 연속 실행 시 STEP SHA-256 완전 일치 및 `--expose-gc` 50회 반복 후 순수 힙 증가량 점검
+정형 37개 TC 통과 후, 매 회차 **시드 오프셋(`--seed-offset`)을 변경**하고 아래 적대 조합을 신규 스크립트로 추가 실행해 잠재 커널 버그를 발굴합니다:
+- **다중 피처 연쇄 & 혼합 곡면 토폴로지 (`TC-ENG-33`)**: `스케치(둥근 사각형/슬롯/L자+내부 홀) → 돌출 → 교차·접선 원통 불리언 차집합 → 혼합 필렛+모따기 → 필렛 포함 면 Shell → STEP 왕복` 및 곡면·홀 솔리드 `Unstitch → Sew`
+- **자유곡면·다중절곡·대형 GCS·비직교 프레임 (`TC-ENG-34`)**: NURBS×NURBS 접선 SSI, 다중 절곡 판금 평면↔절곡 좌표 매핑 왕복, 15~30구속 원호/접선 2D GCS 분기 유지, 30°/45°/60° 비직교 프레임 연귀/코핑 트림
+- **Mesh↔B-Rep · 복셀 FEA · 혼합 단위 STEP (`TC-ENG-35`)**: 필렛/원통 혼합 메쉬 `convertMeshToCad` 역변환, 다중 볼록 박스 프록시 분해, 복셀 B-Rep 6면체 FEA, `mm`/`inch`/`m` 혼합 단위 STEP 어셈블리
+- **메타모픽 불변성 (`TC-ENG-36`)**: 동일 모델링·불리언·필렛·투영 파이프라인에 임의 3D 회전, 원점 이탈 평행이동, 축 스왑, `×10`/`×0.1` 스케일링을 가해 체적·표면적·위상 불변성 검증
+- **Diff-Driven 최근 커밋 집중 공격 (`TC-ENG-37`)**: `git log -n 10 --stat` 기반 최근 머지 커밋의 변경 모듈·신규 API를 매 회차 우선 타겟팅
+- **극단 스케일 & 부동소수점 경계각**: `0.05 mm` 마이크로 형상, `10,000 mm` 대형 구조물, `[9900, 9900, 9900]` 원거리 좌표, `0°`/`30°`/`45°`/`90°`/`180°`/`359.99°`/`360°` 회전/스윕, 거의 평행한(`1e-7 rad`) 두 면의 교차
+- **하위 패키지 적대 퍼징 (`cae`/`sheet`/`parts`/`interop`/`physics`)**: 음수·0·`NaN`·`Infinity` 파라미터 투입 시 무음 과절삭·무음 폴백·`NaN` 전파·`radius=0` 붕괴 여부 점검 (누락 가드는 패키지당 1개 체크리스트 이슈로 누적)
+- **다중 스텝 결정론성 & GC 누수**: 동일 입력 2회 연속 실행 시 STEP SHA-256 완전 일치 및 `--expose-gc` 50회+ 반복 후 순수 힙 증가량 점검
