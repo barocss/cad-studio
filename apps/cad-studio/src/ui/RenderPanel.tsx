@@ -17,6 +17,8 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 /** Validate the complete candidate before the document's undoable render change. */
 import {
   changeRenderLights,
+  PRESET_KEYS,
+  NO_POST,
   ENGINEERING_MATERIAL_SWATCHES,
   STUDIO_LIGHTING_PRESETS,
   matchEngineeringSwatch,
@@ -633,7 +635,6 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   );
 }
 
-const PRESET_KEYS = ['color', 'metallic', 'roughness', 'opacity', 'finish', 'clearcoat', 'film'] as const;
 /** G15a: the finishes' names, a new finish's start, and its direction by axis. */
 const FINISH_LABEL: Record<FinishKind, string> = { cast: 'Cast', 'sand-cast': 'Sand-cast', machined: 'Machined', turned: 'Turned', brushed: 'Brushed', knurled: 'Knurled', blasted: 'Bead-blasted' };
 const FINISH_START: AppearanceFinish = { kind: 'cast', scale: 0.5, strength: 0.6 };
@@ -644,7 +645,6 @@ const axisName = (a: AppearanceFinish['axis']): keyof typeof AXES => {
   return m[0] >= m[1] && m[0] >= m[2] ? 'x' : m[1] >= m[2] ? 'y' : 'z';
 };
 
-const NO_POST: RenderPost = { grade: 'neutral', contrast: 1, saturation: 1, vignette: 0 };
 
 /** #rgb as #rrggbb (the colour input wants six digits). */
 const full = (h: Hex) => h.length === 4 ? `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}` : h;
