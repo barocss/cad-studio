@@ -1,5 +1,6 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { rotationMatrix, placementOf, matMul, eulerOf, type Mat3 } from '@barocss/cad-model/engine/placement';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { rotationMatrix, matMul, eulerOf } from '@barocss/cad-model/engine/placement';
+import { placementOf, type Mat3 } from '@barocss/cad-model/engine';
 import { translateSelection } from './translateSelection';
 
 export interface GroupRotation { axis: 'X' | 'Y' | 'Z'; angle: number; pivot: readonly number[] }

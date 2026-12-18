@@ -1,9 +1,9 @@
 import { useEffect, useRef, type RefObject } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { Selection } from '@barocss/cad-model/app';
 import { edgeChain } from '@barocss/cad-model/app/edgeChain';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { meshVolume } from '../app/bodyResults';
 import type { ProposalOverlay } from '../engine/client';
 import type { useCageEditor } from '../subd/useCageEditor';

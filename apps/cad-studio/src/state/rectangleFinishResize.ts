@@ -1,9 +1,9 @@
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 function same(a:unknown,b:unknown):boolean {
  if(a===b)return true;

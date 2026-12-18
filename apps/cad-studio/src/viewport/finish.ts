@@ -1,7 +1,7 @@
 // G15a: an appearance's finish, clear coat and oil film as the viewer's material takes them. A turned or knurled finish
 // centres on its body (its mesh's box), so rings and a knurl sit on the part wherever it is modelled; none clears them.
 import type { Material } from '@barocss/gpu/viewer';
-import type { Appearance } from '@barocss/cad-model/engine/render';
+import type { Appearance } from '@barocss/cad-model/doc';
 
 const NO_FINISH: Pick<Material, 'finish' | 'clearcoat' | 'film'> = { finish: null, clearcoat: 0, film: 0 };
 /** (Each mesh's box centre, once: a mesh's positions don't change.) */

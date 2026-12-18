@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { pointAlongSnap, shapeSnaps, type SnapPoint } from '@barocss/cad-model/sketch/osnap';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { pointAlongSnap, shapeSnaps, type SnapPoint } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import type { ViewportHandle } from '../viewport/Viewport';
 
 type Point = SnapPoint['at'];

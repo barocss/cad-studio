@@ -1,5 +1,5 @@
-import type { DrawingDetail } from '@barocss/cad-model/drawing/detail';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingDetail } from '@barocss/cad-model/drawing';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 
 /** Reset only an existing detail's sheet-space override, never its model-space crop or annotations. */
 export function resetDetailPaperPosition(settings: DrawingSettings, detail: DrawingDetail): DrawingSettings {

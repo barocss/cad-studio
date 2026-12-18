@@ -1,9 +1,9 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { filletRadiusMode, setFilletRadiusMode } from '@barocss/cad-model/app/filletRadiusMode';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { rectangleTopology } from './rectangleFinishResize';
 function same(a: unknown,b: unknown): boolean {
   if(a===b)return true;

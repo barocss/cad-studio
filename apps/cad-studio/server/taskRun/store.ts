@@ -4,11 +4,11 @@ import {
   readdirSync, realpathSync, renameSync, unlinkSync, writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { TaskCandidate, TaskSubmission } from '@barocss/cad-model/team/taskExecution';
 import type { TaskPlanRequest } from '@barocss/cad-model/team/taskPlan';
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
 import { isTaskRunNativeFailure, isTaskRunReplacementProvenance, type TaskRunNativeFailure, type TaskRunReplacementProvenance, type TaskRunTaskPhase } from '../../src/chat/taskRunOffer';
 import type { NativeRef, TaskCheckpoint } from '../../src/files/taskCheckpoint';
 import type { CandidateReviewReceipt } from '../../src/files/taskCandidateReview';

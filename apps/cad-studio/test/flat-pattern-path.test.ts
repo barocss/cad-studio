@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { FlatSegment } from '@barocss/cad';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 import { flatLoopPath } from '../src/ui/flatPatternPath';
 
 type P = [number, number];

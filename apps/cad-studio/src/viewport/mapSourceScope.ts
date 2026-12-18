@@ -1,4 +1,4 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 export type MapSourceScope = 'Body mesh' | 'Section display mesh';
 

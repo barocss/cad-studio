@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import type { SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import type { SketchPlane } from '@barocss/cad-model/sketch';
 import { runServerTurn } from '../src/chat/client';
 import {
   STUDIO_CONTEXT_LIMITS,

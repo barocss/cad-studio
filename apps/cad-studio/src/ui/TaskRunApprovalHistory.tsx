@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { sameTaskRunCheckpoint, type SavedTaskRunPlan, type TaskRunCheckpointPin, type TaskRunCheckpointRequest, type TaskRunStatus } from '../chat/taskRunOffer';
-import type { RequirementEvidence } from '@barocss/cad-model/chat/requirementEvidence';
+import type { RequirementEvidence } from '@barocss/cad-model/chat';
 import { hasWorkingRepairFailure, type WorkingApprovalChecks } from '../files/workingApprovalChecks';
 import type { CheckpointReview } from '../files/taskCheckpoint';
 import { CheckpointApprovalChecks } from '../storage/ApprovedRequirementChecks';

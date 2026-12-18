@@ -1,5 +1,5 @@
 import { useRef, type RefObject } from 'react';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveShopRows } from '@barocss/cad-model/engine/shopRows';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';

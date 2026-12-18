@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   applyBranch,
   checkVersions,
@@ -9,7 +9,7 @@ import {
   makeVersions,
   readVersion,
   type VersionLog,
-} from '@barocss/cad-model/versions/log';
+} from '@barocss/cad-model/versions';
 import {
   buildPackAndGoArchive,
   mergeVersionLogsUnion,

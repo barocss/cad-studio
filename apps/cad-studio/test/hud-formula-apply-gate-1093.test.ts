@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { extrudeCommand } from '@barocss/cad-model/app/profileCommands';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { extrudeCommand } from '@barocss/cad-model/app';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { Active } from '../src/app/commandState';
 import { createCommandHudActions } from '../src/app/commandHudActions';
 import {

@@ -5,11 +5,11 @@
 // entry, Korean IME-safe event.code shortcuts, ⌘Z/⌘⇧Z Undo/Redo, parametric linked-Sweep rebuild on Apply, and
 // 1-click Finish directly into 3D Pipe / Sweep solid!
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { featureLabel, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Command } from '@barocss/cad-model/app/commands';
+import { featureLabel, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { Command } from '@barocss/cad-model/app';
 import type { Axis3, BoundConstraint3D, V3 } from '@barocss/cad-model/frames/sketch3d';
 import { checkSkeletonEdit, SKELETON_CODES, solvedSkeleton } from '@barocss/cad-model/frames/skeleton';
-import { firstProblem, isRefusal } from '@barocss/cad-model/engine/refusal';
+import { firstProblem, isRefusal } from '@barocss/cad-model/engine';
 import type { ToolView, ViewportTool } from '../viewport/Viewport';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import {

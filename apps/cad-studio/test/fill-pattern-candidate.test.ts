@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { part } from '@barocss/cad-model/api';
-import { editFields } from '@barocss/cad-model/app/editFields';
-import { prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
+import { editFields } from '@barocss/cad-model/app';
+import { prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { profileOf } from '@barocss/cad-model/sketch';
 import { preparePatternNodeCandidate, curvePatternInputKey, insertedCurvePartProblem } from '../src/app/directCurveCandidate';
 import { beginWork, createWorkOwnership, finishWork, invalidateWork, stopOwnedWork, workEditRefusal } from '../src/state/workOwnership';
 

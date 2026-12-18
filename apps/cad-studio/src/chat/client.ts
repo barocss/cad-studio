@@ -2,12 +2,12 @@ import type { ApprovalAttachmentPayload } from '../storage/faceRepairEvidence';
 import type { FaceDiagnosisSelection } from './faceDiagnosis';
 // The browser side of the chat server (server/chatServer.ts, reached through the dev server's
 // /api/chat proxy): whether chat is available, and one turn streamed as server-sent events.
-import type { RowFileInput } from '@barocss/cad-model/engine/rowFiles';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { VersionLog } from '@barocss/cad-model/versions/log';
-import type { TurnOp } from '@barocss/cad-model/chat/merge';
-import { blobRefs, blobsAsBase64 } from '@barocss/cad-model/engine/blobs';
-import type { NameSelection } from '@barocss/cad-model/chat/tools';
+import type { RowFileInput } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { VersionLog } from '@barocss/cad-model/versions';
+import type { TurnOp } from '@barocss/cad-model/chat';
+import { blobRefs, blobsAsBase64 } from '@barocss/cad-model/doc';
+import type { NameSelection } from '@barocss/cad-model/chat';
 import type { TaskRunFindingSelection, TaskRunOffer } from './taskRunOffer';
 import type { StudioTurnContext } from './studioTurnContext';
 import type { ViewportSnapshot } from './viewportSnapshot';

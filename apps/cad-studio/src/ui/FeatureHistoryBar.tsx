@@ -12,7 +12,7 @@ import {
   type SetStateAction,
   type SyntheticEvent,
 } from 'react';
-import { featureLabel, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   createHistoryDisplayGroup,
   expandGroupForNode,

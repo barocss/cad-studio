@@ -4,13 +4,14 @@ import { heldFinishGroupProblems, heldFinishPassthroughBody, heldFinishProblem, 
   replaceHeldFinishGroup, validFinishGroupEdge, type ReplacementEndpoints } from './heldFinishReplacement';
 import { heldChamferThroughHole, heldPairedFilletThroughHole, parentChamferEdge, parentPairedFilletEdge } from '@barocss/cad-model/engine/heldChamferThroughHole';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { DisplayEdge } from '@barocss/cad-model/engine/mesh';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig, type Problem } from '@barocss/cad-model/engine/references';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { DisplayEdge } from '@barocss/cad-model/engine';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { type Problem } from '@barocss/cad-model/engine/references';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 
 type Finish = Extract<ModelNode, { kind: 'fillet' | 'chamfer' }>;
 type FailurePhase = 'pick' | 'evaluation';

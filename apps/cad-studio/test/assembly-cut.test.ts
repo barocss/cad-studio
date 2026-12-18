@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { addAssemblyCut } from '@barocss/cad-model/assembly/cuts';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { placedBase } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { addAssemblyCut } from '@barocss/cad-model/assembly';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import { placedBase } from '@barocss/cad-model/doc';
 import { instanceEvaluationSources } from '../src/viewport/instanceEvaluation';
 import { CUT_DIRS, cutLabel, cutOfDraft, cuttableOf, defaultCutAt, draftOfCut, draftProblem, draftTrialProblem, newCutDraft, withAddedTargets, withDraftCut } from '../src/app/assemblyCutDraft';
 

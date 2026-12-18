@@ -1,5 +1,5 @@
-import type { Command, Ctx, Selection } from '@barocss/cad-model/app/commands';
-import type { BodyRef, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
+import type { BodyRef, StudioDoc } from '@barocss/cad-model/doc';
 import { cutPatternSourceLabel, earlierRectangularCutSource, isCutPattern, selectedCutPatternSource } from './cutPatternSource';
 import { currentNativePlanePick } from './midpointSketch';
 import { LINKED_INSET_EXTRUDE } from './roundedInsetCommand';

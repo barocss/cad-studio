@@ -1,6 +1,6 @@
-import {emptyDoc, rectanglePart, withNode, type PartInstance} from '@barocss/cad-model/engine/doc';
-import {solveDoc} from '@barocss/cad-model/assembly/edit';
-import {setInstanceJoints} from '@barocss/cad-model/assembly/flexible';
+import {emptyDoc, rectanglePart, withNode, type PartInstance} from '@barocss/cad-model/doc';
+import {solveDoc} from '@barocss/cad-model/assembly';
+import {setInstanceJoints} from '@barocss/cad-model/assembly';
 const plate=(w:number,d:number,h:number,c:[number,number])=>{const p=rectanglePart(w,d,h);return withNode(p,{kind:'hole',parent:{node:p.nodes.length-1,side:'solid'},center:c,radius:5} as never);};
 export function revisionJointFixture(){
  const lid:PartInstance={id:'lid',name:'Lid',doc:plate(60,20,5,[10,10]),position:[0,0,30],rotation:[0,0,0]};

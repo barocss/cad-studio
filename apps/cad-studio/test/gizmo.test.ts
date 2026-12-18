@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { dragAlong, dragPlane, dragTurn, handleLayout, hitTest, layout, snapTo, type FeatureHandle, type Projector, type TransformGizmo } from '../src/viewport/gizmo';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { beginWorldAngleDrag, turnPlaneRadial, turnPlaneStep, worldAngleDragValue } from '../src/viewport/localTurnDrag';
 
 // A camera straight above, looking down −Z: screen x = world x, screen y = −world y (10 px per mm, origin at 500, 500).

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { MeasurePick } from '@barocss/cad-model/app/measure';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { MeasurePick } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { capturePinnedFacePair, readPinnedFacePair, type PinnedFacePair } from '../app/pinnedFaceMeasure';
 import type { ProjectStore } from '../storage/store';
 

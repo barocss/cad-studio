@@ -1,6 +1,6 @@
-import { DRAFT_EDIT } from '@barocss/cad-model/app/draftEdit';
-import { nodeIndexOf } from '@barocss/cad-model/engine/ids';
-import { usesOf } from '@barocss/cad-model/engine/doc';
+import { DRAFT_EDIT } from '@barocss/cad-model/app';
+import { nodeIndexOf } from '@barocss/cad-model/doc';
+import { usesOf } from '@barocss/cad-model/doc';
 import type { Active } from './commandState';
 import type { FeatureFailure } from './failedFeature';
 

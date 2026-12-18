@@ -8,7 +8,7 @@ import {
   featureNumberRange,
 } from '../src/app/featureNumberInput';
 import { applyDiagnosticSafeRepairToNode } from '../src/app/featureDiagnostic';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 
 test('Chamfer creation and History inputs validate distance, distance2, and bevel angle strictly', () => {
   assert.equal(commandNumberRule('chamfer', 'distance'), 'positive');

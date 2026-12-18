@@ -1,4 +1,4 @@
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { isRefusal } from '@barocss/cad-model/engine';
 // The CLI (A5.4, O12): a part built by a script (run_script, A5.2) for batch work and CI, written as .bcad, STEP and
 // STL, its requirements checked. The same tool layer as the chat and cad-mcp; the person running it is the author, so
 // no autonomy gate applies (the script is theirs). Exit codes: 0 done, 1 the script or a tool refused, 2 usage,
@@ -8,13 +8,13 @@ import { isRefusal } from '@barocss/cad-model/engine/refusal';
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { mjcfOfDoc, urdfOfDoc } from '@barocss/cad-model/chat/robot';
-import { readMjcf } from '@barocss/cad-model/robot/mjcfCheck';
-import { readUrdf } from '@barocss/cad-model/robot/urdfCheck';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import { evaluateDoc, exportStudioStep, stlFor } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import { lumpStls, meshToStl } from '@barocss/cad-model/engine/stl';
+import { readMjcf } from '@barocss/cad-model/robot';
+import { readUrdf } from '@barocss/cad-model/robot';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import { evaluateDoc, exportStudioStep, stlFor } from '@barocss/cad-model/engine';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
+import { lumpStls, meshToStl } from '@barocss/cad-model/engine';
 import { notLocalModel, openModel, writeAtomic } from './cadDoc';
 import { taskRunMain } from './taskRun/cli';
 import { editableStepMain } from './editableStepCli';
@@ -23,25 +23,25 @@ import { metricsOf, type Labelled } from '@barocss/cad-model/team/metrics';
 import { verifyBundle, writeBundle } from '@barocss/cad-model/team/bundle';
 import { inProcessReopen, type Reopen } from '@barocss/cad-model/team/candidates';
 import { runBoardScenario, type BoardScenario } from '@barocss/cad-model/team/boardScenario';
-import { canonical } from '@barocss/cad-model/team/team';
+import { canonical } from '@barocss/cad-model/doc';
 import { MARGIN_ESTIMATE_MM, mouldHalves, splitStraddles, toolingPlan, type ToolingPlan } from '@barocss/cad-model/mould/tooling';
-import { partingLine } from '@barocss/cad-model/mould/parting';
-import { undercuts } from '@barocss/cad-model/mould/undercut';
-import { patternOf } from '@barocss/cad-model/casting/pattern';
-import { chooseStock, stockDoc, stockFile } from '@barocss/cad-model/machining/stock';
+import { partingLine } from '@barocss/cad-model/mfg';
+import { undercuts } from '@barocss/cad-model/mfg';
+import { patternOf } from '@barocss/cad-model/mfg';
+import { chooseStock, stockDoc, stockFile } from '@barocss/cad-model/mfg';
 import { nestCutList, nestingCsv } from '@barocss/cad-model/frames/nesting';
 import { partCutList } from '@barocss/cad-model/app/cutList';
 import { camPreview, camSvg } from '@barocss/cad-model/machining/cam';
 import { turningOf } from '@barocss/cad-model/machining/turning';
-import { holesOf } from '@barocss/cad-model/machining/holes';
-import { receivePersonRowFiles, type PersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
-import { sha256Text } from '@barocss/cad-model/util/digest';
+import { holesOf } from '@barocss/cad-model/mfg';
+import { receivePersonRowFiles, type PersonRowFiles } from '@barocss/cad-model/doc';
+import { sha256Text } from '@barocss/cad-model/doc';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { quotePackage } from '@barocss/cad-model/mould/quote';
+import { quotePackage } from '@barocss/cad-model/mfg';
 import { robotCheckOfDoc, robotSizeOfDoc } from '@barocss/cad-model/chat/robot';
-import type { PublicDuty } from '@barocss/cad-model/robot/reports';
+import type { PublicDuty } from '@barocss/cad-model/robot';
 import { sourceBytes, sourceName, sourceRecord } from '@barocss/cad-model/team/source';
 
 /** A STEP file for the CLI's reports: the text, or the refusal's words (R7.3c: exportStudioStep throws). */

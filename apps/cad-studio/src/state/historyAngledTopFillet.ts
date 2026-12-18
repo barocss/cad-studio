@@ -1,10 +1,10 @@
-import type { HandleSpec } from '@barocss/cad-model/app/commands';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayFace } from '@barocss/cad-model/engine/mesh';
+import type { HandleSpec } from '@barocss/cad-model/app';
+import type { ModelNode } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayFace } from '@barocss/cad-model/engine';
 import type { angledTopFilletSource } from '@barocss/cad-model/engine/nativeAngledTopFillet';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { add, cross, len, scale, sub, unit, type Vec3 } from '@barocss/cad-model/engine/vec3';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { add, cross, len, scale, sub, unit, type Vec3 } from '@barocss/cad-model/engine';
 import { closedSolid, exactStraightEdge, originalFilletEdge } from './historyFilletEvidence';
 
 type Fillet = Extract<ModelNode, { kind: 'fillet' }>;

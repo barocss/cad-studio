@@ -1,9 +1,9 @@
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { Command, Ctx, Selection } from '@barocss/cad-model/app/commands';
+import { lookOf } from '@barocss/cad-model/app';
+import type { Command, Ctx, Selection } from '@barocss/cad-model/app';
 import type { NativeMidpointFace } from '@barocss/cad-model/app/nativeMidpointPlane';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 
 type FacePick = Selection['faces'][number];
 const pickedOn = new WeakMap<FacePick, { doc: StudioDoc; mesh: DisplayMesh }>();

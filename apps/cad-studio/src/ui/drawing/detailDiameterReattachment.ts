@@ -1,7 +1,7 @@
 import type { BrepProjection, ProjectedEdge } from '@barocss/cad';
-import type { DrawingDetail } from '@barocss/cad-model/drawing/detail';
-import { edgeAt, resolveDimension, roundIn } from '@barocss/cad-model/drawing/dimensions';
-import { isDetailRef, type DrawingDimension, type DrawingSettings, type Vec3, type XY } from '@barocss/cad-model/drawing/types';
+import type { DrawingDetail } from '@barocss/cad-model/drawing';
+import { edgeAt, resolveDimension, roundIn } from '@barocss/cad-model/drawing';
+import { isDetailRef, type DrawingDimension, type DrawingSettings, type Vec3, type XY } from '@barocss/cad-model/drawing';
 
 type CircularDimension = Extract<DrawingDimension, { kind: 'diameter' | 'radius' }>;
 /** A repair candidate must be actual visible circular ink from this current clipped projection. */

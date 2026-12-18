@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { RenderLight } from '@barocss/cad-model/engine/render';
+import type { RenderLight } from '@barocss/cad-model/doc';
 import { pointShadowConflict, shadowRadiusHint } from '../src/ui/renderShadowHint';
 const point = (castShadow = false): RenderLight => ({ kind: 'point', position: [0,0,80], color: '#ffffff', intensity: 1, range: 0, castShadow });
 test('Point conflict uses actual list labels and only the first eight Point lights', () => {

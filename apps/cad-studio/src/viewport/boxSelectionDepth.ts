@@ -1,4 +1,4 @@
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 
 /** Reject a whole body behind the perspective eye. Leave mixed-depth bodies to the existing box test. */
 export function bodyEntirelyBehindEye(mesh: Pick<DisplayMesh, 'bounds' | 'positions'>, eye: Vec3, forward: Vec3): boolean {

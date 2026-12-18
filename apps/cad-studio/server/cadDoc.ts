@@ -6,8 +6,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, fstatSync, linkSync, lstatSync, mkdirSync, openSync, readFileSync, renameSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { registerTeamLibraries, serveMcp, type McpStore } from './cadMcp';
 
 /** Why a path is not a local .bcad (or .json) file the tools may use, or null. */

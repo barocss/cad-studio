@@ -1,6 +1,6 @@
-import { featureLabel, usesOf, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { featureLabel, usesOf, type ModelNode } from '@barocss/cad-model/doc';
+import { featureId, nodeIndexOf } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import { isShellKind } from '@barocss/cad-model/engine';
 
 export type FeatureFailure = FriendlyError & { failedFeature?: string; historyField?: string };

@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { checkOppositeFlangeRadiusApply, isOppositeFlangeRadiusMutation } from '../state/oppositeFlangeRadiusHistory';
 
 type Scope = { doc: StudioDoc; evaluated: StudioDoc; index: number | null; enabled: boolean; workerSession: number; open: object };

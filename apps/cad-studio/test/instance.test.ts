@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluatePart, exportStudioStep } from '@barocss/cad-model/engine/evaluate';
-import { placedDoc, rectanglePart, type PartInstance } from '@barocss/cad-model/engine/doc';
+import { evaluatePart, exportStudioStep } from '@barocss/cad-model/engine';
+import { placedDoc, rectanglePart, type PartInstance } from '@barocss/cad-model/doc';
 
 test('instances: a part placed by rotation then a move, in display and in STEP', () => {
   const part = rectanglePart(20, 10, 4);

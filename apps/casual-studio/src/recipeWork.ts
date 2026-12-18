@@ -1,5 +1,5 @@
 import { compileCasualRecipe, previewRecipeDiameter, RECIPE_LIMIT, type RecipeModel } from '@barocss/cad-model/app/casualRecipe';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
 import { viewport } from './viewport';
 
 export { compileCasualRecipe, RECIPE_LIMIT };

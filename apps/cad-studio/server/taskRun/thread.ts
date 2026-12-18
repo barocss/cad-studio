@@ -1,6 +1,6 @@
 import { isMainThread, parentPort, threadId, Worker, workerData } from 'node:worker_threads';
 import { performance } from 'node:perf_hooks';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
+import type { Evaluate } from '@barocss/cad-model/chat';
 import { interfacesRevision } from '@barocss/cad-model/team/interfaces';
 import type { TaskValue } from '@barocss/cad-model/team/taskPlan';
 import { buildTaskCandidate, taskSubmissionForDimension } from '@barocss/cad-model/team/taskExecution';

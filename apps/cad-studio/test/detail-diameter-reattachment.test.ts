@@ -2,10 +2,10 @@ import test from 'node:test';
 import type { BrepProjection, ProjectedEdge } from '@barocss/cad';
 import assert from 'node:assert/strict';
 import { pickVisibleDetailRim, reconnectDetailDiameter, visibleDetailRim } from '../src/ui/drawing/detailDiameterReattachment';
-import { starterDoc } from '@barocss/cad-model/engine/doc';
+import { starterDoc } from '@barocss/cad-model/doc';
 import { drawingInputs } from '@barocss/cad-model/chat/drawing';
-import { issueContext } from '@barocss/cad-model/drawing/issues';
-import { defaultDrawing, type DrawingSettings, type Vec3 } from '@barocss/cad-model/drawing/types';
+import { issueContext } from '@barocss/cad-model/drawing';
+import { defaultDrawing, type DrawingSettings, type Vec3 } from '@barocss/cad-model/drawing';
 
 function fixture() {
   const settings: DrawingSettings = { ...defaultDrawing(), sheet: 'A3', details: [{ id: 'B', view: 'top', center: [32, 16], radius: 6, scale: 5, at: [250, 80] }],

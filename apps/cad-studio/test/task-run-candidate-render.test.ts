@@ -3,12 +3,12 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { evaluatePart } from '@barocss/cad-model/engine';
 import { userToken } from '@barocss/cad-model/team/ecr';
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
-import { revisionOf } from '@barocss/cad-model/util/revision';
-import { requirementEvidenceOf } from '@barocss/cad-model/chat/requirementEvidence';
-import { checkSpec } from '@barocss/cad-model/chat/spec';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
+import { revisionOf } from '@barocss/cad-model/doc';
+import { requirementEvidenceOf } from '@barocss/cad-model/chat';
+import { checkSpec } from '@barocss/cad-model/chat';
 import { TaskRunHost } from '../server/taskRun/host';
 import { TaskRunStore } from '../server/taskRun/store';
 import { taskRunMain } from '../server/taskRun/cli';

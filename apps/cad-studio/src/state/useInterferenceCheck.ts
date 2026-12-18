@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { selectedBodies, type Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { selectedBodies, type Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { checkInterferencePairs, type InterferenceReport } from '../app/checkInterference';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';

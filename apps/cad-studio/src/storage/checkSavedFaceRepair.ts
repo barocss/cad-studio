@@ -1,7 +1,7 @@
 import { loadRequirementEvidenceOf } from './requirementEvidenceHelper';
-import { previewProposal, type Evaluate } from '@barocss/cad-model/chat/tools';
-import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
-import type { VersionLog } from '@barocss/cad-model/versions/log';
+import { previewProposal, type Evaluate } from '@barocss/cad-model/chat';
+import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/doc';
+import type { VersionLog } from '@barocss/cad-model/versions';
 import { bindFaceRepairEvidence, faceRepairEvidenceFile, matchFaceRepairEvidence, parseFaceRepairEvidenceFile, resolvedFace,
   type SelectedFaceRepairEvidence } from './faceRepairEvidence';
 import { keepEvidence, readSavedApprovalArtifact, type bindSavedApproval } from './savedApprovalEvidence';

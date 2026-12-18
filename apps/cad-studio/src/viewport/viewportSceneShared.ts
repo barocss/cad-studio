@@ -1,10 +1,10 @@
 // Backend-agnostic viewport scene state, theme, overlay, selection, and transform policy
 // shared between the WebGPU (`gpuRenderer.ts`) and WebGL2 (`renderer.ts`) renderers.
-import { BASE } from '@barocss/cad-model/assembly/mates';
+import { BASE } from '@barocss/cad-model/assembly';
 import type { CanvasMimeType, DocPlane } from '@barocss/cad-model/doc';
-import { fmt } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import { fmt } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import { multiply } from '@barocss/gpu/viewer';
 import type { ProposalOverlay } from '../engine/client';
 import type { OrbitCamera } from './camera';

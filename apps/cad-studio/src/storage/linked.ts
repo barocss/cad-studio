@@ -4,8 +4,8 @@
 // assembly is opened (or checked), each such file is read again: one that differs from the part as placed is offered
 // through the existing shared-definition path — "Revision waiting", then Accept or Keep (assembly/definitions.ts) — so
 // nothing changes until the person accepts it. Accepting keeps the source, so the link stays.
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { offerRevision } from '@barocss/cad-model/assembly/definitions';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { offerRevision } from '@barocss/cad-model/assembly';
 import { partsOf, readPart } from './project';
 import type { ProjectStore } from './store';
 

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sketchCutInputs, switchTool } from '../src/app/sketchControls';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import { extendAt, extendPreview, splitAt, splitPreview, trimAt, trimPreview } from '@barocss/cad-model/sketch/trim';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import { extendAt, extendPreview, splitAt, splitPreview, trimAt, trimPreview } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 
 const line = (a: [number, number], b: [number, number], ids: string[], construction = false): SketchShape =>
   ({ kind: 'polygon', points: [a, b], bulges: [0, 0], closed: false, ids, ...(construction ? { construction: true } : {}) });

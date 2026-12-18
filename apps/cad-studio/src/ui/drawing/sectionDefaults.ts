@@ -1,7 +1,7 @@
-import { sectionDepth, type Orientation } from '@barocss/cad-model/drawing/views';
-import { sectionMiddle } from '@barocss/cad-model/drawing/sheet';
-import type { DrawingViews, SectionViewId } from '@barocss/cad-model/drawing/types';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { sectionDepth, type Orientation } from '@barocss/cad-model/drawing';
+import { sectionMiddle } from '@barocss/cad-model/drawing';
+import type { DrawingViews, SectionViewId } from '@barocss/cad-model/drawing';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 export interface SectionDepthBounds {
   /** World axis index (0=X, 1=Y, 2=Z). */

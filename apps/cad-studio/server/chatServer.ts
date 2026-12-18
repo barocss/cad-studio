@@ -1,4 +1,4 @@
-import { receivePersonRowFiles, type RowFileInput } from '@barocss/cad-model/engine/rowFiles';
+import { receivePersonRowFiles, type RowFileInput } from '@barocss/cad-model/doc';
 // The chat's local server: delegates each turn to a provider-agnostic AgentTurnRunner — either the
 // local `claude` CLI + stdio MCP adapter (`cliRunner.ts`) or the in-process Direct AI SDK adapter
 // (`directAiRunner.ts`) — streaming unified server-sent events back to the browser:
@@ -10,10 +10,10 @@ import { checkLibraryForSharing, sharingRefusal } from '@barocss/cad-model/libra
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { isWorkspaceMode, type WorkspaceMode } from '@barocss/cad-model/chat/dynamicToolset';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { isWorkspaceMode, type WorkspaceMode } from '@barocss/cad-model/chat';
 import type { StateFile } from './cadMcp';
-import type { BlobType, WireBlobs } from '@barocss/cad-model/engine/blobs';
+import type { BlobType, WireBlobs } from '@barocss/cad-model/doc';
 import { createHash } from 'node:crypto';
 import { MAX_CONVERSATION_IMAGE_TRACES } from '../src/chat/imageLimits';
 import { isLocalTaskRunHost, isTaskRunFindingSelection, type TaskRunLaunch } from '../src/chat/taskRunOffer';

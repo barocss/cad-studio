@@ -1,7 +1,7 @@
-import { getBlob } from '@barocss/cad-model/engine/blobs';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { getBlob } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { FACET_PREVIEW_TRIANGLES } from '@barocss/cad-model/engine/meshImport';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 const originalImports = new WeakSet<StudioDoc>();
 

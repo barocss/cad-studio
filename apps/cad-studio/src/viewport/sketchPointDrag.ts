@@ -1,9 +1,9 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import { savedFilletRadius } from '@barocss/cad-model/sketch/filletEdit';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
+import { savedFilletRadius } from '@barocss/cad-model/sketch';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { Polygon } from '@barocss/cad-model/sketch';
 import { canDragOutlinePoint, dragOutlinePoint } from '@barocss/cad-model/sketch/pointDrag';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import type { SketchAlignmentResult } from '../sketch/sketchAlignmentGuides';
 import { dragPolygonEdge, dragRectangleEdge, hitRectangleEdge, sketchEdgeMidpoint } from '../sketch/sketchEdgeDrag';

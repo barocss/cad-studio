@@ -1,11 +1,11 @@
-import { rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { edgeCurve } from '@barocss/cad-model/engine/curveSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exactDecimal, nativeEdgeCurveSource } from '../src/app/nativeEdgeCurveSource';
 import { readOwnedNativeEdges, ownsNativeEdgeCopy } from '../src/app/ownedNativeEdgeCopy';
-import { emptyDirect, importSource, geometryOf } from '@barocss/cad-model/engine/direct';
+import { emptyDirect, importSource, geometryOf } from '@barocss/cad-model/engine';
 const curve={degree:2,knots:[0,0,0,1,1,1],points:[[1e-12,0,0],[.12345678912345678,1,0],[2,0,0]] as [number,number,number][],weights:[1,.8944271909999159,1]};
 test('source decimal expansion retains double values and import appends without rounding',()=>{
  for(const n of [0,-0,1e-12,-2.2250738585072014e-308,5e-324,Number('1.2345678912345678'),1e21,Number.MAX_VALUE]){const s=exactDecimal(n);assert.ok(!/[eE]/.test(s));assert.ok(Object.is(Number(s),n));}

@@ -1,5 +1,5 @@
 import { tappedHoleReadout } from './tappedHoleReadout';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { namedHoleEntry } from '@barocss/cad-model/app/holeEntry';
 
 type Hole = Extract<ModelNode, { kind: 'hole' }>;

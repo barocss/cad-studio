@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { slotCentre } from '../src/sketch/slotCentre';
 type Slot = Extract<SketchShape, { kind: 'slot' }>;
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-12, `${a} != ${b}`);

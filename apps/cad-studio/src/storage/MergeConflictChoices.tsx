@@ -1,4 +1,4 @@
-import type { Conflict, Side } from '@barocss/cad-model/versions/merge';
+import type { Conflict, Side } from '@barocss/cad-model/versions';
 import { inspectConflict, type ConflictOverlayMode } from './mergeConflictPreview';
 
 /** Preserve the existing compact scalar display for non-body conflicts. */

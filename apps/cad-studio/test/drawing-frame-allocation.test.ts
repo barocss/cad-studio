@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing, readDrawing } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
-import { checkDrawingFrames, type DrawingFrame } from '@barocss/cad-model/drawing/controls';
+import { defaultDrawing, readDrawing } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet } from '@barocss/cad-model/drawing';
+import { checkDrawingFrames } from '@barocss/cad-model/drawing/controls';
+import { type DrawingFrame } from '@barocss/cad-model/drawing';
 import { nextStandaloneFrameId } from '../src/ui/drawing/frameIdentity';
 const frame=(id:string):Extract<DrawingFrame, { place: readonly number[] }>=>({id,view:'front',place:[0,0],characteristic:'position',value:.1,datums:[]});
 test('standalone frames on separate sheets survive canonical reading with unique IDs',()=>{

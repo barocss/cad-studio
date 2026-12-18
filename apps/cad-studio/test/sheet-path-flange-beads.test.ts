@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { evaluateCadPart, flatPatternOf, outputOf } from '@barocss/cad';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import { Icon } from '../src/ui/atoms';
 import { CAD_ICONS } from '../src/ui/cadIcons';
 import { commandIconName } from '../src/ui/commandIcons';

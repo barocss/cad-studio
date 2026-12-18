@@ -1,5 +1,5 @@
 import { cageLocalDirection, type CageLocalFrame } from '@barocss/cad-model/subd/cageLocalDirection';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { selectionCentre, transformCageSelection, type CageSession } from '@barocss/cad-model/subd/cageEdit';
 export type CagePivotMode = 'centre' | 'vertex';
 export interface CageTransformInput {

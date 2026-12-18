@@ -1,5 +1,6 @@
-import type { Head3, ModelAnnotation, Vec3 } from '@barocss/cad-model/drawing/annotations3d';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Head3, ModelAnnotation } from '@barocss/cad-model/drawing/annotations3d';
+import type { Vec3 } from '@barocss/cad-model/drawing';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { OverlayDrawing } from './overlayDrawing';
 import type { EdgeRef, FaceRef, OverlayLabels } from './renderer';
 

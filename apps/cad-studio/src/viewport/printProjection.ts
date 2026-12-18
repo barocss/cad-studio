@@ -1,6 +1,6 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { posedBody } from '@barocss/cad-model/robot/preview';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { posedBody } from '@barocss/cad-model/robot';
 import { motionOf } from './instancePose';
 import type { PrintDisplay } from './printDisplay';
 import { clipMeshSection } from './sectionView';

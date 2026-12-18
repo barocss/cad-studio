@@ -1,8 +1,8 @@
 import type { ComponentProps } from 'react';
-import { gravityTorques } from '@barocss/cad-model/robot/dynamics';
-import type { JointTree } from '@barocss/cad-model/robot/joints';
+import { gravityTorques } from '@barocss/cad-model/robot';
+import type { JointTree } from '@barocss/cad-model/robot';
 import { framePoses } from '@barocss/cad-model/robot/frames';
-import type { FkResult } from '@barocss/cad-model/robot/fk';
+import type { FkResult } from '@barocss/cad-model/robot';
 import { JointsPanel, type FrameReadout, type MotionControls } from './JointsPanel';
 import { draftPath, timedMotion, type LoopMotionContext, type Motion } from '../state/motion';
 import { gearLinesAt, poseKinematics } from '../state/useJoints';

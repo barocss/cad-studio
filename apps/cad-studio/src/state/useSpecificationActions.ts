@@ -1,9 +1,9 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import type { BriefKey } from '@barocss/cad-model/engine/schema/brief';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import type { BriefKey } from '@barocss/cad-model/engine';
 import type { Placement } from '@barocss/cad-model/engine/schema/references';
-import { applyBrief, confirmField, readBrief } from '@barocss/cad-model/chat/brief';
+import { applyBrief, confirmField, readBrief } from '@barocss/cad-model/chat';
 import { acceptAssumptions, answerBatch } from '@barocss/cad-model/chat/questions';
 import { runDraftTool } from '@barocss/cad-model/chat/drafts';
 import { readReferences, runReferenceTool } from '@barocss/cad-model/chat/references';

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commandById } from '@barocss/cad-model/app/commands';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { commandById } from '@barocss/cad-model/app';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import type { Active } from '../src/app/commandState';
 import { captureScalarDraft } from '../src/viewport/filletScalarDraft';
 

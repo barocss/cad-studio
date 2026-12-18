@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { EngineClient } from '../engine/client';
 import type { ProposalCalloutReply } from '../engine/proposalDrawingCallouts';
 

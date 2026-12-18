@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import type { Version, VersionLog } from '@barocss/cad-model/versions/log';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import type { Version, VersionLog } from '@barocss/cad-model/versions';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { checkSavedFaceRepair, type SavedFaceRepairSource } from './checkSavedFaceRepair';

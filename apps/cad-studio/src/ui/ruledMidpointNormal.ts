@@ -1,4 +1,4 @@
-import { analyzeSurface, directOps, domainsOf, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { analyzeSurface, directOps, domainsOf, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine';
 import { defaultSmoothParameter } from './surfaceInspection';
 
 /** A read-only preview of one point, not a global orientation or Thicken admission claim. */

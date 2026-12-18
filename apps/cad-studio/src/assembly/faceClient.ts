@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { contentKey } from '@barocss/cad-model/engine/evalMemo';
-import type { FaceTable } from '@barocss/cad-model/assembly/mates';
+import type { FaceTable } from '@barocss/cad-model/assembly';
 import { unpackFaceTable, type PackedFaceTable } from '../workers/transferables';
 
 const MAX_CACHE_ENTRIES = 64;

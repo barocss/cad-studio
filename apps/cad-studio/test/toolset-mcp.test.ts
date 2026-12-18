@@ -4,11 +4,11 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { starterDoc } from '@barocss/cad-model/engine/doc';
-import { TOOLS } from '@barocss/cad-model/chat/tools';
-import { v2Result } from '@barocss/cad-model/chat/groups';
-import { SYSTEM_PROMPT_V2, TOOLS_V2, TOOLSET } from '@barocss/cad-model/chat/toolset';
-import { TOOL_CONTRACT_V2, outputSchemaOf, validate } from '@barocss/cad-model/chat/contract';
+import { starterDoc } from '@barocss/cad-model/doc';
+import { TOOLS } from '@barocss/cad-model/chat';
+import { v2Result } from '@barocss/cad-model/chat';
+import { SYSTEM_PROMPT_V2, TOOLS_V2, TOOLSET } from '@barocss/cad-model/chat';
+import { TOOL_CONTRACT_V2, outputSchemaOf, validate } from '@barocss/cad-model/chat';
 import { serveMcp } from '../server/cadMcp';
 import { claudeArgs } from '../server/chatServer';
 

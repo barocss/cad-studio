@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 import { meshInMM, readMeshFile } from '@barocss/cad-model/engine/meshImport';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { bindNativeVertexPick, captureMeshVertexPick, currentMeshVertexTarget, currentNativeVertexPoints, pickVertex } from '../src/viewport/vertexPick';
 function fixture() {
   const bytes = new Uint8Array(readFileSync('../../packages/barocss-cad-model/test/fixtures/block-cm.stl'));

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import {
   resolveConstraintItemClickAction,
   shouldCancelPendingConstraintOnKeyDown,

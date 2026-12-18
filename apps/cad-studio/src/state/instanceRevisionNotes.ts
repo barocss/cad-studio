@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Basis } from '@barocss/cad-model/engine/schema/brief';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 
 export interface RevisionNoteText { text: string | null; basis: Basis | null; confirmed: boolean }
 export type InstanceRevisionNotes = null | { ok: false; error: string } | {

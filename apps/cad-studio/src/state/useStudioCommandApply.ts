@@ -1,7 +1,7 @@
 import { useCallback, useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { carrySelection, patchValues, type Command, type Selection, type Values } from '@barocss/cad-model/app/commands';
-import { bodyKey, prefixDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { carrySelection, patchValues, type Command, type Selection, type Values } from '@barocss/cad-model/app';
+import { bodyKey, prefixDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from '../app/commandState';
 import type { FontUpload } from '../app/fontUpload';
 import { LINKED_INSET_EXTRUDE } from '../app/roundedInsetCommand';

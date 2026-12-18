@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { nativeMidpointPlane } from '@barocss/cad-model/app/nativeMidpointPlane';
-import { cylinderPart, rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluatePart, partBreps } from '@barocss/cad-model/engine/evaluate';
-import { bodyMesh } from '@barocss/cad-model/engine/mesh';
+import { cylinderPart, rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evaluatePart, partBreps } from '@barocss/cad-model/engine';
+import { bodyMesh } from '@barocss/cad-model/engine';
 import { bindMidpointPick, midpointFaces } from '../src/app/midpointSketch';
 
 test('midpoint face picks require current document and original mesh provenance', () => {

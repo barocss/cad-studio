@@ -1,4 +1,4 @@
-import type { DirectGeometry, DirectObject } from '@barocss/cad-model/engine/direct';
+import type { DirectGeometry, DirectObject } from '@barocss/cad-model/engine';
 import { directNow } from '@barocss/cad-model/engine/directModule';
 
 /** Maximum surfaces Sew supports in a single selection (#783). */

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { pointInBody } from '@barocss/cad-model/app/measure';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { pointInBody } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 /** A point tried against a body: inside, outside or on it. */
 export function PointTest({ mesh }: { mesh: BodyResult['mesh'] }) {

@@ -1,8 +1,8 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { CadPartLimits } from '@barocss/cad';
 import { rectangleTopology } from './rectangleFinishResize';
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

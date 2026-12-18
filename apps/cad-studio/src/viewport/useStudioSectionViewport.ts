@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { useInstanceLooks } from '../state/useInstanceLooks';
 import { useSectionDisplay } from './useSectionDisplay';
 import type { useSectionState } from './useSectionState';

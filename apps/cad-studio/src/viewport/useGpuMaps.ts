@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { computeExperimental as C } from '@barocss/gpu';
 import { accessMapOf, accessStep, type ScalarMap } from './scalarMaps';
 

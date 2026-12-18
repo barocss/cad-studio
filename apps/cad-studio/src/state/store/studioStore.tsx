@@ -1,5 +1,5 @@
 import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react';
-import { starterDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { createAiSlice, type AiSlice, type AiSliceState } from './aiSlice';
 import { createCommandSlice, type CommandSlice, type CommandSliceState } from './commandSlice';
 import { useSliceSelector, type SliceStore } from './createSlice';

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rotateOutline } from '../src/sketch/rotateOutline';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchShape,SketchState } from '@barocss/cad-model/sketch/types';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchShape,SketchState } from '@barocss/cad-model/sketch';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;
 const shape=():Polygon=>({kind:'polygon',closed:true,points:[[2,3],[8,3],[8,7],[2,7]],hv:{h:[0,2],v:[1,3]},lengths:{0:6},ids:['a','b','c','d']});
 const state=(s:Polygon):SketchState=>({shape:s,plane:xyPlane(),tool:'select'});

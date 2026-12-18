@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
-import type { InstancePattern, PartInstance } from '@barocss/cad-model/engine/doc';
-import { PATTERN_MIN, PATTERN_MAX, type AddPatternOptions, type EditPatternOptions, type PatternOrientation } from '@barocss/cad-model/assembly/patterns';
+import type { InstancePattern, PartInstance } from '@barocss/cad-model/doc';
+import { PATTERN_MIN, PATTERN_MAX, type AddPatternOptions, type EditPatternOptions, type PatternOrientation } from '@barocss/cad-model/assembly';
 import { Button } from '@/components/ui/button';
 import { FIELD } from './panelStyles';
 

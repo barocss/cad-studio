@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { BrepProjection, ProjectedEdge } from '@barocss/cad';
-import type { ViewBreak } from '@barocss/cad-model/drawing/breaks';
-import { edgeAt, snapPoints } from '@barocss/cad-model/drawing/dimensions';
+import type { ViewBreak } from '@barocss/cad-model/drawing';
+import { edgeAt, snapPoints } from '@barocss/cad-model/drawing';
 import { drawingBrokenEdgeAt, drawingBrokenPick, insideDrawingBreak } from '../src/ui/drawing/drawingBrokenPick';
 
 const line: ProjectedEdge = { name: 'original-line', kind: 'line', ends: [[0, 20, 0], [500, 20, 0]], circle: null,

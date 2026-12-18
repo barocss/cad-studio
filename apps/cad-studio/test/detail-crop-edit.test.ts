@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing/types';
-import type { DrawingDetail } from '@barocss/cad-model/drawing/detail';
+import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing';
+import type { DrawingDetail } from '@barocss/cad-model/drawing';
 import { editDetailCrop } from '../src/ui/drawing/detailCropEdit';
 
 const detail: DrawingDetail = { id: 'B', view: 'top', center: [32, 16], radius: 6, scale: 2, at: [150, 80] };

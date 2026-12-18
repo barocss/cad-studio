@@ -2,10 +2,10 @@
 // evaluates them with the same code the worker runs (evaluateDoc / exportStudioStep / stlFor) and compares
 // volume, face counts and bounds with hand-computed values. Prints one JSON line per case.
 //   node test/qa/run-engine-probe.mjs
-import { evaluateDoc, exportStudioStep, stlFor } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc, exportStudioStep, stlFor } from '@barocss/cad-model/engine';
 import { brepMassProperties, importStep, meshVolume } from '@barocss/cad';
-import { emptyDoc, loftTop, prefixDoc, rectanglePart, starterDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editFields } from '@barocss/cad-model/app/editFields';
+import { emptyDoc, loftTop, prefixDoc, rectanglePart, starterDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { editFields } from '@barocss/cad-model/app';
 
 /** The STEP file, or the refusal's words, as the probe reports them (R7.3c: exportStudioStep throws). */
 const stepOr = (doc: StudioDoc, name: string): ReturnType<typeof exportStudioStep> | { error: string } => { try { return exportStudioStep(doc, { name }); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; } };

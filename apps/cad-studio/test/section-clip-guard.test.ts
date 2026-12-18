@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { clipMesh } from '@barocss/cad-model/engine/clip';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import {
   asSection,
   axisPlane,

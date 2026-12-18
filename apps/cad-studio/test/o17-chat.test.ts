@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Chat } from '@ai-sdk/react';
 import type { ChatTransport } from 'ai';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { StudioTransport, type StudioMessage, type TurnDone } from '../src/chat/transport';
 
 // O17: the recorded turns (test/fixtures/o17) through the AI SDK's own Chat, as useChat holds them: the messages they

@@ -1,10 +1,10 @@
 import { useRef } from 'react';
 import { RobotWorkspacePanel } from './RobotWorkspacePanel';
 import { convexHullPositions } from './robotConvexHull';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { BASE } from '@barocss/cad-model/assembly/mates';
-import { motionOf } from '@barocss/cad-model/robot/motion';
-import { sweepLinks } from '@barocss/cad-model/robot/sweep';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { BASE } from '@barocss/cad-model/assembly';
+import { motionOf } from '@barocss/cad-model/robot';
+import { sweepLinks } from '@barocss/cad-model/robot';
 import { sweepTimed, type TimedSweep } from '@barocss/cad-model/robot/ccd';
 import { collectRobotPartMeshes, type EngineClient } from '../engine/client';
 import { JointsPanelLive } from '../ui/JointsPanelLive';

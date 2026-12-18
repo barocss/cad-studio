@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sweepPathGeometryLabel, sweepRepresentationLabel } from '@barocss/cad-model/app/profileCommands';
+import { sweepPathGeometryLabel, sweepRepresentationLabel } from '@barocss/cad-model/app';
 import { friendly } from '@barocss/cad-model/engine/errors';
 import { SweepHistoryInputs } from '../src/ui/SweepHistoryInputs';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 
 test('path geometry does not infer provenance or approximate status from degree', () => {
   assert.equal(sweepPathGeometryLabel({ degree: 1, controlPoints: [0, 1] }), 'Line');

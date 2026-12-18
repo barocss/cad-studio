@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, type MouseEvent, type PointerEvent } from 'react';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { Polygon } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { getExportedBezierSpans } from '../sketch/canvasVectorNetwork';
 
 type XY = [number, number];

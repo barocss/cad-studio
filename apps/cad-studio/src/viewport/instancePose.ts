@@ -1,11 +1,12 @@
 // Posed and exploded instances by transform (G1): the joint sliders' pose and the explode factor as one matrix per
 // instance, which the viewer puts on that instance's meshes. Nothing is copied or uploaded while a joint plays or the
 // explode changes; the meshes stay as placed and are made once per geometry change.
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { explodeOffsets } from '@barocss/cad-model/assembly/explode';
-import type { FkResult, Motion } from '@barocss/cad-model/robot/fk';
-import { instanceMotions } from '@barocss/cad-model/robot/preview';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { explodeOffsets } from '@barocss/cad-model/assembly';
+import type { FkResult } from '@barocss/cad-model/robot';
+import type { Motion } from '@barocss/cad-model/robot/fk';
+import { instanceMotions } from '@barocss/cad-model/robot';
 
 type Placed = { id: string; bodies: readonly BodyResult[] };
 

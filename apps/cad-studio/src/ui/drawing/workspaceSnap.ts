@@ -1,11 +1,11 @@
 // Pure 2D drawing-view snapping and dimension-point projection helpers for DrawingWorkspace.
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
 import { resolveCenterOfMassPoint, type DrawingBodyMassSource } from '@barocss/cad-model/drawing/centerOfMass';
 import { datumTargetEndpoint, type DatumTargetPoint } from '@barocss/cad-model/drawing/datumTargets';
-import { inView, snapPoints } from '@barocss/cad-model/drawing/dimensions';
-import type { DimPoint, DrawingViews, Vec3, ViewId, XY } from '@barocss/cad-model/drawing/types';
+import { inView, snapPoints } from '@barocss/cad-model/drawing';
+import type { DimPoint, DrawingViews, Vec3, ViewId, XY } from '@barocss/cad-model/drawing';
 
 const EMPTY_SNAP_POINTS: DatumTargetPoint[] = [];
 const EMPTY_CANDIDATE_POINTS: readonly Vec3[] = [];

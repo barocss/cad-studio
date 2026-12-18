@@ -1,4 +1,4 @@
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
+import type { PartInstance } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { CUT_DIRS, CUT_TARGETS_REQUIRED, type CutAxis, type CutDraft } from '../app/assemblyCutDraft';

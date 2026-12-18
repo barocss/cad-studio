@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { withLook } from '@barocss/cad-model/app/bodies';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import { undercuts } from '@barocss/cad-model/mould/undercut';
-import { printability } from '@barocss/cad-model/print/rules';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { withLook } from '@barocss/cad-model/app';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
+import { undercuts } from '@barocss/cad-model/mfg';
+import { printability } from '@barocss/cad-model/mfg';
 import { summarize } from '../server/chatServer';
 
 // IM3 (O79): undercuts by ±d visibility, on constructed cases — a side hole across the pull (hidden both ways, freed

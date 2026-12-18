@@ -1,5 +1,5 @@
 import type { Viewer } from '@barocss/gpu/viewer';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 
 export interface ViewportRecoveryNotice extends FriendlyError {
   state: 'restoring' | 'restored' | 'failed';

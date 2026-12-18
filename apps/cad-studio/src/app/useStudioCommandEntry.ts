@@ -1,11 +1,11 @@
 import { useCallback, useRef, type RefObject } from 'react';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';
-import { bodyName } from '@barocss/cad-model/app/bodies';
-import type { Values } from '@barocss/cad-model/app/commands';
-import { extrudeProfile, isIndependentExtrudeJoinProfile } from '@barocss/cad-model/app/profileCommands';
+import { bodyName } from '@barocss/cad-model/app';
+import type { Values } from '@barocss/cad-model/app';
+import { extrudeProfile, isIndependentExtrudeJoinProfile } from '@barocss/cad-model/app';
 import { pickedSketches, planeOf } from '@barocss/cad-model/app/profiles';
-import type { SketchNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { SketchNode, StudioDoc } from '@barocss/cad-model/doc';
 import { resolveFitMeshSectionSketch } from '@barocss/cad-model/engine';
 import type { OpenScope } from '../state/openOwnership';
 import { offsetFaceLaunchView } from '../viewport/offsetFaceLaunchView';

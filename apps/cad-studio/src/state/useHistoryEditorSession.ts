@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { editCommand } from '@barocss/cad-model/app/editCommand';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import { editCommand } from '@barocss/cad-model/app';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import type { Active } from '../app/commandState';
 import { returnEditorFocus } from '../ui/editorReturnFocus';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';

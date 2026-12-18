@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import { nearestSnap, type SnapPoint } from '@barocss/cad-model/sketch/osnap';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { P2 } from '@barocss/cad-model/sketch';
+import { nearestSnap, type SnapPoint } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { arcExtensionGuide, arcExtensionPoint, prepareArcExtension, uniqueArcTerminal } from '../src/sketch/arcExtension';
 
 const shape = (a: P2, b: P2, bulge: number): Extract<SketchShape, { kind: 'polygon' }> =>

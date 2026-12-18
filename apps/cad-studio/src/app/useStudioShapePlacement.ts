@@ -1,5 +1,5 @@
 import { useCallback, useRef, type DragEvent } from 'react';
-import { commands, patchValues, type Command, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands, patchValues, type Command, type Ctx } from '@barocss/cad-model/app';
 import type { ValueStore } from '../state/valueStore';
 import { placementHoverUpdate } from '../state/heldPreview';
 import type { Spot } from '../viewport/Viewport';

@@ -1,11 +1,11 @@
-import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
+import type { Ctx, Selection } from '@barocss/cad-model/app';
 import { faceProfile } from '@barocss/cad-model/app/faceProfile';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { xyPlane, type SketchPlane } from '@barocss/cad-model/sketch/plane';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import { xyPlane, type SketchPlane } from '@barocss/cad-model/sketch';
+import { sketchShapes } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import type { EngineClient } from '../engine/client';
 import type { useMidpointSketch } from '../sketch/useMidpointSketch';
 import type { OpenScope } from '../state/openOwnership';

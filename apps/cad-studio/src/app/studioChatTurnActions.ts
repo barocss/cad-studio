@@ -1,8 +1,8 @@
-import { describeChange } from '@barocss/cad-model/app/bodies';
-import { resolveNames, type NameSelection } from '@barocss/cad-model/chat/names';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import { describeChange } from '@barocss/cad-model/app';
+import { resolveNames, type NameSelection } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Selection } from '@barocss/cad-model/app';
 import type { ChatPanelProps } from '../ui/ChatPanel';
 import type { StudioNotice } from './studioNotice';
 

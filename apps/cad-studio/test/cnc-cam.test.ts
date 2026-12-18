@@ -4,10 +4,10 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
 import { camPreview, camSvg, inset, NOT_FOR_PRODUCTION, type DrillPoint, type PocketPass } from '@barocss/cad-model/machining/cam';
 
 // CNC8 (O103): the 2.5D preview, NOT FOR PRODUCTION, against closed forms — a 50 × 30 pocket 8 deep with a Ø6 tool:

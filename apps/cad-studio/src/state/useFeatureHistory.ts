@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
-import { featureLabel, isSketchNode, parentsOf, prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { featureLabel, isSketchNode, parentsOf, prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureId, nodeIndexOf } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { applyRemoveHistory, findBodyForFeatureNode } from '@barocss/cad-model/app';
-import { refOf, type Selection } from '@barocss/cad-model/app/commands';
-import { featureOfPick } from '@barocss/cad-model/app/editCommand';
+import { refOf, type Selection } from '@barocss/cad-model/app';
+import { featureOfPick } from '@barocss/cad-model/app';
 import { bodyNodes, deleteFeature, deleteFeatures, featureDependents, moveFeature } from '@barocss/cad-model/chat/features';
 import { failedFeatureText } from '../app/failedFeature';
 import { emptySel } from '../app/studioConstants';

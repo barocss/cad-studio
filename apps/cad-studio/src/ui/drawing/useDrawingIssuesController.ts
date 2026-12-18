@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { drawingFixControlLoss } from '@barocss/cad-model/drawing/fixProtection';
-import { applyFix, drawingIssues, fixRound, fixRoundsOutcome, fixRoundsStart, type DrawingIssue, type FixRoundStep, type FixRounds, type SheetInputs } from '@barocss/cad-model/drawing/issues';
-import { placementOf } from '@barocss/cad-model/drawing/sheet';
+import { applyFix, drawingIssues, fixRound, fixRoundsOutcome, fixRoundsStart, type DrawingIssue, type FixRoundStep, type FixRounds, type SheetInputs } from '@barocss/cad-model/drawing';
+import { placementOf } from '@barocss/cad-model/drawing';
 import { setIssuesOn } from '@barocss/cad-model/drawing/sheetSet';
-import { sheetOf } from '@barocss/cad-model/drawing/sheets';
-import { acceptAll, toleranceSuggestions, type ToleranceSuggestion } from '@barocss/cad-model/drawing/tolerance';
-import { annotatedDetailLetters, detailLetter, isDetailRef, sameSection, type DimView, type DrawingSection, type DrawingSettings } from '@barocss/cad-model/drawing/types';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { sheetOf } from '@barocss/cad-model/drawing';
+import { acceptAll, toleranceSuggestions, type ToleranceSuggestion } from '@barocss/cad-model/drawing';
+import { annotatedDetailLetters, detailLetter, isDetailRef, sameSection, type DimView, type DrawingSection, type DrawingSettings } from '@barocss/cad-model/drawing';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import { fastenerSizesOf } from '@barocss/cad-model/engine/fastenerSizeRows';
 import type { EngineClient } from '../../engine/client';
 import { today, type useDrawingSheet } from '../useDrawingSheet';

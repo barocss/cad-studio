@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkBrep } from '@barocss/cad';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
-import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, partBreps, type BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, partBreps, type BodyResult } from '@barocss/cad-model/engine';
 import { openingShellFailure } from '../src/state/openingShellFailure';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createElement } from 'react';
@@ -13,7 +13,7 @@ import { createValueStore } from '../src/state/valueStore';
 import { FeatureFailureNotice } from '../src/ui/FeatureFailureNotice';
 import type { Active } from '../src/app/commandState';
 import type { EngineClient } from '../src/engine/client';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 
 const command = commands.find(c => c.id === 'shell')!;
 function fixture() {

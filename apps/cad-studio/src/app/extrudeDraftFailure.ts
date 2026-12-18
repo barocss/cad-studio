@@ -1,5 +1,5 @@
-import { usesOf, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
+import { usesOf, type ModelNode } from '@barocss/cad-model/doc';
+import { featureId, nodeIndexOf } from '@barocss/cad-model/doc';
 import type { FeatureFailure } from './failedFeature';
 import type { Active } from './commandState';
 

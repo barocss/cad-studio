@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { filletEdgeEndpoints, activeFilletEndpoints, withFilletStations, filletStationInputKey } from '../src/app/filletEndpoints';
-import type { DisplayEdge } from '@barocss/cad-model/engine/mesh';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { DisplayEdge } from '@barocss/cad-model/engine';
+import type { ModelNode } from '@barocss/cad-model/doc';
 const edge:DisplayEdge={index:0,faces:[0,1],a:[0,0,0],b:[10,0,0],straight:true,axis:'x',names:['edge'],nativeLine:true};
 const node:Extract<ModelNode,{kind:'fillet'}>={kind:'fillet',parent:{node:1,side:'solid'},edges:['edge'],radius:1,radii:[{at:[0,0,0],radius:1,atEnd:true},{at:[10,0,0],radius:3,atEnd:true}]};
 test('source orientation is fixed and history radii swaps do not exchange endpoint locations',()=>{

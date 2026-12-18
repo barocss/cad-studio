@@ -4,14 +4,14 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { withLook } from '@barocss/cad-model/app/bodies';
-import { printability } from '@barocss/cad-model/print/rules';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import type { Half } from '@barocss/cad-model/mould/parting';
-import { undercuts } from '@barocss/cad-model/mould/undercut';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { withLook } from '@barocss/cad-model/app';
+import { printability } from '@barocss/cad-model/mfg';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
+import type { Half } from '@barocss/cad-model/mfg';
+import { undercuts } from '@barocss/cad-model/mfg';
 import { mouldHalves, splitStraddles, toolingPlan } from '@barocss/cad-model/mould/tooling';
 
 // IM7 S0 (O110): a mould's halves where no face needs a split, against closed forms — a 60 × 40 × 10 plate with a Ø10

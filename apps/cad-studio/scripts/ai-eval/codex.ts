@@ -11,11 +11,11 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { RowFileInput } from '@barocss/cad-model/engine/rowFiles';
-import { acceptProposal, type ChatState } from '@barocss/cad-model/chat/tools';
-import { TOOLSET } from '@barocss/cad-model/chat/toolset';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { RowFileInput } from '@barocss/cad-model/doc';
+import { acceptProposal, type ChatState } from '@barocss/cad-model/chat';
+import { TOOLSET } from '@barocss/cad-model/chat';
 import { stateNote } from '../../server/chatServer';
 
 /** Codex's own features this run switches off: the agent has the cad tools only. */

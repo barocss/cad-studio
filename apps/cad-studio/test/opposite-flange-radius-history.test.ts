@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { prefixDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine';
+import { prefixDoc } from '@barocss/cad-model/doc';
 import { isOppositeFlangeRadiusMutation, proveOppositeFlangeRadiusMutation, checkOppositeFlangeRadiusApply, oppositeFlangeOwnRadiusField } from '../src/state/oppositeFlangeRadiusHistory';
 
 const before: StudioDoc = {format:'barocss-cad-model',schema:3,units:'mm',parameters:{},nodes:[

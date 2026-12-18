@@ -1,4 +1,4 @@
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { isRefusal } from '@barocss/cad-model/engine';
 // O15 (RD10's L3 run, O46's protocol): `robot_check`, RD9's harness as a chat tool for that run only. It is listed and
 // allowed only when the run sets CAD_ROBOT_L3=1, so every other turn, the toolset guard and the per-turn budget are as
 // they were. It checks the robot as the turn has it with the joints' ratings and the duty passed (each absent: the last
@@ -6,10 +6,10 @@ import { isRefusal } from '@barocss/cad-model/engine/refusal';
 // ratings), where the run reads the design to judge afresh. It changes nothing in the part itself: a robot change is
 // always the user's to approve (a proposal), and the run has no user, so the ratings are the tool's arguments.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { robotCheckOfDoc } from '@barocss/cad-model/chat/robot';
-import type { PublicDuty } from '@barocss/cad-model/robot/reports';
+import type { PublicDuty } from '@barocss/cad-model/robot';
 
 type Evaluate = (doc: StudioDoc) => Promise<{ ok: true; bodies: BodyResult[] } | { ok: false } | null | undefined>;
 export const robotL3 = () => process.env.CAD_ROBOT_L3 === '1';

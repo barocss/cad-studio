@@ -4,9 +4,9 @@
 // persistent Cloud Share handoff, O(1) PLM Where-Used / MBOM rollups, and `text/html+skybridge` widgets.
 import { createHash, randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine/evaluate';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine';
 import {
   buildChatGptCadWidgetHtml,
   CHATGPT_CAD_WIDGET_MIME,

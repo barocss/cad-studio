@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { createValueStore, useStoreValue } from '../state/valueStore';
 import { isValidSection, type Section } from './sectionView';
 import { reconcileSectionCutState } from './sectionCutSync';

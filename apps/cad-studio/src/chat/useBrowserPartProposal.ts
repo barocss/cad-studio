@@ -11,9 +11,9 @@ import {
 import { browserBoxDepthReferenceSides, browserBoxHeightReferenceSides, browserBoxReferenceSides, browserBoxWidthTargets, browserCylinderTarget, browserExtrudeTarget, browserProposalMinimum,
   canProposeBrowserPrimitive, isBrowserBoxDepthReferenceSide, isBrowserBoxHeightReferenceSide, isBrowserBoxReferenceSide,
   validBoxDimension, validClosedShellDimensions, validCylinderRadius, validExtrudeDistance, validHoleDiameter, validShellThickness } from '@barocss/cad-model/chat/browserProposalTargets';
-import type { ChatState, Evaluate } from '@barocss/cad-model/chat/tools';
-import { revisionOf } from '@barocss/cad-model/util/revision';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ChatState, Evaluate } from '@barocss/cad-model/chat';
+import { revisionOf } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { browserBodyField, browserRevisionField, browserToolFailure, modelContext, plainInput,
   validBrowserBody, validBrowserRevision, type InputProperty } from './browserModelContext';
 import type { BrowserPartSummarySource } from './useBrowserPartSummary';

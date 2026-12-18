@@ -1,4 +1,4 @@
-import type { DrawingFrame } from '@barocss/cad-model/drawing/controls';
+import type { DrawingFrame } from '@barocss/cad-model/drawing';
 
 /** Standalone and dimension-attached frames share one drawing-wide ID namespace. */
 export function nextStandaloneFrameId(all: readonly DrawingFrame[] = []): string | null {

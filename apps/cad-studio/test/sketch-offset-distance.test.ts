@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { offsetShape } from '@barocss/cad-model/sketch/offset';
+import { offsetShape } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '../src/viewport/Viewport';
 import { applyOffsetMagnitude, parseOffsetMagnitude, offsetRecoveryMessage, OFFSET_MAGNITUDE_ERROR } from '../src/app/sketchOffsetDistance';
 

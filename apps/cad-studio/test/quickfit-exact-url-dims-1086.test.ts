@@ -3,7 +3,7 @@ import test from 'node:test';
 import { stripHistory } from '@barocss/cad-model/chat/proposals';
 import { boundsOf } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
 import { buildFullStudioUrl } from '../src/app/embedMode';
 import {
   applyQuickFitOverrides,

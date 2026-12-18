@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { deferMasses, evaluateDoc, forgetSnapshots, massOfRef } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { deferMasses, evaluateDoc, forgetSnapshots, massOfRef } from '@barocss/cad-model/engine';
 import { nativeMassEnvelope, receiveNativeMass, receiveNativeMassPatch, type NativeMassSource } from '@barocss/cad-model/engine/nativeMassWire';
 import { withMasses, type MassFields } from '../src/app/bodyResults';
 import type { MassReply } from '../src/engine/engine.worker';

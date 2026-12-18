@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ProjectedEdge } from '@barocss/cad';
-import type { ViewPlacement } from '@barocss/cad-model/drawing/views';
+import type { ViewPlacement } from '@barocss/cad-model/drawing';
 import { referenceCandidate } from '../src/ui/drawing/referenceCandidate';
 
 const placement: ViewPlacement = { id: 'top', scale: 2, origin: [100, 100], box: [100, 90, 110, 100] };

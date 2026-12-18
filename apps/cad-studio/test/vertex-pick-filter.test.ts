@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveSketchLaunchVertices } from '../src/sketch/sketchLaunch';
 import { bindNativeVertexPick, currentNativeVertexPoints, currentSolidMoveVertices, currentSolidVertexPick, nativeVertexWitness, pickVertex } from '../src/viewport/vertexPick';
-import { rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
 import { moveCommand } from '@barocss/cad-model/app/moveCommand';
 import { rotateCommand } from '@barocss/cad-model/app/rotateCommand';
 

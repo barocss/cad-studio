@@ -11,7 +11,7 @@ import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstan
 import { ACCENT, BODY_HOVER_MIX, BODY_SELECTION_MIX, EDGE_OPACITY, FADED, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, ISOLATION_WIREFRAME_EDGE_OPACITY, PICKED_EDGE_WIDTH, SELECT_MIX, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
 import { clipBox, createViewer, invert, multiply, studioEnvironment, translation, type Geometry, type ImageTexture, type Light, type Mesh, type ShaderMaterial, type SurfaceAnalysisOptions, type Viewer } from '@barocss/gpu/viewer';
 import { analysisKeyOf, overhang, surfaceAnalysisOptionsOf, type Analysis } from './analysis';
-import { BASE } from '@barocss/cad-model/assembly/mates';
+import { BASE } from '@barocss/cad-model/assembly';
 import { faceRuns, paintFaces, type FaceRuns, type Painted } from './facePaint';
 import { movedCopy, topologyKey } from './instanceGeometry';
 import { passesPlacedBore } from './placedBorePick';
@@ -47,14 +47,14 @@ function requestGpuComputeExtras(onReady?: () => void): GpuComputeExtras | null 
   return null;
 }
 import { canvasWorldQuad, getBlob } from '@barocss/cad-model/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { PointCloudBodyData } from '@barocss/cad-model/engine';
 import { workerMeshVersion } from '@barocss/cad-model/engine/meshWire';
-import { tiledUVs, validateRenderShadowLights, type Appearance, type RenderSettings, type StudioKind } from '@barocss/cad-model/engine/render';
+import { tiledUVs, validateRenderShadowLights, type Appearance, type RenderSettings, type StudioKind } from '@barocss/cad-model/doc';
 import { resolveBaseBodyRenderAppearance, resolveInstanceBodyRenderAppearance } from './renderAppearanceResolve';
 import { loadCanvasRaster } from './canvasImageLoader';
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
 import {
   CONTACT_COLOR,

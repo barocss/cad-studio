@@ -1,5 +1,5 @@
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { drawingScopeOf } from '@barocss/cad-model/drawing/scope';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
+import { drawingScopeOf } from '@barocss/cad-model/drawing';
 
 export function fitListScopeProblem(whole: DrawingSettings): string | null {
   try {

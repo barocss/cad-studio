@@ -1,4 +1,4 @@
-import type { RenderCamera } from '@barocss/cad-model/engine/render';
+import type { RenderCamera } from '@barocss/cad-model/doc';
 
 /** Session inspection authority, not a persisted body name or array index. */
 export interface InspectionBody { readonly key: string; readonly mesh: object; readonly hidden: boolean }

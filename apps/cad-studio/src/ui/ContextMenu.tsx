@@ -1,6 +1,6 @@
 import { commandIconName } from './commandIcons';
 import { useMemo } from 'react';
-import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app';
 import {
   DropdownMenu,
   DropdownMenuContent,

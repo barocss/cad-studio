@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
 import { WireSender, WireReceiver } from '@barocss/cad-model/engine/wireDoc';
-import { exportStudioStep } from '@barocss/cad-model/engine/evaluate';
+import { exportStudioStep } from '@barocss/cad-model/engine';
 import { stepMetadata, receiveStepMetadata } from '../src/engine/stepMetadata';
 test('STEP request metadata survives evaluation pack/receive recursively and changes only loss/source metadata', () => {
   const part: StudioDoc = { ...rectanglePart(10, 20, 5), bodies: { b1: { name: 'Red prism', color: '#f00', material: 'steel' } } };

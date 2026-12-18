@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { DrawingDimension } from '@barocss/cad-model/drawing/types';
-import type { Sheet } from '@barocss/cad-model/drawing/sheet';
+import type { DrawingDimension } from '@barocss/cad-model/drawing';
+import type { Sheet } from '@barocss/cad-model/drawing';
 import { dimensionPairLabelsMoved, dimensionPairPaperDelta, drawingDimensionPair, moveDrawingDimensionPair } from '../src/app/drawingDimensionGroup';
 
 type LinearDimension = Extract<DrawingDimension, { kind: 'linear' }>;

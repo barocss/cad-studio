@@ -1,5 +1,5 @@
-import { isViewId, type DrawingDimension, type XY } from '@barocss/cad-model/drawing/types';
-import type { Sheet } from '@barocss/cad-model/drawing/sheet';
+import { isViewId, type DrawingDimension, type XY } from '@barocss/cad-model/drawing';
+import type { Sheet } from '@barocss/cad-model/drawing';
 
 type LinearDimension = Extract<DrawingDimension, { kind: 'linear' }>;
 export type DrawingDimensionPair = readonly [LinearDimension, LinearDimension];

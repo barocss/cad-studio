@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {withDatumTargetAreaDraft} from '../src/ui/drawing/datumTargetAreaDraft';
 import {DEFAULT_TARGET_DRAFT} from '../src/ui/drawing/DatumTargetsEditor';
-import {checkDatumTargetOptions,type DrawingDatumTarget} from '@barocss/cad-model/drawing/datumTargets';
+import { checkDatumTargetOptions } from '@barocss/cad-model/drawing/datumTargets';
+import { type DrawingDatumTarget } from '@barocss/cad-model/drawing';
 test('new area picks keep their centre and identity while taking the latest circle/rectangle draft',()=>{
  const target:DrawingDatumTarget={id:'target-1',letter:'A',number:1,view:'front',place:[-10,10],kind:'area',area:{shape:'circle',at:[15,3],d:4}};
  const draft={...DEFAULT_TARGET_DRAFT,kind:'area' as const,d:'8'};

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { editRingRows } from '@barocss/cad-model/engine/rings';
-import { editDriveRows } from '@barocss/cad-model/engine/drives';
-import { editConnectorRows } from '@barocss/cad-model/engine/connectors';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { editRingRows } from '@barocss/cad-model/engine';
+import { editDriveRows } from '@barocss/cad-model/engine';
+import { editConnectorRows } from '@barocss/cad-model/engine';
 
 export const specs = [
   { kind: 'rings', id: 'ring-test', row: { id: 'ring-test', shaftDiameter: 20, grooveDiameter: 19, grooveWidth: 1.3, source: 'Supplied test row' }, edit: editRingRows, command: 'retaining-ring' },

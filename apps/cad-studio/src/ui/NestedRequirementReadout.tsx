@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { requirementEvidenceOf } from '@barocss/cad-model/chat/requirementEvidence';
+import type { requirementEvidenceOf } from '@barocss/cad-model/chat';
 import { expectedOf } from '@barocss/cad-model/chat';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { missingFaceDiagnosis, type FaceDiagnosisSelection } from '../chat/faceDiagnosis';
 
 import { Button } from '@/components/ui/button';

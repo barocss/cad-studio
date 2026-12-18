@@ -1,13 +1,13 @@
 import { BarocssError, DEFAULT_REPAIR, inspectStepFlatnessPmi, isAbortError, meshBrepError, type StepPmiInspectionReport, type StepPresentationLossSummary } from '@barocss/cad';
 import { importKicadPcbDocumentAsync } from '@barocss/cad-model/assembly';
-import { emptyDoc, withNode, type Side, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { emptyDoc, withNode, type Side, type StudioDoc } from '@barocss/cad-model/doc';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
 import { loadDirect } from '@barocss/cad-model/engine/directModule';
-import { stepLengthUnit } from '@barocss/cad-model/engine/stepUnits';
+import { stepLengthUnit } from '@barocss/cad-model/engine';
 import { readMeshFile } from '@barocss/cad-model/engine/meshImport';
 import { importPointCloudFile } from '@barocss/cad-model/engine';
-import { DWG_ROUTES, dwgRefusal } from '@barocss/cad-model/sketch/dxfRead';
+import { DWG_ROUTES, dwgRefusal } from '@barocss/cad-model/sketch';
 import { parseDxfImportSource } from './dxfImportModel';
 import type { DxfImportQuestion } from './DxfImportDialog';
 import { emptyDirect } from '../app/directGeometry';

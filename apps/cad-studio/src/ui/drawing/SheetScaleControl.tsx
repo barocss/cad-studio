@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { SCALES, scaleLabel } from '@barocss/cad-model/drawing/views';
+import { SCALES, scaleLabel } from '@barocss/cad-model/drawing';
 import { parseDrawingScale } from '@barocss/cad-projection/pdf';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

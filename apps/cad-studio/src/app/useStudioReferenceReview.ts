@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { markedReferences, type Problem } from '@barocss/cad-model/engine/references';
+import type { Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { markedReferences } from '@barocss/cad-model/engine';
+import { type Problem } from '@barocss/cad-model/engine/references';
 import type { DrawingReferenceLabel, DrawingReferencePreview } from '../ui/DrawingWorkspace';
 import { handoffReferenceFocus, type ReferenceFocusReceipt } from '../ui/referenceFocus';
 import { createReferenceDecisions, createReferencePreview, type ReferenceChoices } from '../state/referenceDecisions';

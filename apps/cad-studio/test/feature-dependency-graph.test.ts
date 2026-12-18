@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { analyzeFeatureDependencies } from '../src/app/featureDependencyGraph';
 
 function sampleParametricDoc(): StudioDoc {

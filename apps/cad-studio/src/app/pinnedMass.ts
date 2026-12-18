@@ -1,8 +1,8 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { bodyMaterialOf, bodyName, lookOf } from '@barocss/cad-model/app/bodies';
-import { bodyMass, combined } from '@barocss/cad-model/app/mass';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { bodyMaterialOf, bodyName, lookOf } from '@barocss/cad-model/app';
+import { bodyMass, combined } from '@barocss/cad-model/app';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
 
 export interface MassMember { key: string; feature: string; kind: string }

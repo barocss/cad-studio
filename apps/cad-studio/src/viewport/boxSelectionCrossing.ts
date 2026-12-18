@@ -1,4 +1,4 @@
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 
 type Point = readonly [number, number];
 export interface ScreenBox { left: number; right: number; top: number; bottom: number }

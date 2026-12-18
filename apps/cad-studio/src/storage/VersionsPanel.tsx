@@ -3,11 +3,11 @@
 // switch, merge with the conflicts answered one by one). Compare lists what changed (versions/compare.ts) and asks the
 // App to show the geometry's difference in the viewport (the proposal overlay, G12).
 import { useMemo, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import { changesOf, type DocChanges } from '@barocss/cad-model/versions/compare';
-import { headOf, isLinearSavedSequence, readVersion, snapshotKeyOf, versionsOf } from '@barocss/cad-model/versions/log';
-import type { Conflict, Resolutions, Side } from '@barocss/cad-model/versions/merge';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import { changesOf, type DocChanges } from '@barocss/cad-model/versions';
+import { headOf, isLinearSavedSequence, readVersion, snapshotKeyOf, versionsOf } from '@barocss/cad-model/versions';
+import type { Conflict, Resolutions, Side } from '@barocss/cad-model/versions';
 import { canKeepInBrowser, canPickFolder, suggestCopyProjectName, validateProjectName } from './access';
 import type { ProjectActions } from './useProject';
 import { currentComparisonVersion, type VersionComparison } from './useWorkingVersionComparison';

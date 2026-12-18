@@ -3,9 +3,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { drawingInputs } from '@barocss/cad-model/chat/drawing';
-import { issueContext } from '@barocss/cad-model/drawing/issues';
-import { forSheet, sheetCount } from '@barocss/cad-model/drawing/sheets';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { issueContext } from '@barocss/cad-model/drawing';
+import { forSheet, sheetCount } from '@barocss/cad-model/drawing';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Brief } from './briefs';
 import { check } from './oracle';
 

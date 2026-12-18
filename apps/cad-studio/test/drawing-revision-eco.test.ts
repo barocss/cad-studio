@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { DrawingMetadata } from '../src/ui/drawing/DrawingMetadata';
 import { checkDrawingMetadata, readRevisions, revisionTableContent } from '@barocss/cad-model/drawing/metadata';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 const row = { revision: 'A', date: '2026-11-17', description: 'Hole changed', eco: 'EC-204' };
 test('existing ECO records are visible and optional authoring input respects the native length', () => {
  const settings: DrawingSettings = { sheet: 'A4', projection: 'third', hidden: false, dimensions: [], revisions: [row] };

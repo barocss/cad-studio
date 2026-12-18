@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { isShellOpeningChange, proveShellOpeningChange } from '../src/state/shellOpeningHistory';
 const modes = { closed: '', top: 'top', bottom: 'bottom', left: 'side3', right: 'side1', front: 'side0', back: 'side2' } as const;
 const shellVolume = { closed: 6384, top: 4512, bottom: 4512, left: 6072, right: 6072, front: 5952, back: 5952 };
@@ -85,7 +85,7 @@ test('offset prism cap signatures come from its actual parent prefix, not an ass
 
 // Exercise the real History boundary with delayed worker replies and native prefix payloads.
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { EvalResult } from '@barocss/cad-model/engine';
 type PendingCall = { doc: StudioDoc; revision: number; resolve(reply: EvalResult): void; reject(error: Error): void };
 const tick = () => new Promise<void>(resolve => queueMicrotask(resolve));
 function historyFixture() {

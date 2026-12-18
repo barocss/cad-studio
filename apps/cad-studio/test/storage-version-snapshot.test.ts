@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioSnapshot, readStudioSnapshot, encodeStudioFile, isContainer, decodeStudioFile } from '@barocss/cad-model/engine/container';
-import { canonical } from '@barocss/cad-model/util/revision';
-import { checkVersions, makeVersions, makeVersion, readVersion, snapshotKeyOf } from '@barocss/cad-model/versions/log';
-import { meshNodeBlobs } from '@barocss/cad-model/engine/blobs';
-import { emptyDirect, importSource, geometryOf } from '@barocss/cad-model/engine/direct';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { encodeStudioSnapshot, readStudioSnapshot, encodeStudioFile, isContainer, decodeStudioFile } from '@barocss/cad-model/doc';
+import { canonical } from '@barocss/cad-model/doc';
+import { checkVersions, makeVersions, makeVersion, readVersion, snapshotKeyOf } from '@barocss/cad-model/versions';
+import { meshNodeBlobs } from '@barocss/cad-model/doc';
+import { emptyDirect, importSource, geometryOf } from '@barocss/cad-model/engine';
 import { createRouteBundle, routeBundleDocumentIdentity } from '@barocss/cad-model/engine/routeBundle';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing } from '@barocss/cad-model/drawing';
 import { memoryStore } from '../src/storage/memoryStore';
 import { readVersions, writeVersions, snapshotPath, versionsPath, writePart, readPart, writeAutosave, readAutosave } from '../src/storage/project';
 

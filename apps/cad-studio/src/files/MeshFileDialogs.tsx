@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { fmt } from '@barocss/cad-model/engine/doc';
+import { fmt } from '@barocss/cad-model/doc';
 import { MESH_UNITS, type MeshUnit } from '@barocss/cad-model/engine/meshImport';
 import { Icon } from '../ui/atoms';
 import { MeshRepairPanel } from '../ui/MeshRepairPanel';

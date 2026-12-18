@@ -6,7 +6,7 @@ import test from 'node:test';
 import { outputOf } from '@barocss/cad';
 import { ensureNodePluginsLoaded, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { snapshotOf } from '@barocss/cad-model/engine';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import {
   OFFICIAL_DOMAIN_PLUGINS_V3,
   resolveStudioPluginNode,

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {revisionJointFixture} from './fixtures/revision-stale-joints';
-import {offerRevision,acceptRevision} from '@barocss/cad-model/assembly/definitions';
-import {jointsOfInstance,setInstanceJoints} from '@barocss/cad-model/assembly/flexible';
+import {offerRevision,acceptRevision} from '@barocss/cad-model/assembly';
+import {jointsOfInstance,setInstanceJoints} from '@barocss/cad-model/assembly';
 test('normal revision retains stale pose explicitly resettable without changing new definition',()=>{
  const {doc,incoming}=revisionJointFixture(),before=structuredClone(doc),offered=offerRevision(doc,'door-def',incoming,'plate.bcad');
  assert.ok('doc' in offered);const accepted=acceptRevision(offered.doc,'door-def'),inst=accepted.instances![0];
@@ -16,7 +16,7 @@ test('normal revision retains stale pose explicitly resettable without changing 
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server.edge';
 import {InstanceInspector} from '../src/ui/InstanceInspector';
-import type {StudioDoc} from '@barocss/cad-model/engine/doc';
+import type {StudioDoc} from '@barocss/cad-model/doc';
 const html=(doc:StudioDoc)=>renderToStaticMarkup(createElement(InstanceInspector,{
  model:{doc,selectedId:'door',entry:undefined},
  bearing:{selected:null,blocked:false,pending:false,close(){},async apply(){}},

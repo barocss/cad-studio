@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { defaultSimulationStudy, evaluateDoc, checkDocumentSimulation } from '@barocss/cad-model/engine';
-import { readStudioDoc } from '@barocss/cad-model/engine/migrate';
+import { readStudioDoc } from '@barocss/cad-model/doc';
 import {
   buildAutoTelemetryBindings,
   buildDigitalTwinReplaySession,

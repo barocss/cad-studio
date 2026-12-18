@@ -1,5 +1,5 @@
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
-import { canonical } from '@barocss/cad-model/util/revision';
+import type { SketchShape } from '@barocss/cad-model/sketch';
+import { canonical } from '@barocss/cad-model/doc';
 
 function idCounts(shapes: readonly SketchShape[]): Map<string, number> {
   const counts = new Map<string, number>();

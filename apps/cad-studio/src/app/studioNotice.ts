@@ -1,6 +1,6 @@
-import type { Command } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { Command } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 
 /** Notice ownership stays with App; controllers may only publish or retire their own notice. */
 export type StudioNotice = FriendlyError & {

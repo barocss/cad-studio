@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cylinderPart, emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { flattenAssembly } from '@barocss/cad-model/engine/flatten';
-import { addPart } from '@barocss/cad-model/assembly/edit';
+import { cylinderPart, emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { flattenAssembly } from '@barocss/cad-model/engine';
+import { addPart } from '@barocss/cad-model/assembly';
 import { hasNestedParts, hostsOf, isNestedId, nestedCard, nestedInstance, nestedRows, renderKeysOf, singleNested, singleTop, topLevelIds, viewportInstanceSelection } from '../src/assembly/nestedSelection';
 import { instanceEvaluationSources } from '../src/viewport/instanceEvaluation';
 import { samePlacement } from '../src/app/bodyResults';

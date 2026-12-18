@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { inspectLocalHeightPlan } from '@barocss/cad-model/team/localHeightPlan';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { digestOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import type { RunLimits } from './store';
 

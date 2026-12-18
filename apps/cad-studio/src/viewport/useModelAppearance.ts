@@ -1,9 +1,9 @@
 import { useMemo, useRef } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { bodyNodeOf } from '@barocss/cad-model/engine/ids';
-import { lookKeyChain, lookOf, rgbOf, rootOf } from '@barocss/cad-model/app/bodies';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { bodyNodeOf } from '@barocss/cad-model/doc';
+import { lookKeyChain, lookOf, rgbOf, rootOf } from '@barocss/cad-model/app';
 import type { ProposalOverlay } from '../engine/client';
 import type { Active } from '../app/commandState';
 import { meshSig, sameMeshes } from '../app/bodyResults';

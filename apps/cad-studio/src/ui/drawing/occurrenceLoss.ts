@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionReferences';
-import type { Resolved } from '@barocss/cad-model/drawing/dimensions';
+import type { Resolved } from '@barocss/cad-model/drawing';
 import { dimensionEdgeNames } from '@barocss/cad-model/drawing/dimensionReferences';
 
 export interface OccurrenceLoss { id: string; view: string; reason: string }

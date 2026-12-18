@@ -1,5 +1,5 @@
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 const maxSegments = 2048;
 const chordTargetCSS = 0.2;

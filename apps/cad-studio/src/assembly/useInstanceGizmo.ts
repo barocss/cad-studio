@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { alignMove, gizmoAxes, movedInstance, previewMatrix, turnedInstance, type InstanceDrag } from '@barocss/cad-model/assembly/drag';
-import { BASE, projectInstanceOnPathOrSlot, solveAssembly, solveMechanicalLinkDrag, type FaceTable, type Freedom, type FreedomAxes, type Mate } from '@barocss/cad-model/assembly/mates';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import { alignMove, gizmoAxes, movedInstance, previewMatrix, turnedInstance, type InstanceDrag } from '@barocss/cad-model/assembly';
+import { BASE, projectInstanceOnPathOrSlot, solveAssembly, solveMechanicalLinkDrag, type FaceTable, type Freedom, type FreedomAxes, type Mate } from '@barocss/cad-model/assembly';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveInstanceDragContactScope } from './contactSetsDrag';

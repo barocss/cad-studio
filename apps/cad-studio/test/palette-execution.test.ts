@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commands, type Command } from '@barocss/cad-model/app/commands';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { commands, type Command } from '@barocss/cad-model/app';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { paletteList } from '../src/ui/paletteList';
 import { filletPaletteRows } from '../src/app/filletFamily';
 import { paletteCommandBlocked, paletteExecutionReason, runPaletteSelection } from '../src/ui/paletteExecution';

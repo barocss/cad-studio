@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, type StudioDoc, type SketchNode } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, withNode, type StudioDoc, type SketchNode } from '@barocss/cad-model/doc';
 import { profileRings } from '@barocss/cad-model/app/profiles';
-import { resolveAssociativeSketch } from '@barocss/cad-model/engine/part';
+import { resolveAssociativeSketch } from '@barocss/cad-model/engine';
 import { freeSketchProfile } from '../src/app/freeSketchProfile';
 function fixture(width = 40): StudioDoc {
   return withNode(rectanglePart(width, 24, 8), { kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [40, 24],

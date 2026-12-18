@@ -1,9 +1,9 @@
 import { missingNamedEntityMessage } from '@barocss/cad-model/chat/names';
-import type { RequirementEvidence } from '@barocss/cad-model/chat/requirementEvidence';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { RequirementEvidence } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Requirement } from '@barocss/cad-model/engine/schema/spec';
 import { nestedRequirementScope } from '@barocss/cad-model/team/requirementScope';
-import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 
 export interface FaceDiagnosisSelection { revision: string; part: string; requirement: string; criterion: string; face: string }

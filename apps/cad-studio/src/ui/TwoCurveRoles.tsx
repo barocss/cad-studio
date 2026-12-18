@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
 import { joinEndpointGuidance } from './joinEndpointGuidance';
 import { ruledEndpointCorrespondence } from './ruledEndpointCorrespondence';
 import { ruledMidpointNormal } from './ruledMidpointNormal';

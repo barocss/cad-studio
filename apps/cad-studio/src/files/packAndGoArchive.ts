@@ -21,7 +21,7 @@ import {
   type ZipEntry,
 } from '@barocss/cad-model/doc';
 import { readDrawing } from '@barocss/cad-model/drawing';
-import { checkVersions, type Version, type VersionLog } from '@barocss/cad-model/versions/log';
+import { checkVersions, type Version, type VersionLog } from '@barocss/cad-model/versions';
 import { readVersions, writeVersions } from '../storage/project';
 import type { ProjectStore } from '../storage/store';
 import { readZipEntries } from './releaseEvidenceBundle';

@@ -1,5 +1,5 @@
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { sketchFinishInputs } from '../app/sketchControls';
 import { unfinishedMaterialChains } from '../app/sketchOpenGuidance';
 

@@ -1,4 +1,4 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
 import { translateSelection } from './translateSelection';
 

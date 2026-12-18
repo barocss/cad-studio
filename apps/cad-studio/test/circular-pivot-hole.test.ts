@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {StudioDoc,ModelNode} from '@barocss/cad-model/engine/doc';
+import type {StudioDoc,ModelNode} from '@barocss/cad-model/doc';
 import {evaluateCadPart,checkBrep,massPropertiesOf,faceGeometry} from '@barocss/cad';
-import {toPartDocument} from '@barocss/cad-model/engine/part';
+import {toPartDocument} from '@barocss/cad-model/engine';
 import {prepareCircularPatternHolePivot} from '../src/app/circularPatternHolePivot';
 import {prepareLinearPatternHoleEdit} from '../src/app/patternHoleSpacing';
 const source=():StudioDoc=>({format:'barocss-cad-model',schema:3,units:'mm',parameters:{},nodes:[

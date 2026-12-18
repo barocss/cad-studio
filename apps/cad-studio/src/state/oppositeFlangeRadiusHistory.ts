@@ -1,11 +1,11 @@
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { prefixDoc as radiusPrefix } from "@barocss/cad-model/engine/doc";
-import type { EditField } from '@barocss/cad-model/app/editFields';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { canonical } from '@barocss/cad-model/util/revision';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import { prefixDoc as radiusPrefix } from "@barocss/cad-model/doc";
+import type { EditField } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { canonical } from '@barocss/cad-model/doc';
 
 type Flange = Extract<ModelNode, { kind: 'sheet-flange' }>;
 type Bend = NonNullable<BodyResult['flat']>['bends'][number];

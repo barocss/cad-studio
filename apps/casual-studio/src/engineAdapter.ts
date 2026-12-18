@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
 import { EngineClient, Lanes } from '@barocss/cad-worker';
 
 export type CasualEvalMode = 'worker' | 'sync';

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { addAssemblyCut, editAssemblyCut } from '@barocss/cad-model/assembly/cuts';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { addAssemblyCut, editAssemblyCut } from '@barocss/cad-model/assembly';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { cutOfDraft, cuttableOf, defaultCutAt, draftOfCut, draftProblem,
   draftTrialProblem, newCutDraft, withAddedTargets, type CutDraft } from './assemblyCutDraft';
 import type { StudioNotice } from './studioNotice';

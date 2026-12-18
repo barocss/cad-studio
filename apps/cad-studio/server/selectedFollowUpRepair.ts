@@ -1,8 +1,9 @@
-import { isCurrentRequirement, requirementEvidenceOf } from '@barocss/cad-model/chat/requirementEvidence';
-import { fail, type ChatState, type Evaluate, type ToolOutcome } from '@barocss/cad-model/chat/toolKit';
-import { proposeFollowUpRepair } from '@barocss/cad-model/chat/tools';
+import { isCurrentRequirement, requirementEvidenceOf } from '@barocss/cad-model/chat';
+import { fail } from '@barocss/cad-model/chat/toolKit';
+import { type ChatState, type Evaluate, type ToolOutcome } from '@barocss/cad-model/chat';
+import { proposeFollowUpRepair } from '@barocss/cad-model/chat';
 import { nestedRequirementScope } from '@barocss/cad-model/team/requirementScope';
-import { requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { followUpFindings, followUpRequirements } from '@barocss/cad-model/versions/requirementFollowUp';
 import type { SelectedFollowUpRepair } from './selectedApprovalEvidence';

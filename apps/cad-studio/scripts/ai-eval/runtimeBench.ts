@@ -13,16 +13,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { MockLanguageModelV3, simulateReadableStream } from 'ai/test';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { readStudioFile } from '@barocss/cad-model/engine/container';
-import { acceptProposal, type ChatState } from '@barocss/cad-model/chat/tools';
-import { TOOLSET, listed } from '@barocss/cad-model/chat/toolset';
-import {
-  buildDynamicToolset,
-  directToolName,
-  type WorkspaceMode,
-} from '@barocss/cad-model/chat/dynamicToolset';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { readStudioFile } from '@barocss/cad-model/doc';
+import { acceptProposal, type ChatState } from '@barocss/cad-model/chat';
+import { TOOLSET, listed } from '@barocss/cad-model/chat';
+import { buildDynamicToolset, type WorkspaceMode } from '@barocss/cad-model/chat';
+import { directToolName } from '@barocss/cad-model/chat/dynamicToolset';
 import { createInProcessToolExecutor, type ChatServerEvent } from '../../server/agentRunner';
 import { createCliRunner, type CliSpawn } from '../../server/cliRunner';
 import { createDirectAiRunner, type ModelRouteDecision } from '../../server/directAiRunner';

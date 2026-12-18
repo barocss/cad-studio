@@ -2,8 +2,9 @@
 // sizes come from or flagged as an estimate (none is built in, D122) — added, edited, removed (a row a frame uses
 // stays) or loaded from a file. A frame or member takes a row as its section; an edited row moves every frame on it.
 import { useState } from 'react';
-import type { FrameSectionRow, InlineSection, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editSections, sectionLabel, sectionUses } from '@barocss/cad-model/frames/sections';
+import type { FrameSectionRow, InlineSection, StudioDoc } from '@barocss/cad-model/doc';
+import { editSections, sectionUses } from '@barocss/cad-model/frames/sections';
+import { sectionLabel } from '@barocss/cad-model/doc';
 import { isSectionTable, sectionTableRows } from '@barocss/cad-model/frames/sectionTables';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, ROW, TICK } from './panelStyles';

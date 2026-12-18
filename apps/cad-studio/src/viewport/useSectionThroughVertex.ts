@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { exactBodies, planeAxis, sectionSplits, type Section } from './sectionView';
 import { projectedSectionSpan } from './sectionSpan';

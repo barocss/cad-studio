@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
 function fixture(){
  const sketch=withNode(emptyDoc(),{kind:'sketch',profile:'rectangle',min:[0,0],max:[80,50]});

@@ -1,5 +1,5 @@
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { geometryOf, type DirectGeometry } from '@barocss/cad-model/engine/directModel';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { geometryOf, type DirectGeometry } from '@barocss/cad-model/engine';
 import { affectedCurveFeaturePatterns, curveFeaturePatternProblem, curvePatternDocumentProblem, resolveCurveFeaturePatternPath } from '@barocss/cad-model/engine/curveFeaturePattern';
 export { curvePatternDocumentProblem } from '@barocss/cad-model/engine/curveFeaturePattern';
 

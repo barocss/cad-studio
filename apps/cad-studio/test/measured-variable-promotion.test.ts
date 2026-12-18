@@ -9,7 +9,7 @@ import {
   setParameterExpression,
   withParameters,
 } from '@barocss/cad-model/engine';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { ClearancePair } from '@barocss/cad-model/team/clearanceMap';
 import {
   promoteMeasuredVariable,

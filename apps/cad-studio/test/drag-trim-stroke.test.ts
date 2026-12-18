@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { DragTrimStroke, type DragTrimOwner } from '../src/viewport/dragTrimStroke';
 
 const line = (a: P2, b: P2, ids: string[]): SketchShape => ({

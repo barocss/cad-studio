@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { Resolved } from '@barocss/cad-model/drawing/dimensions';
-import { dimensionLine } from '@barocss/cad-model/drawing/sheet';
-import { presetFor } from '@barocss/cad-model/drawing/standard';
+import type { Resolved } from '@barocss/cad-model/drawing';
+import { dimensionLine } from '@barocss/cad-model/drawing';
+import { presetFor } from '@barocss/cad-model/drawing';
 import { calculateToleranceStack, linearMeasurementKey } from '@barocss/cad-model/drawing/toleranceStack';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Icon } from '../atoms';

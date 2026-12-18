@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Renderer } from '../src/viewport/renderer';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 // Recording GL exercises the real upload methods. It does not execute a GPU shader or qualify images.
 interface RecordedBuffer { data?: ArrayBufferView; target?: number }

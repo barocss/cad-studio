@@ -1,6 +1,6 @@
 import type { BrepProjection } from '@barocss/cad';
-import { curveMark } from '@barocss/cad-model/drawing/sheet';
-import type { ViewPlacement } from '@barocss/cad-model/drawing/views';
+import { curveMark } from '@barocss/cad-model/drawing';
+import type { ViewPlacement } from '@barocss/cad-model/drawing';
 import { marksSvg } from '@barocss/cad-model/io/svg';
 
 const ERR_NOT_IN_VIEW = { reason: 'the candidate is not in this view.' } as const;

@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
 import { prepareParameterHeightFinish } from '../src/state/parameterHeightFinish';
 function fixture(kind: 'fillet' | 'chamfer' = 'fillet') {
  const base = rectanglePart(40, 30, 10), parent = evaluateDoc(base, 0); assert.ok(parent.ok); if (!parent.ok) throw new Error('base');

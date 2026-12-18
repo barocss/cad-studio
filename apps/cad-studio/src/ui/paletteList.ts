@@ -1,7 +1,7 @@
 // The command palette's list for a query (kept out of the component so it can be tested: D157's fix), ranked by
 // ui/paletteRank.ts (O134): a command's own label before any keyword or id match, those available here first only
 // within a rank.
-import { commands as all, type Command, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands as all, type Command, type Ctx } from '@barocss/cad-model/app';
 import { studioCommandAvailability } from '../app/starterCatalogs';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';

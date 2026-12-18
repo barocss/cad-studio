@@ -1,6 +1,6 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import { arcOf, type Arc, type P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { arcOf, type Arc, type P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 type Outline = Extract<SketchShape, { kind: 'polygon' }>;
 type Polygon = Outline & { ids: [string, string] };

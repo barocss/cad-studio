@@ -5,10 +5,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { addPart, addMate, editMate, lockPart } from '@barocss/cad-model/assembly/edit';
-import { addInstancePattern } from '@barocss/cad-model/assembly/patterns';
-import { tableOf } from '@barocss/cad-model/assembly/faces';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { addPart, addMate, editMate, lockPart } from '@barocss/cad-model/assembly';
+import { addInstancePattern } from '@barocss/cad-model/assembly';
+import { tableOf } from '@barocss/cad-model/assembly';
 import type { useAssembly as Hook } from '../src/assembly/useAssembly';
 // Only React scheduling and the unused worker client are replaced. Model solver, patterns and face tables are real.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

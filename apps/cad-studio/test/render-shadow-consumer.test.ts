@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultRender, type RenderLight, type RenderSettings } from '@barocss/cad-model/engine/render';
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { defaultRender, type RenderLight, type RenderSettings } from '@barocss/cad-model/doc';
+import { isRefusal } from '@barocss/cad-model/engine';
 import type { Light } from '@barocss/gpu/viewer';
 import { changeRenderLights } from '../src/ui/RenderPanel';
 import { GpuRenderer } from '../src/viewport/gpuRenderer';

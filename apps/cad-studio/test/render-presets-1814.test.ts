@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { defaultRender, validateRenderShadowLights } from '@barocss/cad-model/engine/render';
+import { defaultRender, validateRenderShadowLights } from '@barocss/cad-model/doc';
 import {
   ENGINEERING_MATERIAL_SWATCHES,
   STUDIO_LIGHTING_PRESETS,

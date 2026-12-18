@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { sameSheetRuleSource, type SheetRuleSource } from './sharedSheetRules';
 
 type Node = StudioDoc['nodes'][number];

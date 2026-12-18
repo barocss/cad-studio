@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { printOpenSurfaceWarnings, printSourceBodies, printSourceMeshes } from '../src/viewport/printSettings';
 const nodes = [{ kind: 'extrude', sketch: 0, height: 8 }, { kind: 'oring', id: 'n1' }] as unknown as ModelNode[];
 const doc = (patch: Partial<StudioDoc> = {}): StudioDoc => ({ ...emptyDoc(), nodes, ...patch });

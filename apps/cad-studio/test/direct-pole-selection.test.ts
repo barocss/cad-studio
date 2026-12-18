@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { currentDirectPole, ownsDirectPole, type DirectPoleSelection } from '../src/state/directPoleSelection';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
 const direct: DirectGeometry = { sources: {}, objects: [] };
 const pole: DirectPoleSelection = { direct, generation: 1, id: 'a', key: '1' };
 test('pole selection needs exact source, generation, selected object and existing key', () => {

@@ -1,5 +1,5 @@
-import type { Ctx } from '@barocss/cad-model/app/commands';
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
+import type { Ctx } from '@barocss/cad-model/app';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
 
 /** Hide copied sources only while their Sew candidate is drawn. Accepted display data stays intact. */
 export function sewPreviewDirect(items: DirectDisplay[], commandId: string | undefined, ctx: Pick<Ctx, 'direct' | 'sewSnapshot'> | undefined, candidateShown: boolean): DirectDisplay[] {

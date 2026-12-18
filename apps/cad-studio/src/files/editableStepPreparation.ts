@@ -1,4 +1,4 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { EditableStepCopy } from '@barocss/cad-model/engine/editableStepCopy';
 import type { EditableStepEvidence } from '@barocss/cad-model/engine/editableStepEvidence';
 import type { StepOwner } from './stepExportPreparation';

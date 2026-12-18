@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
+import { rectanglePart } from '@barocss/cad-model/doc';
 import { BodySelectionQuery } from '../src/ui/BodySelectionQuery';
 const doc = rectanglePart(20, 12, 8);
 for (const blocked of [null, 'Wait for the current model result before finding the selection.']) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { commitDetailPaperDrag, detailPaperDragAt } from '../src/ui/drawing/detailPaperDrag';
-import { defaultDrawing, type DrawingSettings, type XY } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing, type DrawingSettings, type XY } from '@barocss/cad-model/drawing';
 
 const initial: XY = [123.456, 78.912], pointer: XY = [126.234, 80.345];
 const fixture = (at?: XY): DrawingSettings => ({ ...defaultDrawing(), details: [

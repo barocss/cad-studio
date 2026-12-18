@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
 
 const base = rectanglePart(40, 30, 10);

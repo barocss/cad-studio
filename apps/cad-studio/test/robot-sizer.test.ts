@@ -4,16 +4,16 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { readStudioDoc } from '@barocss/cad-model/engine/migrate';
-import { readStudioFile } from '@barocss/cad-model/engine/container';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { readStudioDoc } from '@barocss/cad-model/doc';
+import { readStudioFile } from '@barocss/cad-model/doc';
 import { nativeRobotCheckOfDoc, nativeRobotSizeOfDoc, treeOfDoc } from '@barocss/cad-model/chat/robot';
-import { jointSettingsIn } from '@barocss/cad-model/robot/units';
-import { dutyJson } from '@barocss/cad-model/robot/reports';
+import { jointSettingsIn } from '@barocss/cad-model/robot';
+import { dutyJson } from '@barocss/cad-model/robot';
 import type { NativeDuty } from '@barocss/cad-model/robot/native/duty';
 import { capability } from '@barocss/cad-model/robot/sizer';
-import { MOTORS, REDUCERS } from '@barocss/cad-model/robot/actuators';
+import { MOTORS, REDUCERS } from '@barocss/cad-model/robot';
 
 // RD10 (O46, O48), the deterministic part: RD9's arm-3r taken from an undersized start — ratings too low, every joint on
 // 100:1, a fast duty — to every harness margin above 0 by the scripted sizer, one change a round, each round naming the

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PRINT_LAYERS_VERSION } from '@barocss/cad-model/print/layers';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import { PRINT_LAYERS_VERSION } from '@barocss/cad-model/mfg';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { CLEARANCE_MAP_VERSION, type ClearanceMap, type PlacedBody } from '@barocss/cad-model/team/clearanceMap';
 import { clearanceOverlays } from '../src/viewport/clearanceAnalysis';
 import { PrintOverlayGeometry } from '../src/viewport/printOverlayGeometry';

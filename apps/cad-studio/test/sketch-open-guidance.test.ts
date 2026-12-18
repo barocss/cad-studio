@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openChainGuidance, openChainFinishGuidance } from '../src/app/sketchOpenGuidance';
 import { sketchStatus } from '../src/ui/sketchSettledStatus';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
+import type { Polygon } from '@barocss/cad-model/sketch';
 const line: Polygon = { kind: 'polygon', closed: false, points: [[12, 12], [32, 12]] };
 
 test('one or two straight points request the next point; a third or native two-point arc can close', () => {

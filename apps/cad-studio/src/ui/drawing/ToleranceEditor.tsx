@@ -1,6 +1,6 @@
 // The selected dimension's TOLERANCE (O16: split from DrawingWorkspace, on shadcn's components): none, ±, upper / lower, or a fit.
 import type { Dispatch, SetStateAction } from 'react';
-import type { DrawingDimension, DrawingSettings, Tolerance } from '@barocss/cad-model/drawing/types';
+import type { DrawingDimension, DrawingSettings, Tolerance } from '@barocss/cad-model/drawing';
 import { FIELD, CONTROL } from './sheetShared';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';

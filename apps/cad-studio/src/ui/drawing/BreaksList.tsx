@@ -2,8 +2,8 @@
 // with manual axis/end controls and Add break (middle third) preserved unchanged, plus a separate read-only
 // feature- and anchor-aware break interval preview with revision-guarded Apply / non-mutating Cancel.
 import { useState } from 'react';
-import type { DrawingSettings, DrawingViews } from '@barocss/cad-model/drawing/types';
-import { BREAK_AXES, breaksMeet, suggestBreak, type DrawingBreak } from '@barocss/cad-model/drawing/breaks';
+import type { DrawingSettings, DrawingViews } from '@barocss/cad-model/drawing';
+import { BREAK_AXES, breaksMeet, suggestBreak, type DrawingBreak } from '@barocss/cad-model/drawing';
 import {
   applyFeatureSafeBreakProposal,
   proposeFeatureSafeBreak,

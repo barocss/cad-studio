@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
 import { docStore, openModel } from '../server/cadDoc';
 import { serveMcp, stateFileStore, type McpStore, type StateFile } from '../server/cadMcp';
 

@@ -1,4 +1,4 @@
-import type { VersionLog } from '@barocss/cad-model/versions/log';
+import type { VersionLog } from '@barocss/cad-model/versions';
 import { getActiveProjectVersionLog } from '../storage/useProject';
 import { emptyBodyExportHint } from '@barocss/cad-model/engine/emptyBodyExportHint';
 import { hasExportTriangles, hasStlTriangles } from '@barocss/cad-model/engine/exportMeshAdmission';
@@ -6,13 +6,13 @@ import { printSourceScope } from '../viewport/printSettings';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { bodyTopologyLabel, nativeBoundaryLabel } from '../ui/bodyTopologyLabel';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, StudioStepRootScope } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { bodyName, lookOf } from '@barocss/cad-model/app/bodies';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, StudioStepRootScope } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import { bodyName, lookOf } from '@barocss/cad-model/app';
 import { draftWarning } from '@barocss/cad-model/chat/drafts';
 import { sourceBytes, sourceRecord } from '@barocss/cad-model/team/source';
-import { withCutNodes } from '@barocss/cad-model/assembly/cuts';
+import { withCutNodes } from '@barocss/cad-model/assembly';
 import {
   assessDocumentPrintFacePlacement,
   bodyPrintDirection,
@@ -22,7 +22,7 @@ import {
   type PrinterProfile,
   type write3mf as Write3mfFn,
 } from '@barocss/cad-model/mfg';
-import { looksOnFold } from '@barocss/cad-model/assembly/looks';
+import { looksOnFold } from '@barocss/cad-model/assembly';
 import { revisionOf } from '@barocss/cad-model/engine';
 import { placedLooksOf } from '../state/useInstanceLooks';
 import type { EngineClient } from '../engine/client';

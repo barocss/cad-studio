@@ -1,9 +1,9 @@
 import type { ComponentProps } from 'react';
-import { readBrief } from '@barocss/cad-model/chat/brief';
+import { readBrief } from '@barocss/cad-model/chat';
 import { confirmDimension, liveDrafts } from '@barocss/cad-model/chat/drafts';
 import { readReferences } from '@barocss/cad-model/chat/references';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
 import { BriefPanel } from './BriefPanel';
 import { DesignHistory } from './DesignHistory';

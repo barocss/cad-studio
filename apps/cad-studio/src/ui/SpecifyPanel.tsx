@@ -4,7 +4,7 @@
 // required / worth-a-check / accept-all pattern only. O16: its answers and actions on shadcn's NativeSelect, Input and
 // Button; the rows' layout (styles.css `.specify`) kept.
 import { useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { assumptionsOf, readQuestions } from '@barocss/cad-model/chat/questions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

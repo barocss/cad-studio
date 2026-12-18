@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { commands, type Command } from '@barocss/cad-model/app/commands';
+import { commands, type Command } from '@barocss/cad-model/app';
 import { resolveStudioCommand } from '../app/directFaceRevolve';
 import { type DesignRibbonDomainId } from '../app/designRibbonDomains';
 import { PROJECT_TO_SKETCH } from '../app/materialFootprint';

@@ -1,9 +1,9 @@
-import { DRAFT_EDIT } from '@barocss/cad-model/app/draftEdit';
-import { PIVOT_FACE } from '@barocss/cad-model/app/pivotFaceCommand';
+import { DRAFT_EDIT } from '@barocss/cad-model/app';
+import { PIVOT_FACE } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import { CadNumericPolicy, CadPartLimits } from '@barocss/cad';
-import { isSketchAnchoredCut } from '@barocss/cad-model/app/editFields';
+import { isSketchAnchoredCut } from '@barocss/cad-model/app';
 import { hasLineArcTurnSections } from '@barocss/cad-model/app/lineArcScrew';
 import { pairedRacetrackCavityDepthKey, rectangularSweepCavityWidthKey } from '@barocss/cad-model/app/rectangularSweepCavityEdit';
 import { smoothLoftHeightKey } from '@barocss/cad-model/app/smoothLoftHeight';

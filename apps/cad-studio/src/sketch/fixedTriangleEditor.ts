@@ -1,8 +1,8 @@
-import type { ModelNode, SketchNode } from '@barocss/cad-model/engine/doc';
-import { outlineOf } from '@barocss/cad-model/sketch/loops';
-import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
-import { commitDimension, commitInlineDimension, isVerifiedFixedTriangleEdit, type Polygon } from '@barocss/cad-model/sketch/rules';
+import type { ModelNode, SketchNode } from '@barocss/cad-model/doc';
+import { outlineOf } from '@barocss/cad-model/sketch';
+import { isDefaultPlane } from '@barocss/cad-model/sketch';
+import { sketchShapes } from '@barocss/cad-model/sketch';
+import { commitDimension, commitInlineDimension, isVerifiedFixedTriangleEdit, type Polygon } from '@barocss/cad-model/sketch';
 
 /** The authored recipe and the native polygon must name the same literal triangle. */
 export function matchesStoredTriangle(node: Extract<SketchNode, { profile: 'polygon' }>, source: Polygon): boolean {

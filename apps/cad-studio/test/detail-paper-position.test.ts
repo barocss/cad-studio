@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetDetailPaperPosition } from '../src/ui/drawing/detailPaperPosition';
-import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { starterDoc } from '@barocss/cad-model/engine/doc';
+import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing';
+import { starterDoc } from '@barocss/cad-model/doc';
 import { drawingInputs } from '@barocss/cad-model/chat/drawing';
-import { issueContext } from '@barocss/cad-model/drawing/issues';
-import { forSheet, mergeSheet, moveToSheet } from '@barocss/cad-model/drawing/sheets';
+import { issueContext } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet, moveToSheet } from '@barocss/cad-model/drawing';
 
 function fixture(): DrawingSettings {
   return { ...defaultDrawing(), sheet: 'A3', details: [{ id: 'B', view: 'top', center: [32, 16], radius: 6, scale: 2, at: [330, 80] }],

@@ -1,9 +1,9 @@
 import type { Dispatch, MouseEvent, SetStateAction } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import { sweepPath } from '@barocss/cad-model/app/profileCommands';
+import type { Selection } from '@barocss/cad-model/app';
+import { sweepPath } from '@barocss/cad-model/app';
 import { featureLabel } from '@barocss/cad-model/doc';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { constructionPlaneIndices } from '@barocss/cad-model/engine';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';

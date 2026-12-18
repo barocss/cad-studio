@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { matchesFaceName } from '@barocss/cad-model/chat/names';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { revisionOf } from '@barocss/cad-model/util/revision';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { revisionOf } from '@barocss/cad-model/doc';
 import { browserBodyField, browserRevisionField, browserToolFailure as readFailure, modelContext, plainInput,
   validBrowserBody, validBrowserRevision } from './browserModelContext';
 

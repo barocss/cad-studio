@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { validate } from '@barocss/cad-model/chat/contract';
-import { requirementEvidenceOf } from '@barocss/cad-model/chat/requirementEvidence';
-import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { validate } from '@barocss/cad-model/chat';
+import { requirementEvidenceOf } from '@barocss/cad-model/chat';
+import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import type { Requirement } from '@barocss/cad-model/engine/schema/spec';
 import { faceDiagnosisMatchesDocument, isFaceDiagnosisSelection, missingFaceDiagnosis } from '../src/chat/faceDiagnosis';
 import { readSelectedFaceDiagnosis, selectedFaceDiagnosisTool, SELECTED_FACE_DIAGNOSIS } from '../server/selectedFaceDiagnosis';

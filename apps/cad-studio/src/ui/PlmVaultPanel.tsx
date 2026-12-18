@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import type { VersionLog } from '@barocss/cad-model/versions/log';
+import type { VersionLog } from '@barocss/cad-model/versions';
 import type {
   PlmLifecycleState,
   PlmPartRevision,

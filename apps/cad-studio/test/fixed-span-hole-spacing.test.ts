@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {StudioDoc,ModelNode} from '@barocss/cad-model/engine/doc';
+import type {StudioDoc,ModelNode} from '@barocss/cad-model/doc';
 import {convertLinearPatternDistance} from '@barocss/cad-model/engine/linearSpanPattern';
-import {evaluateDoc, type EvalResult} from '@barocss/cad-model/engine/evaluate';
-import {toPartDocument} from '@barocss/cad-model/engine/part';
+import {evaluateDoc, type EvalResult} from '@barocss/cad-model/engine';
+import {toPartDocument} from '@barocss/cad-model/engine';
 import {evaluateCadPart,checkBrep,massPropertiesOf,faceGeometry} from '@barocss/cad';
 import {prepareLinearPatternHoleEdit as prepare} from '../src/app/patternHoleSpacing';
 import {createHistoryFeatureApply} from '../src/state/historyFeatureApply';

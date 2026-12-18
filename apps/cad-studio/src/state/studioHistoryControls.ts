@@ -1,6 +1,6 @@
 import type { MouseEvent } from 'react';
-import { describeChange } from '@barocss/cad-model/app/bodies';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { describeChange } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { parseShortcutTokens } from '@barocss/studio-ui/kbd';
 import { loadStudioLocale, t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 

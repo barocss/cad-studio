@@ -1,7 +1,7 @@
-import type { Ctx, FaceSel } from '@barocss/cad-model/app/commands';
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Ctx, FaceSel } from '@barocss/cad-model/app';
+import { lookOf } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { ExtrudeEndHit } from './extrudeEndFace';
 
 export function originalTransformFace(ctx: Ctx, doc: StudioDoc, shown: readonly BodyResult[], hit: ExtrudeEndHit, requireAxisPlane: boolean): FaceSel | null {

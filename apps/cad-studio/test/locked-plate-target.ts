@@ -1,10 +1,10 @@
 import { checkBrep, diagnoseMesh, faceGeometry, inspectTwoThroughBorePlate, tessellateBrep, type Brep, type Point } from '@barocss/cad';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { partBreps } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { partBreps } from '@barocss/cad-model/engine';
 import type { Reference } from '@barocss/cad-model/engine/schema/references';
 import { readReferences } from '@barocss/cad-model/chat/references';
-import { digestOf } from '@barocss/cad-model/util/digest';
-import { revisionOf } from '@barocss/cad-model/util/revision';
+import { digestOf } from '@barocss/cad-model/doc';
+import { revisionOf } from '@barocss/cad-model/doc';
 import { plateOverlap, samplePlateColumns } from './locked-plate-overlap';
 
 const min: Point = [0, 0, 0];

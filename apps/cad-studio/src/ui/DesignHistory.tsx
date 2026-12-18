@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { whenOf } from '../app/studioConstants';
 import { useOptionalViewportSelector } from '../state/store';

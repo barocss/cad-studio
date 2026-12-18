@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { readDrawing } from '@barocss/cad-model/drawing/types';
-import type { DrawingSettings, DrawingTable } from '@barocss/cad-model/drawing/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { readDrawing } from '@barocss/cad-model/drawing';
+import type { DrawingSettings, DrawingTable } from '@barocss/cad-model/drawing';
 import { addFitList, fitListScopeProblem, moveFitList, removeFitList } from './fitListSettings';
 import { AuditDisclosure } from '../AuditDisclosure';
 import { InfoTip } from '../InfoTip';

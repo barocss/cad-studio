@@ -1,10 +1,10 @@
 // #1638: Real 3-body sensor enclosure .bcad persistence & safe recall tests for named body selections.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluatePart, withNamedSelections, checkNamedSelections } from '@barocss/cad-model/engine';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { withLook } from '@barocss/cad-model/app/bodies';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { withLook } from '@barocss/cad-model/app';
 import {
   allocateNamedSelectionId,
   formatNamedSelectionFeedback,

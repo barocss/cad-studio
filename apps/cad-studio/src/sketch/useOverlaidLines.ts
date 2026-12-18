@@ -1,7 +1,7 @@
 import { directTrimRestriction, applyOverlaidTrim } from './directTrimReadiness';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { findOverlaidLines, OVERLAID_LINE_SCAN_LIMIT, selectOverlaidEdge, type OverlaidLinesReport } from './overlaidLines';
 
 interface Scan {

@@ -1,4 +1,4 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 type TopologyTranslate = (key: 'topology.solid' | 'topology.surface' | 'topology.openSurface' | 'topology.mixed' | 'topology.pointCloud' | 'topology.unknown') => string;
 type Body = Pick<BodyResult, 'topology'> & { family?: BodyResult['family'] };

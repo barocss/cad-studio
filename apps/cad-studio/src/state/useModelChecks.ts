@@ -1,9 +1,9 @@
 import { readReferenceDisplay, type ReferenceDisplay } from './referenceDisplay';
 import { currentKeepoutVerdicts, keepoutSourceCurrent, type KeepoutReceipt } from './keepoutReceipt';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { Outcome } from '@barocss/cad-model/engine/schema/spec';
 import { checkKeepouts, readReferences, referenceLocal, withKeepout } from '@barocss/cad-model/chat/references';
 import type { Active } from '../app/commandState';

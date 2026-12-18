@@ -1,4 +1,4 @@
-import { MAX_STEP_EXPLODE } from '@barocss/cad-model/assembly/steps';
+import { MAX_STEP_EXPLODE } from '@barocss/cad-model/assembly';
 
 /** Presentation scale only; an unfinished field must never become Off. */
 export function stepExplodeValue(text: string): number | undefined {

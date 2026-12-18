@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
 import type { NodeEditor as Component } from '../src/ui/NodeEditor';
-import { rectanglePart, type ModelNode } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type ModelNode } from '@barocss/cad-model/doc';
 type Props = Parameters<typeof Component>[0];
 type EP = { children?: unknown; [key: string]: unknown };
 type View = ReactElement<EP>;

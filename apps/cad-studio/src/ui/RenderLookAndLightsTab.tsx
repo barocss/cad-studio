@@ -1,6 +1,6 @@
 import { renderRangeHint } from './renderRangeHint';
 import type { RefObject } from 'react';
-import { APPEARANCES, anglesOf, directionFrom, FINISH_KINDS, type Appearance, type Hex, type RenderLight, type RenderSettings, type FinishKind } from '@barocss/cad-model/engine/render';
+import { APPEARANCES, anglesOf, directionFrom, FINISH_KINDS, type Appearance, type Hex, type RenderLight, type RenderSettings, type FinishKind } from '@barocss/cad-model/doc';
 import { shadowRadiusHint } from './renderShadowHint';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, NUM, TICK } from './panelStyles';

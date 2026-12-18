@@ -10,9 +10,9 @@ import {
 } from '@barocss/cad-model/app';
 import { CadNumericPolicy } from '@barocss/cad';
 import { ribAttachment } from '@barocss/cad-model/app/attachedRibCommand';
-import { refOf } from '@barocss/cad-model/app/bodyRef';
-import { withNode } from '@barocss/cad-model/doc/graph';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { refOf } from '@barocss/cad-model/app';
+import { withNode } from '@barocss/cad-model/doc';
+import { refusal } from '@barocss/cad-model/engine';
 import { isCombineCommandId, wrapCombineCommand } from './combineCommand';
 import type { SketchNode } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';

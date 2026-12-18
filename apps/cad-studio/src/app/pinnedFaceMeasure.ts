@@ -1,10 +1,10 @@
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { MeasurePick, MeasureResult } from '@barocss/cad-model/app/measure';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
+import { lookOf } from '@barocss/cad-model/app';
+import type { MeasurePick, MeasureResult } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { isDefaultPlane } from '@barocss/cad-model/sketch';
 
 type Cap = 'top' | 'bottom';
 export interface PinnedFacePair { body: string; extrude: string; sketch: string; caps: readonly [Cap, Cap] }

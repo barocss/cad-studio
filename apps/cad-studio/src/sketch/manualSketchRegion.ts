@@ -1,6 +1,6 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
-import { arcOf } from '@barocss/cad-model/sketch/profile';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { arcOf } from '@barocss/cad-model/sketch';
 import { bandLoops } from '@barocss/cad-model/sketch/band';
 import { equationCurveSamples } from '@barocss/cad-model/sketch';
 import { sketchRegion, draftShapeOrder } from '../app/sketchControls';

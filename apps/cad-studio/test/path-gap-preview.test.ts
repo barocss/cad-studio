@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arcOf, type P2 } from '@barocss/cad-model/sketch/profile';
+import { arcOf, type P2 } from '@barocss/cad-model/sketch';
 import { preparePathGap, planPathGap } from '../src/sketch/pathGap';
 import { pathGapPreviewDraft } from '../src/sketch/pathGapPreviewDraft';
 

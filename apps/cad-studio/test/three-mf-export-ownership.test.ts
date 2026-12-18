@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { inflateRawSync, crc32 } from 'node:zlib';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server.edge';
-import { emptyDoc, type StudioDoc, type PartInstance } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, type StudioDoc, type PartInstance } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../src/engine/client';
 import { useModelExports, type ModelExportContext, type ModelExportController } from '../src/files/useModelExports';
 

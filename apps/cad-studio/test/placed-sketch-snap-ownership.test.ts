@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, type PartInstance } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, type PartInstance } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { InstanceEvaluationSource } from '../src/viewport/instanceEvaluation';
 import { acceptedPlacedSketchSnaps } from '../src/viewport/placedSketchSnaps';
 import type { InstanceItem } from '../src/viewport/renderer';

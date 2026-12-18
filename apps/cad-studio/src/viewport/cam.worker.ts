@@ -1,6 +1,6 @@
-import { camPackage, type CamPackage } from '@barocss/cad-model/machining/camPackage';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { camPackage, type CamPackage } from '@barocss/cad-model/mfg';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { CamHeightfield, camPartMeshes } from './camHeightfield';
 import type { CamDisplay, CamOptions } from './camDisplay';
 import { camNoMovesMessage } from './camOmissions';

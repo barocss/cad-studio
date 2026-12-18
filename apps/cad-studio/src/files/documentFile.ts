@@ -1,16 +1,17 @@
 // Serialized document transport and reference reads. The App owns adoption, history and operation scopes.
 // Callers must recheck their owner after awaiting these helpers, immediately before any adoption or UI write.
-import { emptyDoc, prefixDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, prefixDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { EvalResult } from '@barocss/cad-model/engine';
 import type { BodyResult, CacheSaveMode } from '@barocss/cad-model/engine';
 import {
   encodeDocumentWithStudioCache,
   getSessionTrustedCacheStore,
   readDocumentFileWithSessionCache,
 } from '../app/v0524DocumentStates';
-import { featureId, nodeIndexOf } from '@barocss/cad-model/engine/ids';
-import { isSplitCapFace } from '@barocss/cad-model/engine/rematch';
-import { verifyReferences, type Problem } from '@barocss/cad-model/engine/references';
+import { featureId, nodeIndexOf } from '@barocss/cad-model/doc';
+import { isSplitCapFace } from '@barocss/cad-model/engine';
+import { verifyReferences } from '@barocss/cad-model/engine';
+import { type Problem } from '@barocss/cad-model/engine/references';
 import type { StoredInsetReply } from '../engine/client';
 import { downloadBytes, saveBytes, type SaveFileOutcome } from '../ui/files';
 

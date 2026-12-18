@@ -5,14 +5,14 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { readStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { readStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
 import { userToken } from '@barocss/cad-model/team/ecr';
 import { interfacesRevision } from '@barocss/cad-model/team/interfaces';
 import { applyTaskDecision, bindTaskDecision, buildTaskCandidate } from '@barocss/cad-model/team/taskExecution';
 import { compileTaskPlan, type TaskPlanRequest } from '@barocss/cad-model/team/taskPlan';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { digestOf } from '@barocss/cad-model/doc';
 import { TaskRunStore, type CommitIntent, type RunRecord, type RunState } from '../server/taskRun/store';
 
 const evaluate = async (doc: StudioDoc) => evaluatePart(doc, 1);

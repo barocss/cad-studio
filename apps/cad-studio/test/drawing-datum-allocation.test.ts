@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing, type DrawingDatum } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
+import { defaultDrawing, type DrawingDatum } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet } from '@barocss/cad-model/drawing';
 import { checkDatumOptions } from '@barocss/cad-model/drawing/datums';
 import { nextFaceDatumIdentity } from '../src/ui/drawing/datumIdentity';
 const datum=(id: string, letter: string, view: DrawingDatum['view']='top'): DrawingDatum => ({id,letter,view,face:{face:'exact-face',near:[0,0,0]},place:[0,0]});

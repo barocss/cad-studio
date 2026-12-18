@@ -1,9 +1,9 @@
 import { useMeshAssembly } from './useMeshAssembly';
 import { useEffect, useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { placedDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { placementOf } from '@barocss/cad-model/engine/placement';
+import { placedDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import { placementOf } from '@barocss/cad-model/engine';
 import { withDraftCut, type CutDraft } from './assemblyCutDraft';
 import { samePlacement } from './bodyResults';
 import type { StudioNotice } from './studioNotice';

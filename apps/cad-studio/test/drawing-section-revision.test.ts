@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyDoc,withNode,type StudioDoc} from '@barocss/cad-model/engine/doc';
-import {evaluateDoc} from '@barocss/cad-model/engine/evaluate';
+import {emptyDoc,withNode,type StudioDoc} from '@barocss/cad-model/doc';
+import {evaluateDoc} from '@barocss/cad-model/engine';
 import {drawingRevisionPrint} from '../src/ui/drawing/revisionPrint';
 const fixture=(width:number):StudioDoc=>({...withNode(emptyDoc(),{kind:'frame',points:[[0,0,0],[0,0,100]],segments:[[0,1]],section:{kind:'library',id:'R'}}),frames:{version:1,sections:[{id:'R',name:'Tube',section:{kind:'rect-tube',width,height:40,wall:3,outerRadius:0}}]}});
 test('effective Library section edits invalidate a standalone drawing issue',()=>{

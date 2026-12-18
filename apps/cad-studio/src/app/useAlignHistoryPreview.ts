@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
-import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { failedFeatureText, type FeatureFailure } from './failedFeature';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 

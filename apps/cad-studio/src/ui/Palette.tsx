@@ -5,7 +5,7 @@ import { DOMAIN_PACKS, domainPackForCommand, type DomainPackId } from '../app/wo
 import { commandIconName } from './commandIcons';
 import { useId, useMemo, useRef, useState } from 'react';
 import { paletteCommandAvailable, paletteCommandBlocked, paletteExecutionReason, runPaletteSelection, type PaletteExecutionContext } from './paletteExecution';
-import { commands, type Command as StudioCommand, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands, type Command as StudioCommand, type Ctx } from '@barocss/cad-model/app';
 import { Command, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { paletteList } from './paletteList';

@@ -1,5 +1,5 @@
-import type { PrintLayer, PrintLayers } from '@barocss/cad-model/print/layers';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { PrintLayer, PrintLayers } from '@barocss/cad-model/mfg';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 
 /** Ephemeral result of the actual Model print-layers-v1 API; all display coordinates are bed mm. */
 export type PrintSummary = Omit<PrintLayers, 'layer'>;

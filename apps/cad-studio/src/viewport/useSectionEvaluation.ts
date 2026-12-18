@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import { nextSerial } from '@barocss/cad-model/engine/ids';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { lookOf } from '@barocss/cad-model/app';
+import { nextSerial } from '@barocss/cad-model/doc';
 import type { EngineClient } from '../engine/client';
 import type { Lanes } from '../engine/lanes';
 import type { useSectionState } from './useSectionState';

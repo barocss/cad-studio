@@ -1,7 +1,8 @@
 import { type CSSProperties, type MouseEvent } from 'react';
-import { featureLabel, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureId } from '@barocss/cad-model/engine/ids';
-import { markedReferences, referencesOf, type Problem as RefProblem } from '@barocss/cad-model/engine/references';
+import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureId } from '@barocss/cad-model/doc';
+import { markedReferences, referencesOf } from '@barocss/cad-model/engine';
+import { type Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import { isShellKind } from '@barocss/cad-model/engine';
 import type { ReferencePreviewOptions } from '../state/referenceDecisions';
 import type { DrawingReferenceLabel } from './DrawingWorkspace';

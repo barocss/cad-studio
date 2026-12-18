@@ -1,6 +1,6 @@
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { versionsOf, type VersionLog } from '@barocss/cad-model/versions/log';
+import { versionsOf, type VersionLog } from '@barocss/cad-model/versions';
 import type {
   PlmBomChildRef,
   PlmPartRevision,

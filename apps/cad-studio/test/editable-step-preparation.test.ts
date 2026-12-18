@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, rectanglePart } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, rectanglePart } from '@barocss/cad-model/doc';
 import type { EditableStepEvidence } from '@barocss/cad-model/engine/editableStepEvidence';
 import type { EditableStepCopy } from '@barocss/cad-model/engine/editableStepCopy';
 import { createEditableStepPreparation, type EditableStepPreview } from '../src/files/editableStepPreparation';

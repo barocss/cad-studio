@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { brepMassProperties, checkBrep } from '@barocss/cad';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, partBreps } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, partBreps } from '@barocss/cad-model/engine';
 import { retainedSectionVertexIds } from '../src/viewport/sectionEdgePick';
 import { exactBodies, sectionSplits, type SectionPlane } from '../src/viewport/sectionView';
 import { bindNativeVertexPick, currentNativeVertexPoints, nativeVertexWitness, pickVertex } from '../src/viewport/vertexPick';

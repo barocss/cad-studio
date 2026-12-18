@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_REPAIR } from '@barocss/cad';
-import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evictBlobs, putBlob } from '@barocss/cad-model/engine/blobs';
+import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evictBlobs, putBlob } from '@barocss/cad-model/doc';
 import { WireSender } from '@barocss/cad-model/engine/wireDoc';
 import { EngineClient } from '../src/engine/client';
 

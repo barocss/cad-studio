@@ -1,7 +1,7 @@
-import { deleteAssemblyCut } from '@barocss/cad-model/assembly/cuts';
-import type { Mate } from '@barocss/cad-model/assembly/mates';
-import { expandPatterns } from '@barocss/cad-model/assembly/patterns';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import { deleteAssemblyCut } from '@barocss/cad-model/assembly';
+import type { Mate } from '@barocss/cad-model/assembly';
+import { expandPatterns } from '@barocss/cad-model/assembly';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioNotice } from './studioNotice';
 
 type AssemblyFields = Pick<StudioDoc, 'instances' | 'mates' | 'pendingParts'>;

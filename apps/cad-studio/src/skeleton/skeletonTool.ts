@@ -4,7 +4,7 @@
 // for a selection, and the marks the viewport draws for them.
 import { solveSketch3D, type Axis3, type BoundConstraint3D, type Constraint3D, type Solve3D, type V3 } from '@barocss/cad-model/frames/sketch3d';
 import { boundConstraints, boundRefusal, SKELETON_CODES } from '@barocss/cad-model/frames/skeleton';
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { isRefusal } from '@barocss/cad-model/engine';
 import type { SkeletonSegmentCurve } from '@barocss/cad-model/doc';
 import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
 

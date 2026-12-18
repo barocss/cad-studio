@@ -1,4 +1,4 @@
-import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands, selectedBodies, type Command, type Ctx } from '@barocss/cad-model/app';
 import { FILLET_LAUNCHER, filletLaunchAvailability } from './filletFamily';
 import { resolveStudioCommand } from './directFaceRevolve';
 import { studioCommandAvailability } from './starterCatalogs';

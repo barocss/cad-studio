@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withLook } from '@barocss/cad-model/app/bodies';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { captureSignatures, referencesOf, verifyReferences } from '@barocss/cad-model/engine/references';
+import { withLook } from '@barocss/cad-model/app';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { captureSignatures, referencesOf, verifyReferences } from '@barocss/cad-model/engine';
 import { refreshDownstreamProblems } from '../src/state/referenceDecisions';
 import { heldShellFaceProblem, pickHeldShellFace, replaceHeldShellFace } from '../src/state/heldShellFaceReplacement';
 

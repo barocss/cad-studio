@@ -1,7 +1,7 @@
 import { forwardRef, memo, useEffect, useMemo, type ComponentPropsWithoutRef } from 'react';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { JointTree } from '@barocss/cad-model/robot/joints';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import type { JointTree } from '@barocss/cad-model/robot';
 import { Viewport, type FrameTriad, type ViewportHandle } from './Viewport';
 import type { HiddenCursorHit } from './hiddenUnderCursor';
 import { boundsUnder, instancePoses } from './instancePose';

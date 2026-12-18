@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Polygon } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { allowsTwoSetbackChamfer, prepareSavedSketchCorners, prepareSketchCorners, type SavedSketchCorners, type SketchCornerAction } from '../sketch/cornerDraft';

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, withNode, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { commands } from '@barocss/cad-model/app/commands';
-import { editFields } from '@barocss/cad-model/app/editFields';
-import { faceKey } from '@barocss/cad-model/assembly/faces';
+import { emptyDoc, rectanglePart, withNode, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { commands } from '@barocss/cad-model/app';
+import { editFields } from '@barocss/cad-model/app';
+import { faceKey } from '@barocss/cad-model/assembly';
 import { bearingContextOf } from '@barocss/cad-model/engine/bearingContext';
 import { bearingHousingValue } from '@barocss/cad-model/app/shaftCommands';
-import { readStudioDoc } from '@barocss/cad-model/engine/migrate';
+import { readStudioDoc } from '@barocss/cad-model/doc';
 import { bearingEditCurrent, bearingFaceInput, captureBearingEditSession, prepareBearingEdit } from '../src/app/bearingEdit';
 
 // A9-7 (ported from Codex 8789e468, G-R2): editing a placed part's bearing from the Outliner. The session keeps the

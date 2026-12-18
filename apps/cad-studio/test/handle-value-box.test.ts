@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server.edge';
-import type { Command, Ctx } from '@barocss/cad-model/app/commands';
+import type { Command, Ctx } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
 import { createValueStore } from '../src/state/valueStore';
 import { useCommandGizmos } from '../src/viewport/useCommandGizmos';

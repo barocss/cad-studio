@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cylinderPart, emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
+import { cylinderPart, emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { Ctx, Selection } from '@barocss/cad-model/app';
 import { extrudeRailHelp } from '../src/app/extrudeRailHelp';
 const selection: Selection = { faces: [], edges: [], bodies: [] };
 const sketch = rectanglePart(10, 10, 5).nodes[0];

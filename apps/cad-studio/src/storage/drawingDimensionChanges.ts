@@ -1,7 +1,7 @@
-import { detailOk } from '@barocss/cad-model/drawing/detail';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { checkSheetsInput, sheetMap, sheetName, sheetsProblem } from '@barocss/cad-model/drawing/sheets';
-import { isDimView, halfOk, stepsOk, removedOk, sectionDirOk, sectionsOf, type DrawingSettings } from '@barocss/cad-model/drawing/types';
+import { detailOk } from '@barocss/cad-model/drawing';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { checkSheetsInput, sheetMap, sheetName, sheetsProblem } from '@barocss/cad-model/drawing';
+import { isDimView, halfOk, stepsOk, removedOk, sectionDirOk, sectionsOf, type DrawingSettings } from '@barocss/cad-model/drawing';
 
 export interface DimensionSnapshot {
   definition: unknown; view: string;

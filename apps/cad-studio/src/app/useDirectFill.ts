@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { surfaceEvaluator, type Surface } from '@barocss/cad';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DirectDisplay, DirectGeometry, DirectObject } from '@barocss/cad-model/engine/direct';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { DirectDisplay, DirectGeometry, DirectObject } from '@barocss/cad-model/engine';
 import { directNow } from '@barocss/cad-model/engine/directModule';
 
 const NO_PREVIEW: DirectDisplay[] = [];

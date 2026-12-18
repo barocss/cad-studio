@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart,withNode,prefixDoc,type StudioDoc,type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc,type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { rectanglePart,withNode,prefixDoc,type StudioDoc,type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc,type BodyResult } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { isRectangleFinishResize,proveRectangleFinishResize } from '../src/state/rectangleFinishResize';
 function bodies(doc:StudioDoc){const result=evaluateDoc(prefixDoc(doc,2),1);if(!result.ok)throw new Error(result.error.hint);return result.bodies;}
 function fixture(){

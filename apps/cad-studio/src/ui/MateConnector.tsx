@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { Connector } from '@barocss/cad-model/assembly/connectors';
-import type { MateFace } from '@barocss/cad-model/assembly/mates';
+import type { MateFace } from '@barocss/cad-model/assembly';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { NativeSelect } from '@/components/ui/native-select';
 

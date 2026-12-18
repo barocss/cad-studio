@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import { holeDepthContactFailure, type FeatureFailure } from '../src/app/failedFeature';
 const base: ModelNode[] = [{kind:'sketch',id:'n0',profile:'rectangle',min:[0,0],max:[40,30]},
   {kind:'extrude',id:'n1',sketch:0,height:20},

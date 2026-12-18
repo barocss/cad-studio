@@ -1,4 +1,4 @@
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { CurvatureOverlay } from '../app/useEdgeCurvature';
 
 type Pixel = readonly [number, number];

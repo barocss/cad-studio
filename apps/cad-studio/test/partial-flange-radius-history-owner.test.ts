@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { ComponentProps, ReactElement } from 'react';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { captureSignatures } from '@barocss/cad-model/engine/references';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { captureSignatures } from '@barocss/cad-model/engine';
 import { HistoryFeatureEditor } from '../src/ui/HistoryFeatureEditor';
 import type { NodeEditor } from '../src/ui/NodeEditor';
 import { createValueStore } from '../src/state/valueStore';

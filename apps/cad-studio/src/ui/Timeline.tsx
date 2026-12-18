@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { offsetsAt, withKey, type RenderAnimation } from '@barocss/cad-model/engine/render';
+import { offsetsAt, withKey, type RenderAnimation } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { FloatingBar } from '@/components/ui/floating-bar';
 import { Input } from '@/components/ui/input';

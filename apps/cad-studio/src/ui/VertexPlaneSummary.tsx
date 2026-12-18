@@ -1,5 +1,5 @@
-import type { SketchAnchor } from '@barocss/cad-model/sketch/types';
-import { yAxisOf, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import type { SketchAnchor } from '@barocss/cad-model/sketch';
+import { yAxisOf, type SketchPlane } from '@barocss/cad-model/sketch';
 
 const vectorText = (values: readonly number[]) => values.map(value => String(Number(value.toPrecision(6)))).join(', ');
 

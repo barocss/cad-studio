@@ -1,4 +1,4 @@
-import type { DrawingDatum } from '@barocss/cad-model/drawing/types';
+import type { DrawingDatum } from '@barocss/cad-model/drawing';
 
 /** A face datum is identified across the whole drawing, not just the sheet currently displayed.
  * Existing unresolved references and arbitrary imported IDs remain reserved, without rewriting them.

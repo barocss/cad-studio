@@ -1,5 +1,5 @@
 // Private STEP transport: the ordinary wire document omits STEP report metadata and assembly-level cut inputs.
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 export interface StepMetadata {
   bodies: StudioDoc['bodies'];

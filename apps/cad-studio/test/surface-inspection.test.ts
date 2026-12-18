@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { analyzeSurface, importSource, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { analyzeSurface, importSource, type DirectGeometry } from '@barocss/cad-model/engine';
 import { defaultSmoothParameter, formatSurfaceAnalysisError, inspectSurfacePoint, surfaceIsoScope } from '../src/ui/surfaceInspection';
 const source = '@model test { version: 0; length-unit: mm; @surface #panel { type: nurbs; degree-u:1; degree-v:1; knots-u:[-2,-2,6,6]; knots-v:[1,1,7,7]; control-points:[[[10,-6,3],[10,24,3]],[[50,-6,3],[50,24,3]]]; weights:[[1,1],[1,1]]; } }';
 const seed = () => importSource({ sources: {}, objects: [] }, source, 'Inspection');

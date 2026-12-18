@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { changeDrawingScope, checkDrawingBodyOwner } from '@barocss/cad-model/drawing/scope';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
+import { changeDrawingScope, checkDrawingBodyOwner } from '@barocss/cad-model/drawing';
 import type { DrawingBodyChoices } from './bodyScopeChoices';
 import { AuditDisclosure } from '../AuditDisclosure';
 import { InfoTip } from '../InfoTip';

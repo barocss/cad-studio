@@ -1,6 +1,6 @@
 import { InstanceField } from './InstancePanel';
 import type { PartInstance } from '@barocss/cad-model/doc';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
+import type { Evaluate } from '@barocss/cad-model/chat';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import type { NestedCard } from '../assembly/nestedSelection';

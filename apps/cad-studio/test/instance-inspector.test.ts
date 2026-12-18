@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ComponentProps, ReactElement } from 'react';
-import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { InstanceInspector } from '../src/ui/InstanceInspector';
 import { InstancePanel } from '../src/ui/InstancePanel';
 

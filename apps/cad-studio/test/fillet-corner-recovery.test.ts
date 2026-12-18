@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkBrep } from '@barocss/cad';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
-import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, partBreps, type BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, partBreps, type BodyResult } from '@barocss/cad-model/engine';
 import { edgeFinishFailure } from '../src/app/failedFeature';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { createElement } from 'react';
@@ -12,7 +12,7 @@ import { useCommandPreview } from '../src/state/useCommandPreview';
 import { createValueStore } from '../src/state/valueStore';
 import type { Active } from '../src/app/commandState';
 import type { EngineClient } from '../src/engine/client';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 
 const command = commands.find(c => c.id === 'fillet')!;
 function fixture(shape: 'conic' | 'g2') {

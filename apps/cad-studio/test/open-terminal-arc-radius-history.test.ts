@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyDoc} from '@barocss/cad-model/engine/doc';
-import {xyPlane} from '@barocss/cad-model/sketch/plane';
-import {radiusToBulge} from "@barocss/cad-model/sketch/profile";
-import {shapeNode} from "@barocss/cad-model/sketch/loops";
-import {partBreps} from "@barocss/cad-model/engine/evaluate";
+import {emptyDoc} from '@barocss/cad-model/doc';
+import {xyPlane} from '@barocss/cad-model/sketch';
+import {radiusToBulge} from "@barocss/cad-model/sketch";
+import {shapeNode} from "@barocss/cad-model/sketch";
+import {partBreps} from "@barocss/cad-model/engine";
 import {brepMassProperties,checkBrep,faceGeometry} from "@barocss/cad";
-import type {SketchShape,SketchState} from '@barocss/cad-model/sketch/types';
+import type {SketchShape,SketchState} from '@barocss/cad-model/sketch';
 import {canRecordOpenArcRadiusDraft as allowed,isOpenArcRadiusChange as change} from '../src/sketch/openArcRadiusHistory';
 import {createDraftHistory,draftHistoryState,restoreDraftHistory} from '../src/sketch/draftHistory';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;

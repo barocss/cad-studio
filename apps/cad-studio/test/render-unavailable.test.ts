@@ -6,7 +6,7 @@ import {join, resolve} from 'node:path';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {isValidElement, type ReactElement} from 'react';
-import {defaultRender} from '@barocss/cad-model/engine/render';
+import {defaultRender} from '@barocss/cad-model/doc';
 type View = ReactElement<Record<string, unknown>>;
 const studio=process.cwd().endsWith('cad-studio')?process.cwd():resolve('apps/cad-studio');
 const {build}=createRequire(join(studio,'package.json'))('esbuild') as typeof import('esbuild');

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { AuditDisclosure } from '../ui/AuditDisclosure';
 import { drawingDimensionChanges } from './drawingDimensionChanges';
 

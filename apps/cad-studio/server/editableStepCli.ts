@@ -1,10 +1,10 @@
 import { closeSync, constants, fstatSync, openSync, readSync } from 'node:fs';
 import { basename } from 'node:path';
 import { parseArgs } from 'node:util';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
 import { editableStepSource } from '@barocss/cad-model/engine/editableStepSource';
 import { editableStepByteLimit, editableStepCopy } from '@barocss/cad-model/engine/editableStepCopy';
-import { sha256Hex, sha256Text } from '@barocss/cad-model/util/digest';
+import { sha256Hex, sha256Text } from '@barocss/cad-model/doc';
 import type { CliIo } from './cadCli';
 import { writeAtomicNew } from './cadDoc';
 

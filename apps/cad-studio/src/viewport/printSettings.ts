@@ -1,11 +1,11 @@
-import type { PrintPreviewSettings, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { PrintPreviewSettings, StudioDoc } from '@barocss/cad-model/doc';
 import { checkDocumentPrintPreview, checkPrintPreview } from '@barocss/cad-model/engine/printPreview';
-import { refused } from '@barocss/cad-model/engine/refusal';
+import { refused } from '@barocss/cad-model/engine';
 import type { PrintOptions } from './usePrintLayers';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { madeBodies } from '@barocss/cad-model/engine/elements';
-import { bodyName, lookOf } from '@barocss/cad-model/app/bodies';
+import { bodyName, lookOf } from '@barocss/cad-model/app';
 
 /** What print layers slice: the bodies the part's own process makes (O160: a bought element — an O-ring, a bearing — is not printed), less those hidden. */
 export function printSourceBodies(doc: StudioDoc, bodies: readonly BodyResult[]): BodyResult[] {

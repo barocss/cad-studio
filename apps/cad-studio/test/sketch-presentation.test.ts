@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { duplicatePointDistance, MAKE_CURVES_HELP, SketchSolverDiagnostics } from '../src/ui/sketchPresentation';
 import { sketchStatus } from '../src/ui/sketchSettledStatus';
-import { dimensionKey, pointDimensionKeys, type Polygon } from '@barocss/cad-model/sketch/rules';
+import { dimensionKey, pointDimensionKeys, type Polygon } from '@barocss/cad-model/sketch';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 
 test('solver rank and DOF remain available inside a closed-by-default native disclosure', () => {

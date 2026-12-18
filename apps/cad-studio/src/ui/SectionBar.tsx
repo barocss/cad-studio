@@ -4,8 +4,8 @@
 // the corner where the planes' cut-away sides meet removed.
 import { useState } from 'react';
 import type { SectionOutlineMode } from '@barocss/cad-model/app/sectionSketchProfile';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { fmt } from '@barocss/cad-model/engine/doc';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { fmt } from '@barocss/cad-model/doc';
 import type { FeatureHandle } from '../viewport/gizmo';
 import type { SectionVertexMoveControls } from '../viewport/useSectionThroughVertex';
 import type { SectionExclusionControls } from '../viewport/useSectionExclusion';

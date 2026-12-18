@@ -1,4 +1,4 @@
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { DisplayMode, ViewState } from './renderer';
 
 // How the studio shows its display modes and its picks (R2): the same on both renderers, WebGL2's (renderer.ts) and

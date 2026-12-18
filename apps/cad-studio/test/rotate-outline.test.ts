@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { rotateOutline } from '../src/sketch/rotateOutline';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchState,SketchShape } from '@barocss/cad-model/sketch/types';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { profileOf } from '@barocss/cad-model/sketch';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchState,SketchShape } from '@barocss/cad-model/sketch';
 const source:Extract<SketchShape,{kind:'polygon'}>={kind:'polygon',closed:true,points:[[2,3],[8,3],[7,7],[2,6]],hv:{h:[],v:[]},ids:['e0','e1','e2','e3']};
 const state=():SketchState=>({shape:structuredClone(source),tool:'select',plane:xyPlane(),done:[{kind:'circle',c:[50,50],r:2,construction:true,ids:['e4']}]});
 function accepted(s:SketchState,angle:number,pivot:readonly[number,number]){const r=rotateOutline(s,angle,pivot);assert.ok('shape' in r,JSON.stringify(r));return r.shape;}

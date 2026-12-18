@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useSyncExternalStore } from 'react';
-import { BASE } from '@barocss/cad-model/assembly/mates';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { timedPathOf } from '@barocss/cad-model/robot/motion';
+import { BASE } from '@barocss/cad-model/assembly';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { timedPathOf } from '@barocss/cad-model/robot';
 import type { useAssembly } from '../../assembly/useAssembly';
 import { collectRobotPartMeshes, type EngineClient } from '../../engine/client';
 import type { Lanes } from '../../engine/lanes';

@@ -1,4 +1,4 @@
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { sketchCutInputs } from '../app/sketchControls';
 
 /** The existing direct-trim storage boundary, not a promise that native Trim will succeed. */

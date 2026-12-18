@@ -1,5 +1,5 @@
 import { prepareLinearPatternHoleEdit as prepareLinear } from '@barocss/cad-model/app/patternHoleSpacing';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { prepareCircularPatternHolePivot } from './circularPatternHolePivot';
 
 export function prepareLinearPatternHoleEdit(doc: StudioDoc, draft: ModelNode[], index: number) {

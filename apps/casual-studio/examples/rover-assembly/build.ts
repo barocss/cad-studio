@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { writeFile } from 'node:fs/promises';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { brepsFor } from '@barocss/cad-model/engine/evaluate';
-import { lockRel, solveAssembly } from '@barocss/cad-model/assembly/mates';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { brepsFor } from '@barocss/cad-model/engine';
+import { lockRel, solveAssembly } from '@barocss/cad-model/assembly';
 
 type XY = [number,number];
 type XYZ = [number,number,number];

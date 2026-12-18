@@ -1,4 +1,4 @@
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
+import type { PartInstance } from '@barocss/cad-model/doc';
 import { placedMassFields, type BodyResult } from '@barocss/cad-model/engine';
 import { matchesNativeMassPatch } from '@barocss/cad-model/engine/nativeMassWire';
 export type MassFields = Pick<BodyResult, 'volume' | 'mass' | 'centroid' | 'inertia' | 'volumeBasis' | 'massMethod'>;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { Values } from '@barocss/cad-model/app/commands';
+import type { Values } from '@barocss/cad-model/app';
 import { activeKey, type Active } from '../app/commandState';
 import { attachCommandDefaultFont } from '../app/defaultSketchFont';
 import { filletStationInputKey } from '../app/filletEndpoints';

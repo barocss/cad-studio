@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyDoc,rectanglePart,type StudioDoc} from '@barocss/cad-model/engine/doc';
-import {placementOf,rotationMatrix,matMul,type Mat3} from '@barocss/cad-model/engine/placement';
+import {emptyDoc,rectanglePart,type StudioDoc} from '@barocss/cad-model/doc';
+import { placementOf, type Mat3 } from '@barocss/cad-model/engine';
+import { rotationMatrix, matMul } from '@barocss/cad-model/engine/placement';
 import {rotateSelection} from '../src/assembly/rotateSelection';
 const fixture=():StudioDoc=>({...emptyDoc(),instances:['a','b','c'].map((id,k)=>({id,name:id,doc:rectanglePart(10,20,30),position:[10+60*k,10,3],rotation:k===1?[20,30,40]:[0,0,0]}))});
 const near=(a:readonly number[],b:readonly number[])=>a.forEach((v,k)=>assert.ok(Math.abs(v-b[k])<1e-8,`${v} != ${b[k]}`));

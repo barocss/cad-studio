@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import type { RenderCamera } from '@barocss/cad-model/engine/render';
+import type { RenderCamera } from '@barocss/cad-model/doc';
 import {
   allocateInspectionId,
   captureInspectionSignature,

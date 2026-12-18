@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Children, isValidElement, type ReactNode } from 'react';
 import { sketchMarks } from '../src/ui/SketchMarks';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
+import type { Polygon } from '@barocss/cad-model/sketch';
 
 // Renderer-only fixtures: these test display ownership, not solver admission.
 const shape: Polygon = { kind: 'polygon', closed: true,

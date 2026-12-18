@@ -5,7 +5,7 @@
 // the document — scale, counts, a base slab, separate parts, joints, colours and materials — is scripted here; the rest
 // (a shape's character: openwork, pointed arches, treads) is judged from the run's stills by a reviewer (review.json),
 // and the score says which. There is no pass or fail beyond "the part evaluates": the elements are the result.
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Brief } from './briefs';
 import { allNodes, check, solids, type Element, type ElementVerdict, type Judged } from './oracle';
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { nearestSnap, type SnapPoint } from '@barocss/cad-model/sketch/osnap';
+import { nearestSnap, type SnapPoint } from '@barocss/cad-model/sketch';
 import { defaultObjectSnapKinds, enabledObjectSnaps, OBJECT_SNAP_KINDS, toggleObjectSnapKind } from '../src/sketch/objectSnapKinds';
 
 const identity = (point: [number, number]) => point;

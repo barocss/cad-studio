@@ -1,8 +1,8 @@
-import { isSettled } from '@barocss/cad-model/sketch/rules';
-import { rectangleOutline } from '@barocss/cad-model/sketch/select';
-import { shapeOutline } from '@barocss/cad-model/sketch/loops';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { isSettled } from '@barocss/cad-model/sketch';
+import { rectangleOutline } from '@barocss/cad-model/sketch';
+import { shapeOutline } from '@barocss/cad-model/sketch';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 
 export interface OverlaidLine {
   shape: number;

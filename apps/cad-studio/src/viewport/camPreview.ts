@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CAM_PACKAGE_VERSION, type CamPackage } from '@barocss/cad-model/machining/camPackage';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { CAM_PACKAGE_VERSION, type CamPackage } from '@barocss/cad-model/mfg';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { CamDisplay, CamOptions } from './camDisplay';
 import type { CamReply, CamRequest } from './cam.worker';
 

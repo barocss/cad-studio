@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { computeRigidBlockDof, evaluateRigidSketchBlock } from '@barocss/cad';
+import { computeRigidBlockDof, evaluateRigidSketchBlock } from '../rigidBlockEval';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import {
   applyRigidBlockTransform,

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { StudioDoc, PartInstance } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc, PartInstance } from '@barocss/cad-model/doc';
 import { clearInstanceBriefNote, createNoteEditSession, editInstanceBriefNote, instanceNoteScope } from '../src/state/instanceBriefNotes';
-import { makeIndependent } from '@barocss/cad-model/assembly/definitions';
-import { revisionOf } from '@barocss/cad-model/util/revision';
+import { makeIndependent } from '@barocss/cad-model/assembly';
+import { revisionOf } from '@barocss/cad-model/doc';
 const at = '2026-11-17T12:00:00Z';
 function fixture(): StudioDoc {
     const part: StudioDoc = { format: 'barocss-cad-model', schema: 3, units: 'mm', parameters: {}, nextId: 2, nodes: [{ kind: 'sketch', id: 'n0', profile: 'rectangle', min: [0, 0], max: [10, 5] }, { kind: 'extrude', id: 'n1', sketch: 0, height: 2 }], outputs: { b1: { node: 1, side: 'solid' } }, brief: { version: 1, notes: { value: 'old', basis: 'assumed', source: 'old source', why: 'old reason', said: 'unverified', confirmed: { by: 'user', at: 'old' } }, purpose: { value: 'synthetic', basis: 'assumed' } } };

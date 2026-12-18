@@ -1,6 +1,6 @@
 import { Suspense, lazy, useLayoutEffect, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { badValue } from '@barocss/cad-model/chat/brief';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { badValue } from '@barocss/cad-model/chat';
 import { clearInstanceBriefNote, createNoteEditSession, editInstanceBriefNote, instanceNoteScope } from '../state/instanceBriefNotes';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';

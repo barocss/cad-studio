@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { createElement, isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { MergeConflictChoices } from '../src/storage/MergeConflictChoices';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { mergeDocs, type Conflict, type Side } from '@barocss/cad-model/versions/merge';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { mergeDocs, type Conflict, type Side } from '@barocss/cad-model/versions';
 
 type Props = { children?: unknown; [key: string]: unknown };
 function elements(node: unknown): ReactElement<Props>[] {

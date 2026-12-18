@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement, isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
 import { useProposalPreview } from '../src/state/useProposalPreview';
 import { ProposalBrowser } from '../src/ui/ProposalBrowser';

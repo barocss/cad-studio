@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
 
 export type FilletPickedEdgeRequest = {

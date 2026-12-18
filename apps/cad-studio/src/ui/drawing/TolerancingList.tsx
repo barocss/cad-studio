@@ -1,6 +1,6 @@
 // The drawing's TOLERANCING suggestions (R14.4; O16, split from DrawingWorkspace): offered with their basis, applied when accepted.
-import { applySuggestion, type ToleranceSuggestion } from '@barocss/cad-model/drawing/tolerance';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import { applySuggestion, type ToleranceSuggestion } from '@barocss/cad-model/drawing';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { FIELD, CONTROL } from './sheetShared';

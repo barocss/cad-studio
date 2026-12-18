@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../src/engine/client';
 import { holeResultPieces } from '../src/app/holeResultPieces';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { printSourceMeshes } from '../src/viewport/printSettings';
 import { camPartMeshes } from '../src/viewport/camHeightfield';
 

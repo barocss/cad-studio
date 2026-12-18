@@ -1,4 +1,4 @@
-import type { Ctx } from '@barocss/cad-model/app/commands';
+import type { Ctx } from '@barocss/cad-model/app';
 
 /** Diagnostic only: prove one closed display-edge cycle, never admit or change a fillet. */
 export function closedFilletPerimeter(ctx: Ctx): { individuallyPicked: boolean } | null {

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState } from 'react';
-import type { DirectGeometry, measureDirectCurveCurvature } from '@barocss/cad-model/engine/direct';
+import type { DirectGeometry, measureDirectCurveCurvature } from '@barocss/cad-model/engine';
 import { DEFAULT_COMB_DENSITY, type CombDensity, type CurvatureCombControls, type CurvatureOverlay } from './useEdgeCurvature';
 
 export function useDirectCurveCurvature(

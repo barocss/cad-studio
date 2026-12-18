@@ -1,6 +1,6 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import { cutAfter } from '@barocss/cad-model/engine/ids';
-import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import { cutAfter } from '@barocss/cad-model/doc';
+import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import { planeAxis, type SectionPlane } from './sectionView';
 
 function edgeIdentity(mesh: DisplayMesh, edge: DisplayEdge): string | null {

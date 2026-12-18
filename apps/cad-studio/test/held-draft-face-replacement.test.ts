@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine';
 import { MeshSender, MeshReceiver } from '@barocss/cad-model/engine/meshWire';
-import { verifyReferences } from '@barocss/cad-model/engine/references';
-import { withLook } from '@barocss/cad-model/app/bodies';
+import { verifyReferences } from '@barocss/cad-model/engine';
+import { withLook } from '@barocss/cad-model/app';
 import { isBodyEyeVisibilityOnly } from '../src/state/bodyVisibilityReferenceProblems';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { createHeldDraftFaceSession, heldDraftFacePreviewClear, heldDraftFaceWorkCurrent, heldDraftFaceAvailable, type HeldDraftFaceView } from '../src/state/heldDraftFaceSession';
 import { pickHeldDraftFace, planHeldDraftReplacement, readyHeldDraftReplacement } from '../src/state/heldDraftFaceReplacement';
 

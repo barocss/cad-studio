@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { evaluationKey } from '@barocss/cad-model/engine/evalMemo';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { captureSignatures, confirmReference, toSig, verifyReferences } from '@barocss/cad-model/engine/references';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { evaluationKey } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { captureSignatures, confirmReference, toSig, verifyReferences } from '@barocss/cad-model/engine';
 import { candidateReferenceProblem, refreshCandidateReferences } from '../src/state/candidateReferences';
 import { createReferenceDecisions, refreshDownstreamProblems } from '../src/state/referenceDecisions';
 

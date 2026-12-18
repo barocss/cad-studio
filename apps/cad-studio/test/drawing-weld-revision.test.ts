@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyDoc,withNode,type StudioDoc} from '@barocss/cad-model/engine/doc';
-import {beadsOf} from '@barocss/cad-model/engine/part';
-import {evaluateDoc} from '@barocss/cad-model/engine/evaluate';
-import {dispatchTool} from '@barocss/cad-model/chat/tools';
+import {emptyDoc,withNode,type StudioDoc} from '@barocss/cad-model/doc';
+import {beadsOf} from '@barocss/cad-model/engine';
+import {evaluateDoc} from '@barocss/cad-model/engine';
+import {dispatchTool} from '@barocss/cad-model/chat';
 import {weldList} from '@barocss/cad-model/frames/welds';
 import {drawingRevisionPrint} from '../src/ui/drawing/revisionPrint';
 const frame=()=>withNode(emptyDoc(),{kind:'frame',points:[[0,0,0],[0,0,800],[500,0,400],[0,0,400]],segments:[[0,1],[2,3]],section:{kind:'rect-tube',width:80,height:80,wall:4,outerRadius:0},overrides:[{member:1,section:{kind:'rect-tube',width:40,height:40,wall:3,outerRadius:0}}],corners:{tee:'butt'}});

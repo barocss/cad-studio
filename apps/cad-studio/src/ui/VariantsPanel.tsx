@@ -4,7 +4,7 @@
 // deletes or switches — each through set_variants, the agent's own action, so both write one way.
 import { checkValue } from '@barocss/cad-model/assembly/variability';
 import { useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Input, InputValue } from '@barocss/cad-model/engine/schema/variability';
 import { runVariabilityTool, variabilityView } from '@barocss/cad-model/chat/variability';
 import { MASTER, valueSets, type VariantsState } from '../state/useVariants';

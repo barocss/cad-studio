@@ -142,6 +142,6 @@ export async function saveBytes(
   }
 }
 
-export { meshToStl } from '@barocss/cad-model/engine/stl';
+export { meshToStl } from '@barocss/cad-model/engine';
 // (O8: a body whose lumps touch, one STL per lump.)
-export { lumpStls } from '@barocss/cad-model/engine/stl';
+export { lumpStls } from '@barocss/cad-model/engine';

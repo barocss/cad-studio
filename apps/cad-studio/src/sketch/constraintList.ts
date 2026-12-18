@@ -1,7 +1,7 @@
 import { rectilinearConflict } from '@barocss/cad-model/sketch/conflict';
 import { CadNumericPolicy } from '@barocss/cad';
 import { ELLIPSE_POINTS, ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
-import { circlePairKeys, constraintEntries, hvOf, samePick, solveShape, type ConstraintEntry, type ConstraintKind, type Polygon, type SketchPick } from '@barocss/cad-model/sketch/rules';
+import { circlePairKeys, constraintEntries, hvOf, samePick, solveShape, type ConstraintEntry, type ConstraintKind, type Polygon, type SketchPick } from '@barocss/cad-model/sketch';
 
 const isSolverLength = (value: number | undefined): value is number =>
   value !== undefined && value >= 0.001 && value <= 2 * CadNumericPolicy.coordinateAbs * Math.SQRT2;

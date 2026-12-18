@@ -2,7 +2,7 @@
 // split tone: warm shadows lifted amber, highlights a little cooled, or the reverse), the contrast and saturation over
 // it, the vignette and the bloom. Neutral at 1, 1 and no vignette: nothing, and the output pass skips the grading.
 import type { ColorGrading, Environment } from '@barocss/gpu/viewer';
-import type { RenderPost } from '@barocss/cad-model/engine/render';
+import type { RenderPost } from '@barocss/cad-model/doc';
 
 /** The grades: a warm studio (amber, the shadows lifted warm) and a cool daylight (blue, the shadows lifted cool). */
 export const GRADES: Readonly<Record<RenderPost['grade'], ColorGrading>> = {

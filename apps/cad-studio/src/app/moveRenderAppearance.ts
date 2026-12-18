@@ -1,4 +1,4 @@
-import { bodyKey, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { bodyKey, type StudioDoc } from '@barocss/cad-model/doc';
 
 /** Move / Align / Distribute / Snap Move transfer source appearances across appended rigid-transform nodes and leave originals in rollback. */
 export function moveRenderAppearance(current: StudioDoc, candidate: StudioDoc): StudioDoc {

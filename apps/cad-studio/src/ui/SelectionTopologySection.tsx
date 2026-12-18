@@ -1,12 +1,12 @@
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import type { Dispatch, SetStateAction, MouseEventHandler } from 'react';
-import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import { bodyPrintFace, isPlanarPrintFaceCandidate, type PrintFaceGroupAssessment } from '@barocss/cad-model/mfg';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import { BODY_COLOURS, bodyName, lookOf, withLook } from '@barocss/cad-model/app/bodies';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Selection } from '@barocss/cad-model/app';
+import { BODY_COLOURS, bodyName, lookOf, withLook } from '@barocss/cad-model/app';
 import { formatBodyTopologyName } from './BodyBrowserRows';
-import { measureItem } from '@barocss/cad-model/app/measure';
+import { measureItem } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { PointCloudInspector } from './PointCloudInspector';
 import { Icon } from './atoms';

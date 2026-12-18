@@ -1,5 +1,5 @@
-import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import type { Active } from './commandState';
 export type FilletStationDraft = {nodes: ModelNode[]; index: number; original: ModelNode; fractions: number[]};
 export type FilletEndpoints = { start: Vec3; end: Vec3; curved?: true; stationProblem?: string; stations?: {label: string; at: Vec3; fraction: number}[] } | { reason: string };

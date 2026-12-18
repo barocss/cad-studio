@@ -3,7 +3,7 @@ import test from 'node:test';
 import { draftDependentHoleFeedback } from '../src/app/draftDependentHoleFeedback';
 import { editSavedDraftCommand } from '@barocss/cad-model/app/draftEdit';
 import type { Active } from '../src/app/commandState';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 const doc: StudioDoc = { format: 'barocss-cad-model', schema: 3, units: 'mm', parameters: {}, nodes: [
   { id: 'n0', kind: 'sketch', profile: 'rectangle', min: [0, 0], max: [20, 20] },
   { id: 'n1', kind: 'extrude', sketch: 0, height: 10 },

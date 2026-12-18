@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { captureMassMembers, readPinnedMass, type MassMember, type PinnedMassResult } from '../app/pinnedMass';
 
 export function usePinnedMass(input: { session: object; doc: StudioDoc; bodies: readonly BodyResult[]; current: boolean; canPin: boolean; selected: readonly number[]; material: string }) {

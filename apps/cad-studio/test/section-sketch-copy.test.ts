@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, evaluatePreview } from '@barocss/cad-model/engine/evaluate';
-import { nextSerial } from '@barocss/cad-model/engine/ids';
+import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, evaluatePreview } from '@barocss/cad-model/engine';
+import { nextSerial } from '@barocss/cad-model/doc';
 import { sectionSketch } from '../src/app/sectionSketch';
 import { axisSection, exactBodies, sectionSplits } from '../src/viewport/sectionView';
 

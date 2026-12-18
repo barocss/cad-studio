@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { isAbortError, type CadOperationProgress } from '@barocss/cad';
-import { carrySelection, type Selection } from '@barocss/cad-model/app/commands';
-import { resolveNames, type NameSelection } from '@barocss/cad-model/chat/names';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluationKey } from '@barocss/cad-model/engine/evalMemo';
-import type { BodyResult, EvalResult, ProjectedCurveResult } from '@barocss/cad-model/engine/evaluate';
+import { carrySelection, type Selection } from '@barocss/cad-model/app';
+import { resolveNames, type NameSelection } from '@barocss/cad-model/chat';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluationKey } from '@barocss/cad-model/engine';
+import type { BodyResult, EvalResult, ProjectedCurveResult } from '@barocss/cad-model/engine';
 import { routeBundleDocumentIdentity } from '@barocss/cad-model/engine/routeBundle';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';

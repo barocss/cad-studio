@@ -1,6 +1,6 @@
-import { trimAt } from '@barocss/cad-model/sketch/trim';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { trimAt } from '@barocss/cad-model/sketch';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 type OpenPolygon = Extract<SketchShape, { kind: 'polygon' }>;
 export type TrimInterval = readonly [P2, P2];

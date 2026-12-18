@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commands } from '@barocss/cad-model/app/commands';
+import { commands } from '@barocss/cad-model/app';
 import { paletteOrder, rankOf } from '../src/ui/paletteRank';
 
 // The palette's ranking (the coordinator's request after 8788eafec: Shaft lists "fillet" in its keywords and came first

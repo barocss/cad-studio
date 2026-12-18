@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rectanglePart, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine';
 import { heldFinishGroupProblems } from '@barocss/cad-model/engine/heldFinishGroup';
-import type { Problem, Sig } from '@barocss/cad-model/engine/references';
+import type { Problem } from '@barocss/cad-model/engine/references';
+import type { Sig } from '@barocss/cad-model/engine';
 import { heldFilletBoxSource, heldFilletBoxGroup, filletCompanionPreserved } from '@barocss/cad-model/engine/heldFilletBoxCompanion';
 import { replaceFilletBesideBox } from '../src/state/heldFilletBoxCompanion';
 

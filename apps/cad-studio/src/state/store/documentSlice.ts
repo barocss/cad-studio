@@ -1,6 +1,6 @@
-import { starterDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import type { PlacedBodyMap } from '../../app/usePlacedBodyEvaluation';
 import type { InPlaceSession } from '../../app/editInPlace';

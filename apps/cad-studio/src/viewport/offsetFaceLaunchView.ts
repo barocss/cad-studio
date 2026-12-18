@@ -1,6 +1,6 @@
-import type { Command, Ctx, Values } from '@barocss/cad-model/app/commands';
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
-import { dot, unit } from '@barocss/cad-model/engine/vec3';
+import type { Command, Ctx, Values } from '@barocss/cad-model/app';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { dot, unit } from '@barocss/cad-model/engine';
 import { OrbitCamera } from './camera';
 
 /** Give a distance handle room on screen when a face is picked head-on. */

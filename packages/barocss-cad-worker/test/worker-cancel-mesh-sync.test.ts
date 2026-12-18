@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { BarocssError, CadOperationAbortError, isAbortError } from '@barocss/cad';
-import { emptyDoc, prefixDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, prefixDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
 import { MeshSender, type WireResult } from '@barocss/cad-model/engine/meshWire';
 import { EngineClient, type CadOperationProgress } from '../src/index';
 

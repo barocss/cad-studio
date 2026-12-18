@@ -10,8 +10,8 @@ import { UI_ICONS } from '../src/ui/uiIcons';
 import { CAD_ICONS, CadIcon } from '../src/ui/cadIcons';
 import { commandIconName } from '../src/ui/commandIcons';
 import { iconFor } from '../src/ui/featureIcon';
-import { commands } from '@barocss/cad-model/app/commands';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import { commands } from '@barocss/cad-model/app';
+import type { ModelNode } from '@barocss/cad-model/doc';
 
 const render = (name: string, small = false) => renderToStaticMarkup(createElement(Icon, { name, small, className: 'accent' }));
 test('every generic UI glyph is a bundled decorative SVG at the existing sizes, without font text', () => {

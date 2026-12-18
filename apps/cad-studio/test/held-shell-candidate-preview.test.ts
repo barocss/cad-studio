@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withLook } from '@barocss/cad-model/app/bodies';
-import { type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { referencesOf } from '@barocss/cad-model/engine/references';
+import { withLook } from '@barocss/cad-model/app';
+import { type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { referencesOf } from '@barocss/cad-model/engine';
 import { heldShellCandidateFace } from '../src/state/referenceDecisions';
 
 const old = 'n1.side[e1]', chosen = 'n1.side[s1]';

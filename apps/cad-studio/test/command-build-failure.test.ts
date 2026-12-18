@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDraft } from '@barocss/cad-model/app/commands';
+import { buildDraft } from '@barocss/cad-model/app';
 import { editSavedDraftCommand } from '@barocss/cad-model/app/draftEdit';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { refusal } from '@barocss/cad-model/engine';
 import { commandBuildFailure } from '../src/state/commandBuildFailure';
 
 test('actual creation and Edit Draft build exceptions use the same angle recovery in the preview catch', () => {

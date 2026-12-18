@@ -1,7 +1,7 @@
 import { analyzeRemoveHistory, findBodyForFeatureNode } from '@barocss/cad-model/app';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureLabel } from '@barocss/cad-model/engine/doc';
-import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app/commands';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel } from '@barocss/cad-model/doc';
+import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { emptySel } from '../app/studioConstants';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { overlayT } from '../i18n/overlayMenusI18n';

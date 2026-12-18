@@ -2,12 +2,12 @@
 // plane's own frame, planes in turn, the splits chained plane by plane — against closed forms and the axis path as it was.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { refOf } from '@barocss/cad-model/app/bodyRef';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { refOf } from '@barocss/cad-model/app';
 import { clipMesh } from '@barocss/cad-model/engine/clip';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 import { axisPlane, axisSection, boxSection, clipMeshPlane, clipMeshPlanes, cutAway, planeAxis, planeFromFace, sectionSplits, type Section } from '../src/viewport/sectionView';
 
 const bodiesOf = (doc: ReturnType<typeof rectanglePart>): BodyResult[] => { const r = evaluateDoc(doc, 1); assert.ok(r.ok, JSON.stringify(r)); return r.bodies; };

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 
 import { NativeSelect } from '@/components/ui/native-select';

@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
-import { SCALES } from '@barocss/cad-model/drawing/views';
+import { defaultDrawing } from '@barocss/cad-model/drawing';
+import { SCALES } from '@barocss/cad-model/drawing';
 import { DetailsList } from '../src/ui/drawing/DetailsList';
 
 function render(scale?: number) {

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OrbitCamera } from '../src/viewport/camera';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 // The projector keeps its camera basis and optics until the camera moves. Each value it depends on, changed in place
 // after a projection, must give what a camera made fresh with the same values projects — bit for bit.

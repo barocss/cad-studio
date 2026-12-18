@@ -1,4 +1,4 @@
-import { isReferencePlaneEdit } from '@barocss/cad-model/app/offsetPlanePick';
+import { isReferencePlaneEdit } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
 
 /** An invalid repick discards only the target, never the source or distance draft. */

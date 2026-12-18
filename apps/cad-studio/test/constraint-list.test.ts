@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { ELLIPSE_POINTS, ellipseShape } from '@barocss/cad-model/sketch/ellipse';
-import { commitDimension, removeConstraint, type Polygon } from '@barocss/cad-model/sketch/rules';
+import { commitDimension, removeConstraint, type Polygon } from '@barocss/cad-model/sketch';
 import { activeCircleDistanceRow, circleDistanceConflict, constraintListRows, edgeCircleDistanceConflict, filterConstraintList, fixedArcRadiusConflict, fixedEdgeAxisConflict, fixedEdgePairConflict, fixedPointDistanceConflict, opposingLengthConflict } from '../src/sketch/constraintList';
 
 test('a fixed arc chord proves only radius requests below half its length', () => {

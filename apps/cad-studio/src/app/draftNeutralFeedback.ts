@@ -1,5 +1,5 @@
-import { DRAFT_EDIT } from '@barocss/cad-model/app/draftEdit';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import { DRAFT_EDIT } from '@barocss/cad-model/app';
+import { featureId } from '@barocss/cad-model/doc';
 import type { Active } from './commandState';
 import type { FeatureFailure } from './failedFeature';
 

@@ -1,5 +1,5 @@
-import { measureItem, roundFaceAxis, type MeasurePick, type MeasureResult } from '@barocss/cad-model/app/measure';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import { measureItem, roundFaceAxis, type MeasurePick, type MeasureResult } from '@barocss/cad-model/app';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 
 export interface WorldDeltaBreakdown {
   dx: number;

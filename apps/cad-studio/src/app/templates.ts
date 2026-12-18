@@ -13,9 +13,9 @@ import {
   buildShaftBearingStackStudioDoc,
   runOpenCadScriptingSuite,
 } from '@barocss/cad-model/app';
-import { emptyDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { readStudioDoc } from '@barocss/cad-model/engine/migrate';
-import { fontRefs, inlineMeshes } from '@barocss/cad-model/engine/blobs';
+import { emptyDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { readStudioDoc } from '@barocss/cad-model/doc';
+import { fontRefs, inlineMeshes } from '@barocss/cad-model/doc';
 
 const KEY = 'studio.templates';
 

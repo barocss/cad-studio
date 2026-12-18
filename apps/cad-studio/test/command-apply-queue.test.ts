@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { extrudeCommand } from '@barocss/cad-model/app/profileCommands';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { extrudeCommand } from '@barocss/cad-model/app';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import type { Active } from '../src/app/commandState';
 import { commandApplyReadiness, createCommandApplyQueue } from '../src/state/commandApply';
 import { createValueStore } from '../src/state/valueStore';

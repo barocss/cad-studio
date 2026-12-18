@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { NativeCurvatureError, NativeSecondDerivativeError } from '@barocss/cad';
-import { analyzeCurve, directOps, importSource } from '@barocss/cad-model/engine/direct';
+import { analyzeCurve, directOps, importSource } from '@barocss/cad-model/engine';
 import { curvesSource } from '@barocss/cad-model/engine/curveSource';
 import { curveAnalysisError, inspectCurvePoint } from '../src/ui/curveAnalysisError';
 

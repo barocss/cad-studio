@@ -1,5 +1,5 @@
 import { Profiler, Suspense, useEffect } from 'react';
-import { featureLabel, fmt } from '@barocss/cad-model/engine/doc';
+import { featureLabel, fmt } from '@barocss/cad-model/doc';
 import { pointsBounds } from '../../skeleton/skeletonBounds';
 import { defaultPbrForMaterial } from '../../viewport/renderAppearanceResolve';
 import { lookKey, lookKeyChain, lookOf, ownLookKey, refOf } from '@barocss/cad-model/app';
@@ -7,7 +7,7 @@ import { evaluateConstructionPlaneNode } from '@barocss/cad-model/engine';
 import type { Appearance, SketchNode } from '@barocss/cad-model/doc';
 import { sketchShapes, type SketchState } from '@barocss/cad-model/sketch';
 import type { CanvasVectorTool } from '../../sketch/canvasVectorNetwork';
-import { commands, selectedBodies } from '@barocss/cad-model/app/commands';
+import { commands, selectedBodies } from '@barocss/cad-model/app';
 import { convertBodiesToInstances } from '../../assembly/convertBodiesToInstances';
 import { renderKeysOf, singleTop } from '../../assembly/nestedSelection';
 import { selectedInstanceActions } from '../../assembly/selectedInstanceActions';

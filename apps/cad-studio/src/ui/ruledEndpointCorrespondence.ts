@@ -1,5 +1,5 @@
 import { curveDomain, evaluateCurve } from '@barocss/cad';
-import { geometryOf, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { geometryOf, type DirectGeometry } from '@barocss/cad-model/engine';
 
 /** Endpoint guidance is not a native admission test or a general self-intersection detector. */
 export function ruledEndpointCorrespondence(direct: DirectGeometry, ids: [string, string]) {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyDoc, starterDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands, type Ctx } from '@barocss/cad-model/app';
 import { classifyCommandPrereq } from '../src/app/commandPrereq';
 import {
   catalogKindForCommand,

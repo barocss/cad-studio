@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import { ellipseShape, reellipse } from '@barocss/cad-model/sketch/ellipse';
-import type { SketchState, SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchState, SketchShape } from '@barocss/cad-model/sketch';
 import { switchTool } from '../src/app/sketchControls';
 import { createDraftHistory, draftHistoryState, outlineHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 const doc = emptyDoc();

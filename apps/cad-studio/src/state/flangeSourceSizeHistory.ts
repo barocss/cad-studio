@@ -1,10 +1,10 @@
 import { flangeRadiusSourceEdit } from '@barocss/cad-model/app/flangeRadiusSourceEdit';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { canonical } from '@barocss/cad-model/util/revision';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { canonical } from '@barocss/cad-model/doc';
 import { rectangleTopology } from './rectangleFinishResize';
 
 /** Detect dependent flanges broadly: unsupported recipes must not retain stale signatures. */

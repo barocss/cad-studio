@@ -1,4 +1,4 @@
-import type { CamPackage, SetupProgram, ToolShape } from '@barocss/cad-model/machining/camPackage';
+import type { CamPackage, SetupProgram, ToolShape } from '@barocss/cad-model/mfg';
 
 export interface CamGeometry { positions: Float32Array; normals?: Float32Array; indices?: Uint32Array }
 export interface CamRemoval {

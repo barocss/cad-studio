@@ -1,6 +1,6 @@
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
-import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
+import type { ModelNode } from '@barocss/cad-model/doc';
+import { isDefaultPlane } from '@barocss/cad-model/sketch';
+import { sketchShapes } from '@barocss/cad-model/sketch';
 import { opposingLengthConflict } from './constraintList';
 
 type PolygonNode = Extract<ModelNode, { kind: 'sketch'; profile: 'polygon' }>;

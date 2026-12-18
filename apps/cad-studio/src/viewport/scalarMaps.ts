@@ -2,13 +2,14 @@
 // the viewer's colour map draws (Geometry.setScalars, Mesh.colorMap) and the legend shows. Worked out when a map is chosen
 // or the bodies change, never per frame. IM4 thickness here (its thresholds from the moulding rules, as the outer lane
 // named them, O-G6); IM2 draft and CNC access when their exports reach this branch.
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { materialIdOf } from '@barocss/cad-model/app/bodies';
-import { materialData, processProfile } from '@barocss/cad-model/library/materials';
-import { draftSamples } from '@barocss/cad-model/mould/draft';
-import { accessSamples } from '@barocss/cad-model/machining/access';
-import { castingDraftLimits } from '@barocss/cad-model/casting/report';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { materialIdOf } from '@barocss/cad-model/app';
+import { materialData } from '@barocss/cad-model/library/materials';
+import { processProfile } from '@barocss/cad-model/mfg';
+import { draftSamples } from '@barocss/cad-model/mfg';
+import { accessSamples } from '@barocss/cad-model/mfg';
+import { castingDraftLimits } from '@barocss/cad-model/mfg';
 import { isKnownNonSolidSheet, refinedWallThickness, type AnalysisTriangleMesh } from './thicknessAnalysis';
 
 export interface ThicknessAvailability {

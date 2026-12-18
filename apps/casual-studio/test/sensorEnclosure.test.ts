@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { lookOf } from '@barocss/cad-model/app/bodies';
+import { lookOf } from '@barocss/cad-model/app';
 import { variantNamed, variantOf } from '@barocss/cad-model/assembly/variability';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { checkBrep, evaluateDoc, partBreps, type Brep } from '@barocss/cad-model/engine/evaluate';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { type StudioDoc } from '@barocss/cad-model/doc';
+import { checkBrep, evaluateDoc, partBreps, type Brep } from '@barocss/cad-model/engine';
 import { buildSensorEnclosure, readSensorSource, sensorDocumentAt, sensorSource } from '../src/sensorEnclosure';
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-7, `${a} != ${b}`);

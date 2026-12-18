@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { digestOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import type { TaskRunFindingSelection } from '../../src/chat/taskRunOffer';
 import { readLocalTaskRunStatus } from './localService';

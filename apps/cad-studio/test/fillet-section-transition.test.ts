@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { isFilletSectionChange, proveFilletSectionChange } from '../src/state/filletSectionHistory';
 function fixture() {
   const base = rectanglePart(40, 30, 10), result = evaluateDoc(base, 1); assert.ok(result.ok); if (!result.ok) throw new Error('parent');
@@ -64,7 +64,7 @@ test('JSON signed zero normalization preserves an exact native original edge sig
 });
 
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { EvalResult } from '@barocss/cad-model/engine';
 type PendingCall = { doc: StudioDoc; revision: number; resolve(reply: EvalResult): void; reject(error: Error): void };
 const tick = () => new Promise<void>(resolve => queueMicrotask(resolve));
 function historyFixture(source?: StudioDoc, candidate?: StudioDoc) {

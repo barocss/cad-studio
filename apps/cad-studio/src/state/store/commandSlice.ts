@@ -1,6 +1,6 @@
-import type { Command, Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Command, Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { CutDraft } from '../../app/assemblyCutDraft';
 import type { CommandPickScope } from '../../app/commandReferencePicking';
 import type { StudioNotice } from '../../app/studioNotice';

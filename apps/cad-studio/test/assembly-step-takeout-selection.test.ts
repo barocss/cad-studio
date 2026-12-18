@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { editAssemblyStep } from '@barocss/cad-model/assembly/steps';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { editAssemblyStep } from '@barocss/cad-model/assembly';
 import { stepBatchTakeOutOffer } from '../src/app/assemblySteps';
 import { AssemblyStepsPanel } from '../src/ui/AssemblyStepsPanel';
 

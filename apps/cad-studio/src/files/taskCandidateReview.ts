@@ -1,11 +1,11 @@
-import type { Evaluate } from '@barocss/cad-model/chat/toolKit';
-import { matchesStudioFileDigest } from '@barocss/cad-model/engine/container';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import { matchesStudioFileDigest } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { readTaskSubmission, taskSubmissionValue, verifyProtectedTaskChecks, verifyTaskGeometry, type TaskCandidate, type TaskSubmission } from '@barocss/cad-model/team/taskExecution';
 import { compileTaskPlan, isPositiveTaskValue, isTaskDimension, taskDimensionEdit, taskTarget, type TaskPlanRequest, type TaskValue } from '@barocss/cad-model/team/taskPlan';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { digestOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import type { PlacedProposalPreview } from '../viewport/instanceEvaluation';
 import type { TaskRunDecisionRequest, TaskRunReviewRequest } from '../chat/taskRunOffer';
 import type { NativeRef } from './taskCheckpoint';

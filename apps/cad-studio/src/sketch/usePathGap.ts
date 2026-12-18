@@ -1,9 +1,9 @@
 import { pathGapPreviewDraft } from './pathGapPreviewDraft';
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { nextIdOf, sidesOf, withIds } from '@barocss/cad-model/sketch/entityIds';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { nextIdOf, sidesOf, withIds } from '@barocss/cad-model/sketch';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { detachSketchLink, switchTool } from '../app/sketchControls';
 import { preparePathGap, type PathGapPlan, type PreparedPathGap } from './pathGap';
 

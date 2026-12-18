@@ -1,9 +1,9 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { evaluationKey } from '@barocss/cad-model/engine/evalMemo';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { referencesOf, refreshSignatures } from '@barocss/cad-model/engine/references';
-import { signaturesOf, type Signature } from '@barocss/cad-model/engine/rematch';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { evaluationKey } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { referencesOf, refreshSignatures } from '@barocss/cad-model/engine';
+import { signaturesOf, type Signature } from '@barocss/cad-model/engine';
 
 type AcceptedResult = Extract<EvalResult, { ok: true }>;
 /** Missing final-body names require an explicit choice, never a suffix or inferred alias. */

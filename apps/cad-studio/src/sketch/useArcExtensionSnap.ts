@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { arcExtensionGuide, prepareArcExtension, type ArcExtension } from './arcExtension';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
+import type { P2 } from '@barocss/cad-model/sketch';
 
 type Stage = 'end' | 'guide';
 interface Draft {

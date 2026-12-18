@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { rectanglePart, type PartInstance } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type PartInstance } from '@barocss/cad-model/doc';
 import { resetInstancePlacement } from '../src/ui/instancePlacement';
 import { InstancePanel } from '../src/ui/InstancePanel';
 const inst: PartInstance = { id: 'a', name: 'Placed part', doc: rectanglePart(10, 12, 8), part: { id: 'shared', rev: 'A' }, position: [15, -20, 30], rotation: [10, 20, -35], grounded: true, hidden: true };

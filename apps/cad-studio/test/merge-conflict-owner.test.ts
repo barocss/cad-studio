@@ -7,9 +7,9 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { makeVersions, makeVersion, makeBranch } from '@barocss/cad-model/versions/log';
-import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions/merge';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { makeVersions, makeVersion, makeBranch } from '@barocss/cad-model/versions';
+import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions';
 import type { ProjectActions } from '../src/storage/useProject';
 
 type PanelProps = Parameters<typeof import('../src/storage/VersionsPanel').VersionsPanel>[0];

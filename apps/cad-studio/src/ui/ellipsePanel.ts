@@ -1,7 +1,7 @@
 // The Sketch panel's ellipse logic without JSX: applying an edited definition and the constraint rows of a matching ellipse.
 import { ELLIPSE_POINTS, ellipseError, reellipse, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { Polygon } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 export interface ConstraintRow { label: string; detail: string }
 

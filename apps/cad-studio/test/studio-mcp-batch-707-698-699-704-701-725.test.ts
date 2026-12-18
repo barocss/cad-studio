@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { createNamedSectionView, editSectionViewPlane } from '../src/app/namedSectionViews';
 import { arbitrateStudioKeyEvent, isOpenHelpKeyEvent } from '../src/app/commands/inputArbitrator';
 import { starterCommandForPrereq } from '../src/app/starterCatalogs';

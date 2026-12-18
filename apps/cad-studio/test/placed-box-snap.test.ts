@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkBrep } from '@barocss/cad';
-import { emptyDoc, placedBase, placedDoc, withNode, type PartInstance } from '@barocss/cad-model/engine/doc';
-import { evaluatePlaced, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { partSnapshot } from '@barocss/cad-model/engine/part';
-import { placementOf } from '@barocss/cad-model/engine/placement';
-import { offsetPlane, standardPlane, tiltPlane, xyPlane } from '@barocss/cad-model/sketch/plane';
+import { emptyDoc, placedBase, placedDoc, withNode, type PartInstance } from '@barocss/cad-model/doc';
+import { evaluatePlaced, type BodyResult } from '@barocss/cad-model/engine';
+import { partSnapshot } from '@barocss/cad-model/engine';
+import { placementOf } from '@barocss/cad-model/engine';
+import { offsetPlane, standardPlane, tiltPlane, xyPlane } from '@barocss/cad-model/sketch';
 import { placedBoxSnapPoints } from '../src/viewport/placedBoxSnap';
 
 function definition() {

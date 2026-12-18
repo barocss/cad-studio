@@ -1,6 +1,6 @@
 import { sampleCurve, type Point } from '@barocss/cad';
 import type { buildBridgeCurve } from '@barocss/cad-model/engine/bridgeCurve';
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
 
 const offset = (point: Point, direction: Point, distance: number): Point =>
   [point[0] + direction[0] * distance, point[1] + direction[1] * distance, point[2] + direction[2] * distance];

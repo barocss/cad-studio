@@ -1,6 +1,6 @@
-import { refOf, selectedBodies, type Ctx } from '@barocss/cad-model/app/commands';
-import { featureLabel, isFeaturePatternTargetKind, rectangularFeaturePatternSourceProblem, type BodyRef, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import { refOf, selectedBodies, type Ctx } from '@barocss/cad-model/app';
+import { featureLabel, isFeaturePatternTargetKind, rectangularFeaturePatternSourceProblem, type BodyRef, type ModelNode } from '@barocss/cad-model/doc';
+import { featureId } from '@barocss/cad-model/doc';
 
 export function isCutPattern(kind: string): boolean {
   return kind === 'linear-feature-pattern' || kind === 'rectangular-feature-pattern' || kind === 'fill-feature-pattern' || kind === 'curve-feature-pattern';

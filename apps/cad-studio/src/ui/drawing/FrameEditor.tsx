@@ -1,8 +1,9 @@
 // Edit one dimension-attached or explicitly selected standalone geometric control.
 import { nextAttachedFrameId } from './frameIdentity';
 import { useState } from 'react';
-import { CHARACTERISTICS, checkDrawingFrames, frameProblem, frameRules, readFrames, type AroundModifier, type DrawingFrame, type MaterialModifier } from '@barocss/cad-model/drawing/controls';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import { CHARACTERISTICS, checkDrawingFrames, frameProblem, frameRules, readFrames, type AroundModifier, type MaterialModifier } from '@barocss/cad-model/drawing/controls';
+import { type DrawingFrame } from '@barocss/cad-model/drawing';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { CONTROL, FIELD, TICK } from './sheetShared';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

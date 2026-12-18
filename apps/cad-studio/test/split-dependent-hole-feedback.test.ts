@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { splitDependentHoleFailure, failedFeatureText } from '../src/app/failedFeature';
 const doc: StudioDoc = { format:'barocss-cad-model',schema:3,units:'mm',parameters:{},nodes:[
   {kind:'sketch',id:'n0',profile:'rectangle',min:[0,0],max:[40,30]},

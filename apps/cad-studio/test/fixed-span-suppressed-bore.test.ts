@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkOutput, evaluateCadPart, faceGeometry, massPropertiesOf } from '@barocss/cad';
-import { toPartDocument } from '@barocss/cad-model/engine/part';
-import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editFields } from '@barocss/cad-model/app/editFields';
+import { toPartDocument } from '@barocss/cad-model/engine';
+import { dropStaleMade, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { editFields } from '@barocss/cad-model/app';
 import { prepareLinearPatternHoleEdit } from '../src/app/patternHoleSpacing';
 
 const ref = (node: number) => ({ node, side: 'solid' as const });

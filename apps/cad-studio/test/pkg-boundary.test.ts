@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BlobArray, BlobStore, BlobType } from '@barocss/cad-model/engine/blobs';
+import type { BlobArray, BlobStore, BlobType } from '@barocss/cad-model/doc';
 import { libraries, libraryById, loadUserLibraries, registerLibrary, setLibraryStore, unregisterLibrary } from '@barocss/cad-model/library/libraries';
 
 // PKG-b (O92): the four blockers cut in place, kept cut — the model's code (sketch/, assembly/drag, library/, the CLI)

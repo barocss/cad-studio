@@ -4,7 +4,7 @@ import { inspectStepPresentationLosses } from '@barocss/cad';
 import { createElement, type MouseEvent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import type { Selection } from '@barocss/cad-model/app';
-import { lookKey, lookOf } from '@barocss/cad-model/app/bodies';
+import { lookKey, lookOf } from '@barocss/cad-model/app';
 import { emptyDoc, encodeStudioFile, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine';
 import { importStudioStepAssembly } from '@barocss/cad-model/assembly';

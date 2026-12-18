@@ -2,15 +2,15 @@
 // code the worker runs (brepsFor → projectViews), checks view extents, visible / hidden pieces at known
 // places, sheet layout and scale, dimension values after model edits, and projection time.
 //   node test/qa/run-engine-probe.mjs drawing-probe.ts
-import { brepsFor } from '@barocss/cad-model/engine/evaluate';
-import { cylinderPart, emptyDoc, loftTop, rectanglePart, starterDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { projectViews } from '@barocss/cad-model/drawing/project';
-import { layoutSheet, scaleLabel } from '@barocss/cad-model/drawing/views';
-import { resolveDimension, snapPoints } from '@barocss/cad-model/drawing/dimensions';
-import { buildSheet } from '@barocss/cad-model/drawing/sheet';
-import { sheetSvg } from '@barocss/cad-model/io/svg';
-import { sheetPdf } from '@barocss/cad-model/io/pdf';
-import { defaultDrawing, type DrawingDimension, type DrawingViews, type ViewId } from '@barocss/cad-model/drawing/types';
+import { brepsFor } from '@barocss/cad-model/engine';
+import { cylinderPart, emptyDoc, loftTop, rectanglePart, starterDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { projectViews } from '@barocss/cad-model/drawing';
+import { layoutSheet, scaleLabel } from '@barocss/cad-model/drawing';
+import { resolveDimension, snapPoints } from '@barocss/cad-model/drawing';
+import { buildSheet } from '@barocss/cad-model/drawing';
+import { sheetSvg } from '@barocss/cad-model/drawing';
+import { sheetPdf } from '@barocss/cad-model/drawing';
+import { defaultDrawing, type DrawingDimension, type DrawingViews, type ViewId } from '@barocss/cad-model/drawing';
 import type { ProjectedCurve } from '@barocss/cad';
 
 type Row = { id: string; area: string; name: string; ok: boolean; expected?: unknown; actual?: unknown; note?: string };

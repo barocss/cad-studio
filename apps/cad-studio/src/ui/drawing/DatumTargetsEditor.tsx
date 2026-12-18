@@ -1,8 +1,9 @@
 // Point targets use stored exact edge references; line and area targets are placed by view points. Unresolved targets remain visible in this list.
-import { inView } from '@barocss/cad-model/drawing/dimensions';
+import { inView } from '@barocss/cad-model/drawing';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { datumTargetSizeText, resolveDatumTarget, sheetDatumTargetConflicts, type DatumTargetIdentityKey, type DatumTargetKind, type DrawingDatumTarget } from '@barocss/cad-model/drawing/datumTargets';
-import type { DrawingSettings, DrawingViews, ViewId } from '@barocss/cad-model/drawing/types';
+import { datumTargetSizeText, resolveDatumTarget, sheetDatumTargetConflicts, type DatumTargetIdentityKey, type DatumTargetKind } from '@barocss/cad-model/drawing/datumTargets';
+import { type DrawingDatumTarget } from '@barocss/cad-model/drawing';
+import type { DrawingSettings, DrawingViews, ViewId } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';

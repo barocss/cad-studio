@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { translateOutline } from '../src/sketch/translateOutline';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchState,SketchShape } from '@barocss/cad-model/sketch/types';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { profileOf } from '@barocss/cad-model/sketch';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchState,SketchShape } from '@barocss/cad-model/sketch';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;
 const polygon=():Polygon=>({kind:'polygon',closed:true,points:[[2,3],[8,3],[8,7],[2,7]],hv:{h:[0,2],v:[1,3]},lengths:{0:6},ids:['a','b','c','d']});
 const state=(shape=polygon()):SketchState=>({shape,plane:xyPlane(),tool:'select',done:[{kind:'circle',c:[50,50],r:2,construction:true}]});

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { translateSelection } from '../src/assembly/translateSelection';
 const part = (id: string, x: number): PartInstance => ({ id, name: id, doc: emptyDoc(), position: [x, 2, 3], rotation: [10, 20, 30], part: { id: 'shared', rev: 'A' } });
 const source = (): StudioDoc => ({ ...emptyDoc(), instances: [part('a', 4), part('b', 24), part('c', 50)] });

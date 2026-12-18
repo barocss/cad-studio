@@ -1,4 +1,4 @@
-import type { SketchState, SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchState, SketchShape } from '@barocss/cad-model/sketch';
 import { hasOrthogonalConstraints, settlesExactly } from './orthogonalOutlineConstraints';
 import { rotateOutline } from './rotateOutline';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;

@@ -1,4 +1,4 @@
-import { add, cross, dot, len, scale, sub, type Vec3 } from '@barocss/cad-model/engine/vec3';
+import { add, cross, dot, len, scale, sub, type Vec3 } from '@barocss/cad-model/engine';
 import type { FeatureHandle } from './gizmo';
 
 /** Unit vector in the turn plane, obtained from the actual pointer ray. */

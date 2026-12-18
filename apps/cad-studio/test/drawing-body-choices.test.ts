@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { readDrawing } from '@barocss/cad-model/drawing/types';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { readDrawing } from '@barocss/cad-model/drawing';
 import { drawingBodyChoices } from '../src/ui/drawing/bodyScopeChoices';
 import { commitDrawingSettings } from '../src/ui/drawing/commitSettings';
 const doc: StudioDoc = { ...emptyDoc(), nodes: [{kind:'sketch',id:'n0',profile:'rectangle',min:[0,0],max:[30,12]}, {kind:'extrude',id:'n1',sketch:0,height:6}], outputs:{b1:{node:1,side:'solid'}}, nextId:2 };

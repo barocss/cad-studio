@@ -1,6 +1,6 @@
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { lookOf } from '@barocss/cad-model/app';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import type { EvalResult } from '@barocss/cad-model/engine';
 import { casualEngine } from './engineAdapter';
 import { drawFixture, type FixtureBody, type FixturePart, type FixtureView } from './fixtureViewport';
 import { readSensorSource, sensorDocumentAt, sensorSource } from './sensorEnclosure';

@@ -1,7 +1,7 @@
 // First-60s Quickstart parametric starter templates & auto-surfaced canvas parameter slider helpers (#929).
 // Every starter document builds valid, kernel-verified parametric B-Rep solids with named top-level parameters
 // that immediately surface as tactile canvas sliders for zero-CLI onboarding.
-import { emptyDoc, prefixDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, prefixDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 
 export type QuickstartCardId = 'nema17' | 'enclosure' | 'import' | 'blank-sketch';
 

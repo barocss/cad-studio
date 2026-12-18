@@ -3,13 +3,13 @@
 // points and edges, and the inline dimension editor.
 import type { MouseEvent, PointerEvent, ReactNode } from 'react';
 import type { SketchShape } from '../viewport/Viewport';
-import { arcOf, type P2 } from '@barocss/cad-model/sketch/profile';
+import { arcOf, type P2 } from '@barocss/cad-model/sketch';
 import {
   axisDiameterEndpoints, axisDiameterGeometry, axisDiameterKey, derivedPatternCircles, dimensionLabel, dimensionValue,
   drivingDimensionValue, edgeCircleGapEndpoints, edgeCircleGapGeometry, findDerivedPatternCircle, parseAxisDiameterKey,
   parsePatternCopyKey, resolveReferenceDimension, samePick, type Polygon, type SketchPick,
-} from '@barocss/cad-model/sketch/rules';
-import type { Project } from '@barocss/cad-model/sketch/select';
+} from '@barocss/cad-model/sketch';
+import type { Project } from '@barocss/cad-model/sketch';
 import { isReservedParameterIdentifier, PARAMETER_NAME } from '@barocss/cad-model/engine';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { hasActiveExpressionEditor } from '../app/expressionReferenceBridge';

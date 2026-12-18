@@ -1,7 +1,7 @@
-import type { Ctx } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
+import type { Ctx } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { closedFilletPerimeter } from './closedFilletPerimeter';
 
 /** Recovery for this owned mixed-perimeter preview failure, not a capability or cause claim. */

@@ -52,7 +52,7 @@ import { localizedCommandTooltipLabel, localizedRibbonLabel } from '../src/ui/co
 import { ViewportStatusBar } from '../src/ui/ViewportStatusBar';
 import { DOMAIN_RIBBON_GROUPS, SOLID_RIB_SPLIT } from '../src/app/designRibbonDomains';
 import { PALETTE_EXTRA, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, MESH_REPAIR_COMMAND, TOGGLE_DOC_UNITS_COMMAND, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
-import { camPackage } from '@barocss/cad-model/machining/camPackage';
+import { camPackage } from '@barocss/cad-model/mfg';
 import { resolveStudioDirectEditInverse, DIRECT_INVERSE_MODE_KEY } from '../src/app/directEditInverseBridge';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import { FeatureFailureNotice } from '../src/ui/FeatureFailureNotice';

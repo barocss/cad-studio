@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { modelPrint, defaultDrawing } from '@barocss/cad-model/drawing/types';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { modelPrint, defaultDrawing } from '@barocss/cad-model/drawing';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
 import { drawingRevisionPrint } from '../src/ui/drawing/revisionPrint';
 const fixture = (): StudioDoc => ({ ...emptyDoc(), nextId: 2,
   nodes: [{ kind: 'sprocket', row: 'chain-a', teeth: 17, tip: 75, width: 7, seat: 8.8, bore: 20, center: [0, 0], generator: 'sprocket@0' }],

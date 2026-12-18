@@ -1,5 +1,5 @@
-import type { DrawingDetail } from '@barocss/cad-model/drawing/detail';
-import type { DrawingSettings, XY } from '@barocss/cad-model/drawing/types';
+import type { DrawingDetail } from '@barocss/cad-model/drawing';
+import type { DrawingSettings, XY } from '@barocss/cad-model/drawing';
 
 /** Preserve the exact starting placement on a stationary/retraced pointer, before grid rounding. */
 export function detailPaperDragAt(initialAt: XY, initialPointer: XY, pointer: XY): XY {

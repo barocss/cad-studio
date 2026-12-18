@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { carryOver, placedDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { carryOver, placedDoc } from '@barocss/cad-model/doc';
 import { resolveShopRows } from '@barocss/cad-model/engine/shopRows';
-import { evaluatePart, evaluatePlaced } from '@barocss/cad-model/engine/evaluate';
-import { placementOf } from '@barocss/cad-model/engine/placement';
+import { evaluatePart, evaluatePlaced } from '@barocss/cad-model/engine';
+import { placementOf } from '@barocss/cad-model/engine';
 import { solveDoc } from '@barocss/cad-model/assembly';
 import { beginInPlace, contextTransform, turnMoved, elsewhereOf, openAccepted, versionsToMerge, editInPlaceRefusal, finishInPlace, inPlaceBlock, inPlaceContext, inPlaceContextCurrent, sessionChanged, stacksAfter, type AssemblySaved, type InPlaceSession, type PlacedContextEntry } from '../src/app/editInPlace';
 import { editInPlaceActions } from '../src/app/editInPlaceActions';

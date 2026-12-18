@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { refOf } from '@barocss/cad-model/app/bodyRef';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { refOf } from '@barocss/cad-model/app';
 import { accessMaps, draftLimits, draftMap, thicknessLimits, thicknessMap } from '../src/viewport/scalarMaps';
-import { accessSamples } from '@barocss/cad-model/machining/access';
-import { isoclinePolylines } from '@barocss/cad-model/mould/parting';
-import { processProfile } from '@barocss/cad-model/library/materials';
+import { accessSamples } from '@barocss/cad-model/mfg';
+import { isoclinePolylines } from '@barocss/cad-model/mfg';
+import { processProfile } from '@barocss/cad-model/mfg';
 import { mouldView } from '../src/engine/mouldView';
 import { GpuRenderer } from '../src/viewport/gpuRenderer';
 

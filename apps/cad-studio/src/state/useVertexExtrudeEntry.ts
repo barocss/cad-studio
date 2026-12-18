@@ -1,7 +1,7 @@
 import { useRef, type MouseEvent } from 'react';
-import type { VertexSel } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { VertexSel } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { createHistoryFeatureNavigation } from './useHistoryEditorSession';
 
 interface VertexExtrudeEntry {

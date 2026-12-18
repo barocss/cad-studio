@@ -1,7 +1,7 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalOperationOptions, type EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalOperationOptions, type EvalResult } from '@barocss/cad-model/engine';
 import { CadOperationAbortError, isAbortError } from '@barocss/cad';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { MassFields, NativeMassEnvelope } from '@barocss/cad-model/engine/nativeMassWire';
 import { EngineClient, type EngineClientOptions, type WorkerOperationOptions } from './client';
 

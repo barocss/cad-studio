@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { ToolShape } from '@barocss/cad-model/machining/camPackage';
-import type { StockRow } from '@barocss/cad-model/engine/doc';
+import type { ToolShape } from '@barocss/cad-model/mfg';
+import type { StockRow } from '@barocss/cad-model/doc';
 import {
   CAM_PLAYBACK_SPEEDS,
   createCamPlaybackSnapshot,

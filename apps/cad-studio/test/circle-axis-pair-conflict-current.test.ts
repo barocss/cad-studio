@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {commitDimension,constraintEntries,removeConstraint,type Polygon} from '@barocss/cad-model/sketch/rules';
-import {xyPlane} from '@barocss/cad-model/sketch/plane';
-import type {SketchState} from '@barocss/cad-model/sketch/types';
+import {commitDimension,constraintEntries,removeConstraint,type Polygon} from '@barocss/cad-model/sketch';
+import {xyPlane} from '@barocss/cad-model/sketch';
+import type {SketchState} from '@barocss/cad-model/sketch';
 import {circleAxisPairConflict,circleDistanceConflict} from '../src/sketch/constraintList';
 import {studioSketchViewportActions} from '../src/viewport/studioSketchViewportActions';
 

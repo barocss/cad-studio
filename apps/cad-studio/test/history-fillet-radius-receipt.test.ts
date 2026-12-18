@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commandById } from '@barocss/cad-model/app/commands';
-import { editCommand } from '@barocss/cad-model/app/editCommand';
-import { emptyDoc,prefixDoc,withNode,type SketchNode,type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc,evaluatePart,placeBody } from '@barocss/cad-model/engine/evaluate';
-import { captureSignatures } from '@barocss/cad-model/engine/references';
+import { commandById } from '@barocss/cad-model/app';
+import { editCommand } from '@barocss/cad-model/app';
+import { emptyDoc,prefixDoc,withNode,type SketchNode,type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc,evaluatePart,placeBody } from '@barocss/cad-model/engine';
+import { captureSignatures } from '@barocss/cad-model/engine';
 import { createHistoryFilletReads,historyFilletCanPatch,historyFilletReceipt,ordinaryHistoryFillet,ownedHistoryFilletHandle } from '../src/state/historyFilletRadiusReceipt';
 import { captureScalarHandleDrag,historyFilletEndOnBlocked,historyFilletPendingPress,scalarHandleDragValue } from '../src/viewport/scalarHandleDrag';
 import type { FeatureHandle,Projector } from '../src/viewport/gizmo';

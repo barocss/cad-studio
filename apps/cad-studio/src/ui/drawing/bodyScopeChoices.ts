@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { checkDrawingBodyOwner, type DrawingBodySelector } from '@barocss/cad-model/drawing/scope';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { checkDrawingBodyOwner, type DrawingBodySelector } from '@barocss/cad-model/drawing';
 
 /** No viewport selection/visibility input: only the current native evaluation may offer a key. */
 export function drawingBodyChoices(doc: StudioDoc, bodies: readonly BodyResult[]): DrawingBodySelector[] {

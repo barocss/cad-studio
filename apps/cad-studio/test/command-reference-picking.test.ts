@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
+import { rectanglePart } from '@barocss/cad-model/doc';
 import { createCommandReferencePicking } from '../src/app/commandReferencePicking';
 import { createValueStore } from '../src/state/valueStore';
 import type { Active } from '../src/app/commandState';

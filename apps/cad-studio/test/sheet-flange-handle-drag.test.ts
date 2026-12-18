@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/doc/types';
-import { add, scale, sub, unit, type Vec3 } from '@barocss/cad-model/engine/vec3';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { add, scale, sub, unit, type Vec3 } from '@barocss/cad-model/engine';
 import { dragAlong, handleLayout, type FeatureHandle, type Projector } from '../src/viewport/gizmo';
 import { beginWorldAngleDrag, worldAngleDragValue } from '../src/viewport/localTurnDrag';
 

@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { computeDesignHealth, type HealthCheckItem } from '../src/app/designHealth';
 import { buildExportMenuItems, ExportMenu, type ExportMenuExchange } from '../src/ui/ExportMenu';
 import { DesignHealthPill } from '../src/ui/DesignHealthPill';

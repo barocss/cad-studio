@@ -1,4 +1,4 @@
-import type { Values } from '@barocss/cad-model/app/commands';
+import type { Values } from '@barocss/cad-model/app';
 import { presetName as holePresetName, samePresetName as sameHolePresetName } from './presetName';
 export { PRESET_NAME_LIMIT as HOLE_PRESET_NAME_LIMIT } from './presetName';
 export { holePresetName, sameHolePresetName };

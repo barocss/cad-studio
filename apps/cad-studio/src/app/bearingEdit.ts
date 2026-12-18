@@ -1,4 +1,4 @@
-import { dropStaleMade, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { dropStaleMade, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { resolveShopTree, restoreAuthoredShopRows } from '@barocss/cad-model/engine/shopRows';
 
 export interface BearingEditAddress { readonly owner: string; readonly index: number }

@@ -1,7 +1,7 @@
 // The connector rows (R12c.7, D162): the person's own connectors — an opening, a mating body, a keep-out; none is built
 // in — loaded from a file, listed with their sizes and sources, removed (a row an opening uses stays).
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editConnectorRows } from '@barocss/cad-model/engine/connectors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { editConnectorRows } from '@barocss/cad-model/engine';
 import { STARTER_CONNECTOR_ROWS } from '../app/starterCatalogs';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';

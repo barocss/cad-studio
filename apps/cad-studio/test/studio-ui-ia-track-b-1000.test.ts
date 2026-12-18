@@ -6,7 +6,7 @@ import { createElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { rectanglePart } from '@barocss/cad-model/doc';
 import { evaluateDoc } from '@barocss/cad-model/engine';
-import { defaultRender } from '@barocss/cad-model/engine/render';
+import { defaultRender } from '@barocss/cad-model/doc';
 import { StudioLocaleProvider } from '../src/i18n/StudioLocaleContext';
 import { findMissingI18nKeys, STUDIO_LOCALE_STORAGE_KEY, type StudioLocale } from '../src/i18n/studioI18n';
 import { ManufactureCamAdvancedPanel } from '../src/ui/ManufactureCamAdvancedPanel';

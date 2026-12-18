@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
-import { collectRecoveryBlobs, loadRecoveryBlobs } from '@barocss/cad-model/engine/blobs';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { collectRecoveryBlobs, loadRecoveryBlobs } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { OpenIntentBridge, OpenScope } from '../state/openOwnership';
 import { scheduleProjectOpenFit } from './projectOpenFit';
 import { clearRecovery, offerRecovery, settleRecovery, type Recovery } from './recovery';

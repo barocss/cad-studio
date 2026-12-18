@@ -1,6 +1,6 @@
-import { featureLabel, usesOf, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureId } from '@barocss/cad-model/engine/ids';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { featureLabel, usesOf, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureId } from '@barocss/cad-model/doc';
+import { canonical } from '@barocss/cad-model/doc';
 import type { Active } from './commandState';
 import type { FeatureFailure } from './failedFeature';
 

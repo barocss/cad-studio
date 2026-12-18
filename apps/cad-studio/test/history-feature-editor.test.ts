@@ -1,12 +1,12 @@
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { mountNodes } from '@barocss/cad-model/app/mounts';
-import { commands } from '@barocss/cad-model/app/commands';
+import { commands } from '@barocss/cad-model/app';
 import { readFileSync } from 'node:fs';
 const sampleRows = JSON.parse(readFileSync('../../packages/barocss-cad-model/samples/rows/fastener-sizes.json', 'utf8')).rows;
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { ComponentProps, ReactElement } from 'react';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
 import type { EngineClient } from '../src/engine/client';
 import { HistoryFeatureEditor } from '../src/ui/HistoryFeatureEditor';
 import { NodeEditor } from '../src/ui/NodeEditor';

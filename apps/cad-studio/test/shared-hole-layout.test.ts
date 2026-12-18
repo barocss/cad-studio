@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sharedHoleLayoutCommand, sharedHoleLayoutPair } from '../src/app/sharedHoleLayout';
-import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { editFields } from '@barocss/cad-model/app/editFields';
-import type { Ctx } from '@barocss/cad-model/app/commands';
+import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { editFields } from '@barocss/cad-model/app';
+import type { Ctx } from '@barocss/cad-model/app';
 
 function fixture(circle=false) {
  const pattern=circle?{count:4,about:[20,20] as [number,number]}:{count:3,step:[10,0] as [number,number]};

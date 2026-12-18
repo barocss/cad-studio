@@ -1,7 +1,7 @@
 // Z-up orbit camera with perspective/orthographic projection. Matrices are column-major (WebGL).
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-export { sub, dot, cross, unit as normalize } from '@barocss/cad-model/engine/vec3';
-import { sub, dot, cross, unit as normalize } from '@barocss/cad-model/engine/vec3';
+import type { Vec3 } from '@barocss/cad-model/engine';
+export { sub, dot, cross, unit as normalize } from '@barocss/cad-model/engine';
+import { sub, dot, cross, unit as normalize } from '@barocss/cad-model/engine';
 import type { ViewAngleLock } from './navigationPreferences';
 
 export type Mat4 = Float32Array;

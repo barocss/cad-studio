@@ -1,5 +1,5 @@
 // The drawing's ISSUES (R14.2; O16, split from DrawingWorkspace): what is wrong on the sheet, then what is missing; fixes.
-import type { DrawingIssue } from '@barocss/cad-model/drawing/issues';
+import type { DrawingIssue } from '@barocss/cad-model/drawing';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';
 import { InfoTip } from '../InfoTip';

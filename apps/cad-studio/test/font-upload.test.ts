@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { dropBlobs, evictBlobs, getBlob, hasBlob, sha256 } from '@barocss/cad-model/engine/blobs';
+import { dropBlobs, evictBlobs, getBlob, hasBlob, sha256 } from '@barocss/cad-model/doc';
 import { isTrueTypeError } from '@barocss/cad-model/engine/font/trueType';
 import { FontUpload, type FontFile } from '../src/app/fontUpload';
 

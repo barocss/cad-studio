@@ -1,6 +1,6 @@
 // The drawing's NOTES (O16: split from DrawingWorkspace, on shadcn's components): each note's first line and leader; the selected one's text.
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import type { DrawingNote, DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingNote, DrawingSettings } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';

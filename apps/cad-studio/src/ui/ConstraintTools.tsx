@@ -1,7 +1,7 @@
 // The sketch panel's constraint section for a closed outline: what is picked, the constraints that can
 // apply to it, and every constraint with a remove button. Refusals are shown with their reason.
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { SolveReport } from '@barocss/cad-model/sketch';
 import {
   addLinearPattern, addReferenceDimension, applyConstraint, axisDiameterGeometry, axisDiameterKey, circleDimensionKeys,
@@ -9,9 +9,9 @@ import {
   isSettled, patternCopyDimensionKeys, pointDimensionKeys, redundancy, removeLinearPattern, removeReferenceDimension,
   renameReferenceDimension, resolveReferenceDimension, updateLinearPattern, type ConstraintKind, type EditRefusalClassification, type Polygon,
   type ReferenceDimensionKind, type SketchLinearPattern, type SketchPatternAxis, type SketchPick,
-} from '@barocss/cad-model/sketch/rules';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+} from '@barocss/cad-model/sketch';
+import { settleShape } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { clearConstraintInspection, inspectConstraint, keepsDimensionDraft, type ConstraintComparison, type ConstraintInspection, type ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { concentricVsDistanceConflict, equalRadiusApplyConflict, fixedEdgeAxisConflict, fixedEdgePairConflict, tangentPerpendicularJointConflict } from '../sketch/constraintList';
 import { useStoreValue } from '../state/valueStore';

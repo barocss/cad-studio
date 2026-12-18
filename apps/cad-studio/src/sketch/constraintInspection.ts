@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { ConstraintEntry, ConstraintKind, Polygon, SketchPick } from '@barocss/cad-model/sketch/rules';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { ConstraintEntry, ConstraintKind, Polygon, SketchPick } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { createValueStore, type ValueStore } from '../state/valueStore';
 import type { SavedSketchCorners, SketchCornerAction, SketchCornerResult } from './cornerDraft';
 

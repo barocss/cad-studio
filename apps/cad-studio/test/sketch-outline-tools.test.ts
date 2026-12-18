@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import type { SketchState } from '../src/viewport/Viewport';
 import { SketchOutlineTools } from '../src/ui/SketchOutlineTools';
 const blank: SketchState = { plane: xyPlane(), tool: 'polygon', shape: null };

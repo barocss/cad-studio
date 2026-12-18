@@ -1,9 +1,9 @@
 import { switchTool } from '../src/app/sketchControls';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchState, SketchShape } from '@barocss/cad-model/sketch/types';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchState, SketchShape } from '@barocss/cad-model/sketch';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 const rect = (x = 0, construction = false): SketchShape => ({ kind: 'rectangle', a: [x, 0], b: [x + 10, 6], ...(construction ? { construction: true as const } : {}) });
 const draft = (patch: Partial<SketchState> = {}): SketchState => ({ plane: xyPlane(), tool: 'rectangle', shape: null, ...patch });

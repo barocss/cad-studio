@@ -1,8 +1,8 @@
-import type { EdgeSel } from '@barocss/cad-model/app/commands';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { BodyRef } from '@barocss/cad-model/engine/doc';
-import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
+import type { EdgeSel } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { BodyRef } from '@barocss/cad-model/doc';
+import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
 import type { Active } from './commandState';
 
 export interface RevolveAxisHit {

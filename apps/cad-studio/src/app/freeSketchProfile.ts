@@ -1,8 +1,8 @@
 import { prefixDoc, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateConstructionPlaneNode, partBreps } from '@barocss/cad-model/engine';
-import { currentPocketSketch, resolveAssociativeSketch, resolveFitMeshSectionSketch } from '@barocss/cad-model/engine/part';
+import { currentPocketSketch, resolveAssociativeSketch, resolveFitMeshSectionSketch } from '@barocss/cad-model/engine';
 import { profileRings } from '@barocss/cad-model/app/profiles';
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { isRefusal } from '@barocss/cad-model/engine';
 
 type Profile = {
   rings: ReturnType<typeof profileRings>;

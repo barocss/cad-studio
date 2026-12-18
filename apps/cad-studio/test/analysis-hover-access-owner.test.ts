@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { useGpuAccessMaps as Hook } from '../src/viewport/useGpuMaps';
 
 type Hooks = { useState(value: unknown): unknown; useEffect(effect: () => (() => void) | void, deps: unknown[]): void };

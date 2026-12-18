@@ -1,8 +1,8 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { modelPrint } from '@barocss/cad-model/drawing/types';
-import { beadsOf } from '@barocss/cad-model/engine/part';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { modelPrint } from '@barocss/cad-model/drawing';
+import { beadsOf } from '@barocss/cad-model/engine';
 import { sectionUses } from '@barocss/cad-model/frames/sections';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 
 const ignoredDocumentFields = ['drawing', 'render', 'inspectionViews', 'sectionViews', 'history', 'proposals', 'baselines', 'ecrs', 'questions', 'pendingParts', 'assemblySteps', 'underlays', 'nextId'] as const;
 

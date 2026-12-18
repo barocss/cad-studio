@@ -2,10 +2,10 @@
 // (or the occurrence's own), face colours and hidden bodies as own bodies are. Pure and shared by the WebGL2 and WebGPU
 // viewers, so the mapping is tested once; the renderers resolve it when the instances are set, never in a frame.
 import type { Appearance } from '@barocss/cad-model/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { rgbOf } from '@barocss/cad-model/app/bodies';
-import type { EffectiveLook } from '@barocss/cad-model/assembly/looks';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { rgbOf } from '@barocss/cad-model/app';
+import type { EffectiveLook } from '@barocss/cad-model/assembly';
 
 /** A body's look as drawn: its colour, faces' colours, hidden, ghost pass-through, custom opacity, engineering material, and optional definition Render PBR appearance. */
 export interface InstanceRenderLook {

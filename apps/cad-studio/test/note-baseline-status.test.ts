@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { draftBaseline, moveBaseline, readBaselines, verifyBaseline } from '@barocss/cad-model/team/baseline';
 import { userToken } from '@barocss/cad-model/team/ecr';
 import { deriveBom, type BomView } from '@barocss/cad-model/bom/core';

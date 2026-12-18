@@ -1,5 +1,5 @@
-import { sidesOf, withIds } from '@barocss/cad-model/sketch/entityIds';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { sidesOf, withIds } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 
 const shapesOf = (s: SketchState) => [...(s.shape ? [s.shape] : []), ...(s.done ?? [])];
 const idsOf = (s: SketchShape) => [...(s.ids ?? []), ...(s.kind === 'polygon' ? s.circleIds ?? [] : [])].filter(Boolean);

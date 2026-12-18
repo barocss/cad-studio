@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { InstanceRevisionNotes } from '../src/ui/InstanceRevisionNotes';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { readInstanceRevisionNotes } from '../src/state/instanceRevisionNotes';
 function fixture(): StudioDoc {
   const part: StudioDoc = { format: 'barocss-cad-model', schema: 3, units: 'mm', parameters: {}, nextId: 0, nodes: [], outputs: {}, brief: { version: 1, notes: { value: 'Current', basis: 'assumed', source: 'SECRET_SOURCE', why: 'SECRET_WHY', said: 'unverified', confirmed: { by: 'user', at: 'SECRET_TIME' } }, purpose: { value: 'SECRET_OTHER', basis: 'stated' } } };

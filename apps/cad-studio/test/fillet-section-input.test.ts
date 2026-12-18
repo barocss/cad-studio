@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { newFilletActive } from '../src/app/filletFamily';
 import { commandNumberRule, historyNumberRule, featureNumberInvalid, featureNumberBounds, featureNumberRange, filletSectionNumberProblem } from '../src/app/featureNumberInput';
 const doc = rectanglePart(40,30,10), evaluated = evaluateDoc(doc,0); assert.ok(evaluated.ok);

@@ -1,7 +1,7 @@
 import { useMemo, useRef, type Dispatch, type MouseEvent, type RefObject, type SetStateAction } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Selection } from '@barocss/cad-model/app';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { InstanceEvaluationSource } from '../viewport/instanceEvaluation';
 import { addToIsolation } from './addToIsolation';

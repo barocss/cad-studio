@@ -2,7 +2,7 @@ import { commandIconName } from './commandIcons';
 // The keyboard and mouse at a glance (? opens it): every command's key by group, the general keys, and
 // how the mouse moves the view and picks.
 import { useEffect } from 'react';
-import { commands } from '@barocss/cad-model/app/commands';
+import { commands } from '@barocss/cad-model/app';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ShortcutKeys } from '@/components/ui/kbd';

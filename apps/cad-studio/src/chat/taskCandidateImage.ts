@@ -1,6 +1,6 @@
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import type { CandidateReview } from '../files/taskCandidateReview';
 import { localTaskRunJSON } from './localTaskRun';
 

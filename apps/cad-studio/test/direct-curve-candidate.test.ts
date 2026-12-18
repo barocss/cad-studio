@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { part, Location } from '@barocss/cad-model/api';
 import { curvesSource } from '@barocss/cad-model/engine/curveSource';
-import { directOps, importSource } from '@barocss/cad-model/engine/direct';
-import { prefixDoc } from '@barocss/cad-model/engine/doc';
+import { directOps, importSource } from '@barocss/cad-model/engine';
+import { prefixDoc } from '@barocss/cad-model/doc';
 import { eligibleCurvePatternPaths } from '@barocss/cad-model/engine/curveFeaturePattern';
 import { curvePatternInputKey, directCommandDocument, insertedCurvePartProblem, prepareDirectCurveCandidate, preparePatternNodeCandidate } from '../src/app/directCurveCandidate';
 

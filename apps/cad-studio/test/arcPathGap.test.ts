@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { arcOf, type P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { arcOf, type P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { planPathGap, preparePathGap } from '../src/sketch/pathGap';
 
 function source(a: P2, b: P2, bulge: number): Extract<SketchShape, { kind: 'polygon' }> {

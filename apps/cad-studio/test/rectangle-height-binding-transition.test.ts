@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
 import { isRectangleFinishHeightResize, proveRectangleFinishResize } from '../src/state/rectangleFinishResize';
 function bodies(doc: StudioDoc) { const r = evaluateDoc(prefixDoc(doc, 2), 1); assert.ok(r.ok, r.ok ? '' : r.error.hint); if (!r.ok) throw new Error('prefix'); return r.bodies; }
 function change(doc: StudioDoc, height: unknown): StudioDoc { return { ...doc, nodes: doc.nodes.map(n => n.kind === 'extrude' ? { ...n, height } as ModelNode : n) }; }
@@ -65,7 +65,7 @@ test('bound Height keeps exact signature and whole native topology requirements'
 
 // Exercise the real History coordinator with deferred native replies, not merely its admission helper.
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { EvalResult } from '@barocss/cad-model/engine';
 type Deferred = { doc: StudioDoc; revision: number; resolve(result: EvalResult): void };
 const tick = () => new Promise<void>(resolve => queueMicrotask(resolve));
 function coordinator() {

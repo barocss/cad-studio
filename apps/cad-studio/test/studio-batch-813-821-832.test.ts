@@ -8,7 +8,7 @@ import {
 import { humanizeCamStatusMessage } from '../src/viewport/CamPanel';
 import { recoveryOfferKey } from '../src/ui/StudioNoticeStack';
 import { CamHeightfield } from '../src/viewport/camHeightfield';
-import type { SetupProgram, StockSolid, ToolShape } from '@barocss/cad-model/machining/camPackage';
+import type { SetupProgram, StockSolid, ToolShape } from '@barocss/cad-model/mfg';
 import type { StudioSimulationOutcome } from '../src/viewport/simulationFea';
 
 const stubT = (key: string) => key;

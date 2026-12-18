@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.browser';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { translateStudioCompanion } from '../src/i18n/interferenceI18n';
 import { isTransientInfoNotice, StudioNoticeStack } from '../src/ui/StudioNoticeStack';
 import { InterferenceInspector } from '../src/ui/MeasurementInspector';

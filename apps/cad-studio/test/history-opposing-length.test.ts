@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {emptyDoc,withNode,type ModelNode} from '@barocss/cad-model/engine/doc';
-import {partBreps} from '@barocss/cad-model/engine/evaluate';
+import {emptyDoc,withNode,type ModelNode} from '@barocss/cad-model/doc';
+import {partBreps} from '@barocss/cad-model/engine';
 import {checkBrep} from '@barocss/cad';
-import {editFields} from '@barocss/cad-model/app/editFields';
-import {profileOf} from '@barocss/cad-model/sketch/loops';
-import type {Polygon} from '@barocss/cad-model/sketch/rules';
+import {editFields} from '@barocss/cad-model/app';
+import {profileOf} from '@barocss/cad-model/sketch';
+import type {Polygon} from '@barocss/cad-model/sketch';
 import {inspectHistoryOpposingLength as inspect} from '../src/sketch/historyOpposingLength';
 
 type PolygonNode = Extract<ModelNode,{kind:'sketch';profile:'polygon'}>;

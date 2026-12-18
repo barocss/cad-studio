@@ -1,5 +1,5 @@
-import type { AssemblyCut, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { assemblyCutProblem, assemblyCutTrialProblem, type AddAssemblyCutOptions } from '@barocss/cad-model/assembly/cuts';
+import type { AssemblyCut, StudioDoc } from '@barocss/cad-model/doc';
+import { assemblyCutProblem, assemblyCutTrialProblem, type AddAssemblyCutOptions } from '@barocss/cad-model/assembly';
 
 // Roadmap 10 ⑤: the Assembly cut HUD's values as text (what is typed), and the cut they make. Pure: the HUD, the viewport's
 // preview and Apply all go through these, so what is previewed is what is applied.

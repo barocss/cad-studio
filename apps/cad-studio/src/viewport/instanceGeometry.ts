@@ -1,5 +1,5 @@
 // Geometry equivalence for placed-instance resource sharing on both viewport backends.
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 
 /** A display mesh's topology in a few numbers (its sizes and a sample of its indices): copies are looked for among equal keys. */
 export function topologyKey(m: DisplayMesh): string {

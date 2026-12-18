@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
 import type { ImportOwner } from './importedFile';
 import { DEFAULT_REPAIR, isAbortError, type CadOperationProgress, type MeshDiagnosis, type MeshRepairResult, type MeshRepairSteps } from '@barocss/cad';
-import { emptyDoc, withNode, type MeshRepairRecord, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, withNode, type MeshRepairRecord, type StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioNotice } from '../app/studioNotice';
-import { getBlob, meshNodeBlobs, positionsArray, putBlob } from '@barocss/cad-model/engine/blobs';
+import { getBlob, meshNodeBlobs, positionsArray, putBlob } from '@barocss/cad-model/doc';
 import { FACET_EXPLODE_TRIANGLES, FACET_PREVIEW_TRIANGLES, MESH_UNITS, meshInMM, type readMeshFile, type MeshUnit } from '@barocss/cad-model/engine/meshImport';
 import type { EngineClient } from '../engine/client';
 import { rememberStlCornerSource } from './stlCornerProvenance';

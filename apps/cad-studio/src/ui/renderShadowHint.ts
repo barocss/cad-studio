@@ -1,4 +1,4 @@
-import type { RenderLight } from '@barocss/cad-model/engine/render';
+import type { RenderLight } from '@barocss/cad-model/doc';
 
 export function pointShadowConflict(lights: readonly RenderLight[], index: number): string | null {
   const points = lights.map((light, i) => ({ light, i })).filter(({ light }) => light.kind === 'point').slice(0, 8);

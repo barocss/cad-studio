@@ -1,5 +1,5 @@
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { SketchShape } from '@barocss/cad-model/sketch';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 export interface CoordinateIntent { source: SketchShape; point: number; axis: 0 | 1; requested: number }
 export interface CoordinateFeedback { doc: StudioDoc; shape: SketchShape; generation: number; message: string }
 const shown = (value: number) => Math.round(value * 1e4) / 1e4;

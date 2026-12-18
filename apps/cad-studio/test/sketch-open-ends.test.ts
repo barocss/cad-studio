@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { findSketchOpenEnds, openEndLabelOffsets } from '../src/sketch/openEnds';
 
 const sketchWith = (shape: SketchShape | null, done: SketchShape[] = [], extra: Partial<SketchState> = {}): SketchState => ({

@@ -6,21 +6,21 @@ import { join } from 'node:path';
 import { createElement, type SetStateAction } from 'react';
 import { renderToString } from 'react-dom/server.edge';
 import { part } from '@barocss/cad-model/api';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, rectanglePart, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { refOf, type Ctx } from '@barocss/cad-model/app/commands';
-import { extrudeCommand } from '@barocss/cad-model/app/profileCommands';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, rectanglePart, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
+import { refOf, type Ctx } from '@barocss/cad-model/app';
+import { extrudeCommand } from '@barocss/cad-model/app';
 import { fillRegionSnapshot } from '@barocss/cad-model/engine/fillFeaturePattern';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { profileOf } from '@barocss/cad-model/sketch';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import type { EngineClient } from '../src/engine/client';
 import { useSketchActions } from '../src/sketch/useSketchActions';
 import { switchTool } from '../src/app/sketchControls';
 import type { SketchState } from '../src/viewport/Viewport';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
-import { roundCorner } from '@barocss/cad-model/sketch/corner';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
+import type { SketchShape } from '@barocss/cad-model/sketch';
+import { roundCorner } from '@barocss/cad-model/sketch';
+import { settleShape } from '@barocss/cad-model/sketch';
 
 function source() {
   const seed = part('Sketch identity').box({ w: 60, d: 40, h: 10 })

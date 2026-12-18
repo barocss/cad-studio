@@ -1,7 +1,7 @@
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
+import type { ModelNode } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
 
 type Fillet = Extract<ModelNode, { kind: 'fillet' }>;
 

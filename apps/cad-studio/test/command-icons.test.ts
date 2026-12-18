@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { Icon } from '../src/ui/atoms';
 import { CAD_ICONS } from '../src/ui/cadIcons';
 import { commandIconName } from '../src/ui/commandIcons';
-import { commands } from '@barocss/cad-model/app/commands';
+import { commands } from '@barocss/cad-model/app';
 const ids = ['sketch3d', 'cylindrical-wrap', 'edit', 'text', 'text-relief'];
 test('five U2 command IDs resolve to registered SVGs across supplied glyph fallbacks and made.command aliases', () => {
   for (const id of ids) {

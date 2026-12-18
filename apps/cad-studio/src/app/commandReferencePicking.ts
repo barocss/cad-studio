@@ -1,11 +1,11 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import { isReferencePlaneEdit } from '@barocss/cad-model/app/offsetPlanePick';
-import { isExtrudeToFace } from '@barocss/cad-model/app/extrudeEndFacePick';
-import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app/revolveAxisEdit';
-import { SWEEP_CURVE, retargetSweep } from '@barocss/cad-model/app/profileCommands';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Selection } from '@barocss/cad-model/app';
+import { isReferencePlaneEdit } from '@barocss/cad-model/app';
+import { isExtrudeToFace } from '@barocss/cad-model/app';
+import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
+import { SWEEP_CURVE, retargetSweep } from '@barocss/cad-model/app';
 import type { ValueStore } from '../state/valueStore';
 import type { Active } from './commandState';
 import type { StudioNotice } from './studioNotice';

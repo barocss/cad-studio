@@ -5,10 +5,10 @@ import { createInterface } from 'node:readline';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { rectanglePart, starterDoc } from '@barocss/cad-model/engine/doc';
-import { GROUPS } from '@barocss/cad-model/chat/groups';
-import { TOOLSET } from '@barocss/cad-model/chat/toolset';
-import { TOOL_CONTRACT_V2, outputSchemaOf, validate } from '@barocss/cad-model/chat/contract';
+import { rectanglePart, starterDoc } from '@barocss/cad-model/doc';
+import { GROUPS } from '@barocss/cad-model/chat';
+import { TOOLSET } from '@barocss/cad-model/chat';
+import { TOOL_CONTRACT_V2, outputSchemaOf, validate } from '@barocss/cad-model/chat';
 import { serveMcp, TOOLS_LISTED } from '../server/cadMcp';
 import { docStore } from '../server/cadDoc';
 
