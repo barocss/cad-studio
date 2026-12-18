@@ -190,7 +190,7 @@ export function ProfileSimilarityPanel({ doc, onCommit }: ProfileSimilarityPanel
               <span>{(m.score * 100).toFixed(1)}%</span>
             </div>
             <div style={{ opacity: 0.8 }}>
-              {`${m.units} · ${m.origin} · ${m.license ?? 'unlicensed'} · scale ${m.diff.scaleFactor.toFixed(2)}x · H ${m.diff.outerHausdorffMM.toFixed(3)} mm`}
+              {`${m.units} · ${m.origin} · ${m.license ?? 'unlicensed'} · scale ${Number(m.diff.scaleFactor ?? 1).toFixed(2)}x · H ${Number(m.diff.outerHausdorffMM ?? 0).toFixed(3)} mm`}
             </div>
             <div style={{ display: 'flex', gap: 4, marginTop: 4 }}>
               <button
@@ -215,8 +215,8 @@ export function ProfileSimilarityPanel({ doc, onCommit }: ProfileSimilarityPanel
       {inspected && (
         <div style={{ marginTop: 6, padding: '4px 6px', borderRadius: 4, background: 'rgba(255,255,255,0.04)', fontSize: 11 }}>
           <div><b>Inspect: {inspected.name}</b></div>
-          <div>{`Rev ${inspected.sourceRevision.slice(0, 10)} · Area Δ ${inspected.diff.areaDeltaMM2.toFixed(1)} mm² · Rot ${inspected.alignment.rotationDeg.toFixed(1)}°`}</div>
-          <div>{`Holes Δ ${inspected.diff.holeCountDelta} · Hole Center Δ ${inspected.diff.maxHoleCentroidDeltaMM.toFixed(2)} mm`}</div>
+          <div>{`Rev ${inspected.sourceRevision.slice(0, 10)} · Area Δ ${Number(inspected.diff.areaDeltaMM2 ?? 0).toFixed(1)} mm² · Rot ${inspected.alignment.rotationDeg.toFixed(1)}°`}</div>
+          <div>{`Holes Δ ${Number(inspected.diff.holeCountDelta ?? 0)} · Hole Center Δ ${Number(inspected.diff.maxHoleCentroidDeltaMM ?? 0).toFixed(2)} mm`}</div>
         </div>
       )}
 
