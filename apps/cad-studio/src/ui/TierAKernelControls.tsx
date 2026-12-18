@@ -4,7 +4,7 @@ import { dimNumber, type ModelNode } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import { NumericDraftInput } from './NumericDraftInput';
+import { formatNumericDraft, NumericDraftInput, stepNumericDraft, validateNumericDraft, type NumericDraftInputProps, type NumericDraftRule } from './NumericDraftInput';
 import { CellGridControls } from './cellGridControls';
 import { FaceThreadControls, SheetUnfoldControls } from './sheetAndThreadControls';
 import {
