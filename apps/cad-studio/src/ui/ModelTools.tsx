@@ -1,12 +1,8 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject, type SetStateAction, type WheelEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { memo, useCallback, useEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type SetStateAction, type WheelEvent } from 'react';
 import { commands, type Command, type Ctx } from '@barocss/cad-model/app/commands';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
-import {
-  SKETCH_CONSTRAINT_PRESETS,
-  type SketchConstraintPreset,
-} from '../sketch/sketchRibbonDof';
+import { SKETCH_CONSTRAINT_PRESETS, type SketchConstraintPreset } from '../sketch/sketchRibbonDof';
 import type { CanvasVectorTool } from '../sketch/canvasVectorNetwork';
 import type { SurfaceAnalysis } from '../viewport/AnalysisPanel';
 import { classifyCommandPrereq } from '../app/commandPrereq';
@@ -15,154 +11,33 @@ import { extrudeRailHelp } from '../app/extrudeRailHelp';
 import { FILLET_LAUNCHER } from '../app/filletFamily';
 import { resolveStudioCommand } from '../app/directFaceRevolve';
 import { BOOLEAN_COMMANDS, CONSTRUCTION_PLANE_COMMANDS } from '../app/modelRail';
-import {
-  DOMAIN_RIBBON_GROUPS,
-  PARTS_HARDWARE_SPLITS,
-  PARTS_MECHANISM_SPLITS,
-  PARTS_SPLITS,
-  SOLID_CREATE_DIRECT_IDS,
-  SOLID_RIB_SPLIT,
-  SOLID_EXTRUDE_SPLIT,
-  SOLID_FACE_SPLIT,
-  SOLID_FILLET_SPLIT,
-  SOLID_LOFT_SPLIT,
-  SOLID_MODIFY_DIRECT_IDS,
-  SOLID_PRIMITIVE_IDS,
-  SOLID_SKETCH_SPLIT,
-  SOLID_THREAD_ID,
-  SOLID_DOME_ID,
-  SOLID_KNURL_ID,
-  SOLID_TRANSFORM_SPLIT,
-  resolveCommandsById,
-  partitionDesignDomains,
-  type DesignRibbonDomainId,
-  type DomainRibbonItem,
-  type RibbonSplitSpec,
-} from '../app/designRibbonDomains';
-import { PROJECT_TO_SKETCH } from '../app/materialFootprint';
-import { SKETCH_AT_MIDPOINT } from '../app/midpointSketch';
+import { DOMAIN_RIBBON_GROUPS, PARTS_HARDWARE_SPLITS, PARTS_MECHANISM_SPLITS, PARTS_SPLITS, SOLID_CREATE_DIRECT_IDS, SOLID_RIB_SPLIT, SOLID_EXTRUDE_SPLIT, SOLID_FACE_SPLIT, SOLID_FILLET_SPLIT, SOLID_LOFT_SPLIT, SOLID_MODIFY_DIRECT_IDS, SOLID_PRIMITIVE_IDS, SOLID_SKETCH_SPLIT, SOLID_THREAD_ID, SOLID_DOME_ID, SOLID_KNURL_ID, SOLID_TRANSFORM_SPLIT, resolveCommandsById, partitionDesignDomains, type DesignRibbonDomainId, type DomainRibbonItem, type RibbonSplitSpec } from '../app/designRibbonDomains';
 import { SKETCH_TOOL_GROUPS, switchTool, TOOLS } from '../app/sketchControls';
 import { getShortcutLabel, getSketchToolShortcutLabel } from '../app/commands/keymap';
 import { useActiveKeymap } from '../app/commands/useKeymapPreferences';
-import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
-import { GROUP_COMMANDS, MESH_REPAIR_COMMAND, SHEET_FLAT_PATTERN_COMMAND, SOLID_TO_MESH_COMMAND, TOOL_GROUPS } from '../app/studioConstants';
-import type {
-  DomainPackId,
-  StudioWorkspace,
-} from '../app/workspaceIa';
+import { GROUP_COMMANDS, TOOL_GROUPS } from '../app/studioConstants';
+import type { DomainPackId, StudioWorkspace } from '../app/workspaceIa';
 import type { SketchState, SketchTool } from '../viewport/Viewport';
 import { Icon, ShortcutKeys } from './atoms';
 import { commandIconName } from './commandIcons';
 import { CommandButtons, ToolButton, commandStates } from './ToolButton';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
-import type { StudioI18nKey } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
-
-const DOMAIN_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nKey>>> = Object.freeze({
-  solid: 'ribbon.solid',
-  surface: 'ribbon.surface',
-  sheet: 'ribbon.sheet',
-  plastic: 'ribbon.plastic',
-  mesh: 'ribbon.mesh',
-  parts: 'ribbon.parts',
-  frames: 'ribbon.frames',
-  subd: 'ribbon.subd',
-});
-
-const DOMAIN_DESC_I18N_KEY: Readonly<Partial<Record<DesignRibbonDomainId, StudioI18nKey>>> = Object.freeze({
-  solid: 'ribbon.domainDesc.solid',
-  surface: 'ribbon.domainDesc.surface',
-  sheet: 'ribbon.domainDesc.sheet',
-  plastic: 'ribbon.domainDesc.plastic',
-  mesh: 'ribbon.domainDesc.mesh',
-  parts: 'ribbon.domainDesc.parts',
-  frames: 'ribbon.domainDesc.frames',
-  subd: 'ribbon.domainDesc.subd',
-});
-
-const RIBBON_GROUP_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
-  Create: 'ribbon.group.create',
-  Edit: 'ribbon.group.edit',
-  Detail: 'ribbon.group.detail',
-  Base: 'ribbon.group.base',
-  Bend: 'ribbon.group.bend',
-  Form: 'ribbon.group.form',
-  Joinery: 'ribbon.group.joinery',
-  Unfold: 'ribbon.group.unfold',
-  Enclosure: 'ribbon.group.enclosure',
-  Openings: 'ribbon.group.openings',
-  Reverse: 'ribbon.group.reverse',
-  'Print Prep': 'ribbon.group.printPrep',
-  Sketch: 'ribbon.group.sketch',
-  Members: 'ribbon.group.members',
-  Connections: 'ribbon.group.connections',
-  Primitives: 'ribbon.group.primitives',
-});
-
-const SPLIT_SECTION_TITLE_I18N_KEY: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
-  sketch: 'ribbon.splitSection.sketchCurves',
-  extrude: 'cmd.extrude',
-  loft: 'ribbon.splitSection.loftTurn',
-  fillet: 'ribbon.splitSection.filletRound',
-  'face-edit': 'ribbon.splitSection.directFaceEdit',
-  transform: 'ribbon.splitSection.moveAlign',
-  'surface-sweep-split': 'ribbon.splitSection.surfaceCreate',
-  'surface-create-split': 'ribbon.splitSection.surfaceCreate',
-  'surface-patch-split': 'ribbon.splitSection.surfacePatch',
-  'surface-blend-split': 'ribbon.splitSection.surfaceBlend',
-  'surface-trim-split': 'ribbon.splitSection.surfaceTrim',
-  'surface-sew-split': 'ribbon.splitSection.surfaceSew',
-  'surface-solidify-split': 'ribbon.splitSection.surfaceSolidify',
-  'sheet-flange-split': 'ribbon.splitSection.sheetFlange',
-  'sheet-bend-split': 'ribbon.splitSection.sheetBend',
-  'sheet-gusset-split': 'ribbon.splitSection.sheetGusset',
-  'sheet-stamp-split': 'ribbon.splitSection.sheetStamp',
-  'sheet-punch-split': 'ribbon.splitSection.sheetPunch',
-  'sheet-joinery-split': 'ribbon.splitSection.sheetJoinery',
-  'solid-rib': 'ribbon.section.ribWeb',
-});
-
-const SKETCH_LAUNCH_FEATURE_IDS = ['extrude', 'thin-extrude', 'revolve', 'loft', 'sweep-curve'] as const;
-const RIBBON_EXTRA_COMMANDS: readonly Command[] = [
-  SKETCH3D_COMMAND,
-  PROJECT_TO_SKETCH,
-  SKETCH_AT_MIDPOINT,
-  SHEET_FLAT_PATTERN_COMMAND,
-  SOLID_TO_MESH_COMMAND,
-  MESH_REPAIR_COMMAND,
-];
-const SKETCH_LAUNCH_FEATURES = SKETCH_LAUNCH_FEATURE_IDS
-  .map(id => commands.find(c => c.id === id))
-  .filter((c): c is Command => Boolean(c))
-  .map(resolveStudioCommand);
-
-const SKETCH_TOOL_SHORT_LABEL: Record<SketchTool, string> = {
-  rectangle: 'Rect',
-  circle: 'Circle',
-  polygon: 'Line',
-  arc: 'Arc',
-  carc: 'Ctr Arc',
-  slot: 'Slot',
-  ellipse: 'Ellipse',
-  spline: 'Spline',
-  bezier: 'Bézier',
-  'equation-curve': 'Equation',
-  text: 'Text',
-  band: 'Band',
-  trim: 'Trim',
-  extend: 'Extend',
-  split: 'Split',
-  select: 'Select',
-  dimension: 'Dim',
-};
-
-const SKETCH_CREATE_SHORT_LABEL: Record<(typeof SKETCH_LAUNCH_FEATURE_IDS)[number], string> = {
-  extrude: 'Extrude',
-  'thin-extrude': 'Thin',
-  revolve: 'Revolve',
-  loft: 'Loft',
-  'sweep-curve': 'Sweep',
-};
+import {
+  DOMAIN_I18N_KEY,
+  DOMAIN_DESC_I18N_KEY,
+  RIBBON_GROUP_I18N_KEY,
+  SPLIT_SECTION_TITLE_I18N_KEY,
+  SKETCH_LAUNCH_FEATURE_IDS,
+  RIBBON_EXTRA_COMMANDS,
+  SKETCH_LAUNCH_FEATURES,
+  SKETCH_TOOL_SHORT_LABEL,
+  SKETCH_CREATE_SHORT_LABEL,
+  RIBBON_SCROLL_STEP_PX,
+  RIBBON_OVERFLOW_TOLERANCE_PX,
+  INITIAL_RIBBON_SCROLL_STATE,
+  RibbonFlyoutPortal,
+} from './modelToolsRibbonPortal';
 
 interface ModelToolsProps {
   workspace?: StudioWorkspace;
@@ -248,83 +123,6 @@ const SOLID_THREAD_CMD = findCmd(SOLID_THREAD_ID);
 const SOLID_DOME_CMD = findCmd(SOLID_DOME_ID);
 const SOLID_KNURL_CMD = findCmd(SOLID_KNURL_ID);
 
-const PORTAL_VIEWPORT_MARGIN_PX = 8;
-const PORTAL_ANCHOR_GAP_PX = 5;
-const PORTAL_DEFAULT_WIDTH_PX = 224;
-const RIBBON_SCROLL_STEP_PX = 260;
-const RIBBON_OVERFLOW_TOLERANCE_PX = 2;
-const INITIAL_RIBBON_SCROLL_STATE = { canLeft: false, canRight: false } as const;
-const useIsomorphicLayoutEffect = typeof document !== 'undefined' ? useLayoutEffect : useEffect;
-
-interface RibbonPortalPosition {
-  readonly top: number;
-  readonly left: number;
-  readonly maxHeight: number;
-}
-
-const DEFAULT_PORTAL_POS: RibbonPortalPosition = {
-  top: 0,
-  left: PORTAL_VIEWPORT_MARGIN_PX,
-  maxHeight: 420,
-};
-
-function computePortalPosition(
-  anchor: HTMLElement | null,
-  menuWidth: number,
-  align: 'left' | 'right',
-): RibbonPortalPosition {
-  if (!anchor || typeof window === 'undefined') return DEFAULT_PORTAL_POS;
-  const rect = anchor.getBoundingClientRect();
-  const top = Math.round(rect.bottom + PORTAL_ANCHOR_GAP_PX);
-  const preferredLeft = align === 'right' ? rect.right - menuWidth : rect.left;
-  const maxLeft = Math.max(PORTAL_VIEWPORT_MARGIN_PX, window.innerWidth - menuWidth - PORTAL_VIEWPORT_MARGIN_PX);
-  const left = Math.round(Math.max(PORTAL_VIEWPORT_MARGIN_PX, Math.min(preferredLeft, maxLeft)));
-  const maxHeight = Math.max(
-    180,
-    Math.min(Math.round(window.innerHeight * 0.62), Math.round(window.innerHeight - top - 12)),
-  );
-  return { top, left, maxHeight };
-}
-
-interface RibbonFlyoutPortalProps {
-  open: boolean;
-  anchorRef: RefObject<HTMLElement | null>;
-  align?: 'left' | 'right';
-  className: string;
-  ariaLabel: string;
-  children: ReactNode;
-}
-
-function RibbonFlyoutPortal({ open, anchorRef, align = 'left', className, ariaLabel, children }: RibbonFlyoutPortalProps) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<RibbonPortalPosition>(() =>
-    computePortalPosition(anchorRef.current, PORTAL_DEFAULT_WIDTH_PX, align),
-  );
-
-  useIsomorphicLayoutEffect(() => {
-    if (!open) return;
-    const width = menuRef.current?.offsetWidth || PORTAL_DEFAULT_WIDTH_PX;
-    setPos(computePortalPosition(anchorRef.current, width, align));
-  }, [open, anchorRef, align]);
-
-  if (!open) return null;
-
-  const content = (
-    <div
-      ref={menuRef}
-      data-ribbon-portal="true"
-      className={`ribbon-portal-menu ${className}`}
-      role="group"
-      aria-label={ariaLabel}
-      style={typeof document !== 'undefined' ? { top: pos.top, left: pos.left, maxHeight: pos.maxHeight } : undefined}
-    >
-      {children}
-    </div>
-  );
-
-  if (typeof document === 'undefined') return content;
-  return createPortal(content, document.body);
-}
 
 function resolveSplitCommands(spec: RibbonSplitSpec): { primary: Command | undefined; items: Command[] } {
   const primary = findCmd(spec.primaryId);
