@@ -9,6 +9,10 @@ import {
   type ResolvedFeatureDiagnostic,
   type SafeLimitRepair,
 } from '../app/featureDiagnostic';
+import {
+  formatTextReliefTargetDisplay,
+  translateTextReliefKernelRefusal,
+} from '../features/plastic/textReliefDiagnosticsAndI18n';
 import { formatSafeRepairLabel } from '../modeling/draftRefusalAndI18n';
 import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
@@ -41,6 +45,19 @@ const VALIDATION_FIELD_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.fr
   'drill depth': 'diagnostic.field.drillDepth',
 });
 
+function isTextReliefFeature(failedFeature: string | undefined): boolean {
+  const feat = (failedFeature ?? '').toLowerCase();
+  return (
+    feat.includes('text-relief') ||
+    feat.includes('text relief') ||
+    feat.includes('profile-relief') ||
+    feat.includes('profile relief') ||
+    feat.includes('텍스트 양각') ||
+    feat.includes('텍스트 음각')
+  );
+}
+
+
 export function localizeValidationFieldLabel(field: string, locale: StudioLocale): string {
   const trimmed = field.trim();
   const key = VALIDATION_FIELD_KEYS[trimmed.toLowerCase()];
@@ -63,7 +80,7 @@ export function localizeFeatureSpecificGenericHint(
   locale: StudioLocale,
 ): string | null {
   const feat = (failedFeature ?? '').toLowerCase();
-  if (feat.includes('text-relief') || feat.includes('text relief') || feat.includes('텍스트 양각') || feat.includes('텍스트 음각')) {
+  if (isTextReliefFeature(failedFeature)) {
     return studioT(locale, 'diagnostic.hint.textRelief');
   }
   if (feat.includes('louver') || feat.includes('루버')) {
@@ -172,6 +189,13 @@ export function FeatureFailureNotice({
   const mappedCode = localizedCodeMap[codeUpper];
   const rawTitle = error.title.trim();
   const rawHint = error.hint.trim();
+  const rawCombined = `${rawTitle}\n${rawHint}\n${error.detail ?? ''}`;
+  const isTextReliefRefusal =
+    isTextReliefFeature(error.failedFeature) ||
+    /profile relief requires|line-only upright slab/i.test(rawCombined);
+  const textReliefRefusal = isTextReliefRefusal
+    ? translateTextReliefKernelRefusal(rawCombined, locale)
+    : null;
   const isGenericBuildFailure = /^The kernel could not build this$/i.test(rawTitle);
   const isGenericHint = /^Undo the last change, or adjust the values and try again\.?$/i.test(rawHint);
 
@@ -221,21 +245,27 @@ export function FeatureFailureNotice({
           : isGenericBuildFailure
             ? t('diagnostic.genericBuildFailed.title')
             : localizeValidationTitle(rawTitle) ?? humanizeHudStepText(error.title, doc);
-  const displayHint = isOpeningShellLimit
-    ? t('diagnostic.shellOpeningLimit.hint')
-    : isRawSharpRegionsFailure
-      ? t('diagnostic.shellRegionsSharp.hint')
-      : isShellNotClosedDefault
-        ? t('diagnostic.shellNotClosed.hint')
-        : mappedCode?.hintKey && isGenericHint
-          ? t(mappedCode.hintKey)
-          : isGenericHint
-            ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
-            : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
+  const displayHint = textReliefRefusal && textReliefRefusal.code !== 'GENERIC_REFUSAL'
+    ? textReliefRefusal.message
+    : isOpeningShellLimit
+      ? t('diagnostic.shellOpeningLimit.hint')
+      : isRawSharpRegionsFailure
+        ? t('diagnostic.shellRegionsSharp.hint')
+        : isShellNotClosedDefault
+          ? t('diagnostic.shellNotClosed.hint')
+          : mappedCode?.hintKey && isGenericHint
+            ? t(mappedCode.hintKey)
+            : isGenericHint
+              ? (localizeFeatureSpecificGenericHint(error.failedFeature, codeUpper, locale) ?? t('diagnostic.genericBuildFailed.hint'))
+              : localizeValidationHint(rawHint) ?? humanizeHudStepText(error.hint, doc);
   const displayBadge = mappedCode ? t(mappedCode.badgeKey) : localizeFailureBadge(kd.diagnosticCode, locale);
-  const displayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
+  const rawDisplayFailedFeature = error.failedFeature && !/no matching history step/i.test(error.failedFeature)
     ? humanizeHudStepText(error.failedFeature, doc)
     : undefined;
+  const displayFailedFeature = rawDisplayFailedFeature && isTextReliefRefusal
+    ? formatTextReliefTargetDisplay(rawDisplayFailedFeature, locale)
+    : rawDisplayFailedFeature;
+  const showKernelDetails = Boolean(error.detail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
 
   return (
     <div id={id} className="hud-error" role="status" data-diagnostic-code={kd.diagnosticCode}>
@@ -303,7 +333,7 @@ export function FeatureFailureNotice({
         </div>
       )}
 
-      {error.detail && (
+      {showKernelDetails && (
         <details>
           <summary
             onKeyDown={event => {
