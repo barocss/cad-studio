@@ -1,5 +1,6 @@
 import { memo, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Input } from '@/components/ui/input';
+import { handleNumericFieldDraftEdit } from '../features/plastic/sheetPlasticInputGuards';
 
 export interface NumericDraftRule {
   readonly min?: number;
@@ -124,13 +125,15 @@ export const NumericDraftInput = memo(function NumericDraftInput({
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
+    if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
+    const code = e.code;
+    if (code === 'Enter' || code === 'NumpadEnter' || (!code && e.key === 'Enter')) {
       e.preventDefault();
       e.stopPropagation();
       commitOrRevert(draft ?? formatNumericDraft(value));
       return;
     }
-    if (e.key === 'Escape') {
+    if (code === 'Escape' || (!code && e.key === 'Escape')) {
       if (draft !== null) {
         e.preventDefault();
         e.stopPropagation();
@@ -146,13 +149,15 @@ export const NumericDraftInput = memo(function NumericDraftInput({
       }
       return;
     }
-    if (!disabled && rule.step && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+    const isArrowUp = code === 'ArrowUp' || (!code && e.key === 'ArrowUp');
+    const isArrowDown = code === 'ArrowDown' || (!code && e.key === 'ArrowDown');
+    if (!disabled && rule.step && (isArrowUp || isArrowDown)) {
       e.preventDefault();
       e.stopPropagation();
       const stepped = stepNumericDraft(
         draft ?? formatNumericDraft(value),
         value,
-        e.key === 'ArrowUp' ? 1 : -1,
+        isArrowUp ? 1 : -1,
         rule,
       );
       if (stepped !== null) {
@@ -183,10 +188,12 @@ export const NumericDraftInput = memo(function NumericDraftInput({
         if (focusValueRef.current === null) focusValueRef.current = value;
       }}
       onChange={e => {
-        const raw = e.target.value;
+        const previous = draft ?? formatNumericDraft(value);
+        const edit = handleNumericFieldDraftEdit(previous, e.target.value);
+        const raw = edit.draftValue;
         if (focusValueRef.current === null) focusValueRef.current = value;
         setDraft(raw);
-        if (commitOnChange) {
+        if (commitOnChange && !edit.isIncomplete) {
           const parsed = validateNumericDraft(raw, rule);
           if (parsed !== null) {
             if (parsed !== value) emit(parsed);

@@ -1,22 +1,13 @@
-export type OringHudLocale = 'en' | 'ko';
+import {
+  loadStudioLocale,
+  t as studioT,
+  type StudioLocale,
+} from '../../i18n/studioI18n';
 
-const ORING_GROOVE_TITLE: Record<OringHudLocale, string> = {
-  en: 'O-ring groove',
-  ko: 'O-링 홈',
-};
-
-const ORING_WIDTH_ERROR: Record<OringHudLocale, string> = {
-  en: 'O-ring groove width must be greater than 0 mm.',
-  ko: 'O-링 홈 너비는 0 mm보다 커야 합니다.',
-};
-
-const ORING_FALLBACK_ERROR: Record<OringHudLocale, string> = {
-  en: 'Invalid O-ring groove parameter.',
-  ko: 'O-링 홈 파라미터가 올바르지 않습니다.',
-};
-
-function resolveLocale(locale?: string): OringHudLocale {
-  return locale === 'en' ? 'en' : 'ko';
+function resolveLocale(localeInput?: string): StudioLocale {
+  const normalized = localeInput?.trim().toLowerCase();
+  if (normalized === 'en' || normalized === 'ko') return normalized;
+  return loadStudioLocale();
 }
 
 export function formatOringBodyTitle(
@@ -25,7 +16,7 @@ export function formatOringBodyTitle(
   hostDisplayName?: string,
 ): string {
   const locale = resolveLocale(localeInput);
-  const base = ORING_GROOVE_TITLE[locale];
+  const base = studioT(locale, 'plastic.oring.grooveTitle');
   const cleanedHost = hostDisplayName?.trim();
   if (/o-?ring\s+in\s+[nb]\d+/i.test(rawTitle)) {
     return cleanedHost ? `${base} (${cleanedHost})` : base;
@@ -44,9 +35,11 @@ export function formatOringKernelError(
   const locale = resolveLocale(localeInput);
   const raw = (rawError ?? '').trim();
   if (/groove\.width\s+must\s+be\s+positive/i.test(raw)) {
-    return ORING_WIDTH_ERROR[locale];
+    return studioT(locale, 'plastic.oring.widthPositive');
   }
-  return raw ? formatOringBodyTitle(raw, locale) : ORING_FALLBACK_ERROR[locale];
+  return raw
+    ? formatOringBodyTitle(raw, locale)
+    : studioT(locale, 'plastic.oring.invalidParam');
 }
 
 export interface HudRect {
@@ -57,6 +50,20 @@ export interface HudRect {
 }
 
 export type HudAnchorSide = 'topLeftBadge' | 'topRightViewCube';
+
+function assertFiniteRect(rect: HudRect, label: string): void {
+  if (
+    !Number.isFinite(rect.x) ||
+    !Number.isFinite(rect.y) ||
+    !Number.isFinite(rect.width) ||
+    !Number.isFinite(rect.height)
+  ) {
+    throw new RangeError(`${label} coordinates and dimensions must be finite numbers.`);
+  }
+  if (rect.width < 0 || rect.height < 0) {
+    throw new RangeError(`${label} width and height must be non-negative.`);
+  }
+}
 
 function intersects(a: HudRect, b: HudRect, gap: number): boolean {
   return (
@@ -73,8 +80,13 @@ export function resolvePlasticSheetHudPosition(
   side: HudAnchorSide,
   gapPx = 12,
 ): { rect: HudRect; adjusted: boolean } {
-  const gap = Number.isFinite(gapPx) && gapPx >= 0 ? gapPx : 12;
-  if (!intersects(hud, obstacle, gap)) {
+  assertFiniteRect(hud, 'hud');
+  assertFiniteRect(obstacle, 'obstacle');
+  if (!Number.isFinite(gapPx) || gapPx < 0) {
+    throw new RangeError(`HUD gapPx must be a finite non-negative number (received ${String(gapPx)}).`);
+  }
+
+  if (!intersects(hud, obstacle, gapPx)) {
     return { rect: hud, adjusted: false };
   }
 
@@ -82,16 +94,17 @@ export function resolvePlasticSheetHudPosition(
     return {
       rect: {
         ...hud,
-        y: obstacle.y + obstacle.height + gap,
+        y: obstacle.y + obstacle.height + gapPx,
       },
       adjusted: true,
     };
   }
 
+  const nextX = obstacle.x - hud.width - gapPx;
   return {
     rect: {
       ...hud,
-      x: Math.max(0, obstacle.x - hud.width - gap),
+      x: nextX < 0 ? 0 : nextX,
     },
     adjusted: true,
   };

@@ -1,3 +1,9 @@
+import {
+  loadStudioLocale,
+  t as studioT,
+  type StudioLocale,
+} from '../../i18n/studioI18n';
+
 export type RemoteToolCategory =
   | 'modeling'
   | 'sketch'
@@ -17,7 +23,10 @@ export interface RemoteToolDescriptor {
   category: RemoteToolCategory;
   requiredScope: RemoteToolScope;
   remoteAllowed: boolean;
-  denyReason?: string;
+  denyReasonKey?:
+    | 'mcp.remote.denyLocalCommand'
+    | 'mcp.remote.denyLocalFs'
+    | 'mcp.remote.denyDefault';
 }
 
 export const REMOTE_TOOL_POLICIES: readonly RemoteToolDescriptor[] = [
@@ -80,40 +89,54 @@ export const REMOTE_TOOL_POLICIES: readonly RemoteToolDescriptor[] = [
     category: 'localOnly',
     requiredScope: 'local:exec',
     remoteAllowed: false,
-    denyReason: 'Local command execution is restricted to local-only profiles.',
+    denyReasonKey: 'mcp.remote.denyLocalCommand',
   },
   {
     name: 'local_fs_write',
     category: 'localOnly',
     requiredScope: 'local:exec',
     remoteAllowed: false,
-    denyReason: 'Direct host filesystem writes are restricted to local-only profiles.',
+    denyReasonKey: 'mcp.remote.denyLocalFs',
   },
 ];
+
+function resolveLocale(localeInput?: string): StudioLocale {
+  const normalized = localeInput?.trim().toLowerCase();
+  if (normalized === 'en' || normalized === 'ko') return normalized;
+  return loadStudioLocale();
+}
 
 export function evaluateRemoteToolAccess(
   toolName: string,
   grantedScopes: ReadonlySet<string>,
+  localeInput?: string,
 ): { allowed: boolean; reason: string | null; descriptor: RemoteToolDescriptor | null } {
-  const descriptor = REMOTE_TOOL_POLICIES.find((item) => item.name === toolName) ?? null;
+  const locale = resolveLocale(localeInput);
+  const descriptor =
+    REMOTE_TOOL_POLICIES.find((item) => item.name === toolName) ?? null;
   if (!descriptor) {
     return {
       allowed: false,
-      reason: `Unknown remote tool: ${toolName}`,
+      reason: studioT(locale, 'mcp.remote.unknownTool', { toolName }),
       descriptor: null,
     };
   }
   if (!descriptor.remoteAllowed || descriptor.category === 'localOnly') {
     return {
       allowed: false,
-      reason: descriptor.denyReason ?? 'Tool is disabled in remote MCP profile.',
+      reason: studioT(
+        locale,
+        descriptor.denyReasonKey ?? 'mcp.remote.denyDefault',
+      ),
       descriptor,
     };
   }
   if (!grantedScopes.has(descriptor.requiredScope)) {
     return {
       allowed: false,
-      reason: `Missing required scope: ${descriptor.requiredScope}`,
+      reason: studioT(locale, 'mcp.remote.missingScope', {
+        scope: descriptor.requiredScope,
+      }),
       descriptor,
     };
   }

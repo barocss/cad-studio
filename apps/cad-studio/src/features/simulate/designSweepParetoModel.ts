@@ -15,6 +15,18 @@ export interface ParetoSummary {
   recommendedKneeId: string | null;
 }
 
+function assertValidMetrics(
+  metrics: { massG: number; maxStressMpa: number },
+  label: string,
+): void {
+  if (!Number.isFinite(metrics.massG) || metrics.massG < 0) {
+    throw new RangeError(`${label} massG must be a finite non-negative number.`);
+  }
+  if (!Number.isFinite(metrics.maxStressMpa) || metrics.maxStressMpa < 0) {
+    throw new RangeError(`${label} maxStressMpa must be a finite non-negative number.`);
+  }
+}
+
 function dominates(a: SweepCandidate, b: SweepCandidate): boolean {
   const notWorse =
     a.metrics.massG <= b.metrics.massG &&
@@ -28,6 +40,10 @@ function dominates(a: SweepCandidate, b: SweepCandidate): boolean {
 export function computeParetoFrontAndKnee(
   candidates: readonly SweepCandidate[],
 ): ParetoSummary {
+  for (const cand of candidates) {
+    assertValidMetrics(cand.metrics, `Candidate "${cand.id}"`);
+  }
+
   const feasible = candidates.filter((c) => c.constraintsSatisfied);
   if (feasible.length === 0) {
     return {
@@ -38,7 +54,10 @@ export function computeParetoFrontAndKnee(
   }
 
   const front = feasible
-    .filter((cand) => !feasible.some((other) => other.id !== cand.id && dominates(other, cand)))
+    .filter(
+      (cand) =>
+        !feasible.some((other) => other.id !== cand.id && dominates(other, cand)),
+    )
     .sort((a, b) => a.metrics.massG - b.metrics.massG);
 
   const minMass = Math.min(...front.map((c) => c.metrics.massG));
@@ -82,6 +101,8 @@ export function buildCandidateApplyTransaction(
   currentMetrics: { massG: number; maxStressMpa: number },
   candidate: SweepCandidate,
 ): CandidateApplyTransaction {
+  assertValidMetrics(currentMetrics, 'Current');
+  assertValidMetrics(candidate.metrics, `Candidate "${candidate.id}"`);
   return {
     candidateId: candidate.id,
     beforeParams: { ...currentParams },
