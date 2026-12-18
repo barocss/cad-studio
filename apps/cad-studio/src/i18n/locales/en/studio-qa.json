@@ -165,5 +165,12 @@
   "equations.csvAria": "CSV lookup table input",
   "equations.bindRow": "Bind {label}",
   "equations.cacheLabel": "Cache ({backend}): {entries} entries · {mb} MB · {hits}H/{misses}M",
-  "equations.clear": "Clear"
+  "equations.clear": "Clear",
+  "library.searchPlaceholder": "Search libraries or parts…",
+  "library.searchAria": "Search libraries and parts",
+  "library.section.manufacturing": "Manufacturing",
+  "library.section.standardTables": "Standard Tables",
+  "library.noMatches": "No matching libraries or parts.",
+  "library.section.extensions": "Extensions",
+  "library.section.suppliers": "Suppliers"
 }

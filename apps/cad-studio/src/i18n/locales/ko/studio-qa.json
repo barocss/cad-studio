@@ -165,5 +165,12 @@
   "equations.csvAria": "CSV 조회표 입력",
   "equations.bindRow": "{label} 적용",
   "equations.cacheLabel": "캐시 ({backend}): {entries}개 · {mb} MB · {hits}H/{misses}M",
-  "equations.clear": "비우기"
+  "equations.clear": "비우기",
+  "library.searchPlaceholder": "라이브러리 또는 파트 검색…",
+  "library.searchAria": "라이브러리 및 파트 검색",
+  "library.section.manufacturing": "제조 설정",
+  "library.section.standardTables": "규격 테이블",
+  "library.noMatches": "일치하는 라이브러리 또는 파트가 없습니다.",
+  "library.section.extensions": "확장 기능",
+  "library.section.suppliers": "공급업체 카탈로그"
 }
