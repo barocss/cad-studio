@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type {
@@ -59,8 +60,59 @@ export function DocumentTabStrip({
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [allTabsOpen, setAllTabsOpen] = useState(false);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const [addMenuPos, setAddMenuPos] = useState<{ left: number; bottom: number; maxHeight: number } | null>(null);
+  const addButtonRef = useRef<HTMLButtonElement | null>(null);
+  const addMenuRef = useRef<HTMLDivElement | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+
+  const updateAddMenuPosition = useCallback(() => {
+    const trigger = addButtonRef.current;
+    if (!trigger || typeof window === 'undefined') return;
+    const rect = trigger.getBoundingClientRect();
+    const margin = 8;
+    const menuWidth = 176;
+    const left = Math.max(margin, Math.min(rect.left, window.innerWidth - menuWidth - margin));
+    const spaceAbove = Math.max(0, rect.top - margin);
+    const bottom = Math.max(margin, window.innerHeight - rect.top + 4);
+    const maxHeight = Math.max(120, Math.min(280, spaceAbove - 4));
+    setAddMenuPos({ left, bottom, maxHeight });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!addMenuOpen) {
+      setAddMenuPos(null);
+      return;
+    }
+    updateAddMenuPosition();
+  }, [addMenuOpen, updateAddMenuPosition]);
+
+  useEffect(() => {
+    if (!addMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (target && (addMenuRef.current?.contains(target) || addButtonRef.current?.contains(target))) {
+        return;
+      }
+      setAddMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setAddMenuOpen(false);
+        addButtonRef.current?.focus();
+      }
+    };
+    const onResize = () => updateAddMenuPosition();
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onResize);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [addMenuOpen, updateAddMenuPosition]);
 
   const activeIndex = state.tabs.findIndex((tab) => tab.id === state.activeTabId);
   const activeTab = activeIndex >= 0 ? state.tabs[activeIndex] : state.tabs[0];
@@ -93,10 +145,12 @@ export function DocumentTabStrip({
     >
       <div className="relative shrink-0">
         <Button
+          ref={addButtonRef}
           type="button"
           variant="ghost"
           size="xs"
           aria-label={t(locale, 'tabs.add')}
+          aria-haspopup="menu"
           aria-expanded={addMenuOpen}
           onClick={() => {
             const next = !addMenuOpen;
@@ -106,12 +160,23 @@ export function DocumentTabStrip({
         >
           +
         </Button>
-        {addMenuOpen && (
-          <div className="absolute bottom-8 left-0 z-50 w-44 rounded-md border border-border bg-popover p-1 shadow-xl space-y-0.5">
+        {addMenuOpen && addMenuPos && typeof document !== 'undefined' && createPortal(
+          <div
+            ref={addMenuRef}
+            role="menu"
+            data-testid="document-tab-add-menu"
+            className="fixed z-50 w-44 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-xl space-y-0.5"
+            style={{
+              left: `${addMenuPos.left}px`,
+              bottom: `${addMenuPos.bottom}px`,
+              maxHeight: `${addMenuPos.maxHeight}px`,
+            }}
+          >
             {ADD_TAB_KINDS.map((item) => (
               <Button
                 key={item.kind}
                 type="button"
+                role="menuitem"
                 variant="ghost"
                 size="xs"
                 className="w-full justify-start gap-2 text-xs"
@@ -126,7 +191,8 @@ export function DocumentTabStrip({
                 <span>{t(locale, item.key)}</span>
               </Button>
             ))}
-          </div>
+          </div>,
+          document.body,
         )}
       </div>
 
