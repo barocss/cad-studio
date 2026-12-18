@@ -49,6 +49,12 @@ export function StudioLocaleProvider({ children }: { children: ReactNode }) {
 
   React.useEffect(() => subscribeStudioLocale(setLocaleState), []);
 
+  React.useEffect(() => {
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = locale;
+    }
+  }, [locale]);
+
   const setLocale = React.useCallback((next: StudioLocale) => {
     saveStudioLocale(next);
     setLocaleState(next);

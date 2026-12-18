@@ -11,6 +11,11 @@ import type {
 } from '@barocss/cad-cae/manufacturing';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { evaluateStudioWorkholdingAndCam } from '../viewport/manufactureLiveEngine';
+import {
+  validateKienzleCutDraft,
+  type KienzleCutDraftText,
+  type KienzleCutFieldKey,
+} from '../cam/camCutParamValidation';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -71,6 +76,22 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
   const [openSection, setOpenSection] = useState<CamAdvancedSection | null>(null);
   const [dialect, setDialect] = useState<FiveAxisRtcpDialect>('fanuc-g43.4');
   const [cutInput, setCutInput] = useState<CuttingPhysicsInput>(DEFAULT_CUTTING_PHYSICS_INPUT);
+  const [cutDraft, setCutDraft] = useState<KienzleCutDraftText>(() => ({
+    spindleRpm: String(DEFAULT_CUTTING_PHYSICS_INPUT.spindleRpm),
+    axialDepthMM: String(DEFAULT_CUTTING_PHYSICS_INPUT.axialDepthMM),
+    radialEngagementMM: String(DEFAULT_CUTTING_PHYSICS_INPUT.radialEngagementMM),
+    feedPerToothMM: String(DEFAULT_CUTTING_PHYSICS_INPUT.feedPerToothMM),
+    fluteCount: String(DEFAULT_CUTTING_PHYSICS_INPUT.fluteCount),
+    toolOverhangMM: String(DEFAULT_CUTTING_PHYSICS_INPUT.toolOverhangMM),
+  }));
+  const cutValidation = useMemo(
+    () => validateKienzleCutDraft(cutDraft, cutInput.toolDiameterMM),
+    [cutDraft, cutInput.toolDiameterMM],
+  );
+  const cutErrorEntries = useMemo(
+    () => Object.entries(cutValidation.errors) as [KienzleCutFieldKey, NonNullable<typeof cutValidation.errors[KienzleCutFieldKey]>][],
+    [cutValidation.errors],
+  );
 
   // CNC Turning inputs
   const [turnMaterial, setTurnMaterial] = useState<TurningWorkpieceMaterialId>('aisi-1045-steel');
@@ -142,12 +163,16 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
   );
 
   const physics = useMemo(() => {
+    if (!cutValidation.valid || !cutValidation.parsed) return null;
     try {
-      return runMillingCuttingPhysics(cutInput);
+      return runMillingCuttingPhysics({
+        ...cutInput,
+        ...cutValidation.parsed,
+      });
     } catch {
       return null;
     }
-  }, [cutInput]);
+  }, [cutInput, cutValidation]);
 
   const turningResult = useMemo(() => {
     try {
@@ -218,6 +243,17 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
     setCutInput((prev) => ({ ...prev, ...patch }));
   };
 
+  const updateCutDraftField = (field: KienzleCutFieldKey, rawValue: string) => {
+    setCutDraft((prev) => {
+      const next = { ...prev, [field]: rawValue };
+      const checked = validateKienzleCutDraft(next, cutInput.toolDiameterMM);
+      if (checked.valid && checked.parsed) {
+        setCutInput((curr) => ({ ...curr, ...checked.parsed! }));
+      }
+      return next;
+    });
+  };
+
   const toggleSection = (id: CamAdvancedSection) => {
     setOpenSection((prev) => (prev === id ? null : id));
   };
@@ -274,12 +310,14 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   type="button"
                   size="xs"
                   variant={cutInput.toolDiameterMM === d ? 'secondary' : 'outline'}
-                  onClick={() =>
+                  onClick={() => {
+                    const nextAe = Math.min(cutInput.radialEngagementMM, d);
                     updateCut({
                       toolDiameterMM: d,
-                      radialEngagementMM: Math.min(cutInput.radialEngagementMM, d),
-                    })
-                  }
+                      radialEngagementMM: nextAe,
+                    });
+                    setCutDraft((prev) => ({ ...prev, radialEngagementMM: String(nextAe) }));
+                  }}
                 >
                   Ø{d}
                 </Button>
@@ -293,8 +331,9 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   type="number"
                   min="500"
                   step="500"
-                  value={cutInput.spindleRpm}
-                  onChange={(e) => updateCut({ spindleRpm: Math.max(200, Number(e.target.value) || 1000) })}
+                  value={cutDraft.spindleRpm}
+                  aria-invalid={cutValidation.errors.spindleRpm ? true : undefined}
+                  onChange={(e) => updateCutDraftField('spindleRpm', e.target.value)}
                   className="h-6 px-1.5 font-mono text-[11px]"
                   data-cad-field="cam-cut-rpm"
                 />
@@ -305,9 +344,11 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   type="number"
                   min="0.2"
                   step="0.5"
-                  value={cutInput.axialDepthMM}
-                  onChange={(e) => updateCut({ axialDepthMM: Math.max(0.2, Number(e.target.value) || 1) })}
+                  value={cutDraft.axialDepthMM}
+                  aria-invalid={cutValidation.errors.axialDepthMM ? true : undefined}
+                  onChange={(e) => updateCutDraftField('axialDepthMM', e.target.value)}
                   className="h-6 px-1.5 font-mono text-[11px]"
+                  data-cad-field="cam-cut-ap"
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
@@ -316,16 +357,11 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   type="number"
                   min="0.2"
                   step="0.5"
-                  value={cutInput.radialEngagementMM}
-                  onChange={(e) =>
-                    updateCut({
-                      radialEngagementMM: Math.min(
-                        cutInput.toolDiameterMM,
-                        Math.max(0.2, Number(e.target.value) || 1),
-                      ),
-                    })
-                  }
+                  value={cutDraft.radialEngagementMM}
+                  aria-invalid={cutValidation.errors.radialEngagementMM ? true : undefined}
+                  onChange={(e) => updateCutDraftField('radialEngagementMM', e.target.value)}
                   className="h-6 px-1.5 font-mono text-[11px]"
+                  data-cad-field="cam-cut-ae"
                 />
               </label>
             </div>
@@ -337,11 +373,11 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   type="number"
                   min="0.005"
                   step="0.01"
-                  value={cutInput.feedPerToothMM}
-                  onChange={(e) =>
-                    updateCut({ feedPerToothMM: Math.max(0.005, Number(e.target.value) || 0.05) })
-                  }
+                  value={cutDraft.feedPerToothMM}
+                  aria-invalid={cutValidation.errors.feedPerToothMM ? true : undefined}
+                  onChange={(e) => updateCutDraftField('feedPerToothMM', e.target.value)}
                   className="h-6 px-1.5 font-mono text-[11px]"
+                  data-cad-field="cam-cut-fz"
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
@@ -351,9 +387,11 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   min="1"
                   max="8"
                   step="1"
-                  value={cutInput.fluteCount}
-                  onChange={(e) => updateCut({ fluteCount: Math.max(1, Number(e.target.value) || 3) })}
+                  value={cutDraft.fluteCount}
+                  aria-invalid={cutValidation.errors.fluteCount ? true : undefined}
+                  onChange={(e) => updateCutDraftField('fluteCount', e.target.value)}
                   className="h-6 px-1.5 font-mono text-[11px]"
+                  data-cad-field="cam-cut-flutes"
                 />
               </label>
               <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
@@ -362,19 +400,40 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                   type="number"
                   min="10"
                   step="5"
-                  value={cutInput.toolOverhangMM}
-                  onChange={(e) => updateCut({ toolOverhangMM: Math.max(10, Number(e.target.value) || 30) })}
+                  value={cutDraft.toolOverhangMM}
+                  aria-invalid={cutValidation.errors.toolOverhangMM ? true : undefined}
+                  onChange={(e) => updateCutDraftField('toolOverhangMM', e.target.value)}
                   className="h-6 px-1.5 font-mono text-[11px]"
+                  data-cad-field="cam-cut-stickout"
                 />
               </label>
             </div>
+
+            {cutErrorEntries.length > 0 && (
+              <ul
+                className="flex flex-col gap-0.5 rounded border border-destructive/40 bg-destructive/10 px-2 py-1.5 text-[11px] text-destructive"
+                role="alert"
+                data-cam-cut-validation-errors="true"
+              >
+                {cutErrorEntries.map(([field, msg]) => (
+                  <li key={field} data-cam-cut-error={field}>
+                    {t(msg.key, msg.params ? { ...msg.params } : undefined)}
+                  </li>
+                ))}
+                <li className="text-[10.5px] text-muted-foreground">{t('cam.adv.blockedNotice')}</li>
+              </ul>
+            )}
 
             {physics && (
               <Button
                 type="button"
                 size="xs"
                 variant="secondary"
-                onClick={() => updateCut({ spindleRpm: Math.round(physics.economicOptimalRpm) })}
+                onClick={() => {
+                  const optimal = Math.round(physics.economicOptimalRpm);
+                  updateCut({ spindleRpm: optimal });
+                  setCutDraft((prev) => ({ ...prev, spindleRpm: String(optimal) }));
+                }}
                 data-cad-action="cam-apply-optimal-rpm"
               >
                 {t('cam.adv.applyOptimalRpm', { rpm: Math.round(physics.economicOptimalRpm).toLocaleString() })}

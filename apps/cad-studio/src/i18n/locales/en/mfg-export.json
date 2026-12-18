@@ -358,5 +358,14 @@
   "drawing.inspector.role.sheet": "Sheet layout, views, sections, details & breaks",
   "drawing.inspector.role.inspect": "Selected dimension, tolerance, frame & annotations",
   "drawing.inspector.role.checks": "QA issues, GD&T datums, targets & stack-up",
-  "drawing.inspector.role.export": "SVG, PDF, DXF & CSV production export"
+  "drawing.inspector.role.export": "SVG, PDF, DXF & CSV production export",
+  "cam.adv.error.rpmMin": "RPM must be at least 500.",
+  "cam.adv.error.apMin": "ap (mm) must be at least 0.2 mm.",
+  "cam.adv.error.aeRange": "ae (mm) must be between 0.2 mm and Ø{dia} mm.",
+  "cam.adv.error.fzMin": "fz (mm) must be at least 0.005 mm.",
+  "cam.adv.error.flutesRange": "Flutes z must be an integer between 1 and 8.",
+  "cam.adv.error.stickoutMin": "Stickout must be at least 10 mm.",
+  "cam.adv.blockedNotice": "Fix invalid cutting parameters above to calculate forces and tool life.",
+  "mfg.cost.minWallBasis": "Analytic 2·V/A wall estimate (bbox min {bboxMin} mm)",
+  "mfg.cost.unifiedSourceNote": "Synced with 6-Process DFM Instant Quote"
 }

@@ -15,7 +15,9 @@ import { localizedCommandTooltipDesc, localizedCommandTooltipLabel, localizedRib
  * A command's button on the rail or the shapes strip (R1c: memoised — the App's render went through every button and its
  * icon, 20 ms on a pick, G8). `reason` is why it is off ('' when it is not); a placing command's button drags.
  */
-export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabel, stacked, unlocked, displayLabel, showShortcut, focusHelp, helpText, onStart, onPointerDown, onDragStart, onDragEnd }: {
+const STRICT_DISABLED_RAIL_CMD_IDS: ReadonlySet<string> = new Set(['hollow', 'lattice', 'split-bed']);
+
+export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabel, stacked, unlocked, displayLabel, showShortcut, focusHelp, strictDisabled, helpText, onStart, onPointerDown, onDragStart, onDragEnd }: {
   c: Command; ok: boolean; reason: string; on: boolean;
   showLabel?: boolean;
   stacked?: boolean;
@@ -23,6 +25,7 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
   displayLabel?: string;
   showShortcut?: boolean;
   focusHelp?: boolean;
+  strictDisabled?: boolean;
   helpText?: string;
   onStart(c: Command, event: React.MouseEvent<HTMLButtonElement>): void;
   onPointerDown?(event: React.PointerEvent<HTMLButtonElement>): void;
@@ -53,7 +56,14 @@ export const ToolButton = memo(function ToolButton({ c, ok, reason, on, showLabe
     data-tip={tipLabel} data-tip-key={shortcutLabel ?? ''} data-tip-off={prereq ? prereq.reason : reason} data-tip-desc={desc}
     data-tip-prereq={prereq ? prereq.pill : undefined} data-tip-ready={ok ? '1' : undefined} data-tip-cta={cta || undefined}
     data-tip-focus={focusHelp || undefined}
-    aria-disabled={focusHelp ? !ok : undefined} onClick={event => { if (!focusHelp || ok) onStart(c, event); }} onPointerDown={onPointerDown}
+    disabled={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) ? !ok : undefined}
+    title={(strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok ? (prereq ? prereq.reason : reason) : undefined}
+    aria-disabled={focusHelp || strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id)) ? !ok : undefined}
+    onClick={event => {
+      const blocked = (focusHelp || strictDisabled || (showLabel && !stacked && STRICT_DISABLED_RAIL_CMD_IDS.has(c.id))) && !ok;
+      if (!blocked) onStart(c, event);
+    }}
+    onPointerDown={onPointerDown}
     {...(c.place && ok ? { draggable: true, onDragStart: (e: React.DragEvent) => onDragStart(c, e), onDragEnd: (e: React.DragEvent) => onDragEnd(c, e) } : {})}>
     <Icon name={commandIconName(c.id, c.icon)} />
     {showText && <span className="tool-btn-label">{displayLabel ?? (stacked ? localizedRibbonLabel(c, t) : tipLabel)}</span>}

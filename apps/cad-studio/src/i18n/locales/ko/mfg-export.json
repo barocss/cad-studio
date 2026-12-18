@@ -358,5 +358,14 @@
   "drawing.inspector.role.sheet": "시트 규격 · 뷰 · 단면 · 상세 · 파단",
   "drawing.inspector.role.inspect": "선택 치수 · 공차 · 기하공차 · 주석",
   "drawing.inspector.role.checks": "도면 검증 · 데이텀 · 공차 누적",
-  "drawing.inspector.role.export": "SVG · PDF · DXF · CSV 내보내기"
+  "drawing.inspector.role.export": "SVG · PDF · DXF · CSV 내보내기",
+  "cam.adv.error.rpmMin": "RPM은 500 이상이어야 합니다.",
+  "cam.adv.error.apMin": "ap (mm)은 0.2 mm 이상이어야 합니다.",
+  "cam.adv.error.aeRange": "ae (mm)은 0.2 mm 이상 Ø{dia} mm 이하여야 합니다.",
+  "cam.adv.error.fzMin": "fz (mm)은 0.005 mm 이상이어야 합니다.",
+  "cam.adv.error.flutesRange": "날 수(Flutes z)는 1~8 사이 정수여야 합니다.",
+  "cam.adv.error.stickoutMin": "돌출 길이(Stickout)는 10 mm 이상이어야 합니다.",
+  "cam.adv.blockedNotice": "위 절삭 조건 오류를 수정하면 절삭력 및 공구 수명이 계산됩니다.",
+  "mfg.cost.minWallBasis": "해석적 2·V/A 최소 벽 두께 추정치 (외형 최소 {bboxMin} mm)",
+  "mfg.cost.unifiedSourceNote": "상단 6-공정 DFM 즉시 견적과 단일 엔진 동기화"
 }

@@ -13,6 +13,13 @@ import { DockTab, DockTabs } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
 import { DfmUnifiedSection } from './DfmUnifiedSection';
 import { buildCanonicalCostSnapshot, type ProcessQuoteItem } from '../manufacturing/costQuoteSingleSource';
+import {
+  DFM_TO_COMPARISON_PROCESS,
+  extractCanonicalQuoteBreakdown,
+  reconcileProcessEstimatesWithUnifiedQuotes,
+  type CanonicalProcessQuoteBreakdown,
+} from '../manufacturing/manufactureQuoteSync';
+import { DFM_UNIFIED_PROCESSES, evaluateStudioUnifiedDfm } from './dfmUnifiedPanelModel';
 import { CONTROL, FIELD } from './panelStyles';
 import { ManufactureSustainabilityLcaSection } from './ManufactureSustainabilityLcaSection';
 import {
@@ -81,6 +88,20 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
     [bodies, material, quantity, toleranceTier],
   );
 
+  const unifiedQuotesByProcess = useMemo(() => {
+    if (!doc) return {} as Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>>;
+    const map: Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>> = {};
+    for (const proc of DFM_UNIFIED_PROCESSES) {
+      const mappedKind = DFM_TO_COMPARISON_PROCESS[proc.id];
+      if (!mappedKind || map[mappedKind]) continue;
+      const dfm = evaluateStudioUnifiedDfm(doc, { process: proc.id, material, quantity });
+      if (dfm) {
+        map[mappedKind] = extractCanonicalQuoteBreakdown(dfm.quote, quantity);
+      }
+    }
+    return map;
+  }, [doc, material, quantity]);
+
   if (!report) {
     return (
       <div className="mfg-section" role="tabpanel" aria-label={t('mfg.cost.panelAria')} data-mfg-cost-panel="true">
@@ -89,10 +110,18 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
     );
   }
 
-  const best = report.comparison.estimates[0];
+  const reconciledEstimates = reconcileProcessEstimatesWithUnifiedQuotes(
+    report.comparison.estimates,
+    unifiedQuotesByProcess,
+  );
+  const canonicalUnitCostByProcess: Partial<Record<ManufacturingProcessKind, number>> = {};
+  for (const est of reconciledEstimates) {
+    canonicalUnitCostByProcess[est.process] = est.unitCostUSD;
+  }
+  const best = reconciledEstimates[0];
   const canonicalCnc = (() => {
     const items: ProcessQuoteItem[] = [];
-    for (const est of report.comparison.estimates) {
+    for (const est of reconciledEstimates) {
       const processId: ProcessQuoteItem['processId'] | null =
         est.process === 'cnc-milling' ? 'cnc'
         : est.process === 'sheet-metal' ? 'sheet-metal'
@@ -153,6 +182,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
           doc={doc}
           initialMaterial={material}
           quantity={quantity}
+          canonicalUnitCostByProcess={canonicalUnitCostByProcess}
         />
       ) : (
       <>
@@ -162,6 +192,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
           bodies={bodies}
           material={material}
           quantity={quantity}
+          boundingBoxMM={report.boundingBoxMM}
           onFocusFinding={onFocusFinding}
         />
       )}
@@ -246,7 +277,7 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
                 id: 'cycle-cost',
                 label: t('mfg.cost.kpiBatch'),
                 value: `$${(best.unitCostUSD * quantity).toFixed(0)}`,
-                sub: `${quantity.toLocaleString()} u · $${best.machiningOrCycleCostPerUnitUSD.toFixed(2)} cyc`,
+                sub: `${quantity.toLocaleString()}u · $${best.machiningOrCycleCostPerUnitUSD.toFixed(2)}`,
                 tone: 'neutral',
               },
             ]}
@@ -265,7 +296,12 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
             <span className="mono">{canonicalCnc.formattedCncTotal} (${canonicalCnc.cncUnitUsd.toFixed(2)}/u)</span>
           </div>
         )}
-        {report.comparison.estimates.map(est => (
+        {Object.keys(unifiedQuotesByProcess).length > 0 && (
+          <div className="muted small" data-mfg-cost-synced="true" style={{ marginBottom: 4 }}>
+            {t('mfg.cost.unifiedSourceNote')}
+          </div>
+        )}
+        {reconciledEstimates.map(est => (
           <div className="kv" key={est.process}>
             <span>{PROCESS_LABELS[est.process]}</span>
             <span className="mono">
@@ -316,11 +352,11 @@ export function ManufactureCostDfmPanel({ doc, bodies, quote, onQuoteChange, onF
           boundingBoxMM: report.boundingBoxMM,
           volumeCM3: report.volumeCM3,
           recommendedProcess: report.comparison.recommendedProcess,
-          estimates: report.comparison.estimates,
+          estimates: reconciledEstimates,
           whatIfSavings: report.whatIfSavings,
         })}
         buildCsv={() => formatWorkspaceReportCsv(
-          report.comparison.estimates.map(est => ({
+          reconciledEstimates.map(est => ({
             process: PROCESS_LABELS[est.process],
             material,
             quantity,

@@ -13,6 +13,7 @@ import {
   type VCarveToolpathPlan,
   type VCarveValidationError,
 } from '../cam/vcarveFlow';
+import { validateVCarveInlineInputs } from '../cam/camCutParamValidation';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 export interface VCarvePlannerCardProps {
@@ -67,9 +68,22 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
     setErrors([]);
   };
 
+  const inlineValidation = useMemo(
+    () => validateVCarveInlineInputs({ bitAngleText, maxDepthText, feedRateText }),
+    [bitAngleText, maxDepthText, feedRateText],
+  );
+  const inlineErrors = useMemo(
+    () => [
+      inlineValidation.bitAngleError,
+      inlineValidation.maxDepthError,
+      inlineValidation.feedRateError,
+    ].filter((e): e is NonNullable<typeof e> => e !== null),
+    [inlineValidation],
+  );
   const previewDepth = Number(maxDepthText);
   const previewAngle = Number(bitAngleText);
-  const liveCutWidthMm = Number.isFinite(previewDepth)
+  const liveCutWidthMm = inlineValidation.valid
+    && Number.isFinite(previewDepth)
     && previewDepth > 0
     && Number.isFinite(previewAngle)
     && previewAngle > 5
@@ -164,6 +178,7 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
             max={169}
             step={1}
             aria-label={t('cam.vcarve.bitAngle')}
+            aria-invalid={inlineValidation.bitAngleError ? true : undefined}
             value={bitAngleText}
             onChange={e => {
               setBitAngleText(e.target.value);
@@ -178,6 +193,7 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
             min={0.1}
             step={0.1}
             aria-label={t('cam.vcarve.maxDepth')}
+            aria-invalid={inlineValidation.maxDepthError ? true : undefined}
             value={maxDepthText}
             onChange={e => {
               setMaxDepthText(e.target.value);
@@ -192,6 +208,7 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
             min={1}
             step={50}
             aria-label={t('cam.vcarve.feedRate')}
+            aria-invalid={inlineValidation.feedRateError ? true : undefined}
             value={feedRateText}
             onChange={e => {
               setFeedRateText(e.target.value);
@@ -207,11 +224,21 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
         </div>
       )}
 
-      {errors.length > 0 && (
-        <ul className="flex flex-col gap-1 text-[12px] text-destructive" role="alert">
-          {errors.map(err => (
+      {inlineErrors.length > 0 && (
+        <ul className="flex flex-col gap-1 text-[12px] text-destructive" role="alert" data-vcarve-inline-error="true">
+          {inlineErrors.map(err => (
             <li key={err.key}>{t(err.key, err.params ? { ...err.params } : undefined)}</li>
           ))}
+        </ul>
+      )}
+
+      {errors.length > 0 && (
+        <ul className="flex flex-col gap-1 text-[12px] text-destructive" role="alert">
+          {errors
+            .filter(err => !inlineErrors.some(ie => ie.key === err.key))
+            .map(err => (
+              <li key={err.key}>{t(err.key, err.params ? { ...err.params } : undefined)}</li>
+            ))}
         </ul>
       )}
 
@@ -232,7 +259,7 @@ export function VCarvePlannerCard({ doc }: VCarvePlannerCardProps) {
           type="button"
           size="sm"
           variant="default"
-          disabled={sources.length === 0}
+          disabled={sources.length === 0 || !inlineValidation.valid}
           onClick={handlePlan}
         >
           {t('cam.vcarve.planButton')}
