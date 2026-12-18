@@ -3,7 +3,8 @@ import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import { featureLabel } from '@barocss/cad-model/engine/doc';
 import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app/commands';
 import { emptySel } from '../app/studioConstants';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { overlayT } from '../i18n/overlayMenusI18n';
 import { ContextMenu } from './ContextMenu';
 import type { HistoryMenuTarget } from './FeatureHistoryBar';
 interface FeatureHistoryMenuProps {
@@ -18,6 +19,7 @@ interface FeatureHistoryMenuProps {
 }
 export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, beforeEdit, editors, history }: FeatureHistoryMenuProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const { setEditNode, setInstanceSel, setDirectSel, editSketch, exportSketchDxf, explodeText, cancel, beginSkeleton, setSelection } = editors;
   const { toggleSuppress, reorder, setMarker, deleteNode, removeHistory, inspectDependencies } = history;
   const totalNodes = doc.nodes.length;
@@ -30,17 +32,17 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
         return <ContextMenu at={historyMenu.at} title={featureLabel(n, i, doc.nodes).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
             { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
-            ...(inspectDependencies ? [{ label: 'Parent/Child Dependencies', icon: 'account_tree', run: () => inspectDependencies(i) }] : []),
-            ...(sk !== null ? [{ label: t('history.menu.editSketch'), icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) }, { label: 'Export sketch DXF', icon: 'download', run: () => exportSketchDxf(sk) }] : []),
-            ...(canExplodeText && explodeText ? [{ label: 'Explode text', icon: 'cad-explode-text', run: () => beforeEdit(() => explodeText(i)) }] : []),
-            ...(n.kind === 'skeleton' ? [{ label: 'Edit in 3D sketch', icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
+            ...(inspectDependencies ? [{ label: overlayT(locale, 'history.menu.dependencies'), icon: 'account_tree', run: () => inspectDependencies(i) }] : []),
+            ...(sk !== null ? [{ label: t('history.menu.editSketch'), icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) }, { label: overlayT(locale, 'history.menu.exportSketchDxf'), icon: 'download', run: () => exportSketchDxf(sk) }] : []),
+            ...(canExplodeText && explodeText ? [{ label: overlayT(locale, 'history.menu.explodeText'), icon: 'cad-explode-text', run: () => beforeEdit(() => explodeText(i)) }] : []),
+            ...(n.kind === 'skeleton' ? [{ label: overlayT(locale, 'history.menu.edit3dSketch'), icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
             // (A split's halves are separate bodies the model refers to: it stays.)
             ...(n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'split' && n.kind !== 'separate' ? [{ label: n.suppressed ? t('history.unsuppress') : t('history.suppress'), icon: n.suppressed ? 'visibility' : 'visibility_off', run: () => toggleSuppress(i) }] : []),
-            ...(canOfferRemoveHistory ? [{ label: 'Remove History', icon: 'cad-remove-history', run: () => removeHistory!(i) }] : []),
-            { label: 'Move earlier', icon: 'arrow_back', run: () => reorder(i, -1) },
-            { label: 'Move later', icon: 'arrow_forward', run: () => reorder(i, 1) },
-            { label: 'Roll back to here', icon: 'undo', run: () => setMarker(i + 1 >= totalNodes ? null : i + 1) },
-            ...(marker !== null ? [{ label: 'Roll to the end', icon: 'redo', run: () => setMarker(null) }] : []),
+            ...(canOfferRemoveHistory ? [{ label: overlayT(locale, 'history.menu.removeHistory'), icon: 'cad-remove-history', run: () => removeHistory!(i) }] : []),
+            { label: overlayT(locale, 'history.menu.moveEarlier'), icon: 'arrow_back', run: () => reorder(i, -1) },
+            { label: overlayT(locale, 'history.menu.moveLater'), icon: 'arrow_forward', run: () => reorder(i, 1) },
+            { label: overlayT(locale, 'history.menu.rollbackHere'), icon: 'undo', run: () => setMarker(i + 1 >= totalNodes ? null : i + 1) },
+            ...(marker !== null ? [{ label: overlayT(locale, 'history.menu.rollToEnd'), icon: 'redo', run: () => setMarker(null) }] : []),
             { label: t('history.menu.delete'), icon: 'delete', shortcut: 'Del', run: () => deleteNode(i, historyMenu.opener) },
           ]} />;
       })()}

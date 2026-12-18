@@ -1,4 +1,4 @@
-import { memo, useState } from 'react';
+import { memo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, MousePointerClick, RotateCcw, X } from 'lucide-react';
 import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
 import { Badge } from '@/components/ui/badge';
@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { humanizeFaceName } from '../app/humanizeEntityIds';
 import type { TnpReviewQueueItem } from '../app/tnpReviewQueue';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useOverlayDismiss } from './overlayDismiss';
 
 interface TnpReviewPopoverProps {
   readonly doc: StudioDoc;
@@ -37,7 +38,9 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
   onDismiss,
 }: TnpReviewPopoverProps) {
   const t = useStudioT();
+  const rootRef = useRef<HTMLElement>(null);
   const [repickOpenIds, setRepickOpenIds] = useState<ReadonlySet<string>>(() => new Set());
+  useOverlayDismiss({ open: items.length > 0, containerRef: rootRef, onDismiss });
   if (!items.length) return null;
 
   const autoHealedCount = items.filter(item => item.status === 'auto-healed').length;
@@ -58,6 +61,8 @@ export const TnpReviewPopover = memo(function TnpReviewPopover({
 
   return (
     <section
+      ref={rootRef}
+      role="dialog"
       aria-label={t('tnpReview.title')}
       data-tnp-review-popover="true"
       className="pointer-events-auto absolute top-[calc(var(--chrome-top,166px)+10px)] right-[118px] z-30 flex w-[364px] max-w-[calc(100%-132px)] flex-col gap-2 rounded-lg border border-primary/50 bg-[var(--studio-surface)]/95 p-3 shadow-xl backdrop-blur-md"

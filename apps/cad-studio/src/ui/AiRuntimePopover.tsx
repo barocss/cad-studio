@@ -1,5 +1,5 @@
 // Compact AI Runtime status pill & 3-mode settings popover (Instant Trial / BYOK / Local MCP / Offline) (#929).
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import {
   BYOK_PROVIDERS,
   byokProviderInfo,
@@ -11,7 +11,9 @@ import {
 import { START_CHAT_COMMAND } from '../chat/client';
 import { AiModelRouterSection } from './AiModelRouterSection';
 import { Icon } from './atoms';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { overlayT, type OverlayI18nKey } from '../i18n/overlayMenusI18n';
+import { useOverlayDismiss } from './overlayDismiss';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import './quickstart.css';
@@ -34,12 +36,12 @@ export interface AiRuntimePopoverProps {
   onRefreshLocal(): void;
 }
 
-const MODE_OPTIONS: readonly { id: AiRuntimePreference; label: string; hint: string }[] = [
-  { id: 'auto', label: 'Auto', hint: 'Local MCP → BYOK → Cloud Trial' },
-  { id: 'trial', label: 'Trial', hint: 'Hosted zero-setup turns' },
-  { id: 'byok', label: 'BYOK', hint: 'Your browser API key' },
-  { id: 'local-mcp', label: 'Local MCP', hint: 'Local chat server / CLI' },
-  { id: 'offline', label: 'Offline', hint: 'Manual CAD only' },
+const MODE_OPTIONS: readonly { id: AiRuntimePreference; labelKey: OverlayI18nKey; hintKey: OverlayI18nKey }[] = [
+  { id: 'auto', labelKey: 'aiRuntime.mode.auto', hintKey: 'aiRuntime.mode.autoHint' },
+  { id: 'trial', labelKey: 'aiRuntime.mode.trial', hintKey: 'aiRuntime.mode.trialHint' },
+  { id: 'byok', labelKey: 'aiRuntime.mode.byok', hintKey: 'aiRuntime.mode.byokHint' },
+  { id: 'local-mcp', labelKey: 'aiRuntime.mode.localMcp', hintKey: 'aiRuntime.mode.localMcpHint' },
+  { id: 'offline', labelKey: 'aiRuntime.mode.offline', hintKey: 'aiRuntime.mode.offlineHint' },
 ];
 
 export function AiRuntimePopover({
@@ -54,34 +56,19 @@ export function AiRuntimePopover({
   onRefreshLocal,
 }: AiRuntimePopoverProps) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const [internalOpen, setInternalOpen] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const isOpen = controlledOpen !== undefined ? controlledOpen : internalOpen;
-  const setOpen = (next: boolean) => {
+  const setOpen = useCallback((next: boolean) => {
     if (controlledOpen === undefined) setInternalOpen(next);
     onOpenChange?.(next);
-  };
+  }, [controlledOpen, onOpenChange]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onPointerDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) setOpen(false);
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', onPointerDown);
-    window.addEventListener('keydown', onKeyDown, true);
-    return () => {
-      window.removeEventListener('mousedown', onPointerDown);
-      window.removeEventListener('keydown', onKeyDown, true);
-    };
-  }, [isOpen]);
+  const dismiss = useCallback(() => setOpen(false), [setOpen]);
+  useOverlayDismiss({ open: isOpen, containerRef: rootRef, onDismiss: dismiss });
 
   const providerInfo = byokProviderInfo(settings.byok.provider);
 
@@ -114,14 +101,20 @@ export function AiRuntimePopover({
       <button
         type="button"
         className={`ai-runtime-pill tone-${resolved.badgeTone}`}
-        aria-label={`AI Runtime: ${resolved.label}`}
+        aria-label={overlayT(locale, 'aiRuntime.pillAria', { label: resolved.label })}
         aria-expanded={isOpen}
         aria-haspopup="dialog"
-        title={`AI Runtime: ${resolved.label} — click to switch Trial, BYOK, or Local MCP`}
+        title={overlayT(locale, 'aiRuntime.pillTitle', { label: resolved.label })}
         onClick={() => setOpen(!isOpen)}
       >
         <span className={`ai-runtime-dot tone-${resolved.badgeTone}`} aria-hidden="true" />
-        <span className="ai-runtime-label">{!compact && resolved.mode === 'local-mcp' && resolved.enabled ? 'Local MCP Connected' : resolved.mode === 'offline' ? t('aiRuntime.offline') : resolved.shortLabel}</span>
+        <span className="ai-runtime-label">
+          {!compact && resolved.mode === 'local-mcp' && resolved.enabled
+            ? overlayT(locale, 'aiRuntime.localMcpConnected')
+            : resolved.mode === 'offline'
+              ? t('aiRuntime.offline')
+              : resolved.shortLabel}
+        </span>
         <Icon name={isOpen ? 'expand_less' : 'expand_more'} small />
       </button>
 
@@ -129,20 +122,20 @@ export function AiRuntimePopover({
         <div
           className={`card ai-runtime-popover placement-${placement}`}
           role="dialog"
-          aria-label="AI Runtime settings"
+          aria-label={overlayT(locale, 'aiRuntime.settingsAria')}
           onKeyDown={e => e.stopPropagation()}
         >
           <div className="ai-runtime-head">
             <div>
-              <div className="ai-runtime-title">AI Runtime</div>
+              <div className="ai-runtime-title">{overlayT(locale, 'aiRuntime.title')}</div>
               <div className="muted small">{resolved.label}{resolved.model ? ` · ${resolved.model}` : ''}</div>
             </div>
-            <ToolIconButton type="button" size="tiny" aria-label="Close AI runtime settings" onClick={() => setOpen(false)}>
+            <ToolIconButton type="button" size="tiny" aria-label={overlayT(locale, 'aiRuntime.closeAria')} onClick={() => setOpen(false)}>
               <Icon name="close" small />
             </ToolIconButton>
           </div>
 
-          <div className="ai-runtime-modes" role="radiogroup" aria-label="AI Runtime mode">
+          <div className="ai-runtime-modes" role="radiogroup" aria-label={overlayT(locale, 'aiRuntime.modeGroupAria')}>
             {MODE_OPTIONS.map(opt => (
               <button
                 key={opt.id}
@@ -150,25 +143,25 @@ export function AiRuntimePopover({
                 role="radio"
                 aria-checked={settings.preference === opt.id}
                 className={'ai-runtime-mode-btn' + (settings.preference === opt.id ? ' active' : '')}
-                title={opt.hint}
+                title={overlayT(locale, opt.hintKey)}
                 onClick={() => setPreference(opt.id)}
               >
-                {opt.id === 'offline' ? t('aiRuntime.offline') : opt.label}
+                {opt.id === 'offline' ? t('aiRuntime.offline') : overlayT(locale, opt.labelKey)}
               </button>
             ))}
           </div>
 
           <div className="ai-runtime-section">
             <div className="ai-runtime-section-head">
-              <span>Bring Your Own Key (BYOK)</span>
-              <span className="muted small">Browser-direct · zero CLI</span>
+              <span>{overlayT(locale, 'aiRuntime.byokHeading')}</span>
+              <span className="muted small">{overlayT(locale, 'aiRuntime.byokSub')}</span>
             </div>
             <div className="ai-runtime-row">
-              <label className="sr" htmlFor="byok-provider">Provider</label>
+              <label className="sr" htmlFor="byok-provider">{overlayT(locale, 'aiRuntime.providerLabel')}</label>
               <NativeSelect
                 id="byok-provider"
                 className="ai-runtime-select"
-                aria-label="BYOK provider"
+                aria-label={overlayT(locale, 'aiRuntime.providerAria')}
                 value={settings.byok.provider}
                 onChange={e => handleProviderChange(e.currentTarget.value as ByokProvider)}
               >
@@ -180,7 +173,7 @@ export function AiRuntimePopover({
             <div className="ai-runtime-row">
               <Input
                 type={showKey ? 'text' : 'password'}
-                aria-label="BYOK API key"
+                aria-label={overlayT(locale, 'aiRuntime.apiKeyAria')}
                 placeholder={providerInfo.keyPlaceholder}
                 value={settings.byok.apiKey}
                 onChange={e => patchByok({ apiKey: e.currentTarget.value })}
@@ -190,7 +183,7 @@ export function AiRuntimePopover({
                 type="button"
                 variant="ghost"
                 size="xs"
-                aria-label={showKey ? 'Hide API key' : 'Show API key'}
+                aria-label={showKey ? overlayT(locale, 'aiRuntime.hideKeyAria') : overlayT(locale, 'aiRuntime.showKeyAria')}
                 onClick={() => setShowKey(v => !v)}
               >
                 <Icon name={showKey ? 'visibility_off' : 'visibility'} small />
@@ -200,18 +193,18 @@ export function AiRuntimePopover({
                   type="button"
                   variant="ghost"
                   size="xs"
-                  aria-label="Clear API key"
+                  aria-label={overlayT(locale, 'aiRuntime.clearKeyAria')}
                   onClick={() => patchByok({ apiKey: '' })}
                 >
-                  Clear
+                  {overlayT(locale, 'aiRuntime.clear')}
                 </Button>
               )}
             </div>
             <div className="ai-runtime-row">
               <Input
                 type="text"
-                aria-label="BYOK model override"
-                placeholder={`Model (${providerInfo.defaultModel})`}
+                aria-label={overlayT(locale, 'aiRuntime.modelOverrideAria')}
+                placeholder={overlayT(locale, 'aiRuntime.modelPlaceholder', { model: providerInfo.defaultModel })}
                 value={settings.byok.model ?? ''}
                 onChange={e => patchByok({ model: e.currentTarget.value.trim() || undefined })}
                 className="min-w-0 flex-1 mono"
@@ -221,7 +214,7 @@ export function AiRuntimePopover({
               <div className="ai-runtime-row">
                 <Input
                   type="url"
-                  aria-label="BYOK endpoint URL"
+                  aria-label={overlayT(locale, 'aiRuntime.endpointUrlAria')}
                   placeholder={providerInfo.defaultBaseUrl}
                   value={settings.byok.baseUrl ?? ''}
                   onChange={e => patchByok({ baseUrl: e.currentTarget.value.trim() || undefined })}
@@ -229,22 +222,27 @@ export function AiRuntimePopover({
                 />
               </div>
             )}
-            <div className="muted small">Stored locally in this browser only; never uploaded to BaroCSS servers.</div>
+            <div className="muted small">{overlayT(locale, 'aiRuntime.localStorageNote')}</div>
           </div>
 
           <AiModelRouterSection settings={settings} onUpdateSettings={onUpdateSettings} />
 
           <div className="ai-runtime-section">
             <div className="ai-runtime-section-head">
-              <span>Instant Cloud Trial</span>
+              <span>{overlayT(locale, 'aiRuntime.trialHeading')}</span>
               <span className="muted small">
-                {resolved.trialConfigured ? `${resolved.trialRemaining ?? 0}/${resolved.trialMax ?? 10} turns left` : 'Optional proxy'}
+                {resolved.trialConfigured
+                  ? overlayT(locale, 'aiRuntime.trialTurnsLeft', {
+                      remaining: resolved.trialRemaining ?? 0,
+                      max: resolved.trialMax ?? 10,
+                    })
+                  : overlayT(locale, 'aiRuntime.trialOptionalProxy')}
               </span>
             </div>
             <div className="ai-runtime-row">
               <Input
                 type="url"
-                aria-label="Cloud Trial proxy URL"
+                aria-label={overlayT(locale, 'aiRuntime.trialProxyUrlAria')}
                 placeholder="https://trial.barocss.dev/api/chat"
                 value={settings.trialUrl ?? ''}
                 onChange={e => onUpdateSettings({ ...settings, trialUrl: e.currentTarget.value.trim() || undefined })}
@@ -255,9 +253,13 @@ export function AiRuntimePopover({
 
           <div className="ai-runtime-section">
             <div className="ai-runtime-section-head">
-              <span>Local CLI / MCP</span>
+              <span>{overlayT(locale, 'aiRuntime.localCliHeading')}</span>
               <span className={resolved.localAvailable ? 'ai-runtime-ok small' : 'muted small'}>
-                {probingLocal ? 'Checking…' : resolved.localAvailable ? 'Connected' : 'Not detected'}
+                {probingLocal
+                  ? overlayT(locale, 'aiRuntime.statusChecking')
+                  : resolved.localAvailable
+                    ? overlayT(locale, 'aiRuntime.statusConnected')
+                    : overlayT(locale, 'aiRuntime.statusNotDetected')}
               </span>
             </div>
             <div className="ai-runtime-row">
@@ -266,7 +268,7 @@ export function AiRuntimePopover({
                 type="button"
                 variant="outline"
                 size="xs"
-                aria-label="Recheck local MCP server"
+                aria-label={overlayT(locale, 'aiRuntime.recheckAria')}
                 disabled={probingLocal}
                 onClick={onRefreshLocal}
               >
