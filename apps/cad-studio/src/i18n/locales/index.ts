@@ -16,10 +16,14 @@ import enInspector from './en/inspector.json';
 import koInspector from './ko/inspector.json';
 import enLabs from './en/labs.json';
 import koLabs from './ko/labs.json';
+import enMcp from './en/mcp.json';
+import koMcp from './ko/mcp.json';
 import enMfgExport from './en/mfg-export.json';
 import koMfgExport from './ko/mfg-export.json';
 import enModeling from './en/modeling.json';
 import koModeling from './ko/modeling.json';
+import enPlastic from './en/plastic.json';
+import koPlastic from './ko/plastic.json';
 import enSketchCore from './en/sketch-core.json';
 import koSketchCore from './ko/sketch-core.json';
 import enSketchTools from './en/sketch-tools.json';
@@ -37,8 +41,10 @@ export const enMessages = {
   ...enHud,
   ...enInspector,
   ...enLabs,
+  ...enMcp,
   ...enMfgExport,
   ...enModeling,
+  ...enPlastic,
   ...enSketchCore,
   ...enSketchTools,
   ...enViewport,
@@ -54,8 +60,10 @@ export const koMessages = {
   ...koHud,
   ...koInspector,
   ...koLabs,
+  ...koMcp,
   ...koMfgExport,
   ...koModeling,
+  ...koPlastic,
   ...koSketchCore,
   ...koSketchTools,
   ...koViewport,
