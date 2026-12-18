@@ -56,6 +56,10 @@ import {
   WorkspaceReportExportBar,
 } from './WorkspaceKpiCard';
 import {
+  WORKSPACE_PALETTE_COMMAND_EVENT,
+  type WorkspacePaletteTarget,
+} from '../app/workspacePaletteCommands';
+import {
   SimulateAdvancedSolverSection,
   type AdvancedStudyKind,
 } from './SimulateAdvancedSolverSection';
@@ -100,6 +104,19 @@ const DISPLAY_FIELDS: readonly { id: SimulationDisplayField; label: string }[] =
   { id: 'safetyFactor', label: 'Safety Factor' },
   { id: 'displacement', label: 'Displacement' },
 ];
+
+export type SimulationInvalidationReason = 'load' | 'boundary' | 'mesh' | 'material';
+
+/** Classifies which solver input change invalidated a prior FEA result so the UI shows an explicit notice (#1004). */
+export function classifySimulationInvalidationReason(
+  patch: Partial<SimulationStudyDoc>,
+): SimulationInvalidationReason | null {
+  if (patch.loads !== undefined || patch.gravity !== undefined) return 'load';
+  if (patch.fixedFaces !== undefined) return 'boundary';
+  if (patch.meshDivisions !== undefined) return 'mesh';
+  if (patch.material !== undefined) return 'material';
+  return null;
+}
 
 /** Returns true when a study patch alters solver inputs and should invalidate any prior FEA outcome (#821). */
 export function isSimulationPatchSolverAffecting(patch: Partial<SimulationStudyDoc>): boolean {
@@ -219,6 +236,24 @@ export function SimulateWorkspacePanel({
   const [draftSensorLabel, setDraftSensorLabel] = useState('Bearing Temp');
   const [draftSensorProtocol, setDraftSensorProtocol] = useState<SimulationTelemetryProtocol>('mqtt');
   const [draftSensorTopic, setDraftSensorTopic] = useState('factory/cell1/sensor/temp_c');
+  const [invalidatedReason, setInvalidatedReason] = useState<SimulationInvalidationReason | null>(null);
+
+  useEffect(() => {
+    if (outcome?.ok) setInvalidatedReason(null);
+  }, [outcome]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onWorkspaceCmd = (event: Event) => {
+      const detail = (event as CustomEvent<WorkspacePaletteTarget>).detail;
+      if (!detail || detail.workspace !== 'Simulate') return;
+      if (detail.subAction === 'simulate-static') setAdvancedStudy('static');
+      else if (detail.subAction === 'simulate-modal') setAdvancedStudy('modal');
+      else if (detail.subAction === 'simulate-buckling') setAdvancedStudy('buckling');
+    };
+    window.addEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+    return () => window.removeEventListener(WORKSPACE_PALETTE_COMMAND_EVENT, onWorkspaceCmd);
+  }, []);
 
   const picked = faceTargetFromPick(bodies, selectedFaces[0]);
   const matSpec = FEA_MATERIALS[study.material];
@@ -347,8 +382,10 @@ export function SimulateWorkspacePanel({
     const next: SimulationStudyDoc = { ...study, ...patch, version: 1 };
     onCommitStudy(next);
     if (autoSolve) {
+      setInvalidatedReason(null);
       onSolve(next);
     } else if (isSimulationPatchSolverAffecting(patch) && outcome) {
+      setInvalidatedReason(classifySimulationInvalidationReason(patch));
       onClearResults();
     }
   };
@@ -972,6 +1009,37 @@ export function SimulateWorkspacePanel({
           <StatusBanner tone="danger" className="mt-2">{outcome.message}</StatusBanner>
         )}
 
+        {!outcome && invalidatedReason && (
+          <StatusBanner tone="warn" className="mt-2" data-simulate-invalidated-notice={invalidatedReason}>
+            <div className="flex items-center justify-between gap-2">
+              <span>
+                {t(
+                  invalidatedReason === 'load'
+                    ? 'simulate.freshness.loadInvalidated'
+                    : invalidatedReason === 'boundary'
+                      ? 'simulate.freshness.boundaryInvalidated'
+                      : invalidatedReason === 'mesh'
+                        ? 'simulate.freshness.meshInvalidated'
+                        : 'simulate.freshness.materialInvalidated',
+                )}
+              </span>
+              {canSolve && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    setInvalidatedReason(null);
+                    onSolve(study);
+                  }}
+                >
+                  {t('simulate.freshness.rerunFeaBtn')}
+                </Button>
+              )}
+            </div>
+          </StatusBanner>
+        )}
+
         {outcome?.ok && !canSolve && (
           <StatusBanner tone="warn" className="mt-2" data-simulate-stale-warning="true">
             {t('simulate.warn.staleBoundary')}
@@ -1218,6 +1286,8 @@ export function SimulateWorkspacePanel({
           activeStudy={advancedStudy}
           onActiveStudy={setAdvancedStudy}
           selectedFixedFaceIds={study.fixedFaces.map(f => f.face)}
+          meshDivisions={study.meshDivisions}
+          staticOverlayActive={Boolean(feaStatus.validResult && overlayEnabled)}
         />
       </div>
       </>}
