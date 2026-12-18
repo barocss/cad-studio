@@ -1,3 +1,10 @@
+import {
+  assessDocumentPrintFacePlacement,
+  bodyPrintFace,
+  formatPrintMm,
+  isPlanarPrintFaceCandidate,
+  type PrintFaceGroupAssessment,
+} from '@barocss/cad-model/mfg';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
