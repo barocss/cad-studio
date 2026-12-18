@@ -22,6 +22,8 @@ import enSketchCore from './en/sketch-core.json';
 import koSketchCore from './ko/sketch-core.json';
 import enSketchTools from './en/sketch-tools.json';
 import koSketchTools from './ko/sketch-tools.json';
+import enStudioQa from './en/studio-qa.json';
+import koStudioQa from './ko/studio-qa.json';
 import enViewport from './en/viewport.json';
 import koViewport from './ko/viewport.json';
 
@@ -38,6 +40,7 @@ export const enMessages = {
   ...enModeling,
   ...enSketchCore,
   ...enSketchTools,
+  ...enStudioQa,
   ...enViewport,
 } as const;
 
@@ -54,5 +57,6 @@ export const koMessages = {
   ...koModeling,
   ...koSketchCore,
   ...koSketchTools,
+  ...koStudioQa,
   ...koViewport,
 } as const;

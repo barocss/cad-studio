@@ -1,4 +1,6 @@
-export type DraftLocale = 'en' | 'ko';
+import { t as studioT, type StudioLocale } from '../i18n/studioI18n';
+
+export type DraftLocale = StudioLocale;
 
 export interface DraftPanelLabels {
   neutral: string;
@@ -9,49 +11,44 @@ export interface DraftPanelLabels {
   angle: string;
 }
 
-const DRAFT_PANEL_LABELS: Record<DraftLocale, DraftPanelLabels> = {
-  en: {
-    neutral: 'Neutral',
-    sides: 'Sides',
-    pull: 'Pull',
-    neutralPlane: 'Neutral plane',
-    bodyEnd: 'Body end',
-    angle: 'Angle',
-  },
-  ko: {
-    neutral: '중립',
-    sides: '측면',
-    pull: '인발 방향',
-    neutralPlane: '중립 평면',
-    bodyEnd: '바디 끝단',
-    angle: '각도',
-  },
-};
-
-const DRAFT_ERROR_MESSAGES: Record<DraftLocale, Record<string, string>> = {
-  en: {
-    DRAFT_REFUSAL: 'Draft angle is outside the valid range for the selected faces.',
-    RADIUS_EXCEEDS_FACE: 'Value exceeds the safe geometric limit for the selected face.',
-  },
-  ko: {
-    DRAFT_REFUSAL: '입력한 구배 각도가 선택한 면의 유효 범위를 벗어났습니다.',
-    RADIUS_EXCEEDS_FACE: '입력한 값이 선택한 면의 안전 기하 한계를 초과했습니다.',
-  },
-};
-
 export function getDraftPanelLabels(locale: DraftLocale): DraftPanelLabels {
-  return DRAFT_PANEL_LABELS[locale];
+  return {
+    neutral: studioT(locale, 'draft.panel.neutral'),
+    sides: studioT(locale, 'draft.panel.sides'),
+    pull: studioT(locale, 'draft.panel.pull'),
+    neutralPlane: studioT(locale, 'draft.panel.neutralPlane'),
+    bodyEnd: studioT(locale, 'draft.panel.bodyEnd'),
+    angle: studioT(locale, 'draft.panel.angle'),
+  };
 }
 
 export function formatDraftErrorMessage(rawCode: string, locale: DraftLocale): string {
-  return DRAFT_ERROR_MESSAGES[locale][rawCode] ?? rawCode;
+  const code = rawCode.trim().toUpperCase();
+  if (code === 'DRAFT_REFUSAL') {
+    return studioT(locale, 'diagnostic.draftRefusal.hint');
+  }
+  if (code === 'RADIUS_EXCEEDS_FACE') {
+    return studioT(locale, 'diagnostic.radiusExceedsFace.hint');
+  }
+  return rawCode;
+}
+
+export function assertValidDraftSafeAngleDeg(valueDeg: number): number {
+  if (!Number.isFinite(valueDeg) || Math.abs(valueDeg) >= 90) {
+    throw new RangeError(
+      `Draft safe angle must be a finite value strictly between -90 and 90 degrees (received ${String(valueDeg)}).`,
+    );
+  }
+  return Number(valueDeg.toFixed(1));
 }
 
 export function formatApplySafeValueLabel(locale: DraftLocale, valueDeg: number): string {
-  const safeVal = Number(valueDeg.toFixed(1));
-  const prefix: Record<DraftLocale, string> = {
-    en: 'Apply safe value',
-    ko: '안전값 적용',
-  };
-  return `${prefix[locale]} (${safeVal}°)`;
+  const safeVal = assertValidDraftSafeAngleDeg(valueDeg);
+  return studioT(locale, 'diagnostic.applySafeValue', { value: safeVal });
+}
+
+export function formatSafeRepairLabel(rawLabel: string, locale: DraftLocale): string {
+  const match = /^Apply safe value \(([^)]+)\)$/i.exec(rawLabel.trim());
+  if (!match) return rawLabel;
+  return studioT(locale, 'diagnostic.applySafeValueUnit', { value: match[1].trim() });
 }
