@@ -1,5 +1,21 @@
 export type FlatPatternLocale = 'en' | 'ko';
 
+export const FLAT_PATTERN_I18N_KEYS = {
+  loading: 'flatPattern.loading',
+  outlineLabel: 'flatPattern.profile.default',
+  downloadDxf: 'flatPattern.downloadDxf',
+  downloadSvg: 'flatPattern.downloadSvg',
+  close: 'common.close',
+  facePrefix: 'flatPattern.facePrefix',
+  bendPrefix: 'flatPattern.bendPrefix',
+  down: 'flatPattern.direction.down',
+  up: 'flatPattern.direction.up',
+  bendWord: 'flatPattern.bendWord',
+  includedWord: 'flatPattern.includedWord',
+  dialogAria: 'flatPattern.dialogAria',
+  drawingAria: 'flatPattern.drawingAria',
+} as const;
+
 export interface FlatPatternCopy {
   loading: string;
   outlineLabel: string;
@@ -52,8 +68,11 @@ export function formatFlatPatternPartLabel(
   index: number,
   locale: FlatPatternLocale,
 ): string {
+  if (!Number.isInteger(index) || index < 0) {
+    throw new RangeError('Part label index must be a non-negative integer.');
+  }
   const copy = FLAT_PATTERN_COPY[locale];
-  const displayIndex = Math.max(1, index + 1);
+  const displayIndex = index + 1;
   if (/bend/i.test(rawId)) {
     return `${copy.bendPrefix} ${displayIndex}`;
   }
@@ -63,22 +82,35 @@ export function formatFlatPatternPartLabel(
 export function formatBendDetailSummary(options: {
   direction: 'DOWN' | 'UP';
   bendAngleDeg: number;
-  includedAngleDeg: number;
+  includedAngleDeg: number | null;
   locale: FlatPatternLocale;
 }): string {
+  if (!Number.isFinite(options.bendAngleDeg)) {
+    throw new RangeError('Bend angle must be a finite number.');
+  }
+  if (options.includedAngleDeg !== null && !Number.isFinite(options.includedAngleDeg)) {
+    throw new RangeError('Included angle must be a finite number or null.');
+  }
   const copy = FLAT_PATTERN_COPY[options.locale];
   const dirLabel = options.direction === 'DOWN' ? copy.down : copy.up;
-  return `${dirLabel} · ${copy.bendWord} ${options.bendAngleDeg}° · ${copy.includedWord} ${options.includedAngleDeg}°`;
+  const bendDeg = Number(options.bendAngleDeg.toFixed(2));
+  if (options.includedAngleDeg === null) {
+    return `${dirLabel} · ${copy.bendWord} ${bendDeg}°`;
+  }
+  const includedDeg = Number(options.includedAngleDeg.toFixed(2));
+  return `${dirLabel} · ${copy.bendWord} ${bendDeg}° · ${copy.includedWord} ${includedDeg}°`;
 }
 
 export function getFlatPatternModalFooterLayout(): {
   position: 'sticky';
   bottom: 0;
   shrink: 0;
+  flexShrink: 0;
 } {
   return {
     position: 'sticky',
     bottom: 0,
     shrink: 0,
+    flexShrink: 0,
   };
 }

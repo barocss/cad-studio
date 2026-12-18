@@ -18,6 +18,8 @@ import enMfgExport from './en/mfg-export.json';
 import koMfgExport from './ko/mfg-export.json';
 import enModeling from './en/modeling.json';
 import koModeling from './ko/modeling.json';
+import enSheet from './en/sheet.json';
+import koSheet from './ko/sheet.json';
 import enSketchCore from './en/sketch-core.json';
 import koSketchCore from './ko/sketch-core.json';
 import enSketchTools from './en/sketch-tools.json';
@@ -36,6 +38,7 @@ export const enMessages = {
   ...enLabs,
   ...enMfgExport,
   ...enModeling,
+  ...enSheet,
   ...enSketchCore,
   ...enSketchTools,
   ...enViewport,
@@ -52,6 +55,7 @@ export const koMessages = {
   ...koLabs,
   ...koMfgExport,
   ...koModeling,
+  ...koSheet,
   ...koSketchCore,
   ...koSketchTools,
   ...koViewport,

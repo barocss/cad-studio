@@ -1,0 +1,20 @@
+{
+  "flatPattern.loading": "전개도를 불러오는 중...",
+  "flatPattern.downloadDxf": "DXF",
+  "flatPattern.downloadSvg": "SVG",
+  "flatPattern.facePrefix": "면",
+  "flatPattern.bendPrefix": "굽힘",
+  "flatPattern.direction.down": "하향",
+  "flatPattern.direction.up": "상향",
+  "flatPattern.bendWord": "굽힘",
+  "flatPattern.includedWord": "내각",
+  "flatPattern.dialogAria": "전개도",
+  "flatPattern.drawingAria": "전개도 도면",
+  "sheet.jog.offsetNonPositive": "조그 오프셋은 0 mm보다 커야 합니다.",
+  "sheet.jog.offsetTooLarge": "조그 오프셋이 허용 최대 판금 범위를 초과합니다.",
+  "sheet.jog.maxInvalid": "조그 최대 오프셋 한계는 양의 유한한 숫자여야 합니다.",
+  "sheet.selection.bendFace": "굽힘 면",
+  "sheet.selection.hole": "구멍",
+  "sheet.selection.bendFaceChip": "굽힘 면 · R{radius} mm",
+  "sheet.selection.holeChip": "구멍 · Ø {diameter} mm"
+}
