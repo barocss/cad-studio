@@ -23,7 +23,9 @@ import koMeshOverlay from './ko/mesh-overlay.json';
 import enMfgExport from './en/mfg-export.json';
 import koMfgExport from './ko/mfg-export.json';
 import enModeling from './en/modeling.json';
+import enParts from './en/parts.json';
 import koModeling from './ko/modeling.json';
+import koParts from './ko/parts.json';
 import enPlastic from './en/plastic.json';
 import koPlastic from './ko/plastic.json';
 import enSketchCore from './en/sketch-core.json';
@@ -49,6 +51,7 @@ export const enMessages = {
   ...enMeshOverlay,
   ...enMfgExport,
   ...enModeling,
+  ...enParts,
   ...enPlastic,
   ...enSketchCore,
   ...enSketchTools,
@@ -70,6 +73,7 @@ export const koMessages = {
   ...koMeshOverlay,
   ...koMfgExport,
   ...koModeling,
+  ...koParts,
   ...koPlastic,
   ...koSketchCore,
   ...koSketchTools,
