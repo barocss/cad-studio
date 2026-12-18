@@ -1,5 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { guardSketchOffsetCommit } from '../src/sketch/sketchOffsetSafetyGuard.ts';
 import { normalizeArcsForPersistence } from '../src/sketch/arcPersistenceSanitizer.ts';
 import { computeCamStockPreviewState } from '../src/cam/camStockPreviewState.ts';
@@ -127,5 +128,32 @@ describe('QA P0/P1 batch (#565, #584, #578, #568, #567)', () => {
     assert.equal(resolveSketchToolByShortcut('I'), 'ellipse');
     assert.equal(matchesEllipseCommandQuery('타원'), true);
     assert.equal(matchesEllipseCommandQuery('ellipse'), true);
+  });
+
+  it('wires all five P0/P1 helpers into live Studio sketch, CAM, cost, and palette paths with EN/KO i18n parity', () => {
+    const sketchActionsSrc = readFileSync(new URL('../src/sketch/useSketchActions.ts', import.meta.url), 'utf8');
+    const dockModelSrc = readFileSync(new URL('../src/sketch/sketchToolDockModel.ts', import.meta.url), 'utf8');
+    const paletteListSrc = readFileSync(new URL('../src/ui/paletteList.ts', import.meta.url), 'utf8');
+    const camOverlaySrc = readFileSync(new URL('../src/viewport/camOverlayGeometry.ts', import.meta.url), 'utf8');
+    const costPanelSrc = readFileSync(new URL('../src/ui/ManufactureCostDfmPanel.tsx', import.meta.url), 'utf8');
+    const enSketchTools = JSON.parse(
+      readFileSync(new URL('../src/i18n/locales/en/sketch-tools.json', import.meta.url), 'utf8'),
+    ) as Record<string, string>;
+    const koSketchTools = JSON.parse(
+      readFileSync(new URL('../src/i18n/locales/ko/sketch-tools.json', import.meta.url), 'utf8'),
+    ) as Record<string, string>;
+
+    assert.match(sketchActionsSrc, /guardSketchOffsetCommit/);
+    assert.match(sketchActionsSrc, /normalizeArcsForPersistence/);
+    assert.match(dockModelSrc, /ELLIPSE_TOOL_ENTRY/);
+    assert.match(paletteListSrc, /matchesEllipseCommandQuery/);
+    assert.match(camOverlaySrc, /computeCamStockPreviewState/);
+    assert.match(costPanelSrc, /buildCanonicalCostSnapshot/);
+    assert.match(costPanelSrc, /data-canonical-cnc-cost="true"/);
+    assert.ok(enSketchTools['sketch.offset.invalidGeometry']);
+    assert.ok(koSketchTools['sketch.offset.invalidGeometry']);
+    assert.ok(enSketchTools['sketch.offset.complexityLimit']);
+    assert.ok(koSketchTools['sketch.offset.complexityLimit']);
+    assert.deepEqual(Object.keys(enSketchTools).sort(), Object.keys(koSketchTools).sort());
   });
 });
