@@ -194,14 +194,26 @@ export function DrawingToolRailView({
                         onOpenStandaloneFrame();
                         return;
                       }
-                      const details = document.querySelector<HTMLDetailsElement>('details[aria-label="Standalone geometric controls"]');
-                      if (details) {
-                        details.open = true;
-                        details.scrollIntoView({ block: 'nearest' });
-                        const addBtn = Array.from(details.querySelectorAll<HTMLButtonElement>('button')).find(btn => btn.textContent?.includes('Add standalone frame'));
-                        if (addBtn && !addBtn.disabled) addBtn.click();
-                        else addBtn?.focus();
+                      const openStandaloneControls = (remainingAttempts: number) => {
+                        const details = document.querySelector<HTMLDetailsElement>('details[aria-label="Standalone geometric controls"]');
+                        if (details) {
+                          details.open = true;
+                          details.scrollIntoView({ block: 'nearest' });
+                          const addBtn = Array.from(details.querySelectorAll<HTMLButtonElement>('button')).find(
+                            btn => btn.textContent?.includes('Add standalone frame'),
+                          );
+                          if (addBtn && !addBtn.disabled) addBtn.click();
+                          else addBtn?.focus();
+                          return;
+                        }
+                        if (remainingAttempts <= 0 || typeof window === 'undefined') return;
+                        window.requestAnimationFrame(() => openStandaloneControls(remainingAttempts - 1));
+                      };
+                      if (!document.querySelector<HTMLDetailsElement>('details[aria-label="Standalone geometric controls"]')) {
+                        const checksTab = document.querySelector<HTMLButtonElement>('button[data-inspector-tab="checks"], #dw-tab-checks');
+                        checksTab?.click();
                       }
+                      openStandaloneControls(6);
                     }}
                   >
                     <Icon name="format_shapes" small />
