@@ -370,3 +370,146 @@ export function defaultPartForMateStep(
   }
   return instances[0]?.id ?? BASE;
 }
+
+export interface FilteredFaceEntries {
+  readonly entries: readonly string[];
+  readonly compatibleCount: number;
+  readonly totalCount: number;
+  readonly usedFallback: boolean;
+}
+
+const ORIGIN_PLANE_RE = /^origin:(xy|xz|yz)$/;
+
+/** Returns whether an origin plane (XY/XZ/YZ) is a valid reference for the given mate kind (#1028). */
+export function mateKindAcceptsOriginPlane(kind: MateKind | 'auto'): boolean {
+  return (
+    kind !== 'concentric'
+    && kind !== 'gear'
+    && kind !== 'screw'
+    && kind !== 'slot'
+    && kind !== 'path'
+    && kind !== 'cam'
+  );
+}
+
+/**
+ * Filters a part's face-table entries to geometry compatible with the selected mate kind (#1028),
+ * preventing incompatible planes from cluttering concentric/gear/slot pickers.
+ * Falls back to all entries with `usedFallback: true` if no entries match.
+ */
+export function filterCompatibleFaceEntries(
+  entries: readonly string[],
+  table: FaceTable | undefined,
+  kind: MateKind | 'auto',
+): FilteredFaceEntries {
+  const totalCount = entries.length;
+  if (kind === 'auto' || !table || totalCount === 0) {
+    return { entries, compatibleCount: totalCount, totalCount, usedFallback: false };
+  }
+
+  const isCompatible = (id: string): boolean => {
+    const f = table[id];
+    const fk = f?.kind ?? (ORIGIN_PLANE_RE.test(id) ? 'plane' : undefined);
+    if (!fk) return true;
+    switch (kind) {
+      case 'concentric':
+      case 'cylindrical':
+      case 'screw':
+        return fk === 'cylinder' || fk === 'circle' || fk === 'cone' || fk === 'sphere';
+      case 'gear':
+        return fk === 'cylinder' || fk === 'circle' || fk === 'cone';
+      case 'slot':
+        return fk === 'slot' || fk === 'cylinder' || fk === 'circle';
+      case 'path':
+        return fk === 'curve' || fk === 'line' || fk === 'circle' || fk === 'slot' || fk === 'cylinder';
+      case 'rack-pinion':
+        return fk === 'cylinder' || fk === 'circle' || fk === 'line' || fk === 'plane';
+      case 'tangent':
+        return fk === 'plane' || fk === 'cylinder' || fk === 'sphere' || fk === 'cone';
+      case 'angle':
+        return fk === 'plane' || fk === 'cylinder' || fk === 'line';
+      case 'coincident':
+      case 'distance':
+        return fk === 'plane' || fk === 'cylinder' || fk === 'cone' || fk === 'line' || fk === 'circle';
+      default:
+        return true;
+    }
+  };
+
+  const filtered = entries.filter(isCompatible);
+  if (filtered.length === 0) {
+    return { entries, compatibleCount: 0, totalCount, usedFallback: true };
+  }
+  return { entries: filtered, compatibleCount: filtered.length, totalCount, usedFallback: false };
+}
+
+/**
+ * Keeps the editable mate kind list aligned with the creatable mate kind list (#1028),
+ * placing geometry-compatible kinds first while preserving the full non-lock set.
+ */
+export function resolveUnifiedMateKinds(
+  allKinds: readonly MateKind[],
+  compatibleKinds: readonly MateKind[],
+  currentKind: MateKind,
+): MateKind[] {
+  const creatable = allKinds.filter(k => k !== 'lock');
+  const seen = new Set<MateKind>();
+  const out: MateKind[] = [];
+  const push = (k: MateKind) => {
+    if (!seen.has(k)) {
+      seen.add(k);
+      out.push(k);
+    }
+  };
+  if (currentKind === 'lock') {
+    push('lock');
+    return out;
+  }
+  push(currentKind);
+  for (const k of compatibleKinds) {
+    if (k !== 'lock') push(k);
+  }
+  for (const k of creatable) {
+    push(k);
+  }
+  return out;
+}
+
+/**
+ * Localizes raw kernel robot joint tree problem messages (`NOT_CONNECTED`, etc.) so users
+ * never see raw English error codes in Korean mode (#1028).
+ */
+export function localizeJointProblemMessage(
+  problem: { readonly code: string; readonly message: string; readonly parts?: readonly string[] },
+  nameOfPart: (partId: string) => string,
+  t: (key: 'jointsPanel.problem.notConnected', vars?: Record<string, string | number>) => string,
+): string {
+  if (problem.code === 'NOT_CONNECTED') {
+    const partLabel = problem.parts && problem.parts.length > 0
+      ? problem.parts.map(nameOfPart).join(', ')
+      : nameOfPart(BASE);
+    return t('jointsPanel.problem.notConnected', { part: partLabel });
+  }
+  return problem.message;
+}
+
+/**
+ * Localizes raw kernel link inertia issues (`NO_BODY` / `massless`) so users see clear
+ * localized guidance instead of raw English `"base part is massless"` (#1028).
+ */
+export function localizeLinkMassIssueMessage(
+  issue: { readonly code: string; readonly message: string },
+  linkLabel: string,
+  isDummyLink: boolean,
+  t: (
+    key: 'jointsPanel.problem.massless' | 'jointsPanel.problem.dummyMassless',
+    vars?: Record<string, string | number>,
+  ) => string,
+): string {
+  if (issue.code === 'NO_BODY' || /massless/i.test(issue.message)) {
+    return isDummyLink
+      ? t('jointsPanel.problem.dummyMassless')
+      : t('jointsPanel.problem.massless', { part: linkLabel });
+  }
+  return `${linkLabel}: ${issue.message}`;
+}

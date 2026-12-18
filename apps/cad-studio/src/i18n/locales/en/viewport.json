@@ -312,5 +312,13 @@
   "floatingInput.invalidMargin": "Floating input margin must be a non-negative finite number",
   "layerZIndex.statusPopoverLabel": "Viewport navigation menu",
   "sectionSync.invalidOffset": "Section plane offset must be a finite number",
-  "sectionSync.reconciledOff": "Section view turned off because no active clipping plane was found"
+  "sectionSync.reconciledOff": "Section view turned off because no active clipping plane was found",
+  "dim3d.title": "3D Driving Dimension Draft",
+  "dim3d.roleHint": "Distinct from read-only measurement — drives model geometry when committed.",
+  "dim3d.kindLabel": "Dimension Type",
+  "dim3d.kind.parallel-face-distance": "Parallel Face Distance",
+  "dim3d.kind.circle-diameter": "Circle Diameter",
+  "dim3d.kind.edge-length": "Edge Length",
+  "dim3d.valueLabel": "Target Value (mm)",
+  "dim3d.statusReady": "Ready ({targets} target) · {value} mm"
 }

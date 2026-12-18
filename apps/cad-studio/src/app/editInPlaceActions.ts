@@ -2,6 +2,7 @@ import type { MouseEvent } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { FriendlyError } from '@barocss/cad-model/engine/errors';
 import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { loadStudioLocale, t as translateStudioKey, type StudioI18nKey } from '../i18n/studioI18n';
 import { instanceEvaluationSources, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
 import {
   beginInPlace, editInPlaceRefusal, elsewhereOf, finishInPlace, inPlaceBlock, inPlaceContextCurrent, sessionChanged, stacksAfter,
@@ -29,10 +30,12 @@ export function editInPlaceActions(options: {
     workspaceExit: { hasDraft(): boolean; switchWhenReady(action: () => void, options: { event: SessionEvent; title: string }): void } };
 }) {
   const { model, document, session, history, work, ui } = options;
+  const msg = (key: StudioI18nKey, vars?: Record<string, string | number>) =>
+    translateStudioKey(loadStudioLocale(), key, vars);
 
   const sessionBlocked = (doing: string) => {
     const why = inPlaceBlock(session.read(), doing);
-    if (why) ui.notice({ title: 'A part is being edited', hint: why, detail: '' });
+    if (why) ui.notice({ title: msg('inPlace.notice.editingTitle'), hint: why, detail: '' });
     return !!why;
   };
 
@@ -46,7 +49,7 @@ export function editInPlaceActions(options: {
       contextFresh,
       elsewhere: elsewhereOf(work.elsewhere()),
     });
-    if (why) { ui.notice({ title: 'Can’t edit this part now', hint: why, detail: '' }); return; }
+    if (why) { ui.notice({ title: msg('inPlace.notice.cannotEditNow'), hint: why, detail: '' }); return; }
     const next = beginInPlace(model.doc, owner, model.bodies, model.instanceBodies, history.current, sources);
     if (!next) return;
     document.beginOpen();
@@ -74,22 +77,22 @@ export function editInPlaceActions(options: {
     const current = session.read();
     if (!current) return;
     const why = editInPlaceRefusal(current.assembly, current.owner, { session: false, working: work.toolOpen(), fresh: model.fresh });
-    if (why) { ui.notice({ title: 'Can’t finish yet', hint: why, detail: '' }); return; }
+    if (why) { ui.notice({ title: msg('inPlace.notice.cannotFinishYet'), hint: why, detail: '' }); return; }
     const result = finishInPlace(current, document.read());
     if ('error' in result) {
-      ui.notice({ title: 'The part was not taken', hint: result.error, detail: 'You are still editing it.' });
+      ui.notice({ title: msg('inPlace.notice.notTakenTitle'), hint: result.error, detail: msg('inPlace.notice.stillEditing') });
       return;
     }
     if (!leave(current, result.doc, result.changed)) return;
     if (result.held.length) {
-      ui.notice({ title: `${result.held.length} look${result.held.length > 1 ? 's' : ''} held`,
+      ui.notice({ title: result.held.length > 1 ? msg('inPlace.notice.looksHeldMany', { count: result.held.length }) : msg('inPlace.notice.looksHeldOne'),
         hint: result.held.map(look => look.problem).join(' '), detail: '' });
     } else if (result.problems?.length) {
-      ui.notice({ title: `${current.name} updated with ${result.problems.length} mate conflict${result.problems.length > 1 ? 's' : ''}`,
+      ui.notice({ title: result.problems.length > 1 ? msg('inPlace.notice.updatedWithConflictsMany', { name: current.name, count: result.problems.length }) : msg('inPlace.notice.updatedWithConflictsOne', { name: current.name }),
         hint: result.problems[0].reason, detail: '' });
     } else if (result.changed) {
-      ui.notice({ title: `${current.name} updated`,
-        hint: current.shared > 1 ? `All ${current.shared} instances share it. Undo restores the assembly as it was.` : 'Undo restores the assembly as it was.',
+      ui.notice({ title: msg('inPlace.notice.updatedTitle', { name: current.name }),
+        hint: current.shared > 1 ? msg('inPlace.notice.updatedHintShared', { count: current.shared }) : msg('inPlace.notice.updatedHintSingle'),
         detail: '' });
     }
   };
@@ -100,7 +103,7 @@ export function editInPlaceActions(options: {
     if (!session.askDiscard && ui.workspaceExit.hasDraft()) {
       ui.workspaceExit.switchWhenReady(() => {
         if (session.read() === current) leave(current, current.assembly, false);
-      }, { event, title: 'Discard changes to this part?' });
+      }, { event, title: msg('inPlace.notice.discardTitle') });
       return;
     }
     if (!session.askDiscard && sessionChanged(current, document.read())) {

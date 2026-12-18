@@ -1,3 +1,4 @@
+import { resolveWorkspacePaletteTarget, WORKSPACE_PALETTE_COMMAND_EVENT } from '../app/workspacePaletteCommands';
 import { filletPaletteRows, filletType, FILLET_TYPES } from '../app/filletFamily';
 import { withStudioCommands } from '../app/directFaceRevolve';
 import { DOMAIN_PACKS, domainPackForCommand, type DomainPackId } from '../app/workspaceIa';
@@ -80,6 +81,14 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
               aria-describedby={blocked ? reasonId : undefined}
               onMouseDown={event => { if (blocked || !executable) event.preventDefault(); }}
               onSelect={() => runPaletteSelection(blocked, executable, () => {
+                const wsTarget = resolveWorkspacePaletteTarget(c.id);
+                if (wsTarget) {
+                  onClose();
+                  if (typeof window !== 'undefined') {
+                    window.dispatchEvent(new CustomEvent(WORKSPACE_PALETTE_COMMAND_EVENT, { detail: wsTarget }));
+                  }
+                  return;
+                }
                 if (packId) onActivateDomainPack?.(packId);
                 onRun(c);
               }, () => input.current?.focus())}>
