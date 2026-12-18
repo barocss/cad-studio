@@ -1,3 +1,4 @@
+import { resolvePartsErrorCardLayout } from '../features/parts/partsOverlayAndDropdownGuards';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { humanizeFaceName, humanizeHudStepText } from '../app/humanizeEntityIds';
 import type { FeatureFailure } from '../app/failedFeature';
@@ -275,6 +276,8 @@ export function FeatureFailureNotice({
   const displayFailedFeature = rawDisplayFailedFeature && isTextReliefRefusal
     ? formatTextReliefTargetDisplay(rawDisplayFailedFeature, locale)
     : rawDisplayFailedFeature;
+  const viewportH = typeof window !== 'undefined' && window.innerHeight > 320 ? window.innerHeight : 760;
+  const errorCardLayout = resolvePartsErrorCardLayout(viewportH, 52, 168);
   const showKernelDetails = Boolean(error.detail && (!textReliefRefusal || textReliefRefusal.requiresKernelDetails));
 
   return (

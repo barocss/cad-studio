@@ -1,0 +1,170 @@
+import { Button } from '@/components/ui/button';
+import { collectSharpBodyEdges, resolveActiveTargetBodyIndex } from '../app/bodySharpEdges';
+import type { Active } from '../app/commandState';
+import type { PlaceOnFaceHudActions } from '../app/usePlaceOnFaceController';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import { THREAD_CLEARANCE_PRESETS } from './threadClearancePresets';
+
+export function HudThreadClearancePresets({
+  value,
+  fieldKey,
+  active,
+  onChange,
+}: {
+  value: number | string | undefined;
+  fieldKey: string;
+  active: Active;
+  onChange: (key: string, nextValue: number, owner: Active) => void;
+}) {
+  return (
+    <div
+      className="mt-1 flex flex-wrap items-center gap-1"
+      role="group"
+      aria-label="3D-Print thread radial clearance presets"
+      data-thread-clearance-presets="true"
+    >
+      {THREAD_CLEARANCE_PRESETS.map(preset => {
+        const currentNum = Number(value);
+        const isCurrent = Number.isFinite(currentNum) && Math.abs(currentNum - preset.mm) < 1e-4;
+        return (
+          <Button
+            key={preset.id}
+            type="button"
+            size="xs"
+            variant={isCurrent ? 'default' : 'outline'}
+            className="h-5 px-1.5 font-mono text-[9.5px]"
+            title={preset.hint}
+            data-thread-clearance-preset={preset.id}
+            aria-pressed={isCurrent}
+            onClick={() => onChange(fieldKey, preset.mm, active)}
+          >
+            {preset.label}
+          </Button>
+        );
+      })}
+    </div>
+  );
+}
+
+export function HudAllEdgesScopeBar({
+  active,
+  pickedEdgeNames,
+  onSelectAllBodyEdges,
+}: {
+  active: Active;
+  pickedEdgeNames?: readonly string[];
+  onSelectAllBodyEdges?: (owner: Active) => void;
+}) {
+  const t = useStudioT();
+  const targetBodyIdx = resolveActiveTargetBodyIndex(active.ctx.bodies, active.ctx.selection);
+  if (targetBodyIdx === null) return null;
+  const body = active.ctx.bodies[targetBodyIdx];
+  const sharpEdges = collectSharpBodyEdges(body, targetBodyIdx);
+  if (sharpEdges.length === 0) return null;
+  const pickedSet = new Set(
+    active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
+  );
+  const effectivePickedCount = pickedSet.size > 0
+    ? pickedSet.size
+    : (pickedEdgeNames?.length ?? 0);
+  const allSelected = (sharpEdges.every(e => pickedSet.has(e.edge)) && pickedSet.size >= sharpEdges.length)
+    || effectivePickedCount >= sharpEdges.length;
+  const countLabel = t('hud.allEdgesCount').replace('{count}', String(sharpEdges.length));
+
+  return (
+    <div className="hud-steps" role="group" aria-label={t('hud.allEdgesAction')}>
+      <div className="flex items-center justify-between gap-2">
+        {allSelected ? (
+          <span
+            data-hud-all-edges-badge="true"
+            className="inline-flex items-center rounded border border-primary/50 bg-primary/15 px-2 py-0.5 text-[12px] font-medium text-[var(--studio-accent-text)]"
+          >
+            {countLabel}
+          </span>
+        ) : (
+          <span className="text-[12px] text-muted-foreground">
+            {t('hud.pickedEdgesHint')
+              .replace('{picked}', String(effectivePickedCount))
+              .replace('{total}', String(sharpEdges.length))}
+          </span>
+        )}
+        {!allSelected && onSelectAllBodyEdges && (
+          <Button
+            type="button"
+            size="xs"
+            variant="secondary"
+            className="h-7 px-2 text-[12px]"
+            data-hud-select-all-edges="true"
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+            onClick={() => onSelectAllBodyEdges(active)}
+          >
+            {countLabel}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function HudPlaceOnFaceControls({
+  active,
+  actions,
+}: {
+  active: Active;
+  actions: PlaceOnFaceHudActions;
+}) {
+  const t = useStudioT();
+  return (
+    <div className="hud-steps" role="group" aria-label="Place on face quick controls">
+      <div className="flex flex-wrap items-center gap-1">
+        <Button variant="ghost" size="xs" type="button" aria-label="Spin -90 degrees"
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+          onClick={() => actions.spinBy(-90)}>-90°</Button>
+        <Button variant="ghost" size="xs" type="button" aria-label="Spin +90 degrees"
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+          onClick={() => actions.spinBy(90)}>+90°</Button>
+        <Button variant="ghost" size="xs" type="button" aria-pressed={active.values.flip === 'yes'}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+          onClick={() => actions.toggleFlip()}>{active.values.flip === 'yes' ? t('hud.placeOnFaceFlipped') : t('hud.placeOnFaceFlip')}</Button>
+        <Button variant="ghost" size="xs" type="button" aria-pressed={!!active.placing}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}
+          onClick={() => actions.toggleTracking()}>{active.placing ? t('hud.placeOnFaceDragging') : t('hud.placeOnFacePick')}</Button>
+      </div>
+      <div className="small muted">{t('hud.placeOnFaceShortcuts')}</div>
+    </div>
+  );
+}
+
+export function HudAlignSpinControls({
+  active,
+  onChange,
+}: {
+  active: Active;
+  onChange: (key: string, value: number | string, owner: Active) => void;
+}) {
+  const t = useStudioT();
+  return (
+    <>
+      <Button variant="ghost" aria-label="Spin -90 degrees"
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+        onClick={() => {
+          const cur = Number(active.values.spinDeg ?? 0);
+          const next = (((cur - 90) % 360) + 360) % 360;
+          onChange('spinDeg', next, active);
+        }}>−90°</Button>
+      <Button variant="ghost" aria-label="Spin +90 degrees"
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+        onClick={() => {
+          const cur = Number(active.values.spinDeg ?? 0);
+          const next = (((cur + 90) % 360) + 360) % 360;
+          onChange('spinDeg', next, active);
+        }}>+90°</Button>
+      <Button variant="ghost" aria-label="Flip orientation"
+        onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
+        onClick={() => {
+          const next = active.values.orientation === 'coplanar' ? 'flush' : 'coplanar';
+          onChange('orientation', next, active);
+        }}>{t('hud.align.flip')}</Button>
+    </>
+  );
+}
