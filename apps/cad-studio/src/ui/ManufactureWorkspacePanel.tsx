@@ -101,6 +101,7 @@ function SheetMetalManufactureSection({
   readonly sheet: { openFlatPattern(): void; hasSheetBody: boolean };
   readonly onStartCommand: (command: Command) => void;
 }) {
+  const t = useStudioT();
   const [ruleId, setRuleId] = useState<string>(SHEET_METAL_RULES[0].id);
   const [showAdvancedTools, setShowAdvancedTools] = useState(false);
   const activeRule = SHEET_METAL_RULES.find(r => r.id === ruleId) ?? SHEET_METAL_RULES[0];
@@ -111,14 +112,14 @@ function SheetMetalManufactureSection({
   const plateAvail = plateCmd ? plateCmd.available(ctx) : { ok: false, reason: 'Unavailable' };
 
   return (
-    <div className="mfg-section" role="tabpanel" aria-label="Sheet Metal">
-      <PanelCard className="flex flex-col gap-1.5" data-sheet-metal-rule-bar="true" aria-label="Sheet Metal Rule">
+    <div className="mfg-section" role="tabpanel" aria-label={t('mfg.sheet.panelAria')}>
+      <PanelCard className="flex flex-col gap-1.5" data-sheet-metal-rule-bar="true" aria-label={t('mfg.sheet.ruleTitle')}>
         <div className="flex items-center justify-between gap-1.5">
           <span className="text-[10.5px] font-semibold uppercase tracking-[0.05em] text-foreground">
-            Sheet Metal Rule
+            {t('mfg.sheet.ruleTitle')}
           </span>
           <NativeSelect
-            aria-label="Sheet metal gauge rule"
+            aria-label={t('mfg.sheet.ruleAria')}
             className="h-6 max-w-[155px] text-[10.5px]"
             value={ruleId}
             onChange={e => setRuleId(e.target.value)}
@@ -139,7 +140,7 @@ function SheetMetalManufactureSection({
         <>
           <div className="mfg-actions-row">
             <Button size="sm" variant="default" onClick={sheet.openFlatPattern}>
-              <Icon name="square_foot" small /> Flat Pattern
+              <Icon name="square_foot" small /> {t('mfg.sheet.flatPattern')}
             </Button>
           </div>
           <QuickCommandButtons
@@ -149,13 +150,13 @@ function SheetMetalManufactureSection({
           />
         </>
       ) : (
-        <PanelCard className="flex flex-col gap-2" data-sheet-metal-onboarding="true" aria-label="Start Sheet Metal">
+        <PanelCard className="flex flex-col gap-2" data-sheet-metal-onboarding="true" aria-label={t('mfg.sheet.onboardingTitle')}>
           <div className="flex flex-col gap-0.5">
             <span className="text-xs font-semibold text-foreground">
-              Convert Solid or Create Sheet Plate
+              {t('mfg.sheet.onboardingTitle')}
             </span>
             <span className="text-[11px] leading-snug text-muted-foreground">
-              The active body is a standard solid. Convert it to a sheet metal shell or start a new sheet plate to unlock flanges, bends, hems, and flat patterns.
+              {t('mfg.sheet.onboardingBody')}
             </span>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -166,10 +167,10 @@ function SheetMetalManufactureSection({
                 variant="default"
                 data-sheet-cta-convert="true"
                 disabled={!convertAvail.ok}
-                title={convertAvail.ok ? convertCmd.hint ?? 'Convert active solid to sheet metal' : convertAvail.reason}
+                title={convertAvail.ok ? convertCmd.hint ?? t('mfg.sheet.convertHint') : convertAvail.reason}
                 onClick={() => onStartCommand(convertCmd)}
               >
-                Convert Solid to Sheet Metal
+                {t('mfg.sheet.convertCta')}
               </Button>
             )}
             <div className="grid grid-cols-2 gap-1.5">
@@ -180,10 +181,10 @@ function SheetMetalManufactureSection({
                   variant="outline"
                   data-sheet-cta-plate="true"
                   disabled={!plateAvail.ok}
-                  title={plateAvail.ok ? plateCmd.hint ?? 'Create a new parametric sheet plate' : plateAvail.reason}
+                  title={plateAvail.ok ? plateCmd.hint ?? t('mfg.sheet.newPlateHint') : plateAvail.reason}
                   onClick={() => onStartCommand(plateCmd)}
                 >
-                  New Sheet Plate
+                  {t('mfg.sheet.newPlateCta')}
                 </Button>
               )}
               {profileCmd && (
@@ -194,7 +195,7 @@ function SheetMetalManufactureSection({
                   disabled={!profileCmd.available(ctx).ok}
                   onClick={() => onStartCommand(profileCmd)}
                 >
-                  Sheet Profile
+                  {t('mfg.sheet.profileCta')}
                 </Button>
               )}
             </div>
@@ -208,8 +209,8 @@ function SheetMetalManufactureSection({
               aria-expanded={showAdvancedTools}
               onClick={() => setShowAdvancedTools(v => !v)}
             >
-              <span>Sheet operations ({SHEET_SECONDARY_IDS.length} tools — requires sheet body)</span>
-              <span>{showAdvancedTools ? 'Hide' : 'Show'}</span>
+              <span>{t('mfg.sheet.opsToggle', { count: SHEET_SECONDARY_IDS.length })}</span>
+              <span>{showAdvancedTools ? t('mfg.sheet.hide') : t('mfg.sheet.show')}</span>
             </Button>
             {showAdvancedTools && (
               <div className="mt-1.5">
@@ -292,6 +293,19 @@ export function ManufactureWorkspacePanel({
 }: ManufactureWorkspacePanelProps) {
   const t = useStudioT();
   const [costQuote, setCostQuote] = useState<ManufactureCostQuoteState>(DEFAULT_MANUFACTURE_COST_QUOTE);
+  const [showAllDomains, setShowAllDomains] = useState(false);
+  const [showAdvancedCam, setShowAdvancedCam] = useState(false);
+
+  const visibleTabs = MANUFACTURE_TABS.filter(item => {
+    if (showAllDomains || tab === item.id) return true;
+    if (item.id === 'sheet') return sheet.hasSheetBody;
+    if (item.id === 'frame') return frame.hasFrameBody;
+    if (item.id === 'mould') return mould.hasPull;
+    return true;
+  });
+  const hiddenDomainCount = MANUFACTURE_TABS.length - visibleTabs.length;
+  const tabCols = Math.min(3, Math.max(1, visibleTabs.length));
+
   return (
     <aside className="card props mfg-panel" aria-label={t('mfg.panel.title')} data-manufacture-panel>
       <div className="card-title">
@@ -303,9 +317,9 @@ export function ManufactureWorkspacePanel({
         className="mfg-tabs"
         role="tablist"
         aria-label={t('mfg.panel.title')}
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 4 }}
+        style={{ display: 'grid', gridTemplateColumns: `repeat(${tabCols}, minmax(0, 1fr))`, gap: 4 }}
       >
-        {MANUFACTURE_TABS.map(item => {
+        {visibleTabs.map(item => {
           const active = tab === item.id;
           return (
             <button
@@ -322,6 +336,24 @@ export function ManufactureWorkspacePanel({
           );
         })}
       </div>
+      {(hiddenDomainCount > 0 || showAllDomains) && (
+        <Button
+          type="button"
+          size="xs"
+          variant="ghost"
+          className="mt-1 w-full justify-between text-[10.5px] text-muted-foreground"
+          data-mfg-more-domains="true"
+          aria-expanded={showAllDomains}
+          onClick={() => setShowAllDomains(prev => !prev)}
+        >
+          <span>
+            {showAllDomains
+              ? t('mfg.domains.hide')
+              : t('mfg.domains.more', { count: hiddenDomainCount })}
+          </span>
+          <span>{showAllDomains ? t('mfg.sheet.hide') : t('mfg.sheet.show')}</span>
+        </Button>
+      )}
 
       {tab === 'print' && (
         <div className="mfg-section" role="tabpanel" aria-label={t('mfg.tab.print')}>
@@ -437,7 +469,21 @@ export function ManufactureWorkspacePanel({
           </div>
           <CamPanel {...cam} />
           <VCarvePlannerCard doc={doc} />
-          <ManufactureCamAdvancedPanel bodies={bodies} />
+          <div className="mt-2.5 flex flex-col gap-2">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              className="w-full justify-between border border-border/60 text-[10.5px] text-muted-foreground"
+              data-mfg-cam-advanced-toggle="true"
+              aria-expanded={showAdvancedCam}
+              onClick={() => setShowAdvancedCam(prev => !prev)}
+            >
+              <span>{t('mfg.cam.advanced.toggle')}</span>
+              <span>{showAdvancedCam ? t('mfg.cam.advanced.hide') : t('mfg.cam.advanced.show')}</span>
+            </Button>
+            {showAdvancedCam && <ManufactureCamAdvancedPanel bodies={bodies} />}
+          </div>
         </div>
       )}
 
