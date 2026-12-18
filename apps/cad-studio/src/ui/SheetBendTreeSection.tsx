@@ -8,6 +8,8 @@ import {
   MetricGrid,
 } from '@/components/ui/inspector';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { formatCylindricalFaceChipLabel } from '../sheet/jogAndBendFaceLabel';
 import {
   evaluateSheetBendTree,
   SHEET_BEND_TREE_DEFAULTS,
@@ -16,6 +18,7 @@ import {
 } from './sheetBendTreePanelModel';
 
 export function SheetBendTreeSection() {
+  const locale = useStudioLocale();
   const [presetId, setPresetId] = useState<SheetBendPresetId>(
     SHEET_BEND_TREE_DEFAULTS.presetId,
   );
@@ -42,6 +45,16 @@ export function SheetBendTreeSection() {
         flatCutRadiusMM,
       }),
     [presetId, kFactor, probeTarget, flatCutRadiusMM],
+  );
+
+  const probeFaceChipLabel = useMemo(
+    () =>
+      formatCylindricalFaceChipLabel({
+        isSheetBendFace: probeTarget === 'bend',
+        radiusMm: flatCutRadiusMM,
+        locale,
+      }),
+    [probeTarget, flatCutRadiusMM, locale],
   );
 
   const svgUri = useMemo(
@@ -136,6 +149,16 @@ export function SheetBendTreeSection() {
             >
               Probe: 90° Flange
             </Button>
+          </div>
+
+          <div className="flex items-center justify-end">
+            <Badge
+              variant="outline"
+              className="font-mono text-[10px]"
+              data-sheet-probe-face-chip="true"
+            >
+              {probeFaceChipLabel}
+            </Badge>
           </div>
 
           {res.valid ? (
