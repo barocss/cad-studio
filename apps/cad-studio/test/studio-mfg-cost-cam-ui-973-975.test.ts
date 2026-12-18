@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import test from 'node:test';
-import type { ProcessCostEstimate } from '@barocss/cad-cae';
+import type { ManufacturingCostEstimate } from '@barocss/cad-cae';
 import {
   describeMinWallBasis,
   extractCanonicalQuoteBreakdown,
@@ -33,30 +33,38 @@ test('#973: single-source quote reconciliation aligns upper DFM quote and lower 
   );
   assert.equal(canonicalCnc.unitCostUSD, 5.96);
 
-  const rawEstimates: ProcessCostEstimate[] = [
+  const rawEstimates: ManufacturingCostEstimate[] = [
     {
       process: 'cnc-milling',
+      materialId: 'aluminum-6061',
+      quantity: 50,
+      partMassKg: 0.044,
       unitCostUSD: 12.56,
+      totalCostUSD: 628,
       materialCostPerUnitUSD: 1.1,
       setupCostPerUnitUSD: 3.0,
       machiningOrCycleCostPerUnitUSD: 8.46,
       toolingCostTotalUSD: 0,
-      batchTotalUSD: 628,
-      leadTimeDays: 5,
-      feasible: true,
-      notes: [],
+      amortizedToolingPerUnitUSD: 0,
+      cycleTimeMinPerUnit: 4.2,
+      estimatedLeadTimeDays: 5,
+      drivers: [],
     },
     {
       process: 'additive-fdm',
+      materialId: 'aluminum-6061',
+      quantity: 50,
+      partMassKg: 0.044,
       unitCostUSD: 9.2,
+      totalCostUSD: 460,
       materialCostPerUnitUSD: 1.2,
       setupCostPerUnitUSD: 0.5,
       machiningOrCycleCostPerUnitUSD: 7.5,
       toolingCostTotalUSD: 0,
-      batchTotalUSD: 460,
-      leadTimeDays: 3,
-      feasible: true,
-      notes: [],
+      amortizedToolingPerUnitUSD: 0,
+      cycleTimeMinPerUnit: 18.0,
+      estimatedLeadTimeDays: 3,
+      drivers: [],
     },
   ];
 
@@ -65,6 +73,7 @@ test('#973: single-source quote reconciliation aligns upper DFM quote and lower 
   });
   assert.equal(reconciled[0].process, 'cnc-milling');
   assert.equal(reconciled[0].unitCostUSD, 5.96);
+  assert.equal(reconciled[0].totalCostUSD, 298);
   assert.equal(reconciled[0].materialCostPerUnitUSD, 0.75);
   assert.equal(reconciled[0].machiningOrCycleCostPerUnitUSD, 3.71);
   assert.equal(reconciled[0].setupCostPerUnitUSD, 1.5);
@@ -123,7 +132,11 @@ test('#974: V-Carve inline validation immediately flags negative depth and zero 
 });
 
 test('#975: UI wiring & i18n parity for html lang sync, lattice disabled parity, sheet wrap, and speed nowrap', () => {
-  assert.deepEqual(findMissingI18nKeys('ko'), []);
+  const parity = findMissingI18nKeys('en', 'ko');
+  assert.equal(parity.ok, true);
+  assert.deepEqual(parity.missingInTarget, []);
+  assert.deepEqual(parity.extraInTarget, []);
+  assert.deepEqual(parity.emptyInTarget, []);
 
   const localeCtx = readFileSync(resolve(STUDIO_SRC, 'i18n/StudioLocaleContext.tsx'), 'utf8');
   assert.match(localeCtx, /document\.documentElement\.lang\s*=\s*locale/);

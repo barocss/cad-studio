@@ -1,5 +1,5 @@
-import type { DfmQuoteSummary, DfmProcess } from '@barocss/cad-cae/dfm';
-import type { ManufacturingProcessKind, ProcessCostEstimate } from '@barocss/cad-cae';
+import type { DfmQuote, DfmProcess } from '@barocss/cad-cae/dfm';
+import type { ManufacturingCostEstimate, ManufacturingProcessKind } from '@barocss/cad-cae';
 
 export const DFM_TO_COMPARISON_PROCESS: Readonly<Partial<Record<DfmProcess, ManufacturingProcessKind>>> = Object.freeze({
   'cnc-3axis': 'cnc-milling',
@@ -23,11 +23,11 @@ function roundUsd(value: number): number {
 
 /**
  * Resolves the canonical per-unit cost breakdown for a given quantity from a unified
- * 6-process `DfmQuoteSummary` so the top Instant Quote, lower Process Comparison,
+ * 6-process `DfmQuote` so the top Instant Quote, lower Process Comparison,
  * Batch KPI, and Sustainability LCA all report the exact same unit price.
  */
 export function extractCanonicalQuoteBreakdown(
-  quote: Pick<DfmQuoteSummary, 'materialUsd' | 'machineUsd' | 'setupUsd' | 'toolingUsd' | 'tiers'>,
+  quote: Pick<DfmQuote, 'materialUsd' | 'machineUsd' | 'setupUsd' | 'toolingUsd' | 'tiers'>,
   quantity: number,
 ): CanonicalProcessQuoteBreakdown {
   const safeQty = Math.max(1, Math.round(quantity));
@@ -61,19 +61,24 @@ export function extractCanonicalQuoteBreakdown(
  * and lower Process Comparison / Batch KPI / Sustainability LCA.
  */
 export function reconcileProcessEstimatesWithUnifiedQuotes(
-  estimates: readonly ProcessCostEstimate[],
+  estimates: readonly ManufacturingCostEstimate[],
   unifiedQuotes: Readonly<Partial<Record<ManufacturingProcessKind, CanonicalProcessQuoteBreakdown>>>,
-): readonly ProcessCostEstimate[] {
+): readonly ManufacturingCostEstimate[] {
   const updated = estimates.map(est => {
     const canonical = unifiedQuotes[est.process];
     if (!canonical) return est;
+    const safeQty = Math.max(1, Math.round(est.quantity));
     return {
       ...est,
       unitCostUSD: canonical.unitCostUSD,
+      totalCostUSD: roundUsd(canonical.unitCostUSD * safeQty),
       materialCostPerUnitUSD: canonical.materialCostPerUnitUSD,
       setupCostPerUnitUSD: canonical.setupCostPerUnitUSD,
       machiningOrCycleCostPerUnitUSD: canonical.machiningOrCycleCostPerUnitUSD,
       toolingCostTotalUSD: canonical.toolingCostTotalUSD,
+      amortizedToolingPerUnitUSD: canonical.toolingCostTotalUSD > 0
+        ? roundUsd(canonical.toolingCostTotalUSD / safeQty)
+        : 0,
     };
   });
   return updated.sort((a, b) => a.unitCostUSD - b.unitCostUSD);
