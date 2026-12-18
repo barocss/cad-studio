@@ -188,7 +188,23 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
     ? (lockedQuadrantRef.current ?? lastQuadrantRef.current)
     : lastQuadrantRef.current;
   const placement = clampHandleValueBoxPosition(at, width, height, bounds, preferredQuadrant, dragging && lockedQuadrantRef.current !== null, avoidRect);
-  const toolbarClamped = topLeftToolbarRect && width > 0 && height > 0
+  const effectiveTopLeftRect: Rect2D | null = topLeftToolbarRect !== undefined
+    ? topLeftToolbarRect
+    : (() => {
+        if (typeof document !== 'undefined') {
+          const bar = document.querySelector<HTMLElement>('[data-quad-viewport-toolbar]');
+          const stage = bar?.closest<HTMLElement>('.stage');
+          if (bar && stage) {
+            const br = bar.getBoundingClientRect();
+            const sr = stage.getBoundingClientRect();
+            if (br.width > 0 && br.height > 0) {
+              return { x: Math.max(0, br.left - sr.left), y: Math.max(0, br.top - sr.top), width: br.width, height: br.height };
+            }
+          }
+        }
+        return { x: 0, y: 0, width: 220, height: 48 };
+      })();
+  const toolbarClamped = effectiveTopLeftRect && width > 0 && height > 0
     ? clampFloatingInputPosition({
         preferredX: placement.left,
         preferredY: placement.top,
@@ -196,7 +212,7 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
         inputHeight: BOX_H,
         viewportWidth: width,
         viewportHeight: height,
-        topLeftToolbarRect,
+        topLeftToolbarRect: effectiveTopLeftRect,
         rightDialogRect: avoidRect ? { x: avoidRect.left, y: avoidRect.top, width: Math.max(0, avoidRect.right - avoidRect.left), height: Math.max(0, avoidRect.bottom - avoidRect.top) } : null,
         marginPx: EDGE_PAD,
       })
