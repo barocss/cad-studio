@@ -533,5 +533,6 @@
   "tree.dof.grounded": "Fixed in place (0 DOF)",
   "tree.dof.full": "Fully constrained (0 DOF)",
   "tree.dof.under": "Under-constrained ({dof} DOF free: {slides} slide, {turns} turn)",
-  "tree.dof.conflict": "Over-constrained or mate conflict — inspect Mates panel"
+  "tree.dof.conflict": "Over-constrained or mate conflict — inspect Mates panel",
+  "tree.unlockBeforeEdit": "Unlock body before editing"
 }

@@ -6,6 +6,7 @@ import { studioCommandAvailability } from '../app/starterCatalogs';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 import { localizedCommandTooltipLabel, localizedRibbonLabel } from './commandI18n';
 import { paletteOrder } from './paletteRank';
+import { ELLIPSE_TOOL_ENTRY, matchesEllipseCommandQuery } from '../sketch/ellipseToolRegistration';
 
 const AUTO_FINISH_SKETCH_LAUNCH = new Set(['extrude', 'thin-extrude', 'surface-extrude', 'revolve', 'loft', 'sweep-curve', 'pipe']);
 const PALETTE_OK = { ok: true as const };
@@ -39,6 +40,14 @@ export function paletteList(
       const extraLabels: string[] = [];
       if (tipLabel && tipLabel !== c.label) extraLabels.push(tipLabel);
       if (shortLabel && shortLabel !== c.label && shortLabel !== tipLabel) extraLabels.push(shortLabel);
+      if (c.id === ELLIPSE_TOOL_ENTRY.id || c.id === 'sketch-ellipse') {
+        for (const kw of ELLIPSE_TOOL_ENTRY.searchKeywords) {
+          if (!extraLabels.includes(kw)) extraLabels.push(kw);
+        }
+        if (matchesEllipseCommandQuery(q) && q.trim() && !extraLabels.includes(q.trim())) {
+          extraLabels.push(q.trim());
+        }
+      }
       return { c, ok: av.get(c)!.ok, ...(extraLabels.length > 0 ? { extraLabels } : {}) };
     }),
     q,

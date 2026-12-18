@@ -1,5 +1,7 @@
 import enAssemble from './en/assemble.json';
 import koAssemble from './ko/assemble.json';
+import enAssembleSchema from './en/assemble-schema.json';
+import koAssembleSchema from './ko/assemble-schema.json';
 import enCommands from './en/commands.json';
 import koCommands from './ko/commands.json';
 import enCore from './en/core.json';
@@ -14,21 +16,28 @@ import enInspector from './en/inspector.json';
 import koInspector from './ko/inspector.json';
 import enLabs from './en/labs.json';
 import koLabs from './ko/labs.json';
+import enMcp from './en/mcp.json';
+import koMcp from './ko/mcp.json';
 import enMfgExport from './en/mfg-export.json';
 import koMfgExport from './ko/mfg-export.json';
 import enModeling from './en/modeling.json';
 import koModeling from './ko/modeling.json';
+import enPlastic from './en/plastic.json';
 import enSheet from './en/sheet.json';
+import koPlastic from './ko/plastic.json';
 import koSheet from './ko/sheet.json';
 import enSketchCore from './en/sketch-core.json';
 import koSketchCore from './ko/sketch-core.json';
 import enSketchTools from './en/sketch-tools.json';
 import koSketchTools from './ko/sketch-tools.json';
+import enStudioQa from './en/studio-qa.json';
+import koStudioQa from './ko/studio-qa.json';
 import enViewport from './en/viewport.json';
 import koViewport from './ko/viewport.json';
 
 export const enMessages = {
   ...enAssemble,
+  ...enAssembleSchema,
   ...enCommands,
   ...enCore,
   ...enDiagnostics,
@@ -36,16 +45,20 @@ export const enMessages = {
   ...enHud,
   ...enInspector,
   ...enLabs,
+  ...enMcp,
   ...enMfgExport,
   ...enModeling,
+  ...enPlastic,
   ...enSheet,
   ...enSketchCore,
   ...enSketchTools,
+  ...enStudioQa,
   ...enViewport,
 } as const;
 
 export const koMessages = {
   ...koAssemble,
+  ...koAssembleSchema,
   ...koCommands,
   ...koCore,
   ...koDiagnostics,
@@ -53,10 +66,13 @@ export const koMessages = {
   ...koHud,
   ...koInspector,
   ...koLabs,
+  ...koMcp,
   ...koMfgExport,
   ...koModeling,
+  ...koPlastic,
   ...koSheet,
   ...koSketchCore,
   ...koSketchTools,
+  ...koStudioQa,
   ...koViewport,
 } as const;

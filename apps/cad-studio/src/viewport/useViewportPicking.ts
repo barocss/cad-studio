@@ -25,6 +25,7 @@ import type { SectionPick } from './useSectionSelection';
 import type { ScenePickingActions } from './sceneSelection';
 import { applyLassoSelectionUpdate, type LassoEnclosedResult, type LassoSelectionMode } from './lassoSelection';
 import type { SelectOtherCandidate } from './selectOther';
+import { resolveEdgeRepeatedClick } from './edgeRapidClickGuard';
 
 export type ModelPickFilter = 'all' | 'face' | 'edge' | 'body';
 
@@ -302,6 +303,15 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     onDoubleClickFace(face) {
       if (meshCirclePick?.current?.({})) return;
       if (modelUnavailable || scene.active || scene.section || scene.sketch || !scene.bodies[face.body]) return;
+      if (pickFilterRef.current === 'edge') {
+        const outcome = resolveEdgeRepeatedClick({
+          entityKind: 'edge',
+          dragDistancePx: 0,
+          offsetDistanceMm: 0,
+          clickCount: 2,
+        });
+        if (outcome === 'keep-selection') return;
+      }
       setDirectSel([]);
       setInstanceSel([]);
       setSelection({ faces: [], edges: [], bodies: [face.body] });

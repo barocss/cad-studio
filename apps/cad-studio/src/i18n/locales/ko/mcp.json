@@ -1,0 +1,10 @@
+{
+  "mcp.remote.title": "원격 MCP 도구",
+  "mcp.remote.exposedCount": "원격 허용 {allowed}/{total}",
+  "mcp.remote.localOnlyBlocked": "로컬 전용 차단 {count}개",
+  "mcp.remote.missingScope": "필수 스코프가 없습니다: {scope}",
+  "mcp.remote.unknownTool": "알 수 없는 원격 도구입니다: {toolName}",
+  "mcp.remote.denyLocalCommand": "로컬 명령 실행은 로컬 전용 프로파일에서만 허용됩니다.",
+  "mcp.remote.denyLocalFs": "호스트 파일시스템 직접 쓰기는 로컬 전용 프로파일에서만 허용됩니다.",
+  "mcp.remote.denyDefault": "원격 MCP 프로파일에서 비활성화된 도구입니다."
+}

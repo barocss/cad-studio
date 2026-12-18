@@ -28,6 +28,8 @@ import {
   type ProjectionSheetExportConfig,
 } from './projectionSheetBridge';
 import { SIDE_NAMES } from './sheetShared';
+import { getAutoDimToastVerdict } from '../../drawing/drawingSheetLayersState';
+import { loadStudioLocale, t as studioT } from '../../i18n/studioI18n';
 
 type SheetPipeline = ReturnType<typeof useDrawingSheet>;
 type ExportFormat = 'SVG' | 'PDF' | 'DXF';
@@ -229,6 +231,13 @@ export function useDrawingExports({
     const next = kept.settings;
     if (!onChange(next)) return;
     const a = report.dimensions.added, n = a.overall + a.levels + a.holePositions + a.pitches + a.callouts + report.dimensions.keys;
+    const renderedCount = next.dimensions?.length ?? 0;
+    const verdict = getAutoDimToastVerdict(n, renderedCount);
+    if (verdict === 'warning-not-rendered') {
+      const locale = loadStudioLocale();
+      onToast({ title: studioT(locale, 'drawing.autoDim.notRenderedTitle'), hint: studioT(locale, 'drawing.autoDim.notRenderedHint'), detail: '' });
+      return;
+    }
     const side = base.views !== views && pick ? `, the front seen from ${SIDE_NAMES[pick.orientation]} (${pick.why})` : '';
     const viewNote = kept.preserved.length
       ? `, kept the ${kept.preserved.join(' and ')} view (may duplicate another view)`

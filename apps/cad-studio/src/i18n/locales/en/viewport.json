@@ -303,5 +303,14 @@
   "viewport.tools.thickness": "Thickness",
   "viewport.tools.access": "Access",
   "viewport.tools.parting": "Parting",
-  "viewport.tools.halves": "Halves"
+  "viewport.tools.halves": "Halves",
+  "edgeGuard.invalidClickCount": "Click count must be a finite number greater than or equal to 1",
+  "edgeGuard.invalidDragDistance": "Drag distance must be a non-negative finite number",
+  "edgeGuard.invalidOffsetDistance": "Offset distance must be a finite number",
+  "edgeGuard.rapidClickKept": "Edge selection kept (use drag or fillet/chamfer command)",
+  "floatingInput.invalidBounds": "Floating input dimensions and viewport bounds must be positive finite numbers",
+  "floatingInput.invalidMargin": "Floating input margin must be a non-negative finite number",
+  "layerZIndex.statusPopoverLabel": "Viewport navigation menu",
+  "sectionSync.invalidOffset": "Section plane offset must be a finite number",
+  "sectionSync.reconciledOff": "Section view turned off because no active clipping plane was found"
 }

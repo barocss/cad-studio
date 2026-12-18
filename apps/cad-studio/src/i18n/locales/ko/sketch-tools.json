@@ -340,5 +340,9 @@
   "sketch.equation.closeY": "Y축으로 닫기",
   "sketch.equation.samples": "샘플 수",
   "sketch.equation.apply": "곡선 적용",
-  "sketch.equation.update": "곡선 업데이트"
+  "sketch.equation.update": "곡선 업데이트",
+  "sketch.transform.invalidRadius": "0보다 큰 모서리 반지름(mm)을 입력하세요.",
+  "sketch.transform.identityScale": "비율은 1이 아닌 양수여야 합니다.",
+  "sketch.offset.invalidGeometry": "오프셋 결과가 유효하지 않아 이전 스케치 상태로 복원했습니다.",
+  "sketch.offset.complexityLimit": "오프셋 정점 수가 안전 한도를 초과했습니다. 더 단순한 프로파일이나 적은 개수를 사용하세요."
 }
