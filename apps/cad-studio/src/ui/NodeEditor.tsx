@@ -1,7 +1,7 @@
 import type { HeldFinishEdgeEditor } from '../state/useHeldFinishEdge';
 import type { HeldDraftFaceEditor } from '../state/heldDraftFaceSession';
 import type { HeldShellFaceEditor } from '../state/useHeldShellFace';
-import { blindDrillPointHeight } from '@barocss/cad';
+import { blindDrillPointHeight } from '../utils/blindDrillPointHeight';
 import { oppositeFlangeOwnRadiusField } from '../state/oppositeFlangeRadiusHistory';
 import type { useOppositeFlangeRadiusPreview } from '../app/useOppositeFlangeRadiusPreview';
 import { heldFinishRadiusText } from '../state/heldFinishReplacement';
