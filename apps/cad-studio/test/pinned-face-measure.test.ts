@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { bindMeasureFacePick, capturePinnedFacePair, readPinnedFacePair } from '../src/app/pinnedFaceMeasure';
 
 function fixture(height: number) {

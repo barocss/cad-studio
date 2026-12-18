@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { BarocssError, Robot } from '@barocss/cad-model/api';
 import { GravityExperimentRecord, type GravityExperimentMaterialPreview } from '@barocss/cad-model/api/experimentRecord';
 import { GravityExperimentDefinition } from '@barocss/cad-model/api/experimentDefinition';

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { editCommand } from '@barocss/cad-model/app/editCommand';
-import { withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { editCommand } from '@barocss/cad-model/app';
+import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   admitPlateReference, evaluatePlate, hole, lockedPlateFixture, stock, withPlateReference, type PlateEvidence,
 } from './locked-plate-target';

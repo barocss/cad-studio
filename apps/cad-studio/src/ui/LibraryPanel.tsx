@@ -5,10 +5,11 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { createLibraryFileReader } from '../state/libraryFileReader';
 import { insertDisplayedLibraryPart } from '../state/librarySelection';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { confirmDocLibrary, libraries, libraryEntry, registerDocLibraries, registerLibrary, shareRefusal, type LibraryEntry, type LibrarySource } from '@barocss/cad-model/library/libraries';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { confirmDocLibrary, libraries, registerDocLibraries, registerLibrary, shareRefusal, type LibrarySource } from '@barocss/cad-model/library/libraries';
+import { libraryEntry, type LibraryEntry } from '@barocss/cad-model/app';
 import { UNLICENSED } from '@barocss/cad-model/library/sharing';
-import { CASTING_PROCESSES, type CastingProcess } from '@barocss/cad-model/casting/report';
+import { CASTING_PROCESSES, type CastingProcess } from '@barocss/cad-model/mfg';
 import {
   MATERIALS_DATA,
   allPrinterProfiles,

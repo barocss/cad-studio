@@ -1,4 +1,4 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Reference } from '@barocss/cad-model/engine/schema/references';
 
 export interface ReferenceDisplay { local: ReadonlyMap<string, BodyResult[]>; errors: ReadonlyMap<string, string> }

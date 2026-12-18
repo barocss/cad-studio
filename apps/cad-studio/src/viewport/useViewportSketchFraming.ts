@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
-import type { SketchPlane } from '@barocss/cad-model/sketch/plane';
+import type { SketchPlane } from '@barocss/cad-model/sketch';
 import type { ScreenBox } from '../ui/sketchConstraintMarkLayout';
 import type { OrbitCamera } from './camera';
 import { modelFitArea } from './modelFitArea';

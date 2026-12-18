@@ -1,4 +1,4 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioNotice } from '../app/studioNotice';
 import { duplicateSelection } from './duplicateSelection';
 import { rotateSelection, type GroupRotation } from './rotateSelection';

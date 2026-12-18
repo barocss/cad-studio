@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { modelPrint, defaultDrawing } from '@barocss/cad-model/drawing/types';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { drawingDocument } from '@barocss/cad-model/drawing/scope';
-import { defaultRender } from '@barocss/cad-model/engine/render';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { modelPrint, defaultDrawing } from '@barocss/cad-model/drawing';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { drawingDocument } from '@barocss/cad-model/drawing';
+import { defaultRender } from '@barocss/cad-model/doc';
 import { drawingRevisionPrint } from '../src/ui/drawing/revisionPrint';
 
 function parameterized(): StudioDoc {

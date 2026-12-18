@@ -8,19 +8,19 @@ import {
   encodeStudioFile,
   isContainer,
   readStudioFile,
-} from '@barocss/cad-model/engine/container';
-import { readStudioDoc } from '@barocss/cad-model/engine/migrate';
+} from '@barocss/cad-model/doc';
+import { readStudioDoc } from '@barocss/cad-model/doc';
 import {
   featureLabel,
   type StudioDoc,
-} from '@barocss/cad-model/engine/doc';
+} from '@barocss/cad-model/doc';
 import {
   brepsFor,
   evaluateDoc,
   type BodyResult,
   type EvalResult,
-} from '@barocss/cad-model/engine/evaluate';
-import { featureId } from '@barocss/cad-model/engine/ids';
+} from '@barocss/cad-model/engine';
+import { featureId } from '@barocss/cad-model/doc';
 import type {
   AcceptanceEvidence,
   ChecksDelta,
@@ -39,13 +39,13 @@ import {
   proposalIsStale,
   proposalRevisionOf,
 } from '@barocss/cad-model/chat/proposals';
-import { checkSpec } from '@barocss/cad-model/chat/spec';
-import { previewProposal } from '@barocss/cad-model/chat/tools';
+import { checkSpec } from '@barocss/cad-model/chat';
+import { previewProposal } from '@barocss/cad-model/chat';
 import { treeDiff, type TreeDiff } from '@barocss/cad-model/chat/transactions';
 import {
   digestOf,
   requirementEvidenceRevision,
-} from '@barocss/cad-model/util/digest';
+} from '@barocss/cad-model/doc';
 import { APPROVAL_EVIDENCE_FORMAT } from '@barocss/cad-model/versions/approvalEvidenceReport';
 import { parseApprovalEvidenceFile } from '@barocss/cad-model/versions/savedApprovalEvidence';
 import type { ProjectionItem } from '@barocss/cad-react/sdk';

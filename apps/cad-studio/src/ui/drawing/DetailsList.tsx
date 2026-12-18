@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { DrawingDetail } from '@barocss/cad-model/drawing/detail';
+import type { DrawingDetail } from '@barocss/cad-model/drawing';
 import { resetDetailPaperPosition } from './detailPaperPosition';
 import type { DetailCropFields } from './detailCropEdit';
 // The drawing's detail views (CG5, DR-1): each with its letter and parent, its scale (Auto: the smallest standard scale at
 // least twice the sheet's) and a remove button. A detail is added with the Detail view tool (E) on the sheet; dragged by
 // its drawing to move it.
-import type { SheetLayout } from '@barocss/cad-model/drawing/views';
+import type { SheetLayout } from '@barocss/cad-model/drawing';
 import { SheetScaleControl } from './SheetScaleControl';
-import type { Sheet } from '@barocss/cad-model/drawing/sheet';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { detailScale } from '@barocss/cad-model/drawing/detail';
+import type { Sheet } from '@barocss/cad-model/drawing';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
+import { detailScale } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';

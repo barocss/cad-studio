@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { refusal } from '@barocss/cad-model/engine';
 import { commandBuildFailure } from '../src/state/commandBuildFailure';
 
 const message = 'An interior radius needs one original straight edge.';

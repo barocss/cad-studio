@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import { placedBase, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyName } from '@barocss/cad-model/app/bodies';
-import { lookPathKey, lookTargetsOf, looksOf, looksOnFold, type EffectiveLook, type LookTarget } from '@barocss/cad-model/assembly/looks';
+import { placedBase, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyName } from '@barocss/cad-model/app';
+import { lookPathKey, lookTargetsOf, looksOf, looksOnFold, type EffectiveLook, type LookTarget } from '@barocss/cad-model/assembly';
 import { renderLooksOf, type InstanceRenderLooks } from '../viewport/instanceLook';
 
 // Roadmap 10 ① — what the placed parts look like. A sub-assembly's folded bodies carry the folded ids, not the look keys their

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { xyPlane, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { xyPlane, type SketchPlane } from '@barocss/cad-model/sketch';
 import { currentModelSketchSnaps, modelSketchSnaps } from '../src/viewport/modelSketchSnaps';
 
 test('model snap candidates follow visible body indices and retire on visibility, plane or body changes', () => {

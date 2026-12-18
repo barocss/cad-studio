@@ -4,9 +4,9 @@ import { resolve } from 'node:path';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { commands, type Ctx } from '@barocss/cad-model/app/commands';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
+import { commands, type Ctx } from '@barocss/cad-model/app';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { rectanglePart } from '@barocss/cad-model/doc';
 import { HandleValueBox } from '../src/viewport/HandleValueBox';
 
 const studioRoot = resolve(import.meta.dirname, '..');

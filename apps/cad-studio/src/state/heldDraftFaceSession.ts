@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import type { Problem } from '@barocss/cad-model/engine/references';
 import { pickHeldDraftFace, planHeldDraftReplacement, readyHeldDraftReplacement } from './heldDraftFaceReplacement';
 

@@ -1,6 +1,6 @@
-import { emptyDoc, prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { captureSignatures } from '@barocss/cad-model/engine/references';
+import { emptyDoc, prefixDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { captureSignatures } from '@barocss/cad-model/engine';
 
 /** A real stored band reference whose source sketch can lose its named side. */
 export function referenceOpenFixtures() {

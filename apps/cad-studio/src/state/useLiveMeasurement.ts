@@ -1,8 +1,8 @@
 import { useMemo } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import { measureBetween, type MeasureResult } from '@barocss/cad-model/app/measure';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Selection } from '@barocss/cad-model/app';
+import { measureBetween, type MeasureResult } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { usesCurvedMeshDistance } from '../app/measureProvenance';
 import { readMeasureTarget, sameMeasureOccurrence, type MeasureTarget, type PlacedMeasureSource } from '../app/measureTargets';
 import { measureQuantityText } from '../ui/quantityText';

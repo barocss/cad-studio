@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Selection } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { ViewportMenu } from '../viewport/useViewportPicking';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
 import type { SpatialPinSubmitPayload } from '../ui/SpatialPinPrompt';

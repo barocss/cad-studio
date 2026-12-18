@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { Problem } from '@barocss/cad-model/engine/references';
 import type { EngineClient } from '../engine/client';
 import type { OpenScope } from '../state/openOwnership';

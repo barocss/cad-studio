@@ -1,4 +1,4 @@
-import type { Ctx } from '@barocss/cad-model/app/commands';
+import type { Ctx } from '@barocss/cad-model/app';
 import { cardinalEdgeRotation } from '@barocss/cad-model/app/rotateCommand';
 import type { MeasureTarget } from './measureTargets';
 

@@ -1,29 +1,29 @@
 /// <reference lib="webworker" />
-import type { DrawingBodySelector } from '@barocss/cad-model/drawing/scope';
+import type { DrawingBodySelector } from '@barocss/cad-model/drawing';
 import { readNativeEdgeCurve } from '@barocss/cad-model/engine/nativeEdgeCurve';
 import { editableStepCopy } from '@barocss/cad-model/engine/editableStepCopy';
 import { importStudioStepAssemblyAsync } from '@barocss/cad-model/engine/stepAssembly';
-import { brepsFor, deferMasses, evaluateDoc, evaluateDocAsync, evaluatePart, evaluatePartAsync, evaluatePlaced, evaluatePreviewAsync, evaluateVolumes, massOfRef, shareMeshes, exportStudioStep, stepDirectGeometryLoss, stlFor, type BodyResult, type EvalResult, type PartSlot, type StudioStepRootScope } from '@barocss/cad-model/engine/evaluate';
+import { brepsFor, deferMasses, evaluateDoc, evaluateDocAsync, evaluatePart, evaluatePartAsync, evaluatePlaced, evaluatePreviewAsync, evaluateVolumes, massOfRef, shareMeshes, exportStudioStep, stepDirectGeometryLoss, stlFor, type BodyResult, type EvalResult, type PartSlot, type StudioStepRootScope } from '@barocss/cad-model/engine';
 import { nativeMassEnvelope, type NativeMassEnvelope, type NativeMassSource } from '@barocss/cad-model/engine/nativeMassWire';
 import { MeshSender } from '@barocss/cad-model/engine/meshWire';
-import { bodyKeyOf, currentFaceEndDistance, partSnapshot, resolveAssociativeSketch } from '@barocss/cad-model/engine/part';
-import { prefixDoc } from '@barocss/cad-model/engine/doc';
+import { bodyKeyOf, currentFaceEndDistance, partSnapshot, resolveAssociativeSketch } from '@barocss/cad-model/engine';
+import { prefixDoc } from '@barocss/cad-model/doc';
 import { validateRoundedInsetDocument } from '@barocss/cad-model/sketch/internal/roundedInsetRecipe';
 import type { relinkAssociativeInset } from '@barocss/cad-model/app/associativeInsetRelink';
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { isRefusal } from '@barocss/cad-model/engine';
 import { planeOf, profileRings } from '@barocss/cad-model/app/profiles';
-import { toLocal } from '@barocss/cad-model/sketch/plane';
+import { toLocal } from '@barocss/cad-model/sketch';
 import { readEdgeContinuity, type ContinuityRequest } from '@barocss/cad-model/engine/edgeContinuity';
 import { nativeMidpointPlane, type NativeMidpointFace } from '@barocss/cad-model/app/nativeMidpointPlane';
 import { projectMaterialFootprint } from '@barocss/cad-model/engine/materialFootprint';
-import type { DimView, DrawingSection, DrawingSettings } from '@barocss/cad-model/drawing/types';
-import type { DrawingFix, DrawingIssue } from '@barocss/cad-model/drawing/issues';
+import type { DimView, DrawingSection, DrawingSettings } from '@barocss/cad-model/drawing';
+import type { DrawingFix, DrawingIssue } from '@barocss/cad-model/drawing';
 import { WireReceiver, type WireDoc } from '@barocss/cad-model/engine/wireDoc';
 import { receiveStepMetadata, type StepMetadata } from './stepMetadata';
 import type { mouldView } from './mouldView';
 import type { proposalDiffFor } from '@barocss/cad-model/chat/proposalDiff';
 import type { RobotSweepInput, RobotWorkspaceInput } from './robotTasks';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
 import { CadOperationAbortError, checkOutput, diagnoseMesh, inspectStepPresentationLosses, isAbortError, massPropertiesOf, repairMesh, stepMeshes, stepSizeProblem, stepTessellatedChars, writeDxf, type CadOperationProgress, type DxfDocument, type DxfVersion, type MeshRepairSteps } from '@barocss/cad';
 

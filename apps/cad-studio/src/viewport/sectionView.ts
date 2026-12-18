@@ -3,12 +3,12 @@
 // (clipMesh — for a plane not along an axis, in the plane's own frame), as before. The kernel's exact section (Splits,
 // one a plane, each kept piece split by the next) replaces the bodies when it arrives, either way.
 import { clipMesh } from '@barocss/cad-model/engine/clip';
-import { withNode, type BodyRef, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import type { DisplayFace, DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { refOf } from '@barocss/cad-model/app/bodyRef';
-import { posedBody } from '@barocss/cad-model/robot/preview';
+import { withNode, type BodyRef, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import type { DisplayFace, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { refOf } from '@barocss/cad-model/app';
+import { posedBody } from '@barocss/cad-model/robot';
 import { capHatchAxes } from '@barocss/gpu/viewer';
 import { motionOf } from './instancePose';
 import { sectionAxisMidpoint } from './sectionSpan';

@@ -1,7 +1,7 @@
 // QA probe: dumps the STEP text the studio writes for one torus (to read its surface entities).
-import { exportStudioStep } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { exportStudioStep } from '@barocss/cad-model/engine';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 /** The STEP file, or the refusal's words, as the probe reports them (R7.3c: exportStudioStep throws). */
 const stepOr = (doc: StudioDoc, name: string): ReturnType<typeof exportStudioStep> | { error: string } => { try { return exportStudioStep(doc, { name }); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; } };

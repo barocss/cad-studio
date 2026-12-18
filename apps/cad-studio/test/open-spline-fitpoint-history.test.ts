@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {emptyDoc} from '@barocss/cad-model/engine/doc';
-import {xyPlane} from '@barocss/cad-model/sketch/plane';
+import {emptyDoc} from '@barocss/cad-model/doc';
+import {xyPlane} from '@barocss/cad-model/sketch';
 import {splineShape,respline,type SplineDef} from '@barocss/cad-model/sketch/spline';
-import type {SketchShape,SketchState} from '@barocss/cad-model/sketch/types';
+import type {SketchShape,SketchState} from '@barocss/cad-model/sketch';
 import {canRecordOpenSplineFitPointDraft as allowed,isOpenSplineFitPointChange as change} from '../src/sketch/openSplineFitPointHistory';
 import {createDraftHistory,draftHistoryState,restoreDraftHistory} from '../src/sketch/draftHistory';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;

@@ -1,4 +1,4 @@
-import type { Command, Ctx } from '@barocss/cad-model/app/commands';
+import type { Command, Ctx } from '@barocss/cad-model/app';
 
 export function footprintBody(ctx: Ctx) {
   const { bodies, faces, edges, vertices, sketches } = ctx.selection;

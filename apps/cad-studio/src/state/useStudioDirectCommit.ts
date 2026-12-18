@@ -1,6 +1,6 @@
 import { useCallback, type RefObject } from 'react';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { assertRouteBundleDocument } from '@barocss/cad-model/engine/routeBundle';
 import { prepareDirectCurveCandidate, type DirectCurveEdit } from '../app/directCurveCandidate';
 import { routeMessage } from '../app/routeSession';

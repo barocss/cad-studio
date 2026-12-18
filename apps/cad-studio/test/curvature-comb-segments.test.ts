@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { OrbitCamera } from '../src/viewport/camera';
 import { projectOverlaySegment, type OverlaySegment } from '../src/viewport/curvatureCombSegments';
 

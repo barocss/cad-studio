@@ -3,16 +3,16 @@
 // lines by pen and compares their positions with the model geometry mapped through the view placement;
 // centre marks, hidden lines, instances, the title block and the PDF's stroke count are checked too.
 //   node test/qa/run-engine-probe.mjs drawing-svg-probe.ts
-import { brepsFor } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart, starterDoc, withNode, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { projectViews } from '@barocss/cad-model/drawing/project';
-import { layoutSheet, toSheet } from '@barocss/cad-model/drawing/views';
-import { buildSheet, PENS } from '@barocss/cad-model/drawing/sheet';
-import { sheetSvg } from '@barocss/cad-model/io/svg';
-import { sheetPdf } from '@barocss/cad-model/io/pdf';
-import { resolveDimension, snapPoints } from '@barocss/cad-model/drawing/dimensions';
+import { brepsFor } from '@barocss/cad-model/engine';
+import { rectanglePart, starterDoc, withNode, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { projectViews } from '@barocss/cad-model/drawing';
+import { layoutSheet, toSheet } from '@barocss/cad-model/drawing';
+import { buildSheet, PENS } from '@barocss/cad-model/drawing';
+import { sheetSvg } from '@barocss/cad-model/drawing';
+import { sheetPdf } from '@barocss/cad-model/drawing';
+import { resolveDimension, snapPoints } from '@barocss/cad-model/drawing';
 import { textWidth } from '@barocss/cad-model/drawing/text';
-import { defaultDrawing, type DrawingSettings, type DrawingViews, type ViewId } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing, type DrawingSettings, type DrawingViews, type ViewId } from '@barocss/cad-model/drawing';
 
 type Row = { id: string; area: string; name: string; ok: boolean; expected?: unknown; actual?: unknown };
 const rows: Row[] = [], A = '[drawing]';

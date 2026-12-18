@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { isFilletRadiusModeChange, proveFilletRadiusModeChange } from '../src/state/filletRadiusModeHistory';
 import { setFilletRadiusMode } from '@barocss/cad-model/app/filletRadiusMode';
 function fixture() {
@@ -36,7 +36,7 @@ test('stale/shared signatures and native topology damage refuse mode conversion'
  const damaged=structuredClone(bodies);damaged[0].mesh.edges.pop();assert.equal(proveFilletRadiusModeChange(before,next,damaged),false);
 });
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { EvalResult } from '@barocss/cad-model/engine';
 type PendingCall = { doc: StudioDoc; revision: number; resolve(reply: EvalResult): void; reject(error: Error): void };
 const tick = () => new Promise<void>(resolve => queueMicrotask(resolve));
 function historyFixture(source?: StudioDoc, candidate?: StudioDoc) {

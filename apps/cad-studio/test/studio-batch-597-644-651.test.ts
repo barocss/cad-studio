@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { parseLiveHandleValueInput } from '../src/viewport/HandleValueBox';
 import { splitTrailingFeatureDimension } from '../src/ui/BodyBrowserRows';
 import {

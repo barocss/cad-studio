@@ -1,4 +1,4 @@
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 
 /**
  * Smooth-normal facing contours on curved CAD faces. `model` is a rigid source-to-world transform;

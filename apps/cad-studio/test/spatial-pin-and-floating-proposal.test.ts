@@ -7,10 +7,10 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { Selection } from '@barocss/cad-model/app';
 import {
   AUTONOMY_MODES,
   DEFAULT_AUTONOMY_LEVEL,

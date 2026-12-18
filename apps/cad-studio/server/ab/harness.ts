@@ -8,10 +8,10 @@
 import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { checkSpec } from '@barocss/cad-model/chat/spec';
-import { TOOLSET } from '@barocss/cad-model/chat/toolset';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { checkSpec } from '@barocss/cad-model/chat';
+import { TOOLSET } from '@barocss/cad-model/chat';
 import { createChatServer, stateNote, type TurnUsage } from '../chatServer';
 import type { Arm, Brief, Call } from './briefs';
 import { turnEventsOf } from '../turnEvents';

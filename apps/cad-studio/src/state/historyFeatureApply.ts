@@ -9,7 +9,7 @@ import { isFlangePositionChange } from '@barocss/cad-model/app/flangePositionEdi
 import { proveFlangePositionChange } from './flangePositionHistory';
 import { checkOppositeFlangeRadiusApply } from './oppositeFlangeRadiusHistory';
 import { flangeRadiusEdit } from '@barocss/cad-model/app/flangeRadiusEdit';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import { isFilletRadiusModeChange, proveFilletRadiusModeChange } from './filletRadiusModeHistory';
 import { isFilletSectionChange, proveFilletSectionChange } from './filletSectionHistory';
 import { isShellOpeningChange, proveShellOpeningChange } from './shellOpeningHistory';
@@ -18,7 +18,7 @@ import { smoothScrewAngleField } from '@barocss/cad-model/app/smoothLoftTurn';
 import { holeResultPieces } from '../app/holeResultPieces';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ComponentProps } from 'react';
-import { dropStaleMade, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { dropStaleMade, prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { preserveOpenPathSweepMade } from '../sketch/openPathSweepBridge';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
 import type { NodeEditor } from '../ui/NodeEditor';

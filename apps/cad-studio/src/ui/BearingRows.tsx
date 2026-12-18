@@ -1,8 +1,8 @@
 // The bearing rows (R12c.4, D158): the person's own catalogue rows — none is built in — loaded from a file, listed with
 // their sizes and sources, removed (a row a bearing uses stays).
 import { useEffect, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editBearingRows } from '@barocss/cad-model/engine/bearings';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { editBearingRows } from '@barocss/cad-model/engine';
 import { STARTER_BEARING_ROWS } from '../app/starterCatalogs';
 import { getPartsSplitHeader } from '../features/parts/partsAndFramesI18n';
 import { formatPartsError } from '../features/parts/partsErrorSanitizer';

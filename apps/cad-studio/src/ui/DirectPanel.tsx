@@ -1,6 +1,6 @@
 import type { DirectCurveEdit } from '../app/directCurveCandidate';
 import { useState, type ReactNode } from 'react';
-import { curveLength, curvePlaneCrossings, directOps, domainsOf, geometryOf, surfaceIntersection, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { curveLength, curvePlaneCrossings, directOps, domainsOf, geometryOf, surfaceIntersection, type DirectGeometry } from '@barocss/cad-model/engine';
 import { SEW_TOLERANCE_LABEL } from '@barocss/cad-model/engine/sew';
 import { directThickenGuidance } from './directThickenGuidance';
 import { directExtendGuidance } from './directExtendGuidance';

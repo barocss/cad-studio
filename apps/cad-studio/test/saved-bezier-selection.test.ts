@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchState, SketchShape } from '@barocss/cad-model/sketch/types';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchState, SketchShape } from '@barocss/cad-model/sketch';
 import { activateDraftBezier, activateDraftOutline, draftShapeOrder, sketchCutInputs, sketchFinishInputs } from '../src/app/sketchControls';
 import { createDraftHistory, draftHistoryState, outlineHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 const doc=rectanglePart(10,6,2),plane=xyPlane();

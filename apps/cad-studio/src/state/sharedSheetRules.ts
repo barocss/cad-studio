@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 /** Only an exact current terminal contour output owns these shared rules. Never derive it from bend names. */
 export function sharedSheetRuleOwner(doc: StudioDoc, evaluated: StudioDoc, body: BodyResult) {

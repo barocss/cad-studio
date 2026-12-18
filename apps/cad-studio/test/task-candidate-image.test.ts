@@ -3,7 +3,7 @@ import test from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { fixturePlan } from './task-run-fixture';
 import { crc32 } from '@barocss/cad-model/io/zip';
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
 import type { CandidateReview, CandidateReviewReceipt } from '../src/files/taskCandidateReview';
 import { localTaskCandidateImage, readTaskCandidateImage } from '../src/chat/taskCandidateImage';
 

@@ -1,6 +1,7 @@
 import { BarocssError } from '@barocss/cad/api';
-import { pinBlobs } from '@barocss/cad-model/engine/blobs';
-import { fontFromBytes, type FontSource } from '@barocss/cad-model/engine/font/source';
+import { pinBlobs } from '@barocss/cad-model/doc';
+import { fontFromBytes } from '@barocss/cad-model/api';
+import { type FontSource } from '@barocss/cad-model/doc';
 
 /** Native File also satisfies this interface; tests can control read completion without a browser. */
 export interface FontFile {

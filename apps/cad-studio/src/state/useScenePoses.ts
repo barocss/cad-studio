@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { placementOf } from '@barocss/cad-model/engine/placement';
-import { previewMatrix, type InstanceDrag } from '@barocss/cad-model/assembly/drag';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { placementOf } from '@barocss/cad-model/engine';
+import { previewMatrix, type InstanceDrag } from '@barocss/cad-model/assembly';
 import { multiply } from '@barocss/gpu/viewer';
 import { instancePoses, poseMatrix } from '../viewport/instancePose';
 import { sectionedInstances, type Section } from '../viewport/sectionView';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchState } from '@barocss/cad-model/sketch';
 
 /**
  * The placed parts as the viewport shows them (R1c (3a), moved out of App as it was): each with its placement (copies of

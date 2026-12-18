@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mirrorOutline } from '../src/sketch/mirrorOutline';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { profileOf } from '@barocss/cad-model/sketch';
 import { tagsOf } from '@barocss/cad-model/sketch/entityIds';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchState,SketchShape } from '@barocss/cad-model/sketch/types';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchState,SketchShape } from '@barocss/cad-model/sketch';
 const source:Extract<SketchShape,{kind:'polygon'}>={kind:'polygon',closed:true,points:[[2,3],[8,3],[7,7],[2,6]],hv:{h:[],v:[]},ids:['e0','e1','e2','e3']};
 const state=():SketchState=>({shape:structuredClone(source),tool:'select',plane:xyPlane(),done:[{kind:'circle',c:[50,50],r:2,construction:true,ids:['e4']}]});
 const area=(p:readonly (readonly number[])[])=>p.reduce((a,v,i)=>{const n=p[(i+1)%p.length];return a+v[0]*n[1]-n[0]*v[1];},0)/2;

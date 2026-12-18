@@ -1,6 +1,6 @@
 import type { ClearancePair } from '@barocss/cad-model/team/clearanceMap';
 import { CLEARANCE_MAP_VERSION } from '@barocss/cad-model/team/clearanceMap';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 /** Ephemeral analysis output. Geometry and fields keep the Model API's local body frame. */
 export interface ClearanceOverlay {

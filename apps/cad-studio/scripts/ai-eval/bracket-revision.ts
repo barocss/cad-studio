@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { brepMassProperties, checkBrep, curveDomain, evaluateCurve } from '@barocss/cad';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { partBreps } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { partBreps } from '@barocss/cad-model/engine';
 import type { Brief } from './briefs';
 import { check } from './oracle';
 

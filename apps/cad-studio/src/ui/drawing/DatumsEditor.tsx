@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { checkDatumOptions } from '@barocss/cad-model/drawing/datums';
 import { withManufacturingDrawing } from '@barocss/cad-model/drawing/options';
-import type { DrawingDatum, DrawingSettings, DrawingViews, SectionViewId } from '@barocss/cad-model/drawing/types';
+import type { DrawingDatum, DrawingSettings, DrawingViews, SectionViewId } from '@barocss/cad-model/drawing';
 import { CONTROL, FIELD } from './sheetShared';
 import { nextFaceDatumIdentity } from './datumIdentity';
 import { Button } from '@/components/ui/button';

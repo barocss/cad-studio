@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement, isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { checkPrintPreview } from '@barocss/cad-model/engine/printPreview';
 import { PrintLayerHeight } from '../src/viewport/PrintLayerHeight';
 import { PrintPanel } from '../src/viewport/PrintPanel';

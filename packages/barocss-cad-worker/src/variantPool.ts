@@ -1,11 +1,11 @@
-import { boundsOf } from '@barocss/cad-model/engine/bounds';
-import { prefixDoc, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { withParameters } from '@barocss/cad-model/engine/parameters';
+import { boundsOf } from '@barocss/cad-model/engine';
+import { prefixDoc, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { withParameters } from '@barocss/cad-model/engine';
 import { wallThickness, materialFact } from '@barocss/cad-model/analysis/analysis';
 import { physicalTotalsOf } from '@barocss/cad-model/chat/observe';
 import { withHistory } from '@barocss/cad-model/chat/proposals';
-import { processProfile } from '@barocss/cad-model/library/materials';
+import { processProfile } from '@barocss/cad-model/mfg';
 import { EngineClient, type EngineClientOptions } from './client';
 import type { CadEnginePort } from './port';
 

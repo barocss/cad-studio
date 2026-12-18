@@ -1,7 +1,7 @@
-import type { Command, Ctx, Field, Values } from '@barocss/cad-model/app/commands';
-import type { ExtrudeJoinEvidence } from '@barocss/cad-model/app/profileCommands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Command, Ctx, Field, Values } from '@barocss/cad-model/app';
+import type { ExtrudeJoinEvidence } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { FeatureFailure } from './failedFeature';
 /** `placing`: a new shape that follows the pointer until a click (or a drop from the rail) stands it there. */
 export function missingCommandField(fields: readonly Field[], values: Values): Field | undefined {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import type { DrawingSection } from '@barocss/cad-model/drawing/types';
+import type { DrawingSection } from '@barocss/cad-model/drawing';
 import { SectionKind } from '../src/ui/drawing/SectionKind';
 import { sectionGeometryInputs, withSectionHatch } from '../src/ui/drawing/sectionHatch';
 const section: DrawingSection = { id: 'A', view: 'front', at: 5 };

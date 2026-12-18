@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OrbitCamera } from '../src/viewport/camera';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 const minimumDistance = 1e-3; // Existing RenderCamera admission, engine/render.ts.
 const radius = .001, lo: Vec3 = [-radius, -radius, -radius], hi: Vec3 = [radius, radius, radius];

@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { dispatchTool } from '@barocss/cad-model/chat/tools';
+import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { dispatchTool } from '@barocss/cad-model/chat';
 import { treeOfDoc, urdfOfDoc } from '@barocss/cad-model/chat/robot';
-import { forwardKinematics } from '@barocss/cad-model/robot/fk';
+import { forwardKinematics } from '@barocss/cad-model/robot';
 import { convexHull, HullError, symmetricEigen3 } from '@barocss/cad';
-import { rpyOf, type UrdfResult } from '@barocss/cad-model/robot/urdf';
-import { parseXml, readUrdf, urdfFk } from '@barocss/cad-model/robot/urdfCheck';
-import type { Mat3 } from '@barocss/cad-model/robot/inertia';
+import { rpyOf, type UrdfResult } from '@barocss/cad-model/robot';
+import { parseXml, readUrdf, urdfFk } from '@barocss/cad-model/robot';
+import type { Mat3 } from '@barocss/cad-model/robot';
 import { cliMain } from '../server/cadCli';
 
 // RM4 (O17): URDF export — its convex hulls, our XML reader, the structural rules of the URDF spec, forward kinematics

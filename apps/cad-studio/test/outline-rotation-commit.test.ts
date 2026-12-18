@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import { commitOutlineRotation } from '../src/sketch/outlineRotationCommit';
 const shape: SketchShape={kind:'polygon',closed:true,points:[[0,0],[10,0],[0,10]],hv:{h:[],v:[]}};
 const owner: SketchState={tool:'select',shape,plane:xyPlane()};

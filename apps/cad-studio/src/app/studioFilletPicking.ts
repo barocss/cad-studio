@@ -1,7 +1,7 @@
-import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Ctx, Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
 import { pickedFilletSelection, prepareFilletPick, replaceFillet, replaceFilletSelection, type FilletType, type RadiusMode } from './filletFamily';
 import { collectSharpBodyEdges, computeSafeBodyEdgeRadius, resolveActiveTargetBodyIndex } from './bodySharpEdges';

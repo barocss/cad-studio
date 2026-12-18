@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sketchStatus } from '../src/ui/sketchSettledStatus';
 import { outlineMobility } from '@barocss/cad-model/sketch/mobility';
-import { solveShape, type Polygon } from '@barocss/cad-model/sketch/rules';
+import { solveShape, type Polygon } from '@barocss/cad-model/sketch';
 
 test('rectangle and completed Slot have concise state; Slot intermediate prompt remains', () => {
   assert.deepEqual(sketchStatus({ kind: 'rectangle', a: [0, 0], b: [40, 20] }, null), { text: 'Fully defined', warn: false });

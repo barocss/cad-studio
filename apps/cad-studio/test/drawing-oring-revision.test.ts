@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {commands,type Ctx} from '@barocss/cad-model/app/commands';
-import {emptyDoc,type StudioDoc} from '@barocss/cad-model/engine/doc';
-import {evaluateDoc} from '@barocss/cad-model/engine/evaluate';
+import {commands,type Ctx} from '@barocss/cad-model/app';
+import {emptyDoc,type StudioDoc} from '@barocss/cad-model/doc';
+import {evaluateDoc} from '@barocss/cad-model/engine';
 import {drawingRevisionPrint} from '../src/ui/drawing/revisionPrint';
 function fixture():StudioDoc {
  const blank:Ctx={doc:emptyDoc(),bodies:[],selection:{faces:[],edges:[],bodies:[]}},c=commands.find(c=>c.id==='cylinder')!;

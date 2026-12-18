@@ -1,7 +1,7 @@
 import type { MouseEvent } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as translateStudioKey, type StudioI18nKey } from '../i18n/studioI18n';
 import { instanceEvaluationSources, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
 import {

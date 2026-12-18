@@ -1,7 +1,7 @@
 // The O-ring rows (R12c.5, D159): the person's own rings — none is built in — loaded from a file, listed with
 // their sizes and sources, removed (a row a gland uses stays).
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editORingRows } from '@barocss/cad-model/engine/orings';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { editORingRows } from '@barocss/cad-model/engine';
 import { STARTER_ORING_ROWS } from '../app/starterCatalogs';
 import { formatOringKernelError } from '../features/plastic/oringAndHudPolish';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';

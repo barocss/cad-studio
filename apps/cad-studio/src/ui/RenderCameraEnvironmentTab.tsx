@@ -1,5 +1,5 @@
 import type { RefObject } from 'react';
-import type { Hex, RenderPost, RenderSettings, StudioKind } from '@barocss/cad-model/engine/render';
+import type { Hex, RenderPost, RenderSettings, StudioKind } from '@barocss/cad-model/doc';
 import { Icon } from './atoms';
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { Button } from '@/components/ui/button';

@@ -4,10 +4,10 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
-import { emptyDoc, rectanglePart, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { acceptProposal, runTool } from '@barocss/cad-model/chat/tools';
-import { checkVersions, makeVersion, makeVersions, turnLog, withTurnLog } from '@barocss/cad-model/versions/log';
+import { emptyDoc, rectanglePart, starterDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { acceptProposal, runTool } from '@barocss/cad-model/chat';
+import { checkVersions, makeVersion, makeVersions, turnLog, withTurnLog } from '@barocss/cad-model/versions';
 import { serveMcp, stateFileStore, type StateFile } from '../server/cadMcp';
 
 // CG6 VA-2 (DA-9): the agent's version actions over the chat server's turn: the state file carries the project's log as

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { faceDiagnosisMatchesDocument, type FaceDiagnosisSelection } from './faceDiagnosis';
 
 type Context = { enabled: boolean; part: string | null; project: object | null; owner(): object | undefined };

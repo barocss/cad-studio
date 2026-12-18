@@ -3,11 +3,11 @@
 // only through `onCommit`, once per turn, so one undo takes a turn back. O17: the messages are the AI SDK's (useChat,
 // chat/useStudioChat), each part drawn by the chat's components (components/ai).
 import { Fragment, Suspense, lazy, useEffect, useEffectEvent, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import type { NameSelection } from '@barocss/cad-model/chat/tools';
-import type { PersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
-import type { Merged } from '@barocss/cad-model/chat/merge';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import type { NameSelection } from '@barocss/cad-model/chat';
+import type { PersonRowFiles } from '@barocss/cad-model/doc';
+import type { Merged } from '@barocss/cad-model/chat';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
 import { ACCEPT, imageUrl, prepareImage, type ChatImage } from '../chat/images';
 import { useStudioChat } from '../chat/useStudioChat';
@@ -26,7 +26,7 @@ import type { StudioMessage } from '../chat/transport';
 import { isLocalTaskRunHost, type SavedTaskRunPlan, type TaskRunChatOutput, type TaskRunCheckpointRequest, type TaskRunFindingSelection, type TaskRunLaunch, type TaskRunReplanSelection, type TaskRunReviewRequest, type TaskRunStatus } from '../chat/taskRunOffer';
 const TaskRunApprovalHistory = lazy(() => import('./TaskRunApprovalHistory').then(m => ({ default: m.TaskRunApprovalHistory })));
 import { ChatIntegrationsPopover } from './ChatIntegrationsPopover';
-import type { RequirementEvidence } from '@barocss/cad-model/chat/requirementEvidence';
+import type { RequirementEvidence } from '@barocss/cad-model/chat';
 import type { WorkingApprovalChecks } from '../files/workingApprovalChecks';
 import type { CheckpointReview } from '../files/taskCheckpoint';
 import { Message } from '@/components/ai/message';

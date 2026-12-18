@@ -1,8 +1,8 @@
 // The drawing's DIMENSIONS (O16: split from DrawingWorkspace, on shadcn's components): each with its value, kind and view; Auto-dimension.
 import { useId } from 'react';
-import { dimensionLine } from '@barocss/cad-model/drawing/sheet';
-import { MAX_PRECISION, presetFor } from '@barocss/cad-model/drawing/standard';
-import { dimensionDecimalsAvailable, isDetailRef, isPictorialView, isViewId, type CircleSeparationMode, type LinearArrowSide, type LinearExtensionJog, type DrawingSettings } from '@barocss/cad-model/drawing/types';
+import { dimensionLine } from '@barocss/cad-model/drawing';
+import { MAX_PRECISION, presetFor } from '@barocss/cad-model/drawing';
+import { dimensionDecimalsAvailable, isDetailRef, isPictorialView, isViewId, type CircleSeparationMode, type LinearArrowSide, type LinearExtensionJog, type DrawingSettings } from '@barocss/cad-model/drawing';
 import type { CrossingBreakCandidate } from '@barocss/cad-model/drawing/crossingBreak';
 import type { useDrawingSheet } from '../useDrawingSheet';
 import { Icon } from '../atoms';

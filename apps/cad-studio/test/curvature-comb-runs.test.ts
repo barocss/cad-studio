@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { isValidElement, type ReactElement } from 'react';
 import { CurvatureComb } from '../src/viewport/CurvatureComb';
 import type { CurvatureOverlay } from '../src/app/useEdgeCurvature';
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
+import type { Vec3 } from '@barocss/cad-model/engine';
 function collect(node: unknown, type: string): ReactElement[] {
   if (Array.isArray(node)) return node.flatMap(child => collect(child, type));
   if (!isValidElement<{children?: unknown}>(node)) return [];

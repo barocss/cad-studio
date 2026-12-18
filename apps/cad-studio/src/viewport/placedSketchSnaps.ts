@@ -1,5 +1,5 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { instanceEvaluationCurrent, type InstanceEvaluationSource } from './instanceEvaluation';
 import type { InstanceItem } from './renderer';
 

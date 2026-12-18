@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { proposalDrawingCallouts } from '../src/engine/proposalDrawingCallouts';
 
 const seed = JSON.parse(readFileSync('test/fixtures/b06-counterbore-two-sheets-depth-four.bcad', 'utf8')) as StudioDoc;

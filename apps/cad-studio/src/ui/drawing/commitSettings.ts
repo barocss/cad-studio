@@ -3,10 +3,10 @@ import { checkSavedExtension } from '@barocss/cad-model/drawing/savedExtension';
 import { checkSavedReflexAngle } from '@barocss/cad-model/drawing/savedReflexAngle';
 // What the drawing workspace hands up when settings change: the same canonical form Open reads, so an authored
 // drawing equals its reopened self as JSON (key order included).
-import { readDrawing, type DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
+import { readDrawing, type DrawingSettings } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet } from '@barocss/cad-model/drawing';
 import { checkSavedSectionHatch } from '@barocss/cad-model/drawing/savedSectionHatch';
-import { assertDrawingBodySettings, assertSectionHatchScope, type DrawingScope } from '@barocss/cad-model/drawing/scope';
+import { assertDrawingBodySettings, assertSectionHatchScope, type DrawingScope } from '@barocss/cad-model/drawing';
 
 export const committedSettings = (next: DrawingSettings, scope: DrawingScope): DrawingSettings => readDrawing({ ...next, scope: next.scope ?? scope });
 

@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { ellipseError } from '@barocss/cad-model/sketch/ellipse';
-import { shapeNode } from '@barocss/cad-model/sketch/loops';
-import { isSettled, type EditRefusalClassification } from '@barocss/cad-model/sketch/rules';
+import { shapeNode } from '@barocss/cad-model/sketch';
+import { isSettled, type EditRefusalClassification } from '@barocss/cad-model/sketch';
 import { autoScalePendingFirstDimension, syncSketchOffsets } from '@barocss/cad-model/sketch';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { joinOpen } from '@barocss/cad-model/sketch/trim';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { joinOpen } from '@barocss/cad-model/sketch';
 import { bezierEdit, detachSketchLink, draftShapeOrder, equationCurveEdit } from '../app/sketchControls';
 import { coordinateMessage, type CoordinateFeedback, type CoordinateIntent } from './coordinateFeedback';
 import { canRecordOpenSplineFitPointDraft, isOpenSplineFitPointChange } from './openSplineFitPointHistory';

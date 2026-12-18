@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { xyPlane } from '@barocss/cad-model/sketch';
 import type { SketchState, SketchShape } from '../src/viewport/Viewport';
 import { activateDraftOutline } from '../src/app/sketchControls';
 import { sketchOffsetReadiness, sketchOffsetTarget } from '../src/app/sketchOffsetTarget';

@@ -1,4 +1,4 @@
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { dot, sub, type OrbitCamera } from './camera';
 
 type SweepCylinder = NonNullable<NonNullable<DisplayMesh['cylinderDetail']>['sweep']>;

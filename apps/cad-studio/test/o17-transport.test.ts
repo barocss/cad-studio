@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { eventParser, type TurnEvent } from '../src/chat/client';
 import { StudioTransport, type StudioChunk } from '../src/chat/transport';
 

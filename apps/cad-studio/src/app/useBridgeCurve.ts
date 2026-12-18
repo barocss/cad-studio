@@ -1,12 +1,12 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Curve } from '@barocss/cad';
 import { buildBridgeCurve, type BridgeContinuity, type BridgeEnd } from '@barocss/cad-model/engine/bridgeCurve';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DirectDisplay, DirectGeometry } from '@barocss/cad-model/engine/direct';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DirectDisplay, DirectGeometry } from '@barocss/cad-model/engine';
 import { directNow, loadDirect } from '@barocss/cad-model/engine/directModule';
-import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine';
+import type { Selection } from '@barocss/cad-model/app';
 import type { EngineClient } from '../engine/client';
 import type { ViewportPointerProps } from '../viewport/viewportPointerInput';
 import { bridgeCurveDisplay } from './bridgeCurveDisplay';

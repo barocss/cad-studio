@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc, rectanglePart, withNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { solveDoc } from '@barocss/cad-model/assembly/edit';
-import { jointsOfInstance, setInstanceJoints, type InstanceJoint } from '@barocss/cad-model/assembly/flexible';
-import type { Mate } from '@barocss/cad-model/assembly/mates';
+import { emptyDoc, rectanglePart, withNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { solveDoc } from '@barocss/cad-model/assembly';
+import { jointsOfInstance, setInstanceJoints, type InstanceJoint } from '@barocss/cad-model/assembly';
+import type { Mate } from '@barocss/cad-model/assembly';
 import { InstancePanel } from '../src/ui/InstancePanel';
 import { InstanceJointsControls, jointsEdit, limitsText } from '../src/ui/InstanceJoints';
 

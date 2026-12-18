@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { rectanglePart } from '@barocss/cad-model/doc';
 import { mergeBodies } from '../src/viewport/sectionView';
 
 // O179: a cut body's pieces merged for the section view sum their volumes — so the merged volume is from the mesh when

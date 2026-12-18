@@ -1,7 +1,7 @@
 // Standalone frames are annotations in an explicitly selected view, not measured geometry.
 import { useState, type CSSProperties } from 'react';
-import type { DrawingFrame } from '@barocss/cad-model/drawing/controls';
-import type { DimView, DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingFrame } from '@barocss/cad-model/drawing';
+import type { DimView, DrawingSettings } from '@barocss/cad-model/drawing';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 

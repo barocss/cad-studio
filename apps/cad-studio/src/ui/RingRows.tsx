@@ -1,7 +1,7 @@
 // The retaining-ring rows (O139): the person's own rows — a groove's shaft Ø, groove Ø and width, each citing its source
 // or marked an estimate; none is built in — loaded from a file, listed, removed (a row a ring uses stays).
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editRingRows } from '@barocss/cad-model/engine/rings';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { editRingRows } from '@barocss/cad-model/engine';
 import { STARTER_RING_ROWS } from '../app/starterCatalogs';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';

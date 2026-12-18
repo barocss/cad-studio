@@ -1,14 +1,14 @@
 import { closeSync, constants, fstatSync, openSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { readStudioFile, readStudioWorkingCopy } from '@barocss/cad-model/engine/container';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import { readStudioFile, readStudioWorkingCopy } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { isLocalTaskCount } from '@barocss/cad-model/team/localHeightPlan';
 import { userToken } from '@barocss/cad-model/team/ecr';
 import { isPositiveTaskValue, isTaskCapability, readRectangleFootprint, taskField, type RectangleFootprint, type TaskPlanRequest } from '@barocss/cad-model/team/taskPlan';
-import { sha256Hex } from '@barocss/cad-model/util/digest';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { sha256Hex } from '@barocss/cad-model/doc';
+import { canonical } from '@barocss/cad-model/doc';
 import { encodeTaskCheckpoint, readTaskCheckpoint, TASK_CHECKPOINT_EXT } from '../../src/files/taskCheckpoint';
 import { decodeCandidateReview, encodeCandidateReview, matchesCurrentCandidateReview, MAX_TASK_CANDIDATE_BYTES, readCandidateReview,
   TASK_CANDIDATE_EXT, type CandidateReviewReceipt } from '../../src/files/taskCandidateReview';

@@ -1,9 +1,10 @@
 import type { RefObject } from 'react';
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { candidatesFor, confirmReference, referencesOf, verifyReferences, type Problem } from '@barocss/cad-model/engine/references';
+import { lookOf } from '@barocss/cad-model/app';
+import type { Selection } from '@barocss/cad-model/app';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { candidatesFor, confirmReference, referencesOf, verifyReferences } from '@barocss/cad-model/engine';
+import { type Problem } from '@barocss/cad-model/engine/references';
 import { isShellNode } from '@barocss/cad-model/engine';
 import type { StudioNotice } from '../app/studioNotice';
 import type { DrawingReferencePreview } from '../ui/DrawingWorkspace';

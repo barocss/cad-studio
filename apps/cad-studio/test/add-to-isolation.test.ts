@@ -3,7 +3,7 @@ import { renderToString } from 'react-dom/server.edge';
 import { OutlinerInstances } from '../src/ui/OutlinerInstances';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, type PartInstance } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type PartInstance } from '@barocss/cad-model/doc';
 import { addToIsolation } from '../src/app/addToIsolation';
 import type { InstanceEvaluationSource } from '../src/viewport/instanceEvaluation';
 function fixture() {

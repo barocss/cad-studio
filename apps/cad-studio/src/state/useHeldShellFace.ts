@@ -1,8 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { Problem } from '@barocss/cad-model/engine/references';
 import {
   heldShellFaceProblem,

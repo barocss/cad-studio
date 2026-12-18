@@ -1,13 +1,13 @@
-import { runTool, acceptProposal } from '@barocss/cad-model/chat/tools';
+import { runTool, acceptProposal } from '@barocss/cad-model/chat';
 import { checkAssembly } from '@barocss/cad-model/assembly';
 import { verifyProtectedTaskChecks } from '@barocss/cad-model/team/taskExecution';
 import { pairedCandidateReview } from '../../src/files/taskCandidateReview';
 import type { TaskRunDecisionRequest } from '../../src/chat/taskRunOffer';
 import { resolve } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
 import { isLocalTaskCount } from '@barocss/cad-model/team/localHeightPlan';
 import { isUserToken, type UserToken } from '@barocss/cad-model/team/ecr';
 import { bindTaskQuestions, answerTaskQuestions } from '@barocss/cad-model/team/taskQuestions';
@@ -17,7 +17,7 @@ import {
   type TaskContext, type TaskSubmission,
 } from '@barocss/cad-model/team/taskExecution';
 import { isPositiveTaskValue, compileTaskPlan, type BoundTask, type TaskPlan, type TaskPlanRequest } from '@barocss/cad-model/team/taskPlan';
-import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import type { TaskRunReplacementProvenance } from '../../src/chat/taskRunOffer';
 import { candidateReviewFor, TaskRunStore, RunStoreError, type RunLimits, type RunOperation, type RunRecord, type RunState, type RunTask, type TaskAttempt, type WritePoint } from './store';
 

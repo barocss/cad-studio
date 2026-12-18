@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { SewSourceList } from '../src/ui/SewSourceList';
 import { failedFeatureText } from '../src/app/failedFeature';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 
 test('saved copied surface names retain order, duplicate labels and safe text', () => {
   const names=Object.freeze(['Dome','Side <left>','Dome']);

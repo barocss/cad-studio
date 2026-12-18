@@ -1,10 +1,10 @@
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react';
-import { freshPartId, revisionOf } from '@barocss/cad-model/assembly/definitions';
+import { freshPartId, revisionOf } from '@barocss/cad-model/assembly';
 import { nextInstanceId } from '@barocss/cad-model/assembly/takenIds';
-import { readStudioFile } from '@barocss/cad-model/engine/container';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { readStudioFile } from '@barocss/cad-model/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { refusal } from '@barocss/cad-model/engine';
 import { insertedCurvePartProblem } from './directCurveCandidate';
 import { retireStudioNotice, type StudioNotice } from './studioNotice';
 import { formatNonOverlappingInsertNotice } from '../i18n/sketchFeatureUxI18n';

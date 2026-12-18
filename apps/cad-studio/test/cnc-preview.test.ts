@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import { camPackage, type CamPackage, type Move, type SetupProgram, type StockSolid, type ToolShape } from '@barocss/cad-model/machining/camPackage';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
+import { camPackage, type CamPackage, type Move, type SetupProgram, type StockSolid, type ToolShape } from '@barocss/cad-model/mfg';
 import { CAM_OVERCUT_TOLERANCE_MM, CamHeightfield, camSetupToWorld, camToolBottom, type CamPartMesh } from '../src/viewport/camHeightfield';
 import { camToolGeometry } from '../src/viewport/camToolGeometry';
 import { CamOverlayGeometry, camStockBounds, camStockWire, camToWorld } from '../src/viewport/camOverlayGeometry';

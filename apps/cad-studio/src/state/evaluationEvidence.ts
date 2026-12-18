@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { sameMeshes, withMasses, type MassFields } from '../app/bodyResults';
 
 type Result = Extract<EvalResult, { ok: true }>;

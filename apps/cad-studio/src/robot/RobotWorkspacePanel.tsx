@@ -1,10 +1,10 @@
 import { useId, useRef, useState } from 'react';
 import { convexHullPositions } from './robotConvexHull';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { JointTree } from '@barocss/cad-model/robot/joints';
-import { sweepLinks } from '@barocss/cad-model/robot/sweep';
-import { workspaceMap, type WorkspaceMap } from '@barocss/cad-model/robot/workspace';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { JointTree } from '@barocss/cad-model/robot';
+import { sweepLinks } from '@barocss/cad-model/robot';
+import { workspaceMap, type WorkspaceMap } from '@barocss/cad-model/robot';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import { collectRobotPartMeshes, type EngineClient } from '../engine/client';
 import { downloadBytes } from '../ui/files';
 import { TICK } from '../ui/panelStyles';

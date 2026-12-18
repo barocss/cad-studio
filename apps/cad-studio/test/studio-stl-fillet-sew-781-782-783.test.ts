@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
+import type { Ctx, Selection } from '@barocss/cad-model/app';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
 import { downloadBytes, resetDownloadQueueForTest } from '../src/ui/files';
 import { CLEAR_ALL_FILLET_EDGES, createStudioFilletPicking } from '../src/app/studioFilletPicking';
 import {

@@ -1,6 +1,6 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
-import { canonical } from '@barocss/cad-model/util/revision';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { canonical } from '@barocss/cad-model/doc';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;
 const {coordinateAbs,linearTolerance}=CadNumericPolicy;
 const point=(p:unknown):p is [number,number]=>Array.isArray(p)&&p.length===2&&[p[0],p[1]].every(v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<=coordinateAbs);

@@ -1,4 +1,4 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { readBaselines, verifyBaseline, type Baseline } from '@barocss/cad-model/team/baseline';
 
 export type NoteBaselineStatus = { id: string; state: 'matching' | 'changed' | 'unverified'; details: string[] };

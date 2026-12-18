@@ -4,7 +4,7 @@
 // and Button; the rows' layout (styles.css `.references`) kept.
 import { useState } from 'react';
 import { referenceUnitProvenance } from '@barocss/cad-model/app';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { KeepoutResult, Placement, ReferenceSet } from '@barocss/cad-model/engine/schema/references';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

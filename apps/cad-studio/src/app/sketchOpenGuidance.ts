@@ -1,4 +1,4 @@
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 type Polygon = Extract<SketchShape, { kind: 'polygon' }>;
 /** Mirrors the existing Line/Arc pointer closure threshold; not a geometry validity test. */

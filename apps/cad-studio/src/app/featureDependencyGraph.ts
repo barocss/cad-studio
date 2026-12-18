@@ -1,5 +1,5 @@
-import { featureLabel, parentsOf, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import { featureLabel, parentsOf, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureId } from '@barocss/cad-model/doc';
 import { featureDependents } from '@barocss/cad-model/chat/features';
 
 export type DependencyRelation =

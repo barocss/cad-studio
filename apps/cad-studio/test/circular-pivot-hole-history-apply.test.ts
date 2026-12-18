@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { editFields } from '@barocss/cad-model/app/editFields';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { editFields } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { canonical } from '@barocss/cad-model/doc';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
 import { beginWork, createWorkOwnership, finishWork, workEditRefusal } from '../src/state/workOwnership';
 

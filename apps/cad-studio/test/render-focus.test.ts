@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OrbitCamera } from '../src/viewport/camera';
 import { renderFocusDistance } from '../src/viewport/renderFocus';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 test('G15d.3: an off-axis surface focuses its view-axis plane in perspective and orthographic views', () => {
   const camera = new OrbitCamera(); camera.target = [10, 20, 30]; camera.distance = 200; camera.yaw = 0.8; camera.pitch = 0.4;

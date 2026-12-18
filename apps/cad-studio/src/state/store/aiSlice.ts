@@ -1,5 +1,5 @@
-import type { NameSelection } from '@barocss/cad-model/chat/names';
-import type { PersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
+import type { NameSelection } from '@barocss/cad-model/chat';
+import type { PersonRowFiles } from '@barocss/cad-model/doc';
 import type { TaskRunLaunch, TaskRunStatus } from '../../chat/taskRunOffer';
 import type { ChatOutboxMessage } from '../../ui/ChatPanel';
 import { createSliceStore, type SliceStore } from './createSlice';

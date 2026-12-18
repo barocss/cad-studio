@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import { jointsOfInstance, type InstanceJoint } from '@barocss/cad-model/assembly/flexible';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import { jointsOfInstance, type InstanceJoint } from '@barocss/cad-model/assembly';
 import { isExplicitlyRigidInstance } from '@barocss/cad-model/assembly';
 import { Button } from '@/components/ui/button';
 import { FIELD } from './panelStyles';

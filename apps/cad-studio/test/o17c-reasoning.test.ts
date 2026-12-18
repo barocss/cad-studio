@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { createChatServer } from '../server/chatServer';
 import { turnEventsOf } from '../server/turnEvents';
 import { TurnChunker } from '../src/chat/transport';

@@ -1,10 +1,10 @@
 import { useMemo, useRef } from 'react';
-import type { Command, Field, Values, VertexSel } from '@barocss/cad-model/app/commands';
-import { editCommand, updateBoxFootprint } from '@barocss/cad-model/app/editCommand';
+import type { Command, Field, Values, VertexSel } from '@barocss/cad-model/app';
+import { editCommand, updateBoxFootprint } from '@barocss/cad-model/app';
 import { isOriginalBoxCorner, originalBox, type OriginalBox } from '@barocss/cad-model/app/originalBoxCorners';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { refusal } from '@barocss/cad-model/engine';
 
 const OK = { ok: true as const };
 const width = { axis: 0, key: 'w', name: 'width', title: 'Match Box Width', label: 'Width X', fields: [{ key: 'w', label: 'Width X', kind: 'mm', min: 1 }] as readonly Field[] } as const;

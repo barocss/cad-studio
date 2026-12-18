@@ -1,12 +1,12 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import { instanceLookByKey } from '@barocss/cad-model/assembly/looks';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import { placementOf } from '@barocss/cad-model/engine/placement';
-import type { SnapPoint } from '@barocss/cad-model/sketch/osnap';
-import { isDefaultPlane, toLocal, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { instanceLookByKey } from '@barocss/cad-model/assembly';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import type { DisplayEdge, DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import { placementOf } from '@barocss/cad-model/engine';
+import type { SnapPoint } from '@barocss/cad-model/sketch';
+import { isDefaultPlane, toLocal, type SketchPlane } from '@barocss/cad-model/sketch';
 
 type PlacedBoxSource = {
   occurrenceId: string; bodyKey: string; edgeIndex: number; edgeName: string; nativeVertices: readonly [string, string];

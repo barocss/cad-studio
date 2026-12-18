@@ -2,7 +2,7 @@
 // Projects #907 `KernelDiagnostic` entities/locations onto the live WebGPU viewport with
 // 1-click deterministic safe-limit repair and 1-click AI Chat handoff.
 import type { CSSProperties } from 'react';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import {
   formatDiagnosticValue,
   diagnosticMetricLabels,

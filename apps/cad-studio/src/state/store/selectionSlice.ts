@@ -1,5 +1,5 @@
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Selection } from '@barocss/cad-model/app';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { emptySel } from '../../app/studioConstants';
 import { createSliceStore, type SliceStore } from './createSlice';
 

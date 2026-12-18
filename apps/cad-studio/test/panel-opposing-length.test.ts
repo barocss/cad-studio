@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { SketchNode } from '@barocss/cad-model/engine/doc';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import { commitDimension, type Polygon } from '@barocss/cad-model/sketch/rules';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchNode } from '@barocss/cad-model/doc';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import { commitDimension, type Polygon } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { ownsPanelDrivingDimension, studioSketchViewportActions } from '../src/viewport/studioSketchViewportActions';
 
 const rectangle: Polygon = {

@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
-import { directOps, geometryOf, importSource, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { directOps, geometryOf, importSource, type DirectGeometry } from '@barocss/cad-model/engine';
 import type { DirectPanel as PublicPanel } from '../src/ui/DirectPanel';
 import type { DirectPoleEditor as PublicEditor, PolePatch, PoleRow } from '../src/ui/DirectPoleEditor';
 

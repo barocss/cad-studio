@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { commands } from '@barocss/cad-model/app/commands';
-import { emptyDoc, rectanglePart } from '@barocss/cad-model/engine/doc';
+import { commands } from '@barocss/cad-model/app';
+import { emptyDoc, rectanglePart } from '@barocss/cad-model/doc';
 import { paletteList } from '../src/ui/paletteList';
 
 // D157's fix: a command's keywords must not take another command's label. The Shaft's "fillet chamfer key groove …"

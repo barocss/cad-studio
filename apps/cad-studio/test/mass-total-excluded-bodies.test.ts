@@ -3,8 +3,8 @@ import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { boxCage } from '@barocss/cad-model/app/primitives';
-import { type StudioDoc, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { type StudioDoc, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { SelectionInspector } from '../src/ui/SelectionInspector';
 import { classifyBodyMass, summarizeGroupMass } from '../src/ui/massSummary';
 

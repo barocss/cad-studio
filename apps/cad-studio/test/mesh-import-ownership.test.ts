@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_REPAIR, type MeshDiagnosis, type MeshRepairResult } from '@barocss/cad';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../src/engine/client';
 import { createMeshImportController, type MeshImportOptions, type RepairQuestion } from '../src/files/meshImportController';
 

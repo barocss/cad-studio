@@ -1,8 +1,8 @@
 import { BandSurfaceEdit, bandPicksOf } from '@barocss/cad-model/app/bandSurfaceCommand';
 import { BlendSurfaceEdit } from '@barocss/cad-model/app';
 import type { Active } from './commandState';
-import type { BodyRef, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { BodyRef, StudioDoc } from '@barocss/cad-model/doc';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 
 /** What the Band surface command has picked so far (the model's bandPicksOf), as the viewport's selection: every display edge carrying one of the picked names, on the body that is the pick's parent. */
 export interface BandPick { side: 'a' | 'b'; parent: BodyRef; names: string[] }

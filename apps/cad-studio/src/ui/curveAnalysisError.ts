@@ -1,6 +1,6 @@
 import { evaluateCurve, NativeCurvatureError, NativeSecondDerivativeError } from '@barocss/cad';
 
-import { analyzeCurve, directJoinTangentAngle, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { analyzeCurve, directJoinTangentAngle, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine';
 
 function isJoinRefusal(error: unknown): error is NativeCurvatureError {
   return error instanceof NativeCurvatureError && error.code === 'DERIVATIVE'

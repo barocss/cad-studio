@@ -1,5 +1,5 @@
 import { validateCurve } from '@barocss/cad';
-import { directJoinDegreeCompatible, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { directJoinDegreeCompatible, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine';
 
 /** Read the exact authored endpoints compared by native Join, not an admission test. */
 export function joinEndpointGuidance(direct: DirectGeometry, ids: [string, string]) {

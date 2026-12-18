@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { Active } from '../app/commandState';
 import type { useScenePoses } from '../state/useScenePoses';
 import type { useSectionState } from './useSectionState';

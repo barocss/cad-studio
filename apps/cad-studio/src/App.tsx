@@ -1,11 +1,11 @@
 import { Profiler, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { commands } from '@barocss/cad-model/app';
-import { setBlobStore } from '@barocss/cad-model/engine/blobs';
-import { boundsOf } from '@barocss/cad-model/engine/bounds';
-import { fmt, prefixDoc } from '@barocss/cad-model/engine/doc';
-import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
+import { setBlobStore } from '@barocss/cad-model/doc';
+import { boundsOf } from '@barocss/cad-model/engine';
+import { fmt, prefixDoc } from '@barocss/cad-model/doc';
+import { isPersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
 import { detectSketchRegions, type SketchShape, type SketchState } from '@barocss/cad-model/sketch';
-import { planeLabel } from '@barocss/cad-model/sketch/plane';
+import { planeLabel } from '@barocss/cad-model/sketch';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';

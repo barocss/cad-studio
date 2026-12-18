@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { starterDoc } from '@barocss/cad-model/engine/doc';
+import { starterDoc } from '@barocss/cad-model/doc';
 import { BarocssError, CadOperationAbortError, isAbortError } from '@barocss/cad';
 import {
   EngineClient,

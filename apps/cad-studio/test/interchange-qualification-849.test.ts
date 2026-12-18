@@ -14,8 +14,8 @@ import {
   importSource,
   stlFor,
 } from '@barocss/cad-model/engine';
-import { revisionOf } from '@barocss/cad-model/util/revision';
-import { MM_PER_INCH } from '@barocss/cad-model/util/units';
+import { revisionOf } from '@barocss/cad-model/doc';
+import { MM_PER_INCH } from '@barocss/cad-model/doc';
 import { openImportedFile } from '../src/files/importedFile';
 import { ModelExportDialogs } from '../src/files/ModelExportDialogs';
 import { StepExportPanel } from '../src/files/StepExportPanel';

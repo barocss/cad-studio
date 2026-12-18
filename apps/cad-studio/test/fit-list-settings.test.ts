@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readDrawing } from '@barocss/cad-model/drawing/types';
+import { readDrawing } from '@barocss/cad-model/drawing';
 import { addFitList, fitListScopeProblem, moveFitList, removeFitList } from '../src/ui/drawing/fitListSettings';
 
 test('fit list explicit settings preserve existing tables and store no derived rows', () => {

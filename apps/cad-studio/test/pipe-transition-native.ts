@@ -3,9 +3,9 @@ import {
   brepMassProperties, checkBrep, curveDomain, diagnoseMesh, evaluateCurve, evaluateSurface, faceGeometry,
   surfaceDomain, tessellateBrep, type Brep, type BrepFace, type Point,
 } from '@barocss/cad';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { partBreps } from '@barocss/cad-model/engine/evaluate';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { partBreps } from '@barocss/cad-model/engine';
+import { digestOf } from '@barocss/cad-model/doc';
 
 export const fixture = {
   lower: { center: [0, 0], z: 0, outer: 12, inner: 10 },

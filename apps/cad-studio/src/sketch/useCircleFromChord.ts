@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { circleFromChord } from './circleFromChord';
 
 export interface CircleChordDraft {

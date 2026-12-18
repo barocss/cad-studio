@@ -1,4 +1,4 @@
-import { sha256Hex } from '@barocss/cad-model/util/digest';
+import { sha256Hex } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { MAX_TASK_CHECKPOINT_BYTES } from '../files/taskReviewConstants';
 import { isLocalTaskRunHost, type TaskRunBaselineRequest, type TaskRunCheckpointRequest } from './taskRunOffer';

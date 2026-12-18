@@ -1,19 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PassThrough } from 'node:stream';
-import { validate } from '@barocss/cad-model/chat/contract';
+import { validate } from '@barocss/cad-model/chat';
 import { outputFile } from '@barocss/cad-model/chat/outputFile';
 import { editNestedDefinition } from '@barocss/cad-model/chat/nestedParameterProposal';
-import { acceptProposal, runTool } from '@barocss/cad-model/chat/tools';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { acceptProposal, runTool } from '@barocss/cad-model/chat';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
 import type { Op } from '@barocss/cad-model/engine/schema/proposals';
 import type { Requirement } from '@barocss/cad-model/engine/schema/spec';
-import { requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import { nestedRequirementScope } from '@barocss/cad-model/team/requirementScope';
 import { approvedRequirementComparison, compareApprovedRequirements as evidenceOf } from '@barocss/cad-model/versions/approvedRequirements';
 import { approvalEvidenceFile, approvalEvidencePin } from '@barocss/cad-model/versions/approvalEvidenceReport';
-import { applyBranch, makeBranch, makeVersion, makeVersions } from '@barocss/cad-model/versions/log';
+import { applyBranch, makeBranch, makeVersion, makeVersions } from '@barocss/cad-model/versions';
 import { requirementFollowUp } from '@barocss/cad-model/versions/requirementFollowUp';
 import { bindSavedApproval, bindSavedFollowUp, readSavedApprovalEvidence, readSavedFollowUpEvidence, saveApprovalEvidence,
   saveFollowUpEvidence } from '../src/storage/savedApprovalEvidence';

@@ -1,6 +1,6 @@
 import type { ComponentProps, Dispatch, RefObject, SetStateAction } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { activateDraftOutline, activateDraftSavedCurve, draftShapeOrder, sketchCutInputs, TOOLS } from '../app/sketchControls';
 import { CircleChordControls } from '../sketch/CircleChordControls';
 import { currentCoordinateFeedback, type CoordinateIntent } from '../sketch/coordinateFeedback';

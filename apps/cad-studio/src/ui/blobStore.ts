@@ -1,7 +1,7 @@
 // The recovery copy's blobs in this browser's IndexedDB (PKG-g2, O99): the model asks for a BlobStore and the app
 // hands it this one — the only place IndexedDB is reached for them. Each call opens the database and closes it; storage
 // that is missing or refused (private mode, a blocked origin, quota) keeps nothing and finds nothing.
-import type { BlobArray, BlobStore, BlobType } from '@barocss/cad-model/engine/blobs';
+import type { BlobArray, BlobStore, BlobType } from '@barocss/cad-model/doc';
 
 const DB = 'studio.blobs', STORE = 'blobs';
 function openDb(): Promise<IDBDatabase | null> {

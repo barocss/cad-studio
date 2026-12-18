@@ -1,6 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { featureId } from '@barocss/cad-model/doc';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import type { ReplacementIntent } from '../app/documentReplacement';
 import { curvePatternDocumentProblem } from '../app/directCurveCandidate';

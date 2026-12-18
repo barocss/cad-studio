@@ -1,4 +1,4 @@
-import type { Command } from '@barocss/cad-model/app/commands';
+import type { Command } from '@barocss/cad-model/app';
 import type { StudioWorkspace } from './workspaceIa';
 
 const OK = { ok: true } as const;

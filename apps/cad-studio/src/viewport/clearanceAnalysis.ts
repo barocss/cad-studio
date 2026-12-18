@@ -1,7 +1,7 @@
 import { CLEARANCE_MAP_VERSION, applyFill, type ClearanceMap, type ClearancePair, type OverlapFill, type PlacedBody } from '@barocss/cad-model/team/clearanceMap';
 import { multiply } from '@barocss/gpu/viewer';
 import { motionOf, poseMatrix } from './instancePose';
-import { placedBase, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { placedBase, type StudioDoc } from '@barocss/cad-model/doc';
 import type { ClearanceDisplay, ClearanceOverlay } from './clearanceDisplay';
 
 /** Match the viewport's origin subassembly without flattening the root a second time. */

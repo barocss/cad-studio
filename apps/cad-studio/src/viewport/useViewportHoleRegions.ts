@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { ModelNode } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { addedHoles, holeGroup, holeRegions, type ToolRegion } from '@barocss/cad-model/app/holeRegion';
 import type { Active } from '../app/commandState';
 

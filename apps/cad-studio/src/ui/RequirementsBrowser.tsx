@@ -1,9 +1,9 @@
 import type { Dispatch, SetStateAction } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Outcome } from '@barocss/cad-model/engine/schema/spec';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import { resolveNames } from '@barocss/cad-model/chat/names';
+import type { Selection } from '@barocss/cad-model/app';
+import { resolveNames } from '@barocss/cad-model/chat';
 import { expectedOf } from '@barocss/cad-model/chat';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useOptionalViewportSelector } from '../state/store';

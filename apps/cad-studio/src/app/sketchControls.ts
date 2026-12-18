@@ -1,14 +1,14 @@
 import type { SketchState, SketchTool } from '../viewport/Viewport';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { boxOnPlane, type SketchPlane } from '@barocss/cad-model/sketch/plane';
-import { shapeNode } from '@barocss/cad-model/sketch/loops';
-import { reopenedOrder } from '@barocss/cad-model/sketch/reopen';
-import { joinOpen } from '@barocss/cad-model/sketch/trim';
-import { rectangleOutline, startPicking } from '@barocss/cad-model/sketch/select';
-import { isSettled } from '@barocss/cad-model/sketch/rules';
-import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { boxOnPlane, type SketchPlane } from '@barocss/cad-model/sketch';
+import { shapeNode } from '@barocss/cad-model/sketch';
+import { reopenedOrder } from '@barocss/cad-model/sketch';
+import { joinOpen } from '@barocss/cad-model/sketch';
+import { rectangleOutline, startPicking } from '@barocss/cad-model/sketch';
+import { isSettled } from '@barocss/cad-model/sketch';
+import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { evaluateEquationCurveShape, wellFormedEquationCurve } from '@barocss/cad-model/sketch';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 export function draftShapeOrder(sketch: SketchState): SketchShape[] {

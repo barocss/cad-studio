@@ -4,16 +4,16 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Mate } from '@barocss/cad-model/assembly/mates';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
+import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine';
+import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import type { Mate } from '@barocss/cad-model/assembly';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
 import { mjcfOfDoc, treeOfDoc, urdfOfDoc } from '@barocss/cad-model/chat/robot';
-import { forwardKinematics } from '@barocss/cad-model/robot/fk';
-import { quatOf, type MjcfResult } from '@barocss/cad-model/robot/mjcf';
-import { mjcfFk, readMjcf } from '@barocss/cad-model/robot/mjcfCheck';
-import { readUrdf, urdfFk } from '@barocss/cad-model/robot/urdfCheck';
-import type { Mat3 } from '@barocss/cad-model/robot/inertia';
+import { forwardKinematics } from '@barocss/cad-model/robot';
+import { quatOf, type MjcfResult } from '@barocss/cad-model/robot';
+import { mjcfFk, readMjcf } from '@barocss/cad-model/robot';
+import { readUrdf, urdfFk } from '@barocss/cad-model/robot';
+import type { Mat3 } from '@barocss/cad-model/robot';
 import { cliMain } from '../server/cadCli';
 
 // RM5 (O18): MJCF export — the 6R arm built from its mates, its model read back against MuJoCo's structure, FK in

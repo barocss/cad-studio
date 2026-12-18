@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {commands,type Ctx} from '@barocss/cad-model/app/commands';
-import {emptyDoc,withNode,type StudioDoc} from '@barocss/cad-model/engine/doc';
-import {evaluateDoc} from '@barocss/cad-model/engine/evaluate';
+import {commands,type Ctx} from '@barocss/cad-model/app';
+import {emptyDoc,withNode,type StudioDoc} from '@barocss/cad-model/doc';
+import {evaluateDoc} from '@barocss/cad-model/engine';
 import {drawingRevisionPrint} from '../src/ui/drawing/revisionPrint';
 const fixture=(outside:number):StudioDoc=>{const c=commands.find(c=>c.id==='shaft')!,ctx:Ctx={doc:emptyDoc(),bodies:[],selection:{faces:[],edges:[],bodies:[]}};return {...withNode(c.build!(ctx,{...c.defaults!(ctx),ks:0,gs:0,r:0}),{kind:'bearing',row:'6204',shaft:0,step:1,against:'end'}),bearings:{version:1,rows:[{id:'6204',bore:20,outside,width:14,chamfer:1,daMin:25,daMax:26.5,raMax:1,source:'Synthetic test row'}]}};};
 test('used bearing row geometry changes invalidate an issued standalone drawing',()=>{

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { awaitingOffsetPlane, resetOffsetPlane } from '@barocss/cad-model/app/offsetPlanePick';
+import { awaitingOffsetPlane } from '@barocss/cad-model/app';
+import { resetOffsetPlane } from '@barocss/cad-model/app/offsetPlanePick';
 import type { Active } from '../src/app/commandState';
 import { offsetPlanePickFeedback, refuseOffsetPlanePick } from '../src/app/offsetPlanePickFeedback';
 const state = (id = 'offset-face') => ({ cmd: { id }, ctx: { doc: {} }, preview: 'ok', values: { offsetMode: 'to-plane', endBody: 1, endFace: 'n3.side3', keepPlane: 1, d: 2 }, error: { title: 'old', hint: '', detail: '' } }) as unknown as Active;

@@ -2,7 +2,7 @@
 // with its basis; the user confirms one as it is, or at another value (Enter or Confirm), which re-drives the features.
 // "Add drawing" reads a DXF file as a sketch draft. O16: its values and actions on shadcn's Input and Button.
 import type { Draft } from '@barocss/cad-model/engine/schema/drafts';
-import type { DocUnderlay } from '@barocss/cad-model/engine/doc';
+import type { DocUnderlay } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Icon } from './atoms';

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import type { Ctx, Selection } from '@barocss/cad-model/app';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { contextualModelCommand, primaryModelCommands } from '../src/app/modelRail';
 
 const doc = rectanglePart(40, 24, 12);

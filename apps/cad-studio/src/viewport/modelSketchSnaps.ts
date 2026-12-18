@@ -1,6 +1,6 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { modelCrossingSnaps, modelSnaps, type SnapPoint } from '@barocss/cad-model/sketch/osnap';
-import type { SketchPlane } from '@barocss/cad-model/sketch/plane';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { modelCrossingSnaps, modelSnaps, type SnapPoint } from '@barocss/cad-model/sketch';
+import type { SketchPlane } from '@barocss/cad-model/sketch';
 
 export interface ModelSketchSnaps {
   bodies: readonly BodyResult[];

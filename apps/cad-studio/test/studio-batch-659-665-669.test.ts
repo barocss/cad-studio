@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { BomPanelData } from '@barocss/cad-model/bom/bom';
+import type { BomPanelData } from '@barocss/cad-model/app';
 import { resolveBomPanelOutcome } from '../src/ui/BomPanel';
 import { isDimensionCsvReady } from '../src/ui/drawing/useDrawingExports';
 import { DrawingAiCopilotBar } from '../src/ui/drawing/DrawingAiCopilotBar';

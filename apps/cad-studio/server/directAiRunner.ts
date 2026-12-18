@@ -43,14 +43,14 @@ function loadAiSdk(): Promise<AiSdkModule> {
     }
   })();
 }
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import {
   buildDynamicToolset,
   inferWorkspaceMode,
   type DynamicToolset,
   type WorkspaceMode,
-} from '@barocss/cad-model/chat/dynamicToolset';
-import { TOOLSET } from '@barocss/cad-model/chat/toolset';
+} from '@barocss/cad-model/chat';
+import { TOOLSET } from '@barocss/cad-model/chat';
 import type { ToolDefinition } from '@barocss/cad-model/chat/api';
 import {
   createInProcessToolExecutor,

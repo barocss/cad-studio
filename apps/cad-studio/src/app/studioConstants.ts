@@ -1,8 +1,8 @@
 import { WORKSPACE_PALETTE_COMMANDS } from './workspacePaletteCommands';
 import { FILLET_LAUNCHER } from './filletFamily';
 import { withStudioCommands } from './directFaceRevolve';
-import { commands, type Command, type Selection } from '@barocss/cad-model/app/commands';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
+import { commands, type Command, type Selection } from '@barocss/cad-model/app';
+import type { PartInstance } from '@barocss/cad-model/doc';
 import { SKETCH3D_COMMAND } from '../skeleton/useSkeletonEditor';
 import type { DisplayMode } from '../viewport/renderer';
 import { STEPS_COMMAND } from './assemblySteps';

@@ -7,8 +7,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useStudioT } from '../i18n/StudioLocaleContext';

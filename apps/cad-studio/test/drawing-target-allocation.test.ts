@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
-import { datumTargetConflicts, type DrawingDatumTarget } from '@barocss/cad-model/drawing/datumTargets';
+import { defaultDrawing } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet } from '@barocss/cad-model/drawing';
+import { datumTargetConflicts } from '@barocss/cad-model/drawing/datumTargets';
+import { type DrawingDatumTarget } from '@barocss/cad-model/drawing';
 import { nextDatumTargetIdentity } from '../src/ui/drawing/datumTargetIdentity';
 const target=(id:string,number:number,letter='A'): DrawingDatumTarget => ({id,letter,number,view:'front',place:[0,0],kind:'area',area:{shape:'circle',at:[10,3],d:2}});
 test('target ID and letter-number reservation spans every sheet, not just visible rows',()=>{

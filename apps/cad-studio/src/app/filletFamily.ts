@@ -1,9 +1,9 @@
 // Studio presentation only: original model commands/builders and saved node kinds remain unchanged.
-import { commands, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app/commands';
+import { commands, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import { ELLIPSE_SIDE_EDGE_REFUSAL } from '@barocss/cad-model/sketch/ellipse';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { ModelNode } from '@barocss/cad-model/doc';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { computeSafeBodyEdgeRadius, resolveBodyWideEdgeSelection } from './bodySharpEdges';
 import type { Active } from './commandState';
 export type FilletType = 'edge' | 'face' | 'full-round';

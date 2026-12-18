@@ -1,6 +1,6 @@
 import test, { after, before, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, starterDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, starterDoc, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 import { fontTemplateProblem, removeTemplate, savedTemplates, saveTemplate } from '../src/app/templates';
 
 // This storage fixture covers only local JSON-template policy, not font-file persistence or browser behavior.

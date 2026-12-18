@@ -1,6 +1,6 @@
-import type { CurveSegment, FaceTable, MateFace } from '@barocss/cad-model/assembly/mates';
-import type { CylinderDisplayTier, DisplayMesh } from '@barocss/cad-model/engine/mesh';
-import type { LayerLoop, PrintLayer, SupportColumn } from '@barocss/cad-model/print/layers';
+import type { CurveSegment, FaceTable, MateFace } from '@barocss/cad-model/assembly';
+import type { CylinderDisplayTier, DisplayMesh } from '@barocss/cad-model/engine';
+import type { LayerLoop, PrintLayer, SupportColumn } from '@barocss/cad-model/mfg';
 import type { CamRemoval } from '../viewport/camDisplay';
 import type { ClearanceDisplay } from '../viewport/clearanceDisplay';
 import type { PrintSummary } from '../viewport/printDisplay';

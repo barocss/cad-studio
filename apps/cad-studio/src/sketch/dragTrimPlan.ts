@@ -1,8 +1,9 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import { cornersOf, nextIdOf, withIds } from '@barocss/cad-model/sketch/entityIds';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import { trimAt, trimPreview } from '@barocss/cad-model/sketch/trim';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { cornersOf } from '@barocss/cad-model/sketch/entityIds';
+import { nextIdOf, withIds } from '@barocss/cad-model/sketch';
+import type { P2 } from '@barocss/cad-model/sketch';
+import { trimAt, trimPreview } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 export const DRAG_TRIM_MAX_PATH_POINTS = 256;
 const maxPieces = 64, maxCuts = 3;

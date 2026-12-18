@@ -1,11 +1,11 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Requirement } from '@barocss/cad-model/engine/schema/spec';
 import { holeDiameterRequirementMm } from '../app/modelHash';
 import { taskAxis } from '@barocss/cad-model/team/taskPlan';
 import { inspectLocalHeightPlan } from '@barocss/cad-model/team/localHeightPlan';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { digestOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import type { TaskRunOffer, TaskRunReplanPin } from '../chat/taskRunOffer';
 
 function criterion(req: Requirement, { field, feature }: TaskRunReplanPin): boolean {

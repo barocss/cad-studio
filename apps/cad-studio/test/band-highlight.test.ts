@@ -24,7 +24,7 @@ test('several display edges of one name (a split chain) are all highlighted once
 
 import { activeBandHighlight } from '../src/app/bandHighlight';
 import { BandSurfaceEdit, bandSurfaceCommand } from '@barocss/cad-model/app/bandSurfaceCommand';
-import { emptyDoc, type ModelNode } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type ModelNode } from '@barocss/cad-model/doc';
 import type { Active } from '../src/app/commandState';
 
 function activeBand() {

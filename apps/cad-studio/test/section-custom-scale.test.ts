@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { SCALES } from '@barocss/cad-model/drawing/views';
+import { SCALES } from '@barocss/cad-model/drawing';
 import { SectionKind } from '../src/ui/drawing/SectionKind';
 
 function render(scale?: number) {

@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, withNode, type ModelNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { runTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import { featureId } from '@barocss/cad-model/engine/ids';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
-import { splitAt, trimAt } from '@barocss/cad-model/sketch/trim';
-import { roundCorner } from '@barocss/cad-model/sketch/corner';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
-import { renameToTagged, withIds } from '@barocss/cad-model/sketch/entityIds';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import { emptyDoc, withNode, type ModelNode, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { runTool, type ChatState } from '@barocss/cad-model/chat';
+import { featureId } from '@barocss/cad-model/doc';
+import { profileOf } from '@barocss/cad-model/sketch';
+import { splitAt, trimAt } from '@barocss/cad-model/sketch';
+import { roundCorner } from '@barocss/cad-model/sketch';
+import { sketchShapes } from '@barocss/cad-model/sketch';
+import { renameToTagged } from '@barocss/cad-model/sketch/entityIds';
+import { withIds } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '../src/viewport/Viewport';
 
 // R10a (D86): a sketch's sides have ids of their own, kept as it is edited, and the walls a body makes of it are named by

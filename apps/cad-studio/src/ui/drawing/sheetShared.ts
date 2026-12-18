@@ -1,6 +1,6 @@
 // What the drawing's SHEET settings and the workspace share (O16): the front view's sides as named, a source's table on or off.
-import type { Orientation } from '@barocss/cad-model/drawing/views';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { Orientation } from '@barocss/cad-model/drawing';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 
 /** The front view's sides, as the SHEET card names them (R14.3b). */
 export const SIDE_NAMES: Record<Orientation, string> = { 'y-': '−Y (default)', 'x+': '+X', 'y+': '+Y', 'x-': '−X' };

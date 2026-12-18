@@ -1,9 +1,9 @@
 // The person's shop rows loaded in the studio (O7e, O7c, O14): fastener sizes, casting rules and mounts, from their file or the shipped
 // sample, received as a person's file — the click is the person's act, a one-turn receipt of its own — and loaded as chat's
 // load_rows loads one, its receipt naming the file. The agent cannot call it (it is no tool).
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { loadPersonRows } from '@barocss/cad-model/chat/rows';
-import { receivePersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
+import { receivePersonRowFiles } from '@barocss/cad-model/doc';
 
 /** A sample's name in its receipt (a receipt's file name holds no folders): samples/rows/<kind>.json. */
 export const sampleFile = (kind: ShopKind) => `cad-model sample ${kind}.json`;

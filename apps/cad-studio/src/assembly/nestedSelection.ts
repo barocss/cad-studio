@@ -1,5 +1,6 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { bodiesWithin, hostOf, occurrenceProblem, splitPart } from '@barocss/cad-model/engine/occurrences';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { bodiesWithin, occurrenceProblem } from '@barocss/cad-model/engine/occurrences';
+import { hostOf, splitPart } from '@barocss/cad-model/engine';
 
 // Roadmap 10 ②c: the Studio's instance selection may hold an occurrence path (`sub1/p2`) beside the top-level ids. These
 // are the pure rules for it: which selection entries are hosts, which are nested, the outliner's tree rows, the parts of a

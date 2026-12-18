@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 
 test('#686: editing both outer diameter and wall thickness on a hollow Pipe labels Undo/Redo as Pipe edit', () => {

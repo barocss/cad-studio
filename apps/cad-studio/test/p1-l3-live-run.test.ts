@@ -6,8 +6,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
 import { codexArgs, DISABLED_FEATURES, readEvents, runSeries } from '../server/liveRun/codexRun';
 
 const root = process.cwd();

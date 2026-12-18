@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { acceptRevision, dismissRevision } from '@barocss/cad-model/assembly/definitions';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { acceptRevision, dismissRevision } from '@barocss/cad-model/assembly';
 import { draftBaseline, moveBaseline, verifyBaseline } from '@barocss/cad-model/team/baseline';
 import { userToken } from '@barocss/cad-model/team/ecr';
 import { deriveBom, type BomView } from '@barocss/cad-model/bom/core';

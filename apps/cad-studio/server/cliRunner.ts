@@ -3,7 +3,7 @@
 import { spawn as nodeSpawn, type ChildProcess } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
-import { TOOLSET } from '@barocss/cad-model/chat/toolset';
+import { TOOLSET } from '@barocss/cad-model/chat';
 import { PROMPT_CHARS } from '@barocss/cad-model/chat/proposals';
 import type { StateFile } from './cadMcp';
 import { ROBOT_CHECK, robotL3, robotL3Env } from './robotL3/tool';

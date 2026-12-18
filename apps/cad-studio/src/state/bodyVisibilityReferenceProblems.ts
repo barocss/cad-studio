@@ -1,4 +1,4 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 const own = (record: object, key: PropertyKey) => Object.getOwnPropertyDescriptor(record,key);
 const data = (entry: PropertyDescriptor | undefined): entry is PropertyDescriptor & {value:unknown} =>

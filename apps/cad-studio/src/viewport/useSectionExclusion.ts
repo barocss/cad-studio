@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { Section } from './sectionView';
 
 export interface SectionExclusionControls {

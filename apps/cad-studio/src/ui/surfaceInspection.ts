@@ -1,4 +1,4 @@
-import { analyzeSurface, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { analyzeSurface, geometryOf, type DirectGeometry } from '@barocss/cad-model/engine';
 import { kept } from '@barocss/cad-model/engine/trim';
 
 /** Inspector classification only: the display's stored UV loops, not a topology certificate.

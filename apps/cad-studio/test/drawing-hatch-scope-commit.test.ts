@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defaultDrawing, sectionsOf, type DrawingSettings } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
+import { defaultDrawing, sectionsOf, type DrawingSettings } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet } from '@barocss/cad-model/drawing';
 import { commitDrawingSettings } from '../src/ui/drawing/commitSettings';
 const whole: DrawingSettings = { ...defaultDrawing(), scope: { kind: 'part' }, sections: [{ id: 'A', view: 'front', at: 5 }, { id: 'B', view: 'top', at: -4, hideHatch: true }], sheets: [{ id: 'S2', views: ['top'] }] };
 test('whole merged commit refuses assembly when hidden B is absent from active sheet; callback never runs', () => {

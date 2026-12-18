@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sheetRatioScale } from '../src/ui/drawing/SheetScaleControl';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet, readSheets } from '@barocss/cad-model/drawing/sheets';
+import { defaultDrawing } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet, readSheets } from '@barocss/cad-model/drawing';
 
 test('paper:model ratios produce exact scale for common reductions and enlargements', () => {
   for (const [p, m, scale] of [['1', '4', .25], ['5', '4', 1.25], ['1', '2.5', .4], ['1000', '1', 1000], ['0.001', '10', .0001]] as const) assert.equal(sheetRatioScale(p, m), scale);

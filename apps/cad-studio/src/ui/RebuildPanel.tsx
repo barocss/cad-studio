@@ -4,9 +4,9 @@
 // Read only: it changes neither geometry nor history. O16: its contents on shadcn's Table and Button, the columns fixed
 // at the dock's width (cells truncate, their full text in the title).
 import { useEffect, useMemo, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
-import type { Problem } from '@barocss/cad-model/assembly/mates';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { EvalResult } from '@barocss/cad-model/engine';
+import type { Problem } from '@barocss/cad-model/assembly';
 import { rebuildReport, type RebuildFeature } from '@barocss/cad-model/team/rebuild';
 import type { DisplayMode } from '../viewport/renderer';
 import type { FrameCost } from '../viewport/frameCost';

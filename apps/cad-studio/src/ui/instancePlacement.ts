@@ -1,4 +1,4 @@
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
+import type { PartInstance } from '@barocss/cad-model/doc';
 
 /** Explicitly restore the assembly-frame origin and orientation, never a pattern-controlled occurrence. */
 export function resetInstancePlacement(inst: PartInstance): PartInstance {

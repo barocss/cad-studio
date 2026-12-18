@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
-import { directOps, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { directOps, type DirectGeometry } from '@barocss/cad-model/engine';
 
 // Actual private Crossings component and actual curve-plane query. Only React
 // scheduling is controlled, so stale markup is checked before any passive effect.

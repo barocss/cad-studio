@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { createValueStore, useStoreValue, type ValueStore } from './valueStore';
-import { forwardKinematics, gearPairAt, sliderRange } from '@barocss/cad-model/robot/fk';
-import type { JointTree } from '@barocss/cad-model/robot/joints';
-import type { WorkspaceMap } from '@barocss/cad-model/robot/workspace';
-import { timedPathOf, type Motion as SavedMotion } from '@barocss/cad-model/robot/motion';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { forwardKinematics, gearPairAt, sliderRange } from '@barocss/cad-model/robot';
+import type { JointTree } from '@barocss/cad-model/robot';
+import type { WorkspaceMap } from '@barocss/cad-model/robot';
+import { timedPathOf, type Motion as SavedMotion } from '@barocss/cad-model/robot';
+import { refusal } from '@barocss/cad-model/engine';
 import { applyMotionFrame, draftPath, timedMotion, type LoopMotionContext, type Motion } from './motion';
 
 /**

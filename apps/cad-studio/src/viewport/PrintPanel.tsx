@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
 import { humanizeBrepFaceLabel } from '../ui/brepFaceLabel';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { PrintOptions, PrintState } from './usePrintLayers';
 import type { PrintPreviewPatch } from './printSettings';
 

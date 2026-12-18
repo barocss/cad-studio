@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { Polygon } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { ownsEllipseAxesRecovery } from '../src/sketch/ellipseAxesRecovery';
 import { studioSketchViewportActions } from '../src/viewport/studioSketchViewportActions';
 import { applyEllipse } from '../src/ui/ellipsePanel';

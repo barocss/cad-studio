@@ -3,11 +3,11 @@
 // values on top (unsaved edits in the Variants card) — and App evaluates that. Saving, updating, deleting and switching
 // go through the agent's own set_variants (chat/variability), one undoable commit each.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { InputValue } from '@barocss/cad-model/engine/schema/variability';
-import type { Problem } from '@barocss/cad-model/assembly/mates';
+import type { Problem } from '@barocss/cad-model/assembly';
 import { variantOf, VARIANT_CODES } from '@barocss/cad-model/assembly/variability';
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
+import { isRefusal } from '@barocss/cad-model/engine';
 
 export type Values = Record<string, InputValue>;
 /**

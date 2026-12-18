@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { findOverlaidLines, OVERLAID_LINE_RESULT_LIMIT, OVERLAID_LINE_SCAN_LIMIT } from '../src/sketch/overlaidLines';
 
 const line = (a: [number, number], b: [number, number], id?: string): Extract<SketchShape, { kind: 'polygon' }> =>

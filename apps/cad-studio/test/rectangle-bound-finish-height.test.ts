@@ -1,11 +1,11 @@
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { EvalResult } from '@barocss/cad-model/engine';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dimNumber, rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig } from '@barocss/cad-model/engine/references';
+import { dimNumber, rectanglePart, withNode, prefixDoc, type StudioDoc, type ModelNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
 import { isRectangleFinishResize, isRectangleFinishHeightResize, proveRectangleFinishResize } from '../src/state/rectangleFinishResize';
 type Finish = Extract<ModelNode, { kind: 'fillet' | 'chamfer' }>;
 function bodies(doc: StudioDoc) { const r = evaluateDoc(prefixDoc(doc, 2), 1); assert.ok(r.ok); if (!r.ok) throw new Error('parent'); return r.bodies; }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { starterDoc, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { starterDoc, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { detectSketchRegions, solveShape, type Polygon, type SketchShape } from '@barocss/cad-model/sketch';
 import { isStaleChunkError } from '../src/StudioErrorBoundary.tsx';
 import { applyPolygonAllCornerRadius, applyRectCornerRadius, readShapeCornerRadius } from '../src/sketch/sketchUxV2.ts';

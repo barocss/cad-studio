@@ -1,7 +1,8 @@
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { isRefusal } from '@barocss/cad-model/engine/refusal';
-import { resolveSkeletons, SKELETON_CODES } from '@barocss/cad-model/frames/skeleton';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { isRefusal } from '@barocss/cad-model/engine';
+import { resolveSkeletons } from '@barocss/cad-model/engine';
+import { SKELETON_CODES } from '@barocss/cad-model/frames/skeleton';
 import type { createEvaluationEvidence } from '../state/evaluationEvidence';
 import type { StudioParameterEdit } from '../state/useStudioModelEvaluation';
 import type { WorkOwnership } from '../state/workOwnership';

@@ -3,11 +3,11 @@
 // Executes CAD tools directly against `@barocss/cad-model` (`runTool` + `captureOp`) using the studio's
 // own evaluator and emits the exact same `TurnEvent` stream as `runServerTurn` (`text`, `reasoning`,
 // `tool`, `state`, `done`), enabling instant zero-CLI 3D CAD generation and live `onPreview` updates.
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { runTool, type ChatState, type Evaluate } from '@barocss/cad-model/chat/tools';
-import { GROUPS, v1Call, v2Result } from '@barocss/cad-model/chat/groups';
-import { TOOLSET } from '@barocss/cad-model/chat/toolset';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type EvalResult } from '@barocss/cad-model/engine';
+import { runTool, type ChatState, type Evaluate } from '@barocss/cad-model/chat';
+import { GROUPS, v1Call, v2Result } from '@barocss/cad-model/chat';
+import { TOOLSET } from '@barocss/cad-model/chat';
 import {
   buildDynamicToolset,
   inferWorkspaceMode,
@@ -16,7 +16,7 @@ import {
   type WorkspaceMode,
 } from '@barocss/cad-model/chat';
 type ToolDefinition = DynamicToolset['tools'][number];
-import { captureOp, type TurnOp } from '@barocss/cad-model/chat/merge';
+import { captureOp, type TurnOp } from '@barocss/cad-model/chat';
 import { isObj } from '@barocss/cad-model/util/guards';
 import type { TurnEvent } from './client';
 import {

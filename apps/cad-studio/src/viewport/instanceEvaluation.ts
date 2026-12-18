@@ -1,9 +1,9 @@
-import { placedBase, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluationKey } from '@barocss/cad-model/engine/evalMemo';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { placedBase, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluationKey } from '@barocss/cad-model/engine';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import type { Op } from '@barocss/cad-model/engine/schema/proposals';
-import { canonical } from '@barocss/cad-model/util/revision';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import { canonical } from '@barocss/cad-model/doc';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { InstanceRenderLooks } from './instanceLook';
 import type { InstanceItem } from './renderer';
 

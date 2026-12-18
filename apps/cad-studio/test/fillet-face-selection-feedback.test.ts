@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { newFilletActive } from '../src/app/filletFamily';
 import { filletFaceSelectionFeedback } from '../src/app/filletFaceSelectionFeedback';
 const doc = rectanglePart(30, 12, 20), result = evaluateDoc(doc, 0); assert.ok(result.ok);

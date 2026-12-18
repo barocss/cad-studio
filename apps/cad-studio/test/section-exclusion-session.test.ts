@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import type { useSectionExclusion as SectionHook } from '../src/viewport/useSectionExclusion';
 import { sectionExclusionReason } from '../src/viewport/useSectionExclusion';
 import { axisPlane, type Section } from '../src/viewport/sectionView';

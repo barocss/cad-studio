@@ -1,11 +1,11 @@
-import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
+import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { wellFormedEquationCurve } from '@barocss/cad-model/sketch';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { reopenedOrder } from '@barocss/cad-model/sketch/reopen';
-import { rectangleOutline } from '@barocss/cad-model/sketch/select';
-import { canonical } from '@barocss/cad-model/util/revision';
-import { isSettled } from '@barocss/cad-model/sketch/rules';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { reopenedOrder } from '@barocss/cad-model/sketch';
+import { rectangleOutline } from '@barocss/cad-model/sketch';
+import { canonical } from '@barocss/cad-model/doc';
+import { isSettled } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { detachSketchLink, sketchCutInputs } from '../app/sketchControls';
 
 type OutlineStep = { kind: 'outline'; shape: SketchShape };

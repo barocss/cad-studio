@@ -1,6 +1,6 @@
 import { variantOf } from '@barocss/cad-model/assembly/variability';
-import { rootOf } from '@barocss/cad-model/app/lookKey';
-import { emptyDoc, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rootOf } from '@barocss/cad-model/app';
+import { emptyDoc, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
 
 export const viseOpening = { min: 40, max: 60, default: 40 } as const;
 export const gripHeight = { min: 12, max: 20, default: 15 } as const;

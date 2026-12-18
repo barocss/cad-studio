@@ -1,8 +1,8 @@
 import { useMemo, type RefObject } from 'react';
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { InspectionView, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { RenderCamera } from '@barocss/cad-model/engine/render';
+import { lookOf } from '@barocss/cad-model/app';
+import type { InspectionView, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { RenderCamera } from '@barocss/cad-model/doc';
 import type { ProjectStore } from '../storage/store';
 import { useNamedInspection } from '../state/useNamedInspection';
 import { useStudioT } from '../i18n/StudioLocaleContext';

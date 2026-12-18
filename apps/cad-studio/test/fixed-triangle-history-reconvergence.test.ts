@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {emptyDoc,withNode,type ModelNode} from '@barocss/cad-model/engine/doc';
-import {partBreps} from '@barocss/cad-model/engine/evaluate';
-import {profileOf} from '@barocss/cad-model/sketch/loops';
-import {editFields} from '@barocss/cad-model/app/editFields';
-import type {Polygon} from '@barocss/cad-model/sketch/rules';
+import {emptyDoc,withNode,type ModelNode} from '@barocss/cad-model/doc';
+import {partBreps} from '@barocss/cad-model/engine';
+import {profileOf} from '@barocss/cad-model/sketch';
+import {editFields} from '@barocss/cad-model/app';
+import type {Polygon} from '@barocss/cad-model/sketch';
 import {brepMassProperties,checkBrep} from '@barocss/cad';
 import {editExtrudeTriangleLength as edit,type FeatureTriangleRecoveries} from '../src/sketch/fixedTriangleEditor';
 

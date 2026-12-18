@@ -1,8 +1,8 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { NativeSelect } from '@/components/ui/native-select';
 import { autoResolveRedundantConstraints, findRedundantConstraintIds, type SolveReport } from '@barocss/cad-model/sketch';
-import { constraintDimensionKey, constraintSolverResidual, convertDrivingToReference, isConvertibleToReference, redundancy, removeConstraint, type ConstraintEntry, type Polygon, type SketchPick } from '@barocss/cad-model/sketch/rules';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import { constraintDimensionKey, constraintSolverResidual, convertDrivingToReference, isConvertibleToReference, redundancy, removeConstraint, type ConstraintEntry, type Polygon, type SketchPick } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { clearConstraintInspection, inspectConstraint, keepsDimensionDraft, type ConstraintInspection, type ConstraintInspectionStore } from '../sketch/constraintInspection';
 import { activeCircleDistanceRow, constraintInvolves, constraintListRows, filterConstraintList } from '../sketch/constraintList';
 import { CONTROL, FIELD } from './panelStyles';

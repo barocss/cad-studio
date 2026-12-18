@@ -1,10 +1,10 @@
-import { solveDoc } from '@barocss/cad-model/assembly/edit';
-import { explodeOffsets } from '@barocss/cad-model/assembly/explode';
-import { stepStateOf, stepsOf } from '@barocss/cad-model/assembly/steps';
-import { readStudioFile } from '@barocss/cad-model/engine/container';
-import { placedDoc } from '@barocss/cad-model/engine/doc';
+import { solveDoc } from '@barocss/cad-model/assembly';
+import { explodeOffsets } from '@barocss/cad-model/assembly';
+import { stepStateOf, stepsOf } from '@barocss/cad-model/assembly';
+import { readStudioFile } from '@barocss/cad-model/doc';
+import { placedDoc } from '@barocss/cad-model/doc';
 import { bodiesOf } from '@barocss/cad-model/api/core';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 export type Vec3 = [number, number, number];
 export const ROVER_FILENAME = 'rover-assembly.bcad';

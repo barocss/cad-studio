@@ -5,13 +5,13 @@ import {
   PARAMETER_NAME,
 } from '@barocss/cad-model/engine';
 import { toggleBandPick } from '@barocss/cad-model/sketch/band';
-import type { SketchNode } from '@barocss/cad-model/engine/doc';
+import type { SketchNode } from '@barocss/cad-model/doc';
 import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
-import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
-import { commitDimension, commitInlineDimension, dimensionLabel, dimensionValue, drivingDimensionValue, isSettled, isVerifiedFixedTriangleEdit, type EditRefusalClassification, type Polygon } from '@barocss/cad-model/sketch/rules';
-import { sketchClick } from '@barocss/cad-model/sketch/select';
+import { isDefaultPlane } from '@barocss/cad-model/sketch';
+import { commitDimension, commitInlineDimension, dimensionLabel, dimensionValue, drivingDimensionValue, isSettled, isVerifiedFixedTriangleEdit, type EditRefusalClassification, type Polygon } from '@barocss/cad-model/sketch';
+import { sketchClick } from '@barocss/cad-model/sketch';
 import { nextPicks, samePick, type SketchPendingParam, type SketchPick } from '@barocss/cad-model/sketch';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import {
   hasActiveExpressionEditor,
   tryInsertDimensionReference,

@@ -1,4 +1,4 @@
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { OrbitCamera } from './camera';
 
 export type OverlayPoint = [number, number];

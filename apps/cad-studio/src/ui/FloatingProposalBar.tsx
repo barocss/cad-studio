@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { useProposalPreview } from '../state/useProposalPreview';
 import { Icon, Kbd } from './atoms';
 import { ProposalDrawingCallouts } from './ProposalDrawingCallouts';

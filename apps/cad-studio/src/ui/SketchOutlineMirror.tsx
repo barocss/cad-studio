@@ -1,8 +1,8 @@
 import { useLayoutEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { mirrorOutline } from '../sketch/mirrorOutline';
 
 import { Button } from '@/components/ui/button';

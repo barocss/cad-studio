@@ -1,6 +1,6 @@
 import { extrudeEndFaceIndex, extrudeEndFaceTarget } from '@barocss/cad-model/app/extrudeEndFacePick';
-import type { FaceSel } from '@barocss/cad-model/app/commands';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { FaceSel } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
 
 export interface ExtrudeEndHit {

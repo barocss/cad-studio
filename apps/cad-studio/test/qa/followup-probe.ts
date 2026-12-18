@@ -2,17 +2,17 @@
 // the features QA never saw (lock mates, circles from edges, drawing tolerances), at engine level and
 // against their edges: the cases a user reaches by accident.
 //   node test/qa/run-engine-probe.mjs followup-probe.ts
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { commitDimension, type Polygon } from '@barocss/cad-model/sketch/rules';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
-import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, leafBodies, prefixDoc, rectanglePart, starterDoc, withNode, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { commitDimension, type Polygon } from '@barocss/cad-model/sketch';
+import { profileOf } from '@barocss/cad-model/sketch';
+import { evaluateDoc, exportStudioStep } from '@barocss/cad-model/engine';
+import { emptyDoc, leafBodies, prefixDoc, rectanglePart, starterDoc, withNode, type ModelNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { deleteFeature } from '@barocss/cad-model/chat/features';
-import { faceTableOf, ORIGIN_PLANES } from '@barocss/cad-model/assembly/faces';
-import { BASE, lockRel, solveAssembly, type FaceTable, type Mate } from '@barocss/cad-model/assembly/mates';
-import { defaultDrawing } from '@barocss/cad-model/drawing/types';
-import { toleranceText } from '@barocss/cad-model/drawing/sheet';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
+import { faceTableOf, ORIGIN_PLANES } from '@barocss/cad-model/assembly';
+import { BASE, lockRel, solveAssembly, type FaceTable, type Mate } from '@barocss/cad-model/assembly';
+import { defaultDrawing } from '@barocss/cad-model/drawing';
+import { toleranceText } from '@barocss/cad-model/drawing';
+import type { P2 } from '@barocss/cad-model/sketch';
 
 /** The STEP file, or the refusal's words, as the probe reports them (R7.3c: exportStudioStep throws). */
 const stepOr = (doc: StudioDoc, name: string): ReturnType<typeof exportStudioStep> | { error: string } => { try { return exportStudioStep(doc, { name }); } catch (e) { return { error: e instanceof Error ? e.message : String(e) }; } };

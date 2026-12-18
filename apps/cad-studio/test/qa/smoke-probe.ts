@@ -2,19 +2,19 @@
 // driving dimensions), circles placed by dimensions from outline points, mates to origin planes and the
 // remaining-freedom report, section A–A and angular dimensions on drawings.
 //   node test/qa/run-engine-probe.mjs smoke-probe.ts
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { commitDimension, type Polygon } from '@barocss/cad-model/sketch/rules';
-import { profileOf, shapeNode } from '@barocss/cad-model/sketch/loops';
-import { sketchShapes } from '@barocss/cad-model/sketch/reopen';
-import { editFields } from '@barocss/cad-model/app/editFields';
-import { evaluateDoc, brepsFor, evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, placedDoc, rectanglePart, starterDoc, withNode, type PartInstance, type SketchNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { faceTableOf, ORIGIN_PLANES } from '@barocss/cad-model/assembly/faces';
-import { BASE, solveAssembly, type FaceTable, type Mate } from '@barocss/cad-model/assembly/mates';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { commitDimension, type Polygon } from '@barocss/cad-model/sketch';
+import { profileOf, shapeNode } from '@barocss/cad-model/sketch';
+import { sketchShapes } from '@barocss/cad-model/sketch';
+import { editFields } from '@barocss/cad-model/app';
+import { evaluateDoc, brepsFor, evaluatePart } from '@barocss/cad-model/engine';
+import { emptyDoc, placedDoc, rectanglePart, starterDoc, withNode, type PartInstance, type SketchNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { faceTableOf, ORIGIN_PLANES } from '@barocss/cad-model/assembly';
+import { BASE, solveAssembly, type FaceTable, type Mate } from '@barocss/cad-model/assembly';
 import { sectionOf } from '@barocss/cad-model/drawing/section';
-import { projectViews } from '@barocss/cad-model/drawing/project';
-import { resolveDimension } from '@barocss/cad-model/drawing/dimensions';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
+import { projectViews } from '@barocss/cad-model/drawing';
+import { resolveDimension } from '@barocss/cad-model/drawing';
+import type { P2 } from '@barocss/cad-model/sketch';
 
 type Row = { id: string; area: string; name: string; ok: boolean; expected?: unknown; actual?: unknown };
 const rows: Row[] = [];

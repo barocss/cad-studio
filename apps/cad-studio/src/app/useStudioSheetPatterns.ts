@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { bendTableProblem, type BendTable } from '@barocss/cad-sheet';
-import { bodyName, rootOf } from '@barocss/cad-model/app/bodies';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { refOf } from '@barocss/cad-model/app/commands';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { bodyName, rootOf } from '@barocss/cad-model/app';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { refOf } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { canOpenFlangeBendOwner, flangeBendOwners } from '../state/flangeBendOwners';
 import { ownsSharedSheetRules, sameSheetRuleSource, sharedSheetRuleOwner, type SheetRuleSource } from '../state/sharedSheetRules';

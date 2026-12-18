@@ -1,9 +1,9 @@
 import { ConnectorEditor } from './MateConnector';
 import { withConnector, type Connector } from '@barocss/cad-model/assembly/connectors';
 import { useEffect, useState } from 'react';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import { fmt } from '@barocss/cad-model/engine/doc';
-import { BASE, KIND_LABEL, mateKindsOf, pathLengthOf, projectInstanceOnPathOrSlot, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand, type Vec3 } from '@barocss/cad-model/assembly/mates';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import { fmt } from '@barocss/cad-model/doc';
+import { BASE, KIND_LABEL, mateKindsOf, pathLengthOf, projectInstanceOnPathOrSlot, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand, type Vec3 } from '@barocss/cad-model/assembly';
 import { canFlipMateForRecovery, defaultPartForMateStep, filterCompatibleFaceEntries, formatFaceOptionLabels, resolveUnifiedMateKinds } from '../assembly/mateUx';
 import { type StudioTranslateFn } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, TICK } from './panelStyles';

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { EMPTY_OPEN_ENDS_REPORT, findSketchOpenEnds, type SketchOpenEnd, type SketchOpenEndsReport } from './openEnds';
 
 interface OpenEndsSession {

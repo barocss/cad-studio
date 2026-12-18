@@ -1,4 +1,4 @@
-import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import type { OrbitCamera } from './camera';
 export interface SketchCameraFrame { min: [number, number]; max: [number, number]; plane: SketchPlane }
 /** Plane object identity retires work from another sketch, even for equal coefficients. */

@@ -5,9 +5,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { MockLanguageModelV3, simulateReadableStream } from 'ai/test';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat/dynamicToolset';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat';
 import { createChatServer, stateNote } from '../server/chatServer';
 import type { ChatServerEvent } from '../server/agentRunner';
 import {

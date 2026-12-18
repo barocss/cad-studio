@@ -1,10 +1,10 @@
 // Pure worker-side robot continuous collision sweep and workspace mapping tasks (arch #915).
 import { convexHull } from '@barocss/cad';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { JointTree } from '@barocss/cad-model/robot/joints';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { JointTree } from '@barocss/cad-model/robot';
 import { sweepTimed, type TimedPath, type TimedSweep } from '@barocss/cad-model/robot/ccd';
-import { sweepLinks } from '@barocss/cad-model/robot/sweep';
-import { workspaceMap, type WorkspaceMap } from '@barocss/cad-model/robot/workspace';
+import { sweepLinks } from '@barocss/cad-model/robot';
+import { workspaceMap, type WorkspaceMap } from '@barocss/cad-model/robot';
 
 /** Minimal geometry snapshot per body needed by `sweepLinks` (no display normals/edges/detail tiers). */
 export interface RobotLinkBodyMesh {

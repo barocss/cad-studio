@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { defaultDrawing, type DrawingDimension } from '@barocss/cad-model/drawing/types';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { defaultDrawing, type DrawingDimension } from '@barocss/cad-model/drawing';
 import { drawingDimensionChanges } from '../src/storage/drawingDimensionChanges';
 const point={edge:'n1.side0|bottom',at:'end' as const,near:[0,0,0] as [number,number,number]};
 const d1:DrawingDimension={id:'D1',kind:'linear',view:'front',a:point,b:{...point,near:[20,0,0]},orient:'horizontal',place:[10,-5],tol:{kind:'symmetric',value:.1}};

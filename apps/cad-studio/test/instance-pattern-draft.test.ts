@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { InstancePattern } from '@barocss/cad-model/engine/doc';
+import type { InstancePattern } from '@barocss/cad-model/doc';
 import { axisOf, draftOf, fullCircleAngle, patternEdit, patternOrigin, patternVector, restorePatternOccurrence } from '../src/ui/InstancePattern';
 
 // Row 10 ③ audit 1 (#9): the pattern panel's Apply sends a direction or an axis only when the choice changed; one a chat

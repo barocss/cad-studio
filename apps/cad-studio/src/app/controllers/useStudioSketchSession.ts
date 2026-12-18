@@ -1,8 +1,8 @@
 import { useEffect, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Selection } from '@barocss/cad-model/app';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import type { SketchTextShape } from '@barocss/cad-model/sketch';
 import type { EngineClient } from '../../engine/client';

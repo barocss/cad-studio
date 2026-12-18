@@ -1,8 +1,8 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { featureId } from '@barocss/cad-model/engine/ids';
-import { canonical } from '@barocss/cad-model/util/revision';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import { featureId } from '@barocss/cad-model/doc';
+import { canonical } from '@barocss/cad-model/doc';
 type Result={nodes:ModelNode[]}|{error:FriendlyError};
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const pair=(v:unknown):v is [number,number]=>Array.isArray(v)&&v.length===2&&finite(v[0])&&finite(v[1]);

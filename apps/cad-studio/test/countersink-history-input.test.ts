@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server.edge';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
-import { editFields } from '@barocss/cad-model/app/editFields';
+import type { ModelNode } from '@barocss/cad-model/doc';
+import { editFields } from '@barocss/cad-model/app';
 import { countersinkHistoryProblem } from '../src/app/countersinkHistoryInput';
 import { NodeEditor } from '../src/ui/NodeEditor';
 

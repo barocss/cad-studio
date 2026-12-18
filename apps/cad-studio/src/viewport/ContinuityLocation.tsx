@@ -1,5 +1,5 @@
 import type { EdgeCurvatureMeasurement } from '@barocss/cad-model/engine/edgeCurvature';
-import type { Vec3 } from '@barocss/cad-model/engine/vec3';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 /** Location samples, not exact edge ink or occlusion-tested selection. */
 export function ContinuityLocation({ curve, project }: { curve: EdgeCurvatureMeasurement; project(point: Vec3): readonly [number, number] | null }) {

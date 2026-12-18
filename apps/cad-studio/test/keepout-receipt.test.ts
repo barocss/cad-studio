@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import type { EngineClient } from '../src/engine/client';
 import { currentKeepoutVerdicts, keepoutSourceCurrent, type KeepoutSource, type KeepoutReceipt } from '../src/state/keepoutReceipt';
 

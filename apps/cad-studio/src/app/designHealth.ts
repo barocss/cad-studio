@@ -1,9 +1,9 @@
-import { bodyName } from '@barocss/cad-model/app/bodies';
-import { mateLabel, type Mate, type Problem as AssemblyProblem } from '@barocss/cad-model/assembly/mates';
+import { bodyName } from '@barocss/cad-model/app';
+import { mateLabel, type Mate, type Problem as AssemblyProblem } from '@barocss/cad-model/assembly';
 import { expectedOf } from '@barocss/cad-model/chat';
-import { featureLabel, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import { featureLabel, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { featureId } from '@barocss/cad-model/doc';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import type { Outcome, Requirement } from '@barocss/cad-model/engine/schema/spec';
 import type { DfmSpatialPin } from '@barocss/cad-model/mfg';

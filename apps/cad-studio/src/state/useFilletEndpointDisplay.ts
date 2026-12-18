@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { InPlaceSession } from '../app/editInPlace';
 import type { Active } from '../app/commandState';
 import { activeFilletEndpoints, filletEdgeEndpoints, withFilletStations, type FilletEndpoints, type FilletStationDraft } from '../app/filletEndpoints';

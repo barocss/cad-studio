@@ -4,16 +4,16 @@ import { mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { exportStudioStep } from '@barocss/cad-model/engine/evaluate';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import { processProfile } from '@barocss/cad-model/library/materials';
-import { machinability } from '@barocss/cad-model/machining/report';
-import { chooseStock, stockDoc } from '@barocss/cad-model/machining/stock';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { exportStudioStep } from '@barocss/cad-model/engine';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
+import { processProfile } from '@barocss/cad-model/mfg';
+import { machinability } from '@barocss/cad-model/mfg';
+import { chooseStock, stockDoc } from '@barocss/cad-model/mfg';
 import { turningOf } from '@barocss/cad-model/machining/turning';
-import { holesOf } from '@barocss/cad-model/machining/holes';
+import { holesOf } from '@barocss/cad-model/mfg';
 import { personFile } from './person-file';
 
 // CNC7b (O102): stock from the shop's list — the user's, none built in — against closed forms: O100's plate (its box

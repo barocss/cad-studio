@@ -1,5 +1,5 @@
 import type { MouseEvent } from 'react';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { useWorkspaceModeExit } from '../ui/useWorkspaceModeExit';
 import type { createDocumentReplacement } from './documentReplacement';
 

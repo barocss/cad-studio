@@ -1,12 +1,12 @@
 // Pure types, tool catalog, and view helpers shared by DrawingWorkspace and its drawing subcomponents.
 import type { ProjectedEdge } from '@barocss/cad';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DrawingFrame } from '@barocss/cad-model/drawing/controls';
-import type { DrawingDatumTarget } from '@barocss/cad-model/drawing/datumTargets';
-import type { DetailParent, DrawingDetail } from '@barocss/cad-model/drawing/detail';
-import type { SnapPoint } from '@barocss/cad-model/drawing/dimensions';
-import { detailLetter, flatPatternId, isDetailRef, isFlatPatternRef, isSectionRef, sectionLetter, type CentreRef, type CircleSeparationMode, type CylinderFaceRef, type DetailShape, type DimPoint, type DimView, type DrawingDimension, type DrawingHoleTableMember, type DrawingSettings, type DrawingViews, type EdgeConditionDirection, type EdgeConditionSign, type EdgeRef, type PictorialViewId, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing/types';
-import { allViewsFor } from '@barocss/cad-model/drawing/views';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { DrawingFrame } from '@barocss/cad-model/drawing';
+import type { DrawingDatumTarget } from '@barocss/cad-model/drawing';
+import type { DetailParent, DrawingDetail } from '@barocss/cad-model/drawing';
+import type { SnapPoint } from '@barocss/cad-model/drawing';
+import { detailLetter, flatPatternId, isDetailRef, isFlatPatternRef, isSectionRef, sectionLetter, type CentreRef, type CircleSeparationMode, type CylinderFaceRef, type DetailShape, type DimPoint, type DimView, type DrawingDimension, type DrawingHoleTableMember, type DrawingSettings, type DrawingViews, type EdgeConditionDirection, type EdgeConditionSign, type EdgeRef, type PictorialViewId, type SectionViewId, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
+import { allViewsFor } from '@barocss/cad-model/drawing';
 import type { DrawingDimensionPair } from '../../app/drawingDimensionGroup';
 
 export type Tool = 'select' | 'linear' | 'diameter' | 'radius' | 'arc-length' | 'chamfer' | 'radial-thickness' | 'cylinder-diameter' | 'circle-separation' | 'arc-centerline' | 'center-mark-group' | 'bisector-centerline' | 'virtual-sharp' | 'center-of-mass' | 'ordinate' | 'baseline' | 'hole-table' | 'revision-marker' | 'edge-condition' | 'angle' | 'reflex-angle' | 'note' | 'detail' | 'datum-target';

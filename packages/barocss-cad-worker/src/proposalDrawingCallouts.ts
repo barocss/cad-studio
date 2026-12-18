@@ -1,5 +1,5 @@
 import { drawingCalloutsOf } from '@barocss/cad-model/chat/drawing';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 type DrawingCallout = Exclude<ReturnType<typeof drawingCalloutsOf>, { error: string }>[number];
 export interface ProposalCalloutChange {

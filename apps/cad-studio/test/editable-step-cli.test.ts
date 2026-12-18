@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { exportStudioStep } from '@barocss/cad-model/engine/evaluate';
-import { sha256Hex } from '@barocss/cad-model/util/digest';
+import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { exportStudioStep } from '@barocss/cad-model/engine';
+import { sha256Hex } from '@barocss/cad-model/doc';
 import { editableStepMain } from '../server/editableStepCli';
 
 const plate = withNode(rectanglePart(40, 30, 10), { kind: 'hole', parent: { node: 1, side: 'solid' }, center: [11, 9], radius: 3 });

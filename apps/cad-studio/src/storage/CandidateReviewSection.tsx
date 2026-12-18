@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { useEffect, useRef, useState } from 'react';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { digestOf } from '@barocss/cad-model/doc';
 import { localTaskCandidateImage } from '../chat/taskCandidateImage';
 import type { TaskRunDecision } from '../chat/taskRunOffer';
 import type { CandidateReview } from '../files/taskCandidateReview';

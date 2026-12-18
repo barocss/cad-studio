@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { MeasureResult } from '@barocss/cad-model/app/measure';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { MeasureResult } from '@barocss/cad-model/app';
 import { MeasurementInspector, PinnedMeasurement } from '../src/ui/MeasurementInspector';
 import { MEASURE_SECONDARY_UNIT_KEY } from '../src/ui/measureSecondaryUnits';
 

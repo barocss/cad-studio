@@ -1,5 +1,5 @@
-import { printLayers, type PrintLayers } from '@barocss/cad-model/print/layers';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import { printLayers, type PrintLayers } from '@barocss/cad-model/mfg';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { extrudePrintSupport } from './printSupport';
 import type { PrintDisplay } from './printDisplay';
 import { cloneDisplayMeshForTransfer, clonePrintLayerForTransfer, clonePrintSummaryForTransfer } from '../workers/transferables';

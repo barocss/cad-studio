@@ -1,5 +1,5 @@
-import { blobRefs } from '@barocss/cad-model/engine/blobs';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { blobRefs } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 /** Only evaluated visible geometry needs worker arrays; drafts and hidden parts are not analysis inputs. */
 export function clearanceBlobRefs(doc: StudioDoc, out = new Set<string>()): Set<string> {

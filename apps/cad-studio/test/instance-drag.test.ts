@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gizmoAxes, movedInstance, previewMatrix, turnedInstance } from '@barocss/cad-model/assembly/drag';
+import { gizmoAxes, movedInstance, previewMatrix, turnedInstance } from '@barocss/cad-model/assembly';
 import { rotationMatrix } from '@barocss/cad-model/engine/placement';
-import { rectanglePart, type PartInstance } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type PartInstance } from '@barocss/cad-model/doc';
 
 type V = [number, number, number];
 const placeOf = (inst: PartInstance, p: V): V => { const R = rotationMatrix(inst.rotation); return [0, 1, 2].map(i => R[i * 3] * p[0] + R[i * 3 + 1] * p[1] + R[i * 3 + 2] * p[2] + inst.position[i]) as V; };

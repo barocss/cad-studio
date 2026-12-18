@@ -1,10 +1,10 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import { BASE } from '@barocss/cad-model/assembly/mates';
-import type { Joint, JointTree, JointType } from '@barocss/cad-model/robot/joints';
-import { jointSettingsOut } from '@barocss/cad-model/robot/units';
-import { sliderRange } from '@barocss/cad-model/robot/fk';
-import type { LinkInertia } from '@barocss/cad-model/robot/inertia';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import { BASE } from '@barocss/cad-model/assembly';
+import type { Joint, JointTree, JointType } from '@barocss/cad-model/robot';
+import { jointSettingsOut } from '@barocss/cad-model/robot';
+import { sliderRange } from '@barocss/cad-model/robot';
+import type { LinkInertia } from '@barocss/cad-model/robot';
 import type { JointSettings } from '@barocss/cad-model/robot';
 import { CONTROL, FIELD, TICK } from './panelStyles';
 import { Button } from '@/components/ui/button';

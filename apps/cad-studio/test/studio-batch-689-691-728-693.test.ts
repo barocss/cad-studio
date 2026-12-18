@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { describeHistoryAction } from '../src/state/studioHistoryControls';
 import {
   commandNumberRule,

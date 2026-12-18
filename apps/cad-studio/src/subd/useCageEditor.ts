@@ -4,15 +4,15 @@ import { updateSubdCage } from '@barocss/cad-model/subd/cageProvenance';
 // once per step), the keys (1 2 3 modes, Tab Box/Smooth, ⌘Z the session's undo, Enter Done, Esc Cancel), and Done
 // writing the node once (one step of the document's undo; the timeline keeps its one feature).
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { StudioDoc, ModelNode } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { triangleMesh } from '@barocss/cad-model/engine/mesh';
-import { refOf } from '@barocss/cad-model/app/bodyRef';
+import type { StudioDoc, ModelNode } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { triangleMesh } from '@barocss/cad-model/engine';
+import { refOf } from '@barocss/cad-model/app';
 import type { TransformGizmo } from '../viewport/gizmo';
 import type { CageOverlay } from '../viewport/Viewport';
 import { dragged, cageEdgeSlideDirections, fullCage, previewTriangles, redoSession, runOp, select, setCreaseWeight as applyCreaseWeight, startSession, undoSession, validationOf, type CageHit, type CageMode, type CageOp, type CageSession } from '@barocss/cad-model/subd/cageEdit';
 import { cageLocalDirection } from '@barocss/cad-model/subd/cageLocalDirection';
-import { scale } from '@barocss/cad-model/engine/vec3';
+import { scale } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import { mirrorCage } from '@barocss/cad';
 import { Lanes } from '../engine/lanes';

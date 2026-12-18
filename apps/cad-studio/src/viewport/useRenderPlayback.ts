@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type RefObject } from 'react';
-import { offsetsAt, type RenderCamera, type RenderSettings } from '@barocss/cad-model/engine/render';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import { offsetsAt, type RenderCamera, type RenderSettings } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { ViewportHandle } from './Viewport';
 import { downloadBytes } from '../ui/files';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';

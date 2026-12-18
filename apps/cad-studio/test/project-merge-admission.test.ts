@@ -1,13 +1,13 @@
-import { captureSignatures } from '@barocss/cad-model/engine/references';
+import { captureSignatures } from '@barocss/cad-model/engine';
 import { verifyStoredNativeOpen } from '../src/files/documentFile';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server.edge';
-import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { canonical } from '@barocss/cad-model/util/revision';
-import { makeVersions, makeVersion, makeBranch } from '@barocss/cad-model/versions/log';
+import { rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { canonical } from '@barocss/cad-model/doc';
+import { makeVersions, makeVersion, makeBranch } from '@barocss/cad-model/versions';
 import { useProject, type ProjectActions } from '../src/storage/useProject';
 import { handleStore, type DirHandle, type FileHandle } from '../src/storage/handleStore';
 import { writeAutosave, writePart, writeVersions } from '../src/storage/project';

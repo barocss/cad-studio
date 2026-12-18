@@ -1,4 +1,4 @@
-import { BarocssError } from '@barocss/cad-model/engine/refusal';
+import { BarocssError } from '@barocss/cad-model/engine';
 import { robotCheckOfDoc, robotSizeOfDoc } from '@barocss/cad-model/chat/robot';
 import { readDuty } from '@barocss/cad-model/robot/native/duty';
 import test from 'node:test';
@@ -7,11 +7,11 @@ import { execFile } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
 import { treeOfDoc } from '@barocss/cad-model/chat/robot';
-import { dutyJson, type PublicDuty, type PublicHarnessReport } from '@barocss/cad-model/robot/reports';
+import { dutyJson, type PublicDuty, type PublicHarnessReport } from '@barocss/cad-model/robot';
 import * as L3 from '../server/robotL3/main';
 import { robotCheckCall, robotCheckListed, withRatings } from '../server/robotL3/tool';
 

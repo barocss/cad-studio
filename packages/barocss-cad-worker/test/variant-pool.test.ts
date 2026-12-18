@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, prefixDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, prefixDoc, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   aerospaceRibbedBulkheadDoc,
   bearingFlangeHubDoc,
   curvedPipeManifoldDoc,
   finnedThermalHeatsinkDoc,
-} from '@barocss/cad-model/app/parametricShowcaseModels';
-import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine/evaluate';
+} from '@barocss/cad-model/app';
+import { evaluateDoc, evaluatePart } from '@barocss/cad-model/engine';
 import { MeshSender } from '@barocss/cad-model/engine/meshWire';
 import { WireReceiver, type WireDoc } from '@barocss/cad-model/engine/wireDoc';
 import {

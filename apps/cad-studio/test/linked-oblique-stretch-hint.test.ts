@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { checkBrep, massPropertiesOf } from '@barocss/cad';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
-import { directOps, emptyDirect, geometryOf, importSource } from '@barocss/cad-model/engine/direct';
-import { partSnapshot } from '@barocss/cad-model/engine/part';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import { directOps, emptyDirect, geometryOf, importSource } from '@barocss/cad-model/engine';
+import { partSnapshot } from '@barocss/cad-model/engine';
 import { prepareDirectCurveCandidate } from '../src/app/directCurveCandidate';
 
 function fixture() {

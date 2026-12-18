@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
-import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import { wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import { canActivateDraftOutline, draftShapeOrder, sketchCutInputs } from '../app/sketchControls';
 import { Button } from '@/components/ui/button';

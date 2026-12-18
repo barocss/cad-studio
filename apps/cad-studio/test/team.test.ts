@@ -4,10 +4,11 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { Writable } from 'node:stream';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { dispatchTool, TOOLS } from '@barocss/cad-model/chat/tools';
-import { canonicalOf, integrate, rebase, revisionOf, VERIFIER_VIEW_KEYS, verifierView, type Patch, type VerifierView } from '@barocss/cad-model/team/team';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { dispatchTool, TOOLS } from '@barocss/cad-model/chat';
+import { canonicalOf, revisionOf } from '@barocss/cad-model/doc';
+import { integrate, rebase, VERIFIER_VIEW_KEYS, verifierView, type Patch, type VerifierView } from '@barocss/cad-model/team/team';
 import { runScenario, runSummary, scriptedVerifier, STALE_REVISION, type Scenario } from '@barocss/cad-model/team/scripted';
 import { cliMain } from '../server/cadCli';
 

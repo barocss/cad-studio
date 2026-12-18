@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { NativeMidpointFace } from '@barocss/cad-model/app/nativeMidpointPlane';
-import type { SketchPlane } from '@barocss/cad-model/sketch/plane';
+import type { SketchPlane } from '@barocss/cad-model/sketch';
 import type { MidpointPlaneReply } from '../engine/client';
 
 type Review = { faces: readonly [NativeMidpointFace, NativeMidpointFace]; plane?: SketchPlane };

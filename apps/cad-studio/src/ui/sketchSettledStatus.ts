@@ -1,12 +1,12 @@
 import { openChainGuidance } from '../app/sketchOpenGuidance';
 import { loadStudioLocale, t as studioT, type StudioLocale, type StudioMessageKey } from '../i18n/studioI18n';
 import { hasAutoExtrudableRegion } from '../sketch/sketchUxV2';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
-import type { SolveResult } from '@barocss/cad-model/sketch/profile';
-import { wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
+import type { SolveResult } from '@barocss/cad-model/sketch';
+import { wellFormedBezier } from '@barocss/cad-model/sketch';
 import { evaluateEquationCurveShape, liveBand, sketchTextShapeError, wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
-import { redundancy } from '@barocss/cad-model/sketch/rules';
+import { redundancy } from '@barocss/cad-model/sketch';
 
 export type SketchBadgeTone = 'ok' | 'warn' | 'error' | 'muted';
 

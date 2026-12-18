@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { GpuRenderer } from '../src/viewport/gpuRenderer';
 import { parseInstanceSelection } from '../src/viewport/instanceSelection';
-import { BASE } from '@barocss/cad-model/assembly/mates';
+import { BASE } from '@barocss/cad-model/assembly';
 
 // Exercise the actual renderer methods with mesh/material sinks. No GPU or browser.
 const cyan = [0, 1, 1], hover = [0, 0.5, 0.5], black = [0, 0, 0];

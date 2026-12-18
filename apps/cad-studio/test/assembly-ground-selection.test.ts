@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { groundSelection, pickPlacedPart } from '../src/assembly/groundSelection';
 const part = (id: string, grounded?: boolean): PartInstance => ({ id, name: id, doc: emptyDoc(), position: [1, 2, 3], rotation: [10, 20, 30], grounded });
 const doc: StudioDoc = { ...emptyDoc(), instances: [part('a', true), part('b'), part('c')] };

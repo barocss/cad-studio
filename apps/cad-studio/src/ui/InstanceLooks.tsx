@@ -1,5 +1,5 @@
-import { BODY_COLOURS } from '@barocss/cad-model/app/bodies';
-import type { HeldLook, InstanceLookPatch, LookSource } from '@barocss/cad-model/assembly/looks';
+import { BODY_COLOURS } from '@barocss/cad-model/app';
+import type { HeldLook, InstanceLookPatch, LookSource } from '@barocss/cad-model/assembly';
 import { MATERIALS } from '@barocss/cad-model/library/materials';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import type { InstanceLookRow } from '../state/useInstanceLooks';

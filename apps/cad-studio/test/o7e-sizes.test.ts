@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { loadSizesFile, SAMPLE_SIZES_FILE } from '../src/app/sizesFile';
 
 // O7e: the Library panel's fastener sizes — the shipped sample or the person's file, loaded as the person's act with its

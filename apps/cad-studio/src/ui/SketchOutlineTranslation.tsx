@@ -1,7 +1,7 @@
 import { useLayoutEffect, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { translateOutline } from '../sketch/translateOutline';
 
 import { Button } from '@/components/ui/button';

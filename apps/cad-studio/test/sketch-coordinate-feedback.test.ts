@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { coordinateMessage, currentCoordinateFeedback } from '../src/sketch/coordinateFeedback';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 const source: SketchShape = { kind: 'polygon', closed: true, points: [[10,14],[50,14],[50,34],[10,34]], bulges: [0,0,0,0] };
 const intent = { source, point: 2, axis: 0 as const, requested: 51 };
 test('reports only the requested and settled coordinates, without changing source or attributing an indirect constraint', () => {

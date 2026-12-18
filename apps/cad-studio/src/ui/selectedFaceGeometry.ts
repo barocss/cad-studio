@@ -1,4 +1,4 @@
-import type { DisplayFace } from '@barocss/cad-model/engine/mesh';
+import type { DisplayFace } from '@barocss/cad-model/engine';
 /** Display native planar support, not the tessellator's curved-chart classification. */
 export function selectedFaceGeometry(face: DisplayFace, fresh: boolean) {
   if (!fresh) return { label: 'Unknown', normal: undefined };

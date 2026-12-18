@@ -2,15 +2,15 @@
 // Both the local `claude` CLI adapter (`cliRunner.ts`) and the in-process Direct AI SDK adapter
 // (`directAiRunner.ts`) implement `AgentTurnRunner` and emit the exact same `ChatServerEvent` stream,
 // `StateFile` mutations, Proposal gates, and `TurnOp` capture pipeline.
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { VersionLog } from '@barocss/cad-model/versions/log';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { VersionLog } from '@barocss/cad-model/versions';
 import { wantedOf } from '@barocss/cad-model/versions/tools';
-import { runTool, type ChatState, type ToolOutcome } from '@barocss/cad-model/chat/tools';
-import { GROUPS, v1Call, v2Result } from '@barocss/cad-model/chat/groups';
-import { resolveDynamicToolCall, type WorkspaceMode } from '@barocss/cad-model/chat/dynamicToolset';
-import { captureOp, type TurnOp } from '@barocss/cad-model/chat/merge';
-import type { NameSelection } from '@barocss/cad-model/chat/tools';
+import { runTool, type ChatState, type ToolOutcome } from '@barocss/cad-model/chat';
+import { GROUPS, v1Call, v2Result } from '@barocss/cad-model/chat';
+import { resolveDynamicToolCall, type WorkspaceMode } from '@barocss/cad-model/chat';
+import { captureOp, type TurnOp } from '@barocss/cad-model/chat';
+import type { NameSelection } from '@barocss/cad-model/chat';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { PROMPT_CHARS } from '@barocss/cad-model/chat/proposals';
 import { readTaskRunOffer, isTaskRunFindingSelection, type TaskRunOffer } from '../src/chat/taskRunOffer';

@@ -1,4 +1,4 @@
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { Section } from './sectionView';
 
 interface SectionBounds {

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { Selection } from '@barocss/cad-model/app';
 import { unusedSketches } from '@barocss/cad-model/app/profiles';
-import { offsetFaceGroup, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { offsetFaceGroup, type StudioDoc } from '@barocss/cad-model/doc';
 import type { SketchState } from '../viewport/Viewport';
 import { freeSketchProfile } from './freeSketchProfile';
 

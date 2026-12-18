@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dispatchTool, type Evaluate } from '@barocss/cad-model/chat/tools';
-import { readStudioFile } from '@barocss/cad-model/engine/container';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { receivePersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
+import { dispatchTool, type Evaluate } from '@barocss/cad-model/chat';
+import { readStudioFile } from '@barocss/cad-model/doc';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { receivePersonRowFiles, revokePersonRowFiles } from '@barocss/cad-model/doc';
 import { CandidateBoard, inProcessReopen, type Reopen } from '@barocss/cad-model/team/candidates';
 
 const evaluate = async (doc: StudioDoc) => evaluateDoc(doc, 1);

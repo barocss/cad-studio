@@ -1,10 +1,10 @@
 import { APPROVAL_EVIDENCE_NAME, approvalEvidencePin, exactSavedVersion, isSavedVersionId, type CheckedApprovalFollowUp } from '@barocss/cad-model/versions/approvalEvidenceReport';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Op } from '@barocss/cad-model/engine/schema/proposals';
 import { matchSavedApprovalEvidence, matchSavedFollowUpEvidence, parseApprovalEvidenceFile } from '@barocss/cad-model/versions/savedApprovalEvidence';
 import { approvedRequirementComparison } from '@barocss/cad-model/versions/approvedRequirements';
-import { isLinearSavedSequence, readVersion, type VersionLog } from '@barocss/cad-model/versions/log';
-import { requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { isLinearSavedSequence, readVersion, type VersionLog } from '@barocss/cad-model/versions';
+import { requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { bindFaceRepairEvidence, FACE_REPAIR_EVIDENCE_NAME, matchFaceRepairEvidence, parseFaceRepairEvidenceFile,
   type ApprovalAttachmentPayload, type SelectedFaceRepairEvidence } from '../src/storage/faceRepairEvidence';

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import { fmt } from '@barocss/cad-model/engine/doc';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import { fmt } from '@barocss/cad-model/doc';
 import { hostOf } from '@barocss/cad-model/engine';
-import { BASE, KIND_LABEL, mateLabel, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand } from '@barocss/cad-model/assembly/mates';
+import { BASE, KIND_LABEL, mateLabel, type FaceTable, type Mate, type MateKind, type MateRef, type PathOrientation, type ScrewHand } from '@barocss/cad-model/assembly';
 import type { Assembly } from '../assembly/useAssembly';
 import { canFlipMateForRecovery, evaluateMatePrerequisites, mateKindAcceptsOriginPlane } from '../assembly/mateUx';
 import { applyMateRematch, buildBrokenMateDiagnostics, selectTopThreeMateRematchCandidates, type BrokenMateDiagnostic } from '../assembly/mateRematchFlow';

@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import type { MeasurePick, MeasureResult } from '@barocss/cad-model/app/measure';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { MeasurePick, MeasureResult } from '@barocss/cad-model/app';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
 import { MeasurementInspector } from '../src/ui/MeasurementInspector';
 import { measureQuantityText } from '../src/ui/quantityText';
 

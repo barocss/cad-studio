@@ -1,4 +1,4 @@
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 export type FixturePart = 'body' | 'lid' | 'board' | 'left' | 'right';
 export type FixtureBody = { mesh: BodyResult['mesh']; part: FixturePart };

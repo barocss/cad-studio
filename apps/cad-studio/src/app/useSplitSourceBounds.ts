@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { prefixDoc } from '@barocss/cad-model/engine/doc';
-import type { Ctx } from '@barocss/cad-model/app/commands';
+import { prefixDoc } from '@barocss/cad-model/doc';
+import type { Ctx } from '@barocss/cad-model/app';
 import type { EngineClient } from '../engine/client';
 import { splitParentBounds, splitSourceCurrent, type SplitSourceOwner } from '../state/splitSourceReceipt';
 

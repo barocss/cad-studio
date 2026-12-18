@@ -3,7 +3,7 @@ import { Profiler, Suspense, lazy, useEffect, useState, type ComponentProps, typ
 const NamedInspectionViews = lazy(() => import('./NamedInspectionViews').then(m => ({ default: m.NamedInspectionViews })));
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { fmt, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import {
   activateNamedDisplayStateOnDoc,
   clearActiveDisplayStateIdOnly,
@@ -13,8 +13,8 @@ import {
   removeNamedDisplayStateOnDoc,
   saveNamedDisplayStateOnDoc,
 } from '../app/v0524DocumentStates';
-import type { Selection, Command, Ctx, Values } from '@barocss/cad-model/app/commands';
-import { commandById } from '@barocss/cad-model/app/commands';
+import type { Selection, Command, Ctx, Values } from '@barocss/cad-model/app';
+import { commandById } from '@barocss/cad-model/app';
 import { readDrawing } from '@barocss/cad-model/drawing';
 import { CAD_DISPLAY_MODES, emptySel } from '../app/studioConstants';
 import type { DragSelectMode, PickFilter } from '../app/useStudioPreferences';

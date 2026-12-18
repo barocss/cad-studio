@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode, type SimulationStudyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, withNode, type SimulationStudyDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, defaultSimulationStudy, checkDocumentSimulation } from '@barocss/cad-model/engine';
-import { readStudioDoc } from '@barocss/cad-model/engine/migrate';
+import { readStudioDoc } from '@barocss/cad-model/doc';
 import { resolveInspectorSurface } from '../src/app/workspaceIa';
 import {
   buildAutoCantileverStudy,

@@ -1,6 +1,6 @@
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import type { Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { featureId } from '@barocss/cad-model/doc';
 
 /** Keep the picked profiles attached to their feature IDs when an accepted document edit changes their indices. */
 export function carrySketchSelection(selection: Selection, from: StudioDoc, to: StudioDoc): Selection {

@@ -6,8 +6,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { emptyDoc, withNode, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
 import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { makeVersion, makeVersions } from '@barocss/cad-model/versions/log';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { makeVersion, makeVersions } from '@barocss/cad-model/versions';
 import {
   clearLastSavedSnapshot,
   clearRecovery,

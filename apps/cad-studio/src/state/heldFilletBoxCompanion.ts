@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DisplayEdge } from '@barocss/cad-model/engine/mesh';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { DisplayEdge } from '@barocss/cad-model/engine';
 import type { HeldFilletBoxGroup } from '@barocss/cad-model/engine/heldFilletBoxCompanion';
 import { replaceHeldFinishGroup } from './heldFinishReplacement';
 

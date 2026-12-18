@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, type StudioDoc, type PartInstance } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, rectanglePart, type StudioDoc, type PartInstance } from '@barocss/cad-model/doc';
 import { duplicateSelection } from '../src/assembly/duplicateSelection';
 const fixture = (): StudioDoc => ({ ...emptyDoc(), instances: ['a', 'b', 'c'].map((id, k) => ({ id, name: id, doc: rectanglePart(10, 20, 30), position: [k * 40, 2, 3], rotation: [10, 20, 30], part: { id: 'shared', rev: 'A' }, looks: { b3: { material: 'steel' } } })) });
 test('one offset copies the group, preserving originals, definitions, appearance and rotation', () => {

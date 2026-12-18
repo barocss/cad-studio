@@ -1,4 +1,4 @@
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 type Slot = Extract<SketchShape, { kind: 'slot' }>;
 /** Rebuild only the second centre, without rounding authored geometry. The caller owns Length's minimum. */
 export function slotEndpoint(shape: Slot, length: number, degrees: number): Slot {

@@ -1,7 +1,7 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { clearRecovery } from '../app/recovery';
 import type { StudioNotice } from '../app/studioNotice';
 import type { ProjectDocumentBinding } from '../storage/useProject';

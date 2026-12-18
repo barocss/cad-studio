@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc, placeBody, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
+import { evaluateDoc, placeBody, type BodyResult } from '@barocss/cad-model/engine';
+import { emptyDoc, rectanglePart, withNode } from '@barocss/cad-model/doc';
 import { clipMesh } from '@barocss/cad-model/engine/clip';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
-import { posedBody } from '@barocss/cad-model/robot/preview';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
+import { posedBody } from '@barocss/cad-model/robot';
 import { clippedRay, prepareGeometry, rayTriangles } from '../node_modules/@barocss/gpu/dist/viewer/geometry.js';
 import { axisSection, cutAway, sectionPlane, sectionedBodies, sectionedInstances, type AxisSection } from '../src/viewport/sectionView';
 import { motionOf, poseMatrix } from '../src/viewport/instancePose';

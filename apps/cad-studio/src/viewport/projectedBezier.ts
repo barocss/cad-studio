@@ -1,5 +1,5 @@
 import { segmentDistance } from '@barocss/cad-model/engine/geom2';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
+import type { P2 } from '@barocss/cad-model/sketch';
 
 const toleranceCSS = 0.25;
 const maxDepth = 9;

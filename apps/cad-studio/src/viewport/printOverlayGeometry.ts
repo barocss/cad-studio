@@ -1,5 +1,5 @@
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
-import type { LayerLoop, PrintLayer } from '@barocss/cad-model/print/layers';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
+import type { LayerLoop, PrintLayer } from '@barocss/cad-model/mfg';
 import type { PrintDisplay, PrintSummary } from './printDisplay';
 import { axisSection, clipMeshSection } from './sectionView';
 import type { OverlayDrawing } from './overlayDrawing';

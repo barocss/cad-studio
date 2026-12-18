@@ -1,10 +1,11 @@
 import { independentExtrusionProfile } from '@barocss/cad-model/engine/independentExtrusion';
-import { commandById } from '@barocss/cad-model/app/commands';
-import { prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor, featureId } from '@barocss/cad-model/engine/ids';
-import { isSplitCapFace, signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { toSig, type Problem } from '@barocss/cad-model/engine/references';
+import { commandById } from '@barocss/cad-model/app';
+import { prefixDoc, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor, featureId } from '@barocss/cad-model/doc';
+import { isSplitCapFace, signaturesOf } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { type Problem } from '@barocss/cad-model/engine/references';
 
 type Draft = Extract<ModelNode, { kind: 'draft' }>;
 type Owner = {

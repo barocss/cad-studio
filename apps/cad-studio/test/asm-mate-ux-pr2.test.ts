@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import type { FaceTable, Mate, Problem } from '@barocss/cad-model/assembly/mates';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { FaceTable, Mate, Problem } from '@barocss/cad-model/assembly';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import {
   canFlipMateForRecovery,
   computeInstanceDofBadge,

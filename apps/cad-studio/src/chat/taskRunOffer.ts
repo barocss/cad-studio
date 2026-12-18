@@ -1,5 +1,5 @@
 import type { TaskNativeFinding } from '@barocss/cad-model/team/taskExecution';
-import { digestOf } from '@barocss/cad-model/util/digest';
+import { digestOf } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { isTaskDimension, readRectangleFootprint, type BoundTask } from '@barocss/cad-model/team/taskPlan';
 

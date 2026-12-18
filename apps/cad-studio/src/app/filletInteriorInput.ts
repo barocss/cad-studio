@@ -1,4 +1,4 @@
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import type { Active } from './commandState';
 
 export type FilletInteriorKey = 'stationAt' | 'station2At';

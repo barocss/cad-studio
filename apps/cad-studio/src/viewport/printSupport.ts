@@ -1,6 +1,6 @@
 import { triangulatePolygonWithHoles } from '@barocss/cad';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { SupportColumn } from '@barocss/cad-model/print/layers';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import type { SupportColumn } from '@barocss/cad-model/mfg';
 
 /** Build once for a summary: Model support columns are already in bed mm, with no native face/edge authority. */
 export function extrudePrintSupport(columns: readonly SupportColumn[]): DisplayMesh {

@@ -1,7 +1,7 @@
 // The fit tables (R12c.2, D155): the person's own rows of tolerance limits — none is built in (the owner: "끼워맞춤 표는
 // 사용자가 불러오고") — loaded from a file, listed with their classes and sources, removed; and the faces given classes
 // and the pairs declared (Fit class, Fit pair).
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { editFitTables } from '@barocss/cad-model/engine/fits';
 import { Icon } from './atoms';
 import { ROW } from './panelStyles';

@@ -4,8 +4,8 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { encodeStudioFile } from '@barocss/cad-model/engine/container';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
+import { encodeStudioFile } from '@barocss/cad-model/doc';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 
 // FRb (O116): cad-cli nest — FR S0's mitred L (40 × 40 × 3, long points 320 and 220) into 600 mm bars at a 3 mm kerf:
 // one bar, 320 + 3 + 220 = 543 used, the offcut 57 (closed forms); nesting.json and nesting.csv; with no list, exit 1 and

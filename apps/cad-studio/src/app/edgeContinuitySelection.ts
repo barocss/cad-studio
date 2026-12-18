@@ -1,5 +1,5 @@
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Selection } from '@barocss/cad-model/app';
+import type { BodyResult } from '@barocss/cad-model/engine';
 
 export function continuitySelection(selection: Selection, bodies: readonly BodyResult[]) {
   if (selection.faces.length || selection.vertices?.length || selection.sketches?.length || selection.profileRegions?.indices.length) return null;

@@ -1,6 +1,6 @@
 import { useCallback, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { useAlignHistoryPreview } from './useAlignHistoryPreview';
 import { useOppositeFlangeRadiusPreview } from './useOppositeFlangeRadiusPreview';

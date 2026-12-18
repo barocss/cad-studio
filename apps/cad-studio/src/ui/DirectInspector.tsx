@@ -1,9 +1,9 @@
 import type { DirectCurveEdit } from '../app/directCurveCandidate';
 import type { PoleControls } from './DirectPoleEditor';
 import { lazy, Suspense } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { CurvatureCombControls } from '../app/useEdgeCurvature';
 import { EdgeCurvature } from './EdgeCurvature';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';

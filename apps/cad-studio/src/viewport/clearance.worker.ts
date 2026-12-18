@@ -1,9 +1,9 @@
 import { CLEARANCE_MAP_VERSION, assemblyPlacedBodies, bandFor, bandPending, clearanceMap, fillOverlap, pendingPairs, type PlacedBody } from '@barocss/cad-model/team/clearanceMap';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { acceptClearanceFill, clearanceDisplay, clearanceSourceDocument, posedClearanceBodies, visibleClearanceBodies } from './clearanceAnalysis';
 import type { ClearanceDisplay } from './clearanceDisplay';
-import { dropBlobs, putKnownBlob, type BlobArray } from '@barocss/cad-model/engine/blobs';
+import { dropBlobs, putKnownBlob, type BlobArray } from '@barocss/cad-model/doc';
 import { collectClearanceTransferables } from '../workers/transferables';
 
 export interface ClearanceRequest { request: number; documentKey: number; doc: StudioDoc; near: number; motions: [string, Float64Array][]; visibleKeys: string[]; visibleInstances: string[]; blobs?: [string, BlobArray][] }

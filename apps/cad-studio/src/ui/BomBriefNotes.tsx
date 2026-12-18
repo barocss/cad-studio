@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BomPanelData } from '@barocss/cad-model/bom/bom';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BomPanelData } from '@barocss/cad-model/app';
 import { designBriefNotes, designBriefNotesCsv } from '@barocss/cad-model/bom/designBriefNotes';
 import { Button } from '@/components/ui/button';
 import { AuditDisclosure } from './AuditDisclosure';

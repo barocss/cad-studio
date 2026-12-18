@@ -1,4 +1,4 @@
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 type Slot = Extract<SketchShape, { kind: 'slot' }>;
 

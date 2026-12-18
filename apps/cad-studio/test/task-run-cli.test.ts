@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
 import { encodeCandidateReview, readCandidateReview, verifyCandidateReview, type CandidateReviewReceipt } from '../src/files/taskCandidateReview';
 import { encodeTaskCheckpoint, readTaskCheckpoint, verifyTaskCheckpoint, type TaskCheckpoint } from '../src/files/taskCheckpoint';
 import { planWorkingTaskReplacement } from '../src/files/workingTaskReplacement';

@@ -5,7 +5,7 @@ import { formatToleranceValue } from '../src/ui/drawing/FrameEditor';
 import { preserveViewsAfterAutoLayout } from '../src/ui/drawing/useDrawingExports';
 import { hasUnsavedNoteDraft } from '../src/ui/drawing/NotesList';
 import { checkDrawingNoteI18nParity, translateDrawingNote } from '../src/i18n/drawingNoteI18n';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 
 describe('Studio Batch #852, #853, #857 regressions', () => {
   it('#852: formatToleranceValue strips IEEE-754 float residue and preserves real precision', () => {

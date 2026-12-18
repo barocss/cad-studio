@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { offsetFaceCommand } from '@barocss/cad-model/app/profileCommands';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { offsetFaceCommand } from '@barocss/cad-model/app';
+import { refusal } from '@barocss/cad-model/engine';
 import { commandBuildFailure } from '../src/state/commandBuildFailure';
 function context(name = 'n1.side0', concave = false) {
   const doc = withNode(withNode(emptyDoc(), { kind: 'sketch', profile: 'polygon', points: [[0,0],[18,0],[concave ? 10 : 24,8],[18,16],[0,16],[-6,8]] }), { kind: 'extrude', sketch: 0, height: 10 });

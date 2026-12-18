@@ -1,5 +1,5 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { hostOf } from '@barocss/cad-model/engine/occurrences';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { hostOf } from '@barocss/cad-model/engine';
 
 // Linked housing depends on both owner and target world poses, including unselected owners.
 function hasLinkedHousing(doc: StudioDoc): boolean {

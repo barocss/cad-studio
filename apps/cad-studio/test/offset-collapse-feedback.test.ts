@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { offsetFaceCommand } from '@barocss/cad-model/app/profileCommands';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { offsetFaceCommand } from '@barocss/cad-model/app';
 import { offsetCollapseFailure, offsetCollapseFeedback } from '../src/app/offsetCollapseFeedback';
 import type { Active } from '../src/app/commandState';
 function add(doc: StudioDoc, d: number) {

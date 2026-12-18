@@ -1,4 +1,4 @@
-import { fmt } from '@barocss/cad-model/engine/doc';
+import { fmt } from '@barocss/cad-model/doc';
 
 const NEAR_ZERO_EPS = 1e-9;
 

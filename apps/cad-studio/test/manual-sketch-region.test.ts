@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { manualSketchRegion } from '../src/sketch/manualSketchRegion';
 import { sketchRegion } from '../src/app/sketchControls';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 const draft = (shape: SketchShape, done: SketchShape[] = []): SketchState => ({ plane: xyPlane(), tool: 'select', shape, done });
 test('manual fit includes a distant free sketch and enlarged draft without changing automatic region or draft', () => {
   const sketch = draft({ kind: 'rectangle', a: [400, 600], b: [1200, 1600] }, [{ kind: 'circle', c: [-600, -500], r: 80 }]);

@@ -2,10 +2,10 @@
 // model's word. A brief's oracle is a list of checks on a Judged document: its bodies (base part and each placed part,
 // evaluated again here), the assembly as placed, and the engine's own read actions run on it (dispatchTool on a fresh
 // state: BOM, joints, drawing issues, manufacturability). Each check is scored; a run passes when every hard check does.
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { resolveShopTree } from '@barocss/cad-model/engine/shopRows';
-import { dispatchTool, type ChatState } from '@barocss/cad-model/chat/tools';
+import { dispatchTool, type ChatState } from '@barocss/cad-model/chat';
 import { assemblyPlacedBodies, type PlacedBody } from '@barocss/cad-model/team/clearanceMap';
 
 export interface Check { id: string; what: string; pass: boolean; hard: boolean; measured?: unknown; expected?: unknown }

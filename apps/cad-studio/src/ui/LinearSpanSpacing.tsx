@@ -1,4 +1,4 @@
-import { fmt } from '@barocss/cad-model/engine/doc';
+import { fmt } from '@barocss/cad-model/doc';
 import { linearSpanSpacing } from '@barocss/cad-model/engine/linearSpanPattern';
 
 export function LinearSpanSpacing({ span, count }: { span: number; count: number }) {

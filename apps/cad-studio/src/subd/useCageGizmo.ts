@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { scale, sub, unit } from '@barocss/cad-model/engine/vec3';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { scale, sub, unit } from '@barocss/cad-model/engine';
 import { cageLocalDirection, type CageLocalFrame } from '@barocss/cad-model/subd/cageLocalDirection';
 import {
   commitCageProportionalDrag, commitDrag, dragged, planCageProportionalDrag, previewCageProportionalDrag,

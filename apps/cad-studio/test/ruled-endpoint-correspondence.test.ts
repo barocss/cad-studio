@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDirect, importSource, directOps } from '@barocss/cad-model/engine/direct';
+import { emptyDirect, importSource, directOps } from '@barocss/cad-model/engine';
 import { friendly } from '@barocss/cad-model/engine/errors';
 import { ruledEndpointCorrespondence } from '../src/ui/ruledEndpointCorrespondence';
 test('crossed straight correspondence warns without changing source direction', () => {

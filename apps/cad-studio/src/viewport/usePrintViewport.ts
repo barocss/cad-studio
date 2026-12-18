@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { FaceRef, EdgeRef } from './renderer';
 import type { FeatureHandle } from './gizmo';
 import type { ViewportProps as Props } from './Viewport';

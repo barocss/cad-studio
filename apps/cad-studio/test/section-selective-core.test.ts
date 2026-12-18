@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { posedBody } from '@barocss/cad-model/robot/preview';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { posedBody } from '@barocss/cad-model/robot';
 import { axisSection, sectionedInstances } from '../src/viewport/sectionView';
 import { motionOf, poseMatrix } from '../src/viewport/instancePose';
 

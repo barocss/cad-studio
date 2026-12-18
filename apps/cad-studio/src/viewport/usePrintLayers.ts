@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PRINT_LAYERS_VERSION } from '@barocss/cad-model/print/layers';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import { PRINT_LAYERS_VERSION } from '@barocss/cad-model/mfg';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import type { PrintDisplay } from './printDisplay';
 import type { PrintReply, PrintRequest } from './print.worker';
 

@@ -1,6 +1,6 @@
-import { matchesStudioFileDigest } from '@barocss/cad-model/engine/container';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { matchesStudioFileDigest } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
 import type { BoundTask, TaskPlanRequest, TaskValue } from '@barocss/cad-model/team/taskPlan';
 import type { TaskRunReplacementProvenance, TaskRunReplanSelection } from '../../src/chat/taskRunOffer';
 import { readTaskRunHandoff } from '../../src/files/taskRunHandoff';

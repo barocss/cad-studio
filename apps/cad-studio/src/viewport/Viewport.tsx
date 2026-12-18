@@ -39,9 +39,9 @@ import { printSceneBounds } from './printProjection';
 import { mergeBounds } from '../skeleton/skeletonBounds';
 import { boundsOfProfilesAndPlanes } from './viewportSceneShared';
 import { usePrintViewport } from './usePrintViewport';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { composeArcSweepExterior } from '@barocss/cad-model/engine/arcSweepExteriorDetail';
-import type { BoundedDisplayMesh, CylinderDisplayTier, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { BoundedDisplayMesh, CylinderDisplayTier, Vec3 } from '@barocss/cad-model/engine';
 import { OrbitCamera } from './camera';
 import { resolvePickPixel } from './pickPixelCoords';
 import { copyInspectionCamera } from '../app/namedInspection';
@@ -55,11 +55,11 @@ import type { HiddenCursorHit } from './hiddenUnderCursor';
 import type { ScalarMap } from './scalarMaps';
 import { analysisKeyOf } from './analysis';
 import { GpuRenderer } from './gpuRenderer';
-import type { RenderCamera } from '@barocss/cad-model/engine/render';
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
+import type { RenderCamera } from '@barocss/cad-model/doc';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
 import { directBezierDisplay } from './directBezierDisplay';
 import { regionMesh, type ToolRegion } from '@barocss/cad-model/app/holeRegion';
-import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch/plane';
+import { toWorld, type SketchPlane } from '@barocss/cad-model/sketch';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import {
   projectMeasureAngleGeometry,
@@ -119,8 +119,8 @@ import { MouseGestureRingOverlay } from './MouseGestureRingOverlay';
 import type { PlaceOnFaceIndicator } from './placeOnFaceSurface';
 import { projectSelectOtherPreview } from './selectOther';
 
-import type { SketchState } from '@barocss/cad-model/sketch/types';
-export type { SketchTool, SketchShape, SketchAnchor, SketchState, Make } from '@barocss/cad-model/sketch/types';
+import type { SketchState } from '@barocss/cad-model/sketch';
+export type { SketchTool, SketchShape, SketchAnchor, SketchState, Make } from '@barocss/cad-model/sketch';
 export type { FeatureHandle, TransformGizmo } from './gizmo';
 export { DRAG_TYPE, instancePickFields } from './viewportPointerInput';
 

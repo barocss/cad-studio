@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { commands } from '@barocss/cad-model/app/commands';
-import { DRAFT_EDIT } from '@barocss/cad-model/app/draftEdit';
-import { EXTRUDE_END_FACE_EDIT } from '@barocss/cad-model/app/extrudeEndFacePick';
-import { OFFSET_FACE_EDIT } from '@barocss/cad-model/app/offsetFaceEdit';
-import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app/revolveAxisEdit';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { commands } from '@barocss/cad-model/app';
+import { DRAFT_EDIT } from '@barocss/cad-model/app';
+import { EXTRUDE_END_FACE_EDIT } from '@barocss/cad-model/app';
+import { OFFSET_FACE_EDIT } from '@barocss/cad-model/app';
+import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
 import { SHARED_HOLE_LAYOUT_EDIT } from '../src/app/sharedHoleLayout.ts';
 import {
   DEFAULT_REPEAT_SHORTCUT,

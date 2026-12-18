@@ -5,10 +5,10 @@
 // selection changes only rewrite small state buffers.
 import { instanceBodyLit, instanceLit, parseInstanceSelection, type ParsedInstanceSelection } from './instanceSelection';
 import { ACCENT, BODY_SELECTION_MIX, EDGE_OPACITY, GHOST_OPACITY, HIDDEN_DASH, HIDDEN_LINE_SHARE, HOVERED_EDGE_WIDTH, PICKED_EDGE_WIDTH, SELECTION_MIX, SELECTION_HOVER_MIX, SELECTION_EDGE_WIDTH, SELECTION_OUTLINE_WIDTH, edgeColorForDisplayMode, edgeStateOf, faceStateOf, showsRearEdges, usesHlrOcclusionFill } from './displayPolicy';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { BASE } from '@barocss/cad-model/assembly/mates';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { BASE } from '@barocss/cad-model/assembly';
 import type { ProposalOverlay } from '../engine/client';
-import { dot, sub, type Vec3 } from '@barocss/cad-model/engine/mesh';
+import { dot, sub, type Vec3 } from '@barocss/cad-model/engine';
 import { OrbitCamera } from './camera';
 import { passesPlacedBore } from './placedBorePick';
 import { resolvePickPixel } from './pickPixelCoords';
@@ -25,7 +25,7 @@ import type { CamDisplay } from './camDisplay';
 import { CamOverlayGeometry } from './camOverlayGeometry';
 import { OverlayGL } from './overlayGL';
 import type { OverlayDrawing } from './overlayDrawing';
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
 import type { ViewportRecoveryNotice } from './viewportRecovery';
 import {
   CONTACT_COLOR,

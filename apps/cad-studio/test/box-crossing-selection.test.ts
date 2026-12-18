@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { meshCrossesBox, type ScreenBox } from '../src/viewport/boxSelectionCrossing';
 
 const screen = (p: Vec3) => p;

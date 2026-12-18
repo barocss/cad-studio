@@ -1,5 +1,5 @@
-import type { MeasurePick } from '@barocss/cad-model/app/measure';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import type { MeasurePick } from '@barocss/cad-model/app';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 
 export interface MeasureGeometry { pick: MeasurePick; mesh: DisplayMesh }
 

@@ -3,12 +3,12 @@ import { identifyNestedFaceRepair, isNestedFaceRepairEdit, nestedFaceRepairOp, t
 import { outputFile } from '@barocss/cad-model/chat/outputFile';
 import { isCurrentRequirement, type RequirementEvidence } from './requirementEvidenceHelper';
 import { modelHash } from '@barocss/cad-model/chat';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import { approvalEvidencePin, exactSavedVersion, isSavedVersionId, type ApprovalCheck, type ApprovalEvidenceContext } from '@barocss/cad-model/versions/approvalEvidenceReport';
 import { exactRequirementApproval } from '@barocss/cad-model/versions/approvedRequirements';
-import { isLinearSavedSequence, readVersion, type VersionLog } from '@barocss/cad-model/versions/log';
+import { isLinearSavedSequence, readVersion, type VersionLog } from '@barocss/cad-model/versions';
 import { isBoundSavedRequirementEvidence, type ApprovalEvidenceFile } from '@barocss/cad-model/versions/savedApprovalEvidence';
 
 export const FACE_REPAIR_EVIDENCE_NAME = 'saved-face-repair-evidence.json';

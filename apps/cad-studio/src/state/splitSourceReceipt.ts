@@ -1,6 +1,6 @@
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 export interface SplitSourceOwner {
   doc: StudioDoc; commandDoc: StudioDoc; evaluated: StudioDoc;
   worker: unknown; open: object; engine: object; marker: number | null; variant: unknown;

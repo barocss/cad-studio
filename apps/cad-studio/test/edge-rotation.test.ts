@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayEdge } from '@barocss/cad-model/engine/mesh';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import type { DisplayEdge } from '@barocss/cad-model/engine';
 import { edgeRotationValues } from '../src/app/edgeRotation';
 import { captureMeasureTarget } from '../src/app/measureTargets';
 

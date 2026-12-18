@@ -1,6 +1,6 @@
-import { fmt, type ModelNode } from '@barocss/cad-model/engine/doc';
-import { sweepRepresentationLabel, sweepPathGeometryLabel } from '@barocss/cad-model/app/profileCommands';
-import { resolveSketchDims } from '@barocss/cad-model/sketch/reopen';
+import { fmt, type ModelNode } from '@barocss/cad-model/doc';
+import { sweepRepresentationLabel, sweepPathGeometryLabel } from '@barocss/cad-model/app';
+import { resolveSketchDims } from '@barocss/cad-model/sketch';
 import { sweepPathEndpoints } from '../utils/sweepPathEndpoints';
 
 interface Props {

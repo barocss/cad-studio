@@ -1,9 +1,9 @@
 import { useMemo, type RefObject } from 'react';
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { lookOf } from '@barocss/cad-model/app';
+import type { Selection } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { ContinuityRequest } from '@barocss/cad-model/engine/edgeContinuity';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { EdgeContinuity } from '../ui/EdgeContinuity';
 import { EdgeCurvature } from '../ui/EdgeCurvature';

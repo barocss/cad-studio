@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { sharedSheetRuleOwner, ownsSharedSheetRules, type SheetRuleSource } from '../src/state/sharedSheetRules';
 function fixture() {
   const doc: StudioDoc = { format:'barocss-cad-model', schema:3, units:'mm', parameters:{}, nodes:[{id:'n7',kind:'sheet-contour',path:[[0,30],[0,0],[40,0],[40,30]],side:'left',width:25,thickness:1.5,bendRadius:2,kFactor:.44}],outputs:{b7:{node:0,side:'solid'}},nextId:8 };

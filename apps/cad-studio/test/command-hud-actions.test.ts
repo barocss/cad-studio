@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import type { Values } from '@barocss/cad-model/app/commands';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import type { Values } from '@barocss/cad-model/app';
 import type { Active } from '../src/app/commandState';
 import type { StudioNotice } from '../src/app/studioNotice';
 import { createCommandHudActions } from '../src/app/commandHudActions';

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { emptyDoc, placedBase, placedDoc, withNode, type PartInstance } from '@barocss/cad-model/engine/doc';
-import { evaluatePlaced, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { placementOf } from '@barocss/cad-model/engine/placement';
+import { emptyDoc, placedBase, placedDoc, withNode, type PartInstance } from '@barocss/cad-model/doc';
+import { evaluatePlaced, type BodyResult } from '@barocss/cad-model/engine';
+import { placementOf } from '@barocss/cad-model/engine';
 import { passesPlacedBore } from '../src/viewport/placedBorePick';
 
 function plate(depth?: number, rotation: PartInstance['rotation'] = [0, 0, 0]): BodyResult {

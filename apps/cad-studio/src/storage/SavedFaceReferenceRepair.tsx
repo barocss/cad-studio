@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { identifyNestedFaceRepair, type NestedFaceRepair } from '@barocss/cad-model/chat/nestedFaceRepair';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { readSavedApprovalArtifact } from './savedApprovalEvidence';
 

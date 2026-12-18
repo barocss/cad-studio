@@ -1,9 +1,9 @@
 // React state bridge for 3D error entity highlight, anchored diagnostic callout,
 // 1-click zero-token safe-limit repair, and 1-click AI Chat repair handoff (#930).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Selection, Values } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Selection, Values } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Active } from './commandState';
 import type { FeatureFailure } from './failedFeature';
 import type { ValueStore } from '../state/valueStore';

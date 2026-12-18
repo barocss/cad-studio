@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { solveShape } from '@barocss/cad-model/sketch/rules';
+import { solveShape } from '@barocss/cad-model/sketch';
 import { ellipseShape } from '@barocss/cad-model/sketch/ellipse';
 import { sketchProfileSummary } from '../src/ui/sketchSettledStatus';
 import { InlineSketchDimension } from '../src/ui/InlineSketchDimension';

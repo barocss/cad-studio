@@ -3,12 +3,12 @@
 // camera to turn about it) and feature handles (an arrow that drags one dimension). Pure geometry: what to
 // draw in screen space for a camera, which handle a point hits, and what a drag means in mm or degrees.
 // The viewport draws and dispatches; callers apply the values.
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { segmentDistance as segDist, insideRing as insidePolygon } from '@barocss/cad-model/engine/geom2';
-import { cross } from '@barocss/cad-model/engine/vec3';
+import { cross } from '@barocss/cad-model/engine';
 
-export type { Axis3 } from '@barocss/cad-model/engine/vec3';
-import type { Axis3 } from '@barocss/cad-model/engine/vec3';
+export type { Axis3 } from '@barocss/cad-model/engine';
+import type { Axis3 } from '@barocss/cad-model/engine';
 type XY = [number, number];
 export type GizmoCancelReason = 'pointercancel' | 'lostpointercapture' | 'session-change' | 'unmount' | 'escape' | 'invalid-projection';
 export interface TransformGizmo {

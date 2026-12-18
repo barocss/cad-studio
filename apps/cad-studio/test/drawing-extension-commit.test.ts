@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing, type DrawingSettings, type DrawingDimension } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing, type DrawingSettings, type DrawingDimension } from '@barocss/cad-model/drawing';
 import { commitDrawingSettings } from '../src/ui/drawing/commitSettings';
 const dim: DrawingDimension={id:'d1',kind:'linear',view:'front',orient:'horizontal',a:{edge:'e1',at:'end',near:[0,0,0]},b:{edge:'e2',at:'end',near:[40,0,0]},place:[20,10],hideExtension:'a'};
 test('extension canonical commit preserves references; unchanged source on refusal and malformed pcd cannot disappear',()=>{

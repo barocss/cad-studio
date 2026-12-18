@@ -11,10 +11,10 @@ import { Icon } from './atoms';
 import type { CoordinateIntent } from '../sketch/coordinateFeedback';
 import { formatSketchRefusalMessage, SKETCH_MODIFY_TOOL_HINTS, SketchRefusalDiagnostic, SketchSolverDiagnostics } from './sketchPresentation';
 import { sketchProfileSummary, sketchStatus, type SketchBadgeTone } from './sketchSettledStatus';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { featureLabel } from '@barocss/cad-model/doc';
 import { constructionPlaneIndices, isReservedParameterIdentifier, PARAMETER_NAME } from '@barocss/cad-model/engine';
-import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch/bezier';
+import { bezierError, wellFormedBezier } from '@barocss/cad-model/sketch';
 import {
   commitDimension,
   diagnoseSketchWithGcs,
@@ -25,8 +25,8 @@ import {
 import { evaluateNumericExpressionDetailed, initialExpressionPrefix, isDuplicatePromotedInput, isFeatureExpressionTriggerKey, type PromotedExpressionGuard } from '../app/mathExpression';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FocusEvent, type ReactNode } from 'react';
 import type { SketchAnchor, SketchShape, SketchState } from '../viewport/Viewport';
-import { arcOf, arcPairs, canBeTangent, inferredHV, radiusToBulge, samePair, type ArcPair, type P2 } from '@barocss/cad-model/sketch/profile';
-import { isSettled, solveShape, type EditRefusalClassification } from '@barocss/cad-model/sketch/rules';
+import { arcOf, arcPairs, canBeTangent, inferredHV, radiusToBulge, samePair, type ArcPair, type P2 } from '@barocss/cad-model/sketch';
+import { isSettled, solveShape, type EditRefusalClassification } from '@barocss/cad-model/sketch';
 import {
   registerActiveExpressionEditor,
   restoreInputCaret,
@@ -41,7 +41,7 @@ import {
 import { respline, splineAutoHandles, splineEditError, splineMatches, type SplineDef } from '@barocss/cad-model/sketch/spline';
 import { ellipseMatches, type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
 import { applyEllipse, ellipseConstraintRows } from './ellipsePanel';
-import { liveBand } from '@barocss/cad-model/sketch/band';
+import { liveBand } from '@barocss/cad-model/sketch';
 import { SketchOutlineTranslation } from './SketchOutlineTranslation';
 import { SketchOutlineMirror } from './SketchOutlineMirror';
 import { SketchOutlineRotation } from './SketchOutlineRotation';

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { refOf } from '@barocss/cad-model/app/bodyRef';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { refOf } from '@barocss/cad-model/app';
 import {
   GPU_DRIVEN_INSTANCE_THRESHOLD,
   MeshAssemblyScene,

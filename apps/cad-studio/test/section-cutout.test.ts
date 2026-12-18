@@ -3,9 +3,9 @@
 // the same pieces split off, then one body a source body. Against the closed volumes of a box less a box.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import { evaluateDoc, type BodyResult } from '@barocss/cad-model/engine';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { axisPlane, clipMeshCutout, cutAway, cutoutCorner, exactBodies, flipPlane, hatchSegments, sectionSplits, type Section } from '../src/viewport/sectionView';
 
 const bodiesOf = (doc: ReturnType<typeof rectanglePart>): BodyResult[] => { const r = evaluateDoc(doc, 1); assert.ok(r.ok, JSON.stringify(r)); return r.bodies; };

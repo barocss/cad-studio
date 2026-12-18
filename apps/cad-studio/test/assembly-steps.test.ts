@@ -2,12 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc, rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { flattenAssembly } from '@barocss/cad-model/engine/flatten';
-import { addMate, addPart } from '@barocss/cad-model/assembly/edit';
-import { tablesFor } from '@barocss/cad-model/assembly/faces';
-import { addAssemblyStep, editAssemblyStep } from '@barocss/cad-model/assembly/steps';
+import { emptyDoc, rectanglePart, type PartInstance, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { flattenAssembly } from '@barocss/cad-model/engine';
+import { addMate, addPart } from '@barocss/cad-model/assembly';
+import { tablesFor } from '@barocss/cad-model/assembly';
+import { addAssemblyStep, editAssemblyStep } from '@barocss/cad-model/assembly';
 import { OrbitCamera } from '../src/viewport/camera';
 import { poseMatrix } from '../src/viewport/instancePose';
 import {

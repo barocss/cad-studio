@@ -1,8 +1,8 @@
-import { readStudioFile } from '@barocss/cad-model/engine/container';
+import { readStudioFile } from '@barocss/cad-model/doc';
 import { inspectLocalHeightPlan } from '@barocss/cad-model/team/localHeightPlan';
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import { MAX_TASK_RUN_NATIVE_BYTES, isTaskRunReplanSelection, readTaskRunOffer, type TaskRunOffer, type TaskRunReplanSelection } from '../chat/taskRunOffer';
 import { MAX_TASK_RUN_HANDOFF_BYTES, TASK_RUN_HANDOFF_EXT, TASK_RUN_HANDOFF_MAX_HEADER, TASK_RUN_HANDOFF_PREFIX } from './taskRunHandoffConstants';
 

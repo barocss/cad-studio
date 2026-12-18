@@ -1,8 +1,8 @@
 import type { JointLimits, TimedPath } from '@barocss/cad-model/robot/ccd';
-import type { JointTree } from '@barocss/cad-model/robot/joints';
-import { duration, motionOf, poseAt, type MotionPath } from '@barocss/cad-model/robot/motion';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import type { JointTree } from '@barocss/cad-model/robot';
+import { duration, motionOf, poseAt, type MotionPath } from '@barocss/cad-model/robot';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { refusal } from '@barocss/cad-model/engine';
 import { motionPlaybackAt } from '@barocss/cad-model/robot/verbs';
 import type { ValueStore } from './valueStore';
 

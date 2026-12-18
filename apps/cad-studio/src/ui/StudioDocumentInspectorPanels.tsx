@@ -1,5 +1,5 @@
 import type { ComponentProps, ReactNode } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { StudioNotice } from '../app/studioNotice';
 import { BomPanel } from './BomPanel';
 import { LibraryPanel } from './LibraryPanel';

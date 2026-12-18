@@ -1,6 +1,6 @@
 import { checkManufacturingDrawing, withManufacturingDrawing } from '@barocss/cad-model/drawing/options';
-import type { DetailShape, DrawingDetail } from '@barocss/cad-model/drawing/detail';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DetailShape, DrawingDetail } from '@barocss/cad-model/drawing';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 
 export type DetailCropFields = { x: string; y: string; radius: string; shape?: DetailShape; width?: string; height?: string };
 

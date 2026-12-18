@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { DRAG_TRIM_MAX_PATH_POINTS, planDragTrim } from '../src/sketch/dragTrimPlan';
 
 type Polygon = Extract<SketchShape, { kind: 'polygon' }>;

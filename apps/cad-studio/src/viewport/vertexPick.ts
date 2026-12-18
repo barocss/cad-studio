@@ -1,9 +1,9 @@
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { VertexSel } from '@barocss/cad-model/app/commands';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { lookOf } from '@barocss/cad-model/app';
+import type { VertexSel } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { SectionVertexIds } from './sectionEdgePick';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
 
 type PickFilter = 'all' | 'face' | 'edge' | 'body';
 type EdgeEnds = { a: readonly number[]; b: readonly number[]; index?: number; faces?: readonly number[]; nativeVertices?: readonly [string, string]; meshVertices?: readonly [string, string] };

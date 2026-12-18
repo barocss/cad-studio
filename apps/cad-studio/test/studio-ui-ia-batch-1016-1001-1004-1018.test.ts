@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { Ctx } from '@barocss/cad-model/app/commands';
+import type { Ctx } from '@barocss/cad-model/app';
 import { PALETTE_EXTRA, ADD_ASSEMBLY_MATE_COMMAND } from '../src/app/studioConstants';
 import {
   WORKSPACE_PALETTE_COMMANDS,

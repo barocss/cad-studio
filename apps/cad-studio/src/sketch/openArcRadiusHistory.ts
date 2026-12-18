@@ -1,5 +1,5 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 type Polygon = Extract<SketchShape, {kind:'polygon'}>;
 const point = (p:unknown):p is [number,number] => Array.isArray(p) && p.length === 2 && [p[0],p[1]].every(v => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) <= CadNumericPolicy.coordinateAbs);
 const emptyRecord = (v:unknown) => !!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 0;

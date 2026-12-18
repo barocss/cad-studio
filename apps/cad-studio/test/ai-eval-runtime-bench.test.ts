@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolve } from 'node:path';
-import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat/dynamicToolset';
+import { DYNAMIC_TOOL_BUDGET_CHARS } from '@barocss/cad-model/chat';
 import {
   formatRuntimeBenchmarkMarkdown,
   FROZEN_RUNTIME_SCENARIOS,

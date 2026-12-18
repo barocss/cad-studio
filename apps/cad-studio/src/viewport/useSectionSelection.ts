@@ -1,11 +1,11 @@
 import { useMemo } from 'react';
-import { lookOf } from '@barocss/cad-model/app/bodies';
-import type { Selection } from '@barocss/cad-model/app/commands';
-import type { MeasurePick } from '@barocss/cad-model/app/measure';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { cutAfter } from '@barocss/cad-model/engine/ids';
+import { lookOf } from '@barocss/cad-model/app';
+import type { Selection } from '@barocss/cad-model/app';
+import type { MeasurePick } from '@barocss/cad-model/app';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { DisplayMesh, Vec3 } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { cutAfter } from '@barocss/cad-model/doc';
 import type { EdgeRef, FaceRef } from './renderer';
 import { retainedSectionEdges, retainedSectionVertexIds, type SectionCornerMesh } from './sectionEdgePick';
 import { nativeVertexWitness } from './vertexPick';

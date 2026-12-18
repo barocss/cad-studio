@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { boundsOf } from '@barocss/cad-model/doc';
-import { fmt } from '@barocss/cad-model/engine/doc';
+import { fmt } from '@barocss/cad-model/doc';
 import { FIELD } from './panelStyles';
 import { resetInstancePlacement } from './instancePlacement';
 import { liveDraggedInstance, type LiveInstanceDrag } from '../assembly/liveInstanceDrag';

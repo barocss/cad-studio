@@ -1,6 +1,6 @@
 import './styles.css';
 import { inspectCasualPlate, previewCasualDiameter, commitCasualPreview, type PlateDocument, type DiameterPreview } from '@barocss/cad-model/app/casualPlate';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
 import { viewport } from './viewport';
 import { sensorWidthRange } from './sensorWidth';
 

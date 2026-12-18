@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement, isValidElement, type ReactElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { curveLength, directOps, emptyDirect, importSource, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { curveLength, directOps, emptyDirect, importSource, type DirectGeometry } from '@barocss/cad-model/engine';
 import { joinEndpointGuidance } from '../src/ui/joinEndpointGuidance';
 import { TwoCurveRoles } from '../src/ui/TwoCurveRoles';
 import { DirectPanel } from '../src/ui/DirectPanel';

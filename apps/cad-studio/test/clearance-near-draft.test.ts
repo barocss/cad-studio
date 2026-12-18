@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
 import { assemblyPlacedBodies, clearanceMap } from '@barocss/cad-model/team/clearanceMap';
 
 import type { ClearanceDisplay } from '../src/viewport/clearanceDisplay';

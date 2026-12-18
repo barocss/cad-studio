@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import type { MeshVertexTarget } from '../src/viewport/vertexPick';
 import { appendMeshCircle, emptyMeshCircle } from '../src/app/useMeshCircleMeasurement';
 const doc=emptyDoc(),mesh={} as DisplayMesh;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { bodyEntirelyBehindEye } from '../src/viewport/boxSelectionDepth';
 import { OrbitCamera } from '../src/viewport/camera';
 

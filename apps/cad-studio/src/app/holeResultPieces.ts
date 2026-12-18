@@ -1,7 +1,7 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 
 /** Report only the exact exposed terminal Hole result, never a downstream/placed body. */
 export function holeResultPieces(doc: StudioDoc, index: number, bodies: readonly BodyResult[]): FriendlyError | undefined {

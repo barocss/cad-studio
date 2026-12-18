@@ -1,4 +1,4 @@
-import type { SnapPoint } from '@barocss/cad-model/sketch/osnap';
+import type { SnapPoint } from '@barocss/cad-model/sketch';
 
 export const OBJECT_SNAP_KINDS = [
   { kind: 'end', label: 'Endpoint' },

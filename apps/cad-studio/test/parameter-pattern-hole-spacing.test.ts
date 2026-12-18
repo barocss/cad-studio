@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 import { prepareParameterPatternHoleSpacing as prepare } from '../src/state/parameterPatternHoleSpacing';
 function fixture(axis:'x'|'y'='x',old=16,nextPitch=16.25){
  const centre:[number,number]=[52,13];centre[axis==='x'?0:1]+=2*old;

@@ -1,6 +1,6 @@
-import type { SetupProgram, StockSolid, ToolShape } from '@barocss/cad-model/machining/camPackage';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { SetupProgram, StockSolid, ToolShape } from '@barocss/cad-model/mfg';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { madeBodies } from '@barocss/cad-model/engine/elements';
 import type { CamRemoval } from './camDisplay';
 

@@ -4,7 +4,7 @@
 // DR-4: Removed (only the cut face, apart from the views at its own scale; dragged on the sheet to move it) and Revolved
 // (the cut face turned onto the view that sees its plane edge-on); an aligned section may be Full or Removed.
 import { useState } from 'react';
-import type { DrawingSection, DrawingViews, SectionStep } from '@barocss/cad-model/drawing/types';
+import type { DrawingSection, DrawingViews, SectionStep } from '@barocss/cad-model/drawing';
 import { SheetScaleControl } from './SheetScaleControl';
 import { resetRemovedSectionPaperPosition } from './sectionPaperPosition';
 import { Icon } from '../atoms';

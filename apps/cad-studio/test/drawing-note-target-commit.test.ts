@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing';
 import { commitDrawingSettings } from '../src/ui/drawing/commitSettings';
 const target={edge:'n1.bottom|n1.side0',at:'end' as const,near:[40,0,0] as [number,number,number],endpoint:'max' as const,sig:{k:'line',p:[20,0,0] as [number,number,number],d:[1,0,0] as [number,number,number],s:40}};
 const settings:DrawingSettings={...defaultDrawing(),scope:{kind:'part'},notes:[{id:'n1',text:'KEEP TEXT',at:[25,25],leader:{view:'front',at:[40,0],target}}]};

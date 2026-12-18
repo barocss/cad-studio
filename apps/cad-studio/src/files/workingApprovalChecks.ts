@@ -1,10 +1,10 @@
 import { isCurrentRequirement, type RequirementEvidence } from '@barocss/cad-model/chat';
-import type { Evaluate } from '@barocss/cad-model/chat/toolKit';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { inspectLocalHeightPlan } from '@barocss/cad-model/team/localHeightPlan';
-import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import type { TaskRunOffer } from '../chat/taskRunOffer';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import type { CheckpointReview } from './taskCheckpoint';
 
 export type WorkingApprovalChecks = RequirementEvidence | { error: string };

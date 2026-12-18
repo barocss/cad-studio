@@ -1,5 +1,5 @@
-import { isPlainDimRef, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
+import { isPlainDimRef, type StudioDoc } from '@barocss/cad-model/doc';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
 import { prepareLinearPatternHoleEdit } from '../app/patternHoleSpacing';
 const finite=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v);
 const positive=(v:unknown):v is number=>finite(v)&&v>0;

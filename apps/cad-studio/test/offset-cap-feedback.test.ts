@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { offsetFaceCommand } from '@barocss/cad-model/app/profileCommands';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { emptyDoc, rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { offsetFaceCommand } from '@barocss/cad-model/app';
+import { refusal } from '@barocss/cad-model/engine';
 import { commandBuildFailure } from '../src/state/commandBuildFailure';
 const half = (): StudioDoc => ({ ...emptyDoc(), nodes: [
   { kind: 'sketch', profile: 'loop', segments: [{ kind: 'line', start: [-10, 0] }, { kind: 'arc', start: [10, 0], center: [0, 0], direction: 'ccw' }] },

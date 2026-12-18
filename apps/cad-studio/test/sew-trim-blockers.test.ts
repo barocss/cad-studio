@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
 import { sewTrimBlockers } from '../src/ui/sewTrimBlockers';
 
 test('trimmed Sew blockers retain selection positions and duplicate names without mutation', () => {

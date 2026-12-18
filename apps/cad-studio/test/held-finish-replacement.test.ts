@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart, withNode } from '@barocss/cad-model/engine/doc';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayEdge } from '@barocss/cad-model/engine/mesh';
-import { toSig } from '@barocss/cad-model/engine/references';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
+import { rectanglePart, withNode } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
+import type { DisplayEdge } from '@barocss/cad-model/engine';
+import { toSig } from '@barocss/cad-model/engine';
+import { signaturesOf } from '@barocss/cad-model/engine';
 import { heldFinishGroupProblems, heldFinishPassthroughBody, heldFinishRadiusText, heldFinishCandidate, heldFinishProblem, heldFinishReplaceable,
  heldFinishReplacement, replaceHeldFinishGroup, type HeldFinish } from '../src/state/heldFinishReplacement';
 import { heldChamferThroughHole, heldPairedFilletThroughHole, parentChamferEdge, parentPairedFilletEdge } from '@barocss/cad-model/engine/heldChamferThroughHole';

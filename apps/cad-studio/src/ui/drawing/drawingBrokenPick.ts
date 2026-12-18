@@ -1,7 +1,7 @@
 import type { BrepProjection } from '@barocss/cad';
-import { clipProjectionOutside, type ViewBreak } from '@barocss/cad-model/drawing/breaks';
-import { edgeAt, type SnapPoint } from '@barocss/cad-model/drawing/dimensions';
-import type { XY } from '@barocss/cad-model/drawing/types';
+import { clipProjectionOutside, type ViewBreak } from '@barocss/cad-model/drawing';
+import { edgeAt, type SnapPoint } from '@barocss/cad-model/drawing';
+import type { XY } from '@barocss/cad-model/drawing';
 
 /** Strict interior only: the two drawn band boundaries remain eligible. */
 export const insideDrawingBreak = (at: XY, breaks: readonly ViewBreak[] = []): boolean =>

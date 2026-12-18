@@ -1,4 +1,4 @@
-import type { ToolShape } from '@barocss/cad-model/machining/camPackage';
+import type { ToolShape } from '@barocss/cad-model/mfg';
 import type { CamGeometry } from './camDisplay';
 import { camToolBottom } from './camHeightfield';
 

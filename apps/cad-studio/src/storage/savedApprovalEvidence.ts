@@ -1,12 +1,12 @@
 import { BarocssError } from '@barocss/cad/api';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
-import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/util/digest';
+import { digestOf, requirementEvidenceRevision } from '@barocss/cad-model/doc';
 import type { approvedRequirementComparison } from '@barocss/cad-model/versions/approvedRequirements';
 import { approvalEvidenceFile, approvalEvidencePin, exactSavedVersion, isSavedVersionId,
   type ApprovalCheck, type ApprovalEvidenceContext, type CheckedApprovalFollowUp } from '@barocss/cad-model/versions/approvalEvidenceReport';
 import { matchSavedApprovalEvidence, matchSavedFollowUpEvidence, parseApprovalEvidenceFile } from '@barocss/cad-model/versions/savedApprovalEvidence';
-import { isLinearSavedSequence, readVersion, type Version, type VersionLog } from '@barocss/cad-model/versions/log';
+import { isLinearSavedSequence, readVersion, type Version, type VersionLog } from '@barocss/cad-model/versions';
 import type { SavedFaceRepairSource } from './checkSavedFaceRepair';
 import { META } from './project';
 import { refusal, type ProjectStore } from './store';

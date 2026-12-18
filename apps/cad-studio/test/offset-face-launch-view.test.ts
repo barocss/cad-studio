@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Command, Ctx, HandleSpec } from '@barocss/cad-model/app/commands';
+import type { Command, Ctx, HandleSpec } from '@barocss/cad-model/app';
 import { OrbitCamera } from '../src/viewport/camera';
 import { offsetFaceLaunchView } from '../src/viewport/offsetFaceLaunchView';
 

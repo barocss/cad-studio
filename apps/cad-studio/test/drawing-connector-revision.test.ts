@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { catalogueFixture } from './fixtures/inherited-catalogue';
-import {evaluateDoc} from '@barocss/cad-model/engine/evaluate';
+import {evaluateDoc} from '@barocss/cad-model/engine';
 import {drawingRevisionPrint} from '../src/ui/drawing/revisionPrint';
 const fixture=()=>{const root=catalogueFixture('connectors');return {...root.instances![0].doc,connectors:root.connectors};};
 test('used connector opening dimensions alter the manufactured panel and invalidates its issued stamp',()=>{

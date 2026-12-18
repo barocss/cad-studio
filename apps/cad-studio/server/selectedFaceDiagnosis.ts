@@ -1,5 +1,5 @@
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
 import { faceDiagnosisMatchesDocument, missingFaceDiagnosis, type FaceDiagnosisSelection } from '../src/chat/faceDiagnosis';
 

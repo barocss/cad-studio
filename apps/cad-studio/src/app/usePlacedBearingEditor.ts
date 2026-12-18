@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { ModelNode, PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import type { EngineClient } from '../engine/client';
 import type { Lanes } from '../engine/lanes';
 import { bearingEditCurrent, captureBearingEditSession, prepareBearingEdit, type BearingEditAddress, type BearingEditSession } from './bearingEdit';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAFT_EDIT } from '@barocss/cad-model/app/draftEdit';
+import { DRAFT_EDIT } from '@barocss/cad-model/app';
 import { draftInputs } from '@barocss/cad-model/app/draftInputs';
 import { commandNumberRule, featureNumberInvalid, featureNumberBounds, featureNumberRange } from '../src/app/featureNumberInput';
 test('Draft and Edit Draft share the native open signed angle range', () => {

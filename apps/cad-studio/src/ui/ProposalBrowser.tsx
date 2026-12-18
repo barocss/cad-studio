@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { fmt } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { fmt } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import type { useProposalPreview } from '../state/useProposalPreview';
 import { Icon } from './atoms';

@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { P2 } from '@barocss/cad-model/sketch';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import { sketchCutInputs } from '../app/sketchControls';
 import { DRAG_TRIM_MAX_PATH_POINTS, planDragTrim } from '../sketch/dragTrimPlan';
 import { planDragTrimFallback } from '../sketch/sketchTrimFallback';

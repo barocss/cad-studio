@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 // Reads parts' mate faces off the main thread (beside the engine worker, which evaluates for display).
-import { faceTableOf } from '@barocss/cad-model/assembly/faces';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { faceTableOf } from '@barocss/cad-model/assembly';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { packFaceTable, type PackedFaceTable } from '../workers/transferables';
 
 export type FacesWorkerReply =

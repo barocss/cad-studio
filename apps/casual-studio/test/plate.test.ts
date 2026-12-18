@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { commitCasualPreview, inspectCasualPlate, newCasualPlate, previewCasualDiameter, type PlateDocument } from '@barocss/cad-model/app/casualPlate';
-import { readStudioFile, encodeStudioFile } from '@barocss/cad-model/engine/container';
+import { readStudioFile, encodeStudioFile } from '@barocss/cad-model/doc';
 import { parseDiameterCode } from '../src/code';
 const ok = <T>(r: { ok: true; value: T } | { ok: false; reason: string }): T => {
   if (!r.ok) assert.fail(r.reason);

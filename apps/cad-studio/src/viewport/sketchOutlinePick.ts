@@ -1,9 +1,9 @@
 import { cornersOf } from '@barocss/cad-model/sketch/entityIds';
 import { segmentDistance } from '@barocss/cad-model/engine/geom2';
-import { isSettled, type Polygon, type SketchPick } from '@barocss/cad-model/sketch/rules';
-import { pickSketch, type Project } from '@barocss/cad-model/sketch/select';
-import { arcOf, sampleSegment, type P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { isSettled, type Polygon, type SketchPick } from '@barocss/cad-model/sketch';
+import { pickSketch, type Project } from '@barocss/cad-model/sketch';
+import { arcOf, sampleSegment, type P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { canActivateDraftOutline } from '../app/sketchControls';
 import { pickOpenPolygon } from '../sketch/deleteSketchSelection';
 import { getSketchShapes } from '../sketch/sketch2dTransform';

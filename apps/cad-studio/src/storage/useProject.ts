@@ -3,12 +3,12 @@
 // Every write expects the tag it read, so a file changed meanwhile (another tab, another program) is said, never
 // written over. Version actions are versions/*.ts's, each written back to the project at once.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { Problem } from '@barocss/cad-model/engine/references';
-import { sha256Hex } from '@barocss/cad-model/util/digest';
+import { sha256Hex } from '@barocss/cad-model/doc';
 import { MAX_TASK_RUN_NATIVE_BYTES } from '../chat/taskRunOffer';
-import { applyBranch, makeBranch, makeVersion, makeVersions, readVersion, turnLog, withTurnLog, type VersionLog } from '@barocss/cad-model/versions/log';
-import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions/merge';
+import { applyBranch, makeBranch, makeVersion, makeVersions, readVersion, turnLog, withTurnLog, type VersionLog } from '@barocss/cad-model/versions';
+import { applyMerge, type MergeResult, type Resolutions } from '@barocss/cad-model/versions';
 import { BarocssError } from '@barocss/cad/api';
 import {
   browserProject,

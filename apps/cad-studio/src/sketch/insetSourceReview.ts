@@ -1,8 +1,8 @@
-import { bodyName } from '@barocss/cad-model/app/bodies';
-import type { Ctx, Selection } from '@barocss/cad-model/app/commands';
+import { bodyName } from '@barocss/cad-model/app';
+import type { Ctx, Selection } from '@barocss/cad-model/app';
 import { bodyLookRef } from '@barocss/cad-model/app/lookKey';
-import { featureLabel, type BodyRef, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { bodyKeyFor, featureId } from '@barocss/cad-model/engine/ids';
+import { featureLabel, type BodyRef, type StudioDoc } from '@barocss/cad-model/doc';
+import { bodyKeyFor, featureId } from '@barocss/cad-model/doc';
 import { currentNativePlanePick } from '../app/midpointSketch';
 import type { StudioNotice } from '../app/studioNotice';
 import type { EngineClient } from '../engine/client';

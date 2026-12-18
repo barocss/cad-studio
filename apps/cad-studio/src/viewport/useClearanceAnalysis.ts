@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLEARANCE_MAP_VERSION } from '@barocss/cad-model/team/clearanceMap';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { ClearanceDisplay } from './clearanceDisplay';
 import type { ClearanceRequest } from './clearance.worker';
-import { getBlob, type BlobArray } from '@barocss/cad-model/engine/blobs';
+import { getBlob, type BlobArray } from '@barocss/cad-model/doc';
 import { clearanceBlobRefs } from './clearanceBlobs';
 import { clearancePairState } from './clearanceAnalysis';
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type RefObject } from 'react';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { Selection } from '@barocss/cad-model/app';
 import { revisionOf } from '@barocss/cad-model/engine';
 import type { DfmSpatialPin } from '@barocss/cad-model/mfg';
-import { resolveNames, type NameSelection } from '@barocss/cad-model/chat/names';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import { resolveNames, type NameSelection } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { Problem as RefProblem } from '@barocss/cad-model/engine/references';
 import type { DisplayMode } from '../../viewport/renderer';
 import type { SketchState, ViewportHandle } from '../../viewport/Viewport';

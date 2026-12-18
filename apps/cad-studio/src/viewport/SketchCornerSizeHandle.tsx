@@ -1,7 +1,7 @@
 import { useRef, type PointerEvent } from 'react';
-import { savedChamferSetback } from '@barocss/cad-model/sketch/chamferEdit';
-import { arcOf, type P2 } from '@barocss/cad-model/sketch/profile';
-import type { Polygon } from '@barocss/cad-model/sketch/rules';
+import { savedChamferSetback } from '@barocss/cad-model/sketch';
+import { arcOf, type P2 } from '@barocss/cad-model/sketch';
+import type { Polygon } from '@barocss/cad-model/sketch';
 import { prepareSavedSketchCorners, type SavedSketchCorners } from '../sketch/cornerDraft';
 import type { ConstraintInspection, ConstraintInspectionStore } from '../sketch/constraintInspection';
 

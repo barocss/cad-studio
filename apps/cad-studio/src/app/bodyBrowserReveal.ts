@@ -1,7 +1,7 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { nestedInstance, singleNested, singleTop } from '../assembly/nestedSelection';
 import { instanceEvaluationCurrent, type InstanceEvaluationSource } from '../viewport/instanceEvaluation';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { Selection } from '@barocss/cad-model/app';
 
 export const BODY_REVEAL_SCOPE = 'Find one selected base body or placed part in Browser. Nested parts use their exact occurrence path; direct geometry and sketches are not supported.';
 export type BodyRevealTarget = { key: string; ancestors?: readonly string[]; reason?: never } | { key?: never; reason: string };

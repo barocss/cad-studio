@@ -1,6 +1,6 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
+import type { SketchShape } from '@barocss/cad-model/sketch';
+import { settleShape } from '@barocss/cad-model/sketch';
 type Polygon=Extract<SketchShape,{kind:'polygon'}>;
 // H/V are exact coordinate equalities; lengths may differ only by the existing mm tolerance.
 // Reject malformed/stale metadata ourselves: the solver filters some invalid H/V indices.

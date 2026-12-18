@@ -1,7 +1,8 @@
 import { orthogonalConstraintError, hasOrthogonalConstraints, settlesExactly } from './orthogonalOutlineConstraints';
 import { CadNumericPolicy } from '@barocss/cad';
-import { segmentDistance, signedArea } from '@barocss/cad-model/engine/geom2';
-import type { SketchState, SketchShape } from '@barocss/cad-model/sketch/types';
+import { segmentDistance } from '@barocss/cad-model/engine/geom2';
+import { signedArea } from '@barocss/cad-model/sketch';
+import type { SketchState, SketchShape } from '@barocss/cad-model/sketch';
 type Polygon = Extract<SketchShape,{kind:'polygon'}>;
 type P = [number,number];
 const {coordinateAbs,linearTolerance}=CadNumericPolicy;

@@ -1,4 +1,4 @@
-import type { DrawingDatumTarget } from '@barocss/cad-model/drawing/datumTargets';
+import type { DrawingDatumTarget } from '@barocss/cad-model/drawing';
 import type { DatumTargetDraft } from './DatumTargetsEditor';
 
 /** A new area uses the latest editable size, keeping its picked centre and identity. */

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { emptyCadPart, isAbortError, type CadPartDocument, type CadPartSnapshot } from '@barocss/cad';
-import { starterDoc } from '@barocss/cad-model/engine/doc';
+import { starterDoc } from '@barocss/cad-model/doc';
 import {
   Lanes,
   createAnalysisWorkerRouter,

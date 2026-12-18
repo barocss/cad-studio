@@ -1,7 +1,8 @@
-import { refOf } from '@barocss/cad-model/app/bodyRef';
+import { refOf } from '@barocss/cad-model/app';
 import { bodyBounds } from '@barocss/cad-model/doc';
 import { withNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { friendlyCause, type FriendlyError } from '@barocss/cad-model/engine/errors';
+import { friendlyCause } from '@barocss/cad-model/engine/errors';
+import { type FriendlyError } from '@barocss/cad-model/engine';
 import type { BodyResult } from '@barocss/cad-model/engine';
 import { bodyKeyFor } from '@barocss/cad-model/doc';
 import type { VolumeReply } from '../engine/client';

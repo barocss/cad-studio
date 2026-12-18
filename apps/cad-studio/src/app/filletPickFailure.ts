@@ -1,4 +1,4 @@
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
 import type { Active } from './commandState';
 

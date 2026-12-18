@@ -1,5 +1,5 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 
 /** Read live ownership at action time, including changes not rendered by React yet. */
 export function commitOutlineRotation(owner: SketchState, doc: StudioDoc, candidate: SketchShape,

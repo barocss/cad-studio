@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, type ReactNode } from 'react';
-import { featureLabel, type ModelNode, type PartInstance } from '@barocss/cad-model/engine/doc';
+import { featureLabel, type ModelNode, type PartInstance } from '@barocss/cad-model/doc';
 import { isFlexibleInstance, type Freedom, type Mate, type Problem } from '@barocss/cad-model/assembly';
 import { computeInstanceDofBadge, type InstanceDofBadge } from '../assembly/mateUx';
 import { useStudioT } from '../i18n/StudioLocaleContext';

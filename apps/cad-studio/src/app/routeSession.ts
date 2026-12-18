@@ -1,6 +1,6 @@
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { EvalResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { TransformGizmo } from '../viewport/Viewport';
 export type RouteBundleSession = {
   token: number; accepted: StudioDoc; acceptedIdentity: string;

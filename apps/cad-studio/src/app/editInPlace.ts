@@ -1,9 +1,9 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
 import { placeBody, type BodyResult } from '@barocss/cad-model/engine';
-import { placementOf } from '@barocss/cad-model/engine/placement';
-import { editDefinition, sharing } from '@barocss/cad-model/assembly/definitions';
+import { placementOf } from '@barocss/cad-model/engine';
+import { editDefinition, sharing } from '@barocss/cad-model/assembly';
 import type { SolveProblem } from '@barocss/cad-model/assembly';
-import type { HeldLook } from '@barocss/cad-model/assembly/looks';
+import type { HeldLook } from '@barocss/cad-model/assembly';
 import {
   instanceEvaluationCurrent,
   instanceEvaluationSources,

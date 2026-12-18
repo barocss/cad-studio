@@ -25,7 +25,7 @@ import { commandIconName } from './commandIcons';
 import { localizedCommandTooltipLabel } from './commandI18n';
 import { shownFields } from '@barocss/cad-model/app';
 import { bodyName } from '@barocss/cad-model/app';
-import { isReferencePlaneEdit } from '@barocss/cad-model/app/offsetPlanePick';
+import { isReferencePlaneEdit } from '@barocss/cad-model/app';
 import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { REVOLVE_AXIS_EDIT } from '@barocss/cad-model/app';
 import { PLACE_ON_FACE } from '@barocss/cad-model/app';

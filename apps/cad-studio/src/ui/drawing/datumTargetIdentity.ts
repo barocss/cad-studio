@@ -1,4 +1,4 @@
-import type { DrawingDatumTarget } from '@barocss/cad-model/drawing/datumTargets';
+import type { DrawingDatumTarget } from '@barocss/cad-model/drawing';
 
 /** Reserve identities from every sheet, including held legacy targets. New targets keep the existing A-series policy. */
 export function nextDatumTargetIdentity(all: readonly DrawingDatumTarget[] = []): { id: string; letter: string; number: number } | null {

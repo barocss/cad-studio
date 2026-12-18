@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { emptyDoc, starterDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { withParameters } from '@barocss/cad-model/engine/parameters';
+import { emptyDoc, starterDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { withParameters } from '@barocss/cad-model/engine';
 import {
   defaultAiRuntimeSettings,
   negotiateAiRuntime,

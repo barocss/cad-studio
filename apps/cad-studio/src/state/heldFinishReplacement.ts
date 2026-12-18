@@ -3,12 +3,13 @@ import { point, distinct, nativeLine, positiveSize, isHeldConstantFinishGroup, h
   validFinishGroupEdge, type HeldFinish, type Parameters } from '@barocss/cad-model/engine/heldFinishGroup';
 export { heldFinishGroupProblems, validFinishGroupEdge } from '@barocss/cad-model/engine/heldFinishGroup';
 export type { HeldFinish } from '@barocss/cad-model/engine/heldFinishGroup';
-import { formatDim, resolveDim, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import { signaturesOf } from '@barocss/cad-model/engine/rematch';
-import { sameDatumTargetSourceSig, toSig, type Problem, type Sig } from '@barocss/cad-model/engine/references';
+import { formatDim, resolveDim, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { DisplayEdge, Vec3 } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import { signaturesOf } from '@barocss/cad-model/engine';
+import { sameDatumTargetSourceSig, toSig, type Sig } from '@barocss/cad-model/engine';
+import { type Problem } from '@barocss/cad-model/engine/references';
 export type ReplacementEndpoints = {start:Vec3;end:Vec3;stations?:{label:string;at:Vec3;fraction:number}[]};
 type Candidate = {name:string;endpoints?:ReplacementEndpoints} | {error:string};
 /** Replacement review only; preserve authored parameter names and show their current value. */

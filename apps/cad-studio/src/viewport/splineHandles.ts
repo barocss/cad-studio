@@ -1,7 +1,7 @@
 // D353: dragging a spline's tangent handles and fit points in the viewport (pure geometry; the Viewport wires the pointer).
-import { isSettled } from '@barocss/cad-model/sketch/rules';
+import { isSettled } from '@barocss/cad-model/sketch';
 import { splineAutoHandles, splineMatches, type SplineDef } from '@barocss/cad-model/sketch/spline';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 type P2 = [number, number];
 

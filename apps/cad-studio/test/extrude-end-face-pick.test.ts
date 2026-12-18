@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sourceExtrudeEndFace, shownExtrudeEndFace } from '../src/app/extrudeEndFace';
 import type { Active } from '../src/app/commandState';
-import { extrudeCommand } from '@barocss/cad-model/app/profileCommands';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import { extrudeCommand } from '@barocss/cad-model/app';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 
 test('an Extrude end face maps through reordered previews and refuses generated or ambiguous ownership', () => {
   const doc: StudioDoc = {

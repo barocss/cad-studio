@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import { edgeFinishFailure, failedFeatureText, linkedInsetHistoryFailure } from '../src/app/failedFeature';
 import { friendly } from '@barocss/cad-model/engine/errors';
 

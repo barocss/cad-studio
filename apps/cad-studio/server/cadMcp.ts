@@ -1,4 +1,4 @@
-import { receivePersonRowFiles, type RowFileInput, type PersonRowFiles } from '@barocss/cad-model/engine/rowFiles';
+import { receivePersonRowFiles, type RowFileInput, type PersonRowFiles } from '@barocss/cad-model/doc';
 // The studio's chat tools as an MCP server (stdio, newline-delimited JSON-RPC) for the `claude` CLI.
 // The part lives in a state file the chat server writes before the turn and reads after each tool call:
 // {doc, selection?, changed}. Tools run in Node on the same engine as the studio (src/chat/tools.ts).
@@ -6,17 +6,17 @@ import { readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { registerLibrary } from '@barocss/cad-model/library/libraries';
 import { createInterface } from 'node:readline';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { VersionLog } from '@barocss/cad-model/versions/log';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { VersionLog } from '@barocss/cad-model/versions';
 import { wantedOf } from '@barocss/cad-model/versions/tools';
 import type { ImageTrace } from '@barocss/cad-model/chat/trace';
-import { runTool, type ChatState } from '@barocss/cad-model/chat/tools';
-import { outputSchemaOf } from '@barocss/cad-model/chat/contract';
-import { GROUPS, v1Call, v2Result } from '@barocss/cad-model/chat/groups';
-import { listed, TOOLSET } from '@barocss/cad-model/chat/toolset';
-import { arrayOf, putKnownBlob, type BlobType } from '@barocss/cad-model/engine/blobs';
-import { captureOp, type TurnOp } from '@barocss/cad-model/chat/merge';
+import { runTool, type ChatState } from '@barocss/cad-model/chat';
+import { outputSchemaOf } from '@barocss/cad-model/chat';
+import { GROUPS, v1Call, v2Result } from '@barocss/cad-model/chat';
+import { listed, TOOLSET } from '@barocss/cad-model/chat';
+import { arrayOf, putKnownBlob, type BlobType } from '@barocss/cad-model/doc';
+import { captureOp, type TurnOp } from '@barocss/cad-model/chat';
 import { readSelectedNativeCheck, selectedNativeCheckTool, SELECTED_NATIVE_CHECK } from './taskRun/nativeEvidence';
 import { isTaskRunFindingSelection, type TaskRunFindingSelection } from '../src/chat/taskRunOffer';
 import { ROBOT_CHECK, robotCheckCall, robotCheckListed, robotL3 } from './robotL3/tool';

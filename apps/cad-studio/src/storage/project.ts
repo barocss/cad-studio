@@ -5,12 +5,12 @@
 //   .barocss/autosave/<part>.bcad      the work since the last save, a moment after each change
 // A version log is written as recovery is (O9): its documents first, then the log naming them, so a log never names a
 // document that was not kept.
-import { sha256Hex } from '@barocss/cad-model/util/digest';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioFile, readStudioFileWithCache, encodeStudioSnapshot, readStudioSnapshot } from '@barocss/cad-model/engine/container';
+import { sha256Hex } from '@barocss/cad-model/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { encodeStudioFile, readStudioFileWithCache, encodeStudioSnapshot, readStudioSnapshot } from '@barocss/cad-model/doc';
 import { decodeDisplayMeshSnapshot, encodeDisplayMeshSnapshot } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
-import { checkVersions, type VersionLog } from '@barocss/cad-model/versions/log';
+import { checkVersions, type VersionLog } from '@barocss/cad-model/versions';
 import { refusal, type ProjectStore, type StoreEntry, type StoreFile } from './store';
 
 export const META = '.barocss';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 import { slotWidth } from '../src/sketch/slotWidth';
 type Slot = Extract<SketchShape, { kind: 'slot' }>;
 

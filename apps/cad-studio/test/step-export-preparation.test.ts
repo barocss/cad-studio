@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
+import { emptyDoc } from '@barocss/cad-model/doc';
 import { createStepPreparation, type StepOwner, type StepPreview } from '../src/files/stepExportPreparation';
 const text = "FILE_SCHEMA(('AUTOMOTIVE_DESIGN')); geometry";
 function setup() {

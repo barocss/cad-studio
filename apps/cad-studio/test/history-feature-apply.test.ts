@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { commandById } from '@barocss/cad-model/app/commands';
+import { emptyDoc, rectanglePart, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { commandById } from '@barocss/cad-model/app';
 import { smoothScrewAngleField } from '@barocss/cad-model/app/smoothLoftTurn';
 import type { EngineClient } from '../src/engine/client';
 import { createHistoryFeatureApply } from '../src/state/historyFeatureApply';

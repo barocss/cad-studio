@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import { createHistoryFilletReads, historyFilletReceipt, ordinaryHistoryFillet, type HistoryFilletReceipt } from '../state/historyFilletRadiusReceipt';
 

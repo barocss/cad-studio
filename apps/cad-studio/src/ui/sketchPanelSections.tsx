@@ -1,13 +1,13 @@
-import { bezierError } from '@barocss/cad-model/sketch/bezier';
+import { bezierError } from '@barocss/cad-model/sketch';
 import { evaluateEquationCurveShape, wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import { evaluateNumericExpressionDetailed } from '../app/mathExpression';
 import { useEffect, useMemo, useState } from 'react';
 import type { SketchShape, SketchState } from '../viewport/Viewport';
-import { inferredHV, type P2 } from '@barocss/cad-model/sketch/profile';
+import { inferredHV, type P2 } from '@barocss/cad-model/sketch';
 import { respline, splineAutoHandles, splineEditError, type SplineDef } from '@barocss/cad-model/sketch/spline';
 import { type EllipseDef } from '@barocss/cad-model/sketch/ellipse';
 import { applyEllipse } from './ellipsePanel';
-import { liveBand } from '@barocss/cad-model/sketch/band';
+import { liveBand } from '@barocss/cad-model/sketch';
 import { CONTROL, FIELD, NUM } from './panelStyles';
 import { InfoTip } from './InfoTip';
 import { Button } from '@/components/ui/button';

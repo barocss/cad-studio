@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import type { DirectGeometry } from '@barocss/cad-model/engine/direct';
+import type { DirectGeometry } from '@barocss/cad-model/engine';
 import type { directNow } from '@barocss/cad-model/engine/directModule';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import type { PoleControls } from '../ui/DirectPoleEditor';
 import type { TransformGizmo } from '../viewport/gizmo';
 import { currentDirectPole, ownsDirectPole, type DirectPoleSelection } from './directPoleSelection';

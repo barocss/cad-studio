@@ -1,7 +1,7 @@
 import { Suspense, lazy } from 'react';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { hostOf } from '@barocss/cad-model/engine/occurrences';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { hostOf } from '@barocss/cad-model/engine';
 import { nestedCard, singleNested } from '../assembly/nestedSelection';
 import { useFaceDiagnosisAttachment } from '../chat/useFaceDiagnosisAttachment';
 const NestedPartPanel = lazy(() => import('../ui/NestedPartPanel').then(m => ({ default: m.NestedPartPanel })));

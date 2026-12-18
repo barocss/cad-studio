@@ -1,8 +1,8 @@
 import { CadNumericPolicy, CadPartLimits } from '@barocss/cad';
-import { dimNumber, featureLabel, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
-import { featureId } from '@barocss/cad-model/engine/ids';
-import { isDefaultPlane } from '@barocss/cad-model/sketch/plane';
+import { dimNumber, featureLabel, type Dim, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
+import { featureId } from '@barocss/cad-model/doc';
+import { isDefaultPlane } from '@barocss/cad-model/sketch';
 
 function rectangularExtrusion(nodes: readonly ModelNode[], index: number, parameters: StudioDoc['parameters']) {
   const node = nodes[index];

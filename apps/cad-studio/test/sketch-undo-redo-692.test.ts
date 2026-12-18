@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc } from '@barocss/cad-model/engine/doc';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
-import { startPicking } from '@barocss/cad-model/sketch/select';
-import type { SketchShape, SketchState } from '@barocss/cad-model/sketch/types';
+import { emptyDoc } from '@barocss/cad-model/doc';
+import { xyPlane } from '@barocss/cad-model/sketch';
+import { startPicking } from '@barocss/cad-model/sketch';
+import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { switchTool } from '../src/app/sketchControls';
 import { createDraftHistory, draftHistoryState, restoreDraftHistory } from '../src/sketch/draftHistory';
 import { createSliceStore } from '../src/state/store/createSlice';

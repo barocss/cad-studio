@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { settleShape } from '@barocss/cad-model/sketch/settle';
-import { arcOf, bulgeThrough, type P2 } from '@barocss/cad-model/sketch/profile';
+import { settleShape } from '@barocss/cad-model/sketch';
+import { arcOf, bulgeThrough, type P2 } from '@barocss/cad-model/sketch';
 import {
   applyConstraint, commitDimension, constraintEntries, constraintOptions, dimensionKey, redundancy, removeConstraint, solveShape,
   type Polygon, type SketchPick,
-} from '@barocss/cad-model/sketch/rules';
-import { nextPicks, pickSketch, sketchClick } from '@barocss/cad-model/sketch/select';
+} from '@barocss/cad-model/sketch';
+import { nextPicks, pickSketch, sketchClick } from '@barocss/cad-model/sketch';
 import type { SketchState } from '../src/viewport/Viewport';
-import { xyPlane } from '@barocss/cad-model/sketch/plane';
+import { xyPlane } from '@barocss/cad-model/sketch';
 
 const E = (i: number): SketchPick => ({ kind: 'edge', i }), Pt = (i: number): SketchPick => ({ kind: 'point', i });
 const close = (points: P2[], bulges?: number[]): Polygon => {

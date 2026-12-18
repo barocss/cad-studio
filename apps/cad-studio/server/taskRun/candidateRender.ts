@@ -1,10 +1,10 @@
-import { readStudioWorkingCopy } from '@barocss/cad-model/engine/container';
-import { evaluatePart } from '@barocss/cad-model/engine/evaluate';
+import { readStudioWorkingCopy } from '@barocss/cad-model/doc';
+import { evaluatePart } from '@barocss/cad-model/engine';
 import type { ViewsResult } from '@barocss/cad-model/chat/views';
-import { runTool } from '@barocss/cad-model/chat/tools';
-import type { Evaluate } from '@barocss/cad-model/chat/toolKit';
-import { digestOf, sha256Hex } from '@barocss/cad-model/util/digest';
-import { revisionOf } from '@barocss/cad-model/util/revision';
+import { runTool } from '@barocss/cad-model/chat';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import { digestOf, sha256Hex } from '@barocss/cad-model/doc';
+import { revisionOf } from '@barocss/cad-model/doc';
 import { candidateReviewOnBaseline, matchesCurrentCandidateReview, verifyCandidateReview,
   type CandidateReviewReceipt } from '../../src/files/taskCandidateReview';
 import { TaskRunStore } from './store';

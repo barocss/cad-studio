@@ -2,7 +2,7 @@
 // command whose label is the text first, then labels starting with it, then labels with a word starting with it,
 // then labels holding it, and only then keyword and id matches — so a keyword never beats a command's own label.
 // Within a rank, the commands that can run now first, then the toolbar's order.
-import type { Command } from '@barocss/cad-model/app/commands';
+import type { Command } from '@barocss/cad-model/app';
 
 /** How well a command's label (or localized label) (0 the best) or else its keywords and id (4) match `s` (lower case); null for no match. */
 export function rankOf(

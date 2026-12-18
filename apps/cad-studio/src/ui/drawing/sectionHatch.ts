@@ -1,4 +1,4 @@
-import { sectionHatchVisibilitySupported, type DrawingSection } from '@barocss/cad-model/drawing/types';
+import { sectionHatchVisibilitySupported, type DrawingSection } from '@barocss/cad-model/drawing';
 
 /** Display-only state never participates in native projection identity or input. */
 export function sectionGeometryInputs(sections: readonly DrawingSection[]): DrawingSection[] {

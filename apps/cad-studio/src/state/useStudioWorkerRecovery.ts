@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { EngineClient } from '../engine/client';
 import type { createEvaluationEvidence } from './evaluationEvidence';
 import type { StudioParameterEdit } from './useStudioModelEvaluation';

@@ -1,12 +1,12 @@
 // The mould's view (G6): the parting line's loops and the two halves, as the moulding report's tooling builds them —
 // IM5's parting line, IM7b's straddling faces split along their isoclines, IM3's undercuts, IM7's plan and IM7a's halves.
 // Run in the engine worker (the halves are Booleans of the block less the part); what it cannot build is said.
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import { partingLine } from '@barocss/cad-model/mould/parting';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import { partingLine } from '@barocss/cad-model/mfg';
 import { mouldHalves, splitStraddles, toolingPlan } from '@barocss/cad-model/mould/tooling';
-import { undercuts } from '@barocss/cad-model/mould/undercut';
+import { undercuts } from '@barocss/cad-model/mfg';
 
 export interface MouldLoop { points: Vec3[]; closed: boolean; flat: boolean }
 export interface MouldView {

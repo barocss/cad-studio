@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { exportStudioStep } from '@barocss/cad-model/engine/evaluate';
-import { importStudioStepAssembly } from '@barocss/cad-model/engine/stepAssembly';
+import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { exportStudioStep } from '@barocss/cad-model/engine';
+import { importStudioStepAssembly } from '@barocss/cad-model/assembly';
 import { openImportedFile } from '../src/files/importedFile';
 import { createStepPreparation, type StepOwner, type StepPreview } from '../src/files/stepExportPreparation';
 import type { EngineClient } from '../src/engine/client';

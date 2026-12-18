@@ -1,9 +1,10 @@
 // The brief in the Browser (A6.1, O24): each field with its basis and the user's words, the gaps counted, and an
 // assumed or ambiguous field confirmed as it is (stated since, by the user). Editing values is A6.2's Specify panel.
 // O16: Confirm on shadcn's Button.
-import { briefGaps, REQUIRED } from '@barocss/cad-model/chat/brief';
-import { BRIEF_FIELDS } from '@barocss/cad-model/engine/schema/brief';
-import type { Brief, BriefKey, Field } from '@barocss/cad-model/engine/schema/brief';
+import { briefGaps, REQUIRED } from '@barocss/cad-model/chat';
+import { BRIEF_FIELDS } from '@barocss/cad-model/engine';
+import type { Brief, BriefKey } from '@barocss/cad-model/engine';
+import type { Field } from '@barocss/cad-model/engine/schema/brief';
 import { Button } from '@/components/ui/button';
 
 const LABEL: Record<BriefKey, string> = { purpose: 'Purpose', process: 'Process', material: 'Material', quantity: 'Quantity', envelope: 'Envelope', interfaces: 'Interfaces', loads: 'Loads', finish: 'Finish', notes: 'Notes' };

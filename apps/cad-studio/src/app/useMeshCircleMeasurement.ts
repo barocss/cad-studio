@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { meshCircle } from '@barocss/cad-model/app/meshCircle';
 import { stlCornerOccurrences } from '../files/stlCornerProvenance';
 import { useStudioLocale } from '../i18n/StudioLocaleContext';

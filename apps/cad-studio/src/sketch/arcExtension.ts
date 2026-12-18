@@ -1,7 +1,7 @@
 import { CadNumericPolicy } from '@barocss/cad';
-import { nearestSnap, type SnapPoint } from '@barocss/cad-model/sketch/osnap';
-import { arcOf, type P2 } from '@barocss/cad-model/sketch/profile';
-import type { SketchShape } from '@barocss/cad-model/sketch/types';
+import { nearestSnap, type SnapPoint } from '@barocss/cad-model/sketch';
+import { arcOf, type P2 } from '@barocss/cad-model/sketch';
+import type { SketchShape } from '@barocss/cad-model/sketch';
 
 const turn = 2 * Math.PI;
 const quarterTurn = Math.PI / 2;

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { computeExperimental as C } from '@barocss/gpu';
-import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { emptyDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { accessSamples } from '@barocss/cad-model/machining/access';
+import { evaluatePart, type BodyResult } from '@barocss/cad-model/engine';
+import { emptyDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { accessSamples } from '@barocss/cad-model/mfg';
 import { wallSamples } from '@barocss/cad-model/analysis/analysis';
 import { accessMapOf, accessStep } from '../src/viewport/scalarMaps';
 

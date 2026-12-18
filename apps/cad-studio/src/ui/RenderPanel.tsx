@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useId, type RefObject } from 'react';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import { APPEARANCES, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings } from '@barocss/cad-model/engine/render';
+import { APPEARANCES, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings } from '@barocss/cad-model/doc';
 import { pointShadowConflict } from './renderShadowHint';
 import { Icon } from './atoms';
 import type { RenderPathTraceSession } from '../viewport/renderer';

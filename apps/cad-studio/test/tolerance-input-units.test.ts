@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { defaultDrawing, type DrawingDimension, type DrawingSettings, type Tolerance } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing, type DrawingDimension, type DrawingSettings, type Tolerance } from '@barocss/cad-model/drawing';
 import { ToleranceEditor } from '../src/ui/drawing/ToleranceEditor';
 
 const point = { edge: 'edge1', at: 'end' as const, near: [0, 0, 0] as [number, number, number] };

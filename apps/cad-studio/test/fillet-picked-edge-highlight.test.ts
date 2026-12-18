@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayEdge } from '@barocss/cad-model/engine/mesh';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import type { DisplayEdge } from '@barocss/cad-model/engine';
 import { newFilletActive } from '../src/app/filletFamily';
 import { readFilletPickedEdgeHighlight, type FilletPickedEdgeRequest, type FilletPickedEdgeSource } from '../src/app/filletPickedEdgeHighlight';
 

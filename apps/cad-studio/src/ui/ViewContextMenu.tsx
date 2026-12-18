@@ -1,10 +1,10 @@
 import type { Dispatch, SetStateAction, RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { refOf, selectedBodies, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app/commands';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { refOf, selectedBodies, type Command, type Ctx, type Selection, type Values } from '@barocss/cad-model/app';
 import { rotateCommand } from '@barocss/cad-model/app/rotateCommand';
 import { readMeasureTarget, sameMeasureOccurrence, type MeasureTarget, type PlacedMeasureSource } from '../app/measureTargets';
-import { lookOf, withLook } from '@barocss/cad-model/app/bodies';
+import { lookOf, withLook } from '@barocss/cad-model/app';
 import { isPlanarPrintFaceCandidate } from '@barocss/cad-model/mfg';
 import { emptySel } from '../app/studioConstants';
 import {

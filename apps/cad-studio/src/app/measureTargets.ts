@@ -1,8 +1,8 @@
-import { bodyName, lookOf } from '@barocss/cad-model/app/bodies';
-import type { MeasurePick } from '@barocss/cad-model/app/measure';
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DisplayMesh } from '@barocss/cad-model/engine/mesh';
+import { bodyName, lookOf } from '@barocss/cad-model/app';
+import type { MeasurePick } from '@barocss/cad-model/app';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DisplayMesh } from '@barocss/cad-model/engine';
 import { bindMeasureFacePick } from './pinnedFaceMeasure';
 
 export interface MeasureTarget {

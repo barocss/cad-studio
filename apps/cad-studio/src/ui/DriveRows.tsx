@@ -2,8 +2,8 @@
 // loaded from a file, listed with their sizes and sources, removed (a row a feature uses stays).
 import { useEffect, useState } from 'react';
 import type { DriveRow } from '@barocss/cad';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { editDriveRows } from '@barocss/cad-model/engine/drives';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { editDriveRows } from '@barocss/cad-model/engine';
 import { STARTER_DRIVE_ROWS } from '../app/starterCatalogs';
 import { getPartsSplitHeader } from '../features/parts/partsAndFramesI18n';
 import { formatPartsError } from '../features/parts/partsErrorSanitizer';

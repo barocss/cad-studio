@@ -1,5 +1,5 @@
 import type { OrbitCamera } from './camera';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 
 /** Focus is distance along the view axis, not the longer off-axis eye-to-point distance. */
 export function renderFocusDistance(camera: Pick<OrbitCamera, 'basis'>, point: Vec3): number | null {

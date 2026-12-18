@@ -1,6 +1,6 @@
-import type { PartInstance, StudioDoc } from '@barocss/cad-model/engine/doc';
-import { hostOf } from '@barocss/cad-model/engine/occurrences';
-import { drivenRefusal } from '@barocss/cad-model/assembly/patterns';
+import type { PartInstance, StudioDoc } from '@barocss/cad-model/doc';
+import { hostOf } from '@barocss/cad-model/engine';
+import { drivenRefusal } from '@barocss/cad-model/assembly';
 
 /** Validate every occurrence before changing any. Nested parts retain their own assembly owner. */
 export function groundSelection(doc: StudioDoc, ids: readonly string[], on: boolean): { instances: PartInstance[]; error?: never } | { error: string; instances?: never } {

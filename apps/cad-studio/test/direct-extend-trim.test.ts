@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isValidElement, type ReactElement } from 'react';
-import { importSource, type DirectGeometry } from '@barocss/cad-model/engine/direct';
+import { importSource, type DirectGeometry } from '@barocss/cad-model/engine';
 import { directExtendGuidance } from '../src/ui/directExtendGuidance';
 
 function deepFreeze<T>(value: T): T {

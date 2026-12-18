@@ -1,4 +1,4 @@
-import type { MoveKind, StockSolid } from '@barocss/cad-model/machining/camPackage';
+import type { MoveKind, StockSolid } from '@barocss/cad-model/mfg';
 import type { CamDisplay } from './camDisplay';
 import { camSetupToWorld } from './camHeightfield';
 import { camToolGeometry } from './camToolGeometry';

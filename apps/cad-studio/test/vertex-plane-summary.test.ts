@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import type { SketchAnchor } from '@barocss/cad-model/sketch/types';
-import type { SketchPlane } from '@barocss/cad-model/sketch/plane';
+import type { SketchAnchor } from '@barocss/cad-model/sketch';
+import type { SketchPlane } from '@barocss/cad-model/sketch';
 import { VertexPlaneSummary } from '../src/ui/VertexPlaneSummary';
 
 const captured: SketchPlane = { origin: [1, 2, 3], xAxis: [1, 0, 0], normal: [0, 0, 1] };

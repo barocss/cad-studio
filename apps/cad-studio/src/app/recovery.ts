@@ -1,6 +1,6 @@
 // A recovery copy of unsaved work in this browser: written a moment after each change while the
 // document is unsaved, cleared when it is saved or replaced, offered back when the studio opens.
-import type { ModelNode, StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { ModelNode, StudioDoc } from '@barocss/cad-model/doc';
 
 const KEY = 'studio.recovery';
 const LAST_SAVED_KEY = 'studio.lastSaved';

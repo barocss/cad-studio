@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { printLayers } from '@barocss/cad-model/print/layers';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { printLayers } from '@barocss/cad-model/mfg';
 import { PrintPanel } from '../src/viewport/PrintPanel';
 import { extrudePrintSupport } from '../src/viewport/printSupport';
 

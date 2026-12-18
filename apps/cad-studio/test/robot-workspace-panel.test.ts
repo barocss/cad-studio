@@ -3,15 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { convexHull } from '@barocss/cad';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import { evaluateDoc, placeBody, type BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import { evaluateDoc, placeBody, type BodyResult } from '@barocss/cad-model/engine';
 import { rotationMatrix } from '@barocss/cad-model/engine/placement';
-import { solveDoc } from '@barocss/cad-model/assembly/edit';
-import { tablesFor } from '@barocss/cad-model/assembly/faces';
-import { BASE } from '@barocss/cad-model/assembly/mates';
-import { jointTreeOf } from '@barocss/cad-model/robot/joints';
-import { sweepLinks } from '@barocss/cad-model/robot/sweep';
-import { workspaceMap } from '@barocss/cad-model/robot/workspace';
+import { solveDoc } from '@barocss/cad-model/assembly';
+import { tablesFor } from '@barocss/cad-model/assembly';
+import { BASE } from '@barocss/cad-model/assembly';
+import { jointTreeOf } from '@barocss/cad-model/robot';
+import { sweepLinks } from '@barocss/cad-model/robot';
+import { workspaceMap } from '@barocss/cad-model/robot';
 import { mapRobotWorkspace, workspaceSampleProblem } from '../src/robot/RobotWorkspacePanel';
 
 function fixture(name: string) {

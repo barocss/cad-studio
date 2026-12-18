@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resetRemovedSectionPaperPosition } from '../src/ui/drawing/sectionPaperPosition';
-import { defaultDrawing, sameSection, sectionsOf, withSections, type DrawingSection } from '@barocss/cad-model/drawing/types';
-import { forSheet, mergeSheet, moveToSheet } from '@barocss/cad-model/drawing/sheets';
+import { defaultDrawing, sameSection, sectionsOf, withSections, type DrawingSection } from '@barocss/cad-model/drawing';
+import { forSheet, mergeSheet, moveToSheet } from '@barocss/cad-model/drawing';
 
 test('reset removes only paper at and preserves the exact cut and explicit scale', () => {
   for (const scale of [undefined, 2, 1.25, 1000]) {

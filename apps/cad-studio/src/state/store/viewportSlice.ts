@@ -1,5 +1,5 @@
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
-import type { RenderCamera } from '@barocss/cad-model/engine/render';
+import type { Vec3 } from '@barocss/cad-model/engine';
+import type { RenderCamera } from '@barocss/cad-model/doc';
 import type { QuickFitPresetId } from '../../app/quickFitMode';
 import type { DomainPackId, LeftPanelTab, ManufactureTab, StudioWorkspace } from '../../app/workspaceIa';
 import type { EngineClient } from '../../engine/client';

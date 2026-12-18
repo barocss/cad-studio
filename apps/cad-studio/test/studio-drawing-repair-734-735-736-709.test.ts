@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import type { DrawingViews } from '@barocss/cad-model/drawing/types';
-import type { ModelNode } from '@barocss/cad-model/engine/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import type { DrawingViews } from '@barocss/cad-model/drawing';
+import type { ModelNode } from '@barocss/cad-model/doc';
 import { shouldShowStaticDrawingPreview } from '../src/ui/drawing/projectionSheetBridge';
 import { defaultSectionCutAt, sectionBoundsFromBodies } from '../src/ui/drawing/sectionDefaults';
 import { arbitrateStudioKeyEvent, type InputArbitrationContext } from '../src/app/commands/inputArbitrator';

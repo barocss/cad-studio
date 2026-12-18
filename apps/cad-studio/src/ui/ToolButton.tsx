@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { Command, Ctx } from '@barocss/cad-model/app/commands';
+import type { Command, Ctx } from '@barocss/cad-model/app';
 import { ShapesStrip } from './ShapesStrip';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { classifyCommandPrereq } from '../app/commandPrereq';

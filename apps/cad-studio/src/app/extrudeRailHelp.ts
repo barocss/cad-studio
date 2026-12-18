@@ -1,6 +1,6 @@
-import type { Ctx } from '@barocss/cad-model/app/commands';
-import { extrudeCommand, extrudeProfile } from '@barocss/cad-model/app/profileCommands';
-import { featureId } from '@barocss/cad-model/engine/ids';
+import type { Ctx } from '@barocss/cad-model/app';
+import { extrudeCommand, extrudeProfile } from '@barocss/cad-model/app';
+import { featureId } from '@barocss/cad-model/doc';
 import { loadStudioLocale, t as studioT, type StudioLocale } from '../i18n/studioI18n';
 
 /** Describe the same profile resolver used by Extrude, without selecting or building anything. */

@@ -1,4 +1,4 @@
-import type { Command } from '@barocss/cad-model/app/commands';
+import type { Command } from '@barocss/cad-model/app';
 
 export interface PaletteExecutionContext { showingVariant: string | null; fresh: boolean; busy: boolean }
 /** Global execution restrictions take precedence over selection advice. No document or selection is changed. */

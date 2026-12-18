@@ -1,7 +1,7 @@
 import type { RefObject } from 'react';
-import type { Evaluate } from '@barocss/cad-model/chat/tools';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { OpenScope } from '../state/openOwnership';
 import type { AttachApprovalEvidence } from '../storage/ApprovedRequirementChecks';
 import type { PrepareFaceRepair } from '../storage/SavedFaceReferenceRepair';

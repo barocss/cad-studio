@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { P2 } from '@barocss/cad-model/sketch/profile';
+import type { P2 } from '@barocss/cad-model/sketch';
 import { circleFromChord } from '../src/sketch/circleFromChord';
 
 const near = (actual: number, expected: number, tolerance = 1e-10) =>

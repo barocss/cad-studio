@@ -4,7 +4,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
 import { FilletTypeFields } from '../src/ui/FilletTypeFields';
 import { NodeEditor } from '../src/ui/NodeEditor';
-import { rectanglePart, withNode, type FilletSection } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, withNode, type FilletSection } from '@barocss/cad-model/doc';
 
 const render = (props: Parameters<typeof FilletTypeFields>[0]) => renderToStaticMarkup(createElement(FilletTypeFields, props));
 test('fixed edge identity has concise named read-only groups, including the exact current section and stored radius mode', () => {

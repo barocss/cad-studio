@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {ellipseMatches,ellipseShape} from '@barocss/cad-model/sketch/ellipse';
-import {xyPlane} from '@barocss/cad-model/sketch/plane';
-import type {Polygon} from '@barocss/cad-model/sketch/rules';
-import type {SketchState} from '@barocss/cad-model/sketch/types';
+import {xyPlane} from '@barocss/cad-model/sketch';
+import type {Polygon} from '@barocss/cad-model/sketch';
+import type {SketchState} from '@barocss/cad-model/sketch';
 import {pickSketchViewport} from '../src/viewport/sketchOutlinePick';
 import {studioSketchViewportActions} from '../src/viewport/studioSketchViewportActions';
 

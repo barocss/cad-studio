@@ -3,8 +3,8 @@ import {
   addAssemblyStep, assemblyStepProblems, deleteAssemblyStep, editAssemblyStep,
   moveAssemblyStep, moveAssemblyStepParts, resolveOccurrence, stepsOf, type EditAssemblyStepOptions, type FaceTable, type Problem,
 } from '@barocss/cad-model/assembly';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { FriendlyError } from '@barocss/cad-model/engine/errors';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { FriendlyError } from '@barocss/cad-model/engine';
 import type { OpenScope } from '../state/openOwnership';
 import type { ValueStore } from '../state/valueStore';
 import type { ViewportHandle } from '../viewport/Viewport';

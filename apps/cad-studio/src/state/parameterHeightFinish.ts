@@ -1,6 +1,6 @@
-import { isPlainDimRef, prefixDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { bodyKeyFor } from '@barocss/cad-model/engine/ids';
-import type { EvalResult } from '@barocss/cad-model/engine/evaluate';
+import { isPlainDimRef, prefixDoc, type StudioDoc } from '@barocss/cad-model/doc';
+import { bodyKeyFor } from '@barocss/cad-model/doc';
+import type { EvalResult } from '@barocss/cad-model/engine';
 import { isRectangleFinishHeightResize, proveRectangleFinishResize } from './rectangleFinishResize';
 
 function same(a: unknown, b: unknown): boolean {

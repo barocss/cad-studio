@@ -2,14 +2,14 @@ import { pairedCandidateReview, isReceipt, type CandidateReviewReceipt } from '.
 import type { TaskRunCheckpointRequest } from '../chat/taskRunOffer';
 import { modelHash } from '@barocss/cad-model/chat';
 import { isCurrentRequirement, type RequirementEvidence } from '../storage/requirementEvidenceHelper';
-import type { PartInstance } from '@barocss/cad-model/engine/doc';
-import type { Evaluate } from '@barocss/cad-model/chat/toolKit';
-import { matchesStudioFileDigest, readStudioWorkingCopy } from '@barocss/cad-model/engine/container';
+import type { PartInstance } from '@barocss/cad-model/doc';
+import type { Evaluate } from '@barocss/cad-model/chat';
+import { matchesStudioFileDigest, readStudioWorkingCopy } from '@barocss/cad-model/doc';
 import { verifyProtectedTaskChecks } from '@barocss/cad-model/team/taskExecution';
 import { compileTaskPlan, isTaskDimension, taskDimensionEdit, type BoundTask, taskTarget, type TaskPlanRequest } from '@barocss/cad-model/team/taskPlan';
-import { digestOf, requirementEvidenceRevision, sha256Hex } from '@barocss/cad-model/util/digest';
+import { digestOf, requirementEvidenceRevision, sha256Hex } from '@barocss/cad-model/doc';
 import { isObj } from '@barocss/cad-model/util/guards';
-import { canonical } from '@barocss/cad-model/util/revision';
+import { canonical } from '@barocss/cad-model/doc';
 import { approvedRequirementComparison, compareApprovedRequirements } from '@barocss/cad-model/versions/approvedRequirements';
 
 export interface NativeRef { sha256: string; modelDigest: string }

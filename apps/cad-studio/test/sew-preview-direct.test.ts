@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { DirectDisplay } from '@barocss/cad-model/engine/direct';
+import type { DirectDisplay } from '@barocss/cad-model/engine';
 import { sewPreviewDirect } from '../src/viewport/sewPreviewDirect';
 
 function display(id: string, kind: DirectDisplay['kind'] = 'surface'): DirectDisplay {

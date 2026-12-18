@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { useTwoPointSnap as Hook } from '../src/sketch/useTwoPointSnap';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { SketchState } from '@barocss/cad-model/sketch/types';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { SketchState } from '@barocss/cad-model/sketch';
 import type { ViewportHandle } from '../src/viewport/Viewport';
 
 // Actual production hook and Model arithmetic, controlled React slots/effect scheduling.

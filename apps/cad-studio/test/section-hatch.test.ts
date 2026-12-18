@@ -4,9 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { capHatchAxes } from '@barocss/gpu/viewer';
-import { evaluateDoc } from '@barocss/cad-model/engine/evaluate';
-import { rectanglePart } from '@barocss/cad-model/engine/doc';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import { evaluateDoc } from '@barocss/cad-model/engine';
+import { rectanglePart } from '@barocss/cad-model/doc';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { axisPlane, clipMeshPlane, hatchSegments, hatchSpacing, sectionHatch, sectionSplits, axisSection } from '../src/viewport/sectionView';
 
 const box = () => { const r = evaluateDoc(rectanglePart(20, 12, 8), 1); assert.ok(r.ok); return r.bodies[0]; };

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cylinderPart, starterDoc, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { cylinderPart, starterDoc, type StudioDoc } from '@barocss/cad-model/doc';
 import type { Op } from '@barocss/cad-model/engine/schema/proposals';
-import type { BodyResult, EvalResult } from '@barocss/cad-model/engine/evaluate';
+import type { BodyResult, EvalResult } from '@barocss/cad-model/engine';
 import { instanceEvaluationSources, placedProposalPreview } from '../src/viewport/instanceEvaluation';
 
 function fixture() {

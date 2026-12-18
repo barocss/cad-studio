@@ -2,8 +2,8 @@
 // "Sheets" toggle in the panel: this sheet's name and delete, and for each view, removed section and detail the sheet it is
 // drawn on ("Move … to sheet"). The sheets' data and rules are the model's (cad-model drawing/sheets.ts); these only edit them.
 import { useState } from 'react';
-import { nextSheetId, moveToSheet, removeSheet, sheetCount, sheetMap, sheetName, shownViews } from '@barocss/cad-model/drawing/sheets';
-import { sectionsOf, type DrawingSettings, type SheetViewId } from '@barocss/cad-model/drawing/types';
+import { nextSheetId, moveToSheet, removeSheet, sheetCount, sheetMap, sheetName, shownViews } from '@barocss/cad-model/drawing';
+import { sectionsOf, type DrawingSettings, type SheetViewId } from '@barocss/cad-model/drawing';
 import { Icon } from '../atoms';
 import { CONTROL, FIELD } from './sheetShared';
 import { Button } from '@/components/ui/button';

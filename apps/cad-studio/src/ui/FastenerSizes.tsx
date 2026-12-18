@@ -4,7 +4,7 @@
 // tapped holes need a size's row; a cast part's rules need its process's; a mount needs its row. O16: on shadcn's
 // components, drawn again only when its props change.
 import { memo, useEffect, useState } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
+import type { StudioDoc } from '@barocss/cad-model/doc';
 import { loadShopFile, sampleFile, type ShopKind } from '../app/sizesFile';
 import { getPartsFieldLabels } from '../features/parts/partsAndFramesI18n';
 import { formatPartsError } from '../features/parts/partsErrorSanitizer';

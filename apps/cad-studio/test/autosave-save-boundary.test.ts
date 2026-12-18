@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyDoc, withNode } from '@barocss/cad-model/engine/doc';
+import { emptyDoc, withNode } from '@barocss/cad-model/doc';
 import { memoryStore } from '../src/storage/memoryStore';
 import { autosavePath, autosaveSaveBoundaryPath, readAutosave, rememberSavedCheckpoint, writeAutosave, writePart } from '../src/storage/project';
 

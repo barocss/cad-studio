@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useRef, useState, type Dispatch, type DragEvent, type MouseEvent, type PointerEvent, type ReactNode, type SetStateAction, type WheelEvent } from 'react';
-import { commands, type Command, type Ctx } from '@barocss/cad-model/app/commands';
+import { commands, type Command, type Ctx } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { SKETCH_CONSTRAINT_PRESETS, type SketchConstraintPreset } from '../sketch/sketchRibbonDof';

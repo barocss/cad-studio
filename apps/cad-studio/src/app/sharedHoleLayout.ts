@@ -1,7 +1,7 @@
-import type { Command, Ctx, Field, Values } from '@barocss/cad-model/app/commands';
+import type { Command, Ctx, Field, Values } from '@barocss/cad-model/app';
 import { holePatternEditProblem } from '@barocss/cad-model/app/holePatternInput';
-import { dropStaleMade, type HolePattern, type ModelNode, type StudioDoc } from '@barocss/cad-model/engine/doc';
-import { refusal } from '@barocss/cad-model/engine/refusal';
+import { dropStaleMade, type HolePattern, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { refusal } from '@barocss/cad-model/engine';
 
 export const SHARED_HOLE_LAYOUT_EDIT = 'edit-shared-hole-layout';
 

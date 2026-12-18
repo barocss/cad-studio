@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction, type RefObject } from 'react';
-import type { StudioDoc } from '@barocss/cad-model/engine/doc';
-import type { BodyResult } from '@barocss/cad-model/engine/evaluate';
-import { isoclinePolylines } from '@barocss/cad-model/mould/parting';
+import type { StudioDoc } from '@barocss/cad-model/doc';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { isoclinePolylines } from '@barocss/cad-model/mfg';
 import type { EngineClient } from '../engine/client';
 import type { Lanes } from '../engine/lanes';
 import type { SketchState, ViewportHandle } from './Viewport';

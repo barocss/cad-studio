@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bodyRevealTarget, ownsBodyReveal, revealScrollDelta, revealBodyRow, revealInteractionProblem } from '../src/app/bodyBrowserReveal';
 import { browserActionAvailability } from '../src/app/browserActionAvailability';
-import type { Selection } from '@barocss/cad-model/app/commands';
+import type { Selection } from '@barocss/cad-model/app';
 const empty = (): Selection => ({ bodies: [], faces: [], edges: [] });
 const bodies = [{ key: 'first' }, { key: 'second' }], other = { instances: 0, direct: 0 };
 test('body reveal resolves one current exact key from body, face and edge selections without changing input', () => {

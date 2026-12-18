@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { AlignNode } from '@barocss/cad-model/engine/doc';
+import type { AlignNode } from '@barocss/cad-model/doc';
 
 import { NativeSelect } from '@/components/ui/native-select';
 

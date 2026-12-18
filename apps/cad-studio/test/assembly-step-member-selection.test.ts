@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement, type ComponentProps } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server.edge';
-import { rectanglePart, type StudioDoc } from '@barocss/cad-model/engine/doc';
+import { rectanglePart, type StudioDoc } from '@barocss/cad-model/doc';
 import { canSelectStepPart } from '../src/app/assemblySteps';
 import { AssemblyStepsPanel } from '../src/ui/AssemblyStepsPanel';
 function fixture(): StudioDoc {

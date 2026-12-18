@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing, readDrawing, withSections } from '@barocss/cad-model/drawing/types';
-import { starterDoc } from '@barocss/cad-model/engine/doc';
-import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/engine/container';
-import { forSheet, mergeSheet } from '@barocss/cad-model/drawing/sheets';
+import { defaultDrawing, readDrawing, withSections } from '@barocss/cad-model/drawing';
+import { starterDoc } from '@barocss/cad-model/doc';
+import { encodeStudioFile, readStudioFile } from '@barocss/cad-model/doc';
+import { forSheet, mergeSheet } from '@barocss/cad-model/drawing';
 import { committedSettings, committedSheetSettings } from '../src/ui/drawing/commitSettings';
 
 test('settings the workspace commits equal their reopened form as JSON', async () => {

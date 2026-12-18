@@ -1,7 +1,7 @@
 import type { BrepProjection, ProjectedEdge, ProjectedPiece } from '@barocss/cad';
-import { closestDetailRim, edgeAt, inView, roundIn } from '@barocss/cad-model/drawing/dimensions';
+import { closestDetailRim, edgeAt, inView, roundIn } from '@barocss/cad-model/drawing';
 import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionReferences';
-import type { XY } from '@barocss/cad-model/drawing/types';
+import type { XY } from '@barocss/cad-model/drawing';
 
 const coincidence = 1e-7;
 

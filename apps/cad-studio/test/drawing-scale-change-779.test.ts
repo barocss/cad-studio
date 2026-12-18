@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing/types';
+import { defaultDrawing, type DrawingSettings } from '@barocss/cad-model/drawing';
 import { applySheetScaleChange } from '../src/ui/drawing/SheetScaleControl';
 import { resolveProjectionSheetScale } from '../src/ui/drawing/projectionSheetBridge';
 

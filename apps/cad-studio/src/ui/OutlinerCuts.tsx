@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import type { AssemblyCut, PartInstance } from '@barocss/cad-model/engine/doc';
+import type { AssemblyCut, PartInstance } from '@barocss/cad-model/doc';
 import { cutLabel } from '../app/assemblyCutDraft';
 import { Icon } from './atoms';
 

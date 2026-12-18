@@ -1,8 +1,9 @@
 // DR-5 + D2022: title-block fields, explicit person-entered revision records, and live sheet/zone summary overrides.
 import { useState } from 'react';
-import { TITLE_FIELDS, checkDrawingMetadata, type DrawingRevision, type DrawingTitleBlock } from '@barocss/cad-model/drawing/metadata';
+import { TITLE_FIELDS, checkDrawingMetadata } from '@barocss/cad-model/drawing/metadata';
+import { type DrawingRevision, type DrawingTitleBlock } from '@barocss/cad-model/drawing';
 import { revisionLocationSummaryMap } from '@barocss/cad-model/drawing/revisionMarkers';
-import type { DrawingSettings } from '@barocss/cad-model/drawing/types';
+import type { DrawingSettings } from '@barocss/cad-model/drawing';
 import { today } from '../useDrawingSheet';
 import { formatMassGrams } from './projectionSheetBridge';
 import { CONTROL, FIELD, TICK, withTable } from './sheetShared';

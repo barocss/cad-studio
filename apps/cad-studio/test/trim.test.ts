@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extendAt, extendPreview, trimAt, trimPreview } from '@barocss/cad-model/sketch/trim';
-import { profileOf } from '@barocss/cad-model/sketch/loops';
-import { sampleOutline } from '@barocss/cad-model/sketch/profile';
+import { extendAt, extendPreview, trimAt, trimPreview } from '@barocss/cad-model/sketch';
+import { profileOf } from '@barocss/cad-model/sketch';
+import { sampleOutline } from '@barocss/cad-model/sketch';
 import type { SketchShape } from '../src/viewport/Viewport';
 
 const area = (pts: [number, number][]) => Math.abs(pts.reduce((t, p, i) => { const q = pts[(i + 1) % pts.length]; return t + p[0] * q[1] - q[0] * p[1]; }, 0) / 2);

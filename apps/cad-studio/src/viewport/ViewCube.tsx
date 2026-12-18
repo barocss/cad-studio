@@ -2,7 +2,7 @@
 // Right …). A click on a face looks straight at it; on a corner, from that corner (isometric); on an edge,
 // from between its two faces. Dragging it orbits. Hovered parts light up.
 import { memo, useRef, useState } from 'react';
-import type { Vec3 } from '@barocss/cad-model/engine/mesh';
+import type { Vec3 } from '@barocss/cad-model/engine';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Icon } from '../ui/atoms';
