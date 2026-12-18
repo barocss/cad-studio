@@ -1,6 +1,13 @@
+import enAssemble from './locales/en/assemble.json';
+import koAssemble from './locales/ko/assemble.json';
+
 export type AssemblyLocale = 'en' | 'ko';
 
-const ASSEMBLY_WORKSPACE_LABELS: Record<AssemblyLocale, Record<string, string>> = {
+/**
+ * Pending keys to add to `locales/{en,ko}/assemble.json` once those split domain JSON files
+ * are updated in a single local commit (`assemble.panel.exportStepAp242` is already present).
+ */
+export const ASSEMBLY_WORKSPACE_PENDING_KEYS: Record<AssemblyLocale, Record<string, string>> = {
   en: {
     'assemble.library': 'Library',
     'assemble.mates': 'Mates',
@@ -8,7 +15,6 @@ const ASSEMBLY_WORKSPACE_LABELS: Record<AssemblyLocale, Record<string, string>> 
     'assemble.steps': 'Steps',
     'assemble.cut': 'Assembly Cut',
     'assemble.pattern': 'Pattern',
-    'assemble.panel.exportStepAp242': 'Export STEP AP242',
     'assemble.inContext.finish': 'Finish',
     'assemble.inContext.cancel': 'Cancel',
   },
@@ -19,17 +25,21 @@ const ASSEMBLY_WORKSPACE_LABELS: Record<AssemblyLocale, Record<string, string>> 
     'assemble.steps': '단계',
     'assemble.cut': '어셈블리 절삭',
     'assemble.pattern': '패턴',
-    'assemble.panel.exportStepAp242': 'STEP AP242 내보내기',
     'assemble.inContext.finish': '완료',
     'assemble.inContext.cancel': '취소',
   },
+};
+
+const ASSEMBLY_DOMAIN_MESSAGES: Record<AssemblyLocale, Record<string, string>> = {
+  en: { ...ASSEMBLY_WORKSPACE_PENDING_KEYS.en, ...(enAssemble as Record<string, string>) },
+  ko: { ...ASSEMBLY_WORKSPACE_PENDING_KEYS.ko, ...(koAssemble as Record<string, string>) },
 };
 
 export function getAssemblyLabel(
   key: string,
   locale: AssemblyLocale = 'en',
 ): string {
-  return ASSEMBLY_WORKSPACE_LABELS[locale][key] ?? ASSEMBLY_WORKSPACE_LABELS.en[key] ?? key;
+  return ASSEMBLY_DOMAIN_MESSAGES[locale][key] ?? ASSEMBLY_DOMAIN_MESSAGES.en[key] ?? key;
 }
 
 export function shouldClearErrorToastOnContextChange(
