@@ -592,7 +592,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     if (valid && distinct) {
       safeRepair = {
         fieldKey,
-        label: `Apply safe value (${formatDiagnosticValue(safeVal, unit)})`,
+        label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', { value: formatDiagnosticValue(safeVal, unit) }),
         value: safeVal,
         unit,
         ...(measured !== undefined ? { measured } : {}),
