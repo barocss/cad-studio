@@ -393,5 +393,20 @@
   "mate.rematch.reasonCompatible": "Compatible face geometry",
   "mate.rematch.reasonFallback": "Available face on part",
   "mate.rematch.applied": "Rematched {mate} to {face}.",
-  "mate.rematch.confirmHint": "Select a candidate face and confirm to update this mate in one undoable edit."
+  "mate.rematch.confirmHint": "Select a candidate face and confirm to update this mate in one undoable edit.",
+  "library.pluginCatalog.title": "Plugin Node Catalog",
+  "library.pluginCatalog.searchPlaceholder": "Search frames, sheet, parts nodes…",
+  "library.pluginCatalog.searchAria": "Search plugin nodes",
+  "library.pluginCatalog.clear": "Clear",
+  "library.pluginCatalog.packAll": "All",
+  "library.pluginCatalog.packFrames": "Frames",
+  "library.pluginCatalog.packSheet": "Sheet",
+  "library.pluginCatalog.packParts": "Parts",
+  "library.pluginCatalog.empty": "No matching plugin nodes.",
+  "library.pluginCatalog.select": "Select",
+  "library.pluginCatalog.confirmInsert": "Insert to Inspector",
+  "library.pluginCatalog.cancel": "Cancel",
+  "library.pluginCatalog.selectedPreview": "Selected: {label} ({pack})",
+  "library.pluginCatalog.preparedNotice": "Prepared {label} ({kind}) for inspector editing.",
+  "library.pluginCatalog.count": "{count} node(s)"
 }

@@ -393,5 +393,20 @@
   "mate.rematch.reasonCompatible": "호환되는 면 형상",
   "mate.rematch.reasonFallback": "부품에서 사용 가능한 면",
   "mate.rematch.applied": "{mate}를 {face}로 재매칭했습니다.",
-  "mate.rematch.confirmHint": "후보 면을 선택하고 확인하면 단일 실행 취소 단위로 메이트가 업데이트됩니다."
+  "mate.rematch.confirmHint": "후보 면을 선택하고 확인하면 단일 실행 취소 단위로 메이트가 업데이트됩니다.",
+  "library.pluginCatalog.title": "플러그인 노드 카탈로그",
+  "library.pluginCatalog.searchPlaceholder": "프레임·판금·부품 노드 검색…",
+  "library.pluginCatalog.searchAria": "플러그인 노드 검색",
+  "library.pluginCatalog.clear": "지우기",
+  "library.pluginCatalog.packAll": "전체",
+  "library.pluginCatalog.packFrames": "프레임",
+  "library.pluginCatalog.packSheet": "판금",
+  "library.pluginCatalog.packParts": "부품",
+  "library.pluginCatalog.empty": "일치하는 플러그인 노드가 없습니다.",
+  "library.pluginCatalog.select": "선택",
+  "library.pluginCatalog.confirmInsert": "인스펙터로 삽입",
+  "library.pluginCatalog.cancel": "취소",
+  "library.pluginCatalog.selectedPreview": "선택됨: {label} ({pack})",
+  "library.pluginCatalog.preparedNotice": "{label} ({kind}) 노드를 인스펙터 편집용으로 준비했습니다.",
+  "library.pluginCatalog.count": "노드 {count}개"
 }
