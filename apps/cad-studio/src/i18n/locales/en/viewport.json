@@ -303,5 +303,13 @@
   "viewport.tools.thickness": "Thickness",
   "viewport.tools.access": "Access",
   "viewport.tools.parting": "Parting",
-  "viewport.tools.halves": "Halves"
+  "viewport.tools.halves": "Halves",
+  "dim3d.title": "3D Driving Dimension Draft",
+  "dim3d.roleHint": "Distinct from read-only measurement — drives model geometry when committed.",
+  "dim3d.kindLabel": "Dimension Type",
+  "dim3d.kind.parallel-face-distance": "Parallel Face Distance",
+  "dim3d.kind.circle-diameter": "Circle Diameter",
+  "dim3d.kind.edge-length": "Edge Length",
+  "dim3d.valueLabel": "Target Value (mm)",
+  "dim3d.statusReady": "Ready ({targets} target) · {value} mm"
 }

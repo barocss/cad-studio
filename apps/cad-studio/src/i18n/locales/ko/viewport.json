@@ -303,5 +303,13 @@
   "viewport.tools.thickness": "두께",
   "viewport.tools.access": "접근성",
   "viewport.tools.parting": "파팅",
-  "viewport.tools.halves": "금형 분할"
+  "viewport.tools.halves": "금형 분할",
+  "dim3d.title": "3D 구동 치수 초안",
+  "dim3d.roleHint": "읽기 전용 측정과 구분되며, 확정 시 모델 형상을 직접 구동합니다.",
+  "dim3d.kindLabel": "치수 종류",
+  "dim3d.kind.parallel-face-distance": "평행면 거리",
+  "dim3d.kind.circle-diameter": "원 지름",
+  "dim3d.kind.edge-length": "모서리 길이",
+  "dim3d.valueLabel": "목표 값 (mm)",
+  "dim3d.statusReady": "준비됨 (대상 {targets}개) · {value} mm"
 }

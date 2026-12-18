@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveMoldPlasticsRegistry } from '../src/plugins/moldPlasticsRegistry';
@@ -87,4 +89,23 @@ test('#820: maps assembly mates to FEA contact types and flags disconnected part
   assert.equal(connectivity.isFullyConnected, false);
   assert.deepEqual(connectivity.disconnectedPartIds, ['loose_bolt']);
   assert.equal(connectivity.contacts[0].contactKind, 'bonded');
+});
+
+test('EN/KO labs & viewport parity and live UI/renderer wiring (#850, #841, #828, #820)', () => {
+  const studioRoot = resolve(import.meta.dirname, '..');
+  for (const domain of ['labs.json', 'viewport.json']) {
+    const en = JSON.parse(readFileSync(resolve(studioRoot, `src/i18n/locales/en/${domain}`), 'utf8')) as Record<string, string>;
+    const ko = JSON.parse(readFileSync(resolve(studioRoot, `src/i18n/locales/ko/${domain}`), 'utf8')) as Record<string, string>;
+    assert.deepEqual(Object.keys(en).sort(), Object.keys(ko).sort(), `Parity mismatch in ${domain}`);
+  }
+
+  const cpuRenderer = readFileSync(resolve(studioRoot, 'src/viewport/cpuRenderer.ts'), 'utf8');
+  const moldPanel = readFileSync(resolve(studioRoot, 'src/ui/MoldDesignLabPanel.tsx'), 'utf8');
+  const feaPanel = readFileSync(resolve(studioRoot, 'src/ui/StructuralFeaLabPanel.tsx'), 'utf8');
+  const measurePanel = readFileSync(resolve(studioRoot, 'src/ui/MeasurementInspector.tsx'), 'utf8');
+  assert.match(cpuRenderer, /clipHiddenEdgeSegment/);
+  assert.match(cpuRenderer, /computeHiddenEdgeDepthTolerance/);
+  assert.match(moldPanel, /resolveMoldPlasticsRegistry/);
+  assert.match(feaPanel, /buildAssemblyFeaConnectivity/);
+  assert.match(measurePanel, /createDrivingDimension3dDraft/);
 });

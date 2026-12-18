@@ -362,5 +362,19 @@
   "nodeEditor.modeLabel": "Mode",
   "nodeEditor.loftTwoGuides": "Two guides",
   "nodeEditor.loftRuledTwoSections": "Ruled · 2 sections",
-  "v0524.contactSets.selectedPairsHint": "Add a pair to stop only designated pairs while dragging."
+  "v0524.contactSets.selectedPairsHint": "Add a pair to stop only designated pairs while dragging.",
+  "labs.moldRegistry.title": "Mold & Plastics Backend Registry",
+  "labs.moldRegistry.singleOwner": "Single Split Owner",
+  "labs.moldRegistry.duplicateWarn": "Duplicate Split Owner",
+  "labs.moldRegistry.splitBackend": "Mold Split Backend",
+  "labs.moldRegistry.backendCadCae": "CAD CAE Mold Design",
+  "labs.moldRegistry.backendPlugin": "Mold Plastics Plugin",
+  "labs.feaContacts.title": "Assembly Mate Contacts",
+  "labs.feaContacts.fullyConnected": "Fully Connected",
+  "labs.feaContacts.disconnectedCount": "{count} Disconnected",
+  "labs.feaContacts.singlePart": "Single-part study — add assembly mates to translate into FEA contacts.",
+  "labs.feaContacts.disconnectedWarning": "Unconnected parts will float without load transfer: {parts}",
+  "labs.feaContacts.kind.bonded": "Bonded",
+  "labs.feaContacts.kind.sliding": "Sliding",
+  "labs.feaContacts.kind.separation": "Separation"
 }
