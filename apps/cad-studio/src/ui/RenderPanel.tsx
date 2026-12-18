@@ -1,5 +1,6 @@
 import { renderRangeHint } from './renderRangeHint';
 import { useEffect, useLayoutEffect, useRef, useState, useId, type RefObject } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { APPEARANCES, anglesOf, directionFrom, validateRenderShadowLights, type Appearance, type Hex, type RenderLight, type RenderPost, type RenderSettings, FINISH_KINDS, type AppearanceFinish, type FinishKind, type StudioKind } from '@barocss/cad-model/engine/render';
 import { pointShadowConflict, shadowRadiusHint } from './renderShadowHint';
 import { Icon } from './atoms';
@@ -388,8 +389,12 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
       showExportNotice(`Saved ${imageName} (${captured.width}×${captured.height})`);
     } catch (error) { if (traceEpoch.current === epoch) setTraceError(error instanceof Error ? error.message : String(error)); }
   };
+  const t = useStudioT();
   const unavailableId = useId();
-  const [tab, setTab] = useState<'look' | 'lights' | 'scene'>('look');
+  const [tab, setTab] = useState<'look' | 'camera'>('look');
+  const [showLightControls, setShowLightControls] = useState(false);
+  const [showShadowLimits, setShowShadowLimits] = useState(false);
+  const [showPostControls, setShowPostControls] = useState(false);
   const [shadowErrors, setShadowErrors] = useState<Record<number, string>>({});
   const [lightError, setLightError] = useState<string | null>(null);
   const [radiusDrafts, setRadiusDrafts] = useState<Record<number, string>>({});
@@ -473,8 +478,8 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   };
   const lightingPresetStrip = (
     <div className="flex flex-col gap-1" data-render-lighting-presets>
-      <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Studio Lighting</div>
-      <div className="grid grid-cols-3 gap-1" role="group" aria-label="Studio lighting presets">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{t('render.studioLighting')}</div>
+      <div className="grid grid-cols-3 gap-1" role="group" aria-label={t('render.studioLighting')}>
         {STUDIO_LIGHTING_PRESETS.map(item => {
           const active = activeLightingPresetId === item.id;
           return (
@@ -490,7 +495,7 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
                 'flex h-7 items-center justify-center rounded-md border px-2 text-[11.5px] font-medium transition-colors cursor-pointer '
                 + (active
                   ? 'border-[var(--studio-accent-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent-text)] font-semibold'
-                  : 'border-border bg-[var(--studio-field)] text-foreground/85 hover:border-[var(--studio-border-strong)] hover:bg-accent hover:text-foreground')
+                  : 'border-border bg-[var(--studio-field)] text-foreground/85 hover:border-[var(--studio-border-strong)] hover:bg-muted/60 hover:text-foreground')
               }
             >
               {item.shortLabel}
@@ -524,31 +529,31 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
   );
 
   return (
-    <aside className="card props render-panel" aria-label="Render">
-      <div className="card-title">RENDER
+    <aside className="card props render-panel" aria-label={t('render.panel.title')} data-render-panel="true">
+      <div className="card-title">{t('render.panel.title')}
         <span className="flex items-center gap-1">
           {shots && <>
-            <ToolIconButton type="button" size="tiny" aria-label="Save render shot" title="Capture shot into session history" disabled={!available || !geometryReady || shots.capturing || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void saveTraceShot(false); else shots.onCapture(); }}><Icon name="add_to_photos" small /></ToolIconButton>
-            <button type="button" className={'tool tiny' + (shots.compareActive ? ' on' : '')} aria-label="Toggle render compare" aria-pressed={shots.compareActive} title="Compare shots with wipe slider" disabled={shots.count === 0 && !shots.compareActive} onClick={shots.onToggleCompare}><Icon name="compare" small /></button>
+            <ToolIconButton type="button" size="tiny" aria-label={t('render.saveShot')} title={t('render.saveShot')} disabled={!available || !geometryReady || shots.capturing || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void saveTraceShot(false); else shots.onCapture(); }}><Icon name="add_to_photos" small /></ToolIconButton>
+            <button type="button" className={'tool tiny' + (shots.compareActive ? ' on' : '')} aria-label={t('render.toggleCompare')} aria-pressed={shots.compareActive} title={t('render.toggleCompare')} disabled={shots.count === 0 && !shots.compareActive} onClick={shots.onToggleCompare}><Icon name="compare" small /></button>
           </>}
-          <ToolIconButton size="tiny" aria-label="Export image" title={`Export the view as ${imageName}`} aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void exportStill(); else { onExport(); showExportNotice(`Saved ${imageName}`); } }}><Icon name="photo_camera" small /></ToolIconButton>
+          <ToolIconButton size="tiny" aria-label={t('render.exportImage')} title={`Export the view as ${imageName}`} aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || (method === 'path-tracing' && !traceSamples)} onClick={() => { if (method === 'path-tracing') void exportStill(); else { onExport(); showExportNotice(`Saved ${imageName}`); } }}><Icon name="photo_camera" small /></ToolIconButton>
         </span>
       </div>
       {exportNotice && <StatusBanner tone="ok" data-render-export-status>{exportNotice}</StatusBanner>}
-      {!available && <div id={unavailableId} tabIndex={0} role="status" className="empty">Rendering, image export and picking focus need WebGPU. The modelling viewport stays interactive. You can still edit and save render settings.</div>}
-      <label className={FIELD}><span>Render method</span><NativeSelect className={CONTROL} aria-label="Render method" value={method} onChange={event => {
+      {!available && <div id={unavailableId} tabIndex={0} role="status" className="empty">{t('render.unavailable')}</div>}
+      <label className={FIELD}><span>{t('render.method.label')}</span><NativeSelect className={CONTROL} aria-label={t('render.method.label')} value={method} onChange={event => {
         disposeTrace(); setTraceRunning(false); setTraceBusy(false); setTraceSamples(0); setTracePreviewSamples(0); setTraceError(null); setMethod(event.target.value as typeof method);
-      }}><option value="raster">Raster</option><option value="path-tracing">Path tracing</option></NativeSelect></label>
-      {method === 'path-tracing' && <div className="render-section" aria-label="Path tracing" data-trace-running={traceRunning}>
+      }}><option value="raster">{t('render.method.raster')}</option><option value="path-tracing">{t('render.method.pathTracing')}</option></NativeSelect></label>
+      {method === 'path-tracing' && <div className="render-section" aria-label={t('render.method.pathTracing')} data-trace-running={traceRunning}>
         {available && <div className="muted small">{temporalReprojection
           ? 'Temporal reprojection blends history across live camera updates. Click Sync view after orbiting.'
           : 'A frozen still. Camera and scene changes stay in the live view. Start again to use them.'}</div>}
         {available && <div className="muted small">The still includes surfaces, materials, tone mapping and colour grading. Bloom, depth of field, outlines, overlays and shadow catchers stay in the live view.</div>}
         <div className="flex flex-wrap gap-1.5">
-          <Button variant="default" size="xs" aria-label="Start path tracing" aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || traceRunning || traceBusy} onClick={() => { void startTrace(); }}>Start</Button>
-          <Button variant="outline" size="xs" aria-label="Stop path tracing" disabled={!traceRunning && !traceBusy} onClick={stopTrace}>Stop</Button>
-          {available && onSyncPathTraceCamera && <Button variant="outline" size="xs" aria-label="Sync path trace camera" title="Reproject path trace to the current viewport camera without rebuilding BVH" disabled={!trace.current || traceBusy} onClick={() => { void syncTraceCamera(); }}>Sync view</Button>}
-          {shots && available && <Button variant="secondary" size="xs" aria-label="Save path trace shot" disabled={!geometryReady || !traceSamples} onClick={() => { void saveTraceShot(false); }}>Save shot</Button>}
+          <Button variant="default" size="xs" aria-label="Start path tracing" aria-describedby={!available ? unavailableId : undefined} disabled={!available || !geometryReady || traceRunning || traceBusy} onClick={() => { void startTrace(); }}>{t('render.startTrace')}</Button>
+          <Button variant="outline" size="xs" aria-label="Stop path tracing" disabled={!traceRunning && !traceBusy} onClick={stopTrace}>{t('render.stopTrace')}</Button>
+          {available && onSyncPathTraceCamera && <Button variant="outline" size="xs" aria-label="Sync path trace camera" title="Reproject path trace to the current viewport camera without rebuilding BVH" disabled={!trace.current || traceBusy} onClick={() => { void syncTraceCamera(); }}>{t('render.syncView')}</Button>}
+          {shots && available && <Button variant="secondary" size="xs" aria-label="Save path trace shot" disabled={!geometryReady || !traceSamples} onClick={() => { void saveTraceShot(false); }}>{t('render.saveTraceShot')}</Button>}
         </div>
         {available && <output aria-label="Path trace samples">{traceBusy ? 'Preparing still…' : `${traceSamples} samples`}</output>}
         {available && <label className={FIELD}><span>Denoise still</span><input type="checkbox" className={TICK} aria-label="Denoise still" checked={denoise} onChange={event => {
@@ -563,154 +568,186 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
         {traceError && <div role="alert" className="diag">{traceError}</div>}
       </div>}
       <DockTabs aria-label="Render settings sections" className="mb-2">
-        {(['look', 'lights', 'scene'] as const).map(t => (
+        {(['look', 'camera'] as const).map(item => (
           <DockTab
-            key={t}
-            active={tab === t}
-            cadTabId={`render-${t}`}
+            key={item}
+            active={tab === item}
+            cadTabId={`render-${item}`}
             className="px-1.5 text-[11.5px]"
-            onClick={() => setTab(t)}
+            onClick={() => setTab(item)}
           >
-            {t === 'look' ? 'Appearance' : t === 'lights' ? 'Lights' : 'Scene'}
+            {item === 'look' ? t('render.tab.look') : t('render.tab.camera')}
           </DockTab>
         ))}
       </DockTabs>
 
       {/* (A part inside a sub-assembly has no appearance of its own: with only such parts selected the controls are off, not editing the default.) */}
-      {tab === 'look' && <fieldset disabled={lookDisabled} className="render-section m-0 min-w-0 border-0 p-0 [&>[data-slot=button]]:self-start">
-        <div className="muted small">{selectedKeys.length ? `${selectedKeys.length} selected bod${selectedKeys.length > 1 ? 'ies' : 'y'}` : 'Every body without its own appearance'}</div>
-        {note && <div className="muted small" role="status">{note}</div>}
-        <div className="flex flex-col gap-1" data-render-material-swatches>
-          <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">Quick Materials</div>
-          <div className="grid grid-cols-2 gap-1" role="group" aria-label="Engineering material swatches">
-            {ENGINEERING_MATERIAL_SWATCHES.map(swatch => {
-              const active = activeSwatchId === swatch.id;
-              return (
-                <button
-                  key={swatch.id}
-                  type="button"
-                  data-material-swatch={swatch.id}
-                  aria-pressed={active}
-                  title={`Apply ${swatch.label} PBR material (undoable)`}
-                  onClick={() => setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...swatch.appearance })}
-                  className={
-                    'flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-[11.5px] font-medium transition-colors cursor-pointer '
-                    + (active
-                      ? 'border-[var(--studio-accent-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent-text)] font-semibold'
-                      : 'border-border bg-[var(--studio-field)] text-foreground/85 hover:border-[var(--studio-border-strong)] hover:bg-accent hover:text-foreground')
-                  }
-                >
-                  <span
-                    aria-hidden="true"
-                    className="h-3 w-3 shrink-0 rounded-full border border-white/25 shadow-xs"
-                    style={{ background: swatch.swatchBg }}
-                  />
-                  <span className="truncate">{swatch.label}</span>
-                </button>
-              );
-            })}
+      {tab === 'look' && <>
+        <fieldset disabled={lookDisabled} className="render-section m-0 min-w-0 border-0 p-0 [&>[data-slot=button]]:self-start">
+          <div className="muted small">{selectedKeys.length ? `${selectedKeys.length} selected bod${selectedKeys.length > 1 ? 'ies' : 'y'}` : 'Every body without its own appearance'}</div>
+          {note && <div className="muted small" role="status">{note}</div>}
+          <div className="flex flex-col gap-1" data-render-material-swatches>
+            <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">{t('render.quickMaterials')}</div>
+            <div className="grid grid-cols-2 gap-1" role="group" aria-label="Engineering material swatches">
+              {ENGINEERING_MATERIAL_SWATCHES.map(swatch => {
+                const active = activeSwatchId === swatch.id;
+                return (
+                  <button
+                    key={swatch.id}
+                    type="button"
+                    data-material-swatch={swatch.id}
+                    aria-pressed={active}
+                    title={`Apply ${swatch.label} PBR material (undoable)`}
+                    onClick={() => setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...swatch.appearance })}
+                    className={
+                      'flex h-7 items-center gap-1.5 rounded-md border px-2 text-left text-[11.5px] font-medium transition-colors cursor-pointer '
+                      + (active
+                        ? 'border-[var(--studio-accent-border)] bg-[var(--studio-accent-soft)] text-[var(--studio-accent-text)] font-semibold'
+                        : 'border-border bg-[var(--studio-field)] text-foreground/85 hover:border-[var(--studio-border-strong)] hover:bg-muted/60 hover:text-foreground')
+                    }
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="h-3 w-3 shrink-0 rounded-full border border-white/25 shadow-xs"
+                      style={{ background: swatch.swatchBg }}
+                    />
+                    <span className="truncate">{swatch.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-        {lightingPresetStrip}
-        <label className={FIELD}><span>Preset</span>
-          <NativeSelect className={CONTROL} aria-label="Appearance preset" value={preset} onChange={e => { const p = APPEARANCES.find(x => x.id === e.target.value); if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance }); }}>
-            <option value="">Custom</option>
-            {APPEARANCES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
-          </NativeSelect></label>
-        {color('Colour', current.color, v => setLook({ color: v }))}
-        {slider('Metallic', current.metallic, v => setLook({ metallic: v }))}
-        {slider('Roughness', current.roughness, v => setLook({ roughness: v }))}
-        {slider('Opacity', current.opacity, v => setLook({ opacity: v }), 0.05)}
-        {check('Two-sided', !!current.twoSided, v => setLook({ twoSided: v || undefined }))}
-        <div className={FIELD}><span>Texture</span>
-          <span className="texture-row">
-            {current.texture && <img className="texture-thumb" src={current.texture.image} alt="" />}
-            <Button variant="outline" size="xs" asChild><label className="file-button">{current.texture ? 'Replace…' : 'Image…'}
-              <input type="file" accept="image/*" aria-label="Texture image" hidden onChange={e => {
-                const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
-                void importImage(file, textureRequest, image => setLook({ texture: { image, scale: current.texture?.scale ?? 20 } }));
-              }} /></label></Button>
-            {current.texture && <Button variant="ghost" size="xs" aria-label="Remove texture" onClick={() => setLook({ texture: undefined })}><Icon name="close" small /></Button>}
-          </span></div>
-        {current.texture && slider('Cut out below', current.cutout ?? 0, v => setLook({ cutout: v > 0 ? v : undefined }))}
-        {current.texture && <label className={FIELD}><span>Repeat every</span><span className={NUM}><Input type="number" aria-label="Texture repeat" min={0.1} step="any" value={current.texture.scale}
-          onChange={e => { const v = Number(e.target.value); if (v > 0) setLook({ texture: { ...current.texture!, scale: v } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>}
-        <label className={FIELD}><span>Finish</span>
-          <NativeSelect className={CONTROL} aria-label="Surface finish" value={current.finish?.kind ?? ''} onChange={e => {
-            const kind = e.target.value as FinishKind | '';
-            setLook({ finish: kind ? { ...(current.finish ?? FINISH_START), kind } : undefined });
-          }}>
-            <option value="">None</option>
-            {FINISH_KINDS.map(k => <option key={k} value={k}>{FINISH_LABEL[k]}</option>)}
-          </NativeSelect></label>
-        {current.finish && <>
-          {slider('Marks', current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
-          {slider('Depth', current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
-          {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && <label className={FIELD}><span>Along</span>
-            <NativeSelect className={CONTROL} aria-label="Finish direction" value={axisName(current.finish.axis)} onChange={e => setLook({ finish: { ...current.finish!, axis: AXES[e.target.value as keyof typeof AXES] } })}>
-              <option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>}
-        </>}
-        {slider('Clear coat', current.clearcoat ?? 0, v => setLook({ clearcoat: v > 0 ? v : undefined }))}
-        {slider('Oil film', current.film ?? 0, v => setLook({ film: v > 0 ? v : undefined }))}
-        {selectedKeys.some(k => render.appearances[k]) && <Button variant="ghost" onClick={clearLook}>Use the default appearance</Button>}
-      </fieldset>}
+          {lightingPresetStrip}
+          <label className={FIELD}><span>{t('render.preset')}</span>
+            <NativeSelect className={CONTROL} aria-label="Appearance preset" value={preset} onChange={e => { const p = APPEARANCES.find(x => x.id === e.target.value); if (p) setLook({ finish: undefined, clearcoat: undefined, film: undefined, ...p.appearance }); }}>
+              <option value="">{t('render.custom')}</option>
+              {APPEARANCES.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
+            </NativeSelect></label>
+          {color(t('render.colour'), current.color, v => setLook({ color: v }))}
+          {slider(t('render.metallic'), current.metallic, v => setLook({ metallic: v }))}
+          {slider(t('render.roughness'), current.roughness, v => setLook({ roughness: v }))}
+          {slider(t('render.opacity'), current.opacity, v => setLook({ opacity: v }), 0.05)}
+          {check(t('render.twoSided'), !!current.twoSided, v => setLook({ twoSided: v || undefined }))}
+          <div className={FIELD}><span>{t('render.texture')}</span>
+            <span className="texture-row">
+              {current.texture && <img className="texture-thumb" src={current.texture.image} alt="" />}
+              <Button variant="outline" size="xs" asChild><label className="file-button">{current.texture ? 'Replace…' : 'Image…'}
+                <input type="file" accept="image/*" aria-label="Texture image" hidden onChange={e => {
+                  const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+                  void importImage(file, textureRequest, image => setLook({ texture: { image, scale: current.texture?.scale ?? 20 } }));
+                }} /></label></Button>
+              {current.texture && <Button variant="ghost" size="xs" aria-label="Remove texture" onClick={() => setLook({ texture: undefined })}><Icon name="close" small /></Button>}
+            </span></div>
+          {current.texture && slider('Cut out below', current.cutout ?? 0, v => setLook({ cutout: v > 0 ? v : undefined }))}
+          {current.texture && <label className={FIELD}><span>Repeat every</span><span className={NUM}><Input type="number" aria-label="Texture repeat" min={0.1} step="any" value={current.texture.scale}
+            onChange={e => { const v = Number(e.target.value); if (v > 0) setLook({ texture: { ...current.texture!, scale: v } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>}
+          <label className={FIELD}><span>{t('render.finish')}</span>
+            <NativeSelect className={CONTROL} aria-label="Surface finish" value={current.finish?.kind ?? ''} onChange={e => {
+              const kind = e.target.value as FinishKind | '';
+              setLook({ finish: kind ? { ...(current.finish ?? FINISH_START), kind } : undefined });
+            }}>
+              <option value="">None</option>
+              {FINISH_KINDS.map(k => <option key={k} value={k}>{FINISH_LABEL[k]}</option>)}
+            </NativeSelect></label>
+          {current.finish && <>
+            {slider('Marks', current.finish.scale, v => setLook({ finish: { ...current.finish!, scale: v } }), 0.05, 3, 0.05)}
+            {slider('Depth', current.finish.strength, v => setLook({ finish: { ...current.finish!, strength: v } }))}
+            {current.finish.kind !== 'cast' && current.finish.kind !== 'sand-cast' && current.finish.kind !== 'blasted' && <label className={FIELD}><span>Along</span>
+              <NativeSelect className={CONTROL} aria-label="Finish direction" value={axisName(current.finish.axis)} onChange={e => setLook({ finish: { ...current.finish!, axis: AXES[e.target.value as keyof typeof AXES] } })}>
+                <option value="x">X</option><option value="y">Y</option><option value="z">Z</option></NativeSelect></label>}
+          </>}
+          {slider(t('render.clearCoat'), current.clearcoat ?? 0, v => setLook({ clearcoat: v > 0 ? v : undefined }))}
+          {slider(t('render.oilFilm'), current.film ?? 0, v => setLook({ film: v > 0 ? v : undefined }))}
+          {selectedKeys.some(k => render.appearances[k]) && <Button variant="ghost" onClick={clearLook}>{t('render.useDefault')}</Button>}
+        </fieldset>
 
-      {tab === 'lights' && <div className="render-section [&>[data-slot=button]]:self-start">
-        {lightingPresetStrip}
-        <details className="muted small"><summary>Shadow limits</summary>First 4 sun lights, first 4 spot lights, and one of the first 8 point lights.</details>
-        {lightError && <div className="diag sticky top-0 z-10 bg-card" role="alert">{lightError}</div>}
-        {render.lights.map((l, i) => {
-          const [az, el] = anglesOf(l.kind === 'point' ? [0, 0, -1] : l.direction);
-          return <div className="light" key={i}>
-            <div className="card-title">{l.kind === 'directional' ? 'SUN' : l.kind === 'point' ? 'POINT' : 'SPOT'} {i + 1}
-              <Button variant="ghost" size="xs" aria-label={`Remove light ${i + 1}`} onClick={() => changeLights(render.lights.filter((_, k) => k !== i))}><Icon name="close" small /></Button></div>
-            {l.kind !== 'point' && <>
-              {slider('Azimuth', az, v => setLight(i, { ...l, direction: directionFrom(v, el) }), -180, 180, 1)}
-              {slider('Elevation', el, v => setLight(i, { ...l, direction: directionFrom(az, v) }), -89, 89, 1)}
-            </>}
-            {l.kind !== 'directional' && ['X', 'Y', 'Z'].map((a, k) => (
-              <label className={FIELD} key={a}><span>{a}</span><span className={NUM}><Input type="number" step="any" aria-label={`Light ${i + 1} ${a}`} value={l.position[k]}
-                onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) { const p = [...l.position] as [number, number, number]; p[k] = v; setLight(i, { ...l, position: p }); } }} /><em>mm</em></span></label>))}
-            {l.kind === 'spot' && slider('Cone', l.angle, v => setLight(i, { ...l, angle: v }), 5, 80, 1)}
-            {l.kind !== 'directional' && slider('Range', l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint })}
-            {slider('Intensity', l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5)}
-            {color('Colour', l.color, v => setLight(i, { ...l, color: v }))}
-            <label className={FIELD}><span>Shadow</span><input type="checkbox" className={TICK} aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
-              aria-invalid={!!shadowErrors[i]} aria-describedby={shadowErrors[i] ? `light-shadow-error-${i}` : undefined}
-              onChange={e => changeLights(render.lights.map((light, k) => k === i ? { ...light, castShadow: e.target.checked } : light), undefined, i)} /></label>
-            {shadowErrors[i] && <div className="diag" role="alert" id={`light-shadow-error-${i}`}>{shadowErrors[i]}</div>}
-            {l.kind !== 'directional' && <>
-              <label className={FIELD}><span>Shadow radius</span><span className={NUM}><Input type="number" min={0} step="any" aria-label={`Light ${i + 1} shadow radius mm`}
-                aria-invalid={!!radiusErrors[i]} aria-describedby={`light-shadow-radius-${i}${radiusErrors[i] ? ` light-shadow-radius-error-${i}` : ''}`} placeholder="Default (0 mm)" value={radiusDrafts[i] ?? (l.shadowRadius === undefined ? '' : String(l.shadowRadius))}
-                onChange={e => {
-                  const text = e.target.value;
-                  setRadiusDrafts(drafts => ({ ...drafts, [i]: text }));
-                  if (!text.trim()) { setRadiusErrors(errors => ({ ...errors, [i]: `Enter a radius for light ${i + 1} in mm, or press Esc to keep the saved value.` })); return; }
-                  setLight(i, { ...l, shadowRadius: Number(text) }, true);
-                }} onKeyDown={e => {
-                  e.stopPropagation();
-                  if (e.key === 'Escape') {
-                    setRadiusDrafts(drafts => { const next = { ...drafts }; delete next[i]; return next; });
-                    setRadiusErrors(errors => { const next = { ...errors }; delete next[i]; return next; });
-                  }
-                }} /><em>mm</em></span></label>
-              <div className="muted small" id={`light-shadow-radius-${i}`}>{shadowRadiusHint(l)}</div>
-              {radiusErrors[i] && <div className="diag" role="alert" id={`light-shadow-radius-error-${i}`}>{radiusErrors[i]}</div>}
-            </>}
-          </div>;
-        })}
-        <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'directional', direction: directionFrom(45, 45), color: '#ffffff', intensity: 1, castShadow: false }])}>Add sun</Button>
-          <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'point', position: [0, 0, 80], color: '#ffffff', intensity: 1, range: 0 }])}>Add point</Button>
-          <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'spot', position: [0, -80, 80], direction: [0, 0.7, -0.7], color: '#ffffff', intensity: 1.5, range: 0, angle: 30, penumbra: 0.3 }])}>Add spot</Button>
+        <div className="mt-2 border-t border-border/60 pt-2" data-render-lights-advanced="true">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="w-full justify-between text-[11px]"
+            aria-expanded={showLightControls}
+            data-render-lights-toggle="true"
+            onClick={() => setShowLightControls(v => !v)}
+          >
+            <span>
+              {showLightControls
+                ? t('render.advancedLights.hide')
+                : t('render.advancedLights.show', { count: render.lights.length })}
+            </span>
+            <span>{showLightControls ? '▾' : '▸'}</span>
+          </Button>
+          {showLightControls && (
+            <div className="render-section mt-2 [&>[data-slot=button]]:self-start">
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                className="h-6 px-1 text-[10.5px] text-muted-foreground"
+                aria-expanded={showShadowLimits}
+                onClick={() => setShowShadowLimits(v => !v)}
+              >
+                {t('render.shadowLimits.toggle')}
+              </Button>
+              {showShadowLimits && <div className="muted small">{t('render.shadowLimits.body')}</div>}
+              {lightError && <div className="diag sticky top-0 z-10 bg-card" role="alert">{lightError}</div>}
+              {render.lights.map((l, i) => {
+                const [az, el] = anglesOf(l.kind === 'point' ? [0, 0, -1] : l.direction);
+                return <div className="light" key={i}>
+                  <div className="card-title">{l.kind === 'directional' ? 'SUN' : l.kind === 'point' ? 'POINT' : 'SPOT'} {i + 1}
+                    <Button variant="ghost" size="xs" aria-label={`Remove light ${i + 1}`} onClick={() => changeLights(render.lights.filter((_, k) => k !== i))}><Icon name="close" small /></Button></div>
+                  {l.kind !== 'point' && <>
+                    {slider('Azimuth', az, v => setLight(i, { ...l, direction: directionFrom(v, el) }), -180, 180, 1)}
+                    {slider('Elevation', el, v => setLight(i, { ...l, direction: directionFrom(az, v) }), -89, 89, 1)}
+                  </>}
+                  {l.kind !== 'directional' && ['X', 'Y', 'Z'].map((a, k) => (
+                    <label className={FIELD} key={a}><span>{a}</span><span className={NUM}><Input type="number" step="any" aria-label={`Light ${i + 1} ${a}`} value={l.position[k]}
+                      onChange={e => { const v = Number(e.target.value); if (Number.isFinite(v)) { const p = [...l.position] as [number, number, number]; p[k] = v; setLight(i, { ...l, position: p }); } }} /><em>mm</em></span></label>))}
+                  {l.kind === 'spot' && slider('Cone', l.angle, v => setLight(i, { ...l, angle: v }), 5, 80, 1)}
+                  {l.kind !== 'directional' && slider('Range', l.range, v => setLight(i, { ...l, range: v }), 0, 1000, 5, { unit: 'mm', text: renderRangeHint })}
+                  {slider('Intensity', l.intensity, v => setLight(i, { ...l, intensity: v }), 0, 5)}
+                  {color(t('render.colour'), l.color, v => setLight(i, { ...l, color: v }))}
+                  <label className={FIELD}><span>Shadow</span><input type="checkbox" className={TICK} aria-label={`Light ${i + 1} shadow`} checked={!!l.castShadow}
+                    aria-invalid={!!shadowErrors[i]} aria-describedby={shadowErrors[i] ? `light-shadow-error-${i}` : undefined}
+                    onChange={e => changeLights(render.lights.map((light, k) => k === i ? { ...light, castShadow: e.target.checked } : light), undefined, i)} /></label>
+                  {shadowErrors[i] && <div className="diag" role="alert" id={`light-shadow-error-${i}`}>{shadowErrors[i]}</div>}
+                  {l.kind !== 'directional' && <>
+                    <label className={FIELD}><span>Shadow radius</span><span className={NUM}><Input type="number" min={0} step="any" aria-label={`Light ${i + 1} shadow radius mm`}
+                      aria-invalid={!!radiusErrors[i]} aria-describedby={`light-shadow-radius-${i}${radiusErrors[i] ? ` light-shadow-radius-error-${i}` : ''}`} placeholder="Default (0 mm)" value={radiusDrafts[i] ?? (l.shadowRadius === undefined ? '' : String(l.shadowRadius))}
+                      onChange={e => {
+                        const text = e.target.value;
+                        setRadiusDrafts(drafts => ({ ...drafts, [i]: text }));
+                        if (!text.trim()) { setRadiusErrors(errors => ({ ...errors, [i]: `Enter a radius for light ${i + 1} in mm, or press Esc to keep the saved value.` })); return; }
+                        setLight(i, { ...l, shadowRadius: Number(text) }, true);
+                      }} onKeyDown={e => {
+                        e.stopPropagation();
+                        if (e.key === 'Escape') {
+                          setRadiusDrafts(drafts => { const next = { ...drafts }; delete next[i]; return next; });
+                          setRadiusErrors(errors => { const next = { ...errors }; delete next[i]; return next; });
+                        }
+                      }} /><em>mm</em></span></label>
+                    <div className="muted small" id={`light-shadow-radius-${i}`}>{shadowRadiusHint(l)}</div>
+                    {radiusErrors[i] && <div className="diag" role="alert" id={`light-shadow-radius-error-${i}`}>{radiusErrors[i]}</div>}
+                  </>}
+                </div>;
+              })}
+              <div className="flex flex-wrap gap-1">
+                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'directional', direction: directionFrom(45, 45), color: '#ffffff', intensity: 1, castShadow: false }])}>Add sun</Button>
+                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'point', position: [0, 0, 80], color: '#ffffff', intensity: 1, range: 0 }])}>Add point</Button>
+                <Button variant="ghost" onClick={() => changeLights([...render.lights, { kind: 'spot', position: [0, -80, 80], direction: [0, 0.7, -0.7], color: '#ffffff', intensity: 1.5, range: 0, angle: 30, penumbra: 0.3 }])}>Add spot</Button>
+              </div>
+            </div>
+          )}
         </div>
-      </div>}
+      </>}
 
-      {tab === 'scene' && <div className="render-section [&>[data-slot=button]]:self-start">
+      {tab === 'camera' && <div className="render-section [&>[data-slot=button]]:self-start">
+        <div className="card-title">{t('render.environmentTitle')}</div>
         {color('Top', env.top, v => setEnv({ top: v }))}
         {color('Bottom', env.bottom, v => setEnv({ bottom: v }))}
         {slider('Ambient', env.ambient, v => setEnv({ ambient: v }), 0, 2)}
-        <label className={FIELD}><span>Studio</span>
+        <label className={FIELD}><span>{t('render.studioEnv')}</span>
           <NativeSelect className={CONTROL} aria-label="Studio environment" value={env.map ? 'image' : env.studio?.kind ?? ''} onChange={e => {
             const kind = e.target.value as StudioKind | '' | 'image';
             if (kind === 'image') return;
@@ -739,30 +776,49 @@ export function RenderPanel({ render, note, lookDisabled, selectedKeys, inherite
         {check('Ground', env.ground, v => setEnv({ ground: v }))}
         {check('Grid', env.grid, v => setEnv({ grid: v }))}
         {check('Edges', env.edges, v => setEnv({ edges: v }))}
-        <div className="card-title" style={{ marginTop: 10 }}>POST</div>
-        {slider('Exposure', env.exposure, v => setEnv({ exposure: v }), 0.1, 4)}
-        <label className={FIELD}><span>Tone map</span>
-          <NativeSelect className={CONTROL} aria-label="Tone mapping" value={env.toneMapping} onChange={e => setEnv({ toneMapping: e.target.value as RenderSettings['environment']['toneMapping'] })}>
-            <option value="aces">Filmic (ACES)</option><option value="agx">Soft highlights (AgX)</option><option value="none">None</option></NativeSelect></label>
-        <label className={FIELD}><span>Grade</span>
-          <NativeSelect className={CONTROL} aria-label="Colour grade" value={post.grade} onChange={e => setPost({ grade: e.target.value as RenderPost['grade'] })}>
-            <option value="neutral">Neutral</option><option value="warm">Warm studio</option><option value="cool">Cool daylight</option></NativeSelect></label>
-        {slider('Contrast', post.contrast, v => setPost({ contrast: v }), 0.5, 1.5)}
-        {slider('Saturation', post.saturation, v => setPost({ saturation: v }), 0, 2)}
-        {slider('Vignette', post.vignette, v => setPost({ vignette: v }))}
-        {slider('Bloom', post.bloom ?? 0, v => setPost({ bloom: v > 0 ? v : undefined }))}
-        <div className="card-title" style={{ marginTop: 10 }}>CAMERA</div>
-        {slider('Field of view', fov, onFov, 10, 90, 1)}
-        <label className={FIELD}><span>Focus distance</span><span className={NUM}><Input type="number" aria-label="Focus distance" min={0.001} step="any" value={post.depthOfField?.focus ?? render.camera?.distance ?? 160}
+
+        <div className="card-title mt-2">{t('render.cameraTitle')}</div>
+        {slider(t('render.fov'), fov, onFov, 10, 90, 1)}
+        <label className={FIELD}><span>{t('render.focusDistance')}</span><span className={NUM}><Input type="number" aria-label="Focus distance" min={0.001} step="any" value={post.depthOfField?.focus ?? render.camera?.distance ?? 160}
           onChange={e => { const focus = Number(e.target.value); if (Number.isFinite(focus) && focus > 0) setPost({ depthOfField: { focus, blur: post.depthOfField?.blur ?? 0 } }); }} onKeyDown={e => e.stopPropagation()} /><em>mm</em></span></label>
-        <label className={FIELD}><span>Blur radius</span><span className={NUM}><Input type="number" aria-label="Blur radius" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
+        <label className={FIELD}><span>{t('render.blurRadius')}</span><span className={NUM}><Input type="number" aria-label="Blur radius" min={0} max={24} step={0.5} value={post.depthOfField?.blur ?? 0}
           onChange={e => { const blur = Number(e.target.value); if (Number.isFinite(blur) && blur >= 0 && blur <= 24) setPost({ depthOfField: { focus: post.depthOfField?.focus ?? render.camera?.distance ?? 160, blur } }); }} onKeyDown={e => e.stopPropagation()} /><em>px</em></span></label>
-        <Button variant="ghost" disabled={!available} aria-describedby={!available ? unavailableId : undefined} aria-pressed={pickingFocus} onClick={pickFocus}>{pickingFocus ? 'Cancel focus pick' : 'Pick focus on part'}</Button>
+        <Button variant="ghost" disabled={!available} aria-describedby={!available ? unavailableId : undefined} aria-pressed={pickingFocus} onClick={pickFocus}>{pickingFocus ? t('render.cancelFocus') : t('render.pickFocus')}</Button>
         {pickingFocus && <div role="status" className="muted small">Click a surface to set focus. A background click cancels.</div>}
         {!available && <div role="status" className="muted small">Focus and blur values can still be edited and saved; they do not change this modelling preview.</div>}
         <div className="flex flex-wrap gap-1">
-          <Button variant="ghost" onClick={onSaveCamera}>Save this view</Button>
-          <Button variant="ghost" disabled={!render.camera} onClick={onUseCamera}>Go to saved view</Button>
+          <Button variant="ghost" onClick={onSaveCamera}>{t('render.saveCamera')}</Button>
+          <Button variant="ghost" disabled={!render.camera} onClick={onUseCamera}>{t('render.useCamera')}</Button>
+        </div>
+
+        <div className="mt-2 w-full border-t border-border/60 pt-2" data-render-post-advanced="true">
+          <Button
+            type="button"
+            size="xs"
+            variant="outline"
+            className="w-full justify-between text-[11px]"
+            aria-expanded={showPostControls}
+            data-render-post-toggle="true"
+            onClick={() => setShowPostControls(v => !v)}
+          >
+            <span>{showPostControls ? t('render.post.toggleHide') : t('render.post.toggleShow')}</span>
+            <span>{showPostControls ? '▾' : '▸'}</span>
+          </Button>
+          {showPostControls && (
+            <div className="mt-2 flex flex-col gap-1.5">
+              {slider('Exposure', env.exposure, v => setEnv({ exposure: v }), 0.1, 4)}
+              <label className={FIELD}><span>Tone map</span>
+                <NativeSelect className={CONTROL} aria-label="Tone mapping" value={env.toneMapping} onChange={e => setEnv({ toneMapping: e.target.value as RenderSettings['environment']['toneMapping'] })}>
+                  <option value="aces">Filmic (ACES)</option><option value="agx">Soft highlights (AgX)</option><option value="none">None</option></NativeSelect></label>
+              <label className={FIELD}><span>Grade</span>
+                <NativeSelect className={CONTROL} aria-label="Colour grade" value={post.grade} onChange={e => setPost({ grade: e.target.value as RenderPost['grade'] })}>
+                  <option value="neutral">Neutral</option><option value="warm">Warm studio</option><option value="cool">Cool daylight</option></NativeSelect></label>
+              {slider('Contrast', post.contrast, v => setPost({ contrast: v }), 0.5, 1.5)}
+              {slider('Saturation', post.saturation, v => setPost({ saturation: v }), 0, 2)}
+              {slider('Vignette', post.vignette, v => setPost({ vignette: v }))}
+              {slider('Bloom', post.bloom ?? 0, v => setPost({ bloom: v > 0 ? v : undefined }))}
+            </div>
+          )}
         </div>
       </div>}
     </aside>

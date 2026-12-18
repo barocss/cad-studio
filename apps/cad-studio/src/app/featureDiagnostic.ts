@@ -1,3 +1,4 @@
+import { formatFilletErrorMessage } from '../modeling/filletEditSync';
 // Structured 3D kernel diagnostic resolution, deterministic zero-token safe-limit repair,
 // and structured AI chat handoff (#930).
 // Consumes #907 `KernelDiagnostic` payloads directly when present on `FriendlyError`,
@@ -485,6 +486,9 @@ function buildDiagnosticSummary(
   if ((family === 'fillet' || family === 'chamfer') && diagnostic.measured !== undefined && safeRepair) {
     return `${familyLabel} ${formatDiagnosticValue(diagnostic.measured, unit)} exceeds geometry${entityLabel ? ` at ${entityLabel}` : ''} — safe max: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}`;
   }
+  if (family === 'fillet' && diagnostic.diagnosticCode === 'RADIUS_EXCEEDS_FACE') {
+    return formatFilletErrorMessage(diagnostic.diagnosticCode, locale);
+  }
   if (family === 'draft' && diagnostic.measured !== undefined && safeRepair) {
     return `Draft ${formatDiagnosticValue(diagnostic.measured, unit)} fails${entityLabel ? ` at ${entityLabel}` : ''} — safe angle: ${formatDiagnosticValue(safeRepair.value, safeRepair.unit)}`;
   }
@@ -588,7 +592,7 @@ export function resolveFeatureDiagnostic(input: ResolveFeatureDiagnosticInput): 
     if (valid && distinct) {
       safeRepair = {
         fieldKey,
-        label: `Apply safe value (${formatDiagnosticValue(safeVal, unit)})`,
+        label: studioT(loadStudioLocale(), 'diagnostic.applySafeValueUnit', { value: formatDiagnosticValue(safeVal, unit) }),
         value: safeVal,
         unit,
         ...(measured !== undefined ? { measured } : {}),

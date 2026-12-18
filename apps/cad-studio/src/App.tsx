@@ -1315,6 +1315,34 @@ function StudioShell() {
     onError: message => setToast({ title: 'Desktop action failed', hint: message, detail: '' }),
   });
 
+  const hasDedicatedInspectorSurface =
+    !!stepAsk ||
+    routePanelOpen ||
+    !!sketch ||
+    bomOpen ||
+    rebuildOpen ||
+    variantsOpen ||
+    libraryOpen ||
+    c.stepsShown ||
+    !!c.cutDraft ||
+    !!c.assembly.draft ||
+    (workspace === 'Assemble' && previewMode === 'clearance') ||
+    !!c.nestedPartPanel ||
+    !!c.insetReview ||
+    !!c.midpointReview ||
+    c.measurementReadouts.hasActiveMeasurement ||
+    !!c.bridge.shown ||
+    !!c.directFill.shown ||
+    (c.directSel.length > 0 && !!doc.direct) ||
+    !!(c.interference.result && fresh);
+  const prevDedicatedSurfaceRef = useRef(hasDedicatedInspectorSurface);
+  useEffect(() => {
+    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display') {
+      setDockTab('inspect');
+    }
+    prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
+  }, [dockTab, hasDedicatedInspectorSurface]);
+
   if (quickFitMode) {
     return (
       <>
@@ -1388,39 +1416,37 @@ function StudioShell() {
 
   const stageController = { ...c, hud };
 
-  const hasDedicatedInspectorSurface =
-    !!stepAsk ||
-    routePanelOpen ||
-    !!sketch ||
-    bomOpen ||
-    rebuildOpen ||
-    variantsOpen ||
-    libraryOpen ||
-    c.stepsShown ||
-    !!c.cutDraft ||
-    !!c.assembly.draft ||
-    (workspace === 'Assemble' && previewMode === 'clearance') ||
-    !!c.nestedPartPanel ||
-    !!c.insetReview ||
-    !!c.midpointReview ||
-    c.measurementReadouts.hasActiveMeasurement ||
-    !!c.bridge.shown ||
-    !!c.directFill.shown ||
-    (c.directSel.length > 0 && !!doc.direct) ||
-    !!(c.interference.result && fresh);
-  const prevDedicatedSurfaceRef = useRef(hasDedicatedInspectorSurface);
+  const developerMode = c.showDeveloperLabs || c.activeDomainPacks.has('developer');
+  const hasInspectorSelection =
+    c.selection.faces.length > 0
+    || c.selection.edges.length > 0
+    || c.selection.bodies.length > 0
+    || (c.selection.sketches?.length ?? 0) > 0
+    || (c.selection.vertices?.length ?? 0) > 0
+    || instanceSel.length > 0
+    || directSel.length > 0;
+  const hasBlockingInspectorTask =
+    Boolean(active) || Boolean(sketch) || stepAsk || routePanelOpen || carvePanelOpen || hasDedicatedInspectorSurface;
+  const prevSelectionActiveRef = useRef<boolean | null>(null);
   useEffect(() => {
-    if (prevDedicatedSurfaceRef.current && !hasDedicatedInspectorSurface && dockTab === 'display') {
-      setDockTab('inspect');
+    const prev = prevSelectionActiveRef.current;
+    prevSelectionActiveRef.current = hasInspectorSelection;
+    if (workspace !== 'Design' || hasBlockingInspectorTask || dockTab !== 'inspect') return;
+    if (!hasInspectorSelection && (prev === null || prev === true)) {
+      layout.setDockCollapsed(true);
+    } else if (hasInspectorSelection && prev === false) {
+      layout.setDockCollapsed(false);
     }
-    prevDedicatedSurfaceRef.current = hasDedicatedInspectorSurface;
-  }, [dockTab, hasDedicatedInspectorSurface]);
+  }, [hasInspectorSelection, hasBlockingInspectorTask, workspace, dockTab, layout]);
+
   const showDockTabs = showCompactPreview && !hasDedicatedInspectorSurface;
   const activeDockTab = !showDockTabs
     ? 'inspect'
-    : dockTab === 'labs' && (workspace !== 'Design' || !c.showDeveloperLabs)
+    : dockTab === 'labs' && (workspace !== 'Design' || !developerMode)
       ? 'inspect'
       : dockTab;
+  const dockHiddenByChatSlot = chatColumnShown;
+  const effectiveDockHidden = dockHidden || dockHiddenByChatSlot;
   const desiredDockWidth = activeDockTab === 'labs' ? layout.labsDockWidth : layout.dockWidth;
   const chatShownWidth = chatColumnShown ? layout.chatShown : 0;
   const maxAllowedDockWidth = computeMaxDockWidth({
@@ -1436,7 +1462,7 @@ function StudioShell() {
     chatShownWidth,
     docked: dockDocked,
   });
-  const effectiveDockEdge = dockHidden || dockDocked ? 0 : (layout.dockSheet ? effectiveDockWidth : 0);
+  const effectiveDockEdge = effectiveDockHidden || dockDocked ? 0 : (layout.dockSheet ? effectiveDockWidth : 0);
   const displayActiveCount =
     (previewMode !== 'none' ? 1 : 0) +
     (pmiEnabled ? 1 : 0) +
@@ -1531,12 +1557,22 @@ function StudioShell() {
                 if (libraryOpen) {
                   setLibraryOpen(false);
                 } else {
+                  setPluginsOpen(false);
                   dismissExclusiveInspectors({ keepSelection: true });
                   setLibraryOpen(true);
                 }
               },
             },
-            plugins: { open: pluginsOpen, toggle: () => setPluginsOpen(v => !v) },
+            plugins: {
+              open: pluginsOpen,
+              toggle: () => {
+                setPluginsOpen(v => {
+                  const next = !v;
+                  if (next) setLibraryOpen(false);
+                  return next;
+                });
+              },
+            },
             parameters: { open: browserOpen && leftPanelTab === 'specs', toggle: () => openLeftTab('specs') },
             versions: { open: browserOpen && leftPanelTab === 'versions', toggle: () => openLeftTab('versions') },
             quickFit: { active: quickFitMode, enter: () => enterQuickFit() },
@@ -1732,7 +1768,7 @@ function StudioShell() {
         )}
       </div>
 
-      {!dockHidden && (
+      {!effectiveDockHidden && (
       <Dock
         width={effectiveDockWidth}
         maxWidth={maxAllowedDockWidth}
@@ -1758,7 +1794,7 @@ function StudioShell() {
               >
                 {t('display.tabLabel')}
               </DockTab>
-              {workspace === 'Design' && c.showDeveloperLabs && (
+              {workspace === 'Design' && developerMode && (
                 <DockTab active={activeDockTab === 'labs'} cadTabId="labs" onClick={() => setDockTab('labs')}>
                   {t('display.labsTab')}
                 </DockTab>
@@ -1850,7 +1886,7 @@ function StudioShell() {
             {c.measurementReadouts.pinnedPanel}
           </>
         ) : (
-          <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>Loading labs…</div>}>
+          <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>{t('display.loadingLabs')}</div>}>
             <VerificationLabsDrawer doc={doc} onCommit={commit} defaultOpen />
           </Suspense>
         )}
@@ -1923,6 +1959,12 @@ function StudioShell() {
               onUndo={() => historyControls.replay(false)}
               onExploreVariants={prompt => variantExplorer.openExplorer(prompt)}
               onOpenAgentMcpSetup={openAgentMcpSetup}
+              developerMode={developerMode}
+              onSwitchToInspector={() => {
+                setChat(false);
+                layout.setDockCollapsed(false);
+                if (!dockDocked) layout.setDockSheet(true);
+              }}
             />
           </Suspense>
         }
@@ -1955,6 +1997,7 @@ function StudioShell() {
             devPluginUrl={devPluginQuery?.ok ? devPluginQuery.url : null}
             devPluginError={devPluginQuery && !devPluginQuery.ok ? devPluginQuery.reason : null}
             onConsumeDevPlugin={consumeDevPlugin}
+            developerMode={developerMode}
             onOpenLabsDrawer={openVerificationLabs}
             onNotice={notice => setToast(notice)}
           />

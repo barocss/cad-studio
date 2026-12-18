@@ -137,6 +137,9 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
       for (const field of fields) {
         const rule = commandNumberRule(active.cmd.id, field.key, active.values.op);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
+        lifetime.current.retire();
+        previewRun.current.next = null;
+        previewFor.current = null;
         setPreviewBodies(null);
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: `Enter a valid ${field.label}`, hint: rule === 'align-gap' ? '' : featureNumberRange(rule) + '.', detail: '' } } : a);
         return;

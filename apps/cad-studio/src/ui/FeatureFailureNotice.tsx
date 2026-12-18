@@ -13,6 +13,8 @@ import {
   formatTextReliefTargetDisplay,
   translateTextReliefKernelRefusal,
 } from '../features/plastic/textReliefDiagnosticsAndI18n';
+import { formatSafeRepairLabel } from '../modeling/draftRefusalAndI18n';
+import { isImeSafeShortcutEvent } from './floatingOverlaySafety';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { t as studioT, type StudioI18nKey, type StudioLocale } from '../i18n/studioI18n';
 import { Icon } from './atoms';
@@ -55,10 +57,6 @@ function isTextReliefFeature(failedFeature: string | undefined): boolean {
   );
 }
 
-function isImeSafeConfirmOrSpace(event: { nativeEvent?: { isComposing?: boolean }; code?: string; key: string }): boolean {
-  if (event.nativeEvent?.isComposing) return false;
-  return event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Space' || event.key === 'Enter' || event.key === ' ';
-}
 
 export function localizeValidationFieldLabel(field: string, locale: StudioLocale): string {
   const trimmed = field.trim();
@@ -113,9 +111,10 @@ export function localizeExtraValidationHint(hint: string, locale: StudioLocale):
   if (unknownParam) return studioT(locale, 'diagnostic.validation.unknownParameter', { name: unknownParam[1].trim() });
   const holeAt = /^Hole\s+(\d+)\s+of\s+(\d+)\s+at\s+(.+?)\s*\(([^)]+)\)\s+misses the body\b/i.exec(trimmed);
   if (holeAt) {
-    const axis = locale === 'ko'
-      ? `${holeAt[4].replace(/^along\s+/i, '').trim()}축 방향`
-      : holeAt[4].trim();
+    const rawAxis = holeAt[4].trim();
+    const axis = studioT(locale, 'diagnostic.validation.axisDirection', {
+      axis: rawAxis.replace(/^along\s+/i, '').trim(),
+    });
     return studioT(locale, 'diagnostic.validation.holeMissesBodyAt', {
       index: holeAt[1],
       total: holeAt[2],
@@ -176,6 +175,16 @@ export function FeatureFailureNotice({
     PARAMETER: { badgeKey: 'diagnostic.parameter.badge' },
     BAD_VALUE: { badgeKey: 'diagnostic.parameter.badge' },
     INPUT: { badgeKey: 'diagnostic.genericRefusal.badge' },
+    DRAFT_REFUSAL: {
+      titleKey: 'diagnostic.draftRefusal.title',
+      hintKey: 'diagnostic.draftRefusal.hint',
+      badgeKey: 'diagnostic.draftRefusal.badge',
+    },
+    RADIUS_EXCEEDS_FACE: {
+      titleKey: 'diagnostic.radiusExceedsFace.title',
+      hintKey: 'diagnostic.radiusExceedsFace.hint',
+      badgeKey: 'diagnostic.radiusExceedsFace.badge',
+    },
   };
   const mappedCode = localizedCodeMap[codeUpper];
   const rawTitle = error.title.trim();
@@ -299,10 +308,12 @@ export function FeatureFailureNotice({
               type="button"
               className="primary small error-diag-apply"
               data-action="apply-safe-limit"
-              onKeyDown={event => { if (isImeSafeConfirmOrSpace(event)) event.stopPropagation(); }}
+              onKeyDown={event => {
+                if (isImeSafeShortcutEvent(event, ['Enter', 'Space'])) event.stopPropagation();
+              }}
               onClick={() => onApplySafeRepair(safeRepair, resolved)}
             >
-              {safeRepair.label}
+              {formatSafeRepairLabel(safeRepair.label, locale)}
             </button>
           )}
           {onAskAi && (
@@ -310,7 +321,9 @@ export function FeatureFailureNotice({
               type="button"
               className="ghost small error-diag-ai"
               data-action="ask-ai-fix"
-              onKeyDown={event => { if (isImeSafeConfirmOrSpace(event)) event.stopPropagation(); }}
+              onKeyDown={event => {
+                if (isImeSafeShortcutEvent(event, ['Enter', 'Space'])) event.stopPropagation();
+              }}
               onClick={() => onAskAi(resolved)}
             >
               <Icon name="chat" small />
@@ -322,7 +335,11 @@ export function FeatureFailureNotice({
 
       {showKernelDetails && (
         <details>
-          <summary onKeyDown={event => { if (isImeSafeConfirmOrSpace(event)) event.stopPropagation(); }}>
+          <summary
+            onKeyDown={event => {
+              if (isImeSafeShortcutEvent(event, ['Enter', 'Space'])) event.stopPropagation();
+            }}
+          >
             {t('hud.kernelDetail')}
           </summary>
           <code>{error.detail}</code>
