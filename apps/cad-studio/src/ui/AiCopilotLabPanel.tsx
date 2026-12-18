@@ -58,7 +58,7 @@ export function AiCopilotLabPanel({ onCommit }: AiCopilotLabPanelProps) {
       <div className="kv">
         <span className="k">B-Rep Check</span>
         <span className="v">
-          {live.compilation.check.valid ? 'VALID' : 'INVALID'} · {live.compilation.faceCount} faces · {live.compilation.holeCountBuilt} holes
+          {Boolean((live.compilation.check as { readonly valid?: boolean } | null | undefined)?.valid) ? 'VALID' : 'INVALID'} · {live.compilation.faceCount} faces · {live.compilation.holeCountBuilt} holes
         </span>
       </div>
       <div className="kv">
