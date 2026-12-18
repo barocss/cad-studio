@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { useStudioT } from '../i18n/StudioLocaleContext';
+import type { StudioI18nKey } from '../i18n/studioI18n';
 import type { FiveAxisRtcpDialect } from '@barocss/cad-cae';
 import type {
   EdmWorkpieceMaterial,
@@ -13,8 +15,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
-  DockTab,
-  DockTabs,
   InspectorSection,
   MetricCard,
   MetricGrid,
@@ -47,7 +47,14 @@ export interface ManufactureCamAdvancedPanelProps {
   bodies: readonly BodyResult[];
 }
 
-type CamAdvancedTab = 'cutting-physics' | 'lathe-laser' | 'fixture-5axis' | 'edm-ndt';
+type CamAdvancedSection = 'cutting-physics' | 'lathe-laser' | 'fixture-5axis' | 'edm-ndt';
+
+const CAM_ADVANCED_SECTIONS: readonly { readonly id: CamAdvancedSection; readonly labelKey: StudioI18nKey }[] = Object.freeze([
+  { id: 'cutting-physics', labelKey: 'cam.adv.section.mill' },
+  { id: 'lathe-laser', labelKey: 'cam.adv.section.lathe' },
+  { id: 'fixture-5axis', labelKey: 'cam.adv.section.fiveAxis' },
+  { id: 'edm-ndt', labelKey: 'cam.adv.section.edmNdt' },
+]);
 
 function downloadText(filename: string, text: string): void {
   const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
@@ -60,7 +67,8 @@ function downloadText(filename: string, text: string): void {
 }
 
 export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPanelProps) {
-  const [tab, setTab] = useState<CamAdvancedTab>('cutting-physics');
+  const t = useStudioT();
+  const [openSection, setOpenSection] = useState<CamAdvancedSection | null>(null);
   const [dialect, setDialect] = useState<FiveAxisRtcpDialect>('fanuc-g43.4');
   const [cutInput, setCutInput] = useState<CuttingPhysicsInput>(DEFAULT_CUTTING_PHYSICS_INPUT);
 
@@ -210,44 +218,41 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
     setCutInput((prev) => ({ ...prev, ...patch }));
   };
 
-  return (
-    <div className="mt-2.5 flex flex-col gap-2.5" data-mfg-cam-advanced="true">
-      <DockTabs>
-        <DockTab
-          active={tab === 'cutting-physics'}
-          onClick={() => setTab('cutting-physics')}
-          cadTabId="cam-cutting-physics"
-        >
-          Mill
-        </DockTab>
-        <DockTab
-          active={tab === 'lathe-laser'}
-          onClick={() => setTab('lathe-laser')}
-          cadTabId="cam-lathe-laser"
-        >
-          Lathe
-        </DockTab>
-        <DockTab
-          active={tab === 'fixture-5axis'}
-          onClick={() => setTab('fixture-5axis')}
-          cadTabId="cam-fixture-5axis"
-        >
-          5-Axis
-        </DockTab>
-        <DockTab
-          active={tab === 'edm-ndt'}
-          onClick={() => setTab('edm-ndt')}
-          cadTabId="cam-edm-ndt"
-        >
-          EDM/NDT
-        </DockTab>
-      </DockTabs>
+  const toggleSection = (id: CamAdvancedSection) => {
+    setOpenSection((prev) => (prev === id ? null : id));
+  };
 
-      {tab === 'cutting-physics' ? (
+  return (
+    <div className="mt-2.5 flex flex-col gap-2" data-mfg-cam-advanced="true" data-mfg-cam-accordion="true">
+      <div className="text-[10px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+        {t('cam.adv.heading')}
+      </div>
+      <div className="flex flex-col gap-1">
+        {CAM_ADVANCED_SECTIONS.map((sec) => {
+          const isOpen = openSection === sec.id;
+          return (
+            <Button
+              key={sec.id}
+              type="button"
+              size="xs"
+              variant={isOpen ? 'secondary' : 'outline'}
+              className="w-full justify-between text-[11px]"
+              aria-expanded={isOpen}
+              data-cam-adv-toggle={sec.id}
+              onClick={() => toggleSection(sec.id)}
+            >
+              <span>{t(sec.labelKey)}</span>
+              <span>{isOpen ? '▾' : '▸'}</span>
+            </Button>
+          );
+        })}
+      </div>
+
+      {openSection === 'cutting-physics' ? (
         <div className="flex flex-col gap-2.5" data-mfg-cutting-physics="true">
-          <InspectorSection title="Kienzle Tool &amp; Cut Parameters">
+          <InspectorSection title={t('cam.adv.kienzleTitle')}>
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Workpiece Material</span>
+              <span>{t('cam.adv.workpieceMaterial')}</span>
               <NativeSelect
                 value={cutInput.material}
                 onChange={(e) => updateCut({ material: e.target.value as MachiningMaterialId })}
@@ -372,20 +377,20 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 onClick={() => updateCut({ spindleRpm: Math.round(physics.economicOptimalRpm) })}
                 data-cad-action="cam-apply-optimal-rpm"
               >
-                Apply Gilbert Optimal RPM ({Math.round(physics.economicOptimalRpm).toLocaleString()} rpm)
+                {t('cam.adv.applyOptimalRpm', { rpm: Math.round(physics.economicOptimalRpm).toLocaleString() })}
               </Button>
             )}
           </InspectorSection>
 
           {physics && (
             <InspectorSection
-              title="Forces, Deflection &amp; Tool Life"
+              title={t('cam.adv.forcesTitle')}
               meta={
                 <Badge
                   variant={physics.withinMachineAndToleranceLimits ? 'secondary' : 'destructive'}
                   className="font-mono text-[10px]"
                 >
-                  {physics.withinMachineAndToleranceLimits ? 'SAFE CUT' : 'LIMIT EXCEEDED'}
+                  {physics.withinMachineAndToleranceLimits ? t('cam.adv.safeCut') : t('cam.adv.limitExceeded')}
                 </Badge>
               }
             >
@@ -423,10 +428,10 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             </InspectorSection>
           )}
         </div>
-      ) : tab === 'lathe-laser' ? (
+      ) : openSection === 'lathe-laser' ? (
         <div className="flex flex-col gap-2.5" data-mfg-lathe-laser="true">
           <InspectorSection
-            title="CNC Lathe Turning &amp; Gilbert Economics"
+            title={t('cam.adv.latheTitle')}
             meta={
               turningResult && (
                 <Badge variant="secondary" className="font-mono text-[10px]">
@@ -436,7 +441,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             }
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Workpiece Alloy</span>
+              <span>{t('cam.adv.workpieceAlloy')}</span>
               <NativeSelect
                 value={turnMaterial}
                 onChange={(e) => setTurnMaterial(e.target.value as TurningWorkpieceMaterialId)}
@@ -531,7 +536,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                     variant="outline"
                     onClick={() => setTurnVc(Math.round(turningResult.minCostCuttingSpeedMPerMin!))}
                   >
-                    Apply Min-Cost Vc ({Math.round(turningResult.minCostCuttingSpeedMPerMin)} m/min)
+                    {t('cam.adv.applyMinCostVc', { vc: Math.round(turningResult.minCostCuttingSpeedMPerMin) })}
                   </Button>
                 )}
                 <MetricGrid>
@@ -566,7 +571,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           </InspectorSection>
 
           <InspectorSection
-            title="ISO 11146 Laser Cutting Optics"
+            title={t('cam.adv.laserTitle')}
             meta={
               laserResult && (
                 <Badge
@@ -579,7 +584,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             }
           >
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Laser Source</span>
+              <span>{t('cam.adv.laserSource')}</span>
               <NativeSelect
                 value={laserSourceId}
                 onChange={(e) => setLaserSourceId(e.target.value)}
@@ -594,7 +599,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             </label>
 
             <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-              <span>Sheet Material</span>
+              <span>{t('cam.adv.sheetMaterial')}</span>
               <NativeSelect
                 value={laserMaterial}
                 onChange={(e) => setLaserMaterial(e.target.value as LaserCuttingMaterial)}
@@ -682,8 +687,8 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             )}
           </InspectorSection>
         </div>
-      ) : tab === 'fixture-5axis' ? (
-        <InspectorSection title="Workholding · 5-Axis RTCP · CMM">
+      ) : openSection === 'fixture-5axis' ? (
+        <InspectorSection title={t('cam.adv.workholdingTitle')}>
           <MetricGrid>
             <MetricCard
               label="3-2-1 Fixture"
@@ -706,9 +711,9 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           </MetricGrid>
 
           <label className="flex flex-col gap-0.5 text-[10.5px] text-muted-foreground">
-            <span>5-Axis RTCP Dialect</span>
+            <span>{t('cam.adv.rtcpDialect')}</span>
             <NativeSelect
-              aria-label="5-axis RTCP post dialect"
+              aria-label={t('cam.adv.rtcpDialect')}
               value={dialect}
               onChange={(e) => setDialect(e.target.value as FiveAxisRtcpDialect)}
               className="h-7 text-[11px]"
@@ -731,7 +736,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 )
               }
             >
-              Export 5-Axis NC
+              {t('cam.adv.export5Axis')}
             </Button>
             <Button
               type="button"
@@ -740,14 +745,14 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
               data-mfg-download-dmis="true"
               onClick={() => downloadText('part-inspection.dmi', report.cmm.dmisProgram)}
             >
-              Export CMM DMIS
+              {t('cam.adv.exportDmis')}
             </Button>
           </div>
         </InspectorSection>
-      ) : (
+      ) : openSection === 'edm-ndt' ? (
         <div className="flex flex-col gap-2.5" data-mfg-edm-ndt="true">
           <InspectorSection
-            title="Wire EDM 4-Axis Taper Planner"
+            title={t('cam.adv.edmTitle')}
             meta={
               edmResult ? (
                 <Badge
@@ -761,7 +766,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                EDM Pass Preset
+                {t('cam.adv.edmPreset')}
                 <NativeSelect
                   aria-label="Wire EDM Preset"
                   value={edmPresetId}
@@ -776,7 +781,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Workpiece Material
+                {t('cam.adv.workpieceMaterial')}
                 <NativeSelect
                   aria-label="Wire EDM Material"
                   value={edmMaterial}
@@ -889,7 +894,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           </InspectorSection>
 
           <InspectorSection
-            title="ASME Sec V Ultrasonic NDT"
+            title={t('cam.adv.ndtTitle')}
             meta={
               ndtResult ? (
                 <Badge
@@ -903,9 +908,9 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
           >
             <div className="flex flex-col gap-1.5">
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Probe Preset
+                {t('cam.adv.ndtPreset')}
                 <NativeSelect
-                  aria-label="Ultrasonic NDT Preset"
+                  aria-label={t('cam.adv.ndtPreset')}
                   value={ndtPresetId}
                   onChange={(e) => applyNdtPreset(e.target.value)}
                   className="h-6 w-full text-[11px]"
@@ -918,7 +923,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
                 </NativeSelect>
               </label>
               <label className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
-                Test Material
+                {t('cam.adv.testMaterial')}
                 <NativeSelect
                   aria-label="Ultrasonic NDT Material"
                   value={ndtMaterial}
@@ -1006,7 +1011,7 @@ export function ManufactureCamAdvancedPanel({ bodies }: ManufactureCamAdvancedPa
             )}
           </InspectorSection>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }
