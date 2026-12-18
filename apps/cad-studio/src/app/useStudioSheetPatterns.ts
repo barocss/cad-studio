@@ -93,6 +93,13 @@ export function useStudioSheetPatterns({ source, readCurrent, fileName, engine, 
     });
     dialog = { flat: view.body.flat, name: `${fileName}-${bodyName(doc, body)}`.replace(/[^\w.-]+/g, '_'), bendActions,
       onEditSharedRules: owner && ownsRules() ? () => guardedOpen(owner.index, ownsRules) : undefined,
+      onWriteDxf: async (document, version) => {
+        const result = await engine.writeDxf(document, version);
+        if (result && !(result instanceof Uint8Array)) {
+          onNotice({ title: 'DXF export failed', hint: result.error, detail: '' });
+        }
+        return result;
+      },
       onClose: closeFlatView };
   }
 

@@ -25,7 +25,7 @@ import type { proposalDiffFor } from '@barocss/cad-model/chat/proposalDiff';
 import type { RobotSweepInput, RobotWorkspaceInput } from './robotTasks';
 import type { StudioDoc } from '@barocss/cad-model/engine/doc';
 import type { Proposal } from '@barocss/cad-model/engine/schema/proposals';
-import { CadOperationAbortError, checkOutput, diagnoseMesh, inspectStepPresentationLosses, isAbortError, massPropertiesOf, repairMesh, stepMeshes, stepSizeProblem, stepTessellatedChars, type CadOperationProgress, type MeshRepairSteps } from '@barocss/cad';
+import { CadOperationAbortError, checkOutput, diagnoseMesh, inspectStepPresentationLosses, isAbortError, massPropertiesOf, repairMesh, stepMeshes, stepSizeProblem, stepTessellatedChars, writeDxf, type CadOperationProgress, type DxfDocument, type DxfVersion, type MeshRepairSteps } from '@barocss/cad';
 
 /** The STEP reply over the wire: the file, or the refusal's words (R7.3c: exportStudioStep throws; the wire keeps `{ error }`). */
 function stepReply(doc: StudioDoc, name: string, meshes?: 'auto' | 'tessellated' | 'planar', rootScope?: StudioStepRootScope): ReturnType<typeof exportStudioStep> | { error: string } {
@@ -105,6 +105,7 @@ export type WorkerRequest =
   | { type: 'proposalDiff'; id: number; doc: WireDoc; proposed: WireDoc; revision: number; key: { revision: string; proposal: string }; review?: Proposal }
   | { type: 'proposalDrawingCallouts'; id: number; doc: WireDoc; proposed: WireDoc }
   | { type: 'stl'; id: number; doc: WireDoc; key: string; options?: Parameters<typeof stlFor>[2] }
+  | { type: 'writeDxf'; id: number; document: DxfDocument; version?: DxfVersion }
   | { type: 'step'; id: number; doc: WireDoc; metadata: StepMetadata; name: string; meshes?: 'auto' | 'tessellated' | 'planar'; rootScope?: StudioStepRootScope }
   | { type: 'editableStepCopy'; id: number; doc: WireDoc }
   /** A STEP file's meshes when it holds nothing else (R3.5), for the repair gate. */
@@ -209,6 +210,16 @@ if (typeof self !== 'undefined') {
       if (eventData.type === 'diagnose') {
         const { id, positions, indices } = eventData;
         try { post({ id, diagnosis: diagnoseMesh(positions, indices) }); } catch (e) { post({ id, error: e instanceof Error ? e.message : String(e) }); }
+        return;
+      }
+      if (eventData.type === 'writeDxf') {
+        const { id, document, version } = eventData;
+        try {
+          const bytes = writeDxf(document, version ? { version } : undefined).bytes;
+          post({ id, bytes }, [bytes.buffer]);
+        } catch (e) {
+          post({ id, bytes: null, error: e instanceof Error ? e.message : String(e) });
+        }
         return;
       }
       if (eventData.type === 'robotSweep') {
