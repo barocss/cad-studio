@@ -1,4 +1,10 @@
-export type WorkspaceLayoutLocale = 'en' | 'ko';
+import {
+  loadStudioLocale,
+  t as studioT,
+  type StudioLocale,
+} from '../i18n/studioI18n';
+
+export type WorkspaceLayoutLocale = StudioLocale;
 
 export type StudioWorkspaceId =
   | 'model'
@@ -32,56 +38,73 @@ export interface WorkspaceLayoutResult {
 export const DEFAULT_LEFT_TREE_WIDTH_PX = 240;
 export const MIN_LEFT_TREE_WIDTH_PX = 220;
 export const MAX_LEFT_TREE_WIDTH_PX = 360;
+export const COMPACT_MAX_LEFT_TREE_WIDTH_PX = 260;
 export const DEFAULT_RIGHT_PANEL_WIDTH_PX = 299;
 export const DEFAULT_AI_CHAT_WIDTH_PX = 359;
 export const MIN_CENTER_VIEWPORT_WIDTH_PX = 650;
+export const MIN_SUPPORTED_VIEWPORT_WIDTH_PX = 320;
 
-export const WORKSPACE_TREE_ROLE_LABELS: Record<
-  WorkspaceLayoutLocale,
-  Record<StudioWorkspaceId, string>
+const WORKSPACE_ROLE_KEYS: Readonly<
+  Record<StudioWorkspaceId, `workspace.tree.role.${StudioWorkspaceId}`>
 > = {
-  en: {
-    model: 'Model tree',
-    assemble: 'Assembly tree',
-    draw: 'Sheet layers',
-    simulate: 'Study setup',
-    manufacture: 'Operations',
-    render: 'Scene objects',
-  },
-  ko: {
-    model: '모델 트리',
-    assemble: '어셈블리 트리',
-    draw: '시트 레이어',
-    simulate: '해석 구성',
-    manufacture: '제조 공정',
-    render: '장면 오브젝트',
-  },
+  model: 'workspace.tree.role.model',
+  assemble: 'workspace.tree.role.assemble',
+  draw: 'workspace.tree.role.draw',
+  simulate: 'workspace.tree.role.simulate',
+  manufacture: 'workspace.tree.role.manufacture',
+  render: 'workspace.tree.role.render',
 };
 
-function clamp(value: number, min: number, max: number): number {
-  if (!Number.isFinite(value)) return min;
-  if (value < min) return min;
-  if (value > max) return max;
-  return value;
+function resolveLocale(localeInput?: string): StudioLocale {
+  const normalized = localeInput?.trim().toLowerCase();
+  if (normalized === 'en' || normalized === 'ko') return normalized;
+  return loadStudioLocale();
+}
+
+function assertPositiveFiniteWidth(value: number, label: string): number {
+  if (!Number.isFinite(value) || value <= 0) {
+    throw new RangeError(`${label} must be a finite positive number (received ${String(value)}).`);
+  }
+  return Math.round(value);
+}
+
+export function getWorkspaceTreeRoleLabel(
+  workspace: StudioWorkspaceId,
+  localeInput?: string,
+): string {
+  const locale = resolveLocale(localeInput);
+  return studioT(locale, WORKSPACE_ROLE_KEYS[workspace]);
 }
 
 export function resolveWorkspaceViewportLayout(
   input: WorkspaceLayoutInput,
-  locale: WorkspaceLayoutLocale = 'en',
+  localeInput?: string,
 ): WorkspaceLayoutResult {
-  const totalWidth = Math.max(320, Math.round(input.viewportWidthPx));
-  const leftTreeWidthPx = Math.round(
-    clamp(
-      input.requestedLeftTreeWidthPx ?? DEFAULT_LEFT_TREE_WIDTH_PX,
-      MIN_LEFT_TREE_WIDTH_PX,
-      totalWidth <= 1280 ? 260 : MAX_LEFT_TREE_WIDTH_PX,
-    ),
+  const totalWidth = assertPositiveFiniteWidth(input.viewportWidthPx, 'viewportWidthPx');
+  if (totalWidth < MIN_SUPPORTED_VIEWPORT_WIDTH_PX) {
+    throw new RangeError(
+      `viewportWidthPx must be at least ${MIN_SUPPORTED_VIEWPORT_WIDTH_PX}px (received ${totalWidth}px).`,
+    );
+  }
+
+  const rawLeft = assertPositiveFiniteWidth(
+    input.requestedLeftTreeWidthPx ?? DEFAULT_LEFT_TREE_WIDTH_PX,
+    'requestedLeftTreeWidthPx',
   );
+  const maxLeftForViewport =
+    totalWidth <= 1280 ? COMPACT_MAX_LEFT_TREE_WIDTH_PX : MAX_LEFT_TREE_WIDTH_PX;
+  const leftTreeWidthPx = Math.min(Math.max(rawLeft, MIN_LEFT_TREE_WIDTH_PX), maxLeftForViewport);
+
   const rightPanelWidthPx = input.rightPanelOpen
-    ? Math.round(clamp(input.rightPanelWidthPx ?? DEFAULT_RIGHT_PANEL_WIDTH_PX, 240, 400))
+    ? assertPositiveFiniteWidth(
+        input.rightPanelWidthPx ?? DEFAULT_RIGHT_PANEL_WIDTH_PX,
+        'rightPanelWidthPx',
+      )
     : 0;
-  const requestedAiWidth = Math.round(
-    clamp(input.aiChatWidthPx ?? DEFAULT_AI_CHAT_WIDTH_PX, 280, 420),
+
+  const requestedAiWidth = assertPositiveFiniteWidth(
+    input.aiChatWidthPx ?? DEFAULT_AI_CHAT_WIDTH_PX,
+    'aiChatWidthPx',
   );
 
   let aiChatDockedWidthPx = 0;
@@ -111,6 +134,6 @@ export function resolveWorkspaceViewportLayout(
     centerViewportWidthPx,
     meetsViewportFloor,
     viewCubeVisible: centerViewportWidthPx >= 280,
-    leftTreeRoleLabel: WORKSPACE_TREE_ROLE_LABELS[locale][input.workspace],
+    leftTreeRoleLabel: getWorkspaceTreeRoleLabel(input.workspace, localeInput),
   };
 }

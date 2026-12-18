@@ -1,4 +1,23 @@
-export type RenderPolicyLocale = 'en' | 'ko';
+import {
+  loadStudioLocale,
+  t as studioT,
+  type StudioLocale,
+} from '../i18n/studioI18n';
+
+export type RenderPolicyLocale = StudioLocale;
+
+export type RenderShotShortcutAction = 'exit-compare' | 'capture-shot';
+
+export interface RenderKeyEventLike {
+  readonly code?: string;
+  readonly key?: string;
+  readonly keyCode?: number;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly shiftKey?: boolean;
+  readonly isComposing?: boolean;
+  readonly nativeEvent?: { readonly isComposing?: boolean };
+}
 
 export interface RenderExportPolicy {
   readonly captureShotDisabled: boolean;
@@ -14,34 +33,30 @@ export interface RenderViewportOverlayOffset {
   readonly avoidsCaptureShot: boolean;
 }
 
+export const RENDER_SUB_TOOLBAR_HEIGHT_PX = 48;
+
 export const RENDER_DEDUPED_SECTIONS = {
   studioLighting: 'lights',
   shotCaptureAndCompare: 'shot-strip',
 } as const;
 
-export const RENDER_FALLBACK_NOTICES: Record<
-  RenderPolicyLocale,
-  {
-    readonly webGpuRequired: string;
-    readonly lightingPreviewLimited: string;
-    readonly gridEdgesManagedByScene: string;
-  }
-> = {
-  en: {
-    webGpuRequired: 'WebGPU is required for shot capture and image/video export.',
-    lightingPreviewLimited: 'Lighting presets preview fully when WebGPU is active.',
-    gridEdgesManagedByScene: 'Grid and edge toggles reflect in the WebGPU viewport.',
-  },
-  ko: {
-    webGpuRequired: '샷 캡처 및 이미지/동영상 내보내기에는 WebGPU가 필요합니다.',
-    lightingPreviewLimited: '조명 프리셋은 WebGPU 활성화 시 뷰포트에 완전히 반영됩니다.',
-    gridEdgesManagedByScene: '그리드·모서리 토글은 WebGPU 뷰포트에 반영됩니다.',
-  },
-};
+function resolveLocale(localeInput?: string): StudioLocale {
+  const normalized = localeInput?.trim().toLowerCase();
+  if (normalized === 'en' || normalized === 'ko') return normalized;
+  return loadStudioLocale();
+}
+
+export function getRenderFallbackNotice(
+  key: 'webGpuRequired' | 'lightingPreviewLimited' | 'gridEdgesManagedByScene',
+  localeInput?: string,
+): string {
+  const locale = resolveLocale(localeInput);
+  return studioT(locale, `render.fallback.${key}`);
+}
 
 export function resolveRenderExportPolicies(
   hasWebGpu: boolean,
-  locale: RenderPolicyLocale = 'en',
+  localeInput?: string,
 ): RenderExportPolicy {
   if (hasWebGpu) {
     return {
@@ -52,7 +67,7 @@ export function resolveRenderExportPolicies(
       disabledReason: null,
     };
   }
-  const reason = RENDER_FALLBACK_NOTICES[locale].webGpuRequired;
+  const reason = getRenderFallbackNotice('webGpuRequired', localeInput);
   return {
     captureShotDisabled: true,
     compareShotsDisabled: true,
@@ -64,18 +79,47 @@ export function resolveRenderExportPolicies(
 
 export function resolveRenderHeaderAndBannerLayout(
   hasShotStrip: boolean,
+  reservedSubToolbarHeightPx: number = RENDER_SUB_TOOLBAR_HEIGHT_PX,
 ): RenderViewportOverlayOffset {
+  if (
+    !Number.isFinite(reservedSubToolbarHeightPx) ||
+    reservedSubToolbarHeightPx < RENDER_SUB_TOOLBAR_HEIGHT_PX
+  ) {
+    throw new RangeError(
+      `reservedSubToolbarHeightPx must be finite and at least ${RENDER_SUB_TOOLBAR_HEIGHT_PX}px (received ${String(reservedSubToolbarHeightPx)}).`,
+    );
+  }
   return {
-    reservedSubToolbarHeightPx: 48,
-    recoveryBannerTopPx: hasShotStrip ? 56 : 12,
+    reservedSubToolbarHeightPx: Math.round(reservedSubToolbarHeightPx),
+    recoveryBannerTopPx: hasShotStrip ? Math.round(reservedSubToolbarHeightPx) + 8 : 12,
     avoidsCaptureShot: true,
   };
 }
 
 export function getCpuFallbackLightingNotice(
   hasWebGpu: boolean,
-  locale: RenderPolicyLocale = 'en',
+  localeInput?: string,
 ): string | null {
   if (hasWebGpu) return null;
-  return RENDER_FALLBACK_NOTICES[locale].lightingPreviewLimited;
+  return getRenderFallbackNotice('lightingPreviewLimited', localeInput);
+}
+
+export function matchRenderShotShortcut(
+  event: RenderKeyEventLike,
+): RenderShotShortcutAction | null {
+  if (event.nativeEvent?.isComposing || event.isComposing || event.keyCode === 229) {
+    return null;
+  }
+  const code = event.code;
+  if (code === 'Escape' || (!code && event.key === 'Escape')) {
+    return 'exit-compare';
+  }
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    event.shiftKey &&
+    (code === 'KeyS' || (!code && event.key?.toLowerCase() === 's'))
+  ) {
+    return 'capture-shot';
+  }
+  return null;
 }

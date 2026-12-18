@@ -11,8 +11,12 @@ import { ToolIconButton } from '@/components/ui/tool-button';
 import { LEFT_PANEL_TABS, type LeftPanelTab } from '../app/workspaceIa';
 import { onBlockRender } from '../devRenders';
 import { LEFT_PANEL_MAX, LEFT_PANEL_MIN, LEFT_PANEL_WIDTH, LEFT_STRIP } from '../layout/useLayout';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import type { StudioI18nKey } from '../i18n/studioI18n';
+import {
+  getWorkspaceTreeRoleLabel,
+  type StudioWorkspaceId,
+} from '../utils/workspaceViewportLayout';
 import { Icon } from './atoms';
 
 const LEFT_TAB_I18N_KEY: Readonly<Record<LeftPanelTab, StudioI18nKey>> = Object.freeze({
@@ -25,6 +29,7 @@ export interface LeftNavigationPanelProps {
   ref?: Ref<HTMLElement>;
   open: boolean;
   tab: LeftPanelTab;
+  workspace?: StudioWorkspaceId;
   hidden?: boolean;
   width?: number;
   maxWidth?: number;
@@ -48,6 +53,7 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   ref,
   open,
   tab,
+  workspace = 'model',
   hidden = false,
   width = LEFT_PANEL_WIDTH,
   maxWidth = LEFT_PANEL_MAX,
@@ -61,8 +67,10 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
   specsContent,
   versionsContent,
 }: LeftNavigationPanelProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [resizing, setResizing] = useState(false);
+  const treeRoleLabel = getWorkspaceTreeRoleLabel(workspace, locale);
 
   if (hidden) return null;
 
@@ -121,14 +129,16 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
 
   const handleResizeKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!onWidth) return;
+    if (e.nativeEvent?.isComposing || e.keyCode === 229) return;
+    const code = e.code;
     const step = e.shiftKey ? 48 : 16;
-    if (e.key === 'ArrowRight') {
+    if (code === 'ArrowRight' || (!code && e.key === 'ArrowRight')) {
       e.preventDefault();
       onWidth(clampToAllowed(width + step));
-    } else if (e.key === 'ArrowLeft') {
+    } else if (code === 'ArrowLeft' || (!code && e.key === 'ArrowLeft')) {
       e.preventDefault();
       onWidth(clampToAllowed(width - step));
-    } else if (e.key === 'Home' && onResetWidth) {
+    } else if ((code === 'Home' || (!code && e.key === 'Home')) && onResetWidth) {
       e.preventDefault();
       onResetWidth();
     }
@@ -140,9 +150,10 @@ export const LeftNavigationPanel = memo(function LeftNavigationPanel({
         ref={ref}
         className="left-nav overflow-x-hidden min-w-0"
         style={{ width }}
-        aria-label="Workspace navigator"
+        aria-label={tab === 'tree' ? treeRoleLabel : 'Workspace navigator'}
         data-left-panel="open"
         data-left-tab={tab}
+        data-left-tree-role={treeRoleLabel}
         data-focus-scope={tab === 'tree' ? 'model-tree' : tab === 'versions' ? 'versions' : 'inspector'}
       >
         <div className="left-nav-head">

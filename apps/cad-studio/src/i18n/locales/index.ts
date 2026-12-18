@@ -32,6 +32,8 @@ import enStudioQa from './en/studio-qa.json';
 import koStudioQa from './ko/studio-qa.json';
 import enViewport from './en/viewport.json';
 import koViewport from './ko/viewport.json';
+import enWorkspaceUi from './en/workspace-ui.json';
+import koWorkspaceUi from './ko/workspace-ui.json';
 
 export const enMessages = {
   ...enAssemble,
@@ -51,6 +53,7 @@ export const enMessages = {
   ...enSketchTools,
   ...enStudioQa,
   ...enViewport,
+  ...enWorkspaceUi,
 } as const;
 
 export const koMessages = {
@@ -71,4 +74,5 @@ export const koMessages = {
   ...koSketchTools,
   ...koStudioQa,
   ...koViewport,
+  ...koWorkspaceUi,
 } as const;
