@@ -232,8 +232,8 @@ export function CamPanel({ options, onOptions, state, reason, stock }: {
           }}>{playbackSnapshot.playing ? t('cam.playback.pause') : t('cam.playback.play')}</Button>
         <Button type="button" variant="outline" size="xs" data-cam-step-next="true" aria-label={t('cam.playback.nextStep')} disabled={!count || !!reason || playbackSnapshot.atEnd}
           onClick={() => { const next = stepCamPlayback(playbackState, 1); setPlaying(next.playing); onOptions({ progress: next.currentIndex }); }}>+1</Button>
-        <label className="flex items-center gap-1 text-[11px] text-muted-foreground ml-1">
-          <span>{t('cam.playback.speed')}</span>
+        <label className="flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] text-muted-foreground ml-1">
+          <span className="shrink-0 whitespace-nowrap">{t('cam.playback.speed')}</span>
           <NativeSelect aria-label={t('cam.playback.speed')} value={speed} disabled={!count || !!reason}
             onChange={e => setSpeed(Number(e.target.value) as CamPlaybackSpeed)}>
             {CAM_PLAYBACK_SPEEDS.map(s => <option key={s} value={s}>{s}×</option>)}

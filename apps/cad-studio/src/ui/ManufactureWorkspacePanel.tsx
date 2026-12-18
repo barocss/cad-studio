@@ -1,5 +1,6 @@
 import { useState, type ComponentProps } from 'react';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { classifyCommandPrereq } from '../app/commandPrereq';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 import { commands, type Command, type Ctx, type Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -205,12 +206,12 @@ function SheetMetalManufactureSection({
               type="button"
               size="xs"
               variant="ghost"
-              className="w-full justify-between text-[10.5px] text-muted-foreground"
+              className="h-auto w-full min-w-0 justify-between gap-1.5 whitespace-normal py-1 text-left text-[10.5px] text-muted-foreground"
               aria-expanded={showAdvancedTools}
               onClick={() => setShowAdvancedTools(v => !v)}
             >
-              <span>{t('mfg.sheet.opsToggle', { count: SHEET_SECONDARY_IDS.length })}</span>
-              <span>{showAdvancedTools ? t('mfg.sheet.hide') : t('mfg.sheet.show')}</span>
+              <span className="min-w-0 flex-1 break-words">{t('mfg.sheet.opsToggle', { count: SHEET_SECONDARY_IDS.length })}</span>
+              <span className="shrink-0 whitespace-nowrap">{showAdvancedTools ? t('mfg.sheet.hide') : t('mfg.sheet.show')}</span>
             </Button>
             {showAdvancedTools && (
               <div className="mt-1.5">
@@ -236,6 +237,7 @@ function QuickCommandButtons({
   onStart(command: Command): void;
 }) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   return (
     <div className="mfg-cmd-grid">
       {ids.map(id => {
@@ -243,13 +245,14 @@ function QuickCommandButtons({
         if (!cmd) return null;
         const avail = cmd.available(ctx);
         const label = localizedCommandTooltipLabel(cmd, t);
+        const prereq = !avail.ok && avail.reason ? classifyCommandPrereq(avail.reason, locale) : null;
         return (
           <Button
             key={id}
             size="sm"
             variant="outline"
             disabled={!avail.ok}
-            title={avail.ok ? cmd.hint ?? label : avail.reason}
+            title={avail.ok ? cmd.hint ?? label : (prereq ? prereq.reason : avail.reason)}
             className="mfg-cmd-btn"
             onClick={() => onStart(cmd)}
           >
