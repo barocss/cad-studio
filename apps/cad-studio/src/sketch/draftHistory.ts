@@ -9,19 +9,25 @@ import type { SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { detachSketchLink, sketchCutInputs } from '../app/sketchControls';
 
 type OutlineStep = { kind: 'outline'; shape: SketchShape };
-type DraftStep = Pick<SketchState, 'shape' | 'done' | 'association' | 'associationDetached' | 'plane' | 'anchor' | 'base' | 'editNode' | 'mainIds' | 'clearedSideIds' | 'positional' | 'activeOutlineIndex' | 'tool' | 'band' | 'bandPicks' | 'offsets' | 'offsetSeq'> & {
+type DraftStep = Pick<SketchState, 'shape' | 'done' | 'selectedRegionIds' | 'association' | 'associationDetached' | 'plane' | 'anchor' | 'base' | 'editNode' | 'mainIds' | 'clearedSideIds' | 'positional' | 'activeOutlineIndex' | 'tool' | 'band' | 'bandPicks' | 'offsets' | 'offsetSeq'> & {
   kind: 'draft';
   doc: StudioDoc;
 };
 type SketchStep = OutlineStep | DraftStep;
 type RestoredStep = DraftStep | (OutlineStep & { parked?: { index: number; owner: SketchShape } });
 
+function sameSelectedRegionIds(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  const la = a ?? [];
+  const lb = b ?? [];
+  return la.length === lb.length && la.every((id, idx) => id === lb[idx]);
+}
+
 export function outlineHistoryState(shape: SketchShape): OutlineStep {
   return { kind: 'outline', shape };
 }
 
 export function draftHistoryState(doc: StudioDoc, sketch: SketchState, shape = sketch.shape): DraftStep {
-  return { kind: 'draft', doc, shape, done: sketch.done, plane: sketch.plane, anchor: sketch.anchor, base: sketch.base, editNode: sketch.editNode,
+  return { kind: 'draft', doc, shape, done: sketch.done, selectedRegionIds: sketch.selectedRegionIds, plane: sketch.plane, anchor: sketch.anchor, base: sketch.base, editNode: sketch.editNode,
     mainIds: sketch.mainIds, clearedSideIds: sketch.clearedSideIds, positional: sketch.positional, activeOutlineIndex: sketch.activeOutlineIndex, tool: sketch.tool, band: sketch.band, bandPicks: sketch.bandPicks, offsets: sketch.offsets, offsetSeq: sketch.offsetSeq, association: sketch.association, associationDetached: sketch.associationDetached };
 }
 
@@ -140,6 +146,7 @@ function sameAuthoredShapeInSelect(expectedShape: SketchShape, currentShape: Ske
 /** Selection may repartition the same authored outlines between shape and done (including startPicking's
  * shape/done swap on multi-shape select). Never accept cloned/mutated geometry owners. */
 function sameSelectionPartition(expected: DraftStep, current: DraftStep): boolean {
+  if (!sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)) return false;
   // Placement selection parks the same authored owners before the next placement.
   if (current.tool !== 'select' && current.tool !== 'dimension' && current.tool !== 'rectangle' && current.tool !== 'circle' && current.tool !== 'slot' && current.tool !== 'ellipse' && current.tool !== 'carc' && current.tool !== 'polygon') return false;
   const a = sketchCutInputs(expected).shapes, b = sketchCutInputs(current).shapes;
@@ -183,6 +190,7 @@ function matches(expected: SketchStep, current: SketchStep): boolean {
     || expected.editNode !== current.editNode || expected.mainIds !== current.mainIds
     || expected.clearedSideIds !== current.clearedSideIds || expected.positional !== current.positional
     || expected.band !== current.band
+    || !sameSelectedRegionIds(expected.selectedRegionIds, current.selectedRegionIds)
     || expected.association !== current.association || expected.associationDetached !== current.associationDetached) return false;
   if (sameSelectionPartition(expected, current)) return true;
   if (expected.activeOutlineIndex !== current.activeOutlineIndex) return false;
@@ -276,7 +284,7 @@ export function restoreDraftHistory(sketch: SketchState, step: RestoredStep): Sk
     const main = orderedMainDraft(sketch)?.[0];
     return main ? { ...restored, shape: null, done: sketch.done?.map(shape => shape === main ? step.shape : shape) } : restored;
   }
-  const restored = { ...sketch, shape: step.shape, done: step.done, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
+  const restored = { ...sketch, shape: step.shape, done: step.done, selectedRegionIds: step.selectedRegionIds, mainIds: step.mainIds, clearedSideIds: step.clearedSideIds, positional: step.positional, activeOutlineIndex: step.activeOutlineIndex, plane: step.plane, anchor: step.anchor, base: step.base, band: step.band,
     bandPicks: sketch.tool === 'band' ? step.bandPicks : undefined, offsets: step.offsets, offsetSeq: step.offsetSeq, association: step.association,
     associationDetached: step.associationDetached, picked: [], editDim: null };
   if (step.tool === sketch.tool || (sketch.tool !== 'select' && sketch.tool !== 'dimension')) return restored;

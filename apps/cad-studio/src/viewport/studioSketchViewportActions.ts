@@ -37,6 +37,7 @@ import {
   type CrossShapeAnchor,
 } from './crossShapeDimension';
 import { getSketchShapes } from '../sketch/sketch2dTransform';
+import { commitDimensionFlipSafe } from '../sketch/flipSafeDimension';
 
 const outlinePickIssues = {
   dimension: 'Pick two points on the same outline to add a distance constraint.',
@@ -191,9 +192,10 @@ export function studioSketchViewportActions({ liveShape, sketch, currentSketchSo
       }
     }
 
-    const result = opened
-      ? commitInlineDimension(workingSource, key, value, { autoScale: autoScaleOnFirstDimension })
-      : commitDimension(workingSource, key, value, { autoScale: autoScaleOnFirstDimension });
+    const result = commitDimensionFlipSafe(workingSource, key, value, {
+      autoScale: autoScaleOnFirstDimension,
+      inline: Boolean(opened),
+    });
     if (!result.ok) {
       const arc = fixedArcRadiusConflict(source, key, value);
       if (arc) {

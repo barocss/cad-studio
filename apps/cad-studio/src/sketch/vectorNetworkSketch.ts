@@ -9,9 +9,9 @@ import {
   evaluateSketchBoolean2D as sdkEvaluateSketchBoolean2D,
   flattenSketchBooleanGroup as sdkFlattenSketchBooleanGroup,
   healDeleteNetworkVertex,
-  roundCorner,
   sampleOutline,
   sampleSlot,
+  solveAnalyticCornerFillet,
   splitNetworkEdge,
   type DetectedSketchRegion,
   type P2,
@@ -211,8 +211,14 @@ export function closedShapeToRing(shape: SketchShape): P2[] | null {
   } else if (shape.kind === 'slot') {
     if (!(shape.r > EPS)) return null;
     raw = sampleSlot(shape.a, shape.b, shape.r).map(p => [p[0], p[1]] as P2);
-  } else if (shape.kind === 'polygon' && shape.closed && shape.points.length >= 3) {
-    raw = sampleOutline(shape.points, shape.bulges, true).map(p => [p[0], p[1]] as P2);
+  } else if (
+    shape.kind === 'polygon' &&
+    shape.closed &&
+    (shape.points.length >= 3 ||
+      (shape.points.length === 2 &&
+        (Boolean(shape.bulges?.some(b => Math.abs(b) > EPS)) || Boolean(shape.beziers?.some(Boolean)))))
+  ) {
+    raw = sampleOutline(shape.points, shape.bulges, true, shape.beziers).map(p => [p[0], p[1]] as P2);
   }
   if (!raw || raw.length < 3) return null;
   // Drop duplicate closing point if present
@@ -1227,6 +1233,7 @@ export function applyVertexCornerRadius(
   poly: Polygon,
   vertexIndices: readonly number[],
   radius: number,
+  options?: { readonly clampToMax?: boolean },
 ): { ok: true; shape: Polygon; readout: string } | VectorNetworkRefusal {
   if (!Number.isFinite(radius) || radius < MIN_RADIUS_MM) {
     return { ok: false, reason: 'Corner radius must be at least 0.25 mm.' };
@@ -1239,40 +1246,99 @@ export function applyVertexCornerRadius(
     return { ok: false, reason: 'Select at least one sketch vertex to round.' };
   }
   let current: Polygon = poly;
+  let appliedRadius = radius;
   for (const idx of uniqueDesc) {
     const n = current.points.length;
-    if (idx < 0 || idx >= n) {
+    if (idx < 0 || idx >= n || (!current.closed && (idx <= 0 || idx >= n - 1))) {
       return { ok: false, reason: 'Selected corner index is out of range.' };
     }
-    const prev = current.points[(idx - 1 + n) % n];
-    const curr = current.points[idx];
-    const next = current.points[(idx + 1) % n];
+    const prevIdx = current.closed ? (idx - 1 + n) % n : idx - 1;
+    const nextIdx = current.closed ? (idx + 1) % n : idx + 1;
+    if (current.beziers?.[prevIdx] || current.beziers?.[idx]) {
+      return { ok: false, reason: 'Convert adjacent Bézier segment before filleting this corner.' };
+    }
+    const prev = current.points[prevIdx] as P2;
+    const curr = current.points[idx] as P2;
+    const next = current.points[nextIdx] as P2;
     const la = Math.hypot(prev[0] - curr[0], prev[1] - curr[1]);
     const lb = Math.hypot(next[0] - curr[0], next[1] - curr[1]);
     if (!Number.isFinite(la) || !Number.isFinite(lb) || la < 1e-4 || lb < 1e-4) {
       return { ok: false, reason: 'Adjacent edges are too short to round.' };
     }
-    const res = roundCorner(current, idx, radius);
-    if ('error' in res) {
-      const arcFallback = roundCornerAdjacentToArc(current, idx, radius);
-      if (!arcFallback || !hasFinitePolygonGeometry(arcFallback)) {
-        return { ok: false, reason: res.error };
+    const prevBulge = current.bulges?.[prevIdx] ?? 0;
+    const nextBulge = current.bulges?.[idx] ?? 0;
+    let sol = solveAnalyticCornerFillet(prev, curr, next, prevBulge, nextBulge, radius);
+    if (!sol) {
+      // Binary search exact max fitting analytic radius so we either clamp (during handle drag) or report exact max R
+      let lo = MIN_RADIUS_MM;
+      let hi = radius;
+      let best: ReturnType<typeof solveAnalyticCornerFillet> = null;
+      for (let iter = 0; iter < 16; iter++) {
+        const mid = (lo + hi) * 0.5;
+        const cand = solveAnalyticCornerFillet(prev, curr, next, prevBulge, nextBulge, mid);
+        if (cand) {
+          best = cand;
+          lo = mid;
+        } else {
+          hi = mid;
+        }
       }
-      current = arcFallback;
-    } else {
-      if (!hasFinitePolygonGeometry(res.shape)) {
-        return { ok: false, reason: 'Corner radius produced non-finite geometry.' };
+      if (options?.clampToMax && best) {
+        sol = best;
+        appliedRadius = best.radius;
+      } else if (best) {
+        return {
+          ok: false,
+          reason: `R${round2(radius)} does not fit there: the edges are too short (at most R${Math.max(MIN_RADIUS_MM, Math.floor(best.radius * 10) / 10)}).`,
+        };
+      } else {
+        return { ok: false, reason: 'Corner is already tangent-smooth or collinear.' };
       }
-      current = res.shape;
     }
-  }
-  if (!hasFinitePolygonGeometry(current)) {
-    return { ok: false, reason: 'Corner radius produced non-finite geometry.' };
+    const origBulges = current.bulges ?? current.points.map(() => 0);
+    const origBeziers = current.beziers;
+    const nextPoints: [number, number][] = [];
+    const nextBulges: number[] = [];
+    const nextBeziers: (NonNullable<Polygon['beziers']>[number])[] = [];
+    for (let i = 0; i < n; i++) {
+      if (i === idx) {
+        nextPoints.push([round2(sol.pIn[0]), round2(sol.pIn[1])], [round2(sol.pOut[0]), round2(sol.pOut[1])]);
+        if (current.closed || i < n - 1) {
+          nextBulges.push(sol.filletBulge, sol.remBulge2);
+          if (origBeziers) nextBeziers.push(null, origBeziers[i] ?? null);
+        }
+      } else {
+        nextPoints.push([current.points[i][0], current.points[i][1]]);
+        if (current.closed || i < n - 1) {
+          nextBulges.push(i === prevIdx ? sol.remBulge1 : (origBulges[i] ?? 0));
+          if (origBeziers) nextBeziers.push(origBeziers[i] ?? null);
+        } else if (!current.closed) {
+          nextBulges.push(0);
+          if (origBeziers) nextBeziers.push(null);
+        }
+      }
+    }
+    const hasAnyBezier = origBeziers ? nextBeziers.some(b => b !== null) : false;
+    const candidate: Polygon = {
+      ...current,
+      points: nextPoints,
+      bulges: nextBulges,
+      ...(hasAnyBezier ? { beziers: nextBeziers } : { beziers: undefined }),
+      // Clear solver tangents/lengths/radii that would under-constrain oblique corners into outward loops
+      tangents: undefined,
+      lengths: undefined,
+      radii: undefined,
+      expressions: undefined,
+    };
+    if (!hasFinitePolygonGeometry(candidate)) {
+      return { ok: false, reason: 'Corner radius produced non-finite geometry.' };
+    }
+    current = candidate;
   }
   return {
     ok: true,
     shape: current,
-    readout: `Corner R ${round2(radius)} mm (${uniqueDesc.length} ${uniqueDesc.length === 1 ? 'vertex' : 'vertices'})`,
+    readout: `Corner R ${round2(appliedRadius)} mm (${uniqueDesc.length} ${uniqueDesc.length === 1 ? 'vertex' : 'vertices'})`,
   };
 }
 

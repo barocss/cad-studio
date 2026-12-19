@@ -44,7 +44,13 @@ function classifyShapeProfile(
     case 'slot':
       return shape.r > 0 ? PROFILE_CLOSED : PROFILE_OPEN_TWO;
     case 'polygon':
-      if (shape.closed && !shape.pending && shape.points.length >= 3) {
+      if (
+        shape.closed &&
+        !shape.pending &&
+        (shape.points.length >= 3 ||
+          (shape.points.length === 2 &&
+            (Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-6)) || Boolean(shape.beziers?.some(Boolean)))))
+      ) {
         return PROFILE_CLOSED;
       }
       return shape.points.length >= 2 ? PROFILE_OPEN_TWO : PROFILE_NONE;

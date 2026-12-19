@@ -11,6 +11,7 @@ import {
   vertexDegree as sdkVertexDegree,
   type P2,
   type Polygon,
+  type SketchBezierSegment,
   type SketchShape,
   type SketchState,
   type VectorNetwork as SdkVectorNetwork,
@@ -137,6 +138,10 @@ export interface InlineDimensionParseResult {
   readonly ok: true;
   readonly value: number;
   readonly expression: string | null;
+  /** Present when the user entered an inline assignment like `w = 40` or `hole_d = 12 * 2`. */
+  readonly declaredParam?: { readonly name: string; readonly value: number; readonly rhsExpression: string | null };
+  /** True when wrapped in parentheses `(40)` or `ref:40` to mark a non-driving reference dimension. */
+  readonly driven?: boolean;
 }
 
 export type InlineDimensionParseOutcome =
@@ -840,9 +845,11 @@ export function evaluateCanvasPaintBucketHover(
   const selectedRegionIds = sketch.selectedRegionIds ?? [];
   const dissolvedWalls = computeDissolvedSharedWalls(regions, selectedRegionIds);
   const hoveredRegion = hoveredWorldPt ? hitTestSketchRegion(regions, hoveredWorldPt) : null;
-  const isSelected = hoveredRegion ? selectedRegionIds.includes(hoveredRegion.id) : false;
+  const isSelected = hoveredRegion
+    ? selectedRegionIds.length === 0 || selectedRegionIds.includes(hoveredRegion.id)
+    : false;
   const hoverReadout = hoveredRegion
-    ? `${isSelected ? 'Hole / Exclude' : 'Solid Profile'} · ${round2(hoveredRegion.area)} mm²`
+    ? `${isSelected ? 'Solid Profile' : 'Hole / Exclude'} · ${round2(hoveredRegion.area)} mm²`
     : null;
   return {
     regions,
@@ -987,7 +994,7 @@ export function commitCornerRadiusDrag(
   vertexIndex: number,
   radius: number,
 ): { readonly ok: true; readonly next: SketchState; readonly shape: Polygon; readonly readout: string } | { readonly ok: false; readonly reason: string } {
-  const res = applyVertexCornerRadius(basePolygon, [vertexIndex], radius);
+  const res = applyVertexCornerRadius(basePolygon, [vertexIndex], radius, { clampToMax: true });
   if (!res.ok) return res;
   if (target.kind === 'done') {
     const done = [...(sketch.done ?? [])];
@@ -1026,9 +1033,31 @@ interface ExportedBezierSpan {
  */
 const exportedBezierSpansByPolygon = new WeakMap<Polygon, readonly ExportedBezierSpan[]>();
 
-/** Recover lossless source Cubic Bézier spans stored on a biarc-fitted exported polygon (#111). */
+/** Recover lossless source Cubic Bézier spans stored on an exported polygon (either native `poly.beziers` or legacy WeakMap — #111). */
 export function getExportedBezierSpans(poly: Polygon): readonly ExportedBezierSpan[] | undefined {
-  return exportedBezierSpansByPolygon.get(poly);
+  const weak = exportedBezierSpansByPolygon.get(poly);
+  if (weak && weak.length > 0) return weak;
+  if (!poly.beziers || poly.beziers.length === 0) return undefined;
+  const n = poly.points.length;
+  const limit = poly.closed ? n : Math.max(0, n - 1);
+  const spans: ExportedBezierSpan[] = [];
+  for (let i = 0; i < limit; i++) {
+    const seg = poly.beziers[i];
+    if (!seg || !('cp1' in seg) || !seg.cp1 || !seg.cp2) continue;
+    const sPt = poly.points[i];
+    const endIdx = poly.closed ? (i + 1) % n : i + 1;
+    const ePt = poly.points[endIdx];
+    if (!sPt || !ePt) continue;
+    spans.push({
+      startVertexIdx: i,
+      endVertexIdx: endIdx,
+      start: [sPt[0], sPt[1]],
+      end: [ePt[0], ePt[1]],
+      tangentStart: [round2(seg.cp1[0] - sPt[0]), round2(seg.cp1[1] - sPt[1])],
+      tangentEnd: [round2(seg.cp2[0] - ePt[0]), round2(seg.cp2[1] - ePt[1])],
+    });
+  }
+  return spans.length > 0 ? spans : undefined;
 }
 
 /**
@@ -1187,20 +1216,34 @@ export function importSketchToVectorNetwork(sketch: SketchState | null): CanvasV
         normalizedSpans.push(...weakSpans);
       } else if (Array.isArray(persistedBeziers) && persistedBeziers.length > 0) {
         const nPts = poly.points.length;
-        for (const raw of persistedBeziers) {
-          const startIdx = raw.startVertexIdx ?? ('index' in raw ? raw.index : undefined);
-          if (startIdx === undefined || startIdx < 0 || startIdx >= nPts) continue;
-          const endIdx = raw.endVertexIdx ?? (poly.closed ? (startIdx + 1) % nPts : startIdx + 1);
+        for (let arrayIdx = 0; arrayIdx < persistedBeziers.length; arrayIdx++) {
+          const raw = persistedBeziers[arrayIdx];
+          if (!raw) continue;
+          const startIdx =
+            ('startVertexIdx' in raw && typeof raw.startVertexIdx === 'number'
+              ? raw.startVertexIdx
+              : 'index' in raw && typeof raw.index === 'number'
+                ? raw.index
+                : arrayIdx);
+          if (startIdx < 0 || startIdx >= nPts) continue;
+          const endIdx =
+            ('endVertexIdx' in raw && typeof raw.endVertexIdx === 'number'
+              ? raw.endVertexIdx
+              : poly.closed ? (startIdx + 1) % nPts : startIdx + 1);
           if (!poly.closed && endIdx >= nPts) continue;
-          const sPt = raw.start ?? poly.points[startIdx];
-          const ePt = raw.end ?? poly.points[endIdx % nPts];
+          const sPt = ('start' in raw && raw.start ? raw.start : poly.points[startIdx]);
+          const ePt = ('end' in raw && raw.end ? raw.end : poly.points[endIdx % nPts]);
           if (!sPt || !ePt) continue;
           const cp1 = 'cp1' in raw ? raw.cp1 : 'c1' in raw ? raw.c1 : undefined;
           const cp2 = 'cp2' in raw ? raw.cp2 : 'c2' in raw ? raw.c2 : undefined;
           const ts: P2 | undefined =
-            raw.tangentStart ?? (cp1 ? [round2(cp1[0] - sPt[0]), round2(cp1[1] - sPt[1])] : undefined);
+            ('tangentStart' in raw && raw.tangentStart
+              ? raw.tangentStart
+              : cp1 ? [round2(cp1[0] - sPt[0]), round2(cp1[1] - sPt[1])] : undefined);
           const te: P2 | undefined =
-            raw.tangentEnd ?? (cp2 ? [round2(cp2[0] - ePt[0]), round2(cp2[1] - ePt[1])] : undefined);
+            ('tangentEnd' in raw && raw.tangentEnd
+              ? raw.tangentEnd
+              : cp2 ? [round2(cp2[0] - ePt[0]), round2(cp2[1] - ePt[1])] : undefined);
           if (!ts || !te) continue;
           normalizedSpans.push({
             startVertexIdx: startIdx,
@@ -1664,68 +1707,44 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
       for (const item of chain) used.add(item.seg.id);
       const pts: [number, number][] = [];
       const bulges: number[] = [];
-      const bezierSpans: ExportedBezierSpan[] = [];
+      const beziers: (SketchBezierSegment | null)[] = [];
       for (const item of chain) {
         const va = vertMap.get(item.fromId);
         const vb = vertMap.get(item.toId);
         if (!va || !vb) continue;
-        const startIdx = pts.length;
         pts.push([va.x, va.y]);
         if (item.seg.kind === 'cubic-bezier') {
           const rawStart = item.seg.tangentStart ?? [round2((vb.x - va.x) / 3), round2((vb.y - va.y) / 3)];
           const rawEnd = item.seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
           const ts = item.reversed ? rawEnd : rawStart;
           const te = item.reversed ? rawStart : rawEnd;
-          const biarcs = fitCubicBezierToBiarcSegments(
-            [va.x, va.y],
-            [va.x + ts[0], va.y + ts[1]],
-            [vb.x + te[0], vb.y + te[1]],
-            [vb.x, vb.y],
-            0.05,
-            2,
-          );
-          if (biarcs.length === 0) {
-            bulges.push(0);
-          } else {
-            bulges.push(biarcs[0].bulge);
-            for (let bi = 1; bi < biarcs.length; bi++) {
-              pts.push([round2(biarcs[bi].start[0]), round2(biarcs[bi].start[1])]);
-              bulges.push(biarcs[bi].bulge);
-            }
-          }
-          bezierSpans.push({
-            startVertexIdx: startIdx,
-            endVertexIdx: pts.length, // wrapped to 0 below if last item in chain
-            start: [va.x, va.y],
-            end: [vb.x, vb.y],
-            tangentStart: [ts[0], ts[1]],
-            tangentEnd: [te[0], te[1]],
+          bulges.push(0);
+          beziers.push({
+            cp1: [round2(va.x + ts[0]), round2(va.y + ts[1])],
+            cp2: [round2(vb.x + te[0]), round2(vb.y + te[1])],
           });
         } else if (item.seg.kind === 'arc') {
           const b = item.seg.bulge ?? 0;
           bulges.push(item.reversed ? -b : b);
+          beziers.push(null);
         } else {
           bulges.push(0);
+          beziers.push(null);
         }
       }
       const hasBulge = bulges.some(b => Math.abs(b) > EPS);
-      if (pts.length >= 3 || (pts.length === 2 && hasBulge)) {
-        // Note: do NOT add biarc interior joins to `poly.tangents` (solver constraints), or Sketch DOF
-        // flags false Over-constrained conflicts; interior joins are tracked losslessly in exportedBezierSpansByPolygon (#111).
+      const hasBezier = beziers.some(b => b !== null);
+      if (pts.length >= 3 || (pts.length === 2 && (hasBulge || hasBezier))) {
+        // Export exact analytic `Polygon.beziers` (`{ cp1, cp2 }`) + `bulges` directly with ZERO 4-biarc
+        // vertex explosion, preserving exact anchor vertex counts and persistent diamond handles across Finish/Re-edit!
         const exportedPoly: Polygon = {
           kind: 'polygon',
           points: pts,
           ...(hasBulge ? { bulges } : {}),
+          ...(hasBezier ? { beziers } : {}),
           closed: true,
           pending: false,
         };
-        if (bezierSpans.length > 0) {
-          const normalizedSpans = bezierSpans.map(sp => ({
-            ...sp,
-            endVertexIdx: sp.endVertexIdx % pts.length,
-          }));
-          exportedBezierSpansByPolygon.set(exportedPoly, normalizedSpans);
-        }
         const chainOrder = chain.reduce(
           (minIdx, item) => (item.seg.sourceShapeIndex !== undefined && item.seg.sourceShapeIndex < minIdx ? item.seg.sourceShapeIndex : minIdx),
           Number.POSITIVE_INFINITY,
@@ -1812,14 +1831,13 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
 
     const pts: [number, number][] = [];
     const bulges: number[] = [];
-    const bezierSpans: ExportedBezierSpan[] = [];
+    const beziers: (SketchBezierSegment | null)[] = [];
 
     for (let ci = 0; ci < chain.length; ci++) {
       const item = chain[ci];
       const va = vertMap.get(item.fromId);
       const vb = vertMap.get(item.toId);
       if (!va || !vb) continue;
-      const startIdx = pts.length;
       if (pts.length === 0) {
         pts.push([va.x, va.y]);
       }
@@ -1828,53 +1846,34 @@ export function exportVectorNetworkToSketchShapes(net: CanvasVectorNetwork): Ske
         const rawEnd = item.seg.tangentEnd ?? [round2((va.x - vb.x) / 3), round2((va.y - vb.y) / 3)];
         const ts = item.reversed ? rawEnd : rawStart;
         const te = item.reversed ? rawStart : rawEnd;
-        const biarcs = fitCubicBezierToBiarcSegments(
-          [va.x, va.y],
-          [va.x + ts[0], va.y + ts[1]],
-          [vb.x + te[0], vb.y + te[1]],
-          [vb.x, vb.y],
-          0.05,
-          2,
-        );
-        if (biarcs.length === 0) {
-          bulges.push(0);
-        } else {
-          bulges.push(biarcs[0].bulge);
-          for (let bi = 1; bi < biarcs.length; bi++) {
-            pts.push([round2(biarcs[bi].start[0]), round2(biarcs[bi].start[1])]);
-            bulges.push(biarcs[bi].bulge);
-          }
-        }
-        pts.push([vb.x, vb.y]);
-        bezierSpans.push({
-          startVertexIdx: startIdx,
-          endVertexIdx: pts.length - 1,
-          start: [va.x, va.y],
-          end: [vb.x, vb.y],
-          tangentStart: [ts[0], ts[1]],
-          tangentEnd: [te[0], te[1]],
+        bulges.push(0);
+        beziers.push({
+          cp1: [round2(va.x + ts[0]), round2(va.y + ts[1])],
+          cp2: [round2(vb.x + te[0]), round2(vb.y + te[1])],
         });
+        pts.push([vb.x, vb.y]);
       } else if (item.seg.kind === 'arc') {
         const b = item.seg.bulge ?? 0;
         bulges.push(item.reversed ? -b : b);
+        beziers.push(null);
         pts.push([vb.x, vb.y]);
       } else {
         bulges.push(0);
+        beziers.push(null);
         pts.push([vb.x, vb.y]);
       }
     }
 
     const hasBulge = bulges.some(b => Math.abs(b) > EPS);
+    const hasBezier = beziers.some(b => b !== null);
     const exportedPoly: Polygon = {
       kind: 'polygon',
       points: pts,
       ...(hasBulge ? { bulges: [...bulges, 0] } : {}),
+      ...(hasBezier ? { beziers: [...beziers, null] } : {}),
       closed: false,
       pending: false,
     };
-    if (bezierSpans.length > 0) {
-      exportedBezierSpansByPolygon.set(exportedPoly, bezierSpans);
-    }
     pushExport(exportedPoly, chainOrder);
   }
   orderedExport.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.seq - b.seq));
@@ -2485,8 +2484,38 @@ export function parseInlineDimensionFormula(
 ): InlineDimensionParseOutcome {
   const trimmed = raw.trim();
   if (!trimmed) return { ok: false, reason: 'Enter a positive dimension value or formula.' };
-  const isFormula = trimmed.startsWith('=');
-  const expr = isFormula ? trimmed.slice(1).trim() : trimmed;
+  let inner = trimmed;
+  let driven = false;
+  if (/^\(.*\)$/.test(inner)) {
+    const candidate = inner.slice(1, -1).trim();
+    // Treat outer parens `(40)` as driven reference syntax when balanced inside
+    let depth = 0;
+    let balanced = true;
+    for (const ch of candidate) {
+      if (ch === '(') depth++;
+      else if (ch === ')') {
+        depth--;
+        if (depth < 0) { balanced = false; break; }
+      }
+    }
+    if (balanced && depth === 0 && candidate.length > 0) {
+      driven = true;
+      inner = candidate;
+    }
+  } else if (/^ref\s*:/i.test(inner)) {
+    driven = true;
+    inner = inner.replace(/^ref\s*:/i, '').trim();
+  }
+  // Inline parameter declaration: `w = 40` or `hole_d = 12 * 2`
+  const assignMatch = /^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$/.exec(inner);
+  let declaredParamName: string | null = null;
+  let isFormula = inner.startsWith('=');
+  let expr = isFormula ? inner.slice(1).trim() : inner;
+  if (assignMatch) {
+    declaredParamName = assignMatch[1];
+    expr = assignMatch[2].trim();
+    isFormula = true;
+  }
   if (!expr) return { ok: false, reason: 'Formula is empty.' };
 
   // Tokenize numbers, identifiers, operators + - * / ( )
@@ -2566,7 +2595,27 @@ export function parseInlineDimensionFormula(
     if (!Number.isFinite(value) || value <= 0) {
       return { ok: false, reason: 'Dimension must evaluate to a positive number.' };
     }
-    return { ok: true, value: round2(value), expression: isFormula ? expr : null };
+    const rounded = round2(value);
+    if (declaredParamName) {
+      const rhsIsFormula = !/^[0-9.]+$/.test(expr);
+      return {
+        ok: true,
+        value: rounded,
+        expression: declaredParamName,
+        declaredParam: {
+          name: declaredParamName,
+          value: rounded,
+          rhsExpression: rhsIsFormula ? expr : null,
+        },
+        ...(driven ? { driven: true } : {}),
+      };
+    }
+    return {
+      ok: true,
+      value: rounded,
+      expression: isFormula ? expr : null,
+      ...(driven ? { driven: true } : {}),
+    };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : 'Invalid dimension formula.' };
   }

@@ -7,8 +7,9 @@ import { newParameterInput, type NewParameterInput } from './newParameterInput';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { getActiveExpressionEditorId, subscribeActiveExpressionEditor } from '../app/expressionReferenceBridge';
 import { evaluateDrivenDimensionsFromBodies, type DrivenBodyInput, type DrivenDimensionEntry } from '@barocss/cad-model/engine';
-import { addParameters, applyParameterBatch, buildParameterUsedByIndex, filterParametersByQuery, removeDrivenDimension, removeParameter, renameDrivenDimension, renameParameter as renamedDoc, setParameterExpression, withParameters, type ParameterFilterMatch, type ParameterReader, type ParameterUsage, type ParameterUsageReport } from '@barocss/cad-model/engine';
-import { resolveSketchDims } from '@barocss/cad-model/sketch';
+import { addParameters, applyParameterBatch, buildParameterUsedByIndex, expressionParameterNames, filterParametersByQuery, removeDrivenDimension, removeParameter, renameDrivenDimension, renameParameter as renamedDoc, setParameterExpression, withParameters, type ParameterFilterMatch, type ParameterReader, type ParameterUsage, type ParameterUsageReport } from '@barocss/cad-model/engine';
+import { resolveSketchDims, type SketchState } from '@barocss/cad-model/sketch';
+import { getSketchShapes } from '../sketch/sketch2dTransform';
 import { formatParameterDelta } from '../app/editChangeDiffHelpers';
 import { sliderBoundsForParameter, type ParameterSliderBounds } from '../app/quickstartTemplates';
 import { Icon } from './atoms';
@@ -49,11 +50,13 @@ export function ParametersPanel({
   onDrivenChange,
   drivenStale,
   promotedVariables,
+  activeSketch,
 }: {
   doc: StudioDoc;
   onChange(next: ParameterChangePatch): void;
   onError(message: string): void;
   onClose(): void;
+  activeSketch?: SketchState | null;
   bodies?: readonly DrivenBodyInput[];
   busy?: boolean;
   resetScopeKey?: number | string;
@@ -135,7 +138,60 @@ export function ParametersPanel({
     : evaluateDrivenDimensionsFromBodies(doc, bodies ?? [], resolveSketchDims);
   const drivenEntries: readonly DrivenDimensionEntry[] = evaluatedDriven.entries;
 
-  const usedBy = useMemo(() => buildParameterUsedByIndex(doc), [doc]);
+  const usedBy = useMemo(() => {
+    const base = buildParameterUsedByIndex(doc);
+    if (!activeSketch) return base;
+    const shapes = getSketchShapes(activeSketch);
+    if (shapes.length === 0 && !activeSketch.offsets?.length) return base;
+    const liveFieldsByParam = new Map<string, string[]>();
+    const recordExpr = (rawExpr: string | undefined, fieldLabel: string) => {
+      if (!rawExpr) return;
+      const cleaned = rawExpr.trim().startsWith('=') ? rawExpr.trim().slice(1) : rawExpr.trim();
+      if (!cleaned) return;
+      for (const pName of expressionParameterNames(cleaned)) {
+        if (!(pName in doc.parameters)) continue;
+        const list = liveFieldsByParam.get(pName) ?? [];
+        if (!list.includes(fieldLabel)) list.push(fieldLabel);
+        liveFieldsByParam.set(pName, list);
+      }
+    };
+    shapes.forEach((sh, idx) => {
+      const exprMap = (sh as { expressions?: Record<string, string>; dimHints?: Record<string, string> });
+      for (const [k, v] of Object.entries(exprMap.expressions ?? {})) recordExpr(v, `shape ${idx + 1} ${k}`);
+      for (const [k, v] of Object.entries(exprMap.dimHints ?? {})) recordExpr(v, `shape ${idx + 1} ${k}`);
+      if (sh.kind === 'equation-curve') {
+        if (sh.mode === 'explicit') recordExpr(sh.yExpr, `equation ${idx + 1} y(x)`);
+        else {
+          recordExpr(sh.xExpr, `equation ${idx + 1} x(t)`);
+          recordExpr(sh.yExpr, `equation ${idx + 1} y(t)`);
+        }
+      }
+    });
+    if (liveFieldsByParam.size === 0) return base;
+    const next: Record<string, ParameterUsageReport> = { ...base };
+    const editIdx = activeSketch.editNode;
+    for (const [pName, fields] of liveFieldsByParam.entries()) {
+      const existing = next[pName];
+      if (!existing) continue;
+      if (editIdx !== undefined && existing.affectedSketchIndices.includes(editIdx)) continue;
+      const liveReader: ParameterReader = {
+        id: 'sketch:active-draft',
+        kind: 'sketch',
+        direct: true,
+        via: [],
+        name: editIdx !== undefined ? `Sketch ${editIdx + 1}` : 'Active Sketch',
+        label: editIdx !== undefined ? `Sketch ${editIdx + 1} (editing)` : 'Active Sketch (draft)',
+        fields,
+        ...(editIdx !== undefined ? { nodeIndex: editIdx } : {}),
+      };
+      next[pName] = {
+        ...existing,
+        direct: [...existing.direct, liveReader],
+        all: [liveReader, ...existing.all],
+      };
+    }
+    return next;
+  }, [activeSketch, doc]);
   const filterMatches = useMemo(
     () => filterParametersByQuery(doc, filterQuery, drivenEntries.map(e => e.name)),
     [doc, filterQuery, drivenEntries],

@@ -37,14 +37,18 @@ export function orthographicSketchScale(camera: OrbitCamera, width: number, heig
 }
 
 /** One path for the active outline and its marks and hits. Keep the authored endpoints. */
-export function projectSketchEdge(shape: Pick<Polygon, 'points' | 'bulges'>, index: number,
+export function projectSketchEdge(shape: Pick<Polygon, 'points' | 'bulges' | 'beziers'>, index: number,
   project: Project, orthographicScale?: number): P2[] {
   const a = shape.points[index], b = shape.points[(index + 1) % shape.points.length];
+  const bez = shape.beziers?.[index] ?? null;
   const bulge = shape.bulges?.[index] ?? 0;
   const point = ([x, y]: P2): P2 => {
     const p = project(x, y);
     return [p[0], p[1]];
   };
+  if (bez && !(a[0] === b[0] && a[1] === b[1])) {
+    return [a, ...sampleSegment(a, b, 0, 20, bez).slice(1), b].map(point);
+  }
   if (!bulge || (a[0] === b[0] && a[1] === b[1])) return [point(a), point(b)];
   if (orthographicScale === undefined || !Number.isFinite(orthographicScale)) {
     return [a, ...sampleSegment(a, b, bulge, 16).slice(1), b].map(point);

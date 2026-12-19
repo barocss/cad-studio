@@ -1,3 +1,4 @@
+export { registerDefaultCadExtensions } from './extensions';
 export {
   EngineClient,
   type CadOperationProgress,

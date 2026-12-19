@@ -140,8 +140,52 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
       };
     }
 
+    if (shape.kind === 'equation-curve') {
+      return {
+        index,
+        shape,
+        group: isConstruction ? 'open' : 'open',
+        glyph: 'bezier',
+        labelKey: 'sketch.shape.equationCurve',
+        ordinal: nextOrd('equation-curve'),
+        summaryText: shape.mode === 'parametric' ? 'x(t), y(t)' : 'y = f(x)',
+        isConstruction,
+      };
+    }
+
     if (shape.kind === 'polygon') {
+      if (shape.ellipse || shape.fromEllipse) {
+        const summaryText = shape.ellipse
+          ? `Rx ${round1(shape.ellipse.rx)} · Ry ${round1(shape.ellipse.ry)}`
+          : bounds
+            ? `${round1(bounds.width)} × ${round1(bounds.height)} mm`
+            : '';
+        return {
+          index,
+          shape,
+          group: isConstruction ? 'open' : 'closed',
+          glyph: 'circle',
+          labelKey: 'sketch.shape.ellipse',
+          ordinal: nextOrd('ellipse'),
+          summaryText,
+          isConstruction,
+        };
+      }
+      if (shape.spline || shape.fromSpline) {
+        return {
+          index,
+          shape,
+          group: isConstruction || !shape.closed ? 'open' : 'closed',
+          glyph: 'bezier',
+          labelKey: 'sketch.shape.spline',
+          ordinal: nextOrd('spline'),
+          summaryText: '',
+          ptsCount: shape.spline?.fit?.length ?? shape.points.length,
+          isConstruction,
+        };
+      }
       const hasArcBulge = Boolean(shape.bulges?.some(b => Math.abs(b) > 1e-4));
+      const hasBezier = Boolean(shape.beziers?.some(Boolean));
       if (!shape.closed) {
         const isSingleArc = shape.points.length === 2 && hasArcBulge;
         let summaryText = '';
@@ -151,19 +195,25 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
             summaryText = `R ${round1(arc.radius)} mm`;
           }
         }
+        const kindKey = hasBezier ? 'bezier' : isSingleArc || hasArcBulge ? 'arc' : 'path';
         return {
           index,
           shape,
           group: 'open',
-          glyph: hasArcBulge ? 'arc' : 'path',
-          labelKey: isSingleArc || hasArcBulge ? 'sketch.layers.itemArc' : 'sketch.layers.itemPath',
-          ordinal: nextOrd(isSingleArc || hasArcBulge ? 'arc' : 'path'),
+          glyph: hasBezier ? 'bezier' : hasArcBulge ? 'arc' : 'path',
+          labelKey:
+            kindKey === 'bezier'
+              ? 'sketch.layers.itemCurve'
+              : kindKey === 'arc'
+                ? 'sketch.layers.itemArc'
+                : 'sketch.layers.itemPath',
+          ordinal: nextOrd(kindKey),
           summaryText,
           ptsCount: summaryText ? undefined : shape.points.length,
           isConstruction,
         };
       }
-      const isQuad = shape.points.length === 4 && !hasArcBulge;
+      const isQuad = shape.points.length === 4 && !hasArcBulge && !hasBezier;
       const summaryText = bounds
         ? `${round1(bounds.width)} × ${round1(bounds.height)} mm`
         : '';
@@ -171,7 +221,7 @@ export function classifySketchLayerItems(shapes: readonly SketchShape[]): readon
         index,
         shape,
         group: isConstruction ? 'open' : 'closed',
-        glyph: isQuad ? 'rectangle' : 'polygon',
+        glyph: hasBezier ? 'bezier' : isQuad ? 'rectangle' : 'polygon',
         labelKey: isQuad ? 'sketch.shape.rectangle' : 'sketch.shape.polygonShort',
         ordinal: nextOrd(isQuad ? 'rectangle' : 'polygon'),
         summaryText,

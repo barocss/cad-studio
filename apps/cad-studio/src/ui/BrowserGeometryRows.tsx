@@ -116,15 +116,19 @@ export interface SketchBrowserRowsProps {
   selected?: readonly number[];
   highlightedIndices?: readonly number[];
   onPick(index: number, additive: boolean): void;
+  onEdit?(index: number): void;
+  onContextMenu?(event: MouseEvent<HTMLButtonElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }
 
 /** One free sketch row of the Model tree. */
-export function SketchRow({ index, selected, readers, onPick, onDelete }: {
+export function SketchRow({ index, selected, readers, onPick, onEdit, onContextMenu, onDelete }: {
   index: number;
   selected?: readonly number[];
   readers: ReadonlySet<number>;
   onPick(index: number, additive: boolean): void;
+  onEdit?(index: number): void;
+  onContextMenu?(event: MouseEvent<HTMLButtonElement>, index: number): void;
   onDelete?(index: number, opener: HTMLElement | null): void;
 }) {
   const t = useStudioT();
@@ -133,7 +137,15 @@ export function SketchRow({ index, selected, readers, onPick, onDelete }: {
   const cls = active + (isReader ? ' param-reader-highlight' : '');
   return <div className={'ol-row' + cls}>
     <span className="ol-eye"><Icon name="cad-sketch" small /></span>
-    <button data-node-index={index} data-param-reader={isReader ? 'true' : undefined} className={'ol' + cls} onClick={event => onPick(index, event.shiftKey)}>
+    <button
+      type="button"
+      data-node-index={index}
+      data-param-reader={isReader ? 'true' : undefined}
+      className={'ol' + cls}
+      onClick={event => onPick(index, event.shiftKey)}
+      onDoubleClick={onEdit ? () => onEdit(index) : undefined}
+      onContextMenu={onContextMenu ? event => { event.preventDefault(); onContextMenu(event, index); } : undefined}
+    >
       <span className="ol-label">Sketch {index + 1}</span>
     </button>
     {onDelete && (
@@ -156,12 +168,12 @@ export function SketchRow({ index, selected, readers, onPick, onDelete }: {
   </div>;
 }
 
-export function SketchBrowserRows({ indices, selected, highlightedIndices, onPick, onDelete }: SketchBrowserRowsProps) {
+export function SketchBrowserRows({ indices, selected, highlightedIndices, onPick, onEdit, onContextMenu, onDelete }: SketchBrowserRowsProps) {
   if (!indices.length) return null;
   const readerSet = new Set(highlightedIndices ?? []);
   return <>
     <div className="ol-head">Sketches</div>
-    {indices.map(index => <SketchRow key={'s' + index} index={index} selected={selected} readers={readerSet} onPick={onPick} onDelete={onDelete} />)}
+    {indices.map(index => <SketchRow key={'s' + index} index={index} selected={selected} readers={readerSet} onPick={onPick} onEdit={onEdit} onContextMenu={onContextMenu} onDelete={onDelete} />)}
   </>;
 }
 
