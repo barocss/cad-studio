@@ -755,6 +755,12 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
         onDirectRegionExtrude={onDirectRegionExtrude}
       />
 
+      {Boolean(sketch.base || sketch.anchor?.kind === 'face' || sketch.anchor?.face) && outlineTools && (
+        <div className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2.5 py-2" data-face-sketch-outline-tools="true">
+          {outlineTools}
+        </div>
+      )}
+
       {/* Collapsed Sketch Settings Drawer (Plane, Offset, Angle, Auto 2D Look-At, Snaps, Alignment, Open Ends, Curves — #94, #117) */}
       <Collapsible open={settingsOpen} onOpenChange={setSettingsOpen} className="mb-2 rounded-md border border-border/60 bg-muted/15 px-2 py-1" data-sketch-settings-drawer="true">
         <CollapsibleTrigger asChild>
@@ -823,7 +829,7 @@ export const SketchPanel = memo(function SketchPanel({ sketch, canvasVectorMode,
           {onTransformOutline && <SketchOutlineTranslation sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
           {onTransformOutline && <SketchOutlineRotation sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
           {onTransformOutline && <SketchOutlineMirror sketch={sketch} doc={constraintDocument} onApply={onTransformOutline} />}
-          {outlineTools}
+          {!Boolean(sketch.base || sketch.anchor?.kind === 'face' || sketch.anchor?.face) && outlineTools}
         </CollapsibleContent>
       </Collapsible>
 

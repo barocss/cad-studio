@@ -579,7 +579,7 @@ export function resolveSmartAutoRegionProfile(
     readonly selectedRegionIds?: readonly string[];
   } = {},
 ): { readonly ok: true; readonly node: SketchNode; readonly autoResolvedOverlap: boolean } | { readonly ok: false; readonly error: string } {
-  const { allowNested = false, selectedRegionIds } = opts;
+  const { allowNested = true, selectedRegionIds } = opts;
   const explicitRegions = selectedRegionIds && selectedRegionIds.length > 0 ? [...selectedRegionIds] : undefined;
   const mutableShapes = [...shapes];
   const initial = profileOf(mutableShapes, parameters, {

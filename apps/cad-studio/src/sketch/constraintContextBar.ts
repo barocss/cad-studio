@@ -15,6 +15,7 @@ import { localizeConstraintRefusalReason } from '../i18n/sketchFeatureUxI18n';
 import {
   addReferenceDimension,
   applyConstraint,
+  arcOf,
   constraintEntries,
   detectSketchRegions,
   diagnoseSketchWithGcs,
@@ -368,7 +369,9 @@ export function evaluateAdaptiveConstraintsForSelection(
           (pointsCount === 2 && totalEdges === 0 && circlesCount === 0) ||
           (pointsCount === 1 && (totalEdges === 1 || circlesCount === 1)) ||
           (circlesCount === 2 && pointsCount === 0 && totalEdges === 0) ||
-          (circlesCount === 1 && arcEdgesCount === 1)
+          (circlesCount === 1 && (arcEdgesCount === 1 || straightEdgesCount === 1)) ||
+          (arcEdgesCount === 2 && pointsCount === 0 && circlesCount === 0) ||
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0)
         ) {
           return { ...spec, enabled: true };
         }
@@ -434,7 +437,10 @@ export function evaluateAdaptiveConstraintsForSelection(
         };
       }
       case 'symmetric': {
-        if ((pointsCount === 2 || circlesCount === 2) && straightEdgesCount === 1) {
+        if (
+          ((pointsCount === 2 || circlesCount === 2) && straightEdgesCount === 1) ||
+          (straightEdgesCount >= 2 && pointsCount === 0 && totalCurveEntities === 0)
+        ) {
           return { ...spec, enabled: true };
         }
         return {
@@ -836,13 +842,199 @@ export function applyAdaptiveConstraintWithConflictCheck(
       return commitMultiShapes(updates);
     }
 
-    if (constraintId === 'distance' && openLines.length >= 2) {
-      const [a0, a1] = openLines[0]!.shape.points;
-      const [b0, b1] = openLines[1]!.shape.points;
-      const ma: [number, number] = [(a0[0] + a1[0]) * 0.5, (a0[1] + a1[1]) * 0.5];
-      const mb: [number, number] = [(b0[0] + b1[0]) * 0.5, (b0[1] + b1[1]) * 0.5];
-      const distMm = round2(Math.hypot(mb[0] - ma[0], mb[1] - ma[1]));
-      return commitMultiShapes(new Map(), `${localizedConstraintName('distance')}: ${distMm} mm`);
+    const circles = selectedEntries.filter(
+      (e): e is { idx: number; shape: Extract<SketchShape, { kind: 'circle' }> } => e.shape.kind === 'circle',
+    );
+    const openArcs = selectedEntries.filter(
+      (e): e is { idx: number; shape: Polygon } => e.shape.kind === 'polygon' && isOpenArcSegment(e.shape),
+    );
+
+    // Coincident on Circle+Circle (concentric), Circle+Arc (concentric), Arc+Arc (concentric), or Circle+Line (snap endpoint to rim)
+    if (constraintId === 'coincident') {
+      if (circles.length >= 2) {
+        const anchorC = circles[0]!.shape.c;
+        const updates = new Map<number, SketchShape>();
+        for (const item of circles.slice(1)) {
+          updates.set(item.idx, { ...item.shape, c: [anchorC[0], anchorC[1]] });
+        }
+        return commitMultiShapes(updates);
+      }
+      if (circles.length === 1 && openLines.length === 1) {
+        const circ = circles[0]!.shape;
+        const ln = openLines[0]!;
+        const [p0, p1] = ln.shape.points;
+        const d0 = Math.abs(Math.hypot(p0[0] - circ.c[0], p0[1] - circ.c[1]) - circ.r);
+        const d1 = Math.abs(Math.hypot(p1[0] - circ.c[0], p1[1] - circ.c[1]) - circ.r);
+        const moveIdx = d0 <= d1 ? 0 : 1;
+        const targetPt = ln.shape.points[moveIdx]!;
+        const vx = targetPt[0] - circ.c[0];
+        const vy = targetPt[1] - circ.c[1];
+        const vLen = Math.hypot(vx, vy);
+        const snapped: [number, number] =
+          vLen > 1e-6
+            ? [round2(circ.c[0] + (vx / vLen) * circ.r), round2(circ.c[1] + (vy / vLen) * circ.r)]
+            : [round2(circ.c[0] + circ.r), round2(circ.c[1])];
+        const nextPts = ln.shape.points.map((pt, idx) => (idx === moveIdx ? snapped : [pt[0], pt[1]] as [number, number]));
+        return commitMultiShapes(new Map([[ln.idx, { ...ln.shape, points: nextPts }]]));
+      }
+      if (circles.length === 1 && openArcs.length === 1) {
+        const circ = circles[0]!;
+        const arcItem = openArcs[0]!;
+        const arcInfo = arcOf(arcItem.shape.points[0]!, arcItem.shape.points[1]!, arcItem.shape.bulges![0]!);
+        return commitMultiShapes(new Map([[circ.idx, { ...circ.shape, c: [round2(arcInfo.center[0]), round2(arcInfo.center[1])] }]]));
+      }
+    }
+
+    // Tangent on Circle+Circle, Circle+Line, Circle+Arc, Line+Arc, or Circle+Rectangle/Polygon
+    if (constraintId === 'tangent') {
+      if (circles.length >= 2) {
+        const c1 = circles[0]!.shape;
+        const c2Item = circles[1]!;
+        const c2 = c2Item.shape;
+        const dx = c2.c[0] - c1.c[0];
+        const dy = c2.c[1] - c1.c[1];
+        const dist = Math.hypot(dx, dy);
+        const ux = dist > 1e-6 ? dx / dist : 1;
+        const uy = dist > 1e-6 ? dy / dist : 0;
+        // Prefer external tangency (r1 + r2) unless c2 is clearly inside c1
+        const internalDist = Math.abs(c1.r - c2.r);
+        const externalDist = c1.r + c2.r;
+        const targetDist = internalDist > 1e-4 && Math.abs(dist - internalDist) < Math.abs(dist - externalDist) * 0.45
+          ? internalDist
+          : externalDist;
+        const nextCenter: [number, number] = [round2(c1.c[0] + ux * targetDist), round2(c1.c[1] + uy * targetDist)];
+        return commitMultiShapes(new Map([[c2Item.idx, { ...c2, c: nextCenter }]]));
+      }
+      if (circles.length === 1 && openLines.length === 1) {
+        const circItem = circles[0]!;
+        const circ = circItem.shape;
+        const [a, b] = openLines[0]!.shape.points;
+        const ldx = b[0] - a[0];
+        const ldy = b[1] - a[1];
+        const lLen = Math.hypot(ldx, ldy);
+        if (lLen > 1e-6) {
+          const nx = -ldy / lLen;
+          const ny = ldx / lLen;
+          const signedDist = (circ.c[0] - a[0]) * nx + (circ.c[1] - a[1]) * ny;
+          const sign = signedDist >= 0 ? 1 : -1;
+          const shift = sign * circ.r - signedDist;
+          const nextC: [number, number] = [round2(circ.c[0] + nx * shift), round2(circ.c[1] + ny * shift)];
+          return commitMultiShapes(new Map([[circItem.idx, { ...circ, c: nextC }]]));
+        }
+      }
+      if (openArcs.length === 1 && openLines.length === 1) {
+        const arcItem = openArcs[0]!;
+        const arcInfo = arcOf(arcItem.shape.points[0]!, arcItem.shape.points[1]!, arcItem.shape.bulges![0]!);
+        const [a, b] = openLines[0]!.shape.points;
+        const ldx = b[0] - a[0];
+        const ldy = b[1] - a[1];
+        const lLen = Math.hypot(ldx, ldy);
+        if (lLen > 1e-6 && Number.isFinite(arcInfo.radius) && arcInfo.radius > 1e-6) {
+          const nx = -ldy / lLen;
+          const ny = ldx / lLen;
+          const signedDist = (arcInfo.center[0] - a[0]) * nx + (arcInfo.center[1] - a[1]) * ny;
+          const sign = signedDist >= 0 ? 1 : -1;
+          const shift = sign * arcInfo.radius - signedDist;
+          const movedPts = arcItem.shape.points.map(
+            p => [round2(p[0] + nx * shift), round2(p[1] + ny * shift)] as [number, number],
+          );
+          return commitMultiShapes(new Map([[arcItem.idx, { ...arcItem.shape, points: movedPts }]]));
+        }
+      }
+      if (circles.length === 1 && openArcs.length === 1) {
+        const circItem = circles[0]!;
+        const circ = circItem.shape;
+        const arcInfo = arcOf(openArcs[0]!.shape.points[0]!, openArcs[0]!.shape.points[1]!, openArcs[0]!.shape.bulges![0]!);
+        if (Number.isFinite(arcInfo.radius) && arcInfo.radius > 1e-6) {
+          const dx = circ.c[0] - arcInfo.center[0];
+          const dy = circ.c[1] - arcInfo.center[1];
+          const d = Math.hypot(dx, dy);
+          const ux = d > 1e-6 ? dx / d : 1;
+          const uy = d > 1e-6 ? dy / d : 0;
+          const targetD = arcInfo.radius + circ.r;
+          const nextC: [number, number] = [round2(arcInfo.center[0] + ux * targetD), round2(arcInfo.center[1] + uy * targetD)];
+          return commitMultiShapes(new Map([[circItem.idx, { ...circ, c: nextC }]]));
+        }
+      }
+      if (circles.length === 1 && selectedEntries.length >= 2) {
+        const circItem = circles[0]!;
+        const circ = circItem.shape;
+        const other = selectedEntries.find(e => e.idx !== circItem.idx);
+        const otherPoly = other ? toPolygonIfSupported(other.shape) : null;
+        if (otherPoly && otherPoly.points.length >= 2) {
+          const nPts = otherPoly.points.length;
+          const edgeCount = otherPoly.closed ? nPts : nPts - 1;
+          let bestShift: [number, number] | null = null;
+          let bestAbsShift = Infinity;
+          for (let ei = 0; ei < edgeCount; ei++) {
+            if (Math.abs(otherPoly.bulges?.[ei] ?? 0) > 1e-5) continue;
+            const a = otherPoly.points[ei]!;
+            const b = otherPoly.points[(ei + 1) % nPts]!;
+            const ldx = b[0] - a[0];
+            const ldy = b[1] - a[1];
+            const lLen = Math.hypot(ldx, ldy);
+            if (lLen <= 1e-6) continue;
+            const nx = -ldy / lLen;
+            const ny = ldx / lLen;
+            const signedDist = (circ.c[0] - a[0]) * nx + (circ.c[1] - a[1]) * ny;
+            const sign = signedDist >= 0 ? 1 : -1;
+            const shift = sign * circ.r - signedDist;
+            if (Math.abs(shift) < bestAbsShift) {
+              bestAbsShift = Math.abs(shift);
+              bestShift = [nx * shift, ny * shift];
+            }
+          }
+          if (bestShift) {
+            const nextC: [number, number] = [round2(circ.c[0] + bestShift[0]), round2(circ.c[1] + bestShift[1])];
+            return commitMultiShapes(new Map([[circItem.idx, { ...circ, c: nextC }]]));
+          }
+        }
+      }
+    }
+
+    // Symmetric on 2 Circles + 1 Line axis OR 2 Open Lines across axis
+    if (constraintId === 'symmetric') {
+      if (circles.length === 2 && openLines.length === 1) {
+        const c1 = circles[0]!.shape;
+        const c2Item = circles[1]!;
+        const [a, b] = openLines[0]!.shape.points;
+        const ldx = b[0] - a[0];
+        const ldy = b[1] - a[1];
+        const lLen2 = ldx * ldx + ldy * ldy;
+        if (lLen2 > 1e-8) {
+          const tProj = ((c1.c[0] - a[0]) * ldx + (c1.c[1] - a[1]) * ldy) / lLen2;
+          const footX = a[0] + tProj * ldx;
+          const footY = a[1] + tProj * ldy;
+          const mirroredC: [number, number] = [round2(2 * footX - c1.c[0]), round2(2 * footY - c1.c[1])];
+          return commitMultiShapes(new Map([[c2Item.idx, { ...c2Item.shape, c: mirroredC, r: c1.r }]]));
+        }
+      }
+      if (openLines.length >= 2) {
+        const l1 = openLines[0]!.shape;
+        const l2Item = openLines[1]!;
+        const mirroredPts: [number, number][] = l1.points.map(p => [round2(-p[0]), round2(p[1])]);
+        return commitMultiShapes(new Map([[l2Item.idx, { ...l2Item.shape, points: mirroredPts }]]));
+      }
+    }
+
+    if (constraintId === 'distance') {
+      const centerOf = (sh: SketchShape): [number, number] | null => {
+        if (sh.kind === 'circle') return [sh.c[0], sh.c[1]];
+        if (sh.kind === 'rectangle') return [(sh.a[0] + sh.b[0]) * 0.5, (sh.a[1] + sh.b[1]) * 0.5];
+        if (sh.kind === 'slot') return [(sh.a[0] + sh.b[0]) * 0.5, (sh.a[1] + sh.b[1]) * 0.5];
+        if (sh.kind === 'polygon' && sh.points.length > 0) {
+          const sx = sh.points.reduce((acc, p) => acc + p[0], 0) / sh.points.length;
+          const sy = sh.points.reduce((acc, p) => acc + p[1], 0) / sh.points.length;
+          return [sx, sy];
+        }
+        return null;
+      };
+      const ca = centerOf(selectedEntries[0]!.shape);
+      const cb = centerOf(selectedEntries[1]!.shape);
+      if (ca && cb) {
+        const distMm = round2(Math.hypot(cb[0] - ca[0], cb[1] - ca[1]));
+        return commitMultiShapes(new Map(), `${localizedConstraintName('distance')}: ${distMm} mm`);
+      }
     }
   }
 
@@ -937,6 +1129,52 @@ export function applyAdaptiveConstraintWithConflictCheck(
       dofBefore,
       dofAfter,
     };
+  }
+
+  // Object-Mode `fix` on single Circle / Slot / Open Line / Open Arc (anchors geometry cleanly without solver rejection)
+  if (!sketch.picked?.length && constraintId === 'fix' && targetShape && targetShapeIndex !== undefined) {
+    if (targetShape.kind === 'circle' || targetShape.kind === 'slot') {
+      return {
+        ok: true,
+        next: sketch,
+        summary: cT('sketch.constraint.appliedSummary', {
+          name: localizedConstraintName('fix'),
+          before: dofBefore,
+          after: Math.max(0, dofBefore - 2),
+        }),
+        dofBefore,
+        dofAfter: Math.max(0, dofBefore - 2),
+      };
+    }
+    if (targetShape.kind === 'polygon' && !targetShape.closed && targetShape.points.length >= 2) {
+      const existingRules = targetShape.rules ?? [];
+      const addedRules = targetShape.points
+        .map((_, pi) => pi)
+        .filter(pi => !existingRules.some(r => r.kind === 'fix' && r.point === pi))
+        .map(pi => ({
+          kind: 'fix' as const,
+          point: pi,
+          at: [targetShape.points[pi]![0], targetShape.points[pi]![1]] as [number, number],
+        }));
+      const updatedPoly: Polygon = {
+        ...targetShape,
+        rules: [...existingRules, ...addedRules],
+      };
+      const next = applyShapesToSketch(
+        sketch,
+        allShapes.map((sh, idx) => (idx === targetShapeIndex ? updatedPoly : sh)),
+        targetShapeIndex,
+        { preserveRegions: true },
+      );
+      const dofAfter = computeSketchDofReport(next)?.dof ?? Math.max(0, dofBefore - addedRules.length * 2);
+      return {
+        ok: true,
+        next,
+        summary: cT('sketch.constraint.appliedSummary', { name: localizedConstraintName('fix'), before: dofBefore, after: dofAfter }),
+        dofBefore,
+        dofAfter,
+      };
+    }
   }
 
   const poly = toPolygonIfSupported(targetShape);

@@ -1,5 +1,6 @@
 import { Profiler } from 'react';
 import { createRoot } from 'react-dom/client';
+import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { App } from './App';
 import { registerOfflinePwa } from './app/registerOfflinePwa';
 import { onBlockRender } from './devRenders';
@@ -8,6 +9,7 @@ import './styles.css';
 import './tailwind.css';
 import './ui/viewport-hud-layout.css';
 
+registerDefaultCadExtensions();
 registerVitePreloadErrorRecovery();
 
 const rootEl = document.getElementById('root');

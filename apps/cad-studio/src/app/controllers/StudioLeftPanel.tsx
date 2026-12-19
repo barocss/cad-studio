@@ -243,6 +243,8 @@ export function StudioLeftPanel({
               selected: selection.sketches,
               highlightedIndices: highlightedReaders?.nodeIndices,
               onPick: pickProfile,
+              onEdit: index => sketchSession.sketchActions.editSketch(index),
+              onContextMenu: (event, index) => setHistoryMenu({ at: { x: event.clientX, y: event.clientY }, index, focus: null, opener: event.currentTarget }),
               onDelete: (index, opener) => deleteNode(index, opener),
             },
             skeletons: {
@@ -280,6 +282,7 @@ export function StudioLeftPanel({
         <Suspense fallback={<div className="muted small" style={{ padding: 12 }}>Loading specs…</div>}>
           <ParametersPanel
             doc={doc}
+            activeSketch={sketch}
             bodies={bodies}
             busy={busy}
             resetScopeKey={docGeneration}

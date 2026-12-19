@@ -85,7 +85,7 @@ import { guardSketchOffsetCommit } from './sketchOffsetSafetyGuard';
 import { normalizeArcsForPersistence, type PersistedArcPrimitive } from './arcPersistenceSanitizer';
 
 function unfinishedChain(shapes: readonly SketchShape[], parameters: Readonly<Record<string, number>> = {}): Polygon | undefined {
-  if (shapes.some(s => s.kind === 'equation-curve' && !s.construction) && !('error' in profileOf([...shapes], parameters))) {
+  if (shapes.some(s => s.kind === 'equation-curve' && !s.construction) && !('error' in profileOf([...shapes], parameters, { allowNested: true }))) {
     return undefined;
   }
   return unfinishedMaterialChains(shapes)[0];
@@ -351,7 +351,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     const ordered = draftShapeOrder(sketch);
     const isOpenTarget = targetInfo.shape.kind === 'polygon' && !targetInfo.shape.closed;
     const original = sketchFinishInputs(sketch).joined;
-    const alreadyInvalidClosed = !isOpenTarget && (!!unfinishedChain(original, doc.parameters) || 'error' in profileOf(original, doc.parameters));
+    const alreadyInvalidClosed = !isOpenTarget && (!!unfinishedChain(original, doc.parameters) || 'error' in profileOf(original, doc.parameters, { allowNested: true }));
     const added = addSketchOffset(
       ordered,
       sketch.offsets,
@@ -840,7 +840,7 @@ export function useSketchActions({ model, editor, owner, worker, viewport, chang
     if (!banded && !hasGeometry && textItems.length > 0) {
       baseProfileNode = { kind: 'sketch', profile: 'text', texts: textItems } as SketchNode;
     } else {
-      const allowNested = hasMultiInstanceOffset(sketch.offsets, docWithParams.parameters);
+      const allowNested = true;
       const selectedRegionIds = sketch.selectedRegionIds?.length
         ? reconcileSelectedRegionIds(getSketchShapes(sketch), shapes, sketch.selectedRegionIds)
         : undefined;

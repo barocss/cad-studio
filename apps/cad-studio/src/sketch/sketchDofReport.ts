@@ -12,6 +12,7 @@ import {
 import { ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 
 import { loadStudioLocale, t as studioT } from '../i18n/studioI18n';
+import { computeLargePolygonDecomposedDof } from './flipSafeDimension';
 
 export type SketchDofStatus = 'fully-constrained' | 'under-constrained' | 'over-constrained';
 
@@ -493,6 +494,15 @@ export function computeSketchDofReport(
   }
   const settled = isSettled(activeShape);
   const solved = settled ? solveShape(activeShape) : null;
+  if (
+    activeShape.kind === 'polygon'
+    && solved
+    && !solved.ok
+    && typeof solved.reason === 'string'
+    && solved.reason.includes('Too many points')
+  ) {
+    return computeLargePolygonDecomposedDof(activeShape, conflictIds);
+  }
   let gcsDiagnostics: GcsSketchDiagnostics | null = null;
   if (settled) {
     try {

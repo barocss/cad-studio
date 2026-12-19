@@ -1,4 +1,5 @@
 import type { ReactNode, RefObject } from 'react';
+import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { sampleLoop } from '@barocss/cad-model/app/profiles';
 import { bandShapes } from '@barocss/cad-model/sketch/band';
 import { liveBand } from '@barocss/cad-model/sketch';
@@ -6,6 +7,8 @@ import { bezierSamples } from '@barocss/cad-model/sketch';
 import { evaluateEquationCurveShape, wellFormedEquationCurve } from '@barocss/cad-model/sketch';
 import { ellipseError, ellipseMatches } from '@barocss/cad-model/sketch/ellipse';
 import { textShapePreviewOutlines } from '@barocss/cad-model/sketch';
+
+registerDefaultCadExtensions();
 import { shapeOutline } from '@barocss/cad-model/sketch';
 import type { SnapPoint } from '@barocss/cad-model/sketch';
 import { isDefaultPlane, toLocal, toWorld } from '@barocss/cad-model/sketch';
@@ -295,7 +298,7 @@ export function drawSketchOverlay({
     }
     if (d.kind === 'text') { items.push(...renderTextShape('done' + i, d, cls, false)); return; }
     if (d.kind === 'polygon' && !d.closed) {
-      items.push(<polyline key={'done' + i} points={sampleOutline(d.points, d.bulges, false).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls + ' open'} />);
+      items.push(<polyline key={'done' + i} points={sampleOutline(d.points, d.bulges, false, d.beziers).map(q => { const p = P(q[0], q[1]); return p[0] + ',' + p[1]; }).join(' ')} className={cls + ' open'} />);
       for (const [k, q] of [d.points[0], d.points[d.points.length - 1]].entries()) { const p = P(q[0], q[1]); items.push(<circle key={'de' + i + '.' + k} cx={p[0]} cy={p[1]} r={3} className="sk-end" />); }
       if (!d.construction && d.points.length >= 2 && !isDenseSketchOutline(d.points.length)) {
         const donePts = d.points.map(q => P(q[0], q[1]));

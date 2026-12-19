@@ -100,12 +100,21 @@ importers:
       '@barocss/plugin-ai-diff':
         specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-ai-diff-0.5.51.tgz
         version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-ai-diff-0.5.51.tgz
+      '@barocss/plugin-convergent-mesh':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-convergent-mesh-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-convergent-mesh-0.5.51.tgz
+      '@barocss/plugin-lattice-3mf':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-lattice-3mf-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-lattice-3mf-0.5.51.tgz
       '@barocss/plugin-mold-plastics':
         specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-mold-plastics-0.5.51.tgz
         version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-mold-plastics-0.5.51.tgz
       '@barocss/plugin-plm-streaming':
         specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-plm-streaming-0.5.51.tgz
         version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-plm-streaming-0.5.51.tgz
+      '@barocss/plugin-vcarve-text':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-vcarve-text-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-vcarve-text-0.5.51.tgz
       '@barocss/studio-plugin-labs-cae-showcase':
         specifier: workspace:*
         version: link:../../packages/studio-plugin-labs-cae-showcase
@@ -280,6 +289,18 @@ importers:
       '@barocss/cad-model':
         specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-cad-model-0.5.51.tgz
         version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-cad-model-0.5.51.tgz
+      '@barocss/plugin-ai-diff':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-ai-diff-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-ai-diff-0.5.51.tgz
+      '@barocss/plugin-convergent-mesh':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-convergent-mesh-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-convergent-mesh-0.5.51.tgz
+      '@barocss/plugin-lattice-3mf':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-lattice-3mf-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-lattice-3mf-0.5.51.tgz
+      '@barocss/plugin-vcarve-text':
+        specifier: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-vcarve-text-0.5.51.tgz
+        version: https://github.com/barocss/cad/releases/download/v0.5.51/barocss-plugin-vcarve-text-0.5.51.tgz
     devDependencies:
       '@types/node':
         specifier: 26.6.4
