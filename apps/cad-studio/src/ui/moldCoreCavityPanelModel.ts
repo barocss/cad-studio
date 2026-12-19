@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   splitCoreCavityMesh,
   type MoldCoreCavitySplitResult,
@@ -5,7 +6,6 @@ import {
 } from '@barocss/cad-cae';
 import { extrudeProfileWithHoles, tessellateBrep } from '@barocss/cad';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type MoldPullAxisId = '+z' | '+y' | '+x';
 
@@ -55,7 +55,7 @@ function extractTargetMesh(doc: StudioDoc): {
   readonly sourceUsed: 'active-doc' | 'demo-housing';
 } {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     for (const out of Object.values(snap.outputs)) {
       if (out.brep && out.brep.faces.length > 0) {
         const tess = tessellateBrep(out.brep);

@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import { tessellateBrep } from '@barocss/cad';
 import {
   computeChipLoadMM,
@@ -9,7 +10,6 @@ import {
   type CamXY2D,
 } from '@barocss/cad-cae/cam';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type CamOpPresetId = 'pocket-mold-cavity' | 'profile-outer-plate' | 'active-doc-contour';
 
@@ -111,7 +111,7 @@ function readActiveXYBounds(doc: StudioDoc): {
   readonly depthMM: number;
 } | null {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     let minX = Infinity;
     let minY = Infinity;
     let minZ = Infinity;

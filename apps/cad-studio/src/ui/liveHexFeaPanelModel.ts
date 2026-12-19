@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   generateHexBoxFeaMesh,
   renderFeaStressHeatmapSvg,
@@ -9,7 +10,6 @@ import {
   type FeaSolveResult,
 } from '@barocss/cad-cae/fea';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type LiveFeaSourceId = 'active-doc-brep' | 'cantilever-beam' | 'mounting-lug-block';
 
@@ -85,7 +85,7 @@ function buildFeaMesh(
   const clampedRes = Math.max(3, Math.min(8, Math.round(res)));
   if (sourceId === 'active-doc-brep') {
     try {
-      const snap = snapshotOf(doc);
+      const snap = cachedSnapshotOf(doc);
       for (const out of Object.values(snap.outputs)) {
         if (!out.brep || out.brep.faces.length === 0) continue;
         // Compute rough span to pick a crisp, fast target voxel size (~60..160 H8 elements)

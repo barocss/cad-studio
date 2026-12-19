@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   anchorReviewPinOnBrep,
   computeBrepFingerprint,
@@ -10,7 +11,6 @@ import {
   type TnpReboundPinResult,
 } from '@barocss/cad';
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type RevDiffScenarioId = 'boss-added' | 'pocket-cut' | 'height-bump';
 
@@ -122,7 +122,7 @@ export function buildScenarioDocs(id: RevDiffScenarioId): {
 
 export function extractPrimaryBrep(doc: StudioDoc): Brep | null {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     const first = Object.values(snap.outputs)[0];
     return first?.brep ?? null;
   } catch {

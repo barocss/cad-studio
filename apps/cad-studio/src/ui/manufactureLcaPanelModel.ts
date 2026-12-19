@@ -1,5 +1,5 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 import type { ManufacturingProcessKind } from '@barocss/cad-cae';
 import {
   analyzeBrepSustainabilityLca,
@@ -98,7 +98,7 @@ export function evaluateStudioSustainabilityLca(
   },
 ): StudioSustainabilityReport | null {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     const brep = snap.outputs.find((o) => o.brep)?.brep;
     if (!brep) return null;
 

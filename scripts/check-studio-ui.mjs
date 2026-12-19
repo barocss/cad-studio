@@ -153,6 +153,31 @@ function enforceCeilings(scope, totals, ceilings) {
 enforceCeilings('cad-studio', studio.totals, STUDIO_CEILINGS);
 enforceCeilings('cad-viewer', viewer.totals, VIEWER_CEILINGS);
 
+
+// 6. Main-Thread Synchronous Kernel Call Guard (#1088, #1089):
+// Forbids direct `snapshotOf(`, `evaluateDoc(`, or synchronous full `evaluateStudioSdkAssembly(`
+// inside React `.tsx` UI components so heavy B-Rep/clash evaluations use cached models or analysis workers.
+const FORBIDDEN_TSX_SYNC_KERNEL = Object.freeze([
+  { pattern: /\bsnapshotOf\s*\(/, label: 'direct snapshotOf() on UI thread (use cachedSnapshotOf in PanelModel or engine worker)' },
+  { pattern: /\bevaluateDoc\s*\(/, label: 'direct evaluateDoc() on UI thread (use engine worker or cachedEvaluateDoc)' },
+  { pattern: /\bevaluateStudioSdkAssembly\s*\(/, label: 'synchronous O(N^2) evaluateStudioSdkAssembly() in UI component (use evaluateStudioSdkAssemblyFast + sdkClash worker)' },
+]);
+
+for (const relDir of ['apps/cad-studio/src/ui', 'apps/cad-viewer/src']) {
+  for (const file of walk(join(root, relDir), ['.tsx'])) {
+    const content = readFileSync(file, 'utf8');
+    content.split('\n').forEach((line, idx) => {
+      const trimmed = line.trim();
+      if (trimmed.startsWith('//') || trimmed.startsWith('*')) return;
+      for (const rule of FORBIDDEN_TSX_SYNC_KERNEL) {
+        if (rule.pattern.test(line)) {
+          errors.push(`[main-thread-guard] ${relative(root, file)}:${idx + 1} calls ${rule.label}`);
+        }
+      }
+    });
+  }
+}
+
 if (errors.length > 0) {
   console.error('[check-studio-ui] FAILED:');
   for (const e of errors) console.error(`  - ${e}`);

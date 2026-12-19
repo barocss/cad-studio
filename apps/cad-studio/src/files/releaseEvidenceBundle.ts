@@ -50,6 +50,7 @@ import {
 import { printability, type PrintabilityReport } from '@barocss/cad-model/mfg';
 import { changesOf, type DocChanges } from '@barocss/cad-model/versions';
 import { drawingDimensionChanges } from '../storage/drawingDimensionChanges';
+import { cachedEvaluateDoc } from '../ui/cachedDocSnapshot';
 
 export const RELEASE_CERTIFICATE_FORMAT = 'barocss-release-certificate' as const;
 export const RELEASE_CERTIFICATE_VERSION = 1 as const;
@@ -176,6 +177,8 @@ export interface ReleaseEvidenceBundleInput {
   readonly name: string;
   /** Optional evaluated bodies to avoid redundant kernel evaluation. */
   readonly bodies?: readonly BodyResult[];
+  /** Optional already-evaluated placed instance bodies from Studio's engine worker (#1089). */
+  readonly instanceBodies?: ReadonlyMap<string, { readonly bodies: readonly BodyResult[] }>;
   /** Optional async evaluator (defaults to synchronous `evaluateDoc(d, 0)`). */
   readonly evaluate?: Evaluate;
   /** Optional custom STEP exporter (e.g. Studio worker `engine.step`). */
@@ -346,7 +349,18 @@ export async function buildReleaseEvidenceBundle(
   const issues: string[] = [];
 
   const evalCache = new Map<StudioDoc, EvalResult | null>();
-  const rawEvaluate: Evaluate = input.evaluate ?? (async d => evaluateDoc(d, 0));
+  if (input.bodies && input.bodies.length > 0) {
+    evalCache.set(doc, { ok: true, rev: 0, bodies: [...input.bodies], errors: [], featureOrder: [], timings: {} } as unknown as EvalResult);
+  }
+  if (input.instanceBodies) {
+    for (const inst of doc.instances ?? []) {
+      const hit = input.instanceBodies.get(inst.id);
+      if (hit && hit.bodies.length > 0) {
+        evalCache.set(inst.doc, { ok: true, rev: 0, bodies: [...hit.bodies], errors: [], featureOrder: [], timings: {} } as unknown as EvalResult);
+      }
+    }
+  }
+  const rawEvaluate: Evaluate = input.evaluate ?? (async d => cachedEvaluateDoc(d, 0));
   const evaluate: Evaluate = async d => {
     if (evalCache.has(d)) return evalCache.get(d)!;
     const res = await rawEvaluate(d);

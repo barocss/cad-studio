@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   brepFromPrismatic,
   encodeBinaryStl,
@@ -16,7 +17,6 @@ import {
   type DrawingViewKind,
 } from '@barocss/cad-interop';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export interface SheetSizeOption {
   readonly id: DrawingSheetSizeId;
@@ -110,7 +110,7 @@ export function evaluateLiveDocDrawingAndInterchange(
 
   try {
     if (doc.nodes.length > 0) {
-      const snap = snapshotOf(doc);
+      const snap = cachedSnapshotOf(doc);
       for (const out of Object.values(snap.outputs)) {
         if (out?.brep && out.brep.faces.length > 0) {
           breps.push(out.brep);

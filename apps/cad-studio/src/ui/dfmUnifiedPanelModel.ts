@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 /**
  * Direct bridge from Studio's live `StudioDoc` B-Rep solid to `@barocss/cad-cae/dfm`'s
  * 1-call 6-process Manufacturing DFM & Auto-Quote engine (`analyzeDfm`).
@@ -11,7 +12,7 @@ import {
 } from '@barocss/cad-cae/dfm';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf, type BodyResult } from '@barocss/cad-model/engine';
+import { type BodyResult } from '@barocss/cad-model/engine';
 
 export interface DfmProcessMeta {
   readonly id: DfmProcess;
@@ -54,7 +55,7 @@ export function evaluateStudioUnifiedDfm(
 ): DfmAnalysisReport | null {
   if (!doc) return null;
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     const brep = snap.outputs.find(out => out.brep)?.brep;
     if (!brep) return null;
     const quantity = Math.max(1, Math.round(options.quantity ?? 10));

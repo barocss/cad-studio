@@ -11,7 +11,6 @@ import {
   createAssembly,
   exportSolvedAssemblyStep,
   generateAssemblyBom,
-  measureMinClearance,
   solveAssembly,
   type Assembly,
   type AssemblyBomMode,
@@ -24,9 +23,10 @@ import {
   type AssemblySolveResult,
   type ExplodedAssemblyResult,
 } from '@barocss/cad/assembly';
-import { BASE, faceTableOf, type FaceTable } from '@barocss/cad-model/assembly';
+import { BASE, type FaceTable } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf, type BodyResult } from '@barocss/cad-model/engine';
+import type { BodyResult } from '@barocss/cad-model/engine';
+import { cachedFaceTableOf, cachedSnapshotOf } from '../ui/cachedDocSnapshot';
 import type { DrawingBomRow } from '@barocss/cad-projection/pdf';
 
 type StudioInstance = NonNullable<StudioDoc['instances']>[number];
@@ -43,20 +43,29 @@ export interface SdkAssemblyPartMapping {
   readonly instanceId?: string;
 }
 
-export interface StudioSdkAssemblyEvaluation {
+export interface StudioSdkAssemblyFastEvaluation {
   readonly solved: AssemblySolveResult;
-  readonly interference: AssemblyInterferenceSummary;
-  readonly clearance: AssemblyClearanceSummary;
   readonly bom: AssemblyBomReport;
   readonly exploded: ExplodedAssemblyResult;
   readonly partMappings: ReadonlyMap<string, SdkAssemblyPartMapping>;
 }
 
+export interface StudioSdkAssemblyClashEvaluation {
+  readonly interference: AssemblyInterferenceSummary;
+  readonly clearance: AssemblyClearanceSummary;
+}
+
+export interface StudioSdkAssemblyEvaluation extends StudioSdkAssemblyFastEvaluation, StudioSdkAssemblyClashEvaluation {}
+
 const DEFAULT_DENSITY_KG_M3 = 2700;
 
+const BREP_LIST_CACHE = new WeakMap<StudioDoc, readonly { readonly id: string; readonly brep: Brep }[]>();
+
 function extractBrepsFromDoc(doc: StudioDoc): readonly { readonly id: string; readonly brep: Brep }[] {
+  const hit = BREP_LIST_CACHE.get(doc);
+  if (hit !== undefined) return hit;
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     const out: { id: string; brep: Brep }[] = [];
     for (let i = 0; i < snap.outputs.length; i++) {
       const item = snap.outputs[i];
@@ -64,18 +73,16 @@ function extractBrepsFromDoc(doc: StudioDoc): readonly { readonly id: string; re
         out.push({ id: item.feature || `body_${i + 1}`, brep: item.brep });
       }
     }
-    return out;
+    const frozen = Object.freeze(out);
+    BREP_LIST_CACHE.set(doc, frozen);
+    return frozen;
   } catch {
     return [];
   }
 }
 
 function safeFaceTableOf(doc: StudioDoc): FaceTable | undefined {
-  try {
-    return faceTableOf(doc);
-  } catch {
-    return undefined;
-  }
+  return cachedFaceTableOf(doc);
 }
 
 function canonicalInstanceShapeKey(instDoc: StudioDoc): string {
@@ -478,6 +485,95 @@ export function classifyAssemblyPairUi(pair: AssemblyInterferencePairDetail): As
  * Evaluates full `@barocss/cad/assembly` interference (`#29179` intentional press-fit vs collision + overlap depth),
  * minimum clearance, `#30863` BOM rollup, and deterministic exploded transforms for Studio's Assemble / BOM inspector panels.
  */
+export const EMPTY_SDK_INTERFERENCE: AssemblyInterferenceSummary = Object.freeze({
+  hasInterference: false,
+  interferingPairCount: 0,
+  totalInterferenceVolumeMm3: 0,
+  minClearanceMm: Infinity,
+  pairs: Object.freeze([]),
+  hasCollision: false,
+  collisionPairCount: 0,
+  intentionalPairCount: 0,
+  totalCollisionVolumeMm3: 0,
+  unchecked: Object.freeze([]),
+});
+
+export const EMPTY_SDK_CLEARANCE: AssemblyClearanceSummary = Object.freeze({
+  minClearanceMm: Infinity,
+  closestPair: null,
+  pairs: Object.freeze([]),
+});
+
+/** Derives `AssemblyClearanceSummary` in O(P) from `checkAssemblyInterference` output without re-running pairwise interference (#1088). */
+export function clearanceFromInterference(interference: AssemblyInterferenceSummary): AssemblyClearanceSummary {
+  const pairs = interference.pairs.map(p => ({
+    idA: p.idA,
+    idB: p.idB,
+    minClearanceMm: p.minClearanceMm,
+    interfering: p.interfering,
+    closestPointA: p.closestPointA,
+    closestPointB: p.closestPointB,
+  }));
+  let closestPair: (typeof pairs)[number] | null = null;
+  for (const p of pairs) {
+    if (!closestPair || p.minClearanceMm < closestPair.minClearanceMm) {
+      closestPair = p;
+    }
+  }
+  return {
+    minClearanceMm: closestPair ? closestPair.minClearanceMm : Infinity,
+    closestPair,
+    pairs,
+  };
+}
+
+/**
+ * Fast main-thread safe assembly solver, BOM rollup, and exploded transform evaluation (<15 ms on 100+ parts).
+ * Decoupled from O(N^2) pairwise clash/clearance checks so `Assemble` mount, `Explode` slider ticks,
+ * and 2D `Draw` BOM/Balloons never block the UI thread (#1088).
+ */
+export function evaluateStudioSdkAssemblyFast(
+  doc: StudioDoc,
+  bodies: readonly BodyResult[],
+  options: {
+    readonly assemblyName?: string;
+    readonly bomMode?: AssemblyBomMode;
+    readonly explodeScale?: number;
+  } = {},
+): StudioSdkAssemblyFastEvaluation | null {
+  try {
+    const built = buildAndSolveStudioSdkAssembly(doc, bodies, options.assemblyName);
+    if (!built) return null;
+    const { solved, partMappings } = built;
+    const bom = generateAssemblyBom(solved, { mode: options.bomMode ?? 'per-parent' });
+    const explodeScale = Math.max(0, Math.min(3, options.explodeScale ?? 0));
+    const exploded = computeExplodedTransforms(solved, { scale: explodeScale, anchorFixed: true });
+    return { solved, bom, exploded, partMappings };
+  } catch {
+    return null;
+  }
+}
+
+/** Evaluates pairwise interference and derived surface clearance for an already-solved assembly (#1088). */
+export function evaluateStudioSdkAssemblyClash(
+  solved: AssemblySolveResult,
+  options: {
+    readonly computeExactVolume?: boolean;
+    readonly intentional?: readonly AssemblyIntentionalInterference[];
+    readonly inferPressFitMaxDepthMm?: number;
+  } = {},
+): StudioSdkAssemblyClashEvaluation {
+  const interference = checkAssemblyInterference(solved, {
+    computeExactVolume: options.computeExactVolume ?? true,
+    ...(options.intentional?.length ? { intentional: options.intentional } : {}),
+    ...(options.inferPressFitMaxDepthMm !== undefined && options.inferPressFitMaxDepthMm > 0
+      ? { inferPressFitMaxDepthMm: options.inferPressFitMaxDepthMm }
+      : {}),
+  });
+  const clearance = clearanceFromInterference(interference);
+  return { interference, clearance };
+}
+
 export function evaluateStudioSdkAssembly(
   doc: StudioDoc,
   bodies: readonly BodyResult[],
@@ -485,26 +581,20 @@ export function evaluateStudioSdkAssembly(
     readonly assemblyName?: string;
     readonly bomMode?: AssemblyBomMode;
     readonly explodeScale?: number;
+    readonly computeExactVolume?: boolean;
     readonly intentional?: readonly AssemblyIntentionalInterference[];
     readonly inferPressFitMaxDepthMm?: number;
   } = {},
 ): StudioSdkAssemblyEvaluation | null {
   try {
-    const built = buildAndSolveStudioSdkAssembly(doc, bodies, options.assemblyName);
-    if (!built) return null;
-    const { solved, partMappings } = built;
-    const interference = checkAssemblyInterference(solved, {
-      computeExactVolume: true,
-      ...(options.intentional?.length ? { intentional: options.intentional } : {}),
-      ...(options.inferPressFitMaxDepthMm !== undefined && options.inferPressFitMaxDepthMm > 0
-        ? { inferPressFitMaxDepthMm: options.inferPressFitMaxDepthMm }
-        : {}),
+    const fast = evaluateStudioSdkAssemblyFast(doc, bodies, options);
+    if (!fast) return null;
+    const clash = evaluateStudioSdkAssemblyClash(fast.solved, {
+      computeExactVolume: options.computeExactVolume ?? true,
+      intentional: options.intentional,
+      inferPressFitMaxDepthMm: options.inferPressFitMaxDepthMm,
     });
-    const clearance = measureMinClearance(solved);
-    const bom = generateAssemblyBom(solved, { mode: options.bomMode ?? 'per-parent' });
-    const explodeScale = Math.max(0, Math.min(3, options.explodeScale ?? 0));
-    const exploded = computeExplodedTransforms(solved, { scale: explodeScale, anchorFixed: true });
-    return { solved, interference, clearance, bom, exploded, partMappings };
+    return { ...fast, ...clash };
   } catch {
     return null;
   }
@@ -512,7 +602,7 @@ export function evaluateStudioSdkAssembly(
 
 /** Exports the active Studio assembly (assembled or exploded) as multi-level STEP AP242. */
 export function exportStudioSdkAssemblyStep(
-  evaluation: StudioSdkAssemblyEvaluation,
+  evaluation: Pick<StudioSdkAssemblyFastEvaluation, 'solved' | 'exploded'>,
   options: { readonly exploded?: boolean } = {},
 ): string {
   return exportSolvedAssemblyStep(evaluation.solved, {

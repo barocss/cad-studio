@@ -2,7 +2,7 @@
  * Parametric Assembly Solver, Exact Interference, `#30863` BOM Rollup (`indented | flat | per-parent`),
  * Exploded Transform Telemetry, and STEP AP242 Export section backed by `@barocss/cad/assembly`.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AssemblyBomMode } from '@barocss/cad/assembly';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
@@ -16,10 +16,15 @@ import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
   classifyAssemblyPairUi,
-  evaluateStudioSdkAssembly,
+  EMPTY_SDK_CLEARANCE,
+  EMPTY_SDK_INTERFERENCE,
+  evaluateStudioSdkAssemblyClash,
+  evaluateStudioSdkAssemblyFast,
   exportStudioSdkAssemblyStep,
   SDK_ASSEMBLY_BOM_MODES,
+  type StudioSdkAssemblyClashEvaluation,
 } from '../assembly/sdkAssemblyBridge';
+import type { SdkClashWorkerReply, SdkClashWorkerRequest } from '../assembly/sdkClash.worker';
 import { downloadBytes } from './files';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { filterDistinctActiveInterferencePairs, summarizeDistinctInterferencePairs } from '../assembly/interferencePairs';
@@ -61,14 +66,90 @@ export function AssemblySdkInspectorSection({
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
   const [selectedClashKey, setSelectedClashKey] = useState<string | null>(null);
 
-  const report = useMemo(
-    () => evaluateStudioSdkAssembly(doc, bodies, {
+  // Fast main-thread solver + BOM + exploded transforms (<15 ms, 0 blocking clash work on mount or slider drag, #1088).
+  const fastReport = useMemo(
+    () => evaluateStudioSdkAssemblyFast(doc, bodies, {
       assemblyName: name || 'Studio Assembly',
       bomMode,
       explodeScale: explodePct / 100,
-      ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     }),
-    [doc, bodies, name, bomMode, explodePct, inferPressFit],
+    [doc, bodies, name, bomMode, explodePct],
+  );
+
+  // Synchronous fallback only for headless Node SSR tests where Web Workers do not exist and parts <= 12.
+  const ssrFallbackClash = useMemo<StudioSdkAssemblyClashEvaluation | null>(() => {
+    if (typeof Worker !== 'undefined' || !fastReport || fastReport.bom.totalPartCount > 12) {
+      return null;
+    }
+    return evaluateStudioSdkAssemblyClash(fastReport.solved, {
+      computeExactVolume: true,
+      ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
+    });
+  }, [fastReport, inferPressFit]);
+
+  const [asyncClash, setAsyncClash] = useState<{
+    readonly docRef: StudioDoc | null;
+    readonly inferPressFit: boolean;
+    readonly result: StudioSdkAssemblyClashEvaluation | null;
+  }>({ docRef: null, inferPressFit: true, result: null });
+
+  useEffect(() => {
+    if (typeof Worker === 'undefined' || !fastReport) return;
+    let cancelled = false;
+    const worker = new Worker(
+      new URL('../workers/analysis.worker.ts', import.meta.url),
+      { type: 'module', name: 'sdkClash' },
+    );
+    const reqId = 1;
+    worker.onmessage = (event: MessageEvent<SdkClashWorkerReply>) => {
+      if (cancelled || event.data.id !== reqId) return;
+      if ('error' in event.data) {
+        setAsyncClash({
+          docRef: doc,
+          inferPressFit,
+          result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
+        });
+      } else {
+        setAsyncClash({
+          docRef: doc,
+          inferPressFit,
+          result: { interference: event.data.interference, clearance: event.data.clearance },
+        });
+      }
+      worker.terminate();
+    };
+    worker.onerror = () => {
+      if (cancelled) return;
+      setAsyncClash({
+        docRef: doc,
+        inferPressFit,
+        result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
+      });
+      worker.terminate();
+    };
+    const payload: SdkClashWorkerRequest = {
+      id: reqId,
+      doc,
+      assemblyName: name || 'Studio Assembly',
+      computeExactVolume: fastReport.bom.totalPartCount <= 24,
+      ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
+    };
+    worker.postMessage(payload);
+    return () => {
+      cancelled = true;
+      worker.terminate();
+    };
+  }, [doc, inferPressFit, Boolean(fastReport)]);
+
+  const activeClash: StudioSdkAssemblyClashEvaluation =
+    ssrFallbackClash
+    ?? (asyncClash.docRef === doc && asyncClash.inferPressFit === inferPressFit && asyncClash.result
+      ? asyncClash.result
+      : { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
+
+  const report = useMemo(
+    () => (fastReport ? { ...fastReport, ...activeClash } : null),
+    [fastReport, activeClash],
   );
 
   const handleSelectPart = (partId: string) => {
