@@ -4,6 +4,7 @@
 // with Accept / Customize / Compare controls.
 import type { VariantCandidateResult, VariantDfmSummary, VariantSpecSummary, VariantThumbnail } from '@barocss/cad-worker/variantPool';
 import type { VariantExplorerController } from '../state/useVariantExplorer';
+import { formatKeyChordLabel } from '../app/commands/keymap';
 import { useExclusivePopover } from '../app/popoverBus';
 import { Icon } from './atoms';
 import './variantExplorer.css';
@@ -231,7 +232,7 @@ export function VariantExplorerOverlay({ controller, showLauncher = true }: Vari
       >
         <Icon name="widgets" small />
         <span>Variants</span>
-        <span className="variant-launcher-kbd">⌥V</span>
+        <span className="variant-launcher-kbd">{formatKeyChordLabel('Alt+V')}</span>
       </button>
     );
   }

@@ -236,18 +236,46 @@ export function formatCanonicalKeyChord(spec: string): string | null {
   return parts.join('+');
 }
 
-/** Formats a chord concisely for Kbd pills & tooltips (e.g. `⇧F`, `⌘Z`, `Del`, `F6`). */
-export function formatKeyChordLabel(spec: string): string {
+const NON_MAC_SPECIAL_KEY_LABELS: Readonly<Record<string, string>> = Object.freeze({
+  ...SPECIAL_KEY_LABELS,
+  Backspace: 'Backspace',
+  Enter: 'Enter',
+});
+
+/** Detects whether the current runtime platform uses Apple modifier conventions. */
+export function isApplePlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platform = nav.userAgentData?.platform || nav.platform || nav.userAgent || '';
+  return /mac|iphone|ipad|ipod/i.test(platform);
+}
+
+/** Formats a chord for a specific platform (macOS glyphs vs ASCII modifiers on other OS). */
+export function formatKeyChordLabelForPlatform(spec: string, mac: boolean): string {
   const parsed = parseKeyChord(spec);
   if (!parsed) return spec;
-  let prefix = '';
-  if (parsed.mod) prefix += '⌘';
-  if (parsed.ctrl) prefix += '⌃';
-  if (parsed.alt) prefix += '⌥';
-  if (parsed.shift) prefix += '⇧';
-  if (parsed.meta) prefix += '⌘';
-  const keyLabel = SPECIAL_KEY_LABELS[parsed.key] ?? parsed.key;
-  return `${prefix}${keyLabel}`;
+  if (mac) {
+    let prefix = '';
+    if (parsed.mod) prefix += '⌘';
+    if (parsed.ctrl) prefix += '⌃';
+    if (parsed.alt) prefix += '⌥';
+    if (parsed.shift) prefix += '⇧';
+    if (parsed.meta) prefix += '⌘';
+    const keyLabel = SPECIAL_KEY_LABELS[parsed.key] ?? parsed.key;
+    return `${prefix}${keyLabel}`;
+  }
+  const mods: string[] = [];
+  if (parsed.mod || parsed.ctrl) mods.push('Ctrl');
+  if (parsed.alt) mods.push('Alt');
+  if (parsed.shift) mods.push('Shift');
+  if (parsed.meta) mods.push('Meta');
+  const keyLabel = NON_MAC_SPECIAL_KEY_LABELS[parsed.key] ?? parsed.key;
+  return mods.length > 0 ? `${mods.join('+')}+${keyLabel}` : keyLabel;
+}
+
+/** Formats a chord concisely for Kbd pills & tooltips (macOS: `⇧F`, `⌘Z`; other OS: `Shift+F`, `Ctrl+Z`). */
+export function formatKeyChordLabel(spec: string): string {
+  return formatKeyChordLabelForPlatform(spec, isApplePlatform());
 }
 
 export function matchesKeyChord(

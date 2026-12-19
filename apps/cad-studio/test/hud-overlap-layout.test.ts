@@ -67,6 +67,10 @@ test('dismissed recovery reopen pill tucks to bottom-right clear of top inline i
   );
   assert.match(
     css,
+    /@media\s*\(max-width:\s*1480px\)\s*\{[\s\S]*?\.studio\.ia-3panel:not\(\.sketching-ui3\)\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?bottom:\s*calc\(var\(--corner-h,\s*36px\)\s*\+\s*var\(--history-height,\s*0px\)\s*\+\s*54px\);/,
+  );
+  assert.match(
+    css,
     /\.studio\.ia-3panel\.sketching-ui3\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?bottom:\s*calc\(122px\s*\+\s*var\(--history-height,\s*0px\)\);/,
   );
 });

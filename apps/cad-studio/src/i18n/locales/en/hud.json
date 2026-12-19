@@ -231,5 +231,9 @@
   "hud.choice.none": "None",
   "hud.choice.butt": "Butt",
   "hud.choice.partialOverlap": "Partial overlap",
-  "hud.choice.fullOverlap": "Full overlap"
+  "hud.choice.fullOverlap": "Full overlap",
+  "hud.fillet.editPickedEdges": "Edit picked edges",
+  "hud.fillet.locateEdge": "Locate {names}",
+  "hud.fillet.removeEdge": "Remove {names}",
+  "hud.fillet.remove": "Remove"
 }

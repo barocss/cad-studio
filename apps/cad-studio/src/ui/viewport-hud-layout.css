@@ -6,6 +6,11 @@
     bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 18px);
     max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 28px);
   }
+
+  /* Lift dismissed recovery reopen pill above .corner-left so it never overlaps status readouts during active commands (e.g. Linear Pattern). */
+  .studio.ia-3panel:not(.sketching-ui3) .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
+    bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 54px);
+  }
 }
 
 /* 2. Lift the bottom-left XYZ axis triad above the stacked cursor coordinate readout, status bar, and history bar. */

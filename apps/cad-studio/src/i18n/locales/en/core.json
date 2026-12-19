@@ -212,5 +212,6 @@
   "pluginMarketplace.perm.docRead": "Document read",
   "pluginMarketplace.perm.docWrite": "Document edit",
   "pluginMarketplace.perm.uiRead": "UI read",
-  "pluginMarketplace.perm.network": "Network access"
+  "pluginMarketplace.perm.network": "Network access",
+  "tabs.ariaLabel": "Document tabs"
 }

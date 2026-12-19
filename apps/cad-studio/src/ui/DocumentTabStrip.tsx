@@ -8,6 +8,7 @@ import type {
   DocumentTabWorkspaceState,
 } from '../app/documentTabs';
 import { t, type StudioLocale } from '../i18n/studioI18n';
+import { Icon } from './atoms';
 
 export interface DocumentTabStripProps {
   state: DocumentTabWorkspaceState;
@@ -119,7 +120,7 @@ export function DocumentTabStrip({
 
   return (
     <nav
-      aria-label="Document tabs"
+      aria-label={t(locale, 'tabs.ariaLabel')}
       data-testid="document-tab-strip"
       data-studio-locale={locale}
       className="document-tab-strip overflow-hidden min-w-0"
@@ -264,7 +265,7 @@ export function DocumentTabStrip({
             aria-label={t(locale, 'tabs.duplicate')}
             onClick={() => onDuplicateTab(activeTab.id)}
           >
-            ⧉
+            <Icon name="file_copy" small className="h-3.5 w-3.5" />
           </Button>
           <Button
             type="button"

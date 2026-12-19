@@ -212,5 +212,6 @@
   "pluginMarketplace.perm.docRead": "문서 읽기",
   "pluginMarketplace.perm.docWrite": "문서 편집",
   "pluginMarketplace.perm.uiRead": "UI 읽기",
-  "pluginMarketplace.perm.network": "네트워크 접근"
+  "pluginMarketplace.perm.network": "네트워크 접근",
+  "tabs.ariaLabel": "문서 탭"
 }

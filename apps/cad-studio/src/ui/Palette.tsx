@@ -1,5 +1,5 @@
 import { resolveWorkspacePaletteTarget, WORKSPACE_PALETTE_COMMAND_EVENT } from '../app/workspacePaletteCommands';
-import { filletPaletteRows, filletType, FILLET_TYPES } from '../app/filletFamily';
+import { filletPaletteRows, filletType, type FilletType } from '../app/filletFamily';
 import { withStudioCommands } from '../app/directFaceRevolve';
 import { DOMAIN_PACKS, domainPackForCommand, type DomainPackId } from '../app/workspaceIa';
 import { commandIconName } from './commandIcons';
@@ -21,6 +21,12 @@ import { Icon, ShortcutKeys } from './atoms';
 
 /** `extra`: the studio's own commands, after the model's (G17's 3D sketch). (G12f: shadcn's Command — cmdk's keyboard
  *  selection — in its Dialog; the list ranked by paletteList, not cmdk's filter. Typing changes only the palette's state.) */
+const FILLET_TYPE_LABEL_KEYS = {
+  edge: 'tierA.fillet.typeEdge',
+  face: 'tierA.fillet.typeFace',
+  'full-round': 'tierA.fillet.typeFullRound',
+} as const satisfies Record<FilletType, 'tierA.fillet.typeEdge' | 'tierA.fillet.typeFace' | 'tierA.fillet.typeFullRound'>;
+
 export type PaletteRowAvailability = 'ready' | 'unavailable' | 'blocked';
 
 /** Computes workspace-context and availability metadata for a Palette command row (#861). */
@@ -92,7 +98,7 @@ export function Palette({ ctx, onRun, onClose, extra, execution, activeDomainPac
                 if (packId) onActivateDomainPack?.(packId);
                 onRun(c);
               }, () => input.current?.focus())}>
-              <Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{FILLET_TYPES.find(ft => ft.value === filletType(c.id))!.label}</span>}
+              <Icon name={commandIconName(c.id, c.icon)} small /><span className="pl-label">{displayLabel}</span>{filletType(c.id) && <span className="muted">{t(FILLET_TYPE_LABEL_KEYS[filletType(c.id)!])}</span>}
               {packMeta && (!activeDomainPacks || !activeDomainPacks.has(packMeta.id)) && (
                 <span className="pack-pill">{packMeta.shortLabel}</span>
               )}

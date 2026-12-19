@@ -231,5 +231,9 @@
   "hud.choice.none": "없음",
   "hud.choice.butt": "맞대기",
   "hud.choice.partialOverlap": "부분 겹침",
-  "hud.choice.fullOverlap": "전체 겹침"
+  "hud.choice.fullOverlap": "전체 겹침",
+  "hud.fillet.editPickedEdges": "선택한 모서리 편집",
+  "hud.fillet.locateEdge": "{names} 위치 확인",
+  "hud.fillet.removeEdge": "{names} 제거",
+  "hud.fillet.remove": "제거"
 }
