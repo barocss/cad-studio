@@ -1,6 +1,6 @@
 {
   "hud.allEdgesAction": "All sharp edges",
-  "hud.allEdgesCount": "All edges ({count})",
+  "hud.allEdgesCount": "All sharp edges ({count})",
   "hud.pickedEdgesHint": "{picked} / {total} sharp edges",
   "hud.combine.swapTargetTool": "⇄ Target / Tool",
   "hud.mirror.pickPlane": "Pick plane",
@@ -16,6 +16,7 @@
   "hud.tangentScopeUnavailable": "Tangent scope unavailable",
   "hud.tangentScopeNote": "This count describes the source selection, not the complete fillet scope. Exact tangent scope unavailable.",
   "hud.pickedNativeEdges": "Picked native edges",
+  "hud.pickedNativeEdgesHint": "Raw selected topological edges (may include non-sharp or seam edges)",
   "hud.tangentEdgesAdded": "Tangent edges added",
   "hud.exactTangentUnavailable": "Exact tangent scope unavailable",
   "hud.cutSource": "Cut source",

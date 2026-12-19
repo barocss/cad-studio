@@ -423,7 +423,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       )}
       {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Original endpoint locations are unavailable for the current source.'}} />}
       {edgeScope && <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
-        <div className="field"><span>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
+        <div className="field"><span title={t('hud.pickedNativeEdgesHint')}>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
         {edgeScope.added
           ? <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
           : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}

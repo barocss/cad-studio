@@ -367,6 +367,7 @@ export function computeDesignHealth(input: DesignHealthInput): DesignHealthRepor
     const bodyIndices = entities
       ? entities.map(key => bodies.findIndex(body => body.key === key)).filter(idx => idx >= 0)
       : [];
+    const isBoundaryContact = Number.isFinite(stability.marginMm) && Math.abs(stability.marginMm) === 0;
     const marginText = formatMarginMm(stability.marginMm);
     const massSuffix = stability.totalMassKg !== undefined ? ` (total mass ${formatMassKg(stability.totalMassKg)})` : '';
     if (stability.status === 'tipping') {
@@ -375,8 +376,12 @@ export function computeDesignHealth(input: DesignHealthInput): DesignHealthRepor
         id: 'stability:tipping',
         category: 'stability',
         severity: stability.advisory ? 'warn' : 'fail',
-        label: `Tipping risk: CoM outside support by ${marginText} mm`,
-        detail: `Center of mass projects ${marginText} mm outside the support footprint${massSuffix}. Widen the base or shift mass over the support.`,
+        label: isBoundaryContact
+          ? 'Tipping risk: CoM on support edge'
+          : `Tipping risk: CoM outside support by ${marginText} mm`,
+        detail: isBoundaryContact
+          ? `Center of mass projects right onto the support footprint boundary${massSuffix}. Widen the base or shift mass over the support.`
+          : `Center of mass projects ${marginText} mm outside the support footprint${massSuffix}. Widen the base or shift mass over the support.`,
         entities,
         bodyIndices: bodyIndices.length ? bodyIndices : undefined,
       });
@@ -385,8 +390,12 @@ export function computeDesignHealth(input: DesignHealthInput): DesignHealthRepor
         id: 'stability:marginal',
         category: 'stability',
         severity: 'warn',
-        label: `Low tipping margin: ${marginText} mm`,
-        detail: `Center of mass is within ${marginText} mm of the support polygon edge${massSuffix}. Consider widening the base or centering mass.`,
+        label: isBoundaryContact
+          ? 'Low tipping margin: CoM on support edge'
+          : `Low tipping margin: ${marginText} mm`,
+        detail: isBoundaryContact
+          ? `Center of mass lies on the support polygon edge${massSuffix}. Consider widening the base or centering mass.`
+          : `Center of mass is within ${marginText} mm of the support polygon edge${massSuffix}. Consider widening the base or centering mass.`,
         entities,
         bodyIndices: bodyIndices.length ? bodyIndices : undefined,
       });

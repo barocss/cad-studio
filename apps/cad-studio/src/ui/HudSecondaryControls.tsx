@@ -64,11 +64,12 @@ export function HudAllEdgesScopeBar({
   const pickedSet = new Set(
     active.ctx.selection.edges.filter(e => e.body === targetBodyIdx).map(e => e.edge),
   );
-  const effectivePickedCount = pickedSet.size > 0
-    ? pickedSet.size
-    : (pickedEdgeNames?.length ?? 0);
-  const allSelected = (sharpEdges.every(e => pickedSet.has(e.edge)) && pickedSet.size >= sharpEdges.length)
-    || effectivePickedCount >= sharpEdges.length;
+  const pickedSharpCount = pickedSet.size > 0
+    ? sharpEdges.filter(e => pickedSet.has(e.edge)).length
+    : Math.min(pickedEdgeNames?.length ?? 0, sharpEdges.length);
+  const allSelected = pickedSet.size > 0
+    ? sharpEdges.every(e => pickedSet.has(e.edge))
+    : (pickedEdgeNames?.length ?? 0) >= sharpEdges.length;
   const countLabel = t('hud.allEdgesCount').replace('{count}', String(sharpEdges.length));
 
   return (
@@ -84,7 +85,7 @@ export function HudAllEdgesScopeBar({
         ) : (
           <span className="text-[12px] text-muted-foreground">
             {t('hud.pickedEdgesHint')
-              .replace('{picked}', String(effectivePickedCount))
+              .replace('{picked}', String(pickedSharpCount))
               .replace('{total}', String(sharpEdges.length))}
           </span>
         )}

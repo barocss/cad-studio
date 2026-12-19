@@ -293,6 +293,29 @@ test('computeDesignHealth surfaces tipping (fail) and marginal (warn) stability 
   assert.equal(stable.status, 'idle');
   assert.equal(stable.counts.stabilityIssues, 0);
   assert.equal(stable.items.length, 0);
+
+  const zeroTip = computeDesignHealth({
+    bodies,
+    stability: { status: 'tipping', marginMm: 0, totalMassKg: 0.521, bodyIds: ['b1'] },
+  });
+  assert.equal(zeroTip.status, 'fail');
+  assert.equal(zeroTip.items[0].label, 'Tipping risk: CoM on support edge');
+  assert.doesNotMatch(zeroTip.items[0].label, /0 mm/);
+  assert.doesNotMatch(zeroTip.items[0].detail, /0 mm/);
+
+  const zeroMarginal = computeDesignHealth({
+    bodies,
+    stability: { status: 'marginal', marginMm: -0, totalMassKg: 0.521, bodyIds: ['b1'] },
+  });
+  assert.equal(zeroMarginal.status, 'warn');
+  assert.equal(zeroMarginal.items[0].label, 'Low tipping margin: CoM on support edge');
+  assert.doesNotMatch(zeroMarginal.items[0].label, /0 mm/);
+
+  const tinyTip = computeDesignHealth({
+    bodies,
+    stability: { status: 'tipping', marginMm: -0.04, totalMassKg: 0.521, bodyIds: ['b1'] },
+  });
+  assert.equal(tinyTip.items[0].label, 'Tipping risk: CoM outside support by 0.040 mm');
 });
 
 test('#1151: advisory stability tipping warns without incrementing failTotal and does not duplicate explicit stability specs', () => {
