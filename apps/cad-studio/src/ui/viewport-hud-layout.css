@@ -8,11 +8,11 @@
   }
 }
 
-/* 2. Lift the bottom-left XYZ axis triad above the stacked cursor coordinate readout and status bar. */
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
-.studio.ia-3panel .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
-  transform: translateY(-44px);
+/* 2. Lift the bottom-left XYZ axis triad above the stacked cursor coordinate readout, status bar, and history bar. */
+.studio.ia-3panel:not(.sketching-ui3) .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
+.studio.ia-3panel:not(.sketching-ui3) .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
+.studio.ia-3panel:not(.sketching-ui3) .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
+  transform: translateY(calc(-68px - var(--history-height, 0px)));
 }
 
 .studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
@@ -42,11 +42,27 @@
   }
 }
 
-/* 4. Layer top recovery prompt banner and reopen pill above open ribbon dropdown menus (z-30/z-40)
-      while remaining below status popovers (z-55), history edit overlays (z-60), and modals (z-70). */
+/* 4. Layer top recovery prompt banner and reopen pill above canvas HUD (z-2..z-15) while staying
+      below open ribbon dropdown menus (z-30/z-40), dock sheets (z-35), status popovers (z-55),
+      history edit overlays (z-60), and modals (z-70). */
 .studio.ia-3panel .toast-stack:has(.toast.recovery),
 .studio.ia-3panel .toast-stack:has([data-recovery-reopen='true']) {
-  z-index: 45;
+  z-index: 20;
+}
+
+/* Tuck dismissed recovery reopen pill to bottom-right above the status/view bar so it never covers top inline input bars. */
+.studio.ia-3panel .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
+  top: auto;
+  left: auto;
+  right: calc(14px + var(--dock-strip-w, 0px));
+  bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 18px);
+  width: auto;
+  max-width: min(320px, calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 28px));
+  align-items: flex-end;
+}
+
+.studio.ia-3panel.sketching-ui3 .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
+  bottom: calc(122px + var(--history-height, 0px));
 }
 
 /* 5. Allow inline extrude preview bar and narrow-desktop sketch bottom dock to wrap compactly instead of scrolling horizontally. */
