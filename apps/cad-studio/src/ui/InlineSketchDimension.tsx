@@ -25,6 +25,7 @@ export interface InlineSketchDimensionConfirmMeta {
   assignment?: { name: string; value: number; expr: string | null; isUpdate: boolean };
   expr?: string | null;
   usedPromotions?: readonly StagedDimensionPromotion[];
+  driven?: boolean;
 }
 
 interface Props {

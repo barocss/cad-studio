@@ -1,7 +1,27 @@
 import type { SketchShape } from '@barocss/cad-model/sketch';
 import { applyInstantPostDrawSize } from '../sketch/sketchUxV2';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useStudioT } from '../i18n/StudioLocaleContext';
 import { type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
+
+function isWrappedDrivenDraft(raw: string): boolean {
+  const trimmed = raw.trim();
+  return (trimmed.startsWith('(') && trimmed.endsWith(')')) || /^ref\s*:/i.test(trimmed);
+}
+
+function toggleDrivenDraftString(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '()';
+  if (trimmed.startsWith('(') && trimmed.endsWith(')')) {
+    return trimmed.slice(1, -1).trim();
+  }
+  if (/^ref\s*:/i.test(trimmed)) {
+    return trimmed.replace(/^ref\s*:\s*/i, '').trim();
+  }
+  return `(${trimmed})`;
+}
+
 export interface CanvasVnInlinePopoversProps {
   onClearInstantSizing: (() => void) | undefined;
   inlineDim: InlineDimEditorState | null;
@@ -17,6 +37,8 @@ export interface CanvasVnInlinePopoversProps {
 }
 export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
   const { onClearInstantSizing, inlineDim, setInlineDim, instantSizeDraft, setInstantSizeDraft, instantPrimaryRef, instantSecondaryRef, shapes, applyShapesUpdate, handleCommitInlineDim, inlineDimScreen } = props;
+  const t = useStudioT();
+  const isDriven = inlineDim ? isWrappedDrivenDraft(inlineDim.value) : false;
   return (
     <>
       {inlineDim && inlineDimScreen && inlineDimScreen.every(Number.isFinite) && (
@@ -29,9 +51,9 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
             <Input
               autoFocus
               value={inlineDim.value}
-              aria-label="Inline driving dimension (mm or =formula)"
-              placeholder="64 or =Width/2"
-              className="h-7 w-28 font-mono text-xs"
+              aria-label={t('sketch.dim.inlineAriaLabel')}
+              placeholder="40, w=40, (40)"
+              className="h-7 w-32 font-mono text-xs"
               data-inline-canvas-dim-input="true"
               onChange={e => setInlineDim(prev => (prev ? { ...prev, value: e.target.value, error: null } : null))}
               onKeyDown={e => {
@@ -47,6 +69,27 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
               }}
             />
             <span className="text-[10.5px] text-muted-foreground">mm</span>
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={isDriven}
+              title={t('sketch.dim.toggleDrivenTip')}
+              data-inline-canvas-dim-driven="true"
+              className={`h-7 rounded px-1.5 font-mono text-[10.5px] ${
+                isDriven
+                  ? 'border border-primary bg-primary/18 font-semibold text-[var(--studio-accent-text)]'
+                  : 'border border-border/60 text-muted-foreground hover:text-foreground'
+              }`}
+              onMouseDown={e => e.preventDefault()}
+              onClick={() =>
+                setInlineDim(prev =>
+                  prev ? { ...prev, value: toggleDrivenDraftString(prev.value), error: null } : null,
+                )
+              }
+            >
+              (REF)
+            </Button>
           </div>
           {inlineDim.error && (
             <div className="mt-1 text-[10px] text-destructive" role="alert">
@@ -140,8 +183,6 @@ export function CanvasVnInlinePopovers(props: CanvasVnInlinePopoversProps) {
           <span className="text-[10px] text-muted-foreground">mm · Enter</span>
         </div>
       )}
-
-      {/* 2D Sketch Right-Click Context Menu — Vector 2D style, suppresses 3D Orbit (#108, #117 KO/EN) */}
     </>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react';
+import type { BodyResult } from '@barocss/cad-model/engine';
 import type { P2, SketchShape, SketchState } from '@barocss/cad-model/sketch';
 import { applyCanvasDirectBend, applyInlineSegmentDimension, commitCornerRadiusDrag, computeDeadzonedVertexDragTarget, computePenSmartGuides, dragBezierTangentHandle, moveVectorNetworkVertex, parseInlineDimensionFormula, penDragHandleOnPlacedVertex, resolveCmdSegmentGesture, translateVectorNetworkSegments, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool, type PenSmartGuide, type SymmetryAxis } from '../sketch/canvasVectorNetwork';
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
@@ -11,7 +12,12 @@ import type { SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
 import { classifyVectorNetworkTopologyNodes, isSnapSuppressedByModifier, resolveNearCursorInferenceGlyphs } from '../sketch/sketchNodeTopology';
 import type { ModifyInlinePillKind } from '../sketch/sketchToolDockModel';
 import { collectFilletableSketchCorners, evaluateInteractiveCornerFillet, findFilletCornerTarget, findFilletSegmentHit, resolveFilletCornerFromTwoSegments, type FilletSegmentHit } from '../sketch/sketchCornerFillet';
+import { beautifyFreehandStroke } from '../sketch/inkBeautifier';
+import { applyCircularSketchPattern2D, applyLinearSketchPattern2D } from '../sketch/sketchPattern2d';
+import { intersectBodiesWithSketchPlane, pick3DEntityOnSketchPlane, type Project3DMode } from '../sketch/project3dToSketch';
+import type { Pattern2DPillConfig } from './SketchToolDock';
 import { ORIGIN_BOX, type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
+
 export interface UseCanvasVnPointerMoveAndUpContext {
   sketch: SketchState;
   activeMode: CanvasVectorTool | null;
@@ -43,6 +49,13 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   activeModifyPill: ModifyInlinePillKind;
   modifyTargetIndices: readonly number[] | null;
   offsetDistInput: string;
+  inkBeautifyEnabled?: boolean;
+  onDeclareParameter?: (name: string, value: number, rawExpr: string | null) => void;
+  patternDraft?: Pattern2DPillConfig;
+  project3DMode?: Project3DMode;
+  project3DConstruction?: boolean;
+  bodies?: readonly BodyResult[];
+  hiddenBodies?: ReadonlySet<number>;
   bendFeedback: CanvasBendFeedback | null;
   setBendFeedback: import("react").Dispatch<import("react").SetStateAction<CanvasBendFeedback | null>>;
   cornerReadout: string | null;
@@ -91,7 +104,7 @@ export interface UseCanvasVnPointerMoveAndUpContext {
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
 }
 export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpContext) {
-  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
+  const { sketch, activeMode, snapStep, symmetryAxis, spacePanActive, parameters, modelSnapTargets, onChangeSelectedShapes, diagnostics, regionShadeEnabled, onUpdateSketch, onCommitSketchHistory, onNotify, width, height, project, unproject, onPointerPassthrough, middlePanActiveRef, t, network, setNetwork, hoverWorld, setHoverWorld, setSuppressGuides, filletRadiusMm, filletFirstSegment, activeModifyPill, modifyTargetIndices, offsetDistInput, inkBeautifyEnabled = true, onDeclareParameter, patternDraft, project3DMode = 'edges', project3DConstruction = false, bodies = [], hiddenBodies, bendFeedback, setBendFeedback, cornerReadout, setCornerReadout, inlineDim, setInlineDim, isDragging, setIsDragging, altHeld, activeRotationDeg, setActiveRotationDeg, setTouchLoupe, longPressTimerRef, clearLongPressTimer, setMarqueeRect, setDragSnapGuides, setLockedModelSnaps, setWeldPreview, setPencilPreviewPoints, activeGapReadout, setActiveGapReadout, activeScaleFactor, setActiveScaleFactor, weldPreviewRef, svgRef, networkRef, latestSketchRef, dragStartSketchRef, dragStateRef, lastStepDeltaRef, shapes, validSelectedIndices, selectionBounds, isSelectDirect, isScaleMode, isPathEditing, pathEditCircle, pathEditSlot, snapTolMm, commitNetworkToSketch, applyShapesUpdate, paintHover, regionShadeEval, pathEditVisibleSegments, effectiveSuppressSnap, smartGuidesResult } = ctx;
   const handleSvgPointerMove = useCallback(
     (event: React.PointerEvent<SVGSVGElement>) => {
       if (middlePanActiveRef.current && onPointerPassthrough) {
@@ -166,7 +179,6 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       }
 
       if (drag.kind === 'vertex') {
-        // Require >= 4 CSS px movement before dragging so clicks/double-clicks NEVER teleport vertices (#136)
         const step = computeDeadzonedVertexDragTarget(
           drag.startClient,
           [event.clientX, event.clientY],
@@ -222,7 +234,6 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       }
 
       if (drag.kind === 'segment-move') {
-        // Direct edge drag in Path Edit Mode with 3px deadzone + 3D model snap guides (#134, #149)
         const distPx = Math.hypot(event.clientX - drag.startClient[0], event.clientY - drag.startClient[1]);
         if (!drag.moved && distPx < 3) return;
         drag.moved = true;
@@ -378,9 +389,9 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         const bx = drag.slot.b[0], by = drag.slot.b[1];
         const dx = bx - ax, dy = by - ay;
         const len2 = dx * dx + dy * dy;
-        const t = len2 > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / len2)) : 0;
-        const projX = ax + dx * t;
-        const projY = ay + dy * t;
+        const tVal = len2 > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / len2)) : 0;
+        const projX = ax + dx * tVal;
+        const projY = ay + dy * tVal;
         const nextR = Math.max(0.5, Math.round(Math.hypot(pt[0] - projX, pt[1] - projY) * 100) / 100);
         const updatedSlot: Extract<SketchShape, { kind: 'slot' }> = { ...drag.slot, r: nextR };
         const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updatedSlot : sh));
@@ -420,9 +431,8 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           movingIndices = cloned.newIndices;
           altDuplicated = true;
           onChangeSelectedShapes(movingIndices);
-          onNotify?.(`Alt+Drag duplicated ${movingIndices.length} shape${movingIndices.length === 1 ? '' : 's'}`);
+          onNotify?.(t('sketch.clipboard.duplicatedTitle', { count: movingIndices.length }));
         }
-        // Inter-Shape Smart Alignment Snap Guides during Move (#108; ⌘ suppresses snap)
         const baseMovingBox = computeSelectionBounds(baseShapes, movingIndices);
         let dx = rawDx;
         let dy = rawDy;
@@ -534,7 +544,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         applyShapesUpdate(rotated, { transient: true, activeIndex: drag.indices.length === 1 ? drag.indices[0] : undefined });
       }
     },
-    [applyShapesUpdate, clearLongPressTimer, commitNetworkToSketch, height, isScaleMode, modelSnapTargets, onChangeSelectedShapes, onNotify, onPointerPassthrough, onUpdateSketch, shapes, snapStep, snapTolMm, spacePanActive, unproject, width],
+    [applyShapesUpdate, clearLongPressTimer, commitNetworkToSketch, height, isScaleMode, modelSnapTargets, onChangeSelectedShapes, onNotify, onPointerPassthrough, onUpdateSketch, shapes, snapStep, snapTolMm, spacePanActive, t, unproject, width],
   );
 
   const handleSvgPointerUp = useCallback(
@@ -558,16 +568,31 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'pencil-draw') {
           setPencilPreviewPoints(null);
-          const fitted = fitFreehandStrokeToVectorNetwork(networkRef.current, drag.points, { symmetryAxis });
-          if (fitted.ok) {
-            networkRef.current = fitted.next;
-            setNetwork(fitted.next);
-            commitNetworkToSketch(fitted.next, true);
-            if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+          const beautified = inkBeautifyEnabled ? beautifyFreehandStroke(drag.points, { symmetryAxis }) : null;
+          if (beautified?.recognized) {
+            const created = beautified.mirroredShape
+              ? [beautified.shape, beautified.mirroredShape]
+              : [beautified.shape];
+            const startIdx = shapes.length;
+            const appended = [...shapes, ...created];
+            applyShapesUpdate(appended, { activeIndex: appended.length - 1 });
+            onChangeSelectedShapes(created.map((_, i) => startIdx + i));
             onNotify?.(
-              fitted.closedLoop ? 'Closed Pencil loop' : 'Pencil Bézier curve',
-              `${fitted.vertexCount} anchors · ${fitted.segmentCount} smooth curves`,
+              t('sketch.inkBeautify.recognizedTitle', { kind: beautified.kind }),
+              beautified.summary,
             );
+          } else {
+            const fitted = fitFreehandStrokeToVectorNetwork(networkRef.current, drag.points, { symmetryAxis });
+            if (fitted.ok) {
+              networkRef.current = fitted.next;
+              setNetwork(fitted.next);
+              commitNetworkToSketch(fitted.next, true);
+              if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
+              onNotify?.(
+                fitted.closedLoop ? t('sketch.pencil.closedLoop') : t('sketch.pencil.bezierCurve'),
+                t('sketch.pencil.fittedHint', { vertices: fitted.vertexCount, segments: fitted.segmentCount }),
+              );
+            }
           }
         } else if (drag.kind === 'smart-gap') {
           setActiveGapReadout(null);
@@ -589,7 +614,6 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         ) {
           if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
         } else if (drag.kind === 'cmd-segment') {
-          // Released with < 4px movement -> true ⌘+Click exact mid-path split on ANY segment (#113 / #118)
           const seg = networkRef.current.segments.find(s => s.id === drag.segmentId);
           if (seg) {
             const hit = findExactClosestPointOnSegment(networkRef.current, seg, drag.startWorld);
@@ -604,7 +628,6 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
             }
           }
         } else if (drag.kind === 'vertex') {
-          // Plain click (< 4px deadzone) NEVER commits geometry mutation or history (#136)
           const pendingWeld = weldPreviewRef.current;
           setWeldPreview(null);
           if (drag.moved) {
@@ -615,7 +638,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
                 setNetwork(welded.next);
                 commitNetworkToSketch(welded.next, true);
                 if (beforeDrag) onCommitSketchHistory?.(beforeDrag, latestSketchRef.current);
-                onNotify?.('Auto-welded open endpoints', 'Closed into 1 shared vertex');
+                onNotify?.(t('sketch.weld.autoWeldedTitle'), t('sketch.weld.autoWeldedHint'));
               }
             } else {
               commitNetworkToSketch(networkRef.current, true);
@@ -655,7 +678,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         }
       }
     },
-    [clearLongPressTimer, commitNetworkToSketch, onCommitSketchHistory, onNotify, onPointerPassthrough, symmetryAxis, t],
+    [applyShapesUpdate, clearLongPressTimer, commitNetworkToSketch, inkBeautifyEnabled, onChangeSelectedShapes, onCommitSketchHistory, onNotify, onPointerPassthrough, shapes, symmetryAxis, t],
   );
 
   const handleCommitInlineDim = useCallback(() => {
@@ -665,22 +688,48 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       setInlineDim(prev => (prev ? { ...prev, error: parsed.reason } : null));
       return;
     }
+    if (parsed.declaredParam) {
+      onDeclareParameter?.(
+        parsed.declaredParam.name,
+        parsed.declaredParam.value,
+        parsed.declaredParam.rhsExpression,
+      );
+    }
+    // Stage 2.2: Driven Reference Dimension (`(40)` / `ref:40`) records a non-driving reference hint without over-constraining
+    if (parsed.driven) {
+      if (inlineDim.kind === 'slot-length' || inlineDim.kind === 'slot-radius' || inlineDim.kind === 'circle-diameter') {
+        const target = shapes[inlineDim.shapeIndex];
+        if (target) {
+          const hintKey = inlineDim.kind === 'circle-diameter' ? 'diameter' : inlineDim.kind === 'slot-length' ? 'length' : 'width';
+          const updated = { ...target, dimHints: { ...(target.dimHints ?? {}), [hintKey]: `(${parsed.value})` } };
+          const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
+          applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
+        }
+      }
+      setInlineDim(null);
+      onNotify?.(t('sketch.dim.drivenTitle', { value: parsed.value }), t('sketch.dim.drivenHint'));
+      return;
+    }
     if (inlineDim.kind === 'slot-length' || inlineDim.kind === 'slot-radius') {
       const target = shapes[inlineDim.shapeIndex];
       if (!target || target.kind !== 'slot') {
         setInlineDim(null);
         return;
       }
-      const updated =
+      const resized =
         inlineDim.kind === 'slot-length'
           ? applySlotLengthDimension(target, parsed.value)
           : applySlotRadiusDimension(target, parsed.value);
+      const exprKey = inlineDim.kind === 'slot-length' ? 'length' : 'width';
+      const updated = parsed.expression
+        ? { ...resized, expressions: { ...(resized.expressions ?? {}), [exprKey]: parsed.expression } }
+        : resized;
       const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
       applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
       setInlineDim(null);
       onNotify?.(
-        inlineDim.kind === 'slot-length' ? `Slot length: ${parsed.value} mm` : `Slot radius: R ${parsed.value} mm`,
-        parsed.expression ? `Evaluated from =${parsed.expression}` : undefined,
+        t('sketch.dim.setTitle', { value: parsed.value }),
+        parsed.expression ? t('sketch.dim.setEvaluated', { expr: parsed.expression }) : undefined,
       );
       return;
     }
@@ -690,13 +739,16 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         setInlineDim(null);
         return;
       }
-      const updated = applyCircleDiameterDimension(target, parsed.value);
+      const resized = applyCircleDiameterDimension(target, parsed.value);
+      const updated = parsed.expression
+        ? { ...resized, expressions: { ...(resized.expressions ?? {}), diameter: parsed.expression } }
+        : resized;
       const nextShapes = shapes.map((sh, i) => (i === inlineDim.shapeIndex ? updated : sh));
       applyShapesUpdate(nextShapes, { activeIndex: inlineDim.shapeIndex });
       setInlineDim(null);
       onNotify?.(
-        `Circle diameter: Ø ${parsed.value} mm`,
-        parsed.expression ? `Evaluated from =${parsed.expression}` : undefined,
+        t('sketch.dim.setTitle', { value: parsed.value }),
+        parsed.expression ? t('sketch.dim.setEvaluated', { expr: parsed.expression }) : undefined,
       );
       return;
     }
@@ -715,7 +767,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         ? t('sketch.dim.setEvaluated', { expr: parsed.expression })
         : t('sketch.dim.setUpdated'),
     );
-  }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onNotify, parameters, shapes, t]);
+  }, [applyShapesUpdate, commitNetworkToSketch, inlineDim, onDeclareParameter, onNotify, parameters, shapes, t]);
 
   const topologySummary = useMemo(() => classifyVectorNetworkTopologyNodes(network), [network]);
   const isDimensionMode = sketch.tool === 'dimension' && activeMode === null;
@@ -723,7 +775,6 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
   const hasAlwaysOnRegionShade = regionShadeEnabled && regionShadeEval.regions.length > 0;
   const showInteractiveSvg = (activeMode !== null || activeModifyPill !== null || isDimensionMode || isSelectDirect || symmetryAxis !== 'off' || hasDiagnosticMarkers || hasAlwaysOnRegionShade || topologySummary.branchCount > 0) && width > 0 && height > 0;
 
-  // Passive hover tracking for Always-On Region Shade area/perimeter readout even while drawing tools own canvas input (#98)
   useEffect(() => {
     if (!hasAlwaysOnRegionShade || activeMode !== null || isSelectDirect || spacePanActive) return;
     const onMove = (ev: PointerEvent) => {
@@ -747,10 +798,63 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
       const hasTargets = (modifyTargetIndices ?? []).some(i => i >= 0 && i < shapes.length);
       return hasTargets ? 'sketch.modify.hint.mirrorStep2' : 'sketch.modify.hint.mirrorStep1';
     }
+    if (activeModifyPill === 'pattern') {
+      return 'sketch.pattern.hint';
+    }
+    if (activeModifyPill === 'project-3d') {
+      return 'sketch.project3d.hint';
+    }
     return null;
   }, [activeModifyPill, modifyTargetIndices, shapes.length]);
+
   const modifyHoverPreview = useMemo(() => {
-    if (!activeModifyPill || !hoverWorld) return null;
+    if (!activeModifyPill) return null;
+    if (activeModifyPill === 'project-3d') {
+      if (bodies.length === 0) return null;
+      if (project3DMode === 'intersect') {
+        const sliced = intersectBodiesWithSketchPlane(bodies, sketch.plane, {
+          hiddenBodies,
+          construction: project3DConstruction,
+        });
+        return sliced.length > 0 ? { kind: 'project-3d' as const, shapes: sliced, axisLine: null } : null;
+      }
+      if (!hoverWorld) return null;
+      const picked = pick3DEntityOnSketchPlane(
+        bodies,
+        sketch.plane,
+        hoverWorld,
+        Math.max(snapTolMm * 2.2, 5),
+        project3DMode,
+        { hiddenBodies, construction: project3DConstruction },
+      );
+      return picked ? { kind: 'project-3d' as const, shapes: picked.shapes, axisLine: null } : null;
+    }
+    if (activeModifyPill === 'pattern' && patternDraft) {
+      const targets = validSelectedIndices.length > 0 ? validSelectedIndices : shapes.length > 0 ? [shapes.length - 1] : [];
+      if (targets.length === 0) return null;
+      const res =
+        patternDraft.mode === 'linear'
+          ? applyLinearSketchPattern2D(shapes, {
+              targetIndices: targets,
+              countX: patternDraft.count,
+              spacingX: patternDraft.dxMm,
+              countY: patternDraft.countY,
+              spacingY: patternDraft.dyMm,
+            })
+          : applyCircularSketchPattern2D(shapes, {
+              targetIndices: targets,
+              center: [0, 0],
+              count: patternDraft.count,
+              totalAngleDeg: patternDraft.totalAngleDeg,
+            });
+      if (!res.ok) return null;
+      return {
+        kind: 'pattern' as const,
+        shapes: res.addedIndices.map(i => res.shapes[i]).filter(Boolean),
+        axisLine: null,
+      };
+    }
+    if (!hoverWorld) return null;
     const activeTargets = (modifyTargetIndices ?? []).filter(i => i >= 0 && i < shapes.length);
     if (activeTargets.length === 0) return null;
     if (activeModifyPill === 'offset') {
@@ -765,16 +869,20 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         axisLine: null as readonly [P2, P2] | null,
       };
     }
-    const axisLine = resolveMirrorLineForCanvasClick(shapes, activeTargets, hoverWorld, Math.max(snapTolMm * 2.0, 4));
-    if (!axisLine) return null;
-    const res = mirrorCopyShapesAcrossLine(shapes, activeTargets, axisLine[0], axisLine[1]);
-    if (!res.ok) return null;
-    return {
-      kind: 'mirror' as const,
-      shapes: res.addedIndices.map(i => res.shapes[i]).filter(Boolean),
-      axisLine,
-    };
-  }, [activeModifyPill, hoverWorld, modifyTargetIndices, offsetDistInput, shapes, snapTolMm]);
+    if (activeModifyPill === 'mirror') {
+      const axisLine = resolveMirrorLineForCanvasClick(shapes, activeTargets, hoverWorld, Math.max(snapTolMm * 2.0, 4));
+      if (!axisLine) return null;
+      const res = mirrorCopyShapesAcrossLine(shapes, activeTargets, axisLine[0], axisLine[1]);
+      if (!res.ok) return null;
+      return {
+        kind: 'mirror' as const,
+        shapes: res.addedIndices.map(i => res.shapes[i]).filter(Boolean),
+        axisLine,
+      };
+    }
+    return null;
+  }, [activeModifyPill, bodies, hiddenBodies, hoverWorld, modifyTargetIndices, offsetDistInput, patternDraft, project3DConstruction, project3DMode, shapes, sketch.plane, snapTolMm, validSelectedIndices]);
+
   const filletCorners = useMemo(
     () => (activeMode === 'fillet' ? collectFilletableSketchCorners(sketch) : []),
     [activeMode, sketch],
@@ -819,10 +927,9 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         ? `${activeScaleFactor.toFixed(2)}×`
         : activeRotationDeg !== null
           ? `∠ ${activeRotationDeg.toFixed(1)}°`
-          : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'fillet' && filletHoverPreview ? (filletHoverPreview.ok ? `R ${filletRadiusMm} mm` : filletHoverPreview.reason) : null) ?? (activeMode === 'paint-bucket' ? paintHover.hoverReadout : null);
+          : bendFeedback?.readout ?? cornerReadout ?? (activeMode === 'fillet' && filletHoverPreview ? (filletHoverPreview.ok ? `R ${filletRadiusMm} mm` : filletHoverPreview.reason) : null) ?? (activeMode === 'paint-bucket' && !regionShadeEval.hoveredRegion ? paintHover.hoverReadout : null);
   const liveCursorScreen = hoverWorld ? project(hoverWorld) : null;
   const inlineDimScreen = inlineDim ? project(inlineDim.worldAnchor) : null;
-  // Live Hover `+` Preview Dot for effortless mid-path point insertion / Pen Split & Connect (#97, #118)
   const midPathInsertPreview = useMemo(() => {
     if (isDragging || spacePanActive || !hoverWorld || effectiveSuppressSnap) return null;
     if (activeMode === 'pen') {

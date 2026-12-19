@@ -1,8 +1,58 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import type { P2, SketchShape, SketchState, SketchTool } from '@barocss/cad-model/sketch';
+import {
+  copySketchEntities,
+  pasteSketchEntities,
+  type P2,
+  type SketchClipboardPayload,
+  type SketchMirrorRelation,
+  type SketchShape,
+  type SketchState,
+  type SketchTool,
+} from '@barocss/cad-model/sketch';
 import { exportVectorNetworkToSketchShapes, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
-import { activateSelectedShapeInSketch, applyShapesToSketch, cloneSelectedShapes, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, slotToEditablePolygon, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { activateSelectedShapeInSketch, applyShapesToSketch, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, slotToEditablePolygon, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { syncAssociativeMirrorsOnShapes } from '../sketch/sketchPattern2d';
 import { type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
+
+const SKETCH_CLIPBOARD_STORAGE_KEY = 'barocss.sketch.clipboard.v1';
+let sharedSketchClipboardMemory: SketchClipboardPayload | null = null;
+
+export function readSharedSketchClipboard(): SketchClipboardPayload | null {
+  if (sharedSketchClipboardMemory && sharedSketchClipboardMemory.shapes.length > 0) {
+    return sharedSketchClipboardMemory;
+  }
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(SKETCH_CLIPBOARD_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as SketchClipboardPayload;
+        if (parsed && parsed.version === 1 && Array.isArray(parsed.shapes) && parsed.shapes.length > 0) {
+          sharedSketchClipboardMemory = parsed;
+          return parsed;
+        }
+      }
+    }
+  } catch {
+    /* ignore storage errors in restricted environments */
+  }
+  return null;
+}
+
+export function writeSharedSketchClipboard(payload: SketchClipboardPayload | null): void {
+  sharedSketchClipboardMemory = payload;
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      if (payload && payload.shapes.length > 0) {
+        sessionStorage.setItem(SKETCH_CLIPBOARD_STORAGE_KEY, JSON.stringify(payload));
+      } else {
+        sessionStorage.removeItem(SKETCH_CLIPBOARD_STORAGE_KEY);
+      }
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export interface UseCanvasVnSnapAndClipboardContext {
   sketch: SketchState;
   activeMode: CanvasVectorTool | null;
@@ -31,12 +81,24 @@ export interface UseCanvasVnSnapAndClipboardContext {
   selfCommitRef: import("react").RefObject<boolean>;
   clipboardRef: import("react").RefObject<readonly SketchShape[]>;
   lastStepDeltaRef: import("react").RefObject<StepRepeatDelta | null>;
+  mirrorRelationsRef?: import("react").RefObject<readonly SketchMirrorRelation[]>;
   shapes: readonly SketchShape[];
   validSelectedIndices: number[];
   isPathEditing: boolean;
 }
 export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardContext) {
-  const { sketch, activeMode, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onToggleConstruction, onUpdateSketch, onNotify, project, t, setNetwork, setHoverWorld, setBendFeedback, setCornerReadout, inlineDim, setInlineDim, setActiveRotationDeg, pathEditTarget, setPathEditTarget, setContextMenu, setDragSnapGuides, networkRef, latestSketchRef, dragStateRef, selfCommitRef, clipboardRef, lastStepDeltaRef, shapes, validSelectedIndices, isPathEditing } = ctx;
+  const { sketch, activeMode, onChangeSelectedShapes, onChangeMode, onSelectSketchTool, onToggleConstruction, onUpdateSketch, onNotify, project, t, setNetwork, setHoverWorld, setBendFeedback, setCornerReadout, inlineDim, setInlineDim, setActiveRotationDeg, pathEditTarget, setPathEditTarget, setContextMenu, setDragSnapGuides, networkRef, latestSketchRef, dragStateRef, selfCommitRef, clipboardRef, lastStepDeltaRef, mirrorRelationsRef, shapes, validSelectedIndices, isPathEditing } = ctx;
+
+  // Hydrate per-overlay clipboardRef from shared cross-sketch clipboard so ⌘V & Context Menu Paste work across sketches/planes!
+  useEffect(() => {
+    if (clipboardRef.current.length === 0) {
+      const shared = readSharedSketchClipboard();
+      if (shared && shared.shapes.length > 0) {
+        clipboardRef.current = shared.shapes;
+      }
+    }
+  }, [clipboardRef, sketch.plane]);
+
   // Camera-scale-aware snap tolerance (~14 CSS px in sketch-plane mm, min 2.5 mm for reliable loop welding)
   const { snapTolMm, pxPerMm } = useMemo(() => {
     const p0 = project([0, 0]);
@@ -151,8 +213,15 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
           s => !s.construction && nativeKinds.has(s.kind) && !exportedNative.includes(s),
         );
         const allNative = [...exportedNative, ...missingNative];
-        const ordered: SketchShape[] = [...constructionShapes, ...exportedNetwork, ...allNative];
-        if (ordered.length === 0) return prev;
+        const rawOrdered: SketchShape[] = [...constructionShapes, ...exportedNetwork, ...allNative];
+        if (rawOrdered.length === 0) return prev;
+
+        const rels = mirrorRelationsRef?.current ?? [];
+        const synced = rels.length > 0 ? syncAssociativeMirrorsOnShapes(rawOrdered, rels) : null;
+        if (synced && mirrorRelationsRef) {
+          mirrorRelationsRef.current = synced.activeRelations;
+        }
+        const ordered = synced ? synced.shapes : rawOrdered;
 
         const targetIdx =
           pathEditTarget !== null && pathEditTarget < ordered.length && !nativeKinds.has(ordered[pathEditTarget].kind)
@@ -163,19 +232,25 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         return next;
       }, transient ? { transient: true } : undefined);
     },
-    [onUpdateSketch, pathEditTarget],
+    [mirrorRelationsRef, onUpdateSketch, pathEditTarget],
   );
 
   const applyShapesUpdate = useCallback(
     (nextShapes: readonly SketchShape[], opts?: { readonly transient?: boolean; readonly activeIndex?: number }) => {
       onUpdateSketch(prev => {
         if (!prev) return prev;
-        const next = applyShapesToSketch(prev, nextShapes, opts?.activeIndex);
+        const rels = mirrorRelationsRef?.current ?? [];
+        const synced = rels.length > 0 ? syncAssociativeMirrorsOnShapes(nextShapes, rels) : null;
+        if (synced && mirrorRelationsRef) {
+          mirrorRelationsRef.current = synced.activeRelations;
+        }
+        const syncedShapes = synced ? synced.shapes : nextShapes;
+        const next = applyShapesToSketch(prev, syncedShapes, opts?.activeIndex);
         latestSketchRef.current = next;
         return next;
       }, opts?.transient ? { transient: true } : undefined);
     },
-    [onUpdateSketch],
+    [mirrorRelationsRef, onUpdateSketch],
   );
 
   const enterPathEditMode = useCallback(
@@ -223,12 +298,12 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
             window.setTimeout(() => { focusTextInput(); }, 40);
           }
         }
-        onNotify?.('Edit Text in Inspector', 'Type text content or use Explode Text to convert to paths');
+        onNotify?.(t('sketch.pathEdit.editTextTitle'), t('sketch.pathEdit.editTextHint'));
         return;
       }
       if (targetShape.kind === 'equation-curve') {
         setPathEditTarget(null);
-        onNotify?.('Edit Equation Curve in Inspector', 'Adjust x(t), y(t) or y(x) expression in the right panel');
+        onNotify?.(t('sketch.pathEdit.editEquationTitle'), t('sketch.pathEdit.editEquationHint'));
         return;
       }
       // Convert parametric Slot into exact 4-vertex / 4-segment CCW polygon (2 lines + 2 semicircles)
@@ -238,12 +313,12 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         const nextShapes = shapes.map((sh, i) => (i === index ? promoted : sh));
         applyShapesUpdate(nextShapes, { activeIndex: index });
         setPathEditTarget(index);
-        onNotify?.('Slot converted to editable path', '4 vertices & 2 arc ends · ⌘Z restores parametric Slot');
+        onNotify?.(t('sketch.pathEdit.slotConvertedTitle'), t('sketch.pathEdit.slotConvertedHint'));
         return;
       }
       setPathEditTarget(index);
     },
-    [activeMode, applyShapesUpdate, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes],
+    [activeMode, applyShapesUpdate, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes, t],
   );
 
   const exitPathEditMode = useCallback(() => {
@@ -264,32 +339,35 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
 
   const handleCopySelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;
-    clipboardRef.current = validSelectedIndices
-      .map(i => shapes[i])
-      .filter((s): s is SketchShape => Boolean(s))
-      .map(s => structuredClone(s));
+    const payload = copySketchEntities(shapes, validSelectedIndices);
+    clipboardRef.current = payload.shapes;
+    writeSharedSketchClipboard(payload);
     onNotify?.(
-      `Copied ${clipboardRef.current.length} shape${clipboardRef.current.length === 1 ? '' : 's'}`,
-      'Press ⌘V to paste or ⌘D to step-repeat',
+      t('sketch.clipboard.copiedTitle', { count: payload.shapes.length }),
+      t('sketch.clipboard.copiedHint'),
     );
-  }, [onNotify, shapes, validSelectedIndices]);
+  }, [clipboardRef, onNotify, shapes, t, validSelectedIndices]);
 
   const handlePasteClipboard = useCallback(() => {
-    if (clipboardRef.current.length === 0) return;
-    const appended: SketchShape[] = [...shapes];
-    const newIndices: number[] = [];
-    for (const clip of clipboardRef.current) {
-      const pasted = cloneSelectedShapes([clip], [0], 10, -10).shapes[1];
-      if (pasted) {
-        newIndices.push(appended.length);
-        appended.push(pasted);
-      }
-    }
-    applyShapesUpdate(appended, { activeIndex: newIndices[newIndices.length - 1] });
-    onChangeSelectedShapes(newIndices);
+    const shared = readSharedSketchClipboard();
+    const payload: SketchClipboardPayload | null =
+      shared && shared.shapes.length > 0
+        ? shared
+        : clipboardRef.current.length > 0
+          ? copySketchEntities(clipboardRef.current)
+          : null;
+    if (!payload || payload.shapes.length === 0) return;
+    clipboardRef.current = payload.shapes;
+    const pastedRes = pasteSketchEntities(shapes, payload, { offset: [10, -10] });
+    if (pastedRes.pastedIndices.length === 0) return;
+    applyShapesUpdate(pastedRes.shapes, { activeIndex: pastedRes.pastedIndices[pastedRes.pastedIndices.length - 1] });
+    onChangeSelectedShapes(pastedRes.pastedIndices);
     lastStepDeltaRef.current = { kind: 'move', dx: 10, dy: -10 };
-    onNotify?.(`Pasted ${newIndices.length} shape${newIndices.length === 1 ? '' : 's'}`, '+10, -10 mm offset');
-  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes]);
+    onNotify?.(
+      t('sketch.clipboard.pastedTitle', { count: pastedRes.pastedIndices.length }),
+      t('sketch.clipboard.pastedHint'),
+    );
+  }, [applyShapesUpdate, clipboardRef, lastStepDeltaRef, onChangeSelectedShapes, onNotify, shapes, t]);
 
   const handleDuplicateSelected = useCallback(() => {
     if (validSelectedIndices.length === 0) return;
@@ -297,19 +375,19 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
     applyShapesUpdate(dup.shapes, { activeIndex: dup.newIndices[dup.newIndices.length - 1] });
     onChangeSelectedShapes(dup.newIndices);
     onNotify?.(
-      `Duplicated ${dup.newIndices.length} shape${dup.newIndices.length === 1 ? '' : 's'}`,
-      lastStepDeltaRef.current ? 'Step-and-repeat applied' : '+10, -10 mm offset',
+      t('sketch.clipboard.duplicatedTitle', { count: dup.newIndices.length }),
+      lastStepDeltaRef.current ? t('sketch.clipboard.stepRepeatHint') : t('sketch.clipboard.pastedHint'),
     );
-  }, [applyShapesUpdate, onChangeSelectedShapes, onNotify, shapes, validSelectedIndices]);
+  }, [applyShapesUpdate, lastStepDeltaRef, onChangeSelectedShapes, onNotify, shapes, t, validSelectedIndices]);
 
   const handleFlipSelected = useCallback(
     (axis: 'horizontal' | 'vertical') => {
       if (validSelectedIndices.length === 0) return;
       const flipped = flipSelectedShapes(shapes, validSelectedIndices, axis);
       applyShapesUpdate(flipped);
-      onNotify?.(axis === 'horizontal' ? 'Flipped horizontally' : 'Flipped vertically');
+      onNotify?.(axis === 'horizontal' ? t('sketch.modify.pill.flipH') : t('sketch.modify.pill.flipV'));
     },
-    [applyShapesUpdate, onNotify, shapes, validSelectedIndices],
+    [applyShapesUpdate, onNotify, shapes, t, validSelectedIndices],
   );
 
   const handleToggleSelectedConstruction = useCallback(() => {
