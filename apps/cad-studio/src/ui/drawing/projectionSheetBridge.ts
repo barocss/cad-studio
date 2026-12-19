@@ -47,7 +47,7 @@ import {
 } from '@barocss/cad-projection/dxf';
 import {
   drawingBomRowsFromAssemblyReport,
-  evaluateStudioSdkAssembly,
+  evaluateStudioSdkAssemblyFast,
 } from '../../assembly/sdkAssemblyBridge';
 
 export const PROJECTION_SHEET_SIZE_OPTIONS = Object.freeze([
@@ -334,7 +334,7 @@ export function buildProjectionBomAndBalloons(
 
   let bom: readonly DrawingBomRow[] = [];
   if (doc) {
-    const evalAsm = evaluateStudioSdkAssembly(doc, bodies ?? [], {
+    const evalAsm = evaluateStudioSdkAssemblyFast(doc, bodies ?? [], {
       assemblyName: fallbackTitle,
       bomMode: bomConfig.mode,
     });

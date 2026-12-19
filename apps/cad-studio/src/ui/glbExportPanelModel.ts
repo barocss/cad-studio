@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import { extrudeProfileWithHoles, tessellateBrep } from '@barocss/cad';
 import {
   encodeCadPreviewGlb,
@@ -5,7 +6,6 @@ import {
   type CadPreviewPacket,
 } from '@barocss/cad-interop';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type GlbSourcePresetId =
   | 'active-doc'
@@ -181,7 +181,7 @@ export function evaluateGlbExport(
 
     if (input.sourceId === 'active-doc') {
       try {
-        const snap = snapshotOf(doc);
+        const snap = cachedSnapshotOf(doc);
         for (const [id, out] of Object.entries(snap.outputs)) {
           if (out.brep && out.brep.faces.length > 0) {
             const tess = tessellateBrep(out.brep);

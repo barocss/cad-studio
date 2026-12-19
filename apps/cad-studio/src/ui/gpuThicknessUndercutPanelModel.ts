@@ -1,7 +1,7 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import { extrudeProfileWithHoles, tessellateBrep } from '@barocss/cad';
 import { computeExperimental } from '@barocss/gpu/experimental';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type RayDfmSourceId = 'active-doc' | 'housing-4mm' | 'thin-cover-2mm';
 export type PullAxisKey = '+Z' | '+Y' | '+X';
@@ -111,7 +111,7 @@ function resolveMesh(
 } {
   if (sourceId === 'active-doc' && doc) {
     try {
-      const snap = snapshotOf(doc);
+      const snap = cachedSnapshotOf(doc);
       for (const out of Object.values(snap.outputs)) {
         if (out.brep && out.brep.faces.length > 0) {
           const tess = tessellateBrep(out.brep);

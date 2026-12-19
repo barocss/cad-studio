@@ -9,4 +9,5 @@ createAnalysisWorkerRouter({
   cam: () => import('../viewport/cam.worker'),
   print: () => import('../viewport/print.worker'),
   solver: () => import('../fea/solver.worker'),
+  sdkClash: () => import('../assembly/sdkClash.worker'),
 });

@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   decimateMesh,
   diagnoseMesh,
@@ -12,7 +13,6 @@ import {
   type MeshToCadReport,
 } from '@barocss/cad';
 import { emptyDoc, withNode, type StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type MeshRepairPresetId =
   | 'open-hole-box'
@@ -209,7 +209,7 @@ function buildDenseCylinderMesh(): RawTriMesh {
 
 function extractActiveDocMesh(doc: StudioDoc): RawTriMesh | null {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     for (const out of Object.values(snap.outputs)) {
       if (out.brep && out.brep.faces.length > 0) {
         const tess = tessellateBrep(out.brep, { segmentsPerQuarter: 12 });

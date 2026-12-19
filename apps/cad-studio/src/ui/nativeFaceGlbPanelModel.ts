@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   encodeOwnNativeFaceMeshGlb,
   prepareOwnNativeFaceMesh,
@@ -5,7 +6,6 @@ import {
 } from '@barocss/cad-interop';
 import { extrudeProfileWithHoles, tessellateBrep } from '@barocss/cad';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export interface NativeFaceGlbInput {
   readonly displayId: string;
@@ -43,7 +43,7 @@ function extractSourceMesh(doc: StudioDoc): {
   readonly sourceUsed: 'active-doc' | 'demo-box';
 } {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     for (const out of Object.values(snap.outputs)) {
       if (out.brep && out.brep.faces.length > 0) {
         const tess = tessellateBrep(out.brep);

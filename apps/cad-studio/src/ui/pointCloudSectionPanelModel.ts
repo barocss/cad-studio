@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   buildPointCloudOctree,
   downsamplePointCloudIndices,
@@ -8,7 +9,6 @@ import {
   type MeshSectionFitResult,
 } from '@barocss/cad';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type PointCloudSectionMode = 'octree-scan' | 'section-fit';
 export type SectionPlaneId = 'xy' | 'xz' | 'yz';
@@ -231,7 +231,7 @@ export function evaluateMeshSectionFit(
 
     if (input.useActiveDoc) {
       try {
-        const snap = snapshotOf(doc);
+        const snap = cachedSnapshotOf(doc);
         for (const out of Object.values(snap.outputs)) {
           if (out.brep && out.brep.faces.length > 0) {
             const tess = tessellateBrep(out.brep);

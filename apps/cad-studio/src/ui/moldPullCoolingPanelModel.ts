@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import { extrudeProfileWithHoles, tessellateBrep } from '@barocss/cad';
 import {
   designMoldCoolingChannels,
@@ -10,7 +11,6 @@ import {
   type OptimalPullDirectionResult,
 } from '@barocss/cad-cae/mold';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export type MoldPullSourceId =
   | 'active-doc'
@@ -140,7 +140,7 @@ function resolveMoldMesh(
 ): { readonly mesh: MoldMeshInput; readonly sourceUsed: 'active-doc' | 'preset' } {
   if (sourceId === 'active-doc') {
     try {
-      const snap = snapshotOf(doc);
+      const snap = cachedSnapshotOf(doc);
       for (const out of Object.values(snap.outputs)) {
         if (out.brep && out.brep.faces.length > 0) {
           const tess = tessellateBrep(out.brep);

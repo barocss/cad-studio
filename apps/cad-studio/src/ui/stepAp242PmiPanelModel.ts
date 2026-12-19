@@ -1,3 +1,4 @@
+import { cachedSnapshotOf } from './cachedDocSnapshot';
 import {
   exportStep,
   inspectStepNamedCoordinateSystems,
@@ -7,7 +8,6 @@ import {
   type StepNamedCoordinateSystemReport,
 } from '@barocss/cad';
 import type { StudioDoc } from '@barocss/cad-model/doc';
-import { snapshotOf } from '@barocss/cad-model/engine';
 
 export interface ActivePmiFaceOption {
   readonly faceId: string;
@@ -51,7 +51,7 @@ const DEFAULT_UCS_X: readonly [number, number, number] = [1, 0, 0];
 
 function extractActiveBreps(doc: StudioDoc): readonly Brep[] {
   try {
-    const snap = snapshotOf(doc);
+    const snap = cachedSnapshotOf(doc);
     return Object.values(snap.outputs)
       .map((o) => o.brep)
       .filter((b): b is Brep => b !== undefined && b.faces.length > 0);
