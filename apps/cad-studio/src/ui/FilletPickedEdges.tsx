@@ -40,22 +40,22 @@ export function FilletPickedEdges({ active, onRemove, onLocate }: {
       <details onToggle={event => { if (!event.currentTarget.open) clear(); }}
         onPointerLeave={() => { hovered.current = null; publish(); }}
         onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}>
-        <summary className="cursor-pointer" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>Edit picked edges</summary>
+        <summary className="cursor-pointer" onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}>{t('hud.fillet.editPickedEdges')}</summary>
         <ul className="m-0 mt-1 grid list-none gap-1 p-0">
           {active.ctx.selection.edges.map(edge => {
             const names = active.ctx.bodies[edge.body]?.mesh.edges[edge.edge]?.names.join(', ');
             if (!names) return null;
             return <li key={`${edge.body}:${edge.edge}`} className="flex items-center justify-between gap-1 rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-primary"
-              tabIndex={0} aria-label={`Locate ${names}`}
+              tabIndex={0} aria-label={t('hud.fillet.locateEdge', { names })}
               onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
               onPointerEnter={() => { hovered.current = edge; publish(); }}
               onPointerLeave={() => { hovered.current = null; publish(); }}
               onFocus={() => { focused.current = edge; onLocate?.(active, edge); }}
               onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) { focused.current = null; publish(); } }}>
               <span className="min-w-0 truncate" title={names}>{names}</span>
-              <Button type="button" variant="ghost" size="xs" aria-label={`Remove ${names}`}
+              <Button type="button" variant="ghost" size="xs" aria-label={t('hud.fillet.removeEdge', { names })}
                 onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') event.stopPropagation(); }}
-                onClick={() => onRemove(active, edge)}>Remove</Button>
+                onClick={() => onRemove(active, edge)}>{t('hud.fillet.remove')}</Button>
             </li>;
           })}
         </ul>
