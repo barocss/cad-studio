@@ -235,5 +235,7 @@
   "hud.fillet.editPickedEdges": "선택한 모서리 편집",
   "hud.fillet.locateEdge": "{names} 위치 확인",
   "hud.fillet.removeEdge": "{names} 제거",
-  "hud.fillet.remove": "제거"
+  "hud.fillet.remove": "제거",
+  "hud.choice.perFace": "면별",
+  "hud.stepText.shellOpenFaces": "열어 둘 면을 선택하세요(추가 선택은 Shift-클릭). 또는 닫힌 채로 비우려면 바디를 선택하세요."
 }

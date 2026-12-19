@@ -382,9 +382,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
   const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(active.cmd, t);
-  const hudAriaLabel = active.fillet ? 'Fillet' : combineTitleKey ? t(combineTitleKey) : active.cmd.label;
   return (
-    <div className="card hud" role="dialog" aria-label={hudAriaLabel} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
+    <div className="card hud" role="dialog" aria-label={hudTitle} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
       <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{hudTitle}
         <span className="grow" /><span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span></div>
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
@@ -483,7 +482,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {domainGuards.bossAutoStart && <div className="small muted" data-hud-boss-guidance={domainGuards.bossAutoStart.phase} data-bore-clear-x={domainGuards.boreOverlayClearRect?.x}>{domainGuards.bossAutoStart.guidance}</div>}
       {domainGuards.domainErrorSummary && <div className="hud-error" role="status" data-hud-domain-guard-error="true">{domainGuards.domainErrorSummary}</div>}
       {selectionGuidance ? (
-        <div className="small muted" role="status" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge} style={{ padding: '6px 8px', borderRadius: 6, background: 'rgba(255,255,255,0.035)', border: '1px solid var(--line-soft)' }}>
+        <div className="small muted" role="status" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge} style={{ padding: '6px 8px', borderRadius: 6, background: 'var(--studio-surface-muted)', border: '1px solid var(--line-soft)' }}>
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
         </div>
       ) : (
