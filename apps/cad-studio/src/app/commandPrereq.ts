@@ -89,6 +89,9 @@ const KO_LIBRARY_CATALOG_NOUNS: Readonly<Record<string, string>> = {
 
 /** Localize well-known English kernel prerequisite reasons so KO tooltips/notices never mix EN + KO (#546, #695). */
 export function localizePrereqReason(cleaned: string, locale: StudioLocale): string {
+  if (/^select the faces to open\b/i.test(cleaned)) {
+    return studioT(locale, 'hud.stepText.shellOpenFaces');
+  }
   if (/^select one mesh body\b/i.test(cleaned)) {
     return studioT(locale, 'prereq.reason.meshBody');
   }

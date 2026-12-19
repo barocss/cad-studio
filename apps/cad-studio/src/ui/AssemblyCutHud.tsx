@@ -5,7 +5,7 @@ import { CUT_DIRS, CUT_TARGETS_REQUIRED, type CutAxis, type CutDraft } from '../
 import { Icon } from './atoms';
 import { FIELD } from './panelStyles';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 // Roadmap 10 ⑤ (#2180): the Assembly cut's HUD — a hole or pocket across placed parts, in the assembly's frame. The primary fields are
@@ -33,15 +33,13 @@ export function AssemblyCutHud({ draft, instances, problem, onChange, onAddSelec
       <div className="card-title">{draft.editing ? t('assemblyCut.editTitle', { id: draft.editing }) : t('assemblyCut.title')}</div>
       <div className="flex flex-col gap-1 p-2">
         <label className={FIELD}><span>{t('assemblyCut.profile')}</span>
-          <NativeSelect aria-label="Cut profile" value={draft.profile} onChange={e => set('profile', e.target.value as CutDraft['profile'])}><option value="circle">{t('assemblyCut.circle')}</option><option value="rectangle">{t('assemblyCut.rectangle')}</option></NativeSelect></label>
+          <Select value={draft.profile} onValueChange={next => set('profile', next as CutDraft['profile'])}><SelectTrigger aria-label={t('assemblyCut.profile')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}><SelectValue /></SelectTrigger><SelectContent><SelectItem value="circle">{t('assemblyCut.circle')}</SelectItem><SelectItem value="rectangle">{t('assemblyCut.rectangle')}</SelectItem></SelectContent></Select></label>
         {draft.profile === 'circle' ? num(t('assemblyCut.radius'), 'Radius mm', 'radius') : <>{num(t('assemblyCut.width'), 'Width mm', 'w')}{num(t('assemblyCut.depth'), 'Depth mm', 'd')}</>}
         <div className={FIELD}><span>{t('assemblyCut.centre')}</span>
           <span className="flex gap-1">{(['X', 'Y', 'Z'] as const).map((axis, k) => <input key={axis} aria-label={`Centre ${axis}`} className="w-14 min-w-0 text-right" type="number" step="any" value={draft.at[k]}
             onChange={e => set('at', draft.at.map((v, j) => j === k ? e.target.value : v) as CutDraft['at'])} />)}</span></div>
         <label className={FIELD}><span>{t('assemblyCut.direction')}</span>
-          <NativeSelect aria-label="Cut direction" value={draft.dir} onChange={e => set('dir', e.target.value as CutAxis)}>
-            {draft.dir === 'Custom' && <option value="Custom">{t('assemblyCut.customDir')}</option>}
-            {(Object.keys(CUT_DIRS) as CutAxis[]).map(a => <option key={a} value={a}>{a.replace('-', '−')}</option>)}</NativeSelect></label>
+          <Select value={draft.dir} onValueChange={next => set('dir', next as CutAxis)}><SelectTrigger aria-label={t('assemblyCut.direction')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}><SelectValue /></SelectTrigger><SelectContent>{draft.dir === 'Custom' && <SelectItem value="Custom">{t('assemblyCut.customDir')}</SelectItem>}{(Object.keys(CUT_DIRS) as CutAxis[]).map(a => <SelectItem key={a} value={a}>{a.replace('-', '−')}</SelectItem>)}</SelectContent></Select></label>
         <div className={FIELD}><span>{draft.through ? t('assemblyCut.extent') : t('assemblyCut.depth')}</span>
           <span className="flex items-center gap-1.5">{!draft.through && <input aria-label="Cut depth" className={NUMBER} type="number" step="any" value={draft.depth} onChange={e => set('depth', e.target.value)} />}
             <label className="flex items-center gap-0.5"><input type="checkbox" className="size-3.5" aria-label="Through" checked={draft.through} onChange={e => set('through', e.target.checked)} />{t('assemblyCut.through')}</label></span></div>
