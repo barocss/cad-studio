@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fmt, type StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import { formatKeyChordLabel } from '../app/commands/keymap';
 import type { useProposalPreview } from '../state/useProposalPreview';
 import { Icon, Kbd } from './atoms';
 import { ProposalDrawingCallouts } from './ProposalDrawingCallouts';
@@ -419,7 +420,7 @@ export function FloatingProposalBar({
             <span>
               {ghost.leaveOut.length ? `Accept ${keptCount} of ${ghost.parts.length}` : 'Accept'}
             </span>
-            <Kbd>⌘↵</Kbd>
+            <Kbd>{formatKeyChordLabel('Mod+Enter')}</Kbd>
           </button>
         )}
       </div>
