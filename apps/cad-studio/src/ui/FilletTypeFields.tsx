@@ -1,7 +1,7 @@
 import type { FilletSection } from '@barocss/cad-model/doc';
 import { FILLET_TYPES, type FilletType, type RadiusMode } from '../app/filletFamily';
 import { useStudioT } from '../i18n/StudioLocaleContext';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const FILLET_TYPE_KEYS = Object.freeze({
   edge: 'tierA.fillet.typeEdge',
@@ -25,7 +25,26 @@ export function FilletTypeFields({ type, mode, section, continuity, fixed = fals
     {type === 'edge' && !hideSection && <div className="field" role="group" aria-label={t('tierA.fillet.ariaSection')}><span>{t('tierA.fillet.section')}</span><span>{sectionLabel}</span></div>}
   </>;
   return <>
-    <label className="field"><span>{t('tierA.fillet.type')}</span><NativeSelect aria-label={t('tierA.fillet.ariaType')} value={type} disabled={fixed} onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }} onChange={e => onType?.(e.target.value as FilletType)}>{FILLET_TYPES.map(item => <option key={item.value} value={item.value}>{t(FILLET_TYPE_KEYS[item.value])}</option>)}</NativeSelect></label>
-    {type === 'edge' && mode && <label className="field"><span>{t('tierA.fillet.radiusMode')}</span><NativeSelect aria-label={t('tierA.fillet.ariaRadiusMode')} value={mode} disabled={fixed} onKeyDown={e => { if (e.key === 'Enter') e.stopPropagation(); }} onChange={e => onMode?.(e.target.value as RadiusMode)}><option value="constant">{t('tierA.fillet.constant')}</option><option value="varying">{t('tierA.fillet.varying')}</option></NativeSelect></label>}
+    <label className="field"><span>{t('tierA.fillet.type')}</span>
+      <Select value={type} disabled={fixed} onValueChange={next => onType?.(next as FilletType)}>
+        <SelectTrigger aria-label={t('tierA.fillet.ariaType')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {FILLET_TYPES.map(item => <SelectItem key={item.value} value={item.value}>{t(FILLET_TYPE_KEYS[item.value])}</SelectItem>)}
+        </SelectContent>
+      </Select>
+    </label>
+    {type === 'edge' && mode && <label className="field"><span>{t('tierA.fillet.radiusMode')}</span>
+      <Select value={mode} disabled={fixed} onValueChange={next => onMode?.(next as RadiusMode)}>
+        <SelectTrigger aria-label={t('tierA.fillet.ariaRadiusMode')} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); }}>
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="constant">{t('tierA.fillet.constant')}</SelectItem>
+          <SelectItem value="varying">{t('tierA.fillet.varying')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </label>}
   </>;
 }
