@@ -1,6 +1,6 @@
 import type { ContactStopController } from '../viewport/useContactStopController';
 import { resolveStudioDirectEditInverse } from '../app/directEditInverseBridge';
-import { isCombineCommandId } from '../app/combineCommand';
+import { isCombineCommandId, resolveCombineOperationTitleKey } from '../app/combineCommand';
 import { DirectInverseHudChip } from './DirectInverseHudChip';
 import { commandFieldLabel } from '../app/commandFieldLabel';
 import { isThreadClearanceField } from './threadClearancePresets';
@@ -189,7 +189,9 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station'))));
   const domainGuards = evaluateHudDomainGuards(active, locale);
-  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft || domainGuards.domainBlocked;
+  const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length);
+  const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
+  const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft || domainGuards.domainBlocked || shellMissingSelection;
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
   const applyBlocked = active.preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(active));
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
@@ -372,16 +374,17 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {suggestion && <span className="muted small col-span-2" id={suggestionId}>{t('hud.suggestedPrefix', { text: suggestion })}</span>}
     </label>;
   };
-  const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length);
   const statusClass = hasVisibleExprError ? 'error' : hasExprDraft ? 'busy' : selectionGuidance ? 'input' : preview;
   const statusContract = hasVisibleExprError ? 'invalid' : hasExprDraft ? 'stale'
     : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
   const statusLabel = hasVisibleExprError ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
     : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
     : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
-  const hudTitle = active.fillet ? t('cmd.fillet') : localizedCommandTooltipLabel(active.cmd, t);
+  const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
+  const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(active.cmd, t);
+  const hudAriaLabel = active.fillet ? 'Fillet' : combineTitleKey ? t(combineTitleKey) : active.cmd.label;
   return (
-    <div className="card hud" role="dialog" aria-label={active.fillet ? 'Fillet' : active.cmd.label} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
+    <div className="card hud" role="dialog" aria-label={hudAriaLabel} data-undo-toast={domainGuards.plasticUndoToast ?? undefined}>
       <div className="hud-title"><Icon name={commandIconName(active.cmd.id, active.cmd.icon)} small className="accent" />{hudTitle}
         <span className="grow" /><span className={'status ' + statusClass} {...cadContractAttrs({ status: statusContract })}>{statusLabel}</span></div>
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>

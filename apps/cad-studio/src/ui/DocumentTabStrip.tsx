@@ -244,7 +244,7 @@ export function DocumentTabStrip({
             disabled={activeIndex <= 0}
             onClick={() => onReorderTab(activeIndex, activeIndex - 1)}
           >
-            ←
+            <Icon name="arrow_back" small className="h-3.5 w-3.5" />
           </Button>
           <Button
             type="button"
@@ -255,7 +255,7 @@ export function DocumentTabStrip({
             disabled={activeIndex < 0 || activeIndex >= state.tabs.length - 1}
             onClick={() => onReorderTab(activeIndex, activeIndex + 1)}
           >
-            →
+            <Icon name="arrow_forward" small className="h-3.5 w-3.5" />
           </Button>
           <Button
             type="button"
@@ -276,7 +276,7 @@ export function DocumentTabStrip({
             disabled={state.tabs.length <= 1}
             onClick={() => onDeleteTab(activeTab.id)}
           >
-            ✕
+            <Icon name="close" small className="h-3.5 w-3.5" />
           </Button>
         </div>
       )}
