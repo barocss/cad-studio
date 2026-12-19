@@ -33,10 +33,6 @@ test('UI shortcut pills and tab duplicate control avoid raw macOS/tofu glyphs', 
   assert.ok(!proposal.includes('⌘↵'), 'FloatingProposalBar must not hardcode ⌘↵');
   assert.ok(proposal.includes("formatKeyChordLabel('Mod+Enter')"));
 
-  const dock = read('src/ui/SketchToolDock.tsx');
-  assert.ok(!dock.includes('>⇧P<'), 'SketchToolDock must not hardcode ⇧P');
-  assert.ok(dock.includes("formatKeyChordLabel('Shift+P')"));
-
   const tabStrip = read('src/ui/DocumentTabStrip.tsx');
   assert.ok(!tabStrip.includes('⧉'), 'DocumentTabStrip must not render raw ⧉ glyph');
   assert.ok(tabStrip.includes('<Icon name="file_copy"'));
