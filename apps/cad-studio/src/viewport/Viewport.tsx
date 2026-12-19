@@ -294,6 +294,8 @@ interface Props extends ViewportPointerProps, MarkHandlers {
     readonly onChangeExtrudePreview?: (patch: Partial<InSketchExtrudePreviewState>) => void;
     readonly onApplyExtrudePreview?: () => void;
     readonly onCloseExtrudePreview?: () => void;
+    readonly onDeclareParameter?: (name: string, value: number, rawExpr: string | null) => void;
+    readonly fileName?: string;
   };
   /** A box drawn dashed round what is picked (or the part), with its size. */
   boundsBox?: { min: Vec3; max: Vec3; label: string } | null;
@@ -2590,6 +2592,11 @@ export const Viewport = memo(forwardRef<ViewportHandle, Props>(function Viewport
           onCloseExtrudePreview={props.canvasVectorNetwork.onCloseExtrudePreview}
           spacePanActive={props.spacePanActive}
           parameters={props.sketchParameters}
+          bodies={props.bodies}
+          hiddenBodies={nonPickableBodies ?? props.hiddenBodies}
+          selection3D={props.selection}
+          onDeclareParameter={props.canvasVectorNetwork.onDeclareParameter}
+          fileName={props.canvasVectorNetwork.fileName}
           modelSnapTargets={modelSnapTargets}
           onChangeMode={props.canvasVectorNetwork.onChangeMode}
           onChangeSymmetryAxis={props.canvasVectorNetwork.onChangeSymmetryAxis}

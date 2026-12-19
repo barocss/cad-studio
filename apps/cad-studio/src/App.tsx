@@ -96,11 +96,14 @@ import {
   type CarveSlotConfig,
   type CarveViewSlotId,
 } from './app/carveSolidModel';
+import { registerDefaultCadExtensions } from '@barocss/cad-worker';
 import { viewportRecoveryToast, type ViewportRecoveryNotice } from './viewport/viewportRecovery';
 import { summarizeStudioInstancesBatching } from './viewport/assemblyInstanceBatcher';
 
 const EMPTY_PROFILES: never[] = [];
 const EMPTY_MODEL_DIMS: never[] = [];
+
+registerDefaultCadExtensions();
 
 // (The recovery copy's blobs kept in this browser's IndexedDB: the store set before the studio reads or writes one — PKG-g2.)
 setBlobStore(indexedDbBlobStore());
@@ -501,21 +504,36 @@ function StudioShell() {
     const matchedIdx = pending.drawnShape ? allShapes.indexOf(pending.drawnShape) : -1;
     const newestIdx = matchedIdx >= 0 ? matchedIdx : allShapes.length - 1;
     // Live 2D Sketch symmetry mirroring (`Sym Y` / `Sym X`) for all primitive tools (#530).
+    // Synchronize `sketchLiveRef`, `liveShape`, and `draftHistory` immediately so the mirrored
+    // copy renders on the same frame and ⌘Z Undo removes it cleanly without stale refs.
     const mirrored = pending.symmetryAxis !== 'off'
       ? appendSymmetryMirrorShape(sketch, newestIdx, pending.symmetryAxis)
       : null;
     if (mirrored) {
+      sketchLiveRef.current = mirrored.sketch;
+      sketchSession.liveShape.current = mirrored.sketch.shape;
       setSketch(mirrored.sketch);
+      sketchSession.recordSketchDraft(sketch, mirrored.sketch);
     }
     if (pending.selectNewest) {
-      setSelectedSketchShapeIndices([newestIdx]);
+      setSelectedSketchShapeIndices(mirrored ? [newestIdx, mirrored.addedIndex] : [newestIdx]);
     }
     if (pending.allowInstantSizing) {
       setInstantSizingShapeIndex(newestIdx);
     } else {
       setInstantSizingShapeIndex(null);
     }
-  }, [setSketch, sketch]);
+  }, [setSketch, sketch, sketchSession]);
+
+  // Auto-open Right Inspector Dock when entering a Face Sketch so Face Outline / Linked Inset tools are immediately visible.
+  const wasFaceSketchRef = useRef(false);
+  useEffect(() => {
+    const isFaceSketch = Boolean(sketch && (sketch.base || sketch.anchor?.kind === 'face'));
+    if (isFaceSketch && !wasFaceSketchRef.current) {
+      layout.setDockCollapsed(false);
+    }
+    wasFaceSketchRef.current = isFaceSketch;
+  }, [layout, sketch]);
 
   // Sync canvasVectorMode + selection immediately when Sweep "Edit Path Sketch" requests auto Path Edit Mode (#151)
   useEffect(() => {
@@ -846,6 +864,20 @@ function StudioShell() {
     setToast({ title: 'Constraint removed', hint: removed.removedLabel, detail: '' });
   }, [setToast, updateSketchWithHistory]);
 
+  const handleDeclareInlineParameter = useCallback((name: string, value: number, rawExpr: string | null) => {
+    if (!name || !Number.isFinite(value)) return;
+    const nextParams = { ...doc.parameters, [name]: value };
+    const nextExprs = { ...(doc.parameterExpressions ?? {}) };
+    if (rawExpr && rawExpr.trim().length > 0) nextExprs[name] = rawExpr.trim();
+    else delete nextExprs[name];
+    parameterActions.submit({
+      parameters: nextParams,
+      ...(Object.keys(nextExprs).length > 0 ? { parameterExpressions: nextExprs } : {}),
+      nodes: doc.nodes,
+      configurations: doc.configurations,
+    });
+  }, [doc.configurations, doc.nodes, doc.parameterExpressions, doc.parameters, parameterActions]);
+
   const sketchElementCount = useMemo(
     () => (sketch ? getSketchShapes(sketch).length + referenceCanvases.canvases.length : 0),
     [referenceCanvases.canvases.length, sketch],
@@ -897,7 +929,9 @@ function StudioShell() {
     onChangeExtrudePreview: handleChangeExtrudePreview,
     onApplyExtrudePreview: handleApplyExtrudePreview,
     onCloseExtrudePreview: handleCloseExtrudePreview,
-  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
+    onDeclareParameter: handleDeclareInlineParameter,
+    fileName,
+  }), [c.consumeAutoPathEditTarget, c.pendingAutoPathEditTarget, canvasVectorMode, commitSketchHistory, cycleSnapStep, extrudePreview, fileName, focusedSketchDiagnosticId, handleApplyExtrudePreview, handleApplySketchDiagnosticRepair, handleChangeExtrudePreview, handleCloseExtrudePreview, handleDeclareInlineParameter, handleFinishAndExtrude, handleToggleExtrudePreview, handleToggleRegionShade, hoveredSketchShapeIndex, regionShadeEnabled, selectedSketchShapeIndices, handleClearInstantSizing, handleClearSketchProfile, handleSketchPrimitiveFinished, handleToggleSketchToolLocked, instantSizingShapeIndex, notifyCanvasVectorNetwork, selectSketchTool, sketchDiagnostics, sketchSession.finishSketch, sketchSymmetryAxis, sketchToolLocked, snapStep, toggleSketchConstruction, triggerSketchTraceImage, updateSketchWithHistory]);
 
   const docStorageKey = fileName || 'untitled';
   const [quadViewportState, setQuadViewportState] = useState<QuadViewportState>(() =>

@@ -5,7 +5,9 @@ import { refOf, type Ctx, type Selection } from '@barocss/cad-model/app';
 import { emptySel } from '../app/studioConstants';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { overlayT } from '../i18n/overlayMenusI18n';
+import { exportCleanSketchNodeDxf } from '../sketch/cleanSketchDxf';
 import { ContextMenu } from './ContextMenu';
+import { downloadBytes } from './files';
 import type { HistoryMenuTarget } from './FeatureHistoryBar';
 interface FeatureHistoryMenuProps {
   doc: StudioDoc;
@@ -26,14 +28,31 @@ export function FeatureHistoryMenu({ doc, ctx, marker, historyMenu, close, befor
   return <>      {historyMenu && doc.nodes[historyMenu.index] && (() => {
         const i = historyMenu.index, n = doc.nodes[i], sk = n.kind === 'sketch' || n.kind === 'driven-sketch' ? i : 'sketch' in n && typeof n.sketch === 'number' && (doc.nodes[n.sketch]?.kind === 'sketch' || doc.nodes[n.sketch]?.kind === 'driven-sketch') ? n.sketch : null;
         const canExplodeText = n.kind === 'text' || (n.kind === 'sketch' && (n.profile === 'text' || (n.texts?.length ?? 0) > 0));
-        const bodyTarget = removeHistory ? findBodyForFeatureNode(doc, ctx.bodies, i) : null;
+        const has3DBodies = ctx.bodies.length > 0 && n.kind !== 'sketch' && n.kind !== 'driven-sketch' && n.kind !== 'skeleton';
+        const bodyTarget = removeHistory && has3DBodies ? findBodyForFeatureNode(doc, ctx.bodies, i) : null;
         const removeAnalysis = bodyTarget?.ok ? analyzeRemoveHistory(doc, refOf(bodyTarget.body), bodyTarget.body.family) : null;
         const canOfferRemoveHistory = Boolean(bodyTarget?.ok && removeAnalysis && (removeAnalysis.ok || removeAnalysis.code !== 'REMOVE_HISTORY_ALREADY_BASE'));
         return <ContextMenu at={historyMenu.at} title={featureLabel(n, i, doc.nodes).toUpperCase()} ctx={ctx} commands={false} onClose={() => close()} onRun={() => {}}
           actions={[
             { label: t('history.menu.edit'), icon: 'cad-edit', run: () => beforeEdit(() => { setEditNode(i); setInstanceSel([]); setDirectSel([]); }) },
             ...(inspectDependencies ? [{ label: overlayT(locale, 'history.menu.dependencies'), icon: 'account_tree', run: () => inspectDependencies(i) }] : []),
-            ...(sk !== null ? [{ label: t('history.menu.editSketch'), icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) }, { label: overlayT(locale, 'history.menu.exportSketchDxf'), icon: 'download', run: () => exportSketchDxf(sk) }] : []),
+            ...(sk !== null ? [
+              { label: t('history.menu.editSketch'), icon: 'cad-sketch', run: () => beforeEdit(() => editSketch(sk)) },
+              { label: overlayT(locale, 'history.menu.exportSketchDxf'), icon: 'download', run: () => exportSketchDxf(sk) },
+              ...(doc.nodes[sk]?.kind === 'sketch' ? [{
+                label: t('sketch.modify.exportCleanDxf'),
+                icon: 'download',
+                run: () => {
+                  const skNode = doc.nodes[sk];
+                  if (skNode?.kind === 'sketch') {
+                    const clean = exportCleanSketchNodeDxf(skNode, doc.parameters);
+                    if (clean.ok) {
+                      downloadBytes(new TextEncoder().encode(clean.dxf), `sketch-${sk + 1}-clean-1to1.dxf`, 'application/dxf');
+                    }
+                  }
+                },
+              }] : []),
+            ] : []),
             ...(canExplodeText && explodeText ? [{ label: overlayT(locale, 'history.menu.explodeText'), icon: 'cad-explode-text', run: () => beforeEdit(() => explodeText(i)) }] : []),
             ...(n.kind === 'skeleton' ? [{ label: overlayT(locale, 'history.menu.edit3dSketch'), icon: 'cad-sketch3d', run: () => beforeEdit(() => { cancel(); beginSkeleton(i); setSelection(emptySel); setEditNode(null); }) }] : []),
             // (A split's halves are separate bodies the model refers to: it stays.)

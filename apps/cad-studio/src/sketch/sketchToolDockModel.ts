@@ -48,7 +48,10 @@ export const SHAPE_FLYOUT_TOOLS: readonly { readonly tool: SketchTool; readonly 
   Object.freeze({ tool: 'carc', label: 'Center Arc', shortcut: 'Q' }),
   Object.freeze({ tool: 'slot', label: 'Slot', shortcut: '⇧O' }),
   Object.freeze({ tool: 'polygon', label: 'Polygon / Line', shortcut: 'L' }),
-  Object.freeze({ tool: 'text', label: 'Text' }),
+  Object.freeze({ tool: 'spline', label: 'Fit-Point Spline', shortcut: '⇧S' }),
+  Object.freeze({ tool: 'equation-curve', label: 'Equation Curve', shortcut: 'U' }),
+  Object.freeze({ tool: 'band', label: 'Sheet Band', shortcut: '⇧M' }),
+  Object.freeze({ tool: 'text', label: 'Text', shortcut: 'G' }),
 ]);
 
 export type ModifyFlyoutItemId =
@@ -56,16 +59,25 @@ export type ModifyFlyoutItemId =
   | 'fillet'
   | 'offset'
   | 'mirror'
+  | 'pattern'
+  | 'project-3d'
   | 'join'
   | 'outline-stroke'
   | 'slice'
   | 'scale'
   | 'construction'
+  | 'export-clean-dxf'
   | 'clear';
 
 export type ModifyFlyoutSectionId = 'line' | 'transform' | 'properties';
 
-export type ModifyInlinePillKind = 'offset' | 'mirror' | null;
+export type ModifyInlinePillKind =
+  | 'offset'
+  | 'mirror'
+  | 'pattern'
+  | 'project-3d'
+  | 'outline-stroke'
+  | null;
 
 export interface ModifyFlyoutToolItem {
   readonly id: ModifyFlyoutItemId;
@@ -83,11 +95,14 @@ export const MODIFY_FLYOUT_TOOLS: readonly ModifyFlyoutToolItem[] = Object.freez
   Object.freeze({ id: 'fillet', section: 'transform', label: 'Fillet / Corner', descKey: 'sketch.modify.desc.fillet', shortcut: 'F' }),
   Object.freeze({ id: 'offset', section: 'transform', label: 'Offset', descKey: 'sketch.modify.desc.offset', shortcut: 'O' }),
   Object.freeze({ id: 'mirror', section: 'transform', label: 'Mirror', descKey: 'sketch.modify.desc.mirror', shortcut: 'M' }),
+  Object.freeze({ id: 'pattern', section: 'transform', label: '2D Pattern', descKey: 'sketch.modify.desc.pattern', shortcut: '⇧G' }),
+  Object.freeze({ id: 'project-3d', section: 'transform', label: 'Project / Intersect 3D', descKey: 'sketch.modify.desc.project3d', shortcut: '⇧U' }),
   Object.freeze({ id: 'join', section: 'transform', label: 'Join', descKey: 'sketch.modify.desc.join', shortcut: '⌘J' }),
   Object.freeze({ id: 'outline-stroke', section: 'transform', label: 'Outline Stroke', descKey: 'sketch.modify.desc.outlineStroke', shortcut: '⇧⌘O' }),
   Object.freeze({ id: 'slice', section: 'transform', label: 'Slice', descKey: 'sketch.modify.desc.slice', shortcut: '⇧⌘X' }),
   Object.freeze({ id: 'scale', section: 'transform', label: 'Scale', descKey: 'sketch.modify.desc.scale', shortcut: 'K' }),
   Object.freeze({ id: 'construction', section: 'properties', label: 'Construction', descKey: 'sketch.modify.desc.construction', shortcut: 'X' }),
+  Object.freeze({ id: 'export-clean-dxf', section: 'properties', label: 'Export Clean DXF (1:1)', descKey: 'sketch.modify.desc.exportCleanDxf' }),
   Object.freeze({ id: 'clear', section: 'properties', label: 'Clear sketch', descKey: 'sketch.modify.desc.clear', destructive: true }),
 ]);
 
@@ -143,6 +158,9 @@ export function resolveModifyDockLabelKey(
 ): string {
   if (activeModifyPill === 'offset') return 'sketch.modify.offset';
   if (activeModifyPill === 'mirror') return 'sketch.modify.mirror';
+  if (activeModifyPill === 'pattern') return 'sketch.modify.pattern';
+  if (activeModifyPill === 'project-3d') return 'sketch.modify.project3dShort';
+  if (activeModifyPill === 'outline-stroke') return 'sketch.modify.outlineStroke';
   if (canvasVectorMode === 'fillet') return 'sketch.modify.fillet';
   if (canvasVectorMode === 'scale') return 'sketch.dock.scale';
   if (sketchTool === 'trim') return 'sketch.modify.trim';

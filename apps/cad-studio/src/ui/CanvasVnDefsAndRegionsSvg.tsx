@@ -10,7 +10,7 @@ export interface CanvasVnDefsAndRegionsSvgProps {
   project: (pt: P2) => readonly [number, number];
   regionShadeEval: import("../sketch/sketchRegionShade").SketchRegionShadeEvaluation;
   smartGuidesResult: { snappedPoint: P2 | null; guides: readonly PenSmartGuide[]; modelGuides: readonly SmartAlignmentGuide[]; lockedPoints: readonly ModelSnapTarget2D[]; };
-  modifyHoverPreview: { kind: "offset"; shapes: SketchShape[]; axisLine: readonly [P2, P2] | null; } | { kind: "mirror"; shapes: SketchShape[]; axisLine: readonly [P2, P2]; } | null;
+  modifyHoverPreview: { kind: "offset" | "mirror" | "pattern" | "project-3d"; shapes: readonly SketchShape[]; axisLine: readonly [P2, P2] | null; } | null;
   filletCorners: readonly import("../sketch/sketchCornerFillet").FilletCornerTarget[];
   filletHoverPreview: import("../sketch/sketchCornerFillet").InteractiveCornerFilletResult | null;
 }

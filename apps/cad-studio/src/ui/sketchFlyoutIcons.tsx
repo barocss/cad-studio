@@ -2,7 +2,20 @@ import type { SketchTool } from '@barocss/cad-model/sketch';
 import type { ModifyFlyoutItemId } from '../sketch/sketchToolDockModel';
 
 export type SketchShapeFlyoutIconId =
-  | Extract<SketchTool, 'rectangle' | 'circle' | 'ellipse' | 'arc' | 'carc' | 'slot' | 'polygon' | 'text'>
+  | Extract<
+      SketchTool,
+      | 'rectangle'
+      | 'circle'
+      | 'ellipse'
+      | 'arc'
+      | 'carc'
+      | 'slot'
+      | 'polygon'
+      | 'spline'
+      | 'equation-curve'
+      | 'band'
+      | 'text'
+    >
   | 'pencil'
   | 'trace-image';
 
@@ -16,6 +29,9 @@ export const SKETCH_SHAPE_FLYOUT_ICON_IDS: readonly SketchShapeFlyoutIconId[] = 
   'carc',
   'slot',
   'polygon',
+  'spline',
+  'equation-curve',
+  'band',
   'text',
   'pencil',
   'trace-image',
@@ -28,11 +44,14 @@ export const SKETCH_MODIFY_FLYOUT_ICON_IDS: readonly ModifyFlyoutItemId[] = Obje
   'fillet',
   'offset',
   'mirror',
+  'pattern',
+  'project-3d',
   'join',
   'outline-stroke',
   'slice',
   'scale',
   'construction',
+  'export-clean-dxf',
   'clear',
 ]);
 
@@ -113,6 +132,33 @@ export function SketchFlyoutIcon({
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
           <polygon points="10,3 16.6,7.8 14.1,15.8 5.9,15.8 3.4,7.8" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
           <circle cx="10" cy="3" r="1.3" fill="currentColor" />
+        </svg>
+      );
+
+    case 'spline':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <path d="M3.5 14.8C5.5 5.5 9.5 5.5 10.5 10C11.5 14.5 14.8 14.5 16.5 5.2" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          <circle cx="3.5" cy="14.8" r="1.35" fill="currentColor" />
+          <circle cx="10.5" cy="10" r="1.35" fill="currentColor" />
+          <circle cx="16.5" cy="5.2" r="1.35" fill="currentColor" />
+        </svg>
+      );
+
+    case 'equation-curve':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <path d="M3 10H17M10 3V17" stroke="currentColor" strokeWidth="1.2" strokeDasharray="2 2" opacity="0.55" />
+          <path d="M3.2 13.5C5.6 5.5 8.4 5.5 10 10C11.6 14.5 14.4 14.5 16.8 6.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'band':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <path d="M4 14.5V8.5A3 3 0 0 1 7 5.5H16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          <path d="M7.5 14.5V9.5A1.5 1.5 0 0 1 9 8H16" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+          <path d="M4 14.5H7.5M16 5.5V8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
         </svg>
       );
 
@@ -202,6 +248,25 @@ export function SketchFlyoutIcon({
         </svg>
       );
 
+    case 'pattern':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <rect x="3.5" y="3.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.75" />
+          <rect x="11.5" y="3.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" opacity="0.82" />
+          <rect x="3.5" y="11.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" opacity="0.82" />
+          <rect x="11.5" y="11.5" width="5" height="5" rx="1" stroke="currentColor" strokeWidth="1.6" strokeDasharray="2 1.8" opacity="0.75" />
+        </svg>
+      );
+
+    case 'project-3d':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <polygon points="10,2.8 16,6 10,9.2 4,6" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" opacity="0.75" />
+          <path d="M10 9.6V13.5M8.2 12L10 13.8L11.8 12" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          <polygon points="10,14 16,16.5 10,18.5 4,16.5" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" />
+        </svg>
+      );
+
     case 'join':
       return (
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
@@ -247,6 +312,14 @@ export function SketchFlyoutIcon({
         <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
           <rect x="3.5" y="4.5" width="13" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.75" strokeDasharray="3 2.5" />
           <path d="M3.5 10H16.5" stroke="currentColor" strokeWidth="1.4" strokeDasharray="2.5 2.5" strokeLinecap="round" opacity="0.75" />
+        </svg>
+      );
+
+    case 'export-clean-dxf':
+      return (
+        <svg viewBox="0 0 20 20" fill="none" aria-hidden="true" className={svgClass} data-sketch-flyout-icon={id}>
+          <path d="M10 3.5V12.5M6.8 9.5L10 12.8L13.2 9.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M4 14.5V16A1 1 0 0 0 5 17H15A1 1 0 0 0 16 16V14.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
         </svg>
       );
 

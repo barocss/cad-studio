@@ -74,8 +74,8 @@ export interface KeyboardEventLike {
 
 export type SketchPhysicalKeyAction =
   | { readonly kind: 'mode'; readonly mode: 'select' | 'pen' | 'pencil' | 'paint-bucket' | 'scale' | 'fillet' }
-  | { readonly kind: 'modify'; readonly action: 'offset' | 'mirror' }
-  | { readonly kind: 'tool'; readonly tool: 'polygon' | 'arc' | 'carc' | 'circle' | 'ellipse' | 'rectangle' | 'dimension' | 'trim' | 'extend' | 'band' }
+  | { readonly kind: 'modify'; readonly action: 'offset' | 'mirror' | 'pattern' | 'project-3d' | 'outline-stroke' }
+  | { readonly kind: 'tool'; readonly tool: 'polygon' | 'arc' | 'carc' | 'circle' | 'ellipse' | 'rectangle' | 'spline' | 'equation-curve' | 'text' | 'dimension' | 'trim' | 'extend' | 'band' }
   | { readonly kind: 'construction' }
   | { readonly kind: 'join'; readonly smooth: boolean }
   | { readonly kind: 'outline-stroke' }
@@ -106,19 +106,23 @@ const CODE_TO_LETTER: Readonly<Record<string, string>> = Object.freeze({
   KeyD: 'd',
   KeyE: 'e',
   KeyF: 'f',
+  KeyG: 'g',
   KeyH: 'h',
   KeyI: 'i',
   KeyJ: 'j',
   KeyK: 'k',
   KeyL: 'l',
   KeyM: 'm',
+  KeyN: 'n',
   KeyO: 'o',
   KeyP: 'p',
   KeyQ: 'q',
   KeyR: 'r',
   KeyS: 's',
   KeyT: 't',
+  KeyU: 'u',
   KeyV: 'v',
+  KeyW: 'w',
   KeyX: 'x',
   KeyY: 'y',
   KeyZ: 'z',
@@ -202,7 +206,10 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
   if (shift) {
     if (letter === 'e') return { kind: 'finish-and-extrude' };
     if (letter === 'p') return { kind: 'mode', mode: 'pencil' };
+    if (letter === 's') return { kind: 'tool', tool: 'spline' };
     if (letter === 'm') return { kind: 'tool', tool: 'band' };
+    if (letter === 'g') return { kind: 'modify', action: 'pattern' };
+    if (letter === 'u') return { kind: 'modify', action: 'project-3d' };
     if (letter === 'h') return { kind: 'flip', axis: 'horizontal' };
     if (letter === 'v') return { kind: 'flip', axis: 'vertical' };
     return null;
@@ -223,6 +230,8 @@ export function resolveSketchPhysicalKeyAction(event: KeyboardEventLike): Sketch
     case 'c': return { kind: 'tool', tool: 'circle' };
     case 'i': return { kind: 'tool', tool: 'ellipse' };
     case 'r': return { kind: 'tool', tool: 'rectangle' };
+    case 'u': return { kind: 'tool', tool: 'equation-curve' };
+    case 'g': return { kind: 'tool', tool: 'text' };
     case 'd': return { kind: 'tool', tool: 'dimension' };
     case 't': return { kind: 'tool', tool: 'trim' };
     case 'e': return { kind: 'tool', tool: 'extend' };

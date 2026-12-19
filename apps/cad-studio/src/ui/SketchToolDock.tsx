@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ShortcutKeys } from '@/components/ui/kbd';
 import type { CanvasVectorTool, SymmetryAxis } from '../sketch/canvasVectorNetwork';
+import type { Project3DMode } from '../sketch/project3dToSketch';
 import {
   MODIFY_FLYOUT_SECTIONS,
   MODIFY_FLYOUT_TOOLS,
@@ -24,6 +25,21 @@ import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatConstraintFailedHint } from '../i18n/sketchFeatureUxI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { SketchFlyoutIcon, type SketchShapeFlyoutIconId } from './sketchFlyoutIcons';
+
+export interface OutlineStrokePillConfig {
+  readonly thicknessMm: number;
+  readonly cap: 'round' | 'flat';
+  readonly join: 'round' | 'miter';
+}
+
+export interface Pattern2DPillConfig {
+  readonly mode: 'linear' | 'circular';
+  readonly count: number;
+  readonly countY: number;
+  readonly dxMm: number;
+  readonly dyMm: number;
+  readonly totalAngleDeg: number;
+}
 
 export interface SketchToolDockProps {
   readonly sketch: SketchState;
@@ -50,8 +66,9 @@ export interface SketchToolDockProps {
   readonly onCycleSnapStep: () => void;
   readonly onFlatten: () => void;
   readonly onJoinSelection?: (smooth?: boolean) => void;
-  readonly onOutlineStroke?: () => void;
+  readonly onOutlineStroke?: (config?: OutlineStrokePillConfig) => void;
   readonly onSliceSelection?: () => void;
+  readonly onExportCleanDxf?: () => void;
   readonly onRequestFilletPathEdit?: () => void;
   readonly filletRadiusMm?: number;
   readonly onChangeFilletRadiusMm?: (radiusMm: number) => void;
@@ -66,6 +83,18 @@ export interface SketchToolDockProps {
   readonly onChangeOffsetDir?: (dir: 'outward' | 'inward') => void;
   readonly onApplyModifyOffset?: (signedDistanceMm: number) => void;
   readonly onApplyModifyMirror?: (action: 'mirror-h' | 'mirror-v' | 'flip-h' | 'flip-v') => void;
+  readonly mirrorAssociative?: boolean;
+  readonly onToggleMirrorAssociative?: () => void;
+  readonly inkBeautifyEnabled?: boolean;
+  readonly onToggleInkBeautify?: () => void;
+  readonly patternDraft?: Pattern2DPillConfig;
+  readonly onChangePatternDraft?: (next: Pattern2DPillConfig) => void;
+  readonly onApplyPattern2D?: (config: Pattern2DPillConfig) => void;
+  readonly project3DMode?: Project3DMode;
+  readonly onChangeProject3DMode?: (mode: Project3DMode) => void;
+  readonly project3DConstruction?: boolean;
+  readonly onToggleProject3DConstruction?: () => void;
+  readonly onApplyProject3D?: () => void;
   readonly onApplyFloatingConstraint?: (action: FloatingConstraintAction) => void;
   readonly onApplyAdaptiveConstraint?: (constraintId: AdaptiveConstraintId) => void;
   readonly pendingConstraintId?: AdaptiveConstraintId | null;
@@ -89,6 +118,9 @@ const SHAPE_SHORT_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.f
   carc: 'sketch.shape.carcShort',
   slot: 'sketch.shape.slot',
   polygon: 'sketch.shape.polygonShort',
+  spline: 'sketch.shape.spline',
+  'equation-curve': 'sketch.shape.equationCurveShort',
+  band: 'sketch.shape.band',
   text: 'sketch.shape.text',
 });
 
@@ -100,6 +132,9 @@ const SHAPE_MENU_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.fr
   carc: 'sketch.shape.carc',
   slot: 'sketch.shape.slot',
   polygon: 'sketch.shape.polygon',
+  spline: 'sketch.shape.spline',
+  'equation-curve': 'sketch.shape.equationCurve',
+  band: 'sketch.shape.band',
   text: 'sketch.shape.text',
 });
 
@@ -110,11 +145,14 @@ const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.free
   fillet: 'sketch.modify.fillet',
   offset: 'sketch.modify.offset',
   mirror: 'sketch.modify.mirror',
+  pattern: 'sketch.modify.pattern',
+  'project-3d': 'sketch.modify.project3d',
   join: 'sketch.modify.join',
   'outline-stroke': 'sketch.modify.outlineStroke',
   slice: 'sketch.modify.slice',
   scale: 'sketch.modify.scale',
   construction: 'sketch.modify.construction',
+  'export-clean-dxf': 'sketch.modify.exportCleanDxf',
   clear: 'sketch.modify.clear',
 });
 
@@ -247,12 +285,10 @@ function nextSymmetryAxis(cur: SymmetryAxis): SymmetryAxis {
   return 'off';
 }
 
-/**
- * Bottom-Center 7-Slot 2D Sketch Tool Dock + Multi-Selection Floating Constraint Pill (#94, #95, #101).
- *
- * Strictly ONE tool slot is highlighted at a time. Includes 1-click Trace Image entry and
- * Live Symmetry Axis mirror toggle (`Off` / `Y` left-right / `X` top-bottom) for complex organic tracing.
- */
+const ACTIVE_SEG_CLS =
+  'border border-primary bg-primary/18 font-semibold text-[var(--studio-accent-text)]';
+const IDLE_SEG_CLS = 'border border-transparent text-muted-foreground hover:text-foreground';
+
 /** Whether pressing a key should cancel an armed sketch constraint mode (#682). */
 export function shouldCancelPendingConstraintOnKeyDown(
   key: string,
@@ -271,6 +307,15 @@ export function resolveConstraintItemClickAction(
   if (pendingConstraintId && pendingConstraintId === specId) return 'cancel';
   return 'arm';
 }
+
+const DEFAULT_PATTERN_DRAFT: Pattern2DPillConfig = Object.freeze({
+  mode: 'linear',
+  count: 4,
+  countY: 1,
+  dxMm: 25,
+  dyMm: 25,
+  totalAngleDeg: 360,
+});
 
 export function SketchToolDock({
   sketch,
@@ -299,6 +344,7 @@ export function SketchToolDock({
   onJoinSelection,
   onOutlineStroke,
   onSliceSelection,
+  onExportCleanDxf,
   onRequestFilletPathEdit,
   filletRadiusMm = 4,
   onChangeFilletRadiusMm,
@@ -313,6 +359,18 @@ export function SketchToolDock({
   onChangeOffsetDir,
   onApplyModifyOffset,
   onApplyModifyMirror,
+  mirrorAssociative = true,
+  onToggleMirrorAssociative,
+  inkBeautifyEnabled = true,
+  onToggleInkBeautify,
+  patternDraft: controlledPatternDraft,
+  onChangePatternDraft,
+  onApplyPattern2D,
+  project3DMode = 'edges',
+  onChangeProject3DMode,
+  project3DConstruction = false,
+  onToggleProject3DConstruction,
+  onApplyProject3D,
   onApplyFloatingConstraint,
   onApplyAdaptiveConstraint,
   pendingConstraintId = null,
@@ -345,6 +403,18 @@ export function SketchToolDock({
     if (onChangeOffsetDir) onChangeOffsetDir(next);
     else setInternalOffsetDir(next);
   };
+  const [outlineThicknessInput, setOutlineThicknessInput] = useState('2');
+  const [outlineCap, setOutlineCap] = useState<'round' | 'flat'>('round');
+  const [outlineJoin, setOutlineJoin] = useState<'round' | 'miter'>('round');
+
+  const [internalPatternDraft, setInternalPatternDraft] = useState<Pattern2DPillConfig>(DEFAULT_PATTERN_DRAFT);
+  const patternDraft = controlledPatternDraft ?? internalPatternDraft;
+  const updatePatternDraft = (patch: Partial<Pattern2DPillConfig>) => {
+    const next: Pattern2DPillConfig = { ...patternDraft, ...patch };
+    if (onChangePatternDraft) onChangePatternDraft(next);
+    else setInternalPatternDraft(next);
+  };
+
   const [filletRadiusInput, setFilletRadiusInput] = useState(String(filletRadiusMm));
   const filletSkipNextBlurRef = useRef(false);
   const dockRef = useRef<HTMLDivElement | null>(null);
@@ -460,6 +530,12 @@ export function SketchToolDock({
     onApplyModifyOffset?.(signed);
   };
 
+  const handleApplyOutlineStrokeSubmit = () => {
+    const parsed = Number.parseFloat(outlineThicknessInput);
+    const thicknessMm = Number.isFinite(parsed) && parsed >= 0.2 ? parsed : 2;
+    onOutlineStroke?.({ thicknessMm, cap: outlineCap, join: outlineJoin });
+  };
+
   const shapeShortKey = activeSlot === 'shapes' ? SHAPE_SHORT_KEYS[sketch.tool] : undefined;
   const activeShapeLabel = shapeShortKey ? t(shapeShortKey) : t('sketch.dock.shapes');
 
@@ -469,7 +545,7 @@ export function SketchToolDock({
       className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[8] flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
-      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202, #534, #538), hidden when flyouts or fillet/modify bars open */}
+      {/* Stacked Adaptive Constraint Context Bar + Conflict Refusal Banner (#202, #534, #538) */}
       {(constraintConflict || (adaptiveConstraints.hasSelection && activeModifyPill === null && activeCanvasMode !== 'fillet' && openFlyout === null)) && (
         <div className="sketch-floating-constraint-pill pointer-events-none flex flex-col items-center gap-1.5">
           {constraintConflict && (
@@ -477,7 +553,7 @@ export function SketchToolDock({
               role="alert"
               data-constraint-conflict-banner="true"
               data-conflict-count={String(constraintConflict.conflictIds.length)}
-              className="pointer-events-auto flex max-w-[min(92vw,780px)] flex-wrap items-center gap-2 rounded-lg border border-red-500/60 bg-[var(--studio-surface)]/98 px-3 py-2 text-[12px] shadow-xl backdrop-blur-md"
+              className="pointer-events-auto flex max-w-[min(92vw,780px)] flex-wrap items-center gap-2 rounded-lg border border-red-500/60 bg-popover/98 px-3 py-2 text-[12px] shadow-xl backdrop-blur-md"
             >
               <span className="font-semibold text-red-600 dark:text-red-400" aria-hidden="true">⚠</span>
               <span className="font-semibold text-red-800 dark:text-red-300">{t('sketch.constraint.conflictTitle')}</span>
@@ -593,6 +669,33 @@ export function SketchToolDock({
         </div>
       )}
 
+      {/* Stage 3.2: Freehand Pencil Ink Beautifier Pill (`⇧P` — auto-recognizes Line, Circle, Arc, Rectangle) */}
+      {activeCanvasMode === 'pencil' && (
+        <div
+          className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.inkBeautify.label')}
+          data-sketch-ink-beautify-pill="true"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <span className="font-medium text-muted-foreground">{t('sketch.inkBeautify.label')}</span>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed={inkBeautifyEnabled}
+            data-sketch-ink-beautify-toggle="true"
+            className={`h-[27px] rounded-full px-2.5 text-[12px] ${inkBeautifyEnabled ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+            onClick={() => onToggleInkBeautify?.()}
+          >
+            {inkBeautifyEnabled ? t('sketch.inkBeautify.on') : t('sketch.inkBeautify.off')}
+          </Button>
+          <span className="hidden text-[11.5px] text-muted-foreground sm:inline">
+            {inkBeautifyEnabled ? t('sketch.inkBeautify.hintOn') : t('sketch.inkBeautify.hintOff')}
+          </span>
+        </div>
+      )}
+
       {/* Interactive 2D Corner Fillet Radius Pill (`F` shortcut — UX Overhaul #3) */}
       {activeCanvasMode === 'fillet' && (
         <div
@@ -681,7 +784,7 @@ export function SketchToolDock({
         </div>
       )}
 
-      {/* Inline Modify Action Pill (Offset / Mirror — #128, cleared above bottom Views bar with zero overlap) */}
+      {/* Inline Modify Action Pill: Offset */}
       {activeModifyPill === 'offset' && (
         <div
           className="pointer-events-auto mb-12 flex items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
@@ -697,6 +800,7 @@ export function SketchToolDock({
             value={offsetDistInput}
             onChange={e => setOffsetDistInput(e.target.value)}
             onKeyDown={e => {
+              e.stopPropagation();
               if (e.key === 'Enter') {
                 e.preventDefault();
                 handleApplyOffsetSubmit();
@@ -712,11 +816,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant="ghost"
-            className={`h-[28px] rounded-full border px-2.5 text-[12.5px] ${
-              offsetDir === 'outward'
-                ? 'border-primary bg-primary/18 font-semibold text-[var(--studio-accent-text)]'
-                : 'border-transparent text-muted-foreground'
-            }`}
+            className={`h-[28px] rounded-full px-2.5 text-[12.5px] ${offsetDir === 'outward' ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
             aria-pressed={offsetDir === 'outward'}
             data-sketch-offset-dir="outward"
             onClick={() => setOffsetDir('outward')}
@@ -727,11 +827,7 @@ export function SketchToolDock({
             type="button"
             size="xs"
             variant="ghost"
-            className={`h-[28px] rounded-full border px-2.5 text-[12.5px] ${
-              offsetDir === 'inward'
-                ? 'border-primary bg-primary/18 font-semibold text-[var(--studio-accent-text)]'
-                : 'border-transparent text-muted-foreground'
-            }`}
+            className={`h-[28px] rounded-full px-2.5 text-[12.5px] ${offsetDir === 'inward' ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
             aria-pressed={offsetDir === 'inward'}
             data-sketch-offset-dir="inward"
             onClick={() => setOffsetDir('inward')}
@@ -762,13 +858,26 @@ export function SketchToolDock({
         </div>
       )}
 
+      {/* Inline Modify Action Pill: Mirror + Associative Link Toggle (Stage 2.1) */}
       {activeModifyPill === 'mirror' && (
         <div
-          className="pointer-events-auto mb-12 flex items-center gap-1 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
+          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[13px] shadow-xl backdrop-blur-md"
           role="toolbar"
           aria-label={t('sketch.modify.mirror')}
           data-sketch-modify-pill="mirror"
         >
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed={mirrorAssociative}
+            data-sketch-mirror-associative="true"
+            className={`h-[28px] rounded-full px-2.5 text-[12px] ${mirrorAssociative ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+            onClick={() => onToggleMirrorAssociative?.()}
+          >
+            ⫰ {t('sketch.modify.pill.associative')}
+          </Button>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
           <Button
             type="button"
             size="xs"
@@ -824,6 +933,281 @@ export function SketchToolDock({
         </div>
       )}
 
+      {/* Stage 1.5: Outline Stroke Inline Pill (Thickness mm + Round/Flat Cap + Round/Miter Join) */}
+      {activeModifyPill === 'outline-stroke' && (
+        <div
+          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.outlineStroke')}
+          data-sketch-modify-pill="outline-stroke"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          <span className="font-medium text-muted-foreground">{t('sketch.outline.width')}</span>
+          <Input
+            type="number"
+            min="0.2"
+            step="0.5"
+            value={outlineThicknessInput}
+            onChange={e => setOutlineThicknessInput(e.target.value)}
+            onKeyDown={e => {
+              e.stopPropagation();
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                handleApplyOutlineStrokeSubmit();
+              }
+            }}
+            className="h-[28px] w-14 px-2 text-center font-mono text-[12.5px]"
+            aria-label={t('sketch.outline.width')}
+            data-sketch-outline-thickness-input="true"
+          />
+          <span className="font-mono text-[12px] text-muted-foreground">mm</span>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          {(['round', 'flat'] as const).map(cap => (
+            <Button
+              key={cap}
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={outlineCap === cap}
+              data-sketch-outline-cap={cap}
+              className={`h-[27px] rounded-full px-2.5 text-[12px] ${outlineCap === cap ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+              onClick={() => setOutlineCap(cap)}
+            >
+              {t(cap === 'round' ? 'sketch.outline.capRound' : 'sketch.outline.capFlat')}
+            </Button>
+          ))}
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          {(['round', 'miter'] as const).map(join => (
+            <Button
+              key={join}
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={outlineJoin === join}
+              data-sketch-outline-join={join}
+              className={`h-[27px] rounded-full px-2.5 text-[12px] ${outlineJoin === join ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+              onClick={() => setOutlineJoin(join)}
+            >
+              {t(join === 'round' ? 'sketch.outline.joinRound' : 'sketch.outline.joinMiter')}
+            </Button>
+          ))}
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
+            data-sketch-outline-apply="true"
+            onClick={handleApplyOutlineStrokeSubmit}
+          >
+            {t('sketch.modify.pill.apply')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-modify-pill-close="true"
+            onClick={() => setActiveModifyPill(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+
+      {/* Stage 2.1: Interactive 2D Linear & Circular Sketch Pattern Pill (`⇧G`) */}
+      {activeModifyPill === 'pattern' && (
+        <div
+          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.pattern')}
+          data-sketch-modify-pill="pattern"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          {(['linear', 'circular'] as const).map(m => (
+            <Button
+              key={m}
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={patternDraft.mode === m}
+              data-sketch-pattern-mode={m}
+              className={`h-[27px] rounded-full px-2.5 text-[12px] ${patternDraft.mode === m ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+              onClick={() => updatePatternDraft({ mode: m })}
+            >
+              {t(m === 'linear' ? 'sketch.pattern.linear' : 'sketch.pattern.circular')}
+            </Button>
+          ))}
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          <label className="flex items-center gap-1">
+            <span className="text-muted-foreground">×</span>
+            <Input
+              type="number"
+              min="2"
+              max="120"
+              step="1"
+              value={String(patternDraft.count)}
+              onChange={e => {
+                const v = Math.max(2, Math.min(120, Math.round(Number(e.target.value) || 2)));
+                updatePatternDraft({ count: v });
+              }}
+              onKeyDown={e => e.stopPropagation()}
+              className="h-[27px] w-12 px-1.5 text-center font-mono text-[12.5px]"
+              aria-label={t('sketch.pattern.count')}
+              data-sketch-pattern-count="true"
+            />
+          </label>
+          {patternDraft.mode === 'linear' ? (
+            <>
+              <label className="flex items-center gap-1">
+                <span className="text-muted-foreground">ΔX</span>
+                <Input
+                  type="number"
+                  step="1"
+                  value={String(patternDraft.dxMm)}
+                  onChange={e => updatePatternDraft({ dxMm: Number(e.target.value) || 0 })}
+                  onKeyDown={e => e.stopPropagation()}
+                  className="h-[27px] w-14 px-1.5 text-center font-mono text-[12.5px]"
+                  aria-label={t('sketch.pattern.dx')}
+                  data-sketch-pattern-dx="true"
+                />
+              </label>
+              <label className="flex items-center gap-1">
+                <span className="text-muted-foreground">×Y</span>
+                <Input
+                  type="number"
+                  min="1"
+                  max="40"
+                  step="1"
+                  value={String(patternDraft.countY)}
+                  onChange={e => updatePatternDraft({ countY: Math.max(1, Math.min(40, Math.round(Number(e.target.value) || 1))) })}
+                  onKeyDown={e => e.stopPropagation()}
+                  className="h-[27px] w-11 px-1 text-center font-mono text-[12.5px]"
+                  aria-label={t('sketch.pattern.countY')}
+                  data-sketch-pattern-county="true"
+                />
+              </label>
+              {patternDraft.countY > 1 && (
+                <label className="flex items-center gap-1">
+                  <span className="text-muted-foreground">ΔY</span>
+                  <Input
+                    type="number"
+                    step="1"
+                    value={String(patternDraft.dyMm)}
+                    onChange={e => updatePatternDraft({ dyMm: Number(e.target.value) || 0 })}
+                    onKeyDown={e => e.stopPropagation()}
+                    className="h-[27px] w-14 px-1.5 text-center font-mono text-[12.5px]"
+                    aria-label={t('sketch.pattern.dy')}
+                    data-sketch-pattern-dy="true"
+                  />
+                </label>
+              )}
+            </>
+          ) : (
+            <label className="flex items-center gap-1">
+              <span className="text-muted-foreground">∠</span>
+              <Input
+                type="number"
+                step="15"
+                value={String(patternDraft.totalAngleDeg)}
+                onChange={e => updatePatternDraft({ totalAngleDeg: Number(e.target.value) || 360 })}
+                onKeyDown={e => e.stopPropagation()}
+                className="h-[27px] w-16 px-1.5 text-center font-mono text-[12.5px]"
+                aria-label={t('sketch.pattern.angle')}
+                data-sketch-pattern-angle="true"
+              />
+              <span className="font-mono text-[12px] text-muted-foreground">°</span>
+            </label>
+          )}
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
+            data-sketch-pattern-apply="true"
+            onClick={() => onApplyPattern2D?.(patternDraft)}
+          >
+            {t('sketch.modify.pill.apply')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-modify-pill-close="true"
+            onClick={() => setActiveModifyPill(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+
+      {/* Stage 2.5: Selective 3D Project / Intersect Pill (`⇧U`) */}
+      {activeModifyPill === 'project-3d' && (
+        <div
+          className="pointer-events-auto mb-12 flex flex-wrap items-center gap-1.5 rounded-full border border-sky-500/45 bg-popover/96 px-3 py-1.5 text-[12.5px] shadow-xl backdrop-blur-md"
+          role="toolbar"
+          aria-label={t('sketch.modify.project3d')}
+          data-sketch-modify-pill="project-3d"
+          onPointerDown={e => e.stopPropagation()}
+        >
+          {(['edges', 'face-loop', 'intersect'] as const).map(mode => (
+            <Button
+              key={mode}
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-pressed={project3DMode === mode}
+              data-sketch-project3d-mode={mode}
+              className={`h-[27px] rounded-full px-2.5 text-[12px] ${project3DMode === mode ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+              onClick={() => onChangeProject3DMode?.(mode)}
+            >
+              {t(
+                mode === 'edges'
+                  ? 'sketch.project3d.edges'
+                  : mode === 'face-loop'
+                    ? 'sketch.project3d.faceLoop'
+                    : 'sketch.project3d.intersect',
+              )}
+            </Button>
+          ))}
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden="true" />
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            aria-pressed={project3DConstruction}
+            data-sketch-project3d-construction="true"
+            className={`h-[27px] rounded-full px-2.5 text-[12px] ${project3DConstruction ? ACTIVE_SEG_CLS : IDLE_SEG_CLS}`}
+            onClick={() => onToggleProject3DConstruction?.()}
+          >
+            {t('sketch.modify.construction')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="default"
+            className="h-[28px] rounded-full px-3 text-[12.5px] font-medium"
+            data-sketch-project3d-apply="true"
+            onClick={() => onApplyProject3D?.()}
+          >
+            {t('sketch.modify.pill.apply')}
+          </Button>
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="h-[28px] w-[28px] rounded-full px-0 text-[13px] text-muted-foreground"
+            aria-label={t('sketch.modify.pill.close')}
+            data-sketch-modify-pill-close="true"
+            onClick={() => setActiveModifyPill(null)}
+          >
+            ×
+          </Button>
+        </div>
+      )}
+
       {/* Whisper-Quiet 1-Line Live Contextual Action-Hint Strip (#117, #375, #419, #537) */}
       <div
         className={`pointer-events-none max-w-full truncate rounded-full border px-3.5 py-1 text-[12px] tracking-tight shadow-sm backdrop-blur-md ${
@@ -843,7 +1227,7 @@ export function SketchToolDock({
         {contextHint}
       </div>
 
-      {/* 7-Slot 2D Sketch Tool Dock (#375 — crisp 13px labels & 32px buttons, single row fits 1280px stage with both sidebars) */}
+      {/* 7-Slot 2D Sketch Tool Dock */}
       <div
         className="sketch-tool-dock pointer-events-auto relative flex flex-nowrap items-center gap-0.5 rounded-2xl border border-border/90 bg-popover/95 px-1.5 py-1 shadow-2xl backdrop-blur-md"
         role="toolbar"
@@ -906,7 +1290,7 @@ export function SketchToolDock({
           )}
         </Button>
 
-        {/* Slot 3: Shapes Flyout (R / O / A + Trace Image) */}
+        {/* Slot 3: Shapes Flyout */}
         <div className="relative">
           <Button
             type="button"
@@ -923,7 +1307,7 @@ export function SketchToolDock({
           </Button>
           {openFlyout === 'shapes' && (
             <div
-              className="absolute bottom-11 left-0 z-50 w-56 rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
+              className="absolute bottom-11 left-0 z-50 max-h-[min(74vh,520px)] w-60 overflow-y-auto rounded-xl border border-border bg-popover p-1 shadow-2xl space-y-0.5"
               role="menu"
               aria-label="Sketch shapes"
               data-sketch-dock-flyout="shapes"
@@ -1043,7 +1427,7 @@ export function SketchToolDock({
           {t('sketch.dock.dim')} <span className="ml-0.5 hidden text-[12px] opacity-70 min-[1380px]:inline">D</span>
         </Button>
 
-        {/* Geometric Constraints Flyout (#422 — always discoverable: Horizontal/Vertical/Parallel/Perpendicular/Tangent/Symmetric/Equal/Coincident/Fix) */}
+        {/* Geometric Constraints Flyout */}
         <div className="relative">
           <Button
             type="button"
@@ -1107,7 +1491,6 @@ export function SketchToolDock({
                           onCancelPendingConstraint?.();
                           return;
                         }
-                        // Arm tool-first constraint mode so multi-entity selection accumulates across clicks (#537).
                         if (onArmConstraintTool) {
                           setConstraintHintText(null);
                           onArmConstraintTool(spec.id);
@@ -1148,7 +1531,7 @@ export function SketchToolDock({
           )}
         </div>
 
-        {/* Slot 7: Modify Flyout (T / F / X — 3 self-explanatory sections, zero dead buttons, dynamic dock label #128) */}
+        {/* Slot 7: Modify Flyout */}
         <div className="relative">
           <Button
             type="button"
@@ -1165,7 +1548,7 @@ export function SketchToolDock({
           </Button>
           {openFlyout === 'modify' && (
             <div
-              className="absolute bottom-11 right-0 z-50 w-[332px] rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
+              className="absolute bottom-11 right-0 z-50 max-h-[min(76vh,580px)] w-[340px] overflow-y-auto rounded-xl border border-border bg-popover p-1.5 shadow-2xl"
               role="menu"
               aria-label="Sketch modify tools"
               data-sketch-dock-flyout="modify"
@@ -1213,6 +1596,9 @@ export function SketchToolDock({
                           || (item.id === 'scale' && activeCanvasMode === 'scale')
                           || (item.id === 'offset' && activeModifyPill === 'offset')
                           || (item.id === 'mirror' && activeModifyPill === 'mirror')
+                          || (item.id === 'pattern' && activeModifyPill === 'pattern')
+                          || (item.id === 'project-3d' && activeModifyPill === 'project-3d')
+                          || (item.id === 'outline-stroke' && activeModifyPill === 'outline-stroke')
                           || ((item.id === 'trim' || item.id === 'extend' || item.id === 'split') && sketch.tool === item.id);
                         return (
                           <div key={item.id}>
@@ -1232,14 +1618,32 @@ export function SketchToolDock({
                                   onToggleConstruction();
                                   return;
                                 }
+                                if (item.id === 'export-clean-dxf') {
+                                  setActiveModifyPill(null);
+                                  onExportCleanDxf?.();
+                                  return;
+                                }
                                 if (item.id === 'join') {
                                   setActiveModifyPill(null);
                                   onJoinSelection?.(false);
                                   return;
                                 }
                                 if (item.id === 'outline-stroke') {
-                                  setActiveModifyPill(null);
-                                  onOutlineStroke?.();
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode('select');
+                                  setActiveModifyPill(cur => (cur === 'outline-stroke' ? null : 'outline-stroke'));
+                                  return;
+                                }
+                                if (item.id === 'pattern') {
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode('select');
+                                  setActiveModifyPill(cur => (cur === 'pattern' ? null : 'pattern'));
+                                  return;
+                                }
+                                if (item.id === 'project-3d') {
+                                  onSelectSketchTool('select');
+                                  onChangeCanvasMode('select');
+                                  setActiveModifyPill(cur => (cur === 'project-3d' ? null : 'project-3d'));
                                   return;
                                 }
                                 if (item.id === 'slice') {
