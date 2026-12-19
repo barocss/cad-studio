@@ -22,12 +22,15 @@ test('bottom status bar stacks cleanly above view bar on narrow / AI-panel viewp
   );
 });
 
-test('XYZ axis triad lifts above stacked cursor coordinate readout and status bar', () => {
+test('XYZ axis triad lifts above stacked cursor coordinate readout, status bar, and history bar', () => {
   const css = read('src/ui/viewport-hud-layout.css');
   for (const stroke of ['#e5534b', '#57b26b', '#4f8ff7']) {
     assert.ok(css.includes(`line[stroke='${stroke}'][stroke-width='2.5']`), `missing triad selector for ${stroke}`);
   }
-  assert.match(css, /transform:\s*translateY\(-44px\);/);
+  assert.match(
+    css,
+    /\.studio\.ia-3panel:not\(\.sketching-ui3\)[\s\S]*?transform:\s*translateY\(calc\(-68px\s*-\s*var\(--history-height,\s*0px\)\)\);/,
+  );
   assert.match(css, /\.studio\.ia-3panel\.sketching-ui3[\s\S]*?transform:\s*translateY\(-62px\);/);
 });
 
@@ -39,16 +42,33 @@ test('standalone topbar palette button sizes to fit its shortcut chip without ov
   );
 });
 
-test('recovery prompt banner and reopen pill layer above open ribbon dropdowns', () => {
+test('recovery prompt banner and reopen pill layer below open ribbon dropdowns', () => {
   const baseCss = read('src/ui/workspace-ia.css');
   const hudCss = read('src/ui/viewport-hud-layout.css');
+  const domainPacksMatch = baseCss.match(/\.domain-packs-list\s*\{[\s\S]*?z-index:\s*(\d+);/);
   const dropdownMatch = baseCss.match(/\.ribbon-portal-menu\.rail-sublist\.ribbon-dropdown\s*\{[\s\S]*?z-index:\s*(\d+);/);
   const recoveryMatch = hudCss.match(/\.studio\.ia-3panel\s+\.toast-stack:has\(\.toast\.recovery\)[\s\S]*?z-index:\s*(\d+);/);
-  assert.ok(dropdownMatch && recoveryMatch);
+  assert.ok(domainPacksMatch && dropdownMatch && recoveryMatch);
+  const domainPacksZ = Number(domainPacksMatch[1]);
   const dropdownZ = Number(dropdownMatch[1]);
   const recoveryZ = Number(recoveryMatch[1]);
-  assert.ok(recoveryZ > dropdownZ, `recovery z-index (${recoveryZ}) must exceed ribbon dropdown z-index (${dropdownZ})`);
-  assert.ok(recoveryZ < 55, `recovery z-index (${recoveryZ}) must stay below status popover (55) and modals (70)`);
+  assert.ok(recoveryZ > 15, `recovery z-index (${recoveryZ}) must exceed base viewport HUD overlays (15)`);
+  assert.ok(
+    recoveryZ < domainPacksZ && recoveryZ < dropdownZ,
+    `recovery z-index (${recoveryZ}) must stay below domain packs (${domainPacksZ}) and ribbon dropdown (${dropdownZ})`,
+  );
+});
+
+test('dismissed recovery reopen pill tucks to bottom-right clear of top inline input bars', () => {
+  const css = read('src/ui/viewport-hud-layout.css');
+  assert.match(
+    css,
+    /\.studio\.ia-3panel\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?top:\s*auto;[\s\S]*?left:\s*auto;[\s\S]*?right:\s*calc\(14px\s*\+\s*var\(--dock-strip-w,\s*0px\)\);[\s\S]*?bottom:\s*calc\(var\(--corner-h,\s*36px\)\s*\+\s*var\(--history-height,\s*0px\)\s*\+\s*18px\);/,
+  );
+  assert.match(
+    css,
+    /\.studio\.ia-3panel\.sketching-ui3\s+\.toast-stack:has\(\[data-recovery-reopen='true'\]\):not\(:has\(\.toast\)\)\s*\{[\s\S]*?bottom:\s*calc\(122px\s*\+\s*var\(--history-height,\s*0px\)\);/,
+  );
 });
 
 test('inline extrude preview bar and narrow-desktop sketch tool dock wrap without horizontal scrolling', () => {
