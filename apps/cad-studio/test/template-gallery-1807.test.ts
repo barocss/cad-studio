@@ -35,6 +35,7 @@ test('#1807 Template Gallery catalog assigns accurate visual previews, badges, a
   assert.equal(SAMPLE_CATALOG[0].primaryBadge, '6 params · CNC');
   assert.equal(SAMPLE_CATALOG[0].previewKind, 'flange-hub');
   assert.equal(SAMPLE_CATALOG[2].primaryBadge, '52 solids · NURBS');
+  assert.equal(SAMPLE_CATALOG[3].primaryBadge, '1 solid + 6 instances');
   assert.equal(SAMPLE_CATALOG[4].previewKind, 'robot-scara');
   assert.equal(SAMPLE_CATALOG[6].previewKind, 'saved');
 });

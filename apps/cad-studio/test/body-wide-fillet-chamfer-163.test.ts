@@ -104,4 +104,8 @@ test('#163 hygiene: en.json and ko.json have 100% key parity including hud.allEd
   assert.ok('hud.allEdgesAction' in enLocale);
   assert.ok('hud.allEdgesCount' in enLocale);
   assert.ok('hud.pickedEdgesHint' in enLocale);
+  assert.ok('hud.pickedNativeEdgesHint' in enLocale);
+  assert.match(enLocale['hud.allEdgesCount'], /sharp edges/i);
+  assert.match(koLocale['hud.allEdgesCount'], /샤프 엣지/);
+  assert.match(koLocale['hud.pickedEdgesHint'], /샤프 엣지/);
 });

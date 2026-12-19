@@ -1,7 +1,7 @@
 {
-  "hud.allEdgesAction": "전체 엣지 선택",
-  "hud.allEdgesCount": "전체 엣지 ({count}개)",
-  "hud.pickedEdgesHint": "{picked} / {total}개 엣지 선택됨",
+  "hud.allEdgesAction": "전체 샤프 엣지 선택",
+  "hud.allEdgesCount": "전체 샤프 엣지 ({count}개)",
+  "hud.pickedEdgesHint": "{picked} / {total}개 샤프 엣지 선택됨",
   "hud.combine.swapTargetTool": "⇄ 대상 / 도구 바꾸기",
   "hud.mirror.pickPlane": "평면 선택",
   "hud.mirror.cancelPlanePick": "평면 선택 취소",
@@ -16,6 +16,7 @@
   "hud.tangentScopeUnavailable": "탄젠트 범위 확인 불가",
   "hud.tangentScopeNote": "이 개수는 전체 필렛 범위가 아닌 원본 선택을 나타냅니다. 정확한 탄젠트 범위를 확인할 수 없습니다.",
   "hud.pickedNativeEdges": "선택한 네이티브 모서리",
+  "hud.pickedNativeEdgesHint": "원본 위상 모서리 수 (비샤프·심 모서리 포함 가능)",
   "hud.tangentEdgesAdded": "추가된 탄젠트 모서리",
   "hud.exactTangentUnavailable": "정확한 탄젠트 범위 확인 불가",
   "hud.cutSource": "절단 원본",

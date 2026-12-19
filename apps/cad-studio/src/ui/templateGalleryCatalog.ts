@@ -97,7 +97,7 @@ const NAMED_METADATA: Readonly<Record<string, Omit<TemplateGalleryCardMeta, 'id'
   },
   '6-DOF Industrial Robot Arm': {
     category: 'assemblies',
-    primaryBadge: '7 solids · Assembly',
+    primaryBadge: '1 solid + 6 instances',
     secondaryBadge: '6-DOF',
     previewKind: 'robot-arm',
     keywords: ['robot', 'arm', 'ur5', 'industrial', 'articulated', 'wrist'],
