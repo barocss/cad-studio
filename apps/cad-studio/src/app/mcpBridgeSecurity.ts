@@ -157,3 +157,14 @@ export function writeAtomicFileSafeSync(targetPath: string, data: Buffer | strin
     throw err;
   }
 }
+
+export {
+  buildMcpHealthPayload,
+  createRemoteMcpConfig,
+  evaluateMcpRequestAuth,
+  type McpAuthEvaluation,
+  type McpDeploymentMode,
+  type McpHealthPayload,
+  type McpToolScope,
+  type RemoteMcpGatewayConfig,
+} from '../utils/remoteMcpDeploymentConfig';
