@@ -1250,6 +1250,46 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
       w, h, camera: cam, project: p => cam.project(p, w, h), ray: (x, y) => cam.ray((x / w) * 2 - 1, 1 - (y / h) * 2), request,
       vertices: () => { const out: Vec3[] = []; propsRef.current.bodies.forEach((b, i) => { if (skipBodies?.has(i)) return; for (const e of b.mesh.edges) out.push(e.a as Vec3, e.b as Vec3); }); return out; },
       scanPointAt: (x, y, px = 10) => findScanPoint(x, y, w, h, px)?.at ?? null,
+      surfacePointAt: (x, y) => {
+        const { origin: o, dir: d } = cam.ray((x / w) * 2 - 1, 1 - (y / h) * 2);
+        let bestPt: Vec3 | null = null, bestN: Vec3 = [0, 0, 1], tBest = Infinity;
+        bodiesForMeshPicking().forEach((b, bi) => {
+          if (skipBodies?.has(bi)) return;
+          const { min, max } = b.mesh.bounds; let t0 = 0, t1 = tBest;
+          for (let k = 0; k < 3; k++) {
+            if (Math.abs(d[k]) < 1e-12) { if (o[k] < min[k] || o[k] > max[k]) return; continue; }
+            let a = (min[k] - o[k]) / d[k], c2 = (max[k] - o[k]) / d[k];
+            if (a > c2) [a, c2] = [c2, a];
+            t0 = Math.max(t0, a); t1 = Math.min(t1, c2); if (t0 > t1) return;
+          }
+          const P = b.mesh.positions, I = b.mesh.indices;
+          for (let t = 0; t + 2 < I.length; t += 3) {
+            const i0 = I[t] * 3, i1 = I[t + 1] * 3, i2 = I[t + 2] * 3;
+            const e1: Vec3 = [P[i1] - P[i0], P[i1 + 1] - P[i0 + 1], P[i1 + 2] - P[i0 + 2]];
+            const e2: Vec3 = [P[i2] - P[i0], P[i2 + 1] - P[i0 + 1], P[i2 + 2] - P[i0 + 2]];
+            const q: Vec3 = [d[1] * e2[2] - d[2] * e2[1], d[2] * e2[0] - d[0] * e2[2], d[0] * e2[1] - d[1] * e2[0]];
+            const det = e1[0] * q[0] + e1[1] * q[1] + e1[2] * q[2];
+            if (Math.abs(det) < 1e-12) continue;
+            const sv: Vec3 = [o[0] - P[i0], o[1] - P[i0 + 1], o[2] - P[i0 + 2]];
+            const u = (sv[0] * q[0] + sv[1] * q[1] + sv[2] * q[2]) / det;
+            if (u < 0 || u > 1) continue;
+            const r2: Vec3 = [sv[1] * e1[2] - sv[2] * e1[1], sv[2] * e1[0] - sv[0] * e1[2], sv[0] * e1[1] - sv[1] * e1[0]];
+            const v = (d[0] * r2[0] + d[1] * r2[1] + d[2] * r2[2]) / det;
+            if (v < 0 || u + v > 1) continue;
+            const tt = (e2[0] * r2[0] + e2[1] * r2[1] + e2[2] * r2[2]) / det;
+            if (tt > 1e-6 && tt < tBest) {
+              tBest = tt;
+              bestPt = [o[0] + d[0] * tt, o[1] + d[1] * tt, o[2] + d[2] * tt];
+              const nx = e1[1] * e2[2] - e1[2] * e2[1];
+              const ny = e1[2] * e2[0] - e1[0] * e2[2];
+              const nz = e1[0] * e2[1] - e1[1] * e2[0];
+              const nl = Math.hypot(nx, ny, nz) || 1;
+              bestN = [nx / nl, ny / nl, nz / nl];
+            }
+          }
+        });
+        return bestPt ? { point: bestPt, normal: bestN } : null;
+      },
     };
   };
   /** Canvas pixels of world points, for the gizmo and handles: they keep one size on screen (GIZMO_PX at their origin). */
