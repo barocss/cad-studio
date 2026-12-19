@@ -53,7 +53,7 @@ import { activeKey, awaitingMirrorPlane, currentIndependentExtrudePreview, extru
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Icon } from './atoms';
 import { AuditDisclosure } from './AuditDisclosure';
 import { cadContractAttrs } from './cadContract';
@@ -63,7 +63,6 @@ import type { ResolvedDiagnosticEntity, ResolvedFeatureDiagnostic, SafeLimitRepa
 import { HolePresets } from './HolePresets';
 import { BoxPresets } from './BoxPresets';
 import type { BoxDimensions } from '../app/boxPresets';
-import { stepNativeSelect } from './stepNativeSelect';
 import { cutPatternSourceLabel, isCutPattern, selectedCutPatternSource } from '../app/cutPatternSource';
 import { LinearSpanSpacing } from './LinearSpanSpacing';
 import { sweepPathFeedback } from '../app/sweepPathFeedback';
@@ -86,6 +85,7 @@ import {
 } from './hudLabelMaps';
 
 const FIELD = 'h-7! w-full px-2! text-[12px]! font-medium bg-[var(--studio-field)] border-[var(--studio-border)] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35';
+const EMPTY_SELECT_VALUE = '__empty__';
 
 interface Props {
   filletEndpoints?: FilletEndpoints | null;
@@ -122,14 +122,14 @@ interface Props {
 }
 
 /** The floating command HUD: few fields, keyboard-first, with the kernel’s answer inline. (G12f: its fields, choices and
- * actions shadcn's Input, NativeSelect and Button, at the HUD's 26 px in the studio's mono type.) */
+ * actions studio-ui's Input, Select and Button, at the HUD's 26 px in the studio's mono type.) */
 export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, onChange, onExpressionDraft, onApply, onCancel, onFile, onFilletType, onRadiusMode, onRemoveFilletEdge, onSelectAllBodyEdges, onLocateFilletEdge, onHoleOptions, onLoadFastenerSizes, onBoxPreset, placeOnFaceActions, onFramePreview, errorDiagnostic, onApplySafeRepair, onAskAiRepair, onFocusDiagnosticEntity, onSwapCombineBodies, contactStop }: Props) {
   const t = useStudioT();
   const locale = useStudioLocale();
   const active = useStoreValue(store);
   // (Steady through a viewport handle drag: each move's brief 'busy' keeps showing the last answer, see holdHudPreview.)
   const hold = useStoreValue(heldPreviewOf(store));
-  const first = useRef<HTMLInputElement | HTMLSelectElement | null>(null);
+  const first = useRef<HTMLInputElement | HTMLSelectElement | HTMLButtonElement | null>(null);
   // (A HUD opened by a viewport pointer drag — an idle handle — leaves focus where it is: the drag keeps the keyboard.)
   useEffect(() => { if (pointerHeldOutsideHud()) return; first.current?.focus(); if (first.current instanceof HTMLInputElement && first.current.type !== 'file') first.current.select(); }, [active?.cmd.id]);
   // (Ended before the App unmounts it.)
@@ -197,7 +197,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   // (What the button shows; its click still checks applyBlocked. While a busy is held, the independent Extrude preview is
   // the held answer's: it matches that answer's values, not the ones the drag just published.)
   const applyShownBlocked = preview !== 'ok' || applyFieldsBlocked || (independent && !currentIndependentExtrudePreview(shownAnswer));
-  const captureFirst = (element: HTMLInputElement | HTMLSelectElement | null) => { first.current = element; };
+  const captureFirst = (element: HTMLInputElement | HTMLSelectElement | HTMLButtonElement | null) => { first.current = element; };
   const changeValue = (event: ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     const input = event.currentTarget, key = input.dataset.key;
     if (!key) return;
@@ -256,24 +256,52 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         : `= ${field.kind === 'count' ? Math.round(fieldExpr.value) : fieldExpr.value}${exprUnit} · press Enter`
       : null;
     const exprHintId = exprHint ? `hud-expr-hint-${field.key}` : undefined;
+    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label]
+      ? t(HUD_FIELD_LABEL_I18N[field.label])
+      : translateHudFieldLabel(locale, field.label);
     let control: ReactNode;
-    if (field.kind === 'choice') control = <NativeSelect className={FIELD} ref={ref} aria-label={field.label} data-key={field.key} data-kind="choice" value={String(value)} onChange={changeValue}
-      title={loftGuide ? t('hud.loftGuideCopiesTip') : undefined}
-      aria-invalid={guideError || shapeError ? true : undefined} aria-describedby={guideError ? guideErrorId : shapeError ? shapeErrorId : suggestionId}
-      onKeyDown={independentOperation || (active.cmd.id === 'hole' && field.key === 'type') ? event => {
-        if (independentOperation && (event.key === 'Enter' || event.key === ' ')) event.stopPropagation();
-        stepNativeSelect(event, next => onChange(field.key, next, active));
-      } : undefined}>
-      {field.options.map(option => <option key={option.value} value={option.value}>
-        {alignTargetName && field.key === 'target' && option.value === 'face'
-          ? alignTargetName
-          : HUD_CHOICE_LABEL_I18N[option.label]
-            ? t(HUD_CHOICE_LABEL_I18N[option.label])
-            : translateNodeChoiceLabel(locale, option.label)}
-      </option>)}
-    </NativeSelect>;
-    else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={field.label} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
-    else if (field.kind === 'file') control = <span className="min-w-0"><Input className={FIELD} ref={ref} type="file" aria-label={field.label} data-key={field.key} accept={field.accept} disabled={!onFile} onChange={chooseFile} /><span className="muted small">{field.filename(value ?? '') ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}</span></span>;
+    if (field.kind === 'choice') {
+      const encodedValue = String(value) === '' ? EMPTY_SELECT_VALUE : String(value);
+      control = (
+        <Select
+          value={encodedValue}
+          onValueChange={next => onChange(field.key, next === EMPTY_SELECT_VALUE ? '' : next, active)}
+        >
+          <SelectTrigger
+            className={FIELD}
+            ref={ref}
+            aria-label={localizedFieldLabel}
+            data-key={field.key}
+            data-kind="choice"
+            title={loftGuide ? t('hud.loftGuideCopiesTip') : undefined}
+            aria-invalid={guideError || shapeError ? true : undefined}
+            aria-describedby={guideError ? guideErrorId : shapeError ? shapeErrorId : suggestionId}
+            onKeyDown={independentOperation ? event => {
+              if (event.key === 'Enter' || event.key === ' ') event.stopPropagation();
+            } : undefined}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {field.options.map(option => {
+              const optionValue = option.value === '' ? EMPTY_SELECT_VALUE : option.value;
+              const optionLabel = alignTargetName && field.key === 'target' && option.value === 'face'
+                ? alignTargetName
+                : HUD_CHOICE_LABEL_I18N[option.label]
+                  ? t(HUD_CHOICE_LABEL_I18N[option.label])
+                  : translateNodeChoiceLabel(locale, option.label);
+              return (
+                <SelectItem key={optionValue} value={optionValue}>
+                  {optionLabel}
+                </SelectItem>
+              );
+            })}
+          </SelectContent>
+        </Select>
+      );
+    }
+    else if (field.kind === 'text') control = <Input className={FIELD} ref={ref} type="text" aria-label={localizedFieldLabel} data-key={field.key} data-kind="text" maxLength={field.maxLength} value={String(value ?? '')} onChange={changeValue} />;
+    else if (field.kind === 'file') control = <span className="min-w-0"><Input className={FIELD} ref={ref} type="file" aria-label={localizedFieldLabel} data-key={field.key} accept={field.accept} disabled={!onFile} onChange={chooseFile} /><span className="muted small">{field.filename(value ?? '') ?? (active.upload === 'busy' ? t('hud.loadingFont') : t('hud.noFilePrepared'))}</span></span>;
     else {
       const docParams = mergedExtraParams ? { ...active.ctx.doc.parameters, ...mergedExtraParams } : active.ctx.doc.parameters;
       const paramNames = Object.keys(docParams);
@@ -329,7 +357,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={field.label} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={field.kind === 'count' ? 1 : 'any'} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={formatHudNumberValue(value)} onChange={changeValue} onKeyDown={onNumberKeyDown}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={field.kind === 'count' ? 1 : 'any'} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={formatHudNumberValue(value)} onChange={changeValue} onKeyDown={onNumberKeyDown}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -350,19 +378,33 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           </Button>
         )}
         {!editingExpr && isThreadClearanceField(active.cmd.id, field.key) && <HudThreadClearancePresets value={value} fieldKey={field.key} active={active} onChange={onChange} />}
-        {paramNames.length > 0 && <NativeSelect className="param-bind" aria-label={`${field.label} parameter`} data-tip={t('hud.useParameter')} data-tip-desc={t('hud.useParameterDesc')} value=""
-          onChange={e => {
-            const name = e.target.value;
-            if (!name || !Object.hasOwn(docParams, name)) return;
-            const pv = docParams[name];
-            if (Number.isFinite(pv)) onChange(field.key, field.kind === 'count' ? Math.round(pv) : pv, active, { expr: name });
-          }}>
-          <option value="">ƒ</option>{paramNames.map(n => <option key={n} value={n}>{n} ({docParams[n]})</option>)}
-        </NativeSelect>}</span>;
+        {paramNames.length > 0 && (
+          <Select
+            value=""
+            onValueChange={name => {
+              if (!name || !Object.hasOwn(docParams, name)) return;
+              const pv = docParams[name];
+              if (Number.isFinite(pv)) onChange(field.key, field.kind === 'count' ? Math.round(pv) : pv, active, { expr: name });
+            }}
+          >
+            <SelectTrigger
+              className="param-bind h-7! w-auto! min-w-[28px]! px-1.5!"
+              aria-label={`${localizedFieldLabel} · ${t('hud.useParameter')}`}
+              data-tip={t('hud.useParameter')}
+              data-tip-desc={t('hud.useParameterDesc')}
+            >
+              <SelectValue placeholder="ƒ" />
+            </SelectTrigger>
+            <SelectContent>
+              {paramNames.map(n => (
+                <SelectItem key={n} value={n}>
+                  {n} ({docParams[n]})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}</span>;
     }
-    const localizedFieldLabel = HUD_FIELD_LABEL_I18N[field.label]
-      ? t(HUD_FIELD_LABEL_I18N[field.label])
-      : translateHudFieldLabel(locale, field.label);
     return <label key={field.key} className="field" title={domainFieldMeta.floatingHint}><span>{localizedFieldLabel}</span>
       <span className="min-w-0">{control}{range && <span id={rangeId} role={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'status' : undefined} className={(radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? 'hud-error small block' : 'muted small block'}>{range}</span>}</span>
       {exprError && <span className="hud-error col-span-2" id={exprErrorId} role="status">{exprError}</span>}
@@ -516,7 +558,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
 });
 
 interface HudExprInputProps {
-  inputRef?: (el: HTMLInputElement | HTMLSelectElement | null) => void;
+  inputRef?: (el: HTMLInputElement | HTMLSelectElement | HTMLButtonElement | null) => void;
   field: Field;
   doc: StudioDoc;
   unitKind: DimensionUnitKind;
@@ -584,6 +626,11 @@ function HudExprInput({
     });
   }, [field.key, unitKind, doc, onUpdateDraft]);
 
+  const t = useStudioT();
+  const locale = useStudioLocale();
+  const localizedExprLabel = HUD_FIELD_LABEL_I18N[field.label]
+    ? t(HUD_FIELD_LABEL_I18N[field.label])
+    : translateHudFieldLabel(locale, field.label);
   return (
     <Input
       className={FIELD + ' pr-7!'}
@@ -594,7 +641,7 @@ function HudExprInput({
       autoFocus
       type="text"
       inputMode="text"
-      aria-label={field.label}
+      aria-label={localizedExprLabel}
       aria-invalid={exprError ? true : undefined}
       aria-describedby={exprErrorId ?? exprHintId}
       data-key={field.key}
