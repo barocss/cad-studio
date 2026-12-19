@@ -1,3 +1,17 @@
+import {
+  resolveWorkspaceEmptyStateCopy,
+  type EmptyStateLocale,
+  type EmptyWorkspaceKind,
+  type WorkspaceEmptyStateCopy,
+} from '../utils/assemblyEmptyStateCopy';
+
+export {
+  resolveWorkspaceEmptyStateCopy,
+  type EmptyStateLocale,
+  type EmptyWorkspaceKind,
+  type WorkspaceEmptyStateCopy,
+};
+
 export type AssemblyContextMode = 'part' | 'assembly' | 'edit-in-place';
 
 export interface AssemblyContextInput {
