@@ -2,26 +2,26 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { formatKeyChordLabel } from '../src/app/commands/keymap';
+import { formatKeyChordLabelForPlatform } from '../src/app/commands/keymap';
 
 const appRoot = resolve(import.meta.dirname, '..');
 const read = (rel: string) => readFileSync(resolve(appRoot, rel), 'utf8');
 
-test('formatKeyChordLabel emits OS-appropriate modifier labels', () => {
-  assert.equal(formatKeyChordLabel('Alt+F', { mac: false }), 'Alt+F');
-  assert.equal(formatKeyChordLabel('Alt+V', { mac: false }), 'Alt+V');
-  assert.equal(formatKeyChordLabel('Shift+P', { mac: false }), 'Shift+P');
-  assert.equal(formatKeyChordLabel('Mod+Enter', { mac: false }), 'Ctrl+Enter');
-  assert.equal(formatKeyChordLabel('Ctrl+Z', { mac: false }), 'Ctrl+Z');
-  assert.equal(formatKeyChordLabel('Backspace', { mac: false }), 'Backspace');
-  assert.equal(formatKeyChordLabel('Meta+K', { mac: false }), 'Meta+K');
+test('formatKeyChordLabelForPlatform emits OS-appropriate modifier labels', () => {
+  assert.equal(formatKeyChordLabelForPlatform('Alt+F', false), 'Alt+F');
+  assert.equal(formatKeyChordLabelForPlatform('Alt+V', false), 'Alt+V');
+  assert.equal(formatKeyChordLabelForPlatform('Shift+P', false), 'Shift+P');
+  assert.equal(formatKeyChordLabelForPlatform('Mod+Enter', false), 'Ctrl+Enter');
+  assert.equal(formatKeyChordLabelForPlatform('Ctrl+Z', false), 'Ctrl+Z');
+  assert.equal(formatKeyChordLabelForPlatform('Backspace', false), 'Backspace');
+  assert.equal(formatKeyChordLabelForPlatform('Meta+K', false), 'Meta+K');
 
-  assert.equal(formatKeyChordLabel('Alt+F', { mac: true }), '⌥F');
-  assert.equal(formatKeyChordLabel('Alt+V', { mac: true }), '⌥V');
-  assert.equal(formatKeyChordLabel('Shift+P', { mac: true }), '⇧P');
-  assert.equal(formatKeyChordLabel('Mod+Enter', { mac: true }), '⌘↵');
-  assert.equal(formatKeyChordLabel('Ctrl+Z', { mac: true }), '⌃Z');
-  assert.equal(formatKeyChordLabel('Backspace', { mac: true }), '⌫');
+  assert.equal(formatKeyChordLabelForPlatform('Alt+F', true), '⌥F');
+  assert.equal(formatKeyChordLabelForPlatform('Alt+V', true), '⌥V');
+  assert.equal(formatKeyChordLabelForPlatform('Shift+P', true), '⇧P');
+  assert.equal(formatKeyChordLabelForPlatform('Mod+Enter', true), '⌘↵');
+  assert.equal(formatKeyChordLabelForPlatform('Ctrl+Z', true), '⌃Z');
+  assert.equal(formatKeyChordLabelForPlatform('Backspace', true), '⌫');
 });
 
 test('UI shortcut pills and tab duplicate control avoid raw macOS/tofu glyphs', () => {

@@ -250,11 +250,10 @@ export function isApplePlatform(): boolean {
   return /mac|iphone|ipad|ipod/i.test(platform);
 }
 
-/** Formats a chord concisely for Kbd pills & tooltips (macOS: `⇧F`, `⌘Z`; other OS: `Shift+F`, `Ctrl+Z`). */
-export function formatKeyChordLabel(spec: string, options?: { mac?: boolean }): string {
+/** Formats a chord for a specific platform (macOS glyphs vs ASCII modifiers on other OS). */
+export function formatKeyChordLabelForPlatform(spec: string, mac: boolean): string {
   const parsed = parseKeyChord(spec);
   if (!parsed) return spec;
-  const mac = options?.mac ?? isApplePlatform();
   if (mac) {
     let prefix = '';
     if (parsed.mod) prefix += '⌘';
@@ -272,6 +271,11 @@ export function formatKeyChordLabel(spec: string, options?: { mac?: boolean }): 
   if (parsed.meta) mods.push('Meta');
   const keyLabel = NON_MAC_SPECIAL_KEY_LABELS[parsed.key] ?? parsed.key;
   return mods.length > 0 ? `${mods.join('+')}+${keyLabel}` : keyLabel;
+}
+
+/** Formats a chord concisely for Kbd pills & tooltips (macOS: `⇧F`, `⌘Z`; other OS: `Shift+F`, `Ctrl+Z`). */
+export function formatKeyChordLabel(spec: string): string {
+  return formatKeyChordLabelForPlatform(spec, isApplePlatform());
 }
 
 export function matchesKeyChord(
