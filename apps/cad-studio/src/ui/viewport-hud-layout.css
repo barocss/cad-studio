@@ -99,8 +99,8 @@
   }
 }
 
-/* 6. Override legacy undefined --studio-surface (#1d2129 dark fallback) and hardcoded dark backgrounds
-      so command HUD modals, Labs headers, and history controls stay legible in both light and dark themes. */
+/* 6. Enforce defined theme surface/ink tokens on command HUD modals, Labs headers, and history controls
+      so they stay legible in both light and dark themes. */
 .studio.ia-3panel .stage > .hud {
   background: color-mix(in srgb, var(--studio-elevated, var(--panel-solid)) 96%, transparent);
   color: var(--studio-ink, var(--text));
