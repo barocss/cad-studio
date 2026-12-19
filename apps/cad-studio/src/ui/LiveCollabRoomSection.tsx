@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { Button } from '@/components/ui/button';
 import { Input as TextInput } from '@/components/ui/input';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { sanitizeLiveRoomPublicText } from '../utils/paletteAndLiveRoomI18n';
 import {
   LiveCollabClient,
   type CollabCrdtOp,
@@ -25,6 +27,8 @@ export function LiveCollabRoomSection({
   doc,
   onApplyDoc,
 }: LiveCollabRoomSectionProps) {
+  const t = useStudioT();
+  const locale = useStudioLocale();
   const [userName, setUserName] = useState('Alice');
   const [joined, setJoined] = useState(false);
   const [status, setStatus] = useState<'connecting' | 'connected' | 'disconnected'>('disconnected');
@@ -115,7 +119,7 @@ export function LiveCollabRoomSection({
       aria-label="Live multiplayer collaboration"
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        <span className="font-medium uppercase tracking-wide text-[10px] text-muted-foreground">Live CRDT Room</span>
+        <span className="font-medium uppercase tracking-wide text-[10px] text-muted-foreground">{sanitizeLiveRoomPublicText(t('collab.publicLabel'), locale)}</span>
         <span
           className="font-mono"
           data-live-collab-status={status}
@@ -170,7 +174,7 @@ export function LiveCollabRoomSection({
               ))}
             </div>
             <Button type="button" size="xs" variant="ghost" onClick={leaveRoom}>
-              Leave
+              {t('collab.leave')}
             </Button>
           </div>
 
@@ -189,14 +193,14 @@ export function LiveCollabRoomSection({
             }}
           >
             <TextInput
-              aria-label="CRDT parameter name"
+              aria-label={t('collab.paramNameAria')}
               value={paramName}
               onChange={e => setParamName(e.target.value)}
               onKeyDown={stop}
               style={{ width: 54 }}
             />
             <TextInput
-              aria-label="CRDT parameter value"
+              aria-label={t('collab.paramValueAria')}
               value={paramValue}
               onChange={e => setParamValue(e.target.value)}
               onKeyDown={stop}
