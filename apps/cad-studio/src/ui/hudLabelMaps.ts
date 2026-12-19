@@ -153,6 +153,7 @@ export const HUD_CHOICE_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Ob
   Butt: 'hud.choice.butt',
   'Partial overlap': 'hud.choice.partialOverlap',
   'Full overlap': 'hud.choice.fullOverlap',
+  'Per face': 'hud.choice.perFace',
 });
 
 export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -175,6 +176,7 @@ export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Objec
   'pick a face': 'hud.guidance.badge.pickFace',
   'pick faces': 'hud.guidance.badge.pickFaces',
   'the picked face': 'hud.stepText.pickedFace',
+  'Select the faces to open (Shift-click for more), or a body to hollow closed.': 'hud.stepText.shellOpenFaces',
 });
 
 export const HUD_GUIDANCE_BADGE_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
@@ -194,6 +196,7 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Select the flat top face of a rib or wall to round side-to-side.': 'hud.guidance.hint.fullRound',
   'Select one or more edges or a face in the 3D viewport to chamfer.': 'hud.guidance.hint.chamfer',
   'Select one or more open faces on the solid to shell.': 'hud.guidance.hint.shell',
+  'Select the faces to open (Shift-click for more), or a body to hollow closed.': 'hud.stepText.shellOpenFaces',
   'Select one or more side faces to taper along the pull direction.': 'hud.guidance.hint.draft',
   'Select a flat face (±X, ±Y, or ±Z) where the hole enters.': 'hud.guidance.hint.hole',
   'Shift-click two or more finished sketches or flat faces to loft.': 'hud.guidance.hint.loft',
@@ -205,5 +208,3 @@ export const HUD_GUIDANCE_HINT_I18N: Readonly<Record<string, StudioI18nKey>> = O
   'Shift-click two overlapping solid bodies to combine.': 'hud.guidance.hint.combine',
   'Select a solid body in the viewport or Browser tree to mirror.': 'hud.guidance.hint.mirror',
 });
-
-/** The HUD's field box: unified 28 px height, recessed studio field surface, crisp focus ring. */

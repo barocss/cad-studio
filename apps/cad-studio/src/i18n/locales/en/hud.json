@@ -235,5 +235,7 @@
   "hud.fillet.editPickedEdges": "Edit picked edges",
   "hud.fillet.locateEdge": "Locate {names}",
   "hud.fillet.removeEdge": "Remove {names}",
-  "hud.fillet.remove": "Remove"
+  "hud.fillet.remove": "Remove",
+  "hud.choice.perFace": "Per face",
+  "hud.stepText.shellOpenFaces": "Select the faces to open (Shift-click for more), or a body to hollow closed."
 }
