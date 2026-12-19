@@ -3,10 +3,11 @@
  * Exploded Transform Telemetry, and STEP AP242 Export section backed by `@barocss/cad/assembly`.
  */
 import { useEffect, useMemo, useState } from 'react';
-import type { AssemblyBomMode } from '@barocss/cad/assembly';
+import type { AssemblyBomMode, Matrix4 } from '@barocss/cad/assembly';
 import type { Selection } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import type { BodyResult } from '@barocss/cad-model/engine';
+import type { FkResult } from '@barocss/cad-model/robot';
 import { createValueStore, useStoreValue, type ValueStore } from '../state/valueStore';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import { NativeSelect } from '@/components/ui/native-select';
 import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
+  buildStudioInstanceWorldMatrices,
   classifyAssemblyPairUi,
   EMPTY_SDK_CLEARANCE,
   EMPTY_SDK_INTERFERENCE,
@@ -38,6 +40,7 @@ export interface AssemblySdkInspectorSectionProps {
   readonly name: string;
   readonly hideBomTable?: boolean;
   readonly explodeStore?: ValueStore<number>;
+  readonly jointFk?: FkResult | null;
   readonly onSelectBodies?: (selection: Selection) => void;
   readonly onSelectInstance?: (instanceId: string) => void;
 }
@@ -50,6 +53,7 @@ export function AssemblySdkInspectorSection({
   name,
   hideBomTable = false,
   explodeStore,
+  jointFk = null,
   onSelectBodies,
   onSelectInstance,
 }: AssemblySdkInspectorSectionProps) {
@@ -66,35 +70,61 @@ export function AssemblySdkInspectorSection({
   const [inferPressFit, setInferPressFit] = useState<boolean>(true);
   const [selectedClashKey, setSelectedClashKey] = useState<string | null>(null);
 
-  // Fast main-thread solver + BOM + exploded transforms (<15 ms, 0 blocking clash work on mount or slider drag, #1088).
-  const fastReport = useMemo(
+  // Authoritative Studio viewport instance world transforms (placementOf(inst) + active jointFk, excluding explode, #1107).
+  const baseInstanceWorldMatrices = useMemo(
+    () => buildStudioInstanceWorldMatrices(doc, jointFk),
+    [doc, jointFk],
+  );
+
+  // Solve base assembly once per (doc, bodies, name, baseInstanceWorldMatrices) so Explode slider ticks never respawn sdkClash (#1088, #1107).
+  const baseFastReport = useMemo(
     () => evaluateStudioSdkAssemblyFast(doc, bodies, {
       assemblyName: name || 'Studio Assembly',
-      bomMode,
-      explodeScale: explodePct / 100,
+      bomMode: 'flat',
+      explodeScale: 0,
+      instanceWorldMatrices: baseInstanceWorldMatrices,
     }),
-    [doc, bodies, name, bomMode, explodePct],
+    [doc, bodies, name, baseInstanceWorldMatrices],
+  );
+
+  const workerWorldMatrices = useMemo(
+    () => buildStudioInstanceWorldMatrices(doc, jointFk, baseFastReport?.solved.transforms),
+    [doc, jointFk, baseFastReport],
+  );
+
+  // Fast main-thread solver + BOM + exploded transforms (<15 ms, 0 blocking clash work on mount or slider drag, #1088).
+  const fastReport = useMemo(
+    () => (bomMode === 'flat' && explodePct === 0
+      ? baseFastReport
+      : evaluateStudioSdkAssemblyFast(doc, bodies, {
+          assemblyName: name || 'Studio Assembly',
+          bomMode,
+          explodeScale: explodePct / 100,
+          instanceWorldMatrices: baseInstanceWorldMatrices,
+        })),
+    [baseFastReport, doc, bodies, name, bomMode, explodePct, baseInstanceWorldMatrices],
   );
 
   // Synchronous fallback only for headless Node SSR tests where Web Workers do not exist and parts <= 12.
   const ssrFallbackClash = useMemo<StudioSdkAssemblyClashEvaluation | null>(() => {
-    if (typeof Worker !== 'undefined' || !fastReport || fastReport.bom.totalPartCount > 12) {
+    if (typeof Worker !== 'undefined' || !baseFastReport || baseFastReport.bom.totalPartCount > 12) {
       return null;
     }
-    return evaluateStudioSdkAssemblyClash(fastReport.solved, {
+    return evaluateStudioSdkAssemblyClash(baseFastReport.solved, {
       computeExactVolume: true,
       ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     });
-  }, [fastReport, inferPressFit]);
+  }, [baseFastReport, inferPressFit]);
 
   const [asyncClash, setAsyncClash] = useState<{
     readonly docRef: StudioDoc | null;
+    readonly matricesRef: Readonly<Record<string, Matrix4>> | null;
     readonly inferPressFit: boolean;
     readonly result: StudioSdkAssemblyClashEvaluation | null;
-  }>({ docRef: null, inferPressFit: true, result: null });
+  }>({ docRef: null, matricesRef: null, inferPressFit: true, result: null });
 
   useEffect(() => {
-    if (typeof Worker === 'undefined' || !fastReport) return;
+    if (typeof Worker === 'undefined' || !baseFastReport) return;
     let cancelled = false;
     const worker = new Worker(
       new URL('../workers/analysis.worker.ts', import.meta.url),
@@ -106,12 +136,14 @@ export function AssemblySdkInspectorSection({
       if ('error' in event.data) {
         setAsyncClash({
           docRef: doc,
+          matricesRef: workerWorldMatrices,
           inferPressFit,
           result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
         });
       } else {
         setAsyncClash({
           docRef: doc,
+          matricesRef: workerWorldMatrices,
           inferPressFit,
           result: { interference: event.data.interference, clearance: event.data.clearance },
         });
@@ -122,6 +154,7 @@ export function AssemblySdkInspectorSection({
       if (cancelled) return;
       setAsyncClash({
         docRef: doc,
+        matricesRef: workerWorldMatrices,
         inferPressFit,
         result: { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE },
       });
@@ -131,7 +164,8 @@ export function AssemblySdkInspectorSection({
       id: reqId,
       doc,
       assemblyName: name || 'Studio Assembly',
-      computeExactVolume: fastReport.bom.totalPartCount <= 24,
+      computeExactVolume: baseFastReport.bom.totalPartCount <= 24,
+      instanceWorldMatrices: workerWorldMatrices,
       ...(inferPressFit ? { inferPressFitMaxDepthMm: 0.05 } : {}),
     };
     worker.postMessage(payload);
@@ -139,11 +173,14 @@ export function AssemblySdkInspectorSection({
       cancelled = true;
       worker.terminate();
     };
-  }, [doc, inferPressFit, Boolean(fastReport)]);
+  }, [doc, workerWorldMatrices, inferPressFit, baseFastReport]);
 
   const activeClash: StudioSdkAssemblyClashEvaluation =
     ssrFallbackClash
-    ?? (asyncClash.docRef === doc && asyncClash.inferPressFit === inferPressFit && asyncClash.result
+    ?? (asyncClash.docRef === doc
+      && asyncClash.matricesRef === workerWorldMatrices
+      && asyncClash.inferPressFit === inferPressFit
+      && asyncClash.result
       ? asyncClash.result
       : { interference: EMPTY_SDK_INTERFERENCE, clearance: EMPTY_SDK_CLEARANCE });
 

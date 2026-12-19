@@ -652,6 +652,7 @@ export function StudioInspectorColumn({
                 name={fileName}
                 hideBomTable
                 explodeStore={robotMotion.explodeStore}
+                jointFk={robotMotion.jointFk}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
               />
@@ -889,6 +890,7 @@ export function StudioInspectorColumn({
                 bodies={bodies}
                 name={fileName}
                 explodeStore={robotMotion.explodeStore}
+                jointFk={robotMotion.jointFk}
                 onSelectBodies={setSelection}
                 onSelectInstance={id => pickInstanceRow(id, false)}
               />
