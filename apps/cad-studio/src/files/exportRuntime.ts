@@ -93,13 +93,135 @@ export function encodeBodiesToGlb(
   }
   if (!packets.length) throw new Error('No exportable triangle meshes found for GLB export.');
   const originalBodyCount = packets.length;
-  const encodedInput = packets.length === 1
-    ? packets[0]
-    : packets.length > 32
-      ? coalesceGlbPreviewPackets(packets, 32)
-      : packets;
-  const ab = encodeCadPreviewGlb(encodedInput);
+  const fitsPreviewPacketCaps =
+    packets.length <= 32
+    && packets.every(p => p.positions.length <= 12288 && p.indices.length <= 23814);
+  if (fitsPreviewPacketCaps) {
+    try {
+      const ab = encodeCadPreviewGlb(packets.length === 1 ? packets[0] : packets);
+      return { bytes: new Uint8Array(ab), triangles: totalTriangles, bodyCount: originalBodyCount };
+    } catch {
+      // Fall through to direct glTF 2.0 binary multi-mesh encoder when sharp-corner smooth normals or high-poly SubD faces trip v0 preview packet caps.
+    }
+  }
+  const ab = encodeDirectMultiMeshGlb(packets);
   return { bytes: new Uint8Array(ab), triangles: totalTriangles, bodyCount: originalBodyCount };
+}
+
+/**
+ * Direct IEEE-754 Float32 / Uint32 glTF 2.0 binary (.glb) encoder supporting arbitrary vertex counts
+ * (e.g. 20k-triangle Catmull-Clark SubD surfaces) and 100+ assembly occurrences in metres (0.001 * mm) (#1090).
+ */
+export function encodeDirectMultiMeshGlb(packets: readonly CadPreviewPacket[]): ArrayBuffer {
+  const align4 = (n: number) => (n + 3) & ~3;
+  const bufferViews: Array<{ buffer: 0; byteOffset: number; byteLength: number; target: number }> = [];
+  const accessors: Array<{
+    bufferView: number;
+    componentType: number;
+    count: number;
+    type: 'SCALAR' | 'VEC2' | 'VEC3';
+    min?: number[];
+    max?: number[];
+  }> = [];
+  const meshes: Array<{ name: string; primitives: Array<{ attributes: { POSITION: number; NORMAL: number; TEXCOORD_0: number }; indices: number; mode: 4 }> }> = [];
+  const nodes: Array<{ name: string; mesh: number }> = [];
+  const binChunks: Uint8Array[] = [];
+  let byteOffset = 0;
+
+  const pushChunk = (raw: Uint8Array, target: number): number => {
+    const paddedLen = align4(raw.byteLength);
+    const chunk = paddedLen === raw.byteLength ? raw : (() => {
+      const c = new Uint8Array(paddedLen);
+      c.set(raw);
+      return c;
+    })();
+    const viewIdx = bufferViews.length;
+    bufferViews.push({ buffer: 0, byteOffset, byteLength: raw.byteLength, target });
+    binChunks.push(chunk);
+    byteOffset += paddedLen;
+    return viewIdx;
+  };
+
+  for (let mi = 0; mi < packets.length; mi++) {
+    const pkt = packets[mi];
+    const vCount = Math.floor(pkt.positions.length / 3);
+    const posMeters = new Float32Array(pkt.positions.length);
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    for (let i = 0; i < vCount; i++) {
+      const x = Math.fround(pkt.positions[i * 3] * 0.001);
+      const y = Math.fround(pkt.positions[i * 3 + 1] * 0.001);
+      const z = Math.fround(pkt.positions[i * 3 + 2] * 0.001);
+      posMeters[i * 3] = x;
+      posMeters[i * 3 + 1] = y;
+      posMeters[i * 3 + 2] = z;
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (z < minZ) minZ = z;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+      if (z > maxZ) maxZ = z;
+    }
+    const normF32 = Float32Array.from(pkt.normals);
+    const uvF32 = Float32Array.from(pkt.parameters);
+    const idxU32 = Uint32Array.from(pkt.indices);
+
+    const posView = pushChunk(new Uint8Array(posMeters.buffer), 34962);
+    const posAcc = accessors.length;
+    accessors.push({ bufferView: posView, componentType: 5126, count: vCount, type: 'VEC3', min: [minX, minY, minZ], max: [maxX, maxY, maxZ] });
+
+    const normView = pushChunk(new Uint8Array(normF32.buffer), 34962);
+    const normAcc = accessors.length;
+    accessors.push({ bufferView: normView, componentType: 5126, count: vCount, type: 'VEC3' });
+
+    const uvView = pushChunk(new Uint8Array(uvF32.buffer), 34962);
+    const uvAcc = accessors.length;
+    accessors.push({ bufferView: uvView, componentType: 5126, count: vCount, type: 'VEC2' });
+
+    const idxView = pushChunk(new Uint8Array(idxU32.buffer), 34963);
+    const idxAcc = accessors.length;
+    accessors.push({ bufferView: idxView, componentType: 5125, count: idxU32.length, type: 'SCALAR' });
+
+    const meshIdx = meshes.length;
+    meshes.push({
+      name: pkt.surfaceId,
+      primitives: [{ attributes: { POSITION: posAcc, NORMAL: normAcc, TEXCOORD_0: uvAcc }, indices: idxAcc, mode: 4 }],
+    });
+    nodes.push({ name: pkt.surfaceId, mesh: meshIdx });
+  }
+
+  const gltfJson = {
+    asset: { version: '2.0', generator: 'BaroCSS CAD Studio' },
+    scene: 0,
+    scenes: [{ nodes: nodes.map((_, idx) => idx) }],
+    nodes,
+    meshes,
+    buffers: [{ byteLength: byteOffset }],
+    bufferViews,
+    accessors,
+  };
+  const jsonBytes = new TextEncoder().encode(JSON.stringify(gltfJson));
+  const paddedJsonLen = align4(jsonBytes.byteLength);
+  const totalLen = 12 + 8 + paddedJsonLen + 8 + byteOffset;
+  const out = new ArrayBuffer(totalLen);
+  const outBytes = new Uint8Array(out);
+  const dv = new DataView(out);
+  dv.setUint32(0, 0x46546c67, true);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, totalLen, true);
+  dv.setUint32(12, paddedJsonLen, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  outBytes.set(jsonBytes, 20);
+  outBytes.fill(0x20, 20 + jsonBytes.byteLength, 20 + paddedJsonLen);
+  const binHeader = 20 + paddedJsonLen;
+  dv.setUint32(binHeader, byteOffset, true);
+  dv.setUint32(binHeader + 4, 0x004e4942, true);
+  let cursor = binHeader + 8;
+  for (const chunk of binChunks) {
+    outBytes.set(chunk, cursor);
+    cursor += chunk.byteLength;
+  }
+  return out;
 }
 
 function uniqueGlbSurfaceId(rawKey: string | undefined, index: number, existing: readonly CadPreviewPacket[]): string {

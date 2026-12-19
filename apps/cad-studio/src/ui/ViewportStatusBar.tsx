@@ -163,8 +163,9 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     ? `${t('statusBar.zeroBodies')} · ${sketchCount === 1 ? t('selCtx.sketchOne') : t('selCtx.sketchMany', { count: sketchCount })}`
     : t('statusBar.zeroBodies');
 
+  const visibleDocOccurrenceCount = (doc.instances ?? []).filter(inst => !inst.hidden).length;
   const mixedPlacedBodyCount = authoritativeBodies.length > 0 && hasInstances && !busy && !modelUnavailable
-    ? countRenderedInstanceBodies(viewportInstances)
+    ? Math.max(countRenderedInstanceBodies(viewportInstances), visibleDocOccurrenceCount)
     : 0;
   const baseLocalizedStatusText = statusText
     .replace(/^Perspective\b/, t('statusBar.perspShort'))
