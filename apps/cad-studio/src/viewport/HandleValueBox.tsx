@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { useStudioT } from '../i18n/StudioLocaleContext';
+import { HUD_FIELD_LABEL_I18N } from '../ui/hudLabelMaps';
 import type { VisibleBox } from './GizmoMarks';
 import { clampFloatingInputPosition, type Rect2D } from './floatingInputClamp';
 
@@ -161,6 +162,8 @@ export function parseLiveHandleValueInput(raw: string): number | null {
 
 export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, topLeftToolbarRect, autoFocus = false, dragging = false, onType }: Props) {
   const t = useStudioT();
+  const labelKey = HUD_FIELD_LABEL_I18N[label];
+  const localizedLabel = labelKey ? t(labelKey) : label;
   const [draft, setDraft] = useState<string | null>(null);
   const editOriginValueRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -257,19 +260,19 @@ export function HandleValueBox({ label, value, unit, at, width, height, bounds, 
       className="handle-value box-border absolute z-[9] flex w-[224px] flex-col gap-1 rounded-md border border-border bg-popover/95 px-2.5 py-1.5 text-popover-foreground shadow-md backdrop-blur-sm"
       style={{ left, top }}
       role="group"
-      aria-label={`${label} value`}
+      aria-label={`${localizedLabel} value`}
       data-gizmo-inline-input="true"
       data-dragging={dragging ? 'true' : 'false'}
       data-quadrant={`${placement.sideX}-${placement.sideY}`}
     >
       <label className="flex min-w-0 items-center gap-2 text-xs">
-        <span className="min-w-0 flex-1 truncate font-medium">{label}</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{localizedLabel}</span>
         <Input
           ref={inputRef}
           className="h-6 w-[78px] shrink-0 px-1.5 text-right font-mono text-xs"
           type="number"
           step="any"
-          aria-label={label}
+          aria-label={localizedLabel}
           data-gizmo-value-field="true"
           value={shown}
           onFocus={e => {

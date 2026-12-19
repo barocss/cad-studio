@@ -70,6 +70,11 @@
   bottom: calc(122px + var(--history-height, 0px));
 }
 
+/* Hide the dismissed recovery reopen pill while a floating command HUD dialog is open so it never overlaps Apply/Cancel borders. */
+.studio.ia-3panel:has(.hud[role='dialog']) .toast-stack:has([data-recovery-reopen='true']):not(:has(.toast)) {
+  display: none;
+}
+
 /* 5. Allow inline extrude preview bar and narrow-desktop sketch bottom dock to wrap compactly instead of scrolling horizontally. */
 .studio.ia-3panel .viewport [data-sketch-extrude-preview-bar='true'] {
   flex-wrap: wrap;

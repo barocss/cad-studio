@@ -19,6 +19,23 @@ export function isCombineCommandId(id: string | null | undefined): id is Combine
   return typeof id === 'string' && COMBINE_IDS.has(id);
 }
 
+export type CombineTitleKey = 'hud.choice.union' | 'hud.choice.subtract' | 'hud.choice.intersect';
+
+/**
+ * Returns the localized operation title key for Combine/Boolean HUD dialogs
+ * so the header updates dynamically when switching between Union, Subtract, and Intersect.
+ */
+export function resolveCombineOperationTitleKey(
+  cmdId: string | null | undefined,
+  opValue: unknown,
+): CombineTitleKey | null {
+  if (!isCombineCommandId(cmdId)) return null;
+  if (opValue === 'difference') return 'hud.choice.subtract';
+  if (opValue === 'intersect') return 'hud.choice.intersect';
+  if (opValue === 'union') return 'hud.choice.union';
+  return cmdId === 'difference' ? 'hud.choice.subtract' : cmdId === 'intersect' ? 'hud.choice.intersect' : 'hud.choice.union';
+}
+
 function boundsOverlapOrTouch3D(
   a: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
   b: { readonly min: readonly [number, number, number]; readonly max: readonly [number, number, number] },
