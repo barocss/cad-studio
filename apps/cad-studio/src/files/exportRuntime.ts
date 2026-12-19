@@ -1,7 +1,8 @@
 // Lazy-only runtime facade for export-only quote packaging, 3MF writing, and STL transforms.
 // Never statically import this module from startup code so `@barocss/cad-model/engine`,
 // `@barocss/cad-model/mfg`, and `@barocss/cad` stay fully tree-shakeable.
-export { encodeBinaryStl, transformStlPositions } from '@barocss/cad';
+import { encodeBinaryStl, transformStlPositions } from '@barocss/cad';
+export { encodeBinaryStl, transformStlPositions };
 export { evaluateDoc } from '@barocss/cad-model/engine';
 export {
   assessPartBodiesPrintFacePlacement,
@@ -78,7 +79,7 @@ export function encodeBodiesToGlb(
     totalTriangles += Math.floor(indices.length / 3);
     packets.push({
       version: 0,
-      surfaceId: body.key || `body_${bi + 1}`,
+      surfaceId: uniqueGlbSurfaceId(body.key, bi, packets),
       revision,
       lengthUnit: 'mm',
       coordinateSystem: 'right-handed-z-up',
@@ -91,6 +92,115 @@ export function encodeBodiesToGlb(
     });
   }
   if (!packets.length) throw new Error('No exportable triangle meshes found for GLB export.');
-  const ab = encodeCadPreviewGlb(packets.length === 1 ? packets[0] : packets);
-  return { bytes: new Uint8Array(ab), triangles: totalTriangles, bodyCount: packets.length };
+  const originalBodyCount = packets.length;
+  const encodedInput = packets.length === 1
+    ? packets[0]
+    : packets.length > 32
+      ? coalesceGlbPreviewPackets(packets, 32)
+      : packets;
+  const ab = encodeCadPreviewGlb(encodedInput);
+  return { bytes: new Uint8Array(ab), triangles: totalTriangles, bodyCount: originalBodyCount };
 }
+
+function uniqueGlbSurfaceId(rawKey: string | undefined, index: number, existing: readonly CadPreviewPacket[]): string {
+  const taken = new Set(existing.map(p => p.surfaceId));
+  const base = ((rawKey ?? '').trim().replace(/[^A-Za-z0-9_.-]/g, '_') || `body_${index + 1}`);
+  if (!taken.has(base)) return base;
+  let suffix = 2;
+  while (taken.has(`${base}_${suffix}`)) suffix++;
+  return `${base}_${suffix}`;
+}
+
+/**
+ * Coalesces `> maxPackets` CAD preview packets into `<= maxPackets` combined glTF mesh surfaces
+ * so multi-occurrence assemblies with 100+ solids export cleanly even when paired with an SDK build
+ * enforcing a 32-packet preview cap (#1090).
+ */
+export function coalesceGlbPreviewPackets(
+  packets: readonly CadPreviewPacket[],
+  maxPackets = 32,
+): CadPreviewPacket[] {
+  if (packets.length <= maxPackets) return [...packets];
+  const bucketCount = Math.max(1, Math.min(maxPackets, packets.length));
+  const chunkSize = Math.ceil(packets.length / bucketCount);
+  const merged: CadPreviewPacket[] = [];
+
+  for (let start = 0; start < packets.length; start += chunkSize) {
+    const group = packets.slice(start, start + chunkSize);
+    if (group.length === 1) {
+      merged.push(group[0]);
+      continue;
+    }
+    const positions: number[] = [];
+    const normals: number[] = [];
+    const parameters: number[] = [];
+    const indices: number[] = [];
+    let minX = Infinity, minY = Infinity, minZ = Infinity;
+    let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+    let vertexOffset = 0;
+
+    for (const pkt of group) {
+      const vCount = Math.floor(pkt.positions.length / 3);
+      for (let i = 0; i < pkt.positions.length; i++) positions.push(pkt.positions[i]);
+      for (let i = 0; i < pkt.normals.length; i++) normals.push(pkt.normals[i]);
+      for (let i = 0; i < pkt.parameters.length; i++) parameters.push(pkt.parameters[i]);
+      for (let i = 0; i < pkt.indices.length; i++) indices.push(pkt.indices[i] + vertexOffset);
+      vertexOffset += vCount;
+      minX = Math.min(minX, pkt.bounds.min[0]);
+      minY = Math.min(minY, pkt.bounds.min[1]);
+      minZ = Math.min(minZ, pkt.bounds.min[2]);
+      maxX = Math.max(maxX, pkt.bounds.max[0]);
+      maxY = Math.max(maxY, pkt.bounds.max[1]);
+      maxZ = Math.max(maxZ, pkt.bounds.max[2]);
+    }
+
+    merged.push({
+      version: 0,
+      surfaceId: `assembly_group_${merged.length + 1}`,
+      revision: group[0].revision,
+      lengthUnit: 'mm',
+      coordinateSystem: 'right-handed-z-up',
+      winding: 'ccw',
+      positions,
+      normals,
+      indices,
+      parameters,
+      bounds: { min: [minX, minY, minZ], max: [maxX, maxY, maxZ] },
+    });
+  }
+  return merged;
+}
+
+/** Merges multiple world-space `BodyResult` meshes into a single combined binary STL buffer (#1090). */
+export function mergeBodiesToBinaryStl(
+  bodies: readonly BodyResult[],
+  unitScale = 1,
+  header = 'barocss studio assembly stl',
+): Uint8Array {
+  let totalVertFloats = 0;
+  let totalIndices = 0;
+  for (const b of bodies) {
+    totalVertFloats += b.mesh.positions.length;
+    totalIndices += b.mesh.indices.length;
+  }
+  const mergedPositions = new Float64Array(totalVertFloats);
+  const mergedIndices = new Uint32Array(totalIndices);
+  let vFloatOffset = 0;
+  let vCountOffset = 0;
+  let iOffset = 0;
+  for (const b of bodies) {
+    const pos = b.mesh.positions;
+    const idx = b.mesh.indices;
+    for (let i = 0; i < pos.length; i++) {
+      mergedPositions[vFloatOffset + i] = pos[i] * unitScale;
+    }
+    for (let i = 0; i < idx.length; i++) {
+      mergedIndices[iOffset + i] = idx[i] + vCountOffset;
+    }
+    vFloatOffset += pos.length;
+    vCountOffset += Math.floor(pos.length / 3);
+    iOffset += idx.length;
+  }
+  return encodeBinaryStl(mergedPositions, mergedIndices, header, { normalsFromEncodedVertices: unitScale !== 1 });
+}
+

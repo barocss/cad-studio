@@ -72,6 +72,7 @@
   "stlExport.target": "대상",
   "stlExport.targetAll": "전체 루트 바디 ({count}개)",
   "stlExport.targetVisible": "표시된 루트 바디 ({count}개)",
+  "stlExport.targetAssembly": "표시된 전체 어셈블리 ({count})",
   "stlExport.format": "형식",
   "stlExport.formatBinary": "바이너리 STL (.stl)",
   "stlExport.formatAsciiNamed": "ASCII STL — 면 이름 포함 (CFD) (.stl)",
