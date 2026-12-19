@@ -9,6 +9,8 @@ import type { FeatureFailure } from './failedFeature';
 import type { ValueStore } from '../state/valueStore';
 import { heldAnswer, heldPreviewOf, presentedPreview } from '../state/heldPreview';
 import type { ChatOutboxMessage } from '../ui/ChatPanel';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { formatSafeValueButtonLabel } from '../utils/featureDiagnosticRepairI18n';
 import {
   buildDiagnosticAiHandoff,
   resolveFeatureDiagnostic,
@@ -135,6 +137,7 @@ export function useFeatureDiagnostic({
   onSendOutbox,
   onNotice,
 }: UseFeatureDiagnosticOptions) {
+  const locale = useStudioLocale();
   const [hudError, setHudError] = useState<CapturedHudError | null>(null);
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
 
@@ -199,8 +202,9 @@ export function useFeatureDiagnostic({
     if (!owner || !answered || owner.preview !== 'error' || owner.error !== answered.error
       || owner.cmd !== answered.cmd || owner.ctx !== answered.ctx || owner.values !== answered.values) return;
     onChangeHudValue(repair.fieldKey, repair.value, owner);
-    onNotice(`Applied safe value (${repair.value}${repair.unit === 'deg' ? '°' : ` ${repair.unit}`}) to ${owner.cmd.label}.`);
-  }, [activeStore, hudError, onChangeHudValue, onNotice]);
+    const formattedValue = `${repair.value}${repair.unit === 'deg' ? '°' : ` ${repair.unit}`}`;
+    onNotice(`${formatSafeValueButtonLabel(formattedValue, locale)} · ${owner.cmd.label}`);
+  }, [activeStore, hudError, locale, onChangeHudValue, onNotice]);
 
   const focusEntity = useCallback((entity: ResolvedDiagnosticEntity) => {
     if (entity.faceRef) {
