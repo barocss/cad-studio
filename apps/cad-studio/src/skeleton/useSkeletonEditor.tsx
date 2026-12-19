@@ -1,11 +1,5 @@
-// G17 + #144: the 3D Spatial Path & Curve Studio editor in the App — a session on a new or existing skeleton node:
-// 3D Pen / Line (click for straight, click-drag for 3D Cubic Bézier handles), Select + 4px-deadzone vertex & handle
-// drag with X/Y/Z alignment guides, ⌘+Drag or Bend mode (exact 3D circular arc or 3D Cubic Bézier), 3D Corner Fillet
-// (exact planar tangent circular bend), hover `+` mid-path point insert, ⇧⌫ 3D Heal-Delete, ΔX/ΔY/ΔZ numeric point
-// entry, Korean IME-safe event.code shortcuts, ⌘Z/⌘⇧Z Undo/Redo, parametric linked-Sweep rebuild on Apply, and
-// 1-click Finish directly into 3D Pipe / Sweep solid!
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { featureLabel, withNode, type ModelNode, type StudioDoc } from '@barocss/cad-model/doc';
+import { featureLabel, withNode, type ModelNode, type SkeletonSegmentCurve, type StudioDoc } from '@barocss/cad-model/doc';
 import type { Command } from '@barocss/cad-model/app';
 import type { Axis3, BoundConstraint3D, V3 } from '@barocss/cad-model/frames/sketch3d';
 import { checkSkeletonEdit, SKELETON_CODES, solvedSkeleton } from '@barocss/cad-model/frames/skeleton';
@@ -61,25 +55,22 @@ import type { StudioCommandContext, StudioCommandId } from '../app/commands/comm
 
 type SkeletonNode = Extract<ModelNode, { kind: 'skeleton' }>;
 
-/** The palette's command for it (the studio's own: the model's command list is the outer lane's). */
 export const SKETCH3D_COMMAND: Command = {
   id: 'sketch3d',
   label: '3D sketch',
   icon: 'polyline',
   group: 'create',
-  keywords: '3d sketch spatial path curve pipe sweep',
-  hint: '3D spatial paths with lines, 3D Béziers, arcs, corner fillets, and 1-click Pipe/Sweep',
+  keywords: '3d sketch spatial path curve pipe sweep arc spline curve on face',
+  hint: '3D spatial paths with lines, 3D arcs, 3D splines, Curve-on-Face, corner fillets, and 1-click Pipe/Sweep',
   available: () => ({ ok: true }),
 };
 
 export interface SkeletonSession {
-  /** The node edited, or null for a new skeleton. */
   node: number | null;
   draft: SkeletonDraft;
   name?: string;
 }
 
-/** Copy the authored draft before solving; this is also the new-node shape used by Apply. */
 function copySkeletonPoint(p: V3): [number, number, number] {
   return [p[0], p[1], p[2]];
 }
@@ -92,7 +83,6 @@ export function skeletonSessionNode(session: SkeletonSession, previous?: Skeleto
     points: session.draft.points.map(copySkeletonPoint),
     segments: session.draft.segments.map(([a, b]) => [a, b] as [number, number]),
   };
-  // An empty draft list removes constraints/curves; spreading metadata must not resurrect old lists.
   delete node.constraints;
   delete node.name;
   delete node.curves;
@@ -102,7 +92,47 @@ export function skeletonSessionNode(session: SkeletonSession, previous?: Skeleto
   return node;
 }
 
-export type SkeletonMode = 'draw' | 'select' | 'bend' | 'fillet';
+export type SkeletonMode = 'draw' | 'arc3d' | 'spline3d' | 'select' | 'bend' | 'fillet';
+
+/**
+ * Computes smooth G1 3D Catmull-Rom cubic Bézier control points (`c1`, `c2`) across a 3D fit-point chain.
+ */
+export function computeCatmullRomBezierChain3D(fitPoints: readonly V3[]): { readonly c1: [number, number, number]; readonly c2: [number, number, number] }[] {
+  const m = fitPoints.length;
+  if (m < 2) return [];
+  if (m === 2) {
+    const [p0, p1] = fitPoints;
+    return [{
+      c1: [p0[0] + (p1[0] - p0[0]) / 3, p0[1] + (p1[1] - p0[1]) / 3, p0[2] + (p1[2] - p0[2]) / 3],
+      c2: [p0[0] + ((p1[0] - p0[0]) * 2) / 3, p0[1] + ((p1[1] - p0[1]) * 2) / 3, p0[2] + ((p1[2] - p0[2]) * 2) / 3],
+    }];
+  }
+  const tangents: V3[] = fitPoints.map((pt, k) => {
+    if (k === 0) {
+      const next = fitPoints[1];
+      return [next[0] - pt[0], next[1] - pt[1], next[2] - pt[2]];
+    }
+    if (k === m - 1) {
+      const prev = fitPoints[m - 2];
+      return [pt[0] - prev[0], pt[1] - prev[1], pt[2] - prev[2]];
+    }
+    const prev = fitPoints[k - 1];
+    const next = fitPoints[k + 1];
+    return [(next[0] - prev[0]) * 0.5, (next[1] - prev[1]) * 0.5, (next[2] - prev[2]) * 0.5];
+  });
+  const out: { readonly c1: [number, number, number]; readonly c2: [number, number, number] }[] = [];
+  for (let k = 0; k < m - 1; k++) {
+    const p0 = fitPoints[k];
+    const p1 = fitPoints[k + 1];
+    const t0 = tangents[k];
+    const t1 = tangents[k + 1];
+    out.push({
+      c1: [p0[0] + t0[0] / 3, p0[1] + t0[1] / 3, p0[2] + t0[2] / 3],
+      c2: [p1[0] - t1[0] / 3, p1[1] - t1[1] / 3, p1[2] - t1[2] / 3],
+    });
+  }
+  return out;
+}
 
 export function constraintNumberError(
   kind: BoundConstraint3D['kind'],
@@ -137,6 +167,8 @@ export interface SkeletonEditor {
   select(sel: Selection3D): void;
   readonly mode: SkeletonMode;
   setMode(m: SkeletonMode): void;
+  readonly curveOnFace: boolean;
+  setCurveOnFace(on: boolean | ((prev: boolean) => boolean)): void;
   readonly bendKind: Bend3DTargetKind;
   setBendKind(k: Bend3DTargetKind): void;
   readonly filletRadiusMm: number;
@@ -145,41 +177,30 @@ export interface SkeletonEditor {
   setPlane(p: WorkPlane): void;
   readonly axis: Axis3 | null;
   setAxis(a: Axis3 | null): void;
-  /** Live inline numeric segment-length input typed while drawing a 3D Path segment (Overhaul #7). */
   readonly typedLength: string;
-  /** Synchronous check for an active inline numeric segment-length draft (avoids React render races on fast Enter). */
   readonly hasTypedLength: () => boolean;
-  /** Linked Pipe/Sweep features owned by the currently edited 3D Path node (Overhaul #7). */
   readonly linkedSweeps: readonly { readonly sweepIndex: number; readonly meta: OpenPathSweepMeta }[];
   addConstraint(c: BoundConstraint3D): void;
   readonly constraintInputs: ReadonlyMap<BoundConstraint3D, string>;
   readonly invalidConstraintInput: boolean;
   setConstraintInput(c: BoundConstraint3D, raw: string): void;
   commitConstraintInput(c: BoundConstraint3D): void;
-  /** Place a new 3D point at numeric `(ΔX, ΔY, ΔZ)` relative to the chain's last point (or origin if empty). */
   commitDeltaPoint(dx: number, dy: number, dz: number): void;
-  /** Insert a mid-path vertex along `segmentIndex` at `t ∈ (0.01, 0.99)`. */
   insertMidpoint(segmentIndex: number, t?: number): void;
-  /** Apply an exact 3D circular arc corner fillet (`fillet3DCorner`) at `vertexIndex` (or all selected eligible corners). */
   filletCorner(vertexIndex: number, radiusMm?: number): void;
   filletSelectedCorners(radiusMm?: number): void;
-  /** Heal-delete selected 3D vertex (`⇧⌫`) preserving continuous line/arc/G1 cubic Bézier path. */
   healDeleteSelected(): void;
-  /** Straighten selected curved segment(s) back to straight lines. */
   straightenSelectedSegments(): void;
   removeSelected(): void;
   undo(): void;
   redo(): void;
   apply(): void;
-  /** Apply the 3D sketch and immediately build (or rebuild) a 3D Pipe/Sweep solid along it in 1 atomic commit. */
   finishAsSweep(opts: OpenPathSweepOptions): void;
   cancel(): void;
   onKey(e: KeyboardEvent, requestExit: (draft: () => object | null, close: () => void) => void, keymap?: KeymapPreferences): boolean;
-  /** The last drag: whether the dragged point reached the pointer (for the flow and the panel). */
   readonly lastDrag: { index: number; reached: boolean } | null;
 }
 
-/** The draft's points set from a solve where it met them (anything short of a conflict), else kept. */
 function settled(d: SkeletonDraft, parameters: Readonly<Record<string, number>>): SkeletonDraft {
   const r = diagnoseDraft(d, parameters);
   return 'error' in r || r.solve.status === 'conflict' ? d : { ...d, points: r.solve.points };
@@ -261,6 +282,7 @@ export function useSkeletonEditor(
   const [session, setSession] = useState<SkeletonSession | null>(null);
   const [selection, select] = useState<Selection3D>(NO_SELECTION);
   const [mode, setModeState] = useState<SkeletonMode>('draw');
+  const [curveOnFace, setCurveOnFace] = useState<boolean>(false);
   const [bendKind, setBendKind] = useState<Bend3DTargetKind>('arc');
   const [filletRadiusMm, setFilletRadiusMm] = useState<number>(6);
   const [plane, setPlane] = useState<WorkPlane>('xy');
@@ -280,8 +302,9 @@ export function useSkeletonEditor(
   const [constraintInputs, setConstraintInputs] = useState(new Map<BoundConstraint3D, string>());
   const [, redraw] = useState(0);
 
-  /** Interactive refs: chain head, hover state, vertex drag, bezier handle drag, bend drag, pen bezier drag, undo stack. */
   const chain = useRef<number | null>(null);
+  const arc3dPendingMid = useRef<V3 | null>(null);
+  const spline3dChain = useRef<{ pointIndices: number[]; segmentIndices: number[] }>({ pointIndices: [], segmentIndices: [] });
   const hover = useRef<{ at: V3 | null; snap: Snap | null }>({ at: null, snap: null });
   const hoverSeg = useRef<SegmentHit3D | null>(null);
   const alignGuides = useRef<SkeletonAlignGuide3D[]>([]);
@@ -316,7 +339,10 @@ export function useSkeletonEditor(
 
   const setMode = useCallback((m: SkeletonMode) => {
     setModeState(m);
-    if (m !== 'draw') chain.current = null;
+    if (m !== 'draw' && m !== 'arc3d' && m !== 'spline3d') chain.current = null;
+    arc3dPendingMid.current = null;
+    if (m !== 'spline3d') spline3dChain.current = { pointIndices: [], segmentIndices: [] };
+    else if (chain.current !== null) spline3dChain.current = { pointIndices: [chain.current], segmentIndices: [] };
     if (typedLengthRef.current) setTypedLength('');
     hoverSeg.current = null;
     penPress.current = null;
@@ -335,6 +361,7 @@ export function useSkeletonEditor(
     session,
     selection,
     mode,
+    curveOnFace,
     bendKind,
     filletRadiusMm,
     plane,
@@ -350,6 +377,7 @@ export function useSkeletonEditor(
     session,
     selection,
     mode,
+    curveOnFace,
     bendKind,
     filletRadiusMm,
     plane,
@@ -368,6 +396,7 @@ export function useSkeletonEditor(
     drag.current = null;
     handleDrag.current = null;
     bendDrag.current = null;
+    arc3dPendingMid.current = null;
     hover.current = { at: null, snap: null };
     hoverSeg.current = null;
     alignGuides.current = [];
@@ -377,7 +406,6 @@ export function useSkeletonEditor(
   const diagnosis = useMemo(() => (session ? diagnoseDraft(session.draft, params) : null), [session, params]);
   const from = useRef<ModelNode | null>(null);
 
-  /** The draft changed by a step (undone by ⌘Z). */
   const step = useCallback((next: SkeletonDraft) => {
     const s = ref.current.session;
     if (!s) return;
@@ -409,6 +437,8 @@ export function useSkeletonEditor(
       setTypedLength('');
       setLastDrag(null);
       chain.current = !n && seedPoint ? 0 : null;
+      arc3dPendingMid.current = null;
+      spline3dChain.current = { pointIndices: [], segmentIndices: [] };
       penPress.current = null;
       drag.current = null;
       handleDrag.current = null;
@@ -420,7 +450,6 @@ export function useSkeletonEditor(
     [doc, setTypedLength],
   );
 
-  // The part changed under an edit (a file opened, the agent's edit): the session ends with nothing written, and says so.
   useEffect(() => {
     if (!session || session.node === null || doc.nodes[session.node] === from.current) return;
     setSession(null);
@@ -434,6 +463,8 @@ export function useSkeletonEditor(
     select(NO_SELECTION);
     setTypedLength('');
     chain.current = null;
+    arc3dPendingMid.current = null;
+    spline3dChain.current = { pointIndices: [], segmentIndices: [] };
     penPress.current = null;
     drag.current = null;
     handleDrag.current = null;
@@ -476,7 +507,6 @@ export function useSkeletonEditor(
         ...doc,
         nodes: doc.nodes.map((n, i) => (i === s.node ? node : n)),
       };
-      // Parametrically rebuild any 3D Sweeps / Pipes linked to this skeleton (#144)
       const rebuilt = rebuildSweepsFromSkeleton(updatedDoc, s.node);
       return { ok: true, nextDoc: rebuilt.doc, skeletonIndex: s.node };
     },
@@ -618,7 +648,6 @@ export function useSkeletonEditor(
       const sel = ref.current.selection;
       if (!s || sel.points.length === 0) return;
       const r = radiusMm ?? ref.current.filletRadiusMm;
-      // Fillet highest index first so lower vertex indices stay valid
       const targets = [...sel.points].sort((a, b) => b - a);
       let working = s.draft;
       let applied = 0;
@@ -693,6 +722,8 @@ export function useSkeletonEditor(
     setConstraintInputs(new Map());
     select(NO_SELECTION);
     chain.current = null;
+    arc3dPendingMid.current = null;
+    spline3dChain.current = { pointIndices: [], segmentIndices: [] };
   }, []);
 
   const redo = useCallback(() => {
@@ -704,9 +735,8 @@ export function useSkeletonEditor(
     setConstraintInputs(new Map());
   }, []);
 
-  /** Where the pointer puts a point: a snap, else the axis through the chain's last point, else the work plane through it (or the origin), on the grid. */
   const placeAt = (x: number, y: number, view: ToolView, shiftOrtho = false): { at: V3; snap: Snap | null } | null => {
-    const { session: s, plane: pl, axis: ax, snapStep: grid } = ref.current;
+    const { session: s, plane: pl, axis: ax, snapStep: grid, curveOnFace: onFace } = ref.current;
     if (!s) return null;
     const snap =
       nearestSnap(x, y, view.project, s.draft.points, view.vertices()) ??
@@ -715,6 +745,19 @@ export function useSkeletonEditor(
         return pt ? { kind: 'vertex' as const, at: [pt[0], pt[1], pt[2]] as V3 } : null;
       })();
     if (snap) return { at: snap.at, snap };
+    if (onFace) {
+      const surf = view.surfacePointAt?.(x, y);
+      if (surf) {
+        return {
+          at: [
+            Math.round(surf.point[0] * 1000) / 1000,
+            Math.round(surf.point[1] * 1000) / 1000,
+            Math.round(surf.point[2] * 1000) / 1000,
+          ],
+          snap: { kind: 'vertex', at: [surf.point[0], surf.point[1], surf.point[2]] },
+        };
+      }
+    }
     const { origin, dir } = view.ray(x, y);
     const last = chain.current !== null ? s.draft.points[chain.current] : null;
     if (ax && last) {
@@ -747,7 +790,6 @@ export function useSkeletonEditor(
         const { session: s, mode: m, selection: curSel, bendKind: curBendKind } = ref.current;
         if (!s || !ref.current.inputActive) return false;
 
-        // 1. Fillet mode: click eligible corner vertex -> apply exact 3D circular arc fillet
         if (m === 'fillet') {
           const snap = nearestSnap(x, y, view.project, s.draft.points, [], 12);
           if (snap?.kind === 'point' && canFilletVertex3D(s.draft, snap.index)) {
@@ -757,7 +799,6 @@ export function useSkeletonEditor(
           return true;
         }
 
-        // 2. Check 3D cubic Bézier tangent handles first in Select / Bend modes
         if (m === 'select' || m === 'bend') {
           const handleHit = findBezierHandleAt(x, y, view.project, s.draft, curSel, m, 10);
           if (handleHit) {
@@ -777,7 +818,6 @@ export function useSkeletonEditor(
 
         const snap = nearestSnap(x, y, view.project, s.draft.points, [], 9);
 
-        // 3. Bend mode OR ⌘+Drag / Ctrl+Drag on a segment in Select mode -> direct 3D Bend!
         const cmdBend = m === 'select' && (e.metaKey || e.ctrlKey) && !snap;
         if (m === 'bend' || cmdBend) {
           const hit = segmentHitTest3D(x, y, view.project, s.draft, 12);
@@ -798,7 +838,6 @@ export function useSkeletonEditor(
           if (m === 'bend') return true;
         }
 
-        // 4. Select mode
         if (m === 'select') {
           if (snap?.kind === 'point') {
             const additive = e.shiftKey || e.metaKey || e.ctrlKey;
@@ -826,7 +865,7 @@ export function useSkeletonEditor(
           return true;
         }
 
-        // 5. 3D Pen / Draw mode: record press position for click (straight) or drag (3D Cubic Bézier handle pull!)
+        // Draw / Arc3D / Spline3D modes
         const placed = snap?.kind === 'point' ? { at: snap.at, snap: snap as Snap } : placeAt(x, y, view, e.shiftKey);
         if (!placed) return true;
         penPress.current = {
@@ -844,37 +883,41 @@ export function useSkeletonEditor(
         const s = ref.current.session;
         if (!s || !ref.current.inputActive) return false;
 
-        // A. Active 3D Bézier tangent handle drag (4px deadzone)
         const hd = handleDrag.current;
         if (hd && e.buttons & 1) {
           if (!hd.moved && Math.hypot(x - hd.x, y - hd.y) < DRAG_DEADZONE_PX) return true;
           hd.moved = true;
+          const surfHit = ref.current.curveOnFace ? view.surfacePointAt?.(x, y) : null;
           const { origin, dir } = view.ray(x, y);
           const ax = ref.current.axis;
-          const raw = ax
-            ? onAxisLine(origin, dir, hd.from, ax)
-            : onPlane(origin, dir, ref.current.plane, hd.from);
+          const raw = surfHit
+            ? surfHit.point
+            : ax
+              ? onAxisLine(origin, dir, hd.from, ax)
+              : onPlane(origin, dir, ref.current.plane, hd.from);
           if (!raw) return true;
-          const target = ax
-            ? snapAlong(raw, hd.from, ax, ref.current.snapStep)
-            : onGrid(raw, ref.current.snapStep, ref.current.plane);
+          const target = surfHit
+            ? ([raw[0], raw[1], raw[2]] as V3)
+            : ax
+              ? snapAlong(raw, hd.from, ax, ref.current.snapStep)
+              : onGrid(raw, ref.current.snapStep, ref.current.plane);
           hd.liveDraft = updateBezierControlPoint3D(s.draft, hd.segment, hd.handle, target);
           hover.current = { at: target, snap: null };
           return true;
         }
 
-        // B. Active 3D Bend drag (4px deadzone)
         const bd = bendDrag.current;
         if (bd && e.buttons & 1) {
           if (!bd.moved && Math.hypot(x - bd.x, y - bd.y) < DRAG_DEADZONE_PX) return true;
           bd.moved = true;
+          const surfHit = ref.current.curveOnFace ? view.surfacePointAt?.(x, y) : null;
           const { origin, dir } = view.ray(x, y);
           const pl = ref.current.plane;
-          const raw = onPlane(origin, dir, pl, bd.anchor);
+          const raw = surfHit ? ([surfHit.point[0], surfHit.point[1], surfHit.point[2]] as V3) : onPlane(origin, dir, pl, bd.anchor);
           if (!raw) return true;
           const res = bendDraftSegment3D(s.draft, bd.segment, raw, {
             targetKind: bd.targetKind,
-            planeNormal: PLANE_NORMAL[pl],
+            planeNormal: surfHit ? ([surfHit.normal[0], surfHit.normal[1], surfHit.normal[2]] as V3) : PLANE_NORMAL[pl],
             planeOrigin: bd.anchor,
           });
           if (res.ok) bd.liveDraft = res.draft;
@@ -882,7 +925,6 @@ export function useSkeletonEditor(
           return true;
         }
 
-        // C. Active 3D Vertex drag (4px deadzone + X/Y/Z alignment snap & guides)
         const d = drag.current;
         if (d && e.buttons & 1) {
           if (!d.moved && Math.hypot(x - d.x, y - d.y) < DRAG_DEADZONE_PX) return true;
@@ -896,18 +938,21 @@ export function useSkeletonEditor(
               const pt = view.scanPointAt?.(x, y, 10);
               return pt ? { kind: 'vertex' as const, at: [pt[0], pt[1], pt[2]] as V3 } : null;
             })();
+          const surfHit = !snap && ref.current.curveOnFace ? view.surfacePointAt?.(x, y) : null;
           const raw = snap
             ? snap.at
-            : ax
-              ? onAxisLine(origin, dir, d.from, ax)
-              : onPlane(origin, dir, ref.current.plane, d.from);
+            : surfHit
+              ? ([surfHit.point[0], surfHit.point[1], surfHit.point[2]] as V3)
+              : ax
+                ? onAxisLine(origin, dir, d.from, ax)
+                : onPlane(origin, dir, ref.current.plane, d.from);
           if (!raw) return true;
-          let target = snap
+          let target = snap || surfHit
             ? raw
             : ax
               ? snapAlong(raw, d.from, ax, ref.current.snapStep)
               : onGrid(raw, ref.current.snapStep, ref.current.plane);
-          if (!snap && others.length > 0) {
+          if (!snap && !surfHit && others.length > 0) {
             const aligned = computeAlignSnapAndGuides(target, others, Math.max(1.5, ref.current.snapStep * 0.6));
             target = aligned.snapped;
             alignGuides.current = aligned.guides;
@@ -923,9 +968,8 @@ export function useSkeletonEditor(
           return true;
         }
 
-        // D. 3D Pen click-drag -> live 3D Cubic Bézier handle pull (or vertex drag if starting on existing point with no chain)
         const pp = penPress.current;
-        if (pp && e.buttons & 1 && Math.hypot(x - pp.x, y - pp.y) >= DRAG_DEADZONE_PX) {
+        if (ref.current.mode === 'draw' && pp && e.buttons & 1 && Math.hypot(x - pp.x, y - pp.y) >= DRAG_DEADZONE_PX) {
           if (chain.current === null && pp.snap?.kind === 'point') {
             drag.current = { index: pp.snap.index, from: pp.snap.at, x: pp.x, y: pp.y, moved: false, live: null };
             penPress.current = null;
@@ -954,7 +998,6 @@ export function useSkeletonEditor(
           }
         }
 
-        // E. Passive hover tracking
         alignGuides.current = [];
         if (ref.current.mode === 'select' || ref.current.mode === 'bend') {
           const snap = nearestSnap(x, y, view.project, s.draft.points, [], 9);
@@ -1002,7 +1045,110 @@ export function useSkeletonEditor(
         penPress.current = null;
         if (!pp) return;
 
+        const activeMode = ref.current.mode;
         const a = chain.current;
+
+        // Stage 3.1: 3-Point Analytic 3D Circular Arc (`arc3d`: Start -> Mid -> End)
+        if (activeMode === 'arc3d') {
+          const clickPt: V3 = pp.snap ? [...pp.snap.at] as V3 : [...pp.at] as V3;
+          if (a === null) {
+            let draft = s.draft;
+            let index: number;
+            if (pp.snap?.kind === 'point') {
+              index = pp.snap.index;
+            } else {
+              index = draft.points.length;
+              draft = { ...draft, points: [...draft.points, clickPt] };
+            }
+            chain.current = index;
+            arc3dPendingMid.current = null;
+            if (draft !== s.draft) step(draft);
+            else redraw(v => v + 1);
+            return;
+          }
+          if (!arc3dPendingMid.current) {
+            arc3dPendingMid.current = clickPt;
+            redraw(v => v + 1);
+            return;
+          }
+          const midPt = arc3dPendingMid.current;
+          arc3dPendingMid.current = null;
+          let draft = s.draft;
+          let index: number;
+          if (pp.snap?.kind === 'point') {
+            index = pp.snap.index;
+          } else {
+            index = draft.points.length;
+            draft = { ...draft, points: [...draft.points, clickPt] };
+          }
+          if (a !== index && !draft.segments.some(([i, j]) => (i === a && j === index) || (i === index && j === a))) {
+            const nextSegs: [number, number][] = [...draft.segments, [a, index]];
+            const nextSegIdx = nextSegs.length - 1;
+            const arcCurve: SkeletonSegmentCurve = { kind: 'arc', mid: [midPt[0], midPt[1], midPt[2]] };
+            const nextCurves = Array.from({ length: nextSegs.length }, (_, k) =>
+              k === nextSegIdx ? arcCurve : draft.curves?.[k] ?? null,
+            );
+            draft = { ...draft, segments: nextSegs, curves: nextCurves };
+          }
+          chain.current = pp.snap?.kind === 'point' ? null : index;
+          if (draft !== s.draft) step(draft);
+          return;
+        }
+
+        // Stage 3.1: Smooth G1 3D Fit-Point Spline (`spline3d`: Catmull-Rom -> chained 3D cubic-bezier)
+        if (activeMode === 'spline3d') {
+          const clickPt: V3 = pp.snap ? [...pp.snap.at] as V3 : [...pp.at] as V3;
+          let draft = s.draft;
+          let index: number;
+          if (pp.snap?.kind === 'point') {
+            index = pp.snap.index;
+          } else {
+            index = draft.points.length;
+            draft = { ...draft, points: [...draft.points, clickPt] };
+          }
+          if (a === null) {
+            chain.current = index;
+            spline3dChain.current = { pointIndices: [index], segmentIndices: [] };
+            if (draft !== s.draft) step(draft);
+            return;
+          }
+          if (a !== index && !draft.segments.some(([i, j]) => (i === a && j === index) || (i === index && j === a))) {
+            const nextSegs: [number, number][] = [...draft.segments, [a, index]];
+            const nextSegIdx = nextSegs.length - 1;
+            const prevChain = spline3dChain.current;
+            const pointIndices =
+              prevChain.pointIndices.length > 0 && prevChain.pointIndices[prevChain.pointIndices.length - 1] === a
+                ? [...prevChain.pointIndices, index]
+                : [a, index];
+            const segmentIndices =
+              prevChain.pointIndices.length > 0 && prevChain.pointIndices[prevChain.pointIndices.length - 1] === a
+                ? [...prevChain.segmentIndices, nextSegIdx]
+                : [nextSegIdx];
+            spline3dChain.current = { pointIndices, segmentIndices };
+            const fitPts = pointIndices.map(pi => draft.points[pi]);
+            const bezChain = computeCatmullRomBezierChain3D(fitPts);
+            const nextCurves: (SkeletonSegmentCurve | null)[] = Array.from(
+              { length: nextSegs.length },
+              (_, k) => draft.curves?.[k] ?? null,
+            );
+            segmentIndices.forEach((segIdx, spanIdx) => {
+              const bez = bezChain[spanIdx];
+              if (bez) {
+                nextCurves[segIdx] = { kind: 'cubic-bezier', c1: bez.c1, c2: bez.c2, tangentSymmetry: 'mirror' };
+              }
+            });
+            draft = { ...draft, segments: nextSegs, curves: nextCurves };
+          }
+          if (pp.snap?.kind === 'point') {
+            chain.current = null;
+            spline3dChain.current = { pointIndices: [], segmentIndices: [] };
+          } else {
+            chain.current = index;
+          }
+          if (draft !== s.draft) step(draft);
+          return;
+        }
+
         const lockedLength = a !== null && !pp.draggedBezier ? parseTypedLength3D(typedLengthRef.current) : null;
         const startPt = a !== null ? s.draft.points[a] : null;
         const at = lockedLength !== null && startPt
@@ -1054,7 +1200,6 @@ export function useSkeletonEditor(
           }
         }
         if (typedLengthRef.current) setTypedLength('');
-        // Back on a point it already had: the chain ends there (closed loop).
         chain.current = at.snap?.kind === 'point' && a !== null ? null : index;
         if (draft !== s.draft) step(draft);
         void x;
@@ -1077,6 +1222,8 @@ export function useSkeletonEditor(
             bendDrag.current?.liveDraft ??
             (drag.current?.live ? { ...s.draft, points: drag.current.live } : s.draft)
           : null;
+        const marksMode = ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d' ? 'draw' : ref.current.mode;
+        const isChainMode = ref.current.mode === 'draw' || ref.current.mode === 'arc3d' || ref.current.mode === 'spline3d';
         return (
           <SkeletonMarks
             view={view}
@@ -1086,8 +1233,8 @@ export function useSkeletonEditor(
             draft={liveDraft}
             diagnosis={liveDraft ? (drag.current?.live ? diagnoseDraft(liveDraft, ref.current.params) : diagnosis) : null}
             selection={ref.current.selection}
-            mode={ref.current.mode}
-            chainFrom={ref.current.mode === 'draw' ? chain.current : null}
+            mode={marksMode}
+            chainFrom={isChainMode ? chain.current : null}
             hover={s ? hover.current : null}
             hoverSegment={s ? hoverSeg.current : null}
             dragging={drag.current?.moved ? drag.current.index : null}
@@ -1125,7 +1272,6 @@ export function useSkeletonEditor(
       if (typing && e.key !== 'Escape') return false;
       if (e.isComposing || e.keyCode === 229) return false;
 
-      // Korean IME-safe ⌘Z / ⌘⇧Z / ⌘Y Undo & Redo
       if (e.metaKey || e.ctrlKey) {
         if (e.code === 'KeyZ' || e.key.toLowerCase() === 'z') {
           e.preventDefault();
@@ -1147,7 +1293,6 @@ export function useSkeletonEditor(
         return false;
       }
 
-      // Inline numeric length typing while actively drawing a 3D Path segment (Overhaul #7).
       if (ref.current.mode === 'draw' && chain.current !== null && !e.shiftKey) {
         const res = reduceSkeletonTypedLengthKey(typedLengthRef.current, e);
         if (res.handled) {
@@ -1194,8 +1339,11 @@ export function useSkeletonEditor(
 
       if (e.key === 'Escape') {
         if (typedLengthRef.current) { setTypedLength(''); redraw(t => t + 1); return true; }
-        if (chain.current !== null) chain.current = null;
-        else if (ref.current.axis) setAxis(null);
+        if (arc3dPendingMid.current) { arc3dPendingMid.current = null; redraw(t => t + 1); return true; }
+        if (chain.current !== null) {
+          chain.current = null;
+          spline3dChain.current = { pointIndices: [], segmentIndices: [] };
+        } else if (ref.current.axis) setAxis(null);
         else if (
           ref.current.selection !== NO_SELECTION &&
           (ref.current.selection.points.length || ref.current.selection.segments.length || ref.current.selection.constraints.length)
@@ -1215,7 +1363,6 @@ export function useSkeletonEditor(
         return true;
       }
 
-      // Shift+Backspace / Shift+Delete -> 3D Heal-Delete (#144)
       if (e.shiftKey && (e.key === 'Backspace' || e.key === 'Delete' || e.code === 'Backspace' || e.code === 'Delete')) {
         e.preventDefault();
         healDeleteSelected();
@@ -1262,7 +1409,6 @@ export function useSkeletonEditor(
         return true;
       }
 
-      // Korean IME-safe event.code + event.key tool & workplane bindings (#144)
       const code = e.code;
       const lower = e.key.toLowerCase();
       if (code === 'KeyV' || code === 'KeyS' || lower === 'v' || lower === 's') {
@@ -1273,6 +1419,21 @@ export function useSkeletonEditor(
       if (code === 'KeyP' || code === 'KeyL' || lower === 'p' || lower === 'l') {
         e.preventDefault();
         setMode('draw');
+        return true;
+      }
+      if (code === 'KeyA' || lower === 'a') {
+        e.preventDefault();
+        setMode('arc3d');
+        return true;
+      }
+      if (code === 'KeyG' || lower === 'g') {
+        e.preventDefault();
+        setMode('spline3d');
+        return true;
+      }
+      if (code === 'KeyO' || lower === 'o') {
+        e.preventDefault();
+        setCurveOnFace(v => !v);
         return true;
       }
       if (code === 'KeyB' || lower === 'b') {
@@ -1327,6 +1488,8 @@ export function useSkeletonEditor(
     select,
     mode,
     setMode,
+    curveOnFace,
+    setCurveOnFace,
     bendKind,
     setBendKind,
     filletRadiusMm,
@@ -1360,7 +1523,6 @@ export function useSkeletonEditor(
   };
 }
 
-/** A point on an axis line through `from`, its distance along the axis on the grid. */
 function snapAlong(p: V3, from: V3, axis: Axis3, step: number): V3 {
   if (!(step > 0)) return p;
   const k = axis === 'x' ? 0 : axis === 'y' ? 1 : 2;

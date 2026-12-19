@@ -29,6 +29,38 @@ function Pen3DIcon() {
   );
 }
 
+function Arc3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M3.8 14.8A8 8 0 0 1 16.2 14.8" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="3.8" cy="14.8" r="1.5" fill="currentColor" />
+      <circle cx="10" cy="6.8" r="1.5" fill="currentColor" />
+      <circle cx="16.2" cy="14.8" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+function Spline3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <path d="M3.5 14.5C5.5 5.5 9.5 5.5 10.5 10C11.5 14.5 14.8 14.5 16.5 5.5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+      <circle cx="3.5" cy="14.5" r="1.4" fill="currentColor" />
+      <circle cx="10.5" cy="10" r="1.4" fill="currentColor" />
+      <circle cx="16.5" cy="5.5" r="1.4" fill="currentColor" />
+    </svg>
+  );
+}
+
+function OnFace3DIcon() {
+  return (
+    <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
+      <polygon points="10,3 17,6.8 10,10.6 3,6.8" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" opacity="0.7" />
+      <path d="M5.5 14.5C7.8 10.2 12.2 10.2 14.5 14.5" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+      <circle cx="10" cy="11.3" r="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
 function Bend3DIcon() {
   return (
     <svg viewBox="0 0 20 20" fill="none" className="size-[18px] shrink-0" aria-hidden="true">
@@ -61,11 +93,6 @@ function Pipe3DIcon() {
 
 const PLANES: readonly WorkPlane[] = Object.freeze(['xy', 'xz', 'yz']);
 
-/**
- * Prevent pointer clicks on 3D Sketch dock buttons from stealing DOM focus away from the 3D canvas
- * so inline numeric length entry (`30` + `Enter`) and `Tab` workplane cycling never re-activate a
- * previously clicked toolbar button. Keyboard `Tab` navigation still focuses buttons normally.
- */
 export function preventDockPointerFocus(e: { preventDefault: () => void }): void {
   e.preventDefault();
   if (typeof document !== 'undefined' && typeof HTMLButtonElement !== 'undefined' && document.activeElement instanceof HTMLButtonElement) {
@@ -73,11 +100,6 @@ export function preventDockPointerFocus(e: { preventDefault: () => void }): void
   }
 }
 
-/**
- * Code-split (`React.lazy`) 3D Sketch Floating Tool Dock (#144):
- * Bottom-center ergonomic floating toolbar matching 2D `SketchToolDock` polish
- * (12–13px+ typography, `<ShortcutKeys>`, shadcn `<Button>`/`<Input>`, 100% EN/KO i18n).
- */
 export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   editor,
 }: {
@@ -99,6 +121,8 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   }[] = [
     { id: 'select', label: t('sketch3d.tool.select'), shortcut: 'V', icon: <SelectIcon /> },
     { id: 'draw', label: t('sketch3d.tool.pen'), shortcut: 'P', icon: <Pen3DIcon /> },
+    { id: 'arc3d', label: t('sketch3d.tool.arc'), shortcut: 'A', icon: <Arc3DIcon /> },
+    { id: 'spline3d', label: t('sketch3d.tool.spline'), shortcut: 'G', icon: <Spline3DIcon /> },
     { id: 'bend', label: t('sketch3d.tool.bend'), shortcut: 'B', icon: <Bend3DIcon /> },
     { id: 'fillet', label: t('sketch3d.tool.fillet'), shortcut: 'F', icon: <Fillet3DIcon /> },
   ];
@@ -106,11 +130,15 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
   const hintKey =
     editor.mode === 'draw'
       ? 'sketch3d.hint.draw'
-      : editor.mode === 'bend'
-        ? 'sketch3d.hint.bend'
-        : editor.mode === 'fillet'
-          ? 'sketch3d.hint.fillet'
-          : 'sketch3d.hint.select';
+      : editor.mode === 'arc3d'
+        ? 'sketch3d.hint.arc'
+        : editor.mode === 'spline3d'
+          ? 'sketch3d.hint.spline'
+          : editor.mode === 'bend'
+            ? 'sketch3d.hint.bend'
+            : editor.mode === 'fillet'
+              ? 'sketch3d.hint.fillet'
+              : 'sketch3d.hint.select';
 
   const nextPlane = (): WorkPlane =>
     editor.plane === 'xy' ? 'xz' : editor.plane === 'xz' ? 'yz' : 'xy';
@@ -151,7 +179,7 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
                 size="sm"
                 aria-pressed={active}
                 data-sketch3d-tool={item.id}
-                className={`h-8 gap-1.5 rounded-lg px-2.5 text-[12.5px] ${active ? ACTIVE_PILL : IDLE_PILL}`}
+                className={`h-8 gap-1.5 rounded-lg px-2 text-[12.5px] ${active ? ACTIVE_PILL : IDLE_PILL}`}
                 onMouseDown={preventDockPointerFocus}
                 onClick={() => editor.setMode(item.id)}
               >
@@ -162,6 +190,25 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
             );
           })}
         </div>
+
+        <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
+
+        {/* Stage 3.1: Curve-on-Face Surface Projection Toggle (`O`) */}
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-pressed={editor.curveOnFace}
+          data-sketch3d-curve-on-face="true"
+          className={`h-8 gap-1.5 rounded-lg px-2 text-[12px] ${editor.curveOnFace ? ACTIVE_PILL : IDLE_PILL}`}
+          title={t('sketch3d.curveOnFaceTip')}
+          onMouseDown={preventDockPointerFocus}
+          onClick={() => editor.setCurveOnFace(v => !v)}
+        >
+          <OnFace3DIcon />
+          <span>{t('sketch3d.curveOnFace')}</span>
+          <ShortcutKeys keys="O" className="ml-0.5 opacity-80" />
+        </Button>
 
         <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
 
@@ -220,7 +267,6 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
           })}
         </div>
 
-        {/* Contextual Bend target toggle */}
         {editor.mode === 'bend' && (
           <>
             <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
@@ -255,7 +301,6 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
           </>
         )}
 
-        {/* Contextual 3D Corner Fillet radius input */}
         {editor.mode === 'fillet' && (
           <>
             <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
@@ -290,7 +335,6 @@ export const SkeletonFloatingDock = memo(function SkeletonFloatingDock({
 
         <span className="mx-1 h-5 w-px bg-border/80" aria-hidden="true" />
 
-        {/* Context-aware Pipe / Sweep CTA (Overhaul #7): Update existing Pipe/Sweep in-place when editing its 3D Path */}
         {editingLinkedSweep ? (
           <Button
             type="button"

@@ -479,6 +479,8 @@ export interface ToolView {
   vertices(): Vec3[];
   /** Nearest visible scan point on an imported point cloud within `px` CSS pixels. */
   scanPointAt?(x: number, y: number, px?: number): Vec3 | null;
+  /** Exact 3D triangle surface hit point & outward normal on visible bodies for 3D Curve-on-Face sketching. */
+  surfacePointAt?(x: number, y: number): { point: Vec3; normal: Vec3 } | null;
   request(): void;
 }
 /**
