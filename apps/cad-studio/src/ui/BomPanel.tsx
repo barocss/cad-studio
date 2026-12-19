@@ -122,6 +122,33 @@ export function resolveBomDisplayItemName(
 }
 
 
+/**
+ * Computes the top-level part count displayed in the BOM summary.
+ * `@barocss/cad-model`'s `deriveBom()` sets `totalQty` to `top.length`, omitting base part rows
+ * (`view.base.others` / `view.base.members`) even though they appear in `bom.lines` and contribute
+ * to `totalMass`. Exclude nested sub-assembly children (`level > 0` / `parent`), made plates
+ * (tracked by `plateQty`), and bought elements (tracked by `elementQty`) to avoid double-counting.
+ */
+export function resolveBomPartCount(bom: {
+  readonly lines: readonly {
+    readonly qty: number;
+    readonly level?: number;
+    readonly parent?: string;
+    readonly plate?: unknown;
+    readonly kind?: string;
+  }[];
+  readonly totalQty: number;
+}): number {
+  let count = 0;
+  for (const line of bom.lines) {
+    if (line.level || line.parent) continue;
+    if (line.plate) continue;
+    if (line.kind !== undefined && line.kind !== 'fastener') continue;
+    count += line.qty;
+  }
+  return count > 0 ? count : bom.totalQty;
+}
+
 /** Ensures an empty/cancelled BOM evaluation surfaces an error instead of leaving the working banner stuck (#659). */
 export function resolveBomPanelOutcome(
   data: BomPanelData | null | undefined,
@@ -248,7 +275,7 @@ export function BomPanel({ doc, name, evaluate, onCommit, onError, onClose }: {
         </Table>
       </>}
       <BomBriefNotes doc={doc} data={data} name={name} isCurrent={() => current.current === key} onError={onError} />
-      <div className="muted small" aria-label="BOM totals">{t('bom.totals', { parts: data.bom.totalQty, elements: data.bom.elementQty ?? 0, mass: fmt(data.bom.totalMass) })}</div>
+      <div className="muted small" aria-label="BOM totals">{t('bom.totals', { parts: resolveBomPartCount(data.bom), elements: data.bom.elementQty ?? 0, mass: fmt(data.bom.totalMass) })}</div>
       <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
         <label className="flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" className="size-3.5 accent-[var(--accent)]" aria-label="Purchase list with made parts" checked={withMade} onChange={e => setWithMade(e.currentTarget.checked)} /><span>{t('bom.withMadeParts')}</span></label>
         <Button variant="ghost" aria-label={t('bom.exportPurchaseList')} onClick={csv}>{t('bom.exportPurchaseList')}</Button>
