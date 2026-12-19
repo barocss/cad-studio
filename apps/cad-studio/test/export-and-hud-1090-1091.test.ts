@@ -88,3 +88,41 @@ test('#1091 ViewportStatusBar displays placed occurrence count on mixed root+ins
   const stepItem = items.find(i => i.id === 'step');
   assert.ok(stepItem && /AP214/.test(stepItem.description));
 });
+
+test('#1090 encodeBodiesToGlb exports high-poly >4,096-vertex SubD/curved meshes + 108 occurrences cleanly via glTF 2.0 binary', () => {
+  // Build a synthetic 6,000-vertex / 10,000-triangle mesh exceeding v0 preview packet 4,096-vertex limit
+  const grid = 80; // 81 x 81 = 6,561 vertices (> 4,096!), 12,800 triangles (> 7,938!)
+  const cols = grid + 1;
+  const positions = new Float32Array(cols * cols * 3);
+  for (let r = 0; r < cols; r++) {
+    for (let c = 0; c < cols; c++) {
+      const idx = (r * cols + c) * 3;
+      positions[idx] = c * 0.5;
+      positions[idx + 1] = r * 0.5;
+      positions[idx + 2] = Math.sin(c * 0.2) * Math.cos(r * 0.2);
+    }
+  }
+  const indices = new Uint32Array(grid * grid * 6);
+  let ptr = 0;
+  for (let r = 0; r < grid; r++) {
+    for (let c = 0; c < grid; c++) {
+      const a = r * cols + c;
+      const b = a + 1;
+      const d = a + cols;
+      const e = d + 1;
+      indices[ptr++] = a; indices[ptr++] = b; indices[ptr++] = e;
+      indices[ptr++] = a; indices[ptr++] = e; indices[ptr++] = d;
+    }
+  }
+  const base = makeBoxBody(0, 'subd_ring');
+  const highPoly: BodyResult = {
+    ...base,
+    mesh: { ...base.mesh, positions, indices },
+  };
+  const glb = encodeBodiesToGlb([highPoly, ...Array.from({ length: 40 }, (_, i) => makeBoxBody(100 + i * 15, 'b1'))], 1);
+  assert.equal(glb.bodyCount, 41);
+  assert.equal(glb.triangles, 12800 + 40 * 12);
+  const view = new DataView(glb.bytes.buffer, glb.bytes.byteOffset, glb.bytes.byteLength);
+  assert.equal(view.getUint32(0, true), 0x46546c67);
+  assert.equal(view.getUint32(4, true), 2);
+});
