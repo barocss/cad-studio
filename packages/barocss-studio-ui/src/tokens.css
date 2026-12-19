@@ -3,11 +3,12 @@
 :root,
 :root[data-theme='dark'] {
   /* 4-tier Surface Hierarchy */
-  --studio-canvas: #111317;
-  --studio-panel: #181b21;
-  --studio-panel-translucent: rgba(24, 27, 33, 0.94);
-  --studio-elevated: #20242d;
-  --studio-field: #12151a;
+  --studio-canvas: #1a1d21;
+  --studio-panel: #22262c;
+  --studio-panel-translucent: rgba(34, 38, 44, 0.94);
+  --studio-elevated: #2c313a;
+  --studio-field: #2c313a;
+  --studio-surface: var(--studio-panel);
   --studio-surface-secondary: #232833;
   --studio-surface-muted: #1e222b;
   --studio-surface-hover: #2a303d;
@@ -32,11 +33,11 @@
   --studio-accent-border: rgba(59, 130, 246, 0.48);
   --studio-accent-text: #7db4ff;
 
-  /* 3D Viewport Selection — Harmonized Sky-Blue */
-  --studio-selection: #38bdf8;
-  --studio-selection-hover: #60a5fa;
-  --studio-selection-soft: rgba(56, 189, 248, 0.15);
-  --studio-selection-ring: #0c1f2e;
+  /* 3D Viewport Selection — Cyan-Teal Highlight */
+  --studio-selection: #2dd4bf;
+  --studio-selection-hover: #5eead4;
+  --studio-selection-soft: rgba(45, 212, 191, 0.16);
+  --studio-selection-ring: #0f2926;
 
   /* Semantic Status (Strictly Functional) */
   --studio-ok: #34d399;
@@ -93,11 +94,12 @@
 }
 
 :root[data-theme='light'] {
-  --studio-canvas: #e8ecf2;
-  --studio-panel: #f7f9fc;
-  --studio-panel-translucent: rgba(247, 249, 252, 0.95);
+  --studio-canvas: #f3f5f8;
+  --studio-panel: #ffffff;
+  --studio-panel-translucent: rgba(255, 255, 255, 0.95);
   --studio-elevated: #ffffff;
   --studio-field: #ffffff;
+  --studio-surface: var(--studio-panel);
   --studio-surface-secondary: #edf1f7;
   --studio-surface-muted: #eef2f6;
   --studio-surface-hover: #e4eaf3;
