@@ -444,6 +444,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
         {fields.map(renderField)}
         {((active.cmd.id === 'linear-pattern' && active.values.result !== 'separate' && active.values.distanceMode === 'span')
           || (active.cmd.id === 'edit' && fields.some(field => field.key === 'span')))
+          && active.values.span !== '' && active.values.count !== ''
+          && Number.isFinite(Number(active.values.span)) && Number.isFinite(Number(active.values.count))
           && <LinearSpanSpacing span={Number(active.values.span)} count={Number(active.values.count)} />}
       </div>
       {active.cmd.id === 'hole' && active.values.type === 'tapped' && onLoadFastenerSizes
