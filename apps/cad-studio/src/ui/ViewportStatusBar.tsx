@@ -14,6 +14,7 @@ import { CMD_LABEL_I18N_KEY } from './commandI18n';
 import { Icon } from './atoms';
 import { CursorReadout } from './CursorReadout';
 import {
+  countRenderedInstanceBodies,
   resolveStatusBarReadout,
   type EvaluatedInstanceTiming,
   type RenderedInstanceBodies,
@@ -162,7 +163,10 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     ? `${t('statusBar.zeroBodies')} · ${sketchCount === 1 ? t('selCtx.sketchOne') : t('selCtx.sketchMany', { count: sketchCount })}`
     : t('statusBar.zeroBodies');
 
-  const localizedStatusText = statusText
+  const mixedPlacedBodyCount = authoritativeBodies.length > 0 && hasInstances && !busy && !modelUnavailable
+    ? countRenderedInstanceBodies(viewportInstances)
+    : 0;
+  const baseLocalizedStatusText = statusText
     .replace(/^Perspective\b/, t('statusBar.perspShort'))
     .replace(/^Orthographic\b/, t('statusBar.orthoShort'))
     .replace(/\b(\d+)\s+solids\b/g, (_m, n) => t('statusBar.solidsCount', { count: n }))
@@ -172,6 +176,12 @@ export const ViewportStatusBar = memo(function ViewportStatusBar({
     .replace(/\b(\d+)\s+surfaces\b/g, (_m, n) => t('statusBar.surfacesCount', { count: n }))
     .replace(/\b(\d+)\s+surface\b/g, (_m, n) => t('statusBar.surfaceCount', { count: n }))
     .replace(/\b0 bodies\b/g, zeroBodiesLabel);
+  const localizedStatusText = mixedPlacedBodyCount > 0
+    ? baseLocalizedStatusText.replace(
+        /\s·\s([^·]+)$/,
+        ` · ${t('statusBar.placedBodiesCount', { count: mixedPlacedBodyCount })} · $1`,
+      )
+    : baseLocalizedStatusText;
 
   const nav = navigationControls?.navigation;
   const navPrefs = nav?.preferences;

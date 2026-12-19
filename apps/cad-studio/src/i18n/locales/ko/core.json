@@ -110,6 +110,7 @@
   "statusBar.nav.gesturesTip": "마우스 제스처 링 및 반복 단축키 설정",
   "statusBar.solidCount": "솔리드 {count}개",
   "statusBar.solidsCount": "솔리드 {count}개",
+  "statusBar.placedBodiesCount": "+배치 {count}개",
   "statusBar.surfaceCount": "곡면 {count}개",
   "statusBar.surfacesCount": "곡면 {count}개",
   "statusBar.openSurfaceCount": "열린 곡면 {count}개",

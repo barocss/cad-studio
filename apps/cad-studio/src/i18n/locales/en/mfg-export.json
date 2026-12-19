@@ -72,6 +72,7 @@
   "stlExport.target": "Target",
   "stlExport.targetAll": "All root bodies ({count})",
   "stlExport.targetVisible": "Visible root bodies ({count})",
+  "stlExport.targetAssembly": "Entire visible assembly ({count})",
   "stlExport.format": "Format",
   "stlExport.formatBinary": "Binary STL (.stl)",
   "stlExport.formatAsciiNamed": "ASCII STL — Named Faces (CFD) (.stl)",
