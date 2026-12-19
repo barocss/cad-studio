@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
+import { useStudioLocale } from '../i18n/StudioLocaleContext';
 import type { RenderShotsController } from '../state/useRenderShots';
 import { exportShotFilename, formatShotMetaSummary, formatShotTimestamp } from '../state/renderShots';
+import {
+  matchRenderShotShortcut,
+  resolveRenderExportPolicies,
+} from '../utils/renderWorkspacePolicies';
 import { Icon } from './atoms';
 import './renderCompare.css';
 
@@ -50,6 +55,8 @@ export function RenderShotsStrip({
   onCollapsedChange,
   onBottomChange,
 }: RenderShotsStripProps) {
+  const locale = useStudioLocale();
+  const exportPolicy = resolveRenderExportPolicies(available, locale);
   const stripRef = useRef<HTMLElement | null>(null);
   const [uncontrolledCollapsed, setUncontrolledCollapsed] = useState(false);
   const [shotFeedback, setShotFeedback] = useState<string | null>(null);
@@ -115,10 +122,23 @@ export function RenderShotsStrip({
     resetCompareSplit,
   } = controller;
 
-  const canCapture = available && geometryReady && !capturing;
+  const canCapture = !exportPolicy.captureShotDisabled && geometryReady && !capturing;
   const splitPct = Math.round(compare.split * 100);
   const targetBValue = compare.targetB.kind === 'live' ? 'live' : `shot:${compare.targetB.shotId}`;
   const canSwap = compare.targetB.kind === 'shot' && compare.shotAId !== null && compare.targetB.shotId !== compare.shotAId;
+
+  const handleStripKeyDown = (e: ReactKeyboardEvent<HTMLElement>) => {
+    const action = matchRenderShotShortcut(e);
+    if (action === 'exit-compare' && compare.active) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleCompare(false);
+    } else if (action === 'capture-shot' && canCapture) {
+      e.preventDefault();
+      e.stopPropagation();
+      void captureLiveShot();
+    }
+  };
 
   return (
     <section
@@ -128,13 +148,14 @@ export function RenderShotsStrip({
       aria-label="Render shots history"
       data-shots-count={shots.length}
       data-compare-active={compare.active ? 'true' : 'false'}
+      onKeyDown={handleStripKeyDown}
     >
       <div className="render-shots-bar">
         <Button
           size="xs"
           variant="default"
           aria-label="Capture shot"
-          title="Capture the current render into session shot history (up to 8)"
+          title={exportPolicy.disabledReason ?? 'Capture the current render into session shot history (up to 8)'}
           disabled={!canCapture}
           onClick={() => { void captureLiveShot(); }}
         >

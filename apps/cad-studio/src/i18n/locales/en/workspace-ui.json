@@ -1,0 +1,20 @@
+{
+  "workspace.tree.role.model": "Model tree",
+  "workspace.tree.role.assemble": "Assembly tree",
+  "workspace.tree.role.draw": "Sheet layers",
+  "workspace.tree.role.simulate": "Study setup",
+  "workspace.tree.role.manufacture": "Operations",
+  "workspace.tree.role.render": "Scene objects",
+  "simulate.fea.tooltip.needSolid": "Create or open a closed solid body first.",
+  "simulate.fea.tooltip.needFace": "Select a face on the model to assign this boundary condition.",
+  "simulate.fea.tooltip.needSupport": "Add at least one fixed support before running FEA.",
+  "simulate.fea.tooltip.needLoad": "Add at least one load condition before running FEA.",
+  "simulate.fea.basis.elementPeak": "Element-averaged peak stress",
+  "simulate.fea.basis.nodalPeak": "Nodal interpolated peak stress",
+  "simulate.fea.load.invalid": "Enter a valid numeric load in Newtons (N).",
+  "simulate.fea.load.positive": "Load magnitude must be greater than 0 N.",
+  "simulate.fea.load.max": "Load magnitude exceeds the supported limit.",
+  "render.fallback.webGpuRequired": "WebGPU is required for shot capture and image/video export.",
+  "render.fallback.lightingPreviewLimited": "Lighting presets preview fully when WebGPU is active.",
+  "render.fallback.gridEdgesManagedByScene": "Grid and edge toggles reflect in the WebGPU viewport."
+}
