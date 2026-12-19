@@ -140,6 +140,8 @@ test('814 Studio hook: coupled 2-hole concentric + coincident tracks DOF, refuse
     const commitsBefore = f.commits.length, docBefore = JSON.stringify(f.args.doc);
     const editRefusal = api.edit('m1', { flip: true });
     assert.ok(editRefusal && /180°/.test(editRefusal), `expected 180° conflict, got: ${editRefusal}`);
+    // When flipping m1 breaks another mate (m3), name the conflicting mate instead of showing a bare self-conflict (#881)
+    assert.match(editRefusal, /^Coincident 3: Conflicts with Concentric 1:/);
     assert.equal(f.commits.length, commitsBefore);
     assert.equal(JSON.stringify(f.args.doc), docBefore);
 

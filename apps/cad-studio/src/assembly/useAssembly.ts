@@ -14,7 +14,7 @@ import { bodyDocOf } from '@barocss/cad-model/assembly';
 import { isFlexibleChildPart } from '@barocss/cad-model/assembly';
 import { drivenRefusal, seedMateRefusal, unsettledRefusal } from '@barocss/cad-model/assembly';
 import { resolved } from '@barocss/cad-model/assembly';
-import { BASE, captureLinkHome, mateKindsOf, lockRel, mateRefusal, prepareCouplingEdit, solveAssembly, type FaceTable, type Freedom, type FreedomAxes, type Mate, type MateKind, type MateRef, type PathOrientation, type Problem, type ScrewHand } from '@barocss/cad-model/assembly';
+import { BASE, captureLinkHome, mateKindsOf, mateLabel, lockRel, mateRefusal, prepareCouplingEdit, solveAssembly, type FaceTable, type Freedom, type FreedomAxes, type Mate, type MateKind, type MateRef, type PathOrientation, type Problem, type ScrewHand } from '@barocss/cad-model/assembly';
 
 /** A face clicked while adding a mate: on the base part (a body and face to highlight) or on an instance. */
 export interface MatePick { ref: MateRef; body?: number; face?: number }
@@ -398,7 +398,14 @@ export function useAssembly({ doc, evaluated, bodies, instanceBodies, setDoc, co
     const beforeProblems = new Set(solve(instances, mates).problems.map(p => p.mate));
     const r = solve(instances, next), problem = r.problems.find(p => p.mate === id) ?? r.problems.find(p => !beforeProblems.has(p.mate));
     if (r.pending) return FACES_PENDING;
-    if (problem) return problem.reason;
+    if (problem) {
+      if (problem.mate !== id) {
+        const idx = next.findIndex(m => m.id === problem.mate);
+        const target = idx >= 0 ? mateLabel(next[idx], idx) : problem.mate;
+        return `${target}: ${problem.reason}`;
+      }
+      return problem.reason;
+    }
     const patternWhy = patternMateRefusal(doc, mate, next, r.instances, tableFor);
     if (patternWhy) return patternWhy;
     commit(r.instances, next); return null;
