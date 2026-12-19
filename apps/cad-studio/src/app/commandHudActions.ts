@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { patchValues, type Values } from '@barocss/cad-model/app';
+import { patchValues, shownFields, type Values } from '@barocss/cad-model/app';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { isExtrudeToFace } from '@barocss/cad-model/app';
 import { isReferencePlaneEdit } from '@barocss/cad-model/app';
@@ -138,8 +138,16 @@ export function createCommandHudActions({ commandDoc, activeStore, preview, pend
       cleared = { ...cleared, fieldExprBindings: Object.keys(nextExprs).length ? nextExprs : undefined };
     }
     const values = patchValues(current.cmd, current.ctx, current.values, { [key]: value });
-    if (hasFilletInteriorProblem({ ...cleared, values }) || filletSectionNumberProblem({ ...cleared, values })) { clearApply(); clearRepeat(); }
+    const fields = current.cmd.fields ? shownFields(current.cmd.fields(extrudeJoinContext(cleared), values), values) : [];
+    const clearedNumeric = value === '' ? fields.find(field => field.key === key && field.kind !== 'choice' && field.kind !== 'text' && field.kind !== 'file') : undefined;
+    const hasSpecializedProblem = hasFilletInteriorProblem({ ...cleared, values }) || Boolean(filletSectionNumberProblem({ ...cleared, values }));
+    if (clearedNumeric) { clearApply(); clearRepeat(); retire(); }
+    else if (hasSpecializedProblem) { clearApply(); clearRepeat(); }
     publishValues(values);
+    if (clearedNumeric && !hasSpecializedProblem && current.upload !== 'error') {
+      setActive({ ...cleared, values, preview: 'error', error: { title: 'Enter a value', hint: `${clearedNumeric.label} is empty.`, detail: '' } });
+      return;
+    }
     setActive({ ...cleared, values, preview: current.upload === 'error' ? 'error' : 'busy', ...(current.upload === 'error' ? {} : { error: undefined }) });
   };
   const applyHud = (owner: Active) => {
