@@ -1,0 +1,74 @@
+/* Focused HUD overlap and responsive layout safeguards for narrow viewports and open AI side panel. */
+
+/* 1. Stack bottom-left status readout cleanly above bottom-right view bar before horizontal collision. */
+@media (max-width: 1480px) {
+  .studio.ia-3panel:not(.sketching-ui3) .corner-left {
+    bottom: calc(var(--corner-h, 36px) + var(--history-height, 0px) + 18px);
+    max-width: calc(100% - var(--strip-w, 0px) - var(--dock-strip-w, 0px) - 28px);
+  }
+}
+
+/* 2. Lift the bottom-left XYZ axis triad above the stacked cursor coordinate readout and status bar. */
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
+.studio.ia-3panel .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
+  transform: translateY(-44px);
+}
+
+.studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#e5534b'][stroke-width='2.5']),
+.studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#57b26b'][stroke-width='2.5']),
+.studio.ia-3panel.sketching-ui3 .viewport svg g:has(> line[stroke='#4f8ff7'][stroke-width='2.5']) {
+  transform: translateY(-62px);
+}
+
+/* 3. Size standalone topbar palette button (Ctrl+K) to fit its shortcut chip without overlapping AI (Ctrl+L). */
+.studio.ia-3panel .topbar [data-topbar-palette-btn='true'],
+.studio.ia-3panel .topbar .tool.tool-labeled:not(.ai-nav-btn) {
+  width: auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 7px;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+}
+
+@media (max-width: 1180px) {
+  .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] [data-slot='shortcut-keys'],
+  .studio.ia-3panel .topbar [data-topbar-palette-btn='true'] .kbd {
+    display: none;
+  }
+}
+
+/* 4. Layer top recovery prompt banner and reopen pill above open ribbon dropdown menus (z-30/z-40)
+      while remaining below status popovers (z-55), history edit overlays (z-60), and modals (z-70). */
+.studio.ia-3panel .toast-stack:has(.toast.recovery),
+.studio.ia-3panel .toast-stack:has([data-recovery-reopen='true']) {
+  z-index: 45;
+}
+
+/* 5. Allow inline extrude preview bar and narrow-desktop sketch bottom dock to wrap compactly instead of scrolling horizontally. */
+.studio.ia-3panel .viewport [data-sketch-extrude-preview-bar='true'] {
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 4px;
+  overflow-x: hidden;
+}
+
+@media (min-width: 769px) and (max-width: 1440px) {
+  .studio.ia-3panel .viewport [data-sketch-tool-dock='true'] {
+    max-width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    padding-inline: 4px;
+    gap: 2px;
+  }
+
+  .studio.ia-3panel .viewport [data-sketch-tool-dock='true'] > button,
+  .studio.ia-3panel .viewport [data-sketch-tool-dock='true'] > div > button {
+    padding-inline: 5px;
+    font-size: 12px;
+  }
+}

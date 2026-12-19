@@ -6,6 +6,7 @@ import { onBlockRender } from './devRenders';
 import { registerVitePreloadErrorRecovery, StudioErrorBoundary } from './StudioErrorBoundary';
 import './styles.css';
 import './tailwind.css';
+import './ui/viewport-hud-layout.css';
 
 registerVitePreloadErrorRecovery();
 
