@@ -2,11 +2,10 @@ import { useState } from 'react';
 import type { Values } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { boxDimensions, readBoxPresets, writeBoxPresets, type BoxDimensions, type BoxPreset } from '../app/boxPresets';
 import { PRESET_NAME_LIMIT, presetName, samePresetName } from '../app/presetName';
 import { browserStore } from './browserStore';
-import { stepNativeSelect } from './stepNativeSelect';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
 const read = () => readBoxPresets(browserStore());
@@ -34,12 +33,19 @@ export function BoxPresets({ values, onUse }: { values: Values; onUse(dimensions
     <fieldset className="m-0 mt-2 grid min-w-0 gap-1.5 border-0 p-0" aria-label={t('hud.boxPresets.title')} disabled={!stored.ok}>
       <p className="m-0">{t('hud.boxPresets.note')}</p>
       <div className="flex items-center gap-1.5">
-        <NativeSelect aria-label={t('hud.boxPresets.title')} className={field} value={selected?.name ?? ''}
-          onChange={event => select(event.currentTarget.value)}
-          onKeyDown={event => stepNativeSelect(event, select)}>
-          <option value="">{t('hud.boxPresets.choose')}</option>
-          {presets.map(entry => <option key={entry.name} value={entry.name}>{entry.name}</option>)}
-        </NativeSelect>
+        <Select
+          value={selected?.name || '__choose__'}
+          disabled={!stored.ok}
+          onValueChange={v => select(v === '__choose__' ? '' : v)}
+        >
+          <SelectTrigger size="sm" aria-label={t('hud.boxPresets.title')} className={field}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__choose__">{t('hud.boxPresets.choose')}</SelectItem>
+            {presets.map(entry => <SelectItem key={entry.name} value={entry.name}>{entry.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button type="button" variant="outline" size="sm" disabled={!selected} onClick={() => {
           const latest = read();
           setStored(latest);

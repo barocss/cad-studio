@@ -162,6 +162,8 @@ export class CpuRenderer implements ViewRenderer {
   private sectionHatchLines: SectionHatch | null = null;
   private scalarMapByBody = new Map<string, ScalarMap>();
   private zebraAnalysis: CpuZebraState | null = null;
+  private draftAnalysis: { pullAxis: 'x' | 'y' | 'z' | '-x' | '-y' | '-z'; draftAngleDeg: number } | null = null;
+  private curvatureAnalysis: { scale: number; metric: string } | null = null;
   private printOverlay = new PrintOverlayGeometry();
   private printDrawings: OverlayDrawing[] = [];
   private camOverlay = new CamOverlayGeometry();
@@ -206,8 +208,8 @@ export class CpuRenderer implements ViewRenderer {
 
   // ---- optional surfaces: real ones first, then explicit no-ops ----
 
-  setInstances(items: InstanceItem[], selected: readonly string[]): void {
-    this.instances = items; this.selectedInstances = selected;
+  setInstances(items: InstanceItem[], selected: readonly string[] = []): void {
+    this.instances = items; this.selectedInstances = selected ?? [];
   }
   setInstanceTransforms(transforms: ReadonlyMap<string, Float64Array> | null): void {
     this.instanceTransforms = transforms;
@@ -250,20 +252,47 @@ export class CpuRenderer implements ViewRenderer {
   }
   setMould(view: unknown): void { this.unsupported('mould view', !!view); }
   setAnalysis(mode: Analysis | null): void {
+    this.zebraAnalysis = null;
+    this.draftAnalysis = null;
+    this.curvatureAnalysis = null;
+    if (!mode) return;
     if (mode === 'zebra') {
       this.zebraAnalysis = { axis: 'horizontal', stripeCount: 12, contrast: 1 };
       return;
     }
-    if (mode && typeof mode === 'object' && mode.kind === 'zebra') {
-      this.zebraAnalysis = {
-        axis: mode.axis ?? 'horizontal',
-        stripeCount: Math.max(1, mode.stripeCount ?? 12),
-        contrast: Math.max(0, Math.min(1, mode.contrast ?? 1)),
-      };
+    if (mode === 'draft') {
+      this.draftAnalysis = { pullAxis: 'z', draftAngleDeg: 2 };
       return;
     }
-    this.zebraAnalysis = null;
-    this.unsupported('surface analysis', !!mode);
+    if (mode === 'curvature') {
+      this.curvatureAnalysis = { scale: 1, metric: 'mean' };
+      return;
+    }
+    if (typeof mode === 'object') {
+      if (mode.kind === 'zebra') {
+        this.zebraAnalysis = {
+          axis: mode.axis ?? 'horizontal',
+          stripeCount: Math.max(1, mode.stripeCount ?? 12),
+          contrast: Math.max(0, Math.min(1, mode.contrast ?? 1)),
+        };
+        return;
+      }
+      if (mode.kind === 'draft') {
+        this.draftAnalysis = {
+          pullAxis: mode.pullAxis ?? 'z',
+          draftAngleDeg: Math.max(0, mode.draftAngle ?? 2),
+        };
+        return;
+      }
+      if (mode.kind === 'curvature') {
+        this.curvatureAnalysis = {
+          scale: Math.max(0.05, mode.curvatureScale ?? 1),
+          metric: mode.curvatureMetric ?? 'mean',
+        };
+        return;
+      }
+    }
+    this.unsupported('surface analysis', true);
   }
   setScalarMaps(maps: readonly ScalarMap[] | null): void {
     this.scalarMapByBody.clear();
@@ -362,15 +391,39 @@ export class CpuRenderer implements ViewRenderer {
   }
 
   bounds(visibleOnly = false): { min: Vec3; max: Vec3 } | null {
-    const view = this.view;
+    const fallbackView: ViewState = this.view ?? {
+      selectedBodies: [],
+      offsets: new Map(),
+      ghostBodies: new Set(),
+      hoverFace: null,
+      hoverEdge: null,
+      selectedFaces: [],
+      selectedEdges: [],
+    };
     let min: Vec3 | null = null, max: Vec3 | null = null;
-    for (const d of this.drawBodies(view ?? { selectedBodies: [], offsets: new Map(), ghostBodies: new Set(), hoverFace: null, hoverEdge: null, selectedFaces: [], selectedEdges: [] })) {
-      if (visibleOnly && view && !this.bodyVisible(d, view)) continue;
+    for (const d of this.drawBodies(fallbackView)) {
+      if (visibleOnly && this.view && !this.bodyVisible(d, this.view)) continue;
       const b = d.body.mesh.bounds;
-      const lo = view ? this.place(b.min, d, view) : b.min;
-      const hi = view ? this.place(b.max, d, view) : b.max;
-      if (!min || !max) { min = [...lo] as Vec3; max = [...hi] as Vec3; continue; }
-      for (let k = 0; k < 3; k++) { min[k] = Math.min(min[k], lo[k], hi[k]); max[k] = Math.max(max[k], lo[k], hi[k]); }
+      const xs: [number, number] = [b.min[0], b.max[0]];
+      const ys: [number, number] = [b.min[1], b.max[1]];
+      const zs: [number, number] = [b.min[2], b.max[2]];
+      for (let ix = 0; ix < 2; ix++) {
+        for (let iy = 0; iy < 2; iy++) {
+          for (let iz = 0; iz < 2; iz++) {
+            const p = this.place([xs[ix], ys[iy], zs[iz]], d, fallbackView);
+            if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(p[2])) continue;
+            if (!min || !max) {
+              min = [p[0], p[1], p[2]];
+              max = [p[0], p[1], p[2]];
+            } else {
+              for (let k = 0; k < 3; k++) {
+                if (p[k] < min[k]) min[k] = p[k];
+                if (p[k] > max[k]) max[k] = p[k];
+              }
+            }
+          }
+        }
+      }
     }
     return min && max ? { min, max } : null;
   }
@@ -476,13 +529,54 @@ export class CpuRenderer implements ViewRenderer {
             const world = vs.map(v => this.place([pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]], d, view));
             const n = unit(cross(sub(world[1], world[0]), sub(world[2], world[0])));
             const face = Math.round(faceOf[vs[0]]);
-            let color: RGB = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
-            const shade = 0.38 + 0.62 * Math.abs(dot(n, light));
-            color = [color[0] * shade, color[1] * shade, color[2] * shade];
-            if (d.selected) color = mix(color, this.theme.selection, 0.28);
-            if (d.index >= 0 && view.hoverBody === d.index) color = mix(color, this.theme.selectionHover, 0.12);
-            if (d.index >= 0 && selectedFaces.has(`${d.index}:${face}`)) color = mix(color, this.theme.selection, 0.64);
-            else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) color = mix(color, this.theme.selectionHover, 0.3);
+            let color: RGB;
+            if (this.draftAnalysis) {
+              const pa = this.draftAnalysis.pullAxis;
+              const pull: Vec3 =
+                pa === 'x' ? [1, 0, 0]
+                  : pa === '-x' ? [-1, 0, 0]
+                    : pa === 'y' ? [0, 1, 0]
+                      : pa === '-y' ? [0, -1, 0]
+                        : pa === '-z' ? [0, 0, -1]
+                          : [0, 0, 1];
+              // Draft angle relative to vertical wall parallel to pull: sin(draft) = dot(n, pull)
+              const draftDeg = Math.asin(Math.max(-1, Math.min(1, dot(n, pull)))) * (180 / Math.PI);
+              const req = Math.max(0.1, this.draftAnalysis.draftAngleDeg);
+              color = draftDeg >= req
+                ? [0.16, 0.78, 0.48] // positive sufficient draft (green)
+                : draftDeg >= -0.05
+                  ? [0.95, 0.72, 0.16] // insufficient / vertical zero-draft wall (amber)
+                  : [0.92, 0.28, 0.28]; // negative undercut (red)
+              const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
+              color = [color[0] * shade, color[1] * shade, color[2] * shade];
+            } else if (this.curvatureAnalysis) {
+              const mf = mesh.faces[face];
+              let curvNorm = 0;
+              if (mf && 'radius' in mf && typeof mf.radius === 'number' && mf.radius > 1e-6) {
+                curvNorm = Math.min(1, (10 * this.curvatureAnalysis.scale) / mf.radius);
+              } else if (mf && mf.kind !== 'plane' && mesh.normals) {
+                const n0 = unit([mesh.normals[vs[0] * 3] ?? n[0], mesh.normals[vs[0] * 3 + 1] ?? n[1], mesh.normals[vs[0] * 3 + 2] ?? n[2]]);
+                const n1 = unit([mesh.normals[vs[1] * 3] ?? n[0], mesh.normals[vs[1] * 3 + 1] ?? n[1], mesh.normals[vs[1] * 3 + 2] ?? n[2]]);
+                const eLen = Math.max(1e-3, Math.hypot(world[1][0] - world[0][0], world[1][1] - world[0][1], world[1][2] - world[0][2]));
+                const dTheta = Math.acos(Math.max(-1, Math.min(1, dot(n0, n1))));
+                curvNorm = Math.min(1, (dTheta / eLen) * 10 * this.curvatureAnalysis.scale);
+              }
+              color = curvNorm <= 0.02
+                ? [0.22, 0.45, 0.88] // planar / zero curvature (cobalt blue)
+                : curvNorm < 0.5
+                  ? mix([0.16, 0.78, 0.68], [0.28, 0.82, 0.36], curvNorm * 2) // low-to-medium curvature (cyan -> green)
+                  : mix([0.95, 0.72, 0.16], [0.92, 0.26, 0.26], (curvNorm - 0.5) * 2); // high curvature (amber -> red)
+              const shade = 0.52 + 0.48 * Math.abs(dot(n, light));
+              color = [color[0] * shade, color[1] * shade, color[2] * shade];
+            } else {
+              color = d.index >= 0 ? (view.faceColors?.get(d.index)?.get(face) ?? base) : base;
+              const shade = 0.38 + 0.62 * Math.abs(dot(n, light));
+              color = [color[0] * shade, color[1] * shade, color[2] * shade];
+              if (d.selected) color = mix(color, this.theme.selection, 0.28);
+              if (d.index >= 0 && view.hoverBody === d.index) color = mix(color, this.theme.selectionHover, 0.12);
+              if (d.index >= 0 && selectedFaces.has(`${d.index}:${face}`)) color = mix(color, this.theme.selection, 0.64);
+              else if (d.index >= 0 && hoverFace === `${d.index}:${face}`) color = mix(color, this.theme.selectionHover, 0.3);
+            }
             const scr = world.map(project);
             this.rasterTriangle(px, depth, w, h, scr, color, alpha);
           }

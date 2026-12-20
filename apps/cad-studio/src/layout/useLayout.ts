@@ -9,9 +9,9 @@ export const LEFT_PANEL_MIN = 200, LEFT_PANEL_MAX = 440, LEFT_PANEL_WIDTH = 240,
 export const DOCK_MIN = 260, DOCK_MAX = 760, DOCK_DEFAULT = 300, DOCK_LABS_DEFAULT = 460;
 export const DOCK_WIDTH = DOCK_DEFAULT, DOCK_NARROW = 280, CENTRE_MIN = 520, DOCK_STAGE_MIN = 320;
 
-export const DOCK_WIDTH_STORAGE_KEY = 'studio.dockWidth';
+export const DOCK_WIDTH_STORAGE_KEY = 'studio.dockWidth.v2';
 export const LABS_DOCK_WIDTH_STORAGE_KEY = 'studio.labsDockWidth';
-export const LEFT_PANEL_WIDTH_STORAGE_KEY = 'studio.leftPanelWidth';
+export const LEFT_PANEL_WIDTH_STORAGE_KEY = 'studio.leftPanelWidth.v2';
 
 const WIDTH_KEY = 'studio.chatWidth', OPEN_KEY = 'studio.chatOpen';
 const read = (key: string, storage: Pick<Storage, 'getItem'> | undefined = globalThis.localStorage): string | null => {

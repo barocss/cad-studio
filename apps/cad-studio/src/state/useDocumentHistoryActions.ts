@@ -110,9 +110,16 @@ export function useDocumentHistoryActions({history, document, boundary, stop, in
     const action = describeHistoryAction(sourceDoc, entry.doc, locale);
     invalidateWork();
     const nextUndoEntry = reverseHistoryEntry(entry, sourceDoc, sourceMarker);
+    const restoredEntry: Entry =
+      !entry.documentBoundary &&
+      entry.doc.nodes.length > sourceDoc.nodes.length &&
+      entry.marker !== null &&
+      entry.marker <= sourceDoc.nodes.length
+        ? { ...entry, marker: null }
+        : entry;
     setUndo(stack => [...stack, nextUndoEntry]);
     setRedo(stack => stack.slice(0, -1));
-    restoreHistoryEntry(entry);
+    restoreHistoryEntry(restoredEntry);
     if (!entry.documentBoundary && changed) {
       onReplayNotice?.({
         title: studioT(locale, 'history.redoneTitle', { action }),

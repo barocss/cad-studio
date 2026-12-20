@@ -98,6 +98,11 @@ interface ModelToolsProps {
     active: SurfaceAnalysis | null;
     onSelect(mode: SurfaceAnalysis | null): void;
   };
+  sectionAnalysis?: {
+    readonly active: boolean;
+    readonly available?: boolean;
+    readonly onToggle: () => void;
+  };
   carveAction?: {
     active: boolean;
     onOpen(): void;
@@ -381,24 +386,47 @@ const CUT_PATTERN_ORDER = [
   'fill-feature-pattern',
 ] as const;
 
-function InspectCommandRail({ command, surfaceAnalysis }: Pick<ModelToolsProps, 'command' | 'surfaceAnalysis'>) {
+function InspectCommandRail({ command, surfaceAnalysis, sectionAnalysis }: Pick<ModelToolsProps, 'command' | 'surfaceAnalysis' | 'sectionAnalysis'>) {
   const t = useStudioT();
   const { ctx, activeId, startTool, toolDragStart, toolDragEnd } = command;
   const handlers = { onStart: startTool, onDragStart: toolDragStart, onDragEnd: toolDragEnd };
-  const inspectCmds = (['measure', 'section', 'interference'] as const).map(findCmd).filter((c): c is Command => !!c);
+  const measureCmd = findCmd('measure');
+  const interferenceCmd = findCmd('interference');
   const analysisModes: readonly { id: SurfaceAnalysis; icon: string; key: 'inspect.draftAnalysis' | 'inspect.curvature' | 'inspect.zebra' }[] = [
     { id: 'draft', icon: 'architecture', key: 'inspect.draftAnalysis' },
     { id: 'curvature', icon: 'timeline', key: 'inspect.curvature' },
     { id: 'zebra', icon: 'texture', key: 'inspect.zebra' },
   ];
+  const canSection = sectionAnalysis?.available ?? (ctx.bodies.length > 0 || (ctx.doc.instances?.length ?? 0) > 0);
   return (
     <div className="model-command-rail" data-rail-workspace="Inspect">
       <WorkspaceCommandScrollStrip label="Inspect commands">
-        {inspectCmds.map(c => {
-          const available = c.available(ctx);
-          return <ToolButton key={c.id} c={c} ok={available.ok} reason={available.ok ? '' : available.reason}
-            on={activeId === c.id} showLabel {...handlers} />;
-        })}
+        {measureCmd && (() => {
+          const available = measureCmd.available(ctx);
+          return <ToolButton key={measureCmd.id} c={measureCmd} ok={available.ok} reason={available.ok ? '' : available.reason}
+            on={activeId === measureCmd.id} showLabel {...handlers} />;
+        })()}
+        {sectionAnalysis && (
+          <ToolIconButton
+            state={sectionAnalysis.active ? 'on' : canSection ? 'idle' : 'off'}
+            disabled={!sectionAnalysis.active && !canSection}
+            className="model-command justify-start"
+            aria-label={t('inspect.sectionView')}
+            aria-pressed={sectionAnalysis.active}
+            data-command-id="section-view"
+            data-tip={t('inspect.sectionView')}
+            data-tip-desc={t('viewport.sectionViewDesc')}
+            onClick={() => sectionAnalysis.onToggle()}
+          >
+            <Icon name="cad-split" small />
+            <span>{t('inspect.sectionView')}</span>
+          </ToolIconButton>
+        )}
+        {interferenceCmd && (() => {
+          const available = interferenceCmd.available(ctx);
+          return <ToolButton key={interferenceCmd.id} c={interferenceCmd} ok={available.ok} reason={available.ok ? '' : available.reason}
+            on={activeId === interferenceCmd.id} showLabel {...handlers} />;
+        })()}
         {surfaceAnalysis && analysisModes.map(m => {
           const on = surfaceAnalysis.active === m.id;
           return (
@@ -1710,7 +1738,7 @@ const SKETCH_CURVE_FLYOUT_TOOLS: readonly SketchTool[] = Object.freeze([
   'band',
 ]);
 
-export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, carveAction, manufactureControls, simulateControls }: ModelToolsProps) {
+export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspectMode = false, initialDomain, sketch, setSketch, canvasVectorMode = null, onClearCanvasVectorMode, onSelectSketchTool, onToggleConstruction, clearSketchProfile, onFinishSketch, finishSketchDisabled, command, panels, sketchWorkspace, domainPacks, openPalette, assembleActions, referenceCanvases, variantsLauncher, surfaceAnalysis, sectionAnalysis, carveAction, manufactureControls, simulateControls }: ModelToolsProps) {
   const activeKeymap = useActiveKeymap();
   const [designDomain, setDesignDomain] = useState<DesignRibbonDomainId>(initialDomain ?? 'solid');
   const [activeConstraint, setActiveConstraint] = useState<SketchConstraintPreset['id'] | null>(null);
@@ -1743,14 +1771,14 @@ export const ModelTools = memo(function ModelTools({ workspace = 'Design', inspe
     };
   }, [curvesMenuOpen]);
   if (!sketch) {
+    if (inspectMode && (workspace === 'Design' || workspace === 'Assemble')) {
+      return <InspectCommandRail command={command} surfaceAnalysis={surfaceAnalysis} sectionAnalysis={sectionAnalysis} />;
+    }
     if (workspace === 'Assemble') {
       return <AssembleCommandRail command={command} panels={panels} assembleActions={assembleActions} domainPacks={domainPacks} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
     }
     if (workspace === 'Manufacture') {
       return <ManufactureCommandRail command={command} manufactureControls={manufactureControls} openPalette={openPalette} variantsLauncher={variantsLauncher} />;
-    }
-    if (inspectMode && workspace === 'Design') {
-      return <InspectCommandRail command={command} surfaceAnalysis={surfaceAnalysis} />;
     }
     if (workspace === 'Simulate') {
       return <SimulateCommandRail command={command} simulateControls={simulateControls} openPalette={openPalette} variantsLauncher={variantsLauncher} />;

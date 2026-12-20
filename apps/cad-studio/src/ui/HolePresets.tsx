@@ -3,11 +3,10 @@ import type { Values } from '@barocss/cad-model/app';
 import { Button } from '@/components/ui/button';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { Input } from '@/components/ui/input';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { canUseHolePresets, HOLE_PRESET_NAME_LIMIT, holePresetName, holePresetOptions,
   readHolePresets, sameHolePresetName, writeHolePresets, type HoleOptions, type HolePreset } from '../app/holePresets';
 import { browserStore } from './browserStore';
-import { stepNativeSelect } from './stepNativeSelect';
 
 const read = () => readHolePresets(browserStore());
 const FIELD = 'h-[26px]! min-w-0 w-full px-1.5! text-xs!';
@@ -81,12 +80,19 @@ export function HolePresets({ values, onUse, onReset }: Props) {
     <summary className="cursor-pointer">{t('hud.holePresets.title')}</summary>
     <fieldset className="m-0 mt-2 grid min-w-0 gap-1.5 border-0 p-0" aria-label="Manage hole presets" disabled={!allowed || !stored.ok}>
       <div className="flex items-center gap-1.5">
-        <NativeSelect aria-label="Hole preset" className={FIELD} value={selected?.name ?? ''}
-          onChange={event => selectPreset(event.currentTarget.value)}
-          onKeyDown={event => stepNativeSelect(event, selectPreset)}>
-          <option value="">{t('hud.holePresets.choose')}</option>
-          {presets.map(preset => <option key={preset.name} value={preset.name}>{preset.name}</option>)}
-        </NativeSelect>
+        <Select
+          value={selected?.name || '__choose__'}
+          disabled={!allowed || !stored.ok}
+          onValueChange={v => selectPreset(v === '__choose__' ? '' : v)}
+        >
+          <SelectTrigger size="sm" aria-label={t('hud.holePresets.title')} className={FIELD}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__choose__">{t('hud.holePresets.choose')}</SelectItem>
+            {presets.map(preset => <SelectItem key={preset.name} value={preset.name}>{preset.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <Button type="button" variant="outline" size="sm" disabled={!selected} onClick={useSelected}>{t('hud.holePresets.use')}</Button>
       </div>
       <div className="flex items-center gap-1.5">

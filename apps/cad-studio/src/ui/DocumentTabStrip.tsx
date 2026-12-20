@@ -53,6 +53,16 @@ export function DocumentTabStrip({
   const addMenuRef = useRef<HTMLDivElement | null>(null);
   const [editingTabId, setEditingTabId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
+  const tabScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const container = tabScrollRef.current;
+    if (!container || typeof container.querySelector !== 'function') return;
+    const activeBtn = container.querySelector<HTMLElement>(`[data-doc-tab-id="${CSS.escape(state.activeTabId)}"]`);
+    if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+      activeBtn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }, [state.activeTabId, state.tabs.length]);
 
   const updateAddMenuPosition = useCallback(() => {
     const trigger = addButtonRef.current;
@@ -182,7 +192,7 @@ export function DocumentTabStrip({
         )}
       </div>
 
-      <div className="flex flex-1 min-w-0 items-center gap-0.5 overflow-x-auto">
+      <div ref={tabScrollRef} className="flex flex-1 min-w-0 items-center gap-0.5 overflow-x-auto">
         {state.tabs.map((tab) => {
           const isActive = tab.id === state.activeTabId;
           if (editingTabId === tab.id) {
@@ -226,6 +236,7 @@ export function DocumentTabStrip({
             <Button
               key={tab.id}
               type="button"
+              data-doc-tab-id={tab.id}
               variant={isActive ? 'secondary' : 'ghost'}
               size="xs"
               className="h-6 gap-1 px-1.5 text-[11.5px] whitespace-nowrap shrink-0"

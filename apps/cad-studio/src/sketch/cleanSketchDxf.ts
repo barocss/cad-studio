@@ -536,6 +536,92 @@ export function exportCleanSketchNodeDxf(
   return serializeEntitiesToR2000Dxf(entities);
 }
 
+/**
+ * Exports all unsuppressed 2D `SketchNode` profiles in a document — or, when the document contains
+ * direct 3D primitives/solids without standalone sketch nodes, projects visible B-Rep `edgeLines`
+ * onto XY (1:1 mm) — as a standard R2000 `AC1015` `.dxf` file (#1130).
+ */
+export function exportDocumentOrBodiesDxf(
+  nodes: readonly { readonly kind: string; readonly suppressed?: boolean }[],
+  parameters: Readonly<Record<string, number>> = {},
+  edgeLinesList: readonly (Float32Array | Float64Array)[] = [],
+): CleanSketchDxfOutcome {
+  const entities: CleanDxfEntity[] = [];
+  for (const rawNode of nodes) {
+    if (rawNode.kind !== 'sketch' || rawNode.suppressed) continue;
+    const node = rawNode as unknown as SketchNode;
+    if (node.profile === 'rectangle') {
+      const minX = resolveNumDim(node.min[0], parameters);
+      const minY = resolveNumDim(node.min[1], parameters);
+      const maxX = resolveNumDim(node.max[0], parameters);
+      const maxY = resolveNumDim(node.max[1], parameters);
+      entities.push({
+        kind: 'lwpolyline',
+        closed: true,
+        vertices: [
+          { x: minX, y: minY, bulge: 0 },
+          { x: maxX, y: minY, bulge: 0 },
+          { x: maxX, y: maxY, bulge: 0 },
+          { x: minX, y: maxY, bulge: 0 },
+        ],
+      });
+    } else if (node.profile === 'circle') {
+      const cx = node.center ? resolveNumDim(node.center[0], parameters) : 0;
+      const cy = node.center ? resolveNumDim(node.center[1], parameters) : 0;
+      const r = resolveNumDim(node.radius, parameters);
+      if (r > EPS) entities.push({ kind: 'circle', cx, cy, r });
+    } else if (node.profile === 'polygon') {
+      const pts = node.points.map(p => [resolveNumDim(p[0], parameters), resolveNumDim(p[1], parameters)]);
+      if (pts.length >= 2) {
+        entities.push({
+          kind: 'lwpolyline',
+          closed: node.closed !== false,
+          vertices: pts.map(p => ({ x: p[0], y: p[1], bulge: 0 })),
+        });
+      }
+    } else if (node.profile === 'loop') {
+      const closed = node.closed !== false;
+      const first = loopSegmentsToEntity(node.segments as never[], closed, parameters);
+      if (first) entities.push(first);
+      for (const extra of node.regions ?? []) {
+        const ent = loopSegmentsToEntity(extra as never[], true, parameters);
+        if (ent) entities.push(ent);
+      }
+    }
+    for (const holeSegs of node.holes ?? []) {
+      const ent = loopSegmentsToEntity(holeSegs as never[], true, parameters);
+      if (ent) entities.push(ent);
+    }
+  }
+
+  if (entities.length === 0) {
+    const seen = new Set<string>();
+    const q = (v: number) => Math.round(v * 1e4);
+    for (const lines of edgeLinesList) {
+      for (let i = 0; i + 5 < lines.length; i += 6) {
+        const x0 = lines[i], y0 = lines[i + 1];
+        const x1 = lines[i + 3], y1 = lines[i + 4];
+        if (Math.hypot(x1 - x0, y1 - y0) <= 1e-5) continue;
+        const aKey = `${q(x0)},${q(y0)}`;
+        const bKey = `${q(x1)},${q(y1)}`;
+        const segKey = aKey < bKey ? `${aKey}|${bKey}` : `${bKey}|${aKey}`;
+        if (seen.has(segKey)) continue;
+        seen.add(segKey);
+        entities.push({
+          kind: 'lwpolyline',
+          closed: false,
+          vertices: [
+            { x: x0, y: y0, bulge: 0 },
+            { x: x1, y: y1, bulge: 0 },
+          ],
+        });
+      }
+    }
+  }
+
+  return serializeEntitiesToR2000Dxf(entities);
+}
+
 /** Triggers an immediate browser download of a `.dxf` file when running in DOM context. */
 export function downloadCleanSketchDxf(dxfContent: string, baseName = 'sketch-1to1'): void {
   if (typeof document === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return;

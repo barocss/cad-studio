@@ -69,7 +69,7 @@ import {
 import type { DimensionUnitKind } from '@barocss/cad-model/engine';
 import { detachNodeToFixedPlane, inspectPlaneAttachment } from '@barocss/cad-model/engine';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 import { Button } from '@/components/ui/button';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
@@ -498,11 +498,21 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
           onChange={event => { retireEvaluation(); setTyped(values => ({ ...values, sourceWidth: event.target.value })); }} /><em>mm</em>
       </span></div>}
       {linearPattern && <div className="field"><span>{t('nodeEditor.distanceMode')}</span>
-        <NativeSelect aria-label={t('nodeEditor.distanceMode')} value={linearPattern.kind === 'linear-pattern' ? 'spacing' : 'span'} disabled={pending}
-          onChange={event => changeDistanceMode(event.target.value as LinearPatternDistanceMode)}>
-          <option value="spacing">{t('nodeEditor.distanceModeSpacing')}</option>
-          <option value="span">{t('nodeEditor.distanceModeSpan')}</option>
-        </NativeSelect>
+        <Select
+          value={linearPattern.kind === 'linear-pattern' ? 'spacing' : 'span'}
+          disabled={pending}
+          onValueChange={v => changeDistanceMode(v as LinearPatternDistanceMode)}
+        >
+          <SelectTrigger size="sm" aria-label={t('nodeEditor.distanceMode')} className="h-7 text-[12px]">
+            <SelectValue>
+              {linearPattern.kind === 'linear-pattern' ? t('nodeEditor.distanceModeSpacing') : t('nodeEditor.distanceModeSpan')}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="spacing">{t('nodeEditor.distanceModeSpacing')}</SelectItem>
+            <SelectItem value="span">{t('nodeEditor.distanceModeSpan')}</SelectItem>
+          </SelectContent>
+        </Select>
       </div>}
       {node?.kind === 'sew' && <SewSourceList names={node.names} />}
       {splitProblem && <p role="status" className="hud-error">{splitProblem}</p>}
@@ -838,32 +848,54 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 {parsedLabel.zeroMeaning === 'none' ? 'None' : 'Auto'}
               </Button>
             )}
-            {names.length > 0 && 'bind' in f && <NativeSelect className="param-bind" disabled={ordinaryLocked} aria-label={`${f.label} parameter`} data-tip="Parameter" data-tip-desc="Bind this value to a named parameter (Parameters panel)" value={boundParamName ?? ''}
-              onChange={e => {
+            {names.length > 0 && 'bind' in f && <Select
+              disabled={ordinaryLocked}
+              value={boundParamName || '__unbound__'}
+              onValueChange={raw => {
                 retireEvaluation();
                 setFieldExpr(null);
-                const b = f as BindableField, name = e.target.value;
+                const b = f as BindableField;
+                const name = raw === '__unbound__' ? '' : raw;
                 try {
                   const next = name ? b.bind(draft, name) : b.set(draft, b.get(draft));
                   if (next) {
                     setDraft(next);
                     setTyped(m => Object.fromEntries(Object.entries(m).filter(([k]) => k !== f.key)));
                     if (f.key === 'olen2') setLengthProblem(null);
+                  } else {
+                    onRefuse(`${f.label} is not stored as it is shown, so it cannot take a parameter.`);
                   }
-                  else onRefuse(`${f.label} is not stored as it is shown, so it cannot take a parameter.`);
-                } catch (error) { onRefuse(error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error)); }
-              }}>
-              <option value="">ƒ</option>{names.map(n => <option key={n} value={n}>{n}</option>)}</NativeSelect>}</span>
+                } catch (error) {
+                  onRefuse(error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error));
+                }
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="param-bind h-7 w-[58px] px-1.5 text-[11.5px]"
+                aria-label={`${f.label} parameter`}
+                data-tip="Parameter"
+                data-tip-desc="Bind this value to a named parameter (Parameters panel)"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__unbound__">ƒ</SelectItem>
+                {names.map(n => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+              </SelectContent>
+            </Select>}</span>
             {exprError && <div id={exprErrorId} role="status" className="col-span-2 hud-error">{exprError}</div>}
             {!exprError && exprHint && <span id={exprHintId} className="muted small col-span-2">{exprHint}</span>}
             </>;
           })()
-            : f.kind === 'choice' ? <NativeSelect disabled={ordinaryLocked} aria-label={f.label}
-                aria-invalid={refusedHistoryField || undefined} aria-describedby={refusedHistoryField ? historyErrorId : undefined}
-                value={selectedGuide ?? f.get(draft)} onChange={e => {
+            : f.kind === 'choice' ? <Select
+                disabled={ordinaryLocked}
+                value={(selectedGuide ?? f.get(draft)) || '__empty__'}
+                onValueChange={rawVal => {
+                const chosen = rawVal === '__empty__' ? '' : rawVal;
                 retireEvaluation();
                 try {
-                  const next = f.set(draft, e.target.value);
+                  const next = f.set(draft, chosen);
                   if (f.key === 'sweepFrame' && next[index] !== draft[index]) {
                     setTyped(values => Object.fromEntries(Object.entries(values).filter(([key]) => !sweepFixedAxes.some(axis => axis.key === key))));
                   }
@@ -882,7 +914,7 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                     setTyped(values => Object.fromEntries(Object.entries(values).filter(([key]) => key !== 'dia')));
                   }
                   if (f.key === 'loftGuide') {
-                    setLoftGuideChoice(e.target.value);
+                    setLoftGuideChoice(chosen);
                     if (next[index] === draft[index]) return;
                   }
                   if (f.key.startsWith('loftSource')) {
@@ -894,7 +926,30 @@ export function NodeEditor({ onFilletStations, filletEndpoints, nodes, index, on
                 } catch (error) {
                   onRefuse(error instanceof Error ? error.message.replace(/^\[\w+\] /, '') : String(error));
                 }
-              }}>{f.options.map(o => <option key={o.value} value={o.value}>{translateNodeChoiceLabel(locale, o.label)}</option>)}</NativeSelect>
+              }}>
+                <SelectTrigger
+                  size="sm"
+                  aria-label={f.label}
+                  aria-invalid={refusedHistoryField || undefined}
+                  aria-describedby={refusedHistoryField ? historyErrorId : undefined}
+                  className="h-7 text-[12px]"
+                >
+                  <SelectValue>
+                    {(() => {
+                      const activeVal = selectedGuide ?? f.get(draft);
+                      const matched = f.options.find(o => o.value === activeVal);
+                      return matched ? translateNodeChoiceLabel(locale, matched.label) : activeVal;
+                    })()}
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  {f.options.map(o => (
+                    <SelectItem key={o.value || '__empty__'} value={o.value || '__empty__'}>
+                      {translateNodeChoiceLabel(locale, o.label)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             : <input type="checkbox" className="check" disabled={ordinaryLocked} aria-label={f.label} checked={f.get(draft)} onChange={e => { retireEvaluation(); setDraft(d => f.set(d, e.target.checked)); }} />}
           {interiorProblem && <div id={interiorId} role="status" className="col-span-2 hud-error">{interiorProblem}</div>}
           {range && <span id={rangeId} role={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'status' : undefined} className={(rule === 'scale-factor' || rule === 'open-unit' || rule === 'chamfer-angle' || node?.kind === 'chamfer' && rule === 'positive') && invalidDimension ? 'hud-error small col-span-2' : 'muted small col-span-2'}>{range}</span>}

@@ -11,9 +11,11 @@ for (const blocked of [null, 'Wait for the current model result before finding t
     const html = renderToStaticMarkup(createElement(BodySelectionQuery, { doc, bodies: [], owner: {}, blocked,
       onSelect: () => assert.fail('Rendering must never select') }));
     assert.match(html, /Body name contains/); assert.match(html, /maxLength="256"/i);
-    assert.match(html, /<option value="any" selected="">Any<\/option>/);
-    assert.match(html, /<option value="unspecified">Unspecified<\/option>/);
-    assert.match(html, /<button type="button" disabled="">Select matches<\/button>/);
+    assert.match(html, /aria-label="Body material"/);
+    assert.match(html, /data-slot="select-trigger"/);
+    assert.match(html, />Any</);
+    assert.doesNotMatch(html, /<select(?!\s+aria-hidden="true")/);
+    assert.match(html, /<button[^>]*type="button"[^>]*disabled=""[^>]*>Select matches<\/button>/);
     if (blocked) assert.ok(html.includes(blocked));
     assert.equal(JSON.stringify(doc), before);
   });

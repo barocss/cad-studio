@@ -11,10 +11,12 @@ import { Icon } from './atoms';
 
 const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   stl: 'export.item.stl',
+  obj: 'export.item.obj',
   glb: 'export.item.glb',
   '3mf': 'export.item.3mf',
   'send-to-slicer': 'export.item.slicer',
   step: 'export.item.step',
+  dxf: 'export.item.dxf',
   'pack-and-go': 'export.item.packAndGo',
   'release-evidence-bundle': 'export.item.releasePack',
   'editable-copy': 'export.item.editableCopy',
@@ -23,10 +25,12 @@ const EXPORT_ITEM_LABEL_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.f
 
 const EXPORT_ITEM_DESC_KEYS: Readonly<Record<string, StudioI18nKey>> = Object.freeze({
   stl: 'export.desc.stl',
+  obj: 'export.desc.obj',
   glb: 'export.desc.glb',
   '3mf': 'export.desc.3mf',
   'send-to-slicer': 'export.desc.slicer',
   step: 'export.desc.step',
+  dxf: 'export.desc.dxf',
   'pack-and-go': 'export.desc.packAndGo',
   'release-evidence-bundle': 'export.desc.releasePack',
   'editable-copy': 'export.desc.editableCopy',
@@ -46,10 +50,12 @@ const SEG_IDLE =
 
 export interface ExportMenuExchange {
   stl(): void;
+  obj?: () => Promise<void> | void;
   glb?: () => Promise<void> | void;
   threeMf(): Promise<void> | void;
   sendToSlicer?: { run(): Promise<void> | void; label?: string; disabled?: boolean; title?: string };
   step(): Promise<void> | void;
+  dxf?: () => Promise<void> | void;
   packAndGo?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
   releaseBundle?: { run(): Promise<void> | void; disabled?: boolean; title?: string };
   editableCopy?: { run(): Promise<void> | void; disabled: boolean };
@@ -80,6 +86,15 @@ export function buildExportMenuItems(exchange: ExportMenuExchange): ExportMenuIt
       disabled: false,
       run: () => exchange.stl(),
     },
+    ...(exchange.obj ? [{
+      id: 'obj',
+      group: 'cad' as const,
+      label: 'Export OBJ',
+      description: 'Wavefront mesh · .obj',
+      icon: 'deployed_code',
+      disabled: false,
+      run: () => void exchange.obj!(),
+    }] : []),
     ...(exchange.glb ? [{
       id: 'glb',
       group: 'cad' as const,
@@ -117,6 +132,15 @@ export function buildExportMenuItems(exchange: ExportMenuExchange): ExportMenuIt
       disabled: false,
       run: () => void exchange.step(),
     },
+    ...(exchange.dxf ? [{
+      id: 'dxf',
+      group: 'cad' as const,
+      label: 'Export DXF',
+      description: '2D CAD profiles (1:1 mm) · .dxf',
+      icon: 'polyline',
+      disabled: false,
+      run: () => void exchange.dxf!(),
+    }] : []),
   ];
   if (exchange.packAndGo) {
     const packAndGo = exchange.packAndGo;

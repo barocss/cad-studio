@@ -6,7 +6,7 @@ import type { StepFaceAssociation } from '@barocss/cad-model/engine/editableStep
 import type { ModelExportController } from './useModelExports';
 import { useStudioT } from '../i18n/StudioLocaleContext';
 
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 import { Button } from '@/components/ui/button';
 const roleLabels: Record<StepFaceAssociation['role'], string> = {
@@ -89,12 +89,31 @@ export function StepExportPanel({ controller }: { controller: ModelExportControl
     </div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.file')}</span><b className="min-w-0 break-all text-right" title={`${step.name}.step`}>{step.name}.step</b></div>
     <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.units')}</span><b className="min-w-0 break-words text-right">{t('stepExport.unitsValue')}</b></div>
-    <label className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.rootBodies')}</span><NativeSelect className="min-w-0 max-w-[160px] flex-1" aria-label="STEP root body scope" value={step.rootScope} onChange={e => void exportStepFile(step.meshes, e.target.value as typeof step.rootScope)}>
-      <option value="all">{t('stepExport.rootAll')}</option><option value="visible">{t('stepExport.rootVisible')}</option>
-    </NativeSelect></label>
-    {step.hasMeshes && <label className="kv min-w-0 gap-2"><span className="cad-scope-row shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.meshBodies')} <InfoTip title={t('stepExport.meshTipTitle')} desc={t('stepExport.meshTipDesc')} auditId="step-mesh-auto-help" /></span><NativeSelect className="min-w-0 max-w-[160px] flex-1" aria-label="STEP mesh representation" value={step.meshes} onChange={e => void exportStepFile(e.target.value as typeof step.meshes, step.rootScope)}>
-      <option value="auto">{t('stepExport.meshAuto')}</option><option value="tessellated">{t('stepExport.meshTessellated')}</option><option value="planar">{t('stepExport.meshPlanar')}</option>
-    </NativeSelect></label>}
+    <div className="kv min-w-0 gap-2"><span className="shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.rootBodies')}</span>
+      <Select value={step.rootScope} onValueChange={val => void exportStepFile(step.meshes, val as typeof step.rootScope)}>
+        <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label="STEP root body scope">
+          <SelectValue>{step.rootScope === 'visible' ? t('stepExport.rootVisible') : t('stepExport.rootAll')}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">{t('stepExport.rootAll')}</SelectItem>
+          <SelectItem value="visible">{t('stepExport.rootVisible')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
+    {step.hasMeshes && <div className="kv min-w-0 gap-2"><span className="cad-scope-row shrink-0 whitespace-nowrap [word-break:keep-all]">{t('stepExport.meshBodies')} <InfoTip title={t('stepExport.meshTipTitle')} desc={t('stepExport.meshTipDesc')} auditId="step-mesh-auto-help" /></span>
+      <Select value={step.meshes} onValueChange={val => void exportStepFile(val as typeof step.meshes, step.rootScope)}>
+        <SelectTrigger size="sm" className="h-7 min-w-0 max-w-[160px] flex-1 text-[12px]" aria-label="STEP mesh representation">
+          <SelectValue>
+            {step.meshes === 'tessellated' ? t('stepExport.meshTessellated') : step.meshes === 'planar' ? t('stepExport.meshPlanar') : t('stepExport.meshAuto')}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="auto">{t('stepExport.meshAuto')}</SelectItem>
+          <SelectItem value="tessellated">{t('stepExport.meshTessellated')}</SelectItem>
+          <SelectItem value="planar">{t('stepExport.meshPlanar')}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>}
     {step.stage === 'preparing' && <p role="status">{t('stepExport.preparing')}</p>}
     {step.stage === 'error' && <p role="alert">{step.error}</p>}
     {step.stage === 'ready' && <>

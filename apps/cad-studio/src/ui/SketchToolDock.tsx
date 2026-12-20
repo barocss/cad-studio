@@ -598,7 +598,7 @@ export function SketchToolDock({
   return (
     <div
       ref={dockRef}
-      className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[8] flex flex-col items-center gap-1"
+      className="sketch-tool-dock-wrap pointer-events-none absolute inset-x-3 bottom-3 z-[38] flex flex-col items-center gap-1"
       data-sketch-tool-dock-wrap="true"
     >
       {/* Mockups #05 & #12 Top-Center 2D Sketch Floating Pill Toolbar + 240px Category Popovers (Zero Hidden Tools) */}
@@ -1033,7 +1033,7 @@ export function SketchToolDock({
           />
           {openFlyout === 'arc' && (
             <ToolbarPopoverMenu
-              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[248px]"
+              className="absolute top-[calc(100%+8px)] right-0 z-50 w-[248px]"
               aria-label={t('sketch.flyout.arcs')}
               data-sketch-dock-flyout="arc"
             >

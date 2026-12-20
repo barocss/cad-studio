@@ -841,6 +841,84 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     }
   };
 
+  const exportObj = async () => {
+    const locale = loadStudioLocale();
+    if (!fresh || busy) {
+      onNotice({ title: studioT(locale, 'export.glbNotReadyTitle'), hint: studioT(locale, 'export.objNotReadyHint'), detail: '' });
+      return;
+    }
+    const visibleRoots = bodies.filter(b => b.role !== 'infill' && !lookOf(model.shown, b).hidden && hasExportTriangles(b.mesh.positions, b.mesh.indices));
+    const visibleInst = (model.shown.instances ?? [])
+      .filter(i => !i.hidden)
+      .flatMap(i => (model.instanceBodies.get(i.id)?.bodies ?? []).filter(b => b.role !== 'infill' && hasExportTriangles(b.mesh.positions, b.mesh.indices)));
+    const targets = [...visibleRoots, ...visibleInst];
+    if (!targets.length) {
+      onNotice({ title: studioT(locale, 'export.objEmptyTitle'), hint: studioT(locale, 'export.objEmptyHint'), detail: '' });
+      return;
+    }
+    try {
+      const { encodeBodiesToObj } = await import('./exportRuntime');
+      const { bytes, triangles, bodyCount } = encodeBodiesToObj(targets);
+      const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.obj`;
+      downloadBytes(bytes, outName, 'model/obj');
+      onNotice({
+        title: studioT(locale, 'export.glbWrittenTitle', { fileName: outName }),
+        hint: studioT(locale, 'export.glbWrittenHint', {
+          bodies: bodyCount,
+          triangles: triangles.toLocaleString(),
+          size: formatByteSize(bytes.byteLength),
+        }),
+        detail: '',
+      });
+    } catch (error) {
+      onNotice({
+        title: studioT(locale, 'export.objFailedTitle'),
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+    }
+  };
+
+  const exportDxf = async () => {
+    const locale = loadStudioLocale();
+    if (!fresh || busy) {
+      onNotice({ title: studioT(locale, 'export.glbNotReadyTitle'), hint: studioT(locale, 'export.dxfNotReadyHint'), detail: '' });
+      return;
+    }
+    try {
+      const { exportDocumentOrBodiesDxf } = await import('../sketch/cleanSketchDxf');
+      const visibleRoots = bodies.filter(b => b.role !== 'infill' && !lookOf(model.shown, b).hidden);
+      const visibleInst = (model.shown.instances ?? [])
+        .filter(i => !i.hidden)
+        .flatMap(i => (model.instanceBodies.get(i.id)?.bodies ?? []).filter(b => b.role !== 'infill'));
+      const edgeLinesList = [...visibleRoots, ...visibleInst]
+        .map(b => b.mesh.edgeLines)
+        .filter((arr): arr is Float32Array => Boolean(arr && arr.length >= 6));
+      const res = exportDocumentOrBodiesDxf(evaluated.nodes, evaluated.parameters ?? {}, edgeLinesList);
+      if (!res.ok) {
+        onNotice({ title: studioT(locale, 'export.dxfEmptyTitle'), hint: studioT(locale, 'export.dxfEmptyHint'), detail: '' });
+        return;
+      }
+      const bytes = new TextEncoder().encode(res.dxf);
+      const outName = `${fileName.replace(/\.[^.]+$/, '') || 'model'}.dxf`;
+      downloadBytes(bytes, outName, 'application/dxf');
+      onNotice({
+        title: studioT(locale, 'export.glbWrittenTitle', { fileName: outName }),
+        hint: studioT(locale, 'export.dxfWrittenHint', {
+          entities: res.entityCount,
+          size: formatByteSize(bytes.byteLength),
+        }),
+        detail: '',
+      });
+    } catch (error) {
+      onNotice({
+        title: studioT(locale, 'export.dxfFailedTitle'),
+        hint: error instanceof Error ? error.message : String(error),
+        detail: '',
+      });
+    }
+  };
+
   const changeStlQuality = (value: string) => {
     if (value === 'automatic' || value === '8' || value === '16' || value === '32') { stlGeneration.current++; setStlQuality(value); }
   };
@@ -858,7 +936,7 @@ export function useModelExports({ model, engine, fileName, current, onNotice, ca
     if (value === 'mm' || value === 'm' || value === 'in') { stlGeneration.current++; setStlUnit(value); }
   };
   return { stepAsk: !!stepPreview || !!editablePreview, stepPreview, downloadStep, stlAsk, stlQuality, stlFormat, stlOrientToBed, stlHasBedOrientation, stlTarget: effectiveStlTarget, stlTargetOptions, stlUnit, stlBusy, stlLossHint, stlApproximation, stlTargets, stlCancelButton, clearStepAsk, changeStlQuality, changeStlFormat, changeStlOrientToBed, changeStlTarget, changeStlUnit,
-    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportGlb, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
+    askStlExport, askSelectedStlExport, cancelStlExport, exportStepFile, exportSelectedBodiesStep, exportStl, exportObj, exportGlb, exportDxf, exportQuote, exportThreeMf, threeMfObjectsMode, setThreeMfObjectsMode, threeMfEmbedThumbnail, setThreeMfEmbedThumbnail, slicerConfig, updateSlicerConfig, slicerBusy, lastSlicerHandoff, sendToSlicer, exportReleaseBundle, releaseBundleBusy, exportPackAndGo, packAndGoBusy,
     editablePreview, saveEditableCopy: copyControl.current.save,
     editableCopy: (doc.nodes.length === 1 && doc.nodes[0].kind === 'import') || hasEditableStepSourceShape(doc)
       ? { run: reviewEditableCopy, disabled: busy || !fresh || editablePreview?.stage === 'checking' } : undefined };

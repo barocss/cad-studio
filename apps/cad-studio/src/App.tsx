@@ -11,6 +11,8 @@ import { detectSketchRegions, type SketchShape, type SketchState } from '@barocs
 import { planeLabel } from '@barocss/cad-model/sketch';
 import { EMBED_CHANNEL, isAllowedEmbedOrigin, parseHostMessage, type EmbedChildToHost } from './app/embedMode';
 import { filletType } from './app/filletFamily';
+import { emptySel } from './app/studioConstants';
+import { middlePlane } from './viewport/sectionView';
 import { shouldKeepProfilesVisibleForActiveCommand } from './app/commandFirstProfile';
 import { StudioInspectorColumn } from './app/controllers/StudioInspectorColumn';
 import { StudioLeftPanel } from './app/controllers/StudioLeftPanel';
@@ -444,7 +446,7 @@ function StudioShell() {
 
   const [inspectRailMode, setInspectRailMode] = useState(false);
   const [pointerSelectMode, setPointerSelectMode] = useState(false);
-  useEffect(() => { if (sketch || workspace !== 'Design') setInspectRailMode(false); }, [sketch, workspace]);
+  useEffect(() => { if (sketch || (workspace !== 'Design' && workspace !== 'Assemble')) setInspectRailMode(false); }, [sketch, workspace]);
   useEffect(() => { if (active || sketch || workspace !== 'Design') setPointerSelectMode(false); }, [active, sketch, workspace]);
   const wasSketchingRef = useRef(Boolean(sketch));
   const savedBrowserOpenBeforeSketchRef = useRef<boolean | null>(null);
@@ -1672,6 +1674,7 @@ function StudioShell() {
           }}
           exchange={{
             stl: askStlExport,
+            obj: modelExports.exportObj,
             glb: modelExports.exportGlb,
             threeMf: exportThreeMf,
             sendToSlicer: {
@@ -1679,6 +1682,7 @@ function StudioShell() {
               disabled: modelExports.slicerBusy,
             },
             step: exportStepFile,
+            dxf: modelExports.exportDxf,
             packAndGo: { run: () => modelExports.exportPackAndGo(), disabled: modelExports.packAndGoBusy },
             releaseBundle: { run: () => modelExports.exportReleaseBundle(), disabled: modelExports.releaseBundleBusy },
             editableCopy: modelExports.editableCopy,
@@ -1778,6 +1782,22 @@ function StudioShell() {
                     setMouldSpread(0);
                   }
                   setAnalysis(mode);
+                },
+              }}
+              sectionAnalysis={{
+                active: Boolean(c.section),
+                available: bodies.length > 0 || (doc.instances?.length ?? 0) > 0,
+                onToggle: () => {
+                  if (c.section) {
+                    c.setSectionFacePick(null);
+                    c.setSection(null);
+                    return;
+                  }
+                  const plane = middlePlane('y', c.sectionBox);
+                  if (!plane) return;
+                  c.setSelection(emptySel);
+                  c.setSectionFacePick(null);
+                  c.setSection({ mode: 'plane', planes: [plane] });
                 },
               }}
               carveAction={{
@@ -1917,7 +1937,7 @@ function StudioShell() {
             title={t('hud.activeEditPrefix', {
               title: sketch.editNode !== undefined && doc.nodes[sketch.editNode]
                 ? featureLabel(doc.nodes[sketch.editNode], sketch.editNode, doc.nodes)
-                : `Sketch ${doc.nodes.filter(n => n.kind === 'sketch').length + 1}`,
+                : `${t('cmd.sketch')} ${(c.marker ?? doc.nodes.length) + 1}`,
             })}
             subtitle={planeLabel(sketch.plane)}
             helpLabel={t('inspector.helpAria')}
@@ -2184,7 +2204,17 @@ export function App() {
   return (
     <StudioLocaleProvider>
       <StudioStoreProvider store={store}>
-        <StudioShell />
+        <Suspense
+          fallback={(
+            <div
+              className="studio ia-3panel"
+              data-studio-boot-shell="true"
+              style={{ width: '100vw', height: '100vh', background: 'var(--studio-canvas, #1a1d21)' }}
+            />
+          )}
+        >
+          <StudioShell />
+        </Suspense>
       </StudioStoreProvider>
     </StudioLocaleProvider>
   );

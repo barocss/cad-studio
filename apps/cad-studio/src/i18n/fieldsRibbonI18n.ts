@@ -128,6 +128,29 @@ export const NODE_FIELD_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Objec
   'Major radius': '장반경',
   'Minor radius': '단반경',
   'Drill direction': '가공 방향',
+  'Base radius': '하단 반지름',
+  'Top radius': '상단 반지름',
+  'Outer radius': '외부 반지름',
+  'Inner radius': '내부 반지름',
+  Sides: '측면',
+  'Across flats': '이폭 거리',
+  'Polygon prism': '다각 기둥',
+  'Step roll-over': '단차 롤오버',
+  'Keep top edge': '상단 모서리 유지',
+  'Face overflow': '면 경계 처리',
+  Plane: '기준 평면',
+  'Plane at': '평면 위치',
+  'Spread over': '배열 범위',
+  'Axis at X': '축 중심 X',
+  'Axis at Y': '축 중심 Y',
+  'Axis at Z': '축 중심 Z',
+  Neutral: '중립면',
+  Pull: '구배 방향',
+  'Neutral plane': '중립 평면',
+  'Body end': '바디 끝단',
+  'Picked edge': '선택된 모서리',
+  Result: '결과',
+  Operation: '연산',
 });
 
 export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -192,6 +215,49 @@ export const NODE_CHOICE_LABEL_EXTRA_KO: Readonly<Record<string, string>> = Obje
   Tapped: '탭 나사',
   Simple: '일반 구멍',
   Clearance: '클리어런스 홀',
+  Strict: '엄격',
+  Off: '끔',
+  On: '켬',
+  'On (tolerant)': '허용 (공차 적용)',
+  'YZ (across X)': 'YZ 평면 (X 방향)',
+  'XZ (across Y)': 'XZ 평면 (Y 방향)',
+  'XY (across Z)': 'XY 평면 (Z 방향)',
+  'Original and reflection': '원본 + 대칭 유지',
+  'Reflection only': '대칭 바디만',
+  Distance: '지정 거리',
+  'To face': '면까지',
+  'Equal (45°)': '동일 거리 (45°)',
+  'Two distances': '두 거리',
+  'Distance and angle': '거리 및 각도',
+  'Neutral plane': '중립 평면',
+  'Body end': '바디 끝단',
+  'Picked edge': '선택된 모서리',
+  'Blind with drill point': '드릴 끝단 포함 깊이',
+  Counterbored: '카운터보어',
+  Countersunk: '카운터싱크',
+  'Aluminium 6061': '알루미늄 6061',
+  'Aluminium 7075': '알루미늄 7075',
+  'Stainless Steel 304': '스테인리스강 304',
+  'Stainless Steel 316': '스테인리스강 316',
+  'Mild Steel': '연강 (Mild Steel)',
+  'Carbon Steel': '탄소강',
+  'Tool Steel': '공구강',
+  'Titanium Ti-6Al-4V': '티타늄 Ti-6Al-4V',
+  Brass: '황동',
+  Copper: '구리',
+  Bronze: '청동',
+  'Cast Iron': '주철',
+  ABS: 'ABS 수지',
+  PLA: 'PLA 수지',
+  PETG: 'PETG 수지',
+  'Nylon (PA12)': '나일론 (PA12)',
+  Polycarbonate: '폴리카보네이트 (PC)',
+  PEEK: 'PEEK',
+  'Delrin (POM)': '아세탈 (POM)',
+  'Silicone Rubber': '실리콘 고무',
+  'Oak Wood': '참나무 목재',
+  Glass: '유리',
+  'Carbon Fibre (CFRP)': '탄소섬유 (CFRP)',
 });
 
 export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -204,6 +270,7 @@ export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object
   'through all': '전체 관통',
   flush: '동일 면',
   sharp: '날카로운 모서리',
+  'Whole number from 2 to 36': '2~36 사이의 정수',
 });
 
 /**
@@ -213,6 +280,11 @@ export const NODE_FIELD_HINT_EXTRA_KO: Readonly<Record<string, string>> = Object
  */
 export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Object.freeze([
   ['Base feature', '기본 피처'],
+  ['Offset plane', '오프셋 평면'],
+  ['Tangent plane', '접선 평면'],
+  ['3-point plane', '3점 평면'],
+  ['Plane along path', '경로 수직 평면'],
+  ['Midplane', '중간 평면'],
   ['Extrude surface', '곡면 돌출'],
   ['Revolve surface', '곡면 회전'],
   ['Sweep surface', '곡면 스윕'],
@@ -304,6 +376,15 @@ export const TREE_FEATURE_PREFIX_KO: readonly (readonly [string, string])[] = Ob
   ['Wedge', '쐐기'],
   ['Prism', '각기둥'],
   ['Coil', '코일'],
+  ['Capsule', '캡슐'],
+  ['Ellipsoid', '타원체'],
+  ['Text', '텍스트'],
+  ['Smooth Screw', '스무스 스크류'],
+  ['Smooth turn', '스무스 전환'],
+  ['Ruled turn', '룰드 전환'],
+  ['Pattern', '패턴'],
+  ['Circular', '원형 패턴'],
+  ['mirror', '대칭'],
   ['Box', '박스'],
 ]);
 
@@ -359,22 +440,18 @@ export function translateOpenSheetBadge(locale: StudioLocale): string {
 export function formatTreeFeatureLabel(rawLabel: string, locale: StudioLocale): string {
   const table = { en: null as readonly (readonly [string, string])[] | null, ko: TREE_FEATURE_PREFIX_KO }[locale];
   if (!table || !rawLabel) return rawLabel;
+  let out = rawLabel;
   for (const [enPrefix, koPrefix] of table) {
-    if (rawLabel === enPrefix) return koPrefix;
-    if (rawLabel.startsWith(`${enPrefix} `)) {
-      return `${koPrefix}${rawLabel.slice(enPrefix.length)}`;
+    if (rawLabel === enPrefix) {
+      out = koPrefix;
+      break;
     }
-    if (rawLabel.startsWith(`${enPrefix}(`)) {
-      return `${koPrefix}${rawLabel.slice(enPrefix.length)}`;
-    }
-    if (rawLabel.startsWith(`${enPrefix} (`)) {
-      return `${koPrefix}${rawLabel.slice(enPrefix.length)}`;
-    }
-    if (rawLabel.startsWith(`${enPrefix}:`)) {
-      return `${koPrefix}${rawLabel.slice(enPrefix.length)}`;
+    if (rawLabel.startsWith(`${enPrefix} `) || rawLabel.startsWith(`${enPrefix}(`) || rawLabel.startsWith(`${enPrefix}:`)) {
+      out = `${koPrefix}${rawLabel.slice(enPrefix.length)}`;
+      break;
     }
   }
-  return rawLabel;
+  return out.replace(/\b(\d+)\s+sections\b/i, '$1단면');
 }
 
 export const HUD_FACE_LABEL_KO: Readonly<Record<string, string>> = Object.freeze({
@@ -447,4 +524,42 @@ export function translateHudStepText(locale: StudioLocale, text: string): string
     return formatTreeFeatureLabel(trimmed, locale);
   };
   return text.includes(' · ') ? text.split(' · ').map(translateSegment).join(' · ') : translateSegment(text);
+}
+
+const NOTICE_TEXT_EXTRA_KO: Readonly<Record<string, string>> = Object.freeze({
+  'Select edges, a face, or a single solid body to chamfer (Shift-click for more edges).':
+    '모따기할 모서리, 면 또는 단일 솔리드 바디를 선택하세요 (Shift+클릭으로 추가 선택).',
+  'Pick two or more solid flat faces or finished sketches (Shift-click).':
+    '로프트할 두 개 이상의 평면 또는 완료된 스케치를 선택하세요 (Shift+클릭).',
+  'Pick side faces of one body to draft (Shift-click for more).':
+    '구배를 적용할 단일 바디의 측면을 선택하세요 (Shift+클릭으로 추가 선택).',
+  'Select one or more faces on a body to copy or offset as a surface.':
+    '곡면으로 복사하거나 오프셋할 바디의 면을 하나 이상 선택하세요.',
+  'Interference needs two or more bodies.':
+    '간섭 검사를 실행하려면 두 개 이상의 바디가 필요합니다.',
+  'Select the flat face where the hole goes in.':
+    '구멍이 진입할 평면을 선택하세요.',
+  'Create or insert at least one 3D body first.':
+    '먼저 3D 바디를 하나 이상 생성하거나 삽입하세요.',
+});
+
+const NOTICE_TABLES: Readonly<Record<StudioLocale, Readonly<Record<string, string>> | null>> = Object.freeze({
+  en: null,
+  ko: NOTICE_TEXT_EXTRA_KO,
+});
+
+export function translateNoticeText(locale: StudioLocale, text: string): string {
+  const table = NOTICE_TABLES[locale];
+  if (!table || !text) return text;
+  const trimmed = text.trim();
+  if (table[trimmed]) return table[trimmed];
+  const pieceMatch = /^(?:Contains\s+)?(\d+)\s+(?:separate|disconnected)\s+solid\s+pieces?(?:\s+grouped\s+(?:as|under)\s+one\s+body)?(.*)$/i.exec(trimmed);
+  if (pieceMatch) {
+    return `${pieceMatch[1]}개의 분리된 솔리드 조각이 하나의 바디로 묶여 있습니다.`;
+  }
+  const dim3dMatch = /^([a-z0-9-]+)\s+requires\s+exactly\s+(\d+)\s+target\(s\)\.?$/i.exec(trimmed);
+  if (dim3dMatch) {
+    return `선택한 치수 유형에는 대상 ${dim3dMatch[2]}개가 필요합니다.`;
+  }
+  return text;
 }

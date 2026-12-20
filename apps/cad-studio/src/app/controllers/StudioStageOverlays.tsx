@@ -31,7 +31,8 @@ import { PluginReadOnlyBanner } from '../../ui/PluginReadOnlyBanner';
 const Timeline = lazy(() => import('../../ui/Timeline').then(m => ({ default: m.Timeline })));
 import { ViewDisplayControls } from '../../ui/ViewDisplayControls';
 import { readDrawing } from '@barocss/cad-model/drawing';
-import { ADD_ASSEMBLY_MATE_COMMAND, emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA, TOGGLE_DOC_UNITS_COMMAND } from '../studioConstants';
+import { ADD_ASSEMBLY_MATE_COMMAND, emptySel, OPEN_VERIFICATION_LABS_COMMAND, PALETTE_EXTRA, TOGGLE_DOC_UNITS_COMMAND, TOGGLE_SECTION_VIEW_COMMAND } from '../studioConstants';
+import { middlePlane } from '../../viewport/sectionView';
 import { shouldShow3dStageChrome, shouldShowContextualActionChips } from '../workspaceIa';
 import { resolveSKeyContextMode, type SKeyActionItem } from '../sKeyShortcutBar';
 import {
@@ -569,9 +570,12 @@ export function StudioStageOverlays({
       const restoredKey = offer.fileName || 'untitled';
       const nextTabs = offer.tabState ?? loadDocumentTabs(restoredKey);
       documentTabsRef.current = nextTabs;
+      const activeTab = nextTabs.tabs.find(t => t.id === nextTabs.activeTabId);
+      if (activeTab) {
+        lastTabIdByKindRef.current[activeTab.kind] = activeTab.id;
+      }
       setDocumentTabs(nextTabs);
       saveDocumentTabs(restoredKey, nextTabs);
-      const activeTab = nextTabs.tabs.find(t => t.id === nextTabs.activeTabId);
       const activeSlot = documentSlotForTab(activeTab) ?? offer.slotId ?? ROOT_DOC_SLOT_ID;
       if (offer.tabSlots) {
         store.hydrateAllDocs({ ...offer.tabSlots, [activeSlot]: offer.doc }, activeSlot);
@@ -583,18 +587,23 @@ export function StudioStageOverlays({
       if (activeTab && activeTab.workspaceTarget !== workspace) {
         c.requestWorkspace(activeTab.workspaceTarget);
       }
+      queueMicrotask(() => {
+        restoringTabStateRef.current = false;
+      });
     },
   };
 
-  const applyTabDocTransition = useCallback((transition: DocumentTabDocTransition) => {
+  const applyTabDocTransition = useCallback((transition: DocumentTabDocTransition): boolean => {
     const store = tabDocsRef.current;
-    if (!transition.changed || !transition.nextDoc || !store) return;
-    c.switchDocumentTabSlot(
+    if (!transition.changed || !transition.nextDoc || !store) return true;
+    const accepted = c.switchDocumentTabSlot(
       transition,
       (dirty, binding) => store.setSlotMeta(transition.previousSlotId, { dirty, projectBinding: binding }),
       () => store.getSlotMeta(transition.activeSlotId),
     );
+    if (!accepted) return false;
     viewport.current?.fit();
+    return true;
   }, [c, viewport]);
   const applyTabDocTransitionRef = useRef(applyTabDocTransition);
   applyTabDocTransitionRef.current = applyTabDocTransition;
@@ -653,7 +662,9 @@ export function StudioStageOverlays({
       ?? prev.tabs.find((tab) => tab.workspaceTarget === workspace);
     if (!match || match.id === prev.activeTabId) return;
     if (isDocOwningTabKind(match.kind) && tabDocsRef.current) {
-      applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(match, c.docNow.current));
+      if (!applyTabDocTransitionRef.current(tabDocsRef.current.switchToTab(match, c.docNow.current))) {
+        return;
+      }
     }
     lastTabIdByKindRef.current[match.kind] = match.id;
     const next = selectDocumentTab(prev, match.id);
@@ -697,7 +708,7 @@ export function StudioStageOverlays({
   const handleSelectDocumentTab = useCallback((tab: DocumentTab) => {
     const prevActiveTab = documentTabs.tabs.find((t) => t.id === documentTabs.activeTabId);
     if (isDocOwningTabKind(tab.kind) && tabDocsRef.current) {
-      applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current));
+      if (!applyTabDocTransition(tabDocsRef.current.switchToTab(tab, c.docNow.current))) return;
     }
     updateDocumentTabs((prev) => selectDocumentTab(prev, tab.id));
     if (tab.kind === 'bom') {
@@ -719,12 +730,16 @@ export function StudioStageOverlays({
   const handleAddDocumentTab = useCallback((kind: DocumentTabKind) => {
     const next = addDocumentTab(documentTabs, kind);
     const added = next.tabs.find((t) => t.id === next.activeTabId);
+    if (added && isDocOwningTabKind(kind) && tabDocsRef.current) {
+      if (!applyTabDocTransition(tabDocsRef.current.addTab(added, c.docNow.current, emptyDoc()))) return;
+      setDocumentTabs(next);
+      saveDocumentTabs(docTabKey, next);
+      if (added.workspaceTarget !== workspace) c.requestWorkspace(added.workspaceTarget);
+      return;
+    }
     setDocumentTabs(next);
     saveDocumentTabs(docTabKey, next);
-    if (added && isDocOwningTabKind(kind) && tabDocsRef.current) {
-      applyTabDocTransition(tabDocsRef.current.addTab(added, c.docNow.current, emptyDoc()));
-      if (added.workspaceTarget !== workspace) c.requestWorkspace(added.workspaceTarget);
-    } else if (kind === 'bom') {
+    if (kind === 'bom') {
       openBomTabSurface();
     } else if (added && added.workspaceTarget !== workspace) {
       c.requestWorkspace(added.workspaceTarget);
@@ -1390,6 +1405,20 @@ export function StudioStageOverlays({
               if (cmd.id === OPEN_VERIFICATION_LABS_COMMAND.id) {
                 setPalette(false);
                 onOpenVerificationLabs?.();
+                return;
+              }
+              if (cmd.id === TOGGLE_SECTION_VIEW_COMMAND.id) {
+                setPalette(false);
+                if (section) {
+                  setSectionFacePick(null);
+                  setSection(null);
+                  return;
+                }
+                const plane = middlePlane('y', sectionBox);
+                if (!plane) return;
+                setSelection(emptySel);
+                setSectionFacePick(null);
+                setSection({ mode: 'plane', planes: [plane] });
                 return;
               }
               if (cmd.id === TOGGLE_DOC_UNITS_COMMAND.id) {

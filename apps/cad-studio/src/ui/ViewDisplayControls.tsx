@@ -44,7 +44,7 @@ const MouldLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.Mou
 const ThicknessUnavailableLegend = lazy(() => import('./MapLegend').then(m => ({ default: m.ThicknessUnavailableLegend })));
 const SelectMenu = lazy(() => import('./SelectMenu').then(m => ({ default: m.SelectMenu })));
 
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 type StateSetter<T> = Dispatch<SetStateAction<T>>;
 type SectionProps = ComponentProps<typeof SectionBar>;
@@ -450,21 +450,36 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                         {t('viewport.cpu.activeBadge')}
                       </span>
                     )}
-                    <label className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.cadModeAria')}</span>
-                      <NativeSelect aria-label={t('viewport.display.cadModeAria')} aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined} value={effectiveDisplayMode} disabled={shadingControlsDisabled}
-                        data-display-mode-requested={displayMode} data-display-mode-effective={effectiveDisplayMode} data-display-mode-supported={!displayModeReason || canAutoClearOverlay}
-                        onChange={event => selectDisplayMode(event.target.value as DisplayMode)}>
-                        {CAD_DISPLAY_MODES.map(mode => {
-                          const unsupported = modeUnsupportedOnBackend(mode.value);
-                          const label = DISPLAY_MODE_I18N[mode.value] ? t(DISPLAY_MODE_I18N[mode.value]) : mode.label;
-                          return (
-                            <option key={mode.value} value={mode.value} disabled={unsupported}>
-                              {unsupported ? `${label} (WebGPU)` : label}
-                            </option>
-                          );
-                        })}
-                      </NativeSelect>
-                    </label>
+                    <div className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.cadModeAria')}</span>
+                      <Select
+                        value={effectiveDisplayMode}
+                        disabled={shadingControlsDisabled}
+                        onValueChange={val => selectDisplayMode(val as DisplayMode)}
+                      >
+                        <SelectTrigger
+                          size="sm"
+                          aria-label={t('viewport.display.cadModeAria')}
+                          aria-describedby={displayModeNotice ? 'cad-display-mode-status' : undefined}
+                          data-display-mode-requested={displayMode}
+                          data-display-mode-effective={effectiveDisplayMode}
+                          data-display-mode-supported={!displayModeReason || canAutoClearOverlay}
+                          className="h-7 min-w-[128px] max-w-[164px] text-[11.5px]"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CAD_DISPLAY_MODES.map(mode => {
+                            const unsupported = modeUnsupportedOnBackend(mode.value);
+                            const label = DISPLAY_MODE_I18N[mode.value] ? t(DISPLAY_MODE_I18N[mode.value]) : mode.label;
+                            return (
+                              <SelectItem key={mode.value} value={mode.value} disabled={unsupported}>
+                                {unsupported ? `${label} (WebGPU)` : label}
+                              </SelectItem>
+                            );
+                          })}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   </div>
                   <div className="display-shading-grid" role="group" aria-label={t('viewport.display.shadingStylesAria')}>
                     {SHADING_STYLE_TILES.map(tile => {
@@ -526,23 +541,49 @@ export function ViewDisplayControls({ inspection, doc, onCommitDoc, viewport, co
                   <div className="display-section-head">
                     <span className="display-section-title">{t('viewport.display.isolationTitle')}</span>
                     {setIsolationContextMode && (
-                      <label className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.isolateContextAria')}</span>
-                        <NativeSelect aria-label={t('viewport.display.isolateContextAria')} title="Context display while isolating" value={isolationContextMode} disabled={!!displayScopeReason}
-                          onChange={event => setIsolationContextMode(event.target.value as 'hide' | 'ghost' | 'wireframe')}>
-                          <option value="ghost">{t('viewport.display.contextGhost')}</option>
-                          <option value="wireframe">{t('viewport.display.contextWireframe')}</option>
-                          <option value="hide">{t('viewport.display.contextHide')}</option>
-                        </NativeSelect>
-                      </label>
+                      <div className="cad-display-control cad-display-control-compact"><span className="sr">{t('viewport.display.isolateContextAria')}</span>
+                        <Select
+                          value={isolationContextMode}
+                          disabled={!!displayScopeReason}
+                          onValueChange={val => setIsolationContextMode(val as 'hide' | 'ghost' | 'wireframe')}
+                        >
+                          <SelectTrigger
+                            size="sm"
+                            aria-label={t('viewport.display.isolateContextAria')}
+                            title={t('viewport.display.isolateContextAria')}
+                            className="h-7 min-w-[120px] max-w-[156px] text-[11.5px]"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="ghost">{t('viewport.display.contextGhost')}</SelectItem>
+                            <SelectItem value="wireframe">{t('viewport.display.contextWireframe')}</SelectItem>
+                            <SelectItem value="hide">{t('viewport.display.contextHide')}</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
                     )}
                   </div>
                   <div className="display-action-row">
                     <Button size="sm" variant={isIsolated ? 'default' : 'outline'} aria-label={isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateSelection')} aria-pressed={isIsolated} className={`display-action-btn${isIsolated ? ' on' : ''}`}
                       disabled={!isIsolated && !!isolationReason} title={isIsolated ? t('viewport.display.restoreView') : isolationReason ?? t('viewport.display.isolateSelection')}
                       onClick={toggleIsolation}>{isIsolated ? t('viewport.display.restoreView') : t('viewport.display.isolateShort')}</Button>
+                    <Button
+                      size="sm"
+                      variant={section ? 'default' : 'outline'}
+                      aria-label={t('inspect.sectionView')}
+                      aria-pressed={Boolean(section)}
+                      data-display-section-toggle="true"
+                      className={`display-action-btn${section ? ' on' : ''}`}
+                      title={t('viewport.sectionViewDesc')}
+                      onClick={toggleSection}
+                    >
+                      <Icon name="cad-split" small />
+                      <span>{t('inspect.sectionView')}</span>
+                    </Button>
                     {onTogglePeekHidden && (
                       <Button size="sm" variant={peekHiddenActive ? 'default' : 'outline'} aria-label={t('viewport.display.peekHiddenAria')} aria-pressed={!!peekHiddenActive}
-                        className={`display-action-btn${peekHiddenActive ? ' on' : ''}`} title="Preview hidden/ghost parts under cursor (Shift+H)"
+                        className={`display-action-btn${peekHiddenActive ? ' on' : ''}`} title={t('viewport.display.peekHiddenAria')}
                         onClick={onTogglePeekHidden}>{t('viewport.display.peekHidden')}</Button>
                     )}
                   </div>

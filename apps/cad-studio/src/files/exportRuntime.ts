@@ -326,3 +326,85 @@ export function mergeBodiesToBinaryStl(
   return encodeBinaryStl(mergedPositions, mergedIndices, header, { normalsFromEncodedVertices: unitScale !== 1 });
 }
 
+/** Encodes one or more visible CAD Studio bodies into a standard Wavefront `.obj` UTF-8 mesh buffer (units: mm) (#1130). */
+export function encodeBodiesToObj(
+  bodies: readonly BodyResult[],
+): { readonly bytes: Uint8Array; readonly triangles: number; readonly bodyCount: number } {
+  const lines: string[] = [
+    '# BaroCSS CAD Studio Wavefront OBJ Export',
+    '# Units: mm (right-handed Z-up)',
+  ];
+  let vertexOffset = 0;
+  let totalTriangles = 0;
+  let exportedBodies = 0;
+  const fmt6 = (n: number) => (Math.abs(n) < 1e-9 ? '0' : Number(n.toFixed(6)).toString());
+
+  for (let bi = 0; bi < bodies.length; bi++) {
+    const body = bodies[bi];
+    const rawPos = body.mesh.positions;
+    const rawNrm = body.mesh.normals;
+    const rawIdx = body.mesh.indices;
+    const vCount = Math.floor(rawPos.length / 3);
+    if (vCount < 3 || rawIdx.length < 3) continue;
+
+    const faces: Array<[number, number, number]> = [];
+    const computedNormals = new Float64Array(vCount * 3);
+    const hasNormals = rawNrm && rawNrm.length >= vCount * 3;
+    for (let i = 0; i + 2 < rawIdx.length; i += 3) {
+      const a = rawIdx[i], b = rawIdx[i + 1], c = rawIdx[i + 2];
+      if (a >= vCount || b >= vCount || c >= vCount || a === b || b === c || a === c) continue;
+      const ax = rawPos[a * 3], ay = rawPos[a * 3 + 1], az = rawPos[a * 3 + 2];
+      const ux = rawPos[b * 3] - ax, uy = rawPos[b * 3 + 1] - ay, uz = rawPos[b * 3 + 2] - az;
+      const vx = rawPos[c * 3] - ax, vy = rawPos[c * 3 + 1] - ay, vz = rawPos[c * 3 + 2] - az;
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      if (Math.hypot(nx, ny, nz) < 1e-10) continue;
+      faces.push([a, b, c]);
+      if (!hasNormals) {
+        for (const vi of [a, b, c]) {
+          computedNormals[vi * 3] += nx;
+          computedNormals[vi * 3 + 1] += ny;
+          computedNormals[vi * 3 + 2] += nz;
+        }
+      }
+    }
+    if (!faces.length) continue;
+
+    exportedBodies += 1;
+    totalTriangles += faces.length;
+    const safeName = (body.key || `body_${bi + 1}`).replace(/[^A-Za-z0-9_.-]+/g, '_');
+    lines.push(`o ${safeName}_${bi + 1}`);
+    for (let i = 0; i < vCount; i++) {
+      lines.push(`v ${fmt6(rawPos[i * 3])} ${fmt6(rawPos[i * 3 + 1])} ${fmt6(rawPos[i * 3 + 2])}`);
+    }
+    for (let i = 0; i < vCount; i++) {
+      let nx = hasNormals ? rawNrm[i * 3] : computedNormals[i * 3];
+      let ny = hasNormals ? rawNrm[i * 3 + 1] : computedNormals[i * 3 + 1];
+      let nz = hasNormals ? rawNrm[i * 3 + 2] : computedNormals[i * 3 + 2];
+      const len = Math.hypot(nx, ny, nz);
+      if (len > 1e-8) {
+        nx /= len;
+        ny /= len;
+        nz /= len;
+      } else {
+        nx = 0;
+        ny = 0;
+        nz = 1;
+      }
+      lines.push(`vn ${fmt6(nx)} ${fmt6(ny)} ${fmt6(nz)}`);
+    }
+    for (const [a, b, c] of faces) {
+      const ia = vertexOffset + a + 1;
+      const ib = vertexOffset + b + 1;
+      const ic = vertexOffset + c + 1;
+      lines.push(`f ${ia}//${ia} ${ib}//${ib} ${ic}//${ic}`);
+    }
+    vertexOffset += vCount;
+  }
+
+  if (!exportedBodies) {
+    throw new Error('No exportable triangle meshes found for OBJ export.');
+  }
+  const bytes = new TextEncoder().encode(lines.join('\n') + '\n');
+  return { bytes, triangles: totalTriangles, bodyCount: exportedBodies };
+}
+

@@ -9,7 +9,8 @@ import {
 } from '../app/designHealth';
 import { Icon } from './atoms';
 import { useExclusivePopover } from '../app/popoverBus';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import type { StudioI18nKey } from '../i18n/studioI18n';
 
 export interface DesignHealthPillProps {
@@ -70,6 +71,7 @@ export function formatDesignHealthSummary(report: DesignHealthReport, t: Transla
 }
 
 export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, onFixWithAi, state, defaultOpen = false }: DesignHealthPillProps) {
+  const locale = useStudioLocale();
   const t = useStudioT();
   const [internalOpen, setInternalOpen] = useState(defaultOpen);
   const open = state ? state.open : internalOpen;
@@ -184,9 +186,9 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                           <span className="health-item-copy">
                             <span className="health-item-top">
                               <span className="health-cat">{categoryLabel}</span>
-                              <span className="health-item-label">{item.label}</span>
+                              <span className="health-item-label">{translateNoticeText(locale, item.label)}</span>
                             </span>
-                            <span className="health-item-detail">{item.detail}</span>
+                            <span className="health-item-detail">{translateNoticeText(locale, item.detail)}</span>
                           </span>
                         </button>
                       ) : (
@@ -195,9 +197,9 @@ export function DesignHealthPill({ report, onSelectEntities, onApplyQuickFix, on
                           <span className="health-item-copy">
                             <span className="health-item-top">
                               <span className="health-cat">{categoryLabel}</span>
-                              <span className="health-item-label">{item.label}</span>
+                              <span className="health-item-label">{translateNoticeText(locale, item.label)}</span>
                             </span>
-                            <span className="health-item-detail">{item.detail}</span>
+                            <span className="health-item-detail">{translateNoticeText(locale, item.detail)}</span>
                           </span>
                         </div>
                       )}

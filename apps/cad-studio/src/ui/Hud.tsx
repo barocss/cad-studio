@@ -285,7 +285,8 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const fields = shownFields(active.cmd.fields?.(extrudeJoinContext(active), active.values) ?? [], active.values).filter(f =>
     !(active.fillet?.type === 'edge' && active.fillet.radiusMode === 'constant' && (f.key === 'endRadius' || f.key.startsWith('station'))));
   const domainGuards = evaluateHudDomainGuards(active, locale);
-  const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length);
+  const cmdCurrentlyAvailable = active.cmd.available(active.ctx).ok;
+  const selectionGuidance = awaitingSelectionGuidance(active.cmd.id, active.ctx.selection, active.ctx.direct?.length, cmdCurrentlyAvailable);
   const shellMissingSelection = active.cmd.id === 'shell' && Boolean(selectionGuidance);
   const applyFieldsBlocked = interiorInvalid || !!sectionProblem || draftAngleInvalid || hasExprDraft || domainGuards.domainBlocked || shellMissingSelection;
   const independent = !!active.independentExtrude || selectedExtrudeJoin(active);
@@ -873,7 +874,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             : t('hud.clampedPreviewHolding')}
         </InspectorCallout>
       )}
-      {selectionGuidance ? (
+      {selectionGuidance && !(preview === 'error' && view.error) ? (
         <InspectorCallout tone="info" data-selection-guidance="true" data-selection-badge={selectionGuidance.badge}>
           {HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint] ? t(HUD_GUIDANCE_HINT_I18N[selectionGuidance.hint]) : (translateHudExtraGuidanceHint(locale, selectionGuidance.hint) ?? selectionGuidance.hint)}
         </InspectorCallout>

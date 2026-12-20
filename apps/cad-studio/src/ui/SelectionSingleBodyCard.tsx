@@ -21,7 +21,8 @@ import {
   MetricCard,
   MetricGrid,
 } from '@/components/ui/inspector';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { translateNodeChoiceLabel } from '../i18n/fieldsRibbonI18n';
 import { Slider } from '@/components/ui/slider';
 import { PointTest } from './PointTest';
 import { Icon } from './atoms';
@@ -249,26 +250,29 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
         </div>
       )}
       <div className="insp-material-row flex items-center gap-1.5">
-        <NativeSelect
-          aria-label="Material"
-          className="h-8 flex-1 text-[12px]"
-          value={unresolved ? mat.unresolved ?? '' : own.id}
-          onChange={e => {
-            const id = e.target.value;
+        <Select
+          value={unresolved ? `unresolved:${mat.unresolved ?? 'invalid'}` : own.id}
+          onValueChange={id => {
+            if (id.startsWith('unresolved:')) return;
             commit(withLook(doc, b, { material: id }));
           }}
         >
-          {unresolved && (
-            <option disabled value={mat.unresolved ?? ''}>
-              {t('inspector.material.unresolved', { id: mat.unresolved ?? 'Invalid ID' })}
-            </option>
-          )}
-          {MATERIALS.map(m => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </NativeSelect>
+          <SelectTrigger aria-label="Material" className="h-8 flex-1 min-w-0 text-[12px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {unresolved && (
+              <SelectItem disabled value={`unresolved:${mat.unresolved ?? 'invalid'}`}>
+                {t('inspector.material.unresolved', { id: mat.unresolved ?? 'Invalid ID' })}
+              </SelectItem>
+            )}
+            {MATERIALS.map(m => (
+              <SelectItem key={m.id} value={m.id}>
+                {translateNodeChoiceLabel(locale, m.label)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {!unresolved && own.id !== material && (
           <Button
             type="button"
@@ -627,18 +631,21 @@ export function SelectionSingleBodyCard(props: SelectionSingleBodyCardProps) {
                   {t('inspector.diag.densitySi')} <b>{idProv.material.densityKgPerM3} kg/m³</b>
                 </div>
               )}
-              <label className="kv">
+              <div className="kv">
                 <span>{t('inspector.diag.inertia')}</span>
-                <NativeSelect
-                  aria-label={t('inspector.body.inertiaAboutAria')}
-                  className="w-[144px]"
+                <Select
                   value={inertiaAt}
-                  onChange={e => setInertiaAt(e.target.value as 'centre' | 'origin')}
+                  onValueChange={v => setInertiaAt(v as 'centre' | 'origin')}
                 >
-                  <option value="centre">{t('inspector.diag.aboutCom')}</option>
-                  <option value="origin">{t('inspector.diag.aboutOrigin')}</option>
-                </NativeSelect>
-              </label>
+                  <SelectTrigger size="sm" aria-label={t('inspector.body.inertiaAboutAria')} className="h-7 w-[144px] text-[12px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="centre">{t('inspector.diag.aboutCom')}</SelectItem>
+                    <SelectItem value="origin">{t('inspector.diag.aboutOrigin')}</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="kv inertia" aria-label={t('inspector.body.momentsOfInertiaAria')}>
                 Ixx Iyy Izz <b>{[0, 1, 2].map(k => sig3(I[k][k])).join(' · ')} g·mm²</b>
               </div>

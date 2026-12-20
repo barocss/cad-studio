@@ -132,6 +132,20 @@ export const MESH_REPAIR_COMMAND: Command = {
   ),
 };
 
+export const TOGGLE_SECTION_VIEW_COMMAND: Command = {
+  id: 'section',
+  label: 'Section View',
+  icon: 'cad-split',
+  group: 'inspect',
+  keywords: 'section view plane analysis cut slice hatch clip 단면 단면뷰 단면보기 단면해석 절단 해치',
+  hint: 'Toggle interactive section-cut plane, offset slider, and cross-section hatch',
+  available: ctx => (
+    ctx.bodies.length > 0 || (ctx.doc.instances?.length ?? 0) > 0
+      ? OK
+      : { ok: false, reason: 'Create or insert at least one 3D body first.' }
+  ),
+};
+
 /** The studio's own commands in the palette, after the model's (G17's 3D sketch). */
 export const PALETTE_EXTRA = [
   SKETCH3D_COMMAND,
@@ -142,6 +156,7 @@ export const PALETTE_EXTRA = [
   SHOW_HIDDEN_UNDER_CURSOR_COMMAND,
   PEEK_HIDDEN_UNDER_CURSOR_COMMAND,
   ISOLATE_SELECTION_COMMAND,
+  TOGGLE_SECTION_VIEW_COMMAND,
   SHEET_FLAT_PATTERN_COMMAND,
   SOLID_TO_MESH_COMMAND,
   MESH_REPAIR_COMMAND,

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { isFacetedMeshDiagnostic, parseWaveADiagnosticSummary } from './threadClearancePresets';
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateNoticeText } from '../i18n/fieldsRibbonI18n';
 import { translateStudioCompanion } from '../i18n/interferenceI18n';
 
 interface StudioNoticeStackProps {
@@ -69,8 +70,8 @@ export function StudioNoticeStack({
   const isRecoveryDeferred = Boolean(recovery && recoveryKey && deferredKey === recoveryKey);
   const showConvertMeshCta = Boolean(notice && !notice.action && onConvertMeshToCad && isFacetedMeshDiagnostic(notice));
   const waveADiag = parseWaveADiagnosticSummary(notice);
-  const safeTitle = notice ? humanizeHudStepText(coerceNoticeText(notice.title), doc) : '';
-  const safeHint = notice ? humanizeHudStepText(coerceNoticeText(notice.hint), doc) : '';
+  const safeTitle = notice ? translateNoticeText(locale, humanizeHudStepText(coerceNoticeText(notice.title), doc)) : '';
+  const safeHint = notice ? translateNoticeText(locale, humanizeHudStepText(coerceNoticeText(notice.hint), doc)) : '';
   const safeDetail = notice ? coerceNoticeText(notice.detail) : '';
   const transientInfo = isTransientInfoNotice(notice, { showConvertMeshCta, safeDetail });
 
