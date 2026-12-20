@@ -3391,7 +3391,7 @@ export function useStudioSessionController() {
           smartAutoCommitRef.current = null;
           cancel();
         },
-        onDrag: (v: number, done: boolean, _v2?: number, _draft?: unknown, shiftKey?: boolean) => {
+        onDrag: (v: number, done: boolean, _v2?: number, draftMode?: unknown, shiftKey?: boolean) => {
           const resolved = V02_DIRECT_MANIPULATION_DRIVER.resolveCommandPatch(spec, v, { shiftKey, done });
           const cmd = commands.find(item => item.id === resolved.commandId);
           if (!cmd) return;
@@ -3404,6 +3404,22 @@ export function useStudioSessionController() {
             smartAutoCommitRef.current = null;
             if (done) {
               setActive(null);
+            } else if (draftMode === 'click-open') {
+              const defaults = cmd.defaults?.(targetCtx) ?? {};
+              const clickPatch: Values = Object.fromEntries(
+                Object.entries(resolved.valuesPatch).map(([k, val]) => [
+                  k,
+                  typeof val === 'boolean' ? (val ? 'yes' : 'no') : val,
+                ]),
+              );
+              setActive({
+                cmd,
+                ctx: targetCtx,
+                values: patchValues(cmd, targetCtx, defaults, { ...clickPatch, [resolved.valueKey]: resolved.value }),
+                preview: 'input',
+                error: undefined,
+                clampedPreview: undefined,
+              });
             } else {
               setActive(a =>
                 a && a.cmd.id === cmd.id
@@ -3412,6 +3428,7 @@ export function useStudioSessionController() {
                       values: patchValues(a.cmd, a.ctx, a.values, { [resolved.valueKey]: resolved.value }),
                       preview: 'input',
                       error: undefined,
+                      clampedPreview: undefined,
                     }
                   : null,
               );

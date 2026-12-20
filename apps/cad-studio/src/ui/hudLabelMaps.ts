@@ -175,6 +175,7 @@ export const HUD_STEP_LABEL_I18N: Readonly<Record<string, StudioI18nKey>> = Obje
   Path: 'hud.field.path',
   Target: 'hud.step.target',
   Tool: 'hud.step.tool',
+  Move: 'hud.step.move',
 });
 
 export const HUD_STEP_TEXT_I18N: Readonly<Record<string, StudioI18nKey>> = Object.freeze({

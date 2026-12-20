@@ -52,6 +52,7 @@ import { heldAnswer, heldPreviewOf, pointerHeldOutsideHud, presentedActive } fro
 import type { Field, Values } from '@barocss/cad-model/app';
 import { activeKey, awaitingMirrorPlane, awaitingStudioRevolveAxis, currentIndependentExtrudePreview, extrudeJoinContext, selectedExtrudeJoin, type Active, type HudExpressionDraft } from '../app/commandState';
 import { commandNumberRule, featureNumberBounds, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
+import { compactHudSteps, isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { Button } from '@/components/ui/button';
 import { ToolIconButton } from '@/components/ui/tool-button';
 import { Input } from '@/components/ui/input';
@@ -243,7 +244,11 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
   const interiorProblems = filletInteriorProblems(active);
   const interiorInvalid = Object.keys(interiorProblems).length > 0;
   const sectionProblem = filletSectionNumberProblem(active);
-  const draftAngleInvalid = commandNumberRule(active.cmd.id, 'deg') === 'draft-angle' && featureNumberInvalid(active.values.deg, 'draft-angle');
+  const zeroNeutral = isZeroDeltaCommandNeutral(active);
+  const draftAngleInvalid =
+    commandNumberRule(active.cmd.id, 'deg') === 'draft-angle' &&
+    !isZeroDeltaNeutralField(active.cmd.id, 'deg', active.values, active.ctx, active.fillet) &&
+    featureNumberInvalid(active.values.deg, 'draft-angle');
   const sectionRecovery = active.cmd.id === 'fillet' && preview === 'error' && view.error?.historyField === 'shape'
     && (active.values.shape === 'conic' || active.values.shape === 'g2') ? view.error : undefined;
   const guideFeedback = loftGuideFeedback(view);
@@ -333,14 +338,15 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     const showCountRange = field.kind === 'count' && ((active.cmd.id === 'circular-pattern' && field.key === 'count') || (active.cmd.id === 'hole' && field.key === 'pn'));
     const invalidCount = showCountRange && (!Number.isInteger(Number(value)) || Number(value) < (field.min ?? -Infinity) || Number(value) > (field.max ?? Infinity));
     const numberRule = commandNumberRule(active.cmd.id, field.key, active.values.op);
+    const fieldZeroNeutral = isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet);
     const domainFieldMeta = resolveHudFieldDomainMeta(active.cmd.id, field.key, locale, domainGuards.ribMaxAllowedMm);
     const bounds = featureNumberBounds(numberRule);
     const radiusField = active.cmd.id === 'fillet' && field.key === 'radius';
-    const range = showCountRange ? `Whole number from ${field.min} to ${field.max}` : numberRule && featureNumberInvalid(value, numberRule) ? featureNumberRange(numberRule) : null;
+    const invalidNumber = Boolean(numberRule && !fieldZeroNeutral && featureNumberInvalid(value, numberRule));
+    const range = showCountRange ? `Whole number from ${field.min} to ${field.max}` : invalidNumber && numberRule ? featureNumberRange(numberRule) : null;
     const rangeId = range ? `hud-number-range-${field.key}` : undefined;
     const collapseError = field.key === 'd' ? collapseFeedback : field.key === 'neutral' ? neutralFeedback : field.key === 'draft' ? extrudeFeedback : undefined;
     const collapseId = field.key === 'neutral' ? 'hud-draft-neutral' : 'hud-offset-collapse';
-    const invalidNumber = numberRule && featureNumberInvalid(value, numberRule);
     const interiorProblem = interiorProblems[field.key as FilletInteriorKey];
     const interiorId = `hud-fillet-interior-${field.key}`;
     const loftGuide = active.cmd.id === 'loft' && (field.key === 'guide' || field.key === 'guideB');
@@ -553,7 +559,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
             onUpdateDraft={next => updateExprDraft(field.key, next)}
             onCommit={(raw, promos) => commitExpression(raw, promos)}
           />
-        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
+        : <Input className={FIELD + ' pr-7!'} ref={element => { if (ref) ref(element); element?.setCustomValidity(interiorProblem ?? ((radiusField || numberRule === 'scale-factor' || numberRule === 'open-unit' || numberRule === 'draft-angle' || numberRule === 'chamfer-angle' || active.cmd.id === 'chamfer' && numberRule === 'positive') && invalidNumber && numberRule ? featureNumberRange(numberRule) + '.' : '')); }} type="number" aria-label={localizedFieldLabel} aria-invalid={invalidCount || invalidNumber || !!collapseError || !!interiorProblem || undefined} aria-describedby={[rangeId, interiorProblem ? interiorId : undefined, collapseError ? collapseId : undefined].filter(Boolean).join(' ') || undefined} data-key={field.key} data-kind={field.kind} step={nativeInputStep} min={numberRule === 'nonzero' ? undefined : domainFieldMeta.minOverride ?? bounds.min ?? field.min} max={domainFieldMeta.maxOverride ?? bounds.max ?? field.max} value={displayNumValue} onChange={changeValue} onKeyDown={onNumberKeyDown} onBlur={() => { if (numDraft?.key === field.key) setNumDraft(null); }}
             onPaste={e => {
               const pasted = e.clipboardData.getData('text');
               if (!isExpressionText(pasted)) return;
@@ -691,7 +697,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
     : selectionGuidance ? 'empty' : preview === 'ok' ? 'ready' : preview === 'error' ? 'invalid' : preview === 'busy' ? 'busy' : 'empty';
   const statusLabel = hasVisibleExprError ? t('hud.status.invalid') : hasExprDraft ? t('hud.status.formula')
     : selectionGuidance ? (HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge] ? t(HUD_GUIDANCE_BADGE_I18N[selectionGuidance.badge]) : selectionGuidance.badge)
-    : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : t('hud.status.pickFace')) : t('hud.status.refused');
+    : preview === 'busy' ? t('hud.status.evaluating') : preview === 'ok' ? t('hud.status.preview') : preview === 'input' ? (replacingAxis || pickingRevolveAxis ? t('hud.status.pickEdge') : active.cmd.id === 'snap-move' ? t('hud.status.pickPointEdge') : zeroNeutral ? t('hud.status.unchanged') : t('hud.status.pickFace')) : t('hud.status.refused');
   const combineTitleKey = resolveCombineOperationTitleKey(active.cmd.id, active.values.op);
   const hudTitle = active.fillet ? t('cmd.fillet') : combineTitleKey ? t(combineTitleKey) : localizedCommandTooltipLabel(active.cmd, t);
   return (
@@ -762,8 +768,7 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
       {active.cmd.place && <div className="hud-steps"><div className={'hud-step' + (active.placing ? '' : ' done')}>
         <Icon name={active.placing ? 'radio_button_unchecked' : 'check_circle'} small /><b>{t('hud.placeStep')}</b><span>{active.placing ? t('hud.placeClickHint') : t('hud.placeDragHint')}</span></div></div>}
       {active.cmd.steps && <div className="hud-steps">
-        {active.cmd.steps(active.ctx, active.values).filter(step => {
-          if (edgeScope && step.label === 'Edges') return false;
+        {compactHudSteps(active.cmd.id, active.cmd.steps(active.ctx, active.values), active.values).filter(step => {
           if (active.cmd.id !== 'loft') return true;
           if (step.label === 'Guide' && step.done && active.values.guide) return false;
           if (step.label === 'Guides' && (twoGuideFeedback || (step.done && preview === 'ok'))) return false;
@@ -786,33 +791,16 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
               ? t(HUD_STEP_LABEL_I18N[step.label])
               : translateNodeFieldLabel(locale, step.label);
           return <div key={step.label} className={'hud-step' + (done ? ' done' : '')}>
-            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : undefined}>{displayStepText}</span>
+            <Icon name={done ? 'check_circle' : 'radio_button_unchecked'} small /><b>{stepHeading}</b><span role={pathError ? 'status' : undefined} title={displayStepText !== rawStepText ? rawStepText : displayStepText}>{displayStepText}</span>
           </div>;
         })}
       </div>}
-      {flangeFlatWarning && <div className="hud-error" role="status">{t('hud.flangeNoFlatWarning', { reason: flangeFlatWarning.reason })}</div>}
-      {shapedSourceScope && (
-        <AuditDisclosure auditId="hud-fillet-scope-note" kind="scope" summary={t('hud.tangentScopeUnavailable')}>
-          <p className="cad-audit-item">{t('hud.tangentScopeNote')}</p>
-        </AuditDisclosure>
-      )}
       {active.fillet?.radiusMode === 'varying' && <FilletEndpointNotice locations={filletEndpoints ?? {reason:'Original endpoint locations are unavailable for the current source.'}} />}
-      {edgeScope && <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
-        <div className="field"><span title={t('hud.pickedNativeEdgesHint')}>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
-        {edgeScope.added
-          ? <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
-          : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
-
-      </div>}
       {(active.fillet?.type === 'edge' || active.cmd.id === 'chamfer') && (
         <HudAllEdgesScopeBar active={active} pickedEdgeNames={edgeScope?.picked} onSelectAllBodyEdges={onSelectAllBodyEdges} />
       )}
       {active.fillet?.type === 'edge' && onRemoveFilletEdge && active.ctx.selection.edges.length > 0
         && <FilletPickedEdges active={active} onRemove={onRemoveFilletEdge} onLocate={onLocateFilletEdge} />}
-      {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
-        <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{view.extrudeResult.target}</span></div>
-        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{t(view.extrudeResult.solid ? 'hud.extrudePiecesSolid' : 'hud.extrudePiecesSurface', { count: view.extrudeResult.pieces })}</span></div>
-      </div>}
       <div className="hud-fields">
         {cutSource && <div className="field"><span>{t('hud.cutSource')}</span><span>{cutSource}</span></div>}
         {active.fillet && <FilletTypeFields type={active.fillet.type} mode={active.fillet.radiusMode} onType={onFilletType} onMode={onRadiusMode} />}
@@ -831,6 +819,22 @@ export const Hud = memo(function Hud({ filletEndpoints, extraParameters, store, 
           && Number.isFinite(Number(active.values.span)) && Number.isFinite(Number(active.values.count))
           && <LinearSpanSpacing span={Number(active.values.span)} count={Number(active.values.count)} />}
       </div>
+      {flangeFlatWarning && <div className="hud-error" role="status">{t('hud.flangeNoFlatWarning', { reason: flangeFlatWarning.reason })}</div>}
+      {shapedSourceScope && (
+        <AuditDisclosure auditId="hud-fillet-scope-note" kind="scope" summary={t('hud.tangentScopeUnavailable')}>
+          <p className="cad-audit-item">{t('hud.tangentScopeNote')}</p>
+        </AuditDisclosure>
+      )}
+      {edgeScope && <div className="hud-steps" role="group" aria-label={view.filletScope ? 'Fillet scope' : 'Chamfer scope'}>
+        <div className="field"><span title={t('hud.pickedNativeEdgesHint')}>{t('hud.pickedNativeEdges')}</span><span title={edgeScope.picked.join('\n')}>{edgeScope.picked.length}</span></div>
+        {edgeScope.added
+          ? <div className="field"><span>{t('hud.tangentEdgesAdded')}</span><span title={edgeScope.added.join('\n')}>{edgeScope.added.length}</span></div>
+          : <p className="small muted">{t('hud.exactTangentUnavailable')}</p>}
+      </div>}
+      {preview === 'ok' && view.extrudeResult && <div className="hud-steps" aria-label="Extrude result">
+        <div className="field"><span>{t('hud.extrudeTarget')}</span><span>{view.extrudeResult.target}</span></div>
+        <div className="field"><span>{t('hud.extrudeResult')}</span><span>{t(view.extrudeResult.solid ? 'hud.extrudePiecesSolid' : 'hud.extrudePiecesSurface', { count: view.extrudeResult.pieces })}</span></div>
+      </div>}
       {active.cmd.id === 'hole' && active.values.type === 'tapped' && onLoadFastenerSizes
         && fields.some(field => field.key === 'thread' && field.kind === 'choice' && field.options.length === 0) && (
         <div className="hud-steps" role="group" aria-label="Tapped hole fastener sizes">

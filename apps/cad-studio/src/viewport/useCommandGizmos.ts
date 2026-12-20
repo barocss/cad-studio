@@ -274,7 +274,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           setActive(a => {
             if (!a || !canPatch(a) || a.values[h.key] === v) return a;
             const values = patchValues(a.cmd, a.ctx, a.values, { [h.key]: v });
-            if (!done) draft?.remember(values);
+            if (!done && typeof draft === 'object') draft?.remember(values);
             return { ...a, values, preview: 'busy' };
           });
           return;
@@ -374,7 +374,7 @@ export function useCommandGizmos({ model, command, context, drag, splitSource, h
           const next: Active = a ? (a.values[h.key] !== v ? { ...a, values: patchValues(a.cmd, a.ctx, a.values, { [h.key]: v }), preview: 'busy' } : a)
             : { cmd: handleCmd, values: patchValues(handleCmd, handleCtx, handleValues, { [h.key]: v }), preview: 'busy',
               ctx: history ? handleCtx : { ...handleCtx }, ...(history ? {historyFilletRadius:true as const,ownsSource:history.isCurrent} : evidence ? { ownsSource: evidence.isCurrent } : {}) };
-          if (next.values !== a?.values && !done) draft?.remember(next.values, hd);
+          if (next.values !== a?.values && !done && typeof draft === 'object') draft?.remember(next.values, hd);
           return next;
         });
       } }];

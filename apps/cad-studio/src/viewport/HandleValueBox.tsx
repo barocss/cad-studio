@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { useStudioT } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
+import { translateHudFieldLabel } from '../i18n/fieldsRibbonI18n';
 import { HUD_FIELD_LABEL_I18N } from '../ui/hudLabelMaps';
 import type { VisibleBox } from './GizmoMarks';
 import { clampFloatingInputPosition, type Rect2D } from './floatingInputClamp';
@@ -162,8 +163,9 @@ export function parseLiveHandleValueInput(raw: string): number | null {
 
 export function HandleValueBox({ label, value, unit, at, width, height, bounds, avoidRect, topLeftToolbarRect, autoFocus = false, dragging = false, onType }: Props) {
   const t = useStudioT();
+  const locale = useStudioLocale();
   const labelKey = HUD_FIELD_LABEL_I18N[label];
-  const localizedLabel = labelKey ? t(labelKey) : label;
+  const localizedLabel = labelKey ? t(labelKey) : translateHudFieldLabel(locale, label);
   const [draft, setDraft] = useState<string | null>(null);
   const editOriginValueRef = useRef<number | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);

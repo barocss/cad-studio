@@ -1518,7 +1518,7 @@ export function useViewportPointerInput({ canvas, camera, propsRef, rendering, f
         d.value = (d.handleToValue ?? hd?.toValue ?? ((s, mm) => s + mm))(d.start ?? 0, dragAlong(d.from!, [x, y], at0, dir0, P));
         if (done && !d.moved) {
           // Click without dragging: start command/HUD & open focused HandleValueBox for exact numeric input.
-          d.handleDragFn(d.start ?? 0, false, undefined, undefined, effectiveShift);
+          d.handleDragFn(d.start ?? 0, false, undefined, 'click-open', effectiveShift);
           valueBox.current = { id: d.handleId ?? hd?.id ?? '', owner: d.handleOwner ?? hd?.owner, focus: true };
           return;
         }

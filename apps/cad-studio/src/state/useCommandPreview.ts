@@ -21,6 +21,7 @@ import { flattenAssembly } from '@barocss/cad-model/engine';
 import { currentExtrudeJoin, prepareExtrudeJoin, resolveExtrudeJoin } from '@barocss/cad-model/app';
 import { awaitingBandSurfaceSides, awaitingMirrorPlane, awaitingStudioRevolveAxis, extrudeJoinContext, historyHandleIsCurrent, historyPreviewNeedsOwner, missingCommandField, selectedExtrudeJoin, type Active, type ExtrudeJoinReceipt } from '../app/commandState';
 import { commandNumberRule, featureNumberInvalid, featureNumberRange, filletSectionNumberProblem } from '../app/featureNumberInput';
+import { isZeroDeltaCommandNeutral, isZeroDeltaNeutralField } from '../app/commandZeroNeutral';
 import { edgeFinishFailure, failedFeatureText } from '../app/failedFeature';
 import type { EngineClient } from '../engine/client';
 import { pointerHeldOutsideHud } from './heldPreview';
@@ -157,33 +158,27 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: 'Enter a value', hint: `${missing.label} is empty.`, detail: '' } } : a);
         return;
       }
-      const isInteractiveDrag = Boolean(handleDrag.current?.dragging || pointerHeldOutsideHud());
       for (const field of fields) {
         const rule = commandNumberRule(active.cmd.id, field.key, active.values.op);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
-        const rawNum = Number(active.values[field.key]);
-        const isPrimaryDeltaField =
-          ((active.cmd.id === 'extrude' || active.cmd.id === 'thin-extrude' || active.cmd.id === 'surface-extrude') && field.key === 'h')
-          || (active.cmd.id === 'offset-face' && field.key === 'd')
-          || (active.cmd.id === 'fillet' && field.key === 'radius')
-          || (active.cmd.id === 'chamfer' && field.key === 'distance')
-          || ((active.cmd.id === 'draft' || active.cmd.id === 'pivot-face') && field.key === 'deg')
-          || (active.cmd.id === 'shell' && field.key === 't');
-        if (isInteractiveDrag && isPrimaryDeltaField && Number.isFinite(rawNum) && Math.abs(rawNum) <= 1e-6) {
-          lifetime.current.retire();
-          previewRun.current.next = null;
-          previewFor.current = null;
-          setPreviewBodies(null);
-          setPreviewInstances?.(null);
-          setPreviewProjectedCurves?.(null);
-          setActive(a => a === active ? { ...a, preview: 'input', error: undefined } : a);
-          return;
+        if (isZeroDeltaNeutralField(active.cmd.id, field.key, active.values, active.ctx, active.fillet)) {
+          continue;
         }
         lifetime.current.retire();
         previewRun.current.next = null;
         previewFor.current = null;
         setPreviewBodies(null);
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: `Enter a valid ${field.label}`, hint: rule === 'align-gap' ? '' : featureNumberRange(rule) + '.', detail: '' } } : a);
+        return;
+      }
+      if (isZeroDeltaCommandNeutral(active)) {
+        lifetime.current.retire();
+        previewRun.current.next = null;
+        previewFor.current = null;
+        setPreviewBodies(null);
+        setPreviewInstances?.(null);
+        setPreviewProjectedCurves?.(null);
+        setActive(a => a === active ? { ...a, preview: 'input', error: undefined, clampedPreview: undefined } : a);
         return;
       }
       const values = active.values, cmd = active.cmd, ctx = active.ctx;
