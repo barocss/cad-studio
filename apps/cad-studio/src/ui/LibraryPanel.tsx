@@ -37,6 +37,7 @@ import { loadAllStarterCatalogs, missingStarterCatalogKinds } from '../app/start
 import { useStudioT } from '../i18n/StudioLocaleContext';
 import { CONTROL, FIELD, ROW } from './panelStyles';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   advanceInsertFlow,
@@ -44,6 +45,14 @@ import {
   startInsertFlow,
   type InsertFlowState,
 } from '../assembly/insertPlacementFlow';
+import type { StudioWorkspace } from '../app/workspaceIa';
+
+/** Strips internal developer/legal review memos (e.g. `(written for BaroCSS; legal review before release)`) from public library licence labels (#966). */
+export function formatPublicLibraryLicense(raw: string | null | undefined): string {
+  if (!raw) return UNLICENSED;
+  const cleaned = raw.replace(/\s*\([^)]*(?:legal review|written for BaroCSS)[^)]*\)/gi, '').trim();
+  return cleaned || UNLICENSED;
+}
 
 const SOURCES: { source: LibrarySource; title: string }[] = [{ source: 'built-in', title: 'BUILT-IN' }, { source: 'team', title: 'TEAM' }, { source: 'user', title: 'YOURS' }];
 
@@ -63,10 +72,11 @@ function withMould(doc: StudioDoc, patch: { pull?: [number, number, number]; fin
   if (m.pull || m.finish) next.mould = m; else delete next.mould;
   return next;
 }
-export function LibraryPanel({ doc, documentSession, customPrinters = [], onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void }) {
+export function LibraryPanel({ doc, documentSession, customPrinters = [], workspace, onCommit, onFitTableCommit, onError, onClose, onQuote, onOpenMate }: { doc: StudioDoc; /** Accepted whole-document boundary; ordinary edits keep the session. */ documentSession: number; customPrinters?: readonly PrinterProfile[]; workspace?: StudioWorkspace; onCommit(next: StudioDoc): void; onFitTableCommit(next: StudioDoc): void; onError(title: string, message: string): void; onClose(): void; /** Writes the injection-moulding quote package (IM6). */ onQuote?(): void; /** Optional callback to jump straight into mate creation after placement. */ onOpenMate?(): void }) {
   const [, setTick] = useState(0), refresh = () => setTick(t => t + 1);
   const t = useStudioT();
   const [variant, setVariant] = useState<Record<string, string>>({});
+  const [searchQuery, setSearchQuery] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [insertFlow, setInsertFlow] = useState<InsertFlowState | null>(null);
   const [lastPlacedRef, setLastPlacedRef] = useState<{
@@ -165,6 +175,22 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
   };
   return <aside className="card props library-panel" aria-label="Library panel">
     <div className="card-title">{t('inspector.library')} <Button variant="ghost" size="xs" aria-label={t('library.closeAria')} onClick={onClose}><Icon name="close" small /></Button></div>
+    <div className="mb-1.5 flex items-center gap-1">
+      <Input
+        type="search"
+        data-library-search="true"
+        aria-label={t('library.searchAria')}
+        placeholder={t('library.searchPlaceholder')}
+        value={searchQuery}
+        onChange={e => setSearchQuery(e.target.value)}
+        className="h-7 text-xs"
+      />
+      {searchQuery.trim().length > 0 && (
+        <Button type="button" variant="ghost" size="xs" onClick={() => setSearchQuery('')}>
+          {t('library.pluginCatalog.clear')}
+        </Button>
+      )}
+    </div>
     {insertFlow && insertFlow.step !== 'done' && (
       <div
         className="mb-1.5 flex flex-col gap-1.5 rounded border border-border/70 bg-muted/30 p-2 text-[11px]"
@@ -324,21 +350,29 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
       </div>
       {onQuote && <div className="flex flex-wrap gap-1"><Button variant="ghost" aria-label="Quote package" title={t('library.quotePackageTip')} onClick={onQuote}>{t('library.quotePackage')}</Button></div>}
     </>}
-    {/* (O7e: the person's fastener sizes — their file or the shipped sample; fasteners and tapped holes need them.) */}
-    <FastenerSizes doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (FRc, O117: the person's own frame sections.) */}
-    <FrameSections doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (R12c.2, D155: the person's own fit tables.) */}
-    <FitTables doc={doc} onCommit={onFitTableCommit} onError={onError} />
-    {/* (R12c.4, D158: the person's own bearing rows.) */}
-    <BearingRows doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (R12c.5, D159: the person's own O-ring rows.) */}
-    <ORingRows doc={doc} onCommit={onCommit} onError={onError} />
-    <DriveRows doc={doc} onCommit={onCommit} onError={onError} />
-    <ConnectorRows doc={doc} onCommit={onCommit} onError={onError} />
-    {/* (O139: the person's own retaining-ring rows.) */}
-    <RingRows doc={doc} onCommit={onCommit} onError={onError} />
+    <details className="my-1.5 rounded border border-border/60 bg-muted/15 px-2 py-1.5" data-library-shop-accordion="true">
+      <summary className="cursor-pointer select-none text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        {t('library.shopTablesSection')}
+      </summary>
+      <div className="mt-1.5 flex flex-col gap-1.5">
+        {/* (O7e: the person's fastener sizes — their file or the shipped sample; fasteners and tapped holes need them.) */}
+        <FastenerSizes doc={doc} onCommit={onCommit} onError={onError} />
+        {/* (FRc, O117: the person's own frame sections.) */}
+        <FrameSections doc={doc} onCommit={onCommit} onError={onError} />
+        {/* (R12c.2, D155: the person's own fit tables.) */}
+        <FitTables doc={doc} onCommit={onFitTableCommit} onError={onError} />
+        {/* (R12c.4, D158: the person's own bearing rows.) */}
+        <BearingRows doc={doc} onCommit={onCommit} onError={onError} />
+        {/* (R12c.5, D159: the person's own O-ring rows.) */}
+        <ORingRows doc={doc} onCommit={onCommit} onError={onError} />
+        <DriveRows doc={doc} onCommit={onCommit} onError={onError} />
+        <ConnectorRows doc={doc} onCommit={onCommit} onError={onError} />
+        {/* (O139: the person's own retaining-ring rows.) */}
+        <RingRows doc={doc} onCommit={onCommit} onError={onError} />
+      </div>
+    </details>
     {SOURCES.map(({ source, title }) => {
+      const normalizedQuery = searchQuery.trim().toLowerCase();
       const list = all.filter(e => e.source === source);
       const sourceLabel = t(`library.source.${source}` as const);
       return <section key={source} aria-label={`${title} libraries`}>
@@ -346,12 +380,21 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
         {!list.length && <div className="empty">{source === 'team' ? t('library.noTeam') : source === 'user' ? t('library.noUser') : ''}</div>}
         {list.map(e => {
           const m = e.library.manifest, agent = e.authoredBy === 'agent';
+          const visibleParts = normalizedQuery
+            ? m.parts.filter(p =>
+                p.name.toLowerCase().includes(normalizedQuery)
+                || p.id.toLowerCase().includes(normalizedQuery)
+                || (p.description ?? '').toLowerCase().includes(normalizedQuery)
+                || m.name.toLowerCase().includes(normalizedQuery),
+              )
+            : m.parts;
+          if (normalizedQuery && visibleParts.length === 0) return null;
           return <div key={m.id} className="library" aria-label={`Library ${m.id}`}>
             <div className={ROW}><b>{m.name}</b><span className="muted small">{m.libraryVersion}</span></div>
-            <div className="muted small" aria-label={`Licence of ${m.id}`}>{e.license ?? UNLICENSED} · {t('library.estimates', { count: e.estimates })}</div>
+            <div className="muted small" aria-label={`Licence of ${m.id}`}>{formatPublicLibraryLicense(e.license)} · {t('library.estimates', { count: e.estimates })}</div>
             {agent && <div className={ROW + ' small'}><span className={e.confirmed ? 'muted' : 'warn'}>{e.confirmed ? t('library.agentConfirmed') : t('library.agentUnconfirmed')}</span>
               {!e.confirmed && <Button variant="ghost" aria-label={`Confirm ${m.id}`} onClick={() => { onCommit(confirmDocLibrary(doc, m.id)); refresh(); }}>{t('library.confirm')}</Button>}</div>}
-            {m.parts.map(p => {
+            {visibleParts.map(p => {
               const variantKey = `${m.id}/${p.id}`;
               const selectedVariant = p.variants?.find(v => v.id === variant[variantKey])?.id ?? p.variants?.[0]?.id;
               return <div key={p.id} className={ROW} aria-label={`Part ${p.id}`}>
@@ -369,8 +412,17 @@ export function LibraryPanel({ doc, documentSession, customPrinters = [], onComm
                     </SelectContent>
                   </Select>
                 )}
-                <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
-                <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+                {workspace === 'Assemble' ? (
+                  <>
+                    <Button variant="secondary" size="xs" aria-label={`Place ${p.id}`} data-library-primary-place="true" data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+                    <Button variant="ghost" size="xs" aria-label={`Insert ${p.id}`} data-tip={t('library.mergeIntoPart')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.mergeIntoPart')}</Button>
+                  </>
+                ) : (
+                  <>
+                    <Button variant="ghost" aria-label={`Insert ${p.id}`} data-tip={t('library.insert')} data-tip-desc={t('library.insertDesc')} onClick={() => insert(e, p.id, selectedVariant, false)}>{t('library.insert')}</Button>
+                    <Button variant="ghost" aria-label={`Place ${p.id}`} data-tip={t('library.place')} data-tip-desc={t('library.placeDesc')} onClick={() => insert(e, p.id, selectedVariant, true)}>{t('library.place')}</Button>
+                  </>
+                )}
               </div>;
             })}
             {source === 'user' && <Button variant="ghost" aria-label={`Share ${m.id}`} disabled={busy === m.id} onClick={() => void share(m.id)}>{t('library.shareTeam')}</Button>}

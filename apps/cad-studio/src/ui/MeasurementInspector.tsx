@@ -83,10 +83,12 @@ function CopyMeasureButton({
   );
 }
 
-interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string } }
-export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven }: MeasurementInspectorProps) {
+interface MeasurementInspectorProps { pickFilter: MeasurePickFilter; targets: MeasureTarget[]; items: ({ pick: MeasurePick; mesh: DisplayMesh } | null)[]; measured: ReturnType<typeof measureBetween> | null; approximateDistance?: boolean; onClose(): void; onPin?(): void; onSendToAi?(): void; onMeshCircle?(): void; canSaveDriven?: boolean; onSaveDriven?(name: string): { ok: true } | { error: string }; onPromoteVariable?(name: string, value: number, label: string): { ok: true } | { error: string } }
+export function MeasurementInspector({ pickFilter, targets, items, measured, approximateDistance, onClose, onPin, onSendToAi, onMeshCircle, canSaveDriven, onSaveDriven, onPromoteVariable }: MeasurementInspectorProps) {
   const [drivenName, setDrivenName] = useState('');
   const [drivenError, setDrivenError] = useState<string | null>(null);
+  const [promoteName, setPromoteName] = useState('');
+  const [promoteError, setPromoteError] = useState<string | null>(null);
   const [dim3dKind, setDim3dKind] = useState<DrivingDimension3dKind>('parallel-face-distance');
   const [dim3dValueText, setDim3dValueText] = useState('25');
   const dim3dValidation = createDrivingDimension3dDraft({
@@ -186,6 +188,18 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
     return null;
   })();
 
+  const heroScalar = hero ? Number(hero.copyValue) : NaN;
+  const submitPromote = () => {
+    if (!onPromoteVariable || !hero || !Number.isFinite(heroScalar)) return;
+    const res = onPromoteVariable(promoteName, heroScalar, hero.label);
+    if (!('ok' in res) || !res.ok) {
+      setPromoteError('error' in res ? res.error : t('measure.invalidDriven'));
+      return;
+    }
+    setPromoteError(null);
+    setPromoteName('');
+  };
+
   const submitDriven = () => {
     if (!onSaveDriven) return;
     const res = onSaveDriven(drivenName);
@@ -226,6 +240,25 @@ export function MeasurementInspector({ pickFilter, targets, items, measured, app
               </Button>
             )}
             {onPin && <Button size="sm" variant="ghost" data-measure-focus onClick={onPin}>{t('measure.pinMeasurement')}</Button>}
+          </div>
+        )}
+        {onPromoteVariable && hero && Number.isFinite(heroScalar) && (
+          <div className="flex flex-col gap-1 py-1" data-measure-promote-card="true">
+            <div className="flex items-center gap-1">
+              <Input
+                className="min-w-0 flex-1 h-7 text-xs mono"
+                data-measure-promote-input="true"
+                aria-label={t('measure.promoteNameAria')}
+                placeholder={t('measure.promoteNamePlaceholder')}
+                value={promoteName}
+                onChange={e => { setPromoteError(null); setPromoteName(e.target.value); }}
+                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); submitPromote(); } e.stopPropagation(); }}
+              />
+              <Button size="sm" variant="secondary" type="button" data-measure-promote-btn="true" onClick={submitPromote}>
+                {t('measure.promoteToParam')}
+              </Button>
+            </div>
+            {promoteError && <div className="warn small" role="status" data-measure-promote-error="true">{promoteError}</div>}
           </div>
         )}
         {canSaveDriven && onSaveDriven && (

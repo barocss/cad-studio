@@ -65,8 +65,8 @@ export function changeLines(c: DocChanges): string[] {
   return out;
 }
 
-export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, comparing, onInsert, projectOpenFocus, evaluate, checkpointReview, candidate, onCollapse, onAttachApprovalEvidence, onPrepareFaceRepair, onExportReleaseBundle }: {
-  project: ProjectActions; doc: StudioDoc;
+export function VersionsPanel({ project, doc, fileName, onMakeVersion, onOpen, onCompare, comparing, onInsert, projectOpenFocus, evaluate, checkpointReview, candidate, onCollapse, onAttachApprovalEvidence, onPrepareFaceRepair, onExportReleaseBundle }: {
+  project: ProjectActions; doc: StudioDoc; fileName?: string;
   onMakeVersion(name?: string): Promise<boolean>;
   /** A document to work on: restored, switched to or merged. */
   onOpen(next: StudioDoc): void;
@@ -90,7 +90,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
 }) {
   const t = useStudioT();
   const { view } = project, log = view.log;
-  const [browserName, setBrowserName] = useState('My project');
+  const [browserName, setBrowserName] = useState(() => fileName?.trim() || 'My project');
   const [confirmDeleteBrowser, setConfirmDeleteBrowser] = useState<string | null>(null);
   const [browserLifecycleAction, setBrowserLifecycleAction] = useState<{
     readonly mode: 'copy' | 'rename';
@@ -330,17 +330,16 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
 
   const checkpoint = checkpointReview ? <CheckpointApprovalChecks review={checkpointReview} /> : null;
   const candidateSection = candidate ? <CandidateReviewSection key={candidate.review.attemptId + ':' + candidate.review.candidateDigest} {...candidate} /> : null;
-  if (!view.store) return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title="Project & versions" summary="no project" onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
+  if (!view.store) return <aside className="card props" aria-label="Versions panel"><DockSection id="versions" title={t('versions.panelTitle')} summary={t('versions.noProjectSummary')} onCollapse={onCollapse} expandOn={candidate?.review.localRun ?? checkpointReview?.localRun}>
     {candidateSection}
     {checkpoint}
     <div className="empty cad-scope-row" role="status" {...cadContractAttrs({ status: 'empty' })}>
-      <span>Open a project folder to track versions.</span>
-      <InfoTip title="Project folder" desc="Versions are kept in .barocss beside your .bcad files." auditId="versions-project-help" />
+      <span>{t('versions.openFolderHint')}</span>
+      <InfoTip title={t('versions.projectFolderTipTitle')} desc={t('versions.projectFolderTipDesc')} auditId="versions-project-help" />
     </div>
     <div className="flex flex-wrap gap-1 py-1">
-      {canPickFolder() && <Button variant="default" aria-label="Open folder" onClick={() => void project.openFolder()}>Open folder…</Button>}
-      {canPickFolder() && project.recent && <Button variant="ghost" aria-label={`Reopen ${project.recent}`} onClick={() => void project.reopen()}>Reopen {project.recent}</Button>}
-      {typeof project.openCloud === 'function' && <Button variant="ghost" aria-label="Connect cloud project" onClick={() => setCloudFormOpen(open => !open)}>Connect cloud…</Button>}
+      {canPickFolder() && <Button variant="default" aria-label="Open folder" onClick={() => void project.openFolder()}>{t('versions.openFolderBtn')}</Button>}
+      {canPickFolder() && project.recent && <Button variant="ghost" aria-label={`Reopen ${project.recent}`} onClick={() => void project.reopen()}>{t('versions.reopenBtn', { name: project.recent })}</Button>}
     </div>
     {cloudFormOpen && typeof project.openCloud === 'function' && <form className="mt-1 space-y-1 rounded-md border border-[var(--line)] p-2 text-[11px]" aria-label="Cloud project connection" onSubmit={e => {
       e.preventDefault();
@@ -487,9 +486,9 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
     )}
     {canKeepInBrowser() && <form className={ROW} onSubmit={e => { e.preventDefault(); if (browserName.trim()) void project.openInBrowser(browserName.trim()); }}>
       <TextInput aria-label="Browser project name" value={browserName} onChange={e => setBrowserName(e.target.value)} onKeyDown={stop} />
-      <Button type="submit" variant="ghost" aria-label="Project in this browser">Keep in this browser</Button>
+      <Button type="submit" variant="ghost" aria-label="Project in this browser">{t('versions.keepInBrowserBtn')}</Button>
     </form>}
-    <CloudWorkspaceSection doc={doc} onOpen={onOpen} />
+    <CloudWorkspaceSection doc={doc} onOpen={onOpen} suggestedName={fileName} />
   </DockSection></aside>;
 
   const activeVersionMeta = head ? list.find(v => v.id === head) : undefined;
@@ -786,7 +785,7 @@ export function VersionsPanel({ project, doc, onMakeVersion, onOpen, onCompare, 
         <Button variant="default" aria-label="Merge with these answers" disabled={conflicts.some(c => !answers[c.where])} onClick={() => void merge({ ...answers })}>Merge with these answers</Button>
       </div>}
     </>}
-    <CloudWorkspaceSection doc={doc} onOpen={onOpen} suggestedName={view.part ?? undefined} />
+    <CloudWorkspaceSection doc={doc} onOpen={onOpen} suggestedName={view.part ?? fileName} />
     {onExportReleaseBundle && <div className="mt-2 border-t border-[var(--line)] pt-2" aria-label="Release Evidence Bundle">
       <div className="card-title cad-scope-row"><span>RELEASE HANDOFF</span><InfoTip title="Release bundle" desc="Packages .bcad, STEP, SVG/PDF, BOM CSV, and SHA-256 certificate." auditId="release-bundle-help" /></div>
       <Button

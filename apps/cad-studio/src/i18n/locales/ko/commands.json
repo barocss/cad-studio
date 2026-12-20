@@ -320,6 +320,8 @@
   "ribbon.surfaceDraft": "구배 각도",
   "ribbon.surfaceDraftDesc": "금형 취출 방향 구배 각도 검사",
   "ribbon.partPanelsSection": "파트 패널",
+  "ribbon.parametersTip": "파라미터",
+  "ribbon.parametersDesc": "이름 있는 변수, 수식 및 실시간 파라미터 슬라이더를 편집합니다",
   "ribbon.moreCurvesTip": "곡선 더보기",
   "ribbon.moreCurvesDesc": "타원, 스플라인, 베지어, 방정식 곡선, 텍스트 및 밴드",
   "ribbon.advancedCurvesSection": "고급 곡선",
@@ -730,5 +732,6 @@
   "tooltip.openRender": "스튜디오 조명, PBR 재질 및 패스트레이싱 렌더링 작업공간으로 전환합니다.",
   "tooltip.renderMaterialLighting": "PBR 재질, 스튜디오 조명 환경 및 카메라 구도를 설정합니다.",
   "tooltip.openAssemble": "다중 부품 조립, 메이트 솔버, 간섭 검사 및 BOM 작업공간으로 전환합니다.",
-  "tooltip.assemblyBom": "계층형 또는 단일 부품표(BOM) 수량과 질량 집계를 확인합니다."
+  "tooltip.assemblyBom": "계층형 또는 단일 부품표(BOM) 수량과 질량 집계를 확인합니다.",
+  "tooltip.openParameters": "파라미터 및 수식 패널을 열어 변수, 계산식 및 실시간 슬라이더를 편집합니다."
 }

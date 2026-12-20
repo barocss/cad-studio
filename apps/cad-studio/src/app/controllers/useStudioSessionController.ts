@@ -264,7 +264,10 @@ import { filletLaunchAvailability, filletType } from '../filletFamily';
 import { readFilletPickedEdgeHighlight } from '../filletPickedEdgeHighlight';
 import type { PlacedMeasureSource } from '../measureTargets';
 import { moveRenderAppearance } from '../moveRenderAppearance';
-import { hasRecoverableContent, keepRecovery, writeRecovery, type Recovery, type RecoveryMeta } from '../recovery';
+import { loadRecoveryBlobs } from '@barocss/cad-model/doc';
+import { hasRecoverableContent, keepRecovery, settleRecovery, writeRecovery, type Recovery, type RecoveryMeta } from '../recovery';
+import { consumeSeamlessReloadHandoff, writeSeamlessReloadHandoff } from '../seamlessReloadHandoff';
+import { promoteMeasuredVariable, reconcileMeasuredVariables, type PromotedMeasuredVariable } from '../measuredVariablePromotion';
 import type { DocumentTabDocTransition, TabSlotSaveIdentity } from '../documentTabDocs';
 import {
   REPEAT_LAST_COMMAND_ID,
@@ -661,13 +664,29 @@ export function useStudioSessionController() {
       }
       persistLocalRecovery(fileNameNow.current, docNow.current, () => true);
     };
-    window.addEventListener('barocss:before-chunk-reload', flushSyncRecovery);
+    const handleBeforeChunkReload = () => {
+      if (!embedConfig.embed) {
+        const meta = tabSessionBridgeRef.current?.buildRecoveryMeta(fileNameNow.current, docNow.current);
+        writeSeamlessReloadHandoff({
+          fileName: fileNameNow.current,
+          doc: docNow.current,
+          dirty: dirtyNow.current || Boolean(inPlaceNow.current),
+          workspace: workspaceNowRef.current,
+          meta,
+        });
+      }
+      flushSyncRecovery();
+    };
+    window.addEventListener('barocss:before-chunk-reload', handleBeforeChunkReload);
     window.addEventListener('pagehide', flushSyncRecovery);
     return () => {
-      window.removeEventListener('barocss:before-chunk-reload', flushSyncRecovery);
+      window.removeEventListener('barocss:before-chunk-reload', handleBeforeChunkReload);
       window.removeEventListener('pagehide', flushSyncRecovery);
     };
   }, [docNow, dirtyNow, fileNameNow, inPlaceNow, embedConfig.embed, persistLocalRecovery]);
+
+  const workspaceNowRef = useRef(workspace);
+  workspaceNowRef.current = workspace;
   useEffect(() => {
     if (!dirty || inPlace || embedConfig.embed) return;
     if (project.view.part) {
@@ -3353,6 +3372,23 @@ export function useStudioSessionController() {
     && !routePanelOpen && !previewBodies && !routePreviewBodies && !halvesShownRef.current
     && viewBodies === drawnBodies && sameMeshes(drawnBodies, bodies);
   const massPinIdle = !active && !measure && !directSel.length && !instanceSel.length;
+  const [promotedVariables, setPromotedVariables] = useState<Record<string, PromotedMeasuredVariable>>({});
+  useEffect(() => {
+    setPromotedVariables(prev => {
+      const keys = Object.keys(prev);
+      if (keys.length === 0) return prev;
+      const reconciled = reconcileMeasuredVariables({ doc, records: prev });
+      const nextKeys = Object.keys(reconciled.records);
+      if (
+        nextKeys.length === keys.length &&
+        nextKeys.every(k => prev[k]?.status === reconciled.records[k]?.status && prev[k]?.value === reconciled.records[k]?.value && prev[k]?.docRevision === reconciled.records[k]?.docRevision)
+      ) {
+        return prev;
+      }
+      return reconciled.records;
+    });
+  }, [doc]);
+
   const measurementReadouts = useStudioMeasurementReadouts({
     session: measurementSession, model: { doc, bodies, isCurrent: () => docNow.current === doc && workerSessionNow.current === workerSession },
     live: liveMeasurement,
@@ -3365,6 +3401,29 @@ export function useStudioSessionController() {
         const locale = loadStudioLocale();
         setToast({ title: studioT(locale, 'sessionToast.drivenDimSavedTitle', { name }), hint: studioT(locale, 'sessionToast.drivenDimSavedHint'), detail: '' });
       }
+    },
+    onPromoteMeasuredVariable: (rawName, value, label) => {
+      if (!canChangeDocument()) {
+        return { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
+      }
+      const res = promoteMeasuredVariable(doc, {
+        name: rawName,
+        value,
+        source: { kind: 'measurement', label },
+      });
+      if (!res.ok) return { error: res.error };
+      if (!commit(res.doc, false)) {
+        return { error: studioT(loadStudioLocale(), 'measure.driveErrorLocked') };
+      }
+      setPromotedVariables(prev => ({ ...prev, [res.record.name]: res.record }));
+      showLeftTab('specs');
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sessionToast.measuredPromotedTitle', { name: res.record.name, value: String(res.record.value) }),
+        hint: studioT(locale, 'sessionToast.measuredPromotedHint'),
+        detail: '',
+      });
+      return { ok: true };
     },
     onSendMeasurementToAi: attachment => attachChatAttachments([attachment]),
     onDriveParallelFace: (nextDoc, targetMm) => {
@@ -5534,6 +5593,34 @@ export function useStudioSessionController() {
     dirtyDocument: () => (dirtyNow.current ? docNow.current : null), dismiss: dismissRecovery,
     setFileName, fit: () => viewport.current?.fit(), notice: setToast,
   });
+
+  const seamlessReloadHandledRef = useRef(false);
+  useEffect(() => {
+    if (seamlessReloadHandledRef.current || embedConfig.embed) return;
+    seamlessReloadHandledRef.current = true;
+    const handoff = consumeSeamlessReloadHandoff();
+    if (!handoff) return;
+    let alive = true;
+    void loadRecoveryBlobs(handoff.doc).catch(() => []).then(() => {
+      if (!alive) return;
+      if (!(replaceDoc(handoff.doc, 'project') && docNow.current === handoff.doc)) return;
+      setFileName(handoff.fileName);
+      setDirty(handoff.dirty);
+      setWorkspace(handoff.workspace);
+      tabSessionBridgeRef.current?.restoreFromRecovery(handoff);
+      setUndo([]);
+      setRedo([]);
+      settleRecovery();
+      dismissRecovery();
+      const locale = loadStudioLocale();
+      setToast({
+        title: studioT(locale, 'sessionToast.seamlessReloadTitle'),
+        hint: studioT(locale, 'sessionToast.seamlessReloadHint', { name: handoff.fileName }),
+        detail: '',
+      });
+    });
+    return () => { alive = false; };
+  }, [embedConfig.embed, replaceDoc, docNow, setFileName, setDirty, setWorkspace, setUndo, setRedo, dismissRecovery, setToast]);
   const canExportIges = !!doc.direct?.objects.some(object => !object.hidden);
   const exportIges = async () => {
     try {
@@ -5742,7 +5829,7 @@ export function useStudioSessionController() {
     documentEntry, recovery, recoveryActions, tabSessionBridgeRef, switchDocumentTabSlot,
     startInPlace, finishInPlaceSession, cancelInPlaceSession,
     flatPattern, loadBendTable, setFlatView,
-    variants, rebuildStore, parameterActions, drivenState, effectiveParameters, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven,
+    variants, rebuildStore, parameterActions, drivenState, promotedVariables, effectiveParameters, highlightedUsage, highlightedReaders, selectParameterUsage, selectAllParameterUsages, submitDriven,
     assembly, instanceBodies, sceneInstanceBodies, placedBusy, bearingEditor, instanceEdit, setInstanceEdit, cutEditor, deleteCut, patternEdit,
     insertPart, pickInstanceRow, editInstanceRow, stepsShown, openSteps, stepsPanel, stepsDisp, stepConnVisuals, onStepCameraInteract: handleStepCameraInteract,
     nestedPartPanel, faceDiagnosis, groupMoveBlocked, instDrag, instancePreview, coupledInstanceTransforms: effectiveCoupledTransforms, cpuInstanceSection, instGizmo,

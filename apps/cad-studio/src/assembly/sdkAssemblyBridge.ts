@@ -24,7 +24,9 @@ import {
   type ExplodedAssemblyResult,
   type Matrix4,
 } from '@barocss/cad/assembly';
-import { BASE, type FaceTable } from '@barocss/cad-model/assembly';
+import { bodyName, lookOf } from '@barocss/cad-model/app';
+import { isBodyLocked, type ExtendedBodyLook } from '../app/multiBodyActions';
+import { BASE, pathLengthOf, type FaceTable } from '@barocss/cad-model/assembly';
 import type { StudioDoc } from '@barocss/cad-model/doc';
 import { placementOf, type BodyResult } from '@barocss/cad-model/engine';
 import { instanceMotions, type FkResult } from '@barocss/cad-model/robot';
@@ -308,6 +310,52 @@ function addInstanceToAssembly(
   return 0;
 }
 
+function isFrameFaceRef(faceName: string): boolean {
+  return faceName.startsWith('origin:') || faceName.startsWith('datum:');
+}
+
+function isPlanarMateAligned(mate: {
+  readonly flip?: boolean;
+  readonly a: { readonly face: string };
+  readonly b: { readonly face: string };
+}): boolean {
+  return Boolean(mate.flip) !== (isFrameFaceRef(mate.a.face) || isFrameFaceRef(mate.b.face));
+}
+
+function resolveRootBodyMeta(
+  doc: StudioDoc,
+  body: BodyResult | undefined,
+  rawFeatureKey: string,
+  fallbackLabel: string,
+): { readonly name: string; readonly locked: boolean } {
+  if (body) {
+    const look = lookOf(doc, body);
+    const resolved = bodyName(doc, body)?.trim();
+    const isGenericFeature = !look.name && Boolean(resolved && /^(?:extrude|revolve|loft|sweep|boolean|union|difference|fillet|chamfer|shell|move|rotate)\b/i.test(resolved));
+    return {
+      name: !isGenericFeature && resolved ? resolved : (look.name?.trim() || fallbackLabel),
+      locked: isBodyLocked(doc, body),
+    };
+  }
+  const directLook = doc.bodies?.[rawFeatureKey] as ExtendedBodyLook | undefined;
+  if (directLook?.name?.trim()) {
+    return { name: directLook.name.trim(), locked: Boolean(directLook.locked) };
+  }
+  const match = /^b(\d+)/.exec(rawFeatureKey);
+  if (match) {
+    const nodeIdx = Number(match[1]);
+    const node = doc.nodes[nodeIdx] as { readonly name?: string } | undefined;
+    const nodeLook = doc.bodies?.[`b${nodeIdx}`] as ExtendedBodyLook | undefined;
+    if (nodeLook?.name?.trim()) {
+      return { name: nodeLook.name.trim(), locked: Boolean(nodeLook.locked) };
+    }
+    if (node?.name?.trim()) {
+      return { name: node.name.trim(), locked: Boolean(directLook?.locked ?? nodeLook?.locked) };
+    }
+  }
+  return { name: fallbackLabel, locked: Boolean(directLook?.locked) };
+}
+
 /**
  * Builds and solves a `@barocss/cad/assembly` `Assembly` from Studio's active document
  * (supporting both multi-body solid parts and hierarchical placed `doc.instances`).
@@ -329,17 +377,16 @@ export function buildAndSolveStudioSdkAssembly(
   for (let i = 0; i < rootBreps.length; i++) {
     const partId = `body_${i + 1}`;
     const body = bodies[i];
-    const displayName =
-      (body?.key && doc.bodies?.[body.key]?.name)
-      || (rootBreps.length === 1 ? assemblyName : `${assemblyName} #${i + 1}`);
+    const fallbackLabel = rootBreps.length === 1 ? assemblyName : `${assemblyName} #${i + 1}`;
+    const rootMeta = resolveRootBodyMeta(doc, body, rootBreps[i].id, fallbackLabel);
     asm.addPart(partId, rootBreps[i].brep, {
-      name: displayName,
+      name: rootMeta.name,
       partNumber: doc.drawing?.titleBlock?.number
         ? (rootBreps.length > 1 ? `${doc.drawing.titleBlock.number}-${i + 1}` : doc.drawing.titleBlock.number)
         : `PART-${String(i + 1).padStart(2, '0')}`,
       material: doc.drawing?.titleBlock?.material || 'Aluminum 6061',
       density: DEFAULT_DENSITY_KG_M3,
-      fixed: Boolean(options.lockToWorldMatrices || i === 0),
+      fixed: Boolean(options.lockToWorldMatrices || i === 0 || rootMeta.locked),
     });
     mappings.set(partId, { partId, bodyIndex: i });
     partWorldMatrices.set(partId, IDENTITY_MATRIX4);
@@ -488,6 +535,15 @@ export function buildAndSolveStudioSdkAssembly(
     };
 
     const consumed = new Set<number>();
+    const revoluteByPart = new Map<string, string>();
+    const sliderByPart = new Map<string, string>();
+    const rackPinionParts = new Set<string>();
+    for (const rm of resolvedMates) {
+      if (rm.mate.kind === 'rack-pinion') {
+        rackPinionParts.add(rm.partA);
+        rackPinionParts.add(rm.partB);
+      }
+    }
     for (let idx = 0; idx < resolvedMates.length; idx++) {
       if (consumed.has(idx)) continue;
       const item = resolvedMates[idx];
@@ -513,15 +569,18 @@ export function buildAndSolveStudioSdkAssembly(
             if (Math.abs(dotA) > 0.999 && Math.abs(dotB) > 0.999) {
               const originA = projectOntoAxis(targetA, planeA);
               const originB = projectOntoAxis(targetB, planeB);
-              const wantAligned = coin.mate.flip ? (dotA * dotB > 0) : (dotA * dotB < 0);
+              const wantAligned = isPlanarMateAligned(coin.mate) ? (dotA * dotB > 0) : (dotA * dotB < 0);
+              const jointId = `${mate.id || `mate_${item.index + 1}`}+${coin.mate.id || `mate_${coin.index + 1}`}`;
               try {
                 asm.addMate({
-                  id: `${mate.id || `mate_${item.index + 1}`}+${coin.mate.id || `mate_${coin.index + 1}`}`,
+                  id: jointId,
                   kind: 'revolute',
                   targetA: { part: partA, origin: originA, axis: targetA.axis },
                   targetB: { part: partB, origin: originB, axis: targetB.axis },
                   orientation: wantAligned ? 'aligned' : 'opposed',
                 });
+                revoluteByPart.set(partB, jointId);
+                if (!revoluteByPart.has(partA)) revoluteByPart.set(partA, jointId);
                 consumed.add(idx);
                 consumed.add(pairIdx);
                 continue;
@@ -533,7 +592,8 @@ export function buildAndSolveStudioSdkAssembly(
         }
       }
 
-      const planarOrientation = mate.flip ? 'aligned' : 'opposed';
+      const mateId = mate.id || `mate_${item.index + 1}`;
+      const planarOrientation = isPlanarMateAligned(mate) ? 'aligned' : 'opposed';
       const axialOrientation = mate.flip ? 'opposed' : 'aligned';
       try {
         if (mate.kind === 'lock' || mate.kind === 'fastened') {
@@ -550,7 +610,7 @@ export function buildAndSolveStudioSdkAssembly(
               relMat = multiplyMatrix4(invertRigidMatrix4(wA), wB);
             }
             asm.addMate({
-              id: mate.id || `mate_${item.index + 1}`,
+              id: mateId,
               kind: 'rigid',
               targetA: {
                 part: partA,
@@ -567,11 +627,11 @@ export function buildAndSolveStudioSdkAssembly(
               orientation: 'aligned',
             });
           } else {
-            asm.addMate({ id: mate.id || `mate_${item.index + 1}`, kind: 'rigid', targetA, targetB, orientation: planarOrientation });
+            asm.addMate({ id: mateId, kind: 'rigid', targetA, targetB, orientation: planarOrientation });
           }
         } else if (mate.kind === 'coincident' || mate.kind === 'tangent') {
           asm.addMate({
-            id: mate.id || `mate_${item.index + 1}`,
+            id: mateId,
             kind: 'coincident',
             targetA,
             targetB,
@@ -579,16 +639,28 @@ export function buildAndSolveStudioSdkAssembly(
             ...(typeof mate.distance === 'number' && Number.isFinite(mate.distance) ? { offsetMm: mate.distance } : {}),
           });
         } else if (mate.kind === 'concentric' || mate.kind === 'cylindrical') {
-          asm.addMate({
-            id: mate.id || `mate_${item.index + 1}`,
-            kind: 'concentric',
-            targetA,
-            targetB,
-            orientation: axialOrientation,
-          });
+          if (mate.kind === 'cylindrical' && (rackPinionParts.has(partB) || rackPinionParts.has(partA))) {
+            asm.addMate({
+              id: mateId,
+              kind: 'slider',
+              targetA,
+              targetB,
+              orientation: axialOrientation,
+            });
+            sliderByPart.set(partB, mateId);
+            if (!sliderByPart.has(partA)) sliderByPart.set(partA, mateId);
+          } else {
+            asm.addMate({
+              id: mateId,
+              kind: 'concentric',
+              targetA,
+              targetB,
+              orientation: axialOrientation,
+            });
+          }
         } else if (mate.kind === 'distance') {
           asm.addMate({
-            id: mate.id || `mate_${item.index + 1}`,
+            id: mateId,
             kind: 'distance',
             targetA,
             targetB,
@@ -597,15 +669,16 @@ export function buildAndSolveStudioSdkAssembly(
           });
         } else if (mate.kind === 'ball' || mate.kind === 'universal') {
           asm.addMate({
-            id: mate.id || `mate_${item.index + 1}`,
+            id: mateId,
             kind: 'revolute',
             targetA,
             targetB,
             orientation: 'aligned',
           });
+          revoluteByPart.set(partB, mateId);
         } else if (mate.kind === 'screw') {
           asm.addMate({
-            id: mate.id || `mate_${item.index + 1}`,
+            id: mateId,
             kind: 'screw',
             targetA,
             targetB,
@@ -615,17 +688,55 @@ export function buildAndSolveStudioSdkAssembly(
             ...(typeof mate.driveAngle === 'number' && Number.isFinite(mate.driveAngle) ? { angleDeg: mate.driveAngle } : {}),
             ...(typeof mate.driveDistance === 'number' && Number.isFinite(mate.driveDistance) ? { travelMm: mate.driveDistance } : {}),
           });
-        } else if (mate.kind === 'slot') {
+        } else if (mate.kind === 'slot' || mate.kind === 'path') {
+          const faceA = mate.a.face ? faceTables.get(partA)?.[mate.a.face] : undefined;
+          const inferredLen = pathLengthOf(faceA);
+          const slotLengthMm =
+            typeof mate.distance === 'number' && Number.isFinite(mate.distance) && mate.distance > 0
+              ? mate.distance
+              : typeof inferredLen === 'number' && Number.isFinite(inferredLen) && inferredLen > 0
+                ? inferredLen
+                : 20;
           asm.addMate({
-            id: mate.id || `mate_${item.index + 1}`,
+            id: mateId,
             kind: 'slot',
             slotTarget: targetA,
             followerTarget: targetB,
-            slotLengthMm: typeof mate.distance === 'number' && Number.isFinite(mate.distance) && mate.distance > 0 ? mate.distance : 20,
+            slotLengthMm,
             orientation: axialOrientation,
             ...(typeof mate.pathDistance === 'number' && Number.isFinite(mate.pathDistance) ? { positionMm: mate.pathDistance } : {}),
             ...(typeof mate.pathRatio === 'number' && Number.isFinite(mate.pathRatio) ? { fraction: mate.pathRatio } : {}),
           });
+        } else if (mate.kind === 'gear') {
+          const driverMateId = revoluteByPart.get(partA);
+          const drivenMateId = revoluteByPart.get(partB);
+          const gearPhase = (mate as { readonly phaseOffset?: number }).phaseOffset;
+          if (driverMateId && drivenMateId && driverMateId !== drivenMateId) {
+            asm.addMate({
+              id: mateId,
+              kind: 'gear',
+              driverMateId,
+              drivenMateId,
+              ...(mate.teethA && mate.teethB
+                ? { driverTeeth: mate.teethA, drivenTeeth: mate.teethB }
+                : { ratio: typeof mate.ratio === 'number' && Number.isFinite(mate.ratio) && mate.ratio > 0 ? mate.ratio : 1 }),
+              direction: mate.reverse ? 'same' : 'opposite',
+              ...(typeof gearPhase === 'number' && Number.isFinite(gearPhase) ? { phaseOffsetDeg: gearPhase } : {}),
+            });
+          }
+        } else if (mate.kind === 'rack-pinion') {
+          const pinionMateId = revoluteByPart.get(partA) ?? revoluteByPart.get(partB);
+          const rackMateId = sliderByPart.get(partB) ?? sliderByPart.get(partA);
+          if (pinionMateId && rackMateId) {
+            asm.addMate({
+              id: mateId,
+              kind: 'rack-pinion',
+              pinionMateId,
+              rackMateId,
+              pitchRadiusMm: typeof mate.pitchRadius === 'number' && Number.isFinite(mate.pitchRadius) && mate.pitchRadius > 0 ? mate.pitchRadius : 20,
+              ...(mate.reverse ? { reverse: true } : {}),
+            });
+          }
         }
       } catch {
         // Skip unsupported or unresolvable mate references without breaking the rest of the assembly report.

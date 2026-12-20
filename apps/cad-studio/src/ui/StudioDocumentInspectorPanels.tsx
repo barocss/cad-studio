@@ -15,7 +15,7 @@ interface Props {
   evaluate: ComponentProps<typeof BomPanel>['evaluate'];
   rebuild: Omit<ComponentProps<typeof RebuildPanel>, 'onClose'>;
   variants: ComponentProps<typeof VariantsPanel>['variants'];
-  parameters: Pick<ComponentProps<typeof ParametersPanel>, 'onChange' | 'onError'>;
+  parameters: Pick<ComponentProps<typeof ParametersPanel>, 'onChange' | 'onError' | 'promotedVariables'>;
   library: { applyFitTables(next: StudioDoc): void; exportQuote(): void };
   commit(next: StudioDoc, capture?: boolean): boolean;
   notice(next: StudioNotice): void;

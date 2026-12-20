@@ -41,11 +41,12 @@ export function humanizePluginNodeKind(kind: string): string {
     .join(' ');
 }
 
-/** Extracts searchable catalog entries from registered official domain `CadPluginV3` packs. */
+/** Extracts searchable catalog entries from registered official domain `CadPluginV3` packs (deduplicating alias node kinds that share the same pack + human label, #987). */
 export function buildPluginCatalogFromPlugins(
   plugins: readonly PluginNodeSource[],
 ): PluginCatalogNodeEntry[] {
   const entries: PluginCatalogNodeEntry[] = [];
+  const seenPackLabels = new Set<string>();
   for (const plugin of plugins) {
     const pack = OFFICIAL_PLUGIN_PACK_MAP[plugin.id];
     if (!pack) continue;
@@ -59,6 +60,9 @@ export function buildPluginCatalogFromPlugins(
       const label = typeof candidate.label === 'string' && candidate.label.trim().length > 0
         ? candidate.label.trim()
         : humanizePluginNodeKind(candidate.kind);
+      const dedupeKey = `${pack}::${label.toLowerCase()}`;
+      if (seenPackLabels.has(dedupeKey)) continue;
+      seenPackLabels.add(dedupeKey);
       const category = typeof candidate.category === 'string' && candidate.category.trim().length > 0
         ? candidate.category.trim()
         : pack;

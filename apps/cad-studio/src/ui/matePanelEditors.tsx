@@ -35,6 +35,25 @@ export function faceLabel(name: string, table: FaceTable | undefined): string {
   const origin = /^origin:(xy|xz|yz)$/.exec(name);
   if (origin) return `${origin[1].toUpperCase()} plane`;
   const tail = name.split('|')[0].split('.').pop() ?? name;
+  if (f?.kind === 'plane' && f.normal) {
+    const [nx, ny, nz] = f.normal;
+    if ((tail === 'top' || tail === 'bottom') && Math.abs(nz) < 0.5) {
+      const axisTag = Math.abs(nx) >= Math.abs(ny) ? (nx >= 0 ? '+X' : '-X') : (ny >= 0 ? '+Y' : '-Y');
+      return `Side face (${axisTag})`;
+    }
+    if (/^side/.test(tail) && nz < -0.99) {
+      const hasExplicitBottom = Object.entries(table ?? {}).some(
+        ([k, entry]) => (k.split('|')[0].split('.').pop() === 'bottom') && entry?.kind === 'plane' && (entry.normal?.[2] ?? 0) < -0.9,
+      );
+      if (!hasExplicitBottom) return 'Bottom face';
+    }
+    if (/^side/.test(tail) && nz > 0.99) {
+      const hasExplicitTop = Object.entries(table ?? {}).some(
+        ([k, entry]) => (k.split('|')[0].split('.').pop() === 'top') && entry?.kind === 'plane' && (entry.normal?.[2] ?? 0) > 0.9,
+      );
+      if (!hasExplicitTop) return 'Top face';
+    }
+  }
   // (A side by position, `side2`, or by its sketch edge's id, `side[e3]`: R10a.)
   const side = /^side(\d+)$/.exec(tail), tagged = /^side\[([A-Za-z0-9_-]+)\]$/.exec(tail);
   return side ? `Side face ${Number(side[1]) + 1}` : tagged ? `Side face ${tagged[1]}` : tail === 'top' ? 'Top face' : tail === 'bottom' ? 'Bottom face' : tail;

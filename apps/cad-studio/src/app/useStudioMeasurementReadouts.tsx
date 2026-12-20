@@ -43,12 +43,13 @@ interface MeasurementReadouts {
   view: { showActive: boolean; showPin: boolean; nativeReady: boolean; meshCircleReady: boolean; pickFilter: MeasurePickFilter };
   mass: { show: boolean; idle: boolean; current: boolean; canPin: boolean; selected: readonly number[]; material: string };
   onSaveDrivenDimension?(name: string, spec: DrivenDimensionSpec): void;
+  onPromoteMeasuredVariable?(name: string, value: number, label: string): { ok: true } | { error: string };
   onSendMeasurementToAi?(attachment: MeasurementChatAttachment): void;
   onDriveParallelFace?(nextDoc: StudioDoc, targetMm: number): boolean;
 }
 
 /** Keep session-owned measurement tools and overlays bound to the displayed model. */
-export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onSendMeasurementToAi, onDriveParallelFace }: MeasurementReadouts) {
+export function useStudioMeasurementReadouts({ session, model, live, view, mass, onSaveDrivenDimension, onPromoteMeasuredVariable, onSendMeasurementToAi, onDriveParallelFace }: MeasurementReadouts) {
   const { generation, worker, project, measure, setMeasure, pinnedFaces, meshCirclePick, measureNativeReady } = session;
   const { doc, bodies, isCurrent } = model;
   const massSession = useMemo(() => ({}), [generation, worker, project]);
@@ -146,7 +147,8 @@ export function useStudioMeasurementReadouts({ session, model, live, view, mass,
               pickFilter={view.pickFilter} targets={measure} items={live.items ?? []} measured={live.result}
               approximateDistance={live.approximateDistance} onClose={close} onPin={pinnedReadout.pin}
               onSendToAi={onSendMeasurementToAi && activeMeasurementAttachment ? () => onSendMeasurementToAi(activeMeasurementAttachment) : undefined}
-              canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven} />}
+              canSaveDriven={!!handleSaveDriven} onSaveDriven={handleSaveDriven}
+              onPromoteVariable={onPromoteMeasuredVariable} />}
       </Suspense>
     </SilentLazyBoundary>
   ) : null;

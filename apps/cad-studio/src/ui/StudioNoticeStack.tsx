@@ -27,12 +27,12 @@ interface StudioNoticeStackProps {
   children?: ReactNode;
 }
 
-/** Pure helper determining whether a toast is a transient informational hint that should never block subsequent UI clicks (#827). */
+/** Pure helper determining whether a toast is a transient informational hint that should never block subsequent UI clicks (#827, #989). */
 export function isTransientInfoNotice(
   notice: StudioNotice | null,
   options: { readonly showConvertMeshCta: boolean; readonly safeDetail: string },
 ): boolean {
-  return Boolean(notice && !notice.action && !options.showConvertMeshCta && !options.safeDetail);
+  return Boolean(notice && !notice.inputPick && !notice.action && !options.showConvertMeshCta && !options.safeDetail);
 }
 
 function coerceNoticeText(value: unknown): string {

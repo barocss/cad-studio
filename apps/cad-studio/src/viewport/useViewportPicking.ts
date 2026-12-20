@@ -174,6 +174,32 @@ export function useViewportPicking({ meshCirclePick, doc, modelUnavailable, nati
     if (halvesShownRef.current && !activeRef.current) return;
     const cur = activeStore.get();
     if (cur) {
+      if (cur.cmd.id === 'shell' && hit.face) {
+        const pickedBodies = selectedBodies(cur.ctx.selection);
+        const targetBody = pickedBodies[0] ?? hit.face.body;
+        if (hit.face.body === targetBody) {
+          const prevFaces = cur.ctx.selection.faces;
+          const exists = prevFaces.some(f => f.body === hit.face!.body && f.face === hit.face!.face);
+          const nextFaces = additive
+            ? (exists ? prevFaces.filter(f => !(f.body === hit.face!.body && f.face === hit.face!.face)) : [...prevFaces, hit.face])
+            : (exists && prevFaces.length === 1 ? [] : [hit.face]);
+          const nextSelection: Selection = {
+            faces: nextFaces,
+            edges: [],
+            bodies: nextFaces.length > 0 ? [] : [targetBody],
+          };
+          const nextCtx = { ...cur.ctx, selection: nextSelection };
+          const avail = cur.cmd.available(nextCtx);
+          if (!avail.ok) {
+            setToast({ title: studioT(loadStudioLocale(), 'pick.notThatOneTitle', { label: cur.cmd.label }), hint: avail.reason, detail: '' });
+            return;
+          }
+          const nextDefaults = cur.cmd.defaults ? cur.cmd.defaults(nextCtx) : {};
+          setSelection(nextSelection);
+          setActive(a => (a === cur ? { ...a, ctx: nextCtx, values: { ...nextDefaults, ...a.values }, preview: 'busy', error: undefined } : a));
+          return;
+        }
+      }
       // A command that takes a pick (a revolve's axis edge) gets the click; others ignore it. (R1d: its values as they are
       // now, from the store.)
       if (!cur.cmd.onPick) return;

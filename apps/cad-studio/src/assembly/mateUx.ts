@@ -490,7 +490,7 @@ export function localizeJointProblemMessage(
       : nameOfPart(BASE);
     return t('jointsPanel.problem.notConnected', { part: partLabel });
   }
-  return problem.message;
+  return problem.message.replace(/\s+\((?:base|root|p\d+|inst[_-]?\d+|body_\d+)\)/gi, '');
 }
 
 /**
