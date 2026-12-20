@@ -1,6 +1,7 @@
 // Compact 6-group left tool rail with keyboard-accessible flyout menus for DrawingWorkspace.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { Icon, Kbd } from '../atoms';
+import { useStudioT, type StudioTranslateFn } from '../../i18n/StudioLocaleContext';
 import type { Tool } from './workspaceTypes';
 import {
   DRAWING_TOOL_GROUPS,
@@ -39,6 +40,7 @@ export interface DrawingToolRailViewProps {
   shortcutButtonRef?: RefObject<HTMLButtonElement | null>;
   setTriggerRef?(groupId: DrawingToolGroupId, el: HTMLButtonElement | null): void;
   focusTrigger?(groupId: DrawingToolGroupId): void;
+  t?: StudioTranslateFn;
 }
 
 export function DrawingToolRailView({
@@ -54,7 +56,30 @@ export function DrawingToolRailView({
   shortcutButtonRef,
   setTriggerRef,
   focusTrigger,
+  t,
 }: DrawingToolRailViewProps) {
+  const trGroupLabel = (groupId: DrawingToolGroupId, fallback: string) => {
+    if (!t) return fallback;
+    const key = `drawing.rail.group.${groupId}` as Parameters<StudioTranslateFn>[0];
+    const val = t(key);
+    return val && val !== key ? val : fallback;
+  };
+  const trToolLabel = (toolId: Tool, fallback: string) => {
+    if (!t) return fallback;
+    const key = `drawing.tool.${toolId}.label` as Parameters<StudioTranslateFn>[0];
+    const val = t(key);
+    return val && val !== key ? val : fallback;
+  };
+  const trToolHint = (toolId: Tool, fallback: string) => {
+    if (!t) return fallback;
+    const key = `drawing.tool.${toolId}.hint` as Parameters<StudioTranslateFn>[0];
+    const val = t(key);
+    return val && val !== key ? val : fallback;
+  };
+  const fcfLabel = (t && t('drawing.rail.featureControlFrame')) || 'Feature control frame';
+  const fcfDesc = (t && t('drawing.rail.featureControlFrameDesc')) || 'Place a standalone geometric control frame on the sheet';
+  const shortcutsTip = (t && t('drawing.rail.shortcuts')) || 'Drawing keyboard shortcuts';
+  const fitSheetTip = (t && t('drawing.rail.fitSheet')) || 'Fit the sheet';
   const handleMenuKeyDown = (groupId: DrawingToolGroupId, event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -87,6 +112,10 @@ export function DrawingToolRailView({
         const displayTool = activeToolForGroup(group, tool, lastByGroup);
         const isOpen = flyout && openGroup === group.id;
 
+        const localizedGroup = trGroupLabel(group.id, group.label);
+        const localizedDisplayLabel = trToolLabel(displayTool.tool, displayTool.label);
+        const localizedDisplayHint = trToolHint(displayTool.tool, displayTool.hint);
+
         if (!flyout) {
           return (
             <button
@@ -97,9 +126,9 @@ export function DrawingToolRailView({
               data-active-tool={displayTool.tool}
               aria-label={displayTool.label}
               aria-pressed={groupActive}
-              data-tip={displayTool.label}
+              data-tip={localizedDisplayLabel}
               data-tip-key={displayTool.key}
-              data-tip-desc={displayTool.hint}
+              data-tip-desc={localizedDisplayHint}
               data-tip-focus
               onClick={() => {
                 onOpenGroupChange(null);
@@ -127,9 +156,9 @@ export function DrawingToolRailView({
               aria-expanded={isOpen}
               aria-controls={menuId}
               aria-pressed={groupActive}
-              data-tip={`${group.label} · ${displayTool.label}`}
+              data-tip={`${localizedGroup} · ${localizedDisplayLabel}`}
               data-tip-key={displayTool.key}
-              data-tip-desc={displayTool.hint}
+              data-tip-desc={localizedDisplayHint}
               data-tip-focus
               onClick={() => onOpenGroupChange(nextOpenFlyout(openGroup, group.id))}
               onKeyDown={event => {
@@ -154,10 +183,12 @@ export function DrawingToolRailView({
                 aria-label={group.label}
                 onKeyDown={event => handleMenuKeyDown(group.id, event)}
               >
-                <div className="dw-flyout-title">{group.label}</div>
+                <div className="dw-flyout-title">{localizedGroup}</div>
                 {group.tools.map(memberId => {
                   const member = drawingToolById(memberId);
                   const memberActive = tool === member.tool;
+                  const memberLabel = trToolLabel(member.tool, member.label);
+                  const memberHint = trToolHint(member.tool, member.hint);
                   return (
                     <button
                       key={member.tool}
@@ -166,16 +197,16 @@ export function DrawingToolRailView({
                       aria-checked={memberActive}
                       className={'dw-flyout-item' + (memberActive ? ' on' : '')}
                       data-tool={member.tool}
-                      data-tip={member.label}
+                      data-tip={memberLabel}
                       data-tip-key={member.key}
-                      data-tip-desc={member.hint}
+                      data-tip-desc={memberHint}
                       onClick={() => {
                         onSelectTool(member.tool);
                         onOpenGroupChange(null);
                       }}
                     >
                       <Icon name={member.icon} small />
-                      <span className="dw-flyout-label">{member.label}</span>
+                      <span className="dw-flyout-label">{memberLabel}</span>
                       <Kbd>{member.key}</Kbd>
                     </button>
                   );
@@ -186,8 +217,8 @@ export function DrawingToolRailView({
                     role="menuitem"
                     className="dw-flyout-item"
                     data-action="add-standalone-frame"
-                    data-tip="Feature control frame"
-                    data-tip-desc="Open standalone geometric control frames and place a frame on the sheet"
+                    data-tip={fcfLabel}
+                    data-tip-desc={fcfDesc}
                     onClick={() => {
                       onOpenGroupChange(null);
                       if (onOpenStandaloneFrame) {
@@ -217,7 +248,7 @@ export function DrawingToolRailView({
                     }}
                   >
                     <Icon name="format_shapes" small />
-                    <span className="dw-flyout-label">Feature control frame</span>
+                    <span className="dw-flyout-label">{fcfLabel}</span>
                   </button>
                 )}
               </div>
@@ -231,7 +262,7 @@ export function DrawingToolRailView({
         type="button"
         className="tool"
         aria-label="Drawing keyboard shortcuts"
-        data-tip="Drawing keyboard shortcuts"
+        data-tip={shortcutsTip}
         data-tip-key="?"
         data-tip-focus
         onClick={() => {
@@ -245,7 +276,7 @@ export function DrawingToolRailView({
         type="button"
         className="tool"
         aria-label="Fit sheet"
-        title="Fit the sheet"
+        title={fitSheetTip}
         onClick={() => {
           onOpenGroupChange(null);
           onFitSheet();
@@ -268,6 +299,7 @@ export function DrawingToolRail({
   onOpenGroupChange,
   lastByGroup: initialLastByGroup,
 }: DrawingToolRailProps) {
+  const t = useStudioT();
   const [internalOpenGroup, setInternalOpenGroup] = useState<DrawingToolGroupId | null>(null);
   const openGroup = controlledOpenGroup !== undefined ? controlledOpenGroup : internalOpenGroup;
   const setOpenGroup = useCallback(
@@ -335,6 +367,7 @@ export function DrawingToolRail({
       focusTrigger={groupId => {
         triggerRefs.current[groupId]?.focus();
       }}
+      t={t}
     />
   );
 }

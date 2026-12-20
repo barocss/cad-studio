@@ -196,8 +196,17 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
           )}
           {selMass && (() => {
             const box = nativeBoundsOf(selBodies);
+            const selVolumeMm3 = selBodies.reduce(
+              (sum, b) => (b.volume !== null && Number.isFinite(b.volume) && b.volume > 0 ? sum + b.volume : sum),
+              0,
+            );
             return <div className="selection-mass-summary">
               <MassSummarySection scope="selection" summary={selMass} bodies={bodies} onSelectBody={selectBodyIndex} />
+              {selMass.kind !== 'pending' && selVolumeMm3 > 0 && (
+                <div className="kv" data-selection-total-volume="true">
+                  {t('inspector.volume')} <b>{quantityText(selVolumeMm3, fmt(Math.round(selVolumeMm3)))} mm³</b>
+                </div>
+              )}
               {selMass.kind !== 'pending' && <div className="kv" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>{t('inspector.body.bounds')} <b>{[0, 1, 2].map(k => quantityText(box.max[k] - box.min[k], fmt(Math.round((box.max[k] - box.min[k]) * 100) / 100))).join(' × ')} mm{box.basis === 'display mesh' ? ` ${t('inspector.body.meshBasis')}` : ''}</b></div>}
             </div>;
           })()}
@@ -435,10 +444,46 @@ export const SelectionInspector = memo(function SelectionInspector({ model, sele
                     </div>
                     <b className="insp-metric-val block break-words">{partBoundsStr}</b>
                   </div>
+                  {bodies.length > 1 && (
+                    <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1" data-part-overview-breakdown="true">
+                      <span className="insp-metric-label">{t('inspector.partBodyBreakdown', { count: bodies.length })}</span>
+                      <div className="flex flex-col gap-0.5">
+                        {bodies.map((b, bIdx) => {
+                          const bVol = b.volume !== null && Number.isFinite(b.volume) && b.volume > 0
+                            ? `${quantityText(b.volume, fmt(Math.round(b.volume)))} mm³`
+                            : '—';
+                          const bClassified = classifyBodyMass(doc, b, density.density);
+                          const bMass = bClassified.status === 'included'
+                            ? `${quantityText(bClassified.properties.mass, fmt(Math.round(bClassified.properties.mass * 10) / 10))} g`
+                            : null;
+                          return (
+                            <button
+                              key={b.key}
+                              type="button"
+                              data-part-breakdown-body={b.key}
+                              onClick={() => selectBodyIndex(bIdx)}
+                              className="flex items-center justify-between gap-2 rounded px-1.5 py-0.5 text-left text-[11.5px] text-foreground/90 transition-colors hover:bg-muted/70"
+                            >
+                              <span className="truncate font-medium">{bodyName(doc, b)}</span>
+                              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+                                {bVol}{bMass ? ` · ${bMass}` : ''}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <>
                   <MassSummarySection scope="part" summary={partMass} bodies={bodies} onSelectBody={selectBodyIndex} />
+                  {partMass.kind !== 'pending' && totalVolumeMm3 > 0 && (
+                    <div className="insp-metric" data-part-overview-volume="true">
+                      <span className="insp-metric-label">{t('inspector.volume')}</span>
+                      <b className="insp-metric-val">{partVolumeStr}</b>
+                    </div>
+                  )}
                   {partMass.kind !== 'pending' && (
                     <div className="insp-metric insp-metric-wide !flex-col !items-stretch gap-1.5" data-part-bounds-card="true" title={box.basis === 'native' ? t('inspector.bounds.basisNative') : t('inspector.bounds.basisMesh')}>
                       <div className="flex items-center justify-between gap-2">

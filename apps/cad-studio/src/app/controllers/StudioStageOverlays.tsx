@@ -1201,7 +1201,7 @@ export function StudioStageOverlays({
         >
           <Icon name="restart_alt" small />
           <span>
-            {repeatFeedback.empty ? repeatFeedback.label : `Repeated: ${repeatFeedback.label}`}
+            {repeatFeedback.empty ? repeatFeedback.label : t('statusBar.repeatedCommand', { label: repeatFeedback.label })}
           </span>
           <Kbd>{formatShortcutKbd(repeatFeedback.shortcut)}</Kbd>
         </div>

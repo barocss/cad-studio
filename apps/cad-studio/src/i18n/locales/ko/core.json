@@ -291,5 +291,9 @@
   "inspect.curvature": "곡률 해석",
   "inspect.zebra": "제브라 줄무늬",
   "topbar.projectsCrumb": "프로젝트",
-  "rail.assemble": "조립"
+  "rail.assemble": "조립",
+  "statusBar.repeatedCommand": "반복 실행: {label}",
+  "statusBar.repeatNoSketchCmd": "이전에 실행한 스케치 도구가 없습니다",
+  "statusBar.repeatNoCmd": "이전에 실행한 명령이 없습니다",
+  "statusBar.repeatUnavailable": "현재 사용할 수 없는 명령입니다"
 }

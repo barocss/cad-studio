@@ -1244,10 +1244,6 @@
   margin-right: auto;
 }
 
-.studio.ia-3panel .topbar .inspector-nav-btn {
-  display: none !important;
-}
-
 /* Hide doc-tab left/right scroll arrows when tabs fit cleanly without overflow */
 .studio.ia-3panel .document-tab-strip [data-doc-tabs-scroll]:disabled {
   display: none !important;
@@ -4444,13 +4440,28 @@
     z-index: 32 !important;
   }
 
-  /* Drawing Workspace: hide 3D ViewCube & ensure Right Drawing Inspector scrolls cleanly without crushing buttons */
+  /* Drawing Workspace: hide 3D ViewCube, clear 52px Workbench Rail on left & 300px Drawing Inspector on right */
   .studio.ia-3panel[data-cad-workspace='Draw'] .view-cube,
   .studio.ia-3panel:has(.dw-panel) .view-cube {
     display: none !important;
   }
 
+  .studio.ia-3panel .dw {
+    inset: var(--topbar-h, 38px) 0 0 0 !important;
+  }
+
+  .studio.ia-3panel .dw-tools {
+    left: 76px !important;
+  }
+
+  .studio.ia-3panel .dw-canvas {
+    left: 132px !important;
+    right: 324px !important;
+  }
+
   .studio.ia-3panel .dw-panel {
+    width: 300px !important;
+    right: 12px !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
   }

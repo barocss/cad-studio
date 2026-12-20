@@ -291,5 +291,9 @@
   "inspect.curvature": "Curvature",
   "inspect.zebra": "Zebra",
   "topbar.projectsCrumb": "Projects",
-  "rail.assemble": "Assy"
+  "rail.assemble": "Assy",
+  "statusBar.repeatedCommand": "Repeated: {label}",
+  "statusBar.repeatNoSketchCmd": "No previous sketch command",
+  "statusBar.repeatNoCmd": "No previous command",
+  "statusBar.repeatUnavailable": "Command unavailable"
 }

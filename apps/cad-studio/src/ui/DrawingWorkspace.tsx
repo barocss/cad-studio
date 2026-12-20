@@ -40,7 +40,7 @@ import { occurrenceLosses, occurrenceLossText } from './drawing/occurrenceLoss';
 import { drawingOccurrencePath } from '@barocss/cad-model/drawing/dimensionReferences';
 import { diameterRims } from './drawing/diameterRims';
 import { Button } from '@/components/ui/button';
-import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
+import { applyDimensionTextHeightToSheetMarkup, DEFAULT_PROJECTION_BOM_CONFIG, DEFAULT_PROJECTION_DETAIL_VIEW, exportProjectionSheetSvg, hasActiveProductionSheetFeatures, renderProjectionBreakViewSvg, shouldShowStaticDrawingPreview, totalDrawingMassGrams } from './drawing/projectionSheetBridge';
 import { ALL_VIEW_IDS, VIEW_IDS, annotatedDetailLetters, defaultDrawing, isDetailRef, isPictorialView, isViewId, sectionsOf, withSections, type CircleSeparationMode, type DetailShape, type DimView, type DrawingNote, type DrawingDimension, type DrawingSettings, type DrawingViews, type Vec3, type ViewId, type XY } from '@barocss/cad-model/drawing';
 import { ShortcutHelp } from './ShortcutHelp';
 import { today, useDrawingSheet } from './useDrawingSheet';
@@ -65,7 +65,7 @@ import '../drawing/drawing.css';
 import { DrawingInspectorTabsBody } from './drawing/DrawingInspectorTabsBody';
 import { createDrawingPointerAndTableActions } from './drawing/drawingPointerAndTableActions';
 import { createDrawingAnnotationActions } from './drawing/drawingAnnotationActions';
-import { useStudioLocale } from '../i18n/StudioLocaleContext';
+import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { translateDrawing } from '../i18n/drawingPanelsI18n';
 
 export type { DrawingReferenceLabel, DrawingReferencePreview };
@@ -83,6 +83,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   onAskDrawingAi?(prompt: string): void;
 }) {
   const locale = useStudioLocale();
+  const t = useStudioT();
   const wholeSettings = useMemo(() => rawWholeSettings ?? defaultDrawing(), [rawWholeSettings]);
   // 11 ④: a drawing of several sheets shows one at a time, as a drawing of its own (its views and what belongs to them); what is
   // edited on it is merged back into the whole drawing's settings. With one sheet `settings` is `wholeSettings`, untouched.
@@ -481,7 +482,17 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
       }
       if (!e.shiftKey) {
         const next = TOOLS.find(item => item.key.toLowerCase() === e.key.toLowerCase());
-        if (next) { setTool(next.tool); cancel(); }
+        if (next) {
+          setTool(next.tool);
+          if (next.tool !== 'select') {
+            setProjectionConfig(prev => (
+              prev.breakView.enabled || (hasActiveProductionSheetFeatures(prev) && (prev.previewTab ?? 'production') === 'production')
+                ? { ...prev, previewTab: 'standard', breakView: { ...prev.breakView, enabled: false } }
+                : prev
+            ));
+          }
+          cancel();
+        }
       }
     };
     window.addEventListener('keydown', onKey);
@@ -582,7 +593,12 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
   }, [drag, views, layout, sheet, sheetMarkup, settings, title, selected, selectedTarget, weldJoints, bodyMassSources, bom, svgSectionTextClearance,
     activeDimensionGroup, selectedDimensionIds]);
 
-  const hint = message ?? (radiusMove ? "Click the sheet to move the shortened leader origin. Esc cancels." : null) ?? (currentReattachment ? `Select a rim in the ${viewLabel(currentReattachment.original.view)} · Esc cancels` : null) ?? (pending ? (pending.kind === 'standalone-frame' ? `Click the sheet to place the frame. View: ${viewLabel(pending.view)}. Esc cancels.` : pending.kind === 'datum-target' ? 'Click where the target symbol goes · Esc cancels' : pending.kind === 'datum-line' ? 'Now the other end of the target line · Esc cancels' : pending.kind === 'note' ? 'Click where the note’s text goes · Esc cancels' : pending.kind === 'detail-center' ? `Select the centre of Detail ${pending.moving.detail.id} on the ${viewLabel(pending.view)} · Esc cancels` : pending.kind === 'detail' ? ((pending.shape ?? detailShape) === 'rect' ? 'Click a corner diagonally across from the centre to size the detail rectangle · Esc cancels' : 'Now how far the detail’s circle reaches · Esc cancels') : pending.kind === 'radial-thickness' ? (!pending.first ? 'Select the first concentric full circle · Esc cancels' : !pending.second ? 'Now select the second concentric full circle · Esc cancels' : 'Click where the radial thickness goes · Esc cancels') : pending.kind === 'cylinder-diameter' ? (!pending.cylinder ? 'Select a visible cylinder side silhouette · Esc cancels' : 'Click where the side diameter goes · Esc cancels') : pending.kind === 'circle-separation' ? (!pending.first ? 'Select the first disjoint full circle · Esc cancels' : !pending.second ? 'Now select the second disjoint full circle · Esc cancels' : `Click where the ${circleGapMode} circle gap goes · Esc cancels`) : pending.kind === 'arc-centerline' ? 'Now click the second concentric partial circular arc · Esc cancels' : pending.kind === 'center-mark-group' ? `${pending.members.length} hole${pending.members.length === 1 ? '' : 's'} selected${pending.members.length < MIN_CENTER_MARK_GROUP_MEMBERS ? ` — pick at least ${MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length} more collinear hole${MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length === 1 ? '' : 's'}` : ' — click Create row or pick more collinear holes'} · Esc cancels` : pending.kind === 'bisector-centerline' ? 'Now click the second parallel equal-span straight edge · Esc cancels' : pending.kind === 'virtual-sharp' ? 'Now click the second non-parallel straight edge · Esc cancels' : pending.kind === 'ordinate-origin' ? 'Click above/below (horizontal) or beside (vertical) the origin to place the ordinate baseline · Esc cancels' : pending.kind === 'ordinate-members' ? `Click points in the ${viewLabel(pending.view)} to add ordinate members to ${pending.groupId} · Esc finishes` : pending.kind === 'baseline-origin' ? 'Click above/below (horizontal) or beside (vertical) the datum origin to place the baseline dimension line · Esc cancels' : pending.kind === 'baseline-members' ? `Click points in the ${viewLabel(pending.view)} to stack baseline dimensions onto ${pending.groupId} · Esc finishes` : pending.kind === 'hole-table' ? `${pending.members.length}/${HOLE_TABLE_MAX_MEMBERS} hole${pending.members.length === 1 ? '' : 's'} selected in ${viewLabel(pending.view)} — click plain through-hole rims, then Create hole table · Esc cancels` : pending.kind === 'edge-condition' ? 'Click where the edge-condition symbol goes · Esc cancels' : pending.kind === 'chamfer' ? (!pending.chamfer ? 'Select the 45° chamfer bevel edge · Esc cancels' : !pending.adjacent ? 'Now click an adjacent straight wall sharing a corner with the bevel · Esc cancels' : 'Click where the chamfer callout goes · Esc cancels') : pending.kind === 'angle' ? (pending.b ? (pending.mode ? 'Click to place the reflex angle · Esc cancels' : 'Choose the side of the corner to measure, then click to place the angle · Esc cancels') : 'Now the second edge · Esc cancels') : pending.kind === 'linear' && !pending.b ? 'Now the second point · Esc cancels' : pending.kind === 'diameter' && pending.owner ? `${pending.owner} · Click where the dimension goes · Esc cancels` : 'Click where the dimension goes · Esc cancels') : tool === 'select' ? null : tool === 'datum-target' ? (targetDraft.kind === 'point' ? 'Click a straight edge endpoint · Esc cancels' : targetDraft.kind === 'line' ? 'Click the first end of the target line · Esc cancels' : 'Click the centre of the target area · Esc cancels') : TOOLS.find(t => t.tool === tool)!.hint);
+  const localizedToolHint = (toolId: Tool): string => {
+    const key = `drawing.tool.${toolId}.hint` as Parameters<typeof t>[0];
+    const val = t(key);
+    return val && val !== key ? val : TOOLS.find(item => item.tool === toolId)!.hint;
+  };
+  const hint = message ?? (radiusMove ? "Click the sheet to move the shortened leader origin. Esc cancels." : null) ?? (currentReattachment ? `Select a rim in the ${viewLabel(currentReattachment.original.view)} · Esc cancels` : null) ?? (pending ? (pending.kind === 'standalone-frame' ? `Click the sheet to place the frame. View: ${viewLabel(pending.view)}. Esc cancels.` : pending.kind === 'datum-target' ? 'Click where the target symbol goes · Esc cancels' : pending.kind === 'datum-line' ? 'Now the other end of the target line · Esc cancels' : pending.kind === 'note' ? 'Click where the note’s text goes · Esc cancels' : pending.kind === 'detail-center' ? `Select the centre of Detail ${pending.moving.detail.id} on the ${viewLabel(pending.view)} · Esc cancels` : pending.kind === 'detail' ? ((pending.shape ?? detailShape) === 'rect' ? 'Click a corner diagonally across from the centre to size the detail rectangle · Esc cancels' : 'Now how far the detail’s circle reaches · Esc cancels') : pending.kind === 'radial-thickness' ? (!pending.first ? 'Select the first concentric full circle · Esc cancels' : !pending.second ? 'Now select the second concentric full circle · Esc cancels' : 'Click where the radial thickness goes · Esc cancels') : pending.kind === 'cylinder-diameter' ? (!pending.cylinder ? 'Select a visible cylinder side silhouette · Esc cancels' : 'Click where the side diameter goes · Esc cancels') : pending.kind === 'circle-separation' ? (!pending.first ? 'Select the first disjoint full circle · Esc cancels' : !pending.second ? 'Now select the second disjoint full circle · Esc cancels' : `Click where the ${circleGapMode} circle gap goes · Esc cancels`) : pending.kind === 'arc-centerline' ? 'Now click the second concentric partial circular arc · Esc cancels' : pending.kind === 'center-mark-group' ? `${pending.members.length} hole${pending.members.length === 1 ? '' : 's'} selected${pending.members.length < MIN_CENTER_MARK_GROUP_MEMBERS ? ` — pick at least ${MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length} more collinear hole${MIN_CENTER_MARK_GROUP_MEMBERS - pending.members.length === 1 ? '' : 's'}` : ' — click Create row or pick more collinear holes'} · Esc cancels` : pending.kind === 'bisector-centerline' ? 'Now click the second parallel equal-span straight edge · Esc cancels' : pending.kind === 'virtual-sharp' ? 'Now click the second non-parallel straight edge · Esc cancels' : pending.kind === 'ordinate-origin' ? 'Click above/below (horizontal) or beside (vertical) the origin to place the ordinate baseline · Esc cancels' : pending.kind === 'ordinate-members' ? `Click points in the ${viewLabel(pending.view)} to add ordinate members to ${pending.groupId} · Esc finishes` : pending.kind === 'baseline-origin' ? 'Click above/below (horizontal) or beside (vertical) the datum origin to place the baseline dimension line · Esc cancels' : pending.kind === 'baseline-members' ? `Click points in the ${viewLabel(pending.view)} to stack baseline dimensions onto ${pending.groupId} · Esc finishes` : pending.kind === 'hole-table' ? `${pending.members.length}/${HOLE_TABLE_MAX_MEMBERS} hole${pending.members.length === 1 ? '' : 's'} selected in ${viewLabel(pending.view)} — click plain through-hole rims, then Create hole table · Esc cancels` : pending.kind === 'edge-condition' ? 'Click where the edge-condition symbol goes · Esc cancels' : pending.kind === 'chamfer' ? (!pending.chamfer ? 'Select the 45° chamfer bevel edge · Esc cancels' : !pending.adjacent ? 'Now click an adjacent straight wall sharing a corner with the bevel · Esc cancels' : 'Click where the chamfer callout goes · Esc cancels') : pending.kind === 'angle' ? (pending.b ? (pending.mode ? 'Click to place the reflex angle · Esc cancels' : t('drawing.hint.placeAngle')) : t('drawing.hint.secondEdge')) : pending.kind === 'linear' && !pending.b ? t('drawing.hint.secondPoint') : pending.kind === 'diameter' && pending.owner ? `${pending.owner} · ${t('drawing.hint.placeDimension')}` : t('drawing.hint.placeDimension')) : tool === 'select' ? null : tool === 'datum-target' ? (targetDraft.kind === 'point' ? 'Click a straight edge endpoint · Esc cancels' : targetDraft.kind === 'line' ? 'Click the first end of the target line · Esc cancels' : 'Click the centre of the target area · Esc cancels') : localizedToolHint(tool));
   const {
     selDim, extensionReady, extensionOwner, liveExtensionOwner, extensionPreview, decimalsReady, changeDimensionDecimals,
     radiusReady, radiusPlacement, currentRadiusMove, radiusPoint, checkRadiusOrigin, editRadius, radiusPreview,
@@ -688,6 +704,13 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
 
   const handleSelectTool = useCallback((next: Tool) => {
     setTool(next);
+    if (next !== 'select') {
+      latestActionsRef.current.setProjectionConfig(prev => (
+        prev.breakView.enabled || (hasActiveProductionSheetFeatures(prev) && (prev.previewTab ?? 'production') === 'production')
+          ? { ...prev, previewTab: 'standard', breakView: { ...prev.breakView, enabled: false } }
+          : prev
+      ));
+    }
     latestActionsRef.current.cancel();
   }, []);
   const handleOpenShortcutHelp = useCallback(() => {
@@ -745,8 +768,12 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
     [views, settings, projectionConfig],
   );
 
+  const hasActiveCanvasToolOrSession = Boolean(
+    pending || noteAttach || radiusMove || reattach || currentRimChoice || targetChoices.length || reselectTarget,
+  );
+  const canShowStaticPreview = shouldShowStaticDrawingPreview(tool, hasActiveCanvasToolOrSession);
   const hasProductionExtras = hasActiveProductionSheetFeatures(projectionConfig);
-  const showProductionPreview = hasProductionExtras && (projectionConfig.previewTab ?? 'production') === 'production';
+  const showProductionPreview = canShowStaticPreview && hasProductionExtras && (projectionConfig.previewTab ?? 'production') === 'production';
 
   const productionSheetSvgPreview = useMemo(() => {
     if (!views || projectionConfig.breakView.enabled || !showProductionPreview) {
@@ -845,7 +872,7 @@ export function DrawingWorkspace({ engine, doc: sourceDoc, bodies: sourceBodies,
           </div>
         )}
         <div className="dw-paper">
-          {projectionConfig.breakView.enabled && breakViewSvgPreview?.svg ? (
+          {canShowStaticPreview && projectionConfig.breakView.enabled && breakViewSvgPreview?.svg ? (
             <div
               className="flex h-full w-full flex-col overflow-hidden rounded border border-border bg-white shadow-sm"
               data-break-view-svg-preview="true"

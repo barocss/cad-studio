@@ -805,10 +805,10 @@
   top: auto;
 }
 
-/* Keep Draw workspace notifications clear of the left Drawing tools rail (.dw-tools). */
+/* Keep Draw workspace notifications clear of the left Workbench rail + Drawing tools rail (.dw-tools). */
 .studio.ia-3panel:has(.dw-tools) .toast:not(.flat-pattern):not(.cut-list),
 .studio.ia-3panel:has(.dw-tools) .toast-stack {
-  left: 72px;
+  left: 132px;
 }
 
 @media (max-width: 1260px) {

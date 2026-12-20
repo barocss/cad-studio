@@ -27,6 +27,7 @@ import {
 import { DrawingInspectorTabs, DrawingInspectorTabsView } from '../src/ui/drawing/DrawingInspectorTabs';
 import {
   DrawingAiCopilotBar,
+  DrawingAiCopilotBarView,
   buildDrawingAutoDimPrompt,
   buildDrawingFixIssuesPrompt,
   buildDrawingGdtReviewPrompt,
@@ -335,7 +336,7 @@ test('DrawingAiCopilotBar builds structured prompts and wires Auto-Dim, Fix Issu
   let autoDimCalls = 0;
   let fixCalls = 0;
   const aiPrompts: string[] = [];
-  const tree = DrawingAiCopilotBar({
+  const tree = DrawingAiCopilotBarView({
     context: ctx,
     canAutoDimension: true,
     canFixIssues: true,
@@ -361,9 +362,9 @@ test('DrawingAiCopilotBar builds structured prompts and wires Auto-Dim, Fix Issu
   assert.match(aiPrompts[1], /Fix the open drawing issues/);
   assert.match(aiPrompts[2], /Review this engineering drawing for GD&T/);
 
-  // Manual/unfixable issues state: primary button becomes "Ask AI to fix" with badge and invokes onAskDrawingAi.
+  // Manual/unfixable issues state: primary button becomes "Ask AI to fix" with badge, primary auto-dim is disabled, and secondary auto-dim-ai invokes onAskDrawingAi (#665).
   const manualPrompts: string[] = [];
-  const manualTree = DrawingAiCopilotBar({
+  const manualTree = DrawingAiCopilotBarView({
     context: ctx,
     canAutoDimension: false,
     canFixIssues: false,
@@ -377,9 +378,12 @@ test('DrawingAiCopilotBar builds structured prompts and wires Auto-Dim, Fix Issu
   assert.match(manualHtml, /class="dw-ai-badge">2<\/span>/);
 
   const manualFixBtn = findElements(manualTree, el => el.type === 'button' && el.props['data-ai-action'] === 'ask-ai-fix')[0];
-  const fallbackAutoDimBtn = findElements(manualTree, el => el.type === 'button' && el.props['data-ai-action'] === 'auto-dim')[0];
+  const disabledAutoDimBtn = findElements(manualTree, el => el.type === 'button' && el.props['data-ai-action'] === 'auto-dim')[0];
+  const askAiAutoDimBtn = findElements(manualTree, el => el.type === 'button' && el.props['data-ai-action'] === 'auto-dim-ai')[0];
+  assert.equal(disabledAutoDimBtn.props.disabled, true);
   (manualFixBtn.props.onClick as () => void)();
-  (fallbackAutoDimBtn.props.onClick as () => void)();
+  (disabledAutoDimBtn.props.onClick as () => void)();
+  (askAiAutoDimBtn.props.onClick as () => void)();
   assert.equal(manualPrompts.length, 2);
   assert.match(manualPrompts[0], /Fix the open drawing issues/);
   assert.match(manualPrompts[1], /Lay out and auto-dimension/);

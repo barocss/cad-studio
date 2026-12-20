@@ -6,20 +6,37 @@ const PADDING = 12;
 export function modelFitArea(canvas: HTMLCanvasElement): CameraFitArea | undefined {
   const studio = canvas.closest('.studio');
   if (!studio) return undefined;
-  const toolbar = studio.querySelector('nav.toolbar');
-  if (!toolbar?.getClientRects().length) return undefined;
   const box = canvas.getBoundingClientRect();
-  const toolbarBox = toolbar.getBoundingClientRect();
-  const isHorizontalRibbon = toolbarBox.width > toolbarBox.height * 2;
+  if (!(box.width > 0 && box.height > 0)) return undefined;
+  const toolbar = studio.querySelector('nav.toolbar');
+  const toolbarBox = toolbar && !toolbar.hasAttribute('hidden') && toolbar.getClientRects().length
+    ? toolbar.getBoundingClientRect()
+    : null;
+  const isHorizontalRibbon = Boolean(toolbarBox && toolbarBox.width > toolbarBox.height * 2);
   const panels = (selector: string) => Array.from(studio.querySelectorAll(selector), element => element.getBoundingClientRect())
     .filter(rect => rect.width > 0 && rect.height > 0 && rect.left < box.right && rect.right > box.left && rect.top < box.bottom && rect.bottom > box.top);
-  const left = (isHorizontalRibbon ? box.left : Math.max(box.left, toolbarBox.right)) + PADDING;
+  const left = Math.max(
+    box.left,
+    ...(!isHorizontalRibbon && toolbarBox ? [toolbarBox.right] : []),
+    ...panels('.workbench-icon-rail, .left-nav-strip, .left-nav').map(rect => rect.right),
+  ) + PADDING;
   const right = Math.min(box.right, ...panels('.dock, .dock-strip').map(rect => rect.left)) - PADDING;
-  const top = Math.max(box.top, ...(isHorizontalRibbon ? [toolbarBox.bottom] : []), ...panels('.topbar, .view-cube').map(rect => rect.bottom)) + PADDING;
-  const bottom = Math.min(box.bottom, ...panels('.corner-right, .corner-right .previews, .history').map(rect => rect.top)) - PADDING;
+  const top = Math.max(
+    box.top,
+    ...(isHorizontalRibbon && toolbarBox ? [toolbarBox.bottom] : []),
+    ...panels('.topbar, .view-cube, [data-floating-pill-toolbar]').map(rect => rect.bottom),
+  ) + PADDING;
+  const bottom = Math.min(
+    box.bottom,
+    ...panels('.corner-right, .corner-right .previews, .history, .viewport-status-bar').map(rect => rect.top),
+  ) - PADDING;
   if (right <= left || bottom <= top) return undefined;
-  return { left: (left - box.left) / box.width, right: (right - box.left) / box.width,
-    top: (top - box.top) / box.height, bottom: (bottom - box.top) / box.height };
+  return {
+    left: (left - box.left) / box.width,
+    right: (right - box.left) / box.width,
+    top: (top - box.top) / box.height,
+    bottom: (bottom - box.top) / box.height,
+  };
 }
 
 /** The canvas-pixel box not covered by docked panels or persistent top/bottom chrome, inset by `inset`: where on-canvas chips stay readable (#460). */
