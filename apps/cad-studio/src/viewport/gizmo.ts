@@ -68,7 +68,7 @@ export interface FeatureHandle {
   plane?: { dir2: Vec3; value2: number; toValue2(start: number, mm: number): number };
   toValue(start: number, mm: number): number;
   format(value: number): string;
-  onDrag(value: number, done: boolean, value2?: number, draft?: ScalarHandleDraft, shiftKey?: boolean): void;
+  onDrag(value: number, done: boolean, value2?: number, draft?: ScalarHandleDraft | 'click-open', shiftKey?: boolean): void;
   /** Unified Smart Direct Manipulator handle (Face Push/Pull, Cylinder Resize, Edge Fillet/Chamfer/Slide). */
   smartDirect?: true;
   /** Accent color family for Smart Direct Manipulator handles. */

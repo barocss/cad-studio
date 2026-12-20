@@ -39,7 +39,7 @@ export const DirectInverseHudChip = memo(function DirectInverseHudChip({
     : t('directEdit.inverse.badgeDirect');
 
   const reasonKey = inverse.resolution.reasonKey;
-  const fallbackNote = !isParametric || inverse.classification === 'MULTI_CANDIDATE_INTENT'
+  const fallbackNote = !isParametric && !inverse.canToggle
     ? (KNOWN_REASON_KEYS.has(reasonKey)
         ? t(reasonKey as Parameters<typeof t>[0])
         : (isClass3Fallback ? t('directEdit.inverse.reason.directFallback') : inverse.resolution.reason))

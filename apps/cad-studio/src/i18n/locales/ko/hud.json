@@ -282,5 +282,11 @@
   "hud.clampedPreviewHolding": "경계 한계 초과 — 3D 미리보기를 마지막 유효 형상으로 유지 중입니다.",
   "hud.clampedPreviewHoldingValue": "경계 한계 초과 — 3D 미리보기를 최대 유효값({value})으로 유지 중입니다.",
   "hud.applyClamped": "유효값 적용",
-  "hud.applyClampedValue": "유효값 적용 ({value})"
+  "hud.applyClampedValue": "유효값 적용 ({value})",
+  "hud.status.unchanged": "변경 없음",
+  "hud.diff.gizmo": "기즈모 변경량",
+  "hud.diff.param": "치수 변경량",
+  "hud.diff.pin": "고정",
+  "hud.diff.pinned": "고정됨",
+  "hud.step.move": "이동량"
 }

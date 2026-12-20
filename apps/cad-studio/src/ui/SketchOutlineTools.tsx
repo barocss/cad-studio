@@ -230,9 +230,10 @@ export function SketchOutlineTools({
   const showOffsetFields = showDistance || !!openTarget;
   const parsedDist = activeTarget ? parseOffsetMagnitudeOrExpr(offsetBy, parameters) : null;
   const parsedInst = activeTarget ? parseOffsetInstancesOrExpr(instancesBy, parameters) : null;
+  const isZeroOffsetDraft = offsetBy.trim() !== '' && Number(offsetBy.trim()) === 0;
   const invalidMagnitude = !!activeTarget && !!parsedDist && 'error' in parsedDist;
   const invalidInstances = !!activeTarget && !!parsedInst && 'error' in parsedInst;
-  const offsetError = invalidMagnitude
+  const offsetError = invalidMagnitude && !isZeroOffsetDraft
     ? (parsedDist as { error: string }).error
     : invalidInstances
       ? (parsedInst as { error: string }).error

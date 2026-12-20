@@ -282,5 +282,11 @@
   "hud.clampedPreviewHolding": "Boundary limit exceeded — holding 3D preview at last valid geometry.",
   "hud.clampedPreviewHoldingValue": "Boundary limit exceeded — holding 3D preview at {value}.",
   "hud.applyClamped": "Apply Valid Value",
-  "hud.applyClampedValue": "Apply ({value})"
+  "hud.applyClampedValue": "Apply ({value})",
+  "hud.status.unchanged": "unchanged",
+  "hud.diff.gizmo": "Gizmo diff",
+  "hud.diff.param": "Param diff",
+  "hud.diff.pin": "Pin",
+  "hud.diff.pinned": "Pinned",
+  "hud.step.move": "Move"
 }

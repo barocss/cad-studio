@@ -172,6 +172,7 @@ export function StudioStageOverlays({
   onChangeReviewPins: (updater: (prev: SpatialReviewPin[]) => SpatialReviewPin[]) => void;
   onJumpToPinCamera: (camera: CollaboratorCameraState) => void;
 }) {
+  const t = useStudioT();
   const {
     doc, evaluated, bodies, shownBodies, fresh, busy, slow, modelUnavailable, workerFailure,
     meshAssembly, viewportInstances, sceneInstanceBodies, placedBusy,
@@ -1054,17 +1055,17 @@ export function StudioStageOverlays({
         if (!summary) return null;
         return (
           <div className="edit-diff-pill" role="status" aria-label="Geometry change diff">
-            <span className="edit-diff-title">{editChangeDiff.source === 'gizmo' ? 'Gizmo diff' : 'Param diff'}</span>
+            <span className="edit-diff-title">{t(editChangeDiff.source === 'gizmo' ? 'hud.diff.gizmo' : 'hud.diff.param')}</span>
             {summary.addedText && (
-              <span className="edit-diff-chip is-add mono">
+              <span className="edit-diff-chip is-add mono tabular-nums">
                 <span className="edit-diff-dot" />
-                {summary.addedText} added
+                {summary.addedText}
               </span>
             )}
             {summary.removedText && (
-              <span className="edit-diff-chip is-remove mono">
+              <span className="edit-diff-chip is-remove mono tabular-nums">
                 <span className="edit-diff-dot" />
-                {summary.removedText} removed
+                {summary.removedText}
               </span>
             )}
             <button
@@ -1075,7 +1076,7 @@ export function StudioStageOverlays({
               title={editChangeDiff.pinned ? 'Unpin diff overlay' : 'Keep diff overlay visible'}
               onClick={editChangeDiff.togglePin}
             >
-              {editChangeDiff.pinned ? 'Pinned' : 'Pin'}
+              {t(editChangeDiff.pinned ? 'hud.diff.pinned' : 'hud.diff.pin')}
             </button>
             <button
               type="button"
