@@ -32,13 +32,87 @@ export function cloneStudioDoc(doc: StudioDoc): StudioDoc {
 export interface DocumentTabDocTransition {
   readonly changed: boolean;
   readonly nextDoc?: StudioDoc;
+  readonly previousSlotId: string;
   readonly activeSlotId: string;
 }
 
-export interface DocumentTabDocStore {
+export interface DocumentTabSlotMeta<TBinding = unknown> {
+  readonly dirty: boolean;
+  readonly projectBinding: TBinding | null;
+  readonly savedFileName: string | null;
+}
+
+export interface TabSlotSaveIdentity {
+  readonly slotId: string;
+  readonly isRootSlot: boolean;
+  readonly effectiveSaveName: string;
+  readonly displayLabel: string;
+  readonly tabId?: string;
+  readonly tabTitle?: string;
+}
+
+function sanitizeTabFileSegment(raw: string, fallback: string): string {
+  const cleaned = raw
+    .replace(/\.bcad$/i, '')
+    .replace(/[/\\:*?"<>|]+/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || fallback;
+}
+
+/**
+ * Resolves a guaranteed-distinct save/version/share/recovery identity per document slot (#1117):
+ * - Root slot (`tab-part-1` / `tab-assembly-1`): saves under `rootFileName` (e.g. `Bracket-01`).
+ * - Extra Part/Assembly tab slots (`tab-assembly-2`, `tab-part-2`, duplicates, etc.): saves under
+ *   `<rootFileName> - <TabTitle>` (guaranteed `!== rootFileName`) so saving an extra tab NEVER
+ *   overwrites the root part file or collides with root version/recovery entries.
+ */
+export function resolveTabSlotSaveIdentity(
+  rootFileName: string,
+  activeTab: Pick<DocumentTab, 'id' | 'kind' | 'title'> | null | undefined,
+  savedFileName?: string | null,
+): TabSlotSaveIdentity {
+  const baseRoot = rootFileName.replace(/\.bcad$/i, '').trim() || 'Untitled';
+  const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
+  if (slotId === ROOT_DOC_SLOT_ID) {
+    return {
+      slotId: ROOT_DOC_SLOT_ID,
+      isRootSlot: true,
+      effectiveSaveName: baseRoot,
+      displayLabel: baseRoot,
+      tabId: activeTab?.id,
+      tabTitle: activeTab?.title,
+    };
+  }
+  const safeTab = sanitizeTabFileSegment(activeTab?.title ?? '', slotId);
+  const preferred =
+    savedFileName && savedFileName.trim().length > 0 && savedFileName.trim().toLowerCase() !== baseRoot.toLowerCase()
+      ? savedFileName.replace(/\.bcad$/i, '').trim()
+      : `${baseRoot} - ${safeTab}`;
+  const effectiveSaveName =
+    preferred.toLowerCase() === baseRoot.toLowerCase() ? `${baseRoot} (${slotId})` : preferred;
+  return {
+    slotId,
+    isRootSlot: false,
+    effectiveSaveName,
+    displayLabel: `${baseRoot} · ${activeTab?.title?.trim() || slotId}`,
+    tabId: activeTab?.id,
+    tabTitle: activeTab?.title,
+  };
+}
+
+export interface DocumentTabDocStore<TBinding = unknown> {
   readonly activeSlotId: string;
   reset(state: DocumentTabWorkspaceState): void;
   getDocForTab(tab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc): StudioDoc;
+  getSlotMeta(slotId?: string): DocumentTabSlotMeta<TBinding>;
+  setSlotMeta(slotId: string, patch: Partial<DocumentTabSlotMeta<TBinding>>): void;
+  snapshotAllDocs(currentDoc: StudioDoc): Record<string, StudioDoc>;
+  hydrateAllDocs(slotDocs: Readonly<Record<string, StudioDoc>>, nextActiveSlot?: string): void;
+  findOtherDirtySlot(
+    excludeSlotId: string,
+    currentDoc: StudioDoc,
+  ): { readonly slotId: string; readonly doc: StudioDoc; readonly meta: DocumentTabSlotMeta<TBinding> } | null;
   switchToTab(tab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc, fallbackDoc?: StudioDoc): DocumentTabDocTransition;
   addTab(newTab: Pick<DocumentTab, 'id' | 'kind'>, currentDoc: StudioDoc, initialDoc?: StudioDoc): DocumentTabDocTransition;
   duplicateTab(
@@ -61,29 +135,52 @@ function initialSlotForState(state: DocumentTabWorkspaceState): string {
   return documentSlotForTab(firstDocTab) ?? ROOT_DOC_SLOT_ID;
 }
 
+const DEFAULT_SLOT_META: DocumentTabSlotMeta<never> = Object.freeze({
+  dirty: false,
+  projectBinding: null,
+  savedFileName: null,
+});
+
 /**
- * Isolated document store for multi-tab Part Studios and Assemblies (#747 / ASM-08).
+ * Isolated document store for multi-tab Part Studios and Assemblies (#747 / ASM-08 / #1117).
  * Each newly added or duplicated Part or Assembly tab owns an independent `StudioDoc` slot
- * with zero cross-contamination when switching, editing, duplicating, or deleting tabs.
+ * AND independent per-slot `{ dirty, projectBinding, savedFileName }` metadata with zero
+ * cross-contamination when switching, saving, versioning, or recovering tabs.
  */
-export function createDocumentTabDocStore(initialState: DocumentTabWorkspaceState): DocumentTabDocStore {
+export function createDocumentTabDocStore<TBinding = unknown>(
+  initialState: DocumentTabWorkspaceState,
+): DocumentTabDocStore<TBinding> {
   let docs = new Map<string, StudioDoc>();
+  let slotMeta = new Map<string, DocumentTabSlotMeta<TBinding>>();
   let activeSlotId = initialSlotForState(initialState);
+
+  const readMeta = (slotId: string): DocumentTabSlotMeta<TBinding> =>
+    slotMeta.get(slotId) ?? (DEFAULT_SLOT_META as DocumentTabSlotMeta<TBinding>);
+
+  const writeMeta = (slotId: string, patch: Partial<DocumentTabSlotMeta<TBinding>>) => {
+    const prev = readMeta(slotId);
+    slotMeta.set(slotId, {
+      dirty: patch.dirty !== undefined ? patch.dirty : prev.dirty,
+      projectBinding: patch.projectBinding !== undefined ? patch.projectBinding : prev.projectBinding,
+      savedFileName: patch.savedFileName !== undefined ? patch.savedFileName : prev.savedFileName,
+    });
+  };
 
   const switchToTab = (
     tab: Pick<DocumentTab, 'id' | 'kind'>,
     currentDoc: StudioDoc,
     fallbackDoc?: StudioDoc,
   ): DocumentTabDocTransition => {
+    const previousSlotId = activeSlotId;
     const targetSlot = documentSlotForTab(tab);
     if (!targetSlot || targetSlot === activeSlotId) {
-      return { changed: false, activeSlotId };
+      return { changed: false, previousSlotId, activeSlotId };
     }
     docs.set(activeSlotId, currentDoc);
     const nextDoc = docs.get(targetSlot) ?? fallbackDoc ?? emptyDoc();
     docs.set(targetSlot, nextDoc);
     activeSlotId = targetSlot;
-    return { changed: true, nextDoc, activeSlotId };
+    return { changed: true, nextDoc, previousSlotId, activeSlotId };
   };
 
   return {
@@ -93,6 +190,7 @@ export function createDocumentTabDocStore(initialState: DocumentTabWorkspaceStat
 
     reset(state) {
       docs = new Map<string, StudioDoc>();
+      slotMeta = new Map<string, DocumentTabSlotMeta<TBinding>>();
       activeSlotId = initialSlotForState(state);
     },
 
@@ -102,33 +200,78 @@ export function createDocumentTabDocStore(initialState: DocumentTabWorkspaceStat
       return docs.get(slot) ?? emptyDoc();
     },
 
+    getSlotMeta(slotId = activeSlotId) {
+      return readMeta(slotId);
+    },
+
+    setSlotMeta(slotId, patch) {
+      writeMeta(slotId, patch);
+    },
+
+    snapshotAllDocs(currentDoc) {
+      const out: Record<string, StudioDoc> = {};
+      for (const [k, v] of docs.entries()) {
+        out[k] = v;
+      }
+      out[activeSlotId] = currentDoc;
+      return out;
+    },
+
+    hydrateAllDocs(slotDocs, nextActiveSlot) {
+      docs = new Map<string, StudioDoc>();
+      for (const [k, v] of Object.entries(slotDocs)) {
+        if (v && v.format === 'barocss-cad-model' && Array.isArray(v.nodes)) {
+          docs.set(k, cloneStudioDoc(v));
+        }
+      }
+      if (nextActiveSlot) {
+        activeSlotId = nextActiveSlot;
+      }
+    },
+
+    findOtherDirtySlot(excludeSlotId, currentDoc) {
+      docs.set(activeSlotId, currentDoc);
+      for (const [slotId, doc] of docs.entries()) {
+        if (slotId === excludeSlotId) continue;
+        const m = readMeta(slotId);
+        if (m.dirty) {
+          return { slotId, doc, meta: m };
+        }
+      }
+      return null;
+    },
+
     switchToTab,
 
     addTab(newTab, currentDoc, initialDoc) {
       const targetSlot = documentSlotForTab(newTab);
-      if (!targetSlot) return { changed: false, activeSlotId };
+      if (!targetSlot) return { changed: false, previousSlotId: activeSlotId, activeSlotId };
+      writeMeta(targetSlot, { dirty: false, projectBinding: null, savedFileName: null });
       return switchToTab(newTab, currentDoc, initialDoc ?? emptyDoc());
     },
 
     duplicateTab(sourceTab, copyTab, currentDoc) {
       const sourceSlot = documentSlotForTab(sourceTab);
       const copySlot = documentSlotForTab(copyTab);
-      if (!sourceSlot || !copySlot) return { changed: false, activeSlotId };
+      if (!sourceSlot || !copySlot) return { changed: false, previousSlotId: activeSlotId, activeSlotId };
       const sourceDoc = sourceSlot === activeSlotId ? currentDoc : (docs.get(sourceSlot) ?? emptyDoc());
+      writeMeta(copySlot, { dirty: true, projectBinding: null, savedFileName: null });
       return switchToTab(copyTab, currentDoc, cloneStudioDoc(sourceDoc));
     },
 
     deleteTab(deletedTab, nextState, _currentDoc) {
+      const previousSlotId = activeSlotId;
       const deletedSlot = documentSlotForTab(deletedTab);
-      if (!deletedSlot) return { changed: false, activeSlotId };
+      if (!deletedSlot) return { changed: false, previousSlotId, activeSlotId };
 
       const stillReferenced = nextState.tabs.some(t => documentSlotForTab(t) === deletedSlot);
       if (!stillReferenced) {
         docs.delete(deletedSlot);
+        slotMeta.delete(deletedSlot);
       }
 
       if (deletedSlot !== activeSlotId || stillReferenced) {
-        return { changed: false, activeSlotId };
+        return { changed: false, previousSlotId, activeSlotId };
       }
 
       const nextActiveTab = nextState.tabs.find(t => t.id === nextState.activeTabId);
@@ -139,7 +282,7 @@ export function createDocumentTabDocStore(initialState: DocumentTabWorkspaceStat
       const nextDoc = docs.get(nextSlot) ?? emptyDoc();
       docs.set(nextSlot, nextDoc);
       activeSlotId = nextSlot;
-      return { changed: true, nextDoc, activeSlotId };
+      return { changed: true, nextDoc, previousSlotId, activeSlotId };
     },
   };
 }

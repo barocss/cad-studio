@@ -10,7 +10,7 @@ import {
   type SketchTool,
 } from '@barocss/cad-model/sketch';
 import { exportVectorNetworkToSketchShapes, isNativeParametricSketchShape, penEndChain, unifySketchVectorNetwork, type CanvasBendFeedback, type CanvasVectorNetwork, type CanvasVectorTool } from '../sketch/canvasVectorNetwork';
-import { activateSelectedShapeInSketch, applyShapesToSketch, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, slotToEditablePolygon, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
+import { activateSelectedShapeInSketch, applyShapesToSketch, duplicateStepRepeatShapes, flipSelectedShapes, getSketchShapes, toggleConstructionOnShapes, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
 import { syncAssociativeMirrorsOnShapes } from '../sketch/sketchPattern2d';
 import { type DragState, type InlineDimEditorState } from './CanvasVectorNetworkOverlay';
 
@@ -326,16 +326,8 @@ export function useCanvasVnSnapAndClipboard(ctx: UseCanvasVnSnapAndClipboardCont
         onNotify?.(t('sketch.pathEdit.editEquationTitle'), t('sketch.pathEdit.editEquationHint'));
         return;
       }
-      // Convert parametric Slot into exact 4-vertex / 4-segment CCW polygon (2 lines + 2 semicircles)
-      // on Path Edit entry with full 2D Undo so ⌘Z restores the original parametric Slot (#127)!
-      if (targetShape.kind === 'slot') {
-        const promoted = slotToEditablePolygon(targetShape);
-        const nextShapes = shapes.map((sh, i) => (i === index ? promoted : sh));
-        applyShapesUpdate(nextShapes, { activeIndex: index });
-        setPathEditTarget(index);
-        onNotify?.(t('sketch.pathEdit.slotConvertedTitle'), t('sketch.pathEdit.slotConvertedHint'));
-        return;
-      }
+      // Keep parametric Slot native on Path Edit entry so center A/B + cyan radius handles
+      // and parametric Slot Inspector fields (Start X/Y, Length, Width, Angle) remain editable!
       setPathEditTarget(index);
     },
     [activeMode, applyShapesUpdate, onChangeMode, onChangeSelectedShapes, onNotify, onSelectSketchTool, onUpdateSketch, shapes, t],

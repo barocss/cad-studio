@@ -22,7 +22,6 @@ import {
   MODIFY_FLYOUT_TOOLS,
   resolveActiveSketchDockSlot,
   resolveModifyDockLabelKey,
-  SHAPE_FLYOUT_TOOLS,
   type FloatingConstraintAction,
   type ModifyInlinePillKind,
 } from '../sketch/sketchToolDockModel';
@@ -40,7 +39,7 @@ import {
 import { useStudioLocale, useStudioT } from '../i18n/StudioLocaleContext';
 import { formatConstraintFailedHint } from '../i18n/sketchFeatureUxI18n';
 import type { StudioMessageKey } from '../i18n/studioI18n';
-import { SketchFlyoutIcon, type SketchShapeFlyoutIconId } from './sketchFlyoutIcons';
+import { SketchFlyoutIcon } from './sketchFlyoutIcons';
 
 export interface OutlineStrokePillConfig {
   readonly thicknessMm: number;
@@ -135,34 +134,6 @@ export interface SketchToolDockProps {
   readonly onDismissConstraintConflict?: () => void;
   readonly onFinishSketch?: () => void;
 }
-
-const SHAPE_SHORT_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
-  rectangle: 'sketch.shape.rectShort',
-  circle: 'sketch.shape.circle',
-  ellipse: 'sketch.shape.ellipse',
-  arc: 'sketch.shape.arcShort',
-  carc: 'sketch.shape.carcShort',
-  slot: 'sketch.shape.slot',
-  polygon: 'sketch.shape.polygonShort',
-  spline: 'sketch.shape.spline',
-  'equation-curve': 'sketch.shape.equationCurveShort',
-  band: 'sketch.shape.band',
-  text: 'sketch.shape.text',
-});
-
-const SHAPE_MENU_KEYS: Partial<Record<SketchTool, StudioMessageKey>> = Object.freeze({
-  rectangle: 'sketch.shape.rectangle',
-  circle: 'sketch.shape.circle',
-  ellipse: 'sketch.shape.ellipse',
-  arc: 'sketch.shape.arc',
-  carc: 'sketch.shape.carc',
-  slot: 'sketch.shape.slot',
-  polygon: 'sketch.shape.polygon',
-  spline: 'sketch.shape.spline',
-  'equation-curve': 'sketch.shape.equationCurve',
-  band: 'sketch.shape.band',
-  text: 'sketch.shape.text',
-});
 
 const MODIFY_MENU_KEYS: Readonly<Record<string, StudioMessageKey>> = Object.freeze({
   trim: 'sketch.modify.trim',
@@ -425,7 +396,7 @@ export function SketchToolDock({
 }: SketchToolDockProps) {
   const t = useStudioT();
   const locale = useStudioLocale();
-  const [openFlyout, setOpenFlyout] = useState<'select' | 'rect' | 'arc' | 'shapes' | 'modify' | 'constraints' | null>(null);
+  const [openFlyout, setOpenFlyout] = useState<'select' | 'line' | 'rect' | 'circle' | 'arc' | 'modify' | 'constraints' | null>(null);
   const [constraintHintText, setConstraintHintText] = useState<string | null>(null);
   const [internalModifyPill, setInternalModifyPill] = useState<ModifyInlinePillKind>(null);
   const activeModifyPill = controlledModifyPill !== undefined ? controlledModifyPill : internalModifyPill;
@@ -587,8 +558,42 @@ export function SketchToolDock({
     onOutlineStroke?.({ thicknessMm, cap: outlineCap, join: outlineJoin });
   };
 
-  const shapeShortKey = activeSlot === 'shapes' ? SHAPE_SHORT_KEYS[sketch.tool] : undefined;
-  const activeShapeLabel = shapeShortKey ? t(shapeShortKey) : t('sketch.dock.shapes');
+  const isLineCurveGroupActive =
+    activeModifyPill === null
+    && (activeCanvasMode === 'pen'
+      || activeCanvasMode === 'pencil'
+      || activeCanvasMode === 'bend'
+      || (!activeCanvasMode
+        && (sketch.tool === 'polygon'
+          || sketch.tool === 'spline'
+          || sketch.tool === 'equation-curve'
+          || sketch.tool === 'band')));
+
+  const lineCurveGroupLabel =
+    activeCanvasMode === 'pen'
+      ? t('sketch.dock.pen')
+      : activeCanvasMode === 'pencil'
+        ? t('sketch.dock.pencil')
+        : activeCanvasMode === 'bend'
+          ? t('sketch.dock.bend')
+          : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'spline'
+            ? t('sketch.tool.splineShort')
+            : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'equation-curve'
+              ? t('sketch.shape.equationCurveShort')
+              : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'band'
+                ? t('sketch.shape.band')
+                : t('sketch.tool.line');
+
+  const lineCurveGroupIcon =
+    activeCanvasMode === 'pen'
+      ? <Icon name="cad-sk-pen" />
+      : activeCanvasMode === 'pencil'
+        ? <SketchFlyoutIcon id="pencil" />
+        : activeCanvasMode === 'bend'
+          ? <Icon name="cad-sk-bezier" />
+          : !activeCanvasMode && activeModifyPill === null && sketch.tool === 'spline'
+            ? <Icon name="cad-sk-spline" />
+            : <Icon name="cad-sk-line" />;
 
   return (
     <div
@@ -714,25 +719,157 @@ export function SketchToolDock({
           )}
         </div>
 
-        {/* 2. Line (L) — Mockup #05 primary tool */}
-        <PillToolButton
-          icon={<Icon name="cad-sk-line" />}
-          label={t('sketch.tool.line')}
-          active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'polygon'}
-          data-sketch-quick-tool="polygon"
-          title={`${t('sketch.tool.line')} (L)`}
-          onClick={() => {
-            setOpenFlyout(null);
-            setActiveModifyPill(null);
-            onChangeCanvasMode(null);
-            onSelectSketchTool('polygon');
-          }}
-        />
-
-        {/* 3. Rectangle Split Tool (R) — Corner Rectangle / Center Rectangle / Slot */}
+        {/* 2. Line & Curves Split Tool (L / ⇧S / P / ⇧P / ⌘ / U / ⇧M) — 1D open/closed paths & curves */}
         <div className="relative">
           <PillToolButton
-            icon={<Icon name="cad-sk-rect" />}
+            icon={lineCurveGroupIcon}
+            label={lineCurveGroupLabel}
+            active={isLineCurveGroupActive}
+            hasMenu
+            menuOpen={openFlyout === 'line'}
+            menuAriaLabel={t('sketch.flyout.linesCurves')}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'line' ? null : 'line'))}
+            data-sketch-quick-tool="polygon"
+            title={`${t('sketch.flyout.linesCurves')} (L)`}
+            onClick={() => {
+              setOpenFlyout(null);
+              setActiveModifyPill(null);
+              if (activeCanvasMode === 'pen' || activeCanvasMode === 'pencil' || activeCanvasMode === 'bend') {
+                return;
+              }
+              onChangeCanvasMode(null);
+              const keepCurveTool =
+                sketch.tool === 'spline' || sketch.tool === 'equation-curve' || sketch.tool === 'band'
+                  ? sketch.tool
+                  : 'polygon';
+              onSelectSketchTool(keepCurveTool);
+            }}
+          />
+          {openFlyout === 'line' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[256px]"
+              aria-label={t('sketch.flyout.linesCurves')}
+              data-sketch-dock-flyout="line"
+            >
+              <ToolbarPopoverSection>{t('sketch.flyout.linesCurves')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="polygon" />}
+                shortcut="L"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'polygon'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'polygon'}
+                data-sketch-line-mode="polygon"
+                data-sketch-shape-item="polygon"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('polygon');
+                }}
+              >
+                {t('sketch.shape.polygon')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="spline" />}
+                shortcut="⇧S"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'spline'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'spline'}
+                data-sketch-line-mode="spline"
+                data-sketch-shape-item="spline"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('spline');
+                }}
+              >
+                {t('sketch.shape.spline')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-pen" small />}
+                shortcut="P"
+                active={activeCanvasMode === 'pen'}
+                checked={activeCanvasMode === 'pen'}
+                data-sketch-dock-tool="pen"
+                data-canvas-vn-tool="pen"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
+                }}
+              >
+                {t('sketch.dock.pen')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="pencil" />}
+                shortcut="⇧P"
+                active={activeCanvasMode === 'pencil'}
+                checked={activeCanvasMode === 'pencil'}
+                data-sketch-shape-item="pencil"
+                data-canvas-vn-tool="pencil"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
+                }}
+              >
+                {t('sketch.dock.pencil')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<Icon name="cad-sk-bezier" small />}
+                shortcut="⌘"
+                active={activeCanvasMode === 'bend'}
+                checked={activeCanvasMode === 'bend'}
+                data-sketch-dock-tool="bend"
+                data-canvas-vn-tool="bend"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
+                }}
+              >
+                {t('sketch.dock.bend')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverDivider />
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="equation-curve" />}
+                shortcut="U"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'equation-curve'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'equation-curve'}
+                data-sketch-line-mode="equation-curve"
+                data-sketch-shape-item="equation-curve"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('equation-curve');
+                }}
+              >
+                {t('sketch.shape.equationCurve')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="band" />}
+                shortcut="⇧M"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'band'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'band'}
+                data-sketch-line-mode="band"
+                data-sketch-shape-item="band"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('band');
+                }}
+              >
+                {t('sketch.shape.band')}
+              </ToolbarPopoverItem>
+            </ToolbarPopoverMenu>
+          )}
+        </div>
+
+        {/* 3. Rectangle & Slot Split Tool (R / ⇧O) — Corner Rectangle, Center Rectangle & Slot */}
+        <div className="relative">
+          <PillToolButton
+            icon={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot' ? <SketchFlyoutIcon id="slot" /> : <Icon name="cad-sk-rect" />}
             label={
               !activeCanvasMode && activeModifyPill === null && sketch.tool === 'slot'
                 ? t('sketch.shape.slot')
@@ -743,7 +880,7 @@ export function SketchToolDock({
             active={!activeCanvasMode && activeModifyPill === null && (sketch.tool === 'rectangle' || sketch.tool === 'slot')}
             hasMenu
             menuOpen={openFlyout === 'rect'}
-            menuAriaLabel={t('sketch.shape.rectangle')}
+            menuAriaLabel={t('sketch.flyout.rectSlots')}
             onMenuToggle={() => setOpenFlyout(cur => (cur === 'rect' ? null : 'rect'))}
             data-sketch-quick-tool="rectangle"
             data-sketch-rect-center={centerRectangleMode ? 'true' : 'false'}
@@ -752,16 +889,16 @@ export function SketchToolDock({
               setOpenFlyout(null);
               setActiveModifyPill(null);
               onChangeCanvasMode(null);
-              onSelectSketchTool('rectangle');
+              onSelectSketchTool(sketch.tool === 'slot' ? 'slot' : 'rectangle');
             }}
           />
           {openFlyout === 'rect' && (
             <ToolbarPopoverMenu
               className="absolute top-[calc(100%+8px)] left-0 z-50 w-[248px]"
-              aria-label={t('sketch.shape.rectangle')}
+              aria-label={t('sketch.flyout.rectSlots')}
               data-sketch-dock-flyout="rect"
             >
-              <ToolbarPopoverSection>{t('sketch.shape.rectangle')}</ToolbarPopoverSection>
+              <ToolbarPopoverSection>{t('sketch.flyout.rectSlots')}</ToolbarPopoverSection>
               <ToolbarPopoverItem
                 icon={<SketchFlyoutIcon id="rectangle" />}
                 shortcut="R"
@@ -800,6 +937,7 @@ export function SketchToolDock({
                 active={!activeCanvasMode && sketch.tool === 'slot'}
                 checked={!activeCanvasMode && sketch.tool === 'slot'}
                 data-sketch-rect-mode="slot"
+                data-sketch-shape-item="slot"
                 onClick={() => {
                   setOpenFlyout(null);
                   setActiveModifyPill(null);
@@ -813,22 +951,68 @@ export function SketchToolDock({
           )}
         </div>
 
-        {/* 4. Circle (C) — Mockup #05 primary tool */}
-        <PillToolButton
-          icon={<Icon name="cad-sk-circle" />}
-          label={t('sketch.tool.circle')}
-          active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'circle'}
-          data-sketch-quick-tool="circle"
-          title={`${t('sketch.tool.circle')} (C)`}
-          onClick={() => {
-            setOpenFlyout(null);
-            setActiveModifyPill(null);
-            onChangeCanvasMode(null);
-            onSelectSketchTool('circle');
-          }}
-        />
+        {/* 4. Circle & Ellipse Split Tool (C / I) — Closed Conics */}
+        <div className="relative">
+          <PillToolButton
+            icon={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'ellipse' ? <SketchFlyoutIcon id="ellipse" /> : <Icon name="cad-sk-circle" />}
+            label={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'ellipse' ? t('sketch.shape.ellipse') : t('sketch.tool.circle')}
+            active={!activeCanvasMode && activeModifyPill === null && (sketch.tool === 'circle' || sketch.tool === 'ellipse')}
+            hasMenu
+            menuOpen={openFlyout === 'circle'}
+            menuAriaLabel={t('sketch.flyout.circlesEllipses')}
+            onMenuToggle={() => setOpenFlyout(cur => (cur === 'circle' ? null : 'circle'))}
+            data-sketch-quick-tool="circle"
+            title={`${t('sketch.flyout.circlesEllipses')} (C)`}
+            onClick={() => {
+              setOpenFlyout(null);
+              setActiveModifyPill(null);
+              onChangeCanvasMode(null);
+              onSelectSketchTool(sketch.tool === 'ellipse' ? 'ellipse' : 'circle');
+            }}
+          />
+          {openFlyout === 'circle' && (
+            <ToolbarPopoverMenu
+              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[248px]"
+              aria-label={t('sketch.flyout.circlesEllipses')}
+              data-sketch-dock-flyout="circle"
+            >
+              <ToolbarPopoverSection>{t('sketch.flyout.circlesEllipses')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="circle" />}
+                shortcut="C"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'circle'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'circle'}
+                data-sketch-circle-mode="circle"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('circle');
+                }}
+              >
+                {t('sketch.shape.circle')}
+              </ToolbarPopoverItem>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="ellipse" />}
+                shortcut="I"
+                active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'ellipse'}
+                checked={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'ellipse'}
+                data-sketch-circle-mode="ellipse"
+                data-sketch-shape-item="ellipse"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  setActiveModifyPill(null);
+                  onChangeCanvasMode(null);
+                  onSelectSketchTool('ellipse');
+                }}
+              >
+                {t('sketch.shape.ellipse')}
+              </ToolbarPopoverItem>
+            </ToolbarPopoverMenu>
+          )}
+        </div>
 
-        {/* 5. Arc Split Tool (A / Q / ⇧B) — 3-Point Arc, Center Arc & 2D Loft / Blend */}
+        {/* 5. Circular Arc Split Tool (A / Q) — 3-Point Arc & Center Arc */}
         <div className="relative">
           <PillToolButton
             icon={<Icon name="cad-sk-arc" />}
@@ -836,10 +1020,10 @@ export function SketchToolDock({
             active={!activeCanvasMode && activeModifyPill === null && (sketch.tool === 'arc' || sketch.tool === 'carc')}
             hasMenu
             menuOpen={openFlyout === 'arc'}
-            menuAriaLabel={t('sketch.tool.arc')}
+            menuAriaLabel={t('sketch.flyout.arcs')}
             onMenuToggle={() => setOpenFlyout(cur => (cur === 'arc' ? null : 'arc'))}
             data-sketch-quick-tool="arc"
-            title={`${t('sketch.tool.arc')} (A)`}
+            title={`${t('sketch.flyout.arcs')} (A)`}
             onClick={() => {
               setOpenFlyout(null);
               setActiveModifyPill(null);
@@ -849,11 +1033,11 @@ export function SketchToolDock({
           />
           {openFlyout === 'arc' && (
             <ToolbarPopoverMenu
-              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[252px]"
-              aria-label={t('sketch.tool.arc')}
+              className="absolute top-[calc(100%+8px)] left-0 z-50 w-[248px]"
+              aria-label={t('sketch.flyout.arcs')}
               data-sketch-dock-flyout="arc"
             >
-              <ToolbarPopoverSection>{t('sketch.tool.arc')}</ToolbarPopoverSection>
+              <ToolbarPopoverSection>{t('sketch.flyout.arcs')}</ToolbarPopoverSection>
               <ToolbarPopoverItem
                 icon={<SketchFlyoutIcon id="arc" />}
                 shortcut="A"
@@ -884,164 +1068,33 @@ export function SketchToolDock({
               >
                 {t('sketch.shape.carc')}
               </ToolbarPopoverItem>
-              <ToolbarPopoverDivider />
-              <ToolbarPopoverItem
-                icon={<SketchFlyoutIcon id="blend" />}
-                shortcut="⇧B"
-                active={activeModifyPill === 'blend'}
-                checked={activeModifyPill === 'blend'}
-                data-sketch-arc-mode="blend"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onSelectSketchTool('select');
-                  onChangeCanvasMode('select');
-                  setActiveModifyPill(cur => (cur === 'blend' ? null : 'blend'));
-                }}
-              >
-                {t('sketch.modify.blend')}
-              </ToolbarPopoverItem>
             </ToolbarPopoverMenu>
           )}
         </div>
 
-        {/* 6. More Shapes & Curves Flyout (Spline, Slot, Ellipse, Center Arc, Bezier/Pen, Equation, Text, Band, Region Fill, Trace Image) */}
-        <div className="relative">
-          <PillToolButton
-            icon={<Icon name="cad-sk-spline" />}
-            label={['polygon', 'rectangle', 'slot', 'circle', 'arc', 'carc'].includes(sketch.tool) && !activeCanvasMode ? t('sketch.dock.shapes') : activeShapeLabel}
-            active={
-              activeSlot === 'pen'
-              || activeSlot === 'bend'
-              || activeSlot === 'paint-bucket'
-              || (activeSlot === 'shapes' && !['polygon', 'rectangle', 'slot', 'circle', 'arc', 'carc'].includes(sketch.tool))
-            }
-            hasMenu
-            menuOnly
-            menuOpen={openFlyout === 'shapes'}
-            onMenuToggle={() => setOpenFlyout(cur => (cur === 'shapes' ? null : 'shapes'))}
-            data-sketch-dock-tool="shapes"
-            title={t('sketch.dock.shapesTip')}
-          />
-          {openFlyout === 'shapes' && (
-            <ToolbarPopoverMenu
-              className="absolute top-[calc(100%+8px)] left-0 z-50 max-h-[min(74vh,520px)] w-[264px] overflow-y-auto"
-              aria-label="Sketch shapes"
-              data-sketch-dock-flyout="shapes"
-            >
-              <ToolbarPopoverSection>{t('sketch.dock.shapes')}</ToolbarPopoverSection>
-              {SHAPE_FLYOUT_TOOLS.map(item => (
-                <ToolbarPopoverItem
-                  key={item.tool}
-                  icon={<SketchFlyoutIcon id={item.tool as SketchShapeFlyoutIconId} />}
-                  shortcut={item.shortcut}
-                  active={activeSlot === 'shapes' && sketch.tool === item.tool}
-                  checked={activeSlot === 'shapes' && sketch.tool === item.tool}
-                  data-sketch-shape-item={item.tool}
-                  onClick={() => {
-                    setOpenFlyout(null);
-                    setActiveModifyPill(null);
-                    onChangeCanvasMode(null);
-                    onSelectSketchTool(item.tool);
-                  }}
-                >
-                  {SHAPE_MENU_KEYS[item.tool] ? t(SHAPE_MENU_KEYS[item.tool]!) : item.label}
-                </ToolbarPopoverItem>
-              ))}
-              <ToolbarPopoverDivider />
-              <ToolbarPopoverSection>{t('sketch.flyout.vectorRegion')}</ToolbarPopoverSection>
-              <ToolbarPopoverItem
-                icon={<Icon name="cad-sk-pen" small />}
-                shortcut="P"
-                active={activeCanvasMode === 'pen'}
-                checked={activeCanvasMode === 'pen'}
-                data-sketch-dock-tool="pen"
-                data-canvas-vn-tool="pen"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onChangeCanvasMode(activeCanvasMode === 'pen' ? null : 'pen');
-                }}
-              >
-                {t('sketch.dock.pen')}
-              </ToolbarPopoverItem>
-              <ToolbarPopoverItem
-                icon={<SketchFlyoutIcon id="pencil" />}
-                shortcut="⇧P"
-                active={activeCanvasMode === 'pencil'}
-                checked={activeCanvasMode === 'pencil'}
-                data-sketch-shape-item="pencil"
-                data-canvas-vn-tool="pencil"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onChangeCanvasMode(activeCanvasMode === 'pencil' ? null : 'pencil');
-                }}
-              >
-                {t('sketch.dock.pencil')}
-              </ToolbarPopoverItem>
-              <ToolbarPopoverItem
-                icon={<Icon name="cad-sk-bezier" small />}
-                shortcut="⌘"
-                active={activeCanvasMode === 'bend'}
-                checked={activeCanvasMode === 'bend'}
-                data-sketch-dock-tool="bend"
-                data-canvas-vn-tool="bend"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onChangeCanvasMode(activeCanvasMode === 'bend' ? null : 'bend');
-                }}
-              >
-                {t('sketch.dock.bend')}
-              </ToolbarPopoverItem>
-              <ToolbarPopoverItem
-                icon={<Icon name="cad-sk-band" small />}
-                shortcut="B"
-                active={activeCanvasMode === 'paint-bucket'}
-                checked={activeCanvasMode === 'paint-bucket'}
-                data-sketch-dock-tool="paint-bucket"
-                data-canvas-vn-tool="paint-bucket"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onChangeCanvasMode(activeCanvasMode === 'paint-bucket' ? null : 'paint-bucket');
-                }}
-              >
-                {t('sketch.dock.bucket')}
-              </ToolbarPopoverItem>
-              <ToolbarPopoverItem
-                icon={<SketchFlyoutIcon id="blend" />}
-                shortcut="⇧B"
-                active={activeModifyPill === 'blend'}
-                checked={activeModifyPill === 'blend'}
-                data-sketch-shape-item="blend"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onSelectSketchTool('select');
-                  onChangeCanvasMode('select');
-                  setActiveModifyPill(cur => (cur === 'blend' ? null : 'blend'));
-                }}
-              >
-                {t('sketch.modify.blend')}
-              </ToolbarPopoverItem>
-              <ToolbarPopoverItem
-                icon={<SketchFlyoutIcon id="trace-image" />}
-                shortcut="⌘V"
-                data-sketch-trace-image-menu="true"
-                onClick={() => {
-                  setOpenFlyout(null);
-                  onTriggerTraceImage();
-                }}
-              >
-                {t('sketch.shape.traceImage')}
-              </ToolbarPopoverItem>
-            </ToolbarPopoverMenu>
-          )}
-        </div>
+        {/* 6. Text Tool (G) — Direct Annotation / Engraved Text (zero catch-all "Shapes" menu) */}
+        <PillToolButton
+          icon={<SketchFlyoutIcon id="text" />}
+          label={t('sketch.shape.text')}
+          active={!activeCanvasMode && activeModifyPill === null && sketch.tool === 'text'}
+          data-sketch-quick-tool="text"
+          data-sketch-shape-item="text"
+          title={`${t('sketch.shape.text')} (G)`}
+          onClick={() => {
+            setOpenFlyout(null);
+            setActiveModifyPill(null);
+            onChangeCanvasMode(null);
+            onSelectSketchTool('text');
+          }}
+        />
 
         <PillDivider />
 
-        {/* 7. Trim + Modify Flyout (Trim, Extend, Split, 2D Fillet, Offset, Mirror, 2D Pattern, Project 3D, Outline, Snap, Lock) */}
+        {/* 7. Modify Flyout (Trim, Extend, Split, 2D Fillet, Offset, Mirror, 2D Pattern, Project 3D, 2D Loft, Outline, Trace Image, Snap, Lock) */}
         <div className="relative">
           <PillToolButton
             icon={<Icon name="cad-sk-trim" />}
-            label={activeSlot === 'modify' ? modifyDockLabel : t('sketch.tool.trim')}
+            label={modifyDockLabel}
             active={activeSlot === 'modify'}
             hasMenu
             menuOpen={openFlyout === 'modify'}
@@ -1202,6 +1255,17 @@ export function SketchToolDock({
               })}
               <ToolbarPopoverDivider />
               <ToolbarPopoverSection>{t('sketch.flyout.sketchOptions')}</ToolbarPopoverSection>
+              <ToolbarPopoverItem
+                icon={<SketchFlyoutIcon id="trace-image" />}
+                shortcut="⌘V"
+                data-sketch-trace-image-menu="true"
+                onClick={() => {
+                  setOpenFlyout(null);
+                  onTriggerTraceImage();
+                }}
+              >
+                {t('sketch.shape.traceImage')}
+              </ToolbarPopoverItem>
               <ToolbarPopoverItem
                 shortcut={snapStep > 0 ? `${snapStep} mm` : t('sketch.dock.off')}
                 active={snapStep > 0}

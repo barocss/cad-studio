@@ -148,19 +148,29 @@ export function drawSketchOverlay({
 }: SketchOverlayInputs): ReactNode {
   let editor: ReactNode = null;
   const P = (u: number, v: number) => cam.project(toWorld(sk.plane, [u, v]), w, h);
-  // The sketch plane's grid (the ground grid shows XY at Z 0): lines a round step apart around the
-  // view centre, the plane's own axes brighter.
-  if (!isDefaultPlane(sk.plane)) {
-    const centre = toLocal(sk.plane, cam.target), half = cam.distance * Math.tan(cam.fovY / 2) * Math.max(1, cam.aspect) * 1.2;
-    const step = [1, 2, 5, 10, 20, 50, 100, 200].find(k => half * 2 / k <= 40) ?? 500;
+  // The sketch plane's grid (and fine sub-10mm subdivisions on the default XY plane when zoomed in):
+  // lines a round 1–2–5 step apart around the view centre down to 0.001 mm, the plane's own axes brighter.
+  const gridCentre = toLocal(sk.plane, cam.target);
+  const gridHalf = cam.distance * Math.tan(cam.fovY / 2) * Math.max(1, cam.aspect) * 1.2;
+  if (!isDefaultPlane(sk.plane) || gridHalf * 2 <= 40) {
+    const centre = gridCentre, half = gridHalf;
+    const step = [0.001, 0.002, 0.005, 0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200].find(k => (half * 2) / k <= 40) ?? 500;
     const u0 = Math.floor((centre[0] - half) / step) * step, u1 = Math.ceil((centre[0] + half) / step) * step;
     const v0 = Math.floor((centre[1] - half) / step) * step, v1 = Math.ceil((centre[1] + half) / step) * step;
     const seg = (a: [number, number], b: [number, number], key: string, axis: boolean) => {
       const p = P(a[0], a[1]), q = P(b[0], b[1]);
       items.push(<line key={key} x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} className={axis ? 'sk-grid axis' : 'sk-grid'} />);
     };
-    for (let u = u0; u <= u1; u += step) seg([u, v0], [u, v1], 'gu' + u, u === 0);
-    for (let v = v0; v <= v1; v += step) seg([u0, v], [u1, v], 'gv' + v, v === 0);
+    const countU = Math.min(120, Math.round((u1 - u0) / step));
+    const countV = Math.min(120, Math.round((v1 - v0) / step));
+    for (let iu = 0; iu <= countU; iu++) {
+      const u = Math.round((u0 + iu * step) * 1e6) / 1e6;
+      seg([u, v0], [u, v1], 'gu' + u, Math.abs(u) < 1e-7);
+    }
+    for (let iv = 0; iv <= countV; iv++) {
+      const v = Math.round((v0 + iv * step) * 1e6) / 1e6;
+      seg([u0, v], [u1, v], 'gv' + v, Math.abs(v) < 1e-7);
+    }
   }
   const outlineLabels: ScreenBox[] = [];
   const labelCuller = createScreenLabelCuller(28, 4);
@@ -426,7 +436,7 @@ export function drawSketchOverlay({
             stroke={hasExplicit ? "rgba(59, 130, 246, 0.75)" : "#7db4ff"}
             strokeWidth={hasExplicit ? 1.5 : 1.75}
           />
-          <text x={c[0]} y={c[1] + 4} textAnchor="middle" className="dim-text">{Math.round(region.area)} mm²</text>
+          <text x={c[0]} y={c[1] + 4} textAnchor="middle" className="dim-text">{region.area < 1 ? Math.round(region.area * 1000) / 1000 : region.area < 10 ? Math.round(region.area * 100) / 100 : Math.round(region.area)} mm²</text>
         </g>,
       );
     }
@@ -773,7 +783,7 @@ export function drawSketchOverlay({
       const angleDeg = len > 1e-9 ? Math.round(((Math.atan2(dy, dx) * 180) / Math.PI) * 10) / 10 : 0;
       const m = P((cur[0] + last[0]) / 2, (cur[1] + last[1]) / 2);
       if (len > 0) {
-        const text = `${Math.round(len * 10) / 10} mm · ${angleDeg}°`;
+        const text = `${fmtLen(len)} mm · ${angleDeg}°`;
         const wChip = Math.max(88, text.length * 7.2 + 12);
         const box = { x: m[0] - wChip / 2, y: m[1] + 9, width: wChip, height: 22 };
         items.push(
@@ -1167,7 +1177,12 @@ export function drawSketchOverlay({
   return editor;
 }
 
-export const fmtLen = (v: number) => String(Math.round(v * 10) / 10);
+export const fmtLen = (v: number) => {
+  const abs = Math.abs(v);
+  const scale = abs < 1 ? 1000 : abs < 10 ? 100 : 10;
+  const r = Math.round(v * scale) / scale;
+  return String(Object.is(r, -0) ? 0 : r);
+};
 /** A Bézier curve's marks (D354): the control polygon dashed, the curve solid (display samples), the control points as dots; `light`: a finished one. */
 function bezierMarks(key: string, poles: readonly P2[], P: (u: number, v: number) => readonly number[], light: boolean, ortho: boolean): ReactNode[] {
   // (A malformed stored shape draws nothing.)

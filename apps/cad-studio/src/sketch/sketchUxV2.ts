@@ -714,24 +714,59 @@ export function resolveSmartAutoRegionProfile(
   return { ok: false, error: initial.error };
 }
 
+export const ZOOM_ADAPTIVE_SNAP_LADDER_MM: readonly number[] = Object.freeze([
+  10, 5, 2, 1, 0.5, 0.2, 0.1, 0.05, 0.02, 0.01, 0.005, 0.002, 0.001,
+]);
+
+/**
+ * Subdivides the configured sketch grid snap (`baseSnapMm`, e.g. `1 mm`) along a 1–2–5
+ * decimal ladder as the user zooms into the sketch plane (`pxPerMm`), keeping the effective
+ * snap increment comfortable on screen (`<= maxScreenSnapPx`, default `24 px`) down to `0.001 mm`.
+ * Preserves `baseSnapMm` at normal zoom and `0` when snap is disabled.
+ */
+export function resolveZoomAdaptiveSnapStep(
+  baseSnapMm: number,
+  pxPerMm: number,
+  maxScreenSnapPx = 24,
+): number {
+  if (!(baseSnapMm > 0)) return 0;
+  if (!Number.isFinite(pxPerMm) || pxPerMm <= 0 || baseSnapMm * pxPerMm <= maxScreenSnapPx) {
+    return baseSnapMm;
+  }
+  for (const step of ZOOM_ADAPTIVE_SNAP_LADDER_MM) {
+    if (step > baseSnapMm) continue;
+    if (step * pxPerMm <= maxScreenSnapPx) return step;
+  }
+  return 0.001;
+}
+
+/** Format millimetre readouts cleanly across macro (`>= 10 mm`) and micro (`< 1 mm`, down to `0.001 mm`) scales. */
+export function formatAdaptiveDimensionMm(v: number): string {
+  if (!Number.isFinite(v)) return '0';
+  const abs = Math.abs(v);
+  const scale = abs < 1 ? 1000 : abs < 10 ? 100 : 10;
+  const rounded = Math.round(v * scale) / scale;
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
 /** Format a compact live cursor size pill while dragging Rectangle / Circle / Slot. */
 export function formatLiveDrawSizeLabel(shape: SketchShape | null | undefined): string | null {
   if (!shape) return null;
   if (shape.kind === 'rectangle') {
     const w = Math.abs(shape.b[0] - shape.a[0]);
     const h = Math.abs(shape.b[1] - shape.a[1]);
-    if (w < 0.05 && h < 0.05) return null;
-    return `${Math.round(w * 10) / 10} × ${Math.round(h * 10) / 10} mm`;
+    if (w < 0.001 && h < 0.001) return null;
+    return `${formatAdaptiveDimensionMm(w)} × ${formatAdaptiveDimensionMm(h)} mm`;
   }
   if (shape.kind === 'circle') {
     const d = shape.r * 2;
-    if (d < 0.1) return null;
-    return `Ø ${Math.round(d * 10) / 10} mm`;
+    if (d < 0.002) return null;
+    return `Ø ${formatAdaptiveDimensionMm(d)} mm`;
   }
   if (shape.kind === 'slot') {
     const len = Math.hypot(shape.b[0] - shape.a[0], shape.b[1] - shape.a[1]);
-    if (len < 0.1) return null;
-    return `${Math.round(len * 10) / 10} × ${Math.round(shape.r * 2 * 10) / 10} mm`;
+    if (len < 0.001) return null;
+    return `${formatAdaptiveDimensionMm(len)} × ${formatAdaptiveDimensionMm(shape.r * 2)} mm`;
   }
   return null;
 }
@@ -742,16 +777,18 @@ export function applyInstantPostDrawSize(
   primaryMm: number,
   secondaryMm?: number | null,
 ): SketchShape | null {
-  if (!Number.isFinite(primaryMm) || primaryMm < 0.5) return null;
+  if (!Number.isFinite(primaryMm)) return null;
   if (shape.kind === 'circle') {
-    return { ...shape, r: Math.round((primaryMm / 2) * 1000) / 1000 };
+    if (primaryMm < 0.02) return null;
+    return { ...shape, r: Math.round((primaryMm / 2) * 10000) / 10000 };
   }
   if (shape.kind === 'rectangle') {
-    const w = Math.round(primaryMm * 1000) / 1000;
+    if (primaryMm < 0.01) return null;
+    const w = Math.round(primaryMm * 10000) / 10000;
     const curH = Math.abs(shape.b[1] - shape.a[1]);
-    const h = secondaryMm !== undefined && secondaryMm !== null && Number.isFinite(secondaryMm) && secondaryMm >= 0.5
-      ? Math.round(secondaryMm * 1000) / 1000
-      : Math.max(0.5, curH);
+    const h = secondaryMm !== undefined && secondaryMm !== null && Number.isFinite(secondaryMm) && secondaryMm >= 0.01
+      ? Math.round(secondaryMm * 10000) / 10000
+      : Math.max(0.01, curH);
     const x0 = Math.min(shape.a[0], shape.b[0]);
     const y0 = Math.min(shape.a[1], shape.b[1]);
     return { ...shape, a: [x0, y0], b: [x0 + w, y0 + h] };

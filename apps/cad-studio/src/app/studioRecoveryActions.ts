@@ -11,7 +11,7 @@ interface RecoveryActionsOptions {
   pending: { current: OpenScope | null };
   owner: Required<OpenIntentBridge>;
   blocked(action: string): boolean;
-  replace(doc: StudioDoc): boolean;
+  replace(doc: StudioDoc, offer: Recovery): boolean;
   dirtyDocument(): StudioDoc | null;
   setFileName(name: string): void;
   dismiss(): void;
@@ -45,7 +45,7 @@ export function createStudioRecoveryActions(options: RecoveryActionsOptions) {
         options.dismiss();
         return;
       }
-      if (!options.replace(offer.doc)) return;
+      if (!options.replace(offer.doc, offer)) return;
       options.setFileName(offer.fileName);
       settleRecovery();
       options.dismiss();

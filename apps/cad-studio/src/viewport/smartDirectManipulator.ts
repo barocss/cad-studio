@@ -142,7 +142,7 @@ export const V02_DIRECT_MANIPULATION_DRIVER: DirectManipulationDriver = Object.f
 
     if (commandId === 'transform-face') {
       const value = Math.max(spec.min ?? MIN_POSITIVE_MM, dragValue);
-      const isNoOp = Boolean(options?.done) && Math.abs(value - spec.initialValue) < 1e-6;
+      const isNoOp = Math.abs(value - spec.initialValue) < 1e-6;
       return Object.freeze({
         commandId,
         targetSelection: spec.targetSelection,
@@ -154,7 +154,7 @@ export const V02_DIRECT_MANIPULATION_DRIVER: DirectManipulationDriver = Object.f
     }
 
     // Signed offset-face (planar push/pull OR cylindrical radial offset)
-    const isNoOp = Boolean(options?.done) && Math.abs(dragValue - spec.initialValue) < 1e-6;
+    const isNoOp = Math.abs(dragValue - spec.initialValue) < 1e-6;
     return Object.freeze({
       commandId,
       targetSelection: spec.targetSelection,

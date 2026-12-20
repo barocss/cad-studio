@@ -901,45 +901,76 @@ function DesignCommandRail({ initialDomain = 'solid', activeDomain: controlledDo
                 role="menu"
                 data-domain-more-menu="true"
                 aria-label={t('ribbon.domains.moreTitle')}
-                className="flex min-w-[236px] flex-col"
+                className="flex min-w-[244px] flex-col"
               >
-                <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t('ribbon.domains.moreSection')}
-                </div>
-                {[...domains, ...overflowDomains.filter(o => !domains.some(d => d.id === o.id))].map(tab => {
-                  const domainKey = DOMAIN_I18N_KEY[tab.id];
-                  const domainLabel = domainKey ? t(domainKey) : tab.label;
-                  const isDomainActive = tab.id === effectiveDomain;
+                {(() => {
+                  const allDomains = [...domains, ...overflowDomains.filter(o => !domains.some(d => d.id === o.id))];
+                  const coreDomains = allDomains.filter(tab => tab.tier === 'core');
+                  const labsDomains = allDomains.filter(tab => tab.tier !== 'core');
+                  const renderDomainItem = (tab: (typeof allDomains)[number]) => {
+                    const domainKey = DOMAIN_I18N_KEY[tab.id];
+                    const domainLabel = domainKey ? t(domainKey) : tab.label;
+                    const isDomainActive = tab.id === effectiveDomain;
+                    const isLabs = tab.tier === 'labs';
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        role="menuitem"
+                        data-domain-overflow-item={tab.id}
+                        data-domain-tier={tab.tier}
+                        data-active={isDomainActive ? 'true' : undefined}
+                        className={
+                          'domain-more-menuitem flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] border-0 px-2.5 text-left text-[12.5px] transition-colors '
+                          + (isDomainActive
+                            ? 'bg-[var(--studio-accent-soft)] font-semibold text-[var(--studio-accent-text)]'
+                            : 'bg-transparent font-medium text-popover-foreground hover:bg-muted')
+                        }
+                        onClick={() => {
+                          setInvokedDomains(prev => {
+                            const next = new Set(prev);
+                            next.add(tab.id);
+                            return next;
+                          });
+                          if (tab.pack && !domainPacks?.active.has(tab.pack)) domainPacks?.toggle(tab.pack);
+                          setActiveDomain(tab.id);
+                          setOpenMenu(null);
+                          command.onClearPickNotice?.();
+                        }}
+                      >
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate">{domainLabel}</span>
+                          {isLabs && (
+                            <span
+                              className="shrink-0 rounded border border-border/80 bg-muted/60 px-1.5 py-0.2 text-[10px] font-semibold tracking-wide text-muted-foreground"
+                              data-domain-labs-badge="true"
+                            >
+                              {t('ribbon.domains.labsBadge')}
+                            </span>
+                          )}
+                        </span>
+                        {isDomainActive && <Icon name="check" small />}
+                      </button>
+                    );
+                  };
                   return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="menuitem"
-                      data-domain-overflow-item={tab.id}
-                      data-active={isDomainActive ? 'true' : undefined}
-                      className={
-                        'domain-more-menuitem flex h-8 w-full cursor-pointer items-center justify-between rounded-[7px] border-0 px-2.5 text-left text-[12.5px] transition-colors '
-                        + (isDomainActive
-                          ? 'bg-[var(--studio-accent-soft)] font-semibold text-[var(--studio-accent-text)]'
-                          : 'bg-transparent font-medium text-popover-foreground hover:bg-muted')
-                      }
-                      onClick={() => {
-                        setInvokedDomains(prev => {
-                          const next = new Set(prev);
-                          next.add(tab.id);
-                          return next;
-                        });
-                        if (tab.pack && !domainPacks?.active.has(tab.pack)) domainPacks?.toggle(tab.pack);
-                        setActiveDomain(tab.id);
-                        setOpenMenu(null);
-                        command.onClearPickNotice?.();
-                      }}
-                    >
-                      <span>{domainLabel}</span>
-                      {isDomainActive && <Icon name="check" small />}
-                    </button>
+                    <>
+                      <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        {t('ribbon.domains.coreSection')}
+                      </div>
+                      {coreDomains.map(renderDomainItem)}
+                      {labsDomains.length > 0 && (
+                        <>
+                          <div className="my-1 h-px bg-border/60" role="separator" />
+                          <div className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                            {t('ribbon.domains.labsSection')}
+                          </div>
+                          {labsDomains.map(renderDomainItem)}
+                        </>
+                      )}
+                    </>
                   );
-                })}
+                })()}
               </div>
             </RibbonFlyoutPortal>
           </div>

@@ -143,9 +143,28 @@ export function useCommandPreview({ command, worker, result }: CommandPreviewOpt
         setActive(a => a === active ? { ...a, preview: 'error', error: { title: 'Enter a value', hint: `${missing.label} is empty.`, detail: '' } } : a);
         return;
       }
+      const isInteractiveDrag = Boolean(handleDrag.current?.dragging || pointerHeldOutsideHud());
       for (const field of fields) {
         const rule = commandNumberRule(active.cmd.id, field.key, active.values.op);
         if (!rule || !featureNumberInvalid(active.values[field.key], rule)) continue;
+        const rawNum = Number(active.values[field.key]);
+        const isPrimaryDeltaField =
+          ((active.cmd.id === 'extrude' || active.cmd.id === 'thin-extrude' || active.cmd.id === 'surface-extrude') && field.key === 'h')
+          || (active.cmd.id === 'offset-face' && field.key === 'd')
+          || (active.cmd.id === 'fillet' && field.key === 'radius')
+          || (active.cmd.id === 'chamfer' && field.key === 'distance')
+          || ((active.cmd.id === 'draft' || active.cmd.id === 'pivot-face') && field.key === 'deg')
+          || (active.cmd.id === 'shell' && field.key === 't');
+        if (isInteractiveDrag && isPrimaryDeltaField && Number.isFinite(rawNum) && Math.abs(rawNum) <= 1e-6) {
+          lifetime.current.retire();
+          previewRun.current.next = null;
+          previewFor.current = null;
+          setPreviewBodies(null);
+          setPreviewInstances?.(null);
+          setPreviewProjectedCurves?.(null);
+          setActive(a => a === active ? { ...a, preview: 'input', error: undefined } : a);
+          return;
+        }
         lifetime.current.retire();
         previewRun.current.next = null;
         previewFor.current = null;

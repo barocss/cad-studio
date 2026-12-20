@@ -711,5 +711,8 @@
   "ribbon.splitSection.sweepPipe": "Sweep & Pipe",
   "ribbon.cutPatternsSection": "Cut Patterns",
   "sketch.flyout.vectorRegion": "Vector & Region",
-  "sketch.flyout.sketchOptions": "Sketch Options"
+  "sketch.flyout.sketchOptions": "Sketch Options",
+  "ribbon.domains.coreSection": "Core Modeling",
+  "ribbon.domains.labsSection": "Labs Extensions",
+  "ribbon.domains.labsBadge": "Labs"
 }

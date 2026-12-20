@@ -711,5 +711,8 @@
   "ribbon.splitSection.sweepPipe": "스윕 및 파이프",
   "ribbon.cutPatternsSection": "잘라내기 패턴",
   "sketch.flyout.vectorRegion": "벡터 및 영역",
-  "sketch.flyout.sketchOptions": "스케치 옵션"
+  "sketch.flyout.sketchOptions": "스케치 옵션",
+  "ribbon.domains.coreSection": "핵심 모델링",
+  "ribbon.domains.labsSection": "Labs 확장 도메인",
+  "ribbon.domains.labsBadge": "Labs"
 }

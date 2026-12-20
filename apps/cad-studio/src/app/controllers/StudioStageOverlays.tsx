@@ -67,7 +67,10 @@ import {
 } from '../documentTabs';
 import {
   createDocumentTabDocStore,
+  documentSlotForTab,
   isDocOwningTabKind,
+  resolveTabSlotSaveIdentity,
+  ROOT_DOC_SLOT_ID,
   type DocumentTabDocStore,
   type DocumentTabDocTransition,
 } from '../documentTabDocs';
@@ -501,18 +504,103 @@ export function StudioStageOverlays({
   const [studioLocale, setStudioLocale] = useState<StudioLocale>(() => loadStudioLocale());
   const documentTabsRef = useRef(documentTabs);
   documentTabsRef.current = documentTabs;
-  const tabDocsRef = useRef<DocumentTabDocStore | null>(null);
+  type ProjectBinding = ReturnType<typeof c.project.documentBinding>;
+  const tabDocsRef = useRef<DocumentTabDocStore<ProjectBinding> | null>(null);
   if (!tabDocsRef.current) {
-    tabDocsRef.current = createDocumentTabDocStore(documentTabs);
+    tabDocsRef.current = createDocumentTabDocStore<ProjectBinding>(documentTabs);
   }
+  const restoringTabStateRef = useRef(false);
+
+  c.tabSessionBridgeRef.current = {
+    getActiveIdentity(rootName: string) {
+      const tabsState = documentTabsRef.current;
+      const activeTab = tabsState.tabs.find(t => t.id === tabsState.activeTabId);
+      const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
+      const savedName = tabDocsRef.current?.getSlotMeta(slotId).savedFileName ?? null;
+      return resolveTabSlotSaveIdentity(rootName, activeTab, savedName);
+    },
+    buildRecoveryMeta(rootName: string, currentDoc) {
+      const store = tabDocsRef.current;
+      const tabsState = documentTabsRef.current;
+      const activeTab = tabsState.tabs.find(t => t.id === tabsState.activeTabId);
+      const slotId = documentSlotForTab(activeTab) ?? ROOT_DOC_SLOT_ID;
+      const savedName = store?.getSlotMeta(slotId).savedFileName ?? null;
+      const identity = resolveTabSlotSaveIdentity(rootName, activeTab, savedName);
+      return {
+        slotId: identity.slotId,
+        tabId: identity.tabId,
+        tabTitle: identity.tabTitle,
+        displayLabel: identity.displayLabel,
+        tabState: tabsState,
+        tabSlots: store?.snapshotAllDocs(currentDoc),
+      };
+    },
+    onActiveSlotSaved(identity, rootName, savedDoc, projectBinding) {
+      const store = tabDocsRef.current;
+      if (!store) return null;
+      store.setSlotMeta(identity.slotId, {
+        dirty: false,
+        projectBinding,
+        savedFileName: identity.effectiveSaveName,
+      });
+      const otherDirty = store.findOtherDirtySlot(identity.slotId, savedDoc);
+      if (!otherDirty) return null;
+      const tabsState = documentTabsRef.current;
+      const dirtyTab = tabsState.tabs.find(t => documentSlotForTab(t) === otherDirty.slotId);
+      const dirtyIdentity = resolveTabSlotSaveIdentity(rootName, dirtyTab, otherDirty.meta.savedFileName);
+      return {
+        fileName: rootName,
+        doc: otherDirty.doc,
+        meta: {
+          slotId: dirtyIdentity.slotId,
+          tabId: dirtyIdentity.tabId,
+          tabTitle: dirtyIdentity.tabTitle,
+          displayLabel: dirtyIdentity.displayLabel,
+          tabState: tabsState,
+          tabSlots: store.snapshotAllDocs(savedDoc),
+        },
+      };
+    },
+    restoreFromRecovery(offer) {
+      const store = tabDocsRef.current;
+      if (!store) return;
+      restoringTabStateRef.current = true;
+      const restoredKey = offer.fileName || 'untitled';
+      const nextTabs = offer.tabState ?? loadDocumentTabs(restoredKey);
+      documentTabsRef.current = nextTabs;
+      setDocumentTabs(nextTabs);
+      saveDocumentTabs(restoredKey, nextTabs);
+      const activeTab = nextTabs.tabs.find(t => t.id === nextTabs.activeTabId);
+      const activeSlot = documentSlotForTab(activeTab) ?? offer.slotId ?? ROOT_DOC_SLOT_ID;
+      if (offer.tabSlots) {
+        store.hydrateAllDocs({ ...offer.tabSlots, [activeSlot]: offer.doc }, activeSlot);
+      } else {
+        store.reset(nextTabs);
+        store.hydrateAllDocs({ [activeSlot]: offer.doc }, activeSlot);
+      }
+      store.setSlotMeta(activeSlot, { dirty: offer.kind !== 'saved', projectBinding: null });
+      if (activeTab && activeTab.workspaceTarget !== workspace) {
+        c.requestWorkspace(activeTab.workspaceTarget);
+      }
+    },
+  };
 
   const applyTabDocTransition = useCallback((transition: DocumentTabDocTransition) => {
-    if (!transition.changed || !transition.nextDoc) return;
-    c.replaceDoc(transition.nextDoc, 'in-place');
+    const store = tabDocsRef.current;
+    if (!transition.changed || !transition.nextDoc || !store) return;
+    c.switchDocumentTabSlot(
+      transition,
+      (dirty, binding) => store.setSlotMeta(transition.previousSlotId, { dirty, projectBinding: binding }),
+      () => store.getSlotMeta(transition.activeSlotId),
+    );
     viewport.current?.fit();
   }, [c, viewport]);
 
   useEffect(() => {
+    if (restoringTabStateRef.current) {
+      restoringTabStateRef.current = false;
+      return;
+    }
     const loaded = loadDocumentTabs(docTabKey);
     setDocumentTabs(loaded);
     tabDocsRef.current?.reset(loaded);

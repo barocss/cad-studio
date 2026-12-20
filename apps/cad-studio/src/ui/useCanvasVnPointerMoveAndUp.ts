@@ -7,7 +7,7 @@ import { applyCanvasDirectBend, applyInlineSegmentDimension, commitCornerRadiusD
 import { findExactClosestPointOnSegment, findMidPathInsertTarget, findOpenEndpointWeldTarget, insertMidPathVertexOnSegment, weldOpenEndpoints, type OpenEndpointWeldTarget } from '../sketch/sketchVectorWaveA';
 import { applyUniformSmartGap, detectSmartGapHandles, fitFreehandStrokeToVectorNetwork, scaleShapesProportionally } from '../sketch/sketchVectorWaveB';
 import { applyCircleDiameterDimension, applySlotLengthDimension, applySlotRadiusDimension, classifyOffsetDirectionForPoint, cloneSelectedShapes, computeAltRedlineGuides, computeScaledBox, computeSelectionBounds, computeShapeBounds, computeSmartAlignmentSnap, hitTestSketchShape, mirrorCopyShapesAcrossLine, offsetSelectedShapes, promoteCircleToFourArcPolygon, resolveMirrorLineForCanvasClick, rotateSelectedShapes, scaleSelectedShapes, selectShapesInMarquee, snapPointToModelTargets, snapRotationAngleDeg, translateSelectedShapes, type Bounds2D, type ModelSnapTarget2D, type SmartAlignmentGuide, type StepRepeatDelta } from '../sketch/sketch2dTransform';
-import { applyRectCornerRadius } from '../sketch/sketchUxV2';
+import { applyRectCornerRadius, resolveZoomAdaptiveSnapStep } from '../sketch/sketchUxV2';
 import type { StudioMessageKey } from '../i18n/studioI18n';
 import { computeTouchLoupeState, TOUCH_ERGONOMICS_CONSTANTS, type TouchLoupeState } from '../sketch/sketchErgonomics';
 import type { SketchDiagnosticsReport } from '../sketch/sketchDiagnostics';
@@ -287,9 +287,13 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           } else {
             setDragSnapGuides([]);
             setLockedModelSnaps([]);
-            if (snapStep > 0) {
-              dx = Math.round(dx / snapStep) * snapStep;
-              dy = Math.round(dy / snapStep) * snapStep;
+            const p0 = project([0, 0]);
+            const p1 = project([1, 0]);
+            const vnPxPerMm = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]);
+            const effStep = resolveZoomAdaptiveSnapStep(snapStep, vnPxPerMm);
+            if (effStep > 0) {
+              dx = Math.round((Math.round(dx / effStep) * effStep) * 10000) / 10000;
+              dy = Math.round((Math.round(dy / effStep) * effStep) * 10000) / 10000;
             }
           }
         } else {
@@ -376,9 +380,9 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           const vx = (targetPt[0] - cx) * drag.sign;
           const vy = (targetPt[1] - cy) * drag.sign;
           const rawRx = Math.hypot(vx, vy);
-          const minRx = Math.max(0.25, basePoly.ellipse.ry * (ELLIPSE_MIN_RATIO + 0.005));
+          const minRx = Math.max(0.01, basePoly.ellipse.ry * (ELLIPSE_MIN_RATIO + 0.005));
           const maxRx = basePoly.ellipse.ry / (ELLIPSE_MIN_RATIO + 0.005);
-          const nextRx = Math.round(Math.max(minRx, Math.min(maxRx, rawRx)) * 100) / 100;
+          const nextRx = Math.round(Math.max(minRx, Math.min(maxRx, rawRx)) * 10000) / 10000;
           const nextAngle = event.shiftKey
             ? basePoly.ellipse.angle
             : normalAngle((Math.atan2(vy, vx) * 180) / Math.PI);
@@ -411,9 +415,9 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           const nx = -Math.sin(rad) * drag.sign;
           const ny = Math.cos(rad) * drag.sign;
           const rawRy = Math.abs((targetPt[0] - cx) * nx + (targetPt[1] - cy) * ny);
-          const minRy = Math.max(0.25, basePoly.ellipse.rx * (ELLIPSE_MIN_RATIO + 0.005));
+          const minRy = Math.max(0.01, basePoly.ellipse.rx * (ELLIPSE_MIN_RATIO + 0.005));
           const maxRy = basePoly.ellipse.rx / (ELLIPSE_MIN_RATIO + 0.005);
-          const nextRy = Math.round(Math.max(minRy, Math.min(maxRy, rawRy)) * 100) / 100;
+          const nextRy = Math.round(Math.max(minRy, Math.min(maxRy, rawRy)) * 10000) / 10000;
           const nextDef = { ...basePoly.ellipse, ry: nextRy };
           if (ellipseError(nextDef) === null) {
             const rebuilt = reellipse(basePoly, nextDef);
@@ -442,8 +446,8 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
           setDragSnapGuides(modelSnap.guides);
           setLockedModelSnaps(modelSnap.lockedPoints);
           const nextPt: [number, number] = [
-            Math.round(modelSnap.point[0] * 100) / 100,
-            Math.round(modelSnap.point[1] * 100) / 100,
+            Math.round(modelSnap.point[0] * 10000) / 10000,
+            Math.round(modelSnap.point[1] * 10000) / 10000,
           ];
           const nextFit = basePoly.spline.fit.map((fp, k) => (k === drag.fitIndex ? nextPt : fp));
           const nextDef = { ...basePoly.spline, fit: nextFit };
@@ -490,8 +494,8 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         setDragSnapGuides(modelSnap.guides);
         setLockedModelSnaps(modelSnap.lockedPoints);
         const snappedEnd: [number, number] = [
-          Math.round(modelSnap.point[0] * 100) / 100,
-          Math.round(modelSnap.point[1] * 100) / 100,
+          Math.round(modelSnap.point[0] * 10000) / 10000,
+          Math.round(modelSnap.point[1] * 10000) / 10000,
         ];
         const updatedSlot: Extract<SketchShape, { kind: 'slot' }> =
           drag.end === 'a'
@@ -510,7 +514,7 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         const tVal = len2 > 1e-6 ? Math.max(0, Math.min(1, ((pt[0] - ax) * dx + (pt[1] - ay) * dy) / len2)) : 0;
         const projX = ax + dx * tVal;
         const projY = ay + dy * tVal;
-        const nextR = Math.max(0.5, Math.round(Math.hypot(pt[0] - projX, pt[1] - projY) * 100) / 100);
+        const nextR = Math.max(0.01, Math.round(Math.hypot(pt[0] - projX, pt[1] - projY) * 10000) / 10000);
         const updatedSlot: Extract<SketchShape, { kind: 'slot' }> = { ...drag.slot, r: nextR };
         const nextShapes = drag.baseShapes.map((sh, i) => (i === drag.shapeIndex ? updatedSlot : sh));
         applyShapesUpdate(nextShapes, { transient: true, activeIndex: drag.shapeIndex });
@@ -628,7 +632,14 @@ export function useCanvasVnPointerMoveAndUp(ctx: UseCanvasVnPointerMoveAndUpCont
         const scaleY = drag.baseBox.height > 1e-4 ? nextBox.height / drag.baseBox.height : 1;
         dragStateRef.current = { ...drag, lastScaleX: scaleX, lastScaleY: scaleY };
         if (isScaleMode) {
-          const factor = Math.max(0.05, Math.min(50, Math.round(((scaleX + scaleY) * 0.5) * 100) / 100));
+          const isPureHorizHandle = drag.handle === 'e' || drag.handle === 'w';
+          const isPureVertHandle = drag.handle === 'n' || drag.handle === 's';
+          const rawFactor = isPureHorizHandle
+            ? scaleX
+            : isPureVertHandle
+              ? scaleY
+              : (scaleX + scaleY) * 0.5;
+          const factor = Math.max(0.01, Math.min(100, Math.round(rawFactor * 1000) / 1000));
           setActiveScaleFactor(factor);
           const anchorX = event.altKey
             ? drag.baseBox.cx

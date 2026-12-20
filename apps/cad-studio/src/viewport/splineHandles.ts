@@ -59,7 +59,9 @@ const norm = (a: number) => { let r = a % 360; if (r > 180) r -= 360; else if (r
  */
 export function draggedSpline(def: SplineDef, hit: SplineHandleHit, p: readonly [number, number], opts: { fine?: boolean; step?: number } = {}): SplineDef {
   if (hit.kind === 'fit') {
-    const st = opts.fine ? 0.01 : opts.step ?? 1, q = (v: number) => st > 0 ? Math.round(Math.round(v / st) * st * 1000) / 1000 : Math.round(v * 1000) / 1000;
+    const baseSt = opts.step ?? 1;
+    const st = opts.fine ? Math.min(0.01, baseSt > 0 ? Math.max(0.001, baseSt / 10) : 0.001) : baseSt;
+    const q = (v: number) => st > 0 ? Math.round(Math.round(v / st) * st * 10000) / 10000 : Math.round(v * 10000) / 10000;
     const fit = def.fit.map((f, k) => k === hit.i ? [q(p[0]), q(p[1])] as P2 : [f[0], f[1]] as P2);
     return { ...def, fit, ...(def.handles ? { handles: [...def.handles] } : {}) };
   }
